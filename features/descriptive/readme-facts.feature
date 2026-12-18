@@ -39,7 +39,7 @@ Feature: the counts the README states are the counts of the tree
     Examples:
       | change                                                        | reason                                                                                   |
       | the README is rewritten without the phrase of the indexes       | the README no longer holds "the two documentation indexes bound that risk"               |
-      | the tree holds a sixth profile file                             | "What each of the five profiles may write" says five, the tree gives six (profile-files) |
+      | the tree holds a seventh profile file                           | "What each of the six profiles may write" says six, the tree gives seven (profile-files) |
       | the register holds one source more                              | "each of these 42 sources" says 42, the tree gives 43 (watch-sources)                     |
       | the register holds a third index                                | "the two documentation indexes bound that risk" says two, the tree gives three (watch-sources index) |
 

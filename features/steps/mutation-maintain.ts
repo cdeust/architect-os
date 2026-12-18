@@ -94,9 +94,20 @@ const make = (name = 'normal', override: NodeJS.ProcessEnv = {}) => {
   if (name === 'empty canary') canary.mutants.length = 0;
   const files = { [file]: { source, mutants }, [c.file]: canary };
   const mutate = [...config.production.include, c.file, ...config.production.exclude.map((g) => '!' + g)];
+  // The aggregate of the full pass (docs/design/journal/268.md): its native scope is every production file of the
+  // commit and the canary, each whole. The other cases each break one part of that scope.
+  const whole = (path: string) => ({ file: path, whole: true, lines: [] });
+  const nativeScope =
+    name === 'no canary scope'
+      ? [whole(file)]
+      : name === 'part of a file'
+        ? [{ file, whole: false, lines: [1] }, whole(c.file)]
+        : name === 'outside the commit'
+          ? [whole(file), whole(c.file), whole('tools/example/src/gone.ts')]
+          : [whole(file), whole(c.file)];
   const report = JSON.stringify({
-    config: { mutate: name === 'filtered' ? [file] : mutate },
-    ...(name === 'projection' ? { gateNativeScope: [{ file, whole: true, lines: [] }] } : {}),
+    config: { mutate },
+    ...(name === 'no native scope' ? {} : { gateNativeScope: nativeScope }),
     files,
     testFiles: { 'example.feature': { tests: [{ id: 's1', location: { start: { line: 1, column: 1 } } }] } },
   });
@@ -178,6 +189,12 @@ const make = (name = 'normal', override: NodeJS.ProcessEnv = {}) => {
   const head = name === 'matching head' ? requested : commit;
   const git = {
     commits: () => ({ head }),
+    // The production files of the commit: the comparison requires the native scope to hold each one whole.
+    filesAt: (ref: string) => {
+      assert.equal(ref, 'HEAD');
+      const tree = [file, c.file, 'README.md', 'tools/example/src/math.d.ts'];
+      return name === 'unmutated file' ? [...tree, 'tools/example/src/other.ts'] : tree;
+    },
     show: (ref: string, p: string) =>
       p === config.debt
         ? ref === 'HEAD' || (ref === requested && name !== 'changed registry')
@@ -242,14 +259,17 @@ Then(
       'moved',
       'malformed',
       'canary',
-      'filtered',
+      'no canary scope',
+      'part of a file',
+      'outside the commit',
+      'unmutated file',
+      'no native scope',
       'wrong report',
       'diverged',
       'mixed',
       'duplicate',
       'Pending',
       'CompileError',
-      'projection',
       'retired plus new',
       'duplicate prior',
       'unresolved',
@@ -265,6 +285,22 @@ Then(
       assert.equal(other.wire, undefined, name);
       assert.equal('failure' in other.result, name !== 'registered', name);
     }
+    // An aggregate that is not the full pass of the commit is refused for that, whatever its survivors.
+    for (const name of [
+      'no canary scope',
+      'part of a file',
+      'outside the commit',
+      'unmutated file',
+      'no native scope',
+    ])
+      assert.deepEqual(
+        make(name).result,
+        {
+          failure:
+            'rapport de mutation hors du périmètre complet : sa portée native ne couvre pas en entier chaque fichier de production du commit et le canari',
+        },
+        name,
+      );
     for (const [key, value] of Object.entries({ ...scope, GITHUB_SHA: 'b'.repeat(40) })) {
       const mismatch = make('normal', { [key]: key === 'GITHUB_SHA' ? value : undefined });
       assert.equal(mismatch.wire, undefined, key);
@@ -628,7 +664,13 @@ Then('only the unchanged files in the scheduled report export retain their obser
 Then('the full mutation consumer depends only on the failed producer and verifies its export', () => {
   const wf = parse(read('.github/workflows/mutation-full.yml'));
   assert.deepEqual(wf.permissions, { contents: 'read' });
-  assert.deepEqual(Object.keys(wf.jobs), ['mutation-full', 'maintain']);
+  // The plan and the lanes of the campaign (docs/design/journal/268.md), then the judge Maintain reads, then Maintain.
+  assert.deepEqual(Object.keys(wf.jobs), [
+    'mutation-full-plan',
+    'mutation-full-lane',
+    'mutation-full',
+    'maintain',
+  ]);
   const producer = wf.jobs['mutation-full'],
     hold = wf.jobs.maintain;
   assert.deepEqual(producer.outputs, {
@@ -648,15 +690,20 @@ Then('the full mutation consumer depends only on the failed producer and verifie
     ['replay', 'compare', 'exports', 'archive'],
   );
   const [replay, compare, exp, archive] = producer.steps.slice(-4);
+  // The outcome Maintain reads as `replay` is the judge of rule 7 over the receipts of every lane.
   assert.equal(
     replay.run,
-    'sh tools/runtime/gate-job.sh -- node --import tsx tools/test-gate/src/main.ts replay --all',
+    'sh tools/runtime/gate-job.sh -- node --import tsx tools/test-gate/src/hosted.ts collect "$AOS_ANNOUNCED_LANES"',
   );
   assert.equal(
     compare.run,
     'sh tools/runtime/gate-job.sh -- node --import tsx tools/test-gate/src/main.ts debt compare',
   );
-  assert.equal(compare.if, 'success() || failure()');
+  // The registry is compared with an aggregate only the collect step of this job formed, green or red.
+  assert.equal(
+    compare.if,
+    "(success() || failure()) && (steps.replay.outcome == 'success' || steps.replay.outcome == 'failure')",
+  );
   assert.equal(compare.env.AOS_FULL_REPLAY, '${{ steps.replay.outcome }}');
   assert.equal(exp.env.AOS_FULL_COMPARISON, '${{ steps.compare.outputs.mutation_observation_sha256 }}');
   assert.equal(exp.run, 'sh tools/runtime/gate-job.sh -- node tools/test-gate/report-files.mjs publish');

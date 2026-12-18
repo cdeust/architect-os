@@ -24,3 +24,27 @@ Feature: Preview the P0 or baseline contract before modernization
       | contract       |
       | reimagine-lf   |
       | reimagine-crlf |
+
+  Scenario Outline: An operator chooses a complete contract in the native Plan policy
+    When I put behavior contract "<contract>" in the ordinary Plan policy
+    Then the ordinary Plan binds "<mode>" as supplied, unexecuted obligations
+
+    Examples:
+      | contract             | mode        |
+      | transform            | transform   |
+      | reimagine-confirmed  | reimagine   |
+      | uplift               | uplift      |
+
+  Scenario Outline: Required contract input cannot become a native decision
+    When I put behavior contract "<contract>" in the ordinary Plan policy
+    Then the native Plan refuses with "<refusal>" before prompting for approval
+
+    Examples:
+      | contract           | refusal                                                             |
+      | reimagine          | PLAN_BEHAVIOR_CONTRACT_INCOMPLETE: P0_REVIEW_UNRESOLVED:P0-ROUND       |
+      | uplift-no-baseline | PLAN_BEHAVIOR_CONTRACT_INCOMPLETE: UPLIFT_BASELINE_OR_RESULTS_MISSING |
+      | malformed          | PLAN_BEHAVIOR_CONTRACT_INVALID                                      |
+
+  Scenario: Ordinary Plan without the optional contract keeps its bytes
+    When I put behavior contract "none" in the ordinary Plan policy
+    Then removing the opt-in leaves the native Plan bytes unchanged

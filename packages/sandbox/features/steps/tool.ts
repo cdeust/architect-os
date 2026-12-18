@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AuthProxyOptions, CredentialSource } from '../../src/auth-proxy.js';
-import { authProxyOptions, loadTool, parseTool, type Tool } from '../../src/tool.js';
+import { authProxyOptions, loadTool, parseTool, usageJournal, type Tool } from '../../src/tool.js';
+import type { ToolFile } from '../../src/builder.js';
 import { PKG, Then, When, stored } from './helpers.js';
 
 const committed = (file = 'code.json'): Record<string, any> =>
@@ -214,3 +215,25 @@ Then('parsing the broken code.json fails with the message {string}', function (m
       error instanceof Error && error.message.includes(`"message": ${JSON.stringify(message)}`),
   );
 });
+
+When(
+  'I take the usage journal of {string} under the runtime root {string}',
+  function (tool: string, root: string) {
+    this.state['usage journal'] = usageJournal(tool as ToolFile, root);
+  },
+);
+
+Then(
+  'that usage journal is {string} under the runtime root, as the proxy options of {string} name it',
+  function (path: string, tool: string) {
+    const journal = stored<{ path: string }>(this, 'usage journal');
+    assert.equal(journal.path, join('/fixture', path));
+    const options = authProxyOptions(
+      loadTool(join(PKG, tool)),
+      'session-t',
+      {} as CredentialSource,
+      '/fixture',
+    );
+    assert.equal(journal.path, options.usageLog?.path);
+  },
+);

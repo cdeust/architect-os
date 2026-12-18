@@ -6,12 +6,11 @@ import { accountHome } from './account-home.js';
 // à la fin.
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { createRequire, findPackageJSON } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pipeline, type Readable, type Transform, type Writable } from 'node:stream';
 import { isatty } from 'node:tty';
-import { fileURLToPath } from 'node:url';
 import {
   startAuthProxy,
   type AuthProxy,
@@ -27,7 +26,12 @@ import { admittedOutputBound } from './runtime-context.js';
 import { authProxyOptions, loadTool, type Tool } from './tool.js';
 import { timer } from './timer.js';
 
-export const PKG = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+/**
+ * `packages/sandbox`, the directory of this package's `package.json`, wherever the module is loaded from: its source
+ * under `src/`, or its build under `dist/src/`, which the specifier `@architect-os/sandbox` resolves to. A path counted
+ * up from the module named `packages/sandbox/dist` from the build, where no launcher checkout is (journal §286).
+ */
+export const PKG = dirname(findPackageJSON(import.meta.url)!);
 const ROOT = resolve(PKG, '..', '..');
 
 /** Ce que l'outil demande au lanceur : le port, plus le lancement dans le terminal de l'hôte. */

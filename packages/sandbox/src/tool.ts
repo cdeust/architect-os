@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { isStateLogTemplate, StateJournal } from './state-journal.js';
-import { isAbsolute } from 'node:path';
+import { findPackageJSON } from 'node:module';
+import { dirname, isAbsolute, join } from 'node:path';
+import type { ToolFile } from './builder.js';
 import { z } from 'zod';
 import type { AuthProxyOptions, CredentialSource, RelayOptions } from './auth-proxy.js';
 import { isCanonicalProgram, PROGRAM_NOT_CANONICAL } from './program-path.js';
@@ -48,6 +50,17 @@ export const ToolSchema = z.strictObject({
 export type Tool = z.infer<typeof ToolSchema>;
 
 export const parseTool = (raw: unknown): Tool => ToolSchema.parse(raw);
+/**
+ * The journal the authentication proxy of a tool file appends a line to for each answer, at the path its tool file
+ * names, the one source of that path (docs/design/journal/283.md).
+ */
+export const usageJournal = (tool: ToolFile, runtimeRoot: string | undefined): StateJournal =>
+  new StateJournal(
+    runtimeRoot,
+    // The package root, whether this module runs from its source or from its build.
+    loadTool(join(dirname(findPackageJSON(import.meta.url)!), tool)).authProxy.usageLog,
+  );
+
 export const loadTool = (file: string): Tool =>
   // Stryker disable next-line StringLiteral: équivalent: sans encodage, JSON.parse lit le Buffer comme sa chaîne UTF-8.
   parseTool(JSON.parse(readFileSync(file, 'utf8')));

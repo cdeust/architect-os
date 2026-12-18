@@ -32,6 +32,19 @@ Feature: GitHub workflows
     Then it satisfies the native lane workflow rules
     And Gate jobs reject explicit secrets and permissions
 
+  Scenario Outline: a copy of gate-lane.yml with <fault> is refused
+    Given the committed workflow "gate-lane.yml"
+    Then a copy of gate-lane.yml with "<fault>" is refused by the rules of the native lane
+
+    Examples:
+      | fault                              |
+      | a scope that defaults to full      |
+      | a scope its caller must give       |
+      | no scope                           |
+      | a mutation producer under no scope |
+      | a replay under no scope            |
+      | a download under the scope full    |
+
   Scenario: gate-run.yml, which holds the jobs of the gate, follows the rules of the CI gate
     Given the committed workflow "gate-run.yml"
     Then it satisfies the gate workflow rules
@@ -652,7 +665,56 @@ Feature: GitHub workflows
     Examples:
       | file              |
       | gate-lane.yml     |
-      | mutation-full.yml |
+
+  # docs/design/journal/268.md: the full pass is the gate's lots under the scope full, never one Stryker in one job.
+  Scenario: mutation-full.yml runs the full pass as a campaign of the gate lanes
+    Given the committed workflow "mutation-full.yml"
+    Then it runs the full pass as a campaign of the gate lanes under the scope full
+
+  # Each copy breaks one property and is refused by the check of that property, by its own words.
+  Scenario Outline: a copy of mutation-full.yml with <fault> is refused
+    Given the committed workflow "mutation-full.yml"
+    Then a copy of mutation-full.yml with "<fault>" is refused by the rules of the full pass, saying "<refusal>"
+
+    Examples:
+      | fault                                  | refusal                                                                      |
+      | a lane under no scope                  | the lanes do not run under the scope full                                    |
+      | a lane under the scope diff            | the lanes do not run under the scope full                                    |
+      | lanes that are not the announced ones  | the matrix is not the announced lanes                                        |
+      | no bound on the lanes at once          | the lanes at once are not the bound the full lane policy names               |
+      | every simultaneous job of the account  | the lanes at once are not the bound the full lane policy names               |
+      | a failed lane that cancels the others  | a failed lane cancels the others                                             |
+      | lanes named apart from their download  | the name of the producers of the download                                    |
+      | a plan under no scope                  | mutation-full-plan does not run under the scope full                         |
+      | a judge under no scope                 | mutation-full does not run under the scope full                              |
+      | a judge skipped when a lane fails      | the judge does not run whatever the lanes did, short of a cancellation       |
+      | a judge that runs after a cancellation | the judge does not run whatever the lanes did, short of a cancellation       |
+      | a judge that waits for no lane         | the judge does not wait for the plan and every lane                          |
+      | a judge without its admission          | the judge does not first require every producer green                        |
+      | an admission that takes a failed lane  | the judge does not first require every producer green                        |
+      | the announced lanes inside the command | the announced lanes reach the collect otherwise than through the environment |
+      | a judge that trusts the announced plan | the judge plans, downloads, then collects                                    |
+      | a judge that mutates                   | the judge runs a mutation or a replay of its own                             |
+      | no concurrency group                   | the full pass declares no concurrency group at workflow level                |
+      | a running pass cancelled by the next   | a running pass is not kept: cancel-in-progress is not false                  |
+      | no word on cancelling in progress      | a running pass is not kept: cancel-in-progress is not false                  |
+      | a group per run                        | the group of the full pass is not the literal mutation-full                  |
+      | a group per branch                     | the group of the full pass is not the literal mutation-full                  |
+      | no queue                               | a waiting pass is cancelled by the next: the queue of the group is not max   |
+      | a queue of one                         | a waiting pass is cancelled by the next: the queue of the group is not max   |
+      | another key in the group               | the concurrency of the full pass holds another key                           |
+      | a group on the lanes                   | the job mutation-full-lane declares a concurrency key                        |
+      | a campaign with a job of its own       | the jobs of the campaign                                                     |
+      | a plan that gives the matrix no lanes  | the plan job does not give the matrix the lanes it announced                 |
+      | a plan that does not derive the lanes  | the plan job does not derive the lanes                                       |
+      | a plan that announces underived lanes  | the plan job does not announce the lanes right after deriving them           |
+      | lanes that call another workflow       | the lanes do not call gate-lane.yml                                          |
+      | lanes that do not wait for the plan    | the lanes do not wait for the plan                                           |
+      | lanes that may write the contents      | the lanes may do more than read the contents and the runs                    |
+      | another key in the lane strategy       | the strategy of the lanes holds another key                                  |
+      | a judge that may write the contents    | the judge may do more than read the contents and the runs                    |
+      | a download under a stored token        | the download does not read the runs with the token of this run               |
+      | a collect without the announced lanes  | the collect does not compare its plan with the lanes the plan job announced  |
 
   Scenario Outline: the independent advisory runner refuses <fault>
     Given the committed workflow "watch.yml"

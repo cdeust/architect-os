@@ -1,15 +1,16 @@
 import { z } from 'zod';
 
 import { canaryViolations } from '../domain/canary.js';
-import { inPerimeter } from '../domain/mutation.js';
+import { fullScopeOf, inPerimeter, type MutantRecord } from '../domain/mutation.js';
 import { replayCases, replayViolations, type ReplayEntry } from '../domain/replay.js';
 import { limitAlarm, runLimitMs } from '../domain/replay-limit.js';
 import { jobOf, parseGateConfig, ReplayRecordSchema } from './config.js';
-import { changedFiles, CONFIG_PATH, mutationScope, type Output } from './gate.js';
+import { changedFiles, CONFIG_PATH, fullMutationScope, mutationScope, type Output } from './gate.js';
 import { GitRepository } from './git.js';
 import {
   HOSTED_COSTS,
   HOSTED_LANES,
+  HOSTED_LANES_FULL,
   parseLanePolicy,
   parseMutationCosts,
   planHostedSlices,
@@ -22,7 +23,7 @@ import { combineHostedNative, projectNative } from './mutation-shards.js';
 import { verifyMutationCatalog } from './mutation-catalog.js';
 import { CucumberRunner, replayAll, runRecorder, sha256 } from './replay.js';
 import { parseReplayLimit, REPLAY_LIMIT } from './replay-limit.js';
-import { Workspace } from './workspace.js';
+import type { Workspace } from './workspace.js';
 
 const MANIFEST = 'mutation-inventory.json';
 const NATIVE = 'mutation/native.json';
@@ -38,15 +39,28 @@ const Receipt = z.strictObject({
 
 /**
  * `hosted-gate lanes`, `inventory|verify|replay <lot>` or `collect <plan annoncé>`, run in `root`. Every command
- * derives the plan again from the checkout it runs in (the judged commit, its first parent, the two descriptive files
- * of the tree): a lane takes its slice from it, and `collect`, the judge, requires the receipts of exactly its lanes.
- * What the plan job announced starts the lanes and is compared with the plan of the judge; it is never read as one.
+ * derives the plan again from the checkout it runs in (the judged commit, its first parent, the descriptive files of
+ * the tree, and the scope `AOS_MUTATION_SCOPE` of `env`, which every job of a campaign receives alike): a lane takes
+ * its slice from it, and `collect`, the judge, requires the receipts of exactly its lanes. What the plan job announced
+ * starts the lanes and is compared with the plan of the judge; it is never read as one.
+ *
+ * The scope `diff` (or none) is the gate of a change: the perimeter of rule 5, the canary and the perimeter replayed.
+ * The scope `full` is the full pass (docs/design/journal/268.md): every production file of the commit mutated whole,
+ * under the lane policy of the full pass, every verdict replayed, and the scope written in each manifest, so that a lot
+ * of one scope is never taken for a lot of the other.
+ *
+ * `env` is the environment of the job, which every caller gives: the entry `hosted.ts` its own, a scenario the one it
+ * plays. Nothing here reads `process.env`, so a suite that runs this command inside a job of the full pass still plays
+ * the gate of a change unless it says otherwise. The candidates a lane starts (Stryker's runs, the replay's runs of
+ * cucumber-js) never receive the scope: it is an input of these commands, not of the suite (`CucumberRunner`,
+ * `with-tree-lock.py candidate`).
  */
 export async function runHostedGate(
   args: readonly string[],
   root: string,
   out: Output,
-  workspace = new Workspace(root),
+  workspace: Workspace,
+  env: Readonly<NodeJS.ProcessEnv>,
 ): Promise<number> {
   const [command, selected] = args;
   const lane = Number(selected);
@@ -78,19 +92,33 @@ export async function runHostedGate(
       workspace.remove(config.reports.mutation);
       if (replay !== undefined) workspace.remove(replay.record);
     }
+    // After every removal above: a refused scope leaves no plan, manifest, receipt or verdict of an earlier command.
+    const fullPass = fullScopeOf(env['AOS_MUTATION_SCOPE']);
+    if (typeof fullPass !== 'boolean') throw new Error(fullPass.failure);
     if (canary === undefined || replay === undefined || jobOf(config, 'linux')?.mutation !== true)
       throw new Error('configuration Linux sans canari, mutation ou rejeu');
     const repository = new GitRepository(root);
     const { head, firstParent, destination } = repository.judged(config.destination);
-    const changes = changedFiles(repository, workspace, firstParent, config);
-    const { debt, perimeter } = mutationScope(config, changes, workspace, repository, firstParent);
+    const { debt, perimeter } = fullPass
+      ? fullMutationScope(config, workspace, repository, head, firstParent)
+      : mutationScope(
+          config,
+          changedFiles(repository, workspace, firstParent, config),
+          workspace,
+          repository,
+          firstParent,
+        );
+    // The gate of a change replays the canary and its perimeter; the full pass replays every verdict (rule 7).
+    const replayed = (file: string, mutant: MutantRecord) =>
+      fullPass || file === canary.file || inPerimeter(perimeter, file, mutant);
     if ('failure' in debt.current || (debt.parent !== null && 'failure' in debt.parent))
       throw new Error('registre de dette illisible');
     const full = await mutationLots(root, perimeter, canary.file, (file) => workspace.readSource(file));
     const timing = parseMutationCosts(read(HOSTED_COSTS));
     if ('failure' in timing) throw new Error(HOSTED_COSTS + ' : ' + timing.failure);
-    const policy = parseLanePolicy(read(HOSTED_LANES));
-    if ('failure' in policy) throw new Error(HOSTED_LANES + ' : ' + policy.failure);
+    const lanePolicy = fullPass ? HOSTED_LANES_FULL : HOSTED_LANES;
+    const policy = parseLanePolicy(read(lanePolicy));
+    if ('failure' in policy) throw new Error(lanePolicy + ' : ' + policy.failure);
     const limit = parseReplayLimit(read(REPLAY_LIMIT), replay.limitMs);
     if ('failure' in limit) throw new Error(REPLAY_LIMIT + ' : ' + limit.failure);
     const slices = planHostedSlices(full, canary.file, read, timing, policy, root);
@@ -104,7 +132,16 @@ export async function runHostedGate(
       return {
         lots,
         patterns,
-        text: jsonText({ head, firstParent, destination, lane: number, lots, patterns }),
+        // The manifest of the gate of a change keeps its bytes; that of the full pass names its scope.
+        text: jsonText({
+          head,
+          firstParent,
+          destination,
+          ...(fullPass ? { scope: 'full' } : {}),
+          lane: number,
+          lots,
+          patterns,
+        }),
       };
     };
     const proved = (number: number, directory: string) => {
@@ -119,10 +156,7 @@ export async function runHostedGate(
         throw new Error('canari de mutation refusé dans le lot ' + number);
       return {
         proof,
-        cases: replayCases(
-          projected,
-          (file, mutant) => file === canary.file || inPerimeter(perimeter, file, mutant),
-        ),
+        cases: replayCases(projected, replayed),
         tests: projected.tests,
         nativeHash: sha256(native),
         manifestHash: sha256(text),

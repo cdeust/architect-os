@@ -19,7 +19,13 @@ import {
 import { requireLiteralMutationPath } from '../domain/mutate-pattern.js';
 import { retiredFiles } from '../domain/debt.js';
 import { canaryViolations } from '../domain/canary.js';
-import { inPerimeter, mutationFiles, perimeterOf, type MutantRecord } from '../domain/mutation.js';
+import {
+  fullPerimeter,
+  inPerimeter,
+  mutationFiles,
+  perimeterOf,
+  type MutantRecord,
+} from '../domain/mutation.js';
 import { replayCases, replayViolations, type ReplayCase, type ReplayRecord } from '../domain/replay.js';
 import { limitAlarm, runLimitMs } from '../domain/replay-limit.js';
 import type { ReadFailure } from '../domain/violation.js';
@@ -75,10 +81,7 @@ export function changedFiles(
   const tracked = firstParent === null ? repository.tracked() : [];
   const changed = firstParent === null ? [] : parseRawDiff(repository.changedPaths(firstParent));
   const include = (path: string) => isProduction(layout, path);
-  // Git lists a link as one path, ignores some, and keeps the others of the first parent out of the diff: Node would
-  // load through any of them sources no perimeter holds. The directories that can hold sources are walked on disk.
-  const [link] = workspace.linksWhere((path) => include(path) || mayHoldProduction(layout, path));
-  if (link !== undefined) throw new Error('GATE_SOURCE_LINK : ' + link);
+  requireNoSourceLink(workspace, layout);
   const source = (path: string) => validateMutationSource(path, workspace.requireSource(path));
   return [
     ...tracked.filter(include).flatMap((path) => {
@@ -100,6 +103,17 @@ export function changedFiles(
   ];
 }
 
+/**
+ * Git lists a link as one path, ignores some, and keeps the others of the first parent out of the diff: Node would load
+ * through any of them sources no perimeter holds. The directories that can hold sources are walked on disk.
+ */
+function requireNoSourceLink(workspace: Workspace, layout: Layout): void {
+  const [link] = workspace.linksWhere(
+    (path) => isProduction(layout, path) || mayHoldProduction(layout, path),
+  );
+  if (link !== undefined) throw new Error('GATE_SOURCE_LINK : ' + link);
+}
+
 function validateMutationSource(path: string, source: string): string {
   requireLiteralMutationPath(path);
   requireSharedLineCoordinates(path, source);
@@ -117,6 +131,29 @@ export function mutationScope(
   const debt = readDebt(config.debt, workspace, repository, firstParent);
   const production = workspace.glob(config.production);
   return { debt, perimeter: perimeterOf(config, changes, retiredFiles(debt, production)) };
+}
+
+/**
+ * The mutation debt registry and the perimeter of the full pass (docs/design/journal/268.md): every production file of
+ * the judged commit `head`, mutated whole, whatever its diff. The checkout must be that commit on every production
+ * path: a production file the working tree changed, deleted or added is refused, so that the lanes, which check out the
+ * commit, and the judge mutate one perimeter, the one `debt compare` derives again from the commit.
+ */
+export function fullMutationScope(
+  config: GateConfig,
+  workspace: Workspace,
+  repository: GitRepository,
+  head: string,
+  firstParent: string | null,
+) {
+  requireNoSourceLink(workspace, config);
+  const [changed] = [
+    ...parseRawDiff(repository.changedPaths(head)).map(({ path }) => path),
+    ...repository.untracked(),
+  ].filter((path) => isProduction(config, path));
+  if (changed !== undefined) throw new Error('GATE_FULL_TREE_CHANGED : ' + changed);
+  const debt = readDebt(config.debt, workspace, repository, firstParent);
+  return { debt, perimeter: fullPerimeter(config, repository.filesAt(head)) };
 }
 
 type MutationScope = ReturnType<typeof mutationScope>;
@@ -145,13 +182,13 @@ function requireReplayLot(
 }
 
 /**
- * `test-gate replay [--all]`: replays the verdicts of the mutation report (the perimeter of rule 5 and the canary, or
- * every mutant), writes the record `check` reads, and returns 1 when a verdict or the canary is contradicted.
+ * `test-gate replay`: replays the verdicts of the mutation report in the perimeter of rule 5 and the canary, writes the
+ * record `check` reads, and returns 1 when a verdict or the canary is contradicted.
  */
 async function replayCommand(
   config: GateConfig,
   root: string,
-  mode: 'all' | 'collect' | 1 | 2 | undefined,
+  mode: 'collect' | 1 | 2 | undefined,
   out: Output,
   workspace: Workspace,
 ): Promise<number> {
@@ -187,23 +224,21 @@ async function replayCommand(
     return 1;
   }
   const canary = config.canary;
-  let selected = (_file: string, _mutant: MutantRecord) => true;
   let plan: { mode: 1 | 2 | 'collect'; batches: ReturnType<typeof distributeReplayFiles> } | undefined;
-  if (mode !== 'all') {
-    const repository = new GitRepository(root);
-    const { firstParent } = repository.judged(config.destination);
-    const changes = changedFiles(repository, workspace, firstParent, config);
-    const { perimeter, debt } = mutationScope(config, changes, workspace, repository, firstParent);
-    selected = (file, mutant) => file === canary?.file || inPerimeter(perimeter, file, mutant);
-    if (sharded) {
-      if ('failure' in debt.current || (debt.parent !== null && 'failure' in debt.parent))
-        throw new Error('registre de dette illisible');
-      const { verifyMutationCatalog } = await import('./mutation-catalog.js');
-      await verifyMutationCatalog(root, report.tests);
-      const { mutationLots } = await import('./mutation-inventory.js');
-      const lots = await mutationLots(root, perimeter, canary?.file, (file) => workspace.readSource(file));
-      plan = { mode, batches: distributeReplayFiles(lots) };
-    }
+  const repository = new GitRepository(root);
+  const { firstParent } = repository.judged(config.destination);
+  const changes = changedFiles(repository, workspace, firstParent, config);
+  const { perimeter, debt } = mutationScope(config, changes, workspace, repository, firstParent);
+  const selected = (file: string, mutant: MutantRecord) =>
+    file === canary?.file || inPerimeter(perimeter, file, mutant);
+  if (sharded) {
+    if ('failure' in debt.current || (debt.parent !== null && 'failure' in debt.parent))
+      throw new Error('registre de dette illisible');
+    const { verifyMutationCatalog } = await import('./mutation-catalog.js');
+    await verifyMutationCatalog(root, report.tests);
+    const { mutationLots } = await import('./mutation-inventory.js');
+    const lots = await mutationLots(root, perimeter, canary?.file, (file) => workspace.readSource(file));
+    plan = { mode, batches: distributeReplayFiles(lots) };
   }
   const reportHash = sha256(text as string);
   const cases = replayCases(report, selected);
@@ -381,7 +416,7 @@ async function gate(
 }
 
 /**
- * `test-gate plan|check [--job <name>]`, `test-gate debt [realign|compare]` or `test-gate replay [--all]` run in `root`, the process argv as given by Node.
+ * `test-gate plan|check [--job <name>]`, `test-gate debt [realign|compare]` or `test-gate replay` run in `root`, the process argv as given by Node.
  * Returns the exit code: 0 green (or plan or debt registry written), 1 red or unusable input. Never throws on a bad input: it is reported and red.
  */
 export async function runGate(
@@ -433,8 +468,7 @@ export async function runGate(
     }
   }
   if (command.name === 'replay' || command.name === 'replay-collect') {
-    const mode =
-      command.name === 'replay-collect' ? 'collect' : (command.shard ?? (command.all ? 'all' : undefined));
+    const mode = command.name === 'replay-collect' ? 'collect' : command.shard;
     try {
       return await replayCommand(config, root, mode, out, workspace);
     } catch (error) {

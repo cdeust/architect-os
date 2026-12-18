@@ -294,8 +294,26 @@ export function hostCredential(
   credentialCommand: readonly string[],
   apiKeyCommand: () => string = apiKeyCommandFile,
 ): HostCredential {
+  return claudeAuthMode(env) === 'oauth'
+    ? { scheme: 'bearer', source: commandCredential(credentialCommand) }
+    : { scheme: 'x-api-key', source: apiKeyCommandCredential(apiKeyCommand) };
+}
+
+/**
+ * The Claude mode of the host, `ARCHITECT_OS_CLAUDE_AUTH`: absent or `oauth`, or `api-key`; any other value is refused.
+ * The one reading of the variable, for the credential the proxy holds and for the billing a planning request names.
+ */
+function claudeAuthMode(env: Readonly<Record<string, string | undefined>>): 'oauth' | 'api-key' {
   const mode = env['ARCHITECT_OS_CLAUDE_AUTH'] ?? 'oauth';
-  if (mode === 'oauth') return { scheme: 'bearer', source: commandCredential(credentialCommand) };
-  if (mode === 'api-key') return { scheme: 'x-api-key', source: apiKeyCommandCredential(apiKeyCommand) };
+  if (mode === 'oauth' || mode === 'api-key') return mode;
   throw new Error(`unknown ARCHITECT_OS_CLAUDE_AUTH: ${mode} (expected oauth or api-key)`);
+}
+
+/**
+ * How the host pays a model turn, from the same mode as `hostCredential`: the subscription of the OAuth of Claude Code,
+ * or the operator's API key. A planning request names it for each account (`SpecBilling`), so that a run paid by API
+ * key never reads as a subscription (journal 283). Refused as `hostCredential` refuses.
+ */
+export function hostBilling(env: Readonly<Record<string, string | undefined>>): 'subscription' | 'api-key' {
+  return claudeAuthMode(env) === 'oauth' ? 'subscription' : 'api-key';
 }

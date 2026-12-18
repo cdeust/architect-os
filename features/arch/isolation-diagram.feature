@@ -6,10 +6,10 @@ Feature: the image of the profiles is produced from the profile files, the image
   credential, and the reviewer of each change reads it.
 
   docs/diagrams/isolation-profiles.svg is produced whole: one function (features/support/isolation-rows.ts) writes, from
-  the five files of packages/sandbox/profiles, a complete image: its title and description, for each profile its role,
+  the six files of packages/sandbox/profiles, a complete image: its title and description, for each profile its role,
   the paths it opens for writing (allowWrite), the paths it closes for writing (denyWrite), the hosts its network list
   allows, the variables of its environment whose value holds the token of a session or of a task, and the count of the
-  paths denied for reading, once when the five lists are the same, else one per profile. The guarantee is the equality:
+  paths denied for reading, once when the six lists are the same, else one per profile. The guarantee is the equality:
   the first scenarios require the whole file to equal what the function produces from the files of the tree, and a
   difference is refused with the command that regenerates (after a build, since the command imports the built package of
   packages/sandbox); nothing in the file is written by hand. The rules below show what the function does with the text
@@ -52,28 +52,33 @@ Feature: the image of the profiles is produced from the profile files, the image
   played below on every view generated from docs/diagrams/architecture/ (the catalogue, the overview and the four
   explanations, journal §205) and on the setup overview of the README.
 
+  The rule of the README also holds how the documents open the views (journal §270): every link of a Markdown document
+  git tracks to a view of docs/diagrams/ opens the file with ?raw=true, at the width it declares, never GitHub's file
+  view, and the smallest text of each view so linked reaches the floor of the README, 10.18 px. The views the README
+  embeds are drawn at the width of its column, and are not held to that floor.
+
   It is under features/arch, which the mutation profile leaves out; why is written in cucumber.mjs.
 
   Rule: the generated image is exactly what the profiles give
 
-    Scenario: the committed image is what the five committed profile files give
-      Given the five committed profile files of packages/sandbox
+    Scenario: the committed image is what the six committed profile files give
+      Given the six committed profile files of packages/sandbox
       And the text of the committed file "docs/diagrams/isolation-profiles.svg"
-      Then the generated image is what the five profiles give
+      Then the generated image is what the six profiles give
 
     Scenario: the image produced twice from the same files is the same bytes
-      Given the five committed profile files of packages/sandbox
+      Given the six committed profile files of packages/sandbox
       Then the image produced a second time from the same files is the same bytes
 
     Scenario: a profile that gains a write path, the generated file unchanged, is refused
-      Given the five committed profile files of packages/sandbox
+      Given the six committed profile files of packages/sandbox
       And the text of the committed file "docs/diagrams/isolation-profiles.svg"
       When the profile "reviewer" gains "${repo}/.git/objects" in its "writes" list
       Then the generated image is refused for exactly
         | the file is not what the profiles give, first difference at line 26; regenerate with: npm run diagram:isolation |
 
     Scenario: the generated file edited by hand is refused
-      Given the five committed profile files of packages/sandbox
+      Given the six committed profile files of packages/sandbox
       And the text of the committed file "docs/diagrams/isolation-profiles.svg"
       When the text "${worktree} · ${config} · ${tmp}</tspan>" is replaced by "${worktree} · ${config} · ${tmp} · ${home}/.npm</tspan>"
       Then the generated image is refused for exactly
@@ -82,37 +87,37 @@ Feature: the image of the profiles is produced from the profile files, the image
   Rule: what the function writes
 
     Scenario: what a profile gains is written escaped
-      Given the five committed profile files of packages/sandbox
+      Given the six committed profile files of packages/sandbox
       When the profile "checker" gains "${tmp}/a&b<c>\"d'" in its "writes" list
       Then the image written for the profiles says "${tmp}/a&amp;b&lt;c&gt;&quot;d&apos;"
       And the image written for the profiles does not say "a&b"
 
     Scenario: a variable of the environment that holds a token is written by its name, not by its value
-      Given the five committed profile files of packages/sandbox
+      Given the six committed profile files of packages/sandbox
       When the profile "checker" gains "OPENAI_API_KEY" in its "token" list
       Then the image written for the profiles says ">OPENAI_API_KEY</tspan>"
       And the image written for the profiles does not say "${sessionToken}"
 
     Scenario: a long list wraps on several lines, none longer than the room of a line
-      Given the five committed profile files of packages/sandbox
+      Given the six committed profile files of packages/sandbox
       When the profile "reviewer" gains 12 write paths
       Then no line of a list of the image written is longer than the room of a line
       And the image written for the profiles says "${tmp}/path-number-11</tspan>"
 
     Scenario: an item one character longer than the longest item is refused, because with the separator that may follow it the line would pass its room
-      Given the five committed profile files of packages/sandbox
+      Given the six committed profile files of packages/sandbox
       When the profile "reviewer" gains a write path one character over the longest item
       Then the image is refused because an item is longer than the longest item, the one character over
 
     Scenario: an item as long as the longest item is drawn, on a line of its own
-      Given the five committed profile files of packages/sandbox
+      Given the six committed profile files of packages/sandbox
       When the profile "reviewer" gains a write path as long as the longest item
       Then no line of a list of the image written is longer than the room of a line
       And the item is drawn on a line of its own
 
     Scenario: the sentence of the denied reads is refused when it does not fit its line
-      Given the five committed profile files of packages/sandbox
-      When each of the five profiles gains 1000 paths denied for reading
+      Given the six committed profile files of packages/sandbox
+      When each of the six profiles gains 1000 paths denied for reading
       Then the image is refused because the sentence of the denied reads does not fit its line
 
   Rule: the room of a text is computed for the size it is drawn at
@@ -137,7 +142,7 @@ Feature: the image of the profiles is produced from the profile files, the image
         | label    | 11   | 8    | 9    |
 
     Scenario Outline: the image passes each of its constants through the measure of its own kind
-      Given the five committed profile files of packages/sandbox
+      Given the six committed profile files of packages/sandbox
       Then the image with a <kind> of <room> characters is produced and holds it whole
       And the image with a <kind> of <over> characters is refused saying "a text of kind <kind> does not fit its line (<over> characters, <room> at most at <size> px)"
 
@@ -151,16 +156,16 @@ Feature: the image of the profiles is produced from the profile files, the image
   Rule: the produced image gives every text a family and a size
 
     Scenario: every text element of the image carries a size, in the family the measure assumes
-      Given the five committed profile files of packages/sandbox
+      Given the six committed profile files of packages/sandbox
       Then every text element of the image written carries a size and the family the measure assumes
 
     Scenario: a family or a size set on a tspan of the produced image is refused
-      Given the five committed profile files of packages/sandbox
+      Given the six committed profile files of packages/sandbox
       Then the produced image with a font-family on one of its tspan is refused
       And the produced image with a font-size on one of its tspan is refused
 
     Scenario Outline: a kind of text is drawn at the size it is measured with
-      Given the five committed profile files of packages/sandbox
+      Given the six committed profile files of packages/sandbox
       Then every text of kind <kind> of the image written is drawn at the size its measure says
 
       Examples:
@@ -177,8 +182,8 @@ Feature: the image of the profiles is produced from the profile files, the image
   Rule: the script writes that one file and a second run changes nothing
 
     Scenario: the function the script calls writes the one file, then changes nothing
-      Given the five committed profile files of packages/sandbox
-      And a temporary copy of the repository holding the five profiles and a folder of diagrams
+      Given the six committed profile files of packages/sandbox
+      And a temporary copy of the repository holding the six profiles and a folder of diagrams
       Then the copy listed before the runs holds exactly
         | docs/                                    |
         | docs/diagrams/                          |
@@ -188,6 +193,7 @@ Feature: the image of the profiles is produced from the profile files, the image
         | packages/sandbox/profiles/              |
         | packages/sandbox/profiles/builder.json  |
         | packages/sandbox/profiles/checker.json  |
+        | packages/sandbox/profiles/codebase.json |
         | packages/sandbox/profiles/module.json   |
         | packages/sandbox/profiles/reviewer.json |
         | packages/sandbox/profiles/worker.json   |
@@ -203,23 +209,51 @@ Feature: the image of the profiles is produced from the profile files, the image
       Given the text of the committed file "README.md"
       Then the README embeds the setup, the overview, the four explanations and the view of the playbook, and links to the catalogue
 
+    Scenario: every view a document links opens at its size, where its smallest text reads at the floor of the README
+      GitHub's file view draws an SVG at 600 px wide at most (measured in Chrome on 17 December 2026, at viewports of
+      1280, 1440 and 1920 px: 602 px). The catalogue is 1600 units wide, so its texts of 12 units would read at 4.5 px
+      there. A link with ?raw=true opens the file as image/svg+xml at the width it declares, one unit to a pixel: its
+      texts of 12 units read at 12 px. The floor is that of the README: its smallest text, 17 units in an image of
+      1400 (journal §204), drawn in its column, measured at 838 px in Chrome on 17 December 2026 (journal §270), so
+      10.18 px. Every Markdown document git tracks is read but the journal, sealed once on main, and the records of
+      steps/, which the host writes. A view the README embeds is drawn at the column, which this rule does not hold
+      (docs/technical-reference.md, What is not proven).
+      Given a copy of the documents of the tree and of the committed views
+      Then the copy holds the documents that link a view, among them "docs/technical-reference.md"
+      And every view a document links opens at its size, where its smallest text reads at the floor of the README, 10.18 px
+
+    Scenario Outline: a view a document links that would not read at the floor is refused: <defect>
+      Given a copy of the documents of the tree and of the committed views
+      When the copy of the <copy> "<file>" is changed with '<drawn>' replaced by '<edited>'
+      Then the legibility of the views is refused, because "<reason>"
+
+      Examples:
+        | defect                                            | copy     | file                           | drawn                                                                  | edited                                                                     | reason                                                                                                                                                                              |
+        | a README link to GitHub's file view               | document | README.md                      | (docs/diagrams/architecture.svg?raw=true)                              | (docs/diagrams/architecture.svg)                                           | README.md links docs/diagrams/architecture.svg, which opens GitHub's file view, not the view at its size with ?raw=true                                                             |
+        | a link of another document to GitHub's file view  | document | docs/technical-reference.md    | (diagrams/overview.svg?raw=true)                                       | (diagrams/overview.svg)                                                    | docs/technical-reference.md links diagrams/overview.svg, which opens GitHub's file view, not the view at its size with ?raw=true                                                    |
+        | a link by reference to GitHub's file view         | document | docs/bricks.md                 | ](diagrams/architecture.svg?raw=true))                                 | ][catalogue])\n\n[catalogue]: diagrams/architecture.svg\n                  | docs/bricks.md links diagrams/architecture.svg, which opens GitHub's file view, not the view at its size with ?raw=true                                                             |
+        | a link in an anchor of HTML to GitHub's file view | document | docs/bricks.md                 | [`docs/diagrams/architecture.svg`](diagrams/architecture.svg?raw=true) | <a href="diagrams/architecture.svg">the catalogue</a>                      | docs/bricks.md links diagrams/architecture.svg, which opens GitHub's file view, not the view at its size with ?raw=true                                                             |
+        | a link by its address to GitHub's file view       | document | docs/technical-reference.md    | (diagrams/playbook.svg?raw=true)                                       | (https://github.com/owner/repository/blob/main/docs/diagrams/playbook.svg) | docs/technical-reference.md links https://github.com/owner/repository/blob/main/docs/diagrams/playbook.svg, which opens GitHub's file view, not the view at its size with ?raw=true |
+        | a link to a view the tree does not hold           | document | docs/technical-reference.md    | (diagrams/overview.svg?raw=true)                                       | (diagrams/absent.svg?raw=true)                                             | docs/diagrams/absent.svg is linked and is no view of the tree                                                                                                                       |
+        | a view that declares half its width               | view     | docs/diagrams/architecture.svg | width="1600" height                                                    | width="800" height                                                         | the smallest text of docs/diagrams/architecture.svg is 6.00 px wide open, 10.18 px at least                                                                                         |
+        | a text of 10 units                                | view     | docs/diagrams/architecture.svg | font-size="12" fill                                                    | font-size="10" fill                                                        | the smallest text of docs/diagrams/architecture.svg is 10.00 px wide open, 10.18 px at least                                                                                        |
+        | no link of the README to the catalogue            | document | README.md                      | (docs/diagrams/architecture.svg?raw=true)                              | (docs/diagrams/overview.svg?raw=true)                                      | the README does not link the catalogue                                                                                                                                              |
+
+    Scenario Outline: a link no hand edits is not held: <document>
+      Given a copy of the documents of the tree and of the committed views
+      When the copy of the document "<file>" ends with "[the catalogue](<link>)"
+      Then the legibility of the views finds nothing to refuse in the copy
+
+      Examples:
+        | document                   | file                       | link                                 |
+        | a record of a step         | steps/briefs-b/brief.md    | ../../docs/diagrams/architecture.svg |
+        | a section of the journal   | docs/design/journal/270.md | ../../diagrams/architecture.svg      |
+
   Scenario: The linked reference puts the SBX builder with its proof, and no row of the roadmap names it
     Whether a next row of the builder's trial is still on the roadmap is no business of this scenario: a next brick and
     its next row are held to each other by the reading of the bricks (architecture-diagram.feature, journal §227).
     Given the text of the committed file "README.md"
     Then the linked technical reference puts the SBX builder with its proof, and no row of the roadmap names it
-
-  Scenario: Text in the image of the architecture uses its declared family and one size per role
-    At the README width of 920 px the 1400-unit image uses Arial throughout.
-    Diagram and section titles use 32 and 25 units, brick names 20, and body lines,
-    badges and legends 17 (11.17 px at that width, the floor of the README).
-    Then the architecture diagram validator rejects each inserted fragment
-      | <g font-family="serif"/>                                                         |
-      | <text data-type-role="brick-text" font-size="10.5">Body</text>                   |
-      | <text data-type-role="brick-text" font-size="32">Body</text>                     |
-      | <text data-type-role="brick-text" font-size="17">next</text>                     |
-      | <text font-size="17">No role</text>                                              |
-      | <text data-type-role="legend" font-size="17" transform="scale(0.5)">Small</text> |
 
   Scenario: The typography check names the rule a drifted diagram breaks
     The check runs on its own, before the loop checks, so a diagram that drifted
@@ -230,20 +264,21 @@ Feature: the image of the profiles is produced from the profile files, the image
       | <g font-family="serif"/>                                                                                                               | belongs on the SVG root |
       | <text data-type-role="legend" font-size="11">a</text><text data-type-role="legend" font-size="12">b</text>                            | sizes drawn             |
       | <g style="font-size:30px"/>                                                                                                            | style attribute         |
-      | <style>text{font-family:serif}</style>                                                                                                 | style sheet             |
-      | <text data-type-role="brick-text" font-size="17">next</text>                                                                          | badge role              |
+      | <style>text{font-family:serif}</style>                                                                                                 | 2 style sheets          |
+      | <text data-type-role="brick-text" font-size="15">next</text>                                                                          | badge role              |
 
   Scenario Outline: each README view holds the declared typography: <overview>, <defect>
-    The README shows the setup overview, the generated overview and the explanations; the gate holds them
-    to the same scale, declared in the comment that opens each file, and each dashed
-    note of the setup overview to the next badge it carries.
+    The README shows the setup overview, the generated overview and the explanations, and links to the catalogue;
+    the gate holds them to the same scale, declared in the comment that opens each file, and each dashed note of the
+    setup overview to the next badge it carries. The catalogue is drawn in the paper look since journal §270: a
+    fragment at the scale of its Arial past would be refused for its size before the rule it names.
     Then the architecture diagram validator refuses the overview "<overview>" broken with '<fragment>', because "<reason>"
 
     Examples:
       | overview                            | defect                   | fragment                                                    | reason                  |
       | docs/diagrams/setup-overview.svg    | a second family          | <g font-family="serif"/>                                    | belongs on the SVG root |
-      | docs/diagrams/setup-overview.svg    | a status outside a badge | <text data-type-role="brick-text" font-size="17">next</text> | badge role              |
-      | docs/diagrams/setup-overview.svg    | a size off the scale     | <text data-type-role="legend" font-size="18">a</text>       | legend requires 17      |
+      | docs/diagrams/setup-overview.svg    | a status outside a badge | <text data-type-role="brick-text" font-size="15">next</text> | badge role              |
+      | docs/diagrams/setup-overview.svg    | a size off the scale     | <text data-type-role="legend" font-size="17">a</text>       | legend requires 12      |
       | docs/diagrams/setup-overview.svg    | a dashed note without its next badge | <g><rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/></g> | dashed note without its next badge |
       | docs/diagrams/overview.svg          | a second family          | <g font-family="serif"/>                                    | belongs on the SVG root |
       | docs/diagrams/overview.svg          | a status outside a badge | <text data-type-role="brick-text" font-size="15">next</text> | badge role              |
@@ -257,14 +292,22 @@ Feature: the image of the profiles is produced from the profile files, the image
       | docs/diagrams/overview.svg          | a class on an element that is no group | <rect class="motion" x="0" y="0" width="1" height="1" fill="#000000"/> | only a group holds the motion |
       | docs/diagrams/overview.svg          | an opacity outside the group of motion | <g opacity="0"/>                                | opacity outside the group of class motion |
       | docs/diagrams/overview.svg          | a second style sheet, the same as the first | <style>@media (prefers-reduced-motion:reduce){.motion{display:none}}</style> | 2 style sheets |
-      | docs/diagrams/setup-overview.svg    | a style sheet in the setup overview | <style>text{fill:none}</style>                     | a style sheet can set a second family or size |
-      | docs/diagrams/setup-overview.svg    | a badge drawn with no fill | <text data-type-role="badge" font-size="17" fill="none">next</text> | a text with no fill |
-      | docs/diagrams/setup-overview.svg    | a badge in a group with no fill | <g fill="none"><text data-type-role="badge" font-size="17">next</text></g> | a text with no fill |
+      | docs/diagrams/setup-overview.svg    | a second style sheet in the setup overview | <style>text{fill:none}</style>              | 2 style sheets |
+      | docs/diagrams/setup-overview.svg    | a badge drawn with no fill | <text data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="none">next</text> | a text with no fill |
+      | docs/diagrams/setup-overview.svg    | a badge in a group with no fill | <g fill="none"><text data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600">next</text></g> | a text with no fill |
       | docs/diagrams/overview.svg          | an animation outside the group of motion | <circle cx="1" cy="1" r="2" fill="#000000"><animate attributeName="r" values="1;2" keyTimes="0;1" dur="1s" repeatCount="indefinite" calcMode="linear"/></circle> | outside the group of class motion |
       | docs/diagrams/overview.svg          | a timing attribute on a drawn element | <rect x="0" y="0" width="1" height="1" fill="#000000" dur="1s"/> | dur |
       | docs/diagrams/explain/pr-to-main.svg | a second family         | <g font-family="serif"/>                                    | belongs on the SVG root |
-      | docs/diagrams/setup-overview.svg    | a status in capitals outside a badge | <text data-type-role="brick-text" font-size="17">Next</text> | status 'next' must use the badge role |
-      | docs/diagrams/setup-overview.svg    | a status held behind a title in a text | <text data-type-role="brick-text" font-size="17"><title>x</title>next</text> | title inside text |
+      | docs/diagrams/architecture.svg      | a second family          | <g font-family="serif"/>                                    | belongs on the SVG root |
+      | docs/diagrams/architecture.svg      | a sixth size             | <text data-type-role="brick-text" font-size="10.5">Body</text> | 6 sizes drawn, at most 5 |
+      | docs/diagrams/architecture.svg      | the size of another role | <text data-type-role="brick-text" font-size="40">Body</text> | brick-text requires 15 |
+      | docs/diagrams/architecture.svg      | a status outside a badge | <text data-type-role="brick-text" font-size="15">next</text> | status 'next' must use the badge role |
+      | docs/diagrams/architecture.svg      | a text with no role      | <text font-size="15">No role</text>                         | missing or unknown type role |
+      | docs/diagrams/architecture.svg      | a text resized by a transform | <text data-type-role="legend" font-size="12" transform="scale(0.5)">Small</text> | a transform resizes or distorts text |
+      | docs/diagrams/architecture.svg      | a role of a keyed family in the root's | <text data-type-role="badge" font-size="12" font-weight="600">ready</text> | badge requires the family Menlo |
+      | docs/diagrams/architecture.svg      | a mark that says another status | <g data-status="ready"><text data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600">next</text></g> | does not say ready |
+      | docs/diagrams/setup-overview.svg    | a status in capitals outside a badge | <text data-type-role="brick-text" font-size="15">Next</text> | status 'next' must use the badge role |
+      | docs/diagrams/setup-overview.svg    | a status held behind a title in a text | <text data-type-role="brick-text" font-size="15"><title>x</title>next</text> | title inside text |
       | docs/diagrams/setup-overview.svg    | a dashed path without its next badge | <g><path d="M24 400H64" stroke="#000000" stroke-dasharray="5 4"/></g> | dashed note without its next badge |
       | docs/diagrams/overview.svg          | an image inside the image | <svg width="1" height="1"/>                                | svg inside svg |
       | docs/diagrams/overview.svg          | definitions inside a group | <g><defs><marker id="q"><path d="M0 0L1 1"/></marker></defs></g> | defs inside g |
@@ -275,32 +318,32 @@ Feature: the image of the profiles is produced from the profile files, the image
       | docs/diagrams/overview.svg          | a dash on the path of a marker | <defs><marker id="z"><path d="M0 5L100 5" stroke="#0969da" stroke-dasharray="5 4"/></marker></defs> | a dash on path, which a marker draws on every shape that names it |
       | docs/diagrams/overview.svg          | a dash on a marker | <defs><marker id="z" stroke-dasharray="5 4"><path d="M0 5L100 5"/></marker></defs> | a dash on marker, which a marker draws on every shape that names it |
       | docs/diagrams/overview.svg          | a dash on the definitions | <defs stroke-dasharray="5 4"><marker id="z"><path d="M0 5L100 5"/></marker></defs> | a dash on defs, which a marker draws on every shape that names it |
-      | docs/diagrams/explain/pr-to-main.svg | a gap mark without its id | <g data-status="gap"><text data-type-role="badge" font-size="17">gap</text></g> | gap badge |
-      | docs/diagrams/setup-overview.svg    | a status drawn with a character of no width | <text data-type-role="brick-text" font-size="17">re&#8203;ady</text> | U+200B |
-      | docs/diagrams/setup-overview.svg    | a status drawn with a joiner | <text data-type-role="brick-text" font-size="17">rea&#8205;dy</text> | U+200D |
-      | docs/diagrams/setup-overview.svg    | a status drawn with a word joiner | <text data-type-role="brick-text" font-size="17">n&#8288;ext</text> | U+2060 |
-      | docs/diagrams/setup-overview.svg    | a status drawn with a byte order mark | <text data-type-role="brick-text" font-size="17">&#65279;ready</text> | U+FEFF |
-      | docs/diagrams/setup-overview.svg    | a status drawn with a soft hyphen | <text data-type-role="brick-text" font-size="17">rea&#173;dy</text> | U+00AD |
-      | docs/diagrams/setup-overview.svg    | a status drawn with a variation selector | <text data-type-role="brick-text" font-size="17">ready&#65039;</text> | U+FE0F |
-      | docs/diagrams/setup-overview.svg    | a status drawn with a mark of direction | <text data-type-role="brick-text" font-size="17">&#8238;txen</text> | U+202E |
-      | docs/diagrams/setup-overview.svg    | a status drawn with letters of full width | <text data-type-role="brick-text" font-size="17">&#65358;&#65349;&#65368;&#65364;</text> | U+FF45 |
-      | docs/diagrams/setup-overview.svg    | a status drawn with a letter of another script that looks the same | <text data-type-role="brick-text" font-size="17">n&#1077;xt</text> | U+0435 |
-      | docs/diagrams/setup-overview.svg    | a status drawn with letters of mathematics | <text data-type-role="brick-text" font-size="17">&#119847;&#119838;&#119857;&#119853;</text> | U+1D41E |
-      | docs/diagrams/setup-overview.svg    | a status drawn with a fraction slash | <text data-type-role="brick-text" font-size="17">n&#8260;a</text> | U+2044 |
-      | docs/diagrams/setup-overview.svg    | a status drawn with a filler of Hangul | <text data-type-role="brick-text" font-size="17">gap&#12644;Z-1</text> | U+3164 |
-      | docs/diagrams/setup-overview.svg    | a status drawn with a blank of Braille | <text data-type-role="brick-text" font-size="17">gap&#10240;Z-1</text> | U+2800 |
-      | docs/diagrams/setup-overview.svg    | a status drawn with a no-break space | <text data-type-role="brick-text" font-size="17">gap&#160;Z-1</text> | U+00A0 |
+      | docs/diagrams/explain/pr-to-main.svg | a gap mark without its id | <g data-status="gap"><text data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600">gap</text></g> | gap badge |
+      | docs/diagrams/setup-overview.svg    | a status drawn with a character of no width | <text data-type-role="brick-text" font-size="15">re&#8203;ady</text> | U+200B |
+      | docs/diagrams/setup-overview.svg    | a status drawn with a joiner | <text data-type-role="brick-text" font-size="15">rea&#8205;dy</text> | U+200D |
+      | docs/diagrams/setup-overview.svg    | a status drawn with a word joiner | <text data-type-role="brick-text" font-size="15">n&#8288;ext</text> | U+2060 |
+      | docs/diagrams/setup-overview.svg    | a status drawn with a byte order mark | <text data-type-role="brick-text" font-size="15">&#65279;ready</text> | U+FEFF |
+      | docs/diagrams/setup-overview.svg    | a status drawn with a soft hyphen | <text data-type-role="brick-text" font-size="15">rea&#173;dy</text> | U+00AD |
+      | docs/diagrams/setup-overview.svg    | a status drawn with a variation selector | <text data-type-role="brick-text" font-size="15">ready&#65039;</text> | U+FE0F |
+      | docs/diagrams/setup-overview.svg    | a status drawn with a mark of direction | <text data-type-role="brick-text" font-size="15">&#8238;txen</text> | U+202E |
+      | docs/diagrams/setup-overview.svg    | a status drawn with letters of full width | <text data-type-role="brick-text" font-size="15">&#65358;&#65349;&#65368;&#65364;</text> | U+FF45 |
+      | docs/diagrams/setup-overview.svg    | a status drawn with a letter of another script that looks the same | <text data-type-role="brick-text" font-size="15">n&#1077;xt</text> | U+0435 |
+      | docs/diagrams/setup-overview.svg    | a status drawn with letters of mathematics | <text data-type-role="brick-text" font-size="15">&#119847;&#119838;&#119857;&#119853;</text> | U+1D41E |
+      | docs/diagrams/setup-overview.svg    | a status drawn with a fraction slash | <text data-type-role="brick-text" font-size="15">n&#8260;a</text> | U+2044 |
+      | docs/diagrams/setup-overview.svg    | a status drawn with a filler of Hangul | <text data-type-role="brick-text" font-size="15">gap&#12644;Z-1</text> | U+3164 |
+      | docs/diagrams/setup-overview.svg    | a status drawn with a blank of Braille | <text data-type-role="brick-text" font-size="15">gap&#10240;Z-1</text> | U+2800 |
+      | docs/diagrams/setup-overview.svg    | a status drawn with a no-break space | <text data-type-role="brick-text" font-size="15">gap&#160;Z-1</text> | U+00A0 |
       | docs/diagrams/overview.svg          | a label read aloud with a character of no width | <g aria-label="re&#8203;ady"/> | U+200B |
       | docs/diagrams/overview.svg          | a character after a group | <g/>&#8238;txen | U+202E |
       | docs/diagrams/setup-overview.svg    | a dashed note under the root | <rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/> | dashed note without its next badge |
-      | docs/diagrams/setup-overview.svg    | a dashed note under the root beside a next badge | <rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/><text data-type-role="badge" font-size="17">next</text> | dashed note without its next badge |
+      | docs/diagrams/setup-overview.svg    | a dashed note under the root beside a next badge | <rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/><text data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600">next</text> | dashed note without its next badge |
       | docs/diagrams/setup-overview.svg    | a dash on a group | <g stroke-dasharray="5 4"><rect x="24" y="400" width="40" height="10"/></g> | a dash on g is inherited by every shape it holds |
-      | docs/diagrams/setup-overview.svg    | a dashed note in a group inside the group of its badge | <g><text data-type-role="badge" font-size="17">next</text><g><rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/></g></g> | dashed note without its next badge |
-      | docs/diagrams/setup-overview.svg    | a dashed note whose badge is in a group beside it | <g><rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/><g><text data-type-role="badge" font-size="17">next</text></g></g> | dashed note without its next badge |
-      | docs/diagrams/setup-overview.svg    | a dashed note beside another badge | <g><rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/><text data-type-role="badge" font-size="17">gap Z-1</text></g> | dashed note without its next badge |
+      | docs/diagrams/setup-overview.svg    | a dashed note in a group inside the group of its badge | <g><text data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600">next</text><g><rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/></g></g> | dashed note without its next badge |
+      | docs/diagrams/setup-overview.svg    | a dashed note whose badge is in a group beside it | <g><rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/><g><text data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600">next</text></g></g> | dashed note without its next badge |
+      | docs/diagrams/setup-overview.svg    | a dashed note beside another badge | <g><rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/><text data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600">gap Z-1</text></g> | dashed note without its next badge |
       | docs/diagrams/overview.svg          | a mark inside a description | <desc><g data-status="ready"><text data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600">ready</text></g></desc> | g inside desc; desc holds no element |
-      | docs/diagrams/setup-overview.svg    | a text inside a title | <title><text data-type-role="legend" font-size="17">x</text></title> | text inside title; title holds no element |
-      | docs/diagrams/setup-overview.svg    | a text inside a shape | <rect x="1" y="1" width="2" height="2" fill="#ffffff"><text data-type-role="legend" font-size="17">x</text></rect> | text inside rect; rect holds animate |
+      | docs/diagrams/setup-overview.svg    | a text inside a title | <title><text data-type-role="legend" font-size="12">x</text></title> | text inside title; title holds no element |
+      | docs/diagrams/setup-overview.svg    | a text inside a shape | <rect x="1" y="1" width="2" height="2" fill="#ffffff"><text data-type-role="legend" font-size="12">x</text></rect> | text inside rect; rect holds animate |
       | docs/diagrams/overview.svg          | a comment inside a group | <g><!--x--></g> | comment inside g |
 
   Scenario Outline: the motion of the paper look animates numbers only, inside its group: <defect>
@@ -367,6 +410,16 @@ Feature: the image of the profiles is produced from the profile files, the image
   Scenario: a dash on the root, which every shape of the image inherits, is refused
     Then the architecture diagram validator refuses the overview "docs/diagrams/overview.svg" with 'font-family="Arial, Liberation Sans, sans-serif">' replaced by 'font-family="Arial, Liberation Sans, sans-serif" stroke-dasharray="5 4">', because "a dash on svg is inherited by every shape it holds"
 
+  Scenario: the one style sheet of the setup overview is the one that hides its motion
+    The setup overview moves a dot along its track in the one group of motion (journal §265), so it holds the style
+    sheet that hides that group; the same sheet written with another rule is refused.
+    Then the architecture diagram validator refuses the overview "docs/diagrams/setup-overview.svg" with '<style>@media (prefers-reduced-motion:reduce){.motion{display:none}}</style>' replaced by '<style>text{fill:none}</style>', because "a style sheet can set a second family or size"
+
+  Scenario: the one style sheet of the catalogue is the one that hides the motion
+    The catalogue has no motion, but it opens with the head of every paper view (journal §270), whose one style sheet
+    hides the motion; the same sheet written with another rule is refused.
+    Then the architecture diagram validator refuses the overview "docs/diagrams/architecture.svg" with '<style>@media (prefers-reduced-motion:reduce){.motion{display:none}}</style>' replaced by '<style>text{fill:none}</style>', because "a style sheet can set a second family or size"
+
   Scenario Outline: the scale of the paper look names its families once and draws each: <defect>
     The comment that opens the overview declares the family of the root and at most two more, each by a key that a
     role names; a scale that names a third, names one twice, writes a stack that is no list of names, names a key it
@@ -407,7 +460,7 @@ Feature: the image of the profiles is produced from the profile files, the image
   Rule: the tripwire on the image of the architecture stops the plain forms only
 
     Scenario Outline: the committed view <view> passes the tripwire
-      Given the five committed profile files of packages/sandbox
+      Given the six committed profile files of packages/sandbox
       And the text of the committed file "<view>"
       Then the image of the architecture passes its tripwire
 
@@ -422,14 +475,14 @@ Feature: the image of the profiles is produced from the profile files, the image
         | docs/diagrams/playbook.svg             |
 
     Scenario: the image of the architecture with a template string is stopped
-      Given the five committed profile files of packages/sandbox
+      Given the six committed profile files of packages/sandbox
       And the text of the committed file "docs/diagrams/architecture.svg"
       When the text "</svg>" is replaced by "<text>The auth proxy in ${home}/.npm alone holds the Claude credential</text></svg>"
       Then the image of the architecture is stopped by its tripwire for exactly
         | a template string: ${home}/.npm |
 
     Scenario: the image of the architecture with a host of a profile in upper case is stopped
-      Given the five committed profile files of packages/sandbox
+      Given the six committed profile files of packages/sandbox
       And the text of the committed file "docs/diagrams/architecture.svg"
       When the text "</svg>" is replaced by "<text>The auth proxy on REGISTRY.NPMJS.ORG holds</text></svg>"
       Then the image of the architecture is stopped by its tripwire for exactly

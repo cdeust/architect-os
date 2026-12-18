@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Then, When } from '@cucumber/cucumber';
@@ -18,69 +18,75 @@ function base(name: string): string {
   return `docs/examples/first-plan/${name}.json`;
 }
 
-async function prepare(action: string, ...extra: string[]): Promise<Outcome> {
+async function plan(action: string, policy: string, ...extra: string[]): Promise<Outcome> {
   const result = { code: -1, err: '', out: '' };
   result.code = await runPlan({
-    argv: [process.execPath, 'plan', action, base('define'), base('proposal'), base('policy'), ...extra],
+    argv: [process.execPath, 'plan', action, base('define'), base('proposal'), policy, ...extra],
     stdout: { write: (text) => (result.out += text) },
     stderr: { write: (text) => (result.err += text) },
   });
   return result;
 }
 
-When('I prepare the pending Plan with behavior contract {string}', async function (kind: string) {
-  const root = mkdtempSync(join(tmpdir(), 'plan-behavior-contract-'));
-  try {
-    const file = join(root, 'contract.json');
-    const uplift = kind.startsWith('uplift');
-    const mode = uplift ? 'uplift' : kind.startsWith('reimagine') ? 'reimagine' : 'transform';
-    const packet = {
-      version: 'modernization_behavior_contract_v1',
-      source_commit: 'a'.repeat(40),
-      phase: {
-        id: 'phase-1',
-        mode,
-        modules: ['billing'],
-        entry_conditions: ['Record source behavior'],
-        exit_conditions: ['Independently compare the expected results'],
-      },
-      basis: uplift
-        ? {
-            kind: 'uplift_baseline',
-            ...(kind === 'uplift' && { baseline: { path: 'BASELINE.md', sha256: 'b'.repeat(64) } }),
-            results: [{ path: 'results.json', sha256: 'c'.repeat(64) }],
-            inputs: ['Three cents'],
-            expected_outputs: ['Four cents'],
-          }
-        : {
-            kind: 'p0_rules',
-            rules: [
-              {
-                id: 'P0-ROUND',
-                rule: 'Round half up',
-                inputs: ['Two cents'],
-                expected_outputs: ['Three cents'],
-                sources: [{ path: 'src/billing.mjs', sha256: 'b'.repeat(64) }],
-                confidence: kind === 'low-confidence' ? 'low' : 'high',
-                review: kind.startsWith('reimagine')
+const prepare = (action: string, ...extra: string[]) => plan(action, base('policy'), ...extra);
+
+function exampleContract(kind: string) {
+  const uplift = kind.startsWith('uplift');
+  const mode = uplift ? 'uplift' : kind.startsWith('reimagine') ? 'reimagine' : 'transform';
+  return {
+    version: 'modernization_behavior_contract_v1',
+    source_commit: 'a'.repeat(40),
+    phase: {
+      id: 'phase-1',
+      mode,
+      modules: ['billing'],
+      entry_conditions: ['Record source behavior'],
+      exit_conditions: ['Independently compare the expected results'],
+    },
+    basis: uplift
+      ? {
+          kind: 'uplift_baseline',
+          ...(kind === 'uplift' && { baseline: { path: 'BASELINE.md', sha256: 'b'.repeat(64) } }),
+          results: [{ path: 'results.json', sha256: 'c'.repeat(64) }],
+          inputs: ['Three cents'],
+          expected_outputs: ['Four cents'],
+        }
+      : {
+          kind: 'p0_rules',
+          rules: [
+            {
+              id: 'P0-ROUND',
+              rule: 'Round half up',
+              inputs: ['Two cents'],
+              expected_outputs: ['Three cents'],
+              sources: [{ path: 'src/billing.mjs', sha256: 'b'.repeat(64) }],
+              confidence: kind === 'low-confidence' ? 'low' : 'high',
+              review:
+                kind.startsWith('reimagine') && kind !== 'reimagine-confirmed'
                   ? 'discuss'
                   : kind === 'low-confidence'
                     ? 'unreviewed'
                     : 'confirmed',
-                ...noteFor(kind),
-              },
-            ],
-          },
-      validation: [
-        {
-          method: 'dual_execution',
-          independent: true,
-          expected_evidence: 'Observed source and target results',
+              ...noteFor(kind),
+            },
+          ],
         },
-      ],
-      unresolved_questions: [],
-    };
-    writeFileSync(file, JSON.stringify(packet));
+    validation: [
+      {
+        method: 'dual_execution',
+        independent: true,
+        expected_evidence: 'Observed source and target results',
+      },
+    ],
+    unresolved_questions: [],
+  };
+}
+
+When('I prepare the pending Plan with behavior contract {string}', async function (kind: string) {
+  const root = mkdtempSync(join(tmpdir(), 'plan-behavior-contract-'));
+  try {
+    const file = join(root, 'contract.json');
+    writeFileSync(file, JSON.stringify(exampleContract(kind)));
     saved.set(this, {
       ordinary: await prepare('prepare'),
       preview: await prepare('prepare-behavior-contract', file),
@@ -134,4 +140,74 @@ Then('the ordinary Plan has not changed', function () {
   assert.equal(item.ordinary.code, 0);
   assert.deepEqual(item.ordinaryAfter, item.ordinary);
   assert.deepEqual(JSON.parse(item.preview.out).plan, JSON.parse(item.ordinary.out));
+});
+
+const native = new WeakMap<
+  object,
+  { candidate: Outcome; ordinary: Outcome; summary: Outcome; approval: Outcome }
+>();
+
+When('I put behavior contract {string} in the ordinary Plan policy', async function (kind: string) {
+  const root = mkdtempSync(join(tmpdir(), 'plan-native-behavior-contract-'));
+  try {
+    const policy = join(root, 'policy.json');
+    const baseline = JSON.parse(readFileSync(base('policy'), 'utf8'));
+    if (kind === 'malformed') baseline.modernization_behavior_contract = { phase: {} };
+    else if (kind !== 'none') baseline.modernization_behavior_contract = exampleContract(kind);
+    // The opt-out uses the same policy bytes: both its output and approval fingerprint must be unchanged.
+    writeFileSync(policy, kind === 'none' ? readFileSync(base('policy')) : JSON.stringify(baseline));
+    native.set(this, {
+      candidate: await plan('prepare', policy),
+      ordinary: await prepare('prepare'),
+      summary: await plan('summary', policy),
+      approval: await plan('approve', policy),
+    });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+Then('the ordinary Plan binds {string} as supplied, unexecuted obligations', function (mode: string) {
+  const observed = native.get(this);
+  assert.ok(observed);
+  const { candidate, ordinary, summary, approval } = observed;
+  assert.equal(candidate.code, 0, candidate.err);
+  assert.equal(summary.code, 0, summary.err);
+  assert.equal(approval.code, 2);
+  assert.match(approval.err, /PLAN_APPROVAL_TERMINAL_REQUIRED/);
+  assert.equal(approval.out, '');
+  const draft = JSON.parse(candidate.out);
+  const plain = JSON.parse(ordinary.out);
+  assert.equal(draft.modernization.contract.phase.mode, mode);
+  assert.equal(draft.modernization.validation_status, 'not_executed');
+  assert.equal(draft.modernization.source_status, 'supplied_not_attested');
+  assert.equal(draft.modernization.approval_scope, 'plan_inputs_only');
+  assert.notEqual(draft.manifest.source_sha256.policy, plain.manifest.source_sha256.policy);
+  assert.notEqual(draft.manifest.files_sha256['brief.md'], plain.manifest.files_sha256['brief.md']);
+  assert.notEqual(draft.approval_sha256, plain.approval_sha256);
+  assert.deepEqual(draft.files['step.json'], plain.files['step.json']);
+  assert.match(summary.out, /## Modernization behavior contract/);
+  assert.match(summary.out, /Validation is planned, not executed/);
+  const basis = draft.modernization.contract.basis;
+  assert.ok(
+    basis.kind === 'p0_rules' ? basis.rules[0].sources.length : basis.baseline && basis.results.length,
+  );
+});
+
+Then('the native Plan refuses with {string} before prompting for approval', function (named: string) {
+  const observed = native.get(this);
+  assert.ok(observed);
+  for (const result of [observed.candidate, observed.summary, observed.approval]) {
+    assert.equal(result.code, 2);
+    assert.equal(result.out, '');
+    assert.ok(result.err.includes(named), result.err);
+    assert.ok(!result.err.includes('Type approve'), result.err);
+  }
+});
+
+Then('removing the opt-in leaves the native Plan bytes unchanged', function () {
+  const observed = native.get(this);
+  assert.ok(observed);
+  assert.deepEqual(observed.candidate, observed.ordinary);
+  assert.doesNotMatch(observed.summary.out, /## Modernization behavior contract/);
 });

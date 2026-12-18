@@ -48,6 +48,9 @@ export const macos = withReport({ paths: ['features/sandbox/**/*.feature'] }, 'r
 // - features/repository: two scenarios, each run in a child process (features/steps/repository.ts). The format check
 //   (`prettier --check .`) fails on the copy by design: the instrumented sources are unformatted. The typecheck
 //   (`tsc -b`) is not shown to fail on the copy; it kills no mutant because it executes no production line in process.
+// - features/repository/launcher-target: `plan feature-request` from its entry in a child process, on the committed
+//   target of this checkout, which only a git checkout holds; the copy has none, and the child executes no production
+//   line in process (journal §286).
 // - features/arch/guard: dependency-cruiser in a child process on zz-fixture-* files it writes into the tree; no
 //   production line in process. Workers that collide on those files made it fail: the configuration runs one worker
 //   (stryker.config.mjs), and the collision is what happened when it ran several and would happen again if raised.
@@ -60,7 +63,7 @@ export const macos = withReport({ paths: ['features/sandbox/**/*.feature'] }, 'r
 // - features/arch/no-container-command: reads the text of the files git tracks or would track, outside Markdown, any
 //   directory named results and the records of the steps, production sources included, so the same holds on the copy;
 //   no production line in process.
-// - features/arch/isolation-diagram: reads five profile files and two images, and calls one production function, the
+// - features/arch/isolation-diagram: reads six profile files and two images, and calls one production function, the
 //   loader of the profiles, which the mutation judges elsewhere (packages/sandbox/features/profile.feature). It is
 //   outside only because its area is.
 // - features/arch/runtime-entry: starts the shell entry `aos` as a host process, from a copy of the launcher whose

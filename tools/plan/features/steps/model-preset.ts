@@ -48,6 +48,7 @@ Then(
       planning: {
         drafter: { provider: 'anthropic', model: 'claude-fable-5-2' },
         reviewer: { provider: 'anthropic', model: 'claude-opus-5-5' },
+        panel_reviewer: { provider: 'anthropic', model: 'claude-sonnet-5-5' },
       },
       execution: {
         build: { provider: 'anthropic', model: 'claude-sonnet-5-5', effort: 'medium' },
@@ -68,6 +69,7 @@ Given('a custom model preset override file', function (this: World) {
       planning: {
         drafter: { provider: 'anthropic', model: 'claude-sonnet-5-5' },
         reviewer: { provider: 'anthropic', model: 'claude-opus-5-5' },
+        panel_reviewer: { provider: 'anthropic', model: 'claude-haiku-5-5' },
       },
       execution: {
         build: { provider: 'anthropic', model: 'claude-sonnet-5-5', effort: 'xhigh' },
@@ -90,6 +92,7 @@ Then('the loaded model preset matches the custom override', function (this: Worl
     planning: {
       drafter: { provider: 'anthropic', model: 'claude-sonnet-5-5' },
       reviewer: { provider: 'anthropic', model: 'claude-opus-5-5' },
+      panel_reviewer: { provider: 'anthropic', model: 'claude-haiku-5-5' },
     },
     execution: {
       build: { provider: 'anthropic', model: 'claude-sonnet-5-5', effort: 'xhigh' },
@@ -143,6 +146,18 @@ Given('a broken model preset {string}', function (this: World, defect: string) {
       break;
     case 'same planning model':
       copy.planning.reviewer.model = copy.planning.drafter.model;
+      break;
+    case 'no panel reviewer':
+      delete copy.planning.panel_reviewer;
+      break;
+    case 'panel as the drafter':
+      copy.planning.panel_reviewer.model = copy.planning.drafter.model;
+      break;
+    case 'panel as the reviewer':
+      copy.planning.panel_reviewer.model = copy.planning.reviewer.model;
+      break;
+    case 'other provider panel':
+      copy.planning.panel_reviewer.provider = 'openai';
       break;
     default:
       assert.fail(defect);

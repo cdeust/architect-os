@@ -64,6 +64,8 @@ export interface Anchor {
   rows: number;
 }
 export interface Frame {
+  /** The line over the title of the catalogue, in quiet labels. */
+  kicker: string;
   title: string;
   subtitle: string;
   desc: string;
@@ -123,7 +125,7 @@ export interface OverviewLayout {
   end: Point;
   cards: { x: number; y: number; w: number; radii: [number, number, number, number] }[];
   via: Point;
-  reflectCard: { x: number; y: number; w: number };
+  reflect: Point;
   host: Point;
   terrain: { zone: 'sandbox' | 'github'; word: Point; points: Point[] }[];
 }
@@ -144,7 +146,6 @@ export interface Overview {
   foundation: { anchor: string; items: OverviewItem[] };
   platform: { anchor: string; items: OverviewItem[]; note: string };
   legend: string;
-  footer: string;
 }
 
 export const STEP_KINDS = ['call', 'return', 'human', 'refusal', 'note'] as const;
@@ -322,7 +323,7 @@ export const ID = /^[a-z0-9][a-z0-9-]*$/;
 function readFrame(value: unknown, reasons: string[], packageScripts: Set<string>, sources: Sources): Frame {
   const r = new Reader('frame.json', reasons);
   const root = r.object(value, 'the frame', {
-    required: ['title', 'subtitle', 'desc', 'anchors', 'legend', 'footer'],
+    required: ['kicker', 'title', 'subtitle', 'desc', 'anchors', 'legend', 'footer'],
   });
   const legendRecord = r.object(root['legend'] ?? {}, 'legend', { required: [...STATUSES, 'beyond'] });
   const legend = Object.fromEntries(
@@ -367,6 +368,7 @@ function readFrame(value: unknown, reasons: string[], packageScripts: Set<string
   if (anchors.filter((a) => a.kind === 'ledger').length !== 1)
     r.fail('the frame holds exactly one ledger anchor');
   return {
+    kicker: r.string(root['kicker'], 'kicker'),
     title: r.string(root['title'], 'title'),
     subtitle: r.string(root['subtitle'], 'subtitle'),
     desc: r.string(root['desc'], 'desc'),
@@ -488,18 +490,7 @@ function point(r: Reader, value: unknown, where: string): Point {
 
 function readLayout(r: Reader, value: unknown, stations: number): OverviewLayout {
   const o = r.object(value, 'layout', {
-    required: [
-      'width',
-      'ground',
-      'nodes',
-      'tangents',
-      'end',
-      'cards',
-      'via',
-      'reflectCard',
-      'host',
-      'terrain',
-    ],
+    required: ['width', 'ground', 'nodes', 'tangents', 'end', 'cards', 'via', 'reflect', 'host', 'terrain'],
   });
   const points = (v: unknown, where: string, count?: number) => {
     const list = r.list(v, where).map((p, i) => point(r, p, `${where}[${i}]`));
@@ -523,7 +514,6 @@ function readLayout(r: Reader, value: unknown, stations: number): OverviewLayout
   });
   if (cards.length !== stations)
     r.fail(`layout.cards holds ${cards.length} sheets, one per station: ${stations}`);
-  const rc = r.object(o['reflectCard'], 'layout.reflectCard', { required: ['x', 'y', 'w'] });
   return {
     width: r.integer(o['width'], 'layout.width', 1),
     ground: r.integer(o['ground'], 'layout.ground', 1),
@@ -532,11 +522,7 @@ function readLayout(r: Reader, value: unknown, stations: number): OverviewLayout
     end: point(r, o['end'], 'layout.end'),
     cards,
     via: point(r, o['via'], 'layout.via'),
-    reflectCard: {
-      x: r.integer(rc['x'], 'layout.reflectCard.x', 0),
-      y: r.integer(rc['y'], 'layout.reflectCard.y', 0),
-      w: r.integer(rc['w'], 'layout.reflectCard.w', 1),
-    },
+    reflect: point(r, o['reflect'], 'layout.reflect'),
     host: point(r, o['host'], 'layout.host'),
     terrain: r.list(o['terrain'], 'layout.terrain').map((t, i) => {
       const where = `layout.terrain[${i}]`;
@@ -574,7 +560,6 @@ function readOverview(
       'foundation',
       'platform',
       'legend',
-      'footer',
     ],
   });
   const brickId = (v: unknown, where: string): string => {
@@ -695,7 +680,6 @@ function readOverview(
       note: r.string(platform.o['note'], 'platform.note'),
     },
     legend: r.string(root['legend'], 'legend'),
-    footer: r.string(root['footer'], 'footer'),
   };
   for (const content of [
     overview.kicker,
@@ -957,7 +941,6 @@ function textsOf(model: Model): [string, string][] {
     o.desc,
     ...Object.values(o.zones),
     o.legend,
-    o.footer,
     o.platform.note,
     ...o.reflect.lines,
     ...o.stations.flatMap((s) => [s.operator, s.carries, ...s.lines]),
@@ -972,7 +955,13 @@ function textsOf(model: Model): [string, string][] {
       ...e.lanes.map((l) => l.label),
     ])
       out.push([`explain/${e.id}.json`, t]);
-  for (const t of [model.frame.title, model.frame.subtitle, model.frame.desc, model.frame.footer])
+  for (const t of [
+    model.frame.kicker,
+    model.frame.title,
+    model.frame.subtitle,
+    model.frame.desc,
+    model.frame.footer,
+  ])
     out.push(['frame.json', t]);
   return out;
 }

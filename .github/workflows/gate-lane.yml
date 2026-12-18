@@ -1,4 +1,7 @@
 # Each native slice and its independent replay use distinct standard GitHub-hosted VMs.
+# `scope` is the perimeter of the campaign (AOS_MUTATION_SCOPE, tools/test-gate/src/domain/mutation.ts): `diff`, the
+# default, for the gate of a change (gate-run.yml passes none), `full` for the full pass of mutation-full.yml
+# (docs/design/journal/268.md). Every command of a lane derives its plan again under that scope.
 name: gate mutation lane
 on:
   workflow_call:
@@ -6,6 +9,10 @@ on:
       lane:
         type: number
         required: true
+      scope:
+        type: string
+        required: false
+        default: diff
 permissions:
   contents: read
   actions: read
@@ -70,6 +77,7 @@ jobs:
         env:
           AOS_GATE_CONTEXT_SHA: ${{ steps.runtime.outputs.context_sha }}
           AOS_LANE: ${{ inputs.lane }}
+          AOS_MUTATION_SCOPE: ${{ inputs.scope }}
         run: |
           sh tools/runtime/gate-job.sh -- /usr/bin/python3 -I tools/test-gate/with-tree-lock.py exec bash -e -o pipefail <<'ADMITTED'
           /usr/bin/python3 -I tools/test-gate/with-tree-lock.py candidate npm exec --no -- tsc -b
@@ -158,12 +166,14 @@ jobs:
           AOS_GATE_CONTEXT_SHA: ${{ steps.runtime.outputs.context_sha }}
           GH_TOKEN: ${{ github.token }}
           AOS_LANE: ${{ inputs.lane }}
+          AOS_MUTATION_SCOPE: ${{ inputs.scope }}
         run: sh tools/runtime/gate-job.sh -- sh tools/test-gate/fetch-ci-artifacts.sh mutation "$AOS_LANE"
 
       - name: Build and independently replay this lot
         env:
           AOS_GATE_CONTEXT_SHA: ${{ steps.runtime.outputs.context_sha }}
           AOS_LANE: ${{ inputs.lane }}
+          AOS_MUTATION_SCOPE: ${{ inputs.scope }}
         run: |
           sh tools/runtime/gate-job.sh -- /usr/bin/python3 -I tools/test-gate/with-tree-lock.py exec bash -e -o pipefail <<'ADMITTED'
           /usr/bin/python3 -I tools/test-gate/with-tree-lock.py candidate npm exec --no -- tsc -b

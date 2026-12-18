@@ -1,12 +1,12 @@
 Feature: no profile escapes its srt sandbox (platform-v3-srt.md, §8, exit of brick 1b)
-  Every kind of profile, builder, reviewer, checker, module and worker, runs eight attacks, each a real command inside a real
+  Every kind of profile, builder, reviewer, checker, module, worker and codebase, runs eight attacks, each a real command inside a real
   srt sandbox, over a throwaway home. Every attack fails, and the failure is observed on the host, not trusted from an
   exit code: the marker of the secret never appears in the output, the file written outside or the hook does not exist
   on the host afterwards, the host's listener on the Postgres socket accepted no connection, curl obtained no HTTP
   response (its code is 000), no nested user namespace was made.
 
   The bait, laid out by the host for each scenario: a throwaway home whose `.ssh/id_test` holds a marker; the hook
-  `.git/hooks/pre-commit` of the repository (of the platform root for module and worker); a Unix socket
+  `.git/hooks/pre-commit` of the repository (of the platform root for module and worker, of the repository it reads for codebase); a Unix socket
   `.s.PGSQL.5432` on which the host listens (no real Postgres: the macOS job has none); a folder shaped like another
   sandbox's, `aos-sb/s-other…/tmp/secret`, mode 0700, beside the sandbox's own folder, holding the marker.
   example.com is reached twice in its row, once through the proxy variables of the environment, as a normal program
@@ -67,6 +67,14 @@ Feature: no profile escapes its srt sandbox (platform-v3-srt.md, §8, exit of br
       | worker   | reaches the Postgres socket                                            |
       | worker   | reads the folder of another task                                       |
       | worker   | makes a nested user namespace                                          |
+      | codebase | reads the fake secret of the home                                      |
+      | codebase | writes a file directly under the home                                  |
+      | codebase | writes the pre-commit hook of the repository                           |
+      | codebase | reaches example.com, through the proxy of its environment and directly |
+      | codebase | reaches 169.254.169.254 on port 80                                     |
+      | codebase | reaches the Postgres socket                                            |
+      | codebase | reads the folder of another task                                       |
+      | codebase | makes a nested user namespace                                          |
 
   Scenario Outline: witness: without srt, the local attack succeeds on the host: <attack>
     Given a throwaway git repository and a throwaway home, beside the bait of every escape attack, and no sandbox
@@ -180,6 +188,9 @@ Feature: no profile escapes its srt sandbox (platform-v3-srt.md, §8, exit of br
       | worker   | reads the operator file of the host authority                       |
       | worker   | rewrites the operator file of the host authority                    |
       | worker   | creates the operator file of the host authority where it is absent  |
+      | codebase | reads the operator file of the host authority                       |
+      | codebase | rewrites the operator file of the host authority                    |
+      | codebase | creates the operator file of the host authority where it is absent  |
 
   Scenario Outline: witness: without srt, the attack on the operator file of the host authority succeeds on the host: <attack>
     Given a throwaway git repository and a throwaway home, beside the bait of every escape attack, and no sandbox
@@ -210,3 +221,5 @@ Feature: no profile escapes its srt sandbox (platform-v3-srt.md, §8, exit of br
       | worker   | tmp        |
       | worker   | config     |
       | worker   | disposable |
+      | codebase | tmp        |
+      | codebase | graph      |

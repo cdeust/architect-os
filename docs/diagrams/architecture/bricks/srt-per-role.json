@@ -1,9 +1,9 @@
 {
   "anchor": "foundation",
   "slot": 0,
-  "title": "srt per role: five profiles",
+  "title": "srt per role: six profiles",
   "status": "ready",
-  "text": "builder, reviewer, checker, module and worker, each with its writes, network and credentials; each fails eight attacks.",
+  "text": "builder, reviewer, checker, module, worker and codebase, each with its writes, network and credentials; each fails eight attacks.",
   "practice": {
     "name": "Hooks",
     "pages": "p. 40-43"

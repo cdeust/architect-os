@@ -35,7 +35,9 @@ function downloads(file: string, doc: Gate) {
   assert.ok(!doc.env?.['GH_TOKEN']);
   const expected: Record<string, string[]> = ENTRIES.includes(file)
     ? { 'gate-linux': [fetch, base], 'gate-macos': [base] }
-    : { replay: [mutation] };
+    : file === 'mutation-full.yml'
+      ? { 'mutation-full': [fetch] }
+      : { replay: [mutation] };
   for (const [job, { env, steps = [] }] of Object.entries(doc.jobs)) {
     assert.ok(!env?.['GH_TOKEN']);
     const allowed = expected[job] ?? [];
@@ -66,7 +68,7 @@ function actual(file: string): Gate {
   return parse(readFileSync(join(ROOT, '.github/workflows', file), 'utf8'));
 }
 Then('every Gate download keeps its token scoped to an admitted retrieval step', function () {
-  for (const file of [...ENTRIES, 'gate-lane.yml']) {
+  for (const file of [...ENTRIES, 'gate-lane.yml', 'mutation-full.yml']) {
     const doc = actual(file);
     downloads(file, doc);
     for (const job of Object.values(doc.jobs))

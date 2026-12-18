@@ -29,6 +29,10 @@ Feature: Configurable Anthropic default model preset
       | other provider review |
       | invalid effort      |
       | same planning model |
+      | no panel reviewer   |
+      | panel as the drafter |
+      | panel as the reviewer |
+      | other provider panel |
 
   Scenario: invalid UTF-8 is refused by the decoder before parsing
     Given a broken model preset "invalid utf8"

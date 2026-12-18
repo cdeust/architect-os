@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import {
   ARCHITECTURE_DIR,
+  ARCHITECTURE_IMAGE,
   ArchitectureRefused,
   COMMIT_HASH,
   EXPLAIN_DIR,
@@ -31,8 +32,8 @@ import {
 } from '../support/architecture-image.js';
 import { CREDENTIAL_SHAPES, PACKAGE_FILE } from '../support/architecture-files.js';
 import { MODEL_EVIDENCE, loadSyntheticModel } from '../support/diagram-model.js';
-import { PAPER_LOOK } from '../support/paper-kit.js';
-import { LOOK, type Status } from '../support/svg-kit.js';
+import { PAPER, PAPER_LOOK } from '../support/paper-kit.js';
+import type { Status } from '../support/svg-kit.js';
 import type { ArchitectWorld } from '../support/world.js';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 
@@ -95,6 +96,17 @@ function step(c: Copy, e: string, id: string): Json {
   const found = (explanation(c, e)['steps'] as Json[]).find((s) => s['id'] === id);
   assert.ok(found, `no step ${id} in ${e}`);
   return found;
+}
+
+/**
+ * A job of the gate of the synthetic model whose name, 651 units in labels, is wider than the three lanes of merge (576)
+ * and narrower than four: the copy's workflow holds it.
+ */
+function withLongJob(c: Copy): string {
+  const name = `gate-${'linux-'.repeat(14)}x`;
+  const read = c.readText;
+  c.readText = (path) => (path === 'ci/fx-gate.yml' ? `${read(path) ?? ''}  ${name}:\n` : read(path));
+  return name;
 }
 
 function station(c: Copy, i: number): Json {
@@ -166,14 +178,575 @@ Then('the committed view {string} is refused, because {string}', function (path:
   assert.equal(reason, STALE);
 });
 
+/** The text of an element of an image, as a reader reads it: the five escapes of XML undone. */
+const unescaped = (text: string) =>
+  text
+    .replaceAll('&apos;', "'")
+    .replaceAll('&quot;', '"')
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&amp;', '&');
+
+/** The texts of a role in a piece of an image, in their order: their words and their ink. */
+function textsIn(svg: string, role: string): { words: string; ink: string }[] {
+  return [
+    ...svg.matchAll(new RegExp(`<text [^>]*data-type-role="${role}"[^>]*fill="([^"]+)">([^<]*)</text>`, 'g')),
+  ].map((m) => ({ words: unescaped(m[2]!), ink: m[1]! }));
+}
+
+function catalogueOf(world: ArchitectWorld): string {
+  return views(copy(world)).get(ARCHITECTURE_IMAGE)!;
+}
+
+// The chapters are read from the catalogue the files give, never from frame.json: a chapter the generator dropped or
+// renamed is seen. Each chapter is its number in its ring, then its name, both in the role of a section title; the
+// kind of a card is not drawn (the ring of the ledger alone has the accent ink) and is read from frame.json.
 Then('the cards of the catalogue are, in order', function (table: { hashes(): Record<string, string>[] }) {
-  const cards = (copy(this).frame['anchors'] as Json[]).map((a) => ({
-    number: String(a['number']),
-    name: String(a['name']),
-    kind: String(a['kind']),
+  const titles = textsIn(catalogueOf(this), 'section-title').map((t) => t.words);
+  const kinds = (copy(this).frame['anchors'] as Json[]).map((a) => String(a['kind']));
+  const cards = kinds.map((kind, i) => ({
+    number: titles[2 * i] ?? '',
+    name: titles[2 * i + 1] ?? '',
+    kind,
   }));
+  assert.equal(titles.length, 2 * kinds.length, titles.join(' | '));
   assert.deepEqual(cards, table.hashes());
 });
+
+/** A text as the image draws it: its role, its words, its ink, and the point it stands on. */
+interface DrawnText {
+  role: string;
+  words: string;
+  ink: string;
+  x: number;
+  y: number;
+}
+
+function drawnTexts(svg: string): DrawnText[] {
+  return [...svg.matchAll(/<text ([^>]*)>([^<]*)<\/text>/g)].map((m) => {
+    const attribute = (name: string) => new RegExp(`(?:^|\\s)${name}="([^"]*)"`).exec(m[1]!)?.[1] ?? '';
+    return {
+      role: attribute('data-type-role'),
+      words: unescaped(m[2]!),
+      ink: attribute('fill'),
+      x: Number(attribute('x')),
+      y: Number(attribute('y')),
+    };
+  });
+}
+
+interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** The box of a path of straight and quadratic pieces: the least and the greatest of its points, control points included. */
+function boxOf(d: string): Box {
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (const [, command, args] of d.matchAll(/([MLHVQZ])([^MLHVQZ]*)/g)) {
+    const numbers =
+      args!.trim() === ''
+        ? []
+        : args!
+            .trim()
+            .split(/[\s,]+/)
+            .map(Number);
+    if (command === 'H') xs.push(...numbers);
+    else if (command === 'V') ys.push(...numbers);
+    else numbers.forEach((n, i) => (i % 2 === 0 ? xs : ys).push(n));
+  }
+  const [x, y] = [Math.min(...xs), Math.min(...ys)];
+  return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+}
+
+/**
+ * The sheets of a piece of an image, in their order: each path drawn with a hairline or a dashed outline (a shadow has
+ * none), its box, its fill and its dash, and the texts that stand inside its box, in the order a reader reads them.
+ */
+interface DrawnSheet {
+  box: Box;
+  fill: string;
+  dash: string;
+  texts: DrawnText[];
+}
+
+function drawnSheets(piece: string): { sheets: DrawnSheet[]; outside: DrawnText[] } {
+  const sheets: DrawnSheet[] = [
+    ...piece.matchAll(
+      /<path d="([^"]+)" fill="([^"]+)" stroke="[^"]+"(?: stroke-width="[^"]+")?(?: stroke-dasharray="([^"]+)")?\/>/g,
+    ),
+  ].map((m) => ({ box: boxOf(m[1]!), fill: m[2]!, dash: m[3] ?? '', texts: [] }));
+  const outside: DrawnText[] = [];
+  for (const t of drawnTexts(piece)) {
+    const home = sheets.find(
+      ({ box }) => t.x >= box.x && t.x <= box.x + box.w && t.y >= box.y && t.y <= box.y + box.h,
+    );
+    (home ? home.texts : outside).push(t);
+  }
+  for (const s of sheets) s.texts.sort((a, b) => a.y - b.y || a.x - b.x);
+  return { sheets, outside };
+}
+
+/** The group of a brick in the catalogue, and how many groups bear its id. */
+function brickGroup(svg: string, id: string): { groups: number; group: string } {
+  return {
+    groups: svg.split(`<g id="brick-${id}" `).length - 1,
+    group: new RegExp(`<g id="brick-${id}" [^>]*>[\\s\\S]*?</g>`).exec(svg)?.[0] ?? '',
+  };
+}
+
+/** The lines of one role that follow each other in a sheet, as one text: the lines of a title, or of a text. */
+function runOf(texts: readonly DrawnText[], role: string): string {
+  const start = texts.findIndex((t) => t.role === role);
+  if (start < 0) return '';
+  const end = texts.findIndex((t, i) => i > start && t.role !== role);
+  return texts
+    .slice(start, end < 0 ? undefined : end)
+    .map((t) => t.words)
+    .join(' ');
+}
+
+/** What the catalogue draws for one brick: its group, the sheet of its place, the word of its mark, its title. */
+interface DrawnBrick {
+  groups: number;
+  status: string;
+  sheet: { fill: string; dash: string };
+  word: { words: string; ink: string } | undefined;
+  title: string;
+}
+
+function drawnBrick(svg: string, id: string): DrawnBrick {
+  const { groups, group } = brickGroup(svg, id);
+  const status = /data-status="([^"]+)"/.exec(group)?.[1] ?? '';
+  // The sheet of its place is the first sheet of its group; the second, if any, is its entry in the ledger.
+  const sheet = drawnSheets(group).sheets[0];
+  const word = sheet?.texts.find((t) => t.role === 'badge');
+  return {
+    groups,
+    status,
+    sheet: { fill: sheet?.fill ?? '', dash: sheet?.dash ?? '' },
+    word: word && { words: word.words, ink: word.ink },
+    title: runOf(sheet?.texts ?? [], 'brick-name'),
+  };
+}
+
+/** The look of each mark, said in the feature in literal colours: never read from the kit the generator draws with. */
+type Looks = Map<string, { mark: string; sheet: string; dash: string; ink: string }>;
+
+function looksOf(table: { hashes(): Record<string, string>[] }): Looks {
+  return new Map(
+    table
+      .hashes()
+      .map((row) => [
+        row['status']!,
+        { mark: row['mark']!, sheet: row['sheet']!, dash: row['dash']!, ink: row['ink']! },
+      ]),
+  );
+}
+
+Then(
+  'the catalogue the copy gives draws one sheet for every brick file, in the look of its status',
+  function (table: { hashes(): Record<string, string>[] }) {
+    const svg = catalogueOf(this);
+    const looks = looksOf(table);
+    const all = brickFiles(copy(this));
+    assert.ok(all.some(([, b]) => b['status'] === 'ready'));
+    assert.equal(svg.split('<g id="brick-').length - 1, all.length, 'one group per brick file');
+    for (const [id, b] of all) {
+      const status = b['status'] as string;
+      const look = looks.get(status);
+      assert.ok(look, `no look for ${status}`);
+      assert.deepEqual(
+        drawnBrick(svg, id),
+        {
+          groups: 1,
+          status: look.mark,
+          sheet: { fill: look.sheet, dash: look.dash },
+          word: { words: wordOf(b), ink: look.ink },
+          title: String(b['title']),
+        },
+        id,
+      );
+    }
+  },
+);
+
+Then('the copy holds a brick of each status of the table above', function () {
+  const statuses = new Set([...copy(this).bricks.values()].map((b) => (b as Json)['status']));
+  assert.deepEqual([...statuses].sort(), ['gap', 'n/a', 'next', 'ready']);
+});
+
+/** The brick files of the copy, by id. */
+const brickFiles = (c: Copy) =>
+  [...c.bricks].map(([name, value]) => [name.replace(/\.json$/, ''), value as Json] as const);
+
+/** The word of the mark, computed here from the brick file: its status, or gap and its ids. */
+const wordOf = (b: Json) =>
+  b['status'] === 'gap' ? `gap ${(b['gap'] as string[]).join(' ')}` : String(b['status']);
+
+// The whole of each brick, read from the image the copy gives and set against its file, never against the generator
+// (journal §270): where each of its sheets stands, and every text drawn on it, in the order a reader reads them. The
+// chapter of a sheet is the band between two rules of the image that holds it, named by the number and the name drawn
+// in it, which must be those frame.json gives its anchor. Its slot is read from the grid the feature states in literal
+// numbers: the column from the left edge, the row from the foot of the band, where the last row of every chapter ends.
+
+/** The grid of the places of a chapter, said in the feature in literal numbers; and the wash of a sheet of the ledger. */
+interface Grid {
+  columns: number;
+  left: number;
+  width: number;
+  height: number;
+  gap: number;
+  below: number;
+  ledger: string;
+}
+
+function gridOf(table: { rowsHash(): Record<string, string> }): Grid {
+  const row = table.rowsHash();
+  const number = (key: string) => {
+    const n = Number(row[key]);
+    assert.ok(Number.isInteger(n) && n >= 0, `the grid says no number for "${key}"`);
+    return n;
+  };
+  return {
+    columns: number('columns'),
+    left: number('left edge of the first column'),
+    width: number('width of a sheet'),
+    height: number('height of a sheet'),
+    gap: number('gap between two sheets'),
+    below: number('from the last row to the rule under the chapter'),
+    ledger: row['wash of a sheet of the ledger'] ?? '',
+  };
+}
+
+/** The bands of the catalogue between two rules, top to bottom, each with the section titles drawn inside it. */
+function chaptersOf(svg: string): { said: string; top: number; bottom: number }[] {
+  const rules = [...svg.matchAll(/<line x1="[\d.]+" y1="([\d.]+)" x2="[\d.]+" y2="\1"/g)]
+    .map((m) => Number(m[1]))
+    .sort((a, b) => a - b);
+  const titles = drawnTexts(svg).filter((t) => t.role === 'section-title');
+  return rules.slice(0, -1).map((top, i) => {
+    const bottom = rules[i + 1]!;
+    const said = titles
+      .filter((t) => t.y > top && t.y < bottom)
+      .map((t) => t.words)
+      .join(' ');
+    return { said, top, bottom };
+  });
+}
+
+/** The chapter of an anchor of frame.json, as its band says it: its number, then its name. */
+const chapterOf = (anchor: Json | undefined) =>
+  anchor ? `${String(anchor['number'])} ${String(anchor['name'])}` : 'no anchor';
+
+/** Where a sheet stands, as a reader finds it: the chapter whose band holds it, its column and its row there. */
+function placeOf(box: Box, chapters: ReturnType<typeof chaptersOf>, anchors: Json[], grid: Grid): string {
+  const chapter = chapters.find((c) => box.y >= c.top && box.y + box.h <= c.bottom);
+  if (!chapter) return `outside every chapter, at ${box.x}, ${box.y}`;
+  const rows = Number(anchors.find((a) => chapterOf(a) === chapter.said)?.['rows']);
+  const column = (box.x - grid.left) / (grid.width + grid.gap);
+  const row = rows - 1 - (chapter.bottom - grid.below - (box.y + box.h)) / (grid.height + grid.gap);
+  return `${chapter.said}, column ${column}, row ${row}`;
+}
+
+/** The place of a slot of an anchor, from the files: its chapter, its column and its row. */
+const slotSaid = (anchor: Json | undefined, slot: number, grid: Grid) =>
+  `${chapterOf(anchor)}, column ${slot % grid.columns}, row ${Math.floor(slot / grid.columns)}`;
+
+/** The texts of a sheet in the order a reader reads them, a title or a text of several lines read as one. */
+function readingOf(texts: readonly DrawnText[]): string[] {
+  const out: string[] = [];
+  texts.forEach((t, i) => {
+    const joined = (t.role === 'brick-name' || t.role === 'brick-text') && texts[i - 1]?.role === t.role;
+    if (joined) out[out.length - 1] += ` ${t.words}`;
+    else out.push(`${t.role}: ${t.words}`);
+  });
+  return out;
+}
+
+/** A sentence as the lines of a sheet give it back: its words, one space between two. */
+const wordsOf = (sentence: string) =>
+  sentence
+    .split(/\s+/)
+    .filter((w) => w !== '')
+    .join(' ');
+
+/** The words of a practice as a sheet says them, from the file: its name and its pages, or none and its reason. */
+const practiceSaid = (p: Json) =>
+  p['name'] === 'none' ? `none, ${String(p['reason'])}` : `${String(p['name'])}, ${String(p['pages'])}`;
+
+/** The badge of a brick that holds more than the practice it cites. */
+const BEYOND_BADGE = '▲ beyond';
+
+interface WholeBrick {
+  groups: number;
+  label: string;
+  title: string;
+  desc: string;
+  sheets: { place: string; size: string; fill?: string; texts: string[] }[];
+  outside: string[];
+}
+
+function drawnWhole(
+  svg: string,
+  id: string,
+  chapters: ReturnType<typeof chaptersOf>,
+  anchors: Json[],
+  grid: Grid,
+): WholeBrick {
+  const { groups, group } = brickGroup(svg, id);
+  const { sheets, outside } = drawnSheets(group);
+  return {
+    groups,
+    label: unescaped(/ aria-label="([^"]*)"/.exec(group)?.[1] ?? ''),
+    title: unescaped(/<title>([^<]*)<\/title>/.exec(group)?.[1] ?? ''),
+    desc: unescaped(/<desc>([^<]*)<\/desc>/.exec(group)?.[1] ?? ''),
+    // The fill of the sheet of its place is the look of its status, read by the rule of the looks; a sheet of the ledger
+    // has one wash whatever the status.
+    sheets: sheets.map((s, i) => ({
+      place: placeOf(s.box, chapters, anchors, grid),
+      size: `${s.box.w} × ${s.box.h}`,
+      ...(i === 0 ? {} : { fill: s.fill }),
+      texts: readingOf(s.texts),
+    })),
+    outside: outside.map((t) => `${t.role}: ${t.words}`),
+  };
+}
+
+function fileWhole(b: Json, anchors: Json[], grid: Grid): WholeBrick {
+  const word = wordOf(b);
+  const title = String(b['title']);
+  const components = (b['components'] as string[] | undefined) ?? [];
+  const beyond = b['beyond'] as Json | undefined;
+  const sentence =
+    b['status'] === 'n/a' ? `${String(b['text'])} Not applicable: ${String(b['reason'])}` : String(b['text']);
+  const size = `${grid.width} × ${grid.height}`;
+  const place = {
+    place: slotSaid(
+      anchors.find((a) => a['id'] === b['anchor']),
+      Number(b['slot']),
+      grid,
+    ),
+    size,
+    texts: [
+      `badge: ${word}`,
+      ...(beyond ? [`badge: ${BEYOND_BADGE}`] : []),
+      ...(components.length > 0 ? [`label: ${components.join(' ')}`] : []),
+      `brick-name: ${wordsOf(title)}`,
+      `brick-text: ${wordsOf(sentence)}`,
+      `label: Playbook: ${practiceSaid(b['practice'] as Json)}`,
+    ],
+  };
+  const ledger = beyond && {
+    place: slotSaid(
+      anchors.find((a) => a['kind'] === 'ledger'),
+      Number(beyond['slot']),
+      grid,
+    ),
+    size,
+    fill: grid.ledger,
+    texts: [
+      `badge: ${BEYOND_BADGE}`,
+      `brick-name: ${wordsOf(title)}`,
+      `brick-text: ${wordsOf(`architect-os: ${String(beyond['ours'])}.`)}`,
+      `label: Playbook: ${practiceSaid(beyond['playbook'] as Json)}`,
+    ],
+  };
+  return {
+    groups: 1,
+    label: `${title} · ${word}`,
+    title: `${title} · ${word}`,
+    desc: sentence,
+    sheets: ledger ? [place, ledger] : [place],
+    outside: [],
+  };
+}
+
+Then(
+  'the catalogue the copy gives draws each brick file whole, at its slot in the chapter of its card',
+  function (table: { rowsHash(): Record<string, string> }) {
+    const svg = catalogueOf(this);
+    const c = copy(this);
+    const grid = gridOf(table);
+    const anchors = c.frame['anchors'] as Json[];
+    const chapters = chaptersOf(svg);
+    assert.deepEqual(
+      chapters.map((ch) => ch.said),
+      anchors.map(chapterOf),
+      'one band between two rules for each card of frame.json, in its order',
+    );
+    for (const [id, b] of brickFiles(c))
+      assert.deepEqual(drawnWhole(svg, id, chapters, anchors, grid), fileWhole(b, anchors, grid), id);
+  },
+);
+
+// The scenarios that read the whole of each brick would hold nothing of what the copy lacks: the copy must hold a brick
+// with components, one with an entry in the ledger, one n/a, and a text the catalogue draws on two lines at least.
+Then(
+  'the copy holds a brick with components, one beyond the playbook, one n\\/a and a text drawn on two lines',
+  function () {
+    const c = copy(this);
+    const all = brickFiles(c);
+    const svg = catalogueOf(this);
+    assert.ok(
+      all.some(([, b]) => ((b['components'] as string[] | undefined) ?? []).length > 0),
+      'components',
+    );
+    assert.ok(
+      all.some(([, b]) => b['beyond'] !== undefined),
+      'beyond',
+    );
+    assert.ok(
+      all.some(([, b]) => b['status'] === 'n/a'),
+      'n/a',
+    );
+    const lines = (id: string) =>
+      (drawnSheets(brickGroup(svg, id).group).sheets[0]?.texts ?? []).filter((t) => t.role === 'brick-text')
+        .length;
+    assert.ok(
+      all.some(([id]) => lines(id) >= 2),
+      'a text on two lines',
+    );
+  },
+);
+
+Then('the catalogue the copy gives lays its sheets on the desk {string}', function (desk: string) {
+  assert.match(
+    catalogueOf(this),
+    new RegExp(`<rect x="0" y="0" width="\\d+" height="\\d+" fill="${desk}"/>`),
+  );
+});
+
+// Contrast. The relative luminance and the ratio are those of WCAG 2.2 (https://www.w3.org/TR/WCAG22/#dfn-relative-
+// luminance, #dfn-contrast-ratio); 4.5:1 is what its criterion 1.4.3, Contrast (Minimum), asks of text at level AA.
+
+/** The grounds of the paper look: the fills of paper-kit.ts on which a text is laid (the desk, the sheets, the washes). */
+const GROUNDS = [
+  'desk',
+  'sheet',
+  'chip',
+  'accentWash',
+  'operatorWash',
+  'isolatedWash',
+  'isolatedSheet',
+  'githubWash',
+  'githubSheet',
+  'providerWash',
+  'repositoryWash',
+  'ground',
+  'groundDeep',
+  'readyWash',
+  'gapWash',
+  'naWash',
+] as const satisfies readonly (keyof typeof PAPER)[];
+
+const AA = 4.5;
+
+function luminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+}
+
+function contrast(a: string, b: string): number {
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (light! + 0.05) / (dark! + 0.05);
+}
+
+/**
+ * The texts of a paper view that do not read at 4.5:1: each ink of a text, a colour of the kit, against each ground of
+ * the kit the view lays. A ground the view does not lay is not read, nor a text laid on a mark (a square, a dot).
+ */
+function contrastDefects(svg: string): string[] {
+  const nameOf = new Map<string, string>();
+  for (const [name, hex] of Object.entries(PAPER)) if (!nameOf.has(hex)) nameOf.set(hex, name);
+  const grounds: readonly string[] = GROUNDS.map((name) => PAPER[name]);
+  const laid = [
+    ...new Set(
+      [...svg.matchAll(/<(?:rect|path|circle|ellipse|polygon) [^>]*fill="([^"]+)"/g)]
+        .map((m) => m[1]!)
+        .filter((fill) => grounds.includes(fill)),
+    ),
+  ];
+  const texts = [...svg.matchAll(/<text( [^>]*)>/g)].map((m) => /fill="([^"]+)"/.exec(m[1]!)?.[1]);
+  const defects: string[] = [];
+  if (texts.includes(undefined)) defects.push('a text has no fill of its own');
+  for (const ink of new Set(texts.filter((t) => t !== undefined))) {
+    const name = nameOf.get(ink);
+    if (name === undefined) {
+      defects.push(`a text in ${ink}, a colour the kit does not hold`);
+      continue;
+    }
+    for (const ground of laid) {
+      const ratio = contrast(ink, ground);
+      if (ratio < AA)
+        defects.push(
+          `a text in ${name} reads at ${ratio.toFixed(2)}:1 on ${nameOf.get(ground)}, ${AA}:1 at least`,
+        );
+    }
+  }
+  return defects;
+}
+
+Then(
+  'every text of the committed file {string} reads at 4.5:1 on each ground it lays',
+  function (path: string) {
+    assert.deepEqual(contrastDefects(readFileSync(join(ROOT, path), 'utf8')), []);
+  },
+);
+
+// The lockup of a paper view: its first text, the kicker; its title; then the first path that is one straight rule, and
+// the first circle after it. Read from the committed file, whatever generator or hand drew it.
+Then(
+  'the lockup of the committed file {string} starts at {int}, its accent rule {int} long and its dot {int} past its end',
+  function (path: string, left: number, length: number, past: number) {
+    const svg = readFileSync(join(ROOT, path), 'utf8');
+    const texts = drawnTexts(svg);
+    const title = texts.find((t) => t.role === 'diagram-title');
+    const after = svg.slice(svg.indexOf('data-type-role="diagram-title"'));
+    const rule = /<path d="M([\d.]+) ([\d.]+)H([\d.]+)" fill="none"/.exec(after);
+    const dot = /<circle cx="([\d.]+)" cy="([\d.]+)"/.exec(after.slice(rule?.index ?? 0));
+    assert.deepEqual(
+      {
+        kicker: { role: texts[0]?.role, x: texts[0]?.x },
+        title: title?.x,
+        rule: rule && { from: Number(rule[1]), length: Number(rule[3]) - Number(rule[1]) },
+        dot: rule &&
+          dot && { past: Number(dot[1]) - Number(rule[3]), on: Number(dot[2]) === Number(rule[2]) },
+      },
+      {
+        kicker: { role: 'label', x: left },
+        title: left,
+        rule: { from: left, length },
+        dot: { past, on: true },
+      },
+    );
+  },
+);
+
+Then(
+  'every text of the view {string} the copy gives reads at 4.5:1 on each ground it lays',
+  function (path: string) {
+    const svg = views(copy(this)).get(path);
+    assert.ok(svg, `the copy gives no view ${path}`);
+    assert.deepEqual(contrastDefects(svg), []);
+  },
+);
+
+Then(
+  'the contrast of the committed view {string} of the copy is refused, including {string}',
+  function (path: string, reason: string) {
+    const svg = copy(this).svgs.get(path);
+    assert.ok(svg, `no committed view ${path}`);
+    const defects = contrastDefects(svg);
+    assert.ok(defects.includes(reason), defects.join('\n'));
+  },
+);
 
 Then(
   'no text of the committed view {string} names a commit or a count of scenarios, mutants, tests, commits or files',
@@ -308,6 +881,8 @@ When('the brick {string} is marked n\\/a in the copy', function (id: string) {
   delete b['evidence'];
   delete b['gap'];
   delete b['roadmap'];
+  // beyond belongs to a ready brick: a brick turned n/a, as one turned into a gap, says it no more.
+  delete b['beyond'];
 });
 
 /** A brick turned ready, as a pull request that builds it does: the roadmap row it alone named goes too. */
@@ -343,6 +918,11 @@ When('the brick {string} takes the slot {int} in the copy', function (id: string
   }
   b['slot'] = slot;
 });
+
+/** The sheet of the station `i` in the layout of the copy of overview.json. */
+function layoutCard(c: Copy, i: number): Json {
+  return ((c.overview['layout'] as Json)['cards'] as Json[])[i]!;
+}
 
 function overviewOf(world: ArchitectWorld): string {
   return views(copy(world)).get(OVERVIEW_IMAGE)!;
@@ -381,38 +961,43 @@ Then('the copy of overview.json is as committed', function () {
   assert.deepEqual(c.overview, c.committedOverview);
 });
 
-Then('the overview the copy gives draws no chip for the brick {string}', function (id: string) {
+Then('the overview the copy gives draws no square for the brick {string}', function (id: string) {
   assert.doesNotMatch(overviewOf(this), new RegExp(`id="chip-${id}"`));
 });
 
-/** The chip of a brick in an overview: its word, the wash and stroke of its rectangle, its dash; undefined when absent. */
-function chipOf(
+/** The square of a brick in an overview: the fill, stroke and dash of its rectangle, and its title; undefined when absent. */
+function squareOf(
   svg: string,
   id: string,
-): { word: string; fill: string; stroke: string; dash: string } | undefined {
+): { fill: string; stroke: string; dash: string; title: string } | undefined {
   const group = new RegExp(`<g id="chip-${id}"[^>]*>[\\s\\S]*?</g>`).exec(svg);
   if (!group) return undefined;
   const box = /<rect [^>]*fill="([^"]+)" stroke="([^"]+)"(?: stroke-dasharray="([^"]+)")?\/>/.exec(group[0]);
-  const word = /data-type-role="badge"[^>]*>([^<]+)</.exec(group[0]);
-  return { word: word?.[1] ?? '', fill: box?.[1] ?? '', stroke: box?.[2] ?? '', dash: box?.[3] ?? '' };
+  const title = unescaped(/<title>([^<]*)<\/title>/.exec(group[0])?.[1] ?? '');
+  return { fill: box?.[1] ?? '', stroke: box?.[2] ?? '', dash: box?.[3] ?? '', title };
+}
+
+/** The look a square of each status must have, said here and not read from the generator: filled but when next. */
+function squareLook(status: Status): { fill: string; stroke: string; dash: string } {
+  const look = PAPER_LOOK[status];
+  return { fill: status === 'next' ? 'none' : look.stroke, stroke: look.stroke, dash: look.dash ?? '' };
 }
 
 Then(
-  'the overview the copy gives draws the chip of {string} saying {string} in the look of {string}',
-  function (id: string, word: string, status: string) {
-    const look = PAPER_LOOK[status as Status];
-    assert.ok(look, `no look ${status}`);
-    assert.deepEqual(chipOf(overviewOf(this), id), {
-      word,
-      fill: look.wash,
-      stroke: look.stroke,
-      dash: look.dash ?? '',
-    });
+  'the overview the copy gives draws the square of {string} in the look of {string}',
+  function (id: string, status: string) {
+    assert.ok(PAPER_LOOK[status as Status], `no look ${status}`);
+    const drawn = squareOf(overviewOf(this), id);
+    assert.ok(drawn, `no square of ${id}`);
+    assert.deepEqual(
+      { fill: drawn.fill, stroke: drawn.stroke, dash: drawn.dash },
+      squareLook(status as Status),
+    );
   },
 );
 
 Then(
-  'the overview the copy gives draws one chip for every brick but an n\\/a one, in the look of its status',
+  'the overview the copy gives draws one square for every brick but an n\\/a one, in the look of its status',
   function () {
     const svg = overviewOf(this);
     const all = [...copy(this).bricks].map(
@@ -423,15 +1008,14 @@ Then(
       const status = b['status'] as Status;
       const drawn = svg.split(`id="chip-${id}"`).length - 1;
       if (status === 'n/a') {
-        assert.equal(drawn, 0, `the n/a brick ${id} draws a chip`);
+        assert.equal(drawn, 0, `the n/a brick ${id} draws a square`);
         continue;
       }
-      assert.equal(drawn, 1, `the ${status} brick ${id} draws ${drawn} chips`);
-      const look = PAPER_LOOK[status];
-      const word = status === 'gap' ? (b['gap'] as string[]).join(' ') : status;
+      assert.equal(drawn, 1, `the ${status} brick ${id} draws ${drawn} squares`);
+      const label = status === 'gap' ? `gap ${(b['gap'] as string[]).join(' ')}` : status;
       assert.deepEqual(
-        chipOf(svg, id),
-        { word, fill: look.wash, stroke: look.stroke, dash: look.dash ?? '' },
+        squareOf(svg, id),
+        { ...squareLook(status), title: `${String(b['title'])} · ${label}` },
         id,
       );
     }
@@ -439,12 +1023,58 @@ Then(
 );
 
 Then(
-  'the overview the copy gives draws the chip of {string} at {int}, {int}',
+  'under the row of each card, the overview the copy gives lists the ids of the gaps of the card but its core brick',
+  function () {
+    const svg = overviewOf(this);
+    const c = copy(this);
+    const cores = new Set([
+      ...(c.overview['stations'] as Json[]).map((s) => s['core'] as string),
+      (c.overview['reflect'] as Json)['core'] as string,
+    ]);
+    const bricks = [...c.bricks].map(([name, v]): Json & { id: string } => ({
+      ...(v as Json),
+      id: name.replace(/\.json$/, ''),
+    }));
+    let listed = 0;
+    for (const anchor of new Set(bricks.map((b) => b['anchor'] as string))) {
+      const gaps = bricks
+        .filter((b) => b['anchor'] === anchor && b['status'] === 'gap' && !cores.has(b.id))
+        .sort((a, b) => (a['slot'] as number) - (b['slot'] as number));
+      const line = new RegExp(
+        `<g id="gaps-${anchor}"[^>]*data-status="gap">\\s*<text [^>]*>([^<]*)</text>`,
+      ).exec(svg);
+      if (gaps.length === 0) {
+        assert.equal(line, null, `${anchor} lists gaps it does not hold`);
+        continue;
+      }
+      listed += 1;
+      assert.equal(line?.[1], `gap ${gaps.flatMap((b) => b['gap'] as string[]).join(' ')}`, anchor);
+    }
+    assert.ok(listed > 0, 'no card lists a gap');
+  },
+);
+
+Then('the overview the copy gives lists no gap under the row of {string}', function (anchor: string) {
+  assert.doesNotMatch(overviewOf(this), new RegExp(`id="gaps-${anchor}"`));
+});
+
+Then(
+  'the overview the copy gives lists {string} under the row of {string}',
+  function (label: string, anchor: string) {
+    const line = new RegExp(`<g id="gaps-${anchor}"[^>]*>\\s*<text [^>]*>([^<]*)</text>`).exec(
+      overviewOf(this),
+    );
+    assert.equal(line?.[1], label);
+  },
+);
+
+Then(
+  'the overview the copy gives draws the square of {string} at {int}, {int}',
   function (id: string, x: number, y: number) {
     const group = new RegExp(`<g id="chip-${id}"[^>]*>[\\s\\S]*?<rect x="([\\d.]+)" y="([\\d.]+)"`).exec(
       overviewOf(this),
     );
-    assert.ok(group, `no chip of ${id}`);
+    assert.ok(group, `no square of ${id}`);
     assert.deepEqual([Number(group[1]), Number(group[2])], [x, y]);
   },
 );
@@ -464,7 +1094,7 @@ const NEW_BRICK = {
   reason: 'a scenario adds it.',
 };
 
-/** A ready brick at a slot of a card: it draws a chip on the overview, where a brick marked n/a draws none. */
+/** A ready brick at a slot of a card: it draws a square on the overview, where a brick marked n/a draws none. */
 const readyBrick =
   (anchor: string, slot: number, name: string) =>
   (c: Copy): void =>
@@ -528,7 +1158,9 @@ const BREAKS: Record<string, (c: Copy) => void> = {
   'a component that is no component of the tree': (c) =>
     void (brick(c, 'fx-ship-core')['components'] = ['plugins/fx']),
   'a text past its room': (c) => void (brick(c, 'fx-ship-core')['text'] = LONG.repeat(3).trim()),
-  'a title past its two lines': (c) => void (brick(c, 'fx-ship-core')['title'] = LONG.trim()),
+  // Three lines at the paper scale (journal §270), one past the two a title has.
+  'a title past its two lines': (c) =>
+    void (brick(c, 'fx-ship-core')['title'] = (LONG + LONG.slice(0, 46)).trim()),
   'a count that changes with every pull request': (c) =>
     void (brick(c, 'fx-ship-core')['text'] = 'The gate counts 436 scenarios.'),
   'a commit': (c) => void (brick(c, 'fx-ship-core')['text'] = 'The gate as it was at 0297dcc7.'),
@@ -606,7 +1238,7 @@ const BREAKS: Record<string, (c: Copy) => void> = {
   'a lead of three lines': (c) => void (c.overview['lead'] as string[]).push('two', 'three'),
   'a point of the terrain that is a word': (c) =>
     void ((((c.overview['layout'] as Json)['terrain'] as Json[])[0]!['points'] as unknown[])[0] = 'north'),
-  'a band whose items run into its chips': (c) => {
+  'a band whose items run into its squares': (c) => {
     // Four more bricks in the free slots of the card of the foundation, and the band drawing every brick of it.
     const anchor = (c.overview['foundation'] as Json)['anchor'] as string;
     const taken = new Set(
@@ -658,7 +1290,23 @@ const BREAKS: Record<string, (c: Copy) => void> = {
     void ((explanation(c, 'merge')['requiredChecks'] as Json)['checks'] = ['gate-linux']),
   'a profile drawn through another hop than its file': (c) =>
     void ((step(c, 'walk', 'checker')['profile'] as Json)['hop'] = 'auth proxy'),
-  'an explanation taller than its cap': (c) => void (explanation(c, 'merge')['rows'] = 29),
+  'an explanation taller than its cap': (c) => void (explanation(c, 'merge')['rows'] = 22),
+  'an explanation of more rows than its motion lights': (c) => void (explanation(c, 'merge')['rows'] = 23),
+  // The long job, in the pill of a note (676 units) at the first or the last lane of merge, or as the label of a hop
+  // (680) from the first lane or to the last: the lanes are 192 wide, so the pill runs past both sides only past 960
+  // and the label only past 768. Each copy runs past one side alone, and each side is refused by its own check.
+  'a word of a step past the left of the lanes': (c) => {
+    step(c, 'merge', 'gate')['lane'] = 'host';
+    (step(c, 'merge', 'gate')['job'] as Json)['name'] = withLongJob(c);
+  },
+  'a word of a step past the right of the lanes': (c) => {
+    step(c, 'merge', 'gate')['lane'] = 'main';
+    (step(c, 'merge', 'gate')['job'] as Json)['name'] = withLongJob(c);
+  },
+  'a hop of a step past the left of the lanes': (c) =>
+    void (step(c, 'merge', 'open')['job'] = { workflow: 'ci/fx-gate.yml', name: withLongJob(c) }),
+  'a hop of a step past the right of the lanes': (c) =>
+    void (step(c, 'merge', 'scheduled')['job'] = { workflow: 'ci/fx-gate.yml', name: withLongJob(c) }),
   'explanations numbered with a gap': (c) => void (explanation(c, 'merge')['number'] = 6),
   'an explanation of one lane': (c) =>
     void (explanation(c, 'walk')['lanes'] = [(explanation(c, 'walk')['lanes'] as Json[])[0]]),
@@ -681,7 +1329,12 @@ const BREAKS: Record<string, (c: Copy) => void> = {
   'a lane label past its two lines': (c) =>
     void ((explanation(c, 'walk')['lanes'] as Json[])[0]!['label'] = LONG.trim()),
   'a mark of a step past its room': (c) => {
-    brick(c, 'fx-learn-gap')['gap'] = ['Z-1', 'Z-2', 'Z-11'];
+    // Five gaps on the roadmap, so the brick is valid and its mark alone is too wide.
+    c.roadmap.push(
+      { mark: 'gap', id: 'Z-12', label: 'A third gap' },
+      { mark: 'gap', id: 'Z-13', label: 'A fourth gap' },
+    );
+    brick(c, 'fx-learn-gap')['gap'] = ['Z-1', 'Z-2', 'Z-11', 'Z-12', 'Z-13'];
     step(c, 'merge', 'gate')['bricks'] = ['fx-learn-gap'];
   },
   // The files of the tree the views read, and the room of the drawing.
@@ -695,36 +1348,42 @@ const BREAKS: Record<string, (c: Copy) => void> = {
   },
   'a beyond slot past the capacity of the ledger': (c) =>
     void ((brick(c, 'fx-ship-core')['beyond'] as Json)['slot'] = 99),
-  'a chip past its room': (c) => void (brick(c, 'fx-learn-gap')['gap'] = ['Z-1', 'Z-11']),
-  // A word wider than the sheet of approve, the station that draws both its commands and the readers of a receipt.
-  'a command past the room of its station': (c) => {
-    const wide = 'fx-approve-with-a-name-far-too-wide-for-a-sheet';
-    const read = c.readText;
-    c.readText = (path) => {
-      const text = read(path);
-      if (path !== PACKAGE_FILE || text === undefined) return text;
-      const json = JSON.parse(text) as Json;
-      return JSON.stringify({ ...json, scripts: { ...(json['scripts'] as Json), [wide]: 'true' } });
-    };
-    (c.frame['anchors'] as Json[]).find((a) => a['id'] === 'approve')!['commands'] = [wide];
+  // Each id a row of What comes next holds, so the line alone is too long: two gaps of three ids each.
+  'the gaps of a card past the line under its row': (c) => {
+    brick(c, 'fx-learn-gap')['gap'] = ['Z-1', 'Z-2', 'Z-11'];
+    const spare = brick(c, 'fx-learn-spare');
+    delete spare['evidence'];
+    Object.assign(spare, { status: 'gap', gap: ['Z-11', 'Z-2', 'Z-1'] });
   },
-  'a reader label past the room of its station': (c) =>
-    void (((c.overview['readers'] as Json)['files'] as Json[])[0]!['label'] =
-      'compareMergedCommitAgainstReplayEvidence'),
   'a reader label with a character its font does not measure': (c) =>
     void (((c.overview['readers'] as Json)['files'] as Json[])[0]!['label'] = 'run\u{1F512}'),
-  'a station of five lines of text': (c) =>
-    void (station(c, 1)['lines'] = ['one line', 'another line', 'a third line']),
-  'the practices of a station past their three lines': (c) =>
-    void ((c.frame['anchors'] as Json[])[0]!['practices'] = [
-      'Capture intent',
-      'Requirements & design',
-      'Plan mode',
-      'Auto mode',
-      'Subagents',
-      'Feedback loop',
-      'Closing the loop',
-    ].map((name) => ({ name, pages: 'p. 11-13' }))),
+  'a layout without the point of reflect': (c) => void delete (c.overview['layout'] as Json)['reflect'],
+  'a point of reflect that is a sheet': (c) =>
+    void ((c.overview['layout'] as Json)['reflect'] = { x: 640, y: 600, w: 260 }),
+  'the sheet of reflect typed back into the layout': (c) =>
+    void ((c.overview['layout'] as Json)['reflectCard'] = { x: 640, y: 600, w: 260 }),
+  'a footer typed back into the overview': (c) => void (c.overview['footer'] = 'A footer.'),
+  // Every corner of the sheet outside the zone of GitHub, and the outline of that zone through its right edge.
+  'a sheet of the host laid across a bulge of a zone': (c) =>
+    Object.assign(layoutCard(c, 4), { x: 900, y: 20, w: 278 }),
+  // A corner of the sheet inside the basin, between two points of its outline as the check samples it.
+  'a sheet of the host whose corner clips a zone between two points of its outline': (c) =>
+    Object.assign(layoutCard(c, 0), { x: 0, y: 540 }),
+  'a sheet laid past the right edge of the image': (c) => void (layoutCard(c, 5)['x'] = 1300),
+  'the words of reflect laid over a sheet': (c) =>
+    void ((c.overview['layout'] as Json)['reflect'] = [664, 300]),
+  'the word of the host laid over the title': (c) =>
+    void ((c.overview['layout'] as Json)['host'] = [64, 150]),
+  'the word the request carries at its start laid over a sheet': (c) =>
+    void (((c.overview['layout'] as Json)['nodes'] as unknown[])[0] = [360, 480]),
+  'a sheet laid across the outline of its zone': (c) => void (layoutCard(c, 2)['y'] = 650),
+  'a sheet of the host laid inside a zone': (c) => Object.assign(layoutCard(c, 0), { x: 560, y: 880 }),
+  'a sheet laid outside the zone of its station': (c) => Object.assign(layoutCard(c, 3), { x: 1110, y: 480 }),
+  'a sheet laid over the path': (c) => Object.assign(layoutCard(c, 1), { x: 200, y: 250 }),
+  'a sheet laid over the return': (c) => Object.assign(layoutCard(c, 4), { x: 640, y: 440 }),
+  'the word of a zone laid over a sheet': (c) =>
+    void ((((c.overview['layout'] as Json)['terrain'] as Json[])[0] as Json)['word'] = [400, 950]),
+  'a sheet narrower than its row of squares': (c) => void (layoutCard(c, 0)['w'] = 200),
   'a frame title past its room': (c) => void (c.frame['title'] = LONG.repeat(2).trim()),
   'components that do not fit beside the badges': (c) => {
     // Three more components of the tree, each a directory of its own, held by the brick alone.
@@ -738,8 +1397,36 @@ const BREAKS: Record<string, (c: Copy) => void> = {
     brick(c, 'fx-ship-core')['components'] = ['tools/fx-ship', ...wide];
   },
   'a beyond past its room in the ledger': (c) =>
-    void ((brick(c, 'fx-ship-core')['beyond'] as Json)['ours'] = LONG.repeat(6).trim()),
-  'a legend past its line': (c) => void ((c.frame['legend'] as Json)['ready'] = LONG.trim()),
+    void ((brick(c, 'fx-ship-core')['beyond'] as Json)['ours'] = LONG.repeat(3).trim()),
+  // One unit past the line at the paper scale (journal §270): the four marks and their words reach 1537, 1536 at most.
+  'a legend past its line': (c) =>
+    void ((c.frame['legend'] as Json)['ready'] = (LONG + LONG.slice(0, 45)).trim()),
+  // A character past the measure of its font (paper-kit.ts) is refused by name, never drawn at a guessed width.
+  'a brick title with a character its font has no measure for': (c) =>
+    void (brick(c, 'fx-ship-core')['title'] = 'The core of sh\u00efp'),
+  'a brick text with a character its font has no measure for': (c) =>
+    void (brick(c, 'fx-ship-core')['text'] = 'A caf\u00e9 on the way.'),
+  'a practice with a character its font has no measure for': (c) =>
+    void ((brick(c, 'fx-serve-one')['practice'] as Json)['reason'] = 'ours, a caf\u00e9'),
+  'a beyond with a character its font has no measure for': (c) =>
+    void ((brick(c, 'fx-ship-core')['beyond'] as Json)['ours'] = 'a caf\u00e9'),
+  'a subtitle with a character its font has no measure for': (c) =>
+    void (c.frame['subtitle'] = 'A caf\u00e9 of the scenarios.'),
+  'a legend with a character its font has no measure for': (c) =>
+    void ((c.frame['legend'] as Json)['next'] = 'a caf\u00e9'),
+  'a card name with a character its font has no measure for': (c) =>
+    void ((c.frame['anchors'] as Json[])[0]!['name'] = '\u00c0sk'),
+  'a subtitle past its two lines': (c) => void (c.frame['subtitle'] = LONG.repeat(4).trim()),
+  // 189 characters of the monospace label, 1368 units: two past the room of a line of facts.
+  'a frame without its kicker': (c) => void delete c.frame['kicker'],
+  // 204 characters of the monospace label, 1477 units: one character past the room of the lockup, 1472; 203 fit.
+  'a kicker past its room': (c) => void (c.frame['kicker'] = 'K'.repeat(204)),
+  'a kicker with a character its font has no measure for': (c) => void (c.frame['kicker'] = 'A CAF\u00c9'),
+  'a kicker that holds the shape of a GitHub token': (c) => void (c.frame['kicker'] = TOKEN),
+  'the practices of a card past their line': (c) =>
+    void ((c.frame['anchors'] as Json[])[0]!['practices'] = [
+      { name: 'none', reason: `${LONG.repeat(2)}end` },
+    ]),
 };
 
 When('the explanation {string} has two free rows at its end', function (id: string) {
@@ -822,6 +1509,12 @@ const CHANGES: Record<string, (c: Copy) => void> = {
     void (brick(c, 'fx-learn-gap')['text'] = 'No incident channel.'),
   'the brick fx-ask-gap marked ready': (c) => markReady(c, 'fx-ask-gap'),
   'the brick fx-build-second marked ready': (c) => markReady(c, 'fx-build-second'),
+  'the brick fx-build-gap marked ready': (c) => markReady(c, 'fx-build-gap'),
+  // Z-11, which fx-build-gap leaves, stays named by fx-learn-gap, so the roadmap keeps a brick for each of its rows.
+  'the brick fx-build-gap marked gap Z-2, the id of fx-build-second': (c) => {
+    brick(c, 'fx-build-gap')['gap'] = ['Z-2'];
+    brick(c, 'fx-learn-gap')['gap'] = ['Z-1', 'Z-11'];
+  },
   'the brick fx-learn-gap marked ready': (c) => markReady(c, 'fx-learn-gap'),
   'the brick fx-approve-next marked ready': (c) => markReady(c, 'fx-approve-next'),
   'the brick fx-merge-next marked ready': (c) => markReady(c, 'fx-merge-next'),
@@ -917,6 +1610,28 @@ Then('each merged view is what the merged files give', function () {
   assert.deepEqual([...merged.keys()].sort(), [...expected.keys()].sort());
   for (const [path, svg] of merged) assert.equal(svg, expected.get(path), path);
 });
+
+Given('the base makes {}', function (name: string) {
+  const change = CHANGES[name];
+  assert.ok(change, `no change named "${name}"`);
+  change(copy(this));
+});
+
+// A line of the overview two pull requests both change is a conflict, which regenerating the views resolves; a merge
+// with no conflict into a line the merged files do not give would be a wrong picture no one sees.
+Then(
+  'git does not merge the view {string}, and merges every other into what the merged files give',
+  function (view: string) {
+    const { statuses, merged, both } = stored<Merge>(this, 'architectureMerge');
+    assert.ok((statuses.get(view) ?? 0) > 0, `git merged ${view}`);
+    const expected = views(both);
+    for (const [path, status] of statuses) {
+      if (path === view) continue;
+      assert.equal(status, 0, `git does not merge ${path}`);
+      assert.equal(merged.get(path), expected.get(path), path);
+    }
+  },
+);
 
 Then('git does not merge every view', function () {
   const { statuses } = stored<Merge>(this, 'architectureMerge');

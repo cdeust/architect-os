@@ -12,14 +12,14 @@ export type Command =
   /** `debt realign`: puts the entries of the registry back on their text. */
   | { readonly name: 'realign' }
   | { readonly name: 'compare' }
-  /** Replays the verdicts of the mutation report: the perimeter and the canary, or `--all` of them. */
-  | { readonly name: 'replay'; readonly all: boolean; readonly shard?: 1 | 2 }
+  /** Replays the verdicts of the mutation report in the perimeter and the canary, or those of one lot. */
+  | { readonly name: 'replay'; readonly shard?: 1 | 2 }
   | { readonly name: 'replay-collect' };
 
 const USAGE =
-  'usage : test-gate plan|check|inventory|inventory-check|inventory-project|inventory-collect [--job <nom>] (inventory|inventory-project --shard <1|2>) | debt [realign|compare] | replay [--all | --shard <1|2>] | replay-collect';
+  'usage : test-gate plan|check|inventory|inventory-check|inventory-project|inventory-collect [--job <nom>] (inventory|inventory-project --shard <1|2>) | debt [realign|compare] | replay [--shard <1|2>] | replay-collect';
 
-/** `plan|check [--job <name>]` (the job defaults to linux), `debt [realign|compare]`, or `replay [--all]`. */
+/** `plan|check [--job <name>]` (the job defaults to linux), `debt [realign|compare]`, or `replay [--shard <1|2>]`. */
 export function parseArguments(args: readonly string[]): Command | ReadFailure {
   const [name, ...options] = args;
   if (name === 'debt') {
@@ -34,12 +34,10 @@ export function parseArguments(args: readonly string[]): Command | ReadFailure {
   if (name === 'replay') {
     switch (flag) {
       case undefined:
-        return { name, all: false };
-      case '--all':
-        return options.length === 1 ? { name, all: true } : { failure: USAGE };
+        return { name };
       case '--shard': {
         const shard = parseShard(value, rest);
-        return shard === undefined ? { failure: USAGE } : { name, all: false, shard };
+        return shard === undefined ? { failure: USAGE } : { name, shard };
       }
     }
   }

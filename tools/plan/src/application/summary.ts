@@ -128,6 +128,19 @@ export function missingPlanSection(prepared: PreparedPlan, form: PlanForm): stri
   return form.sections.find(({ key, required }) => required && content[key] === undefined)?.title;
 }
 
+function modernizationSection(prepared: PreparedPlan): string[] {
+  if (prepared.modernization === undefined) return [];
+  return [
+    '',
+    '## Modernization behavior contract',
+    '',
+    'The operator supplies these phase obligations for this Plan. The Plan approval covers the written obligations, not the phase outcome.',
+    'Source references are not attested. Validation is planned, not executed. This contract does not establish equivalence or replace the independent Spec reviews.',
+    '',
+    literalBlock(JSON.stringify(prepared.modernization.contract, null, 2)),
+  ];
+}
+
 /** The one versioned human document shared by preview, confirmation and verification, in the order of the Plan form. */
 export function renderPlanSummary(prepared: PreparedPlan, form: PlanForm): string {
   const content = planContent(prepared);
@@ -148,6 +161,7 @@ export function renderPlanSummary(prepared: PreparedPlan, form: PlanForm): strin
       'Execution fingerprint (SHA-256): ' + prepared.approval_sha256,
       '',
       ...sections.flatMap((lines, index) => (index ? ['', ...lines] : lines)),
+      ...modernizationSection(prepared),
     ].join('\n') + '\n'
   );
 }

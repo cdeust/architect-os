@@ -1,0 +1,6 @@
+# version target asset asset-sha256 binary-sha256
+# Release of cdeust/ai-architect-mcp-codebase. Each asset was verified on 18 December 2026 by
+# gh attestation verify --signer-workflow cdeust/ai-architect-mcp-codebase/.github/workflows/release.yml
+# --source-ref refs/tags/v0.15.0 (journal §276); tools/runtime/provision-codebase.sh repeats it at each provisioning.
+0.15.0 darwin-arm64 ai-architect-mcp-codebase-macos-aarch64.tar.gz 2ea1008626fd02082924fa5138215d619f51f45795f0baaedeb2945ebe18ee1d ce62297253719c2ff603013a3aa8682efba757dcac31aeeb8f749231f88cfcfe
+0.15.0 linux-x64 ai-architect-mcp-codebase-linux-x86_64.tar.gz 60c86fca204e9be0fc2d1b44d44167b197475e77426f16606a1180b74f471960 4401dc90cf3cdf693b36fb28bc22ca8d958af44a91cb8543f95bc210461587a4

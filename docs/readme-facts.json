@@ -2,38 +2,38 @@
   "description": "The counts the technical reference states that a query of the tree computes (journal, §129): each entry is a phrase of docs/technical-reference.md, copied exactly, the count it holds, written in words or in digits, and the query, from a closed list, that gives that count. A phrase that no query of the list computes is not an entry. Read by features/steps/readme-facts.ts.",
   "facts": [
     {
-      "phrase": "What each of the five profiles may write",
-      "count": "five",
+      "phrase": "What each of the six profiles may write",
+      "count": "six",
       "form": "words",
       "query": { "name": "profile-files" }
     },
     {
-      "phrase": "from the five profile files",
-      "count": "five",
+      "phrase": "from the six profile files",
+      "count": "six",
       "form": "words",
       "query": { "name": "profile-files" }
     },
     {
-      "phrase": "All five profiles restrict writes",
-      "count": "five",
+      "phrase": "All six profiles restrict writes",
+      "count": "six",
       "form": "words",
       "query": { "name": "profile-files" }
     },
     {
-      "phrase": "each of the five profiles fails eight attacks",
-      "count": "five",
+      "phrase": "each of the six profiles fails eight attacks",
+      "count": "six",
       "form": "words",
       "query": { "name": "profile-files" }
     },
     {
-      "phrase": "all five sandbox profiles use private session directories",
-      "count": "five",
+      "phrase": "all six sandbox profiles use private session directories",
+      "count": "six",
       "form": "words",
       "query": { "name": "profile-files" }
     },
     {
-      "phrase": "All five sandbox profiles use private session directories",
-      "count": "five",
+      "phrase": "All six sandbox profiles use private session directories",
+      "count": "six",
       "form": "words",
       "query": { "name": "profile-files" }
     },

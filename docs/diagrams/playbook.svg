@@ -1,279 +1,350 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1314" width="1400" height="1314" role="img" aria-labelledby="t d" font-family="Arial">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1720" width="1600" height="1720" role="img" aria-labelledby="t d" font-family="Arial, Liberation Sans, sans-serif">
 <!--
 Typography (SVG units)
-family = Arial
-diagram-title = 32
-section-title = 25
-brick-name = 20
-brick-text = 17
-badge = 17
-legend = 17
+family = Arial, Liberation Sans, sans-serif
+family serif = Georgia, Times New Roman, serif
+family mono = Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace
+diagram-title = 40 serif
+section-title = 24 serif
+brick-name = 17
+brick-text = 15
+badge = 12 mono
+legend = 12
+label = 12 mono
 -->
-<title id="t">The practices of the playbook, and what architect-os builds of each</title>
-<desc id="d">Each practice of Anthropic&apos;s AI-native SDLC playbook is one block, at the depth its required predecessors give it, entry points at the left; an arrow goes from a practice to the one it comes before, solid when the playbook requires it, dashed when it only helps. Each block says how many of the bricks that cite the practice are ready and names the gap of each brick that is one: covered when no brick is a gap, partial when one is, not applicable when every brick is n/a. Every word of coverage is computed from the brick files.</desc>
+<title id="t">What architect-os builds of each practice</title>
+<desc id="d">Each practice of Anthropic&apos;s AI-native SDLC playbook is one block, at the depth its required predecessors give it, entry points at the top; an arrow goes from a practice to the one it comes before, solid when the playbook requires it, dashed when it only helps. Each block says how many of the bricks that cite the practice are ready and names the gap of each brick that is one: covered when no brick is a gap, partial when one is, not applicable when every brick is n/a. Every word of coverage is computed from the brick files.</desc>
+<style>@media (prefers-reduced-motion:reduce){.motion{display:none}}</style>
 <defs>
-<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1f2328"/></marker>
-<marker id="h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#c15f3c"/></marker>
-<marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#9a6700"/></marker>
+<marker id="k" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M1 1L9 5L1 9" fill="none" stroke="#4b4038" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></marker>
+<marker id="q" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M1 1L9 5L1 9" fill="none" stroke="#61554e" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></marker>
 </defs>
-<rect x="0.5" y="0.5" width="1399" height="1313" rx="10" fill="#ffffff" stroke="#d0d7de"/>
-<text x="24" y="40" data-type-role="diagram-title" font-size="32" font-weight="600" fill="#1f2328">The practices of the playbook, and what architect-os builds of each</text>
-<text x="24" y="66" data-type-role="legend" font-size="17" fill="#57606a">Figure 3 (p. 9). Coverage comes from the bricks, not a single run. The local Spec-to-Git replay (§244) did not publish the planning documents.</text>
-<g id="legend" role="group" aria-label="Legend">
-<rect x="24" y="86" width="86" height="26" rx="13" fill="#dafbe1" stroke="#1a7f37"/>
-<text x="67" y="105" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">covered</text>
-<text x="116" y="105" data-type-role="legend" font-size="17" fill="#57606a">no brick is a gap</text>
-<rect x="258" y="86" width="72" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
-<text x="294" y="105" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">partial</text>
-<text x="336" y="105" data-type-role="legend" font-size="17" fill="#57606a">a brick is a gap</text>
-<rect x="469" y="86" width="135" height="26" rx="13" fill="#eaeef2" stroke="#6e7781"/>
-<text x="536.5" y="105" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#6e7781">not applicable</text>
-<text x="610" y="105" data-type-role="legend" font-size="17" fill="#57606a">every brick is n/a</text>
-<rect x="756" y="92" width="6" height="18" rx="3" fill="#c15f3c" stroke="none"/>
-<text x="768" y="105" data-type-role="legend" font-size="17" fill="#57606a">entry point</text>
-<path d="M866 99 H900" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
-<text x="906" y="105" data-type-role="legend" font-size="17" fill="#57606a">required before</text>
-<path d="M1040 99 H1074" fill="none" stroke="#57606a" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#a)"/>
-<text x="1080" y="105" data-type-role="legend" font-size="17" fill="#57606a">helps, not required</text>
-</g>
-<text x="24" y="146" data-type-role="section-title" font-size="25" font-weight="600" fill="#1f2328">Figure 3 of the playbook, p. 9: The play dependency graph</text>
-<text x="24" y="180" data-type-role="legend" font-size="17" fill="#57606a">Entry points: nothing required</text>
-<text x="390" y="180" data-type-role="legend" font-size="17" fill="#57606a">After 1 required practice</text>
-<text x="756" y="180" data-type-role="legend" font-size="17" fill="#57606a">After 2 required practices</text>
-<text x="1122" y="180" data-type-role="legend" font-size="17" fill="#57606a">After 3 required practices</text>
+<rect x="0" y="0" width="1600" height="1720" fill="#f1eee7"/>
+<text x="64" y="70" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">ARCHITECT-OS · FIGURE 3 OF THE PLAYBOOK, P. 9</text>
+<text x="64" y="124" data-type-role="diagram-title" font-family="Georgia, Times New Roman, serif" font-size="40" font-weight="600" fill="#261d17">What architect-os builds of each practice</text>
+<path d="M64 146H180" fill="none" stroke="#cf6e39" stroke-width="2"/>
+<circle cx="186" cy="146" r="3" fill="#cf6e39"/>
+<text x="64" y="180" data-type-role="brick-text" font-size="15" fill="#4b4038">Figure 3 (p. 9). Coverage comes from the bricks, not a single run. The local Spec-to-Git replay (§244) did not publish the planning</text>
+<text x="64" y="204" data-type-role="brick-text" font-size="15" fill="#4b4038">documents.</text>
 <!-- edge capture-intent requirements-design -->
 <g id="edge-capture-intent-requirements-design" role="group" aria-label="Capture intent, then Requirements &amp; design: required before" data-from="capture-intent" data-to="requirements-design">
-<path d="M278 237 L700 237 L700 404 L756 404" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M143 474L143 788Q143 802 157 802L417 802Q431 802 431 816L431 858" fill="none" stroke="#4b4038" stroke-width="1.4" marker-end="url(#k)"/>
 </g>
 <!-- edge capture-intent closing-the-loop -->
 <g id="edge-capture-intent-closing-the-loop" role="group" aria-label="Capture intent, then Closing the loop: required before" data-from="capture-intent" data-to="closing-the-loop">
-<path d="M278 279 L1066 279 L1066 659 L1122 659" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M223 474L223 1088Q223 1102 237 1102L842 1102Q856 1102 856 1116L856 1158" fill="none" stroke="#4b4038" stroke-width="1.4" marker-end="url(#k)"/>
 </g>
 <!-- edge skills requirements-design -->
 <g id="edge-skills-requirements-design" role="group" aria-label="Skills, then Requirements &amp; design: required before" data-from="skills" data-to="requirements-design">
-<path d="M644 383 L688 383 L688 435 L756 435" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M391 746L391 776Q391 790 405 790L477 790Q491 790 491 804L491 858" fill="none" stroke="#4b4038" stroke-width="1.4" marker-end="url(#k)"/>
 </g>
 <!-- edge claude-md skills -->
 <g id="edge-claude-md-skills" role="group" aria-label="CLAUDE.md, then Skills: required before" data-from="claude-md" data-to="skills">
-<path d="M278 363 L334 363 L334 404 L390 404" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M352 474L352 516Q352 530 366 530L417 530Q431 530 431 544L431 586" fill="none" stroke="#4b4038" stroke-width="1.4" marker-end="url(#k)"/>
 </g>
 <!-- edge claude-md subagents -->
 <g id="edge-claude-md-subagents" role="group" aria-label="CLAUDE.md, then Subagents: required before" data-from="claude-md" data-to="subagents">
-<path d="M278 383 L322 383 L322 529 L390 529" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M391 474L391 504Q391 518 405 518L625 518Q639 518 639 532L639 586" fill="none" stroke="#4b4038" stroke-width="1.4" marker-end="url(#k)"/>
 </g>
 <!-- edge claude-md evals -->
 <g id="edge-claude-md-evals" role="group" aria-label="CLAUDE.md, then Evals: required before" data-from="claude-md" data-to="evals">
-<path d="M278 425 L334 425 L334 675 L390 675" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M471 474L471 516Q471 530 485 530L873 530Q887 530 887 544L887 586" fill="none" stroke="#4b4038" stroke-width="1.4" marker-end="url(#k)"/>
 </g>
 <!-- edge claude-md pr-review -->
 <g id="edge-claude-md-pr-review" role="group" aria-label="CLAUDE.md, then PR review: required before" data-from="claude-md" data-to="pr-review">
-<path d="M278 445 L346 445 L346 842 L390 842" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M510 474L510 528Q510 542 524 542L1161 542Q1175 542 1175 556L1175 586" fill="none" stroke="#4b4038" stroke-width="1.4" marker-end="url(#k)"/>
 </g>
 <!-- edge feedback-loop evals -->
 <g id="edge-feedback-loop-evals" role="group" aria-label="Feedback loop, then Evals: required before" data-from="feedback-loop" data-to="evals">
-<path d="M278 717 L390 717" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M967 474L967 586" fill="none" stroke="#4b4038" stroke-width="1.4" marker-end="url(#k)"/>
 </g>
 <!-- edge pr-review ci-cd -->
 <g id="edge-pr-review-ci-cd" role="group" aria-label="PR review, then CI/CD: required before" data-from="pr-review" data-to="ci-cd">
-<path d="M644 873 L700 873 L700 821 L756 821" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M1235 746L1235 788Q1235 802 1221 802L1149 802Q1135 802 1135 816L1135 858" fill="none" stroke="#4b4038" stroke-width="1.4" marker-end="url(#k)"/>
 </g>
 <!-- edge pr-review closing-the-loop -->
 <g id="edge-pr-review-closing-the-loop" role="group" aria-label="PR review, then Closing the loop: required before" data-from="pr-review" data-to="closing-the-loop">
-<path d="M644 842 L688 842 L688 684 L1122 684" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M1175 746L1175 776Q1175 790 1161 790L917 790Q903 790 903 804L903 1158" fill="none" stroke="#4b4038" stroke-width="1.4" marker-end="url(#k)"/>
 </g>
 <!-- edge hooks ci-cd -->
 <g id="edge-hooks-ci-cd" role="group" aria-label="Hooks, then CI/CD: required before" data-from="hooks" data-to="ci-cd">
-<path d="M278 967 L688 967 L688 863 L756 863" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M1383 474L1383 776Q1383 790 1369 790L1229 790Q1215 790 1215 804L1215 858" fill="none" stroke="#4b4038" stroke-width="1.4" marker-end="url(#k)"/>
 </g>
 <!-- edge hooks closing-the-loop -->
 <g id="edge-hooks-closing-the-loop" role="group" aria-label="Hooks, then Closing the loop: required before" data-from="hooks" data-to="closing-the-loop">
-<path d="M278 1009 L1066 1009 L1066 733 L1122 733" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M1463 474L1463 1088Q1463 1102 1449 1102L1012 1102Q998 1102 998 1116L998 1158" fill="none" stroke="#4b4038" stroke-width="1.4" marker-end="url(#k)"/>
 </g>
 <!-- edge ci-cd closing-the-loop -->
 <g id="edge-ci-cd-closing-the-loop" role="group" aria-label="CI/CD, then Closing the loop: required before" data-from="ci-cd" data-to="closing-the-loop">
-<path d="M1010 842 L1054 842 L1054 708 L1122 708" fill="none" stroke="#1f2328" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M1175 1046L1175 1076Q1175 1090 1161 1090L965 1090Q951 1090 951 1104L951 1158" fill="none" stroke="#4b4038" stroke-width="1.4" marker-end="url(#k)"/>
 </g>
 <!-- edge skills pr-review -->
 <g id="edge-skills-pr-review" role="group" aria-label="Skills, then PR review: helps, not required" data-from="skills" data-to="pr-review">
-<path d="M644 425 L700 425 L700 811 L644 811" fill="none" stroke="#57606a" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#a)"/>
+<path d="M471 746L471 788Q471 802 485 802L1102 802Q1116 802 1116 788L1116 746" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4" marker-end="url(#q)"/>
 </g>
 <!-- edge feedback-loop subagents -->
 <g id="edge-feedback-loop-subagents" role="group" aria-label="Feedback loop, then Subagents: helps, not required" data-from="feedback-loop" data-to="subagents">
-<path d="M278 675 L322 675 L322 571 L390 571" fill="none" stroke="#57606a" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#a)"/>
+<path d="M887 474L887 504Q887 518 873 518L733 518Q719 518 719 532L719 586" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4" marker-end="url(#q)"/>
 </g>
 <!-- edge requirements-design plan-mode -->
 <g id="edge-requirements-design-plan-mode" role="group" aria-label="Requirements &amp; design, then Plan mode: helps, not required" data-from="requirements-design" data-to="plan-mode">
-<path d="M756 373 L688 373 L688 258 L310 258 L310 529 L278 529" fill="none" stroke="#57606a" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#a)"/>
+<path d="M372 858L372 804Q372 790 358 790L197 790Q183 790 183 776L183 520Q183 506 197 506L625 506Q639 506 639 492L639 474" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4" marker-end="url(#q)"/>
 </g>
 <!-- edge claude-md plan-mode -->
 <g id="edge-claude-md-plan-mode" role="group" aria-label="CLAUDE.md, then Plan mode: helps, not required" data-from="claude-md" data-to="plan-mode">
-<path d="M278 404 L298 404 L298 571 L278 571" fill="none" stroke="#57606a" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#a)"/>
+<path d="M431 474L431 484Q431 494 441 494L709 494Q719 494 719 484L719 474" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4" marker-end="url(#q)"/>
 </g>
 <!-- practice capture-intent -->
-<g id="practice-capture-intent" role="group" aria-label="Capture intent, p. 11-13: partial, 3 of 4 ready, gap C-2" data-coverage="partial">
-<title>Capture intent, p. 11-13: partial, 3 of 4 ready, gap C-2</title>
-<rect x="24" y="196" width="254" height="124" rx="8" fill="#fff8c5" stroke="#9a6700" stroke-width="2" stroke-dasharray="2 3"/>
-<rect x="25" y="197" width="6" height="122" rx="3" fill="#c15f3c" stroke="none"/>
-<text x="40" y="224" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Capture intent</text>
-<text x="40" y="246" data-type-role="legend" font-size="17" fill="#57606a">p. 11-13</text>
-<rect x="40" y="252" width="72" height="26" rx="13" fill="#ffffff" stroke="#9a6700"/>
-<text x="76" y="271" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">partial</text>
-<text x="122" y="271" data-type-role="brick-text" font-size="17" fill="#1f2328">3 of 4 ready</text>
-<rect x="40" y="284" width="83" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
-<text x="81.5" y="303" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-2</text>
+<g id="practice-capture-intent" role="group" aria-label="Capture intent, p. 11-13: partial, 3 of 4 ready, gap C-2. A feature request in plain words (feature-request) · ready; Shared intent, spec and plan files (intent-committed) · gap C-2; Intent and plan forms, a capture-intent skill (intent-forms) · ready; The product owner reviews, at the Plan (product-owner-review) · ready" data-coverage="partial">
+<title>Capture intent, p. 11-13: partial, 3 of 4 ready, gap C-2. A feature request in plain words (feature-request) · ready; Shared intent, spec and plan files (intent-committed) · gap C-2; Intent and plan forms, a capture-intent skill (intent-forms) · ready; The product owner reviews, at the Plan (product-owner-review) · ready</title>
+<path d="M80 320H294Q304 320 304 330V466Q304 480 290 480H76Q66 480 66 470V334Q66 320 80 320Z" fill="#e2ddd6"/>
+<path d="M78 314H292Q302 314 302 324V460Q302 474 288 474H74Q64 474 64 464V328Q64 314 78 314Z" fill="#eae4d5" stroke="#dad5ce"/>
+<rect x="71" y="332" width="3" height="124" rx="1.5" fill="#cf6e39"/>
+<text x="82" y="354" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Capture intent</text>
+<text x="82" y="382" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#845b00">PARTIAL</text>
+<text x="288" y="382" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">p. 11-13</text>
+<rect x="82" y="394" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="98" y="394" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="114" y="394" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="130" y="394" width="12" height="14" rx="3" fill="#845b00" stroke="#845b00"/>
+<text x="82" y="430" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">3 of 4 ready</text>
+<text x="82" y="452" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#845b00">gap C-2</text>
 </g>
 <!-- practice claude-md -->
-<g id="practice-claude-md" role="group" aria-label="CLAUDE.md, p. 23-24: covered, 2 of 2 ready" data-coverage="covered">
-<title>CLAUDE.md, p. 23-24: covered, 2 of 2 ready</title>
-<rect x="24" y="342" width="254" height="124" rx="8" fill="#dafbe1" stroke="#1a7f37" stroke-width="2"/>
-<rect x="25" y="343" width="6" height="122" rx="3" fill="#c15f3c" stroke="none"/>
-<text x="40" y="370" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">CLAUDE.md</text>
-<text x="40" y="392" data-type-role="legend" font-size="17" fill="#57606a">p. 23-24</text>
-<rect x="40" y="398" width="86" height="26" rx="13" fill="#ffffff" stroke="#1a7f37"/>
-<text x="83" y="417" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">covered</text>
-<text x="136" y="417" data-type-role="brick-text" font-size="17" fill="#1f2328">2 of 2 ready</text>
+<g id="practice-claude-md" role="group" aria-label="CLAUDE.md, p. 23-24: covered, 2 of 2 ready. CLAUDE.md, held by deterministic guards (claude-md-guarded) · ready; A one-page CLAUDE.md (claude-md-one-page) · ready" data-coverage="covered">
+<title>CLAUDE.md, p. 23-24: covered, 2 of 2 ready. CLAUDE.md, held by deterministic guards (claude-md-guarded) · ready; A one-page CLAUDE.md (claude-md-one-page) · ready</title>
+<path d="M328 320H542Q552 320 552 330V466Q552 480 538 480H324Q314 480 314 470V334Q314 320 328 320Z" fill="#e2ddd6"/>
+<path d="M326 314H540Q550 314 550 324V460Q550 474 536 474H322Q312 474 312 464V328Q312 314 326 314Z" fill="#dce6dc" stroke="#dad5ce"/>
+<rect x="319" y="332" width="3" height="124" rx="1.5" fill="#cf6e39"/>
+<text x="330" y="354" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">CLAUDE.md</text>
+<text x="330" y="382" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">COVERED</text>
+<text x="536" y="382" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">p. 23-24</text>
+<rect x="330" y="394" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="346" y="394" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<text x="330" y="430" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">2 of 2 ready</text>
 </g>
 <!-- practice plan-mode -->
-<g id="practice-plan-mode" role="group" aria-label="Plan mode, p. 19-21: covered, 4 of 5 ready" data-coverage="covered">
-<title>Plan mode, p. 19-21: covered, 4 of 5 ready</title>
-<rect x="24" y="488" width="254" height="124" rx="8" fill="#dafbe1" stroke="#1a7f37" stroke-width="2"/>
-<rect x="25" y="489" width="6" height="122" rx="3" fill="#c15f3c" stroke="none"/>
-<text x="40" y="516" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Plan mode</text>
-<text x="40" y="538" data-type-role="legend" font-size="17" fill="#57606a">p. 19-21</text>
-<text x="266" y="538" data-type-role="legend" font-size="17" text-anchor="end" fill="#57606a">1 next</text>
-<rect x="40" y="544" width="86" height="26" rx="13" fill="#ffffff" stroke="#1a7f37"/>
-<text x="83" y="563" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">covered</text>
-<text x="136" y="563" data-type-role="brick-text" font-size="17" fill="#1f2328">4 of 5 ready</text>
+<g id="practice-plan-mode" role="group" aria-label="Plan mode, p. 19-21: covered, 5 of 7 ready. The approval, written by the issuer alone (approval-authority) · ready; Codebase as a sandboxed module (codebase-module) · next; The files of a Plan in the code graph (codebase-plan-files) · ready; The Anthropic model preset, connected (model-preset) · next; One issuer of admission receipts (one-issuer) · ready; The Plan, approved by its hashes (plan-approval) · ready; plan.md: the files and the risks (plan-files-risks) · ready" data-coverage="covered">
+<title>Plan mode, p. 19-21: covered, 5 of 7 ready. The approval, written by the issuer alone (approval-authority) · ready; Codebase as a sandboxed module (codebase-module) · next; The files of a Plan in the code graph (codebase-plan-files) · ready; The Anthropic model preset, connected (model-preset) · next; One issuer of admission receipts (one-issuer) · ready; The Plan, approved by its hashes (plan-approval) · ready; plan.md: the files and the risks (plan-files-risks) · ready</title>
+<path d="M576 320H790Q800 320 800 330V466Q800 480 786 480H572Q562 480 562 470V334Q562 320 576 320Z" fill="#e2ddd6"/>
+<path d="M574 314H788Q798 314 798 324V460Q798 474 784 474H570Q560 474 560 464V328Q560 314 574 314Z" fill="#dce6dc" stroke="#dad5ce"/>
+<rect x="567" y="332" width="3" height="124" rx="1.5" fill="#cf6e39"/>
+<text x="578" y="354" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Plan mode</text>
+<text x="578" y="382" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">COVERED</text>
+<text x="784" y="382" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">p. 19-21</text>
+<rect x="578" y="394" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="594" y="394" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="610" y="394" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="626" y="394" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="642" y="394" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="658" y="394" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<rect x="674" y="394" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<text x="578" y="430" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">5 of 7 ready</text>
 </g>
 <!-- practice feedback-loop -->
-<g id="practice-feedback-loop" role="group" aria-label="Feedback loop, p. 31-33: covered, 3 of 7 ready" data-coverage="covered">
-<title>Feedback loop, p. 31-33: covered, 3 of 7 ready</title>
-<rect x="24" y="634" width="254" height="124" rx="8" fill="#dafbe1" stroke="#1a7f37" stroke-width="2"/>
-<rect x="25" y="635" width="6" height="122" rx="3" fill="#c15f3c" stroke="none"/>
-<text x="40" y="662" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Feedback loop</text>
-<text x="40" y="684" data-type-role="legend" font-size="17" fill="#57606a">p. 31-33</text>
-<text x="266" y="684" data-type-role="legend" font-size="17" text-anchor="end" fill="#57606a">4 next</text>
-<rect x="40" y="690" width="86" height="26" rx="13" fill="#ffffff" stroke="#1a7f37"/>
-<text x="83" y="709" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">covered</text>
-<text x="136" y="709" data-type-role="brick-text" font-size="17" fill="#1f2328">3 of 7 ready</text>
+<g id="practice-feedback-loop" role="group" aria-label="Feedback loop, p. 31-33: covered, 3 of 7 ready. Checks with no model (checks) · ready; Fresh inputs (fresh-inputs) · ready; Scenarios written apart, then frozen (frozen-scenarios) · next; Every test, a Gherkin scenario (gherkin-suite) · ready; Mutation as a phase of the Step (mutation-phase) · next; The duration of the suite (suite-duration) · next; Gated replay across two subjects (verification-e2e) · next" data-coverage="covered">
+<title>Feedback loop, p. 31-33: covered, 3 of 7 ready. Checks with no model (checks) · ready; Fresh inputs (fresh-inputs) · ready; Scenarios written apart, then frozen (frozen-scenarios) · next; Every test, a Gherkin scenario (gherkin-suite) · ready; Mutation as a phase of the Step (mutation-phase) · next; The duration of the suite (suite-duration) · next; Gated replay across two subjects (verification-e2e) · next</title>
+<path d="M824 320H1038Q1048 320 1048 330V466Q1048 480 1034 480H820Q810 480 810 470V334Q810 320 824 320Z" fill="#e2ddd6"/>
+<path d="M822 314H1036Q1046 314 1046 324V460Q1046 474 1032 474H818Q808 474 808 464V328Q808 314 822 314Z" fill="#dce6dc" stroke="#dad5ce"/>
+<rect x="815" y="332" width="3" height="124" rx="1.5" fill="#cf6e39"/>
+<text x="826" y="354" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Feedback loop</text>
+<text x="826" y="382" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">COVERED</text>
+<text x="1032" y="382" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">p. 31-33</text>
+<rect x="826" y="394" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="842" y="394" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="858" y="394" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="874" y="394" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<rect x="890" y="394" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<rect x="906" y="394" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<rect x="922" y="394" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<text x="826" y="430" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">3 of 7 ready</text>
 </g>
 <!-- practice hooks -->
-<g id="practice-hooks" role="group" aria-label="Hooks, p. 40-43: partial, 4 of 5 ready, gap C-6" data-coverage="partial">
-<title>Hooks, p. 40-43: partial, 4 of 5 ready, gap C-6</title>
-<rect x="24" y="926" width="254" height="124" rx="8" fill="#fff8c5" stroke="#9a6700" stroke-width="2" stroke-dasharray="2 3"/>
-<rect x="25" y="927" width="6" height="122" rx="3" fill="#c15f3c" stroke="none"/>
-<text x="40" y="954" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Hooks</text>
-<text x="40" y="976" data-type-role="legend" font-size="17" fill="#57606a">p. 40-43</text>
-<rect x="40" y="982" width="72" height="26" rx="13" fill="#ffffff" stroke="#9a6700"/>
-<text x="76" y="1001" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">partial</text>
-<text x="122" y="1001" data-type-role="brick-text" font-size="17" fill="#1f2328">4 of 5 ready</text>
-<rect x="40" y="1014" width="83" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
-<text x="81.5" y="1033" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-6</text>
+<g id="practice-hooks" role="group" aria-label="Hooks, p. 40-43: partial, 4 of 6 ready, gap C-6. Gates: receipt, ruleset, resolver (approval-gates) · ready; The host holds every credential (host-credential) · ready; Guardrails the kernel enforces (kernel-guardrails) · ready; One place to write, a list to read (one-place-to-write) · next; srt per role: six profiles (srt-per-role) · ready; No forge token in a subprocess (subprocess-token) · gap C-6" data-coverage="partial">
+<title>Hooks, p. 40-43: partial, 4 of 6 ready, gap C-6. Gates: receipt, ruleset, resolver (approval-gates) · ready; The host holds every credential (host-credential) · ready; Guardrails the kernel enforces (kernel-guardrails) · ready; One place to write, a list to read (one-place-to-write) · next; srt per role: six profiles (srt-per-role) · ready; No forge token in a subprocess (subprocess-token) · gap C-6</title>
+<path d="M1320 320H1534Q1544 320 1544 330V466Q1544 480 1530 480H1316Q1306 480 1306 470V334Q1306 320 1320 320Z" fill="#e2ddd6"/>
+<path d="M1318 314H1532Q1542 314 1542 324V460Q1542 474 1528 474H1314Q1304 474 1304 464V328Q1304 314 1318 314Z" fill="#eae4d5" stroke="#dad5ce"/>
+<rect x="1311" y="332" width="3" height="124" rx="1.5" fill="#cf6e39"/>
+<text x="1322" y="354" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Hooks</text>
+<text x="1322" y="382" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#845b00">PARTIAL</text>
+<text x="1528" y="382" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">p. 40-43</text>
+<rect x="1322" y="394" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="1338" y="394" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="1354" y="394" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="1370" y="394" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="1386" y="394" width="12" height="14" rx="3" fill="#845b00" stroke="#845b00"/>
+<rect x="1402" y="394" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<text x="1322" y="430" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">4 of 6 ready</text>
+<text x="1322" y="452" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#845b00">gap C-6</text>
 </g>
 <!-- practice skills -->
-<g id="practice-skills" role="group" aria-label="Skills, p. 25-26: covered, 2 of 3 ready" data-coverage="covered">
-<title>Skills, p. 25-26: covered, 2 of 3 ready</title>
-<rect x="390" y="342" width="254" height="124" rx="8" fill="#dafbe1" stroke="#1a7f37" stroke-width="2"/>
-<text x="406" y="370" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Skills</text>
-<text x="406" y="392" data-type-role="legend" font-size="17" fill="#57606a">p. 25-26</text>
-<text x="632" y="392" data-type-role="legend" font-size="17" text-anchor="end" fill="#57606a">1 next</text>
-<rect x="406" y="398" width="86" height="26" rx="13" fill="#ffffff" stroke="#1a7f37"/>
-<text x="449" y="417" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">covered</text>
-<text x="502" y="417" data-type-role="brick-text" font-size="17" fill="#1f2328">2 of 3 ready</text>
+<g id="practice-skills" role="group" aria-label="Skills, p. 25-26: covered, 2 of 3 ready. No native skill load in a build session (native-skill-load) · next; Plugin skills, committed review agents (plugin-skills) · ready; Skills of a third-party target (target-skills) · ready" data-coverage="covered">
+<title>Skills, p. 25-26: covered, 2 of 3 ready. No native skill load in a build session (native-skill-load) · next; Plugin skills, committed review agents (plugin-skills) · ready; Skills of a third-party target (target-skills) · ready</title>
+<path d="M328 592H542Q552 592 552 602V738Q552 752 538 752H324Q314 752 314 742V606Q314 592 328 592Z" fill="#e2ddd6"/>
+<path d="M326 586H540Q550 586 550 596V732Q550 746 536 746H322Q312 746 312 736V600Q312 586 326 586Z" fill="#dce6dc" stroke="#dad5ce"/>
+<text x="330" y="626" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Skills</text>
+<text x="330" y="654" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">COVERED</text>
+<text x="536" y="654" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">p. 25-26</text>
+<rect x="330" y="666" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="346" y="666" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="362" y="666" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<text x="330" y="702" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">2 of 3 ready</text>
 </g>
 <!-- practice subagents -->
-<g id="practice-subagents" role="group" aria-label="Subagents, p. 27-29: covered, 5 of 7 ready" data-coverage="covered">
-<title>Subagents, p. 27-29: covered, 5 of 7 ready</title>
-<rect x="390" y="488" width="254" height="124" rx="8" fill="#dafbe1" stroke="#1a7f37" stroke-width="2"/>
-<text x="406" y="516" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Subagents</text>
-<text x="406" y="538" data-type-role="legend" font-size="17" fill="#57606a">p. 27-29</text>
-<text x="632" y="538" data-type-role="legend" font-size="17" text-anchor="end" fill="#57606a">2 next</text>
-<rect x="406" y="544" width="86" height="26" rx="13" fill="#ffffff" stroke="#1a7f37"/>
-<text x="449" y="563" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">covered</text>
-<text x="502" y="563" data-type-role="brick-text" font-size="17" fill="#1f2328">5 of 7 ready</text>
+<g id="practice-subagents" role="group" aria-label="Subagents, p. 27-29: covered, 5 of 7 ready. Builder: Codex in a Docker SBX VM (builder-sbx) · ready; Builder: Claude Code under srt (builder-srt) · ready; Disposable worktrees (disposable-worktrees) · next; Credential shapes before the pass commit (pass-credential-shapes) · ready; The subscription patch trial (patch-trial) · next; Scouts whose citations the host rereads (scouts) · ready; One worktree per Step (worktree-per-step) · ready" data-coverage="covered">
+<title>Subagents, p. 27-29: covered, 5 of 7 ready. Builder: Codex in a Docker SBX VM (builder-sbx) · ready; Builder: Claude Code under srt (builder-srt) · ready; Disposable worktrees (disposable-worktrees) · next; Credential shapes before the pass commit (pass-credential-shapes) · ready; The subscription patch trial (patch-trial) · next; Scouts whose citations the host rereads (scouts) · ready; One worktree per Step (worktree-per-step) · ready</title>
+<path d="M576 592H790Q800 592 800 602V738Q800 752 786 752H572Q562 752 562 742V606Q562 592 576 592Z" fill="#e2ddd6"/>
+<path d="M574 586H788Q798 586 798 596V732Q798 746 784 746H570Q560 746 560 736V600Q560 586 574 586Z" fill="#dce6dc" stroke="#dad5ce"/>
+<text x="578" y="626" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Subagents</text>
+<text x="578" y="654" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">COVERED</text>
+<text x="784" y="654" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">p. 27-29</text>
+<rect x="578" y="666" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="594" y="666" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="610" y="666" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="626" y="666" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="642" y="666" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="658" y="666" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<rect x="674" y="666" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<text x="578" y="702" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">5 of 7 ready</text>
 </g>
 <!-- practice evals -->
-<g id="practice-evals" role="group" aria-label="Evals, p. 34-35: covered, 2 of 6 ready" data-coverage="covered">
-<title>Evals, p. 34-35: covered, 2 of 6 ready</title>
-<rect x="390" y="634" width="254" height="124" rx="8" fill="#dafbe1" stroke="#1a7f37" stroke-width="2"/>
-<text x="406" y="662" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Evals</text>
-<text x="406" y="684" data-type-role="legend" font-size="17" fill="#57606a">p. 34-35</text>
-<text x="632" y="684" data-type-role="legend" font-size="17" text-anchor="end" fill="#57606a">4 next</text>
-<rect x="406" y="690" width="86" height="26" rx="13" fill="#ffffff" stroke="#1a7f37"/>
-<text x="449" y="709" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">covered</text>
-<text x="502" y="709" data-type-role="brick-text" font-size="17" fill="#1f2328">2 of 6 ready</text>
+<g id="practice-evals" role="group" aria-label="Evals, p. 34-35: covered, 2 of 6 ready. What the checks take off a review (checks-cost) · next; Review by dimension, measured (review-by-dimension) · next; Specimens of the CI review (review-specimens) · ready; Specimens of the skills and /review-pr (skill-specimens) · next; Specimens still owed (specimens-owed) · next; Prompt specimens, replayed for real (specimens) · ready" data-coverage="covered">
+<title>Evals, p. 34-35: covered, 2 of 6 ready. What the checks take off a review (checks-cost) · next; Review by dimension, measured (review-by-dimension) · next; Specimens of the CI review (review-specimens) · ready; Specimens of the skills and /review-pr (skill-specimens) · next; Specimens still owed (specimens-owed) · next; Prompt specimens, replayed for real (specimens) · ready</title>
+<path d="M824 592H1038Q1048 592 1048 602V738Q1048 752 1034 752H820Q810 752 810 742V606Q810 592 824 592Z" fill="#e2ddd6"/>
+<path d="M822 586H1036Q1046 586 1046 596V732Q1046 746 1032 746H818Q808 746 808 736V600Q808 586 822 586Z" fill="#dce6dc" stroke="#dad5ce"/>
+<text x="826" y="626" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Evals</text>
+<text x="826" y="654" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">COVERED</text>
+<text x="1032" y="654" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">p. 34-35</text>
+<rect x="826" y="666" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="842" y="666" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="858" y="666" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<rect x="874" y="666" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<rect x="890" y="666" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<rect x="906" y="666" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<text x="826" y="702" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">2 of 6 ready</text>
 </g>
 <!-- practice pr-review -->
-<g id="practice-pr-review" role="group" aria-label="PR review, p. 37-39: covered, 5 of 8 ready" data-coverage="covered">
-<title>PR review, p. 37-39: covered, 5 of 8 ready</title>
-<rect x="390" y="780" width="254" height="124" rx="8" fill="#dafbe1" stroke="#1a7f37" stroke-width="2"/>
-<text x="406" y="808" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">PR review</text>
-<text x="406" y="830" data-type-role="legend" font-size="17" fill="#57606a">p. 37-39</text>
-<text x="632" y="830" data-type-role="legend" font-size="17" text-anchor="end" fill="#57606a">3 next</text>
-<rect x="406" y="836" width="86" height="26" rx="13" fill="#ffffff" stroke="#1a7f37"/>
-<text x="449" y="855" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">covered</text>
-<text x="502" y="855" data-type-role="brick-text" font-size="17" fill="#1f2328">5 of 8 ready</text>
+<g id="practice-pr-review" role="group" aria-label="PR review, p. 37-39: covered, 5 of 8 ready. The verdict as an attested receipt (attested-verdict) · next; The @claude bot cannot weigh on it (bot-guard) · ready; The bot&apos;s token out of the secrets (bot-token) · next; The CI Claude review, security review (ci-review) · ready; The first real run of the reviews from main (review-change-merge) · next; The review runs from the files of main (review-from-main) · ready; REVIEW.md, read at the destination (review-md) · ready; Step reviews: read-only, by dimension (step-reviews) · ready" data-coverage="covered">
+<title>PR review, p. 37-39: covered, 5 of 8 ready. The verdict as an attested receipt (attested-verdict) · next; The @claude bot cannot weigh on it (bot-guard) · ready; The bot&apos;s token out of the secrets (bot-token) · next; The CI Claude review, security review (ci-review) · ready; The first real run of the reviews from main (review-change-merge) · next; The review runs from the files of main (review-from-main) · ready; REVIEW.md, read at the destination (review-md) · ready; Step reviews: read-only, by dimension (step-reviews) · ready</title>
+<path d="M1072 592H1286Q1296 592 1296 602V738Q1296 752 1282 752H1068Q1058 752 1058 742V606Q1058 592 1072 592Z" fill="#e2ddd6"/>
+<path d="M1070 586H1284Q1294 586 1294 596V732Q1294 746 1280 746H1066Q1056 746 1056 736V600Q1056 586 1070 586Z" fill="#dce6dc" stroke="#dad5ce"/>
+<text x="1074" y="626" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">PR review</text>
+<text x="1074" y="654" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">COVERED</text>
+<text x="1280" y="654" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">p. 37-39</text>
+<rect x="1074" y="666" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="1090" y="666" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="1106" y="666" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="1122" y="666" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="1138" y="666" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="1154" y="666" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<rect x="1170" y="666" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<rect x="1186" y="666" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<text x="1074" y="702" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">5 of 8 ready</text>
 </g>
 <!-- practice requirements-design -->
-<g id="practice-requirements-design" role="group" aria-label="Requirements &amp; design, p. 15-17: covered, 4 of 8 ready" data-coverage="covered">
-<title>Requirements &amp; design, p. 15-17: covered, 4 of 8 ready</title>
-<rect x="756" y="342" width="254" height="124" rx="8" fill="#dafbe1" stroke="#1a7f37" stroke-width="2"/>
-<text x="772" y="370" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Requirements &amp; design</text>
-<text x="772" y="392" data-type-role="legend" font-size="17" fill="#57606a">p. 15-17</text>
-<text x="998" y="392" data-type-role="legend" font-size="17" text-anchor="end" fill="#57606a">4 next · 1 n/a</text>
-<rect x="772" y="398" width="86" height="26" rx="13" fill="#ffffff" stroke="#1a7f37"/>
-<text x="815" y="417" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">covered</text>
-<text x="868" y="417" data-type-role="brick-text" font-size="17" fill="#1f2328">4 of 8 ready</text>
+<g id="practice-requirements-design" role="group" aria-label="Requirements &amp; design, p. 15-17: covered, 4 of 8 ready · 1 n/a. Define v1, from a pinned bundle (define-reader) · ready; The evidence desk, S.3 and S.4 (evidence-desk-next) · next; The evidence desk (evidence-desk) · ready; Explorations before the Plan (explorations) · next; A spec fired by the intent&apos;s merge (intent-merge-trigger) · n/a; A judge from another provider (other-judge) · next; plan:spec, Spec on read-only sessions (plan-spec) · ready; Spec to Step: one policy snapshot (policy-skills) · ready; A Spec release, sandboxed and gated (spec-release) · next" data-coverage="covered">
+<title>Requirements &amp; design, p. 15-17: covered, 4 of 8 ready · 1 n/a. Define v1, from a pinned bundle (define-reader) · ready; The evidence desk, S.3 and S.4 (evidence-desk-next) · next; The evidence desk (evidence-desk) · ready; Explorations before the Plan (explorations) · next; A spec fired by the intent&apos;s merge (intent-merge-trigger) · n/a; A judge from another provider (other-judge) · next; plan:spec, Spec on read-only sessions (plan-spec) · ready; Spec to Step: one policy snapshot (policy-skills) · ready; A Spec release, sandboxed and gated (spec-release) · next</title>
+<path d="M328 864H542Q552 864 552 874V1038Q552 1052 538 1052H324Q314 1052 314 1042V878Q314 864 328 864Z" fill="#e2ddd6"/>
+<path d="M326 858H540Q550 858 550 868V1032Q550 1046 536 1046H322Q312 1046 312 1036V872Q312 858 326 858Z" fill="#dce6dc" stroke="#dad5ce"/>
+<text x="330" y="898" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Requirements &amp;</text>
+<text x="330" y="926" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">design</text>
+<text x="330" y="954" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">COVERED</text>
+<text x="536" y="954" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">p. 15-17</text>
+<rect x="330" y="966" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="346" y="966" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="362" y="966" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="378" y="966" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="394" y="966" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<rect x="410" y="966" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<rect x="426" y="966" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<rect x="442" y="966" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<rect x="458" y="966" width="12" height="14" rx="3" fill="#84786f" stroke="#84786f"/>
+<text x="330" y="1002" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">4 of 8 ready · 1 n/a</text>
 </g>
 <!-- practice ci-cd -->
-<g id="practice-ci-cd" role="group" aria-label="CI/CD, p. 44-46: partial, 5 of 12 ready, gap C-5b" data-coverage="partial">
-<title>CI/CD, p. 44-46: partial, 5 of 12 ready, gap C-5b</title>
-<rect x="756" y="780" width="254" height="124" rx="8" fill="#fff8c5" stroke="#9a6700" stroke-width="2" stroke-dasharray="2 3"/>
-<text x="772" y="808" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">CI/CD</text>
-<text x="772" y="830" data-type-role="legend" font-size="17" fill="#57606a">p. 44-46</text>
-<text x="998" y="830" data-type-role="legend" font-size="17" text-anchor="end" fill="#57606a">6 next · 1 n/a</text>
-<rect x="772" y="836" width="72" height="26" rx="13" fill="#ffffff" stroke="#9a6700"/>
-<text x="808" y="855" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">partial</text>
-<text x="854" y="855" data-type-role="brick-text" font-size="17" fill="#1f2328">5 of 12 ready</text>
-<rect x="772" y="868" width="93" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
-<text x="818.5" y="887" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-5b</text>
+<g id="practice-ci-cd" role="group" aria-label="CI/CD, p. 44-46: partial, 5 of 12 ready · 1 n/a, gap C-5b. Spec to local Git: branch delivered (deliver) · ready; The delivery gate (delivery-gate) · next; The delivery identity, from the target (delivery-identity) · ready; The host issues the delivery token (delivery-token) · next; Deploy and roll back (deploy-rollback) · n/a; A durable intent before the effect (durable-intent) · ready; The gate under the sandbox (gate-in-sandbox) · next; The gate signs its result from main (gate-signed) · next; The gate: changed-line mutation (gate) · ready; Sharded hosted CI (hosted-ci) · ready; The verdict, a required check (required-verdict) · gap C-5b; Delivery to any target, from a fork (target-delivery) · next; A sandboxed gate for a third-party tree (third-party-gate) · next" data-coverage="partial">
+<title>CI/CD, p. 44-46: partial, 5 of 12 ready · 1 n/a, gap C-5b. Spec to local Git: branch delivered (deliver) · ready; The delivery gate (delivery-gate) · next; The delivery identity, from the target (delivery-identity) · ready; The host issues the delivery token (delivery-token) · next; Deploy and roll back (deploy-rollback) · n/a; A durable intent before the effect (durable-intent) · ready; The gate under the sandbox (gate-in-sandbox) · next; The gate signs its result from main (gate-signed) · next; The gate: changed-line mutation (gate) · ready; Sharded hosted CI (hosted-ci) · ready; The verdict, a required check (required-verdict) · gap C-5b; Delivery to any target, from a fork (target-delivery) · next; A sandboxed gate for a third-party tree (third-party-gate) · next</title>
+<path d="M1072 864H1286Q1296 864 1296 874V1038Q1296 1052 1282 1052H1068Q1058 1052 1058 1042V878Q1058 864 1072 864Z" fill="#e2ddd6"/>
+<path d="M1070 858H1284Q1294 858 1294 868V1032Q1294 1046 1280 1046H1066Q1056 1046 1056 1036V872Q1056 858 1070 858Z" fill="#eae4d5" stroke="#dad5ce"/>
+<text x="1074" y="898" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">CI/CD</text>
+<text x="1074" y="926" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#845b00">PARTIAL</text>
+<text x="1280" y="926" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">p. 44-46</text>
+<rect x="1074" y="938" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="1090" y="938" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="1106" y="938" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="1122" y="938" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="1138" y="938" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="1154" y="938" width="12" height="14" rx="3" fill="#845b00" stroke="#845b00"/>
+<rect x="1170" y="938" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<rect x="1186" y="938" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<rect x="1202" y="938" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<rect x="1218" y="938" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<rect x="1234" y="938" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<rect x="1250" y="938" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<rect x="1266" y="938" width="12" height="14" rx="3" fill="#84786f" stroke="#84786f"/>
+<text x="1074" y="974" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">5 of 12 ready · 1 n/a</text>
+<text x="1074" y="996" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#845b00">gap C-5b</text>
 </g>
 <!-- practice closing-the-loop -->
-<g id="practice-closing-the-loop" role="group" aria-label="Closing the loop, p. 48-51: partial, 5 of 8 ready, gap C-3" data-coverage="partial">
-<title>Closing the loop, p. 48-51: partial, 5 of 8 ready, gap C-3</title>
-<rect x="1122" y="634" width="254" height="124" rx="8" fill="#fff8c5" stroke="#9a6700" stroke-width="2" stroke-dasharray="2 3"/>
-<text x="1138" y="662" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Closing the loop</text>
-<text x="1138" y="684" data-type-role="legend" font-size="17" fill="#57606a">p. 48-51</text>
-<text x="1364" y="684" data-type-role="legend" font-size="17" text-anchor="end" fill="#57606a">2 next</text>
-<rect x="1138" y="690" width="72" height="26" rx="13" fill="#ffffff" stroke="#9a6700"/>
-<text x="1174" y="709" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">partial</text>
-<text x="1220" y="709" data-type-role="brick-text" font-size="17" fill="#1f2328">5 of 8 ready</text>
-<rect x="1138" y="722" width="83" height="26" rx="13" fill="#fff8c5" stroke="#9a6700"/>
-<text x="1179.5" y="741" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#9a6700">gap C-3</text>
+<g id="practice-closing-the-loop" role="group" aria-label="Closing the loop, p. 48-51: partial, 5 of 9 ready, gap C-3. The error base, written by the host (error-base) · ready; The exact cost of a planning (planning-cost-exact) · next; The playbook in the watch register (playbook-watched) · ready; The effect of the reflection (reflection-effect) · next; A red scheduled run becomes an intent (run-to-intent) · gap C-3; The cost of an accepted Step (step-cost) · ready; A refused Step goes back by itself (step-next) · ready; The reading of the watch, the inventory (watch-reading) · next; The watch of Anthropic (watch) · ready" data-coverage="partial">
+<title>Closing the loop, p. 48-51: partial, 5 of 9 ready, gap C-3. The error base, written by the host (error-base) · ready; The exact cost of a planning (planning-cost-exact) · next; The playbook in the watch register (playbook-watched) · ready; The effect of the reflection (reflection-effect) · next; A red scheduled run becomes an intent (run-to-intent) · gap C-3; The cost of an accepted Step (step-cost) · ready; A refused Step goes back by itself (step-next) · ready; The reading of the watch, the inventory (watch-reading) · next; The watch of Anthropic (watch) · ready</title>
+<path d="M824 1164H1038Q1048 1164 1048 1174V1310Q1048 1324 1034 1324H820Q810 1324 810 1314V1178Q810 1164 824 1164Z" fill="#e2ddd6"/>
+<path d="M822 1158H1036Q1046 1158 1046 1168V1304Q1046 1318 1032 1318H818Q808 1318 808 1308V1172Q808 1158 822 1158Z" fill="#eae4d5" stroke="#dad5ce"/>
+<text x="826" y="1198" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Closing the loop</text>
+<text x="826" y="1226" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#845b00">PARTIAL</text>
+<text x="1032" y="1226" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">p. 48-51</text>
+<rect x="826" y="1238" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="842" y="1238" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="858" y="1238" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="874" y="1238" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="890" y="1238" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<rect x="906" y="1238" width="12" height="14" rx="3" fill="#845b00" stroke="#845b00"/>
+<rect x="922" y="1238" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<rect x="938" y="1238" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<rect x="954" y="1238" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<text x="826" y="1274" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">5 of 9 ready</text>
+<text x="826" y="1296" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#845b00">gap C-3</text>
 </g>
+<path d="M0 1384Q800 1370 1600 1384V1720H0Z" fill="#e9e6df"/>
 <g id="outside" role="group" aria-label="In the playbook, drawn in no dependency graph">
-<rect x="24" y="1076" width="1352" height="184" rx="10" fill="#f6f8fa" stroke="#d0d7de"/>
-<text x="36" y="1110" data-type-role="section-title" font-size="25" font-weight="600" fill="#1f2328">In the playbook, drawn in no dependency graph</text>
+<text x="64" y="1428" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">In the playbook, drawn in no dependency graph</text>
 </g>
 <!-- practice auto-mode -->
-<g id="practice-auto-mode" role="group" aria-label="Auto mode, p. 21: covered, 1 of 1 ready" data-coverage="covered">
-<title>Auto mode, p. 21: covered, 1 of 1 ready</title>
-<rect x="24" y="1122" width="254" height="124" rx="8" fill="#dafbe1" stroke="#1a7f37" stroke-width="2"/>
-<text x="40" y="1150" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Auto mode</text>
-<text x="40" y="1172" data-type-role="legend" font-size="17" fill="#57606a">p. 21</text>
-<rect x="40" y="1178" width="86" height="26" rx="13" fill="#ffffff" stroke="#1a7f37"/>
-<text x="83" y="1197" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#1a7f37">covered</text>
-<text x="136" y="1197" data-type-role="brick-text" font-size="17" fill="#1f2328">1 of 1 ready</text>
+<g id="practice-auto-mode" role="group" aria-label="Auto mode, p. 21: covered, 1 of 1 ready. Auto mode, inside srt (auto-mode) · ready" data-coverage="covered">
+<title>Auto mode, p. 21: covered, 1 of 1 ready. Auto mode, inside srt (auto-mode) · ready</title>
+<path d="M80 1468H294Q304 1468 304 1478V1614Q304 1628 290 1628H76Q66 1628 66 1618V1482Q66 1468 80 1468Z" fill="#e2ddd6"/>
+<path d="M78 1462H292Q302 1462 302 1472V1608Q302 1622 288 1622H74Q64 1622 64 1612V1476Q64 1462 78 1462Z" fill="#dce6dc" stroke="#dad5ce"/>
+<text x="82" y="1502" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Auto mode</text>
+<text x="82" y="1530" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">COVERED</text>
+<text x="288" y="1530" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">p. 21</text>
+<rect x="82" y="1542" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<text x="82" y="1578" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">1 of 1 ready</text>
 </g>
 <!-- practice claude-on-call -->
-<g id="practice-claude-on-call" role="group" aria-label="Claude on call, p. 51-52: not applicable" data-coverage="not applicable">
-<title>Claude on call, p. 51-52: not applicable</title>
-<rect x="390" y="1122" width="254" height="124" rx="8" fill="#eaeef2" stroke="#6e7781" stroke-width="2"/>
-<text x="406" y="1150" data-type-role="brick-name" font-size="20" font-weight="600" fill="#1f2328">Claude on call</text>
-<text x="406" y="1172" data-type-role="legend" font-size="17" fill="#57606a">p. 51-52</text>
-<text x="632" y="1172" data-type-role="legend" font-size="17" text-anchor="end" fill="#57606a">1 n/a</text>
-<rect x="406" y="1178" width="135" height="26" rx="13" fill="#ffffff" stroke="#6e7781"/>
-<text x="473.5" y="1197" data-type-role="badge" font-size="17" font-weight="600" text-anchor="middle" fill="#6e7781">not applicable</text>
+<g id="practice-claude-on-call" role="group" aria-label="Claude on call, p. 51-52: not applicable, 1 n/a. Claude on call with Claude Tag (claude-on-call) · n/a" data-coverage="not applicable">
+<title>Claude on call, p. 51-52: not applicable, 1 n/a. Claude on call with Claude Tag (claude-on-call) · n/a</title>
+<path d="M328 1468H542Q552 1468 552 1478V1614Q552 1628 538 1628H324Q314 1628 314 1618V1482Q314 1468 328 1468Z" fill="#e2ddd6"/>
+<path d="M326 1462H540Q550 1462 550 1472V1608Q550 1622 536 1622H322Q312 1622 312 1612V1476Q312 1462 326 1462Z" fill="#eae7e2" stroke="#dad5ce"/>
+<text x="330" y="1502" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Claude on call</text>
+<text x="330" y="1530" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">N/A</text>
+<text x="536" y="1530" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">p. 51-52</text>
+<rect x="330" y="1542" width="12" height="14" rx="3" fill="#84786f" stroke="#84786f"/>
+<text x="330" y="1578" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">1 n/a</text>
 </g>
-<text x="24" y="1294" data-type-role="legend" font-size="17" fill="#57606a">Beyond the playbook: 15 bricks cite no practice of the playbook: they are beyond it, and the catalogue, architecture.svg, draws them.</text>
+<text x="808" y="1502" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Beyond the playbook</text>
+<text x="808" y="1530" data-type-role="brick-text" font-size="15" fill="#4b4038">15 bricks cite no practice of the playbook: they are beyond it, and the catalogue, architecture.svg, draws them.</text>
+<g id="legend" role="group" aria-label="Legend">
+<rect x="64" y="1675" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<text x="82" y="1686" data-type-role="legend" font-size="12" fill="#61554e">ready, on main with its scenarios</text>
+<rect x="284.1" y="1675" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<text x="302.1" y="1686" data-type-role="legend" font-size="12" fill="#61554e">next, on the roadmap</text>
+<rect x="443.5" y="1675" width="12" height="14" rx="3" fill="#845b00" stroke="#845b00"/>
+<text x="461.5" y="1686" data-type-role="legend" font-size="12" fill="#61554e">gap, a practice we lack</text>
+<path d="M611.5120000000001 1682H645.5120000000001" fill="none" stroke="#4b4038" stroke-width="1.4" marker-end="url(#k)"/>
+<text x="653.5" y="1686" data-type-role="legend" font-size="12" fill="#61554e">required before</text>
+<path d="M763.5120000000001 1682H797.5120000000001" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4" marker-end="url(#q)"/>
+<text x="805.5" y="1686" data-type-role="legend" font-size="12" fill="#61554e">helps, not required</text>
+<rect x="933.5120000000001" y="1673" width="3" height="16" rx="1.5" fill="#cf6e39"/>
+<text x="945.5" y="1686" data-type-role="legend" font-size="12" fill="#61554e">entry point, nothing required before it</text>
+</g>
 </svg>

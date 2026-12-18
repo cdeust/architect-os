@@ -1,12 +1,18 @@
 import { z } from 'zod';
 
+export const BEHAVIOR_CONTRACT_MAX_BYTES = 64 * 1024;
+
 const digest = z.string().regex(/^[a-f0-9]{64}$/u);
 const oid = z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u);
 const text = z
   .string()
   .min(1)
   .max(384)
-  .refine((value) => /\S/u.test(value) && !/[\p{Cc}\p{Cf}]/u.test(value));
+  .refine(
+    (value) =>
+      /\S/u.test(value) &&
+      !/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]/u.test(value),
+  );
 // Only reviewer notes are multiline. Validate without normalizing the supplied bytes.
 const reviewNote = z
   .string()
@@ -71,8 +77,13 @@ const packet = z
       basis.kind !== 'p0_rules' || new Set(basis.rules.map(({ id }) => id)).size === basis.rules.length,
   );
 
+export type ModernizationBehaviorContract = z.output<typeof packet>;
+
+export const parseModernizationBehaviorContract = (raw: unknown): ModernizationBehaviorContract =>
+  packet.parse(raw);
+
 export function readModernizationBehaviorContract(raw: unknown) {
-  const data = packet.parse(raw);
+  const data = parseModernizationBehaviorContract(raw);
   const blockers: { code: string; rule_id?: string; review_note?: string }[] = [];
   if (!data.phase.modules.length || !data.phase.entry_conditions.length || !data.phase.exit_conditions.length)
     blockers.push({ code: 'PHASE_BOUNDARIES_MISSING' });
@@ -86,6 +97,7 @@ export function readModernizationBehaviorContract(raw: unknown) {
     if (!data.basis.inputs.length || !data.basis.expected_outputs.length)
       blockers.push({ code: 'BASELINE_BEHAVIOR_MISSING' });
   } else {
+    if (data.phase.mode === 'uplift') blockers.push({ code: 'UPLIFT_BASELINE_REQUIRED' });
     if (!data.basis.rules.length) blockers.push({ code: 'P0_RULES_MISSING' });
     for (const entry of data.basis.rules) {
       if (!entry.sources.length) blockers.push({ code: 'P0_SOURCE_MISSING', rule_id: entry.id });
