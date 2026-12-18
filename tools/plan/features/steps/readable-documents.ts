@@ -147,6 +147,22 @@ Then(
   },
 );
 
+When('its policy sets only the build', function (this: World) {
+  // The receipt does not bind the policy: the reviewed Plan stays as it is.
+  const item = laid(this);
+  const policy = JSON.parse(item.sources.policy);
+  item.sources = {
+    ...item.sources,
+    policy: JSON.stringify({ step: { build: policy.step.build }, scout_questions: {} }),
+  };
+});
+
+Then('the exact settings of plan.md are:', function (this: World, settings: string) {
+  const page = laid(this).plan!;
+  const start = page.indexOf('The exact settings:\n\n') + 'The exact settings:\n\n'.length;
+  assert.equal(page.slice(start, page.indexOf('\n\n## ', start)), settings);
+});
+
 When('nothing changes', function () {
   // The fixture as committed.
 });

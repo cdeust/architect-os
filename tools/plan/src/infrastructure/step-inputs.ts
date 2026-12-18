@@ -14,8 +14,10 @@ export function readStepInputs(text: string): StepInputs {
   ) {
     throw new Error('PLAN_SCOUT_QUESTIONS_INVALID');
   }
+  const written = policy.step as object;
   return {
     step,
+    defaults: Object.keys(step).filter((key) => !Object.hasOwn(written, key)),
     questions: Object.fromEntries(step.scouts.map(({ name }) => [`scout.${name}.md`, questions[name]!])),
   };
 }

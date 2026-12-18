@@ -6,8 +6,9 @@ import { z } from 'zod';
  * paragraph separator, a default-ignorable code point (fillers such as U+3164 and U+034F, variation selectors U+FE00 to
  * U+FE0F and U+E0100 to U+E01EF, the emoji presentation selector U+FE0F included) and the blank Braille pattern U+2800.
  * The one class of the repository. A text a model or a person wrote that holds one is refused where it is read
- * (`readableText`, `readableLine`); a text the host only relays (a review's finding, a command's output) shows each as
- * its escape (`quoted` of packages/sandbox, `visible` of the Plan's layout, `inert` of the pull request's body).
+ * (`readableText`, `readableLine`). The relays that use the class show each as its escape: `quoted` of
+ * packages/sandbox (the next pass, the commit of a pass, the skills of a target, a claim, the reflection), `visible` of
+ * the Plan's layout, `inert` of the pull request's body and the echo of the intent.
  */
 export const unseenCharacters = () =>
   /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]/gu;

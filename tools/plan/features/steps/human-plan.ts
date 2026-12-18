@@ -1015,7 +1015,8 @@ Then(
     );
     assert.deepEqual(
       out.split('\n').filter((line) => /^[-*] `?parallel/.test(line)),
-      ['- `parallel`: 2'],
+      // The fixture's policy file sets no `parallel`: the host's default, said as such (journal, §282).
+      ['- `parallel` (host default): 2'],
     );
   },
 );

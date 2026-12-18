@@ -187,6 +187,13 @@ Feature: The files and the risks a plan proposal names, read as written and refu
       | variation selector 17  | U+E0100    |
       | blank Braille          | U+2800     |
 
+  Scenario: the class is Spec's, case by case, on the fixture both repositories pin
+    Spec's twin pull request (#488) wrote 65 cases in ASCII and pinned them by their SHA-256; this repository holds the
+    same bytes. Each case gives the first code point of the class in a text of several lines and in a text of one
+    line, or none: both repositories play them against their own rule (journal, §282).
+    Then the copy of Spec's fixture "unseen-characters.json" has the SHA-256 that "unseen-characters.sha256" pins
+    And each of its 65 cases gives the code point it names, in a text of several lines and in a text of one line
+
   Scenario: a line break stays in a text of several lines, and is refused in a risk and in the name of a run
     A tab is refused everywhere: the layout would show it as its code, not as written.
     Then each reader of a text of several lines keeps a line break, the reader of the run refuses it by "U+000A" at "handoff.run_id", and both proposal readers refuse it in a risk

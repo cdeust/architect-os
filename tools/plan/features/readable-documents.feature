@@ -76,13 +76,32 @@ Feature: The specification and the plan a person reads, laid out by the host fro
       | two drafters, two reviewers | clsx-set | the plan was drafted by "openai gpt-5-2" and reviewed by "google gemini-3-pro" | The requirements, criteria and work items, the goal, how it will be checked, the files and the risks on this page were drafted by the models `anthropic claude-sonnet-5-5` and `openai gpt-5-2` and reviewed by the models `anthropic claude-opus-5-5` and `google gemini-3-pro`; no model reviewed a text it drafted. | The requirements, criteria and work items on this page were drafted by the model `anthropic claude-sonnet-5-5` and reviewed by the model `anthropic claude-opus-5-5`; no model reviewed a text it drafted. |
       | no receipt                  | clsx-set | its first requirement reads "unchanged"                                        | Who drafted the requirements, criteria and work items, the goal, how it will be checked, the files and the risks on this page is not recorded, and no review of them is recorded.                                                           | Who drafted the requirements, criteria and work items on this page is not recorded, and no review of them is recorded.                                                 |
 
+  Scenario: what the policy file does not set is shown as the host's default, never as the operator's
+    The host fills what a policy leaves out (`parseStepPolicy`: no scout, no check, no review, two sessions at a time).
+    The page says which values the file set and which the host chose; the policy of the demonstration sets only these.
+    Given the Plan fixture "clsx-set"
+    When its policy sets only the build
+    And the host lays out its documents
+    Then plan.md says "The questions for the scouts and the settings of how the work is carried out, the skills of the target apart, come from the operator's policy file, or the host's defaults where the file sets nothing; no review receipt binds them."
+    And the exact settings of plan.md are:
+      """
+      - `build`:
+        - `model`: `claude-sonnet-5-5`
+        - `effort`: `medium`
+        - `limitSeconds`: 1200
+      - `scouts` (host default): none
+      - `checks` (host default): none
+      - `reviews` (host default): none
+      - `parallel` (host default): 2
+      """
+
   Scenario: the skills of the target a reviewed Plan binds are said bound by its review, never set apart with the policy
     Spec's receipt binds the skills of the target with the proposal (`policy_skills` in `plan_sha256`); the policy file
     and its scout questions it does not bind. The page says what the host knows of each, and nothing more.
     Given the Plan fixture "clsx-set"
     When the plan's review bound the skills "release-notes" and "testing" of the target at its commit
     And the host lays out its documents
-    Then plan.md says "The questions for the scouts and the settings of how the work is carried out, the skills of the target apart, come from the operator's policy file, which no review receipt binds."
+    Then plan.md says "The questions for the scouts and the settings of how the work is carried out, the skills of the target apart, come from the operator's policy file, or the host's defaults where the file sets nothing; no review receipt binds them."
     And plan.md holds the line "- The skills of the target listed under `policy_skills` in the exact settings, at the commit shown there, are bound by the receipt of that review of the plan."
     And plan.md lists the skills "release-notes" and "testing" under `policy_skills` in the exact settings
 
@@ -92,7 +111,7 @@ Feature: The specification and the plan a person reads, laid out by the host fro
     Given the Plan fixture "clsx-set"
     When its policy asks the scout "scope" "Which files hold the parser?"
     And the host lays out its documents
-    Then plan.md says "The questions for the scouts and the settings of how the work is carried out, the skills of the target apart, come from the operator's policy file, which no review receipt binds."
+    Then plan.md says "The questions for the scouts and the settings of how the work is carried out, the skills of the target apart, come from the operator's policy file, or the host's defaults where the file sets nothing; no review receipt binds them."
     And plan.md says the review of the receipt covers only "the requirements, criteria and work items" and "the goal, how it will be checked, the files and the risks"
 
   Scenario: a value no contract lets through is still laid out as data: an empty value, a pipe in a table cell

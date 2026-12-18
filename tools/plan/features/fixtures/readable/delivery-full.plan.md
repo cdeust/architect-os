@@ -4,7 +4,7 @@ The plan the operator reads and approves before any work starts. Architect OS la
 
 The requirements, criteria and work items, the goal, how it will be checked, the files and the risks on this page were drafted by the model `anthropic claude-fable-5-2` and reviewed by the model `anthropic claude-opus-5-5`; no model reviewed a text it drafted.
 
-The questions for the scouts and the settings of how the work is carried out, the skills of the target apart, come from the operator's policy file, which no review receipt binds.
+The questions for the scouts and the settings of how the work is carried out, the skills of the target apart, come from the operator's policy file, or the host's defaults where the file sets nothing; no review receipt binds them.
 
 - Plan fingerprint (SHA-256): `638cab40630d51ea6d6c10d30a18f5a57456ca7aa230c892f3ee2381b5cc2e04`
 - Planning run: `run_human_demo`
@@ -99,7 +99,7 @@ The exact settings:
   - `model`: `claude-sonnet-5-5`
   - `effort`: `medium`
   - `limitSeconds`: 60
-- `scouts`: none
+- `scouts` (host default): none
 - `checks`:
   - item 1:
     - `name`: `lint`
@@ -120,7 +120,7 @@ The exact settings:
     - `effort`: `high`
     - `limitSeconds`: 120
     - `name`: `security`
-- `parallel`: 2
+- `parallel` (host default): 2
 
 ## Questions answered before building
 
@@ -130,7 +130,7 @@ None stated in the plan.
 
 ## Independent review of this plan
 
-Which model drafted the specification and the plan's own text, and which other model reviewed each of them; the plan's review also binds the skills of the target, never the operator's policy file or the scout questions.
+Which model drafted the specification and the plan's own text, and which other model reviewed each of them, as the receipt of their review records it.
 
 - The requirements, criteria and work items were drafted by `anthropic claude-fable-5-2` and reviewed by `anthropic claude-opus-5-5`: clear, no finding left open.
 - The goal, how it will be checked, the files and the risks were drafted by `anthropic claude-fable-5-2` and reviewed by `anthropic claude-opus-5-5`: clear, no finding left open.

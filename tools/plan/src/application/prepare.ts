@@ -41,6 +41,8 @@ export interface StepPolicyView {
 export interface StepInputs {
   readonly step: StepPolicyView;
   readonly questions: Readonly<Record<string, string>>;
+  /** The settings of `step` the policy file left out, which the host filled with its defaults (`parseStepPolicy`). */
+  readonly defaults: readonly string[];
 }
 
 export function coveredProposal(
@@ -148,7 +150,7 @@ export function preparePlan(sources: PlanSources, inputs: StepInputs, form: Plan
     manifest,
     approval_sha256: sha256(JSON.stringify(manifest)),
     files,
-    approvalView: { data, policy: inputs.step, questions: inputs.questions },
+    approvalView: { data, policy: inputs.step, questions: inputs.questions, defaults: inputs.defaults },
     ...(receipt
       ? {
           independent_reviews: {

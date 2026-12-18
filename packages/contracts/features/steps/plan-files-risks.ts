@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { Then } from '@cucumber/cucumber';
 import { z } from 'zod';
 import { parseDefinePlanningReply } from '../../src/define.js';
@@ -9,7 +11,7 @@ import {
   parseReviewedPlan,
   planProposalRefusal,
 } from '../../src/plan.js';
-import { unseenTextRefusal } from '../../src/text.js';
+import { unseenCharacter, unseenTextRefusal } from '../../src/text.js';
 
 // The files and the risks of a plan proposal (docs/design/journal/230.md): one rule, two readers.
 
@@ -409,5 +411,34 @@ Then(
       parsePlanProposal(JSON.parse(plan.replaceAll('\n', '\r\n'))),
       parsePlanProposal(JSON.parse(plan)),
     );
+  },
+);
+
+const SHARED = join(import.meta.dirname, '..', 'fixtures');
+
+Then(
+  "the copy of Spec's fixture {string} has the SHA-256 that {string} pins",
+  function (fixture: string, pin: string) {
+    const [digest, name] = readFileSync(join(SHARED, pin), 'utf8').trim().split(/ +/);
+    assert.equal(name, fixture);
+    assert.equal(sha256(readFileSync(join(SHARED, fixture), 'utf8')), digest);
+  },
+);
+
+Then(
+  'each of its {int} cases gives the code point it names, in a text of several lines and in a text of one line',
+  function (count: number) {
+    const { cases } = JSON.parse(readFileSync(join(SHARED, 'unseen-characters.json'), 'utf8')) as {
+      cases: { name: string; text: string; lines: string | null; line: string | null }[];
+    };
+    assert.equal(cases.length, count);
+    const named = (character: string | undefined) =>
+      character === undefined
+        ? null
+        : 'U+' + character.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0');
+    for (const { name, text, lines, line } of cases) {
+      assert.equal(named(unseenCharacter(text, true)), lines, name);
+      assert.equal(named(unseenCharacter(text, false)), line, name);
+    }
   },
 );

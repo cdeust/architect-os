@@ -4,7 +4,7 @@ The plan the operator reads and approves before any work starts. Architect OS la
 
 Who drafted the requirements, criteria and work items, the goal, how it will be checked, the files and the risks on this page is not recorded, and no review of them is recorded.
 
-The questions for the scouts and the settings of how the work is carried out, the skills of the target apart, come from the operator's policy file, which no review receipt binds.
+The questions for the scouts and the settings of how the work is carried out, the skills of the target apart, come from the operator's policy file, or the host's defaults where the file sets nothing; no review receipt binds them.
 
 - Plan fingerprint (SHA-256): `494d2c1db3ce92fbb2a23f0a47ab39788892db69802c706c35446da77f11a3a1`
 - Planning run: `run_clsx_set01`
@@ -144,7 +144,7 @@ The exact settings:
   - `model`: `claude-sonnet-5-5`
   - `effort`: `medium`
   - `limitSeconds`: 1200
-- `scouts`: none
+- `scouts` (host default): none
 - `checks`:
   - item 1:
     - `name`: `tests`
@@ -160,7 +160,7 @@ The exact settings:
     - `effort`: `high`
     - `limitSeconds`: 900
     - `name`: `conformance`
-- `parallel`: 2
+- `parallel` (host default): 2
 
 ## Questions answered before building
 
@@ -170,7 +170,7 @@ None stated in the plan.
 
 ## Independent review of this plan
 
-Which model drafted the specification and the plan's own text, and which other model reviewed each of them; the plan's review also binds the skills of the target, never the operator's policy file or the scout questions.
+Which model drafted the specification and the plan's own text, and which other model reviewed each of them, as the receipt of their review records it.
 
 None: no review of this plan is recorded.
 

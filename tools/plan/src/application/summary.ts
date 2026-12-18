@@ -19,13 +19,14 @@ const sha256 = (document: string) => createHash('sha256').update(document).diges
 
 /**
  * Every field of the policy and of its skills, as the host reads them, so nothing the operator approves is left out of
- * the page (journal, §191): a list of strings is one command line, an object is a nested list.
+ * the page (journal, §191): a list of strings is one command line, an object is a nested list. A field the policy file
+ * left out, which the host filled (`defaults`), says so: the page never gives the host's choice to the operator.
  */
-function settingLines(value: object, indent: string): string[] {
+function settingLines(value: object, indent: string, defaults: readonly string[] = []): string[] {
   const list = Array.isArray(value);
   return Object.entries(value).flatMap(([key, child]: [string, unknown]) => {
     const name = list ? 'item ' + (Number(key) + 1) : codeSpan(key);
-    const label = indent + '- ' + name + ':';
+    const label = indent + '- ' + name + (defaults.includes(key) ? ' (host default)' : '') + ':';
     if (Array.isArray(child) && child.length > 0 && child.every((entry) => typeof entry === 'string'))
       return [label + ' ' + commandLine(child)];
     if (child instanceof Object) {
@@ -93,7 +94,7 @@ function policyContent(prepared: PreparedPlan): string[] {
     '',
     'The exact settings:',
     '',
-    ...settingLines(policy, ''),
+    ...settingLines(policy, '', prepared.approvalView.defaults),
     ...(skills ? settingLines({ policy_skills: skills }, '') : []),
   ];
 }
