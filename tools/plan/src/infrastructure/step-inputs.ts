@@ -17,20 +17,23 @@ export function readStepInputs(text: string): StepInputs {
   const written = policy.step as object;
   // The provider of the build and of each review, when the file names none, is the host's (`DEFAULT_SESSION_PROVIDER`):
   // shown with its value and marked as the host's, like each setting the parse filled.
-  const build =
-    step.build.provider === undefined ? { ...step.build, provider: DEFAULT_SESSION_PROVIDER } : step.build;
-  const reviews = step.reviews.map((review) =>
-    review.provider === undefined ? { ...review, provider: DEFAULT_SESSION_PROVIDER } : review,
-  );
+  const sessions: readonly (readonly [string, { readonly provider?: string }])[] = [
+    ['build', step.build],
+    ...step.reviews.map((review, index) => [`reviews.${index}`, review] as const),
+  ];
   return {
     step,
-    shown: { ...step, build, reviews },
+    shown: {
+      ...step,
+      build: { ...step.build, provider: step.build.provider ?? DEFAULT_SESSION_PROVIDER },
+      reviews: step.reviews.map((review) => ({
+        ...review,
+        provider: review.provider ?? DEFAULT_SESSION_PROVIDER,
+      })),
+    },
     defaults: [
       ...Object.keys(step).filter((key) => !Object.hasOwn(written, key)),
-      ...(step.build.provider === undefined ? ['build.provider'] : []),
-      ...step.reviews.flatMap((review, index) =>
-        review.provider === undefined ? [`reviews.${index}.provider`] : [],
-      ),
+      ...sessions.filter(([, session]) => session.provider === undefined).map(([at]) => `${at}.provider`),
     ],
     questions: Object.fromEntries(step.scouts.map(({ name }) => [`scout.${name}.md`, questions[name]!])),
   };

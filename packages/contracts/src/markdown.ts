@@ -110,20 +110,19 @@ export function duration(seconds: number): string {
 /** A list of values in words, each in a code span: `a`, `a and b`, `a, b and c`. */
 export function inWords(values: readonly string[]): string {
   const shown = values.map(codeSpan);
-  return shown.length < 2 ? shown.join('') : shown.slice(0, -1).join(', ') + ' and ' + shown.at(-1);
+  const last = shown.pop();
+  if (last === undefined) return '';
+  return shown.length === 0 ? last : shown.join(', ') + ' and ' + last;
 }
 
 /** Words that open a sentence: their first letter in upper case. */
 export const opening = (words: string) => words[0]!.toUpperCase() + words.slice(1);
 
-/** The words of a text, in lower case, each between two spaces: what a term is looked for in. */
-const words = (text: string) =>
-  ' ' +
-  text
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim() +
-  ' ';
+/**
+ * The words of a text, in lower case, each between two spaces: what a term is looked for in. Every run of other
+ * characters is one space, so a term is said whatever stands between its words.
+ */
+const words = (text: string) => ' ' + text.toLowerCase().replace(/[^a-z0-9]+/g, ' ') + ' ';
 
 /** Whether the page says a term of the glossary, as whole words, alone or in the plural. */
 function says(page: string, term: string): boolean {
@@ -149,9 +148,13 @@ export function glossary(
 ): PageLine[] {
   const said = words(hostWords(lines));
   const defined = terms.filter(({ term }) => says(said, term));
-  return defined.length
-    ? host(['', '## ' + title, '', ...defined.map(({ term, meaning }) => '- **' + term + '**: ' + meaning)])
-    : [];
+  if (defined.length === 0) return [];
+  return host([
+    '',
+    '## ' + title,
+    '',
+    ...defined.map(({ term, meaning }) => '- **' + term + '**: ' + meaning),
+  ]);
 }
 
 /** The text of a page: its lines, whoever wrote them, and a final line feed. */

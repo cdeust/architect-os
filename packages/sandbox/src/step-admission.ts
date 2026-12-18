@@ -290,8 +290,9 @@ export function planDocumentApproved(
   approval: PlanApprovalReceipt,
   inputHashes: Readonly<Record<string, string>>,
 ): boolean {
-  const document = inputHashes[PLAN_DOCUMENT];
-  return approval.version === 2 ? document === approval.document_sha256 : document === undefined;
+  // Une approbation de version 1 n'a pas de `document_sha256` : le dossier ne porte alors aucun `plan.md`.
+  const bound: { readonly version: number; readonly document_sha256?: string } = approval;
+  return inputHashes[PLAN_DOCUMENT] === bound.document_sha256;
 }
 
 /** Les empreintes des fichiers que le manifeste nomme : toutes, sauf celle de `plan.md`. */
