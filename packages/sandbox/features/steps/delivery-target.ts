@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
-import { parseDeliveryTarget, parseLauncherTargetForAdmission } from '../../src/delivery-target.js';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  parseDeliveryTarget,
+  parseLauncherTargetForAdmission,
+  requiredStepChecks,
+} from '../../src/delivery-target.js';
 import { parseLauncherDeliveryTarget } from '../../src/launcher-delivery-target.js';
+import { readPlanningTarget } from '../../src/planning-target.js';
 import { Given, Then, When, type SandboxWorld } from './helpers.js';
 
 type Parsed = ReturnType<typeof parseLauncherDeliveryTarget>;
@@ -126,6 +135,18 @@ Then('the parsed delivery target requires {string}', function (expected: string)
   assert.equal(JSON.stringify(result.target.requires), expected);
 });
 
+Then('the parsed delivery target requires the checks {string}', function (expected: string) {
+  const result = parsed(this);
+  assert.ok(result.ok, result.ok ? '' : result.reason);
+  assert.deepEqual(result.target.requires.step.checks, JSON.parse(expected));
+});
+
+// The declarations the planning request copies into the policy: what the description writes, nothing else.
+Then('the checks the delivery target requires are read as written', function () {
+  const [at, key] = holder(scene(this).raw, 'requires.step.checks');
+  assert.deepStrictEqual(requiredStepChecks(scene(this).raw), at[key]);
+});
+
 Then('the parsed delivery target requires the identity {string}', function (expected: string) {
   const result = parsed(this);
   assert.ok(result.ok, result.ok ? '' : result.reason);
@@ -204,3 +225,54 @@ Then('the admitted target metadata is refused with a reason holding {string}', f
   assert.ok(result && !result.ok);
   assert.ok(result.reason.includes(reason), result.reason);
 });
+
+/** The committed target of the launcher itself, the one description that may declare a gate. */
+const LAUNCHER_TARGET = fileURLToPath(
+  new URL('../../../../tools/deliver/targets/architect-os.json', import.meta.url),
+);
+
+/** Host descriptions of the planning read, without a gate: the base form with the checks of the Step written. */
+const PLANNING_HOST: Record<string, unknown> = {
+  'a host description declaring "test" naming "lint"': [
+    { name: 'test', command: ['cargo', 'test', '--locked'], limitSeconds: 1200 },
+    'lint',
+  ],
+  'a host description requiring no check': 'none',
+};
+
+When('the planning read of {} is taken', function (this: SandboxWorld, target: string) {
+  // The read takes the bytes of a file outside the worktree it is told of, as the planning request does.
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'aos-planning-read-')));
+  try {
+    let path = realpathSync(LAUNCHER_TARGET);
+    if (target !== "the launcher's own target") {
+      const raw = base();
+      const requires = raw['requires'] as Record<string, unknown>;
+      requires['gate'] = 'none';
+      // Without a gate, no base holds append-only paths.
+      raw['appendOnly'] = [];
+      requires['step'] = { outcome: 'passed', checks: PLANNING_HOST[target] };
+      path = join(dir, 'target.json');
+      writeFileSync(path, JSON.stringify(raw));
+    }
+    const worktree = join(dir, 'worktree');
+    mkdirSync(worktree);
+    this.state['planningRead'] = readPlanningTarget(path, worktree);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+Then(
+  'the planning read says the gate is {word}, with the declared checks {string} and the names alone {string}',
+  function (this: SandboxWorld, gated: string, declared: string, alone: string) {
+    const read = this.state['planningRead'] as ReturnType<typeof readPlanningTarget>;
+    const names = (text: string) => (text === 'none' ? [] : text.split(', '));
+    assert.equal(read.gated, gated === 'judged');
+    assert.deepEqual(
+      read.checks.declared.map(({ name }) => name),
+      names(declared),
+    );
+    assert.deepEqual(read.checks.undeclared, names(alone));
+  },
+);

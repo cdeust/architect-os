@@ -4,7 +4,12 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { isAbsolute, join, resolve } from 'node:path';
 import { PKG } from './code-tool.js';
-import { parseDeliveryTarget, parseLauncherTargetForAdmission } from './delivery-target.js';
+import {
+  parseDeliveryTarget,
+  parseLauncherTargetForAdmission,
+  requiredStepChecks,
+  type RequiredCheck,
+} from './delivery-target.js';
 import { closedGitOptions, machineIndependentGitEnvironment } from './git-closed.js';
 import { within } from './place-identity.js';
 import { skillSnapshot } from './git-destination-tree.js';
@@ -97,6 +102,12 @@ export function targetDescription(
   const { repository, destination, checks } = parsed.target;
   return {
     checks,
+    // The same accepted bytes, read for the declarations of the checks the description requires (journal §280).
+    required: requiredStepChecks(raw),
+    // Whether a gate stands for the acceptance of the change. Only the launcher's own target may declare one: the
+    // reading on the host has already refused any other value than "none" (TARGET_GATE_OUTSIDE_LAUNCHER). The reading of
+    // the launcher's target never returns its gate, so the accepted bytes say whether there is one.
+    gated: (raw as { requires: { gate: unknown } }).requires.gate !== 'none',
     // Bound a later local stability check to the very bytes read here, without expanding the sealed target.
     targetBytes: bytes.byteLength,
     target: {
@@ -109,11 +120,7 @@ export function targetDescription(
 }
 
 // Resolve only declared skills, from a single destination commit. Paths stay with the host.
-export function readPlanningPolicy(path: string, worktree: string) {
-  if (!isAbsolute(worktree)) throw Error('SPEC_POLICY_SOURCE_INVALID');
-  const { target } = targetDescription(path, worktree, committedLauncherTarget, () => {
-    throw Error('SPEC_POLICY_SOURCE_INVALID');
-  });
+function planningPolicy(target: ReturnType<typeof targetDescription>['target'], worktree: string) {
   const { proof, snapshot } = skillSnapshot(() => worktree, target);
   if (!proof) return { proof: { target_sha256: target.sha256, skills: 'none' as const } };
   if (snapshot.skills.some(({ text }) => !text.trim())) throw Error('SPEC_POLICY_SOURCE_INVALID');
@@ -121,4 +128,29 @@ export function readPlanningPolicy(path: string, worktree: string) {
   if (JSON.stringify({ prompt: JSON.stringify({ policy_skills: snapshot }) }).length > 50_000)
     throw Error('SPEC_POLICY_TOO_LARGE');
   return { proof, snapshot };
+}
+
+/**
+ * What a planning request takes from one reading of the target (docs/design/journal/280.md): the source of its policy,
+ * as `readPlanningPolicy` gives it, and the checks of the Step the target requires, split into the declarations the
+ * request copies into the policy and the names it finds alone, which it refuses before any model runs.
+ */
+export function readPlanningTarget(path: string, worktree: string) {
+  if (!isAbsolute(worktree)) throw Error('SPEC_POLICY_SOURCE_INVALID');
+  const { target, required, gated } = targetDescription(path, worktree, committedLauncherTarget, () => {
+    throw Error('SPEC_POLICY_SOURCE_INVALID');
+  });
+  const written: readonly RequiredCheck[] = required === 'none' ? [] : required;
+  return {
+    policy: planningPolicy(target, worktree),
+    gated,
+    checks: {
+      declared: written.flatMap((check) => (typeof check === 'string' ? [] : [check])),
+      undeclared: written.flatMap((check) => (typeof check === 'string' ? [check] : [])),
+    },
+  };
+}
+
+export function readPlanningPolicy(path: string, worktree: string) {
+  return readPlanningTarget(path, worktree).policy;
 }

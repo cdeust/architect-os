@@ -78,6 +78,8 @@ Spec's independent review judges each architecture claim of the Define twice, un
 
 When a target names policy skills, pass its description and worktree [before planning](docs/define.md#drive-spec-planning). Define, Plan and their reviewers get the same repository practices as data. The Plan shows the commit and digests; admission and Step recheck them. No skill grants a tool or replaces a check.
 
+The planning request reads the target before any model runs. Each acceptance check the target requires is declared there by its command and limit; the request copies it into the policy, refuses a check named without its command or a target where nothing would judge the change (no check and no gate), and asks for an explicit size of the change (`--request-size tiny` or `standard`). Admission then refuses a Step that would play another command under that name ([journal §280](docs/design/journal/280.md)).
+
 After you approve the Markdown Plan, the plugin asks the host to [admit the Step](docs/plan.md#issue-the-step-admission-receipt) in one call. The host checks the proof from committed specimen replays twice, in memory, before sealing a receipt. A separate proof file is optional. Approval does not publish private documents. [Sharing three operator-selected summaries](docs/plan.md#optional-share-three-summaries-with-the-pass) requires a separate terminal decision for this pass and audience.
 
 Four questions, each answered step by step from the code it names. Every view is generated from [`docs/diagrams/architecture/`](docs/diagrams/architecture/) (`./aos -- npm run diagram:architecture`); every mark on it is read from a brick file, and each station cites the practice of Anthropic's AI-native SDLC playbook it realises, by name and page.

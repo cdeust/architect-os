@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { unlinkSync, writeFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { specPlanningConfig, type IntentForm } from '@architect-os/contracts';
-import { parseStepPolicy, readPlanningPolicy } from '@architect-os/sandbox';
+import { parseStepPolicy, readPlanningTarget } from '@architect-os/sandbox';
 import { preflightStepPolicy } from './infrastructure/admission.js';
 import { loadModelPreset } from './infrastructure/model-preset.js';
 import { IntentFileRefusal, loadIntentForm, readIntentFile } from './infrastructure/forms.js';
@@ -74,6 +74,11 @@ export function runFeatureRequest(
   } catch {
     return fail('FEATURE_REQUEST_INVALID');
   }
+  // The size of the change is the operator's choice, never a default: Spec's default, standard, drafts an eleven-section
+  // PRD whose own review refuses it past 50 000 characters, and a tiny change asks four questions instead of eight
+  // (docs/design/journal/280.md, from §278). The contract keeps it optional so that a request written before still
+  // resumes; only a new request must name it.
+  if (parsed.input.request_size === undefined) return fail('FEATURE_REQUEST_SIZE_REQUIRED');
   let described:
     Pick<ReturnType<typeof specPlanningConfig.parse>, 'feature_description' | 'intent_source'> | undefined;
   if (parsed.intent !== undefined) {
@@ -102,12 +107,16 @@ export function runFeatureRequest(
       return fail((error as Error).message);
     }
   }
+  // Admission binds the Step to a target, so the request reads it first: what the target requires is known before any
+  // model runs, never after the approval (docs/design/journal/280.md).
+  if (parsed.target === undefined && parsed.worktree === undefined) return fail('FEATURE_TARGET_REQUIRED');
   let policy_source: ReturnType<typeof specPlanningConfig.parse>['policy_source'];
-  if (parsed.target !== undefined || parsed.worktree !== undefined) {
+  let current: ReturnType<typeof readPlanningTarget>;
+  {
     const { target, worktree } = parsed;
     try {
-      const current = readPlanningPolicy(target, worktree);
-      policy_source = { path: target, worktree, proof: current.proof };
+      current = readPlanningTarget(target, worktree);
+      policy_source = { path: target, worktree, proof: current.policy.proof };
     } catch (error) {
       return fail(
         error instanceof Error && error.message === 'SPEC_POLICY_TOO_LARGE'
@@ -116,6 +125,12 @@ export function runFeatureRequest(
       );
     }
   }
+  // A check the target requires by its name alone has no command the policy could hold: the requester declares it in
+  // the target, the one source of that command.
+  const { declared, undeclared } = current.checks;
+  if (undeclared.length > 0) return fail(`FEATURE_TARGET_CHECK_UNDECLARED: ${undeclared.join(', ')}`);
+  // Nothing would judge the change before delivery: no check of the Step, and no gate (journal §280).
+  if (declared.length === 0 && !current.gated) return fail('FEATURE_TARGET_CHECKS_REQUIRED');
   let request: ReturnType<typeof specPlanningConfig.parse>;
   let step: ReturnType<typeof parseStepPolicy>;
   try {
@@ -133,6 +148,8 @@ export function runFeatureRequest(
       build: { ...selected, limitSeconds: buildLimit },
       // `acceptance` applies the general review; Step reserves correctness labels for cross-provider review.
       reviews: [{ name: 'acceptance', ...preset.execution.review, limitSeconds: reviewLimit }],
+      // The checks the target declares, as it writes them: admission compares the Step's to these.
+      checks: declared,
     });
   } catch {
     return fail('FEATURE_REQUEST_INVALID');

@@ -31,6 +31,7 @@ import {
   type PolicyProof,
 } from '@architect-os/contracts';
 import { createHash, randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { readApprovalLine } from './decision-line.js';
 import type { Readable } from 'node:stream';
 import { readExtracts, documentNames } from './publication.js';
@@ -525,7 +526,7 @@ function verifyPlannedSkills(root: string, target: AdmittedTarget, expected: Pol
  * d'étape exigé par la cible existe dans le fichier de l'étape.
  */
 function verifiedTarget(targetPath: string, worktreeRoot: string, step: StepFile, host: AdmissionHost) {
-  const { target, checks, targetBytes } = targetDescription(
+  const { target, checks, required, targetBytes } = targetDescription(
     targetPath,
     worktreeRoot,
     host.launcherTarget,
@@ -534,6 +535,13 @@ function verifiedTarget(targetPath: string, worktreeRoot: string, step: StepFile
   if (checks !== 'none') {
     const available = new Set(step.checks.map((check) => check.name));
     if (!checks.every((name) => available.has(name))) return refuse('ADMIT_TARGET_CHECKS_MISSING');
+  }
+  // A check the target declares is the requester's: the Step runs that command and that limit, not another under its
+  // name (docs/design/journal/280.md).
+  for (const declared of required === 'none' ? [] : required) {
+    if (typeof declared === 'string') continue;
+    const played = step.checks.find((check) => check.name === declared.name);
+    if (!isDeepStrictEqual(played, declared)) return refuse('ADMIT_TARGET_CHECK_CHANGED');
   }
   return { target, targetBytes };
 }

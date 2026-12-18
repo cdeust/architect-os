@@ -173,6 +173,36 @@ function different(values: string[]): boolean {
   return new Set(values).size === values.length;
 }
 
+/** A check of the Step a description requires, as written: its name alone, or its declaration. */
+export type RequiredCheck = string | z.output<ReturnType<typeof checkSchema>>;
+
+const nameOf = (check: RequiredCheck): string => (typeof check === 'string' ? check : check.name);
+
+/**
+ * The checks of the Step a description requires (docs/design/journal/280.md): each one its name, or its declaration,
+ * the very form of a check of the Step file (name, command, limit), which the planning request copies into the policy.
+ * The description is then the one source of the command of the requester's acceptance check. A name alone is what a
+ * description wrote before the declaration existed: it keeps its bytes, its SHA-256 and its receipts, and the request
+ * refuses it by name before any model runs. At most 8, every name different.
+ */
+function requiredChecksSchema() {
+  return z
+    .array(z.union([checkSchema().shape.name, checkSchema()]), { error: neither })
+    .min(1)
+    .max(8)
+    .refine((checks) => different(checks.map(nameOf)), 'the checks are all different');
+}
+
+/**
+ * The checks of the Step that a description the schema accepted requires, as written: `"none"`, or each its name or
+ * its declaration. The parse of the description gives their names alone, which is what a delivery and an admission
+ * compare; the planning request reads their declarations here.
+ */
+export function requiredStepChecks(raw: unknown): 'none' | RequiredCheck[] {
+  const { checks } = writtenRequirements(raw);
+  return requirement(checks, requiredChecksSchema()).parse(checks);
+}
+
 function labelSchema() {
   return z.string().regex(/^\P{Cc}{1,64}$/u, 'a label is 1 to 64 characters, none a control character');
 }
@@ -226,16 +256,13 @@ function deliveryTargetSchema(raw: unknown, gate: (written: unknown) => GateSche
     // What a delivery requires before it pushes the work branch. Each key is written: a requirement that is not
     // made says so, `"none"`, and is never left out.
     requires: z.strictObject({
-      // The outcome and checks of the Step record that must have held, by the names the Step file gives them (at most 8 there).
+      // The outcome and checks of the Step record that must have held, by the names the Step file gives them (at most 8
+      // there). A check is written by its name or by its declaration (`requiredStepChecks`); the parse keeps its name.
       step: z.strictObject({
         outcome: z.enum(['passed', 'any']),
         checks: requirement(
           written.checks,
-          z
-            .array(checkSchema().shape.name, { error: neither })
-            .min(1)
-            .max(8)
-            .refine(different, 'the checks are all different'),
+          requiredChecksSchema().transform((checks) => checks.map(nameOf)),
         ),
       }),
       // The gate: a command of the host, run in the delivered tree, outside any sandbox.

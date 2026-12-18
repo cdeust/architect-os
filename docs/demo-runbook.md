@@ -89,11 +89,15 @@ pushed.
 
 `$P/target.json` names the repository, its destination and what a delivery requires. For clsx, set
 `"repository": "cdeust/clsx-aos-demo"` and
-`"requires": {"step": {"outcome": "passed", "checks": ["test"]}, "gate": "none", "ci": "none", "identity": "operator"}`,
-with `"skills": "none"`. Take the other fields from `tools/deliver/examples/third-party-target.json`.
+`"requires": {"step": {"outcome": "passed", "checks": [<the test check>]}, "gate": "none", "ci": "none", "identity": "operator"}`,
+with `"skills": "none"`. Take the other fields from `tools/deliver/examples/third-party-target.json`. The check is
+declared there by its command and limit, the form of a check of the Step:
+`{"name":"test","command":["node","--input-type=module","-e","<the text below>"],"limitSeconds":60}`. The target is
+its one source: the request copies it into the policy, and admission refuses a Step that plays another command under
+that name ([journal §280](design/journal/280.md)).
 
-The check `test` is the requester's acceptance test, written before any model runs. It is one argument of at most 300
-characters, used in step 3:
+The check `test` is the requester's acceptance test, written before any model runs. Its program is one argument of at
+most 300 characters:
 
 ```text
 import {clsx as c} from './src/index.js';import l from './src/lite.js';const r=JSON.stringify([c(new Map([['a',1],['b',0],['c',1]])),c('x',[new Map([['y',1],['n',0]])],{z:1}),l('a',new Map([['b',1]]),'c')]);if(r!=='["a c","x y z","a c"]'){console.error(r);process.exit(1)}
@@ -120,12 +124,13 @@ exits 1. The test is red before any model writes a line.
 Expected:
 `{"status":"prepared",…,"models":{"drafter":"claude-fable-5-2","plan_reviewer":"claude-opus-5-5","plan_panel_reviewer":"claude-sonnet-5-5","build":"claude-sonnet-5-5","review":"claude-opus-5-5"}}`.
 
-Then write `$P/policy.json`: a copy of `policy.gen.json` whose `step.checks` holds
-`{"name":"test","command":["node","--input-type=module","-e","<the text of step 2>"],"limitSeconds":60}`. The request
-writes no check. Without this one, admission refuses after the approval (`ADMIT_TARGET_CHECKS_MISSING`).
+The request writes the policy with the `test` check of the target: use `policy.gen.json` as `$P/policy.json`, unedited
+(`cp "$P/policy.gen.json" "$P/policy.json"`). A target that names a check without its command is refused here, before any
+model (`FEATURE_TARGET_CHECK_UNDECLARED: test`).
 
-`--request-size tiny` is the size of this change: four sections and four clarifications. Without it Spec plans a
-standard PRD of eleven sections. That PRD failed its own review in the rehearsal (failures below).
+`--request-size tiny` is the size of this change: four sections and four clarifications. The request requires a size
+(`FEATURE_REQUEST_SIZE_REQUIRED`); a standard PRD of eleven sections failed its own review in the rehearsal (failures
+below).
 
 What the client sees: the five models of the run, named before any session starts.
 
@@ -269,13 +274,15 @@ Planned for the meeting, from a reviewed tiny run: about 5 min and $1.40 of plan
 | Symptom                                                                                     | Cause                                                                                                                                            | Answer                                                                                                                                             |
 | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `failed`, `architecture_panel_route_required` after about 10 min of drafting                | The launcher predates §279: the request names no second judge for an architecture claim                                                          | A launcher holding §279 (#294), then a new request and session                                                                                     |
-| `needs_attention`, `semantic_review: prompt_too_large`                                      | A standard PRD exceeds the 50 000 characters of one Spec review; the plugin's default size is standard                                           | `--request-size tiny` for a change of this size                                                                                                    |
+| `needs_attention`, `semantic_review: prompt_too_large`                                      | A standard PRD exceeds the 50 000 characters of one Spec review; the size is the operator's choice (`--request-size`)                            | `--request-size tiny` for a change of this size                                                                                                    |
 | `needs_attention`, `Define identifiers must be unique` or an acceptance without requirement | The drafted Define is invalid and Spec stops it; seen once, on a standard run                                                                    | None on the host: a new run can fail the same way. Not yet reported to the Spec repository                                                         |
 | `needs_attention`, `semantic_review: missing_edge_case`                                     | Spec's semantic review found a behaviour the Define leaves open (here a `Symbol` key); `needs_attention` is terminal, with no question to answer | None on the host: a new run can fail the same way. Use the Plan reviewed beforehand. State the edge in the intent only if the requester decides it |
 | `PLAN_APPROVAL_TERMINAL_REQUIRED`                                                           | `plan-approve` run without a terminal (a script, an assistant, a pipe)                                                                           | The operator runs it in their own terminal                                                                                                         |
 | `PLAN_NOT_APPROVED`                                                                         | `plan-materialize` or `admit` before the approval, or a source changed after it                                                                  | Approve the Plan as shown; a changed source needs a new approval                                                                                   |
 | `PLAN_APPROVAL_EXISTS` or `PLAN_APPROVAL_MISMATCH`                                          | An approval of the same Plan exists, or the renderer changed since                                                                               | Remove that one file from `~/.config/architect-os/step-admission` by hand, then approve again                                                      |
-| `ADMIT_TARGET_CHECKS_MISSING`                                                               | `policy.json` lacks the check that `target.json` requires                                                                                        | Add the `test` check before planning: the policy is part of the approval                                                                           |
+| `FEATURE_TARGET_CHECKS_REQUIRED`                                                            | `target.json` requires no check (`"checks": "none"`): nothing would judge the change before delivery                                             | Declare the acceptance check in the target by its command and limit, then request again                                                            |
+| `FEATURE_TARGET_CHECK_UNDECLARED: <names>`                                                  | `target.json` requires a check by its name alone, without its command                                                                            | Declare the check in the target by its command and limit, then request again                                                                       |
+| `ADMIT_TARGET_CHECKS_MISSING` or `ADMIT_TARGET_CHECK_CHANGED`                               | `policy.json` lacks a check `target.json` requires, or plays another command or limit under its name                                             | Use the policy the request wrote, unedited: the policy is part of the approval                                                                     |
 | `API_KEY_COMMAND_NOT_NATIVE`                                                                | A macOS update changed the program pinned by the key command file                                                                                | Only the owner rewrites the file; stop the preparation                                                                                             |
 | `RUNTIME_ROOT_TOO_LONG`                                                                     | Runtime root over 43 bytes                                                                                                                       | `mktemp -d /short/path/on/a/large/volume/dmo-XXXX`                                                                                                 |
 | `SPEC_BUNDLE_MISMATCH`                                                                      | The staged Spec is not the pinned bytes                                                                                                          | Stage it again from the pinned revision                                                                                                            |
