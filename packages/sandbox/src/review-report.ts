@@ -10,6 +10,7 @@ import {
   glossary,
   host,
   pageText,
+  say,
   type PageLine,
   type PlanForm,
   type ReportSectionKey,
@@ -24,7 +25,7 @@ export type { KeptVerdict, ReportSource } from './report-source.js';
 function part(form: PlanForm, key: ReportSectionKey, lines: readonly PageLine[]): PageLine[] {
   // The form lists every key once (its schema): each part has its words.
   const { title, lead } = form.report.sections.find((entry) => entry.key === key)!;
-  return [...host(['## ' + title, '', lead, '']), ...lines];
+  return [...host([say`## ${title}`, say``, lead, say``]), ...lines];
 }
 
 /**
@@ -42,28 +43,26 @@ export function reportLines(form: PlanForm, source: ReportSource): PageLine[] {
     open: host(open(form, source)),
     receipts: host(receipts(source)),
   };
+  const admission =
+    source.record.admission_sha256 === undefined
+      ? say`none recorded`
+      : codeSpan(source.record.admission_sha256);
   const lines: PageLine[] = [
     ...host([
-      '# ' + report.heading + ': ' + codeSpan(source.record.step),
-      '',
+      say`# ${report.heading}: ${codeSpan(source.record.step)}`,
+      say``,
       report.preface,
-      '',
+      say``,
       report.quoted,
-      '',
+      say``,
       // Written as is: a code span of the host would code the backslash it shows (`codeSpan`).
-      'A character a person cannot see shows in a quoted text as its code, `\\u{…}`, and a backslash a text holds ' +
-        'before `u{` shows as `\\u{5c}`: each code stands for one character the host coded.',
-      '',
-      '- ' +
-        report.fingerprint +
-        ' (SHA-256): ' +
-        (source.record.admission_sha256 === undefined
-          ? 'none recorded'
-          : codeSpan(source.record.admission_sha256)),
-      '',
+      say`A character a person cannot see shows in a quoted text as its code, \`\\u{…}\`, and a backslash a text holds before \`u{\` shows as \`\\u{5c}\`: each code stands for one character the host coded.`,
+      say``,
+      say`- ${report.fingerprint} (SHA-256): ${admission}`,
+      say``,
     ]),
     ...report.sections.flatMap(({ key }, index) => [
-      ...host(index ? [''] : []),
+      ...host(index ? [say``] : []),
       ...part(form, key, parts[key]),
     ]),
   ];

@@ -5,6 +5,7 @@
 
 import { createHash } from 'node:crypto';
 import { eachValue, REPORT_DOCUMENT, unseenCharacters } from '@architect-os/contracts';
+import { inertWords } from './closing-words.js';
 import type { Reason } from './ports.js';
 import type { Target } from './target.js';
 
@@ -79,13 +80,14 @@ export function bodyFits(body: string): boolean {
  * span: both are replaced.
  */
 export function inert(value: string): string {
-  return value
-    .replace(/\p{Cc}/gu, ' ')
-    .replace(unseenCharacters(), '\ufffd')
-    .replace(/`/g, "'")
-    .replace(/\|/g, '¦')
-    .replace(/[@#:]/g, (sign) => `${sign}​`)
-    .replace(keywords(), (word) => `${word.slice(0, 1)}​${word.slice(1)}`);
+  return inertWords(
+    value
+      .replace(/\p{Cc}/gu, ' ')
+      .replace(unseenCharacters(), '\ufffd')
+      .replace(/`/g, "'")
+      .replace(/\|/g, '¦')
+      .replace(/[@#:]/g, (sign) => `${sign}​`),
+  );
 }
 
 /** A value, inert, in a code span: GitHub renders no mention, no reference and no emphasis inside one. */
@@ -267,11 +269,7 @@ export function committedReport(
 export function shownReport(report: string): string {
   return report
     .split('\n')
-    .map((line) =>
-      eachValue(line, (value) =>
-        value.replace(keywords(), (word) => `${word.slice(0, 1)}\u200b${word.slice(1)}`),
-      ),
-    )
+    .map((line) => eachValue(line, inertWords))
     .join('\n');
 }
 

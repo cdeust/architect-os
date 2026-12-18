@@ -1,6 +1,6 @@
 // What the report of a Step is laid out from (journal, §287), and the words its parts share: a session, a verdict the
 // host received, the statuses the reviews gave to a criterion or a departure.
-import { codeSpan, duration } from '@architect-os/contracts';
+import { codeSpan, duration, say, type Said } from '@architect-os/contracts';
 import type { GivenClaim } from './build-claims.js';
 import { sameLine, type CitedLine } from './cited-trees.js';
 import type { DeliveryDemands } from './delivery-target.js';
@@ -47,17 +47,8 @@ export type Review = StepRecord['reviews'][number];
 export type Session = StepRecord['sessions'][number];
 
 /** A model session in words: its model, its provider, its effort and how long it ran. */
-export function session({ model, provider, effort, durationSeconds }: Session): string {
-  return (
-    'the model ' +
-    codeSpan(model) +
-    ' of ' +
-    codeSpan(provider ?? DEFAULT_SESSION_PROVIDER) +
-    ', with ' +
-    codeSpan(effort) +
-    ' effort, in ' +
-    duration(durationSeconds)
-  );
+export function session({ model, provider, effort, durationSeconds }: Session): Said {
+  return say`the model ${codeSpan(model)} of ${codeSpan(provider ?? DEFAULT_SESSION_PROVIDER)}, with ${codeSpan(effort)} effort, in ${duration(durationSeconds)}`;
 }
 
 /** Whether a recorded session ran to its end: completed, not stopped, with exit code 0 when it was kept. */
@@ -84,15 +75,15 @@ export function statuses<Status extends string>(
 }
 
 /** The words of a departure's status. */
-export const DEPARTURE: Record<'verified' | 'refuted' | 'not_checked', string> = {
-  verified: 'verified it',
-  refuted: 'refuted it',
-  not_checked: 'did not check it',
+export const DEPARTURE: Record<'verified' | 'refuted' | 'not_checked', Said> = {
+  verified: say`verified it`,
+  refuted: say`refuted it`,
+  not_checked: say`did not check it`,
 };
 
 /** The words of a criterion's status. */
-export const CRITERION: Record<'met' | 'unmet' | 'not_established', string> = {
-  met: 'found it met',
-  unmet: 'found it not met',
-  not_established: 'could not establish it',
+export const CRITERION: Record<'met' | 'unmet' | 'not_established', Said> = {
+  met: say`found it met`,
+  unmet: say`found it not met`,
+  not_established: say`could not establish it`,
 };

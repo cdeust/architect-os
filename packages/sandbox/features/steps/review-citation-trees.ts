@@ -9,10 +9,14 @@ import type { CodeProcess } from '../../src/code-tool.js';
 import { stepDependencies } from '../../src/step-tool.js';
 import { Given, Then, When, stored, type SandboxWorld } from './helpers.js';
 import { fixtureGit, throwawayRepository } from './pass-repository.js';
-import { playedStep, startingCommit } from './step-tool.js';
+import { playedStep, startingCommit, startingCommitUnreadable } from './step-tool.js';
 
 Given('the commit the build started from holds the file {string}:', function (path: string, text: string) {
   startingCommit(this).files.set(path, text + '\n');
+});
+
+Given('git cannot list the commit the build started from', function () {
+  startingCommitUnreadable(this);
 });
 
 Then('the step read the cited lines at the commit of its fingerprint, and at no other', function () {
@@ -24,6 +28,22 @@ Then('the step read the cited lines at the commit of its fingerprint, and at no 
 Then('the published report holds the line {string}', function (line: string) {
   const report = [...playedStep(this).published.values()][0]!['report.md']!;
   assert.ok(report.split('\n').includes(line), report);
+});
+
+Then('the published report shows {string} under {string}', function (cited: string, label: string) {
+  const report = [...playedStep(this).published.values()][0]!['report.md']!;
+  const lines = report.split('\n');
+  const at = lines.findIndex((line) => line.trim() === cited);
+  assert.ok(at > 0, report);
+  // The label of a finding stands on the last line of the host before its block, an empty line between.
+  assert.equal(
+    lines
+      .slice(0, at)
+      .filter((line) => line !== '')
+      .at(-1),
+    label,
+    report,
+  );
 });
 
 /** A throwaway repository, and the commit whose files the worktree then changes. */
@@ -59,6 +79,16 @@ Given(
     commitFile(this, path, (file) => writeFileSync(file, Buffer.from(hex, 'hex')));
   },
 );
+
+Given('a repository whose commit holds {string} as a submodule', function (path: string) {
+  commitFile(this, 'a.txt', (file) => writeFileSync(file, 'kept\n'));
+  const { root } = committed(this);
+  // A submodule is a tree entry of mode 160000 that names a commit of another repository.
+  const commit = fixtureGit(root, 'rev-parse', 'HEAD');
+  fixtureGit(root, 'update-index', '--add', '--cacheinfo', `160000,${commit},${path}`);
+  fixtureGit(root, 'commit', '-q', '-m', 'submodule');
+  this.state['committedSource'] = { root, commit: fixtureGit(root, 'rev-parse', 'HEAD') } satisfies Committed;
+});
 
 Given(
   'a repository whose commit holds {string} as a link to {string}',

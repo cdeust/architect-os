@@ -26,6 +26,57 @@ Feature: the host finds each line a review cites in the worktree the build left,
       And the step read the cited lines at the commit of its fingerprint, and at no other
       And the published report holds the line "- a proposal, which never blocks, at this line of the commit the build started from, not in the worktree it left:"
 
+    Scenario: a commit git cannot list stops the step before any session is paid
+      Given git cannot list the commit the build started from
+      When I run the step with the arguments "<folder>"
+      Then the step exits with 2
+      And the step stderr is "architect-os step: STEP_START_COMMIT_UNREADABLE"
+      And the sessions started were ""
+      And the step published nothing
+
+    Scenario: a finding that quotes a line both trees hold is shown as found in the worktree
+      Given the worktree of the step holds the file "src/same.ts":
+        """
+        export const same = 1;
+        """
+      And the commit the build started from holds the file "src/same.ts":
+        """
+        export const same = 1;
+        """
+      And the review session gives the structured verdict:
+        """
+        {"verdict":"accept","findings":[{"level":"proposal","file":"src/same.ts","line":1,"quote":"export const same = 1;","reason":"r"}],"not_checked":[],"criteria":[],"claims":[]}
+        """
+      When I run the step with the arguments "<folder>"
+      Then the step exits with 0
+      And the published report shows "src/same.ts:1" under "- a proposal, which never blocks, at this line:"
+
+    Scenario: two findings at the same line and text of two files, one changed by the build, each shown with its tree
+      Given the worktree of the step holds the file "src/kept.ts":
+        """
+        export const same = 1;
+        """
+      And the commit the build started from holds the file "src/kept.ts":
+        """
+        export const same = 1;
+        """
+      And the worktree of the step holds the file "src/changed.ts":
+        """
+        export const other = 2;
+        """
+      And the commit the build started from holds the file "src/changed.ts":
+        """
+        export const same = 1;
+        """
+      And the review session gives the structured verdict:
+        """
+        {"verdict":"accept","findings":[{"level":"proposal","file":"src/kept.ts","line":1,"quote":"export const same = 1;","reason":"r"},{"level":"proposal","file":"src/changed.ts","line":1,"quote":"export const same = 1;","reason":"r"}],"not_checked":[],"criteria":[],"claims":[]}
+        """
+      When I run the step with the arguments "<folder>"
+      Then the step exits with 0
+      And the published report shows "src/kept.ts:1" under "- a proposal, which never blocks, at this line:"
+      And the published report shows "src/changed.ts:1" under "- a proposal, which never blocks, at this line of the commit the build started from, not in the worktree it left:"
+
     Scenario: a finding that quotes two lines is refused, though both lines stand in both trees
       Given the worktree of the step holds the file "src/two.ts":
         """
@@ -112,6 +163,16 @@ Feature: the host finds each line a review cites in the worktree the build left,
       Given a repository whose commit holds "c.txt" with the bytes "efbbbf780a"
       When the host reads "c.txt" at that commit, with a bound of 100 bytes
       Then it reads the text "{bom}x\n"
+
+    Scenario Outline: a submodule the commit holds is no file to quote: "<path>"
+      Given a repository whose commit holds "sub" as a submodule
+      When the host reads "<path>" at that commit, with a bound of 100 bytes
+      Then it reads nothing
+
+      Examples:
+        | path      |
+        | sub       |
+        | sub/a.txt |
 
     Scenario: a link the commit holds is no file to quote, though its target is
       Given a repository whose commit holds "l.txt" as a link to "a.txt"

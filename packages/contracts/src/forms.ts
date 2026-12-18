@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { worded, type Worded } from './said.js';
 
 // The forms of two documents a person reads: the intent an originator writes before Plan, and the Plan the operator
 // approves. Each is one descriptive file of `tools/plan` (journal, §191): titles, order, and what is required.
@@ -173,8 +174,9 @@ const planFormSchema = () =>
     // One meaning per term, whichever document defines it.
     .refine(({ glossary, report }) => unique([...glossary.terms, ...report.terms].map(({ term }) => term)));
 
-export type PlanForm = z.infer<ReturnType<typeof planFormSchema>>;
+/** The plan form, its every text a word of the host (`worded`): the pages say it as the host's own. */
+export type PlanForm = Worded<z.infer<ReturnType<typeof planFormSchema>>>;
 
 export function parsePlanForm(raw: unknown): PlanForm {
-  return planFormSchema().parse(raw);
+  return worded(planFormSchema().parse(raw));
 }

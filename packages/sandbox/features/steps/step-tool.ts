@@ -166,6 +166,8 @@ interface Step {
   /** The files of the commit the build started from, as `readCommitted` gives them, and the commits it was asked for. */
   committed: Map<string, string>;
   committedAt: string[];
+  /** Whether git fails to list the commit the build started from. */
+  committedUnreadable?: boolean;
   /** Where the step stages the scenarios of the fresh inputs, and what was staged when each check started. */
   stage: ReturnType<typeof inMemoryFreshStage>;
   staged: string[][];
@@ -229,6 +231,11 @@ export function startingCommit(world: SandboxWorld): {
   const s = step(world);
   assert.ok(!(s.fingerprint instanceof Error), 'the fingerprint of the step throws');
   return { files: s.committed, asked: s.committedAt, fingerprint: s.fingerprint.commit };
+}
+
+/** Git fails to list the commit the build started from. */
+export function startingCommitUnreadable(world: SandboxWorld): void {
+  step(world).committedUnreadable = true;
 }
 
 /** No scripted behaviour yet, for any tool a step can start. */
@@ -651,7 +658,11 @@ const start = (s: Step, args: string): Promise<void> => {
     folderArguments: args === '' ? [] : args.split(' ').map((arg) => arg.replace('<folder>', s.folder)),
     readFile: (path) => (existsSync(path) ? readFileSync(path, 'utf8') : undefined),
     readSource: (path) => s.source.get(path),
-    readCommitted: (commit) => (s.committedAt.push(commit), (path) => s.committed.get(path)),
+    readCommitted: (commit) => {
+      if (s.committedUnreadable) throw new Error('fatal: not a tree object');
+      s.committedAt.push(commit);
+      return (path) => s.committed.get(path);
+    },
     locateSource: (path) => (s.unlocated.has(path) ? undefined : memoryLocator(s.source)(path)),
     readRunnerFile: (path) => (s.realRunnerReader ? s.realRunnerReader(path) : s.source.get(path)),
     writeFile: (path, content) => writeFileSync(path, content),

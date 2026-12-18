@@ -10,6 +10,7 @@
 // items of the exact settings, under an item at the margin. Such a block has no fence a text could forge. An identifier the contracts already bound to a closed shape,
 // and a text of one line, are shown in a code span, which GitHub leaves literal too.
 
+import { joined, say, type Quoted, type Said } from './said.js';
 import { unseenCharacters } from './text.js';
 
 /** The code the host shows for a character: `\u{…}`, its code point in hexadecimal. */
@@ -36,13 +37,11 @@ function longestRun(text: string): number {
  * A line of a page, and whose it is: the host's own (`quoted` false), or a line of a text the page quotes. The words
  * of the host are told from the words of the data by this, never by what a line holds (`hostWords`).
  */
-export interface PageLine {
-  readonly quoted: boolean;
-  readonly text: string;
-}
+export type PageLine =
+  { readonly quoted: false; readonly text: Said } | { readonly quoted: true; readonly text: Quoted };
 
-/** Lines the host writes itself. */
-export const host = (lines: readonly string[]): PageLine[] => lines.map((text) => ({ quoted: false, text }));
+/** Lines the host writes itself: its own words, each value in a code span (`Said`). */
+export const host = (lines: readonly Said[]): PageLine[] => lines.map((text) => ({ quoted: false, text }));
 
 /**
  * A text as it was written, in an indented code block: each line after `indent` (two spaces under a list item) and four
@@ -52,7 +51,7 @@ export const host = (lines: readonly string[]): PageLine[] => lines.map((text) =
 export function textBlock(text: string, indent = ''): PageLine[] {
   return visible(text, true)
     .split('\n')
-    .map((line) => ({ quoted: true, text: line === '' ? '' : indent + '    ' + line }));
+    .map((line) => ({ quoted: true, text: (line === '' ? '' : indent + '    ' + line) as Quoted }));
 }
 
 /**
@@ -63,8 +62,8 @@ export function textBlock(text: string, indent = ''): PageLine[] {
 export const quotedLine = (line: string): boolean => line.startsWith('    ');
 
 /** A list item whose text a model wrote: its label on the item line, an empty line, and the text in a block under it. */
-export function textItem(label: string, text: string): PageLine[] {
-  return [...host(['- ' + label, '']), ...textBlock(text, '  ')];
+export function textItem(label: Said, text: string): PageLine[] {
+  return [...host([say`- ${label}`, say``]), ...textBlock(text, '  ')];
 }
 
 /**
@@ -96,17 +95,17 @@ export function eachValue(line: string, value: (text: string) => string): string
  * A code span that no backtick in the text can close: its fence is longer than the longest run in the text. An empty
  * value, which no span can hold, is said in words, outside any span.
  */
-export function codeSpan(text: string): string {
-  if (text === '') return '(empty)';
+export function codeSpan(text: string): Said {
+  if (text === '') return say`(empty)`;
   const shown = visible(text, false);
   const fence = '`'.repeat(longestRun(shown) + 1);
   // CommonMark removes one space on each side, so a text that starts or ends with a backtick keeps its own.
   const pad = /^[` ]|[` ]$/.test(shown) ? ' ' : '';
-  return fence + pad + shown + pad + fence;
+  return (fence + pad + shown + pad + fence) as Said;
 }
 
 /** A command as a shell would show it: an argument with a space or a shell character is quoted with `'`. */
-export function commandLine(argv: readonly string[]): string {
+export function commandLine(argv: readonly string[]): Said {
   return codeSpan(
     argv
       .map((argument) =>
@@ -120,23 +119,31 @@ export function commandLine(argv: readonly string[]): string {
  * A duration in whole minutes when it is one, in seconds otherwise. A duration of 0 is one recorded in whole seconds
  * that lasted less than one: said so, never as `0 minutes`.
  */
-export function duration(seconds: number): string {
-  if (seconds === 0) return 'less than a second';
-  if (seconds % 60 !== 0) return seconds + (seconds === 1 ? ' second' : ' seconds');
+export function duration(seconds: number): Said {
+  if (seconds === 0) return say`less than a second`;
+  if (seconds % 60 !== 0) return seconds === 1 ? say`${seconds} second` : say`${seconds} seconds`;
   const minutes = seconds / 60;
-  return minutes + (minutes === 1 ? ' minute' : ' minutes');
+  return minutes === 1 ? say`${minutes} minute` : say`${minutes} minutes`;
 }
 
 /** A list of values in words, each in a code span: `a`, `a and b`, `a, b and c`. */
-export function inWords(values: readonly string[]): string {
+export function inWords(values: readonly string[]): Said {
   const shown = values.map(codeSpan);
   const last = shown.pop();
-  if (last === undefined) return '';
-  return shown.length === 0 ? last : shown.join(', ') + ' and ' + last;
+  if (last === undefined) return say``;
+  return shown.length === 0 ? last : say`${joined(shown, say`, `)} and ${last}`;
+}
+
+/** A row of a Markdown table, each `|` of a cell escaped so that no cell splits the row. */
+export function tableRow(cells: readonly Said[]): Said {
+  return say`| ${joined(
+    cells.map((cell) => cell.replaceAll('|', '\\|') as Said),
+    say` | `,
+  )} |`;
 }
 
 /** Words that open a sentence: their first letter in upper case. */
-export const opening = (words: string) => words[0]!.toUpperCase() + words.slice(1);
+export const opening = (words: Said): Said => (words[0]!.toUpperCase() + words.slice(1)) as Said;
 
 /**
  * The words of a text, in lower case, each between two spaces: what a term is looked for in. Every run of other
@@ -152,8 +159,8 @@ function says(page: string, term: string): boolean {
 
 /** A term of a glossary and what it means. */
 export interface GlossaryTerm {
-  readonly term: string;
-  readonly meaning: string;
+  readonly term: Said;
+  readonly meaning: Said;
 }
 
 /**
@@ -162,7 +169,7 @@ export interface GlossaryTerm {
  * when it says none.
  */
 export function glossary(
-  title: string,
+  title: Said,
   terms: readonly GlossaryTerm[],
   lines: readonly PageLine[],
 ): PageLine[] {
@@ -170,10 +177,10 @@ export function glossary(
   const defined = terms.filter(({ term }) => says(said, term));
   if (defined.length === 0) return [];
   return host([
-    '',
-    '## ' + title,
-    '',
-    ...defined.map(({ term, meaning }) => '- **' + term + '**: ' + meaning),
+    say``,
+    say`## ${title}`,
+    say``,
+    ...defined.map(({ term, meaning }) => say`- **${term}**: ${meaning}`),
   ]);
 }
 

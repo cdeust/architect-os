@@ -55,7 +55,7 @@
       }
     ],
     "limits": [
-      "The host found each line a review cites, as quoted, in the worktree the build left or at the commit the build started from; it did not judge that the line proves what the review says.",
+      "The host found each line a review cites, as quoted, in the worktree the build left or at the commit the build started from; it did not judge that the line proves what the review says. A line found only at that commit, a line the build removed, may be all a met criterion cites: right for a criterion that asks to remove it, and the host does not tell that case from another.",
       "The transcripts of the sessions and the files the host kept stay on the operator's machine: their SHA-256 is below, their text is not published."
     ],
     "terms": [

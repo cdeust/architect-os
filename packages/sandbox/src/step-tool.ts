@@ -148,7 +148,10 @@ export interface StepDependencies {
   readonly readFile: (path: string) => string | undefined;
   /** Le texte d'un fichier du worktree où l'étape tourne, `undefined` s'il n'en est pas un (fichier ordinaire dans ce worktree). */
   readonly readSource: (path: string) => string | undefined;
-  /** La lecture des fichiers d'un commit du worktree, comme `readSource` les donne (`committedSourceReader`). */
+  /**
+   * La lecture des fichiers d'un commit du worktree, comme `readSource` les donne (`committedSourceReader`) ; lève si
+   * git ne peut pas lister ce commit.
+   */
   readonly readCommitted: (commit: string) => (path: string) => string | undefined;
   /**
    * Le chemin, relatif à la racine du worktree, du fichier que `path` désigne, tel que le système de fichiers le nomme
@@ -971,6 +974,18 @@ function replayer(
  * inventées (`runnerFiles`), par chemin ; vide quand l'étape n'en joue pas. Un fichier que l'hôte ne lit pas refuse
  * l'étape avant toute session.
  */
+/**
+ * La lecture du commit d'où la passe part, que l'empreinte a fixé, pour les lignes qu'une revue cite (journal, §287) :
+ * son arbre est listé ici, avant toute session, pour qu'un échec de git ne coûte aucune session payée.
+ */
+function readStartingTree(deps: StepDependencies, commit: string): (path: string) => string | undefined {
+  try {
+    return deps.readCommitted(commit);
+  } catch {
+    throw new Refusal('STEP_START_COMMIT_UNREADABLE');
+  }
+}
+
 function frozenRunnerFiles(deps: StepDependencies, step: StepFile): Record<string, string> {
   const fresh = step.freshInputs;
   if (fresh?.enabled !== true) return {};
@@ -1025,6 +1040,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     const skills = deps.targetSkills();
     const reporting = reportInputs(deps);
     if (typeof reporting === 'string') throw new Refusal(reporting);
+    const startingTree = readStartingTree(deps, tree.commit);
     deps.steps.prepare();
     const state = deps.store.reserve(name, { intake: folder, worktree });
     const outputs: StepOutputs = { state, streams: deps.streams(name) };
@@ -1131,7 +1147,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       claims: given.map(({ id }) => id),
       read: deps.readSource,
       // Le commit que l'empreinte de départ a pris, que l'admission lie : jamais un `HEAD` relu après les sessions.
-      base: deps.readCommitted(tree.commit),
+      base: startingTree,
       locate: deps.locateSource,
       // Sans lanceur, aucun rejeu n'est possible : chaque scénario cité est refusé comme non joué, sans plafond à vérifier.
       cap: step.replay?.maxPerReview ?? Number.POSITIVE_INFINITY,

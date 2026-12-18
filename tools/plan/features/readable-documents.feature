@@ -297,3 +297,15 @@ Feature: The specification and the plan a person reads, laid out by the host fro
         | {"cmd":["npm","x"]} | ["- `cmd`: `npm x`"]                                  |
         | {"cmd":["npm",1]}   | ["- `cmd`:","  - item 1: `npm`","  - item 2: 1"]      |
         | {"cmd":[]}          | ["- `cmd`: none"]                                     |
+        | {"strict":true}    | ["- `strict`: true"]                                   |
+        | {"strict":false}   | ["- `strict`: false"]                                  |
+        | {"none":null}      | ["- `none`: null"]                                     |
+
+  Scenario: only the layout of the contracts makes words of the host out of a text
+    The type of the words of the host (`Said`) keeps a value out of them: a value enters a line of the host only in a
+    code span or a quoted block (`Quoted`, which `textBlock` alone makes), and a free text does not compile there.
+    Three ways around the types remain open to the language: a cast, a call of `worded` on a text, and `say` called as
+    a function on an array built at run time. The layout of the contracts and the parsing of the form are the only
+    production sources that use them.
+
+    Then the sources that cast a text to the words of the host, or call "worded" or "say" as a function, are "packages/contracts/src/forms.ts, packages/contracts/src/markdown.ts, packages/contracts/src/said.ts"

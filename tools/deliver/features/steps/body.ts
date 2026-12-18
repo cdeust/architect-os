@@ -217,30 +217,49 @@ for (const [point, line] of Object.entries(VALUE_LINES))
     },
   );
 
+/** The words by which GitHub ends an issue (« Linking a pull request to an issue »), written apart from the code. */
+const KEYWORDS = ['close', 'closes', 'closed', 'fix', 'fixes', 'fixed', 'resolve', 'resolves', 'resolved'];
+
+/** Whether a word reads as one of them once folded: compatibility form in lower case, then without its marks. */
+const endsIssue = (word: string) => {
+  const lower = word.normalize('NFKC').toLowerCase().normalize('NFKC');
+  return [lower, lower.normalize('NFKD').replace(/\p{M}/gu, '')].some((form) => KEYWORDS.includes(form));
+};
+
+/** A closing word as an ASCII `\b` bounds it, which a letter outside ASCII ends. */
+const ASCII_WORD = /\b(?:close|closes|closed|fix|fixes|fixed|resolve|resolves|resolved)\b/gi;
+
+/** A text, each closing word of it, in either reading, with a zero-width space after its first character. */
+const spaced = (text: string) =>
+  text
+    .replace(ASCII_WORD, (word) => word[0] + '\u200b' + word.slice(1))
+    .replace(/[\p{L}\p{M}\p{N}_]+/gu, (word) =>
+      endsIssue(word) ? [...word][0] + '\u200b' + [...word].slice(1).join('') : word,
+    );
+
+/** The closing words of a text in either reading: as an ASCII `\b` bounds them, and each word that folds to one. */
+const closingWords = (text: string) => [
+  ...(text.match(ASCII_WORD) ?? []),
+  ...(text.match(/[\p{L}\p{M}\p{N}_]+/gu) ?? []).filter(endsIssue),
+];
+
 Then(
   'the body holds the value as given, a zero-width space after the first letter of each word that ends an issue',
   function () {
     const { body, value } = scene(this);
-    const shown = value!.replace(
-      new RegExp(KEYWORD.source, 'gi'),
-      (word) => word[0] + '\u200b' + word.slice(1),
-    );
-    assert.ok((body as string).split('\n').includes(shown), body as string);
+    assert.ok((body as string).split('\n').includes(spaced(value!)), body as string);
   },
 );
 
 Then(
   'the title of the template {string} for the name {string} ends no issue',
   function (template: string, name: string) {
-    assert.doesNotMatch(pullRequestTitle(template, name), KEYWORD);
+    assert.deepEqual(closingWords(pullRequestTitle(template, name)), []);
   },
 );
 
-/** A word by which GitHub ends an issue (« Linking a pull request to an issue »), written apart from the code. */
-const KEYWORD = /\b(close|closes|closed|fix|fixes|fixed|resolve|resolves|resolved)\b/i;
-
 Then('no word of the body ends an issue', function () {
-  assert.doesNotMatch(scene(this).body as string, KEYWORD);
+  assert.deepEqual(closingWords(scene(this).body as string), []);
 });
 
 Then('the body of the pull request is:', function (expected: string) {

@@ -324,6 +324,16 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
         | RESOLVED: #3, fixed #4         | R{zw}ESOLVED: #3, f{zw}ixed #4         |
         | close, closed, fix, resolve #5 | c{zw}lose, c{zw}losed, f{zw}ix, r{zw}esolve #5 |
         | disclosed prefixes unresolved  | disclosed prefixes unresolved          |
+        | ｆｉｘｅｓ #6                    | ｆ{zw}ｉｘｅｓ #6                          |
+        | ＣＬＯＳＥＤ #7                    | Ｃ{zw}ＬＯＳＥＤ #7                          |
+        | cloſes #8                      | c{zw}loſes #8                          |
+        | ﬁxed #9                        | ﬁ{zw}xed #9                            |
+        | resólve #10                    | r{zw}esólve #10                        |
+        | Kfixes éCLOSES #11              | Kf{zw}ixes éC{zw}LOSES #11                 |
+        | Ⅽloses #12                     | Ⅽ{zw}loses #12                     |
+        | fíxes #13                      | f{zw}íxes #13                         |
+        | 𝐟𝐢𝐱𝐞𝐬 #14                     | 𝐟{zw}𝐢𝐱𝐞𝐬 #14                   |
+        | 𝐅𝐈𝐗𝐄𝐒 #15                     | 𝐅{zw}𝐈𝐗𝐄𝐒 #15                   |
 
     Scenario: the words of the host's form are copied as they are, a value in a code span beside them made inert
       Given the record of a step that passed, with one check and one review that accepted its criterion
@@ -363,6 +373,30 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
         | path             | FIXES #9               |
         | path             | Closes: #10            |
 
+    Scenario Outline: a value that holds "<value>", a closing word once folded, ends no issue: <variant>
+      GitHub does not say whether it folds Unicode: a word is taken for a closing word when its compatibility form in
+      lower case is one, or that form without its marks.
+
+      Given the record of a step that passed, with one check and one review that accepted its criterion
+      And the report of the step holds a line of the host with the command argument "<value>"
+      When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
+      Then no word of the body ends an issue
+      And the body holds the value as given, a zero-width space after the first letter of each word that ends an issue
+
+      Examples:
+        | variant                           | value         |
+        | full-width letters                | ｆｉｘｅｓ #1 |
+        | full-width capitals               | ＣＬＯＳＥＤ #2 |
+        | a long s, U+017F                  | cloſes #3     |
+        | the ligature fi, U+FB01           | ﬁxed #4       |
+        | an accent the folding sets apart  | resólve #5    |
+        | a Kelvin sign, U+212A, before a word | Kfixes éCLOSES #6 |
+        | roman numerals, U+216D             | Ⅽloses #7 |
+        | a combining accent, U+0301         | fíxes #8 |
+        | words that hold one inside them    | prefixes fixes_1 2fixes unfixed #9 |
+        | mathematical bold, U+1D41F         | 𝐟𝐢𝐱𝐞𝐬 #10 |
+        | mathematical bold capitals, U+1D405 | 𝐅𝐈𝐗𝐄𝐒 #11 |
+
     Scenario Outline: a title whose name holds "<name>" ends no issue
       Then the title of the template "Deliver the step ${name}" for the name "<name>" ends no issue
 
@@ -379,6 +413,14 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
         | resolved #8         |
         | FIXES #9            |
         | Closes: #10         |
+        | ｆｉｘｅｓ #11       |
+        | cloſes #12          |
+        | ﬁxed #13            |
+        | resólve #14         |
+        | Kfixes éCLOSES #15 |
+        | Ⅽloses #16           |
+        | fíxes #17            |
+        | 𝐅𝐈𝐗𝐄𝐒 #18           |
 
   Rule: the report is read from the commit at the SHA-256 the record binds, strict UTF-8, or refused by name
 
