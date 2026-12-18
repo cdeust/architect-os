@@ -25,18 +25,18 @@ Feature: the reason of a refused answer, kept by the proxy and read back for the
       | a credential shape is withheld by its name     | {"error":{"message":"key <github token>"}}                                                                        | -               | {"error_message_withheld":"github-token"}                             |
       | a shape cut by a zero-width character still is | {"error":{"message":"key <anthropic key cut by a zero-width character>"}}                                         | -               | {"error_message_withheld":"anthropic-api-key"}                        |
 
-  # expected because: « Fais le contrôle d'identifiant sur une fenêtre égale à la borne, plus la longueur du secret, plus une marge » (relecture de la #303) : 2 × 301 unités pour les 301 points de code lus, plus 1024 pour un identifiant qui commence avant la coupe
-  Scenario: a credential is looked for in the first 1626 code units of the message only
-    When I read the reason of an error whose message is 1611 times "a" then the credential sent "host-credential"
+  # expected because: « Dérive la fenêtre de la règle elle-même : 2 × (borne + 1) unités UTF-16 pour couvrir les 301 points de code cités, plus FRAGMENT − 1 » (décision sur ada34f5b) : un fragment qui touche le texte cité est lu entier, rien au-delà ; 617 unités pour un message
+  Scenario: a fragment of a credential is looked for in the first 617 code units of the message, no further
+    When I read the reason of an error whose message is 299 times "😀" then "Kq7mZ2vXp9LwR4tY", with the credential sent "Kq7mZ2vXp9LwR4tYb8NcJ1hGf6DsA3eU0iOoPkLmNnBbVvCcXxZzQqWwEeRrTtYy"
     Then the reason withholds the message for the credential
-    When I read the reason of an error whose message is 1612 times "a" then the credential sent "host-credential"
-    Then the reason keeps the message 300 times "a" and "…", quoted
+    When I read the reason of an error whose message is 300 times "😀" then "aKq7mZ2vXp9LwR4tY", with the credential sent "Kq7mZ2vXp9LwR4tYb8NcJ1hGf6DsA3eU0iOoPkLmNnBbVvCcXxZzQqWwEeRrTtYy"
+    Then the reason withholds the message for the credential
+    When I read the reason of an error whose message is 301 times "😀" then "Kq7mZ2vXp9LwR4tY", with the credential sent "Kq7mZ2vXp9LwR4tYb8NcJ1hGf6DsA3eU0iOoPkLmNnBbVvCcXxZzQqWwEeRrTtYy"
+    Then the reason keeps the message 300 times "😀" and "…", quoted
 
-  # expected because: « Dérive la portée des secrets réels » (relecture de ada34f5b) : un identifiant plus long que 1024 unités, reflété près du début, était gardé et 288 de ses caractères cités ; la fenêtre porte toujours l'identifiant le plus long de la requête
-  Scenario: a credential longer than 1027 code units is looked for as far as its own length reaches
+  # expected because: « un identifiant de 2000 unités reflété au point de code 12 était gardé, et 288 caractères de son préfixe cités » (relecture de ada34f5b) : ses 16 premiers caractères sont dans la fenêtre, quelle que soit sa longueur
+  Scenario: a credential longer than 1027 code units, reflected near the start, is withheld
     When I read the reason of an error whose message is 12 times "a" then a credential sent of 125 times "host-credential-"
-    Then the reason withholds the message for the credential
-    When I read the reason of an error whose message is 1611 times "a" then a credential sent of 125 times "host-credential-"
     Then the reason withholds the message for the credential
 
   # expected because: « retiens le message dès qu'il contient une suite d'au moins 16 caractères consécutifs d'un secret, sans tenir compte de la casse » (relecture de ada34f5b) : une session peut envoyer elle-même une partie de son jeton, et l'amont fidèle la reflète

@@ -100,9 +100,9 @@ Then(
 );
 
 When(
-  'I read the reason of an error whose message is {int} times {string} then the credential sent {string}',
-  function (times: number, text: string, secret: string) {
-    const body = JSON.stringify({ error: { message: `${text.repeat(times)}${secret}` } });
+  'I read the reason of an error whose message is {int} times {string} then {string}, with the credential sent {string}',
+  function (times: number, text: string, tail: string, secret: string) {
+    const body = JSON.stringify({ error: { message: `${text.repeat(times)}${tail}` } });
     this.state['reason'] = upstreamReason(body, undefined, requestSecrets([secret]));
   },
 );

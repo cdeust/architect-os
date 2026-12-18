@@ -30,12 +30,6 @@ export const MESSAGE_BOUND = 300;
 /** The bytes of an error body the relay reads for its reason; past them it reads none (an error of the API is small). */
 export const ERROR_BODY_BOUND = 65536;
 /**
- * The code units read past those a bounded text can keep, for a credential that starts within them: far more than a
- * credential shape needs to be recognised (its prefix and 20 characters). A credential of the request that is longer
- * reaches as far as its own length (`RequestSecrets.reach`): nothing bounds an OAuth token, or a key of the operator.
- */
-const CREDENTIAL_REACH = 1024;
-/**
  * The consecutive characters of a credential of the request, in any case, that withhold a text holding them: a random
  * credential shares none of its runs of 16 with a message of the API, and a session cannot cut one in longer pieces
  * without them being recognised.
@@ -61,8 +55,6 @@ const SHAPE_NAME = /^[a-z][a-z-]{0,63}$/;
  * its caller presented (a session or task token).
  */
 export interface RequestSecrets {
-  /** The code units read past a bounded text: `CREDENTIAL_REACH`, or the length of the longest credential if more. */
-  readonly reach: number;
   /**
    * Whether `text`, read as `visibleText` reads it and in any case, holds `FRAGMENT` consecutive characters of one of
    * the credentials, or the whole of one that is shorter.
@@ -90,7 +82,6 @@ export function requestSecrets(secrets: readonly string[]): RequestSecrets {
     return { grams, sizes };
   };
   return {
-    reach: Math.max(CREDENTIAL_REACH, ...secrets.map((secret) => secret.length)),
     carriedBy: (text) => {
       runs ??= cut();
       const seen = folded(text);
@@ -105,14 +96,16 @@ export function requestSecrets(secrets: readonly string[]): RequestSecrets {
 /**
  * What a record keeps of a text of the upstream: its first `bound` code points (never cut inside a surrogate pair),
  * `…` after a cut, quoted; or the name of the credential it carries. Only its first code units are read: those that
- * can hold `bound` code points and one more, and `reach` past them, for a credential that starts within.
+ * can hold `bound` code points and one more, and `FRAGMENT - 1` past them, so that a run of a credential that starts
+ * within them is read whole, and nothing further. A run the text cut there, or one that starts past them, leaves
+ * nothing of 16 characters in the quote; a credential shape cut there leaves at most 15 of its characters in it.
  */
 function kept(
   text: string,
   bound: number,
   secrets: RequestSecrets,
 ): { readonly quote: string } | { readonly withheld: string } {
-  const read = text.slice(0, 2 * (bound + 1) + secrets.reach);
+  const read = text.slice(0, 2 * (bound + 1) + FRAGMENT - 1);
   const withheld = credentialIn(read, secrets);
   if (withheld !== undefined) return { withheld };
   const points = Array.from(read);
