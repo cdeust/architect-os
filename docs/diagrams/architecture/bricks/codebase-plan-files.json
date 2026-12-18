@@ -3,7 +3,7 @@
   "slot": 6,
   "title": "The files of a Plan in the code graph",
   "status": "ready",
-  "text": "plan prepare-graph reads the repository with the pinned, attested Codebase under srt, profile codebase, no network, its graph in a private folder; it names each file known or unknown, as data, bound to no approval (§276).",
+  "text": "The pinned, attested Codebase reads the repository under srt, with no network; plan prepare-graph names each file of the Plan known or unknown, as data (§276).",
   "practice": {
     "name": "Plan mode",
     "pages": "p. 19-20"
