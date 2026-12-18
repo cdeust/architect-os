@@ -67,7 +67,6 @@ Feature: a review gives a status for each acceptance criterion of the Step, and 
       Given a step folder
       And the step folder holds a step.json with a build, a review, the check "types" and the acceptance "AC-001"
       And the build session writes the fixture "session.jsonl"
-      And the operator selects the three fixture extracts for this step
       And the pass repository observes reads of the commit before branch advance
       And the check 1 prints "ok"
       And the review session gives the structured verdict:

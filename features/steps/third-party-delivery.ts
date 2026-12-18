@@ -38,7 +38,7 @@ import { passCommitArtifactSchema } from '../../packages/sandbox/src/step-store.
 import { stepRecordSchema } from '../../packages/sandbox/src/step-record.js';
 import { runStep, stepDependencies } from '../../packages/sandbox/src/step-tool.js';
 import { runDeliver } from '../../tools/deliver/src/main.js';
-import { runAdmissionCommand, runAdmit, runPlan } from '../../tools/plan/src/main.js';
+import { runAdmit, runPlan } from '../../tools/plan/src/main.js';
 import { launcherIssuers } from '../../tools/plan/src/infrastructure/admission.js';
 import { scenarioHome } from '../../tools/plan/features/steps/authority-home.js';
 import type { ArchitectWorld } from '../support/world.js';
@@ -358,24 +358,12 @@ When(
   },
 );
 
-const excerpts = {
-  'intent.md': '# Intent\n\nAdd the missing helper.\n',
-  'spec.md': '# Specification\n\nThe helper shall expose the requested value.\n',
-  'plan.md': '# Plan\n\nImplement the helper, run its tests and review the change.\n',
-};
 const actor = 'sample-delivery[bot]';
-const audience = { full_name: TARGET_REPO, id: 457, visibility: 'private' };
-const observeReplies = (login: string) => ({
-  ['repos/' + TARGET_REPO]: { stdout: JSON.stringify(audience) },
-  'graphql -f query=query { viewer { login } }': {
-    stdout: JSON.stringify({ data: { viewer: { login } } }),
-  },
-});
 
 When(
-  'the fixture uses a private {string} destination for explicitly selected extracts',
+  'the target of the fixture requires the {string} identity',
   function (this: ArchitectWorld, identity: string) {
-    this.state['sharing'] = identity;
+    this.state['identity'] = identity;
     if (identity === 'operator') return;
     assert.equal(identity, 'App');
     const fixture = this.state['policyFixture'] as ReturnType<typeof preparedTarget>;
@@ -475,121 +463,6 @@ function commitLauncherFixture(root: string): string {
   return realpathSync(launcher);
 }
 
-When(
-  'the operator separately confirms only three excerpts on the fixture terminal',
-  async function (this: ArchitectWorld) {
-    const s = e2e(this);
-    s.launcher = commitLauncherFixture(s.root);
-    const sandbox = join(s.launcher, 'packages', 'sandbox');
-    const directory = mkdtempSync(join(process.env.ARCHITECT_OS_RUNTIME_ROOT!, 'state', 'share-'));
-    this.cleanups.push(() => rmSync(directory, { recursive: true, force: true }));
-    const files = () => {
-      for (const [name, text] of Object.entries(excerpts))
-        writeFileSync(join(directory, name.replace('.md', '.public.md')), text, { mode: 0o600 });
-    };
-    files();
-    const originalTarget = readFileSync(s.targetPath);
-    const submit = async (
-      mode:
-        'accept' | 'noninteractive' | 'decline' | 'edit' | 'edit-target' | 'grow-target' | 'wrong-condition',
-    ) => {
-      const input = Object.assign(new PassThrough(), { isTTY: mode !== 'noninteractive' });
-      let output = '',
-        diagnostic = '';
-      const code = await runAdmissionCommand(
-        {
-          argv: [
-            'node',
-            'admit',
-            'auto',
-            s.definePath,
-            s.reviewedPlanPath,
-            s.policyPath,
-            s.intakeFolder,
-            s.worktree,
-            s.targetPath,
-            '--share-documents',
-            mode === 'wrong-condition' ? 'public' : '457:private:aos/delivery:-',
-            directory,
-          ],
-          stdin: input,
-          stdout: { write: (text: string) => (output += text) },
-          stderr: {
-            isTTY: true,
-            write: (text: string) => {
-              diagnostic += text;
-              const prompt = text.match(/Type (share [a-f0-9]{16}) to consent/);
-              if (prompt) {
-                if (mode === 'edit')
-                  writeFileSync(join(directory, 'intent.public.md'), excerpts['intent.md'] + '\n');
-                if (mode === 'edit-target') {
-                  const target = originalTarget
-                    .toString('utf8')
-                    .replace(TARGET_REPO, TARGET_REPO.toUpperCase());
-                  assert.notEqual(target, originalTarget.toString('utf8'));
-                  assert.equal(Buffer.byteLength(target), originalTarget.length);
-                  writeFileSync(s.targetPath, target);
-                }
-                if (mode === 'grow-target')
-                  writeFileSync(s.targetPath, Buffer.concat([originalTarget, Buffer.from('\n')]));
-                input.end(mode === 'decline' ? 'approve\n' : prompt[1] + '\n');
-              }
-            },
-          },
-        },
-        launcherIssuers(sandbox),
-      );
-      return { code, output, diagnostic };
-    };
-    for (const [mode, reason] of [
-      ['wrong-condition', 'ARGUMENT'],
-      ['noninteractive', 'TERMINAL'],
-      ['decline', 'DECLINED'],
-      ['edit', 'CHANGED'],
-      ['edit-target', 'CHANGED'],
-      ['grow-target', 'CHANGED'],
-    ] as const) {
-      const refused = await submit(mode).finally(() => writeFileSync(s.targetPath, originalTarget));
-      assert.equal(refused.code, 2, refused.diagnostic);
-      assert.equal(refused.output, '');
-      assert.ok(refused.diagnostic.includes('ADMIT_PUBLICATION_' + reason), refused.diagnostic);
-      assert.deepEqual(readdirSync(dirname(s.decisionPath)), [s.decisionPath.split('/').at(-1)]);
-      files();
-    }
-    const issued = await submit('accept');
-    assert.equal(issued.code, 0, issued.diagnostic);
-    assert.ok(
-      issued.diagnostic.includes(
-        'Required branches (checked at delivery): aos/delivery -> main; trial: none',
-      ),
-    );
-    assert.ok(issued.diagnostic.includes('expected ID 457, private'));
-    assert.ok(issued.diagnostic.includes('operator-selected summaries'));
-    for (const [name, bytes] of Object.entries(excerpts)) {
-      assert.ok(issued.diagnostic.includes('steps/delivery/' + name));
-      assert.ok(issued.diagnostic.includes(bytes));
-      assert.ok(issued.diagnostic.includes(sha256Text(bytes)));
-    }
-    for (const label of [
-      'operator-selected',
-      'private',
-      s.targetSha256,
-      '457',
-      'aos/delivery',
-      'main',
-      TARGET_REPO,
-    ])
-      assert.ok(issued.diagnostic.includes(label));
-    assert.ok(!issued.diagnostic.includes(s.policyPath));
-    const receipt = JSON.parse(issued.output);
-    s.receiptPath = receipt.path;
-    s.approvedSha256 = receipt.approved_sha256;
-    const sealed = JSON.parse(readFileSync(s.receiptPath, 'utf8'));
-    assert.equal(sealed.payload.publication.audience.id, 457);
-    this.state['summaryFolder'] = directory;
-  },
-);
-
 When('the operator admits the materialized Plan for the third-party target', function (this: ArchitectWorld) {
   const s = e2e(this);
   s.launcher = commitLauncherFixture(s.root);
@@ -647,28 +520,10 @@ When('the operator admits the materialized Plan for the third-party target', fun
   s.approvedSha256 = issued.approved_sha256;
 });
 
-When('the operator revises one selected summary after admission', function (this: ArchitectWorld) {
-  const directory = this.state['summaryFolder'] as string;
-  writeFileSync(join(directory, 'plan.public.md'), 'A subsequent revision.\n');
-  this.state['revised'] = true;
-});
-
-Then(
-  'Step refuses the changed selection before any session, publication or branch advance',
-  function (this: ArchitectWorld) {
-    const s = e2e(this);
-    assert.equal(this.state['passRefusal'], 'architect-os step: STEP_ADMISSION_REQUIRED');
-    assert.equal(this.state['sessions'], 0);
-    assert.equal(gitClean(s.worktree, ['rev-parse', 'HEAD']).trim(), s.baseCommit);
-    assert.equal(existsSync(join(s.worktree, 'steps', 'delivery')), false);
-    assert.equal(existsSync(join(s.root, 'retained', 'e2e-run', 'delivery', 'pass.commit.json')), false);
-  },
-);
-
 When(
   'the fixture supplies a different serialization of {string} in the final tree',
   function (this: ArchitectWorld, artifact: string) {
-    assert.ok(['record.json', ...Object.keys(excerpts)].includes(artifact));
+    assert.equal(artifact, 'record.json');
     this.state['reserialized'] = artifact;
   },
 );
@@ -774,9 +629,7 @@ When(
       }),
     ].join('\n');
 
-    let sessions = 0;
     const scriptedSession: typeof deps.session = async (tool, _argv, _brief, _limit, onOutput) => {
-      sessions++;
       if (tool === 'code.json') {
         writeFileSync(join(s.worktree, 'feature.js'), 'export const delivered = true;\n');
         s.buildBrief = _brief;
@@ -819,8 +672,7 @@ When(
         builder: new ClaudeBuilder(scriptedSession),
         check: async () => ({ exitCode: 0, stopped: false, output: 'ok\n', cut: false }),
       });
-      if (reserialized || this.state['revised']) {
-        this.state['sessions'] = sessions;
+      if (reserialized) {
         assert.equal(code, 2);
         assert.equal(stdoutBuf.join(''), '');
         this.state['passRefusal'] = stderrBuf.join('').trim();
@@ -903,7 +755,7 @@ When(
       { mode: 0o755 },
     );
 
-    const app = this.state['sharing'] === 'App';
+    const app = this.state['identity'] === 'App';
     const ghAnswersFile = join(s.root, 'gh-answers.json');
     const headBranch = `aos/${name}`;
     const owner = TARGET_REPO.split('/')[0];
@@ -926,139 +778,39 @@ When(
         }),
       },
     };
-    if (this.state['sharing']) Object.assign(answers, observeReplies(app ? actor : 'operator'));
+    if (app)
+      Object.assign(answers, {
+        'graphql -f query=query { viewer { login } }': {
+          stdout: JSON.stringify({ data: { viewer: { login: actor } } }),
+        },
+      });
     writeFileSync(ghAnswersFile, JSON.stringify(answers));
     s.ghAnswersFile = ghAnswersFile;
 
     let stdout = '';
     let stderr = '';
-    const dispatch = (onProgress?: (text: string) => void) =>
-      runDeliver({
-        argv: [name],
-        cwd: s.worktree,
-        env: {
-          PATH: process.env['PATH'],
-          HOME: s.home,
-          ...(app ? { GH_TOKEN: 'offline-fixture' } : {}),
-          XDG_CONFIG_HOME: s.home,
-          ARCHITECT_OS_RUNTIME_ROOT: process.env['ARCHITECT_OS_RUNTIME_ROOT'],
-        },
-        stdout: { write: (text: string) => (stdout += text) },
-        stderr: {
-          write: (text: string) => {
-            stderr += text;
-            onProgress?.(text);
-          },
-        },
-        git: gitProgram,
-        gh: { program: process.execPath, prefix: [FAKE_GH, ghAnswersFile] },
-        setTimer: setTimeout,
-        config: DELIVER_CONFIG,
-        launcher: { root: s.launcher, target: 'tools/deliver/targets/architect-os.json' },
-        authorityRoot: join(s.home, '.config', 'architect-os', 'step-admission'),
-      });
-    // No target drift, changed actor, renamed repository or audience may carry the excerpts.
-    const verifyAudience = async () => {
-      const original = readFileSync(s.targetPath, 'utf8');
-      const snapshot = () => gitClean(s.bare, ['for-each-ref', '--format=%(refname):%(objectname)']);
-      const before = snapshot();
-      const unchanged = () => assert.equal(snapshot(), before);
-      const refuse = async (updates: Record<string, unknown>, onProgress?: (text: string) => void) => {
-        writeFileSync(ghAnswersFile, JSON.stringify({ ...answers, ...updates }));
-        stdout = stderr = '';
-        const code = await dispatch(onProgress);
-        assert.equal(code, 1, stderr);
-        const result = JSON.parse(stdout);
-        assert.equal(result.phase, 'préalables');
-        unchanged();
-        return result.reason;
-      };
-      for (const drift of [{ id: 458 }, { visibility: 'public' }, { full_name: 'example-owner/renamed' }]) {
-        await refuse({ ['repos/' + TARGET_REPO]: { stdout: JSON.stringify({ ...audience, ...drift }) } });
-      }
-      if (app)
-        await refuse({
-          'graphql -f query=query { viewer { login } }': {
-            stdout: JSON.stringify({ data: { viewer: { login: 'other-fixture[bot]' } } }),
-          },
-        });
-      // The CLI has selected the admitted target; withdraw evidence before the
-      // application reads it again. A lost selection must never fall back to ordinary delivery.
-      const missing = "reçu d'admission absent ou refusé";
-      const held = s.receiptPath + '.held';
-      try {
-        assert.equal(
-          await refuse({}, (line) => {
-            if (line === 'préalables\n') renameSync(s.receiptPath, held);
-          }),
-          missing,
-        );
-      } finally {
-        if (existsSync(held)) renameSync(held, s.receiptPath);
-      }
-      try {
-        assert.equal(
-          await refuse({}, (line) => {
-            if (line === 'préalables\n') writeFileSync(s.targetPath, '{');
-          }),
-          missing,
-        );
-        writeFileSync(s.targetPath, original + '\n');
-        assert.equal(await refuse({}), missing);
-      } finally {
-        writeFileSync(s.targetPath, original);
-      }
-    };
-    if (this.state['sharing']) {
-      await verifyAudience();
-      assert.ok(!readFileSync(ghAnswersFile + '.argv', 'utf8').includes('POST'));
-      writeFileSync(ghAnswersFile, JSON.stringify(answers));
-      stdout = stderr = '';
-    }
-    const exit = await dispatch();
+    const exit = await runDeliver({
+      argv: [name],
+      cwd: s.worktree,
+      env: {
+        PATH: process.env['PATH'],
+        HOME: s.home,
+        ...(app ? { GH_TOKEN: 'offline-fixture' } : {}),
+        XDG_CONFIG_HOME: s.home,
+        ARCHITECT_OS_RUNTIME_ROOT: process.env['ARCHITECT_OS_RUNTIME_ROOT'],
+      },
+      stdout: { write: (text: string) => (stdout += text) },
+      stderr: { write: (text: string) => (stderr += text) },
+      git: gitProgram,
+      gh: { program: process.execPath, prefix: [FAKE_GH, ghAnswersFile] },
+      setTimer: setTimeout,
+      config: DELIVER_CONFIG,
+      launcher: { root: s.launcher, target: 'tools/deliver/targets/architect-os.json' },
+      authorityRoot: join(s.home, '.config', 'architect-os', 'step-admission'),
+    });
     s.deliverExit = exit;
     s.deliverStdout = stdout;
     s.deliverStderr = stderr;
-    if (this.state['sharing'] && exit === 0) {
-      if (!app) assert.ok(!readFileSync(ghAnswersFile + '.argv', 'utf8').includes('graphql'));
-      const recorded = Object.entries(answers).find(([key]) => key.startsWith('--method POST '))![1];
-      const search = Object.keys(answers).find((key) => key.includes('/pulls?'))!;
-      const calls = () =>
-        readFileSync(ghAnswersFile + '.argv', 'utf8')
-          .split('\n')
-          .filter((line) => line.includes('POST')).length;
-      // A prior success does not exempt a resume from any of the audience checks.
-      await verifyAudience();
-      assert.equal(calls(), 1);
-      // On a resume where the old PR is gone, recheck after the search, not just before it.
-      writeFileSync(
-        ghAnswersFile,
-        JSON.stringify({
-          ...answers,
-          [search]: {
-            stdout: '[]',
-            then: {
-              ['repos/' + TARGET_REPO]: { stdout: JSON.stringify({ ...audience, visibility: 'public' }) },
-            },
-          },
-        }),
-      );
-      stdout = stderr = '';
-      assert.equal(await dispatch(), 1, stderr);
-      assert.equal(JSON.parse(stdout).reason, 'accord de publication non vérifié');
-      assert.equal(calls(), 1);
-      writeFileSync(
-        ghAnswersFile,
-        JSON.stringify({ ...answers, [search]: { stdout: '[' + recorded.stdout + ']' } }),
-      );
-      stdout = stderr = '';
-      assert.equal(await dispatch(), 0, stderr);
-      const replay = JSON.parse(stdout);
-      assert.equal(replay.pullRequest.created, false);
-      assert.equal(replay.pullRequest.number, 7);
-      assert.deepEqual(replay.published, []);
-      assert.equal(calls(), 1);
-    }
   },
 );
 
@@ -1097,7 +849,6 @@ Then(
     assert.equal(entry.pullRequest.number, 7);
     assert.equal(entry.pullRequest.created, true);
 
-    // No implicit consent from the historical Step or the Plan approval.
     const tree = gitClean(s.bare, [
       'ls-tree',
       '-r',
@@ -1107,17 +858,6 @@ Then(
       'steps/delivery/',
     ]).split('\n');
     assert.ok(tree.includes('steps/delivery/record.json'));
-    for (const [name, text] of Object.entries(excerpts)) {
-      const file = 'steps/delivery/' + name;
-      if (!this.state['sharing']) assert.ok(!tree.includes(file));
-      else {
-        const bytes = gitClean(s.bare, ['show', s.passCommit + ':' + file]);
-        assert.equal(bytes, text);
-        const receipt = JSON.parse(readFileSync(s.receiptPath, 'utf8'));
-        assert.equal(receipt.payload.publication.digests[name], sha256Text(bytes));
-        assert.ok(!s.buildBrief.includes(text) && !s.reviewBrief.includes(text));
-      }
-    }
     const argv = readFileSync(s.ghAnswersFile + '.argv', 'utf8');
     assert.ok(!argv.includes(s.policyPath) && !argv.includes(s.receiptPath));
     // Verify the bare repository refs: work branch pushed, main untouched, no trial branch.

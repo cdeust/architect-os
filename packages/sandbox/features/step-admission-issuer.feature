@@ -8,39 +8,6 @@ Feature: The production issuer writes a Step admission receipt only for what it 
   (journal, §151): read, saved and declared, it is the operator's file the issuer accepts, until the derived proof
   differs from it.
 
-  Scenario Outline: Preview a non-ASCII selection with <route> and seal only the displayed decision
-    Given an approved Step folder for a clean linked worktree with measured specimens
-    When the issuer presents the publication with "<route>" and receives "accepted"
-    Then the Step authority reads the issued receipt and admits the exact subject
-
-    Examples:
-      | route          |
-      | explicit trial |
-      | no trial       |
-
-  Scenario Outline: No publication receipt for <variation>
-    Given an approved Step folder for a clean linked worktree with measured specimens
-    When the issuer presents the publication with "<variation>" and receives "<result>"
-
-    Examples:
-      | variation           | result                            |
-      | extra field         | ADMIT_PUBLICATION_ARGUMENT        |
-      | leading space       | ADMIT_PUBLICATION_ARGUMENT        |
-      | trailing space      | ADMIT_PUBLICATION_ARGUMENT        |
-      | piped input         | ADMIT_PUBLICATION_TERMINAL        |
-      | piped preview       | ADMIT_PUBLICATION_TERMINAL        |
-      | unknown visibility  | ADMIT_PUBLICATION_REFUSED         |
-      | worktree            | ADMIT_PUBLICATION_REFUSED         |
-      | private input       | ADMIT_PUBLICATION_REFUSED         |
-      | approved Plan       | ADMIT_PUBLICATION_REFUSED         |
-      | invalid evidence    | ADMIT_EVIDENCE_MISMATCH           |
-      | different Define    | ADMIT_EVIDENCE_MISMATCH           |
-      | changed target path | ADMIT_PUBLICATION_CHANGED         |
-      | shortened target    | ADMIT_PUBLICATION_CHANGED         |
-      | changed target      | ADMIT_PUBLICATION_CHANGED         |
-      | revised summary     | ADMIT_PUBLICATION_CHANGED         |
-      | declined            | ADMIT_PUBLICATION_DECLINED        |
-
   Scenario: The issued receipt is private, new, and admitted by the Step authority reader and checker
     Given an approved Step folder for a clean linked worktree with measured specimens
     When the host issues the Step admission receipt
@@ -295,6 +262,7 @@ Feature: The production issuer writes a Step admission receipt only for what it 
       | a dirty worktree                                               | ADMIT_TREE_DIRTY               |
       | a missing launcher file                                        | ADMIT_LAUNCHER_UNREADABLE      |
       | a Plan digest other than the manifest                          | ADMIT_EVIDENCE_MISMATCH        |
+      | a Define digest that is not a digest                           | ADMIT_EVIDENCE_MISMATCH        |
       | an approval of another manifest                                | ADMIT_EVIDENCE_MISMATCH        |
       | a Define review by one model                                   | ADMIT_EVIDENCE_MISMATCH        |
       | a Plan review by one model                                     | ADMIT_EVIDENCE_MISMATCH        |

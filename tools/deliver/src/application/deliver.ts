@@ -84,7 +84,6 @@ interface Stop {
 
 /** What phase 1 found: the work branch, where the remote had it, and the record of the step. */
 interface Started {
-  recheck?: () => boolean;
   ok: true;
   entry: DeliveryEntry;
   work: string;
@@ -145,23 +144,14 @@ function recordOf(
   return record;
 }
 
-const NOT_APPROVED = 'accord de publication non vérifié';
-
-// One decision at preflight and at every later publication boundary. Re-evaluate the
-// live repository, remote addresses and identity, never a cached earlier observation.
-function repositoryRefusal(
-  repository: Repository,
-  forge: Forge,
-  target: Target,
-  audience: NonNullable<AdmissionReceiptView['publication']>['audience'] | undefined,
-): Reason | undefined {
+// Re-evaluate the live repository, remote addresses and identity, never a cached earlier observation.
+function repositoryRefusal(repository: Repository, forge: Forge, target: Target): Reason | undefined {
   const { identity } = target.requires;
   const addresses = repository.pushAddresses();
   if (!remoteMatchesRepository(addresses, target.repository)) {
     return 'le distant ne désigne pas le dépôt de la cible';
   }
-  if (forge.canonicalName(audience) !== target.repository) {
-    if (audience) return NOT_APPROVED;
+  if (forge.canonicalName() !== target.repository) {
     return 'la forge ne connaît pas le dépôt de la cible sous ce nom';
   }
   // An application is required before any push: of git, which a token authenticates over https alone, and of the
@@ -216,45 +206,9 @@ function prerequisites(
   if (step.checks !== 'none' && !checksHeld(record.checks, step.checks)) {
     return refuse("un contrôle exigé manque ou n'a pas passé");
   }
-  // Operator-selected names are conditions, not a second way to derive branches.
-  const { publication } = receipt;
-  const extracts = publication
-    ? Object.entries(publication.digests).map(([name, digest]) => ({
-        path: 'steps/' + record.step + '/' + name,
-        digest,
-      }))
-    : [];
-  if (publication) {
-    const expected = publication.audience;
-    if (
-      expected.repository !== target.repository ||
-      expected.base !== target.destination ||
-      expected.target_sha256 !== options.targetSha256 ||
-      expected.work !== branches.work ||
-      expected.trial !== (ci === 'none' ? null : branches.trial) ||
-      record.outcome !== 'passed' ||
-      receipt.target.sha256 !== options.targetSha256 ||
-      parents.length !== 1
-    )
-      return refuse(NOT_APPROVED);
-    for (const { path, digest } of extracts) {
-      const bytes = repository.committedFile(hash, path);
-      if (!bytes || createHash('sha256').update(bytes).digest('hex') !== digest) return refuse(NOT_APPROVED);
-    }
-  }
-  const problem = repositoryRefusal(repository, forge, target, publication?.audience);
+  const problem = repositoryRefusal(repository, forge, target);
   if (problem !== undefined) return refuse(problem);
   const admission = record.admission_sha256;
-  const recheck = publication
-    ? () => {
-        const current = admissions.receipt(record.step, admission);
-        return (
-          current?.publication !== undefined &&
-          current.target.sha256 === options.targetSha256 &&
-          repositoryRefusal(repository, forge, target, publication.audience) === undefined
-        );
-      }
-    : undefined;
   repository.fetch();
   const work = repository.remoteHead(branches.work);
   const plan = planPublication(hash, work, (ancestor) => repository.isAncestor(ancestor, hash));
@@ -269,8 +223,6 @@ function prerequisites(
     .sort();
   // The admitted parent was verified above. Never substitute the moving destination, a plan or the working tree.
   const delta = repository.changedPaths(record.tree.commit, hash);
-  if (!extracts.every(({ path }) => delta.includes(path) && stepFiles.includes(path)))
-    return refuse(NOT_APPROVED);
   const changedFiles = delta.filter((path) => !path.startsWith(`steps/${record.step}/`)).sort();
   const body = pullRequestBody(record, {
     repository: target.repository,
@@ -324,7 +276,6 @@ function prerequisites(
   };
   return {
     ok: true,
-    ...(recheck && { recheck }),
     entry,
     work: branches.work,
     remote: work,
@@ -339,7 +290,6 @@ function prerequisites(
 
 /** Phase 2. */
 function pushTrial(hash: string, trial: string, start: Started, repository: Repository): Stop | undefined {
-  if (start.recheck && !start.recheck()) return { phase: "branche d'essai", reason: NOT_APPROVED };
   start.intend({ kind: 'push', branch: trial });
   if (repository.push(hash, trial) === 'refused') {
     return { phase: "branche d'essai", reason: "push de la branche d'essai refusé" };
@@ -400,7 +350,6 @@ async function awaitCi(
   pollSeconds: number,
   forge: Forge,
   clock: Clock,
-  recheck?: () => boolean,
 ): Promise<Stop | undefined> {
   const groups = Object.values(ci.dependencies ?? {});
   const jobNames = groups.some((group) => group.plannedProducers !== undefined)
@@ -430,7 +379,6 @@ async function awaitCi(
     if (state === 'no-runner' && poll < ci.polls) {
       // `no-runner` is decided of a run that exists (ciState).
       const rejected = run as CiRun;
-      if (recheck && !recheck()) return { phase: 'CI', reason: NOT_APPROVED };
       forge.rerunFailed(rejected.id);
       requestedAttempt = rejected.attempt;
       unnumberedRerunPending = requestedAttempt === undefined;
@@ -453,13 +401,11 @@ async function publish(
   ports: DeliverPorts,
 ): Promise<Stop | undefined> {
   const { repository } = ports;
-  if (start.recheck && !start.recheck()) return { phase: 'publication', reason: NOT_APPROVED };
   repository.fetch();
   if (repository.remoteHead(start.work) !== start.remote) {
     return { phase: 'publication', reason: 'une branche distante a bougé' };
   }
   if (start.push) {
-    if (start.recheck && !start.recheck()) return { phase: 'publication', reason: NOT_APPROVED };
     start.intend({ kind: 'push', branch: start.work });
     if (repository.push(entry.hash, start.work) === 'refused') {
       return { phase: 'publication', reason: 'push refusé' };
@@ -467,7 +413,6 @@ async function publish(
     entry.published.push(start.work);
   }
   const body = createHash('sha256').update(start.body).digest('hex');
-  if (start.recheck && !start.recheck()) return { phase: 'publication', reason: NOT_APPROVED };
   start.intend({ kind: 'pull request', head: start.work, base: target.destination, body });
   const opened = await openPullRequest(entry, start, target, config, ports);
   if (!opened.ok) return { phase: 'publication', reason: opened.reason };
@@ -492,13 +437,11 @@ async function openPullRequest(
     hash: entry.hash,
     title: start.title,
     body: start.body,
-    ...(start.recheck && { beforeCreate: start.recheck }),
   };
   let opened = ports.forge.openPullRequest(request);
   for (let poll = 1; poll <= config.pullRequestPolls; poll++) {
     if (opened.ok || opened.reason !== "la tête de la branche de travail n'est pas le commit livré") break;
     await ports.clock.sleep(config.pollSeconds);
-    if (start.recheck && !start.recheck()) return { ok: false, reason: NOT_APPROVED };
     opened = ports.forge.openPullRequest(request);
   }
   // A pull request found open is taken up, by a resumed delivery among others, only when the forge says it is the
@@ -537,7 +480,7 @@ async function play(
   }
   if (ci !== undefined) {
     progress.phase('CI');
-    const red = await awaitCi(entry.hash, ci, config.pollSeconds, ports.forge, ports.clock, start.recheck);
+    const red = await awaitCi(entry.hash, ci, config.pollSeconds, ports.forge, ports.clock);
     if (red !== undefined) return red;
   }
   if (options.until === 'ci') {
@@ -550,7 +493,6 @@ async function play(
   if (ci !== undefined) {
     progress.phase('rangement');
     // The branch deleted is the one this run recorded the push of, in phase 2: its ownership is in the log.
-    if (start.recheck && !start.recheck()) return { phase: 'publication', reason: NOT_APPROVED };
     start.intend({ kind: 'delete', branch: ci.trial });
     repository.deleteRemoteBranch(ci.trial);
   }

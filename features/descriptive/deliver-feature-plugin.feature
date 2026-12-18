@@ -153,9 +153,9 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
     Then the deliver tool exits with code 0
     And the host received one automatic admission and the adapter printed only the receipt
 
-  Scenario: The adapter delegates the publication decision to the existing host
+  Scenario: The adapter refuses by name the retired selection of operator summaries, before any launch
     Given a stubbed Architect OS deliver workspace
-    Then the sharing adapter forwards only the selection to admit auto and leaves the decision to the terminal
+    Then every subcommand refuses a selection of operator summaries by name and launches nothing
 
   Scenario: an existing file chosen for the specimens output is not replaced
     Given a stubbed Architect OS deliver workspace
