@@ -86,7 +86,7 @@ class LineClient {
     input: Readable,
     private readonly output: Writable,
   ) {
-    input.on('data', (chunk: Buffer) => this.take(input, chunk));
+    input.on('data', (chunk: Buffer) => this.take(chunk));
     input.on('close', () =>
       this.fail(new Refusal('CODE_GRAPH_UNAVAILABLE', 'the process ended before it answered')),
     );
@@ -119,26 +119,34 @@ class LineClient {
     }
   }
 
-  private take(input: Readable, chunk: Buffer): void {
+  /**
+   * Splits the output into lines. A frame past the limit stays the frame being read: every later chunk overflows it too,
+   * so nothing more of the process is read.
+   */
+  private take(chunk: Buffer): void {
     let start = 0;
     for (let end = chunk.indexOf(10); end !== -1; end = chunk.indexOf(10, start)) {
-      this.buffered.push(chunk.subarray(start, end));
+      if (this.overflows(chunk.subarray(start, end))) return;
       this.lines.push(Buffer.concat(this.buffered).toString('utf8'));
       this.buffered = [];
       this.size = 0;
       start = end + 1;
     }
-    this.buffered.push(chunk.subarray(start));
-    this.size += chunk.length - start;
-    if (this.size > MAX_FRAME_BYTES) {
-      this.fail(invalid(`a frame of more than ${MAX_FRAME_BYTES} bytes`));
-      input.destroy();
-    }
+    this.overflows(chunk.subarray(start));
     this.wake();
   }
 
+  /** Adds a piece to the frame being read; true, and the reading failed, once the frame passed the limit. */
+  private overflows(piece: Buffer): boolean {
+    this.buffered.push(piece);
+    this.size += piece.length;
+    if (this.size <= MAX_FRAME_BYTES) return false;
+    this.fail(invalid(`a frame of more than ${MAX_FRAME_BYTES} bytes`));
+    return true;
+  }
+
   private fail(refusal: Refusal): void {
-    this.failure ??= refusal;
+    this.failure = refusal;
     this.wake();
   }
 }
@@ -219,7 +227,7 @@ export class SandboxCodeGraph implements CodeGraph {
       return codeGraphFailure('CODE_GRAPH_UNAVAILABLE', String(error));
     } finally {
       await sandbox?.stop();
-      rmSync(graph, { recursive: true, force: true });
+      rmSync(graph, { recursive: true });
     }
   }
 

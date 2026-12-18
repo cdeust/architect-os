@@ -52,22 +52,27 @@ function planRefusal(error: unknown, fallback: string): string {
     : fallback;
 }
 
+const PLATFORM_ROOT = realpathSync(fileURLToPath(new URL('../../../', import.meta.url)));
+
 /**
- * The CodeGraph of production (journal §276): the binary the operator provisioned, compared with the pin of
- * tools/runtime/codebase-pins for this platform, launched under the `codebase` profile of the platform's srt runner,
- * its graph in a private folder of the run.
+ * The CodeGraph of production (journal §276): the binary the operator provisioned, compared with the pin of this
+ * platform in `pinsFile` (the committed tools/runtime/codebase-pins; an absent file names no pin), launched under the
+ * `codebase` profile of the platform's srt runner, its graph in a private folder under the tmp of the run.
  */
-export async function productionCodeGraph(binary: string): Promise<CodeGraph> {
+export async function productionCodeGraph(
+  binary: string,
+  pinsFile: string = join(PLATFORM_ROOT, 'tools', 'runtime', 'codebase-pins'),
+): Promise<CodeGraph> {
   const { SrtSandboxRunner, processRunnerOptions } = await import('@architect-os/sandbox');
-  const root = realpathSync(fileURLToPath(new URL('../../../', import.meta.url)));
   let pins = '';
   try {
-    pins = readFileSync(join(root, 'tools', 'runtime', 'codebase-pins'), 'utf8');
+    pins = readFileSync(pinsFile, 'utf8');
   } catch {
-    // No pin file: `pinFor` names no pin, and the reading is refused as unpinned.
+    // No pin file: `pinFor` names no pin, and the reading is refused as unpinned before any launch.
   }
   return new SandboxCodeGraph({
-    runner: (variables) => new SrtSandboxRunner(processRunnerOptions(root, process.execPath, variables)),
+    runner: (variables) =>
+      new SrtSandboxRunner(processRunnerOptions(PLATFORM_ROOT, process.execPath, variables)),
     binary,
     pin: pinFor(pins, `${process.platform}-${process.arch}`),
     graphParent: join(process.env['ARCHITECT_OS_RUN_DIR']!, 'tmp'),

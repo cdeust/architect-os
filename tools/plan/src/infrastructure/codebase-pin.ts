@@ -28,7 +28,7 @@ export function pinFor(text: string, target: string): CodebasePin | undefined {
     const [, version, found, asset, asset_sha256, binary_sha256] = match as unknown as [string, ...string[]];
     pins.push({ version, target: found, asset, asset_sha256, binary_sha256 } as CodebasePin);
   }
-  if (new Set(pins.map((pin) => pin.version)).size !== 1) return undefined;
+  if (new Set(pins.map((pin) => pin.version)).size > 1) return undefined;
   const chosen = pins.filter((pin) => pin.target === target);
   return chosen.length === 1 ? chosen[0] : undefined;
 }

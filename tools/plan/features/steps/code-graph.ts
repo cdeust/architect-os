@@ -1,0 +1,656 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import {
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, relative } from 'node:path';
+import { PassThrough } from 'node:stream';
+import { Given, Then, When } from '@cucumber/cucumber';
+import {
+  SandboxError,
+  type Sandbox,
+  type SandboxExit,
+  type SandboxRequest,
+  type SandboxRunner,
+} from '@architect-os/sandbox';
+import type { CodeGraph, CodeGraphResult } from '../../src/domain/code-graph.js';
+import { pinFor, type CodebasePin } from '../../src/infrastructure/codebase-pin.js';
+import { InMemoryCodeGraph } from '../../src/infrastructure/in-memory-code-graph.js';
+import { MAX_FRAME_BYTES, SandboxCodeGraph } from '../../src/infrastructure/sandbox-code-graph.js';
+import { productionCodeGraph, runPlan } from '../../src/main.js';
+
+interface World {
+  state: Record<string, unknown>;
+  cleanups: (() => Promise<void> | void)[];
+}
+
+const VERSION = '0.15.0';
+const PINS = join('tools', 'runtime', 'codebase-pins');
+
+/** What the scripted server does instead of answering as Codebase does. */
+type Script =
+  | 'answers'
+  | 'pages'
+  | 'frame-limit'
+  | 'other-version'
+  | 'no-version'
+  | 'rpc-error'
+  | 'tool-error'
+  | 'no-text'
+  | 'not-json'
+  | 'other-id'
+  | 'own-request'
+  | 'not-a-page'
+  | 'gap'
+  | 'short'
+  | 'oversize'
+  | 'oversize-line'
+  | 'ends';
+
+interface Launch {
+  readonly request: SandboxRequest;
+  readonly variables: { readonly graph: string };
+}
+
+/**
+ * A SandboxRunner that holds, in process, a scripted MCP server shaped like Codebase 0.15.0 on the stdio of the sandbox:
+ * initialize, analyze_codebase (it writes a marker in `output_dir`), query_graph by pages of `File` ids.
+ */
+class ScriptedCodebase {
+  readonly launches: Launch[] = [];
+  readonly analyzed: Record<string, unknown>[] = [];
+  /** What the server checked of each launch: its graph folder is a real path, its protocol the expected one. */
+  readonly seen: { graphReal: boolean; initialize?: unknown; notified: string[] } = {
+    graphReal: false,
+    notified: [],
+  };
+  started = 0;
+  stopped = 0;
+
+  constructor(
+    private readonly files: readonly string[],
+    private readonly script: Script,
+    private readonly refuse = false,
+  ) {}
+
+  runner(variables: { readonly graph: string }): SandboxRunner {
+    return { start: (request) => this.start(request, variables) };
+  }
+
+  private async start(request: SandboxRequest, variables: { readonly graph: string }): Promise<Sandbox> {
+    this.launches.push({ request, variables });
+    if (this.refuse) throw new SandboxError('ISOLATION_UNAVAILABLE', 'scripted refusal');
+    this.started++;
+    this.seen.graphReal = realpathSync(variables.graph) === variables.graph;
+    const stdin = new PassThrough();
+    const stdout = new PassThrough();
+    const stderr = new PassThrough();
+    let done: (exit: SandboxExit) => void = () => {};
+    const exited = new Promise<SandboxExit>((resolve) => (done = resolve));
+    const end = (exit: SandboxExit) => {
+      stdout.end();
+      stderr.end();
+      done(exit);
+    };
+    let pending = '';
+    stdin.on('data', (chunk: Buffer) => {
+      pending += chunk.toString('utf8');
+      for (let at = pending.indexOf('\n'); at !== -1; at = pending.indexOf('\n')) {
+        const line = pending.slice(0, at);
+        pending = pending.slice(at + 1);
+        this.answer(JSON.parse(line) as Message, stdout, () => end({ code: 0, signal: null }));
+      }
+    });
+    return {
+      stdin,
+      stdout,
+      stderr,
+      exited,
+      stop: async () => {
+        this.stopped++;
+        end({ code: null, signal: 'SIGTERM' });
+        return exited;
+      },
+    };
+  }
+
+  private answer(message: Message, out: PassThrough, end: () => void): void {
+    assert.equal(message.jsonrpc, '2.0');
+    if (message.id === undefined) return void this.seen.notified.push(message.method);
+    // In pages, a notification precedes each answer in the same write: two lines in one chunk.
+    const before =
+      this.script === 'pages'
+        ? `${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/message' })}\n`
+        : '';
+    const send = (value: unknown): void => void out.write(`${before}${JSON.stringify(value)}\n`);
+    const reply = (result: unknown) => send({ jsonrpc: '2.0', id: message.id, result });
+    const text = (value: unknown, isError?: boolean) =>
+      reply({ content: [{ type: 'text', text: JSON.stringify(value) }], ...(isError ? { isError } : {}) });
+    if (message.method === 'initialize') return this.hello(message, out, end, send, reply);
+    assert.equal(message.method, 'tools/call');
+    const call = message.params as { name: string; arguments: Record<string, unknown> };
+    if (call.name === 'analyze_codebase') {
+      this.analyzed.push(call.arguments);
+      writeFileSync(join(call.arguments['output_dir'] as string, 'graph-marker'), 'graph');
+      if (this.script === 'tool-error') return text({ error: 'analysis failed' }, true);
+      if (this.script === 'no-text') return reply({ content: [] });
+      return text({ index: { mode: 'full' } });
+    }
+    assert.equal(call.name, 'query_graph');
+    const { graph_path, query, offset } = call.arguments as {
+      graph_path: string;
+      query: string;
+      offset: number;
+    };
+    assert.equal(query, 'MATCH (f:File) RETURN f.id ORDER BY f.id');
+    assert.equal(graph_path, join(this.launches[0]!.variables.graph, 'graph'));
+    if (this.script === 'not-a-page') return text({ status: 'ok', rows: 'none' });
+    const size = this.script === 'pages' || this.script === 'gap' ? 2 : this.files.length;
+    const rows = this.files.slice(offset, offset + size).map((path) => [path]);
+    const more = offset + rows.length < this.files.length;
+    const next = this.script === 'gap' ? offset + rows.length + 1 : offset + rows.length;
+    return text({
+      status: 'ok',
+      rows,
+      total_count: this.script === 'short' ? this.files.length + 1 : this.files.length,
+      ...(more ? { next_offset: next } : {}),
+    });
+  }
+
+  private hello(
+    message: Message,
+    out: PassThrough,
+    end: () => void,
+    send: (value: unknown) => void,
+    reply: (result: unknown) => void,
+  ): void {
+    this.seen.initialize = message.params;
+    if (this.script === 'ends') return end();
+    if (this.script === 'not-json') return void out.write('not json\n');
+    if (this.script === 'other-id') return send({ jsonrpc: '2.0', id: message.id! + 1, result: {} });
+    if (this.script === 'own-request') return send({ jsonrpc: '2.0', id: message.id, method: 'roots/list' });
+    if (this.script === 'rpc-error')
+      return send({ jsonrpc: '2.0', id: message.id, error: { code: -32600, message: 'refused' } });
+    if (this.script === 'oversize') {
+      // A frame one byte past the limit, then its end and a valid answer: neither may be read.
+      out.write(Buffer.alloc(MAX_FRAME_BYTES + 1, 0x20));
+      out.write('\n');
+    }
+    // A frame one byte past the limit with its end in the same chunk, then a valid answer.
+    if (this.script === 'oversize-line')
+      out.write(Buffer.alloc(MAX_FRAME_BYTES + 2, 0x20).fill(10, MAX_FRAME_BYTES + 1));
+    if (this.script === 'frame-limit') {
+      // One chunk: a whole line, then a line of exactly the limit without its end, which the next chunk brings.
+      const head = '{"jsonrpc":"2.0","method":"notifications/message","params":"';
+      const whole = `${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/message' })}\n`;
+      out.write(whole + head + 'x'.repeat(MAX_FRAME_BYTES - head.length - 2) + '"}');
+      out.write('\n');
+    }
+    const version = this.script === 'other-version' ? '0.14.0' : VERSION;
+    return reply(
+      this.script === 'no-version' ? { serverInfo: {} } : { serverInfo: { name: 'codebase', version } },
+    );
+  }
+}
+
+interface Message {
+  readonly jsonrpc: string;
+  readonly id?: number;
+  readonly method: string;
+  readonly params?: unknown;
+}
+
+function scratch(world: World, prefix: string): string {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
+  world.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+const listed = (text: string): string[] => (text === '' ? [] : text.split(', '));
+
+/** A binary to pin (its bytes only matter for the digest) and the pin of it. */
+function pinnedBinary(world: World): { binary: string; pin: CodebasePin } {
+  const binary = join(scratch(world, 'aos-cb-bin-'), 'ai-architect-mcp-codebase');
+  writeFileSync(binary, 'scripted codebase');
+  const sha = createHash('sha256').update('scripted codebase').digest('hex');
+  return {
+    binary,
+    pin: { version: VERSION, target: 'any', asset: 'a.tar.gz', asset_sha256: sha, binary_sha256: sha },
+  };
+}
+
+interface Arranged {
+  readonly graph: CodeGraph;
+  readonly repo: string;
+  readonly parent: string;
+  readonly server?: ScriptedCodebase;
+  readonly binary?: string;
+  /** The real path of the repository, when `repo` names it through a link. */
+  readonly real?: string;
+}
+
+function arrange(
+  world: World,
+  adapter: string,
+  files: readonly string[],
+  options: {
+    script?: Script;
+    refuse?: boolean;
+    pin?: 'none' | 'other';
+    binary?: 'absent';
+    parent?: 'absent';
+  } = {},
+): Arranged {
+  const repo = scratch(world, 'aos-cb-repo-');
+  const parent = scratch(world, 'aos-cb-graphs-');
+  if (adapter === 'in-memory') {
+    const graph = new InMemoryCodeGraph(
+      { [repo]: files },
+      { version: VERSION, binary_sha256: 'c'.repeat(64) },
+    );
+    return { graph, repo, parent };
+  }
+  assert.equal(adapter, 'sandbox');
+  const server = new ScriptedCodebase(files, options.script ?? 'answers', options.refuse);
+  const { binary, pin } = pinnedBinary(world);
+  // The repository and the parent of the graph folders are named through links: the adapter works on their real paths.
+  const links = scratch(world, 'aos-cb-links-');
+  symlinkSync(repo, join(links, 'repo'));
+  symlinkSync(parent, join(links, 'graphs'));
+  const graph = new SandboxCodeGraph({
+    runner: (variables) => server.runner(variables),
+    binary: options.binary === 'absent' ? join(parent, 'absent') : binary,
+    pin:
+      options.pin === 'none'
+        ? undefined
+        : options.pin === 'other'
+          ? { ...pin, binary_sha256: 'd'.repeat(64) }
+          : pin,
+    graphParent: options.parent === 'absent' ? join(parent, 'absent') : join(links, 'graphs'),
+  });
+  world.state['pinned'] = pin.binary_sha256;
+  return { graph, repo: join(links, 'repo'), real: repo, parent, server, binary };
+}
+
+Given(
+  'the {string} code graph over a repository holding {string}',
+  function (this: World, adapter: string, files: string) {
+    this.state['arranged'] = arrange(this, adapter, listed(files));
+  },
+);
+
+Given(
+  'the {string} code graph over a repository holding {string}, in pages of two with notifications',
+  function (this: World, adapter: string, files: string) {
+    this.state['arranged'] = arrange(this, adapter, listed(files), { script: 'pages' });
+  },
+);
+
+Given(
+  'the {string} code graph over a repository holding {string}, sending first a notification of exactly the frame limit',
+  function (this: World, adapter: string, files: string) {
+    this.state['arranged'] = arrange(this, adapter, listed(files), { script: 'frame-limit' });
+  },
+);
+
+Given('the {string} code graph over a repository it cannot read', function (this: World, adapter: string) {
+  const arranged = arrange(this, adapter, ['a.js'], { script: 'ends' });
+  // The in-memory adapter holds a graph for its own repository only: another one has none.
+  this.state['arranged'] =
+    adapter === 'in-memory' ? { ...arranged, repo: scratch(this, 'aos-cb-other-') } : arranged;
+});
+
+const CASES: Record<string, Parameters<typeof arrange>[3]> = {
+  'binary differs from its pin': { pin: 'other' },
+  'platform has no pin': { pin: 'none' },
+  'binary is absent': { binary: 'absent' },
+  'server reports another version': { script: 'other-version' },
+  'server answers initialize with no version': { script: 'no-version' },
+  'server answers with a JSON-RPC error': { script: 'rpc-error' },
+  'server reports a tool error': { script: 'tool-error' },
+  'server answers a tool with no text': { script: 'no-text' },
+  'server writes a line that is not JSON': { script: 'not-json' },
+  'server answers another request': { script: 'other-id' },
+  'server sends a request of its own': { script: 'own-request' },
+  'server answers a page that is not of files': { script: 'not-a-page' },
+  'server skips rows between two pages': { script: 'gap' },
+  'server announces more files than it pages': { script: 'short' },
+  'server writes a frame beyond the limit': { script: 'oversize' },
+  'server writes a whole line beyond the limit': { script: 'oversize-line' },
+  'server ends before it answers': { script: 'ends' },
+  'sandbox refuses to start': { refuse: true },
+  'graph folder cannot be made': { parent: 'absent' },
+};
+
+Given(/^the sandbox code graph whose (.+)$/, function (this: World, which: string) {
+  const options = CASES[which];
+  assert.ok(options !== undefined, `no case named "${which}"`);
+  this.state['arranged'] = arrange(this, 'sandbox', ['a.js', 'b.js', 'c.js'], options);
+});
+
+When('the host reads the code graph of that repository', async function (this: World) {
+  const arranged = this.state['arranged'] as Arranged;
+  this.state['read'] = await arranged.graph.files(arranged.repo);
+});
+
+const readOf = (world: World) => world.state['read'] as CodeGraphResult;
+
+Then('the code graph holds exactly {string} from the pinned binary', function (this: World, files: string) {
+  const read = readOf(this);
+  assert.equal(read.status, 'ok', JSON.stringify(read));
+  if (read.status !== 'ok') return;
+  assert.deepEqual(read.graph.files, listed(files));
+  assert.equal(read.graph.producer.version, VERSION);
+  const arranged = this.state['arranged'] as Arranged;
+  if (arranged.server !== undefined) assert.equal(read.graph.producer.binary_sha256, this.state['pinned']);
+});
+
+Then('the code graph reading failed with {string}', function (this: World, code: string) {
+  const read = readOf(this);
+  assert.equal(read.status, 'failed');
+  if (read.status === 'failed') assert.equal(read.error.code, code, read.error.message);
+});
+
+Then(
+  'the code graph reading failed with {string}, saying {string}',
+  function (this: World, code: string, said: string) {
+    const read = readOf(this);
+    assert.equal(read.status, 'failed');
+    if (read.status !== 'failed') return;
+    assert.equal(read.error.code, code, read.error.message);
+    assert.ok(read.error.message.includes(said), read.error.message);
+  },
+);
+
+Then(
+  'the binary was launched once, under profile {string}, from the repository, given only its graph folder',
+  function (this: World, profile: string) {
+    const { server, repo, parent, binary } = this.state['arranged'] as Arranged;
+    assert.equal(server!.launches.length, 1);
+    const [{ request, variables }] = server!.launches as [Launch];
+    assert.deepEqual(request, { profile, cwd: repo, command: [binary] });
+    assert.deepEqual(Object.keys(variables), ['graph']);
+    assert.match(relative(parent, variables.graph), /^code-graph-[A-Za-z0-9]{6}$/);
+    assert.equal(server!.seen.graphReal, true, 'the graph folder is named by its real path');
+    assert.deepEqual(server!.seen.initialize, {
+      protocolVersion: '2025-06-18',
+      capabilities: {},
+      clientInfo: { name: 'architect-os-plan', version: '0.1.0' },
+    });
+    assert.deepEqual(server!.seen.notified, ['notifications/initialized']);
+  },
+);
+
+Then(
+  'the analysis read the real path of the repository and wrote its graph in that folder, outside the repository',
+  function (this: World) {
+    const { server, real } = this.state['arranged'] as Arranged;
+    const [{ variables }] = server!.launches as [Launch];
+    assert.deepEqual(server!.analyzed, [{ path: real, output_dir: variables.graph }]);
+    assert.equal(variables.graph.startsWith(`${real!}/`), false);
+  },
+);
+
+Then('the graph folder is removed and the sandbox stopped', function (this: World) {
+  const { server, parent } = this.state['arranged'] as Arranged;
+  assert.deepEqual(readdirSync(parent), []);
+  assert.equal(server!.stopped, 1);
+});
+
+Then('no graph folder is left', function (this: World) {
+  const { parent, server } = this.state['arranged'] as Arranged;
+  assert.deepEqual(readdirSync(parent), []);
+  // Every sandbox that started was stopped; one refused at its start has nothing to stop.
+  assert.equal(server!.stopped, server!.started);
+});
+
+// The committed pin and its broken copies.
+
+When(
+  'I read the committed Codebase pin for {string} and {string}',
+  function (this: World, a: string, b: string) {
+    const text = readFileSync(PINS, 'utf8');
+    this.state['pins'] = [pinFor(text, a), pinFor(text, b)];
+    this.state['targets'] = [a, b];
+  },
+);
+
+Then(
+  'each names version {string}, its release archive and two SHA-256',
+  function (this: World, version: string) {
+    const pins = this.state['pins'] as (CodebasePin | undefined)[];
+    const targets = this.state['targets'] as string[];
+    pins.forEach((pin, index) => {
+      assert.ok(pin !== undefined, `no pin for ${targets[index]}`);
+      assert.equal(pin.version, version);
+      assert.equal(pin.target, targets[index]);
+      assert.match(pin.asset, /^ai-architect-mcp-codebase-(macos-aarch64|linux-x86_64)\.tar\.gz$/);
+      assert.match(pin.asset_sha256, /^[0-9a-f]{64}$/);
+      assert.match(pin.binary_sha256, /^[0-9a-f]{64}$/);
+    });
+  },
+);
+
+const BROKEN: Record<string, (text: string) => string> = {
+  'a line that is not a pin': (text) => text.replace('0.15.0 linux-x64', '0.15.0  linux-x64'),
+  'the target darwin-arm64 twice': (text) =>
+    text + text.split('\n').find((l) => l.includes('darwin-arm64'))! + '\n',
+  'a second version for linux-x64': (text) => text.replace('0.15.0 linux-x64', '0.15.1 linux-x64'),
+  'no line for darwin-arm64': (text) =>
+    text
+      .split('\n')
+      .filter((line) => !line.includes(' darwin-arm64 '))
+      .join('\n'),
+  'a sixth field after a pin': (text) => text.replace(/(darwin-arm64 .*)$/m, '$1 extra'),
+  'a character before a pin': (text) => text.replace('0.15.0 darwin-arm64', 'v0.15.0 darwin-arm64'),
+  'an upper-case digest for darwin-arm64': (text) =>
+    text
+      .split('\n')
+      .map((line) => {
+        if (!line.includes(' darwin-arm64 ')) return line;
+        const fields = line.split(' ');
+        return [...fields.slice(0, 4), fields[4]!.toUpperCase()].join(' ');
+      })
+      .join('\n'),
+};
+
+Given(/^the committed Codebase pin with (.+)$/, function (this: World, change: string) {
+  const broken = BROKEN[change];
+  assert.ok(broken !== undefined, `no change named "${change}"`);
+  const text = readFileSync(PINS, 'utf8');
+  assert.ok(pinFor(text, 'darwin-arm64') !== undefined, 'the committed pin names darwin-arm64');
+  this.state['broken'] = broken(text);
+});
+
+Then('the pin names nothing for {string}', function (this: World, target: string) {
+  assert.equal(pinFor(this.state['broken'] as string, target), undefined);
+});
+
+// The production composition, over the committed pin.
+
+When(
+  'the production code graph reads a repository with a binary that is not the pinned one',
+  async function (this: World) {
+    const binary = join(scratch(this, 'aos-cb-bin-'), 'ai-architect-mcp-codebase');
+    writeFileSync(binary, 'not the pinned binary');
+    this.state['read'] = await (await productionCodeGraph(binary)).files(scratch(this, 'aos-cb-repo-'));
+  },
+);
+
+Given('a Codebase pin line {string}', function (this: World, line: string) {
+  this.state['line'] = line;
+});
+
+Then(
+  'it is read whole for {string}: version {string}, archive {string}',
+  function (this: World, target: string, version: string, asset: string) {
+    const pin = pinFor(`${this.state['line'] as string}\n`, target);
+    assert.deepEqual(pin && [pin.version, pin.target, pin.asset], [version, target, asset]);
+    assert.equal(pin!.asset_sha256, 'a'.repeat(64));
+    assert.equal(pin!.binary_sha256, 'b'.repeat(64));
+  },
+);
+
+When('the production code graph reads a repository with no pin file', async function (this: World) {
+  const binary = join(scratch(this, 'aos-cb-bin-'), 'ai-architect-mcp-codebase');
+  writeFileSync(binary, 'any binary');
+  const pins = join(scratch(this, 'aos-cb-pins-'), 'absent');
+  this.state['read'] = await (await productionCodeGraph(binary, pins)).files(scratch(this, 'aos-cb-repo-'));
+});
+
+When('the production code graph reads a repository with an absent binary', async function (this: World) {
+  const binary = join(scratch(this, 'aos-cb-bin-'), 'absent');
+  this.state['read'] = await (await productionCodeGraph(binary)).files(scratch(this, 'aos-cb-repo-'));
+});
+
+Then(
+  'the code graph reading failed with {string}, naming the committed digest of this platform',
+  function (this: World, code: string) {
+    const read = readOf(this);
+    assert.equal(read.status, 'failed');
+    if (read.status !== 'failed') return;
+    assert.equal(read.error.code, code);
+    const pin = pinFor(readFileSync(PINS, 'utf8'), `${process.platform}-${process.arch}`);
+    assert.ok(pin !== undefined, 'the committed pin names this platform');
+    assert.ok(read.error.message.endsWith(`pinned ${pin.binary_sha256}`), read.error.message);
+  },
+);
+
+// plan prepare-graph, through the entry of the command.
+
+const EXAMPLE = join('docs', 'examples', 'first-plan');
+
+interface Printed {
+  code: number;
+  out: string;
+  err: string;
+}
+
+async function plan(
+  argv: readonly string[],
+  graph: (binary: string) => Promise<CodeGraph>,
+): Promise<Printed> {
+  const printed = { code: -1, out: '', err: '' };
+  printed.code = await runPlan(
+    {
+      argv: [process.execPath, 'plan', ...argv],
+      stdout: { write: (text: string) => (printed.out += text) },
+      stderr: { write: (text: string) => (printed.err += text) },
+    },
+    undefined,
+    undefined,
+    graph,
+  );
+  return printed;
+}
+
+Given('a Plan proposal naming the files {string}', function (this: World, files: string) {
+  const dir = scratch(this, 'aos-cb-plan-');
+  const proposal = JSON.parse(readFileSync(join(EXAMPLE, 'proposal.json'), 'utf8')) as Record<
+    string,
+    unknown
+  >;
+  writeFileSync(join(dir, 'proposal.json'), JSON.stringify({ ...proposal, files: listed(files) }));
+  this.state['sources'] = [
+    join(EXAMPLE, 'define.json'),
+    join(dir, 'proposal.json'),
+    join(EXAMPLE, 'policy.json'),
+  ];
+});
+
+Given('the bundled first Plan example, which names no file', function (this: World) {
+  this.state['sources'] = ['define', 'proposal', 'policy'].map((name) => join(EXAMPLE, `${name}.json`));
+});
+
+When(
+  'I prepare that Plan with the {string} code graph of a repository holding {string}',
+  async function (this: World, adapter: string, files: string) {
+    const arranged = arrange(this, adapter, listed(files));
+    this.state['arranged'] = arranged;
+    const sources = this.state['sources'] as string[];
+    this.state['asked'] = [] as string[];
+    const graph = async (binary: string) => {
+      (this.state['asked'] as string[]).push(binary);
+      return arranged.graph;
+    };
+    this.state['prepared'] = await plan(['prepare', ...sources], graph);
+    this.state['printed'] = await plan(['prepare-graph', ...sources, arranged.repo, '/opt/codebase'], graph);
+  },
+);
+
+When(
+  'I prepare that Plan with the {string} code graph of another repository',
+  async function (this: World, adapter: string) {
+    const arranged = arrange(this, adapter, ['src/index.js']);
+    const other = scratch(this, 'aos-cb-other-');
+    const sources = this.state['sources'] as string[];
+    this.state['printed'] = await plan(
+      ['prepare-graph', ...sources, other, '/opt/codebase'],
+      async () => arranged.graph,
+    );
+  },
+);
+
+When('I prepare that Plan with a relative {word}', async function (this: World, which: string) {
+  const sources = this.state['sources'] as string[];
+  this.state['asked'] = [] as string[];
+  const args = which === 'repo' ? ['clsx', '/opt/codebase'] : ['/repo', 'codebase'];
+  this.state['printed'] = await plan(['prepare-graph', ...sources, ...args], async (binary) => {
+    (this.state['asked'] as string[]).push(binary);
+    return new InMemoryCodeGraph({}, { version: VERSION, binary_sha256: 'c'.repeat(64) });
+  });
+});
+
+const printedOf = (world: World) => world.state['printed'] as Printed;
+
+Then('the printed Plan is the one plan prepare prints', function (this: World) {
+  const prepared = this.state['prepared'] as Printed;
+  const printed = printedOf(this);
+  assert.equal(prepared.code, 0, prepared.err);
+  assert.equal(printed.code, 0, printed.err);
+  assert.deepEqual((JSON.parse(printed.out) as { plan: unknown }).plan, JSON.parse(prepared.out));
+  assert.deepEqual(this.state['asked'], ['/opt/codebase']);
+});
+
+Then(
+  'the code graph part names known {string} and unknown {string}, with no approval binding',
+  function (this: World, known: string, unknown: string) {
+    const part = (JSON.parse(printedOf(this).out) as { code_graph: Record<string, unknown> }).code_graph;
+    assert.deepEqual(part['known'], listed(known));
+    assert.deepEqual(part['unknown'], listed(unknown));
+    assert.equal(part['graph_files'], 2);
+    assert.equal(part['approval_binding'], 'none');
+    assert.equal((part['producer'] as { version: string }).version, VERSION);
+    assert.equal(part['repo'], (this.state['arranged'] as Arranged).repo);
+  },
+);
+
+Then('the code graph part names no known and no unknown file', function (this: World) {
+  const part = (JSON.parse(printedOf(this).out) as { code_graph: Record<string, unknown> }).code_graph;
+  assert.deepEqual([part['known'], part['unknown']], [[], []]);
+});
+
+Then('plan prepare-graph exits 2 with {string} and prints nothing', function (this: World, code: string) {
+  const printed = printedOf(this);
+  assert.equal(printed.code, 2);
+  assert.equal(printed.out, '');
+  assert.ok(printed.err.startsWith(`architect-os plan: ${code}: `), printed.err);
+});
+
+Then('plan prepare-graph exits 2 with its usage, reading no code graph', function (this: World) {
+  const printed = printedOf(this);
+  assert.equal(printed.code, 2);
+  assert.equal(printed.out, '');
+  assert.ok(
+    printed.err.includes('plan prepare-graph <define> <proposal> <policy> <absolute-repo>'),
+    printed.err,
+  );
+  assert.deepEqual(this.state['asked'], []);
+});
