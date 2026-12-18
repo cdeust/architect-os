@@ -1,9 +1,12 @@
 import { z } from 'zod';
 import { policyProof } from './policy-skills.js';
 
+/** The form of the name of a model, of any provider: what a route names, and what a usage record keeps as it is. */
+export const MODEL_NAME = /^[a-z0-9][a-z0-9._:-]*$/;
+
 export const specRoute = z.strictObject({
   provider: z.enum(['openai', 'google', 'anthropic']),
-  model: z.string().regex(/^[a-z0-9][a-z0-9._:-]*$/),
+  model: z.string().regex(MODEL_NAME),
 });
 const id = z.string().min(1);
 const digest = z.string().regex(/^[a-f0-9]{64}$/);

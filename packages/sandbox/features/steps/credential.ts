@@ -31,6 +31,13 @@ When('I read the usage of a server-sent-events body:', function (body: string) {
   this.state['usage'] = usageOf('text/event-stream', body, requestSecrets([]));
 });
 
+When(
+  'I read the usage, the credential {string} sent, of a server-sent-events body:',
+  function (credential: string, body: string) {
+    this.state['usage'] = usageOf('text/event-stream', body, requestSecrets([credential]));
+  },
+);
+
 Then('the usage is {string}', function (json: string) {
   assert.deepEqual(stored(this, 'usage'), JSON.parse(json));
 });

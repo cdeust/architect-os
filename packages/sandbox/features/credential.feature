@@ -25,6 +25,19 @@ Feature: usage reading and command credential (host side)
       """
     Then the usage is '{"output_tokens":7}'
 
+  # expected because: « `modelOf` écrit le `model` de la réponse dans le journal d'usage, brut » (relecture de 6536b8f3) : le modèle d'un flux passe par le même traitement que celui d'une réponse JSON
+  Scenario: usageOf reads the model of a stream as the API writes it, and keeps none that carries the credential sent
+    When I read the usage, the credential "Kq7mZ2vXp9LwR4tYb8NcJ1hGf6DsA3eU" sent, of a server-sent-events body:
+      """
+      data: {"type":"message_start","message":{"model":"claude-opus-5-5","usage":{"input_tokens":3}}}
+      """
+    Then the usage is '{"model":"claude-opus-5-5","input_tokens":3}'
+    When I read the usage, the credential "Kq7mZ2vXp9LwR4tYb8NcJ1hGf6DsA3eU" sent, of a server-sent-events body:
+      """
+      data: {"type":"message_start","message":{"model":"Kq7mZ2vXp9LwR4tYb8NcJ1hGf6DsA3eU","usage":{"input_tokens":3}}}
+      """
+    Then the usage is '{"input_tokens":3}'
+
   Scenario: commandCredential reads claudeAiOauth.accessToken and caches it while it is fresh
     Given a credential command that counts its runs and prints the access token "a" valid for one hour
     When I read the credential twice

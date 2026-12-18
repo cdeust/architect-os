@@ -1,3 +1,4 @@
+import { MODEL_NAME } from '@architect-os/contracts';
 import { findCredential } from './credential-shapes.js';
 import { quoted } from './quoted.js';
 
@@ -46,9 +47,9 @@ const BODY_OVER_BOUND = 'body-over-bound';
 const ERROR_TYPE = /^[a-z][a-z0-9_]{0,63}$/;
 /** The code points of an `error.type` of any other form kept, before it is quoted. */
 const TYPE_BOUND = 64;
-/** An identifier as the API writes them: a request id (`req_011CS…`), a model (`claude-opus-5-5`). */
-const API_ID = /^[A-Za-z0-9_-]{1,128}$/;
-/** The code points of a model of any other form kept, before it is quoted: the length of the longest `API_ID`. */
+/** A request id as the API writes them (`req_011CS…`). */
+const REQUEST_ID = /^[A-Za-z0-9_-]{1,128}$/;
+/** The code points of a model a record keeps: past them, it is cut and quoted (`MODEL_NAME` has no bound of its own). */
 const MODEL_BOUND = 128;
 /** The name of a credential shape, as `credential-shapes.json` writes them, or `credential` for the one sent. */
 const SHAPE_NAME = /^[a-z][a-z-]{0,63}$/;
@@ -140,11 +141,11 @@ function kept(
   text: string,
   bound: number,
   secrets: RequestSecrets,
-): { readonly quote: string } | { readonly withheld: string } {
+): { readonly quote: string; readonly whole: boolean } | { readonly withheld: string } {
   const { cut, over } = cutAt(text, bound);
   const withheld = credentialIn(cut, secrets);
   if (withheld !== undefined) return { withheld };
-  return { quote: quoted(over ? `${cut}…` : cut) };
+  return { quote: quoted(over ? `${cut}…` : cut), whole: !over };
 }
 
 /** The value of a JSON text; undefined for a text that is not JSON. */
@@ -176,15 +177,15 @@ function credentialIn(text: string, secrets: RequestSecrets): string | undefined
 }
 
 /**
- * A text of the upstream a record keeps in a field: as it is when it has the form `form`, any other text bounded to
- * `bound` code points and quoted; none when it is no string, or carries one of `secrets` (the credentials of the
- * request) or a credential shape. `bound` covers the longest text of the form: a text kept as it is was searched whole.
+ * A text of the upstream a record keeps in a field: as it is when it has the form `form` and holds in `bound` code
+ * points, so that it was searched whole; any other text bounded to `bound` code points and quoted; none when it is no
+ * string, or carries one of `secrets` (the credentials of the request) or a credential shape.
  */
 function fieldOf(value: unknown, form: RegExp, bound: number, secrets: RequestSecrets): string | undefined {
   if (typeof value !== 'string') return undefined;
   const text = kept(value, bound, secrets);
   if ('withheld' in text) return undefined;
-  return form.test(value) ? value : text.quote;
+  return form.test(value) && text.whole ? value : text.quote;
 }
 
 /** The `error.type` a record keeps (`fieldOf`): an identifier as the API writes them as it is. */
@@ -193,11 +194,11 @@ export function errorTypeOf(value: unknown, secrets: RequestSecrets): string | u
 }
 
 /**
- * The `model` a record keeps of an answer (`fieldOf`): an `API_ID` as it is, so that its cost is found; none for an
- * answer that names none, or a model that carries a credential.
+ * The `model` a record keeps of an answer (`fieldOf`): a name of the form of the contracts (`MODEL_NAME`) as it is, so
+ * that the sums per model group it; none for an answer that names none, or a model that carries a credential.
  */
 export function modelOf(value: unknown, secrets: RequestSecrets): { readonly model?: string } {
-  const model = fieldOf(value, API_ID, MODEL_BOUND, secrets);
+  const model = fieldOf(value, MODEL_NAME, MODEL_BOUND, secrets);
   return model === undefined ? {} : { model };
 }
 
@@ -210,7 +211,7 @@ function bodyOf(body: string): { error?: { message?: unknown }; request_id?: unk
 function requestIdOf(values: readonly unknown[], secrets: RequestSecrets): { readonly request_id?: string } {
   const id = values.find(
     (value): value is string =>
-      typeof value === 'string' && API_ID.test(value) && credentialIn(value, secrets) === undefined,
+      typeof value === 'string' && REQUEST_ID.test(value) && credentialIn(value, secrets) === undefined,
   );
   return id === undefined ? {} : { request_id: id };
 }
@@ -285,7 +286,7 @@ export function refusalLine(record: object, status: number): string {
     shown(line, 'error_message_withheld', matching(SHAPE_NAME), withheld) ??
       shown(line, 'error_message', (value) => isBoundedQuote(value, MESSAGE_BOUND), same) ??
       'no error message',
-    shown(line, 'request_id', matching(API_ID), (id) => `request-id ${id}`) ?? 'no request-id',
+    shown(line, 'request_id', matching(REQUEST_ID), (id) => `request-id ${id}`) ?? 'no request-id',
   ].join(' ');
 }
 
