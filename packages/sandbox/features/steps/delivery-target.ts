@@ -10,7 +10,7 @@ import {
 import { parseLauncherDeliveryTarget } from '../../src/launcher-delivery-target.js';
 import { readPlanningTarget } from '../../src/planning-target.js';
 import { Given, Then, When, type SandboxWorld } from './helpers.js';
-import { launcherCheckout } from '../launcher-fixture.js';
+import { scenarioLauncher } from '../launcher-fixture.js';
 
 type Parsed = ReturnType<typeof parseLauncherDeliveryTarget>;
 
@@ -240,7 +240,7 @@ When('the planning read of {} is taken', function (this: SandboxWorld, target: s
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'aos-planning-read-')));
   try {
     // The committed target of a launcher checkout of the scenario's own, the one description that may declare a gate.
-    const launcher = launcherCheckout(dir);
+    const launcher = scenarioLauncher(dir);
     let path = launcher.target;
     if (target !== "the launcher's own target") {
       const raw = base();

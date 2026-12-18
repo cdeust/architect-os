@@ -17,7 +17,7 @@ const OWN_TARGET = fileURLToPath(
  * tree the scenario runs in: the copy of the mutation tool has no git directory, so its target would be read as a
  * description of the host, whose gate is refused (docs/design/journal/286.md).
  */
-export function launcherCheckout(root: string) {
+export function scenarioLauncher(root: string) {
   const checkout = join(root, 'launcher');
   const launcherRoot = join(checkout, 'packages', 'sandbox');
   const target = join(checkout, TARGET);

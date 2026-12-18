@@ -21,7 +21,7 @@ import { specPlanningConfig } from '@architect-os/contracts';
 import type { parseStepPolicy } from '@architect-os/sandbox';
 import { runPlanCommand } from '../../src/draft.js';
 import { runFeatureRequest } from '../../src/feature-request.js';
-import { launcherCheckout } from '../../../../packages/sandbox/features/launcher-fixture.js';
+import { scenarioLauncher } from '../../../../packages/sandbox/features/launcher-fixture.js';
 import { loadModelPreset } from '../../src/infrastructure/model-preset.js';
 import { loadIntentForm, readIntentFile } from '../../src/infrastructure/forms.js';
 
@@ -165,7 +165,7 @@ function intakeWith(this: object, variant: string) {
   };
   // The launcher's own target, committed in a launcher checkout of the scenario's own: no check of the Step, a gate
   // (journal §280). The tree the scenario runs in is no launcher checkout in the copy of the mutation tool (§286).
-  const launcher = variant === 'gated launcher target' ? launcherCheckout(root) : undefined;
+  const launcher = variant === 'gated launcher target' ? scenarioLauncher(root) : undefined;
   if (launcher) descriptor.target = launcher.target;
   writeFileSync(
     join(root, 'target.json'),
