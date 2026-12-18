@@ -14,6 +14,7 @@ import fs, {
 } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { mock } from 'node:test';
 import { After, Then, When } from '@cucumber/cucumber';
@@ -57,6 +58,10 @@ const CLAUDE_MODES: Record<string, Record<string, string>> = {
 const pin = 'f'.repeat(64);
 /** The requester's acceptance check, declared by the target (docs/design/journal/280.md). */
 const TEST_CHECK = { name: 'test', command: ['cargo', 'test', '--locked'], limitSeconds: 1200 };
+/** The committed target of the launcher itself, whose gate stands for the acceptance of a change. */
+const LAUNCHER_TARGET = realpathSync(
+  fileURLToPath(new URL('../../../../tools/deliver/targets/architect-os.json', import.meta.url)),
+);
 /** A target description read on the host; its checks are set per variant. */
 const TARGET = {
   description: 'A fixture target.',
@@ -158,12 +163,18 @@ function intakeWith(this: object, variant: string) {
     'declared check': [TEST_CHECK],
     'undeclared check': ['test'],
     'undeclared checks around a declared one': ['lint', TEST_CHECK, 'types'],
+    'no check': 'none',
   };
+  // The launcher's own target, read from this checkout: no check of the Step, a gate (journal §280).
+  if (variant === 'gated launcher target') descriptor.target = LAUNCHER_TARGET;
   writeFileSync(
     join(root, 'target.json'),
     JSON.stringify({
       ...TARGET,
-      requires: { ...TARGET.requires, step: { outcome: 'passed', checks: targetChecks[variant] ?? 'none' } },
+      requires: {
+        ...TARGET.requires,
+        step: { outcome: 'passed', checks: targetChecks[variant] ?? [TEST_CHECK] },
+      },
     }),
   );
   const intentPath = join(root, 'intent.md');
@@ -277,7 +288,7 @@ function intakeWith(this: object, variant: string) {
     variant === 'null descriptor' ? 'null' : JSON.stringify(descriptor),
   ];
   const state: Evidence = { root, request, policy, result: -1, stdout: '', stderr: '' };
-  state.checks = variant === 'declared check' ? [TEST_CHECK] : [];
+  state.checks = [TEST_CHECK];
   state.intent = variant === 'intent';
   intake.set(this, state);
   switch (variant) {
@@ -447,6 +458,14 @@ Then(
     assert.ok(watched!.bytes <= most, `${watched!.bytes} bytes read`);
   },
 );
+
+Then('Plan feature intake writes a policy without a check', function () {
+  const state = intake.get(this)!;
+  assert.equal(state.result, 0, state.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(state.policy, 'utf8')).step.checks, []);
+  const request = specPlanningConfig.parse(JSON.parse(readFileSync(state.request, 'utf8')));
+  assert.equal(request.policy_source?.path, LAUNCHER_TARGET);
+});
 
 Then('Plan feature intake produces the normal binding in new private files', function () {
   const state = intake.get(this)!;

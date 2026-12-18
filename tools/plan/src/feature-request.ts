@@ -143,6 +143,8 @@ export function runFeatureRequest(
   // the target, the one source of that command.
   const { declared, undeclared } = current.checks;
   if (undeclared.length > 0) return fail(`FEATURE_TARGET_CHECK_UNDECLARED: ${undeclared.join(', ')}`);
+  // Nothing would judge the change before delivery: no check of the Step, and no gate (journal §280).
+  if (declared.length === 0 && !current.gated) return fail('FEATURE_TARGET_CHECKS_REQUIRED');
   let request: ReturnType<typeof specPlanningConfig.parse>;
   let step: ReturnType<typeof parseStepPolicy>;
   try {
