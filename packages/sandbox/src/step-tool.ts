@@ -122,7 +122,7 @@ import {
 import { fingerprintTree, writeTreeFingerprint, type TreeFingerprint } from './tree-fingerprint.js';
 import { resolveWorktree } from './worktree.js';
 import { loadPlanForm } from './intent-source.js';
-import { renderReport, type KeptVerdict } from './review-report.js';
+import { reportedRecord, type KeptVerdict } from './review-report.js';
 
 export type { StepSession, ToolFile } from './builder.js';
 
@@ -1266,14 +1266,11 @@ export async function runStep(deps: StepDependencies): Promise<number> {
         },
       },
     };
-    // Le rapport est rendu de l'enregistrement sans son empreinte, puis l'enregistrement la garde (journal, §287).
-    const reportText = renderReport(form, {
-      record: buildRecord(parts),
+    const { record, report: reportText } = reportedRecord(form, parts, {
       step,
       claims: given,
       verdicts: Object.fromEntries(outcomes.map(({ config, verdict }) => [config.name, verdict.file])),
     });
-    const record = buildRecord({ ...parts, report: reportText });
     // Relu par son propre schéma : ce que la porte refuserait n'entre pas dans le worktree.
     const recordText = json(stepRecordSchema().parse(record));
     const published = { ...inputs, 'record.json': recordText, [REPORT_DOCUMENT]: reportText };

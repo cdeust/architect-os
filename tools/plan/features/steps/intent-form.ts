@@ -12,6 +12,7 @@ import {
   loadPlanForm,
   pluginIntentTemplatePath,
 } from '../../src/infrastructure/forms.js';
+import { breakReport } from './plan-form-report.js';
 
 interface FormEvidence {
   root: string;
@@ -301,42 +302,8 @@ Given('a broken copy of the Plan form {string}', function (defect: string) {
       case 'glossary meaning with emphasis':
         copy.glossary.terms[0].meaning = 'Something **bold**.';
         return true;
-      // The words of report.md, the report of a step after its reviews (journal, §287).
-      case 'missing report':
-        delete copy.report;
-        return true;
-      case 'report with six parts':
-        copy.report.sections.pop();
-        return true;
-      case 'report part unknown':
-        copy.report.sections[0].key = 'summary';
-        return true;
-      case 'report duplicate part':
-        copy.report.sections[1].key = copy.report.sections[0].key;
-        return true;
-      case 'report duplicate title':
-        copy.report.sections[1].title = copy.report.sections[0].title;
-        return true;
-      case 'report lead with HTML':
-        copy.report.sections[0].lead = 'Read <b>this</b> first.';
-        return true;
-      case 'report without limits':
-        copy.report.limits = [];
-        return true;
-      case 'report limit with a link':
-        copy.report.limits[0] = 'Read [this](http://e.test) first.';
-        return true;
-      case 'report quoted sentence on two lines':
-        copy.report.quoted = 'One line.\nTwo lines.';
-        return true;
-      case 'report without terms':
-        copy.report.terms = [];
-        return true;
-      case 'report term already in the glossary':
-        copy.report.terms.push({ ...copy.glossary.terms[0] });
-        return true;
     }
-    return false;
+    return breakReport(copy, defect);
   });
 });
 
