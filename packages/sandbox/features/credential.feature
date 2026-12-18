@@ -76,9 +76,10 @@ Feature: usage reading and command credential (host side)
     Then reading the credential is refused with "^credential has no access token$"
 
     Examples:
-      | case               | json                                |
-      | no claudeAiOauth   | {}                                  |
-      | a non-string token | {"claudeAiOauth":{"accessToken":1}} |
+      | case               | json                                 |
+      | no claudeAiOauth   | {}                                   |
+      | a non-string token | {"claudeAiOauth":{"accessToken":1}}  |
+      | an empty token     | {"claudeAiOauth":{"accessToken":""}} |
 
   Scenario: commandCredential refuses an empty command and an output over 64 KiB
     Given a credential command with no argv

@@ -35,6 +35,21 @@ Feature: the reason of a refused answer, kept by the proxy and read back for the
     When I read the refusals of a usage line whose message is the quote of 302 times "a"
     Then the refusals are 1, the last read '400 no error type error_message unreadable no request-id'
 
+  # expected because: « une copie cassée à chaque nouvelle frontière » (journal 284) : chaque forme admise l'est jusqu'à sa borne, pas un point de code au-delà
+  Scenario: the reader admits each form of a field up to its bound, and not one code point over
+    Then a usage line whose request_id is 1 times "r" reads "400 no error type no error message request-id <value>"
+    And a usage line whose request_id is 128 times "r" reads "400 no error type no error message request-id <value>"
+    And a usage line whose request_id is 129 times "r" reads "400 no error type no error message request_id unreadable"
+    And a usage line whose request_id is 0 times "r" reads "400 no error type no error message request_id unreadable"
+    And a usage line whose request_id is 1 times "Req-0_z9" reads "400 no error type no error message request-id <value>"
+    And a usage line whose error_type is 1 times "x" reads "400 <value> no error message no request-id"
+    And a usage line whose error_type is 64 times "x" reads "400 <value> no error message no request-id"
+    And a usage line whose error_type is 65 times "x" reads "400 error_type unreadable no error message no request-id"
+    And a usage line whose error_type is 1 times "a9_z" reads "400 <value> no error message no request-id"
+    And a usage line whose error_message_withheld is 1 times "a" reads "400 no error type message withheld: it carries a credential shape (<value>) no request-id"
+    And a usage line whose error_message_withheld is 64 times "a" reads "400 no error type message withheld: it carries a credential shape (<value>) no request-id"
+    And a usage line whose error_message_withheld is 65 times "a" reads "400 no error type error_message_withheld unreadable no request-id"
+
   Scenario: an error type of any form but an identifier is bounded to 64 code points and quoted
     Then the error type of '{"error":{"type":"invalid_request_error"}}' is "invalid_request_error"
     And the error type of '{"error":{"type":"Bad\\u202eType"}}' is '"Bad\\u202eType"'
@@ -51,15 +66,18 @@ Feature: the reason of a refused answer, kept by the proxy and read back for the
     Then the refusals are <count>, the last read '<text>'
 
     Examples:
-      | case                                       | line                                                                                                                           | count | text                                                                           |
-      | a refusal the proxy wrote                  | {"status":400,"error_type":"invalid_request_error","error_message":"\\"too low\\"","request_id":"req_1"}                         | 1     | 400 invalid_request_error "too low" request-id req_1                           |
-      | a refusal of the proxy itself              | {"status":403,"error_type":"refused_by_policy"}                                                                                | 1     | 403 refused_by_policy no error message no request-id                           |
-      | a withheld message                         | {"status":401,"error_type":"authentication_error","error_message_withheld":"anthropic-key"}                                    | 1     | 401 authentication_error message withheld: it carries a credential shape (anthropic-key) no request-id |
-      | a raw message is never shown               | {"status":400,"error_message":"\\u001b[2J raw"}                                                                                | 1     | 400 no error type error_message unreadable no request-id                       |
-      | a quote that is not the proxy's own        | {"status":400,"error_message":"\\"\\u001b[2J\\""}                                                                              | 1     | 400 no error type error_message unreadable no request-id                       |
-      | a message that is no string                | {"status":400,"error_message":5}                                                                                               | 1     | 400 no error type error_message unreadable no request-id                       |
-      | a raw type and a hostile request id        | {"status":500,"error_type":"x\\u202ey","request_id":"req\\nSPEC_OK"}                                                           | 1     | 500 error_type unreadable no error message request_id unreadable               |
-      | a hostile withheld name                    | {"status":401,"error_message_withheld":"\\u001b[0m"}                                                                           | 1     | 401 no error type error_message_withheld unreadable no request-id              |
+      | case                                           | line                                                                                                     | count | text                                                                                                   |
+      | a refusal the proxy wrote                      | {"status":400,"error_type":"invalid_request_error","error_message":"\\"too low\\"","request_id":"req_1"} | 1     | 400 invalid_request_error "too low" request-id req_1                                                   |
+      | a refusal of the proxy itself                  | {"status":403,"error_type":"refused_by_policy"}                                                          | 1     | 403 refused_by_policy no error message no request-id                                                   |
+      | a withheld message                             | {"status":401,"error_type":"authentication_error","error_message_withheld":"anthropic-key"}              | 1     | 401 authentication_error message withheld: it carries a credential shape (anthropic-key) no request-id |
+      | a raw message is never shown                   | {"status":400,"error_message":"\\u001b[2J raw"}                                                          | 1     | 400 no error type error_message unreadable no request-id                                               |
+      | a quote that is not the proxy's own            | {"status":400,"error_message":"\\"\\u001b[2J\\""}                                                        | 1     | 400 no error type error_message unreadable no request-id                                               |
+      | a message that is no string                    | {"status":400,"error_message":5}                                                                         | 1     | 400 no error type error_message unreadable no request-id                                               |
+      | a raw type and a hostile request id            | {"status":500,"error_type":"x\\u202ey","request_id":"req\\nSPEC_OK"}                                     | 1     | 500 error_type unreadable no error message request_id unreadable                                       |
+      | a hostile withheld name                        | {"status":401,"error_message_withheld":"\\u001b[0m"}                                                     | 1     | 401 no error type error_message_withheld unreadable no request-id                                      |
+      | values of no string where the proxy writes one | {"status":400,"error_type":true,"error_message_withheld":true,"request_id":5}                            | 1     | 400 error_type unreadable error_message_withheld unreadable request_id unreadable                      |
+      | a message that is JSON but no quoted string    | {"status":400,"error_message":"5"}                                                                       | 1     | 400 no error type error_message unreadable no request-id                                               |
+      | a withheld name that goes on past its form     | {"status":401,"error_message_withheld":"ab\\u001b"}                                                      | 1     | 401 no error type error_message_withheld unreadable no request-id                                      |
 
   Scenario Outline: a line that is no refusal is not counted: <case>
     When I read the refusals of the usage lines:

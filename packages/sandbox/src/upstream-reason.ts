@@ -36,12 +36,14 @@ function boundedQuote(text: string, bound: number): string {
   return quoted(points.length > bound ? `${points.slice(0, bound).join('')}…` : text);
 }
 
-/** Whether `text` is what `boundedQuote` writes for some text of at most `bound` code points and its `…`. */
-function isBoundedQuote(text: unknown, bound: number): text is string {
-  if (typeof text !== 'string') return false;
+/**
+ * Whether `text` is what `boundedQuote` writes for some text of at most `bound` code points and its `…`. Any value but
+ * a string fails the last comparison, which is strict.
+ */
+function isBoundedQuote(text: unknown, bound: number): boolean {
   let value: unknown;
   try {
-    value = JSON.parse(text);
+    value = JSON.parse(text as string);
   } catch {
     return false;
   }
@@ -65,10 +67,10 @@ export function errorTypeOf(value: unknown, secrets: readonly string[]): string 
   return ERROR_TYPE.test(value) ? value : boundedQuote(value, TYPE_BOUND);
 }
 
+/** The body read as JSON; `{}` for one that is not JSON, or is `null`. A string or a number has none of its fields. */
 function bodyOf(body: string): { error?: { message?: unknown }; request_id?: unknown } {
   try {
-    const value: unknown = JSON.parse(body);
-    return typeof value === 'object' && value !== null ? value : {};
+    return (JSON.parse(body) as { error?: { message?: unknown }; request_id?: unknown } | null) ?? {};
   } catch {
     return {};
   }
@@ -100,20 +102,20 @@ export function upstreamReason(
   };
 }
 
-/** A field of a record, shown in the one form the proxy writes it; `unreadable` in any other; `absent` when missing. */
+/** A field of a record in the one form the proxy writes it, `<key> unreadable` in any other; undefined when missing. */
 function shown(
   line: Record<string, unknown>,
   key: string,
   form: (value: unknown) => boolean,
   text: (value: string) => string,
-  absent: string,
-): string {
+): string | undefined {
   const value = line[key];
-  if (value === undefined) return absent;
+  if (value === undefined) return undefined;
   return form(value) ? text(value as string) : `${key} unreadable`;
 }
 
 const matching = (pattern: RegExp) => (value: unknown) => typeof value === 'string' && pattern.test(value);
+const same = (value: string) => value;
 
 /**
  * What the operator reads of one refused answer, from a record of the usage journal: `400 invalid_request_error
@@ -123,40 +125,26 @@ const matching = (pattern: RegExp) => (value: unknown) => typeof value === 'stri
  * Undefined for a record that is not a refusal (no integer status of 400 or more).
  */
 export function refusalText(record: unknown): string | undefined {
-  if (typeof record !== 'object' || record === null || Array.isArray(record)) return undefined;
-  const status = (record as Record<string, unknown>)['status'];
-  if (typeof status !== 'number' || !Number.isInteger(status) || status < 400) return undefined;
-  return refusalLine(record, status);
+  const status = (record as { status?: unknown } | null)?.status;
+  if (!Number.isInteger(status) || (status as number) < 400) return undefined;
+  return refusalLine(record as object, status as number);
 }
 
 /** What the operator reads of a record whose status, `status`, is a refusal: each field as `refusalText` shows it. */
 export function refusalLine(record: object, status: number): string {
   const line = record as Record<string, unknown>;
   const type = (value: unknown) => matching(ERROR_TYPE)(value) || isBoundedQuote(value, TYPE_BOUND);
-  const message =
-    line['error_message_withheld'] === undefined
-      ? shown(
-          line,
-          'error_message',
-          (value) => isBoundedQuote(value, MESSAGE_BOUND),
-          (value) => value,
-          'no error message',
-        )
-      : shown(
-          line,
-          'error_message_withheld',
-          matching(SHAPE_NAME),
-          (name) =>
-            name === 'credential'
-              ? 'message withheld: it carries the credential sent'
-              : `message withheld: it carries a credential shape (${name})`,
-          'no error message',
-        );
+  const withheld = (name: string) =>
+    name === 'credential'
+      ? 'message withheld: it carries the credential sent'
+      : `message withheld: it carries a credential shape (${name})`;
   return [
     String(status),
-    shown(line, 'error_type', type, (value) => value, 'no error type'),
-    message,
-    shown(line, 'request_id', matching(REQUEST_ID), (id) => `request-id ${id}`, 'no request-id'),
+    shown(line, 'error_type', type, same) ?? 'no error type',
+    shown(line, 'error_message_withheld', matching(SHAPE_NAME), withheld) ??
+      shown(line, 'error_message', (value) => isBoundedQuote(value, MESSAGE_BOUND), same) ??
+      'no error message',
+    shown(line, 'request_id', matching(REQUEST_ID), (id) => `request-id ${id}`) ?? 'no request-id',
   ].join(' ');
 }
 

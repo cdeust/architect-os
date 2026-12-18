@@ -118,7 +118,7 @@ export interface AuthProxy {
   readonly port: number;
   /** Le jeton de session ne vaut plus rien : 401. */
   revoke(): void;
-  /** Les réponses refusées depuis le démarrage : combien, et ce que l'opérateur lit de la dernière (`refusalText`). */
+  /** Les réponses refusées depuis le démarrage : combien, et ce que l'opérateur lit de la dernière (`refusalLine`). */
   refusals(): { readonly count: number; readonly last?: string };
   close(): Promise<void>;
 }
@@ -608,7 +608,9 @@ function oauthCredential(stdout: string): Credential {
   } catch {
     throw new Error('credential is not JSON');
   }
-  if (typeof oauth?.accessToken !== 'string') throw new Error('credential has no access token');
+  // An empty token is no credential: none of the sources of the host gives one (journal 284).
+  if (typeof oauth?.accessToken !== 'string' || oauth.accessToken === '')
+    throw new Error('credential has no access token');
   return {
     accessToken: oauth.accessToken,
     ...(typeof oauth.expiresAt === 'number' ? { expiresAt: oauth.expiresAt } : {}),

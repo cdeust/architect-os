@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
-import { errorTypeOf, refusalsOf, refusalsSentence, upstreamReason } from '../../src/upstream-reason.js';
+import {
+  errorTypeOf,
+  refusalText,
+  refusalsOf,
+  refusalsSentence,
+  upstreamReason,
+} from '../../src/upstream-reason.js';
 import { Then, When, stored, withComposedCredentials } from './helpers.js';
 
 /** A text of a table cell, its credential shapes composed at run time. */
@@ -77,5 +83,13 @@ When(
   function (times: number, text: string) {
     const line = { status: 400, error_message: JSON.stringify(text.repeat(times)) };
     this.state['refusals'] = refusalsOf([JSON.stringify(line)]);
+  },
+);
+
+Then(
+  'a usage line whose {word} is {int} times {string} reads {string}',
+  function (key: string, times: number, text: string, expected: string) {
+    const value = text.repeat(times);
+    assert.equal(refusalText({ status: 400, [key]: value }), expected.replace('<value>', value));
   },
 );
