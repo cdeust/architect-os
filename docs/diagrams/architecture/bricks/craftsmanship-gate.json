@@ -1,0 +1,13 @@
+{
+  "anchor": "review-merge",
+  "slot": 8,
+  "title": "Craftsmanship sizes, judged before merge",
+  "status": "ready",
+  "text": "A Gate job judges the changed files, then the whole tree, with a checker pinned by commit and SHA-256; one blocking violation fails the Gate, with no debt register.",
+  "practice": {
+    "name": "Feedback loop",
+    "pages": "p. 31-33"
+  },
+  "paths": [".craftsmanship.conf", "tools/test-gate/craftsmanship/", "tools/test-gate/craftsmanship.sh"],
+  "evidence": ["features/repository/craftsmanship.feature", "tools/test-gate/features/craftsmanship.feature"]
+}

@@ -1,0 +1,32 @@
+{
+  "description": "The craftsmanship checker of the gate, copied byte for byte from its source repository at one commit and run from this copy alone: no file of the gate names a checkout of the source (docs/design/journal/296.md). The commit is the head of cdeust/zetetic-team-subagents#287, which counts braces and parameters on code rather than on strings and generic types (issue cdeust/zetetic-team-subagents#286); this pin moves to its merge commit once it is merged. The checker sources the two libraries, which read the two awk files. The source is under the MIT licence, which permits the copy on condition that its notice goes with it: LICENSE is that notice, as the source holds it at this commit. Each file is held to the SHA-256 recorded here (features/repository/craftsmanship.feature); a new version of the checker is a new commit, new digests and a pull request.",
+  "source": "https://github.com/cdeust/zetetic-team-subagents",
+  "commit": "3d48d6e06eaee85ffb6742ada4c7e42ff8fe3295",
+  "license": "MIT",
+  "files": {
+    "craftsmanship-checker.sh": {
+      "from": "tools/craftsmanship-checker.sh",
+      "sha256": "17fcb68d870e52618d9e34205300315e0c8fd1f2d135e5744eaa8f58ab0cd615"
+    },
+    "lib/craftsmanship-detectors.sh": {
+      "from": "tools/lib/craftsmanship-detectors.sh",
+      "sha256": "9b55e0ff2a706e17ad937b9c93414428c36422ec00f9f1f285bf4d7fd84c069a"
+    },
+    "lib/craftsmanship-code.awk": {
+      "from": "tools/lib/craftsmanship-code.awk",
+      "sha256": "d59460a96c0af105ed56395399f1beba947d6a5535c7ffb176e183cd1cc146ea"
+    },
+    "lib/craftsmanship-params.awk": {
+      "from": "tools/lib/craftsmanship-params.awk",
+      "sha256": "9f3d527487b7c4401cb9a08e9695457c9152d3eaa99b1378fe921b2ebb77138d"
+    },
+    "lib/diff-scope.sh": {
+      "from": "tools/lib/diff-scope.sh",
+      "sha256": "5590dcb9a4659c320aca2bc26022bb29aad1e514f73b4426c5b5acb297b81644"
+    },
+    "LICENSE": {
+      "from": "LICENSE",
+      "sha256": "f993aa1fa35f3719ba5af3bfec7d348a3311064823329fa4b2d5967ca9ee0607"
+    }
+  }
+}

@@ -142,8 +142,8 @@ label = 12 mono
 <text x="578" y="430" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">5 of 7 ready</text>
 </g>
 <!-- practice feedback-loop -->
-<g id="practice-feedback-loop" role="group" aria-label="Feedback loop, p. 31-33: covered, 3 of 7 ready. Checks with no model (checks) · ready; Fresh inputs (fresh-inputs) · ready; Scenarios written apart, then frozen (frozen-scenarios) · next; Every test, a Gherkin scenario (gherkin-suite) · ready; Mutation as a phase of the Step (mutation-phase) · next; The duration of the suite (suite-duration) · next; Gated replay across two subjects (verification-e2e) · next" data-coverage="covered">
-<title>Feedback loop, p. 31-33: covered, 3 of 7 ready. Checks with no model (checks) · ready; Fresh inputs (fresh-inputs) · ready; Scenarios written apart, then frozen (frozen-scenarios) · next; Every test, a Gherkin scenario (gherkin-suite) · ready; Mutation as a phase of the Step (mutation-phase) · next; The duration of the suite (suite-duration) · next; Gated replay across two subjects (verification-e2e) · next</title>
+<g id="practice-feedback-loop" role="group" aria-label="Feedback loop, p. 31-33: covered, 4 of 8 ready. Checks with no model (checks) · ready; Craftsmanship sizes, judged before merge (craftsmanship-gate) · ready; Fresh inputs (fresh-inputs) · ready; Scenarios written apart, then frozen (frozen-scenarios) · next; Every test, a Gherkin scenario (gherkin-suite) · ready; Mutation as a phase of the Step (mutation-phase) · next; The duration of the suite (suite-duration) · next; Gated replay across two subjects (verification-e2e) · next" data-coverage="covered">
+<title>Feedback loop, p. 31-33: covered, 4 of 8 ready. Checks with no model (checks) · ready; Craftsmanship sizes, judged before merge (craftsmanship-gate) · ready; Fresh inputs (fresh-inputs) · ready; Scenarios written apart, then frozen (frozen-scenarios) · next; Every test, a Gherkin scenario (gherkin-suite) · ready; Mutation as a phase of the Step (mutation-phase) · next; The duration of the suite (suite-duration) · next; Gated replay across two subjects (verification-e2e) · next</title>
 <path d="M824 320H1038Q1048 320 1048 330V466Q1048 480 1034 480H820Q810 480 810 470V334Q810 320 824 320Z" fill="#e2ddd6"/>
 <path d="M822 314H1036Q1046 314 1046 324V460Q1046 474 1032 474H818Q808 474 808 464V328Q808 314 822 314Z" fill="#dce6dc" stroke="#dad5ce"/>
 <rect x="815" y="332" width="3" height="124" rx="1.5" fill="#cf6e39"/>
@@ -153,11 +153,12 @@ label = 12 mono
 <rect x="826" y="394" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
 <rect x="842" y="394" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
 <rect x="858" y="394" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
-<rect x="874" y="394" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<rect x="874" y="394" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
 <rect x="890" y="394" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
 <rect x="906" y="394" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
 <rect x="922" y="394" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
-<text x="826" y="430" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">3 of 7 ready</text>
+<rect x="938" y="394" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<text x="826" y="430" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">4 of 8 ready</text>
 </g>
 <!-- practice hooks -->
 <g id="practice-hooks" role="group" aria-label="Hooks, p. 40-43: partial, 4 of 6 ready, gap C-6. Gates: receipt, ruleset, resolver (approval-gates) · ready; The host holds every credential (host-credential) · ready; Guardrails the kernel enforces (kernel-guardrails) · ready; One place to write, a list to read (one-place-to-write) · next; srt per role: six profiles (srt-per-role) · ready; No forge token in a subprocess (subprocess-token) · gap C-6" data-coverage="partial">

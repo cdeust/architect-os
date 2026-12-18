@@ -1,7 +1,8 @@
-# The jobs of the CI gate (docs/design/platform-v3-srt.md §7): plan, Gherkin suite, Stryker on the changed lines, verdict,
-# then the receipt of the run. A reusable workflow: the two entries of the gate, gate.yml for pull requests and
-# gate-push.yml for pushes, hold one job that calls this file, and one job per required check that repeats what this
-# file says of its verdict (docs/infrastructure.md, "The receipt of the gate"; docs/design/journal/206.md).
+# The jobs of the CI gate (docs/design/platform-v3-srt.md §7): plan, Gherkin suite, Stryker on the changed lines,
+# craftsmanship, verdict, then the receipt of the run. A reusable workflow: the two entries of the gate, gate.yml for
+# pull requests and gate-push.yml for pushes, hold one job that calls this file, and one job per required check that
+# repeats what this file says of its verdict (docs/infrastructure.md, "The receipt of the gate";
+# docs/design/journal/206.md).
 # No secret, no cache, no input: nothing a caller writes reaches a job of this file. The commit a job judges is the one
 # GitHub checks out for the event of the run, and the tree it runs is that commit's: this file fixes which jobs run and
 # what the receipt says, never what the scripts of the judged tree do.
@@ -184,6 +185,66 @@ jobs:
           AOS_GATE_CONTEXT_SHA: ${{ steps.runtime.outputs.context_sha }}
         run: sh tools/runtime/gate-job.sh -- node tools/test-gate/report-files.mjs announce
 
+  # The craftsmanship of the change (docs/design/journal/296.md): the pinned checker of rules/coding-standards.md §4
+  # on the files the gate lists against its destination, then on every tracked file. Red on any blocking violation.
+  gate-linux-craft:
+    name: gate-linux-craft
+    runs-on: ubuntu-24.04
+    env:
+      AOS_GATE_JOB: gate-linux-craft
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Provision the job runtime root
+        run: sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"
+
+      - name: Refuse a dispatch for another commit
+        # gate-push.yml alone is dispatched (pipeline-after-merge.yml, job `test`), on main, with the merge commit it
+        # must judge. GitHub gives a dispatched run the head of the branch at that moment, so the run refuses unless
+        # that head is the commit named: a green check is never given to another commit. It does nothing on another
+        # event, and has no condition, since a step of the plan job has none.
+        # The commit named is read from the event of the run: this file takes no input, so a caller gives it none.
+        env:
+          DISPATCHED_SHA: ${{ github.event.inputs.sha }}
+        run: |
+          case "$GITHUB_EVENT_NAME" in
+            workflow_dispatch) test "$GITHUB_REF" = refs/heads/main && test "$DISPATCHED_SHA" = "$GITHUB_SHA" && test "$(git rev-parse HEAD)" = "$GITHUB_SHA" ;;
+          esac
+
+      - name: Point the destination of the gate at the first parent of the commit this event judges
+        # tools/test-gate/src/domain/destination.ts: the gate takes as first parent the reference `destination` of
+        # tools/test-gate/gate.json. In CI the head is the commit GitHub judges (its merge commit for a pull request,
+        # the pushed commit otherwise), so the destination is that commit's first parent, never a fetch of the live
+        # branch, which may have moved since. The reference comes from env, never written into the command.
+        env:
+          AOS_GATE_DESTINATION: refs/remotes/origin/main
+        run: git update-ref "$AOS_GATE_DESTINATION" HEAD^1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Admit the Gate job
+        id: runtime
+        run: ./aos -- node tools/runtime/gate-job.mjs capture
+
+      - name: Install (lockfile, scripts disabled)
+        env:
+          AOS_GATE_CONTEXT_SHA: ${{ steps.runtime.outputs.context_sha }}
+        run: sh tools/runtime/gate-job.sh -- npm ci --ignore-scripts
+
+      - name: Judge the craftsmanship of the change, then of the tree
+        env:
+          AOS_GATE_CONTEXT_SHA: ${{ steps.runtime.outputs.context_sha }}
+        run: sh tools/runtime/gate-job.sh -- npm run craftsmanship
+
   gate-linux-lane:
     name: gate-linux-lane-${{ matrix.lane }}
     needs: gate-linux-plan
@@ -200,7 +261,7 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       AOS_GATE_JOB: gate-linux
-    needs: [gate-linux-cucumber, gate-linux-plan, gate-linux-lane]
+    needs: [gate-linux-cucumber, gate-linux-plan, gate-linux-lane, gate-linux-craft]
     if: ${{ always() }}
     steps:
       - name: Require all producers
@@ -209,8 +270,9 @@ jobs:
           CUCUMBER_RESULT: ${{ needs.gate-linux-cucumber.result }}
           PLAN_RESULT: ${{ needs.gate-linux-plan.result }}
           LANES_RESULT: ${{ needs.gate-linux-lane.result }}
+          CRAFT_RESULT: ${{ needs.gate-linux-craft.result }}
         # A plan job that failed or was cancelled leaves the lanes skipped: every result but success is red here.
-        run: test "$CUCUMBER_RESULT" = success && test "$PLAN_RESULT" = success && test "$LANES_RESULT" = success
+        run: test "$CUCUMBER_RESULT" = success && test "$PLAN_RESULT" = success && test "$LANES_RESULT" = success && test "$CRAFT_RESULT" = success
 
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0

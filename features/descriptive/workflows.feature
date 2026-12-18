@@ -130,7 +130,10 @@ Feature: GitHub workflows
       | that gives its caller a result written in the file                            | gate-run.yml does not give its caller the results of its two verdict jobs                                     |
       | that gives its caller the result of another job                               | gate-run.yml does not give its caller the results of its two verdict jobs                                     |
       | whose refusal of a dispatch reads an input                                    | gate-run.yml reads an input                                                                                   |
-      | without the job that signs the receipt                                        | the jobs of gate-run.yml are not the five jobs of the gate and the job that signs its receipt                 |
+      | without the job that signs the receipt                                        | the jobs of gate-run.yml are not the six jobs of the gate and the job that signs its receipt                  |
+      | whose craftsmanship job runs another command                                  | the craftsmanship job does not end on npm run craftsmanship                                                   |
+      | whose craftsmanship job judges against the live destination                   | the craftsmanship job does not point the destination at the first parent of the judged commit                |
+      | whose craftsmanship job runs only on a push                                   | the craftsmanship job has a condition                                                                         |
       | where a job that judges may ask for the identity token                        | the identity token of the run is named outside the permissions of the job sign                                |
       | where every job may ask for the identity token                                | the permissions of gate-run.yml are not contents: read and actions: read                                      |
       | whose signing job holds one more right                                        | the job sign does not hold exactly the identity token of the run and the right to record an attestation       |
@@ -296,23 +299,27 @@ Feature: GitHub workflows
       | workflow     |
       | gate-run.yml |
 
-  Scenario Outline: the Linux verdict of <workflow> is <outcome> at its admission when cucumber is <cucumber>, the plan <plan> and the lanes <lanes>
+  Scenario Outline: the Linux verdict of <workflow> is <outcome> at its admission when cucumber is <cucumber>, the plan <plan>, the lanes <lanes> and the craftsmanship <craft>
     Given the committed workflow "<workflow>"
-    Then its Linux admission step, given the results "<cucumber>", "<plan>" and "<lanes>", exits "<outcome>"
+    Then its Linux admission step, given the results "<cucumber>", "<plan>", "<lanes>" and "<craft>", exits "<outcome>"
 
     Examples:
-      | workflow     | cucumber | plan      | lanes     | outcome |
-      | gate-run.yml | success  | success   | success   | green   |
-      | gate-run.yml | success  | failure   | skipped   | red     |
-      | gate-run.yml | success  | cancelled | skipped   | red     |
-      | gate-run.yml | success  | skipped   | skipped   | red     |
-      | gate-run.yml | success  | cancelled | cancelled | red     |
-      | gate-run.yml | success  | success   | skipped   | red     |
-      | gate-run.yml | success  | success   | failure   | red     |
-      | gate-run.yml | success  | success   | cancelled | red     |
-      | gate-run.yml | success  | failure   | success   | red     |
-      | gate-run.yml | failure  | success   | success   | red     |
-      | gate-run.yml | success  |           |           | red     |
+      | workflow     | cucumber | plan      | lanes     | craft     | outcome |
+      | gate-run.yml | success  | success   | success   | success   | green   |
+      | gate-run.yml | success  | failure   | skipped   | success   | red     |
+      | gate-run.yml | success  | cancelled | skipped   | success   | red     |
+      | gate-run.yml | success  | skipped   | skipped   | success   | red     |
+      | gate-run.yml | success  | cancelled | cancelled | success   | red     |
+      | gate-run.yml | success  | success   | skipped   | success   | red     |
+      | gate-run.yml | success  | success   | failure   | success   | red     |
+      | gate-run.yml | success  | success   | cancelled | success   | red     |
+      | gate-run.yml | success  | failure   | success   | success   | red     |
+      | gate-run.yml | failure  | success   | success   | success   | red     |
+      | gate-run.yml | success  | success   | success   | failure   | red     |
+      | gate-run.yml | success  | success   | success   | cancelled | red     |
+      | gate-run.yml | success  | success   | success   | skipped   | red     |
+      | gate-run.yml | success  | success   | success   |           | red     |
+      | gate-run.yml | success  |           |           | success   | red     |
 
   Scenario: every job of every workflow file runs on an image named with its version
     The files are found in their directory: a new workflow needs no row here to be judged.

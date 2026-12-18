@@ -14,6 +14,8 @@ Run three passes and say, in the title or the reason of each finding, which pass
 
 Reserve Important for a finding you traced or reproduced in the change and that breaks behaviour, leaks data or a secret, or breaches a rule of "What the review must refuse" (`CLAUDE.md`). An Important finding blocks: the CI review returns it as a Blocker, a Step review as a finding of any level its rubric admits but `proposal`, which never blocks. Everything else is a Nit: style, naming, wording, a comment, a test-coverage gap that states nothing false about security or behaviour. A Nit never blocks; it goes to the backlog.
 
+A craftsmanship violation is Important too. Block a change that leaves a file, function, class, parameter list or nesting of the files it touches above a size of `.craftsmanship.conf`. Block a change that relaxes one of these sizes, excludes a path, or adds a type of file to those left out without the reason the configuration gives for each. Block a change to the copy in `tools/test-gate/craftsmanship/` that does not come with its new commit and digests in `pin.json`. The job `gate-linux-craft` judges the sizes; the review judges the reason of any change to the gate itself.
+
 ## Cap the nits
 
 Report at most 3 nits per review; summarize the rest as a count.

@@ -1074,6 +1074,20 @@ label = 12 mono
 <text x="580" y="6218" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: PR review, p. 37-39</text>
 </g>
 <!-- place review-merge 8 -->
+<!-- brick craftsmanship-gate -->
+<g id="brick-craftsmanship-gate" role="group" aria-label="Craftsmanship sizes, judged before merge · ready" data-status="ready">
+<title>Craftsmanship sizes, judged before merge · ready</title>
+<desc>A Gate job judges the changed files, then the whole tree, with a checker pinned by commit and SHA-256; one blocking violation fails the Gate, with no debt register.</desc>
+<path d="M1074 6056H1510Q1520 6056 1520 6066V6218Q1520 6242 1496 6242H1060Q1050 6242 1050 6232V6080Q1050 6056 1074 6056Z" fill="#e2ddd6"/>
+<path d="M1072 6050H1508Q1518 6050 1518 6060V6212Q1518 6236 1494 6236H1058Q1048 6236 1048 6226V6074Q1048 6050 1072 6050Z" fill="#f8f7f2" stroke="#dad5ce"/>
+<rect x="1072" y="6071" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<text x="1090" y="6082" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
+<text x="1072" y="6112" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Craftsmanship sizes, judged before merge</text>
+<text x="1072" y="6138" data-type-role="brick-text" font-size="15" fill="#4b4038">A Gate job judges the changed files, then the whole tree, with a</text>
+<text x="1072" y="6158" data-type-role="brick-text" font-size="15" fill="#4b4038">checker pinned by commit and SHA-256; one blocking violation</text>
+<text x="1072" y="6178" data-type-role="brick-text" font-size="15" fill="#4b4038">fails the Gate, with no debt register.</text>
+<text x="1072" y="6218" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Feedback loop, p. 31-33</text>
+</g>
 <!-- place reflect 0 -->
 <!-- brick step-next -->
 <g id="brick-step-next" role="group" aria-label="A refused Step goes back by itself · ready" data-status="ready">
