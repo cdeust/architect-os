@@ -1,5 +1,6 @@
 import {
   codeGraphFailure,
+  interrupted,
   type CodeGraph,
   type CodeGraphProducer,
   type CodeGraphResult,
@@ -15,7 +16,8 @@ export class InMemoryCodeGraph implements CodeGraph {
     private readonly producer: CodeGraphProducer,
   ) {}
 
-  async files(repo: string): Promise<CodeGraphResult> {
+  async files(repo: string, interruption?: AbortSignal): Promise<CodeGraphResult> {
+    if (interruption?.aborted) return interrupted(interruption);
     const files = Object.hasOwn(this.repos, repo) ? this.repos[repo] : undefined;
     if (files === undefined) return codeGraphFailure('CODE_GRAPH_UNAVAILABLE', `no graph for ${repo}`);
     return { status: 'ok', graph: { files: [...files].sort(), producer: this.producer } };

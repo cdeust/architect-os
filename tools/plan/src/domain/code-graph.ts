@@ -22,7 +22,9 @@ export type CodeGraphErrorCode =
   /** The sandbox refused to start, or the process ended before it answered. */
   | 'CODE_GRAPH_UNAVAILABLE'
   /** The process answered outside the protocol, with an error, or with a shape the host does not accept. */
-  | 'CODE_GRAPH_INVALID';
+  | 'CODE_GRAPH_INVALID'
+  /** The operator interrupted the reading (SIGINT, SIGTERM): the sandbox was stopped, the graph folder removed. */
+  | 'CODE_GRAPH_INTERRUPTED';
 
 /**
  * What the reading could not release after it: the sandbox did not stop, or its private graph folder could not be
@@ -42,11 +44,22 @@ export type CodeGraphResult = (
 ) & { readonly leftover?: CodeGraphLeftover };
 
 export interface CodeGraph {
-  /** `repo`: the absolute path of the repository to read; it is never written. */
-  files(repo: string): Promise<CodeGraphResult>;
+  /**
+   * `repo`: the absolute path of the repository to read; it is never written. `interruption`: once aborted, the reading
+   * stops, releases what it holds and answers CODE_GRAPH_INTERRUPTED, naming the reason of the abort.
+   */
+  files(repo: string, interruption?: AbortSignal): Promise<CodeGraphResult>;
 }
 
 export const codeGraphFailure = (code: CodeGraphErrorCode, message: string): CodeGraphResult => ({
   status: 'failed',
   error: { code, message },
 });
+
+/** What an aborted interruption says: its reason, the signal for the command. */
+export const interruptedBy = (interruption: AbortSignal): string =>
+  `interrupted by ${String(interruption.reason)}`;
+
+/** The answer to a reading whose interruption was aborted. */
+export const interrupted = (interruption: AbortSignal): CodeGraphResult =>
+  codeGraphFailure('CODE_GRAPH_INTERRUPTED', interruptedBy(interruption));

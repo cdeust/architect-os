@@ -25,7 +25,7 @@ import { OutputRefusal, requirePrivateOutputs, writePrivateOutput } from './infr
 import { readStepInputs, isStepName } from './infrastructure/step-inputs.js';
 import { publishStepInputs } from './infrastructure/publish.js';
 import { codeGraphPreview } from './application/code-graph-preview.js';
-import type { CodeGraph } from './domain/code-graph.js';
+import type { CodeGraph, CodeGraphResult } from './domain/code-graph.js';
 import { pinFor } from './infrastructure/codebase-pin.js';
 import { SandboxCodeGraph } from './infrastructure/sandbox-code-graph.js';
 
@@ -35,7 +35,14 @@ interface PlanProcess {
   readonly stdout: { write(text: string): unknown; readonly isTTY?: boolean };
   readonly stderr: { write(text: string): unknown; readonly isTTY?: boolean };
   readonly readLine?: () => string | null | Promise<string | null>;
+  /** The signals of the process (`process.on`, `process.off`): an interruption of the operator ends a code graph reading. */
+  readonly on?: (signal: InterruptSignal, handler: () => void) => unknown;
+  readonly off?: (signal: InterruptSignal, handler: () => void) => unknown;
 }
+
+/** The signals by which the operator interrupts a command: Ctrl-C, and the end asked by a supervisor. */
+const INTERRUPT_SIGNALS = ['SIGINT', 'SIGTERM'] as const;
+type InterruptSignal = (typeof INTERRUPT_SIGNALS)[number];
 
 function readText(path: string): string {
   // Preserve BOMs and refuse ill-formed UTF-8 so the SHA-256 covers the actual source bytes.
@@ -142,7 +149,16 @@ export async function runPlan(
     // The Plan as `prepare` prints it, and beside it what the code graph holds of its files: data, no approval binding.
     const { approvalView, ...preview } = draft;
     const [repo, binary] = extra as [string, string];
-    const read = await (await codeGraph(binary)).files(repo);
+    // Ctrl-C or SIGTERM during the reading: the adapter stops the sandbox and removes the graph folder, then answers.
+    const interruption = new AbortController();
+    const handlers = INTERRUPT_SIGNALS.map((name) => [name, () => interruption.abort(name)] as const);
+    for (const [name, handler] of handlers) proc.on?.(name, handler);
+    let read: CodeGraphResult;
+    try {
+      read = await (await codeGraph(binary)).files(repo, interruption.signal);
+    } finally {
+      for (const [name, handler] of handlers) proc.off?.(name, handler);
+    }
     // What the reading left behind is said beside its outcome, never instead of it.
     if (read.leftover !== undefined)
       proc.stderr.write(`architect-os plan: PLAN_${read.leftover.code}: ${read.leftover.message}\n`);

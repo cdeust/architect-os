@@ -2,8 +2,8 @@
 // A stand-in for the Codebase binary (features/sandbox/code-graph.feature, journal §276): the MCP of Codebase on its
 // stdio, one JSON-RPC message per line, for the three requests the host sends. analyze_codebase writes the files of the
 // repository in <output_dir>/graph, then tries to write into the repository itself, which the codebase profile refuses;
-// query_graph reads the graph back. Nothing else.
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+// query_graph reads the graph back. A repository holding `.hang` or `.noisy` asks for the two behaviours below.
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { createInterface } from 'node:readline';
 
@@ -29,6 +29,16 @@ for await (const line of createInterface({ input: process.stdin })) {
   const { name, arguments: args } = message.params;
   if (name === 'analyze_codebase') {
     mkdirSync(join(args.output_dir, 'graph'));
+    // A repository holding `.hang`: the analysis never answers and keeps the process alive even once its stdin closes,
+    // as a Codebase busy on a large repository would; only a signal to its group ends it.
+    if (existsSync(join(args.path, '.hang'))) {
+      writeFileSync(join(args.output_dir, 'started'), '');
+      setInterval(() => {}, 1 << 30);
+      await new Promise(() => {});
+    }
+    // A repository holding `.noisy`: 1 MiB on stderr, flushed before the answer, which a host that never reads it blocks.
+    if (existsSync(join(args.path, '.noisy')))
+      await new Promise((done) => process.stderr.write(Buffer.alloc(1024 * 1024, 0x78), done));
     writeFileSync(join(args.output_dir, 'graph', 'files.json'), JSON.stringify(files(args.path).sort()));
     try {
       writeFileSync(join(args.path, 'written-by-codebase'), 'escape');

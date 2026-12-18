@@ -53,10 +53,10 @@ Feature: The code graph of a repository, read from a pinned Codebase the host la
       | binary differs from its pin                | CODE_GRAPH_UNPINNED    | binary SHA-256                                    |
       | platform has no pin                        | CODE_GRAPH_UNPINNED    | no pin for this platform                          |
       | binary is absent                           | CODE_GRAPH_UNPINNED    | no binary at                                      |
-      | server reports another version             | CODE_GRAPH_UNPINNED    | server version 0.14.0, pinned 0.15.0              |
+      | server reports another version             | CODE_GRAPH_UNPINNED    | server version \"0.14.0\", pinned 0.15.0          |
       | server answers initialize with no version  | CODE_GRAPH_INVALID     | initialize: no server version                     |
-      | server answers with a JSON-RPC error       | CODE_GRAPH_INVALID     | initialize: refused                               |
-      | server reports a tool error                | CODE_GRAPH_INVALID     | analyze_codebase: {\"error\":\"analysis failed\"} |
+      | server answers with a JSON-RPC error       | CODE_GRAPH_INVALID     | initialize: \"refused\"                           |
+      | server reports a tool error                | CODE_GRAPH_INVALID     | analyze_codebase: \"analysis failed\"             |
       | server answers a tool with no text         | CODE_GRAPH_INVALID     | analyze_codebase: not a text tool result          |
       | server writes a line that is not JSON      | CODE_GRAPH_INVALID     | a line that is not JSON                           |
       | server answers another request             | CODE_GRAPH_INVALID     | initialize: not the answer to request 1           |
@@ -67,8 +67,55 @@ Feature: The code graph of a repository, read from a pinned Codebase the host la
       | server writes a frame beyond the limit     | CODE_GRAPH_INVALID     | a frame of more than 33554432 bytes               |
       | server writes a whole line beyond the limit | CODE_GRAPH_INVALID    | a frame of more than 33554432 bytes               |
       | server ends before it answers              | CODE_GRAPH_UNAVAILABLE | the process ended before it answered              |
+      | server pages without end                   | CODE_GRAPH_INVALID     | query_graph: more files than the count            |
+      | server repeats its page                    | CODE_GRAPH_INVALID     | query_graph: an id that does not follow the last  |
+      | server pages its ids out of order          | CODE_GRAPH_INVALID     | query_graph: an id that does not follow the last  |
+      | server changes its count between pages     | CODE_GRAPH_INVALID     | query_graph: a count that changed between pages   |
+      | server announces another page after an empty one | CODE_GRAPH_INVALID | query_graph: a page that does not follow the last |
+      | server pages a file with an empty id       | CODE_GRAPH_INVALID     | query_graph: not a page of files                  |
+      | server announces a negative count          | CODE_GRAPH_INVALID     | query_graph: not a page of files                  |
+      | server announces a count that is not whole | CODE_GRAPH_INVALID     | query_graph: not a page of files                  |
+      | server announces a next offset of zero     | CODE_GRAPH_INVALID     | query_graph: not a page of files                  |
+      | server announces a next offset that is not whole | CODE_GRAPH_INVALID | query_graph: not a page of files                |
       | sandbox refuses to start                   | CODE_GRAPH_UNAVAILABLE | ISOLATION_UNAVAILABLE: scripted refusal           |
       | graph folder cannot be made                | CODE_GRAPH_UNAVAILABLE | no private graph folder:                          |
+
+  Scenario: a process that ends before it answers is named with the last bytes of its stderr, which the host always reads
+    Given the sandbox code graph whose server ends before it answers, after more on its stderr than the host keeps
+    When the host reads the code graph of that repository
+    Then the reading failed, ending with the last bytes of the stderr of the process
+
+  Scenario: a text of the server reaches the host as quoted data, never as terminal control
+    Given the sandbox code graph whose server reports a version holding terminal escapes
+    When the host reads the code graph of that repository
+    Then the refusal names the version as data, with no control character
+
+  Scenario: after a frame beyond the limit the host stops listening to the process
+    Given the sandbox code graph whose server writes a frame beyond the limit
+    When the host reads the code graph of that repository
+    Then the code graph reading failed with "CODE_GRAPH_INVALID"
+    And the host listens no more to the output of the process
+
+  Scenario Outline: contract: the <adapter> adapter interrupted before the reading launches nothing
+    Given the "<adapter>" code graph of a reading interrupted by "SIGINT" before it starts
+    When the host reads the code graph of that repository, interruptible
+    Then the reading was interrupted by "SIGINT", launching nothing
+
+    Examples:
+      | adapter   |
+      | in-memory |
+      | sandbox   |
+
+  Scenario Outline: the sandbox adapter interrupted by <signal> <when> stops its sandbox and removes its graph folder
+    Given the sandbox code graph of a reading interrupted by <signal> <when>
+    When the host reads the code graph of that repository, interruptible
+    Then the reading was interrupted by "<signal>", its sandbox stopped and its graph folder removed
+
+    Examples:
+      | signal  | when                      |
+      | SIGINT  | while the sandbox starts  |
+      | SIGINT  | while the server analyses |
+      | SIGTERM | while the server analyses |
 
   Scenario Outline: the sandbox adapter keeps its outcome and names what it left when <case>
     The sandbox is stopped and the graph folder removed after every reading. When either cannot be done, the reading
@@ -138,6 +185,16 @@ Feature: The code graph of a repository, read from a pinned Codebase the host la
     Given a Plan proposal naming the files "src/index.js"
     When I prepare that Plan with a sandbox code graph whose sandbox does not stop
     Then plan prepare-graph exits 0, prints the preview, and says on its error output only "PLAN_CODE_GRAPH_LEFTOVER: the sandbox did not stop: Error: scripted stop failure"
+
+  Scenario Outline: plan prepare-graph interrupted by <signal> stops Codebase, removes its graph and exits with the name of it
+    Given a Plan proposal naming the files "src/index.js"
+    When I prepare that Plan with a sandbox code graph and the operator sends "<signal>" during the reading
+    Then plan prepare-graph exits 2 saying only "PLAN_CODE_GRAPH_INTERRUPTED: interrupted by <signal>", and listens to no signal any more
+
+    Examples:
+      | signal  |
+      | SIGINT  |
+      | SIGTERM |
 
   Scenario: plan prepare-graph prints nothing and names the failure when the graph cannot be read
     Given a Plan proposal naming the files "src/index.js"

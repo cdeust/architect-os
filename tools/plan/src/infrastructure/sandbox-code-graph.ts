@@ -3,9 +3,11 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { z } from 'zod';
-import type { Sandbox, SandboxRunner } from '@architect-os/sandbox';
+import { quoted, type Sandbox, type SandboxRunner } from '@architect-os/sandbox';
 import {
   codeGraphFailure,
+  interrupted,
+  interruptedBy,
   type CodeGraph,
   type CodeGraphErrorCode,
   type CodeGraphResult,
@@ -21,10 +23,19 @@ export const CODEBASE_PROFILE = 'codebase';
  */
 export const MAX_FRAME_BYTES = 32 * 1024 * 1024;
 
+/**
+ * What the host keeps of the stderr of the process: its last bytes, for the diagnostic of a process that ends before it
+ * answers. The pipe is always read, so a process that writes much on its stderr never blocks on it.
+ */
+export const STDERR_TAIL_BYTES = 4096;
+
 /** The MCP protocol version the host asks for (MCP specification, revision 2025-06-18). */
 const PROTOCOL_VERSION = '2025-06-18';
 
-/** Every `File` node of the graph, in one stable order, so that pages neither skip nor repeat a row. */
+/**
+ * Every `File` node of the graph, in one stable order, so that pages neither skip nor repeat a row. Codebase compares
+ * strings by their UTF-8 bytes; the host checks that order on every row.
+ */
 const FILES_QUERY = 'MATCH (f:File) RETURN f.id ORDER BY f.id';
 
 export interface SandboxCodeGraphOptions {
@@ -49,13 +60,10 @@ class Refusal extends Error {
 
 const invalid = (message: string) => new Refusal('CODE_GRAPH_INVALID', message);
 
+// Each schema names the fields the host reads; other fields of an answer are ignored, never trusted.
 const Response = z.union([
-  z.object({ jsonrpc: z.literal('2.0'), id: z.number().int(), result: z.unknown() }),
-  z.object({
-    jsonrpc: z.literal('2.0'),
-    id: z.number().int().nullable(),
-    error: z.object({ code: z.number().int(), message: z.string() }),
-  }),
+  z.object({ jsonrpc: z.literal('2.0'), id: z.number(), result: z.unknown() }),
+  z.object({ jsonrpc: z.literal('2.0'), id: z.number(), error: z.object({ message: z.string() }) }),
 ]);
 const Notification = z.object({ jsonrpc: z.literal('2.0'), method: z.string() });
 const Initialized = z.object({ serverInfo: z.object({ name: z.string(), version: z.string() }) });
@@ -81,15 +89,27 @@ class LineClient {
   private failure: Refusal | undefined;
   private wake: () => void = () => {};
   private id = 0;
+  private readonly onData = (chunk: Buffer) => this.take(chunk);
 
   constructor(
-    input: Readable,
+    private readonly input: Readable,
     private readonly output: Writable,
+    stderrTail: () => string,
   ) {
-    input.on('data', (chunk: Buffer) => this.take(chunk));
+    input.on('data', this.onData);
     input.on('close', () =>
-      this.fail(new Refusal('CODE_GRAPH_UNAVAILABLE', 'the process ended before it answered')),
+      this.fail(
+        new Refusal(
+          'CODE_GRAPH_UNAVAILABLE',
+          `the process ended before it answered; its stderr ends with ${quoted(stderrTail())}`,
+        ),
+      ),
     );
+  }
+
+  /** Ends the reading at once, with the refusal given: an interruption by the operator. */
+  interrupt(refusal: Refusal): void {
+    this.fail(refusal);
   }
 
   notify(method: string): void {
@@ -105,7 +125,7 @@ class LineClient {
       const response = Response.safeParse(message);
       if (!response.success || response.data.id !== id)
         throw invalid(`${method}: not the answer to request ${id}`);
-      if ('error' in response.data) throw invalid(`${method}: ${response.data.error.message}`);
+      if ('error' in response.data) throw invalid(`${method}: ${quoted(response.data.error.message)}`);
       return response.data.result;
     }
   }
@@ -119,10 +139,7 @@ class LineClient {
     }
   }
 
-  /**
-   * Splits the output into lines. A frame past the limit stays the frame being read: every later chunk overflows it too,
-   * so nothing more of the process is read.
-   */
+  /** Splits the output into lines. Once a frame passed the limit the client stops listening: nothing more is kept. */
   private take(chunk: Buffer): void {
     let start = 0;
     for (let end = chunk.indexOf(10); end !== -1; end = chunk.indexOf(10, start)) {
@@ -145,8 +162,10 @@ class LineClient {
     return true;
   }
 
+  /** The first refusal ends the reading; the client stops listening to the process, whose output is no longer kept. */
   private fail(refusal: Refusal): void {
     this.failure = refusal;
+    this.input.off('data', this.onData);
     this.wake();
   }
 }
@@ -164,37 +183,53 @@ async function callTool(client: LineClient, name: string, args: Record<string, u
   const answer = ToolResult.safeParse(await client.request('tools/call', { name, arguments: args }));
   if (!answer.success) throw invalid(`${name}: not a text tool result`);
   const [{ text }] = answer.data.content;
-  if (answer.data.isError === true) throw invalid(`${name}: ${text}`);
+  if (answer.data.isError === true) throw invalid(`${name}: ${quoted(text)}`);
   return parse(text);
 }
 
-/** Every page of the files of the graph: each page starts after the last, and the rows add up to the count announced. */
+/**
+ * Every page of the files of the graph, checked as it arrives, so that a server can neither repeat nor page without end:
+ * every page announces the same count, each id follows the last in the order of the query, the rows never pass the count,
+ * and a page that announces another holds at least one row and ends where the next starts. The reading therefore ends
+ * after at most the count plus one pages, and its ids are sorted.
+ */
 async function graphFiles(client: LineClient, graph: string): Promise<string[]> {
   const files: string[] = [];
   let offset = 0;
+  let count: number | undefined;
   for (;;) {
     const page = FilesPage.safeParse(
       await callTool(client, 'query_graph', { graph_path: join(graph, 'graph'), query: FILES_QUERY, offset }),
     );
     if (!page.success) throw invalid('query_graph: not a page of files');
-    files.push(...page.data.rows.map(([path]) => path));
-    const next = page.data.next_offset;
-    if (next === undefined) {
-      if (files.length !== page.data.total_count) throw invalid('query_graph: pages short of the count');
-      return files.sort();
+    const { rows, total_count, next_offset: next } = page.data;
+    if (count !== undefined && total_count !== count)
+      throw invalid('query_graph: a count that changed between pages');
+    count = total_count;
+    for (const [path] of rows) {
+      const last = files.at(-1);
+      if (last !== undefined && Buffer.compare(Buffer.from(last), Buffer.from(path)) >= 0)
+        throw invalid('query_graph: an id that does not follow the last');
+      files.push(path);
     }
-    if (next !== offset + page.data.rows.length)
+    if (files.length > count) throw invalid('query_graph: more files than the count');
+    if (next === undefined) {
+      if (files.length !== count) throw invalid('query_graph: pages short of the count');
+      return files;
+    }
+    if (rows.length === 0 || next !== offset + rows.length)
       throw invalid('query_graph: a page that does not follow the last');
     offset = next;
   }
 }
 
-/**
- * Adapter of the CodeGraph port on the real binary (journal §276): one srt sandbox under the `codebase` profile per
- * reading, its MCP server on stdio. Before the launch the host compares the SHA-256 of the binary with the pin; after it,
- * the version the server reports. The graph is written in a private folder the host makes outside the repository and
- * removes after the reading; the repository is read, never written (the profile does not allow it).
- */
+/** Reads `stream` to its end and keeps its last `bytes` bytes: the pipe never fills, the diagnostic stays bounded. */
+function tail(stream: Readable, bytes: number): () => string {
+  let kept = Buffer.alloc(0);
+  stream.on('data', (chunk: Buffer) => (kept = Buffer.concat([kept, chunk]).subarray(-bytes)));
+  return () => kept.toString('utf8');
+}
+
 /**
  * Stops the sandbox, if it started, and removes the private graph folder; neither failure throws. What could not be
  * released is returned, named, for the result to carry beside what was read.
@@ -211,10 +246,20 @@ async function release(sandbox: Sandbox | undefined, graph: string): Promise<str
   return left;
 }
 
+/**
+ * Adapter of the CodeGraph port on the real binary (journal §276): one srt sandbox under the `codebase` profile per
+ * reading, its MCP server on stdio. Before the launch the host compares the SHA-256 of the binary with the pin; at
+ * `initialize`, the version the server reports. The graph is written in a private folder the host makes outside the
+ * repository; after every reading the host stops the sandbox and removes that folder. The repository is read, never
+ * written (the profile does not allow it).
+ */
 export class SandboxCodeGraph implements CodeGraph {
   constructor(private readonly options: SandboxCodeGraphOptions) {}
 
-  async files(repo: string): Promise<CodeGraphResult> {
+  async files(
+    repo: string,
+    interruption: AbortSignal = new AbortController().signal,
+  ): Promise<CodeGraphResult> {
     const { pin, binary } = this.options;
     if (pin === undefined) return codeGraphFailure('CODE_GRAPH_UNPINNED', 'no pin for this platform');
     let digest: string;
@@ -225,6 +270,7 @@ export class SandboxCodeGraph implements CodeGraph {
     }
     if (digest !== pin.binary_sha256)
       return codeGraphFailure('CODE_GRAPH_UNPINNED', `binary SHA-256 ${digest}, pinned ${pin.binary_sha256}`);
+    if (interruption.aborted) return interrupted(interruption);
     let graph: string;
     try {
       graph = realpathSync(mkdtempSync(join(this.options.graphParent, 'code-graph-')));
@@ -237,7 +283,7 @@ export class SandboxCodeGraph implements CodeGraph {
       sandbox = await this.options
         .runner({ graph })
         .start({ profile: CODEBASE_PROFILE, cwd: repo, command: [binary] });
-      const files = await this.read(sandbox, realpathSync(repo), graph, pin.version);
+      const files = await this.read(sandbox, realpathSync(repo), graph, pin.version, interruption);
       result = { status: 'ok', graph: { files, producer: { version: pin.version, binary_sha256: digest } } };
     } catch (error) {
       result =
@@ -251,8 +297,18 @@ export class SandboxCodeGraph implements CodeGraph {
       : { ...result, leftover: { code: 'CODE_GRAPH_LEFTOVER', message: left.join('; ') } };
   }
 
-  private async read(sandbox: Sandbox, repo: string, graph: string, version: string): Promise<string[]> {
-    const client = new LineClient(sandbox.stdout, sandbox.stdin);
+  private async read(
+    sandbox: Sandbox,
+    repo: string,
+    graph: string,
+    version: string,
+    interruption: AbortSignal,
+  ): Promise<string[]> {
+    const client = new LineClient(sandbox.stdout, sandbox.stdin, tail(sandbox.stderr, STDERR_TAIL_BYTES));
+    // An abort before or during the start of the sandbox is seen here; one during the reading ends it at once.
+    const stop = () => client.interrupt(new Refusal('CODE_GRAPH_INTERRUPTED', interruptedBy(interruption)));
+    if (interruption.aborted) stop();
+    interruption.addEventListener('abort', stop, { once: true });
     const hello = Initialized.safeParse(
       await client.request('initialize', {
         protocolVersion: PROTOCOL_VERSION,
@@ -264,7 +320,7 @@ export class SandboxCodeGraph implements CodeGraph {
     if (hello.data.serverInfo.version !== version)
       throw new Refusal(
         'CODE_GRAPH_UNPINNED',
-        `server version ${hello.data.serverInfo.version}, pinned ${version}`,
+        `server version ${quoted(hello.data.serverInfo.version)}, pinned ${version}`,
       );
     client.notify('notifications/initialized');
     await callTool(client, 'analyze_codebase', { path: repo, output_dir: graph });

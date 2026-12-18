@@ -14,6 +14,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
+import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { Given, Then, When } from '@cucumber/cucumber';
 import {
@@ -26,7 +27,11 @@ import {
 import type { CodeGraph, CodeGraphResult } from '../../src/domain/code-graph.js';
 import { pinFor, type CodebasePin } from '../../src/infrastructure/codebase-pin.js';
 import { InMemoryCodeGraph } from '../../src/infrastructure/in-memory-code-graph.js';
-import { MAX_FRAME_BYTES, SandboxCodeGraph } from '../../src/infrastructure/sandbox-code-graph.js';
+import {
+  MAX_FRAME_BYTES,
+  SandboxCodeGraph,
+  STDERR_TAIL_BYTES,
+} from '../../src/infrastructure/sandbox-code-graph.js';
 import { productionCodeGraph, runPlan } from '../../src/main.js';
 
 interface World {
@@ -55,7 +60,24 @@ type Script =
   | 'short'
   | 'oversize'
   | 'oversize-line'
-  | 'ends';
+  | 'ends'
+  | 'ends-noisy'
+  | 'escape-version'
+  | 'endless'
+  | 'repeat'
+  | 'disorder'
+  | 'recount'
+  | 'empty-page'
+  | 'empty-id'
+  | 'negative-count'
+  | 'fractional-count'
+  | 'zero-next'
+  | 'fractional-next'
+  | 'abort-at-start'
+  | 'hang';
+
+/** The order of the ids Codebase gives (`ORDER BY f.id`): by their UTF-8 bytes. */
+const byBytes = (a: string, b: string) => Buffer.compare(Buffer.from(a), Buffer.from(b));
 
 interface Launch {
   readonly request: SandboxRequest;
@@ -76,14 +98,23 @@ class ScriptedCodebase {
   };
   started = 0;
   stopped = 0;
+  /** The stdout of the last launch, to see whether the host still listens to it. */
+  out: PassThrough | undefined;
+  /** Called once the server waits for ever on analyze_codebase (script hang), or as the sandbox starts (abort-at-start). */
+  onWait: () => void = () => {};
+  private readonly files: readonly string[];
 
   constructor(
-    private readonly files: readonly string[],
+    files: readonly string[],
     private readonly script: Script,
     private readonly refuse = false,
     /** What the host cannot release after the reading: a sandbox whose stop fails, a graph folder it cannot remove. */
     private readonly stuck: { stop?: boolean; graph?: boolean } = {},
-  ) {}
+  ) {
+    // A server pages its files in the order of the query; script disorder pages them the other way.
+    const sorted = [...files].sort(byBytes);
+    this.files = script === 'disorder' ? sorted.reverse() : sorted;
+  }
 
   runner(variables: { readonly graph: string }): SandboxRunner {
     return { start: (request) => this.start(request, variables) };
@@ -97,6 +128,7 @@ class ScriptedCodebase {
     const stdin = new PassThrough();
     const stdout = new PassThrough();
     const stderr = new PassThrough();
+    this.out = stdout;
     let done: (exit: SandboxExit) => void = () => {};
     const exited = new Promise<SandboxExit>((resolve) => (done = resolve));
     const end = (exit: SandboxExit) => {
@@ -110,9 +142,14 @@ class ScriptedCodebase {
       for (let at = pending.indexOf('\n'); at !== -1; at = pending.indexOf('\n')) {
         const line = pending.slice(0, at);
         pending = pending.slice(at + 1);
-        this.answer(JSON.parse(line) as Message, stdout, () => end({ code: 0, signal: null }));
+        this.answer(JSON.parse(line) as Message, stdout, () => {
+          // Its last words on stderr, more than the host keeps, before it ends.
+          if (this.script === 'ends-noisy') stderr.write(`${'x'.repeat(5000)}END`);
+          end({ code: 0, signal: null });
+        });
       }
     });
+    if (this.script === 'abort-at-start') this.onWait();
     return {
       stdin,
       stdout,
@@ -152,7 +189,9 @@ class ScriptedCodebase {
         writeFileSync(join(output, 'locked', 'held'), 'held');
         chmodSync(join(output, 'locked'), 0o500);
       }
-      if (this.script === 'tool-error') return text({ error: 'analysis failed' }, true);
+      if (this.script === 'tool-error')
+        return reply({ content: [{ type: 'text', text: 'analysis failed' }], isError: true });
+      if (this.script === 'hang') return this.onWait();
       if (this.script === 'no-text') return reply({ content: [] });
       return text({ index: { mode: 'full' } });
     }
@@ -165,6 +204,8 @@ class ScriptedCodebase {
     assert.equal(query, 'MATCH (f:File) RETURN f.id ORDER BY f.id');
     assert.equal(graph_path, join(this.launches[0]!.variables.graph, 'graph'));
     if (this.script === 'not-a-page') return text({ status: 'ok', rows: 'none' });
+    const page = this.page(offset);
+    if (page !== undefined) return text(page);
     const size = this.script === 'pages' || this.script === 'gap' ? 2 : this.files.length;
     const rows = this.files.slice(offset, offset + size).map((path) => [path]);
     const more = offset + rows.length < this.files.length;
@@ -177,6 +218,27 @@ class ScriptedCodebase {
     });
   }
 
+  /** The pages of the scripts that page outside the protocol; `undefined` for the others. */
+  private page(offset: number): unknown {
+    const ok = (rows: string[][], total_count: number, next_offset?: number) => ({
+      status: 'ok',
+      rows,
+      total_count,
+      ...(next_offset === undefined ? {} : { next_offset }),
+    });
+    if (this.script === 'endless') return ok([[`f${String(offset).padStart(6, '0')}`]], 3, offset + 1);
+    if (this.script === 'repeat') return ok([['a.js']], 2, offset + 1);
+    // A count of 3 on the first page, of 2 on the last, which the two pages reach: each page alone is well formed.
+    if (this.script === 'recount') return offset === 0 ? ok([['f0']], 3, 1) : ok([['f1']], 2);
+    if (this.script === 'empty-page') return offset === 0 ? ok([['a.js']], 2, 1) : ok([], 2, 1);
+    if (this.script === 'empty-id') return ok([['']], 1);
+    if (this.script === 'negative-count') return ok([], -1);
+    if (this.script === 'fractional-count') return ok([['a.js']], 1.5);
+    if (this.script === 'zero-next') return ok([], 1, 0);
+    if (this.script === 'fractional-next') return ok([['a.js']], 3, 1.5);
+    return undefined;
+  }
+
   private hello(
     message: Message,
     out: PassThrough,
@@ -185,7 +247,7 @@ class ScriptedCodebase {
     reply: (result: unknown) => void,
   ): void {
     this.seen.initialize = message.params;
-    if (this.script === 'ends') return end();
+    if (this.script === 'ends' || this.script === 'ends-noisy') return end();
     if (this.script === 'not-json') return void out.write('not json\n');
     if (this.script === 'other-id') return send({ jsonrpc: '2.0', id: message.id! + 1, result: {} });
     if (this.script === 'own-request') return send({ jsonrpc: '2.0', id: message.id, method: 'roots/list' });
@@ -206,7 +268,12 @@ class ScriptedCodebase {
       out.write(whole + head + 'x'.repeat(MAX_FRAME_BYTES - head.length - 2) + '"}');
       out.write('\n');
     }
-    const version = this.script === 'other-version' ? '0.14.0' : VERSION;
+    const version =
+      this.script === 'other-version'
+        ? '0.14.0'
+        : this.script === 'escape-version'
+          ? '\u001b[2J0.15.0\u009b'
+          : VERSION;
     return reply(
       this.script === 'no-version' ? { serverInfo: {} } : { serverInfo: { name: 'codebase', version } },
     );
@@ -344,6 +411,18 @@ const CASES: Record<string, Parameters<typeof arrange>[3]> = {
   'server writes a frame beyond the limit': { script: 'oversize' },
   'server writes a whole line beyond the limit': { script: 'oversize-line' },
   'server ends before it answers': { script: 'ends' },
+  'server ends before it answers, after more on its stderr than the host keeps': { script: 'ends-noisy' },
+  'server reports a version holding terminal escapes': { script: 'escape-version' },
+  'server pages without end': { script: 'endless' },
+  'server repeats its page': { script: 'repeat' },
+  'server pages its ids out of order': { script: 'disorder' },
+  'server changes its count between pages': { script: 'recount' },
+  'server announces another page after an empty one': { script: 'empty-page' },
+  'server pages a file with an empty id': { script: 'empty-id' },
+  'server announces a negative count': { script: 'negative-count' },
+  'server announces a count that is not whole': { script: 'fractional-count' },
+  'server announces a next offset of zero': { script: 'zero-next' },
+  'server announces a next offset that is not whole': { script: 'fractional-next' },
   'sandbox refuses to start': { refuse: true },
   'graph folder cannot be made': { parent: 'absent' },
 };
@@ -595,6 +674,7 @@ interface Printed {
 async function plan(
   argv: readonly string[],
   graph: (binary: string) => Promise<CodeGraph>,
+  signals?: EventEmitter,
 ): Promise<Printed> {
   const printed = { code: -1, out: '', err: '' };
   printed.code = await runPlan(
@@ -602,6 +682,12 @@ async function plan(
       argv: [process.execPath, 'plan', ...argv],
       stdout: { write: (text: string) => (printed.out += text) },
       stderr: { write: (text: string) => (printed.err += text) },
+      ...(signals === undefined
+        ? {}
+        : {
+            on: (name: string, handler: () => void) => signals.on(name, handler),
+            off: (name: string, handler: () => void) => signals.off(name, handler),
+          }),
     },
     undefined,
     undefined,
@@ -738,3 +824,112 @@ Then('plan prepare-graph exits 2 with its usage, reading no code graph', functio
   );
   assert.deepEqual(this.state['asked'], []);
 });
+
+// Interruptions: an aborted signal, before the reading, as the sandbox starts, or while the server analyses.
+
+Given(
+  'the {string} code graph of a reading interrupted by {string} before it starts',
+  function (this: World, adapter: string, signal: string) {
+    this.state['arranged'] = arrange(this, adapter, ['a.js']);
+    const controller = new AbortController();
+    controller.abort(signal);
+    this.state['interruption'] = controller.signal;
+  },
+);
+
+Given(
+  /^the sandbox code graph of a reading interrupted by (SIGINT|SIGTERM) (while the sandbox starts|while the server analyses)$/,
+  function (this: World, signal: string, when: string) {
+    const arranged = arrange(this, 'sandbox', ['a.js'], {
+      script: when === 'while the sandbox starts' ? 'abort-at-start' : 'hang',
+    });
+    const controller = new AbortController();
+    arranged.server!.onWait = () => controller.abort(signal);
+    this.state['arranged'] = arranged;
+    this.state['interruption'] = controller.signal;
+  },
+);
+
+When('the host reads the code graph of that repository, interruptible', async function (this: World) {
+  const arranged = this.state['arranged'] as Arranged;
+  this.state['read'] = await arranged.graph.files(arranged.repo, this.state['interruption'] as AbortSignal);
+});
+
+function interruptedBy(world: World, signal: string): Arranged {
+  const read = readOf(world);
+  assert.equal(read.status, 'failed');
+  if (read.status === 'failed')
+    assert.deepEqual(read.error, { code: 'CODE_GRAPH_INTERRUPTED', message: `interrupted by ${signal}` });
+  assert.equal(read.leftover, undefined);
+  const arranged = world.state['arranged'] as Arranged;
+  assert.deepEqual(readdirSync(arranged.parent), []);
+  return arranged;
+}
+
+Then('the reading was interrupted by {string}, launching nothing', function (this: World, signal: string) {
+  const { server } = interruptedBy(this, signal);
+  assert.equal(server?.launches.length ?? 0, 0);
+});
+
+Then(
+  'the reading was interrupted by {string}, its sandbox stopped and its graph folder removed',
+  function (this: World, signal: string) {
+    const { server } = interruptedBy(this, signal);
+    assert.deepEqual([server!.started, server!.stopped], [1, 1]);
+  },
+);
+
+Then('the reading failed, ending with the last bytes of the stderr of the process', function (this: World) {
+  const read = readOf(this);
+  assert.equal(read.status, 'failed');
+  if (read.status !== 'failed') return;
+  const kept = `${'x'.repeat(STDERR_TAIL_BYTES - 3)}END`;
+  assert.deepEqual(read.error, {
+    code: 'CODE_GRAPH_UNAVAILABLE',
+    message: `the process ended before it answered; its stderr ends with ${JSON.stringify(kept)}`,
+  });
+});
+
+Then('the refusal names the version as data, with no control character', function (this: World) {
+  const read = readOf(this);
+  assert.equal(read.status, 'failed');
+  if (read.status !== 'failed') return;
+  assert.equal(read.error.code, 'CODE_GRAPH_UNPINNED');
+  assert.equal(read.error.message, 'server version "\\u001b[2J0.15.0\\u009b", pinned 0.15.0');
+  assert.doesNotMatch(read.error.message, /[\u0000-\u001f\u007f-\u009f]/);
+});
+
+Then('the host listens no more to the output of the process', function (this: World) {
+  const { server } = this.state['arranged'] as Arranged;
+  assert.equal(server!.out!.listenerCount('data'), 0);
+});
+
+When(
+  'I prepare that Plan with a sandbox code graph and the operator sends {string} during the reading',
+  async function (this: World, signal: string) {
+    const arranged = arrange(this, 'sandbox', ['src/index.js'], { script: 'hang' });
+    this.state['arranged'] = arranged;
+    const signals = new EventEmitter();
+    this.state['signals'] = signals;
+    arranged.server!.onWait = () => signals.emit(signal);
+    const sources = this.state['sources'] as string[];
+    this.state['printed'] = await plan(
+      ['prepare-graph', ...sources, arranged.repo, '/opt/codebase'],
+      async () => arranged.graph,
+      signals,
+    );
+  },
+);
+
+Then(
+  'plan prepare-graph exits 2 saying only {string}, and listens to no signal any more',
+  function (this: World, said: string) {
+    const printed = printedOf(this);
+    assert.deepEqual(printed, { code: 2, out: '', err: `architect-os plan: ${said}\n` });
+    const signals = this.state['signals'] as EventEmitter;
+    assert.deepEqual([signals.listenerCount('SIGINT'), signals.listenerCount('SIGTERM')], [0, 0]);
+    const { server, parent } = this.state['arranged'] as Arranged;
+    assert.deepEqual([server!.started, server!.stopped], [1, 1]);
+    assert.deepEqual(readdirSync(parent), []);
+  },
+);

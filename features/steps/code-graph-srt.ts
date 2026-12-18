@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -12,9 +13,12 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import { Given, Then, When } from '@cucumber/cucumber';
 import type { CodeGraphResult } from '../../tools/plan/src/domain/code-graph.js';
-import { productionCodeGraph } from '../../tools/plan/src/main.js';
+import { productionCodeGraph, runPlan } from '../../tools/plan/src/main.js';
+import { sandboxesParent } from '@architect-os/sandbox';
 
 interface World {
   state: Record<string, unknown>;
@@ -82,4 +86,128 @@ Then('the repository read under srt holds exactly what it held before', function
 Then('no graph folder is left under the tmp of the run', function (this: World) {
   const { folders } = this.state['srt-graph'] as { folders: string[] };
   assert.deepEqual(graphFolders(), folders);
+});
+
+// An interruption of plan prepare-graph while Codebase analyses, under srt: what is left on the host afterwards.
+
+interface Interrupted {
+  readonly root: string;
+  readonly repo: string;
+  readonly codebase: string;
+  readonly pins: string;
+  readonly graphs: string[];
+  readonly sandboxes: string[];
+  printed?: { code: number; out: string; err: string };
+  /** The processes naming the copy while Codebase analysed: the probe that must find none afterwards found these. */
+  running?: string[];
+}
+
+const EXAMPLE = join('docs', 'examples', 'first-plan');
+
+const sandboxFolders = (): string[] => readdirSync(sandboxesParent(tmpdir()));
+
+/** The processes of the host whose command line names `path`: the srt process and Codebase under it, if any is left. */
+function processesNaming(path: string): string[] {
+  const listed = spawnSync('ps', ['-A', '-o', 'pid=,command='], { encoding: 'utf8' });
+  assert.equal(listed.status, 0, listed.stderr);
+  return listed.stdout.split('\n').filter((line) => line.includes(path));
+}
+
+Given(
+  'a repository holding {string} and a stand-in Codebase pinned for this platform, at a path of its own',
+  function (this: World, files: string) {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'aos-cb-int-')));
+    this.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+    const repo = join(root, 'repo');
+    for (const file of files.split(', ')) {
+      mkdirSync(dirname(join(repo, file)), { recursive: true });
+      writeFileSync(join(repo, file), `content of ${file}\n`);
+    }
+    // A copy of the stand-in under a name no other process has, in the repository the profile lets Codebase read and
+    // not write: the host finds what is left of srt and of Codebase by that path on their command lines.
+    const codebase = join(
+      repo,
+      `codebase-${createHash('sha256').update(root).digest('hex').slice(0, 12)}.mjs`,
+    );
+    writeFileSync(codebase, readFileSync(STAND_IN), { mode: 0o755 });
+    const digest = createHash('sha256').update(readFileSync(codebase)).digest('hex');
+    const pins = join(root, 'codebase-pins');
+    const target = `${process.platform}-${process.arch}`;
+    writeFileSync(
+      pins,
+      `0.15.0 ${target} ai-architect-mcp-codebase-stand-in.tar.gz ${'a'.repeat(64)} ${digest}\n`,
+    );
+    const proposal = JSON.parse(readFileSync(join(EXAMPLE, 'proposal.json'), 'utf8')) as Record<
+      string,
+      unknown
+    >;
+    writeFileSync(join(root, 'proposal.json'), JSON.stringify({ ...proposal, files: ['README.md'] }));
+    const arranged: Interrupted = {
+      root,
+      repo,
+      codebase,
+      pins,
+      graphs: graphFolders(),
+      sandboxes: sandboxFolders(),
+    };
+    this.state['interrupted'] = arranged;
+  },
+);
+
+When(
+  'plan prepare-graph reads that repository under srt and the operator sends {string} once Codebase analyses',
+  { timeout: 90_000 },
+  async function (this: World, signal: string) {
+    const arranged = this.state['interrupted'] as Interrupted;
+    const signals = new EventEmitter();
+    const printed = { code: -1, out: '', err: '' };
+    const run = runPlan(
+      {
+        argv: [
+          process.execPath,
+          'plan',
+          'prepare-graph',
+          join(EXAMPLE, 'define.json'),
+          join(arranged.root, 'proposal.json'),
+          join(EXAMPLE, 'policy.json'),
+          arranged.repo,
+          arranged.codebase,
+        ],
+        stdout: { write: (text: string) => (printed.out += text) },
+        stderr: { write: (text: string) => (printed.err += text) },
+        on: (name: string, handler: () => void) => signals.on(name, handler),
+        off: (name: string, handler: () => void) => signals.off(name, handler),
+      },
+      undefined,
+      undefined,
+      (binary) => productionCodeGraph(binary, arranged.pins),
+    ).then((code) => (printed.code = code));
+    // Codebase marks, in its graph folder, that it started its analysis, which never answers. A reading that ends first
+    // ends the wait too, and the next step names how it ended.
+    let ended = false;
+    void run.then(() => (ended = true));
+    const runTmp = join(process.env['ARCHITECT_OS_RUN_DIR']!, 'tmp');
+    const analysing = () =>
+      graphFolders().some(
+        (name) => !arranged.graphs.includes(name) && existsSync(join(runTmp, name, 'started')),
+      );
+    while (!ended && !analysing()) await new Promise((done) => setTimeout(done, 50));
+    arranged.running = processesNaming(arranged.codebase);
+    signals.emit(signal);
+    await run;
+    arranged.printed = printed;
+  },
+);
+
+Then('plan prepare-graph under srt exits 2 saying only {string}', function (this: World, said: string) {
+  const { printed } = this.state['interrupted'] as Interrupted;
+  assert.deepEqual(printed, { code: 2, out: '', err: `architect-os plan: ${said}\n` });
+});
+
+Then('no process of that Codebase is left, and no graph folder nor sandbox folder', function (this: World) {
+  const arranged = this.state['interrupted'] as Interrupted;
+  assert.ok(arranged.running!.length > 0, 'the probe saw no process of Codebase while it analysed');
+  assert.deepEqual(processesNaming(arranged.codebase), []);
+  assert.deepEqual(graphFolders(), arranged.graphs);
+  assert.deepEqual(sandboxFolders(), arranged.sandboxes);
 });
