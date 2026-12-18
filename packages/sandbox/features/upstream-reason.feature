@@ -76,14 +76,26 @@ Feature: the reason of a refused answer, kept by the proxy and read back for the
     Then the reason withholds the message for the credential
 
   # expected because: « NFKC compose : le résultat dépend des caractères voisins […] On arrête de chercher sur un texte composé » (décision sur 36718894) : chaque caractère se plie seul
-  Scenario Outline: 16 characters of a credential followed by a combining mark, with no cut, withhold the message: <case>
+  Scenario Outline: 16 characters of a credential and a combining mark, with no cut, withhold the message: <case>
     When I read the reason of an error whose message is 0 times "x" then the JSON string '<message>', with the credential sent "0123456789abcdeeffffffffffffffff0123456789abcdef0123456789abcdef"
     Then the reason withholds the message for the credential
 
     Examples:
-      | case                                       | message                                |
-      | the mark right after them                  | "0123456789abcdee\u0301tail"           |
-      | a zero-width character, then the mark      | "0123456789abcdee\u200b\u0301tail"     |
+      | case                                                             | message                            |
+      | the mark right after them, never composed with them              | "0123456789abcdee\u0301tail"       |
+      | a zero-width character, then the mark, never composed with them  | "0123456789abcdee\u200b\u0301tail" |
+      | the mark inside them, removed                                    | "0123456789ab\u0301cdee"           |
+
+  # expected because: « NFKD n'a aucun témoin […] Ajoute un scénario en pleine chasse […] et un avec é précomposé » ; « ẞ (U+1E9E) n'est pas plié par toUpperCase » (relecture de 6d4bc3f1) : chaque forme d'un caractère se lit comme lui
+  Scenario Outline: 16 characters of a credential written in other forms of their characters withhold the message: <case>
+    When I read the reason of an error whose message is 0 times "x" then the JSON string '<message>', with the credential sent "<credential>"
+    Then the reason withholds the message for the credential
+
+    Examples:
+      | case                                    | message                     | credential |
+      | in full width                           | "\uff2b\uff51\uff17\uff4d\uff3a\uff12\uff56\uff38\uff50\uff19\uff2c\uff57\uff32\uff14\uff54\uff39" | Kq7mZ2vXp9LwR4tYb8NcJ1hGf6DsA3eU0iOoPkLmNnBbVvCcXxZzQqWwEeRrTtYy |
+      | with a precomposed é for its e          | "J1hGf6DsA3\u00e9U0iOo"     | Kq7mZ2vXp9LwR4tYb8NcJ1hGf6DsA3eU0iOoPkLmNnBbVvCcXxZzQqWwEeRrTtYy |
+      | with a capital sharp s ẞ for its ss     | "Kq7mZ2vX\u1e9ep9LwR4tY"    | Kq7mZ2vXssp9LwR4tYb8NcJ1hGf6DsA3 |
 
   Scenario: a message exactly at the bound is kept whole; one code point over is cut, then marked
     When I read the reason of an error whose message is 300 times "a"

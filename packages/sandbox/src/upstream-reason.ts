@@ -74,8 +74,11 @@ const UNSEEN = /[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
  * with the character before it, and break a run that the quote still writes whole. Case is kept: shapes need it.
  */
 const bare = (text: string) => text.replace(UNSEEN, '').normalize('NFKD').replace(/\p{M}/gu, '');
-/** A bare text in upper case, to compare credentials in any case (`ı` is `I`, as `i` is). */
-const folded = (text: string) => bare(text).toUpperCase();
+/**
+ * A bare text in one case, to compare credentials in any case: lower then upper, since `ẞ` has no upper of its own
+ * (`ẞ`, `ß` and `ss` all read `SS`; `ı` reads `I`, as `i` does).
+ */
+const folded = (text: string) => bare(text).toLowerCase().toUpperCase();
 
 /**
  * The credentials `secrets` as `RequestSecrets`. Their runs of `FRAGMENT` characters are cut once, at the first text
@@ -109,15 +112,15 @@ export function requestSecrets(secrets: readonly string[]): RequestSecrets {
  * What a record keeps of a text of the upstream: its first `bound` code points (never cut inside a surrogate pair),
  * `…` after a cut, quoted; or the name of the credential it carries. The decision is made on what comes out, the text
  * as it is cut, and on nothing else: a run of a credential that the cut splits leaves at most 15 of its characters in
- * the quote. Only the first code units are read, those that can hold `bound` code points and the one that says
- * whether there is a cut: the bound of the work.
+ * the quote. Only the first code units are read, the bound of the work: `2 * bound` hold `bound` code points, and one
+ * more says whether there is a cut (a code point past them, or the first half of one).
  */
 function kept(
   text: string,
   bound: number,
   secrets: RequestSecrets,
 ): { readonly quote: string } | { readonly withheld: string } {
-  const read = text.slice(0, 2 * (bound + 1));
+  const read = text.slice(0, 2 * bound + 1);
   const points = Array.from(read);
   const over = points.length > bound;
   const cut = over ? points.slice(0, bound).join('') : read;
