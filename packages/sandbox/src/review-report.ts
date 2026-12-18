@@ -108,14 +108,18 @@ function refusals(source: ReportSource): string[] {
 }
 
 function outcome(source: ReportSource): string[] {
-  const { record } = source;
+  const { record, step, claims } = source;
   if (record.outcome === 'refused') return refusals(source);
+  const reviewed =
+    'every review accepted the change' +
+    (step.acceptance === undefined ? '' : ', found each acceptance criterion met') +
+    (claims.length === 0 ? '' : ' and verified each departure');
   return [
-    'The step passed: the build completed' +
-      (record.checks.length ? ', every check passed' : ', and the plan sets no check') +
-      (record.reviews.length
-        ? ', and every review accepted the change, met each acceptance criterion and verified each departure.'
-        : '; the plan sets no review.'),
+    'The step passed: the build completed, ' +
+      (record.checks.length ? 'every check passed' : 'the plan sets no check') +
+      ' and ' +
+      (record.reviews.length ? reviewed : 'the plan sets no review') +
+      '.',
   ];
 }
 
@@ -176,8 +180,12 @@ function departures(source: ReportSource): PageLine[] {
   if (claims === undefined) return host(['The build declared no departure from the plan.']);
   if (!claims.valid)
     return host(['The build declared departures in a form the host refused: none was given to the reviews.']);
-  return source.claims.flatMap((claim) => [
-    ...host(['', '- The departure ' + codeSpan(claim.id) + ' leaves this item of the brief:', '']),
+  return source.claims.flatMap((claim, index) => [
+    ...host([
+      ...(index ? [''] : []),
+      '- The departure ' + codeSpan(claim.id) + ' leaves this item of the brief:',
+      '',
+    ]),
     ...textBlock(claim.brief_item, '  '),
     ...host(['', '  and does this instead:', '']),
     ...textBlock(claim.instead, '  '),
@@ -350,12 +358,10 @@ function review(source: ReportSource, { name, dimension, verdict }: Review): Pag
     session(ran) +
     ', ' +
     (dimension === undefined ? 'on every dimension' : 'on the dimension ' + codeSpan(dimension)) +
-    '. Its verdict: ' +
-    codeSpan(verdict) +
-    '.';
+    (verdict === 'invalid' ? '. The host refused its verdict.' : '. Its verdict: ' + codeSpan(verdict) + '.');
   if ('invalid' in kept)
     return [
-      ...host([head, '', 'The host refused this verdict, for this reason:', '']),
+      ...host([head, '', 'The reason the host gave, which may quote the verdict:', '']),
       ...textBlock(kept.invalid),
     ];
   return [
@@ -454,7 +460,7 @@ function receipts(source: ReportSource): string[] {
       ([file, digest]) =>
         '- ' +
         codeSpan(file) +
-        ', kept on the operator machine under the run ' +
+        ", kept on the operator's machine under the run " +
         codeSpan(record.kept!.run) +
         ': ' +
         codeSpan(digest) +
@@ -463,8 +469,11 @@ function receipts(source: ReportSource): string[] {
   ];
 }
 
-/** `report.md`: the whole page, its glossary last, as the host commits it beside the record. */
-export function renderReport(form: PlanForm, source: ReportSource): string {
+/**
+ * The lines of `report.md`, each with whose it is: the host's own, or a line of a text a session wrote, which the page
+ * quotes (`PageLine`). Its glossary is last, from the host's lines alone.
+ */
+export function reportLines(form: PlanForm, source: ReportSource): PageLine[] {
   const { report } = form;
   const parts: Record<ReportSectionKey, readonly PageLine[]> = {
     outcome: host(outcome(source)),
@@ -496,8 +505,9 @@ export function renderReport(form: PlanForm, source: ReportSource): string {
       ...part(form, key, parts[key]),
     ]),
   ];
-  return pageText([
-    ...lines,
-    ...glossary(form.glossary.title, [...form.glossary.terms, ...report.terms], lines),
-  ]);
+  return [...lines, ...glossary(form.glossary.title, [...form.glossary.terms, ...report.terms], lines)];
 }
+
+/** `report.md`: the whole page, as the host commits it beside the record. */
+export const renderReport = (form: PlanForm, source: ReportSource): string =>
+  pageText(reportLines(form, source));

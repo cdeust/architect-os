@@ -141,6 +141,8 @@ interface Step {
   prepared: number[];
   /** The error the root of the worktree throws, when the step is not launched from it. */
   rootRefusal?: Error;
+  /** The error the Plan form of the launcher throws when the step reads it, when the scenario breaks it. */
+  formRefusal?: Error;
   /** The fingerprint of the worktree, or the error its computation throws, and how many times it was asked. */
   fingerprint: TreeFingerprint | Error;
   fingerprints: number;
@@ -660,7 +662,10 @@ const start = (s: Step, args: string): Promise<void> => {
       return s.fingerprints === 1 ? s.fingerprint : s.repository.snapshot();
     },
     readLauncher: launcherFile(s),
-    planForm: () => loadPlanForm(),
+    planForm: () => {
+      if (s.formRefusal !== undefined) throw s.formRefusal;
+      return loadPlanForm();
+    },
     admit: (subject) => {
       const evidence = admittedFixture(subject);
       if (s.refusedAdmission === 'missing') return requireStepAdmission(undefined, subject);
