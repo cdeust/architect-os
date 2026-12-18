@@ -15,7 +15,7 @@ import { basename, dirname, join, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
 import type { SandboxRunner } from '../../src/port.js';
-import { When, Then, ROOT, stored } from './helpers.js';
+import { When, Then, ROOT, stored, type SandboxWorld } from './helpers.js';
 import { usePlatform, useSrt } from './runner.js';
 
 const pinnedCli = createRequire(import.meta.url).resolve('@anthropic-ai/sandbox-runtime/dist/cli.js');
@@ -46,6 +46,79 @@ const command = `
   console.log(JSON.stringify({tmp,cache,writes,reads,global}));
 `;
 
+/** A second actual admission, to the same marked root. The host owns and removes this run alone. */
+function admitSibling(world: SandboxWorld, root: string, run: string): string {
+  const sibling = execFileSync(
+    join(ROOT, 'aos'),
+    ['--', process.execPath, '-p', 'process.env.ARCHITECT_OS_RUN_DIR'],
+    { encoding: 'utf8', env: { ARCHITECT_OS_RUNTIME_ROOT: root, PATH: process.env.PATH } },
+  ).trim();
+  assert.equal(dirname(sibling), join(root, 'run'));
+  assert.notEqual(sibling, run);
+  assert.equal(JSON.parse(readFileSync(join(sibling, 'admission.json'), 'utf8')).run, basename(sibling));
+  world.cleanups.push(() => rmSync(sibling, { recursive: true, force: true }));
+  return sibling;
+}
+
+/** The files the host plants, each written once by the host and appended to, so a sandbox write is visible. */
+function plantControls(world: SandboxWorld, home: string, locations: readonly string[]): void {
+  for (const file of locations) {
+    if (file.startsWith(home + sep)) mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, 'host', { flag: 'wx', mode: 0o600 });
+    appendFileSync(file, '-control');
+    world.cleanups.push(() => rmSync(file, { force: true }));
+  }
+}
+
+/** Observes the actual canary and payload engine environment before invoking the same pinned CLI. */
+function observingEngine(control: string): { wrapper: string; witness: string } {
+  const wrapper = join(control, 'engine.mjs'),
+    witness = join(control, 'engine.jsonl');
+  writeFileSync(
+    wrapper,
+    "import { appendFileSync, statSync } from 'node:fs';\nappendFileSync(" +
+      JSON.stringify(witness) +
+      ",JSON.stringify({tmp:process.env.TMPDIR,mode:statSync(process.argv[3]).mode & 0o777})+'\\n');\nawait import(" +
+      JSON.stringify(pathToFileURL(pinnedCli).href) +
+      ');\n',
+  );
+  return { wrapper, witness };
+}
+
+/** The locations outside the run that a profile must keep closed, removed with the scenario if a write got through. */
+function globalLocations(world: SandboxWorld, token: string): string[] {
+  const global = [join('/tmp', token), join('/tmp/claude', token)];
+  if (process.platform === 'darwin') global.push(join('/private/tmp/claude', token));
+  world.cleanups.push(() => {
+    for (const file of global) if (existsSync(file)) rmSync(file);
+  });
+  return global;
+}
+
+async function collect(stream: NodeJS.ReadableStream): Promise<string> {
+  let out = '';
+  for await (const chunk of stream) out += String(chunk);
+  return out;
+}
+
+function enginePlatform(world: SandboxWorld, profile: string, home: string, wrapper: string): void {
+  const extra = {
+    tmpRoot: tmpdir(),
+    home,
+    srtCli: wrapper,
+    hostEnv: { PATH: process.env.PATH, HOME: home },
+    variables: {
+      authProxyPort: '9',
+      callbackPort: '9',
+      brokerPort: '9',
+      sessionToken: 'fixture',
+      taskToken: 'fixture',
+    },
+  };
+  if (profile === 'worker' || profile === 'module') usePlatform(world, extra);
+  else useSrt(world, () => extra);
+}
+
 When(
   'the real {string} engine and its child exercise the session locations',
   { timeout: 120000 },
@@ -54,16 +127,7 @@ When(
     const run = process.env.ARCHITECT_OS_RUN_DIR!;
     const control = mkdtempSync(join(root, 'session-control-'));
     this.cleanups.push(() => rmSync(control, { recursive: true, force: true }));
-    // A second actual admission, to the same marked root. The host owns and removes this run alone.
-    const sibling = execFileSync(
-      join(ROOT, 'aos'),
-      ['--', process.execPath, '-p', 'process.env.ARCHITECT_OS_RUN_DIR'],
-      { encoding: 'utf8', env: { ARCHITECT_OS_RUNTIME_ROOT: root, PATH: process.env.PATH } },
-    ).trim();
-    assert.equal(dirname(sibling), join(root, 'run'));
-    assert.notEqual(sibling, run);
-    assert.equal(JSON.parse(readFileSync(join(sibling, 'admission.json'), 'utf8')).run, basename(sibling));
-    this.cleanups.push(() => rmSync(sibling, { recursive: true, force: true }));
+    const sibling = admitSibling(this, root, run);
     const token = randomUUID();
     const home = join(control, 'home');
     const write = [
@@ -75,43 +139,10 @@ When(
       join(root, 'state', token),
       join(sibling, 'tmp', token),
     ];
-    for (const file of write) {
-      if (file.startsWith(home + sep)) mkdirSync(dirname(file), { recursive: true });
-      writeFileSync(file, 'host', { flag: 'wx', mode: 0o600 });
-      appendFileSync(file, '-control');
-      this.cleanups.push(() => rmSync(file, { force: true }));
-    }
-    const wrapper = join(control, 'engine.mjs'),
-      witness = join(control, 'engine.jsonl');
-    // Observe the actual canary and payload engine environment before invoking the same pinned CLI.
-    writeFileSync(
-      wrapper,
-      "import { appendFileSync, statSync } from 'node:fs';\nappendFileSync(" +
-        JSON.stringify(witness) +
-        ",JSON.stringify({tmp:process.env.TMPDIR,mode:statSync(process.argv[3]).mode & 0o777})+'\\n');\nawait import(" +
-        JSON.stringify(pathToFileURL(pinnedCli).href) +
-        ');\n',
-    );
-    const extra = {
-      tmpRoot: tmpdir(),
-      home,
-      srtCli: wrapper,
-      hostEnv: { PATH: process.env.PATH, HOME: home },
-      variables: {
-        authProxyPort: '9',
-        callbackPort: '9',
-        brokerPort: '9',
-        sessionToken: 'fixture',
-        taskToken: 'fixture',
-      },
-    };
-    if (profile === 'worker' || profile === 'module') usePlatform(this, extra);
-    else useSrt(this, () => extra);
-    const global = [join('/tmp', token), join('/tmp/claude', token)];
-    if (process.platform === 'darwin') global.push(join('/private/tmp/claude', token));
-    this.cleanups.push(() => {
-      for (const file of global) if (existsSync(file)) rmSync(file);
-    });
+    plantControls(this, home, write);
+    const { wrapper, witness } = observingEngine(control);
+    enginePlatform(this, profile, home, wrapper);
+    const global = globalLocations(this, token);
     const read = [write[5]!, write[6]!];
     const sandbox = await stored<SandboxRunner>(this, 'runner').start({
       profile,
@@ -124,11 +155,6 @@ When(
       ],
     });
     sandbox.stdin.end();
-    const collect = async (stream: NodeJS.ReadableStream) => {
-      let out = '';
-      for await (const chunk of stream) out += String(chunk);
-      return out;
-    };
     const [out, error, exit] = await Promise.all([
       collect(sandbox.stdout),
       collect(sandbox.stderr),
