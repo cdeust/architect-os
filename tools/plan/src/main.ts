@@ -3,7 +3,12 @@ import { isAbsolute, basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Readable } from 'node:stream';
 import { preparePlan } from './application/prepare.js';
-import { PLAN_DOCUMENT, planProposalRefusal, type PlanForm } from '@architect-os/contracts';
+import {
+  PLAN_DOCUMENT,
+  planProposalRefusal,
+  unseenTextRefusal,
+  type PlanForm,
+} from '@architect-os/contracts';
 import {
   isApprovalConfirmation,
   missingPlanSection,
@@ -134,8 +139,9 @@ export async function runPlan(
     };
     draft = preparePlan(sources, readStepInputs(sources.policy), form);
   } catch (error) {
-    // A file or a risk the proposal names is refused by the name of its rule (journal, §230).
-    const named = planProposalRefusal(error);
+    // A file or a risk the proposal names is refused by the name of its rule (journal, §230), a text that hides
+    // characters by their code point and the path of its field (§282).
+    const named = planProposalRefusal(error) ?? unseenTextRefusal(error);
     return refuse(named === undefined ? 'PLAN_INPUT_INVALID' : `PLAN_INPUT_INVALID: ${named}`);
   }
   if (!isStepName(draft.manifest.step)) return refuse('PLAN_STEP_INVALID');

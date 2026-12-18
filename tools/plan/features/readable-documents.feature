@@ -46,9 +46,9 @@ Feature: The specification and the plan a person reads, laid out by the host fro
   Scenario: the glossary defines the words the page says, never a word only a quoted text or a value says
     Given the Plan fixture "clsx-set"
     When its first requirement reads "A Scout, its Effort, the Host and the Exact settings"
-    And its step is named "build-review"
+    And its step is named "build-scout"
     And the host lays out its documents
-    Then the glossary of spec.md defines "Requirement, Acceptance criteria, Work item, Story points, Check, Fingerprint, Planning run" and no other word
+    Then the glossary of spec.md defines "Requirement, Acceptance criteria, Work item, Story points, Check, Review, Fingerprint, Planning run" and no other word
 
   Scenario: text a model wrote reaches GitHub as the same text: no link, image, emoji, mention, issue reference or formula
     GitHub reads links, mentions, references to the issues of any repository, emoji and formulas in the text of a
@@ -63,7 +63,7 @@ Feature: The specification and the plan a person reads, laid out by the host fro
     And the GitHub renders "hostile.plan.gfm.html" and "hostile.plan.context.html" hold no link, image, emoji, mention, issue reference or formula
     And each of them quotes the lines of "hostile.txt" as written, in the goal, the requirement and the command
 
-  Scenario Outline: the page says who drafted the text it quotes and who reviewed it, from the receipt alone: <case>
+  Scenario Outline: the page says who drafted the texts the receipt binds and who reviewed them, from the receipt alone: <case>
     Given the Plan fixture "<fixture>"
     When <change>
     And the host lays out its documents
@@ -71,7 +71,22 @@ Feature: The specification and the plan a person reads, laid out by the host fro
     And spec.md says "<spec>"
 
     Examples:
-      | case                         | fixture  | change                                                   | plan                                                                                                                                     | spec                                                                                                                         |
-      | one drafter, one reviewer    | clsx-set | nothing changes                                          | The text this page quotes was drafted by the model `anthropic claude-sonnet-5-5` and reviewed by the model `anthropic claude-opus-5-5`; no model reviewed a text it drafted. | The text this page quotes was drafted by the model `anthropic claude-sonnet-5-5` and reviewed by the model `anthropic claude-opus-5-5`; no model reviewed a text it drafted. |
-      | two drafters, two reviewers  | clsx-set | the plan was drafted by "openai gpt-5-2" and reviewed by "google gemini-3-pro" | The text this page quotes was drafted by the models `anthropic claude-sonnet-5-5` and `openai gpt-5-2` and reviewed by the models `anthropic claude-opus-5-5` and `google gemini-3-pro`; no model reviewed a text it drafted. | The text this page quotes was drafted by the model `anthropic claude-sonnet-5-5` and reviewed by the model `anthropic claude-opus-5-5`; no model reviewed a text it drafted. |
-      | no receipt                   | clsx-set | its first requirement reads "unchanged"                  | Who drafted the text this page quotes is not recorded, and no independent model reviewed it.                                           | Who drafted the text this page quotes is not recorded, and no independent model reviewed it.                                 |
+      | case                        | fixture  | change                                                                         | plan                                                                                                                                                                                                                                         | spec                                                                                                                                                                   |
+      | one drafter, one reviewer   | clsx-set | nothing changes                                                                | The requirements, criteria and work items, the goal, how it will be checked, the files and the risks on this page were drafted by the model `anthropic claude-sonnet-5-5` and reviewed by the model `anthropic claude-opus-5-5`; no model reviewed a text it drafted. | The requirements, criteria and work items on this page were drafted by the model `anthropic claude-sonnet-5-5` and reviewed by the model `anthropic claude-opus-5-5`; no model reviewed a text it drafted. |
+      | two drafters, two reviewers | clsx-set | the plan was drafted by "openai gpt-5-2" and reviewed by "google gemini-3-pro" | The requirements, criteria and work items, the goal, how it will be checked, the files and the risks on this page were drafted by the models `anthropic claude-sonnet-5-5` and `openai gpt-5-2` and reviewed by the models `anthropic claude-opus-5-5` and `google gemini-3-pro`; no model reviewed a text it drafted. | The requirements, criteria and work items on this page were drafted by the model `anthropic claude-sonnet-5-5` and reviewed by the model `anthropic claude-opus-5-5`; no model reviewed a text it drafted. |
+      | no receipt                  | clsx-set | its first requirement reads "unchanged"                                        | Who drafted the requirements, criteria and work items, the goal, how it will be checked, the files and the risks on this page is not recorded, and no review of them is recorded.                                                           | Who drafted the requirements, criteria and work items on this page is not recorded, and no review of them is recorded.                                                 |
+
+  Scenario: a scout question, which no receipt binds, is the operator's, never the reviewed models'
+    The receipt binds the Define and the proposal, never the policy: the policy and its scout questions are the
+    operator's, and the page says so in the words of the form.
+    Given the Plan fixture "clsx-set"
+    When its policy asks the scout "scope" "Which files hold the parser?"
+    And the host lays out its documents
+    Then plan.md says "The questions for the scouts and how the work is carried out are set by the operator's policy; no model drafted or reviewed them."
+    And plan.md says the review of the receipt covers only "the requirements, criteria and work items" and "the goal, how it will be checked, the files and the risks"
+
+  Scenario: a value no contract lets through is still laid out as data: an empty value, a pipe in a table cell
+    No reader lets an empty value or a pipe into a label; the layout does not rely on it. An empty value is said in
+    words, outside any code span, and a pipe in a cell is escaped, which GitHub renders as the pipe inside its cell.
+    Then an empty value is laid out as "(empty)"
+    And a work item labelled "TICKET-001|x" is the table "cell.md", which GitHub renders in "cell.gfm.html" as one row of four cells, the first "TICKET-001|x"

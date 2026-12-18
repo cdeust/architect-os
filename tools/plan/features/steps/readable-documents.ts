@@ -4,6 +4,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { preparePlan, type PlanSources } from '../../src/application/prepare.js';
+import { codeSpan } from '../../src/application/markdown.js';
+import { ticketTable } from '../../src/application/readable.js';
 import { planApprovalOf, renderPlanSummary, verifiedPlanApproval } from '../../src/application/summary.js';
 import { loadPlanForm } from '../../src/infrastructure/forms.js';
 import { readStepInputs } from '../../src/infrastructure/step-inputs.js';
@@ -82,6 +84,33 @@ When('its first requirement reads {string}', function (this: World, text: string
 When('its step is named {string}', function (this: World, step: string) {
   rewrite(this, { step });
 });
+
+When('its policy asks the scout {string} {string}', function (this: World, name: string, question: string) {
+  // The receipt does not bind the policy: the reviewed Plan stays as it is.
+  const item = laid(this);
+  const policy = JSON.parse(item.sources.policy);
+  policy.step.scouts = [{ name, model: 'claude-haiku-4-5', effort: 'low', limitSeconds: 60 }];
+  policy.scout_questions = { [name]: question };
+  item.sources = { ...item.sources, policy: JSON.stringify(policy) };
+});
+
+Then(
+  'plan.md says the review of the receipt covers only {string} and {string}',
+  function (this: World, specification: string, plan: string) {
+    const page = laid(this).plan!;
+    const review = page.slice(
+      page.indexOf('\n## Independent review of this plan\n'),
+      page.indexOf('\n## Words used'),
+    );
+    const lines = review.split('\n').filter((line) => line.startsWith('- '));
+    const subject = (text: string) => '- ' + text[0]!.toUpperCase() + text.slice(1) + ' were drafted by ';
+    assert.deepEqual(
+      lines.map((line) => line.slice(0, line.indexOf(' were drafted by ') + ' were drafted by '.length)),
+      [subject(specification), subject(plan)],
+    );
+    assert.ok(page.includes('- `scope`\n  ```text\n  Which files hold the parser?\n  ```\n'), page);
+  },
+);
 
 When('nothing changes', function () {
   // The fixture as committed.
@@ -310,5 +339,22 @@ Then(
       const text = textOf(html);
       for (const line of lines) assert.ok(text.includes("'" + line + "'"), render + ': ' + line);
     }
+  },
+);
+
+Then('an empty value is laid out as {string}', function (shown: string) {
+  assert.equal(codeSpan(''), shown);
+});
+
+Then(
+  'a work item labelled {string} is the table {string}, which GitHub renders in {string} as one row of four cells, the first {string}',
+  function (label: string, markdown: string, render: string, first: string) {
+    const table = ticketTable([{ id: label, story_points: 2, depends_on: [], acceptance_ids: ['AC-1'] }])!;
+    assert.equal(table.join('\n') + '\n', readFileSync(join(READABLE, markdown), 'utf8'));
+    const html = readFileSync(join(READABLE, render), 'utf8');
+    const row = /<tbody>\s*<tr>([\s\S]*?)<\/tr>/.exec(html)![1]!;
+    const cells = [...row.matchAll(/<td>([\s\S]*?)<\/td>/g)].map(([, inner]) => textOf(inner!));
+    assert.equal(cells.length, 4, row);
+    assert.equal(cells[0], first);
   },
 );

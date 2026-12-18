@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { policyProof } from './policy-skills.js';
+import { readableText, unseenCharacter } from './text.js';
 
 /**
  * What a plan names of the repository and of its risks (Anthropic's AI-native SDLC playbook, p. 19-20: the plan names
@@ -39,15 +40,14 @@ export function planFileRefusal(path: string): string | undefined {
 
 /**
  * The name of the first rule a risk breaks, if any: one line within its bound that holds a letter or a digit, with no
- * control (line breaks included), format (bidirectional, zero-width), lone surrogate, private use, unassigned (as the
- * Unicode of the running Node knows it), line or paragraph separator, default-ignorable (fillers, variation selectors,
- * the emoji presentation selector U+FE0F included) or blank Braille (U+2800) character. Combining marks, markdown and HTML stay text: the Plan shows
- * a risk as quoted data (tools/plan/src/application/summary.ts).
+ * line break, no tab and no character a person cannot read as written (`unseenCharacter`, the one class of
+ * `text.ts`). Combining marks, markdown and HTML stay text: the Plan quotes a risk as written
+ * (tools/plan/src/application/summary.ts).
  */
 export function planRiskRefusal(risk: string): string | undefined {
   if (risk.length > PLAN_RISK_MAX_CHARS) return 'PLAN_RISK_TOO_LONG';
-  if (/[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]/u.test(risk))
-    return 'PLAN_RISK_FORBIDDEN_CHARACTER';
+  // One line: a risk is one item of a list, so the line break and the tab a longer text keeps are refused too.
+  if (/[\n\t]/.test(risk) || unseenCharacter(risk) !== undefined) return 'PLAN_RISK_FORBIDDEN_CHARACTER';
   if (!/[\p{L}\p{N}]/u.test(risk)) return 'PLAN_RISK_WITHOUT_LETTER_OR_DIGIT';
   return undefined;
 }
@@ -93,8 +93,8 @@ export function parsePlanProposal(raw: unknown) {
     .strictObject(
       {
         step: text,
-        objective: text,
-        verification: text,
+        objective: readableText(text),
+        verification: readableText(text),
         acceptance_ids: z.array(text).min(1),
         files: planFiles.optional(),
         risks: planRisks.optional(),
@@ -115,7 +115,7 @@ export function parsePlanPolicy(raw: unknown) {
         .pipe(
           z.record(
             z.string(),
-            z.string().refine((text) => text.trim() !== ''),
+            readableText(z.string()).refine((text) => text.trim() !== ''),
           ),
         ),
     })
@@ -195,8 +195,8 @@ const clearAxis = z.strictObject({
 const exactPlan = z.strictObject(
   {
     step: asWritten,
-    objective: asWritten,
-    verification: asWritten,
+    objective: readableText(asWritten),
+    verification: readableText(asWritten),
     acceptance_ids: z.array(asWritten).min(1),
     files: planFiles.optional(),
     risks: planRisks.optional(),

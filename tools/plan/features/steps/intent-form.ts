@@ -277,6 +277,12 @@ Given('a broken copy of the Plan form {string}', function (defect: string) {
       case 'preface on two lines':
         copy.plan.preface = 'One line.\nTwo lines.';
         return true;
+      case 'plan without its operator sentence':
+        delete copy.plan.operator;
+        return true;
+      case 'operator sentence with a backtick':
+        copy.plan.operator = 'Set by the `operator`.';
+        return true;
       case 'missing spec':
         delete copy.spec;
         return true;

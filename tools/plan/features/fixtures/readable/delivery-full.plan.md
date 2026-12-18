@@ -1,10 +1,12 @@
 # Plan: `delivery`
 
-The plan the operator reads and approves before any work starts. Architect OS laid out this page without a model, and the host policy sets how the work is done. Each text the plan quotes is shown as written, set apart in a box of its own, where an invisible character shows as a code.
+The plan the operator reads and approves before any work starts. Architect OS laid out this page without a model. Each text the plan quotes stands as written on lines of its own, between two lines of backticks that GitHub draws as a box, and an invisible character shows as a code.
 
-The text this page quotes was drafted by the model `anthropic claude-fable-5-2` and reviewed by the model `anthropic claude-opus-5-5`; no model reviewed a text it drafted.
+The requirements, criteria and work items, the goal, how it will be checked, the files and the risks on this page were drafted by the model `anthropic claude-fable-5-2` and reviewed by the model `anthropic claude-opus-5-5`; no model reviewed a text it drafted.
 
-- Plan fingerprint (SHA-256): `b830b7bd8e1224df389c28060d19aef9beefb52f33483ea35e2ff3d2d42b7237`
+The questions for the scouts and how the work is carried out are set by the operator's policy; no model drafted or reviewed them.
+
+- Plan fingerprint (SHA-256): `638cab40630d51ea6d6c10d30a18f5a57456ca7aa230c892f3ee2381b5cc2e04`
 - Planning run: `run_human_demo`
 
 ## What will be done
@@ -128,10 +130,10 @@ None stated in the plan.
 
 ## Independent review of this plan
 
-Which model drafted the specification and the plan, and which other model reviewed each of them.
+Which model drafted the specification and the plan's own text, and which other model reviewed each of them; the operator's policy and the scout questions are part of neither.
 
-- The specification was drafted by `anthropic claude-fable-5-2` and reviewed by `anthropic claude-opus-5-5`: clear, no finding left open.
-- The plan was drafted by `anthropic claude-fable-5-2` and reviewed by `anthropic claude-opus-5-5`: clear, no finding left open.
+- The requirements, criteria and work items were drafted by `anthropic claude-fable-5-2` and reviewed by `anthropic claude-opus-5-5`: clear, no finding left open.
+- The goal, how it will be checked, the files and the risks were drafted by `anthropic claude-fable-5-2` and reviewed by `anthropic claude-opus-5-5`: clear, no finding left open.
 
 ## Words used on this page
 

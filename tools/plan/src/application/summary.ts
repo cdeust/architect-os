@@ -4,7 +4,10 @@ import type { preparePlan, SessionView } from './prepare.js';
 import { codeSpan, commandLine, duration, textBlock, textItem } from './markdown.js';
 import {
   criterionItems,
+  opening,
+  PLAN_TEXTS,
   renderDocument,
+  SPECIFICATION_TEXTS,
   requirementItems,
   ticketTable,
   type SectionContent,
@@ -108,8 +111,8 @@ function planContent(prepared: PreparedPlan): SectionContent {
     codeSpan(provider + ' ' + model);
   const reviewed = (what: string, review: NonNullable<typeof reviews>['define']) =>
     '- ' +
-    what +
-    ' was drafted by ' +
+    opening(what) +
+    ' were drafted by ' +
     route(review.drafter) +
     ' and reviewed by ' +
     route(review.reviewer) +
@@ -133,8 +136,8 @@ function planContent(prepared: PreparedPlan): SectionContent {
           )
         : undefined,
     independent_review: reviews && [
-      reviewed('The specification', reviews.define),
-      reviewed('The plan', reviews.plan),
+      reviewed(SPECIFICATION_TEXTS, reviews.define),
+      reviewed(PLAN_TEXTS, reviews.plan),
     ],
   };
 }
@@ -158,9 +161,11 @@ export function renderPlanSummary(prepared: PreparedPlan, form: PlanForm): strin
       name: prepared.manifest.step,
       fingerprint: prepared.approval_sha256,
       run_id: prepared.manifest.run_id,
+      drafted: SPECIFICATION_TEXTS + ', ' + PLAN_TEXTS,
       reviews: prepared.independent_reviews
         ? [prepared.independent_reviews.define, prepared.independent_reviews.plan]
         : [],
+      operator: form.plan.operator,
     },
     form.sections.map(({ key }) => key),
     planContent(prepared),

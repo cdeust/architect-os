@@ -98,8 +98,11 @@ const planFormSchema = () =>
   z
     .strictObject({
       version: z.literal(1),
-      /** `plan.md`, the document the operator approves and the host commits with the Step. */
-      plan: documentWords(),
+      /**
+       * `plan.md`, the document the operator approves and the host commits with the Step. `operator`: whose are the
+       * policy and the scout questions, which no review receipt binds (journal, §282).
+       */
+      plan: documentWords().extend({ operator: sentence() }),
       /** `spec.md`, the specification alone: the parts of `sections` that come from the Define, in the form's order. */
       spec: documentWords().extend({
         sections: z.array(z.enum(['requirements', 'acceptance', 'tickets'])).min(1),

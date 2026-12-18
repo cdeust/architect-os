@@ -2,12 +2,13 @@
   "version": 1,
   "plan": {
     "heading": "Plan",
-    "preface": "The plan the operator reads and approves before any work starts. Architect OS laid out this page without a model, and the host policy sets how the work is done. Each text the plan quotes is shown as written, set apart in a box of its own, where an invisible character shows as a code.",
+    "preface": "The plan the operator reads and approves before any work starts. Architect OS laid out this page without a model. Each text the plan quotes stands as written on lines of its own, between two lines of backticks that GitHub draws as a box, and an invisible character shows as a code.",
+    "operator": "The questions for the scouts and how the work is carried out are set by the operator's policy; no model drafted or reviewed them.",
     "fingerprint": "Plan fingerprint"
   },
   "spec": {
     "heading": "Specification",
-    "preface": "The specification the plan was built from: what the change must do and how each part will be accepted. Architect OS laid out this page without a model. Each text it quotes is shown as written, set apart in a box of its own, where an invisible character shows as a code.",
+    "preface": "The specification the plan was built from: what the change must do and how each part will be accepted. Architect OS laid out this page without a model. Each text it quotes stands as written on lines of its own, between two lines of backticks that GitHub draws as a box, and an invisible character shows as a code.",
     "fingerprint": "Specification fingerprint",
     "sections": ["requirements", "acceptance", "tickets"]
   },
@@ -70,7 +71,7 @@
     {
       "key": "independent_review",
       "title": "Independent review of this plan",
-      "lead": "Which model drafted the specification and the plan, and which other model reviewed each of them.",
+      "lead": "Which model drafted the specification and the plan's own text, and which other model reviewed each of them; the operator's policy and the scout questions are part of neither.",
       "required": false
     }
   ],

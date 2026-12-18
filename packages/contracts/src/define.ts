@@ -1,18 +1,21 @@
 import { z } from 'zod';
 import { acceptanceIdSchema, ticketsSchema } from './tickets.js';
+import { readableText } from './text.js';
 
 // Producer c5fc803ae0cd5b154c60fdbc8843698be3042d0b, packages/core/src/domain/define-handoff.ts.
 export function defineHandoffSchema() {
   const requirementId = z.string().regex(/^(?:FR|NFR)-\d{1,9}$/);
   const acceptanceId = acceptanceIdSchema();
-  const statement = z
-    .string()
-    .refine((text) => /[\p{L}\p{N}]/u.test(text.replace(/(?<![\w-])(?:FR|NFR)-\d{1,9}(?![\w-])/g, '')));
+  // What a person approves is what the model building the change reads: no character either could miss (§282).
+  const statement = readableText(z.string()).refine((text) =>
+    /[\p{L}\p{N}]/u.test(text.replace(/(?<![\w-])(?:FR|NFR)-\d{1,9}(?![\w-])/g, '')),
+  );
 
   return z
     .strictObject({
       version: z.literal(1),
-      run_id: z.string().min(1),
+      // The run is named on both pages and in the brief: a model writes it, so the same class is refused (§282).
+      run_id: readableText(z.string().min(1)),
       requirements: z.array(z.strictObject({ id: requirementId, text: statement })).min(1),
       acceptance: z
         .array(

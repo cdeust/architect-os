@@ -1,8 +1,8 @@
 # Specification: `clsx-set`
 
-The specification the plan was built from: what the change must do and how each part will be accepted. Architect OS laid out this page without a model. Each text it quotes is shown as written, set apart in a box of its own, where an invisible character shows as a code.
+The specification the plan was built from: what the change must do and how each part will be accepted. Architect OS laid out this page without a model. Each text it quotes stands as written on lines of its own, between two lines of backticks that GitHub draws as a box, and an invisible character shows as a code.
 
-The text this page quotes was drafted by the model `anthropic claude-sonnet-5-5` and reviewed by the model `anthropic claude-opus-5-5`; no model reviewed a text it drafted.
+The requirements, criteria and work items on this page were drafted by the model `anthropic claude-sonnet-5-5` and reviewed by the model `anthropic claude-opus-5-5`; no model reviewed a text it drafted.
 
 - Specification fingerprint (SHA-256): `2017b07952fc6f3f6ff064c31097d3a5ee7f9bd7c968dd5f99f23ad4dcca1cb6`
 - Planning run: `run_clsx_set01`

@@ -29,6 +29,9 @@ export function criterionItems(criteria: readonly Criterion[]): string[] {
   );
 }
 
+/** A cell of a table: a `|` in it, even inside a code span, would end the cell, so it is escaped (GFM, tables). */
+const cell = (markdown: string) => markdown.replaceAll('|', '\\|');
+
 export function ticketTable(tickets: Tickets | undefined): string[] | undefined {
   return (
     tickets && [
@@ -42,7 +45,9 @@ export function ticketTable(tickets: Tickets | undefined): string[] | undefined 
             String(ticket.story_points),
             ticket.depends_on.length > 0 ? inWords(ticket.depends_on) : 'nothing',
             inWords(ticket.acceptance_ids),
-          ].join(' | ') +
+          ]
+            .map(cell)
+            .join(' | ') +
           ' |',
       ),
     ]
@@ -51,7 +56,7 @@ export function ticketTable(tickets: Tickets | undefined): string[] | undefined 
 
 /** What an absent part shows: the same words for every part but the independent review, which says what it lacks. */
 const ABSENT: Partial<Record<PlanSectionKey, string>> = {
-  independent_review: 'None: no independent model reviewed this plan.',
+  independent_review: 'None: no review of this plan is recorded.',
 };
 
 /** One part: its title, the sentence that says what it holds, then its content or the words of an absent part. */
@@ -85,15 +90,20 @@ function models(actors: readonly Actor[]): string {
   return (named.length === 1 ? 'the model ' : 'the models ') + inWords(named);
 }
 
+/** Words that open a sentence: their first letter in upper case. */
+export const opening = (words: string) => words[0]!.toUpperCase() + words.slice(1);
+
 /**
- * Who drafted the text the page quotes and who reviewed it, as the receipt of the review records them, and nothing
- * else: without a receipt, the host knows neither (a proposal written by hand reaches the same page).
+ * Who drafted the texts the receipt of the review binds, named by `drafted`, and who reviewed them, as the receipt
+ * records them, and nothing else: without a receipt, the host knows neither (a proposal written by hand reaches the
+ * same page). What no receipt binds, the policy and the scout questions, is the operator's (`operator` of the form).
  */
-function provenance(reviews: readonly Review[]): string {
+function provenance(drafted: string, reviews: readonly Review[]): string {
   if (reviews.length === 0)
-    return 'Who drafted the text this page quotes is not recorded, and no independent model reviewed it.';
+    return 'Who drafted ' + drafted + ' on this page is not recorded, and no review of them is recorded.';
   return (
-    'The text this page quotes was drafted by ' +
+    opening(drafted) +
+    ' on this page were drafted by ' +
     models(reviews.map(({ drafter }) => drafter)) +
     ' and reviewed by ' +
     models(reviews.map(({ reviewer }) => reviewer)) +
@@ -101,13 +111,22 @@ function provenance(reviews: readonly Review[]): string {
   );
 }
 
+/** What the review of the Define binds: the specification. */
+export const SPECIFICATION_TEXTS = 'the requirements, criteria and work items';
+/** What the review of the Plan binds besides: the plan's own text, its policy apart. */
+export const PLAN_TEXTS = 'the goal, how it will be checked, the files and the risks';
+
 export interface DocumentHead {
-  readonly words: PlanForm['plan'];
+  readonly words: Pick<PlanForm['plan'], 'heading' | 'preface' | 'fingerprint'>;
   readonly name: string;
   readonly fingerprint: string;
   readonly run_id: string;
-  /** The reviews of the receipt behind the text the page quotes: none when the Plan has no receipt. */
+  /** The texts of the page a review receipt binds, in words. */
+  readonly drafted: string;
+  /** The reviews of the receipt behind those texts: none when the Plan has no receipt. */
   readonly reviews: readonly Review[];
+  /** Whose is the rest of the page, when the page shows what no receipt binds. */
+  readonly operator?: string;
 }
 
 /** The words of a text, in lower case, each between two spaces: what a term is looked for in. */
@@ -144,8 +163,9 @@ export function renderDocument(
     '',
     head.words.preface,
     '',
-    provenance(head.reviews),
+    provenance(head.drafted, head.reviews),
     '',
+    ...(head.operator === undefined ? [] : [head.operator, '']),
     '- ' + head.words.fingerprint + ' (SHA-256): ' + codeSpan(head.fingerprint),
     '- ' + form.run + ': ' + codeSpan(head.run_id),
     '',
@@ -188,6 +208,7 @@ export function renderSpecification(form: PlanForm, source: SpecificationSource)
       name: source.step,
       fingerprint: source.define_sha256,
       run_id: handoff.run_id,
+      drafted: SPECIFICATION_TEXTS,
       reviews: source.review ? [source.review] : [],
     },
     // The form keeps the order of its own parts; `spec.sections` chooses which of them the specification holds.

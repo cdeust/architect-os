@@ -6,9 +6,14 @@
 // block, where GitHub makes nothing of it and the terminal shows the same characters, unescaped. An identifier the
 // contracts already bound to a closed shape is shown in a code span, which GitHub leaves literal too.
 
-/** Every control, format, surrogate or separator character becomes a visible `\u{…}`; the LF is kept when asked. */
+import { unseenCharacters } from '@architect-os/contracts';
+
+/**
+ * Every character a person cannot read as written (`unseenCharacters`, the class the readers refuse) becomes a visible
+ * `\u{…}`, the LF kept when asked: a second barrier behind the refusal where the text is read.
+ */
 function visible(text: string, keepLineFeed: boolean): string {
-  return text.replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, (character) =>
+  return text.replace(unseenCharacters(), (character) =>
     keepLineFeed && character === '\n' ? character : '\\u{' + character.codePointAt(0)!.toString(16) + '}',
   );
 }
@@ -46,8 +51,12 @@ export function withoutQuotes(page: string): string {
     .replace(/(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g, '');
 }
 
-/** A code span that no backtick in the text can close: its fence is longer than the longest run in the text. */
+/**
+ * A code span that no backtick in the text can close: its fence is longer than the longest run in the text. An empty
+ * value, which no span can hold, is said in words, outside any span.
+ */
 export function codeSpan(text: string): string {
+  if (text === '') return '(empty)';
   const shown = visible(text, false);
   const fence = '`'.repeat(longestRun(shown) + 1);
   // CommonMark removes one space on each side, so a text that starts or ends with a backtick keeps its own.

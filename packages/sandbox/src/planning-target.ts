@@ -108,8 +108,6 @@ export function targetDescription(
     // reading on the host has already refused any other value than "none" (TARGET_GATE_OUTSIDE_LAUNCHER). The reading of
     // the launcher's target never returns its gate, so the accepted bytes say whether there is one.
     gated: (raw as { requires: { gate: unknown } }).requires.gate !== 'none',
-    // Bound a later local stability check to the very bytes read here, without expanding the sealed target.
-    targetBytes: bytes.byteLength,
     target: {
       path: realTarget,
       sha256: createHash('sha256').update(bytes).digest('hex'),

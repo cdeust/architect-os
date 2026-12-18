@@ -13,6 +13,7 @@ export * from './policy-skills.js';
 export * from './models.js';
 export * from './pricing.js';
 export * from './forms.js';
+export * from './text.js';
 export * from './intent.js';
 export * from './spec-pipeline.js';
 export { ticketsSchema } from './tickets.js';

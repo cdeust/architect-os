@@ -83,6 +83,8 @@ Feature: The forms of the intent and of the Plan are descriptive files of Plan (
       | lead with HTML                 |
       | lead without a full stop       |
       | preface on two lines           |
+      | plan without its operator sentence |
+      | operator sentence with a backtick  |
       | missing spec                   |
       | spec holds a part of the plan  |
       | spec repeats a part            |
