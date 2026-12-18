@@ -78,8 +78,17 @@ function folderDefect(steps: string, name: string, files: ReadonlySet<string> | 
   } catch {
     return `${name}: step.json is refused`;
   }
-  const inputs = ['brief.md', 'step.json', ...step.scouts.map(({ name }) => `scout.${name}.md`)];
-  const expected = [...inputs, 'record.json'];
+  // The specification and the plan are inputs when the step was given them (journal, §282): the record hashes each
+  // one present, and none absent. The report is the host's own page, bound by its digest (journal, §287).
+  const documents = ['spec.md', 'plan.md'].filter((file) => present.has(file));
+  const inputs = [
+    'brief.md',
+    'step.json',
+    ...step.scouts.map(({ name }) => `scout.${name}.md`),
+    ...documents,
+  ];
+  const report = present.has('report.md') ? ['report.md'] : [];
+  const expected = [...inputs, 'record.json', ...report];
   const missing = expected.find((file) => !present.has(file));
   if (missing !== undefined) return `${name}: ${missing} is missing`;
   const excess = [...present].sort().find((file) => !expected.includes(file));
@@ -109,6 +118,11 @@ function folderDefect(steps: string, name: string, files: ReadonlySet<string> | 
       return `${name}: ${file} is not the file the record hashed`;
     }
   }
+  if (record.report_sha256 !== undefined && report.length === 0) return `${name}: report.md is missing`;
+  if (report.length > 0 && record.report_sha256 === undefined)
+    return `${name}: report.md is not bound by the record`;
+  if (report.length > 0 && record.report_sha256 !== sha256(readFileSync(join(folder, 'report.md'))))
+    return `${name}: report.md is not the report the record binds`;
   if (!isDeepStrictEqual(record.tickets, step.tickets))
     return `${name}: record.tickets differs from step.json`;
   // Every valid verdict gives a status for each acceptance criterion of step.json, in its order, and for no other.
@@ -158,9 +172,22 @@ const INPUTS = {
   'brief.md': 'Build the thing.\n',
   'scout.files.md': 'Where is the thing?\n',
 };
+/** The specification and the plan a step is given beside its brief, when Plan laid them out (journal, §282). */
+const DOCUMENTS = {
+  'spec.md': '# Specification: `demo`\n',
+  'plan.md': '# Plan: `demo`\n',
+};
+/** The report of the step, as the host lays it out after the last review (journal, §287). */
+const REPORT = '# Report: `demo`\n';
 
 /** A folder `steps/<name>` as the host writes it. */
-function writeValid(steps: string, name: string, tickets?: StepFile['tickets'], reviewed = false): void {
+function writeValid(
+  steps: string,
+  name: string,
+  tickets?: StepFile['tickets'],
+  reviewed = false,
+  reported = false,
+): void {
   const folder = join(steps, name);
   mkdirSync(folder, { recursive: true });
   const review = { name: 'quality', model: 'claude-opus-5-5', effort: 'high', limitSeconds: 900 } as const;
@@ -171,6 +198,7 @@ function writeValid(steps: string, name: string, tickets?: StepFile['tickets'], 
       null,
       2,
     )}\n`,
+    ...(reported ? DOCUMENTS : {}),
   };
   const record = buildRecord({
     step: name,
@@ -207,10 +235,12 @@ function writeValid(steps: string, name: string, tickets?: StepFile['tickets'], 
         }
       : { reviews: [] }),
     outcome: 'passed',
+    ...(reported ? { report: REPORT } : {}),
   });
   for (const [file, text] of Object.entries({
     ...inputs,
     'record.json': `${JSON.stringify(record, null, 2)}\n`,
+    ...(reported ? { 'report.md': REPORT } : {}),
   })) {
     writeFileSync(join(folder, file), text);
   }
@@ -265,6 +295,10 @@ Given(
     writeValid(copy(this), name, undefined, true);
   },
 );
+
+Given('a copy of steps\\/ holding the reported step folder {string}', function (name: string) {
+  writeValid(copy(this), name, undefined, false, true);
+});
 
 Given('a copy of steps\\/ holding no step folder', function () {
   copy(this);
@@ -398,6 +432,15 @@ const BROKEN: Record<string, (steps: string) => void> = {
     withRecord(steps, (parsed) => delete parsed['reviews'][0]['criteria']),
   'another criterion in the review': (steps) =>
     withRecord(steps, (parsed) => (parsed['reviews'][0]['criteria'][0].id = 'AC-002')),
+  'a report edited after the run': (steps) =>
+    edit(join(steps, 'demo', 'report.md'), (text) => `${text}One more line.\n`),
+  'a missing report': (steps) => rmSync(join(steps, 'demo', 'report.md')),
+  'a record that binds no report': (steps) => withRecord(steps, (parsed) => delete parsed['report_sha256']),
+  'a plan edited after the run': (steps) =>
+    edit(join(steps, 'demo', 'plan.md'), (text) => `${text}One more line.\n`),
+  'a missing plan': (steps) => rmSync(join(steps, 'demo', 'plan.md')),
+  'a specification the record did not hash': (steps) =>
+    withRecord(steps, (parsed) => delete parsed['inputs']['spec.md']),
   'a steps/x that is a file': (steps) => writeFileSync(join(steps, 'x'), 'not a folder\n'),
   'a folder named with an upper-case letter': (steps) => renameSync(join(steps, 'demo'), join(steps, 'Demo')),
 };
