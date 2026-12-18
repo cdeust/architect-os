@@ -12,10 +12,7 @@
       "checks": [
         {
           "name": "test",
-          "command": [
-            "npm",
-            "test"
-          ],
+          "command": ["npm", "test"],
           "limitSeconds": 600
         }
       ]

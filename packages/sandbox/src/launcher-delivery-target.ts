@@ -260,7 +260,10 @@ function deliveryTargetSchema(raw: unknown, gate: (written: unknown) => GateSche
       // there). A check is written by its name or by its declaration (`requiredStepChecks`); the parse keeps its name.
       step: z.strictObject({
         outcome: z.enum(['passed', 'any']),
-        checks: requirement(written.checks, requiredChecksSchema().transform((checks) => checks.map(nameOf))),
+        checks: requirement(
+          written.checks,
+          requiredChecksSchema().transform((checks) => checks.map(nameOf)),
+        ),
       }),
       // The gate: a command of the host, run in the delivered tree, outside any sandbox.
       gate: gate(written.gate),

@@ -131,7 +131,10 @@ When('Plan feature intake is invoked with {string}', function (variant: string) 
   };
   writeFileSync(
     join(root, 'target.json'),
-    JSON.stringify({ ...TARGET, requires: { ...TARGET.requires, step: { outcome: 'passed', checks: targetChecks[variant] ?? 'none' } } }),
+    JSON.stringify({
+      ...TARGET,
+      requires: { ...TARGET.requires, step: { outcome: 'passed', checks: targetChecks[variant] ?? 'none' } },
+    }),
   );
   const intentPath = join(root, 'intent.md');
   if (variant.includes('intent')) {
