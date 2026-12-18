@@ -48,3 +48,7 @@ Feature: Preview the P0 or baseline contract before modernization
   Scenario: Ordinary Plan without the optional contract keeps its bytes
     When I put behavior contract "none" in the ordinary Plan policy
     Then removing the opt-in leaves the native Plan bytes unchanged
+
+  Scenario: The operator's Plan decision binds the shown contract and the materialized brief
+    When a Plan terminal fixture approves and materializes a modernization contract using an in-memory authority
+    Then the stored Plan decision and materialized brief match the exact modernization preview

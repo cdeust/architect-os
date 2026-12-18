@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Then, When } from '@cucumber/cucumber';
+import type { PlanApprovalDecision } from '@architect-os/contracts';
+import type { AdmissionIssuers } from '../../src/infrastructure/admission.js';
 import { runPlan } from '../../src/main.js';
 
 type Outcome = { code: number; err: string; out: string };
@@ -18,15 +21,25 @@ function base(name: string): string {
   return `docs/examples/first-plan/${name}.json`;
 }
 
-async function plan(action: string, policy: string, ...extra: string[]): Promise<Outcome> {
+async function invokePlan(
+  [action, policy, ...extra]: readonly string[],
+  issuers?: AdmissionIssuers,
+  terminalAnswer?: () => string,
+): Promise<Outcome> {
   const result = { code: -1, err: '', out: '' };
-  result.code = await runPlan({
-    argv: [process.execPath, 'plan', action, base('define'), base('proposal'), policy, ...extra],
-    stdout: { write: (text) => (result.out += text) },
-    stderr: { write: (text) => (result.err += text) },
-  });
+  result.code = await runPlan(
+    {
+      argv: [process.execPath, 'plan', action!, base('define'), base('proposal'), policy!, ...extra],
+      stdout: { write: (text) => (result.out += text) },
+      stderr: { write: (text) => (result.err += text) },
+      ...(terminalAnswer === undefined ? {} : { readLine: terminalAnswer }),
+    },
+    issuers,
+  );
   return result;
 }
+
+const plan = (action: string, policy: string, ...extra: string[]) => invokePlan([action, policy, ...extra]);
 
 const prepare = (action: string, ...extra: string[]) => plan(action, base('policy'), ...extra);
 
@@ -210,4 +223,91 @@ Then('removing the opt-in leaves the native Plan bytes unchanged', function () {
   assert.ok(observed);
   assert.deepEqual(observed.candidate, observed.ordinary);
   assert.doesNotMatch(observed.summary.out, /## Modernization behavior contract/);
+});
+
+function memoryAuthority() {
+  const decisions = new Map<string, PlanApprovalDecision>();
+  const noReceipt = (): never => assert.fail('the nominal Plan test must not involve Step admission');
+  const issuers: AdmissionIssuers = {
+    step: noReceipt,
+    next: noReceipt,
+    specimen: noReceipt,
+    proof: noReceipt,
+    approve: (decision) => {
+      assert.equal(decisions.size, 0);
+      decisions.set(decision.approval_sha256, decision);
+      return { path: ':memory:' };
+    },
+    approval: (digest) => {
+      const decision = decisions.get(digest);
+      assert.ok(decision);
+      return decision;
+    },
+  };
+  return { decisions, issuers };
+}
+
+const materialized = new WeakMap<
+  object,
+  {
+    prepared: Outcome;
+    summary: Outcome;
+    approval: Outcome;
+    result: Outcome;
+    decisions: Map<string, PlanApprovalDecision>;
+    brief: Buffer;
+  }
+>();
+
+When(
+  'a Plan terminal fixture approves and materializes a modernization contract using an in-memory authority',
+  async function () {
+    const root = mkdtempSync(join(realpathSync(tmpdir()), 'plan-behavior-decision-'));
+    try {
+      const policy = join(root, 'policy.json');
+      const baseline = JSON.parse(readFileSync(base('policy'), 'utf8'));
+      const contract = exampleContract('transform');
+      writeFileSync(policy, JSON.stringify({ ...baseline, modernization_behavior_contract: contract }));
+      const { decisions, issuers } = memoryAuthority();
+      const prepared = await invokePlan(['prepare', policy], issuers);
+      const summary = await invokePlan(['summary', policy], issuers);
+      const approval = await invokePlan(['approve', policy], issuers, () => 'approve');
+      assert.equal(prepared.code, 0, prepared.err);
+      assert.equal(approval.code, 0, approval.err);
+      const folder = join(root, JSON.parse(prepared.out).manifest.step);
+      const result = await invokePlan(['materialize', policy, folder], issuers);
+      assert.equal(result.code, 0, result.err);
+      materialized.set(this, {
+        prepared,
+        summary,
+        approval,
+        result,
+        decisions,
+        brief: readFileSync(join(folder, 'brief.md')),
+      });
+    } finally {
+      rmSync(root, { force: true, recursive: true });
+    }
+  },
+);
+
+Then('the stored Plan decision and materialized brief match the exact modernization preview', function () {
+  const observed = materialized.get(this);
+  assert.ok(observed);
+  const { prepared, summary, approval, result, decisions, brief } = observed;
+  const draft = JSON.parse(prepared.out);
+  const sha256 = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex');
+  assert.equal(summary.code, 0, summary.err);
+  assert.equal(approval.out, summary.out);
+  assert.match(approval.out, /Validation is planned, not executed/);
+  assert.equal(decisions.size, 1);
+  assert.deepEqual(decisions.get(draft.approval_sha256), {
+    version: 2,
+    decision: 'approve',
+    approval_sha256: draft.approval_sha256,
+    document_sha256: sha256(summary.out),
+  });
+  assert.deepEqual(JSON.parse(result.out).manifest, draft.manifest);
+  assert.equal(sha256(brief), draft.manifest.files_sha256['brief.md']);
+  assert.deepEqual(brief, Buffer.from(draft.files['brief.md']));
 });
