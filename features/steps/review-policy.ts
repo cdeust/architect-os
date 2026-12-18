@@ -39,6 +39,78 @@ const bullets = (body: string): string[] =>
     .filter((line) => line.startsWith('- '))
     .map((line) => line.slice(2));
 
+function passDefects(given: string[], around: Around): string[] {
+  const defects: string[] = [];
+  if (given.length !== PASSES.length) defects.push(`${given.length} passes, not ${PASSES.length}`);
+  PASSES.forEach(([label, dimension], at) => {
+    const line = given[at] ?? '';
+    if (!line.startsWith(`${label}: `)) return void defects.push(`pass ${at + 1} is not ${label}`);
+    const named = / Rubric: `([^`]+)`$/.exec(line)?.[1];
+    const expected = `packages/sandbox/${rubricFile(dimension)}`;
+    if (named !== expected)
+      return void defects.push(`the pass ${label} does not end with its rubric ${expected}`);
+    const rubric = around.launcher(rubricFile(dimension));
+    try {
+      parseRubric(rubric ?? '', dimension);
+    } catch {
+      defects.push(`the rubric of the pass ${label} does not load`);
+    }
+  });
+  return defects;
+}
+
+function refusalNamingDefects(compliance: string, important: string): string[] {
+  const defects: string[] = [];
+  for (const [where, body] of [
+    ['the pass Compliance', compliance],
+    ['the definition of Important', important],
+  ] as const) {
+    if (!body.includes('`CLAUDE.md`') || !body.includes(`"${REFUSALS}"`))
+      defects.push(`${where} does not name "${REFUSALS}" of CLAUDE.md`);
+  }
+  return defects;
+}
+
+function claudeDefects(around: Around): string[] {
+  const defects: string[] = [];
+  if (!around.claude.includes(`\n## ${REFUSALS}\n`)) defects.push(`CLAUDE.md has no section "${REFUSALS}"`);
+  if (!around.claude.includes(POINTER)) defects.push('CLAUDE.md does not point to REVIEW.md');
+  // The playbook names a page, not a byte limit. We check the source a session reads, not a viewport.
+  // We reserve the at sign in this one file: even a short instruction can import a whole manual.
+  const page = around.claude.replace(/\n$/, '').split('\n');
+  if (page.length > 54 || page.some((line) => line.length > 96 || line.includes('\t')))
+    defects.push('CLAUDE.md exceeds one page');
+  if (around.claude.includes('@')) defects.push('CLAUDE.md reserves the at sign to prevent imports');
+  if (!around.claude.includes('`docs/engineering.md`') || !around.exists('docs/engineering.md'))
+    defects.push('CLAUDE.md has lost its command and boundary reference');
+  const list = around.claude.split(`\n## ${REFUSALS}\n`)[1]?.split(/^## /m)[0] ?? '';
+  if (bullets(list).length < 16) defects.push('CLAUDE.md has fewer than sixteen refusal clauses');
+  return defects;
+}
+
+function capDefects(cap: string, notesCap: number): string[] {
+  const capped = /^Report at most (\d+) nits per review; summarize the rest as a count\.$/m.exec(cap)?.[1];
+  if (capped === undefined) return ['the cap of the nits is not written in its sentence'];
+  if (Number(capped) !== notesCap)
+    return [`the cap is ${capped} nits, the answer of the CI review takes ${notesCap} notes`];
+  return [];
+}
+
+function exclusionDefects(skipped: string, around: Around): string[] {
+  const defects: string[] = [];
+  const excluded = bullets(skipped);
+  if (excluded.length === 0) defects.push('nothing is excluded');
+  for (const line of excluded) {
+    const path = /^`([^`]+)`: /.exec(line)?.[1];
+    // A line without a path says a kind of finding, not a place.
+    if (path === undefined) continue;
+    const bare = path.replace(/\/$/, '');
+    if (!around.exists(bare) && !around.ignored.some((rule) => rule.replace(/^\//, '') === path))
+      defects.push(`the excluded path ${path} is neither in the tree nor ignored`);
+  }
+  return defects;
+}
+
 /** Why the policy is refused; nothing when it holds. */
 export function policyDefects(text: string, around: Around): string[] {
   const [head, ...parts] = text.split(/^## /m);
@@ -56,58 +128,15 @@ export function policyDefects(text: string, around: Around): string[] {
     string,
     string,
   ];
-  const defects: string[] = [];
   const given = bullets(passes);
-  if (given.length !== PASSES.length) defects.push(`${given.length} passes, not ${PASSES.length}`);
-  PASSES.forEach(([label, dimension], at) => {
-    const line = given[at] ?? '';
-    if (!line.startsWith(`${label}: `)) return void defects.push(`pass ${at + 1} is not ${label}`);
-    const named = / Rubric: `([^`]+)`$/.exec(line)?.[1];
-    const expected = `packages/sandbox/${rubricFile(dimension)}`;
-    if (named !== expected)
-      return void defects.push(`the pass ${label} does not end with its rubric ${expected}`);
-    const rubric = around.launcher(rubricFile(dimension));
-    try {
-      parseRubric(rubric ?? '', dimension);
-    } catch {
-      defects.push(`the rubric of the pass ${label} does not load`);
-    }
-  });
-  for (const [where, body] of [
-    ['the pass Compliance', given[2] ?? ''],
-    ['the definition of Important', important],
-  ] as const) {
-    if (!body.includes('`CLAUDE.md`') || !body.includes(`"${REFUSALS}"`))
-      defects.push(`${where} does not name "${REFUSALS}" of CLAUDE.md`);
-  }
-  if (!around.claude.includes(`\n## ${REFUSALS}\n`)) defects.push(`CLAUDE.md has no section "${REFUSALS}"`);
-  if (!around.claude.includes(POINTER)) defects.push('CLAUDE.md does not point to REVIEW.md');
-  // The playbook names a page, not a byte limit. We check the source a session reads, not a viewport.
-  // We reserve the at sign in this one file: even a short instruction can import a whole manual.
-  const page = around.claude.replace(/\n$/, '').split('\n');
-  if (page.length > 54 || page.some((line) => line.length > 96 || line.includes('\t')))
-    defects.push('CLAUDE.md exceeds one page');
-  if (around.claude.includes('@')) defects.push('CLAUDE.md reserves the at sign to prevent imports');
-  if (!around.claude.includes('`docs/engineering.md`') || !around.exists('docs/engineering.md'))
-    defects.push('CLAUDE.md has lost its command and boundary reference');
-  const list = around.claude.split(`\n## ${REFUSALS}\n`)[1]?.split(/^## /m)[0] ?? '';
-  if (bullets(list).length < 16) defects.push('CLAUDE.md has fewer than sixteen refusal clauses');
-  if (!/\bA Nit never blocks\b/.test(important)) defects.push('a Nit is not said never to block');
-  const capped = /^Report at most (\d+) nits per review; summarize the rest as a count\.$/m.exec(cap)?.[1];
-  if (capped === undefined) defects.push('the cap of the nits is not written in its sentence');
-  else if (Number(capped) !== around.notesCap)
-    defects.push(`the cap is ${capped} nits, the answer of the CI review takes ${around.notesCap} notes`);
-  const excluded = bullets(skipped);
-  if (excluded.length === 0) defects.push('nothing is excluded');
-  for (const line of excluded) {
-    const path = /^`([^`]+)`: /.exec(line)?.[1];
-    // A line without a path says a kind of finding, not a place.
-    if (path === undefined) continue;
-    const bare = path.replace(/\/$/, '');
-    if (!around.exists(bare) && !around.ignored.some((rule) => rule.replace(/^\//, '') === path))
-      defects.push(`the excluded path ${path} is neither in the tree nor ignored`);
-  }
-  return defects;
+  return [
+    ...passDefects(given, around),
+    ...refusalNamingDefects(given[2] ?? '', important),
+    ...claudeDefects(around),
+    ...(/\bA Nit never blocks\b/.test(important) ? [] : ['a Nit is not said never to block']),
+    ...capDefects(cap, around.notesCap),
+    ...exclusionDefects(skipped, around),
+  ];
 }
 
 const aroundOf = (root: string): Around => ({

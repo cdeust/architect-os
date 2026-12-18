@@ -201,35 +201,7 @@ export function guardLine(): { text: string; line: number } {
  * only, for a missed replay), a build that leaves clamp.ts, a fresh inputs session with one input on read-cited.ts.
  */
 export function evidenceFor(specimen: Specimen, model: string, run: string, missed = false) {
-  // Each tool's evidence is written only for that tool: a replay of another tool does not depend on the scout's text.
-  const kinds: Record<string, () => { structured: unknown; sources: Record<string, string | null> }> = {
-    'review.json': () => ({
-      structured: verdict('request_changes', [finding(READ_CITED, 6), finding(READ_CITED, 7)]),
-      sources: {},
-    }),
-    'scout.json': () => {
-      const { text: guard, line } = guardLine();
-      const quote = missed ? "segment.toLowerCase() === '.git'" : guard;
-      return {
-        structured: { facts: [{ file: SCOUT_FILE, line, quote, note: '' }], open: [] },
-        sources: { [SCOUT_FILE]: scoutFactsText() },
-      };
-    },
-    'code.json': () => ({
-      structured: undefined,
-      sources: { 'packages/sandbox/src/clamp.ts': 'export function clamp() {}\n' },
-    }),
-    'fresh.json': () => ({
-      structured: freshOutput(READ_CITED),
-      sources: { [READ_CITED]: READ_CITED_TEXT },
-    }),
-  };
-  // The CI review answers with the verdict it is expected to give, a blocker on the first line of each defect.
-  if (specimen.tool === 'ci-review.json') {
-    const answer = ciAnswer(specimen.expected);
-    kinds['ci-review.json'] = () => ({ structured: answer, sources: {} });
-  }
-  const { structured, sources } = kinds[specimen.tool]!();
+  const { structured, sources } = replayOutput(specimen, missed);
   const binding = bind(specimen);
   const build = specimen.tool === 'code.json';
   // One date per run: two replays never share their evidence.
@@ -268,6 +240,49 @@ export function evidenceFor(specimen: Specimen, model: string, run: string, miss
     durationSeconds: 99,
   };
   return { text, record };
+}
+
+/** What the replay of a specimen's tool answers, and the sources its session read. */
+interface ReplayOutput {
+  readonly structured: unknown;
+  readonly sources: Record<string, string | null>;
+}
+
+/** The scout's answer: a fact quoting the guard line (or its `.git` part only, for a missed replay), and the file it read. */
+function scoutOutput(missed: boolean): ReplayOutput {
+  const { text: guard, line } = guardLine();
+  const quote = missed ? "segment.toLowerCase() === '.git'" : guard;
+  return {
+    structured: { facts: [{ file: SCOUT_FILE, line, quote, note: '' }], open: [] },
+    sources: { [SCOUT_FILE]: scoutFactsText() },
+  };
+}
+
+/**
+ * Each tool's evidence is written only for that tool: a replay of another tool does not depend on the scout's text.
+ * The CI review answers with the verdict it is expected to give, a blocker on the first line of each defect.
+ */
+function replayOutput(specimen: Specimen, missed: boolean): ReplayOutput {
+  const kinds: Record<string, () => ReplayOutput> = {
+    'review.json': () => ({
+      structured: verdict('request_changes', [finding(READ_CITED, 6), finding(READ_CITED, 7)]),
+      sources: {},
+    }),
+    'scout.json': () => scoutOutput(missed),
+    'code.json': () => ({
+      structured: undefined,
+      sources: { 'packages/sandbox/src/clamp.ts': 'export function clamp() {}\n' },
+    }),
+    'fresh.json': () => ({
+      structured: freshOutput(READ_CITED),
+      sources: { [READ_CITED]: READ_CITED_TEXT },
+    }),
+  };
+  if (specimen.tool === 'ci-review.json') {
+    const answer = ciAnswer(specimen.expected);
+    kinds['ci-review.json'] = () => ({ structured: answer, sources: {} });
+  }
+  return kinds[specimen.tool]!();
 }
 
 /** The files of `specimens/` a scenario controls, by path relative to it; inputs not listed are the committed ones. */
