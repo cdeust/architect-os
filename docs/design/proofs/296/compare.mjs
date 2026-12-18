@@ -1,5 +1,5 @@
 // The comparison of journal §296: the TS and JS findings of the pinned checker against the measure of the compiler.
-// Usage: node compare.mjs fixed-3d48d6e-errors.txt typescript-over.tsv
+// Usage: node compare.mjs fixed-53f8e92-errors.txt typescript-over.tsv
 // Prints, per kind, the findings both give, those of the compiler alone and those of the checker alone.
 import { readFileSync } from 'node:fs';
 
