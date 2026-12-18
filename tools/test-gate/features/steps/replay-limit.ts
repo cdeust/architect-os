@@ -452,14 +452,18 @@ Then(
   },
 );
 
-Then('a refused local replay leaves no receipt of runs', function () {
-  assert.equal(repository(this).exists('reports/mutation/replay-runs.json'), false);
+Then('a refused local replay leaves no receipt of runs nor their journal', function () {
+  const repo = repository(this);
+  assert.equal(repo.exists('reports/mutation/replay-runs.json'), false);
+  assert.equal(repo.exists('reports/mutation/replay-runs.ndjson'), false);
 });
 
-// The receipt of an earlier replay, which a replay that is refused must not leave behind and one that runs must replace.
-Given('the gate repository holds the receipt of runs of an earlier replay', function () {
+// The receipt of an earlier replay and its journal, which a replay that is refused must not leave behind and one that
+// runs must replace.
+Given('the gate repository holds the receipt of runs of an earlier replay and its journal', function () {
   const repo = repository(this);
   repo.write('reports/mutation/replay-runs.json', '{"report":"stale","runs":[]}\n');
+  repo.write('reports/mutation/replay-runs.ndjson', '{"header":{"report":"stale"},"lists":["runs"]}\n');
   assert.equal(repo.exists('reports/mutation/replay-runs.json'), true);
 });
 

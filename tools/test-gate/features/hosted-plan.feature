@@ -97,6 +97,18 @@ Feature: The hosted mutation plan follows the estimated cost, and the judge deri
     And a measured sample is taken before either estimate
     And an ignored mutant costs nothing wherever it is
 
+  Scenario Outline: a mutant runs at load unless a body holds it, whatever the order of its lot: <case>
+    Then the lot with <case> is estimated at <estimate>, a load-time mutant at 1000 and any other at 10
+
+    Examples:
+      | case                                                                            | estimate |
+      | a mutant before a body, given after it                                          | 1010     |
+      | two bodies given the last first and a mutant inside the first                   | 30       |
+      | a mutant inside an outer body after the body nested in it                       | 30       |
+      | a body that starts where the one before it ends and a mutant inside it          | 30       |
+      | two bodies of one start given the smaller first and a mutant after the smaller  | 30       |
+      | a mutant after every body                                                       | 1010     |
+
   Scenario: the hosted lane policy committed with the gate loads
     Given the committed hosted lane policy
     Then the hosted lane policy is accepted

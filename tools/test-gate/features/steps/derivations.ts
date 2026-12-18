@@ -102,6 +102,22 @@ const FAULTS: Record<string, (repo: GateRepository) => Promise<void> | void> = {
     repo.write(shard(1), JSON.stringify(manifest, null, 2) + '\n');
   },
   'a manifest of lane 2 downloaded as that of lane 1': (repo) => repo.write(shard(1), repo.read(shard(2))),
+  'a manifest of lane 1 without its lots and its patterns': (repo) => {
+    const manifest = JSON.parse(repo.read(shard(1)));
+    delete manifest.lots;
+    delete manifest.patterns;
+    repo.write(shard(1), JSON.stringify(manifest, null, 2) + '\n');
+  },
+  'its own manifest of lane 1 whose first lot names no file': (repo) => {
+    const manifest = JSON.parse(repo.read(shard(1)));
+    delete manifest.lots[0].file;
+    repo.write(MANIFEST, JSON.stringify(manifest, null, 2) + '\n');
+  },
+  'a plan kept without its slices': (repo) => {
+    const plan = JSON.parse(repo.read('reports/mutation-plan.json'));
+    delete plan.slices;
+    repo.write('reports/mutation-plan.json', JSON.stringify(plan, null, 2) + '\n');
+  },
   'no plan kept by the derivation of the judge': (repo) => repo.remove('reports/mutation-plan.json'),
   'a plan kept for another commit': (repo) => {
     const plan = JSON.parse(repo.read('reports/mutation-plan.json'));
@@ -122,9 +138,9 @@ Then(
     const repo = repository(this);
     const run = counted(repo, campaign(this));
     const refused =
-      command === 'replay'
-        ? await run('replay', '1')
-        : await run('collect', JSON.stringify(campaign(this).lanes));
+      command === 'collect'
+        ? await run('collect', JSON.stringify(campaign(this).lanes))
+        : await run(command, '1');
     assert.deepEqual(refused, { status: 1, output: `porte de test hébergée : ${refusal}\n` });
   },
 );

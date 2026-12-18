@@ -205,22 +205,25 @@ function fingerprints(source: string): (mutant: Mutant) => string {
 /**
  * Whether a mutant of the lot runs when its module loads: no function body of the lot encloses it. Nothing inside a
  * body runs at load; Stryker then runs the whole suite for such a mutant (`static`), and a static mutant that survives
- * costs a whole run of the suite. A body encloses a mutant when it starts at or before it and ends at or after it: in
- * the order of their starts, a mutant is enclosed when the furthest end of the bodies started so far reaches its end,
- * one pass over the lot after the sorts.
+ * costs a whole run of the suite. A body encloses a mutant when it starts at or before it and ends at or after it. The
+ * spans of a lot are nodes of one syntax tree, nested or apart, an end being the point after the node: in the order of
+ * their starts, the larger first at one start, a body that starts before the furthest end reached so far lies inside
+ * the body that reaches it, and one that starts at or after it is apart and reaches further. So, in the order of their
+ * starts, a mutant is enclosed when the furthest end of the bodies started at or before it reaches its own end: one
+ * pass over the lot after the sorts.
  */
 function loadsWithModule(lot: Lot): (mutant: Mutant) => boolean {
   const byStart = (a: Mutant, b: Mutant) => compare(a.start, b.start);
   const bodies = lot.mutants
     .filter(({ mutatorName }) => mutatorName === 'BlockStatement' || mutatorName === 'ArrowFunction')
-    .sort(byStart);
+    .sort((a, b) => byStart(a, b) || compare(b.end, a.end));
   const atLoad = new Set<Mutant>();
   let next = 0;
   let reach: Point | null = null;
   for (const mutant of [...lot.mutants].sort(byStart)) {
     for (; next < bodies.length && compare((bodies[next] as Mutant).start, mutant.start) <= 0; next++) {
-      const { end } = bodies[next] as Mutant;
-      if (reach === null || compare(reach, end) < 0) reach = end;
+      const { start, end } = bodies[next] as Mutant;
+      if (reach === null || compare(reach, start) <= 0) reach = end;
     }
     if (reach === null || compare(reach, mutant.end) < 0) atLoad.add(mutant);
   }

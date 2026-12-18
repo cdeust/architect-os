@@ -26,8 +26,23 @@ Feature: The durations of a replay are appended as they end, and their receipt i
 
     Examples:
       | fault                                 | refusal                                                   |
-      | nothing in it                         | journal des durées : ligne 1 illisible                    |
+      | nothing in it                         | journal des durées vide                                   |
+      | no whole line                         | journal des durées vide                                   |
       | a first line that is no header        | journal des durées sans en-tête                           |
       | a line before the last cut            | journal des durées : ligne 2 illisible                    |
       | a line that is no event               | journal des durées : ligne 3 sans événement               |
       | an event of a list it did not declare | journal des durées : ligne 2 hors des listes déclarées    |
+
+  Scenario Outline: the journal of <receipt> is <journal>
+    Then the journal of the receipt "<receipt>" is "<journal>"
+
+    Examples:
+      | receipt                              | journal                                |
+      | reports/replay-shards/1/timings.json | reports/replay-shards/1/timings.ndjson |
+      | reports/runs.json.d/timings.json     | reports/runs.json.d/timings.ndjson     |
+
+  Scenario: closing a journal whose file was removed is refused by its name
+    Then closing the journal of "reports/replay-shards/1/timings.json" after its file was removed is refused, saying "reports/replay-shards/1/timings.ndjson absent"
+
+  Scenario: the timings of an earlier replay are discarded whole, and nothing beside them
+    Then discarding the timings of "reports/replay-shards/1/timings.json" removes it and its journal, and keeps those of lane 2

@@ -697,6 +697,12 @@ Then('hosted admission preserves unrelated receipts and rejects invalid lane arg
   const other = 'reports/replay-shards/2/replay.json';
   repo.write(selected, 'receipt for lane 1');
   repo.write(other, 'receipt for lane 2');
+  // The timings of an earlier replay of each lane: its receipt and its journal.
+  const timings = (lane: number) => [
+    `reports/replay-shards/${lane}/timings.json`,
+    `reports/replay-shards/${lane}/timings.ndjson`,
+  ];
+  for (const path of [...timings(1), ...timings(2)]) repo.write(path, 'earlier timings');
   assert.deepEqual(await plan(this, repo), [1]);
   for (const args of [
     [],
@@ -773,6 +779,15 @@ Then('hosted admission preserves unrelated receipts and rejects invalid lane arg
   );
   assert.equal(repo.exists(selected), false);
   assert.equal(repo.read(other), 'receipt for lane 2');
+  // Refused before it opens its journal, the replay of lane 1 leaves no timings of an earlier one, and those of lane 2.
+  assert.deepEqual(
+    timings(1).map((path) => repo.exists(path)),
+    [false, false],
+  );
+  assert.deepEqual(
+    timings(2).map((path) => repo.read(path)),
+    ['earlier timings', 'earlier timings'],
+  );
   // A new plan replaces the announced one, and touches neither a manifest nor a receipt.
   repo.write('reports/mutation-lanes.json', 'an earlier plan');
   const manifest = repo.read(MANIFEST);

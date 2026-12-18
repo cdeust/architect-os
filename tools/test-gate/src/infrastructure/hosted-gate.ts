@@ -27,7 +27,7 @@ import { requireNativeMutationReport } from './mutation-report.js';
 import { combineHostedNative, projectNative } from './mutation-shards.js';
 import { mutationCatalog, verifyMutationCatalog } from './mutation-catalog.js';
 import { CucumberRunner, recordedRun, replayAll, sha256 } from './replay.js';
-import { journalOf, openTimingJournal } from './timing-journal.js';
+import { discardTimings, openTimingJournal } from './timing-journal.js';
 import { parseReplayLimit, REPLAY_LIMIT } from './replay-limit.js';
 import type { Workspace } from './workspace.js';
 
@@ -209,8 +209,7 @@ export async function runHostedGate(
     if (command === 'inventory') workspace.remove('reports/' + MANIFEST);
     if (command === 'replay') {
       workspace.remove(receipt(lane));
-      workspace.remove(timingReceipt(lane));
-      workspace.remove(journalOf(timingReceipt(lane)));
+      discardTimings(workspace, timingReceipt(lane));
     }
     const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
     const read = (path: string) => {

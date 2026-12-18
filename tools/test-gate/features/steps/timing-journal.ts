@@ -3,7 +3,12 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { jsonText } from '../../src/infrastructure/json.js';
-import { openTimingJournal, receiptOf } from '../../src/infrastructure/timing-journal.js';
+import {
+  discardTimings,
+  journalOf,
+  openTimingJournal,
+  receiptOf,
+} from '../../src/infrastructure/timing-journal.js';
 import { Workspace } from '../../src/infrastructure/workspace.js';
 import { Given, Then, When, type GateWorld } from './repository.js';
 
@@ -99,6 +104,7 @@ const RUN = (id: string) => `["runs",{"id":"${id}","elapsedMs":${id.length}}]\n`
 const JOURNALS: Record<string, string> = {
   'third line was cut by a kill': HEAD + RUN('a') + RUN('b') + '["runs",{"id":"c","ela',
   'nothing in it': '',
+  'no whole line': '{"header":{"report":"r"},"lists":["ru',
   'a first line that is no header': '{"lists":["runs"]}\n' + RUN('a') + RUN('b'),
   'a line before the last cut': HEAD + '["runs",{"id":"a"\n' + RUN('b'),
   'a line that is no event': HEAD + RUN('a') + '{"runs":{"id":"b"}}\n',
@@ -124,3 +130,45 @@ Then('the receipt read from the journal holds the two runs', function () {
 Then('reading the journal is refused, saying {string}', function (refusal: string) {
   assert.throws(() => receiptOf(this.state['journal text'] as string), { message: refusal });
 });
+
+Then('the journal of the receipt {string} is {string}', function (receipt: string, journal: string) {
+  assert.equal(journalOf(receipt), journal);
+});
+
+/** Runs `act` on a workspace of a fresh folder, removed afterwards. */
+function inWorkspace(act: (workspace: Workspace) => void): void {
+  const directory = mkdtempSync(join(tmpdir(), 'timing-journal-'));
+  try {
+    act(new Workspace(directory));
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+Then(
+  'closing the journal of {string} after its file was removed is refused, saying {string}',
+  function (receipt: string, refusal: string) {
+    inWorkspace((workspace) => {
+      const timings = openTimingJournal(workspace, receipt, { report: 'r' }, ['runs']);
+      workspace.remove(journalOf(receipt));
+      assert.throws(() => timings.close(), { message: refusal });
+      assert.equal(workspace.read(receipt), null);
+    });
+  },
+);
+
+Then(
+  'discarding the timings of {string} removes it and its journal, and keeps those of lane 2',
+  function (receipt: string) {
+    inWorkspace((workspace) => {
+      const other = 'reports/replay-shards/2/timings.json';
+      for (const path of [receipt, journalOf(receipt), other, journalOf(other)])
+        workspace.write(path, 'earlier\n');
+      discardTimings(workspace, receipt);
+      assert.deepEqual(
+        [receipt, journalOf(receipt), other, journalOf(other)].map((path) => workspace.read(path)),
+        [null, null, 'earlier\n', 'earlier\n'],
+      );
+    });
+  },
+);

@@ -40,7 +40,7 @@ import { compileFeature } from './gherkin.js';
 import { jsonText } from './json.js';
 import { parseMutationReport } from './mutation-report.js';
 import { CucumberRunner, recordedRun, replayAll, sha256 } from './replay.js';
-import { journalOf, openTimingJournal } from './timing-journal.js';
+import { discardTimings, openTimingJournal } from './timing-journal.js';
 import { parseReplayLimit, REPLAY_LIMIT } from './replay-limit.js';
 import { literalStrykerPattern } from './stryker-pattern.js';
 import { Workspace } from './workspace.js';
@@ -187,8 +187,7 @@ async function replayCommand(
   workspace.remove(settings.record);
   // Not `timings.json`: a lane of the hosted gate writes that name, with another shape, beside its own receipt.
   const timings = join(dirname(settings.record), 'replay-runs.json');
-  workspace.remove(timings);
-  workspace.remove(journalOf(timings));
+  discardTimings(workspace, timings);
   const bytes = workspace.readBytes(config.reports.mutation);
   const text =
     bytes === null ? null : new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);

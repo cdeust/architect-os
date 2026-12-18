@@ -59,5 +59,8 @@ Feature: A hosted campaign derives its whole plan once per job that needs it, ne
       | a manifest of lane 1 whose first mutant was replaced   | replay  | inventaire différent du périmètre courant pour le lot 1                          |
       | a manifest of lane 1 that names a range of no mutant   | replay  | inventaire différent du périmètre courant pour le lot 1                          |
       | a manifest of lane 2 downloaded as that of lane 1      | replay  | inventaire différent du périmètre courant pour le lot 1                          |
+      | a manifest of lane 1 without its lots and its patterns   | replay  | inventaire différent du périmètre courant pour le lot 1                          |
+      | its own manifest of lane 1 whose first lot names no file | verify  | inventaire différent du périmètre courant pour le lot 1                          |
+      | a plan kept without its slices                           | collect | reports/mutation-plan.json : hors schéma : ✖ Invalid input: expected array, received undefined   → at slices |
       | no plan kept by the derivation of the judge            | collect | reports/mutation-plan.json absent                                                |
       | a plan kept for another commit                         | collect | reports/mutation-plan.json : plan persisté pour un autre commit, périmètre ou scope |

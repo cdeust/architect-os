@@ -731,3 +731,42 @@ Then(
 Then('a later plan without a lane policy is refused and leaves no announced plan', async function () {
   await refusesPlan(repository(this), HOSTED_LANES, null, /hosted-lanes\.json absent/);
 });
+
+// Lots whose order or nesting decides which of their mutants runs when the module loads (hosted-lots.ts,
+// `loadsWithModule`): a body, a span of a function body, holds a mutant when it starts at or before it and ends at or
+// after it, whatever the order in which the lot gives them.
+const body = (start: Mutant['start'], end: Mutant['end']) => mutant('BlockStatement', start, end);
+const plain = (start: Mutant['start'], end: Mutant['end']) => mutant('StringLiteral', start, end);
+const ORDERED_LOTS: Record<string, Mutant[]> = {
+  'a mutant before a body, given after it': [body(point(2, 1), point(4, 2)), plain(point(1, 1), point(1, 5))],
+  'two bodies given the last first and a mutant inside the first': [
+    body(point(6, 1), point(8, 2)),
+    body(point(2, 1), point(4, 2)),
+    plain(point(3, 1), point(3, 5)),
+  ],
+  'a mutant inside an outer body after the body nested in it': [
+    body(point(1, 1), point(9, 2)),
+    body(point(2, 1), point(3, 2)),
+    plain(point(5, 1), point(5, 5)),
+  ],
+  'a body that starts where the one before it ends and a mutant inside it': [
+    mutant('ArrowFunction', point(1, 1), point(1, 10)),
+    mutant('ArrowFunction', point(1, 10), point(1, 20)),
+    plain(point(1, 12), point(1, 15)),
+  ],
+  'two bodies of one start given the smaller first and a mutant after the smaller': [
+    body(point(1, 1), point(3, 2)),
+    body(point(1, 1), point(9, 2)),
+    plain(point(5, 1), point(5, 5)),
+  ],
+  'a mutant after every body': [body(point(1, 1), point(3, 2)), plain(point(5, 1), point(5, 5))],
+};
+
+Then(
+  'the lot with {} is estimated at {int}, a load-time mutant at 1000 and any other at 10',
+  function (name: string, expected: number) {
+    const mutants = ORDERED_LOTS[name];
+    assert.ok(mutants, 'no lot named ' + name);
+    assertEstimate([lot('src/a.mjs', mutants)], { fallback: 10, files: {} }, 1000, expected);
+  },
+);

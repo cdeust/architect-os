@@ -34,3 +34,7 @@ Feature: The placement of the hosted lanes visits only the spans of its own file
   Scenario: two spans of one file that cross are refused by name
     When the hosted planner places a file whose spans 2:1-6:2 and 4:1-8:2 cross
     Then the planner refuses the crossing spans of that file
+
+  Scenario: two spans of one file that touch are placed apart, not refused
+    When the hosted planner places a file whose spans 2:1-4:1 and 4:1-6:2 touch
+    Then every mutant is placed once and every lane mutates the canary

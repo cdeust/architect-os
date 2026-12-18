@@ -27,14 +27,20 @@ const SOURCE = Array.from({ length: 10 }, (_, line) => `line ${line + 1};`).join
 const COSTS = { fallback: 1, files: {} };
 const placement = (world: GateWorld) => world.state['placement'] as Placement;
 
-const at = (line: number, column: number) => ({ line, column });
-const mutant = (from: [number, number], to: [number, number], mutatorName: string, replacement: string) => ({
-  start: at(...from),
-  end: at(...to),
-  mutatorName,
-  replacement,
-  ignored: null,
-});
+/** A mutant over the span `line:column-line:column`, as the planner names it. */
+const mutant = (span: string, mutatorName: string, replacement: string): Mutant => {
+  const [start, end] = span.split('-').map((point) => {
+    const [line, column] = point.split(':').map(Number);
+    return { line: line as number, column: column as number };
+  });
+  return {
+    start: start as Mutant['start'],
+    end: end as Mutant['end'],
+    mutatorName,
+    replacement,
+    ignored: null,
+  };
+};
 const lot = (file: string, mutants: Mutant[]): Lot => ({
   file,
   mutants,
@@ -53,14 +59,14 @@ function fourToAFile(groups: number): Lot[] {
   const files = Array.from({ length: groups / 4 }, (_, index) => {
     const outer = index % 2 === 0 ? 'BlockStatement' : 'fixture';
     return lot(`src/file-${String(index).padStart(5, '0')}.mjs`, [
-      mutant([1, 1], [9, 2], outer, 'a'),
-      mutant([1, 1], [9, 2], 'fixture', 'b'),
-      mutant([2, 1], [4, 2], 'fixture', 'c'),
-      mutant([3, 1], [3, 2], 'fixture', 'd'),
-      mutant([5, 1], [6, 2], 'fixture', 'e'),
+      mutant('1:1-9:2', outer, 'a'),
+      mutant('1:1-9:2', 'fixture', 'b'),
+      mutant('2:1-4:2', 'fixture', 'c'),
+      mutant('3:1-3:2', 'fixture', 'd'),
+      mutant('5:1-6:2', 'fixture', 'e'),
     ]);
   });
-  return [...files, lot(CANARY, [mutant([1, 1], [1, 2], 'fixture', 'probe')])];
+  return [...files, lot(CANARY, [mutant('1:1-1:2', 'fixture', 'probe')])];
 }
 
 function placeHosted(world: GateWorld, lots: Lot[]) {
@@ -102,16 +108,20 @@ When(
 When('the hosted planner places a file whose spans 2:1-6:2 and 4:1-8:2 cross', function () {
   try {
     placeHosted(this, [
-      lot('src/crossed.mjs', [
-        mutant([2, 1], [6, 2], 'fixture', 'a'),
-        mutant([4, 1], [8, 2], 'fixture', 'b'),
-      ]),
-      lot(CANARY, [mutant([1, 1], [1, 2], 'fixture', 'probe')]),
+      lot('src/crossed.mjs', [mutant('2:1-6:2', 'fixture', 'a'), mutant('4:1-8:2', 'fixture', 'b')]),
+      lot(CANARY, [mutant('1:1-1:2', 'fixture', 'probe')]),
     ]);
     this.state['refusal'] = null;
   } catch (error) {
     this.state['refusal'] = (error as Error).message;
   }
+});
+
+When('the hosted planner places a file whose spans 2:1-4:1 and 4:1-6:2 touch', function () {
+  placeHosted(this, [
+    lot('src/touching.mjs', [mutant('2:1-4:1', 'fixture', 'a'), mutant('4:1-6:2', 'fixture', 'b')]),
+    lot(CANARY, [mutant('1:1-1:2', 'fixture', 'probe')]),
+  ]);
 });
 
 Then('the planner refuses the crossing spans of that file', function () {
@@ -133,8 +143,8 @@ Then('the spans are visited {int} times', function (count: number) {
 
 Then('every mutant is placed once and every lane mutates the canary', function () {
   const { lots, slices } = placement(this);
-  const key = (file: string, { start, end, mutatorName, replacement }: Mutant) =>
-    JSON.stringify([file, start, end, mutatorName, replacement]);
+  const key = (file: string, m: Mutant) =>
+    JSON.stringify([file, m.start, m.end, m.mutatorName, m.replacement]);
   const placed = slices.flatMap(({ lots: held }) =>
     held
       .filter(({ file }) => file !== CANARY)
@@ -160,59 +170,49 @@ Then(
 // file. The fixture has no measured sample: a mutant costs its load-time estimate or the fallback.
 type Group = { lot: Lot; mutants: Mutant[]; cost: number; depth: number };
 type Bucket = { groups: Group[]; cost: number; whole: Lot[] };
+type Policy = ReturnType<typeof fixturePolicy>;
 const compare = (a: Mutant['start'], b: Mutant['start']) => a.line - b.line || a.column - b.column;
 const contains = (outer: Mutant, inner: Mutant) =>
   compare(outer.start, inner.start) <= 0 && compare(inner.end, outer.end) <= 0;
+const total = (own: readonly Group[]) => own.reduce((sum, { cost }) => sum + cost, 0);
+const lightest = (pool: readonly Bucket[]) =>
+  pool.reduce((best, item) => (item.cost < best.cost ? item : best));
 
-function everyPairPlanner(lots: readonly Lot[], policy: ReturnType<typeof fixturePolicy>): HostedSlice[] {
-  const root = process.cwd();
-  const proof = lots.find(({ file }) => file === CANARY) as Lot;
-  const production = lots
-    .filter((entry) => entry !== proof)
-    .map((entry) => {
-      const bodies = entry.mutants.filter(({ mutatorName }) =>
-        ['BlockStatement', 'ArrowFunction'].includes(mutatorName),
-      );
-      const costOf = (m: Mutant) =>
-        m.ignored !== null
-          ? 0
-          : bodies.some((body) => contains(body, m))
-            ? COSTS.fallback
-            : policy.loadTimeMutantMs;
-      const sameSpan = new Map<string, Mutant[]>();
-      for (const m of entry.mutants) {
-        const key = JSON.stringify([m.start, m.end]);
-        sameSpan.set(key, [...(sameSpan.get(key) ?? []), m]);
-      }
-      const sorted = [...sameSpan.values()].sort(
-        ([a], [b]) =>
-          compare((a as Mutant).start, (b as Mutant).start) || compare((b as Mutant).end, (a as Mutant).end),
-      );
-      const own: Group[] = [];
-      for (const mutants of sorted) {
-        const depth = own.reduce(
-          (level, group) =>
-            contains(group.mutants[0] as Mutant, mutants[0] as Mutant)
-              ? Math.max(level, group.depth + 1)
-              : level,
-          0,
-        );
-        own.push({ lot: entry, mutants, depth, cost: mutants.reduce((sum, m) => sum + costOf(m), 0) });
-      }
-      return { lot: entry, own };
-    });
-  const total = (own: readonly Group[]) => own.reduce((sum, { cost }) => sum + cost, 0);
-  // The count of lanes is the committed rule (domain/hosted-lanes.ts), which the placement does not change.
-  const count = lanesForFiles(
-    production.map(({ own }) => ({
-      cost: total(own),
-      maxDepth: Math.max(0, ...own.map(({ depth }) => depth)),
-    })),
-    policy,
+/** The groups of a lot, one per span, each with its depth among every group of its file before it. */
+function everyPairGroups(entry: Lot, policy: Policy): Group[] {
+  const bodies = entry.mutants.filter(({ mutatorName }) =>
+    ['BlockStatement', 'ArrowFunction'].includes(mutatorName),
   );
+  const costOf = (m: Mutant) =>
+    m.ignored !== null
+      ? 0
+      : bodies.some((body) => contains(body, m))
+        ? COSTS.fallback
+        : policy.loadTimeMutantMs;
+  const sameSpan = new Map<string, Mutant[]>();
+  for (const m of entry.mutants) {
+    const key = JSON.stringify([m.start, m.end]);
+    sameSpan.set(key, [...(sameSpan.get(key) ?? []), m]);
+  }
+  const sorted = [...sameSpan.values()].sort(
+    ([a], [b]) =>
+      compare((a as Mutant).start, (b as Mutant).start) || compare((b as Mutant).end, (a as Mutant).end),
+  );
+  const own: Group[] = [];
+  for (const mutants of sorted) {
+    const depth = own.reduce(
+      (level, group) =>
+        contains(group.mutants[0] as Mutant, mutants[0] as Mutant) ? Math.max(level, group.depth + 1) : level,
+      0,
+    );
+    own.push({ lot: entry, mutants, depth, cost: mutants.reduce((sum, m) => sum + costOf(m), 0) });
+  }
+  return own;
+}
+
+/** The buckets of `count` lanes, each group in the lightest that holds no group of its file whose span holds its own. */
+function everyPairBuckets(production: readonly { lot: Lot; own: Group[] }[], count: number): Bucket[] {
   const buckets: Bucket[] = Array.from({ length: count }, () => ({ groups: [], cost: 0, whole: [] }));
-  const lightest = (pool: readonly Bucket[]) =>
-    pool.reduce((best, item) => (item.cost < best.cost ? item : best));
   const groups: Group[] = [];
   for (const { lot: entry, own } of production) {
     if (own.length === 0 || own.some(({ depth }) => depth >= count)) {
@@ -233,28 +233,44 @@ function everyPairPlanner(lots: readonly Lot[], policy: ReturnType<typeof fixtur
     bucket.groups.push(group);
     bucket.cost += group.cost;
   }
+  return buckets;
+}
+
+/** The slice of a bucket: its whole files, the canary, then each lot narrowed to its groups, and their patterns. */
+function everyPairSlice({ groups: assigned, whole }: Bucket, proof: Lot): HostedSlice {
+  const root = process.cwd();
+  const scoped = new Map<Lot, Mutant[]>();
+  for (const group of assigned) scoped.set(group.lot, [...(scoped.get(group.lot) ?? []), ...group.mutants]);
+  const range = (file: string, { start, end }: Mutant) =>
+    `${file}:${start.line}:${start.column - 1}-${end.line}:${end.column - 1}`;
+  return {
+    lots: [...whole, proof, ...[...scoped].map(([entry, mutants]) => ({ ...entry, whole: false, mutants }))],
+    patterns: [...whole, proof]
+      .map(({ file }) => literalStrykerPattern(root, file))
+      .concat(
+        assigned.map(({ lot: entry, mutants }) =>
+          range(literalStrykerPattern(root, entry.file), mutants[0] as Mutant),
+        ),
+      ),
+  };
+}
+
+function everyPairPlanner(lots: readonly Lot[], policy: Policy): HostedSlice[] {
+  const proof = lots.find(({ file }) => file === CANARY) as Lot;
+  const production = lots
+    .filter((entry) => entry !== proof)
+    .map((entry) => ({ lot: entry, own: everyPairGroups(entry, policy) }));
+  // The count of lanes is the committed rule (domain/hosted-lanes.ts), which the placement does not change.
+  const count = lanesForFiles(
+    production.map(({ own }) => ({
+      cost: total(own),
+      maxDepth: Math.max(0, ...own.map(({ depth }) => depth)),
+    })),
+    policy,
+  );
+  const buckets = everyPairBuckets(production, count);
   const held = buckets.filter(({ groups: assigned, whole }) => assigned.length + whole.length > 0);
   return (held.length === 0 ? buckets : held)
     .sort((a, b) => b.cost - a.cost)
-    .map(({ groups: assigned, whole }) => {
-      const scoped = new Map<Lot, Mutant[]>();
-      for (const group of assigned)
-        scoped.set(group.lot, [...(scoped.get(group.lot) ?? []), ...group.mutants]);
-      const range = (file: string, { start, end }: Mutant) =>
-        `${file}:${start.line}:${start.column - 1}-${end.line}:${end.column - 1}`;
-      return {
-        lots: [
-          ...whole,
-          proof,
-          ...[...scoped].map(([entry, mutants]) => ({ ...entry, whole: false, mutants })),
-        ],
-        patterns: [...whole, proof]
-          .map(({ file }) => literalStrykerPattern(root, file))
-          .concat(
-            assigned.map(({ lot: entry, mutants }) =>
-              range(literalStrykerPattern(root, entry.file), mutants[0] as Mutant),
-            ),
-          ),
-      };
-    });
+    .map((bucket) => everyPairSlice(bucket, proof));
 }
