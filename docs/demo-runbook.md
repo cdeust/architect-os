@@ -28,21 +28,21 @@ Two acts belong to the operator. No session, script or assistant may perform the
 - **Accepting the intent.** `plan-start` shows the intent as Define will read it, with the digest of the file and of
   the text, and waits for `accept` typed at a terminal. Without a terminal it refuses (`SPEC_INTENT_TERMINAL_REQUIRED`),
   and any other word stops it (`SPEC_INTENT_DECLINED`). Only the requester's final correction belongs in an accepted
-  intent: otherwise stop and write a new file. An intent already accepted receives no clarification question from the
-  pinned Spec, so the decisions the client would have been asked go into the intent beforehand.
+  intent: otherwise stop and write a new file. An intent already accepted receives no scope question (`feasibility_focus`, the
+  epic question) from the pinned Spec; it still receives the clarification questions of its size, answered in step 4.
 
 ## Prerequisites (the day before)
 
-| What                                                                        | How                                                                                                                         | Check                                           |
-| --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| The launcher holds the panel route of journal §279 (pull request #294)      | a clean checkout of `main` that contains §279, at one commit from step 3 to step 7                                          | `tools/plan/models.json` names `panel_reviewer` |
-| Node of `.nvmrc`, Git 2.40 or later                                         | [Workstation](workstation.md)                                                                                               | `./aos -- node --version` is that of `.nvmrc`   |
-| The launcher type-checks (a prerequisite)                                   | `./aos -- npm ci --ignore-scripts`, then `./aos -- npm run typecheck`                                                       | the typecheck exits 0                           |
-| A runtime root of 43 bytes or fewer, on a volume with more than 32 GiB free | `D=$(mktemp -d /short/path/on/a/large/volume/dmo-XXXX)`, then `mkdir "$D/r"` and its marker ([Workstation](workstation.md)) | `./aos -- npm ci --ignore-scripts` exits 0      |
-| The API key command, for `ARCHITECT_OS_CLAUDE_AUTH=api-key`                 | `~/.config/architect-os/api-key-command.json`, mode 0600, written by the owner ([journal §197](design/journal/197.md))      | the smoke test below answers `OK`               |
-| The Spec producer pinned at `2ef5006e`                                      | [Pin the Spec producer](define.md#pin-the-spec-producer), run from `$D`                                                     | `mcp-server/index.js: OK` twice, in about 5 s   |
-| GitHub CLI signed in as an account that can push to the target              | `gh auth status`                                                                                                            | `gh pr list -R cdeust/clsx-aos-demo` answers    |
-| The target repository cloned once, as `TARGET_CLONE`                        | `git clone https://github.com/cdeust/clsx-aos-demo.git`, remote `origin`                                                    | `git -C "$TARGET_CLONE" fetch origin` exits 0   |
+| What                                                                        | How                                                                                                                         | Check                                                                    |
+| --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| The launcher holds the panel route of journal §279 (pull request #294)      | a clean checkout of `main` that contains §279, at one commit from step 3 to step 7                                          | `tools/plan/models.json` names `panel_reviewer`                          |
+| Node of `.nvmrc`, Git 2.40 or later                                         | [Workstation](workstation.md)                                                                                               | `./aos` refuses a Node that is not admitted (`RUNTIME_NODE_UNSUPPORTED`) |
+| A runtime root of 43 bytes or fewer, on a volume with more than 32 GiB free | `D=$(mktemp -d /short/path/on/a/large/volume/dmo-XXXX)`, then `mkdir "$D/r"` and its marker ([Workstation](workstation.md)) | `./aos -- npm ci --ignore-scripts` exits 0                               |
+| The launcher type-checks (a prerequisite)                                   | `./aos -- npm ci --ignore-scripts`, then `./aos -- npm run typecheck`                                                       | the typecheck exits 0                                                    |
+| The API key command, for `ARCHITECT_OS_CLAUDE_AUTH=api-key`                 | `~/.config/architect-os/api-key-command.json`, mode 0600, written by the owner ([journal §197](design/journal/197.md))      | the smoke test below answers `OK`                                        |
+| The Spec producer pinned at `2ef5006e`                                      | [Pin the Spec producer](define.md#pin-the-spec-producer), run from `$D`                                                     | `mcp-server/index.js: OK` twice, in about 5 s                            |
+| GitHub CLI signed in as an account that can push to the target              | `gh auth status`                                                                                                            | `gh pr list -R cdeust/clsx-aos-demo` answers                             |
+| The target repository cloned once, as `TARGET_CLONE`                        | `git clone https://github.com/cdeust/clsx-aos-demo.git`, remote `origin`                                                    | `git -C "$TARGET_CLONE" fetch origin` exits 0                            |
 
 The smoke test costs a few cents. It proves that the host proxy reads the key without anyone seeing it:
 
@@ -151,7 +151,7 @@ Then the request, with the pinned revision and the intent in place of a descript
 ```
 
 `--intent` and `--feature` exclude each other (`FEATURE_OR_INTENT`). The rehearsal passed its intent as a plain
-`--feature` description, which carries no acceptance and so received Spec's questions; an intent file is what the host
+`--feature` description, which carries no acceptance (and so could receive the scope question); an intent file is what the host
 can have accepted at the terminal.
 
 Expected:
@@ -161,7 +161,7 @@ The request writes the policy with the `test` check of the target: use `policy.g
 (`cp "$P/policy.gen.json" "$P/policy.json"`). A target that names a check without its command is refused here, before any
 model (`FEATURE_TARGET_CHECK_UNDECLARED: test`).
 
-`--request-size tiny` is the size of this change: four sections. The request requires a size
+`--request-size tiny` is the size of this change: four sections and four to five clarifications (`clarificationRange` [4, 5] in Spec's `request-size.ts`). The request requires a size
 (`FEATURE_REQUEST_SIZE_REQUIRED`); a standard PRD of eleven sections failed its own review in the rehearsal (failures
 below).
 
@@ -172,7 +172,7 @@ under `oauth` or unset); the request writes it for every account ([journal §283
 
 What the client sees: the five models of the run and who pays them, named before any session starts.
 
-### 4. Spec: acceptance of the intent, Define, Plan, independent review (operator at a terminal, real models)
+### 4. Spec: acceptance of the intent, clarifications, Define, Plan, independent review (real models)
 
 ```sh
 cd "$W" && "$AOS" plan-start --launcher "$L" --worktree "$W" --session "$NAME" \
@@ -181,17 +181,36 @@ cd "$W" && "$AOS" plan-start --launcher "$L" --worktree "$W" --session "$NAME" \
 
 Run it in the operator's own terminal. The host prints the intent as Define will read it and its two digests, then
 asks `Type accept to start Define with this revision, or stop to correct it:`. Type `accept` and press Enter. Spec then
-receives the accepted intent and asks no clarification question: the command drafts with `claude-fable-5-2`, has
-`claude-opus-5-5` review, runs the self-check, and ends. Expected at the end (exit 0):
+receives the accepted intent and skips its scope question, then asks its clarifications: the command ends with exit 1
+and `{"status":"question","run_id",…,"action_sha256",…,"action":{"header":"Round 1: …","options":[…]}}`. Write each
+answer to a new file and give it back. `plan-resume` asks no terminal, so it runs with its input closed:
+
+```sh
+printf '%s\n' '{"run_id":"<run_id>","action_sha256":"<action_sha256>","selected":["<exact label of the option>"],"freeform":""}' > "$P/answer-1.json"
+cd "$W" && "$AOS" plan-resume --launcher "$L" --worktree "$W" --session "$NAME" \
+  --spec-root "$S" --request "$P/request.json" --answer "$P/answer-1.json" </dev/null
+```
+
+After the clarification rounds Spec asks `Asked 4 questions. Proceed?`. Answer `proceed`, then wait for the drafting by
+`claude-fable-5-2`, the review by `claude-opus-5-5` and the self-check. Expected at the end (exit 0):
 
 ```text
 {"status":"reviewed","run_id":"run_…","step":"<name>","define":"$D/r/state/spec-planning/<name>/define.json","reviewed_plan":"…/reviewed-plan.json"}
 ```
 
-This ending, and the absence of any question, are the contract of the pinned producer; no run at the pin has measured
-them yet. If the output is a `question` all the same, stop: the staged producer is not the pinned one, so check its
-digest ([Pin the Spec producer](define.md#pin-the-spec-producer)). The drafting and review time, about 3 min 40 s, is
-that of the rehearsal's producer.
+A `question` is the normal behaviour of the clarification, not a sign of a wrong producer: a producer other than the
+pinned one is refused before it starts, by `SPEC_BUNDLE_MISMATCH` ([Pin the Spec producer](define.md#pin-the-spec-producer)).
+The pinned source gives a tiny run four to five clarification rounds and no scope question; no run at the pin has played
+them. The rounds, the answers below and the drafting time (about 3 min 40 s) are those of the rehearsal's producer.
+
+The rehearsal answered these questions; their wording changed from run to run. They fit the intent of step 3:
+
+| Question (theme)                                                               | Answer given                                                 |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------ |
+| A truthy entry whose key is not a string                                       | coerce the key by concatenation, as object keys              |
+| How to recognise a Map                                                         | `instanceof Map` in the current realm                        |
+| Change the TypeScript declarations?                                            | no, runtime only                                             |
+| Size criterion, or engines without a global `Map` (the fourth question varied) | one branch inside `toVal`, no byte limit; or guard the check |
 
 Every `plan-start` and `plan-resume` the host accepts ends its standard error, whatever its outcome, with the cost of
 that command and of the planning so far (the start and every resume of the session). Replayed as one command over the 79
