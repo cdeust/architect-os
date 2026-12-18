@@ -1224,23 +1224,23 @@ label = 12 mono
 <!-- place reflect 11 -->
 <!-- place foundation 0 -->
 <!-- brick srt-per-role -->
-<g id="brick-srt-per-role" role="group" aria-label="srt per role: five profiles · ready" data-status="ready" data-components="packages/sandbox">
-<title>srt per role: five profiles · ready</title>
-<desc>builder, reviewer, checker, module and worker, each with its writes, network and credentials; each fails eight attacks.</desc>
+<g id="brick-srt-per-role" role="group" aria-label="srt per role: six profiles · ready" data-status="ready" data-components="packages/sandbox">
+<title>srt per role: six profiles · ready</title>
+<desc>builder, reviewer, checker, module, worker and codebase, each with its writes, network and credentials; each fails eight attacks.</desc>
 <path d="M90 7546H526Q536 7546 536 7556V7708Q536 7732 512 7732H76Q66 7732 66 7722V7570Q66 7546 90 7546Z" fill="#e2ddd6"/>
 <path d="M88 7540H524Q534 7540 534 7550V7702Q534 7726 510 7726H74Q64 7726 64 7716V7564Q64 7540 88 7540Z" fill="#f8f7f2" stroke="#dad5ce"/>
 <rect x="88" y="7561" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
 <text x="106" y="7572" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
 <text x="159" y="7572" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">▲ beyond</text>
 <text x="510" y="7572" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">packages/sandbox</text>
-<text x="88" y="7602" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">srt per role: five profiles</text>
-<text x="88" y="7628" data-type-role="brick-text" font-size="15" fill="#4b4038">builder, reviewer, checker, module and worker, each with its</text>
-<text x="88" y="7648" data-type-role="brick-text" font-size="15" fill="#4b4038">writes, network and credentials; each fails eight attacks.</text>
+<text x="88" y="7602" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">srt per role: six profiles</text>
+<text x="88" y="7628" data-type-role="brick-text" font-size="15" fill="#4b4038">builder, reviewer, checker, module, worker and codebase, each</text>
+<text x="88" y="7648" data-type-role="brick-text" font-size="15" fill="#4b4038">with its writes, network and credentials; each fails eight attacks.</text>
 <text x="88" y="7708" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Hooks, p. 40-43</text>
 <path d="M1070 9594H1510Q1520 9594 1520 9604V9754Q1520 9780 1494 9780H1060Q1050 9780 1050 9770V9614Q1050 9594 1070 9594Z" fill="#e2ddd6"/>
 <path d="M1068 9588H1508Q1518 9588 1518 9598V9748Q1518 9774 1492 9774H1058Q1048 9774 1048 9764V9608Q1048 9588 1068 9588Z" fill="#eddccf" stroke="#dad5ce"/>
 <text x="1072" y="9620" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">▲ beyond</text>
-<text x="1072" y="9650" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">srt per role: five profiles</text>
+<text x="1072" y="9650" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">srt per role: six profiles</text>
 <text x="1072" y="9676" data-type-role="brick-text" font-size="15" fill="#4b4038">architect-os: kernel denials per role: a hook is bypassed by</text>
 <text x="1072" y="9696" data-type-role="brick-text" font-size="15" fill="#4b4038">rewording, denyWrite is not.</text>
 <text x="1072" y="9756" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Hooks, p. 41</text>
