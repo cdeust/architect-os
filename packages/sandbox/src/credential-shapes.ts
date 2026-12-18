@@ -69,27 +69,21 @@ export function readCredentialShapes(path = credentialShapesFile()): CredentialS
 export const CREDENTIAL_SHAPES: readonly CredentialShape[] = readCredentialShapes();
 
 /**
- * `text` tel qu'il se lit, comme le lit la garde : les caractères de format retirés (`\p{Cf}` : U+200B ne coupe pas
- * une clé ; un autre caractère ignorable, U+034F ou U+FE0F, la coupe encore, jusqu'à `fix/one-relay`, journal 284), les
- * formes de compatibilité repliées (NFKC).
+ * Le nom de la première forme que `text` porte tel qu'il se lit, ou `undefined`. Comme la garde : les caractères de
+ * format retirés (un caractère de format, comme U+200B, ne coupe pas une clé), les formes de compatibilité repliées (NFKC).
  */
-export function visibleText(text: string): string {
-  return text.replace(/\p{Cf}/gu, '').normalize('NFKC');
-}
-
-/** Le nom de la première forme que `text` porte tel qu'il se lit (`visibleText`), ou `undefined`. */
 export function findCredential(
   text: string,
   shapes: readonly CredentialShape[] = CREDENTIAL_SHAPES,
 ): string | undefined {
-  const visible = visibleText(text);
+  const visible = text.replace(/\p{Cf}/gu, '').normalize('NFKC');
   return shapes.find(({ pattern }) => pattern.test(visible))?.name;
 }
 
 /**
  * Le nom de la première forme que portent les octets d'un fichier, quel que soit son encodage, ou `undefined`. Deux
  * lectures, toutes deux totales (aucun fichier n'est « binaire, donc non lu ») : en UTF-8, un octet invalide devenant
- * U+FFFD, pour ce qu'un texte donne à lire (`visibleText` : un caractère de format ne coupe pas une clé) ; puis octet par octet
+ * U+FFFD, pour ce qu'un texte donne à lire (un caractère de format ne coupe pas une clé) ; puis octet par octet
  * (Latin-1), les octets NUL retirés, pour une clé écrite en UTF-16 ou en UTF-32, ou posée parmi des octets qui ne sont
  * pas du texte. Une forme est de l'ASCII : aucune des deux lectures ne dépend de la machine.
  */

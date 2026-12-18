@@ -109,6 +109,10 @@ export function withComposedCredentials(text: string): string {
     .replaceAll('<anthropic api key>', anthropic)
     .replaceAll('<github token>', `${'gh'}p_${'A'.repeat(24)}`)
     .replaceAll(
+      '<github token cut by a zero-width character and a combining mark>',
+      `${'gh'}p_${'A'.repeat(12)}\\u200b\\u0301${'A'.repeat(12)}`,
+    )
+    .replaceAll(
       '<anthropic key cut by a zero-width character>',
       `${'sk'}-ant-\\u200bapi03-${'A'.repeat(12)}`,
     );

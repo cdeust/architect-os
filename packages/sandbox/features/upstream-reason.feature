@@ -24,15 +24,16 @@ Feature: the reason of a refused answer, kept by the proxy and read back for the
       | the credential sent is withheld, never quoted  | {"error":{"message":"bearer host-credential refused"}}                                                            | -               | {"error_message_withheld":"credential"}                               |
       | a credential shape is withheld by its name     | {"error":{"message":"key <github token>"}}                                                                        | -               | {"error_message_withheld":"github-token"}                             |
       | a shape cut by a zero-width character still is | {"error":{"message":"key <anthropic key cut by a zero-width character>"}}                                         | -               | {"error_message_withheld":"anthropic-api-key"}                        |
+      | a shape cut by a zero-width character and a combining mark still is | {"error":{"message":"key <github token cut by a zero-width character and a combining mark>"}} | - | {"error_message_withheld":"github-token"} |
 
-  # expected because: « Dérive la fenêtre de la règle elle-même : 2 × (borne + 1) unités UTF-16 pour couvrir les 301 points de code cités, plus FRAGMENT − 1 » (décision sur ada34f5b) : un fragment qui touche le texte cité est lu entier, rien au-delà ; 617 unités pour un message
-  Scenario: a fragment of a credential is looked for in the first 617 code units of the message, no further
-    When I read the reason of an error whose message is 299 times "😀" then "Kq7mZ2vXp9LwR4tY", with the credential sent "Kq7mZ2vXp9LwR4tYb8NcJ1hGf6DsA3eU0iOoPkLmNnBbVvCcXxZzQqWwEeRrTtYy"
+  # expected because: « Une seule recherche, sur la citation telle qu'elle sera écrite […] une suite à cheval sur la coupe n'y laisse que 15 caractères au plus » (décision sur 36718894)
+  Scenario: a credential is looked for in the quote as it is cut, and in nothing past it
+    When I read the reason of an error whose message is 284 times "x" then "Kq7mZ2vXp9LwR4tY", with the credential sent "Kq7mZ2vXp9LwR4tYb8NcJ1hGf6DsA3eU0iOoPkLmNnBbVvCcXxZzQqWwEeRrTtYy"
     Then the reason withholds the message for the credential
-    When I read the reason of an error whose message is 300 times "😀" then "aKq7mZ2vXp9LwR4tY", with the credential sent "Kq7mZ2vXp9LwR4tYb8NcJ1hGf6DsA3eU0iOoPkLmNnBbVvCcXxZzQqWwEeRrTtYy"
+    When I read the reason of an error whose message is 284 times "x" then "Kq7mZ2vXp9LwR4tYz", with the credential sent "Kq7mZ2vXp9LwR4tYb8NcJ1hGf6DsA3eU0iOoPkLmNnBbVvCcXxZzQqWwEeRrTtYy"
     Then the reason withholds the message for the credential
-    When I read the reason of an error whose message is 301 times "😀" then "Kq7mZ2vXp9LwR4tY", with the credential sent "Kq7mZ2vXp9LwR4tYb8NcJ1hGf6DsA3eU0iOoPkLmNnBbVvCcXxZzQqWwEeRrTtYy"
-    Then the reason keeps the message 300 times "😀" and "…", quoted
+    When I read the reason of an error whose message is 285 times "x" then "Kq7mZ2vXp9LwR4tY", with the credential sent "Kq7mZ2vXp9LwR4tYb8NcJ1hGf6DsA3eU0iOoPkLmNnBbVvCcXxZzQqWwEeRrTtYy"
+    Then the reason keeps the message 285 times "x" and "Kq7mZ2vXp9LwR4t…", quoted
 
   # expected because: « un identifiant de 2000 unités reflété au point de code 12 était gardé, et 288 caractères de son préfixe cités » (relecture de ada34f5b) : ses 16 premiers caractères sont dans la fenêtre, quelle que soit sa longueur
   Scenario: a credential of 2000 code units, reflected near the start, is withheld
@@ -52,6 +53,11 @@ Feature: the reason of a refused answer, kept by the proxy and read back for the
       | its first 16 characters | {"error":{"message":"model: Kq7mZ2vXp9LwR4tY"}} | {"error_message_withheld":"credential"} |
       | its first 15 characters | {"error":{"message":"model: Kq7mZ2vXp9LwR4t"}} | {"error_message":"\\"model: Kq7mZ2vXp9LwR4t\\""} |
       | its last 40 characters | {"error":{"message":"model: f6DsA3eU0iOoPkLmNnBbVvCcXxZzQqWwEeRrTtYy"}} | {"error_message_withheld":"credential"} |
+      | it whole, in four runs of 16 each ended by a combining mark | {"error":{"message":"model: Kq7mZ2vXp9LwR4tY\\u0301b8NcJ1hGf6DsA3eU\\u03010iOoPkLmNnBbVvCc\\u0301XxZzQqWwEeRrTtYy\\u0301"}} | {"error_message_withheld":"credential"} |
+      | 16 characters with combining grapheme joiners U+034F between them | {"error":{"message":"model: Kq7m\\u034fZ2vX\\u034fp9Lw\\u034fR4tY"}} | {"error_message_withheld":"credential"} |
+      | 16 characters with variation selectors U+FE0F between them | {"error":{"message":"model: Kq7m\\ufe0fZ2vX\\ufe0fp9Lw\\ufe0fR4tY"}} | {"error_message_withheld":"credential"} |
+      | 16 characters with Hangul fillers U+3164 between them, ignorable but no mark | {"error":{"message":"model: Kq7m\\u3164Z2vX\\u3164p9Lw\\u3164R4tY"}} | {"error_message_withheld":"credential"} |
+      | 16 characters with an Arabic number sign U+0600, a format character but no ignorable | {"error":{"message":"model: Kq7mZ2vX\\u0600p9LwR4tY"}} | {"error_message_withheld":"credential"} |
       | 16 characters from its middle | {"error":{"message":"model: J1hGf6DsA3eU0iOo is unknown"}} | {"error_message_withheld":"credential"} |
       | 15 characters from its middle | {"error":{"message":"model: J1hGf6DsA3eU0iO is unknown"}} | {"error_message":"\\"model: J1hGf6DsA3eU0iO is unknown\\""} |
       | it whole, in lower case | {"error":{"message":"model: kq7mz2vxp9lwr4tyb8ncj1hgf6dsa3eu0ioopklmnnbbvvccxxzzqqwweerrttyy"}} | {"error_message_withheld":"credential"} |
@@ -61,12 +67,23 @@ Feature: the reason of a refused answer, kept by the proxy and read back for the
       | 16 characters as the request id of the body | {"error":{"message":"m"},"request_id":"Kq7mZ2vXp9LwR4tY"} | {"error_message":"\\"m\\""} |
       | a credit refusal of the API | {"error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."}} | {"error_message":"\\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\\""} |
       | a model the API does not know | {"error":{"type":"not_found_error","message":"model: claude-opus-5-5"}} | {"error_message":"\\"model: claude-opus-5-5\\""} |
+      | an API key the API refuses | {"error":{"type":"authentication_error","message":"invalid x-api-key"}} | {"error_message":"\\"invalid x-api-key\\""} |
       | groups of 8 split by spaces, a limit (journal 284) | {"error":{"message":"model: Kq7mZ2vX p9LwR4tY b8NcJ1hG"}} | {"error_message":"\\"model: Kq7mZ2vX p9LwR4tY b8NcJ1hG\\""} |
 
   # expected because: « la décision porte sur ce qui sort. Teste aussi la citation telle qu'elle est coupée » (relecture de cc89cace) : une marque combinante au 301ᵉ point de code se compose par NFKC avec le 300ᵉ et casse la suite lue, pas la suite citée
   Scenario: 16 characters of a credential that end the quote, then a combining mark it cuts, withhold the message
     When I read the reason of an error whose message is 284 times "x" then the JSON string '"0123456789abcdee\u0301tail"', with the credential sent "0123456789abcdeeffffffffffffffff0123456789abcdef0123456789abcdef"
     Then the reason withholds the message for the credential
+
+  # expected because: « NFKC compose : le résultat dépend des caractères voisins […] On arrête de chercher sur un texte composé » (décision sur 36718894) : chaque caractère se plie seul
+  Scenario Outline: 16 characters of a credential followed by a combining mark, with no cut, withhold the message: <case>
+    When I read the reason of an error whose message is 0 times "x" then the JSON string '<message>', with the credential sent "0123456789abcdeeffffffffffffffff0123456789abcdef0123456789abcdef"
+    Then the reason withholds the message for the credential
+
+    Examples:
+      | case                                       | message                                |
+      | the mark right after them                  | "0123456789abcdee\u0301tail"           |
+      | a zero-width character, then the mark      | "0123456789abcdee\u200b\u0301tail"     |
 
   Scenario: a message exactly at the bound is kept whole; one code point over is cut, then marked
     When I read the reason of an error whose message is 300 times "a"
@@ -96,6 +113,7 @@ Feature: the reason of a refused answer, kept by the proxy and read back for the
   # expected because: « Même chose pour le type avec la borne 64 » (relecture de cc89cace) : le type est décidé sur ce qui est cité
   Scenario: 16 characters of a credential that end a type at its bound, then a combining mark it cuts, keep no type
     Then the error type of 48 times "x" then the JSON string '"0123456789abcdee\u0301"', with the credential sent "0123456789abcdeeffffffffffffffff0123456789abcdef0123456789abcdef", is absent
+    And the error type of 0 times "x" then the JSON string '"0123456789abcdee\u200b\u0301"', with the credential sent "0123456789abcdeeffffffffffffffff0123456789abcdef0123456789abcdef", is absent
 
   Scenario: an error type of any form but an identifier is bounded to 64 code points and quoted
     Then the error type of '{"error":{"type":"invalid_request_error"}}' is "invalid_request_error"

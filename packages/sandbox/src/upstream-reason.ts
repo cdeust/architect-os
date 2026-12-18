@@ -1,4 +1,4 @@
-import { findCredential, visibleText } from './credential-shapes.js';
+import { findCredential } from './credential-shapes.js';
 import { quoted } from './quoted.js';
 
 /**
@@ -10,7 +10,8 @@ import { quoted } from './quoted.js';
  * any case, as its model. So the message is bounded, then quoted by `quoted` (control, bidirectional and format
  * characters, U+200B among them, written as `\uXXXX`), and withheld whole when it carries a credential of the request (the one the relay
  * sent, the key its caller presented; `RequestSecrets`) or a credential shape; a type or a request id that carries one
- * is not kept. A credential the session cut into pieces shorter than `FRAGMENT`, or encoded, is not recognised. The
+ * is not kept. A credential the session cut into pieces shorter than `FRAGMENT` between visible characters, or encoded, is not
+ * recognised. The
  * request itself, its body and its headers, is never kept.
  */
 export interface UpstreamReason {
@@ -56,14 +57,25 @@ const SHAPE_NAME = /^[a-z][a-z-]{0,63}$/;
  */
 export interface RequestSecrets {
   /**
-   * Whether `text`, read as `visibleText` reads it and in any case, holds `FRAGMENT` consecutive characters of one of
-   * the credentials, or the whole of one that is shorter.
+   * Whether `text`, read as `folded` reads it, holds `FRAGMENT` consecutive characters of one of the credentials, or the
+   * whole of one that is shorter.
    */
   readonly carriedBy: (text: string) => boolean;
 }
 
-/** A text as a credential is compared in it: as `visibleText` reads it, in upper case (`ı` is `I`, as `i` is). */
-const folded = (text: string) => visibleText(text).toUpperCase();
+/**
+ * The characters a reader does not see: format characters and default ignorables (U+200B, U+034F, U+FE0F, U+3164…).
+ * Local until the contract's `unseenCharacters` lands with #299: then one class for every reader (journal 284).
+ */
+const UNSEEN = /[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
+/**
+ * A text as a credential is looked for in it, each character on its own, never composed with its neighbours: unseen
+ * characters removed, then compatibility forms decomposed (NFKD) and their marks removed. NFKC would compose a mark
+ * with the character before it, and break a run that the quote still writes whole. Case is kept: shapes need it.
+ */
+const bare = (text: string) => text.replace(UNSEEN, '').normalize('NFKD').replace(/\p{M}/gu, '');
+/** A bare text in upper case, to compare credentials in any case (`ı` is `I`, as `i` is). */
+const folded = (text: string) => bare(text).toUpperCase();
 
 /**
  * The credentials `secrets` as `RequestSecrets`. Their runs of `FRAGMENT` characters are cut once, at the first text
@@ -95,23 +107,21 @@ export function requestSecrets(secrets: readonly string[]): RequestSecrets {
 
 /**
  * What a record keeps of a text of the upstream: its first `bound` code points (never cut inside a surrogate pair),
- * `…` after a cut, quoted; or the name of the credential it carries. Only its first code units are read: those that
- * can hold `bound` code points and one more, and `FRAGMENT - 1` past them, so that a run of a credential that starts
- * within them is read whole, and nothing further. A run the text cut there, or one that starts past them, leaves
- * nothing of 16 characters in the quote; a credential shape cut there leaves at most 15 of its characters in it.
- * What comes out is looked at too, as it is cut: NFKC composes a combining mark past the cut with the character
- * before it, so a run the quote holds may be broken in the text read, never in the quote itself.
+ * `…` after a cut, quoted; or the name of the credential it carries. The decision is made on what comes out, the text
+ * as it is cut, and on nothing else: a run of a credential that the cut splits leaves at most 15 of its characters in
+ * the quote. Only the first code units are read, those that can hold `bound` code points and the one that says
+ * whether there is a cut: the bound of the work.
  */
 function kept(
   text: string,
   bound: number,
   secrets: RequestSecrets,
 ): { readonly quote: string } | { readonly withheld: string } {
-  const read = text.slice(0, 2 * (bound + 1) + FRAGMENT - 1);
+  const read = text.slice(0, 2 * (bound + 1));
   const points = Array.from(read);
   const over = points.length > bound;
   const cut = over ? points.slice(0, bound).join('') : read;
-  const withheld = credentialIn(read, secrets) ?? credentialIn(cut, secrets);
+  const withheld = credentialIn(cut, secrets);
   if (withheld !== undefined) return { withheld };
   return { quote: quoted(over ? `${cut}…` : cut) };
 }
@@ -135,7 +145,7 @@ function isBoundedQuote(text: unknown, bound: number): boolean {
  * else the name of the credential shape it holds (`credential-shapes.json`), else undefined.
  */
 function credentialIn(text: string, secrets: RequestSecrets): string | undefined {
-  return secrets.carriedBy(text) ? CREDENTIAL : findCredential(text);
+  return secrets.carriedBy(text) ? CREDENTIAL : findCredential(bare(text));
 }
 
 /**
