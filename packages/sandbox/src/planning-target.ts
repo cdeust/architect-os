@@ -104,6 +104,9 @@ export function targetDescription(
     checks,
     // The same accepted bytes, read for the declarations of the checks the description requires (journal §280).
     required: requiredStepChecks(raw),
+    // Whether a gate stands for the acceptance of the change: only the launcher's own target may declare one; a
+    // description read on the host never does (its command would run outside any sandbox).
+    gated: isLauncherTarget && (raw as { requires: { gate: unknown } }).requires.gate !== 'none',
     // Bound a later local stability check to the very bytes read here, without expanding the sealed target.
     targetBytes: bytes.byteLength,
     target: {
@@ -133,12 +136,13 @@ function planningPolicy(target: ReturnType<typeof targetDescription>['target'], 
  */
 export function readPlanningTarget(path: string, worktree: string) {
   if (!isAbsolute(worktree)) throw Error('SPEC_POLICY_SOURCE_INVALID');
-  const { target, required } = targetDescription(path, worktree, committedLauncherTarget, () => {
+  const { target, required, gated } = targetDescription(path, worktree, committedLauncherTarget, () => {
     throw Error('SPEC_POLICY_SOURCE_INVALID');
   });
   const written: readonly RequiredCheck[] = required === 'none' ? [] : required;
   return {
     policy: planningPolicy(target, worktree),
+    gated,
     checks: {
       declared: written.flatMap((check) => (typeof check === 'string' ? [] : [check])),
       undeclared: written.flatMap((check) => (typeof check === 'string' ? [check] : [])),
