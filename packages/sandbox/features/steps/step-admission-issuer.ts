@@ -527,6 +527,9 @@ const changes: Record<string, (item: Issuance) => void> = {
   },
   'a relative folder': (item) => Object.assign(item.request, { folder: 'intake/delivery' }),
   'a changed brief': (item) => writeFileSync(join(item.request.folder, 'brief.md'), 'Another task.\n'),
+  'a changed plan document': (item) =>
+    writeFileSync(join(item.request.folder, 'plan.md'), '# Plan: delivery\n\nAnother objective.\n'),
+  'a missing plan document': (item) => rmSync(join(item.request.folder, 'plan.md')),
   'a missing brief': (item) => rmSync(join(item.request.folder, 'brief.md')),
   'a brief that is a directory': (item) => {
     rmSync(join(item.request.folder, 'brief.md'));

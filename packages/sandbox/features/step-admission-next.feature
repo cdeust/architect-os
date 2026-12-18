@@ -80,6 +80,8 @@ Feature: The production issuer admits a step:next refusal-brief pass from its ve
       | defect                                                       | code                            |
       | a tampered brief.md in the next folder                       | ADMIT_INPUTS_MISMATCH           |
       | a tampered step.json in the next folder                      | ADMIT_INPUTS_MISMATCH           |
+      | a tampered plan.md in the next folder                        | ADMIT_INPUTS_MISMATCH           |
+      | a next folder without its plan.md                            | ADMIT_INPUTS_MISMATCH           |
       | a previous step whose outcome is passed                      | ADMIT_NEXT_NOT_REFUSED          |
       | a previous receipt from another step                         | ADMIT_PREVIOUS_RECEIPT_MISMATCH |
       | a previous receipt from another step with matching digest    | ADMIT_PREVIOUS_RECEIPT_MISMATCH |

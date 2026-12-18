@@ -676,6 +676,13 @@ const start = (s: Step, args: string): Promise<void> => {
           .update(JSON.stringify(evidence.payload))
           .digest('hex');
       }
+      // A receipt sealed for the same manifest but another document than the folder's plan.md (journal, §282).
+      if (s.refusedAdmission === 'another plan document') {
+        evidence.payload.approval = { ...evidence.payload.approval, document_sha256: 'b'.repeat(64) };
+        evidence.approved_sha256 = createHash('sha256')
+          .update(JSON.stringify(evidence.payload))
+          .digest('hex');
+      }
       if (s.refusedAdmission === 'failed specimen') {
         evidence.payload.specimens[0]!.results[0]!.observed = { verdict: 'refuse', findings: [] };
         evidence.approved_sha256 = createHash('sha256')

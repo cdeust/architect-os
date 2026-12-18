@@ -270,6 +270,10 @@ function admitFirstPass(
     'scout.history.md': 'Where is the CI-only stop enforced?\n',
   };
   for (const [file, text] of Object.entries(files)) writeFileSync(join(folder, file), text);
+  // The document the operator approved, beside the bundle as `plan materialize` writes it, out of the manifest whose
+  // digest it shows (journal, §282).
+  const document = '# Operator Plan\n';
+  writeFileSync(join(folder, 'plan.md'), document);
 
   const define = hash('reviewed Define');
   const manifest = {
@@ -294,7 +298,7 @@ function admitFirstPass(
     version: 2 as const,
     decision: 'approve' as const,
     approval_sha256,
-    document_sha256: hash('# Operator Plan\n'),
+    document_sha256: hash(document),
   };
   const plan: issuer.ApprovedPlan = {
     manifest,
@@ -349,7 +353,18 @@ function admitFirstPass(
     host,
   );
   const receipt = version === 1 ? sealedBeforeApprovalAuthority(issued) : issued;
-  return { root, runtimeRoot, worktree, authority, host, env, folder, files, receipt };
+  // What the folder holds, as Step reads it: the bundle and the approved document beside it.
+  return {
+    root,
+    runtimeRoot,
+    worktree,
+    authority,
+    host,
+    env,
+    folder,
+    files: { ...files, 'plan.md': document },
+    receipt,
+  };
 }
 
 /**
@@ -608,7 +623,7 @@ Given(
     assert.equal(record.outcome, 'refused');
     assert.equal(record.admission_sha256, first.receipt.approved_sha256);
     // The order `runStep` writes, which is not the sorted order of the receipt: the joint must hold on it.
-    assert.deepEqual(Object.keys(record.inputs), ['brief.md', 'step.json', 'scout.history.md']);
+    assert.deepEqual(Object.keys(record.inputs), ['brief.md', 'step.json', 'scout.history.md', 'plan.md']);
     assert.equal(fingerprintTree(worktree).clean, true);
   },
 );
@@ -662,6 +677,12 @@ Given('the next-pass admission is altered by {string}', function (defect: string
     'the target was edited since the refused pass': () => {
       const file = join(item.root, 'target.json');
       writeFileSync(file, readFileSync(file, 'utf8') + '\n');
+    },
+    'a tampered plan.md in the next folder': () => {
+      writeFileSync(join(item.nextFolder, 'plan.md'), '# Operator Plan\n\nAnother objective.\n');
+    },
+    'a next folder without its plan.md': () => {
+      rmSync(join(item.nextFolder, 'plan.md'));
     },
     'a tampered brief.md in the next folder': () => {
       writeFileSync(
@@ -1008,6 +1029,7 @@ When(
       'brief.md': readFileSync(join(item.nextFolder, 'brief.md'), 'utf8'),
       'step.json': readFileSync(join(item.nextFolder, 'step.json'), 'utf8'),
       'scout.history.md': readFileSync(join(item.nextFolder, 'scout.history.md'), 'utf8'),
+      'plan.md': readFileSync(join(item.nextFolder, 'plan.md'), 'utf8'),
     };
     const runId2 = `test-admit-next-${randomUUID().slice(0, 8)}`;
     const runStateRoot2 = join(item.runtimeRoot, 'state', 'steps', runId2);
@@ -1047,6 +1069,7 @@ function subjectForFolder(
         readFileSync(join(folder, `scout.${name}.md`), 'utf8'),
       ]),
     ),
+    'plan.md': readFileSync(join(folder, 'plan.md'), 'utf8'),
   };
   return {
     name: stepName,

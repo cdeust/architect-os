@@ -210,8 +210,8 @@ Feature: The Step admission receipt binds the approved work and its launcher
   Scenario: A receipt without a delivery target is refused by Step
     Then Step admission refuses a receipt without a delivery target
 
-  Scenario: A receipt sealed with the retired selection of operator summaries is refused
-    Then a V1 or V2 receipt is admitted, and one that still carries the retired selection of summaries is refused
+  Scenario: A receipt is admitted with the plan.md its approval binds, and one sealed with the retired selection of operator summaries is refused
+    Then a V1 or V2 receipt is admitted with its own folder, and one that still carries the retired selection of summaries is refused
 
   Scenario: Parsing a sealed Step admission receipt returns the valid receipt
     Then parseSealedStepAdmission accepts a valid sealed Step receipt

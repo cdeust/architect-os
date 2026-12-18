@@ -38,6 +38,17 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
       And the step stderr is "architect-os step: STEP_ADMISSION_SPECIMEN_KIND"
       And no session was started
 
+    Scenario: a folder whose plan.md is not the document its receipt approved is refused before any session
+      Given a step folder
+      And the step folder holds a step.json with a build and "no review"
+      And the step folder holds the file "brief.md" with the content "Build from the accepted plan."
+      And the step folder holds the file "plan.md" with the content "# Plan: demo"
+      And the step has "another plan document" admission evidence
+      When I run the step with the arguments "<folder>"
+      Then the step exits with 2
+      And the step stderr is "architect-os step: STEP_ADMISSION_REQUIRED"
+      And no session was started
+
     Scenario: approved prompts and profiles are frozen before any opening of the proxy
       Then native launch reads the frozen launcher even after the original changes
 

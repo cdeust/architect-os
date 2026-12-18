@@ -175,24 +175,42 @@ Then("the Step authority is located in the operating-system user's configuration
 
 // Synthetic authorities only. A newly issued Plan is always V2; existing V1 receipts still parse.
 Then(
-  'a V1 or V2 receipt is admitted, and one that still carries the retired selection of summaries is refused',
+  'a V1 or V2 receipt is admitted with its own folder, and one that still carries the retired selection of summaries is refused',
   function () {
     const { original, receipt } = approval();
     const legacy = parseStepAdmissionPayload(receipt.payload);
-    const current = parseStepAdmissionPayload({
-      ...legacy,
-      approval: { ...legacy.approval, version: 2, document_sha256: sha('fixture Plan document') },
-    });
+    // A V2 approval binds the bytes of plan.md, which the folder holds beside the bundle (journal, §282).
+    const withDocument = { ...original, inputs: { ...original.inputs, 'plan.md': '# Plan: fixture\n' } };
+    const current = parseStepAdmissionPayload(admittedFixture(withDocument).payload);
+    assert.equal(current.approval.version, 2);
+    assert.equal(current.approval.approval_sha256, legacy.approval.approval_sha256);
     const envelope = (subject: object) => ({
       version: 1,
       payload: subject,
       approved_sha256: sha(JSON.stringify(subject)),
     });
-    for (const subject of [legacy, current]) {
+    for (const [subject, folder] of [
+      [legacy, original],
+      [current, withDocument],
+    ] as const) {
       const sealed = envelope(subject);
-      assert.equal(requireStepAdmission(sealed, original), sealed.approved_sha256);
+      assert.equal(requireStepAdmission(sealed, folder), sealed.approved_sha256);
       assert.deepEqual(parseSealedStepAdmission(sealed), sealed);
     }
+    // The document is the one approved, or the receipt is not the folder's: absent, another, or one a V1 never bound.
+    const anotherDocument = {
+      ...withDocument,
+      inputs: { ...withDocument.inputs, 'plan.md': '# Plan: other\n' },
+    };
+    for (const [subject, folder] of [
+      [current, original],
+      [current, anotherDocument],
+      [legacy, withDocument],
+    ] as const)
+      assert.throws(
+        () => requireStepAdmission(envelope(subject), folder),
+        /STEP_ADMISSION_EVIDENCE_MISMATCH/,
+      );
     // The shape a receipt sealed before journal §282 gave the operator's selection, its own seal recomputed: the
     // strict schema of the payload has no such key, so neither Step, Deliver nor the issuer of a next pass reads it.
     const retired = envelope({
@@ -215,7 +233,7 @@ Then(
     });
     assert.equal(parseSealedStepAdmission(retired), undefined);
     assert.throws(() => parseStepAdmissionPayload(retired.payload), /publication/);
-    assert.throws(() => requireStepAdmission(retired, original), /publication/);
+    assert.throws(() => requireStepAdmission(retired, withDocument), /publication/);
   },
 );
 

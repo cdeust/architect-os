@@ -1262,22 +1262,15 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       record: recordText,
       seconds: Math.floor(startedAt.getTime() / 1000),
       beforeAdvance(commit) {
-        // Les documents d'un Plan (journal, §282) : ceux que le reçu a admis, lus dans l'objet Git avant que la
-        // branche avance, et non dans le dossier publié qu'une écriture aurait pu changer entre-temps.
-        const documents = [SPEC_DOCUMENT, PLAN_DOCUMENT].filter((file) => inputs[file] !== undefined);
         // La preuve R2 lue dans l'objet Git. Elle n'autorise ni une relance après succès (§163), ni une livraison à
         // la place du journal de Deliver.
         const keepProof =
           record.outcome === 'refused' || record.reviews.some(({ criteria }) => criteria !== undefined);
-        if (!keepProof && documents.length === 0) return;
-        const blobs = deps.repository.blobs(tree.commit, commit);
-        const committed = (file: string, text: string) => {
-          const saved = blobs.find((blob) => blob.path === `steps/${name}/${file}`);
-          return saved !== undefined && Buffer.from(text).equals(saved.read());
-        };
-        if (!documents.every((file) => committed(file, inputs[file]!))) throw new Error();
         if (!keepProof) return;
-        if (!committed('record.json', recordText)) throw new Error();
+        const saved = deps.repository
+          .blobs(tree.commit, commit)
+          .find((blob) => blob.path === `steps/${name}/record.json`);
+        if (!saved || !Buffer.from(recordText).equals(saved.read())) throw new Error();
         outputs.state.record('pass.commit', undefined, json({ commit, record_sha256: sha256(recordText) }));
       },
     });

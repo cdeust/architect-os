@@ -143,6 +143,8 @@ Feature: The production issuer writes a Step admission receipt only for what it 
       | a missing scout question                                       | ADMIT_STEP_REFUSED             |
       | an approved file the folder lacks                              | ADMIT_INPUTS_MISMATCH          |
       | a folder file the manifest omits                               | ADMIT_INPUTS_MISMATCH          |
+      | a changed plan document                                        | ADMIT_PLAN_DOCUMENT_MISMATCH   |
+      | a missing plan document                                        | ADMIT_PLAN_DOCUMENT_MISMATCH   |
       | a blank brief                                                  | ADMIT_STEP_REFUSED             |
       | a blank scout question                                         | ADMIT_STEP_REFUSED             |
       | a correctness review on the Anthropic builder                  | ADMIT_STEP_REFUSED             |
@@ -250,6 +252,8 @@ Feature: The production issuer writes a Step admission receipt only for what it 
       | a missing scout question                                       | ADMIT_STEP_REFUSED             |
       | an approved file the folder lacks                              | ADMIT_INPUTS_MISMATCH          |
       | a folder file the manifest omits                               | ADMIT_INPUTS_MISMATCH          |
+      | a changed plan document                                        | ADMIT_PLAN_DOCUMENT_MISMATCH   |
+      | a missing plan document                                        | ADMIT_PLAN_DOCUMENT_MISMATCH   |
       | a blank brief                                                  | ADMIT_STEP_REFUSED             |
       | a blank scout question                                         | ADMIT_STEP_REFUSED             |
       | a correctness review on the Anthropic builder                  | ADMIT_STEP_REFUSED             |
