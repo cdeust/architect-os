@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   parseDeliveryTarget,
   parseLauncherTargetForAdmission,
@@ -11,6 +10,7 @@ import {
 import { parseLauncherDeliveryTarget } from '../../src/launcher-delivery-target.js';
 import { readPlanningTarget } from '../../src/planning-target.js';
 import { Given, Then, When, type SandboxWorld } from './helpers.js';
+import { scenarioLauncher } from '../launcher-fixture.js';
 
 type Parsed = ReturnType<typeof parseLauncherDeliveryTarget>;
 
@@ -226,11 +226,6 @@ Then('the admitted target metadata is refused with a reason holding {string}', f
   assert.ok(result.reason.includes(reason), result.reason);
 });
 
-/** The committed target of the launcher itself, the one description that may declare a gate. */
-const LAUNCHER_TARGET = fileURLToPath(
-  new URL('../../../../tools/deliver/targets/architect-os.json', import.meta.url),
-);
-
 /** Host descriptions of the planning read, without a gate: the base form with the checks of the Step written. */
 const PLANNING_HOST: Record<string, unknown> = {
   'a host description declaring "test" naming "lint"': [
@@ -244,7 +239,9 @@ When('the planning read of {} is taken', function (this: SandboxWorld, target: s
   // The read takes the bytes of a file outside the worktree it is told of, as the planning request does.
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'aos-planning-read-')));
   try {
-    let path = realpathSync(LAUNCHER_TARGET);
+    // The committed target of a launcher checkout of the scenario's own, the one description that may declare a gate.
+    const launcher = scenarioLauncher(dir);
+    let path = launcher.target;
     if (target !== "the launcher's own target") {
       const raw = base();
       const requires = raw['requires'] as Record<string, unknown>;
@@ -257,7 +254,7 @@ When('the planning read of {} is taken', function (this: SandboxWorld, target: s
     }
     const worktree = join(dir, 'worktree');
     mkdirSync(worktree);
-    this.state['planningRead'] = readPlanningTarget(path, worktree);
+    this.state['planningRead'] = readPlanningTarget(path, worktree, launcher.launcherTarget);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

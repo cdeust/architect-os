@@ -6,8 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Writable } from 'node:stream';
-import { fileURLToPath } from 'node:url';
-import { failureReporter, type CodeProcess } from './code-tool.js';
+import { PKG, failureReporter, type CodeProcess } from './code-tool.js';
 import type { StepSession } from './builder.js';
 import {
   ERROR_BASE_PATH,
@@ -36,8 +35,6 @@ import { passed } from './step-checks.js';
 import { stepFileSchema } from './step-file.js';
 import { isStepName, sha256, stepRecordSchema } from './step-record.js';
 import { codeToolSession, rootOf, SESSION_ARGUMENTS, toolDependencies } from './step-tool.js';
-
-const PKG = fileURLToPath(new URL('..', import.meta.url));
 
 export interface ReflectDependencies {
   /** Les arguments après le nom du script. */
