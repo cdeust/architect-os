@@ -20,17 +20,25 @@ export interface ScheduledWatch {
 }
 export type MaintainPorts = Pick<MaintainRun, 'repository' | 'queue' | 'tiers' | 'parseForm' | 'record'>;
 
-/** The finding of the advisories of Watch, from the receipt of its run: confirmed, or recorded as unavailable. */
-function advisoryFinding(snapshot: ScheduledWatch, ports: MaintainPorts): 'confirmed' | undefined {
+/**
+ * The finding of the advisories of Watch, from the receipt of its run: held for `id` when confirmed, recorded when
+ * unavailable, nothing otherwise.
+ */
+function holdAdvisoryFinding(
+  snapshot: ScheduledWatch,
+  ports: MaintainPorts,
+  id: string,
+  findings: Map<string, DetectorFinding>,
+): void {
   const finding = parseAdvisoryReceipt(snapshot.advisoryReceipt, snapshot.context);
   switch (finding) {
     case 'unavailable':
       ports.record('finding advisories unavailable; no intent');
-      return undefined;
+      break;
     case 'confirmed':
-      return finding;
+      findings.set(id, finding);
+      break;
   }
-  return undefined;
 }
 
 /**
@@ -64,8 +72,7 @@ export function applyScheduledWatch(snapshot: ScheduledWatch, day: string, ports
       );
     }
     if (workflow === 'watch.yml' && detector.failure === 'queue' && detector.job === 'advisories') {
-      const finding = advisoryFinding(snapshot, ports);
-      if (finding !== undefined) findings.set(detector.id, finding);
+      holdAdvisoryFinding(snapshot, ports, detector.id, findings);
     }
   }
   maintain({ ...ports, tiers: { detectors }, results, findings, facts: { run, day, attempt, mutation } });

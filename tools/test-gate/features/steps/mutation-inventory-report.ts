@@ -127,6 +127,12 @@ function corruptUtf8(repo: Repo, variant: string): void {
   );
 }
 
+/** The report, its bytes behind a UTF-8 byte-order mark, which the check must read as bytes of the text, not drop. */
+function withByteOrderMark(repo: Repo): void {
+  const path = repo.path(REPORT);
+  writeFileSync(path, Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), readFileSync(path)]));
+}
+
 When('the gate receives a mutation lot report with {string}', function (variant: string) {
   const repo = repository(this);
   const { lots } = readInventory(this);
@@ -152,6 +158,7 @@ When('the gate receives a mutation lot report with {string}', function (variant:
   const mutate = MUTATE[variant]?.(lot.file) ?? [lot.file];
   repo.write(REPORT, JSON.stringify({ files, config: { mutate } }));
   if (variant === 'invalid UTF-8 inventory' || variant === 'invalid UTF-8 report') corruptUtf8(repo, variant);
+  if (variant === 'byte-order mark in report') withByteOrderMark(repo);
 });
 
 /** The proof of the survivor fixture, with its raw report and the copy of its one file. */

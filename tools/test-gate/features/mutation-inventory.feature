@@ -421,6 +421,7 @@ Feature: The inventory projects native mutants onto changed production lines
       | invalid UTF-8 inventory | périmètre |
       | invalid UTF-8 report    | utf-8     |
       | lone surrogate in source | source du rapport |
+      | byte-order mark in report | JSON invalide |
 
   Scenario: the independently loaded mutation profile must be readable and nonempty
     Given a gate repository
