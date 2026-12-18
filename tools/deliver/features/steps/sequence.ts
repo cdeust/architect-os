@@ -549,7 +549,10 @@ const REPORTS: Readonly<Record<string, (s: Scene) => void>> = {
     s.repository.files.set(`${s.commit} ${STEP_REPORT_PATH}`, Buffer.from(STEP_REPORT.slice(0, -1) + ' ')),
   'bytes that are not UTF-8, at the digest the record binds': (s) => {
     const bytes = Buffer.from([0x23, 0xff, 0x0a]);
-    const record = { ...recordFor(s.parent), report_sha256: createHash('sha256').update(bytes).digest('hex') };
+    const record = {
+      ...recordFor(s.parent),
+      report_sha256: createHash('sha256').update(bytes).digest('hex'),
+    };
     s.repository.files.set(`${s.commit} ${STEP_REPORT_PATH}`, bytes);
     s.repository.files.set(`${s.commit} ${RECORD}`, Buffer.from(JSON.stringify(record)));
   },
@@ -802,7 +805,8 @@ Then(
 
 Given('the commit holds the extra step files {string}', function (files: string) {
   const s = scene(this);
-  for (const file of files.split(', ')) s.repository.files.set(`${s.commit} ${file}`, Buffer.from('content\n'));
+  for (const file of files.split(', '))
+    s.repository.files.set(`${s.commit} ${file}`, Buffer.from('content\n'));
 });
 
 Then('the listed pass paths decode exactly to:', function (expected: string) {

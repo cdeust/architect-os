@@ -145,6 +145,10 @@ Neither document is a file to edit: to change what it says, prepare and approve 
 
 Changing these documents changed the document and the manifest of every Plan approved before §282: a recorded approval is then `…_APPROVAL_MISMATCH` or `…_NOT_APPROVED`; remove it from your authority directory by hand and approve the Plan again. A `step:next` series admitted before §282 has no `plan.md` and is refused by name; start it again from an approved Plan.
 
+### The report a person reads after review
+
+At the end of each pass, once the last review is over, the host lays out `report.md`, the fourth document a person reads (journal, §287), in the same plain words and by the same rule as `spec.md` and `plan.md`: no model writes it, and every text a session wrote (each departure the build declared, each reason, finding and thing a review did not check) is quoted as written in an indented code block, an invisible character shown by its code. It says whether the step passed and why not, what was built against the approved plan, for each acceptance criterion what each review decided and the lines it cites, each check played and its result, each review with its model, verdict and findings, what is not proved or left to do, and the SHA-256 of each receipt it was laid out from. Its words are the `report` part of `tools/plan/plan-form.json`; Step refuses a form it cannot read before any session (`STEP_FORM_INVALID`). Step publishes it beside `record.json`, which binds its SHA-256 (`report_sha256`), and commits both with the pass. Deliver opens the pull request with the committed bytes, after checking that digest (`rapport d'étape absent`, `rapport d'étape refusé`), then adds what the delivery alone knows. A review whose own words hold a character a person cannot see is refused (`TEXT_UNSEEN_CHARACTER`), which refuses the step.
+
 ### Issue the receipt of a `step:next` relaunch pass
 
 After a refused Step, `npm run step:next` writes the next pass folder (pass 2 or 3) outside any checkout with the host-built refusal brief appended to `brief.md` and `pass` advanced in `step.json`. Issue its admission receipt from the trusted launcher checkout:

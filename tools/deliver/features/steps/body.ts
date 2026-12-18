@@ -233,7 +233,11 @@ Then('a body of {int} characters fits the forge: {word}', function (length: numb
 
 /** The bytes a scenario names: a text as UTF-8, or `<absent>`, or `<invalid-utf8>`, two bytes that are not UTF-8. */
 const bytesOf = (raw: string): Uint8Array | undefined =>
-  raw === '<absent>' ? undefined : raw === '<invalid-utf8>' ? Buffer.from([0x23, 0xff]) : Buffer.from(raw, 'utf8');
+  raw === '<absent>'
+    ? undefined
+    : raw === '<invalid-utf8>'
+      ? Buffer.from([0x23, 0xff])
+      : Buffer.from(raw, 'utf8');
 
 Then(
   'the committed report {string} at the digest {word} gives {string}',

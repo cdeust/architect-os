@@ -394,10 +394,7 @@ When('I parse a valid verdict whose finding reason is {string}', function (reaso
 });
 
 Then('the parsed finding reason is {string}', function (reason: string) {
-  assert.equal(
-    (this.state['parsed'] as ReviewVerdict).findings[0]!.reason,
-    reason.replaceAll('\\n', '\n'),
-  );
+  assert.equal((this.state['parsed'] as ReviewVerdict).findings[0]!.reason, reason.replaceAll('\\n', '\n'));
 });
 
 When('I parse a valid verdict whose finding quote holds a zero-width space', function () {

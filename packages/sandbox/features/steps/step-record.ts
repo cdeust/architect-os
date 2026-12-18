@@ -270,7 +270,10 @@ Then('the published record, without its launcher, is:', function (expected: stri
   assert.equal(admission_sha256, acceptedAdmission);
   assert.equal(typeof launcher, 'object');
   assert.deepEqual(Object.keys(inputs), ['brief.md', 'step.json', 'scout.files.md']);
-  assert.deepEqual({ ...rest, inputs: 'the hashes', report_sha256: 'the digest of report.md' }, JSON.parse(expected));
+  assert.deepEqual(
+    { ...rest, inputs: 'the hashes', report_sha256: 'the digest of report.md' },
+    JSON.parse(expected),
+  );
 });
 
 Then('the published record launcher lists exactly {string}', function (files: string) {

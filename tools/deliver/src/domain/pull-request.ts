@@ -246,7 +246,8 @@ export function committedReport(
   expectedSha256: string | undefined,
 ): { report: string } | { reason: Reason } {
   if (bytes === undefined || expectedSha256 === undefined) return { reason: "rapport d'étape absent" };
-  if (createHash('sha256').update(bytes).digest('hex') !== expectedSha256) return { reason: "rapport d'étape refusé" };
+  if (createHash('sha256').update(bytes).digest('hex') !== expectedSha256)
+    return { reason: "rapport d'étape refusé" };
   try {
     return { report: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes) };
   } catch {
