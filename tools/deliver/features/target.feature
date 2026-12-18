@@ -117,6 +117,8 @@ Feature: The target description of this repository, tools/deliver/targets/archit
         | appendOnly           | ["CHANGELOG.md"]         | $.appendOnly append-only paths need the base a gate names   |
         | requires.ci          | "no"                     | $.requires.ci a requirement is "none" or its declaration   |
         | requires.step.checks | []                       | $.requires.step.checks                                      |
+        | requires.step.checks | [{"name":"test","command":[],"limitSeconds":600}] | $.requires.step.checks.0                 |
+        | requires.step.checks | [{"name":"test","command":["npm","test"]}]        | $.requires.step.checks.0                 |
         | repository           | "example-repository"     | $.repository                                                |
 
     Scenario: a copy of the example with a key left out is refused: a requirement is never silent

@@ -19,9 +19,17 @@ Feature: Delivery intake uses Plan's canonical preset and the Step admission evi
   Scenario: the intent reader names its own refusal of a file over the bound
     Then the intent reader itself refuses an intent one byte over the bound with "INTENT_FILE_REFUSED"
 
+  Scenario: a check the target declares by its command is written into the policy as the target writes it
+    When Plan feature intake is invoked with "declared check"
+    Then Plan feature intake produces the normal binding in new private files
+
   Scenario: a compatible explicit model preset is respected without a fallback
     When Plan feature intake is invoked with "custom normal"
     Then Plan feature intake produces the normal binding in new private files
+
+  Scenario: the launcher's own target, whose gate judges the change, needs no check of the Step
+    When Plan feature intake is invoked with "gated launcher target"
+    Then Plan feature intake writes a policy without a check
 
   Scenario Outline: Plan feature intake refuses before returning files or preserves occupied paths
     When Plan feature intake is invoked with "<case>"
@@ -31,6 +39,11 @@ Feature: Delivery intake uses Plan's canonical preset and the Step admission evi
       | case                | reason                  |
       | fast                | ADMIT_SPECIMENS_NOT_HELD |
       | supplied policy     | FEATURE_REQUEST_INVALID  |
+      | no size             | FEATURE_REQUEST_SIZE_REQUIRED |
+      | no target           | FEATURE_TARGET_REQUIRED  |
+      | no check            | FEATURE_TARGET_CHECKS_REQUIRED |
+      | undeclared check    | FEATURE_TARGET_CHECK_UNDECLARED: test |
+      | undeclared checks around a declared one | FEATURE_TARGET_CHECK_UNDECLARED: lint, types |
       | worktree alone      | FEATURE_POLICY_INVALID   |
       | target alone        | FEATURE_POLICY_INVALID   |
       | invalid target      | FEATURE_POLICY_INVALID   |

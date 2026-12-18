@@ -16,6 +16,18 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
   whatever is written there but "none" is refused, TARGET_GATE_OUTSIDE_LAUNCHER. Unless a scenario says the description
   is read on the host, it is parsed as the launcher's.
 
+  Rule: a planning read says what judges the change before delivery (docs/design/journal/280.md)
+
+    Scenario Outline: the planning read of <target> says the gate is <gated> and splits its checks
+      When the planning read of <target> is taken
+      Then the planning read says the gate is <gated>, with the declared checks "<declared>" and the names alone "<alone>"
+
+      Examples:
+        | target                                          | gated  | declared | alone |
+        | the launcher's own target                       | judged | none     | none  |
+        | a host description declaring "test" naming "lint" | absent | test     | lint  |
+        | a host description requiring no check           | absent | none     | none  |
+
   Rule: the base form is accepted
 
     Scenario: the base form of these scenarios is accepted
@@ -492,6 +504,25 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | ["test"]                                |
         | ["a","b","c","d","e","f","g","h"]       |
         | ["types-deliver","unit-2"]              |
+        | [{"name":"test","command":["cargo","test","--locked"],"limitSeconds":1200}] |
+        | ["lint",{"name":"test","command":["npm","test"],"limitSeconds":1}]           |
+        | [{"name":"test","command":["npm","test"],"limitSeconds":7200}]               |
+
+    Scenario Outline: a check declared by its command is required by its name, and read back as written: <value>
+      Given a delivery target of the base form
+      And the delivery target field "requires.gate" is set to '"none"'
+      And the delivery target field "appendOnly" is set to '[]'
+      And the delivery target field "requires.step.checks" is set to '<value>'
+      When the delivery target is parsed as a description read on the host
+      Then the parsed delivery target requires the checks '<names>'
+      And the checks the delivery target requires are read as written
+
+      Examples:
+        | value                                                                    | names           |
+        | [{"name":"test","command":["cargo","test","--locked"],"limitSeconds":1200}] | ["test"]        |
+        | ["lint",{"name":"test","command":["npm","test"],"limitSeconds":1}]          | ["lint","test"] |
+        | ["lint","test"]                                                          | ["lint","test"] |
+        | "none"                                                                   | "none"          |
 
     Scenario Outline: a requirement that is neither none nor its declaration: <field> as <value>
       Given a delivery target of the base form
@@ -518,6 +549,17 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | requires.step.checks | ["a b"]                                 | $.requires.step.checks.0                                              |
         | requires.step.checks | [""]                                    | $.requires.step.checks.0                                              |
         | requires.step.checks | ["none"," "]                            | $.requires.step.checks.1                                              |
+        | requires.step.checks | [{"name":"test","command":[],"limitSeconds":60}]                     | $.requires.step.checks.0                    |
+        | requires.step.checks | [{"name":"test","command":["npm","test"]}]                           | $.requires.step.checks.0                    |
+        | requires.step.checks | [{"name":"test","command":["npm","test"],"limitSeconds":0}]          | $.requires.step.checks.0                    |
+        | requires.step.checks | [{"name":"test","command":["npm","test"],"limitSeconds":7201}]       | $.requires.step.checks.0                    |
+        | requires.step.checks | [{"name":"test","command":["npm","test"],"limitSeconds":1.5}]        | $.requires.step.checks.0                    |
+        | requires.step.checks | [{"name":"Test","command":["npm","test"],"limitSeconds":60}]         | $.requires.step.checks.0                    |
+        | requires.step.checks | [{"command":["npm","test"],"limitSeconds":60}]                       | $.requires.step.checks.0                    |
+        | requires.step.checks | [{"name":"test","command":["npm","test"],"limitSeconds":60,"cwd":"/"}] | $.requires.step.checks.0                  |
+        | requires.step.checks | ["test",{"name":"test","command":["npm","test"],"limitSeconds":60}]  | $.requires.step.checks the checks are all different |
+        | requires.step.checks | [{"name":"t","command":["a"],"limitSeconds":1},{"name":"t","command":["b"],"limitSeconds":2}] | $.requires.step.checks the checks are all different |
+        | requires.step.checks | [{"name":"test","command":"npm test","limitSeconds":60}]             | $.requires.step.checks.0                    |
         | requires.step        | "none"                                  | $.requires.step                                                       |
 
     Scenario Outline: append-only paths without a gate are refused: their base is the destination a gate names (<paths>)

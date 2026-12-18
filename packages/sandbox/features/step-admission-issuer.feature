@@ -303,6 +303,8 @@ Feature: The production issuer writes a Step admission receipt only for what it 
       | a target file with the launcher target bytes at another path   | ADMIT_TARGET_INVALID           |
       | the launcher target modified on disk                           | ADMIT_TARGET_INVALID           |
       | a target requiring two checks when the Step declares only one  | ADMIT_TARGET_CHECKS_MISSING    |
+      | a target declaring another command for a check of the Step     | ADMIT_TARGET_CHECK_CHANGED     |
+      | a target declaring another limit for a check of the Step       | ADMIT_TARGET_CHECK_CHANGED     |
 
   Scenario: The launcher's own committed target description may declare a gate
     Given an approved Step folder for a clean linked worktree with measured specimens
@@ -313,6 +315,12 @@ Feature: The production issuer writes a Step admission receipt only for what it 
   Scenario: The issuer accepts a target whose required checks are all declared by the Step
     Given an approved Step folder for a clean linked worktree with measured specimens
     And the issuance is changed by "a target requiring a check declared by the Step"
+    When the host issues the Step admission receipt
+    Then the Step authority reads the issued receipt and admits the exact subject
+
+  Scenario: The issuer accepts a target that declares the very command and limit of the check the Step plays
+    Given an approved Step folder for a clean linked worktree with measured specimens
+    And the issuance is changed by "a target declaring the command and limit the Step plays"
     When the host issues the Step admission receipt
     Then the Step authority reads the issued receipt and admits the exact subject
 
