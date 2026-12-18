@@ -171,7 +171,7 @@ Feature: the credential of the host: OAuth of the keychain, or the API key a com
       Given HOME is set to the scenario's folder
       When the options of the code tool and of a platform process are made
       Then the home of both is the real home of the account
-      And each of the five profiles denies the reading of the folder of the operator file and of the admission receipts
+      And each of the six profiles denies the reading of the folder of the operator file and of the admission receipts
 
     Scenario: the home that the evidence of a replay and a next brief write as <home> is the account's, never HOME
       The issuer of a next pass derives the same brief with its own places: step-admission-next.feature plays it.

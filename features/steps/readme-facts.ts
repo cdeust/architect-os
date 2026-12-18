@@ -138,10 +138,9 @@ const BREAKS: Record<string, (w: World) => void> = {
     void (first(w)['query'] = { name: 'watch-sources', kind: 'blog' }),
   'a kind on the profile query': (w) => void (first(w)['query'] = { name: 'profile-files', kind: 'index' }),
   'an empty phrase': (w) => void (first(w)['phrase'] = ''),
-  'a phrase with a line break': (w) =>
-    void (first(w)['phrase'] = 'What each of the five\nprofiles may write'),
+  'a phrase with a line break': (w) => void (first(w)['phrase'] = 'What each of the six\nprofiles may write'),
   'a form that is not in the list': (w) => void (first(w)['form'] = 'roman'),
-  'a count that is not in its phrase': (w) => void (first(w)['count'] = 'six'),
+  'a count that is not in its phrase': (w) => void (first(w)['count'] = 'seven'),
   'a count in words given as digits': (w) => {
     first(w)['phrase'] = 'each of the 5 profiles';
     first(w)['count'] = '5';
@@ -171,7 +170,7 @@ const CHANGES: Record<string, (w: World) => void> = {
       'the two documentation indexes bound that risk',
       'the indexes bound that risk',
     )),
-  'the tree holds a sixth profile file': (w) => void w.tree.profiles.push('gate.json'),
+  'the tree holds a seventh profile file': (w) => void w.tree.profiles.push('gate.json'),
   'the register holds one source more': (w) => void w.tree.sources.push({ kind: 'page' }),
   'the register holds a third index': (w) => void w.tree.sources.push({ kind: 'index' }),
 };

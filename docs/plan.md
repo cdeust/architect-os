@@ -70,6 +70,17 @@ Step requires the separately issued host receipt `ARCHITECT_OS_STEP_EVIDENCE`, b
 
 The offline integration scenarios cover Define to Step (`features/integration/define-plan-step.feature`) and the full Define, Plan, admit-with-target, scripted Step and Deliver loop on a third-party fixture tree against a local bare repository and scripted forge client (`features/integration/third-party-delivery.feature`). See the [producer report](../SPEC-PLUG-PRODUCER.md) for the rejected projections from the named checkout. Automated exploration before approval and a live run against GitHub remain future work.
 
+### Check the files of a Plan against the code graph
+
+Codebase (ai-architect-mcp-codebase) reads the repository and builds its code graph. The host launches it, never Spec. Provision the binary once, on the host. The script downloads the archive that `tools/runtime/codebase-pins` names for this platform, checks its SHA-256, and has `gh attestation verify` check that it was built by the release workflow of Codebase at the tag of the pinned version. It then extracts the binary alone, checks its SHA-256 and installs it read-only in a folder that did not exist:
+
+```sh
+sh tools/runtime/provision-codebase.sh /absolute/tools/codebase-0.15.0
+./aos -- npm run --silent plan -- prepare-graph define.json proposal.json policy.json /absolute/repo /absolute/tools/codebase-0.15.0/ai-architect-mcp-codebase > preview.json
+```
+
+`prepare-graph` prints, as one line, the preview `prepare` prints under `plan`, and beside it `code_graph`. That part holds the repository, the files of the Plan the graph knows (`known`) and those it does not (`unknown`), the number of files in the graph, and the version and SHA-256 of the binary that answered. It is data: a file the Plan creates is unknown by right, so nothing is refused and the approval does not bind it (`approval_binding: "none"`). It appears in this JSON only, not in the Markdown of `plan summary` and `plan approve`. Before the launch, the host compares the SHA-256 of the binary with its pin; at `initialize`, before any analysis, it compares the version the server reports with the pinned version (`PLAN_CODE_GRAPH_UNPINNED`). Codebase runs under srt with the `codebase` profile: no network, writes only in a private graph folder under the tmp of the run. After the reading the host stops the sandbox and removes that folder. An answer outside the protocol is refused (`PLAN_CODE_GRAPH_INVALID`), as is a sandbox that does not start or a process that ends first (`PLAN_CODE_GRAPH_UNAVAILABLE`). If the host cannot stop the sandbox or remove the graph folder, the preview is still printed and the error output names it (`PLAN_CODE_GRAPH_LEFTOVER`). Ctrl-C or SIGTERM during the reading stops the sandbox, removes the graph folder and exits 2 with `PLAN_CODE_GRAPH_INTERRUPTED`. Decisions and limits: [journal §276](design/journal/276.md).
+
 ## Preview an independently reviewed Spec Plan
 
 Pass `reviewed-plan.json` in place of `proposal.json` to `plan prepare`, using the exact paired `define.json` written by the Spec planning host (`npm run plan:spec`, [Define](define.md#drive-spec-planning), which prints both paths). Plan verifies both reviews and the bound input bytes. With its approval recorded in the authority directory, `plan materialize` writes the folder as for a proposal. The folder starts nothing: Step refuses it until `npm run admit` has issued its receipt, which requires the specimen proof.
