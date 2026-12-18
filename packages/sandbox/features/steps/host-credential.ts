@@ -750,6 +750,41 @@ Given(
   },
 );
 
+Given(
+  'a fake Anthropic upstream that refuses every request for credit \\(400), with its request-id',
+  async function () {
+    const seen: IncomingHttpHeaders[] = [];
+    const server = createServer((req, res) => {
+      seen.push(req.headers);
+      req.resume();
+      req.on('end', () => {
+        res.writeHead(400, {
+          'content-type': 'application/json',
+          'request-id': 'req_011CSHoEeqs5C35K2UUqR7Fy',
+        });
+        res.end(
+          JSON.stringify({
+            type: 'error',
+            error: {
+              type: 'invalid_request_error',
+              message:
+                'Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.',
+            },
+            request_id: 'req_011CSHoEeqs5C35K2UUqR7Fy',
+          }),
+        );
+      });
+    });
+    server.listen(0, '127.0.0.1');
+    await new Promise((done) => server.once('listening', done));
+    this.cleanups.push(() => new Promise<void>((done) => server.close(() => done())));
+    this.state['upstream'] = {
+      url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+      seen,
+    } satisfies Upstream;
+  },
+);
+
 interface Host {
   readonly proc: CodeProcess;
   readonly runtimeRoot: string;
@@ -799,10 +834,13 @@ Given('a host process in api-key mode whose operator file runs {string}', functi
   hostProcess(this, JSON.parse(argv) as string[]);
 });
 
-/** One POST of the session through the proxy, with its session token; resolves with the status of the answer. */
-function post(port: string, sessionToken: string): Promise<number> {
+/**
+ * One POST of the session through the proxy, with its session token, for `model`; resolves with the status of the
+ * answer.
+ */
+function post(port: string, sessionToken: string, model: string): Promise<number> {
   return new Promise((done, fail) => {
-    const body = JSON.stringify({ model: 'claude-test', max_tokens: 1, messages: [] });
+    const body = JSON.stringify({ model, max_tokens: 1, messages: [] });
     const req = request(
       {
         host: '127.0.0.1',
@@ -821,7 +859,15 @@ function post(port: string, sessionToken: string): Promise<number> {
   });
 }
 
-function sessionDependencies(world: SandboxWorld): CodeToolDependencies {
+/** The part of a session token a scenario names: `all` of it, or `the first half`, the 32 first of its 64 characters. */
+function partOf(part: string, token: string): string {
+  if (part === 'all') return token;
+  assert.equal(part, 'the first half');
+  return token.slice(0, token.length / 2);
+}
+
+/** The model the session asks for: a part of its own session token, when a scenario names one (`partOf`). */
+function sessionDependencies(world: SandboxWorld, tokenPart?: string): CodeToolDependencies {
   const host = stored<Host>(world, 'host');
   const file = fileOf(world);
   const deps = processDependencies(
@@ -843,7 +889,12 @@ function sessionDependencies(world: SandboxWorld): CodeToolDependencies {
       return {
         start: () => Promise.reject(new Error('the session of this scenario runs in its terminal')),
         runInTerminal: async () => {
-          host.status = await post(variables['authProxyPort']!, variables['sessionToken']!);
+          const token = variables['sessionToken']!;
+          host.status = await post(
+            variables['authProxyPort']!,
+            token,
+            tokenPart === undefined ? 'claude-test' : partOf(tokenPart, token),
+          );
           return { code: 0, signal: null };
         },
       };
@@ -1049,3 +1100,51 @@ When(
 Then('the keys read are {string}', function (keys: string) {
   assert.deepEqual(stored(this, 'keysRead'), JSON.parse(keys));
 });
+
+Given(
+  'a fake Anthropic upstream that answers 404 naming the model it received, with its request-id',
+  async function () {
+    const seen: IncomingHttpHeaders[] = [];
+    const server = createServer((req, res) => {
+      seen.push(req.headers);
+      let body = '';
+      req.on('data', (chunk: Buffer) => (body += chunk.toString()));
+      req.on('end', () => {
+        const model = String((JSON.parse(body) as { model?: unknown }).model);
+        res.writeHead(404, { 'content-type': 'application/json', 'request-id': 'req_model' });
+        res.end(
+          JSON.stringify({ type: 'error', error: { type: 'not_found_error', message: `model: ${model}` } }),
+        );
+      });
+    });
+    server.listen(0, '127.0.0.1');
+    await new Promise((done) => server.once('listening', done));
+    this.cleanups.push(() => new Promise<void>((done) => server.close(() => done())));
+    this.state['upstream'] = {
+      url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+      seen,
+    } satisfies Upstream;
+  },
+);
+
+When(
+  'the code tool runs one session of code.json over the real auth proxy, which posts one request naming {string} of its session token as the model',
+  async function (part: string) {
+    stored<Host>(this, 'host').exit = await runCodeTool(sessionDependencies(this, part));
+  },
+);
+
+Then(
+  '{string} of the session token is neither in the usage log nor on the stdout or the stderr of the code tool',
+  function (part: string) {
+    const host = stored<Host>(this, 'host');
+    const token = partOf(part, host.variables!['sessionToken']!);
+    assert.ok(token.length >= 32, 'the part names at least 32 characters of the token');
+    const log = readFileSync(join(host.runtimeRoot, 'state', 'usage.jsonl'), 'utf8');
+    assert.ok(log !== '' && !log.includes(token), 'the usage log holds the session token');
+    assert.ok(
+      !host.output.stdout.includes(token) && !host.output.stderr.includes(token),
+      'an output holds it',
+    );
+  },
+);

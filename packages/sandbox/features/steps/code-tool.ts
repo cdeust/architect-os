@@ -46,6 +46,10 @@ interface Session {
   stdoutAtReturn?: string;
   stopped?: boolean;
   bytes?: { stdout: number; stderr: number };
+  /** What the fake proxy says it saw refused. */
+  refusals?: { count: number; last?: string };
+  /** Whether closing the fake proxy rejects. */
+  closeFails?: boolean;
 }
 const session = (world: SandboxWorld) => stored<Session>(world, 'codeTool');
 
@@ -83,7 +87,11 @@ Given(
     const proxy: AuthProxy = {
       port: 4321,
       revoke: () => void events.push('revoke'),
-      close: async () => void events.push('close'),
+      refusals: () => s.refusals ?? { count: 0 },
+      close: async () => {
+        events.push('close');
+        if (s.closeFails === true) throw new Error('auth proxy close failed');
+      },
     };
     const memory = new InMemorySandboxRunner(['builder', 'reviewer']);
     const runner: CodeToolRunner = {
@@ -493,6 +501,21 @@ Then(
 
 Then('the code tool stdout is {string}', function (text: string) {
   assert.equal(session(this).stdout, text);
+});
+
+Given(
+  'the proxy of the session saw {int} refused answers, the last read {string}',
+  function (count: number, last: string) {
+    session(this).refusals = { count, last };
+  },
+);
+
+Given('closing the proxy of the session fails', function () {
+  session(this).closeFails = true;
+});
+
+Then('the code tool stderr is {string} followed by the line {string}', function (text: string, line: string) {
+  assert.equal(session(this).stderr, `${text}${line}\n`);
 });
 
 Then('the code tool stderr is {string}', function (text: string) {

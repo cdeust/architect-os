@@ -70,32 +70,36 @@ const next = random(42);
 const verdict = (low: number, high: number, threshold: number) =>
   high < threshold ? 'tient' : low >= threshold ? 'réfutée' : 'indécise (l’intervalle contient le seuil)';
 
+/** A hypothesis on a difference: the threshold written before the measure, and the verdict when it is not judged. */
+interface Hypothesis {
+  threshold: number;
+  note?: string;
+}
+
 /**
  * One difference of medians, `a` minus `b`, with its interval and, when it is a hypothesis, its verdict; nothing
  * when the file did not measure both configurations. H1 against a warm Docker draws no conclusion (journal §30).
  */
-function row(label: string, a: string, b: string, threshold?: number, note?: string): string {
+function row(label: string, a: string, b: string, hypothesis?: Hypothesis): string {
   if (kept(a).length === 0 || kept(b).length === 0) return '';
   const [value, low, high] = difference(kept(a), kept(b), next);
-  const judged = threshold === undefined ? '' : (note ?? verdict(low, high, threshold));
-  const limit = threshold === undefined ? '' : `< ${threshold} ms`;
+  const judged =
+    hypothesis === undefined ? '' : (hypothesis.note ?? verdict(low, high, hypothesis.threshold));
+  const limit = hypothesis === undefined ? '' : `< ${hypothesis.threshold} ms`;
   return `| ${label} | ${ms(value)} | ${ms(low)} à ${ms(high)} | ${limit} | ${judged} |\n`;
 }
 
 const differences = [
   row('démarrage srt − aucun', 'iso-srt', 'iso-none'),
   row('démarrage Docker chaud − aucun', 'iso-docker', 'iso-none'),
-  row(
-    'H1 : srt − Docker chaud',
-    'iso-srt',
-    'iso-docker',
-    0,
-    'sans conclusion : Docker chaud contre srt froid',
-  ),
-  row('H1 amendée, les deux froids : srt − Docker froid', 'iso-srt', 'iso-docker-cold', 0),
-  row('H4 : délégation claude -p, srt − Docker froid', 'deleg-srt', 'deleg-docker-cold', 0),
-  row('H2 : recall srt chaud − en processus', 'recall-srt-warm', 'recall-inproc', 1000),
-  row('H3 : recall srt froid − chaud', 'recall-srt-cold', 'recall-srt-warm', 1000),
+  row('H1 : srt − Docker chaud', 'iso-srt', 'iso-docker', {
+    threshold: 0,
+    note: 'sans conclusion : Docker chaud contre srt froid',
+  }),
+  row('H1 amendée, les deux froids : srt − Docker froid', 'iso-srt', 'iso-docker-cold', { threshold: 0 }),
+  row('H4 : délégation claude -p, srt − Docker froid', 'deleg-srt', 'deleg-docker-cold', { threshold: 0 }),
+  row('H2 : recall srt chaud − en processus', 'recall-srt-warm', 'recall-inproc', { threshold: 1000 }),
+  row('H3 : recall srt froid − chaud', 'recall-srt-cold', 'recall-srt-warm', { threshold: 1000 }),
 ].join('');
 
 const report = `# Mesure A, surcoût de la structure

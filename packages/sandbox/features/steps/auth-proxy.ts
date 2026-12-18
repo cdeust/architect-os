@@ -14,6 +14,7 @@ import { dirname, join } from 'node:path';
 import type { DataTable } from '@cucumber/cucumber';
 import { startAuthProxy, type AuthProxy, type CredentialSource } from '../../src/auth-proxy.js';
 import { holdRequest } from '../held-request.js';
+import { writeAnswer, type UpstreamAnswer } from '../upstream-answer.js';
 import { Given, Then, When, assertMatches, stored, type SandboxWorld } from './helpers.js';
 
 /** Faux amont : enregistre méthode, chemin et en-têtes, répond en SSE avec un `usage`. */
@@ -44,13 +45,15 @@ interface ProxyScenario {
   proxy: AuthProxy | undefined;
   dir: string;
   token: string;
-  response?: { status: number; text: string; headers?: IncomingHttpHeaders };
+  response?: { status: number; text: string; bytes?: Buffer; headers?: IncomingHttpHeaders };
   /** What the host credential was asked with, call by call: the token just refused, or null for none. */
   asked?: (string | null)[];
   /** Sends the body of a request whose headers went first, and keeps its answer. */
   held?: () => Promise<void>;
+  /** The answers the upstream gives first, one per request, before its usual ones. */
+  next: UpstreamAnswer[];
 }
-const scenario = (world: SandboxWorld) => stored<ProxyScenario>(world, 'proxy');
+export const scenario = (world: SandboxWorld) => stored<ProxyScenario>(world, 'proxy');
 const running = (s: ProxyScenario): AuthProxy => {
   assert.ok(s.proxy, 'the auth proxy is not started');
   return s.proxy;
@@ -67,6 +70,7 @@ Given('a fake upstream answering with a server-sent-events stream that carries a
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'aos-proxy-')));
   mkdirSync(join(dir, 'state'), { mode: 0o700 });
   const seen: Seen[] = [];
+  const next: UpstreamAnswer[] = [];
   // `?json` answers a JSON message; `?break` cuts its answer after the headers; `?hold` never answers.
   const upstream: Server = createServer((req, res) => {
     let body = '';
@@ -74,6 +78,8 @@ Given('a fake upstream answering with a server-sent-events stream that carries a
     req.on('end', () => {
       seen.push({ method: req.method, url: req.url, headers: req.headers, body });
       const url = req.url ?? '';
+      const given = next.shift();
+      if (given !== undefined) return writeAnswer(res, given, body);
       // A credential the upstream has revoked: the API answers 401 to it, in JSON, whatever the request.
       if (String(req.headers.authorization).startsWith('Bearer revoked-')) {
         res.writeHead(401, { 'content-type': 'application/json', 'x-request-id': 'r-401' });
@@ -103,7 +109,7 @@ Given('a fake upstream answering with a server-sent-events stream that carries a
   });
   await new Promise<void>((done) => upstream.listen(0, '127.0.0.1', done));
   this.state['upstream'] = (upstream.address() as AddressInfo).port;
-  this.state['proxy'] = { seen, dir, token: '', proxy: undefined } satisfies ProxyScenario;
+  this.state['proxy'] = { seen, dir, token: '', proxy: undefined, next } satisfies ProxyScenario;
   // Run last-in first-out: the proxy (registered later) closes before its upstream, then the folder goes.
   this.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   this.cleanups.push(
@@ -297,7 +303,8 @@ async function send(
     headers: { ...headers, ...(init.headers as Record<string, string> | undefined) },
   });
   const headersOut = Object.fromEntries(res.headers);
-  s.response = { status: res.status, text: await res.text(), headers: headersOut };
+  const bytes = Buffer.from(await res.arrayBuffer());
+  s.response = { status: res.status, text: new TextDecoder().decode(bytes), bytes, headers: headersOut };
 }
 
 When('I POST through the proxy {string} with the body {string}', async function (path: string, body: string) {
@@ -401,6 +408,11 @@ Then('the usage log holds one record matching:', function (json: string) {
   const record = JSON.parse(usageLog(this).trim()) as Record<string, unknown>;
   assertMatches(record, JSON.parse(json));
   this.state['usageRecord'] = record;
+});
+
+Then('the usage log holds one record whose keys are exactly {string}', function (keys: string) {
+  const record = JSON.parse(usageLog(this).trim()) as Record<string, unknown>;
+  assert.deepEqual(Object.keys(record), keys.split(', '));
 });
 
 Then('the usage record has a string {string}', function (key: string) {
@@ -635,3 +647,53 @@ Given(
     });
   },
 );
+
+Then(
+  'the proxy counts {int} refused answer(s), the last read {string}',
+  function (count: number, last: string) {
+    assert.deepEqual(running(scenario(this)).refusals(), { count, last });
+  },
+);
+
+Then('the proxy counts no refused answer', function () {
+  assert.deepEqual(running(scenario(this)).refusals(), { count: 0 });
+});
+
+Then('the proxy response body is {string}', function (body: string) {
+  assert.equal(response(this).text, body);
+});
+
+/** C0 but the line feed, DEL, C1, the line and paragraph separators and every format character (bidi, zero width). */
+const RAW_CONTROL = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028\u2029]|\p{Cf}/u;
+
+Then('the usage log holds no raw control, bidirectional or zero-width character', function () {
+  assert.doesNotMatch(usageLog(this), RAW_CONTROL);
+});
+
+Then(
+  'the last refused answer the proxy counts holds no raw control, bidirectional or zero-width character',
+  function () {
+    const { last } = running(scenario(this)).refusals();
+    assert.ok(last !== undefined);
+    assert.doesNotMatch(last, RAW_CONTROL);
+  },
+);
+
+Then('the usage log is shorter than {int} bytes', function (bytes: number) {
+  assert.ok(Buffer.byteLength(usageLog(this)) < bytes, `${Buffer.byteLength(usageLog(this))} bytes`);
+});
+
+Then(
+  'the last refused answer the proxy counts reads {int} invalid_request_error, then {int} times {string} and {string} quoted, then request-id {word}',
+  function (status: number, times: number, text: string, cut: string, id: string) {
+    const { last } = running(scenario(this)).refusals();
+    assert.equal(last, `${status} invalid_request_error "${text.repeat(times)}${cut}" request-id ${id}`);
+  },
+);
+
+Then('the proxy response body is the {int} bytes the upstream sent', function (bytes: number) {
+  const { response, seen } = scenario(this);
+  assert.equal(seen.length, 1);
+  assert.equal(Buffer.byteLength(response?.text ?? ''), bytes);
+  assert.ok(response?.text.startsWith('{"type":"error"'));
+});
