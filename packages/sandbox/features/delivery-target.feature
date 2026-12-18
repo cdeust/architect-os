@@ -48,6 +48,12 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | a gate and no integration | {"command":["npm","run","gate"]}     | "none"                                                                | {"gate":"declared","ci":"none"}                                |
         | neither                   | "none"                               | "none"                                                                | {"gate":"none","ci":"none"}                                    |
 
+    Scenario: a broken description demands nothing of the delivery, it is refused with its reason
+      Given a delivery target of the base form
+      And the delivery target field "requires.gate" is set to '"sometimes"'
+      When the demands of the delivery target on the delivery are read
+      Then the demands of the delivery target are refused with a reason holding "requires.gate"
+
   Rule: the base form is accepted
 
     Scenario: the base form of these scenarios is accepted

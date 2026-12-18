@@ -282,3 +282,12 @@ When('the demands of the delivery target on the delivery are read', function () 
 Then('the delivery target demands {string}', function (expected: string) {
   assert.deepEqual(this.state['deliveryDemands'], { ok: true, demands: JSON.parse(expected) });
 });
+
+Then(
+  'the demands of the delivery target are refused with a reason holding {string}',
+  function (reason: string) {
+    const read = this.state['deliveryDemands'] as ReturnType<typeof parseTargetDemands>;
+    assert.equal(read.ok, false);
+    assert.ok(!read.ok && read.reason.includes(reason), JSON.stringify(read));
+  },
+);
