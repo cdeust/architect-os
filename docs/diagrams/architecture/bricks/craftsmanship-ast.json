@@ -1,0 +1,12 @@
+{
+  "anchor": "review-merge",
+  "slot": 9,
+  "title": "Sizes of TS and JS read by the compiler",
+  "status": "next",
+  "text": "The pinned checker counts braces: it misses nested functions, methods, constructors and anonymous functions. The TypeScript compiler of the judged repository measures them; built in the checker's source, opt-in, failing closed.",
+  "practice": {
+    "name": "Feedback loop",
+    "pages": "p. 31-33"
+  },
+  "roadmap": ["Sizes of TS and JS read by the compiler"]
+}

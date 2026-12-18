@@ -1,0 +1,486 @@
+FILE_TOO_LONG                (error)    features/descriptive/workflows.feature:1: file has 763 lines (max 500)
+FILE_TOO_LONG                (error)    features/steps/admission-issuer.ts:1: file has 1079 lines (max 500)
+FILE_TOO_LONG                (error)    features/steps/architecture-diagram.ts:1: file has 1642 lines (max 500)
+FILE_TOO_LONG                (error)    features/steps/claude-review-workflow.ts:1: file has 1793 lines (max 500)
+FILE_TOO_LONG                (error)    features/steps/deliver-feature-plugin.ts:1: file has 1481 lines (max 500)
+FILE_TOO_LONG                (error)    features/steps/gate-receipt.ts:1: file has 699 lines (max 500)
+FILE_TOO_LONG                (error)    features/steps/hosted-download.ts:1: file has 632 lines (max 500)
+FILE_TOO_LONG                (error)    features/steps/isolation-diagram.ts:1: file has 794 lines (max 500)
+FILE_TOO_LONG                (error)    features/steps/mutation-maintain.ts:1: file has 745 lines (max 500)
+FILE_TOO_LONG                (error)    features/steps/playbook-diagram.ts:1: file has 922 lines (max 500)
+FILE_TOO_LONG                (error)    features/steps/review-from-main.ts:1: file has 1711 lines (max 500)
+FILE_TOO_LONG                (error)    features/steps/review-restriction.ts:1: file has 687 lines (max 500)
+FILE_TOO_LONG                (error)    features/steps/review-workflows.ts:1: file has 967 lines (max 500)
+FILE_TOO_LONG                (error)    features/steps/runtime-entry.ts:1: file has 1810 lines (max 500)
+FILE_TOO_LONG                (error)    features/steps/security-review.ts:1: file has 1052 lines (max 500)
+FILE_TOO_LONG                (error)    features/steps/third-party-delivery.ts:1: file has 1467 lines (max 500)
+FILE_TOO_LONG                (error)    features/steps/verdict-receipt.ts:1: file has 1271 lines (max 500)
+FILE_TOO_LONG                (error)    features/steps/workflows.ts:1: file has 2035 lines (max 500)
+FILE_TOO_LONG                (error)    features/support/architecture-files.ts:1: file has 1113 lines (max 500)
+FILE_TOO_LONG                (error)    features/support/playbook-image.ts:1: file has 961 lines (max 500)
+FILE_TOO_LONG                (error)    gateway/features/steps/gateway.ts:1: file has 649 lines (max 500)
+FILE_TOO_LONG                (error)    gateway/features/steps/serve-native.ts:1: file has 735 lines (max 500)
+FILE_TOO_LONG                (error)    packages/sandbox/features/delivery-target.feature:1: file has 767 lines (max 500)
+FILE_TOO_LONG                (error)    packages/sandbox/features/prompt-specimens.feature:1: file has 1305 lines (max 500)
+FILE_TOO_LONG                (error)    packages/sandbox/features/step-record-fresh.feature:1: file has 601 lines (max 500)
+FILE_TOO_LONG                (error)    packages/sandbox/features/step-record.feature:1: file has 972 lines (max 500)
+FILE_TOO_LONG                (error)    packages/sandbox/features/step-tool.feature:1: file has 1708 lines (max 500)
+FILE_TOO_LONG                (error)    packages/sandbox/features/steps/auth-proxy.ts:1: file has 637 lines (max 500)
+FILE_TOO_LONG                (error)    packages/sandbox/features/steps/code-tool.ts:1: file has 870 lines (max 500)
+FILE_TOO_LONG                (error)    packages/sandbox/features/steps/host-credential.ts:1: file has 1051 lines (max 500)
+FILE_TOO_LONG                (error)    packages/sandbox/features/steps/pass-commit.ts:1: file has 1211 lines (max 500)
+FILE_TOO_LONG                (error)    packages/sandbox/features/steps/plan-approval-authority.ts:1: file has 908 lines (max 500)
+FILE_TOO_LONG                (error)    packages/sandbox/features/steps/prompt-specimens.ts:1: file has 3043 lines (max 500)
+FILE_TOO_LONG                (error)    packages/sandbox/features/steps/reflect.ts:1: file has 779 lines (max 500)
+FILE_TOO_LONG                (error)    packages/sandbox/features/steps/responses-proxy.ts:1: file has 618 lines (max 500)
+FILE_TOO_LONG                (error)    packages/sandbox/features/steps/review-files.ts:1: file has 689 lines (max 500)
+FILE_TOO_LONG                (error)    packages/sandbox/features/steps/runner.ts:1: file has 616 lines (max 500)
+FILE_TOO_LONG                (error)    packages/sandbox/features/steps/sbx-account.ts:1: file has 1213 lines (max 500)
+FILE_TOO_LONG                (error)    packages/sandbox/features/steps/sbx-builder.ts:1: file has 918 lines (max 500)
+FILE_TOO_LONG                (error)    packages/sandbox/features/steps/step-admission-issuer.ts:1: file has 1769 lines (max 500)
+FILE_TOO_LONG                (error)    packages/sandbox/features/steps/step-admission-next.ts:1: file has 1282 lines (max 500)
+FILE_TOO_LONG                (error)    packages/sandbox/features/steps/step-admission.ts:1: file has 1096 lines (max 500)
+FILE_TOO_LONG                (error)    packages/sandbox/features/steps/step-file.ts:1: file has 602 lines (max 500)
+FILE_TOO_LONG                (error)    packages/sandbox/features/steps/step-record.ts:1: file has 1030 lines (max 500)
+FILE_TOO_LONG                (error)    packages/sandbox/features/steps/step-tool.ts:1: file has 2281 lines (max 500)
+FILE_TOO_LONG                (error)    packages/sandbox/features/steps/tree-fingerprint.ts:1: file has 819 lines (max 500)
+FILE_TOO_LONG                (error)    packages/sandbox/src/specimen-tool.ts:1: file has 1650 lines (max 500)
+FILE_TOO_LONG                (error)    packages/sandbox/src/step-admission-issuer.ts:1: file has 1027 lines (max 500)
+FILE_TOO_LONG                (error)    packages/sandbox/src/step-tool.ts:1: file has 1612 lines (max 500)
+FILE_TOO_LONG                (error)    tools/define/features/steps/spec-host-recovery.ts:1: file has 1103 lines (max 500)
+FILE_TOO_LONG                (error)    tools/deliver/features/body.feature:1: file has 610 lines (max 500)
+FILE_TOO_LONG                (error)    tools/deliver/features/command.feature:1: file has 634 lines (max 500)
+FILE_TOO_LONG                (error)    tools/deliver/features/ports.feature:1: file has 1417 lines (max 500)
+FILE_TOO_LONG                (error)    tools/deliver/features/sequence.feature:1: file has 1490 lines (max 500)
+FILE_TOO_LONG                (error)    tools/deliver/features/steps/command.ts:1: file has 1200 lines (max 500)
+FILE_TOO_LONG                (error)    tools/deliver/features/steps/ports.ts:1: file has 988 lines (max 500)
+FILE_TOO_LONG                (error)    tools/deliver/features/steps/sequence.ts:1: file has 1203 lines (max 500)
+FILE_TOO_LONG                (error)    tools/plan/features/steps/admit.ts:1: file has 1035 lines (max 500)
+FILE_TOO_LONG                (error)    tools/plan/features/steps/code-graph.ts:1: file has 958 lines (max 500)
+FILE_TOO_LONG                (error)    tools/plan/features/steps/feature-request.ts:1: file has 614 lines (max 500)
+FILE_TOO_LONG                (error)    tools/plan/features/steps/human-plan.ts:1: file has 1172 lines (max 500)
+FILE_TOO_LONG                (error)    tools/plan/features/steps/intent-form.ts:1: file has 625 lines (max 500)
+FILE_TOO_LONG                (error)    tools/plan/features/steps/plan.ts:1: file has 743 lines (max 500)
+FILE_TOO_LONG                (error)    tools/runtime/features/steps/filesystem.ts:1: file has 814 lines (max 500)
+FILE_TOO_LONG                (error)    tools/test-gate/features/debt.feature:1: file has 1952 lines (max 500)
+FILE_TOO_LONG                (error)    tools/test-gate/features/mutation-inventory.feature:1: file has 704 lines (max 500)
+FILE_TOO_LONG                (error)    tools/test-gate/features/replay.feature:1: file has 632 lines (max 500)
+FILE_TOO_LONG                (error)    tools/test-gate/features/steps/hosted-plan.ts:1: file has 666 lines (max 500)
+FILE_TOO_LONG                (error)    tools/test-gate/features/steps/hosted.ts:1: file has 1135 lines (max 500)
+FILE_TOO_LONG                (error)    tools/test-gate/features/steps/mutation-inventory.ts:1: file has 733 lines (max 500)
+FILE_TOO_LONG                (error)    tools/test-gate/features/steps/replay-limit.ts:1: file has 647 lines (max 500)
+FILE_TOO_LONG                (error)    tools/test-gate/features/steps/replay.ts:1: file has 1549 lines (max 500)
+FILE_TOO_LONG                (error)    tools/test-gate/features/steps/repository.ts:1: file has 1042 lines (max 500)
+FILE_TOO_LONG                (error)    tools/test-gate/with-tree-lock.py:1: file has 690 lines (max 500)
+FUNCTION_TOO_LONG            (error)    bench/sbx/agy-guest.py:26: def main():
+FUNCTION_TOO_LONG            (error)    bench/sbx/exchange.mjs:21: export function exchangeFrames(child, initialObject, onRequest, limitMs, signal)
+FUNCTION_TOO_LONG            (error)    bench/sbx/guest-contract.py:161: def construction(guest):
+FUNCTION_TOO_LONG            (error)    bench/sbx/guest-contract.py:344: def main():
+FUNCTION_TOO_LONG            (error)    bench/sbx/guest-contract.py:87: def native_options(guest, command, work, home):
+FUNCTION_TOO_LONG            (error)    bench/sbx/runtime.mjs:146: async function scopedProbe({ limitMs, prepare, verify }, use, signal) {
+FUNCTION_TOO_LONG            (error)    bench/sbx/step-fixture-preload.mjs:64:   globalThis.fetch = async (input, init) => {
+FUNCTION_TOO_LONG            (error)    bench/sbx/subscription-account.mjs:33: export function accountSessionTransport({ verifyRefreshId, fetchImpl = fetch, no
+FUNCTION_TOO_LONG            (error)    bench/sbx/subscription-metadata.mjs:184: export function createSubscriptionControls(model, { auditTurnModeration = false 
+FUNCTION_TOO_LONG            (error)    bench/sbx/subscription-observation.mjs:146: export function observeSubscription(wire, expectedModel, httpDisposition = 'info
+FUNCTION_TOO_LONG            (error)    bench/sbx/subscription-receipt.test.mjs:57: test('the account operator binds the whole native receipt to its own accepted re
+FUNCTION_TOO_LONG            (error)    bench/sbx/subscription-session.mjs:119: export function openSubscriptionSession({ grant, refresh, readCatalog, dispatch,
+FUNCTION_TOO_LONG            (error)    bench/sbx/subscription-stream.mjs:119: function admitResponse(wire, challenge, maxOutput, controls, nativeObservation) 
+FUNCTION_TOO_LONG            (error)    bench/sbx/subscription-stream.test.mjs:124: test('a policy signal cannot qualify a missing, invalid or contradictory provide
+FUNCTION_TOO_LONG            (error)    bench/sbx/subscription-stream.test.mjs:40: test('only the trusted decoder can turn a withheld answer into a content-free na
+FUNCTION_TOO_LONG            (error)    bench/sbx/text-turn.mjs:19: async function turn(archive, route, respond) {
+FUNCTION_TOO_LONG            (error)    features/fixtures/watch/advisory-output.test.mjs:152: test('existing workflow step shape executes precisely one synthetic advisory pro
+FUNCTION_TOO_LONG            (error)    features/scripts/architecture-loop.py:50: def read_static_diagram(path):
+FUNCTION_TOO_LONG            (error)    features/steps/claude-review-workflow.ts:160: export function assertClaudeReview(text: string): void {
+FUNCTION_TOO_LONG            (error)    features/steps/claude-review-workflow.ts:1664: Then('only the publisher of the bot may write and only its reader asks for an id
+FUNCTION_TOO_LONG            (error)    features/steps/claude-review-workflow.ts:876: export function assertActions(file: string, text: string): number {
+FUNCTION_TOO_LONG            (error)    features/steps/deliver-feature-plugin.ts:1190:   function () {
+FUNCTION_TOO_LONG            (error)    features/steps/deliver-feature-plugin.ts:640: When('architect-os-deliver runs the planning and delivery wrappers', function ()
+FUNCTION_TOO_LONG            (error)    features/steps/deliver-feature-plugin.ts:81: function writeStubAos(launcherDir: string, logFile: string, mode: string): void 
+FUNCTION_TOO_LONG            (error)    features/steps/gate-concurrency.ts:97: function assertGateEntries(gate: Gate): void {
+FUNCTION_TOO_LONG            (error)    features/steps/gateway-entry.ts:85:   async function (content: string, tags: string, query: string, output: string) 
+FUNCTION_TOO_LONG            (error)    features/steps/hosted-download.ts:248:   function (kind: string) {
+FUNCTION_TOO_LONG            (error)    features/steps/hosted-download.ts:473: Then('the Gate resolves the producer history for {string}', function (history: s
+FUNCTION_TOO_LONG            (error)    features/steps/hosted-download.ts:90: export function providerFixture(dir: string) {
+FUNCTION_TOO_LONG            (error)    features/steps/hosted-plan-download.ts:228:   function (situation: string, source: string, outcome: string) {
+FUNCTION_TOO_LONG            (error)    features/steps/hosted-plan-download.ts:58:   function (situation: string) {
+FUNCTION_TOO_LONG            (error)    features/steps/maintain-record-first.ts:329: Then('a deferred audit stays on its original run and attempt and cannot queue a 
+FUNCTION_TOO_LONG            (error)    features/steps/maintain-schedule-contract.ts:227:   async () => {
+FUNCTION_TOO_LONG            (error)    features/steps/mutation-full-workflow.ts:28: export function assertFullPassCampaign(text: string): void {
+FUNCTION_TOO_LONG            (error)    features/steps/mutation-maintain.ts:456: Then('only the same finished job and uploaded reports yield one held mutation in
+FUNCTION_TOO_LONG            (error)    features/steps/mutation-maintain.ts:49: const make = (name = 'normal', override: NodeJS.ProcessEnv = {}) => {
+FUNCTION_TOO_LONG            (error)    features/steps/mutation-maintain.ts:577: Then('only the unchanged files in the scheduled report export retain their obser
+FUNCTION_TOO_LONG            (error)    features/steps/mutation-maintain.ts:664: Then('the full mutation consumer depends only on the failed producer and verifie
+FUNCTION_TOO_LONG            (error)    features/steps/planning-usage.ts:214: Then('a measured Antigravity import supplies one receipt that binds the prepared
+FUNCTION_TOO_LONG            (error)    features/steps/playbook-diagram.ts:748:   function (crossing: string, overlap: string) {
+FUNCTION_TOO_LONG            (error)    features/steps/policy-planning.ts:37:   function (this: ArchitectWorld, kind: string, result: string) {
+FUNCTION_TOO_LONG            (error)    features/steps/review-policy.ts:43: export function policyDefects(text: string, around: Around): string[] {
+FUNCTION_TOO_LONG            (error)    features/steps/review-restriction.ts:207: async function trial(
+FUNCTION_TOO_LONG            (error)    features/steps/runtime-entry.ts:1309:   function () {
+FUNCTION_TOO_LONG            (error)    features/steps/runtime-entry.ts:1587:   function (check: string) {
+FUNCTION_TOO_LONG            (error)    features/steps/scheduled-maintain-binding.ts:18: Then('only the configured watch job and matching receipt can reach the existing 
+FUNCTION_TOO_LONG            (error)    features/steps/scheduled-maintain-cli.ts:179:   async () => {
+FUNCTION_TOO_LONG            (error)    features/steps/scheduled-maintain-cli.ts:70:   async () => {
+FUNCTION_TOO_LONG            (error)    features/steps/security-review.ts:180: export function assertSecurityReview(text: string): void {
+FUNCTION_TOO_LONG            (error)    features/steps/session-denials.ts:49:   async function (folder: string, table: DataTable) {
+FUNCTION_TOO_LONG            (error)    features/steps/third-party-delivery.ts:1067:   function (this: ArchitectWorld) {
+FUNCTION_TOO_LONG            (error)    features/steps/third-party-delivery.ts:1188:   function (this: ArchitectWorld) {
+FUNCTION_TOO_LONG            (error)    features/steps/third-party-delivery.ts:1271:   async function (this: ArchitectWorld) {
+FUNCTION_TOO_LONG            (error)    features/steps/third-party-delivery.ts:147: async function projectDelivery(world: ArchitectWorld, change: string) {
+FUNCTION_TOO_LONG            (error)    features/steps/third-party-delivery.ts:245:   async function (this: ArchitectWorld) {
+FUNCTION_TOO_LONG            (error)    features/steps/third-party-delivery.ts:390: function preparedTarget(root: string) {
+FUNCTION_TOO_LONG            (error)    features/steps/third-party-delivery.ts:480:   async function (this: ArchitectWorld) {
+FUNCTION_TOO_LONG            (error)    features/steps/third-party-delivery.ts:685:   async function (this: ArchitectWorld) {
+FUNCTION_TOO_LONG            (error)    features/steps/third-party-delivery.ts:897:   async function (this: ArchitectWorld, name: string) {
+FUNCTION_TOO_LONG            (error)    features/steps/tree-lease.ts:206: Then('the receipt publisher exercises {string} in a private Git checkout', funct
+FUNCTION_TOO_LONG            (error)    features/steps/tree-lease.ts:273:   async function () {
+FUNCTION_TOO_LONG            (error)    features/steps/workflows.ts:1520: function assertHostedAdmission(source: string, file: string): void {
+FUNCTION_TOO_LONG            (error)    features/steps/workflows.ts:1966:   function (mode: string, failure: string) {
+FUNCTION_TOO_LONG            (error)    features/steps/workflows.ts:389: function assertSign(doc: Workflow, text: string): void {
+FUNCTION_TOO_LONG            (error)    features/steps/workflows.ts:457: function assertGate(text: string, file: string): void {
+FUNCTION_TOO_LONG            (error)    features/steps/workflows.ts:850: Then('a gate workflow that starts or judges lanes outside the plan it derives is
+FUNCTION_TOO_LONG            (error)    features/support/architecture-files.ts:390: function readBrick(
+FUNCTION_TOO_LONG            (error)    features/support/architecture-files.ts:541: function readOverview(
+FUNCTION_TOO_LONG            (error)    features/support/architecture-files.ts:757: function readExplanation(
+FUNCTION_TOO_LONG            (error)    features/support/architecture-files.ts:972: export function readModel(sources: Sources): Model {
+FUNCTION_TOO_LONG            (error)    features/support/catalogue-image.ts:223: export function catalogueImage(model: Model, reasons: string[]): string {
+FUNCTION_TOO_LONG            (error)    features/support/explanation-image.ts:98: export function explanationImage(e: Explanation, model: Model, reasons: string[]
+FUNCTION_TOO_LONG            (error)    features/support/overview-image.ts:108: export function overviewImage(model: Model, reasons: string[]): string {
+FUNCTION_TOO_LONG            (error)    features/support/playbook-image.ts:170: export function readPlaybook(value: unknown, reasons: string[]): Playbook {
+FUNCTION_TOO_LONG            (error)    features/support/playbook-image.ts:405: function routes(
+FUNCTION_TOO_LONG            (error)    features/support/playbook-image.ts:624: function practiceBlock(
+FUNCTION_TOO_LONG            (error)    features/support/playbook-image.ts:693: export function playbookImage(playbook: Playbook, bricks: readonly Brick[], reas
+FUNCTION_TOO_LONG            (error)    features/support/srt-platform.ts:76: export async function startSrtPlatform(
+FUNCTION_TOO_LONG            (error)    gateway/features/steps/serve-native.ts:274: function startProcess(world: GatewayWorld): void {
+FUNCTION_TOO_LONG            (error)    gateway/src/main.ts:218: export async function serveNative(host: NativeHost): Promise<number> {
+FUNCTION_TOO_LONG            (error)    gateway/src/main.ts:98: export async function composeNative(deps: NativeDependencies) {
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/admission-fixture.ts:13: export function admittedFixture(
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/builder.ts:222: Given('the {string} builder receives a {string} native session', function (adapt
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/builder.ts:32: function fixtureVm(
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/code-tool.ts:59:   function (token: string, args: string) {
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/gate-receipt.ts:154: Then('the Gate reader refuses a {string} receipt', function (kind: string) {
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/gate-receipt.ts:299: Then('the retained Gate receipt exercises {string}', function (kind: string) {
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/gate-receipt.ts:89:   function (kind: string) {
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/pass-commit.ts:367: async function play(world: SandboxWorld, name: string, build: (worktree: string)
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/prompt-specimens.ts:1786: When('I build the real dependencies of the command over a launcher folder of my 
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/prompt-specimens.ts:237: function dependencies(world: SandboxWorld, s: Scripted, args: readonly string[])
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/responses-proxy.ts:19: function fixture(kind = 'completed') {
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/responses-proxy.ts:267: Then('the proxy enforces the {string} limit with an upstream witness', async fun
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/responses-proxy.ts:439: Then('the HTTP Responses listener observes {string} at the host boundary', async
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/review-files.ts:10: function checkPrompt(text: string): void {
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/runtime-context.ts:130: Then('the runtime checker refuses {string}', function (fault: string) {
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/sbx-account.ts:1113:   async function (identity: string) {
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/sbx-account.ts:13:   async function (kind: string, outcome: string) {
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/sbx-account.ts:397:   async function (kind: string, expected: number) {
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/sbx-account.ts:624:   async function (kind: string) {
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/sbx-account.ts:711:   async function (kind: string) {
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/sbx-account.ts:933:   async function (kind: string) {
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/sbx-builder.ts:162: async function cliFixture(kind: string, command: SbxCommand, scenario: () => Pro
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/sbx-builder.ts:241:   async function (kind: string, times: number) {
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/sbx-builder.ts:34:   async function () {
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/sbx-builder.ts:656:   async function (model: string, session: string) {
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/session-locations.ts:52:   async function (profile: string) {
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/session-workspace.ts:26: Then('session workspace binding handles {string}', function (kind: string) {
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/specimen-fixture.ts:203: export function evidenceFor(specimen: Specimen, model: string, run: string, miss
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/step-admission-issuer.ts:1424: When('the launcher checkout has {string}', function (state: string) {
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/step-admission-issuer.ts:94: Given('an approved Step folder for a clean linked worktree with measured specime
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/step-admission-issuer.ts:955:   async function (variation: string, result: string) {
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/step-admission-next.ts:1134: Then('requireStepAdmission enforces every relaunch invariant and scout digest ch
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/step-admission-next.ts:243: function admitFirstPass(
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/step-admission-next.ts:659: Given('the next-pass admission is altered by {string}', function (defect: string
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/step-admission.ts:260:   function () {
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/step-admission.ts:353:   function () {
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/step-admission.ts:486: Then('the Step authority reader refuses {string}', function (condition: string) 
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/step-record.ts:781: Then('the recorded subscription fixture {string} is {string}', function (kind: s
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/step-tool.ts:1440: Then('an isolated Step host binds its fixture receipt and releases the snapshot'
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/step-tool.ts:1575: Then('the production Step orchestrates the subscription fixture {string}', async
+FUNCTION_TOO_LONG            (error)    packages/sandbox/features/steps/step-tool.ts:607: const start = (s: Step, args: string): Promise<void> => {
+FUNCTION_TOO_LONG            (error)    packages/sandbox/sbx/codex-guest.py:85: def build():
+FUNCTION_TOO_LONG            (error)    packages/sandbox/src/auth-proxy.ts:356: export async function startRelay(options: RelayOptions): Promise<Relay> {
+FUNCTION_TOO_LONG            (error)    packages/sandbox/src/launcher-delivery-target.ts:225: function deliveryTargetSchema(raw: unknown, gate: (written: unknown) => GateSche
+FUNCTION_TOO_LONG            (error)    packages/sandbox/src/launcher-delivery-target.ts:25: function ciSchema() {
+FUNCTION_TOO_LONG            (error)    packages/sandbox/src/measure.ts:121: export function measureSession(stream: string): SessionMeasure {
+FUNCTION_TOO_LONG            (error)    packages/sandbox/src/output-guard.ts:25: export function outputGuard(secrets: readonly string[], maxBytes: number): Outpu
+FUNCTION_TOO_LONG            (error)    packages/sandbox/src/pass-repository.ts:36: export function gitPassRepository(root: () => string, timeoutMs = 60_000): PassR
+FUNCTION_TOO_LONG            (error)    packages/sandbox/src/refusal-brief.ts:222: export function nextPass(input: RefusedPass): Record<string, string> {
+FUNCTION_TOO_LONG            (error)    packages/sandbox/src/responses-http.ts:11: export async function withResponsesHttp<T>(
+FUNCTION_TOO_LONG            (error)    packages/sandbox/src/sbx-account.ts:203: export function hostAccountSession(
+FUNCTION_TOO_LONG            (error)    packages/sandbox/src/sbx-account.ts:43: async function consent(host: HostAccount, signal: AbortSignal, hint?: string): P
+FUNCTION_TOO_LONG            (error)    packages/sandbox/src/sbx-vm.ts:98: export async function withSbxVm<T>(
+FUNCTION_TOO_LONG            (error)    packages/sandbox/src/specimen-tool.ts:1248: async function replay(deps: SpecimenDependencies, id: string, model: string): Pr
+FUNCTION_TOO_LONG            (error)    packages/sandbox/src/specimen-tool.ts:766: export function observe(
+FUNCTION_TOO_LONG            (error)    packages/sandbox/src/step-admission-issuer.ts:624: export function issueStepAdmission(
+FUNCTION_TOO_LONG            (error)    packages/sandbox/src/step-admission-issuer.ts:932: export function issueNextStepAdmission(
+FUNCTION_TOO_LONG            (error)    packages/sandbox/src/step-record.ts:69: export function stepRecordSchema() {
+FUNCTION_TOO_LONG            (error)    packages/sandbox/src/step-tool.ts:1533: export function stepDependencies(proc: CodeProcess, buildSubscription = buildSbx
+FUNCTION_TOO_LONG            (error)    packages/sandbox/src/step-tool.ts:561: async function freshInputs(
+FUNCTION_TOO_LONG            (error)    packages/sandbox/src/step-tool.ts:967: export async function runStep(deps: StepDependencies): Promise<number> {
+FUNCTION_TOO_LONG            (error)    packages/sandbox/src/steps-folder.ts:100: export function stepsFolder(root: () => string, calls: PublishCalls = HOST_PUBLI
+FUNCTION_TOO_LONG            (error)    plugins/architect-os/lib/deliver.mjs:138: function handleRequest(flags, booleans) {
+FUNCTION_TOO_LONG            (error)    plugins/architect-os/lib/deliver.mjs:339: function handleRunStep(flags) {
+FUNCTION_TOO_LONG            (error)    scripts/prepare-project.mjs:29: function prepare(path, name) {
+FUNCTION_TOO_LONG            (error)    scripts/test-files.mjs:184: async function main(argv) {
+FUNCTION_TOO_LONG            (error)    tools/define/features/fixtures/planning-server.cjs:18: async function serve() {
+FUNCTION_TOO_LONG            (error)    tools/define/features/steps/plan-spec.ts:378: async function intentRun(world: World, variant: string) {
+FUNCTION_TOO_LONG            (error)    tools/define/features/steps/planning-transport.ts:216:   async function () {
+FUNCTION_TOO_LONG            (error)    tools/define/features/steps/planning-transport.ts:93: Then('the policy budget reply {string} leaves {string} on resume', async (kind: 
+FUNCTION_TOO_LONG            (error)    tools/define/features/steps/reader.ts:57: function changed(which: string): Reply {
+FUNCTION_TOO_LONG            (error)    tools/define/features/steps/spec-host-recovery.ts:1014: Then('the Spec host checks a {string} saved write before resubmission', async fu
+FUNCTION_TOO_LONG            (error)    tools/define/features/steps/spec-host-recovery.ts:192: Then('the Spec host handles the {string} transaction', async function (change: s
+FUNCTION_TOO_LONG            (error)    tools/define/features/steps/spec-host-recovery.ts:276: Then('the Spec host refuses the {string} page', async function (change: string) 
+FUNCTION_TOO_LONG            (error)    tools/define/features/steps/spec-host-recovery.ts:338: Then('the Spec host checks {string} before accepting a native result', async fun
+FUNCTION_TOO_LONG            (error)    tools/define/features/steps/spec-host-recovery.ts:492: Then('the Spec host audits the {string} mixed batch', async function (change: st
+FUNCTION_TOO_LONG            (error)    tools/define/features/steps/spec-host-recovery.ts:652:   async function (change: string, outcome: string) {
+FUNCTION_TOO_LONG            (error)    tools/define/features/steps/spec-host-recovery.ts:77: export function passedProducer(
+FUNCTION_TOO_LONG            (error)    tools/define/features/steps/spec-host-recovery.ts:897: Then('the Spec host checks the {string} write before receipt', async function (v
+FUNCTION_TOO_LONG            (error)    tools/define/features/steps/spec-planning.ts:30: function harness(change: string) {
+FUNCTION_TOO_LONG            (error)    tools/define/features/steps/verified-proposal.ts:13: Then('the verified proposal with {string} yields {string}', async function (chan
+FUNCTION_TOO_LONG            (error)    tools/define/src/application/drive-spec.ts:247: async function dispatchBatch(
+FUNCTION_TOO_LONG            (error)    tools/define/src/application/drive-spec.ts:382: export async function driveSpec(
+FUNCTION_TOO_LONG            (error)    tools/define/src/infrastructure/planning-journal.ts:82: export function openPlanningJournal(directory: string) {
+FUNCTION_TOO_LONG            (error)    tools/define/src/infrastructure/prd-gen.ts:84: export async function withPlanningSpec<T>(
+FUNCTION_TOO_LONG            (error)    tools/define/src/plan-spec.ts:32: export async function runPlanSpec(
+FUNCTION_TOO_LONG            (error)    tools/deliver/features/steps/command.ts:256:   function (commit: string, parent: string) {
+FUNCTION_TOO_LONG            (error)    tools/deliver/features/steps/gh-fixture.ts:92: export function ghForge(world: DeliverWorld, workflow = 'gate'): GhForgeFixture 
+FUNCTION_TOO_LONG            (error)    tools/deliver/features/steps/git-fixture.ts:57: export function gitFixture(world: DeliverWorld): GitFixture {
+FUNCTION_TOO_LONG            (error)    tools/deliver/features/steps/ports.ts:901: Then('file admissions refuses {string}', function (scenario: string) {
+FUNCTION_TOO_LONG            (error)    tools/deliver/features/steps/sequence.ts:209:   async function (change: string, result: string) {
+FUNCTION_TOO_LONG            (error)    tools/deliver/src/application/deliver.ts:181: function prerequisites(
+FUNCTION_TOO_LONG            (error)    tools/deliver/src/main.ts:118: export async function runDeliver(deps: DeliverDependencies): Promise<number> {
+FUNCTION_TOO_LONG            (error)    tools/evidence/src/application/verify.ts:35: export async function verify(deps: VerifyDependencies): Promise<VerifyReport> {
+FUNCTION_TOO_LONG            (error)    tools/plan/features/steps/admit.ts:239:   async function (this: World) {
+FUNCTION_TOO_LONG            (error)    tools/plan/features/steps/admit.ts:320: function changedArguments(world: World, change: string): string[] {
+FUNCTION_TOO_LONG            (error)    tools/plan/features/steps/admit.ts:846: function proofOutput(world: World, place: string): { output: string; created: st
+FUNCTION_TOO_LONG            (error)    tools/plan/features/steps/agy-exchange.ts:11:   async function (reply: string, outcome: string) {
+FUNCTION_TOO_LONG            (error)    tools/plan/features/steps/feature-request.ts:136: function intakeWith(this: object, variant: string) {
+FUNCTION_TOO_LONG            (error)    tools/plan/features/steps/feature-request.ts:472: Then('Plan feature intake produces the normal binding in new private files', fun
+FUNCTION_TOO_LONG            (error)    tools/plan/features/steps/human-plan.ts:366: Then('the summary renders all Plan sections without raw JSON', function (this: W
+FUNCTION_TOO_LONG            (error)    tools/plan/features/steps/human-plan.ts:471: Then('the summary shows empty tickets, checks, reviews, and unreviewed provenanc
+FUNCTION_TOO_LONG            (error)    tools/plan/features/steps/intent-form.ts:163: Given('a broken copy of the intent form {string}', function (defect: string) {
+FUNCTION_TOO_LONG            (error)    tools/plan/features/steps/intent-form.ts:393: function intentText(variant: string): string {
+FUNCTION_TOO_LONG            (error)    tools/plan/features/steps/model-draft.ts:11:   async function (provider: string, reply: string, outcome: string) {
+FUNCTION_TOO_LONG            (error)    tools/plan/features/steps/model-preset.ts:105: Given('a broken model preset {string}', function (this: World, defect: string) {
+FUNCTION_TOO_LONG            (error)    tools/plan/features/steps/native-policy.ts:38: Then('native drafts reject redirected executables and active Google integrations
+FUNCTION_TOO_LONG            (error)    tools/plan/features/steps/native-protocol.ts:102: Then('only native single-turn drafting events and measured counters are accepted
+FUNCTION_TOO_LONG            (error)    tools/plan/features/steps/native-protocol.ts:7: Then('the three native CLI invocations close their tool surfaces and pin the cho
+FUNCTION_TOO_LONG            (error)    tools/plan/features/steps/plan.ts:207: Given('the Plan input is changed to {string}', async function (this: World, chan
+FUNCTION_TOO_LONG            (error)    tools/plan/src/agy.ts:49: export async function runAgyExchange(proc: PlanProcess): Promise<number> {
+FUNCTION_TOO_LONG            (error)    tools/plan/src/application/prepare.ts:33: export function preparePlan(sources: PlanSources, inputs: StepInputs) {
+FUNCTION_TOO_LONG            (error)    tools/plan/src/application/summary.ts:58: function planContent(prepared: PreparedPlan): PlanContent {
+FUNCTION_TOO_LONG            (error)    tools/plan/src/draft.ts:22: export async function runPlanCommand(proc: DraftProcess, run = requestDraft): Pr
+FUNCTION_TOO_LONG            (error)    tools/plan/src/feature-request.ts:43: export function runFeatureRequest(
+FUNCTION_TOO_LONG            (error)    tools/plan/src/infrastructure/plan-cli.ts:102: export function nativeInvocation(r: DraftRequest) {
+FUNCTION_TOO_LONG            (error)    tools/plan/src/infrastructure/plan-cli.ts:221: export function parseNative(provider: PlanProvider, stdout: string, requested: s
+FUNCTION_TOO_LONG            (error)    tools/plan/src/infrastructure/plan-cli.ts:290: export async function requestDraft(r: DraftRequest, env: NodeJS.ProcessEnv): Pro
+FUNCTION_TOO_LONG            (error)    tools/plan/src/main.ts:92: export async function runPlan(
+FUNCTION_TOO_LONG            (error)    tools/runtime/features/steps/filesystem.ts:123: function stagedCalls(staged: string): HostCalls {
+FUNCTION_TOO_LONG            (error)    tools/runtime/gate-job.mjs:26: function main() {
+FUNCTION_TOO_LONG            (error)    tools/runtime/src/application/admit.ts:47: export function admit(deps: AdmitDependencies, setting: string | undefined, comm
+FUNCTION_TOO_LONG            (error)    tools/runtime/src/application/sweep.ts:60: export function sweep(deps: SweepDependencies, root: string, identity: Directory
+FUNCTION_TOO_LONG            (error)    tools/test-gate/features/steps/hosted.ts:182: Then('the hosted lane independently confirms its runtime witness against the ori
+FUNCTION_TOO_LONG            (error)    tools/test-gate/features/steps/hosted.ts:293: async function chains(world: GateWorld, mode: string, env: NodeJS.ProcessEnv): P
+FUNCTION_TOO_LONG            (error)    tools/test-gate/features/steps/hosted.ts:579: Then('hosted planning keeps peers together and preserves a deeply nested file', 
+FUNCTION_TOO_LONG            (error)    tools/test-gate/features/steps/hosted.ts:652: Then('hosted admission preserves unrelated receipts and rejects invalid lane arg
+FUNCTION_TOO_LONG            (error)    tools/test-gate/features/steps/hosted.ts:764: Then('hosted planning balances measured spans and contains only within the same 
+FUNCTION_TOO_LONG            (error)    tools/test-gate/features/steps/mutation-inventory.ts:446: When('the gate receives a mutation lot report with {string}', function (variant:
+FUNCTION_TOO_LONG            (error)    tools/test-gate/features/steps/mutation-inventory.ts:644: Then('the complete native union refuses missing identities and extra bookkeeping
+FUNCTION_TOO_LONG            (error)    tools/test-gate/features/steps/replay-limit.ts:328: Then('the replay reports each run it starts, as it ended, and only those', async
+FUNCTION_TOO_LONG            (error)    tools/test-gate/features/steps/replay.ts:1057: When('independent runtime replay tries a {string} failure', async function (kind
+FUNCTION_TOO_LONG            (error)    tools/test-gate/features/steps/replay.ts:1133: Then('the control of a discovered candidate runs once for two mutants', async fu
+FUNCTION_TOO_LONG            (error)    tools/test-gate/features/steps/replay.ts:1220: Then('discovery cannot substitute another original identity or failing step', as
+FUNCTION_TOO_LONG            (error)    tools/test-gate/features/steps/replay.ts:288: When('the instrumented runner exercises the replay selector with {string}', asyn
+FUNCTION_TOO_LONG            (error)    tools/test-gate/features/steps/replay.ts:476: When('the replay child returns {string}', async function (variant: string) {
+FUNCTION_TOO_LONG            (error)    tools/test-gate/features/steps/reports.ts:69:   function (fixture: string, mode: string) {
+FUNCTION_TOO_LONG            (error)    tools/test-gate/src/domain/debt.ts:237: export function judgeDebt(
+FUNCTION_TOO_LONG            (error)    tools/test-gate/src/domain/debt.ts:366: export function realign(entries: readonly DebtEntry[], sources: ReadonlyMap<stri
+FUNCTION_TOO_LONG            (error)    tools/test-gate/src/domain/mutation.ts:192: export function judgeMutation(
+FUNCTION_TOO_LONG            (error)    tools/test-gate/src/infrastructure/cucumber-report.ts:65: export function parseCucumberReport(
+FUNCTION_TOO_LONG            (error)    tools/test-gate/src/infrastructure/debt.ts:170: function observeFullComparison(
+FUNCTION_TOO_LONG            (error)    tools/test-gate/src/infrastructure/gate.ts:188: async function replayCommand(
+FUNCTION_TOO_LONG            (error)    tools/test-gate/src/infrastructure/gate.ts:325: async function gate(
+FUNCTION_TOO_LONG            (error)    tools/test-gate/src/infrastructure/gate.ts:422: export async function runGate(
+FUNCTION_TOO_LONG            (error)    tools/test-gate/src/infrastructure/hosted-gate.ts:58: export async function runHostedGate(
+FUNCTION_TOO_LONG            (error)    tools/test-gate/src/infrastructure/hosted-lots.ts:164: export function planHostedSlices(
+FUNCTION_TOO_LONG            (error)    tools/test-gate/src/infrastructure/replay.ts:263: export async function replayAll(
+FUNCTION_TOO_LONG            (error)    tools/test-gate/with-tree-lock.py:148:     def walk(fd, prefix, unignored):
+FUNCTION_TOO_LONG            (error)    tools/test-gate/with-tree-lock.py:587: def main(args):
+FUNCTION_TOO_LONG            (error)    tools/watch/advisory-output.mjs:9: export async function publishObservation(chunks, host) {
+FUNCTION_TOO_LONG            (error)    tools/watch/features/steps/maintain-tiers.ts:59: Then('a copy of the Maintain tiers with {} is refused', (fault: string) => {
+NESTING_TOO_DEEP             (error)    bench/sbx/agy-guest.py:41:                 if member.name != "antigravity" or not member.isfile():
+NESTING_TOO_DEEP             (error)    bench/sbx/agy-guest.py:43:                 with package.extractfile(member) as source, binary.open("xb") as
+NESTING_TOO_DEEP             (error)    bench/sbx/agy-guest.py:74:                 if result["protocolVersion"] != 1 or not isinstance(result["agen
+NESTING_TOO_DEEP             (error)    bench/sbx/codex-guest.py:146:                                           if e.get("type") in ("error","turn.fai
+NESTING_TOO_DEEP             (error)    bench/sbx/codex-guest.py:401:                 for key, _ in ready.select():
+NESTING_TOO_DEEP             (error)    bench/sbx/codex-guest.py:402:                     if key.fileobj is server:
+NESTING_TOO_DEEP             (error)    bench/sbx/codex-guest.py:404:                     else:
+NESTING_TOO_DEEP             (error)    bench/sbx/codex-guest.py:406:                         if not chunk:
+NESTING_TOO_DEEP             (error)    bench/sbx/codex-guest.py:409:                         if len(output) > FRAME_BYTES:
+NESTING_TOO_DEEP             (error)    bench/sbx/codex-guest.py:525:                 if (set(result) != {"exitCode", "stdout", "stderr"} or type(resu
+NESTING_TOO_DEEP             (error)    bench/sbx/codex-guest.py:530:                 if client.stdout.read(1):
+NESTING_TOO_DEEP             (error)    bench/sbx/codex-guest.py:83:                 if "Operation not permitted" in result or "bwrap:" in result or 
+NESTING_TOO_DEEP             (error)    bench/sbx/guest-contract.py:203:                 if kind == "missing settings" and path in (".claude", ".codex"):
+NESTING_TOO_DEEP             (error)    bench/sbx/guest-contract.py:205:                 if kind == "missing evidence" and path == "steps":
+NESTING_TOO_DEEP             (error)    bench/sbx/guest-contract.py:207:                 if kind == "reserved link" and path == ".git":
+NESTING_TOO_DEEP             (error)    bench/sbx/guest-contract.py:209:                 else:
+NESTING_TOO_DEEP             (error)    bench/sbx/guest-contract.py:276:                 with fifo.open("rb", buffering=0) as reader:
+NESTING_TOO_DEEP             (error)    bench/sbx/guest-contract.py:289:                     for i, word in enumerate(command)
+NESTING_TOO_DEEP             (error)    bench/sbx/guest-contract.py:290:                     if word == "--ro-bind"
+NESTING_TOO_DEEP             (error)    bench/sbx/guest-contract.py:292:                 for name in (".git", ".claude", ".codex", "steps"):
+NESTING_TOO_DEEP             (error)    bench/sbx/guest-contract.py:310:                 if expected:
+NESTING_TOO_DEEP             (error)    bench/sbx/guest-contract.py:358:                 for index, operand in enumerate(list(operands)):
+NESTING_TOO_DEEP             (error)    bench/sbx/guest-contract.py:359:                     for forced in (False, True):
+NESTING_TOO_DEEP             (error)    bench/sbx/guest-contract.py:362:                         if not isinstance(test, ast.BoolOp):
+NESTING_TOO_DEEP             (error)    bench/sbx/guest-contract.py:364:                         try:
+NESTING_TOO_DEEP             (error)    bench/sbx/guest-contract.py:366:                         except Exception:
+NESTING_TOO_DEEP             (error)    bench/sbx/guest-contract.py:368:                         else:
+NESTING_TOO_DEEP             (error)    bench/sbx/guest-contract.py:387:                 if not isinstance(literal, ast.Constant) or not isinstance(
+NESTING_TOO_DEEP             (error)    bench/sbx/guest-contract.py:393:                 try:
+NESTING_TOO_DEEP             (error)    bench/sbx/guest-contract.py:395:                 except Exception:
+NESTING_TOO_DEEP             (error)    bench/sbx/guest-contract.py:397:                 else:
+NESTING_TOO_DEEP             (error)    bench/sbx/guest-contract.py:53:                 for member in MEMBERS:
+NESTING_TOO_DEEP             (error)    bench/sbx/guest-contract.py:58:                     if kind == "linked member" and member == MEMBERS[-1]:
+NESTING_TOO_DEEP             (error)    bench/sbx/guest-contract.py:73:                 if kind == "wrong digest":
+NESTING_TOO_DEEP             (error)    bench/sbx/guest-contract.py:75:                 elif kind == "linked member":
+NESTING_TOO_DEEP             (error)    bench/sbx/guest-contract.py:77:                 else:
+NESTING_TOO_DEEP             (error)    bench/sbx/guest-contract.py:79:                     for member in MEMBERS:
+NESTING_TOO_DEEP             (error)    bench/sbx/test_codex_text.py:75:                 with redirect_stdout(output), patch.object(sys, "stdin", SimpleN
+NESTING_TOO_DEEP             (error)    bench/sbx/test_codex_text.py:78:                 with remote.makefile("rb") as response:
+NESTING_TOO_DEEP             (error)    bench/sbx/test_codex_text.py:83:                     if status == 200:
+NESTING_TOO_DEEP             (error)    bench/sbx/test_codex_text.py:85:                     else:
+NESTING_TOO_DEEP             (error)    features/fixtures/bot-publication.py:100:                 if path == "graphql":
+NESTING_TOO_DEEP             (error)    features/fixtures/bot-publication.py:105:                     if self.after_read == "stale at commit":
+NESTING_TOO_DEEP             (error)    features/fixtures/bot-publication.py:107:                 if path == "/git/refs":
+NESTING_TOO_DEEP             (error)    features/fixtures/bot-publication.py:117:                 if callable(self.after_read) and path.startswith("/git/blobs/"):
+NESTING_TOO_DEEP             (error)    features/scripts/architecture-loop.py:220:                 if key in node.attrib:
+NESTING_TOO_DEEP             (error)    features/scripts/architecture-loop.py:283:                   if local(node) == "text" and node.get("data-type-role") == "ba
+NESTING_TOO_DEEP             (error)    packages/sandbox/sbx/codex-guest.py:224:                 for line in client.stdout:
+NESTING_TOO_DEEP             (error)    packages/sandbox/sbx/codex-guest.py:226:                     if event.get("type") == "item.completed":
+NESTING_TOO_DEEP             (error)    packages/sandbox/sbx/codex-guest.py:228:                         if item.get("type") == "agent_message":
+NESTING_TOO_DEEP             (error)    packages/sandbox/sbx/codex-guest.py:230:                     if event.get("type") == "turn.completed":
+NESTING_TOO_DEEP             (error)    packages/sandbox/sbx/codex-guest.py:232:                     if event.get("type") == "turn.failed":
+NESTING_TOO_DEEP             (error)    tools/test-gate/fixtures/checkout-lease.py:113:                 if mode == "concurrent aliases":
+NESTING_TOO_DEEP             (error)    tools/test-gate/fixtures/checkout-lease.py:114:                     for current in (tree, alias, tree / "src"):
+NESTING_TOO_DEEP             (error)    tools/test-gate/fixtures/checkout-lease.py:119:                 elif mode == "independent checkouts":
+NESTING_TOO_DEEP             (error)    tools/test-gate/fixtures/checkout-lease.py:188:                 for args in (
+NESTING_TOO_DEEP             (error)    tools/test-gate/fixtures/checkout-lease.py:455:                 for action in ("begin", "restore", "discard"):
+NESTING_TOO_DEEP             (error)    tools/test-gate/fixtures/checkout-lease.py:560:                 for child in path.iterdir():
+NESTING_TOO_DEEP             (error)    tools/test-gate/with-tree-lock.py:189:                 if pattern.startswith(b"!") or any(name.startswith(path[2:] + b"
+NESTING_TOO_DEEP             (error)    tools/test-gate/with-tree-lock.py:191:                 if origin in trusted:
+NESTING_TOO_DEEP             (error)    tools/test-gate/with-tree-lock.py:193:                 elif origin in changed:
+NESTING_TOO_DEEP             (error)    tools/test-gate/with-tree-lock.py:551:                 if parent not in links:
+NESTING_TOO_DEEP             (error)    tools/test-gate/with-tree-lock.py:553:                 if links[parent]:
+NESTING_TOO_DEEP             (error)    tools/test-gate/with-tree-lock.py:560:                 try:
+NESTING_TOO_DEEP             (error)    tools/test-gate/with-tree-lock.py:561:                     if not regular_blob_matches(fd, oid, executable=mode == b"10
+NESTING_TOO_DEEP             (error)    tools/test-gate/with-tree-lock.py:597:                 if not str(error).startswith("GATE_NESTED_REPOSITORY"):
+PARAM_COUNT                  (error)    baseline/overhead-analyze.ts:77: function row(label: string, a: string, b: string, threshold?: number, note?: str
+PARAM_COUNT                  (error)    bench/sbx/exchange.mjs:21: export function exchangeFrames(child, initialObject, onRequest, limitMs, signal)
+PARAM_COUNT                  (error)    bench/sbx/guest-contract.py:270:             def spawn(command, *, cwd, env, stdin, stdout, stderr):
+PARAM_COUNT                  (error)    bench/sbx/subscription-exchange.mjs:37: async function exchangeSubscriptionText(prompt, signal, receipt, dispatch, refre
+PARAM_COUNT                  (error)    bench/sbx/subscription-exchange.mjs:59: export function requestSubscriptionText(prompt, signal, receipt, dispatch, refre
+PARAM_COUNT                  (error)    bench/sbx/subscription-exchange.mjs:65: export function requestNativeSubscriptionText(prompt, signal, receipt, dispatch,
+PARAM_COUNT                  (error)    bench/sbx/subscription-stream.mjs:119: function admitResponse(wire, challenge, maxOutput, controls, nativeObservation) 
+PARAM_COUNT                  (error)    bench/sbx/subscription-stream.mjs:309: async function decodeReply(reply, challenge, maxOutput, receipt, refreshCatalog,
+PARAM_COUNT                  (error)    bench/sbx/subscription-stream.mjs:360: export function decodeUpstream(reply, challenge, maxOutput, receipt, refreshCata
+PARAM_COUNT                  (error)    bench/sbx/subscription-stream.mjs:365: export function decodeNativeUpstream(reply, challenge, maxOutput, receipt, refre
+PARAM_COUNT                  (error)    bench/sbx/test_codex_text.py:61:         def invoke(server, method="POST", path="/v1/responses", extra_header=Non
+PARAM_COUNT                  (error)    bench/src/lib/common.ts:50: export function record(id: string, title: string, command: string, result: Resul
+PARAM_COUNT                  (error)    bench/src/tests/fs.ts:20: async function probeRun(name: string, prof: ProfileOpts, ops: Op[], cwd = w.work
+PARAM_COUNT                  (error)    bench/src/tests/fs.ts:29: function check(id: string, title: string, cmd: string, json: Record<string, stri
+PARAM_COUNT                  (error)    bench/src/tests/net.ts:21: async function run(id: string, title: string, prof: Parameters<typeof writeProfi
+PARAM_COUNT                  (error)    bench/src/tests/paths.ts:81: async function alias(id: string, title: string, setup: (b: string) => void, ops:
+PARAM_COUNT                  (error)    bench/src/tests/t45.ts:75: const settleNew = (id: string, source: string, cost: number, by: string | null =
+PARAM_COUNT                  (error)    bench/src/tests/tree.ts:11: async function scenario(id: string, title: string, sig: NodeJS.Signals, group: b
+PARAM_COUNT                  (error)    features/steps/agent-worker.ts:66: async function serve(
+PARAM_COUNT                  (error)    features/steps/architecture-diagram.ts:493: function drawnWhole(
+PARAM_COUNT                  (error)    features/steps/gate-receipt.ts:37: function writeReceipt(
+PARAM_COUNT                  (error)    features/steps/hosted-plan-download.ts:25: function runReader(
+PARAM_COUNT                  (error)    features/steps/review-budget.ts:74: function answers(
+PARAM_COUNT                  (error)    features/steps/review-scripts.ts:74: function retryAnswers(
+PARAM_COUNT                  (error)    features/steps/review-workflows.ts:52: function runResolver(
+PARAM_COUNT                  (error)    features/steps/runtime-entry.ts:1231: function writeRuntimeEntryReceipt(
+PARAM_COUNT                  (error)    features/steps/runtime-entry.ts:366: function start(
+PARAM_COUNT                  (error)    features/support/architecture-files.ts:390: function readBrick(
+PARAM_COUNT                  (error)    features/support/architecture-files.ts:541: function readOverview(
+PARAM_COUNT                  (error)    features/support/architecture-files.ts:757: function readExplanation(
+PARAM_COUNT                  (error)    features/support/catalogue-image.ts:114: function slotLines(
+PARAM_COUNT                  (error)    features/support/overview-image.ts:123:   const row = (
+PARAM_COUNT                  (error)    features/support/overview-image.ts:87: function gapsBlock(anchor: string, gaps: Brick[], x: number, y: number, align: '
+PARAM_COUNT                  (error)    features/support/paper-kit.ts:228: export function say(
+PARAM_COUNT                  (error)    features/support/paper-kit.ts:268: export function paperHead(
+PARAM_COUNT                  (error)    features/support/paper-kit.ts:298: export function sheetPath(
+PARAM_COUNT                  (error)    features/support/paper-kit.ts:314: export function sheet(
+PARAM_COUNT                  (error)    features/support/playbook-image.ts:519:     const turn = (g: number, x1: number, x2: number, y1?: number, y2?: number): 
+PARAM_COUNT                  (error)    features/support/playbook-image.ts:624: function practiceBlock(
+PARAM_COUNT                  (error)    gateway/features/steps/worker-host.ts:106: async function runWorker(
+PARAM_COUNT                  (error)    modules/broker/features/steps/harness.ts:204: export const send = (
+PARAM_COUNT                  (error)    packages/sandbox/features/journal-race.ts:120: export function observeJournalLock(
+PARAM_COUNT                  (error)    packages/sandbox/features/steps/host-credential.ts:432:     readSync: (fd, buffer, offset, length, position) => {
+PARAM_COUNT                  (error)    packages/sandbox/features/steps/native-launcher.ts:58: const declare = (world: SandboxWorld, name: string, command: string[], env = {},
+PARAM_COUNT                  (error)    packages/sandbox/features/steps/refusal-brief.ts:94: const setCheck = (
+PARAM_COUNT                  (error)    packages/sandbox/features/steps/step-admission-next.ts:137: function writePublishedAndRetained(
+PARAM_COUNT                  (error)    packages/sandbox/features/steps/step-admission-next.ts:371: function refusedFirstPass(
+PARAM_COUNT                  (error)    packages/sandbox/features/steps/step-admission-next.ts:511: async function playProductionStep(
+PARAM_COUNT                  (error)    packages/sandbox/features/steps/step-admission-next.ts:76: function makeRefusedRecord(
+PARAM_COUNT                  (error)    packages/sandbox/features/steps/step-tool.ts:293: const writeStep = (
+PARAM_COUNT                  (error)    packages/sandbox/src/auth-proxy.ts:298: function relay(
+PARAM_COUNT                  (error)    packages/sandbox/src/builder.ts:8: export type StepSession = (
+PARAM_COUNT                  (error)    packages/sandbox/src/code-tool.ts:218: export function processDependencies(
+PARAM_COUNT                  (error)    packages/sandbox/src/gate-receipt.ts:62: export function publishGateReceipt(
+PARAM_COUNT                  (error)    packages/sandbox/src/git-worktree.ts:13: function inspect(
+PARAM_COUNT                  (error)    packages/sandbox/src/host-credential.ts:144:   readonly readSync: (fd: number, buffer: Buffer, offset: number, length: number
+PARAM_COUNT                  (error)    packages/sandbox/src/reflection.ts:148: export function renderMaterial(
+PARAM_COUNT                  (error)    packages/sandbox/src/sbx-account.ts:203: export function hostAccountSession(
+PARAM_COUNT                  (error)    packages/sandbox/src/sbx-account.ts:245:   async function verifyIdentity(
+PARAM_COUNT                  (error)    packages/sandbox/src/sbx-builder.ts:117: async function runNative(
+PARAM_COUNT                  (error)    packages/sandbox/src/sbx-builder.ts:55: async function nativeTurn(
+PARAM_COUNT                  (error)    packages/sandbox/src/sbx-keychain.ts:45: export function storedAccount(
+PARAM_COUNT                  (error)    packages/sandbox/src/sbx-step.ts:104: export async function buildSbxStep(
+PARAM_COUNT                  (error)    packages/sandbox/src/specimen-tool.ts:1142: async function playBuild(
+PARAM_COUNT                  (error)    packages/sandbox/src/specimen-tool.ts:1166: async function playSession(
+PARAM_COUNT                  (error)    packages/sandbox/src/specimen-tool.ts:1201: async function playAll(
+PARAM_COUNT                  (error)    packages/sandbox/src/specimen-tool.ts:648: export function stateOf(
+PARAM_COUNT                  (error)    packages/sandbox/src/srt-runner.ts:145: export function bindSessionWorkspace(
+PARAM_COUNT                  (error)    packages/sandbox/src/srt-runner.ts:384: function runBounded(
+PARAM_COUNT                  (error)    packages/sandbox/src/step-admission-issuer.ts:874: function deriveNextPassFiles(
+PARAM_COUNT                  (error)    packages/sandbox/src/step-tool.ts:294: function retain(
+PARAM_COUNT                  (error)    packages/sandbox/src/step-tool.ts:316: async function play(
+PARAM_COUNT                  (error)    packages/sandbox/src/step-tool.ts:354: export function reviewBrief(
+PARAM_COUNT                  (error)    packages/sandbox/src/step-tool.ts:383: async function playCheck(
+PARAM_COUNT                  (error)    packages/sandbox/src/step-tool.ts:446: async function review(
+PARAM_COUNT                  (error)    packages/sandbox/src/step-tool.ts:561: async function freshInputs(
+PARAM_COUNT                  (error)    packages/sandbox/src/tool.ts:72: export function authProxyOptions(
+PARAM_COUNT                  (error)    packages/sandbox/src/tree-fingerprint.ts:37: export function hostGit(
+PARAM_COUNT                  (error)    plugins/architect-os/lib/deliver.mjs:105: function runAos(launcher, cwd, npmScript, scriptArgs, options = {}) {
+PARAM_COUNT                  (error)    scripts/ci_review_budget.py:67: def budget(gh, repo: str, file: str, head: str, run_id: int) -> Record:
+PARAM_COUNT                  (error)    scripts/ci_review_input.py:185: def write_head(gh: Gh, repo: str, head: str, files: list[dict], out: Path) -> li
+PARAM_COUNT                  (error)    scripts/ci_review_retry.py:138: def set_wait(gh: Gh, repo: str, head: str, state: str, description: str) -> None
+PARAM_COUNT                  (error)    services/memory/worker/task-main.ts:14: export async function serveWorker(
+PARAM_COUNT                  (error)    tools/define/features/steps/model-dispatcher.ts:37: function claude(
+PARAM_COUNT                  (error)    tools/define/features/steps/spec-host-recovery.ts:40: function page(action: unknown, offset = 0, count = 1, total = 1, next_offset: nu
+PARAM_COUNT                  (error)    tools/define/src/application/drive-spec.ts:247: async function dispatchBatch(
+PARAM_COUNT                  (error)    tools/define/src/application/verified-proposal.ts:25: function boundProposal(
+PARAM_COUNT                  (error)    tools/define/src/plan-spec.ts:32: export async function runPlanSpec(
+PARAM_COUNT                  (error)    tools/define/src/planning.ts:26: export async function runSpecPlanning(
+PARAM_COUNT                  (error)    tools/deliver/features/steps/command.ts:93: function writeAdmissionReceipt(
+PARAM_COUNT                  (error)    tools/deliver/features/steps/gh-fixture.ts:69: export const pullText = (number: number, head: string, sha: string, draft = fals
+PARAM_COUNT                  (error)    tools/deliver/src/application/deliver.ts:397: async function awaitCi(
+PARAM_COUNT                  (error)    tools/deliver/src/application/deliver.ts:448: async function publish(
+PARAM_COUNT                  (error)    tools/deliver/src/application/deliver.ts:482: async function openPullRequest(
+PARAM_COUNT                  (error)    tools/deliver/src/application/deliver.ts:516: async function play(
+PARAM_COUNT                  (error)    tools/deliver/src/infrastructure/git-repository.ts:58: export function closedGit(
+PARAM_COUNT                  (error)    tools/deliver/src/infrastructure/git-repository.ts:79: export function closedGitRun(
+PARAM_COUNT                  (error)    tools/deliver/src/infrastructure/host-process.ts:75: export async function runToFile(
+PARAM_COUNT                  (error)    tools/plan/features/steps/human-plan.ts:75: async function invokePlan(
+PARAM_COUNT                  (error)    tools/test-gate/features/steps/replay-limit.ts:388:   const run = (
+PARAM_COUNT                  (error)    tools/test-gate/src/infrastructure/debt.ts:170: function observeFullComparison(
+PARAM_COUNT                  (error)    tools/test-gate/src/infrastructure/gate.ts:124: export function mutationScope(
+PARAM_COUNT                  (error)    tools/test-gate/src/infrastructure/gate.ts:142: export function fullMutationScope(
+PARAM_COUNT                  (error)    tools/test-gate/src/infrastructure/gate.ts:188: async function replayCommand(
+PARAM_COUNT                  (error)    tools/test-gate/src/infrastructure/gate.ts:325: async function gate(
+PARAM_COUNT                  (error)    tools/test-gate/src/infrastructure/gate.ts:422: export async function runGate(
+PARAM_COUNT                  (error)    tools/test-gate/src/infrastructure/hosted-gate.ts:58: export async function runHostedGate(
+PARAM_COUNT                  (error)    tools/test-gate/src/infrastructure/hosted-lots.ts:164: export function planHostedSlices(
+PARAM_COUNT                  (error)    tools/test-gate/src/infrastructure/mutation-lot-proof.ts:8: function identity(
+PARAM_COUNT                  (error)    tools/test-gate/src/infrastructure/mutation-shards.ts:110: export async function combineHostedNative(
+PARAM_COUNT                  (error)    tools/test-gate/src/infrastructure/mutation-shards.ts:58: export async function combineNative(
+PARAM_COUNT                  (error)    tools/test-gate/src/infrastructure/replay-cucumber.ts:4: export async function runReplayCucumber(
+PARAM_COUNT                  (error)    tools/test-gate/src/infrastructure/replay.ts:263: export async function replayAll(

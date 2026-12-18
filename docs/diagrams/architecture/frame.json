@@ -71,7 +71,7 @@
       "commands": [],
       "owners": [".github/workflows", "docs/design/ruleset-main.json"],
       "practices": [{ "name": "PR review", "pages": "p. 37-39" }],
-      "rows": 3
+      "rows": 4
     },
     {
       "id": "reflect",
