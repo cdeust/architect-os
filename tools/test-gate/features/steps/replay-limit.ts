@@ -20,10 +20,11 @@ import type { ReplayCase, RunResult } from '../../src/domain/replay.js';
 import { limitAlarm, projectedRunMs, runLimitMs, type ReplayLimit } from '../../src/domain/replay-limit.js';
 import { CONFIG_PATH } from '../../src/infrastructure/gate.js';
 import { runHostedGate } from '../../src/infrastructure/hosted-gate.js';
+import { openTimingJournal, receiptOf } from '../../src/infrastructure/timing-journal.js';
 import { Workspace } from '../../src/infrastructure/workspace.js';
 import {
   replayAll,
-  runRecorder,
+  recordedRun,
   type ReplayRun,
   type Runner,
   type Timed,
@@ -486,10 +487,12 @@ Then('a replay that throws after two runs leaves the receipt of those runs', asy
       return { result: passed, ms: 40 + calls };
     },
   };
-  const written: string[] = [];
-  const recorder = runRecorder((runs) => written.push(JSON.stringify(runs)));
+  const receipt = 'reports/mutation/thrown-runs.json';
+  const journal = openTimingJournal(repo.workspace(), receipt, { report: 'thrown' }, ['runs']);
   await assert.rejects(
-    replayAll([make('a'), make('b'), make('c')], repo.workspace(), runner, 20_000, { onRun: recorder.onRun }),
+    replayAll([make('a'), make('b'), make('c')], repo.workspace(), runner, 20_000, {
+      onRun: (ended) => journal.record('runs', recordedRun(ended)),
+    }),
     /the replay stops here/,
   );
   const run = (id: string, elapsedMs: number) => ({
@@ -501,10 +504,13 @@ Then('a replay that throws after two runs leaves the receipt of those runs', asy
     timedOut: false,
     elapsedMs,
   });
-  assert.deepEqual(
-    written.map((text) => JSON.parse(text)),
-    [[run('a', 41)], [run('a', 41), run('b', 42)]],
-  );
+  // Killed there, the replay leaves its journal and no receipt; the journal holds the two runs, as the receipt formed
+  // from it once the replay ends.
+  const runs = { report: 'thrown', runs: [run('a', 41), run('b', 42)] };
+  assert.equal(repo.exists(receipt), false);
+  assert.deepEqual(receiptOf(repo.read('reports/mutation/thrown-runs.ndjson')), runs);
+  journal.close();
+  assert.deepEqual(JSON.parse(repo.read(receipt)), runs);
   assert.equal(repo.read(file), source);
 });
 

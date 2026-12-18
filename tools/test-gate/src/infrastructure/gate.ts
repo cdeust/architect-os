@@ -39,7 +39,8 @@ import { GitRepository } from './git.js';
 import { compileFeature } from './gherkin.js';
 import { jsonText } from './json.js';
 import { parseMutationReport } from './mutation-report.js';
-import { CucumberRunner, replayAll, runRecorder, sha256 } from './replay.js';
+import { CucumberRunner, recordedRun, replayAll, sha256 } from './replay.js';
+import { journalOf, openTimingJournal } from './timing-journal.js';
 import { parseReplayLimit, REPLAY_LIMIT } from './replay-limit.js';
 import { literalStrykerPattern } from './stryker-pattern.js';
 import { Workspace } from './workspace.js';
@@ -187,6 +188,7 @@ async function replayCommand(
   // Not `timings.json`: a lane of the hosted gate writes that name, with another shape, beside its own receipt.
   const timings = join(dirname(settings.record), 'replay-runs.json');
   workspace.remove(timings);
+  workspace.remove(journalOf(timings));
   const bytes = workspace.readBytes(config.reports.mutation);
   const text =
     bytes === null ? null : new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
@@ -217,16 +219,18 @@ async function replayCommand(
   const due = replayCases(report, selected);
   workspace.remove(settings.work);
   const runner = new CucumberRunner(root, settings.profile, workspace.path(settings.work));
-  // The duration of each run, beside the record, replaced atomically as each ends (a kill leaves the old receipt or the
-  // new, never a part): recorded, never judged.
-  const save = (runs: readonly object[]) =>
-    workspace.replace(timings, jsonText({ report: reportHash, runs }));
-  save([]);
-  const recorder = runRecorder(save);
-  // The bound of a run follows the scenarios of the report, under the ceiling the gate states.
-  const mutants = await replayAll(due, workspace, runner, runLimitMs(limit, report.tests.size), {
-    onRun: recorder.onRun,
-  });
+  // The duration of each run, appended to the journal beside the record as it ends; the receipt of runs is formed from
+  // it once the replay ended or threw (timing-journal.ts): recorded, never judged.
+  const journal = openTimingJournal(workspace, timings, { report: reportHash }, ['runs']);
+  let mutants: Awaited<ReturnType<typeof replayAll>>;
+  try {
+    // The bound of a run follows the scenarios of the report, under the ceiling the gate states.
+    mutants = await replayAll(due, workspace, runner, runLimitMs(limit, report.tests.size), {
+      onRun: (run) => journal.record('runs', recordedRun(run)),
+    });
+  } finally {
+    journal.close();
+  }
   workspace.write(settings.record, jsonText({ report: reportHash, mutants }));
   const divergent = mutants.filter((entry) => entry.divergence !== null);
   const wrongCanary = canary === undefined ? [] : canaryViolations(canary, report);

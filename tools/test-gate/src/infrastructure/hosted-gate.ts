@@ -25,7 +25,8 @@ import type { Lot } from './mutation-lot-proof.js';
 import { requireNativeMutationReport } from './mutation-report.js';
 import { combineHostedNative, projectNative } from './mutation-shards.js';
 import { mutationCatalog, verifyMutationCatalog } from './mutation-catalog.js';
-import { CucumberRunner, replayAll, runRecorder, sha256 } from './replay.js';
+import { CucumberRunner, recordedRun, replayAll, sha256 } from './replay.js';
+import { journalOf, openTimingJournal } from './timing-journal.js';
 import { parseReplayLimit, REPLAY_LIMIT } from './replay-limit.js';
 import type { Workspace } from './workspace.js';
 
@@ -196,6 +197,7 @@ export async function runHostedGate(
     if (command === 'replay') {
       workspace.remove(receipt(lane));
       workspace.remove(timingReceipt(lane));
+      workspace.remove(journalOf(timingReceipt(lane)));
     }
     const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
     const read = (path: string) => {
@@ -308,32 +310,33 @@ export async function runHostedGate(
       const producer = sha256(read(directory + '/producer'));
       const work = workspace.path(replay.work);
       workspace.remove(work);
-      const timings: { file: string; id: string; status: string; elapsedMs: number }[] = [];
-      // The receipt of timings is replaced atomically as each mutant and each run ends (a rename over the old one: a
-      // kill leaves the old receipt or the new, never a part). A lane that throws, or is killed, leaves on disk what it
-      // measured; that the upload of a job stopped at its timeout carries it is unobserved. Recorded, never judged.
-      const save = (runs: readonly object[]) =>
-        workspace.replace(
-          timingReceipt(lane),
-          jsonText({ producer, manifest: manifestHash, report: nativeHash, mutants: timings, runs }),
-        );
-      const recorder = runRecorder(save);
-      save(recorder.runs);
-      const entries = await replayAll(
-        cases,
+      // Each mutant and each run, as it ends, is one line appended to the journal of timings; the receipt of timings
+      // is formed from it once the replay ended or threw (timing-journal.ts). A lane killed leaves its journal and no
+      // receipt; that the upload of a job stopped at its timeout carries it is unobserved. Recorded, never judged.
+      const timings = openTimingJournal(
         workspace,
-        new CucumberRunner(root, replay.profile, work),
-        // The bound of a run follows the scenarios of the lot's report, the count its judge reads, under the ceiling.
-        runLimitMs(limit, tests.size),
-        {
-          discoverRuntimeErrors: true,
-          onTiming: ({ file, id, status }, elapsedMs) => {
-            timings.push({ file, id, status, elapsedMs: Math.round(elapsedMs) });
-            save(recorder.runs);
-          },
-          onRun: recorder.onRun,
-        },
+        timingReceipt(lane),
+        { producer, manifest: manifestHash, report: nativeHash },
+        ['mutants', 'runs'],
       );
+      let entries: Awaited<ReturnType<typeof replayAll>>;
+      try {
+        entries = await replayAll(
+          cases,
+          workspace,
+          new CucumberRunner(root, replay.profile, work),
+          // The bound of a run follows the scenarios of the lot's report, the count its judge reads, under the ceiling.
+          runLimitMs(limit, tests.size),
+          {
+            discoverRuntimeErrors: true,
+            onTiming: ({ file, id, status }, elapsedMs) =>
+              timings.record('mutants', { file, id, status, elapsedMs: Math.round(elapsedMs) }),
+            onRun: (run) => timings.record('runs', recordedRun(run)),
+          },
+        );
+      } finally {
+        timings.close();
+      }
       workspace.write(
         receipt(lane),
         jsonText({ producer, manifest: manifestHash, record: { report: nativeHash, mutants: entries } }),
