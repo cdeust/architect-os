@@ -37,12 +37,14 @@ function publish(requestPath: string, policyPath: string, request: unknown, poli
  * Host-side preparation for the installed delivery client. No model session and no admission receipt. The feature is
  * either a description (`input.feature_description`) or an intent file (`intent`, absolute), never both: the host reads
  * the intent in the form of `tools/plan/intent-form.json`, refuses by name what it lacks, and gives Spec its canonical
- * text as the description (journal, §191).
+ * text as the description (journal, §191). The committed target of the launcher is that of this checkout unless a
+ * scenario names a launcher checkout of its own (`launcherTarget`, `readPlanningTarget`).
  */
 export function runFeatureRequest(
   proc: RequestProcess,
   check = preflightStepPolicy,
   readForm: () => IntentForm = loadIntentForm,
+  launcherTarget?: Parameters<typeof readPlanningTarget>[2],
 ): number {
   const [mode, requestPath, policyPath, presetPath, descriptor, ...extra] = proc.argv.slice(3);
   const fail = (reason: string): number => {
@@ -129,7 +131,7 @@ export function runFeatureRequest(
   {
     const { target, worktree } = parsed;
     try {
-      current = readPlanningTarget(target, worktree);
+      current = readPlanningTarget(target, worktree, launcherTarget);
       policy_source = { path: target, worktree, proof: current.policy.proof };
     } catch (error) {
       return fail(

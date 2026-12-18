@@ -14,7 +14,6 @@ import fs, {
 } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
-import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { mock } from 'node:test';
 import { After, Then, When } from '@cucumber/cucumber';
@@ -22,6 +21,7 @@ import { specPlanningConfig } from '@architect-os/contracts';
 import type { parseStepPolicy } from '@architect-os/sandbox';
 import { runPlanCommand } from '../../src/draft.js';
 import { runFeatureRequest } from '../../src/feature-request.js';
+import { scenarioLauncher } from '../../../../packages/sandbox/features/launcher-fixture.js';
 import { loadModelPreset } from '../../src/infrastructure/model-preset.js';
 import { loadIntentForm, readIntentFile } from '../../src/infrastructure/forms.js';
 
@@ -40,6 +40,8 @@ interface Evidence {
   checks?: unknown[];
   occupied?: string;
   intent?: boolean;
+  /** The committed target of the scenario's launcher checkout, when the variant reads one. */
+  launcherTarget?: string;
   /** What was done with the intent's own descriptors, when the variant watches them. */
   watched?: { opens: unknown[][]; descriptors: number[]; closed: number[]; bytes: number };
 }
@@ -58,10 +60,6 @@ const CLAUDE_MODES: Record<string, Record<string, string>> = {
 const pin = 'f'.repeat(64);
 /** The requester's acceptance check, declared by the target (docs/design/journal/280.md). */
 const TEST_CHECK = { name: 'test', command: ['cargo', 'test', '--locked'], limitSeconds: 1200 };
-/** The committed target of the launcher itself, whose gate stands for the acceptance of a change. */
-const LAUNCHER_TARGET = realpathSync(
-  fileURLToPath(new URL('../../../../tools/deliver/targets/architect-os.json', import.meta.url)),
-);
 /** A target description read on the host; its checks are set per variant. */
 const TARGET = {
   description: 'A fixture target.',
@@ -165,8 +163,10 @@ function intakeWith(this: object, variant: string) {
     'undeclared checks around a declared one': ['lint', TEST_CHECK, 'types'],
     'no check': 'none',
   };
-  // The launcher's own target, read from this checkout: no check of the Step, a gate (journal §280).
-  if (variant === 'gated launcher target') descriptor.target = LAUNCHER_TARGET;
+  // The launcher's own target, committed in a launcher checkout of the scenario's own: no check of the Step, a gate
+  // (journal §280). The tree the scenario runs in is no launcher checkout in the copy of the mutation tool (§286).
+  const launcher = variant === 'gated launcher target' ? scenarioLauncher(root) : undefined;
+  if (launcher) descriptor.target = launcher.target;
   writeFileSync(
     join(root, 'target.json'),
     JSON.stringify({
@@ -290,6 +290,7 @@ function intakeWith(this: object, variant: string) {
   const state: Evidence = { root, request, policy, result: -1, stdout: '', stderr: '' };
   state.checks = [TEST_CHECK];
   state.intent = variant === 'intent';
+  if (launcher) state.launcherTarget = launcher.target;
   intake.set(this, state);
   switch (variant) {
     case 'extra argument':
@@ -400,6 +401,7 @@ function intakeWith(this: object, variant: string) {
       variant === 'intent with an unreadable form'
         ? () => loadIntentForm(join(root, 'absent.json'))
         : undefined,
+      launcher?.launcherTarget,
     );
   }
 }
@@ -464,7 +466,7 @@ Then('Plan feature intake writes a policy without a check', function () {
   assert.equal(state.result, 0, state.stderr);
   assert.deepEqual(JSON.parse(readFileSync(state.policy, 'utf8')).step.checks, []);
   const request = specPlanningConfig.parse(JSON.parse(readFileSync(state.request, 'utf8')));
-  assert.equal(request.policy_source?.path, LAUNCHER_TARGET);
+  assert.equal(request.policy_source?.path, state.launcherTarget);
 });
 
 Then('Plan feature intake produces the normal binding in new private files', function () {

@@ -131,11 +131,18 @@ function planningPolicy(target: ReturnType<typeof targetDescription>['target'], 
 /**
  * What a planning request takes from one reading of the target (docs/design/journal/280.md): the source of its policy,
  * as `readPlanningPolicy` gives it, and the checks of the Step the target requires, split into the declarations the
- * request copies into the policy and the names it finds alone, which it refuses before any model runs.
+ * request copies into the policy and the names it finds alone, which it refuses before any model runs. The launcher's
+ * committed target is read from the checkout of this package (`committedLauncherTarget`); a scenario names a launcher
+ * checkout of its own, as it does for `AdmissionHost.launcherTarget`.
  */
-export function readPlanningTarget(path: string, worktree: string) {
+export function readPlanningTarget(
+  path: string,
+  worktree: string,
+  launcherTarget: () =>
+    { readonly path: string; readonly bytes: Buffer } | undefined = committedLauncherTarget,
+) {
   if (!isAbsolute(worktree)) throw Error('SPEC_POLICY_SOURCE_INVALID');
-  const { target, required, gated } = targetDescription(path, worktree, committedLauncherTarget, () => {
+  const { target, required, gated } = targetDescription(path, worktree, launcherTarget, () => {
     throw Error('SPEC_POLICY_SOURCE_INVALID');
   });
   const written: readonly RequiredCheck[] = required === 'none' ? [] : required;

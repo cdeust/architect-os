@@ -69,11 +69,15 @@ const PLATFORM_ROOT = realpathSync(fileURLToPath(new URL('../../../', import.met
 /**
  * The CodeGraph of production (journal §276): the binary the operator provisioned, compared with the pin of this
  * platform in `pinsFile` (the committed tools/runtime/codebase-pins; an absent file names no pin), launched under the
- * `codebase` profile of the platform's srt runner, its graph in a private folder under the tmp of the run.
+ * `codebase` profile of the platform's srt runner, its graph in a private folder under the tmp of the run. `root` is
+ * the platform whose profiles and canary the runner takes, this checkout by default; the profile refuses to read the
+ * runs of the runtime root, so a scenario run from the mutation tool's copy, which lies there, names the installed
+ * checkout (journal §286).
  */
 export async function productionCodeGraph(
   binary: string,
   pinsFile: string = join(PLATFORM_ROOT, 'tools', 'runtime', 'codebase-pins'),
+  root: string = PLATFORM_ROOT,
 ): Promise<CodeGraph> {
   const { SrtSandboxRunner, processRunnerOptions } = await import('@architect-os/sandbox');
   let pins = '';
@@ -83,8 +87,7 @@ export async function productionCodeGraph(
     // No pin file: `pinFor` names no pin, and the reading is refused as unpinned before any launch.
   }
   return new SandboxCodeGraph({
-    runner: (variables) =>
-      new SrtSandboxRunner(processRunnerOptions(PLATFORM_ROOT, process.execPath, variables)),
+    runner: (variables) => new SrtSandboxRunner(processRunnerOptions(root, process.execPath, variables)),
     binary,
     pin: pinFor(pins, `${process.platform}-${process.arch}`),
     graphParent: join(process.env['ARCHITECT_OS_RUN_DIR']!, 'tmp'),
