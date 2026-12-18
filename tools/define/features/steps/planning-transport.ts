@@ -220,6 +220,7 @@ Then(
     const p = plugin();
     const calls: string[] = [];
     const model: SubscriptionModelDispatcher = {
+      billing: 'subscription',
       async authorize(account) {
         assert.deepEqual(account, p.config.drafter);
         calls.push('authorize');
@@ -425,6 +426,7 @@ async function withStartupFixture(
   const session = 'startup-check';
   const dispatches: string[] = [];
   const model: SubscriptionModelDispatcher = {
+    billing: 'subscription',
     async authorize() {
       dispatches.push('authorize');
       return false;

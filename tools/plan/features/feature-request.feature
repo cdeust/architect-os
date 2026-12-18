@@ -27,6 +27,16 @@ Feature: Delivery intake uses Plan's canonical preset and the Step admission evi
     When Plan feature intake is invoked with "custom normal"
     Then Plan feature intake produces the normal binding in new private files
 
+  Scenario Outline: every account of the request is billed as the host's Claude mode pays: <mode>
+    When Plan feature intake is invoked with "normal" under the Claude mode "<mode>"
+    Then every account of the written request is billed "<billing>"
+
+    Examples:
+      | mode    | billing      |
+      | unset   | subscription |
+      | oauth   | subscription |
+      | api-key | api-key      |
+
   Scenario Outline: Plan feature intake refuses before returning files or preserves occupied paths
     When Plan feature intake is invoked with "<case>"
     Then Plan feature intake refuses with "<reason>" and no files of its own
@@ -88,6 +98,8 @@ Feature: Delivery intake uses Plan's canonical preset and the Step admission evi
       | intent over the size limit    | INTENT_FILE_REFUSED             |
       | intent in ill-formed UTF-8    | INTENT_FILE_REFUSED             |
       | intent with an unreadable form | INTENT_FORM_INVALID            |
+      | billing in the descriptor     | FEATURE_REQUEST_INVALID         |
+      | unknown Claude mode           | FEATURE_CLAUDE_AUTH_INVALID     |
 
   Scenario: the Plan entry delegates its feature-request subcommand
     When the Plan command receives feature-request without arguments

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { unlinkSync, writeFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { specPlanningConfig, type IntentForm } from '@architect-os/contracts';
-import { parseStepPolicy, readPlanningTarget } from '@architect-os/sandbox';
+import { hostBilling, parseStepPolicy, readPlanningTarget } from '@architect-os/sandbox';
 import { preflightStepPolicy } from './infrastructure/admission.js';
 import { loadModelPreset } from './infrastructure/model-preset.js';
 import { IntentFileRefusal, loadIntentForm, readIntentFile } from './infrastructure/forms.js';
@@ -11,6 +11,8 @@ import { canonicalIntent, parseIntent } from '@architect-os/contracts';
 
 interface RequestProcess {
   readonly argv: readonly string[];
+  /** The host's environment: its Claude mode (`ARCHITECT_OS_CLAUDE_AUTH`) gives the billing of every account. */
+  readonly env: Readonly<Record<string, string | undefined>>;
   readonly stdout: { write(s: string): unknown };
   readonly stderr: { write(s: string): unknown };
 }
@@ -57,6 +59,12 @@ export function runFeatureRequest(
     (presetPath !== '' && !isAbsolute(presetPath))
   )
     return fail('FEATURE_REQUEST_USAGE');
+  let billing: ReturnType<typeof hostBilling>;
+  try {
+    billing = hostBilling(proc.env);
+  } catch {
+    return fail('FEATURE_CLAUDE_AUTH_INVALID');
+  }
   let preset: ReturnType<typeof loadModelPreset>;
   try {
     preset = loadModelPreset(presetPath === '' ? undefined : presetPath);
@@ -68,8 +76,14 @@ export function runFeatureRequest(
   let parsed: ReturnType<typeof JSON.parse>;
   try {
     parsed = JSON.parse(descriptor);
-    // Only the canonical reader below may derive the source pointer, never the descriptor.
-    if (parsed.input.intent_source !== undefined || parsed.input.policy_source !== undefined)
+    // Only the canonical reader below may derive the source pointer, never the descriptor; only the host's Claude mode
+    // gives the billing of an account, never the descriptor (journal 283).
+    if (
+      parsed.input.intent_source !== undefined ||
+      parsed.input.policy_source !== undefined ||
+      parsed.input.drafter?.billing !== undefined ||
+      parsed.input.reviewer?.billing !== undefined
+    )
       return fail('FEATURE_REQUEST_INVALID');
   } catch {
     return fail('FEATURE_REQUEST_INVALID');
@@ -137,10 +151,10 @@ export function runFeatureRequest(
       ...input,
       ...described,
       ...(policy_source && { policy_source }),
-      drafter: { ...input.drafter, route: preset.planning.drafter },
-      reviewer: { ...input.reviewer, route: preset.planning.reviewer },
+      drafter: { ...input.drafter, billing, route: preset.planning.drafter },
+      reviewer: { ...input.reviewer, billing, route: preset.planning.reviewer },
       // The panel judges under the reviewer's account, so that one account keeps one quota for every role.
-      panel_reviewer: { ...input.reviewer, route: preset.planning.panel_reviewer },
+      panel_reviewer: { ...input.reviewer, billing, route: preset.planning.panel_reviewer },
     });
     step = parseStepPolicy({
       build: { ...selected, limitSeconds: buildLimit },
@@ -168,6 +182,8 @@ export function runFeatureRequest(
       status: 'prepared',
       request: requestPath,
       policy: policyPath,
+      // Who pays the planning turns, as the operator's Claude mode says, before any session (journal 283).
+      billing,
       models: {
         drafter: request.drafter.route.model,
         plan_reviewer: request.reviewer.route.model,

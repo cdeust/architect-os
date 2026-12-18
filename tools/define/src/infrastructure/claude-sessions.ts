@@ -1,6 +1,6 @@
 import { measureSession } from '@architect-os/sandbox/measure';
 import { SESSION_ARGUMENTS, type StepSession } from '@architect-os/sandbox/step-tool';
-import type { SpecAccount, SpecInvocation } from '@architect-os/contracts';
+import type { SpecAccount, SpecBilling, SpecInvocation } from '@architect-os/contracts';
 import type { SubscriptionModelDispatcher } from '../domain/dispatcher.js';
 
 /**
@@ -30,14 +30,19 @@ function observed(stream: string) {
  * (profile `reviewer`, the host auth proxy, the launcher prompt `prompts/spec.md`), started as every session of the
  * launcher is (`codeToolSession`). The model and effort are those of the request, the prompt goes on stdin, the bound
  * is the operator's `session_limit_seconds`. The reply is the session's result; the served model and the session are
- * those the stream names, one each, never taken from the request. Only a Claude subscription account is served.
+ * those the stream names, one each, never taken from the request. Only a Claude account billed as the host pays its
+ * sessions is served: `billing` is the host's (`hostBilling`), the one the proxy of each session holds the credential
+ * of; an account billed otherwise is refused before any session (`SPEC_BILLING_MISMATCH`, journal 283).
  */
 export const claudeSessions =
-  (session: StepSession) =>
+  (session: StepSession, billing: SpecBilling) =>
   (limitSeconds: number): SubscriptionModelDispatcher => ({
-    authorize: async (account: SpecAccount) => account.route.provider === 'anthropic',
+    billing,
+    authorize: async (account: SpecAccount) =>
+      account.route.provider === 'anthropic' && account.billing === billing,
     async invoke(invocation: SpecInvocation, account: SpecAccount) {
       if (account.route.provider !== 'anthropic') throw Error('SPEC_PROVIDER_UNSUPPORTED');
+      if (account.billing !== billing) throw Error('SPEC_BILLING_MISMATCH');
       const argv = [...SESSION_ARGUMENTS, '--model', invocation.model];
       if (invocation.effort !== undefined) argv.push('--effort', invocation.effort);
       const chunks: Buffer[] = [];
@@ -60,7 +65,7 @@ export const claudeSessions =
         text: measure.report,
         route: { provider: 'anthropic' as const, model },
         account: account.account,
-        billing: 'subscription' as const,
+        billing,
         session_id,
       };
     },

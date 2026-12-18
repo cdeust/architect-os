@@ -163,7 +163,8 @@ function handleRequest(flags, booleans) {
   const buildLimit = requirePositiveInt(flags.get('build-limit'), '--build-limit', 900);
   const reviewLimit = requirePositiveInt(flags.get('review-limit'), '--review-limit', 600);
 
-  const authority = { account, billing: 'subscription', quota };
+  // No billing: the host names it from its Claude mode (ARCHITECT_OS_CLAUDE_AUTH), and refuses a descriptor that does.
+  const authority = { account, quota };
   // The descriptor is sent as JSON: a key whose value is undefined (`intent` without --intent, `request_size` without
   // --request-size) is left out of it by JSON.stringify.
   const descriptor = {

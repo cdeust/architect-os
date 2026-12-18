@@ -35,7 +35,9 @@ export class SpecPolicyBudgetRefusal extends Error {
   }
 }
 
-export interface SpecHost extends SubscriptionModelDispatcher {
+// The host drives Spec through the dispatcher's two calls; the billing it pays by is checked before Spec starts
+// (`runPlanSpec`), so the driver does not carry it.
+export interface SpecHost extends Omit<SubscriptionModelDispatcher, 'billing'> {
   checkStartup(): Promise<void>;
   verifyIntent?(): Promise<AcceptedIntent>;
   readPolicy?(

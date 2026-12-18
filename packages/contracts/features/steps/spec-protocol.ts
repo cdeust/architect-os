@@ -171,6 +171,23 @@ const config = {
 };
 
 Then(
+  'a Spec request whose accounts are billed {string} is {string}',
+  function (billing: string, outcome: string) {
+    const request = {
+      ...config,
+      drafter: { ...config.drafter, billing },
+      reviewer: { ...config.reviewer, billing },
+    };
+    assert.equal(specPlanningConfig.safeParse(request).success, outcome === 'accepted');
+  },
+);
+
+Then('a Spec request whose drafter names no billing is rejected', function () {
+  const { billing: _billing, ...drafter } = config.drafter;
+  assert.equal(specPlanningConfig.safeParse({ ...config, drafter }).success, false);
+});
+
+Then(
   'a Spec request preserves {string} and {string} and trims its description',
   function (prd_context: string, request_size: string) {
     const request = { ...config, prd_context, request_size };

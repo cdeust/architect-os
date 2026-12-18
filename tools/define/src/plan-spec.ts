@@ -42,13 +42,18 @@ export async function runPlanSpec(
   } catch {
     return refuse('SPEC_REQUEST_INVALID', 2);
   }
+  const host = dispatcher(request.session_limit_seconds);
+  // A request prepared under another Claude mode than the one this host pays by is refused before Spec starts, never
+  // turn after turn (journal 283).
+  const accounts = [request.drafter, request.reviewer, ...(request.panel_reviewer ? [request.panel_reviewer] : [])];
+  if (accounts.some((account) => account.billing !== host.billing)) return refuse('SPEC_BILLING_MISMATCH', 2);
   try {
     const outcome = await runSpecPlanning(
       proc.execPath,
       resolve(root),
       name,
       request,
-      dispatcher(request.session_limit_seconds),
+      host,
       mode === 'resume',
       answer,
       proc,

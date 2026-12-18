@@ -66,7 +66,7 @@ async function inRun(world: World, argv: (p: Plugin) => string[], env: Record<st
   const out: string[] = [];
   const err: string[] = [];
   const limits: number[] = [];
-  const answers = recordedAnswers([]);
+  const answers = recordedAnswers([], 'subscription');
   const prior = process.env;
   try {
     process.env = { ...prior, ...ctx.env, ...env };
@@ -178,6 +178,13 @@ const refusals: Record<string, (p: Plugin) => string[]> = {
   'a substituted bundle': (p) => {
     writeFileSync(p.bundle, readFileSync(p.bundle, 'utf8') + '\n// changed\n');
     return ['start', SESSION, p.root, p.requestFile];
+  },
+  // Prepared under ARCHITECT_OS_CLAUDE_AUTH=api-key, started on a host whose proxy holds the subscription (journal 283).
+  'a request paid by API key': (p) => {
+    const paid = { ...p.request };
+    paid.drafter = { ...paid.drafter, billing: 'api-key' };
+    writeFileSync(join(p.root, 'paid.json'), JSON.stringify(paid));
+    return ['start', SESSION, p.root, join(p.root, 'paid.json')];
   },
   'a resume without a journal': (p) => ['resume', SESSION, p.root, p.requestFile],
   'no admitted run': (p) => ['start', SESSION, p.root, p.requestFile],
@@ -332,7 +339,7 @@ async function intentRun(world: World, variant: string) {
         if (variant === 'changed during display') edit();
       },
     };
-    const answers = recordedAnswers([]);
+    const answers = recordedAnswers([], 'subscription');
     let output = '';
     const code = await runPlanSpec(
       {

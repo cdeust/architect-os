@@ -168,6 +168,20 @@ Feature: Spec planning host wire protocol
   Scenario: A planning request names its verdict cap, with no default
     Then a Spec request without a verdict cap is rejected
 
+  Scenario Outline: A planning account names how the host pays its turns: <billing>
+    Then a Spec request whose accounts are billed "<billing>" is "<outcome>"
+
+    Examples:
+      | billing      | outcome  |
+      | subscription | accepted |
+      | api-key      | accepted |
+      | metered      | rejected |
+      | API-KEY      | rejected |
+      |              | rejected |
+
+  Scenario: A planning account names its billing, with no default
+    Then a Spec request whose drafter names no billing is rejected
+
   Scenario Outline: Decode the same exclusive native outcome in a journal and a submitted response
     Then the Spec wire result and persisted receipts both reject the "<case>" native outcome
 

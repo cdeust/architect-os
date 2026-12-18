@@ -60,6 +60,7 @@ Feature: npm run plan:spec drives Spec planning through the dispatcher port
       | a request of another shape | 2    | SPEC_REQUEST_INVALID                                                                           |
       | an answer of another shape | 2    | SPEC_REQUEST_INVALID                                                                           |
       | a substituted bundle       | 2    | SPEC_BUNDLE_MISMATCH                                                                           |
+      | a request paid by API key  | 2    | SPEC_BILLING_MISMATCH                                                                          |
       | a resume without a journal | 2    | SPEC_RUN_JOURNAL_MISMATCH                                                                      |
       | no admitted run            | 2    | RUNTIME_ENTRY_REQUIRED                                                                         |
       | a bundle that exits        | 3    | SPEC_PLANNING_FAILED                                                                           |

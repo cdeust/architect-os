@@ -119,10 +119,16 @@ if (scriptName === 'plan') {
     }
     const { input, buildLimit, reviewLimit } = JSON.parse(descriptor);
     const models = JSON.parse(fs.readFileSync(presetPath || path.join(process.cwd(), 'tools/plan/models.json'), 'utf8'));
+    // As the real command: the billing of every account is the host's Claude mode, never the descriptor's.
+    if (input.drafter.billing !== undefined || input.reviewer.billing !== undefined) {
+      process.stderr.write('architect-os plan feature-request: FEATURE_REQUEST_INVALID\\n');
+      process.exit(2);
+    }
+    const billing = process.env.ARCHITECT_OS_CLAUDE_AUTH === 'api-key' ? 'api-key' : 'subscription';
     fs.writeFileSync(request, JSON.stringify({
-      ...input, drafter: {...input.drafter, route: models.planning.drafter},
-      reviewer: {...input.reviewer, route: models.planning.reviewer},
-      panel_reviewer: {...input.reviewer, route: models.planning.panel_reviewer},
+      ...input, drafter: {...input.drafter, billing, route: models.planning.drafter},
+      reviewer: {...input.reviewer, billing, route: models.planning.reviewer},
+      panel_reviewer: {...input.reviewer, billing, route: models.planning.panel_reviewer},
     }));
     fs.writeFileSync(policy, JSON.stringify({step: {
       build: {...models.execution.build, limitSeconds: buildLimit},
@@ -828,7 +834,7 @@ Then(
       ws.policyOut,
       '',
     ]);
-    const authority = { account: 'operator-subscription', billing: 'subscription', quota: 24 };
+    const authority = { account: 'operator-subscription', quota: 24 };
     assert.deepEqual(JSON.parse(call.args.at(-1)), {
       input: {
         bundle_sha256: ws.bundleSha256,
@@ -1073,7 +1079,7 @@ Then('the launcher receives the exact feature, policy settings, and preset path'
   const ws = stored<DeliverWorkspace>(this, 'deliverWs');
   const call = JSON.parse(readFileSync(ws.logFile, 'utf8').trim());
   assert.equal(call.args.at(-2), join(ws.staging, 'chosen-models.json'));
-  const authority = { account: 'design-account', billing: 'subscription', quota: 3 };
+  const authority = { account: 'design-account', quota: 3 };
   assert.deepEqual(JSON.parse(call.args.at(-1)), {
     target: ws.target,
     worktree: ws.worktree,

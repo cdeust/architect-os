@@ -45,7 +45,15 @@ interface Evidence {
 const intake = new WeakMap<object, Evidence>();
 const result = new WeakMap<object, { code: number; err: string }>();
 const feature = 'Render Unicode accents: épreuve';
-const account = { account: 'fixture', billing: 'subscription', quota: 17 };
+/** The account the descriptor names: no billing, which the host derives from its Claude mode (journal 283). */
+const account = { account: 'fixture', quota: 17 };
+/** The Claude mode of the host per scenario: `ARCHITECT_OS_CLAUDE_AUTH`, as `hostBilling` reads it. */
+const claudeMode = new WeakMap<object, Record<string, string>>();
+const CLAUDE_MODES: Record<string, Record<string, string>> = {
+  unset: {},
+  oauth: { ARCHITECT_OS_CLAUDE_AUTH: 'oauth' },
+  'api-key': { ARCHITECT_OS_CLAUDE_AUTH: 'api-key' },
+};
 const pin = 'f'.repeat(64);
 /** The requester's acceptance check, declared by the target (docs/design/journal/280.md). */
 const TEST_CHECK = { name: 'test', command: ['cargo', 'test', '--locked'], limitSeconds: 1200 };
@@ -102,7 +110,29 @@ After(function () {
   if (evidence) rmSync(evidence.root, { recursive: true, force: true });
 });
 
-When('Plan feature intake is invoked with {string}', function (variant: string) {
+When(
+  'Plan feature intake is invoked with {string} under the Claude mode {string}',
+  function (this: object, variant: string, mode: string) {
+    const env = CLAUDE_MODES[mode];
+    assert.ok(env, `unknown Claude mode: ${mode}`);
+    claudeMode.set(this, env);
+    return intakeWith.call(this, variant);
+  },
+);
+
+Then('every account of the written request is billed {string}', function (billing: string) {
+  const state = intake.get(this)!;
+  assert.equal(state.result, 0, state.stderr);
+  const request = JSON.parse(readFileSync(state.request, 'utf8'));
+  for (const role of ['drafter', 'reviewer', 'panel_reviewer'])
+    assert.equal(request[role].billing, billing, role);
+});
+
+When('Plan feature intake is invoked with {string}', intakeWith);
+
+function intakeWith(this: object, variant: string) {
+  const env =
+    variant === 'unknown Claude mode' ? { ARCHITECT_OS_CLAUDE_AUTH: 'magic' } : (claudeMode.get(this) ?? {});
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'aos-intake-'));
   const request = join(root, 'request.json');
   const policy = join(root, 'policy.json');
@@ -115,7 +145,7 @@ When('Plan feature intake is invoked with {string}', function (variant: string) 
       request_size: 'tiny',
       verdict_cap: 20,
       session_limit_seconds: 30,
-      drafter: account,
+      drafter: variant === 'billing in the descriptor' ? { ...account, billing: 'subscription' } : account,
       reviewer: account,
     },
     buildLimit: 31,
@@ -341,6 +371,7 @@ When('Plan feature intake is invoked with {string}', function (variant: string) 
     return runFeatureRequest(
       {
         argv: args,
+        env,
         stdout: { write: (s: string) => (state.stdout += s) },
         stderr: { write: (s: string) => (state.stderr += s) },
       },
@@ -360,7 +391,7 @@ When('Plan feature intake is invoked with {string}', function (variant: string) 
         : undefined,
     );
   }
-});
+}
 
 /**
  * Counts what the host does with the descriptors it opens on the intent: the open flags, the bytes any read returns
@@ -456,9 +487,9 @@ Then('Plan feature intake produces the normal binding in new private files', fun
     request_size: 'tiny',
     verdict_cap: 20,
     session_limit_seconds: 30,
-    drafter: { ...account, route: preset.planning.drafter },
-    reviewer: { ...account, route: preset.planning.reviewer },
-    panel_reviewer: { ...account, route: preset.planning.panel_reviewer },
+    drafter: { ...account, billing: 'subscription', route: preset.planning.drafter },
+    reviewer: { ...account, billing: 'subscription', route: preset.planning.reviewer },
+    panel_reviewer: { ...account, billing: 'subscription', route: preset.planning.panel_reviewer },
   });
   const step = {
     build: { ...preset.execution.build, limitSeconds: 31 },
@@ -473,6 +504,7 @@ Then('Plan feature intake produces the normal binding in new private files', fun
     status: 'prepared',
     request: state.request,
     policy: state.policy,
+    billing: 'subscription',
     models: {
       drafter: preset.planning.drafter.model,
       plan_reviewer: preset.planning.reviewer.model,

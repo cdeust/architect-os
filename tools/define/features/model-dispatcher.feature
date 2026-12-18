@@ -4,7 +4,8 @@ Feature: The dispatcher of Spec's model requests
   Two adapters, as for the Builder port (packages/sandbox/features/builder.feature): recorded answers in memory, and
   Claude sessions through `spec.json`, here over a session that replays committed streams: those of
   packages/sandbox/fixtures, and those the real specimen replays recorded under srt behind the host auth proxy
-  (packages/sandbox/specimens/evidence). No subscription.
+  (packages/sandbox/specimens/evidence). No subscription. Each adapter is made for the billing of the host, the one
+  its Claude mode pays (`hostBilling`), and serves only the accounts billed so (journal 283).
 
   Scenario Outline: The <adapter> dispatcher answers with the model and the session the session names
     Given the "<adapter>" dispatcher whose session answers "Done: two files changed." by "claude-sonnet-5-5" in session "sess-0001"
@@ -39,6 +40,20 @@ Feature: The dispatcher of Spec's model requests
       | adapter |
       | memory  |
       | Claude  |
+
+  Scenario Outline: The <adapter> dispatcher of a host billed <host> serves only the accounts billed so
+    Given the "<adapter>" dispatcher of a host billed "<host>" whose session answers "Done: two files changed." by "claude-sonnet-5-5" in session "sess-0001"
+    When it answers a request for "claude-sonnet-5-5" on an account billed "<host>"
+    Then the reply is billed "<host>"
+    And it authorizes an account billed "<host>" and not one billed "<other>"
+    And it refuses a request on an account billed "<other>" with "SPEC_BILLING_MISMATCH" before any session
+
+    Examples:
+      | adapter | host         | other        |
+      | memory  | subscription | api-key      |
+      | Claude  | subscription | api-key      |
+      | memory  | api-key      | subscription |
+      | Claude  | api-key      | subscription |
 
   Scenario: The memory dispatcher refuses a request when no answer is left
     Given the "memory" dispatcher whose session answers "Done: two files changed." by "claude-sonnet-5-5" in session "sess-0001"
