@@ -35,6 +35,8 @@ interface Evidence {
   stdout: string;
   stderr: string;
   observed?: ReturnType<typeof parseStepPolicy>;
+  /** The checks the target declares, which the policy must hold as they are written. */
+  checks?: unknown[];
   occupied?: string;
   intent?: boolean;
   /** What was done with the intent's own descriptors, when the variant watches them. */
@@ -45,6 +47,20 @@ const result = new WeakMap<object, { code: number; err: string }>();
 const feature = 'Render Unicode accents: épreuve';
 const account = { account: 'fixture', billing: 'subscription', quota: 17 };
 const pin = 'f'.repeat(64);
+/** The requester's acceptance check, declared by the target (docs/design/journal/280.md). */
+const TEST_CHECK = { name: 'test', command: ['cargo', 'test', '--locked'], limitSeconds: 1200 };
+/** A target description read on the host; its checks are set per variant. */
+const TARGET = {
+  description: 'A fixture target.',
+  repository: 'example-owner/example-repository',
+  remote: 'origin',
+  destination: 'main',
+  workPrefix: 'aos/',
+  pullRequestTitle: 'Step ${name}',
+  trialPrefix: 'aos-trial/',
+  requires: { step: { outcome: 'passed', checks: 'none' }, gate: 'none', ci: 'none' },
+  appendOnly: [],
+};
 const INTENT = [
   '# Intent: Readable heading',
   'Author: fixture',
@@ -104,7 +120,19 @@ When('Plan feature intake is invoked with {string}', function (variant: string) 
     },
     buildLimit: 31,
     reviewLimit: variant === 'invalid limits' ? 10000 : 32,
+    target: join(root, 'target.json'),
+    worktree: join(root, 'worktree'),
   };
+  mkdirSync(join(root, 'worktree'));
+  const targetChecks: Record<string, unknown> = {
+    'declared check': [TEST_CHECK],
+    'undeclared check': ['test'],
+    'undeclared checks around a declared one': ['lint', TEST_CHECK, 'types'],
+  };
+  writeFileSync(
+    join(root, 'target.json'),
+    JSON.stringify({ ...TARGET, requires: { ...TARGET.requires, step: { outcome: 'passed', checks: targetChecks[variant] ?? 'none' } } }),
+  );
   const intentPath = join(root, 'intent.md');
   if (variant.includes('intent')) {
     descriptor.intent = intentPath;
@@ -112,11 +140,15 @@ When('Plan feature intake is invoked with {string}', function (variant: string) 
     writeFileSync(intentPath, INTENT);
   }
   switch (variant) {
+    case 'no target':
+      delete descriptor['target'];
+      delete descriptor['worktree'];
+      break;
     case 'worktree alone':
-      descriptor['worktree'] = root;
+      delete descriptor['target'];
       break;
     case 'target alone':
-      descriptor['target'] = join(root, 'target.json');
+      delete descriptor['worktree'];
       break;
     case 'invalid target':
       descriptor['target'] = join(root, 'absent.json');
@@ -209,6 +241,7 @@ When('Plan feature intake is invoked with {string}', function (variant: string) 
     variant === 'null descriptor' ? 'null' : JSON.stringify(descriptor),
   ];
   const state: Evidence = { root, request, policy, result: -1, stdout: '', stderr: '' };
+  state.checks = variant === 'declared check' ? [TEST_CHECK] : [];
   state.intent = variant === 'intent';
   intake.set(this, state);
   switch (variant) {
@@ -388,6 +421,14 @@ Then('Plan feature intake produces the normal binding in new private files', fun
     assert.match(readFileSync(name, 'utf8'), /\n$/u);
   }
   const request = specPlanningConfig.parse(JSON.parse(readFileSync(state.request, 'utf8')));
+  // The target is read once, before any model: its digest and its declared skills, here none.
+  const target = join(state.root, 'target.json');
+  assert.deepEqual(request.policy_source, {
+    path: target,
+    worktree: join(state.root, 'worktree'),
+    proof: { target_sha256: createHash('sha256').update(readFileSync(target)).digest('hex'), skills: 'none' },
+  });
+  delete request.policy_source;
   if (state.intent) {
     const path = join(state.root, 'intent.md');
     assert.deepEqual(request.intent_source, {
@@ -415,7 +456,7 @@ Then('Plan feature intake produces the normal binding in new private files', fun
   const step = {
     build: { ...preset.execution.build, limitSeconds: 31 },
     scouts: [],
-    checks: [],
+    checks: state.checks,
     reviews: [{ name: 'acceptance', ...preset.execution.review, limitSeconds: 32 }],
     parallel: 2,
   };

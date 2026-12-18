@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
-import { parseDeliveryTarget, parseLauncherTargetForAdmission } from '../../src/delivery-target.js';
+import {
+  parseDeliveryTarget,
+  parseLauncherTargetForAdmission,
+  requiredStepChecks,
+} from '../../src/delivery-target.js';
 import { parseLauncherDeliveryTarget } from '../../src/launcher-delivery-target.js';
 import { Given, Then, When, type SandboxWorld } from './helpers.js';
 
@@ -124,6 +128,18 @@ Then('the parsed delivery target requires {string}', function (expected: string)
   const result = parsed(this);
   assert.ok(result.ok, result.ok ? '' : result.reason);
   assert.equal(JSON.stringify(result.target.requires), expected);
+});
+
+Then('the parsed delivery target requires the checks {string}', function (expected: string) {
+  const result = parsed(this);
+  assert.ok(result.ok, result.ok ? '' : result.reason);
+  assert.deepEqual(result.target.requires.step.checks, JSON.parse(expected));
+});
+
+// The declarations the planning request copies into the policy: what the description writes, nothing else.
+Then('the checks the delivery target requires are read as written', function () {
+  const [at, key] = holder(scene(this).raw, 'requires.step.checks');
+  assert.deepStrictEqual(requiredStepChecks(scene(this).raw), at[key]);
 });
 
 Then('the parsed delivery target requires the identity {string}', function (expected: string) {

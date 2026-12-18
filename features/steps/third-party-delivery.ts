@@ -1273,11 +1273,36 @@ When(
     const launcher = commitLauncherFixture(root);
     const host = productionAdmissionHost(join(launcher, 'packages', 'sandbox'));
     const actor = { account: 'fixture', billing: 'subscription', quota: 12 };
+    const worktreeParent = join(root, 'source');
+    const worktree = join(worktreeParent, '.claude', 'worktrees', 'check-heading');
+    const target = join(root, 'target.json');
+    mkdirSync(worktreeParent);
+    gitClean(worktreeParent, ['init', '--quiet', '--initial-branch=main']);
+    gitClean(worktreeParent, ['commit', '--quiet', '--allow-empty', '-m', 'Initial fixture']);
+    gitClean(worktreeParent, ['worktree', 'add', '--quiet', '-b', 'step/check-heading', worktree, 'main']);
+    // The requester's acceptance check, declared once, in the target (journal §280): the request copies it into the
+    // policy, and admission issues without any hand edit of the policy.
+    const acceptance = { name: 'test', command: ['node', '-e', 'process.exit(0)'], limitSeconds: 60 };
+    writeFileSync(
+      target,
+      JSON.stringify({
+        description: 'Offline heading fixture',
+        repository: TARGET_REPO,
+        destination: 'main',
+        remote: 'origin',
+        workPrefix: 'aos/',
+        trialPrefix: 'aos-trial-',
+        pullRequestTitle: 'Step ${name}',
+        requires: { step: { outcome: 'passed', checks: [acceptance] }, gate: 'none', ci: 'none' },
+        appendOnly: [],
+      }),
+    );
     const descriptor = JSON.stringify({
       input: {
         bundle_sha256: 'a'.repeat(64),
         feature_description: 'Render a heading',
         plan_step: 'check-heading',
+        request_size: 'tiny',
         session_limit_seconds: 30,
         verdict_cap: 10,
         drafter: actor,
@@ -1285,6 +1310,8 @@ When(
       },
       buildLimit: 120,
       reviewLimit: 90,
+      target,
+      worktree,
     });
     const run = (mode: string) => {
       const request = join(root, `${mode}-request.json`);
@@ -1308,6 +1335,7 @@ When(
     assert.equal(policy.step.reviews[0].model, 'claude-opus-5-5');
     assert.equal(policy.step.reviews[0].name, 'acceptance');
     assert.equal(Object.hasOwn(policy.step.reviews[0], 'dimension'), false);
+    assert.deepEqual(policy.step.checks, [acceptance]);
     assert.throws(
       () =>
         preflightStepPolicy(
@@ -1320,9 +1348,6 @@ When(
     const reviewedPath = join(root, 'reviewed.json');
     const home = scenarioHome(this);
     const folder = join(root, 'check-heading');
-    const worktreeParent = join(root, 'source');
-    const worktree = join(worktreeParent, '.claude', 'worktrees', 'check-heading');
-    const target = join(root, 'target.json');
     const define = JSON.stringify({
       handoff: {
         version: 1,
@@ -1379,24 +1404,6 @@ When(
     );
     const materialized = await callPlan(['materialize', ...plan, folder]);
     assert.equal(materialized.code, 0, materialized.stderr);
-    mkdirSync(worktreeParent);
-    gitClean(worktreeParent, ['init', '--quiet', '--initial-branch=main']);
-    gitClean(worktreeParent, ['commit', '--quiet', '--allow-empty', '-m', 'Initial fixture']);
-    gitClean(worktreeParent, ['worktree', 'add', '--quiet', '-b', 'step/check-heading', worktree, 'main']);
-    writeFileSync(
-      target,
-      JSON.stringify({
-        description: 'Offline heading fixture',
-        repository: TARGET_REPO,
-        destination: 'main',
-        remote: 'origin',
-        workPrefix: 'aos/',
-        trialPrefix: 'aos-trial-',
-        pullRequestTitle: 'Step ${name}',
-        requires: { step: { outcome: 'passed', checks: 'none' }, gate: 'none', ci: 'none' },
-        appendOnly: [],
-      }),
-    );
     let proof = '';
     let refusal = '';
     assert.equal(

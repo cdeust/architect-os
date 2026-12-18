@@ -492,6 +492,25 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | ["test"]                                |
         | ["a","b","c","d","e","f","g","h"]       |
         | ["types-deliver","unit-2"]              |
+        | [{"name":"test","command":["cargo","test","--locked"],"limitSeconds":1200}] |
+        | ["lint",{"name":"test","command":["npm","test"],"limitSeconds":1}]           |
+        | [{"name":"test","command":["npm","test"],"limitSeconds":7200}]               |
+
+    Scenario Outline: a check declared by its command is required by its name, and read back as written: <value>
+      Given a delivery target of the base form
+      And the delivery target field "requires.gate" is set to '"none"'
+      And the delivery target field "appendOnly" is set to '[]'
+      And the delivery target field "requires.step.checks" is set to '<value>'
+      When the delivery target is parsed as a description read on the host
+      Then the parsed delivery target requires the checks '<names>'
+      And the checks the delivery target requires are read as written
+
+      Examples:
+        | value                                                                    | names           |
+        | [{"name":"test","command":["cargo","test","--locked"],"limitSeconds":1200}] | ["test"]        |
+        | ["lint",{"name":"test","command":["npm","test"],"limitSeconds":1}]          | ["lint","test"] |
+        | ["lint","test"]                                                          | ["lint","test"] |
+        | "none"                                                                   | "none"          |
 
     Scenario Outline: a requirement that is neither none nor its declaration: <field> as <value>
       Given a delivery target of the base form
@@ -518,6 +537,17 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | requires.step.checks | ["a b"]                                 | $.requires.step.checks.0                                              |
         | requires.step.checks | [""]                                    | $.requires.step.checks.0                                              |
         | requires.step.checks | ["none"," "]                            | $.requires.step.checks.1                                              |
+        | requires.step.checks | [{"name":"test","command":[],"limitSeconds":60}]                     | $.requires.step.checks.0                    |
+        | requires.step.checks | [{"name":"test","command":["npm","test"]}]                           | $.requires.step.checks.0                    |
+        | requires.step.checks | [{"name":"test","command":["npm","test"],"limitSeconds":0}]          | $.requires.step.checks.0                    |
+        | requires.step.checks | [{"name":"test","command":["npm","test"],"limitSeconds":7201}]       | $.requires.step.checks.0                    |
+        | requires.step.checks | [{"name":"test","command":["npm","test"],"limitSeconds":1.5}]        | $.requires.step.checks.0                    |
+        | requires.step.checks | [{"name":"Test","command":["npm","test"],"limitSeconds":60}]         | $.requires.step.checks.0                    |
+        | requires.step.checks | [{"command":["npm","test"],"limitSeconds":60}]                       | $.requires.step.checks.0                    |
+        | requires.step.checks | [{"name":"test","command":["npm","test"],"limitSeconds":60,"cwd":"/"}] | $.requires.step.checks.0                  |
+        | requires.step.checks | ["test",{"name":"test","command":["npm","test"],"limitSeconds":60}]  | $.requires.step.checks the checks are all different |
+        | requires.step.checks | [{"name":"t","command":["a"],"limitSeconds":1},{"name":"t","command":["b"],"limitSeconds":2}] | $.requires.step.checks the checks are all different |
+        | requires.step.checks | [{"name":"test","command":"npm test","limitSeconds":60}]             | $.requires.step.checks.0                    |
         | requires.step        | "none"                                  | $.requires.step                                                       |
 
     Scenario Outline: append-only paths without a gate are refused: their base is the destination a gate names (<paths>)
