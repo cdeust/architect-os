@@ -233,9 +233,7 @@ function admitStep(args: readonly string[], issuers: AdmissionIssuers, readForm:
   const request = stepRequest(args, issuers, readForm);
   if (args[0] === 'proof') return request.specimens;
   const { plan } = request;
-  const issued = issuers.step(request);
-  if (issued instanceof Promise) throw Error('ADMIT_UNEXPECTED_ERROR');
-  return { status: 'issued', step: plan.manifest.step, ...issued };
+  return { status: 'issued', step: plan.manifest.step, ...issuers.step(request) };
 }
 
 /** Le reçu d'une passe suivante écrite par `npm run step:next` après un refus. */
@@ -319,37 +317,4 @@ function failedAdmission(proc: PlanProcess, error: unknown) {
   if (error instanceof Error && /^ADMIT_[A-Z_]+$/.test(error.message))
     return failAdmit(proc, error.message, 2, leftBehind(error));
   return failAdmit(proc, 'ADMIT_UNEXPECTED_ERROR', 3);
-}
-
-/** Admission with a separate terminal opt-in. No file or CLI flag can supply a decision. */
-export async function runAdmissionCommand(proc: PlanProcess, issuers: AdmissionIssuers = productionIssuers) {
-  const args = proc.argv.slice(2);
-  if (!args.includes('--share-documents')) return runAdmit(proc, issuers);
-  try {
-    if (
-      args.length !== 10 ||
-      !isAbsolute(args[9]!) ||
-      args[0] !== 'auto' ||
-      args[7] !== '--share-documents' ||
-      args.some((arg) => !arg)
-    )
-      throw Error('ADMIT_PUBLICATION_ARGUMENT');
-    if (!proc.stdin?.isTTY || !proc.stderr.isTTY) throw Error('ADMIT_PUBLICATION_TERMINAL');
-    const prepared = stepRequest(args, issuers, loadPlanForm);
-    const issued = await issuers.step({
-      ...prepared,
-      sharing: {
-        condition: args[8]!,
-        directory: args[9]!,
-        stdin: proc.stdin,
-        stderr: proc.stderr,
-      },
-    });
-    proc.stdout.write(
-      JSON.stringify({ status: 'issued', step: prepared.plan.manifest.step, ...issued }) + '\n',
-    );
-    return 0;
-  } catch (error) {
-    return failedAdmission(proc, error);
-  }
 }

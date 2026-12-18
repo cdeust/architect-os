@@ -81,30 +81,6 @@ Feature: the step leaves its brief and its record in the worktree
       And the step verified blobs from the commit 0 times
       And the published record launcher holds the hash of each launcher file as the step read it
 
-    Scenario: a build without review checks the selected extracts but needs no private proof
-      Given a step folder
-      And the step folder holds a step.json with a build and "no review"
-      And the build session writes the fixture "session.jsonl"
-      And the operator selects the three fixture extracts for this step
-      And the pass repository observes reads of the commit before branch advance
-      When I run the step with the arguments "<folder>"
-      Then the step exits with 0
-      And the published files are exactly "brief.md intent.md plan.md record.json spec.md step.json"
-      And the step verified blobs from the commit 1 times
-      And the private pass completion proof was not created
-
-    Scenario: the selected extracts must match even when a build needs no private proof
-      Given a step folder
-      And the step folder holds a step.json with a build and "no review"
-      And the build session writes the fixture "session.jsonl"
-      And the operator selects the three fixture extracts for this step
-      And the final tree stores a second newline in "spec.md"
-      When I run the step with the arguments "<folder>"
-      Then the step exits with 2
-      And the step stderr is "architect-os step: PASS_PROOF_WRITE_REFUSED"
-      And the work branch of the step is still at its start commit
-      And the private pass completion proof was not created
-
     Scenario: a step with a review and no scout relies on the tool of review and not on the tool of scouts
       Given a step folder
       And the step folder holds a step.json with a build and "a review"

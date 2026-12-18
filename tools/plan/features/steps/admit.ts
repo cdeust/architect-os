@@ -25,7 +25,7 @@ import type {
 } from '@architect-os/sandbox/step-admission-issuer';
 import { runEntry } from '../../../../packages/sandbox/features/fresh-entry.js';
 import { Readable } from 'node:stream';
-import { runAdmit, runAdmissionCommand } from '../../src/main.js';
+import { runAdmit } from '../../src/main.js';
 import { AdmissionRefusal } from '@architect-os/sandbox/step-admission-issuer';
 import { launcherIssuers } from '../../src/infrastructure/admission.js';
 import { scenarioAuthority } from './authority-home.js';
@@ -241,39 +241,22 @@ function auto(world: World) {
 }
 
 Then(
-  'the publication command validates both terminals and arguments before deriving the proof',
-  async function (this: World) {
-    const args = auto(this);
-    const condition = '457:internal:deliver/delivery:-';
-    const directory = '/host/summaries';
-    const marker = '--share-documents';
-    const valid = [...args, marker, condition, directory];
-    const run = async (argv: string[], input = 'terminal', output = true) => {
+  'the auto form issues one receipt and an old selection of summaries is refused before the proof',
+  function (this: World) {
+    const run = (argv: string[]) => {
       const events: string[] = [];
       let out = '',
         err = '';
-      const stdin = Object.assign(Readable.from([]), { isTTY: input === 'terminal' });
-      const stderr = { isTTY: output, write: (s: string) => (err += s) };
-      const code = await runAdmissionCommand(
-        {
-          argv,
-          ...(input === 'absent' ? {} : { stdin }),
-          stderr,
-          stdout: { write: (s) => (out += s) },
-        },
+      const code = runAdmit(
+        { argv, stdout: { write: (s) => (out += s) }, stderr: { write: (s) => (err += s) } },
         {
           ...launcherIssuers(),
           proof: () => {
             events.push('proof');
             return PROOF;
           },
-          step: async (request) => {
+          step: (request) => {
             events.push('issue');
-            assert.ok('sharing' in request);
-            assert.equal(request.sharing.stdin, stdin);
-            assert.equal(request.sharing.stderr, stderr);
-            assert.equal(request.sharing.condition, condition);
-            assert.equal(request.sharing.directory, directory);
             assert.equal(request.specimens, PROOF);
             assert.equal(request.target, '/the/target.json');
             return ISSUED;
@@ -282,25 +265,17 @@ Then(
       );
       return { code, out, err, events };
     };
-    const refusal = (name: string) => ({
-      code: 2,
-      out: '',
-      err: 'architect-os admit: ADMIT_PUBLICATION_' + name + '\n',
-      events: [],
-    });
-    for (const argv of [
-      valid.slice(0, -1),
-      [...valid, 'extra'],
-      [...args, marker, condition, 'relative'],
-      valid.with(2, 'proof'),
-      [...args, condition, marker, directory],
-      [...args, marker, '', directory],
-    ])
-      assert.deepEqual(await run(argv), refusal('ARGUMENT'));
-    assert.deepEqual(await run(valid, 'absent'), refusal('TERMINAL'));
-    assert.deepEqual(await run(valid, 'pipe'), refusal('TERMINAL'));
-    assert.deepEqual(await run(valid, 'terminal', false), refusal('TERMINAL'));
-    assert.deepEqual(await run(valid), {
+    const args = auto(this);
+    // The selection of operator summaries was retired (journal §282): its command line is a usage error, read no further.
+    for (const retired of [
+      [...args, '--share-documents', '457:internal:deliver/delivery:-', '/host/summaries'],
+      [...args, '--share-documents', '/host/summaries'],
+    ]) {
+      const refused = run(retired);
+      assert.deepEqual([refused.code, refused.out, refused.events], [2, '', []]);
+      assert.match(refused.err, /^architect-os admit: usage: /);
+    }
+    assert.deepEqual(run(args), {
       code: 0,
       out: JSON.stringify({ status: 'issued', step: sources(this).preview.manifest.step, ...ISSUED }) + '\n',
       err: '',
@@ -308,19 +283,6 @@ Then(
     });
   },
 );
-
-Then('the synchronous admission never reports an unresolved receipt as issued', function (this: World) {
-  let out = '',
-    err = '';
-  const code = runAdmit(
-    { argv: auto(this), stdout: { write: (s) => (out += s) }, stderr: { write: (s) => (err += s) } },
-    { ...launcherIssuers(), proof: () => PROOF, step: async () => ISSUED },
-  );
-  assert.deepEqual(
-    { code, out, err },
-    { code: 2, out: '', err: 'architect-os admit: ADMIT_UNEXPECTED_ERROR\n' },
-  );
-});
 
 /** The arguments of the Step form, the operator's specimens file fifth, after `change` altered them or their files. */
 function changedArguments(world: World, change: string): string[] {

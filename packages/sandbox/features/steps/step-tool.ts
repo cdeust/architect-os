@@ -37,7 +37,6 @@ import {
   stepAdmissionAuthority,
 } from '../../src/step-admission.js';
 import { admittedFixture } from './admission-fixture.js';
-import { admittedPublicationFixture } from './step-admission.js';
 import { factsJsonSchema } from '../../src/scout-facts.js';
 import { stepRecordSchema } from '../../src/step-record.js';
 import { stepsFolder } from '../../src/steps-folder.js';
@@ -122,7 +121,6 @@ interface Step {
   /** How many times the Step read the skills of the target. */
   skillReads?: number;
   acceptedAdmission?: string;
-  extracts?: string;
   folder: string;
   outputs: { retained: string; streams: string };
   calls: Call[];
@@ -258,14 +256,6 @@ export function adoptStepFolder(world: SandboxWorld, folder: string, parent: str
     stderr: '',
   } satisfies Step;
 }
-
-Given('the operator selects the three fixture extracts for this step', function () {
-  const directory = realpathSync.native(
-    mkdtempSync(join(process.env.ARCHITECT_OS_RUNTIME_ROOT!, 'state', 'aos-step-excerpts-')),
-  );
-  this.cleanups.push(() => rmSync(directory, { recursive: true, force: true }));
-  step(this).extracts = directory;
-});
 
 Given('a step folder', function () {
   newStepFolder(this, 'demo');
@@ -691,11 +681,6 @@ const start = (s: Step, args: string): Promise<void> => {
         evidence.approved_sha256 = createHash('sha256')
           .update(JSON.stringify(evidence.payload))
           .digest('hex');
-      }
-      if (s.extracts) {
-        const admitted = admittedPublicationFixture(s.extracts, subject, evidence);
-        s.acceptedAdmission = admitted.digest;
-        return { digest: admitted.digest, publication: admitted.publication };
       }
       s.acceptedAdmission = requireStepAdmission(evidence, subject);
       return s.acceptedAdmission;
@@ -1505,23 +1490,19 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
       launcher: launcherFiles(deps.readLauncher, step),
     };
     const witness = admittedFixture(subject);
-    // A selection refused at intake must not have materialized any launcher or
-    // installed a target. Use the same private reader and subject as the control.
-    const directory = mkdtempSync(join(process.env.ARCHITECT_OS_RUNTIME_ROOT!, 'state', 'host-extracts-'));
-    this.cleanups.push(() => rmSync(directory, { recursive: true, force: true }));
-    const { sealed, publication, digest } = admittedPublicationFixture(directory, subject, witness);
-    writeFileSync(receipt, JSON.stringify(sealed), { mode: 0o600 });
-    const sharing = stepDependencies(proc);
-    try {
-      assert.deepEqual(sharing.admit(subject), { digest, publication });
-    } finally {
-      sharing.dispose!();
-    }
-    writeFileSync(join(directory, 'plan.public.md'), 'A later revision.\n');
+    // A receipt sealed with the operator's selection retired in journal §282 is not admitted: no launcher is
+    // materialized and no target is installed. Same private reader and subject as the control below.
+    const retiredPayload = { ...witness.payload, publication: { version: 1 } };
+    const retired = {
+      ...witness,
+      payload: retiredPayload,
+      approved_sha256: createHash('sha256').update(JSON.stringify(retiredPayload)).digest('hex'),
+    };
+    writeFileSync(receipt, JSON.stringify(retired), { mode: 0o600 });
     const withdrawn = stepDependencies(proc);
     const before = new Set(readdirSync(tmpdir()));
     try {
-      assert.throws(() => withdrawn.admit(subject), { message: 'DOCUMENT_CHANGED' });
+      assert.throws(() => withdrawn.admit(subject), /publication/);
       assert.deepEqual(new Set(readdirSync(tmpdir())), before);
       assert.throws(() => withdrawn.targetSkills(), { message: 'STEP_ADMISSION_REQUIRED' });
     } finally {

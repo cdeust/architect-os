@@ -28,13 +28,13 @@ Feature: Offline end-to-end delivery of a Step to a third-party repository
   Scenario: packaged normal binds the displayed specimen proof in automatic admission; unsupported fast stops before planning
     When the operator preflights packaged delivery routes on a committed launcher fixture with real held evidence
 
-  Scenario Outline: Only three separately consented extracts accompany the passing Step under <identity> in its one commit
+  Scenario Outline: The passing Step is delivered under the <identity> identity its target requires
     Given an isolated Define plugin that returns delivery tickets
     When the operator creates a third-party fixture repository with a bare remote and an external target description
-    And the fixture uses a private "<identity>" destination for explicitly selected extracts
+    And the target of the fixture requires the "<identity>" identity
     And the host invokes the Define reader over stdio
     And the operator prepares, approves and materializes a reviewed Plan for the third-party fixture tree
-    And the operator separately confirms only three excerpts on the fixture terminal
+    And the operator admits the materialized Plan for the third-party target
     And the host runs the admitted Step with scripted build, check and review sessions on the third-party worktree
     And the host delivers the step "delivery" to the bare remote and scripted forge client
     Then the third-party delivery succeeds without pushing main or a trial branch
@@ -46,33 +46,18 @@ Feature: Offline end-to-end delivery of a Step to a third-party repository
       | operator |
       | App      |
 
-  Scenario: A selection that changed since consent stops Step before it starts any session
-    Given an isolated Define plugin that returns delivery tickets
-    When the operator creates a third-party fixture repository with a bare remote and an external target description
-    And the fixture uses a private "operator" destination for explicitly selected extracts
-    And the host invokes the Define reader over stdio
-    And the operator prepares, approves and materializes a reviewed Plan for the third-party fixture tree
-    And the operator separately confirms only three excerpts on the fixture terminal
-    And the operator revises one selected summary after admission
-    And the host runs the admitted Step with scripted build, check and review sessions on the third-party worktree
-    Then Step refuses the changed selection before any session, publication or branch advance
-
   Scenario Outline: reject a stale <artifact> before recording a private receipt or advancing the branch
     Given an isolated Define plugin that returns delivery tickets
     When the operator creates a third-party fixture repository with a bare remote and an external target description
-    And the fixture uses a private "operator" destination for explicitly selected extracts
     And the host invokes the Define reader over stdio
     And the operator prepares, approves and materializes a reviewed Plan for the third-party fixture tree
-    And the operator separately confirms only three excerpts on the fixture terminal
+    And the operator admits the materialized Plan for the third-party target
     And the fixture supplies a different serialization of "<artifact>" in the final tree
     And the host runs the admitted Step with scripted build, check and review sessions on the third-party worktree
     Then the pass is refused before the private receipt or the branch advance
 
     Examples:
       | artifact    |
-      | intent.md   |
-      | spec.md     |
-      | plan.md     |
       | record.json |
 
   Scenario Outline: A different Define route cannot supply a Plan to an otherwise valid delivery
