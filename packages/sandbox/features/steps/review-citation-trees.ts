@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
+import { citedIn, type CitedTrees } from '../../src/cited-trees.js';
 import { committedSourceReader } from '../../src/committed-source.js';
 import type { CodeProcess } from '../../src/code-tool.js';
 import { stepDependencies } from '../../src/step-tool.js';
@@ -154,3 +155,35 @@ When(
     this.state['committedText'] = stepDependencies(proc).readCommitted(commit)(path);
   },
 );
+
+/** The two trees of one file, for the reading of a single quoted line. */
+Given(
+  'the worktree holds {string} and the starting commit holds {string} at the line 1 of {string}',
+  function (this: SandboxWorld, built: string, base: string, path: string) {
+    const trees: CitedTrees = {
+      built: (asked) => (asked === path ? built + '\n' : undefined),
+      base: (asked) => (asked === path ? base + '\n' : undefined),
+    };
+    this.state['citedTrees'] = trees;
+  },
+);
+
+When(
+  'the host looks for the line {int} of {string} quoting {string}',
+  function (this: SandboxWorld, line: number, file: string, quote: string) {
+    this.state['citedFound'] = citedIn({ file, line, quote }, stored<CitedTrees>(this, 'citedTrees'));
+  },
+);
+
+/** What `citedIn` answers, in the words of the scenarios. */
+const TREES: Readonly<Record<string, (found: unknown) => boolean>> = {
+  'the worktree': (found) => found === 'built',
+  'the starting commit': (found) => found === 'base',
+  'neither tree': (found) => typeof found === 'object' && found !== null && 'refused' in found,
+};
+
+for (const [tree, holds] of Object.entries(TREES))
+  Then(`it finds it in ${tree}`, function (this: SandboxWorld) {
+    const found = stored<unknown>(this, 'citedFound');
+    assert.ok(holds(found), JSON.stringify(found));
+  });

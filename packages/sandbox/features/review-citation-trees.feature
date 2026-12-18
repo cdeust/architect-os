@@ -152,6 +152,18 @@ Feature: the host finds each line a review cites in the worktree the build left,
         }
         """
 
+    Scenario Outline: the host says in which tree it finds a quoted line: <case>
+      Given the worktree holds "<built>" and the starting commit holds "<base>" at the line 1 of "src/a.ts"
+      When the host looks for the line 1 of "src/a.ts" quoting "export const a = 1;"
+      Then it finds it in <tree>
+
+      Examples:
+        | case                                   | built                | base                 | tree               |
+        | both trees hold it                     | export const a = 1;  | export const a = 1;  | the worktree       |
+        | only the worktree holds it             | export const a = 1;  | export const b = 2;  | the worktree       |
+        | only the starting commit holds it      | export const b = 2;  | export const a = 1;  | the starting commit |
+        | neither tree holds it                  | export const b = 2;  | export const b = 2;  | neither tree       |
+
   Rule: the commit is read from the object store, by its listing, never by a path given to git
 
     Scenario Outline: reading "<path>" at a commit the worktree then changed: <case>
