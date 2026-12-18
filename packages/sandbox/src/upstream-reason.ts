@@ -7,14 +7,15 @@ import { quoted } from './quoted.js';
  * the answer carries a `request-id` header. Everything in it is the upstream's text: its message may reflect a part of
  * the request (the model asked for, the value of an `anthropic-beta` header), so it is bounded, then quoted by
  * `quoted` (control, bidirectional and zero-width characters written as `\uXXXX`), and withheld whole when it carries
- * the credential sent or a credential shape. The request itself, its body and its headers, is never kept.
+ * the credential sent or a credential shape. Its type and its request id pass the same test: one that carries either
+ * is not kept. The request itself, its body and its headers, is never kept.
  */
 export interface UpstreamReason {
   /** The message of the upstream, its first `MESSAGE_BOUND` code points, `…` after a cut, as `quoted` writes it. */
   readonly error_message?: string;
   /** A message withheld: the name of the credential shape it carried, never its text. */
   readonly error_message_withheld?: string;
-  /** The `request-id` of the answer, or the `request_id` of its body, when it has the form of an identifier. */
+  /** The `request-id` of the answer, or the `request_id` of its body: the first that is an identifier and no credential. */
   readonly request_id?: string;
 }
 
@@ -37,7 +38,7 @@ function boundedQuote(text: string, bound: number): string {
 
 /** Whether `text` is what `boundedQuote` writes for some text of at most `bound` code points and its `…`. */
 function isBoundedQuote(text: unknown, bound: number): text is string {
-  if (typeof text !== 'string' || !text.startsWith('"')) return false;
+  if (typeof text !== 'string') return false;
   let value: unknown;
   try {
     value = JSON.parse(text);
@@ -47,9 +48,20 @@ function isBoundedQuote(text: unknown, bound: number): text is string {
   return typeof value === 'string' && Array.from(value).length <= bound + 1 && quoted(value) === text;
 }
 
-/** The `error.type` a record keeps: an identifier as it is, any other text bounded and quoted. */
-export function errorTypeOf(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined;
+/**
+ * What `text` carries of a credential: `credential` when it holds one of `secrets` (the credential sent upstream), else
+ * the name of the credential shape it holds (`credential-shapes.json`), else undefined.
+ */
+function credentialIn(text: string, secrets: readonly string[]): string | undefined {
+  return secrets.some((secret) => text.includes(secret)) ? 'credential' : findCredential(text);
+}
+
+/**
+ * The `error.type` a record keeps: an identifier as it is, any other text bounded and quoted; none when it carries one
+ * of `secrets` (the credential sent upstream) or a credential shape.
+ */
+export function errorTypeOf(value: unknown, secrets: readonly string[]): string | undefined {
+  if (typeof value !== 'string' || credentialIn(value, secrets) !== undefined) return undefined;
   return ERROR_TYPE.test(value) ? value : boundedQuote(value, TYPE_BOUND);
 }
 
@@ -74,14 +86,10 @@ export function upstreamReason(
 ): UpstreamReason {
   const json = bodyOf(body);
   const message = json.error?.message;
-  const withheld =
-    typeof message !== 'string'
-      ? undefined
-      : secrets.some((secret) => secret !== '' && message.includes(secret))
-        ? 'credential'
-        : findCredential(message);
+  const withheld = typeof message === 'string' ? credentialIn(message, secrets) : undefined;
   const id = [header, json.request_id].find(
-    (value): value is string => typeof value === 'string' && REQUEST_ID.test(value),
+    (value): value is string =>
+      typeof value === 'string' && REQUEST_ID.test(value) && credentialIn(value, secrets) === undefined,
   );
   return {
     ...(typeof message === 'string' &&
@@ -116,9 +124,14 @@ const matching = (pattern: RegExp) => (value: unknown) => typeof value === 'stri
  */
 export function refusalText(record: unknown): string | undefined {
   if (typeof record !== 'object' || record === null || Array.isArray(record)) return undefined;
-  const line = record as Record<string, unknown>;
-  const status = line['status'];
+  const status = (record as Record<string, unknown>)['status'];
   if (typeof status !== 'number' || !Number.isInteger(status) || status < 400) return undefined;
+  return refusalLine(record, status);
+}
+
+/** What the operator reads of a record whose status, `status`, is a refusal: each field as `refusalText` shows it. */
+export function refusalLine(record: object, status: number): string {
+  const line = record as Record<string, unknown>;
   const type = (value: unknown) => matching(ERROR_TYPE)(value) || isBoundedQuote(value, TYPE_BOUND);
   const message =
     line['error_message_withheld'] === undefined
@@ -163,15 +176,15 @@ export function refusalsOf(lines: readonly string[]): { readonly count: number; 
     count += 1;
     last = shown;
   }
-  return { count, ...(last !== undefined && { last }) };
+  return last === undefined ? { count } : { count, last };
 }
 
-/** The sentence that names them: `1 answer refused; the last: 400 …`, or undefined when none was. */
+/** The sentence that names them: `1 answer refused; the last: 400 …`, or undefined when none was (no last one). */
 export function refusalsSentence(
   refusals: { readonly count: number; readonly last?: string },
   scope: string,
 ) {
-  if (refusals.count === 0 || refusals.last === undefined) return undefined;
+  if (refusals.last === undefined) return undefined;
   const answers = refusals.count === 1 ? '1 answer' : `${refusals.count} answers`;
   return `${answers} ${scope} refused; the last: ${refusals.last}`;
 }

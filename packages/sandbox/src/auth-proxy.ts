@@ -13,7 +13,7 @@ import {
 import { request as httpsRequest } from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { admittedBody, type RequestPolicy } from './request-policy.js';
-import { errorTypeOf, refusalText, upstreamReason } from './upstream-reason.js';
+import { errorTypeOf, refusalLine, upstreamReason } from './upstream-reason.js';
 
 /**
  * Proxy d'authentification de l'outil 1a.0, natif, hors sandbox, sur 127.0.0.1. Seul détenteur de l'identifiant
@@ -249,7 +249,11 @@ function forwardHeaders(
 const modelOf = (model: unknown): { model?: string } => (typeof model === 'string' ? { model } : {});
 
 /** Extrait modèle et tokens d'une réponse JSON ou SSE de l'API Messages ; jamais le contenu. */
-export function usageOf(contentType: string, body: string): Omit<UsageRecord, 'at' | 'status'> {
+export function usageOf(
+  contentType: string,
+  body: string,
+  secrets: readonly string[],
+): Omit<UsageRecord, 'at' | 'status'> {
   const pick = (u: Record<string, unknown> | undefined) => {
     const out: Record<string, number> = {};
     for (const key of [
@@ -282,7 +286,7 @@ export function usageOf(contentType: string, body: string): Omit<UsageRecord, 'a
       usage?: Record<string, unknown>;
       error?: { type?: unknown };
     };
-    const errorType = errorTypeOf(json.error?.type);
+    const errorType = errorTypeOf(json.error?.type, secrets);
     return {
       ...modelOf(json.model),
       ...(errorType !== undefined ? { error_type: errorType } : {}),
@@ -349,8 +353,8 @@ function relay(
             status,
             ...grant,
             route: path.split('?')[0],
-            ...usageOf(String(up.headers['content-type']), answer),
-            // The credential sent is the one secret the upstream could reflect: a message that carries it is withheld.
+            // The credential sent is the one secret the upstream could reflect: no field that carries it is kept.
+            ...usageOf(String(up.headers['content-type']), answer, [token]),
             ...(relay.reasons && status >= 400 && upstreamReason(answer, up.headers['request-id'], [token])),
           });
           if (!held) return void res.end();
@@ -499,8 +503,7 @@ export async function startAuthProxy(options: AuthProxyOptions): Promise<AuthPro
       }
     },
     onRefusal: (record) => {
-      const last = refusalText(record);
-      refused = { count: refused.count + 1, ...(last !== undefined && { last }) };
+      refused = { count: refused.count + 1, last: refusalLine(record, record.status) };
     },
   });
   return {

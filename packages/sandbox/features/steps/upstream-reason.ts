@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { errorTypeOf, refusalsOf, refusalsSentence, upstreamReason } from '../../src/upstream-reason.js';
 import { Then, When, stored, withComposedCredentials } from './helpers.js';
 
-/** `<N a>` written for N times "a": a long text in a table cell. */
+/** A text of a table cell, its credential shapes composed at run time. */
 const expanded = withComposedCredentials;
 
 When(
@@ -16,7 +16,8 @@ Then('the reason is:', function (json: string) {
   assert.deepEqual(stored(this, 'reason'), JSON.parse(expanded(json)));
 });
 
-const typeOf = (body: string) => errorTypeOf((JSON.parse(body) as { error: { type: unknown } }).error.type);
+const typeOf = (body: string) =>
+  errorTypeOf((JSON.parse(expanded(body)) as { error: { type: unknown } }).error.type, []);
 
 Then('the error type of {string} is {string}', function (body: string, type: string) {
   assert.equal(typeOf(body), type);
@@ -29,7 +30,7 @@ Then('the error type of {string} is absent', function (body: string) {
 Then(
   'the error type of a type of {int} times {string} is {int} times {string} then {string}, quoted',
   function (times: number, text: string, kept: number, same: string, cut: string) {
-    assert.equal(errorTypeOf(text.repeat(times)), `"${same.repeat(kept)}${cut}"`);
+    assert.equal(errorTypeOf(text.repeat(times), []), `"${same.repeat(kept)}${cut}"`);
   },
 );
 

@@ -12,15 +12,18 @@ Feature: the reason of a refused answer, kept by the proxy and read back for the
       """
 
     Examples:
-      | case                                              | body                                                                                                              | header  | reason                                                         |
-      | the documented body                               | {"type":"error","error":{"type":"invalid_request_error","message":"credit balance too low"},"request_id":"req_b"} | req_h   | {"error_message":"\\"credit balance too low\\"","request_id":"req_h"} |
-      | the id of the body when the header is no id       | {"type":"error","error":{"message":"m"},"request_id":"req_b"}                                                     | a b     | {"error_message":"\\"m\\"","request_id":"req_b"}               |
-      | neither id has the form of one                    | {"type":"error","error":{"message":"m"},"request_id":"req\\u0007"}                                                | -       | {"error_message":"\\"m\\""}                                    |
-      | a body that is not JSON gives nothing of it       | <html>502</html>                                                                                                  | req_h   | {"request_id":"req_h"}                                         |
-      | a JSON body that is not an object                 | "text"                                                                                                            | -       | {}                                                             |
-      | the credential sent is withheld, never quoted     | {"error":{"message":"bearer host-credential refused"}}                                                            | -       | {"error_message_withheld":"credential"}                        |
-      | a credential shape is withheld by its name        | {"error":{"message":"key <github token>"}}                                                          | -       | {"error_message_withheld":"github-token"}                      |
-      | a shape cut by a zero-width character still is    | {"error":{"message":"key <anthropic key cut by a zero-width character>"}}                                                      | -       | {"error_message_withheld":"anthropic-api-key"}                 |
+      | case                                           | body                                                                                                              | header          | reason                                                                |
+      | the documented body                            | {"type":"error","error":{"type":"invalid_request_error","message":"credit balance too low"},"request_id":"req_b"} | req_h           | {"error_message":"\\"credit balance too low\\"","request_id":"req_h"} |
+      | the id of the body when the header is no id    | {"type":"error","error":{"message":"m"},"request_id":"req_b"}                                                     | a b             | {"error_message":"\\"m\\"","request_id":"req_b"}                      |
+      | neither id has the form of one                 | {"type":"error","error":{"message":"m"},"request_id":"req\\u0007"}                                                | -               | {"error_message":"\\"m\\""}                                           |
+      | a header id that is the credential sent        | {"error":{"message":"m"},"request_id":"req_b"}                                                                    | host-credential | {"error_message":"\\"m\\"","request_id":"req_b"}                      |
+      | a body id that is a credential shape           | {"error":{"message":"m"},"request_id":"<github token>"}                                                           | -               | {"error_message":"\\"m\\""}                                           |
+      | a body that is not JSON gives nothing of it    | <html>502</html>                                                                                                  | req_h           | {"request_id":"req_h"}                                                |
+      | a JSON body that is not an object              | "text"                                                                                                            | -               | {}                                                                    |
+      | a JSON body that is null                       | null                                                                                                              | req_h           | {"request_id":"req_h"}                                                |
+      | the credential sent is withheld, never quoted  | {"error":{"message":"bearer host-credential refused"}}                                                            | -               | {"error_message_withheld":"credential"}                               |
+      | a credential shape is withheld by its name     | {"error":{"message":"key <github token>"}}                                                                        | -               | {"error_message_withheld":"github-token"}                             |
+      | a shape cut by a zero-width character still is | {"error":{"message":"key <anthropic key cut by a zero-width character>"}}                                         | -               | {"error_message_withheld":"anthropic-api-key"}                        |
 
   Scenario: a message exactly at the bound is kept whole; one code point over is cut, then marked
     When I read the reason of an error whose message is 300 times "a"
@@ -37,6 +40,7 @@ Feature: the reason of a refused answer, kept by the proxy and read back for the
     And the error type of '{"error":{"type":"Bad\\u202eType"}}' is '"Bad\\u202eType"'
     And the error type of a type of 65 times "x" is 64 times "x" then "…", quoted
     And the error type of '{"error":{"type":7}}' is absent
+    And the error type of '{"error":{"type":"key <github token>"}}' is absent
 
   # expected because: « une copie cassée à chaque nouvelle frontière » (journal 284) : une ligne forgée du journal d'usage n'atteint jamais le terminal brute
   Scenario Outline: what the operator reads of a line of the usage journal: <case>

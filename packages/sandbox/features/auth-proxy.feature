@@ -421,9 +421,12 @@ Feature: Auth proxy (host side, fake upstream, fake credential)
     And the usage log does not contain "host-credential"
     And the usage log does not contain "session-token-for-tests"
 
-  Scenario: an answer the upstream gives is no refusal: nothing is counted
+  Scenario: an answer the upstream gives is no refusal: nothing is counted, and its record keeps no reason
+    Given the upstream answers the next request with 200, the request-id "req_ok" and the body '{"model":"m","usage":{"input_tokens":1}}'
     When I POST through the proxy "/v1/messages" with the body '{}'
-    Then the proxy counts no refused answer
+    Then the proxy response status is 200
+    And the proxy counts no refused answer
+    And the usage log holds one record whose keys are exactly "at, status, route, model, input_tokens"
 
   # expected because: « une copie cassée à chaque nouvelle frontière (corps d'erreur hostile : énorme, caractères de contrôle, JSON invalide, champ absent) » (journal 284)
   Scenario Outline: a hostile error body of the upstream: <case>
@@ -447,6 +450,11 @@ Feature: Auth proxy (host side, fake upstream, fake credential)
       | a type that is no identifier is quoted                   | 400    | the request-id "req_type"        | {"type":"error","error":{"type":"evil\\u202e\\u001b[0m","message":"m"}}                                               | 400 "evil\\u202e\\u001b[0m" "m" request-id req_type                                                          |
       | a message that carries the credential sent is withheld   | 401    | the request-id "req_key"         | {"type":"error","error":{"type":"authentication_error","message":"invalid bearer host-credential"}}                   | 401 authentication_error message withheld: it carries the credential sent request-id req_key                 |
       | a message that carries a credential shape is withheld    | 401    | the request-id "req_shape"       | {"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key <anthropic api key>"}}   | 401 authentication_error message withheld: it carries a credential shape (anthropic-api-key) request-id req_shape               |
+      | a request-id that is the credential sent is left out     | 401    | the request-id "host-credential" | {"type":"error","error":{"type":"authentication_error","message":"m"}}                                                | 401 authentication_error "m" no request-id                                                                   |
+      | a request id that is a credential shape is left out      | 401    | no request-id                    | {"type":"error","error":{"type":"authentication_error","message":"m"},"request_id":"<github token>"}                  | 401 authentication_error "m" no request-id                                                                   |
+      | a type that carries the credential sent is not kept      | 400    | the request-id "req_tkey"        | {"type":"error","error":{"type":"bad host-credential","message":"m"}}                                                 | 400 no error type "m" request-id req_tkey                                                                    |
+      | a type that carries a credential shape is not kept       | 400    | the request-id "req_tshape"      | {"type":"error","error":{"type":"<anthropic api key>","message":"m"}}                                                 | 400 no error type "m" request-id req_tshape                                                                  |
+      | a JSON body that is null                                 | 500    | the request-id "req_null"        | null                                                                                                                  | 500 no error type no error message request-id req_null                                                       |
 
   Scenario: an enormous message of the upstream is cut at 300 code points, never inside a pair, then quoted
     Given the upstream answers the next request with 400 and an error whose message is 1000000 times "😀"

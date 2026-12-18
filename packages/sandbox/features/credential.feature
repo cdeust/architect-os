@@ -9,6 +9,12 @@ Feature: usage reading and command credential (host side)
     Then the usage is '{"error_type":"rate_limit_error"}'
     When I read the usage of an "application/json" body '{"type":"error","error":{"type":"x\\u202e\\u001b[0m","message":"m"}}'
     Then the usage is '{"error_type":"\\"x\\\\u202e\\\\u001b[0m\\""}'
+    When I read the usage, the credential "host-key" sent, of an "application/json" body '{"error":{"type":"bad host-key"}}'
+    Then the usage is '{}'
+    When I read the usage, the credential "host-key" sent, of an "application/json" body '{"error":{"type":"key <github token>"}}'
+    Then the usage is '{}'
+    When I read the usage, the credential "host-key" sent, of an "application/json" body '{"error":{"type":"overloaded_error"}}'
+    Then the usage is '{"error_type":"overloaded_error"}'
 
   Scenario: usageOf reads a stream: a message_start without message, a usage outside message_delta ignored
     When I read the usage of a server-sent-events body:

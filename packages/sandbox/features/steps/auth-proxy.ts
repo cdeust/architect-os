@@ -425,6 +425,11 @@ Then('the usage log holds one record matching:', function (json: string) {
   this.state['usageRecord'] = record;
 });
 
+Then('the usage log holds one record whose keys are exactly {string}', function (keys: string) {
+  const record = JSON.parse(usageLog(this).trim()) as Record<string, unknown>;
+  assert.deepEqual(Object.keys(record), keys.split(', '));
+});
+
 Then('the usage record has a string {string}', function (key: string) {
   assert.equal(typeof stored<Record<string, unknown>>(this, 'usageRecord')[key], 'string');
 });
@@ -674,7 +679,7 @@ Given(
 Given(
   'the upstream answers the next request with {int}, no request-id and the body {string}',
   function (status: number, body: string) {
-    scenario(this).next.push({ status, headers: JSON_TYPE, body });
+    scenario(this).next.push({ status, headers: JSON_TYPE, body: withComposedCredentials(body) });
   },
 );
 
