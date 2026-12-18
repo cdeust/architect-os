@@ -1,5 +1,6 @@
-import { readFileSync } from 'node:fs';
-import { isAbsolute, basename } from 'node:path';
+import { readFileSync, realpathSync } from 'node:fs';
+import { isAbsolute, basename, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { Readable } from 'node:stream';
 import { preparePlan } from './application/prepare.js';
 import { planProposalRefusal, type PlanForm } from '@architect-os/contracts';
@@ -23,6 +24,10 @@ import { loadPlanForm } from './infrastructure/forms.js';
 import { OutputRefusal, requirePrivateOutputs, writePrivateOutput } from './infrastructure/private-output.js';
 import { readStepInputs, isStepName } from './infrastructure/step-inputs.js';
 import { publishStepInputs } from './infrastructure/publish.js';
+import { codeGraphPreview } from './application/code-graph-preview.js';
+import type { CodeGraph, CodeGraphResult } from './domain/code-graph.js';
+import { pinFor } from './infrastructure/codebase-pin.js';
+import { SandboxCodeGraph } from './infrastructure/sandbox-code-graph.js';
 
 interface PlanProcess {
   readonly argv: readonly string[];
@@ -30,7 +35,14 @@ interface PlanProcess {
   readonly stdout: { write(text: string): unknown; readonly isTTY?: boolean };
   readonly stderr: { write(text: string): unknown; readonly isTTY?: boolean };
   readonly readLine?: () => string | null | Promise<string | null>;
+  /** The signals of the process (`process.on`, `process.off`): an interruption of the operator ends a code graph reading. */
+  readonly on?: (signal: InterruptSignal, handler: () => void) => unknown;
+  readonly off?: (signal: InterruptSignal, handler: () => void) => unknown;
 }
+
+/** The signals by which the operator interrupts a command: Ctrl-C, and the end asked by a supervisor. */
+const INTERRUPT_SIGNALS = ['SIGINT', 'SIGTERM'] as const;
+type InterruptSignal = (typeof INTERRUPT_SIGNALS)[number];
 
 function readText(path: string): string {
   // Preserve BOMs and refuse ill-formed UTF-8 so the SHA-256 covers the actual source bytes.
@@ -47,10 +59,41 @@ function planRefusal(error: unknown, fallback: string): string {
     : fallback;
 }
 
+const PLATFORM_ROOT = realpathSync(fileURLToPath(new URL('../../../', import.meta.url)));
+
+/**
+ * The CodeGraph of production (journal §276): the binary the operator provisioned, compared with the pin of this
+ * platform in `pinsFile` (the committed tools/runtime/codebase-pins; an absent file names no pin), launched under the
+ * `codebase` profile of the platform's srt runner, its graph in a private folder under the tmp of the run. `root` is
+ * the platform whose profiles and canary the runner takes, this checkout by default; the profile refuses to read the
+ * runs of the runtime root, so a scenario run from the mutation tool's copy, which lies there, names the installed
+ * checkout (journal §286).
+ */
+export async function productionCodeGraph(
+  binary: string,
+  pinsFile: string = join(PLATFORM_ROOT, 'tools', 'runtime', 'codebase-pins'),
+  root: string = PLATFORM_ROOT,
+): Promise<CodeGraph> {
+  const { SrtSandboxRunner, processRunnerOptions } = await import('@architect-os/sandbox');
+  let pins = '';
+  try {
+    pins = readFileSync(pinsFile, 'utf8');
+  } catch {
+    // No pin file: `pinFor` names no pin, and the reading is refused as unpinned before any launch.
+  }
+  return new SandboxCodeGraph({
+    runner: (variables) => new SrtSandboxRunner(processRunnerOptions(root, process.execPath, variables)),
+    binary,
+    pin: pinFor(pins, `${process.platform}-${process.arch}`),
+    graphParent: join(process.env['ARCHITECT_OS_RUN_DIR']!, 'tmp'),
+  });
+}
+
 export async function runPlan(
   proc: PlanProcess,
   issuers: AdmissionIssuers = productionIssuers,
   readForm: () => PlanForm = loadPlanForm,
+  codeGraph: (binary: string) => Promise<CodeGraph> = productionCodeGraph,
 ): Promise<number> {
   const [action, define, proposal, policy, ...extra] = proc.argv.slice(2);
   // A refusal of the writer of the authority names, after its code, each name it created and could not remove.
@@ -68,11 +111,12 @@ export async function runPlan(
     !policy ||
     !(
       ((action === 'prepare' || action === 'summary' || action === 'approve') && extra.length === 0) ||
-      (action === 'materialize' && extra.length === 1)
+      (action === 'materialize' && extra.length === 1) ||
+      (action === 'prepare-graph' && extra.length === 2 && extra.every((path) => isAbsolute(path)))
     )
   ) {
     return refuse(
-      'usage: plan prepare <define> <proposal> <policy> | plan summary <define> <proposal> <policy> | plan approve <define> <proposal> <policy> | plan materialize <define> <proposal> <policy> <folder>',
+      'usage: plan prepare <define> <proposal> <policy> | plan prepare-graph <define> <proposal> <policy> <absolute-repo> <absolute-codebase-binary> | plan summary <define> <proposal> <policy> | plan approve <define> <proposal> <policy> | plan materialize <define> <proposal> <policy> <folder>',
     );
   }
 
@@ -102,6 +146,28 @@ export async function runPlan(
   if (action === 'prepare') {
     const { approvalView: _internal, ...preview } = draft;
     proc.stdout.write(`${JSON.stringify({ status: 'pending', ...preview })}\n`);
+    return 0;
+  }
+  if (action === 'prepare-graph') {
+    // The Plan as `prepare` prints it, and beside it what the code graph holds of its files: data, no approval binding.
+    const { approvalView, ...preview } = draft;
+    const [repo, binary] = extra as [string, string];
+    // Ctrl-C or SIGTERM during the reading: the adapter stops the sandbox and removes the graph folder, then answers.
+    const interruption = new AbortController();
+    const handlers = INTERRUPT_SIGNALS.map((name) => [name, () => interruption.abort(name)] as const);
+    for (const [name, handler] of handlers) proc.on?.(name, handler);
+    let read: CodeGraphResult;
+    try {
+      read = await (await codeGraph(binary)).files(repo, interruption.signal);
+    } finally {
+      for (const [name, handler] of handlers) proc.off?.(name, handler);
+    }
+    // What the reading left behind is said beside its outcome, never instead of it.
+    if (read.leftover !== undefined)
+      proc.stderr.write(`architect-os plan: PLAN_${read.leftover.code}: ${read.leftover.message}\n`);
+    if (read.status === 'failed') return refuse(`PLAN_${read.error.code}: ${read.error.message}`);
+    const code_graph = codeGraphPreview(repo, approvalView.data.files ?? [], read.graph);
+    proc.stdout.write(`${JSON.stringify({ plan: { status: 'pending', ...preview }, code_graph })}\n`);
     return 0;
   }
   if (action === 'summary') {

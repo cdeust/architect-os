@@ -91,10 +91,18 @@ export const specHostResult = z.discriminatedUnion('kind', [
 ]);
 export type SpecHostResult = z.infer<typeof specHostResult>;
 
+/**
+ * How the host pays the turns of a planning account: `subscription` under the OAuth of Claude Code, `api-key` under the
+ * operator's API key. The host derives it from its Claude mode (`hostBilling`, `ARCHITECT_OS_CLAUDE_AUTH`), never from
+ * the operator's descriptor, and the dispatcher serves only the accounts billed as its host pays (journal 283).
+ */
+export const specBilling = z.enum(['subscription', 'api-key']);
+export type SpecBilling = z.infer<typeof specBilling>;
+
 const authority = z.strictObject({
   route: specRoute,
   account: id,
-  billing: z.literal('subscription'),
+  billing: specBilling,
   quota: z.number().int().positive().safe(),
 });
 /** Private input pointer, not evidence of acceptance. Never sent to Spec or any model. */

@@ -3,11 +3,15 @@
   "slot": 2,
   "title": "plan:spec, Spec on read-only sessions",
   "status": "ready",
-  "text": "Each model request is one read-only Claude session; paged writes are verified by receipt; a second model reviews the plan.",
+  "text": "Each model request is one read-only Claude session, billed as the host pays; a second model reviews the plan; each run ends with its cost at the public API price.",
   "practice": {
     "name": "Requirements & design",
     "pages": "p. 15-17"
   },
   "paths": ["tools/define/src/plan-spec-cli.ts"],
-  "evidence": ["tools/define/features/plan-spec.feature", "tools/define/features/spec-planning.feature"]
+  "evidence": [
+    "tools/define/features/plan-spec.feature",
+    "tools/define/features/spec-planning.feature",
+    "tools/define/features/planning-cost.feature"
+  ]
 }

@@ -31,6 +31,7 @@ Feature: the documents cite paths that exist
       | docs/first-plan.md         |
       | docs/preview-bundle.md     |
       | docs/technical-reference.md |
+      | docs/demo-runbook.md        |
 
   Scenario Outline: a copy of a document that cites a path that does not exist is refused: <citation>
     When a copy of the committed document "CLAUDE.md" also cites "<citation>"

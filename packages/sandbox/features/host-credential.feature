@@ -171,7 +171,7 @@ Feature: the credential of the host: OAuth of the keychain, or the API key a com
       Given HOME is set to the scenario's folder
       When the options of the code tool and of a platform process are made
       Then the home of both is the real home of the account
-      And each of the five profiles denies the reading of the folder of the operator file and of the admission receipts
+      And each of the six profiles denies the reading of the folder of the operator file and of the admission receipts
 
     Scenario: the home that the evidence of a replay and a next brief write as <home> is the account's, never HOME
       The issuer of a next pass derives the same brief with its own places: step-admission-next.feature plays it.
@@ -314,6 +314,24 @@ Feature: the credential of the host: OAuth of the keychain, or the API key a com
     Scenario Outline: hostCredential refuses an unknown ARCHITECT_OS_CLAUDE_AUTH value: <case>
       Given a credential command with no argv
       Then selecting the host credential with env '<env>' is refused with "<reason>"
+
+      Examples:
+        | case    | env                                  | reason                                                                  |
+        | unknown | {"ARCHITECT_OS_CLAUDE_AUTH":"magic"} | ^unknown ARCHITECT_OS_CLAUDE_AUTH: magic \(expected oauth or api-key\)$ |
+        | empty   | {"ARCHITECT_OS_CLAUDE_AUTH":""}      | ^unknown ARCHITECT_OS_CLAUDE_AUTH:  \(expected oauth or api-key\)$      |
+
+    Scenario Outline: the billing a planning request names follows the same mode, so a request paid by API key says so: <case>
+      Then the billing of the host with env '<env>' is "<billing>"
+
+      Examples:
+        | case     | env                                                                   | billing      |
+        | unset    | {}                                                                    | subscription |
+        | oauth    | {"ARCHITECT_OS_CLAUDE_AUTH":"oauth"}                                  | subscription |
+        | api-key  | {"ARCHITECT_OS_CLAUDE_AUTH":"api-key"}                                | api-key      |
+        | key env  | {"ARCHITECT_OS_CLAUDE_AUTH":"oauth","ANTHROPIC_API_KEY":"fake-key"}   | subscription |
+
+    Scenario Outline: the billing of the host refuses the values the credential refuses: <case>
+      Then the billing of the host with env '<env>' is refused with "<reason>"
 
       Examples:
         | case    | env                                  | reason                                                                  |

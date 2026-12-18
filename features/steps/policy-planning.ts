@@ -58,11 +58,12 @@ Then(
     gitInFixture(worktree, ['update-ref', 'refs/remotes/origin/main', commit]);
     for (const { name } of skills)
       writeFileSync(join(worktree, '.claude', 'skills', name, 'SKILL.md'), 'LOCAL');
-    const account = { account: 'fixture', billing: 'subscription', quota: 20 };
+    const account = { account: 'fixture', quota: 20 };
     const input = {
       bundle_sha256: hash('bundle'),
       feature_description: 'Display dates',
       plan_step: 'format-dates',
+      request_size: 'tiny',
       verdict_cap: 5,
       session_limit_seconds: 30,
       drafter: account,
@@ -83,6 +84,7 @@ Then(
     const code = runFeatureRequest(
       {
         argv: ['node', 'plan', 'feature-request', 'normal', request, policy, '', JSON.stringify(descriptor)],
+        env: {},
         stdout: { write: (s: string) => (out += s) },
         stderr: { write: (s: string) => (err += s) },
       },

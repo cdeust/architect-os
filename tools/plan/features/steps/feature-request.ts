@@ -21,6 +21,7 @@ import { specPlanningConfig } from '@architect-os/contracts';
 import type { parseStepPolicy } from '@architect-os/sandbox';
 import { runPlanCommand } from '../../src/draft.js';
 import { runFeatureRequest } from '../../src/feature-request.js';
+import { scenarioLauncher } from '../../../../packages/sandbox/features/launcher-fixture.js';
 import { loadModelPreset } from '../../src/infrastructure/model-preset.js';
 import { loadIntentForm, readIntentFile } from '../../src/infrastructure/forms.js';
 
@@ -35,16 +36,42 @@ interface Evidence {
   stdout: string;
   stderr: string;
   observed?: ReturnType<typeof parseStepPolicy>;
+  /** The checks the target declares, which the policy must hold as they are written. */
+  checks?: unknown[];
   occupied?: string;
   intent?: boolean;
+  /** The committed target of the scenario's launcher checkout, when the variant reads one. */
+  launcherTarget?: string;
   /** What was done with the intent's own descriptors, when the variant watches them. */
   watched?: { opens: unknown[][]; descriptors: number[]; closed: number[]; bytes: number };
 }
 const intake = new WeakMap<object, Evidence>();
 const result = new WeakMap<object, { code: number; err: string }>();
 const feature = 'Render Unicode accents: épreuve';
-const account = { account: 'fixture', billing: 'subscription', quota: 17 };
+/** The account the descriptor names: no billing, which the host derives from its Claude mode (journal 283). */
+const account = { account: 'fixture', quota: 17 };
+/** The Claude mode of the host per scenario: `ARCHITECT_OS_CLAUDE_AUTH`, as `hostBilling` reads it. */
+const claudeMode = new WeakMap<object, Record<string, string>>();
+const CLAUDE_MODES: Record<string, Record<string, string>> = {
+  unset: {},
+  oauth: { ARCHITECT_OS_CLAUDE_AUTH: 'oauth' },
+  'api-key': { ARCHITECT_OS_CLAUDE_AUTH: 'api-key' },
+};
 const pin = 'f'.repeat(64);
+/** The requester's acceptance check, declared by the target (docs/design/journal/280.md). */
+const TEST_CHECK = { name: 'test', command: ['cargo', 'test', '--locked'], limitSeconds: 1200 };
+/** A target description read on the host; its checks are set per variant. */
+const TARGET = {
+  description: 'A fixture target.',
+  repository: 'example-owner/example-repository',
+  remote: 'origin',
+  destination: 'main',
+  workPrefix: 'aos/',
+  pullRequestTitle: 'Step ${name}',
+  trialPrefix: 'aos-trial/',
+  requires: { step: { outcome: 'passed', checks: 'none' }, gate: 'none', ci: 'none' },
+  appendOnly: [],
+};
 const INTENT = [
   '# Intent: Readable heading',
   'Author: fixture',
@@ -86,7 +113,29 @@ After(function () {
   if (evidence) rmSync(evidence.root, { recursive: true, force: true });
 });
 
-When('Plan feature intake is invoked with {string}', function (variant: string) {
+When(
+  'Plan feature intake is invoked with {string} under the Claude mode {string}',
+  function (this: object, variant: string, mode: string) {
+    const env = CLAUDE_MODES[mode];
+    assert.ok(env, `unknown Claude mode: ${mode}`);
+    claudeMode.set(this, env);
+    return intakeWith.call(this, variant);
+  },
+);
+
+Then('every account of the written request is billed {string}', function (billing: string) {
+  const state = intake.get(this)!;
+  assert.equal(state.result, 0, state.stderr);
+  const request = JSON.parse(readFileSync(state.request, 'utf8'));
+  for (const role of ['drafter', 'reviewer', 'panel_reviewer'])
+    assert.equal(request[role].billing, billing, role);
+});
+
+When('Plan feature intake is invoked with {string}', intakeWith);
+
+function intakeWith(this: object, variant: string) {
+  const env =
+    variant === 'unknown Claude mode' ? { ARCHITECT_OS_CLAUDE_AUTH: 'magic' } : (claudeMode.get(this) ?? {});
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'aos-intake-'));
   const request = join(root, 'request.json');
   const policy = join(root, 'policy.json');
@@ -99,12 +148,35 @@ When('Plan feature intake is invoked with {string}', function (variant: string) 
       request_size: 'tiny',
       verdict_cap: 20,
       session_limit_seconds: 30,
-      drafter: account,
+      drafter: variant === 'billing in the descriptor' ? { ...account, billing: 'subscription' } : account,
       reviewer: account,
     },
     buildLimit: 31,
     reviewLimit: variant === 'invalid limits' ? 10000 : 32,
+    target: join(root, 'target.json'),
+    worktree: join(root, 'worktree'),
   };
+  mkdirSync(join(root, 'worktree'));
+  const targetChecks: Record<string, unknown> = {
+    'declared check': [TEST_CHECK],
+    'undeclared check': ['test'],
+    'undeclared checks around a declared one': ['lint', TEST_CHECK, 'types'],
+    'no check': 'none',
+  };
+  // The launcher's own target, committed in a launcher checkout of the scenario's own: no check of the Step, a gate
+  // (journal §280). The tree the scenario runs in is no launcher checkout in the copy of the mutation tool (§286).
+  const launcher = variant === 'gated launcher target' ? scenarioLauncher(root) : undefined;
+  if (launcher) descriptor.target = launcher.target;
+  writeFileSync(
+    join(root, 'target.json'),
+    JSON.stringify({
+      ...TARGET,
+      requires: {
+        ...TARGET.requires,
+        step: { outcome: 'passed', checks: targetChecks[variant] ?? [TEST_CHECK] },
+      },
+    }),
+  );
   const intentPath = join(root, 'intent.md');
   if (variant.includes('intent')) {
     descriptor.intent = intentPath;
@@ -112,11 +184,18 @@ When('Plan feature intake is invoked with {string}', function (variant: string) 
     writeFileSync(intentPath, INTENT);
   }
   switch (variant) {
+    case 'no size':
+      delete descriptor.input['request_size'];
+      break;
+    case 'no target':
+      delete descriptor['target'];
+      delete descriptor['worktree'];
+      break;
     case 'worktree alone':
-      descriptor['worktree'] = root;
+      delete descriptor['target'];
       break;
     case 'target alone':
-      descriptor['target'] = join(root, 'target.json');
+      delete descriptor['worktree'];
       break;
     case 'invalid target':
       descriptor['target'] = join(root, 'absent.json');
@@ -209,7 +288,9 @@ When('Plan feature intake is invoked with {string}', function (variant: string) 
     variant === 'null descriptor' ? 'null' : JSON.stringify(descriptor),
   ];
   const state: Evidence = { root, request, policy, result: -1, stdout: '', stderr: '' };
+  state.checks = [TEST_CHECK];
   state.intent = variant === 'intent';
+  if (launcher) state.launcherTarget = launcher.target;
   intake.set(this, state);
   switch (variant) {
     case 'extra argument':
@@ -302,6 +383,7 @@ When('Plan feature intake is invoked with {string}', function (variant: string) 
     return runFeatureRequest(
       {
         argv: args,
+        env,
         stdout: { write: (s: string) => (state.stdout += s) },
         stderr: { write: (s: string) => (state.stderr += s) },
       },
@@ -319,9 +401,10 @@ When('Plan feature intake is invoked with {string}', function (variant: string) 
       variant === 'intent with an unreadable form'
         ? () => loadIntentForm(join(root, 'absent.json'))
         : undefined,
+      launcher?.launcherTarget,
     );
   }
-});
+}
 
 /**
  * Counts what the host does with the descriptors it opens on the intent: the open flags, the bytes any read returns
@@ -378,6 +461,14 @@ Then(
   },
 );
 
+Then('Plan feature intake writes a policy without a check', function () {
+  const state = intake.get(this)!;
+  assert.equal(state.result, 0, state.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(state.policy, 'utf8')).step.checks, []);
+  const request = specPlanningConfig.parse(JSON.parse(readFileSync(state.request, 'utf8')));
+  assert.equal(request.policy_source?.path, state.launcherTarget);
+});
+
 Then('Plan feature intake produces the normal binding in new private files', function () {
   const state = intake.get(this)!;
   assert.equal(state.result, 0, state.stderr);
@@ -388,6 +479,14 @@ Then('Plan feature intake produces the normal binding in new private files', fun
     assert.match(readFileSync(name, 'utf8'), /\n$/u);
   }
   const request = specPlanningConfig.parse(JSON.parse(readFileSync(state.request, 'utf8')));
+  // The target is read once, before any model: its digest and its declared skills, here none.
+  const target = join(state.root, 'target.json');
+  assert.deepEqual(request.policy_source, {
+    path: target,
+    worktree: join(state.root, 'worktree'),
+    proof: { target_sha256: createHash('sha256').update(readFileSync(target)).digest('hex'), skills: 'none' },
+  });
+  delete request.policy_source;
   if (state.intent) {
     const path = join(state.root, 'intent.md');
     assert.deepEqual(request.intent_source, {
@@ -409,13 +508,14 @@ Then('Plan feature intake produces the normal binding in new private files', fun
     request_size: 'tiny',
     verdict_cap: 20,
     session_limit_seconds: 30,
-    drafter: { ...account, route: preset.planning.drafter },
-    reviewer: { ...account, route: preset.planning.reviewer },
+    drafter: { ...account, billing: 'subscription', route: preset.planning.drafter },
+    reviewer: { ...account, billing: 'subscription', route: preset.planning.reviewer },
+    panel_reviewer: { ...account, billing: 'subscription', route: preset.planning.panel_reviewer },
   });
   const step = {
     build: { ...preset.execution.build, limitSeconds: 31 },
     scouts: [],
-    checks: [],
+    checks: state.checks,
     reviews: [{ name: 'acceptance', ...preset.execution.review, limitSeconds: 32 }],
     parallel: 2,
   };
@@ -425,9 +525,11 @@ Then('Plan feature intake produces the normal binding in new private files', fun
     status: 'prepared',
     request: state.request,
     policy: state.policy,
+    billing: 'subscription',
     models: {
       drafter: preset.planning.drafter.model,
       plan_reviewer: preset.planning.reviewer.model,
+      plan_panel_reviewer: preset.planning.panel_reviewer.model,
       build: preset.execution.build.model,
       review: preset.execution.review.model,
     },
