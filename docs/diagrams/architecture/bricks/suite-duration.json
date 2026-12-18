@@ -8,5 +8,5 @@
     "name": "Feedback loop",
     "pages": "p. 31-33"
   },
-  "roadmap": ["The duration of the suite"]
+  "roadmap": ["The duration of the suite", "A full mutation pass within the hour"]
 }

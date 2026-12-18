@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
 import { ROOT, Then, stored } from './helpers.js';
+import { freeJobs } from '../../tools/test-gate/src/domain/full-pass.js';
+import { parseThroughput } from '../../tools/test-gate/src/infrastructure/full-throughput.js';
+import { FULL_THROUGHPUT } from '../../tools/test-gate/src/infrastructure/hosted-lots.js';
 import { GATE_LANE_CALL, assertGateLane, workflow } from './workflows.js';
 
 // The full mutation pass as a campaign of the gate's lots (docs/design/journal/268.md): a plan job under the scope
@@ -15,19 +18,35 @@ const ANNOUNCED = '${{ needs.mutation-full-plan.outputs.lanes }}';
 const HOSTED = (command: string) =>
   'sh tools/runtime/gate-job.sh -- node --import tsx tools/test-gate/src/hosted.ts ' + command;
 
-/** How many lanes the matrix runs at once: the number the full lane policy gives as its bound. */
-function boundOfPolicy(): number {
-  const policy = JSON.parse(readFileSync(join(ROOT, 'tools/test-gate/hosted-lanes-full.json'), 'utf8')) as {
-    provenance: { bound: string };
-  };
-  const [, bound] = /max-parallel (\d+)/.exec(policy.provenance.bound) ?? [];
-  assert.ok(bound !== undefined, 'the bound of the full lane policy names no max-parallel');
-  return Number(bound);
+/**
+ * How many lanes the matrix runs at once: the free jobs of the throughput of the full pass, by which its planner counts
+ * the lanes and estimates their wall clock (tools/test-gate/src/domain/full-pass.ts, `freeJobs`).
+ */
+function freeJobsOfThroughput(): number {
+  const throughput = parseThroughput(readFileSync(join(ROOT, FULL_THROUGHPUT), 'utf8'));
+  assert.ok(!('failure' in throughput), 'the throughput of the full pass does not load');
+  return freeJobs(throughput);
 }
 
-export function assertFullPassCampaign(text: string): void {
-  const doc = workflow(text);
-  assert.deepEqual(Object.keys(doc.jobs), [PLAN, LANE, JUDGE, 'maintain'], 'the jobs of the campaign');
+/** A job of the campaign, as `workflow` reads it. */
+type Job = ReturnType<typeof workflow>['jobs'][string];
+
+const scoped = (job: Job, id: string) =>
+  assert.equal(job.env?.['AOS_MUTATION_SCOPE'], 'full', id + ' does not run under the scope full');
+
+function assertWeekly(text: string): void {
+  // Weekly: a refused pass holds a new intent only when what decides it changed within the seven days before
+  // (tools/test-gate/src/infrastructure/hosted-refusal.ts, `refused`), so the period of the schedule is part of that
+  // rule.
+  const triggers = (parse(text) as { on?: { schedule?: unknown } }).on;
+  assert.deepEqual(
+    triggers?.schedule,
+    [{ cron: '0 3 * * 1' }],
+    'the full pass is not scheduled once a week, the period its refusal is held by',
+  );
+}
+
+function assertOnePassAtATime(text: string): void {
   // One full pass at a time, the running one never cancelled, a waiting one never cancelled by a later one: a second
   // pass would double the jobs that max-parallel bounds, and the default queue of one would drop a scheduled pass that
   // waits behind a dispatched one. A literal group at workflow level, on no job. Each property is its own assertion,
@@ -61,16 +80,14 @@ export function assertFullPassCampaign(text: string): void {
   );
   for (const [id, job] of Object.entries(raw.jobs))
     assert.equal(job.concurrency, undefined, 'the job ' + id + ' declares a concurrency key');
-  const plan = doc.jobs[PLAN]!;
-  const lane = doc.jobs[LANE]!;
-  const judge = doc.jobs[JUDGE]!;
-  const scoped = (job: typeof plan, id: string) =>
-    assert.equal(job.env?.['AOS_MUTATION_SCOPE'], 'full', id + ' does not run under the scope full');
+}
+
+function assertPlanJob(plan: Job): void {
   // The plan job derives the lanes of the full scope and announces them; it decides only what starts.
   scoped(plan, PLAN);
   assert.deepEqual(
     plan.outputs,
-    { lanes: '${{ steps.plan.outputs.lanes }}' },
+    { lanes: '${{ steps.plan.outputs.lanes }}', refused: '${{ steps.plan.outputs.refused }}' },
     'the plan job does not give the matrix the lanes it announced',
   );
   const planRuns = plan.steps.map(({ run }) => run);
@@ -86,6 +103,9 @@ export function assertFullPassCampaign(text: string): void {
     },
     'the plan job does not announce the lanes right after deriving them',
   );
+}
+
+function assertLaneJob(lane: Job): void {
   // One lane of gate-lane.yml per announced lane, under the scope full, a bounded number at once, none cancelling
   // another: the judge needs the receipts of all of them. Its name is how the judge's download finds its producers.
   assert.equal(
@@ -95,6 +115,12 @@ export function assertFullPassCampaign(text: string): void {
   );
   assert.equal(lane.uses, GATE_LANE_CALL, 'the lanes do not call gate-lane.yml');
   assert.equal(lane.needs, PLAN, 'the lanes do not wait for the plan');
+  // A pass refused by its estimate announces no lane: no lane starts, and the judge names the refusal.
+  assert.equal(
+    lane.if,
+    "${{ needs.mutation-full-plan.outputs.refused == 'no' }}",
+    'the lanes start behind a plan its estimate refused',
+  );
   assert.deepEqual(
     lane.with,
     { lane: '${{ matrix.lane }}', scope: 'full' },
@@ -109,8 +135,8 @@ export function assertFullPassCampaign(text: string): void {
   assert.equal(strategy['fail-fast'], false, 'a failed lane cancels the others');
   assert.equal(
     strategy['max-parallel'],
-    boundOfPolicy(),
-    'the lanes at once are not the bound the full lane policy names',
+    freeJobsOfThroughput(),
+    'the lanes at once are not the free jobs of the throughput of the full pass',
   );
   assert.deepEqual(
     strategy['matrix'],
@@ -122,6 +148,9 @@ export function assertFullPassCampaign(text: string): void {
     ['fail-fast', 'matrix', 'max-parallel'],
     'the strategy of the lanes holds another key',
   );
+}
+
+function assertJudgeAdmission(judge: Job): void {
   // The judge runs whatever the lanes did, unless the run is cancelled, and is red unless every producer is green.
   scoped(judge, JUDGE);
   assert.deepEqual(judge.needs, [PLAN, LANE], 'the judge does not wait for the plan and every lane');
@@ -142,17 +171,42 @@ export function assertFullPassCampaign(text: string): void {
       id: 'admission',
       env: {
         PLAN_RESULT: '${{ needs.mutation-full-plan.result }}',
+        PLAN_REFUSED: '${{ needs.mutation-full-plan.outputs.refused }}',
         LANES_RESULT: '${{ needs.mutation-full-lane.result }}',
       },
-      run: 'test "$PLAN_RESULT" = success && test "$LANES_RESULT" = success',
+      run: 'test "$PLAN_RESULT" = success && { test "$LANES_RESULT" = success || { test "$LANES_RESULT" = skipped && test "$PLAN_REFUSED" = yes; }; }',
     },
     'the judge does not first require every producer green',
   );
+}
+
+function assertJudgeOrder(judge: Job): void {
   const runs = judge.steps.map(({ run }) => run ?? '');
   const again = runs.indexOf(HOSTED('lanes'));
   const fetch = runs.indexOf('sh tools/runtime/gate-job.sh -- sh tools/test-gate/fetch-ci-artifacts.sh');
   const collect = judge.steps.findIndex(({ id }) => id === 'replay');
-  assert.ok(again > 0 && fetch > again && collect > fetch, 'the judge plans, downloads, then collects');
+  // Each step of the order is its own assertion, so that each broken copy below is refused for its own fault.
+  assert.ok(again > 0, 'the judge does not derive the plan again');
+  // Right after it derives the plan, the judge names a refusal by estimate, red, before any download; it needs the
+  // whole history to tell whether what decides the refusal changed this week.
+  assert.deepEqual(
+    judge.steps[again + 1],
+    {
+      name: 'Name a pass refused by its estimate',
+      id: 'refused',
+      env: { AOS_GATE_CONTEXT_SHA: '${{ steps.runtime.outputs.context_sha }}' },
+      run: HOSTED('refused'),
+    },
+    'the judge does not name a refusal by estimate right after it derives the plan',
+  );
+  const checkout = judge.steps.find(({ uses }) => uses?.startsWith('actions/checkout@'));
+  assert.equal(
+    checkout?.with?.['fetch-depth'],
+    0,
+    'the judge cannot tell whether what decides a refusal changed: its checkout is shallow',
+  );
+  assert.ok(fetch > again, 'the judge does not download after it derives the plan again');
+  assert.ok(collect > fetch, 'the judge does not collect after it downloads');
   assert.equal(
     judge.steps[fetch]?.env?.['GH_TOKEN'],
     '${{ github.token }}',
@@ -174,6 +228,17 @@ export function assertFullPassCampaign(text: string): void {
     runs.every((run) => !/stryker|main\.ts replay|hosted\.ts (?:inventory|verify|replay)/.test(run)),
     'the judge runs a mutation or a replay of its own',
   );
+}
+
+export function assertFullPassCampaign(text: string): void {
+  const doc = workflow(text);
+  assertWeekly(text);
+  assert.deepEqual(Object.keys(doc.jobs), [PLAN, LANE, JUDGE, 'maintain'], 'the jobs of the campaign');
+  assertOnePassAtATime(text);
+  assertPlanJob(doc.jobs[PLAN]!);
+  assertLaneJob(doc.jobs[LANE]!);
+  assertJudgeAdmission(doc.jobs[JUDGE]!);
+  assertJudgeOrder(doc.jobs[JUDGE]!);
 }
 
 Then('it runs the full pass as a campaign of the gate lanes under the scope full', function () {
@@ -217,6 +282,23 @@ const BREAKS: Record<string, (doc: Doc) => void> = {
   'a campaign with a job of its own': (doc) =>
     (doc.jobs['extra'] = { 'runs-on': 'ubuntu-24.04', steps: [{ run: 'true' }] }),
   'a plan that gives the matrix no lanes': (doc) => delete doc.jobs[PLAN]!['outputs'],
+  'a plan that hides its refusal': (doc) => delete doc.jobs[PLAN]!['outputs'].refused,
+  'lanes behind a refused plan': (doc) => delete doc.jobs[LANE]!['if'],
+  'an admission that takes skipped lanes': (doc) =>
+    (doc.jobs[JUDGE]!['steps'][0].run =
+      'test "$PLAN_RESULT" = success && { test "$LANES_RESULT" = success || test "$LANES_RESULT" = skipped; }'),
+  'a judge that does not name a refusal': (doc) => {
+    const steps = doc.jobs[JUDGE]!['steps'];
+    doc.jobs[JUDGE]!['steps'] = steps.filter((step: { id?: string }) => step.id !== 'refused');
+  },
+  'a judge with a shallow checkout': (doc) => {
+    const checkout = doc.jobs[JUDGE]!['steps'].find((step: { uses?: string }) =>
+      step.uses?.startsWith('actions/checkout@'),
+    );
+    checkout.with['fetch-depth'] = 2;
+  },
+  'a daily schedule': (doc: any) => (doc.on.schedule = [{ cron: '0 3 * * *' }]),
+  'no schedule': (doc: any) => delete doc.on.schedule,
   'a plan that does not derive the lanes': (doc) => {
     const steps = doc.jobs[PLAN]!['steps'];
     doc.jobs[PLAN]!['steps'] = steps.filter((step: { run?: string }) => step.run !== HOSTED('lanes'));
@@ -241,9 +323,34 @@ const BREAKS: Record<string, (doc: Doc) => void> = {
     const collect = doc.jobs[JUDGE]!['steps'].find((step: { id?: string }) => step.id === 'replay');
     delete collect.env.AOS_ANNOUNCED_LANES;
   },
+  'a judge that downloads before it plans': (doc) => {
+    const steps = doc.jobs[JUDGE]!['steps'];
+    const [fetch] = steps.splice(steps.findIndex(fetchStep), 1);
+    steps.splice(steps.findIndex(laneStep), 0, fetch);
+  },
+  'a judge that downloads nothing': (doc) => {
+    const steps = doc.jobs[JUDGE]!['steps'];
+    steps.splice(steps.findIndex(fetchStep), 1);
+  },
+  'a judge that collects before it downloads': (doc) => {
+    const steps = doc.jobs[JUDGE]!['steps'];
+    const [collect] = steps.splice(steps.findIndex(collectStep), 1);
+    steps.splice(steps.findIndex(fetchStep), 0, collect);
+  },
   'a judge that mutates': (doc) =>
     doc.jobs[JUDGE]!['steps'].splice(2, 0, { run: 'sh tools/runtime/gate-job.sh -- npx stryker run' }),
+  'a judge that replays with the gate': (doc) =>
+    doc.jobs[JUDGE]!['steps'].splice(2, 0, { run: 'node --import tsx tools/test-gate/src/main.ts replay' }),
+  'a judge that takes the inventory of a lane': (doc) =>
+    doc.jobs[JUDGE]!['steps'].splice(2, 0, { run: HOSTED('inventory 1') }),
+  'a judge that verifies a lane': (doc) =>
+    doc.jobs[JUDGE]!['steps'].splice(2, 0, { run: HOSTED('verify 1') }),
+  'a judge that replays a lane': (doc) => doc.jobs[JUDGE]!['steps'].splice(2, 0, { run: HOSTED('replay 1') }),
 };
+
+const laneStep = (step: { run?: string }) => step.run === HOSTED('lanes');
+const fetchStep = (step: { env?: Record<string, string> }) => step.env?.['GH_TOKEN'] !== undefined;
+const collectStep = (step: { id?: string }) => step.id === 'replay';
 
 Then(
   'a copy of mutation-full.yml with {string} is refused by the rules of the full pass, saying {string}',

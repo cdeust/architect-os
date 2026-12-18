@@ -199,6 +199,26 @@ export class GitRepository {
     return names(gitList(this.root, ['ls-tree', '-r', '--name-only', '-z', rev]));
   }
 
+  /**
+   * The committer time, in seconds since the epoch, of the last commit of HEAD that changed one of `paths`, the epoch
+   * itself when none did. A shallow clone does not hold the history this reads: it is refused, never answered from
+   * its cut.
+   */
+  lastChanged(paths: readonly string[]): number {
+    if (git(this.root, ['rev-parse', '--is-shallow-repository']).trim() !== 'false')
+      throw new Error('historique tronqué : le dernier changement de ' + paths.join(', ') + ' est illisible');
+    const time = git(this.root, [
+      'log',
+      '-1',
+      '--format=%ct',
+      'HEAD',
+      '--',
+      ...paths.map((path) => `:(literal)${path}`),
+    ]);
+    // `Number` reads the seconds through the newline of git's line, and the empty output of no commit as the epoch.
+    return Number(time);
+  }
+
   /** `git show <rev>:<path>`. */
   show(rev: string, path: string): string {
     return git(this.root, ['show', `${rev}:${path}`]);

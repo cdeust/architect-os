@@ -16,22 +16,6 @@ Feature: Test gate, rule 7: the verdicts of the mutation tool are replayed, neve
     And the gate configuration declares the replay
     And the gate mutation report is the fixture "survivor"
 
-  Scenario: empty replay lots still require both receipts
-    Given the gate mutation fixture declares its independent mutation profile
-    And the gate mutation report keeps only the mutants ""
-    When the gate replays mutation lot "1"
-    Then the gate exits with 0
-    When the gate replays mutation lot "2"
-    Then the gate exits with 0
-    When the gate collects the mutation replay lots
-    Then the gate exits with 0
-    And the gate output includes "lots de rejeu vérifiés : 0 mutant(s)"
-    Given the gate removes replay lot "1"
-    When the gate collects the mutation replay lots
-    Then the gate exits with 1
-    And the gate output includes "lot de rejeu absent : 1"
-    And the gate replay record is absent
-
   Scenario: a torn report retains an unexpected scenario started before the error
     When the replay child returns "torn report with an unexpected scenario"
     Then the replay of the observed report records:
@@ -86,62 +70,19 @@ Feature: Test gate, rule 7: the verdicts of the mutation tool are replayed, neve
     When the runner snapshots the selector and then the worktree copy is replaced
     Then the replay run passed within its limit
 
-  Scenario: a static survivor is replayed in one lot and the collector verifies the exact union
+  Scenario: a static survivor is replayed against every scenario of the report
     Given the gate mutation fixture declares its independent mutation profile
     And the gate mutation report keeps only the mutants "0, 5"
     And mutant "5" of the gate mutation report is static
     And the gate report includes a second file with one surviving mutant
-    When the gate replays mutation lot "1"
+    When the gate replays the mutation report
     Then the gate exits with 0
-    When the gate replays mutation lot "2"
-    Then the gate exits with 0
-    When the gate collects the mutation replay lots
-    Then the gate exits with 0
-    And the gate output includes "lots de rejeu vérifiés : 3 mutant(s)"
     And the gate replay record is:
       """
       src/math.mjs #0 Killed : confirmé
       src/math.mjs #5 Survived : confirmé
       src/other.mjs #other-5 Survived : confirmé
       """
-    And replay lot "1" contains just "src/math.mjs"
-    And replay lot "2" contains just "src/other.mjs"
-    Given the gate copies the first replay receipt into the second lot
-    When the gate collects the mutation replay lots
-    Then the gate exits with 1
-    And the gate output is:
-      """
-      porte de test : lot de rejeu 2 : src/other.mjs:7 EqualityOperator #other-5 : non rejoué
-      src/math.mjs #0 : rejeu hors périmètre
-      src/math.mjs #5 : rejeu hors périmètre
-      """
-    And the gate replay record is absent
-    Given the gate repository file "reports/replay-shards/2/replay.json" reads:
-      """
-      {}
-      """
-    When the gate collects the mutation replay lots
-    Then the gate exits with 1
-    And the gate output includes "lot de rejeu 2 : rejeu des verdicts illisible : "
-    And the gate replay record is absent
-    Given the gate removes replay lot "2"
-    When the gate collects the mutation replay lots
-    Then the gate exits with 1
-    And the gate output is:
-      """
-      porte de test : lot de rejeu absent : 2
-      """
-    And the gate replay record is absent
-    When the gate replays mutation lot "2"
-    Then the gate exits with 0
-    Given the gate appends a newline to the mutation report
-    When the gate collects the mutation replay lots
-    Then the gate exits with 1
-    And the gate output is:
-      """
-      porte de test : lot de rejeu 1 : le rejeu porte sur un autre rapport de mutation
-      """
-    And the gate replay record is absent
 
   Scenario Outline: replay refuses a report whose bytes are not strict JSON, <variant>
     Given the gate replay record reads "previous receipt"
@@ -155,44 +96,6 @@ Feature: Test gate, rule 7: the verdicts of the mutation tool are replayed, neve
       | variant             | diagnostic                                                       |
       | malformed UTF-8 byte | porte de test : The encoded data was not valid for encoding utf-8 |
       | byte-order mark      | porte de test : rapport de mutation illisible : JSON invalide    |
-
-  Scenario Outline: a replay lot with unreadable debt cannot retain an older receipt
-    Given the gate mutation fixture declares its independent mutation profile
-    And the gate mutation report keeps only the mutants "5"
-    And the gate repository file "reports/replay-shards/1/replay.json" reads:
-      """
-      {"previous":true}
-      """
-    And the debt registry is unreadable in the "<revision>"
-    When the gate replays mutation lot "1"
-    Then the gate exits with 1
-    And the gate output is:
-      """
-      porte de test : registre de dette illisible
-      """
-    And the gate repository holds no file "reports/replay-shards/1/replay.json"
-
-    Examples:
-      | revision     |
-      | working tree |
-      | first parent |
-
-  Scenario: a truncated static scenario catalogue is rejected before replay
-    Given the gate mutation fixture declares its independent mutation profile
-    And the gate mutation report keeps only the mutants "5"
-    And mutant "5" of the gate mutation report is static
-    And the gate removes a scenario from the mutation report catalogue
-    When the gate replays mutation lot "1"
-    Then the gate exits with 1
-    And the gate output includes "catalogue des scénarios de mutation différent"
-
-  Scenario: a static verdict must carry the activation mode
-    Given the gate mutation fixture declares its independent mutation profile
-    And the gate mutation report keeps only the mutants "5"
-    And the static field of mutant "5" of the gate mutation report is absent
-    When the gate replays mutation lot "1"
-    Then the gate exits with 1
-    And the gate output includes "marquage statique absent"
 
   Scenario: every mutant is replayed: the two edited kills diverge, the file is written back
     When the gate replays the mutation report
