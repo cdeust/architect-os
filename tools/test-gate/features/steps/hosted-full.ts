@@ -8,7 +8,8 @@ import { debtEntries } from '../../src/domain/debt.js';
 import { runHostedGate } from '../../src/infrastructure/hosted-gate.js';
 import { combineNative } from '../../src/infrastructure/mutation-shards.js';
 import { parseMutationReport } from '../../src/infrastructure/mutation-report.js';
-import { FULL_THROUGHPUT, parseThroughput, planFullSlices } from '../../src/infrastructure/hosted-lots.js';
+import { parseThroughput } from '../../src/infrastructure/full-throughput.js';
+import { FULL_THROUGHPUT, planFullSlices } from '../../src/infrastructure/hosted-lots.js';
 import type { Lot } from '../../src/infrastructure/mutation-lot-proof.js';
 import { FULL_PASS, fixtureThroughput, hostedUnder, plannedLanes } from './hosted-plan.js';
 import { Given, Then, When, fixtureGit, names, repository, type GateWorld } from './repository.js';
@@ -390,9 +391,21 @@ When(
     const now = new Date((Number(changed) + seconds) * 1000);
     let text = '';
     const out = { write: (chunk: string) => (text += chunk) };
-    const planned = await runHostedGate(['lanes'], repo.dir, out, repo.workspace(), env, now);
+    const planned = await runHostedGate(['lanes'], {
+      root: repo.dir,
+      out,
+      workspace: repo.workspace(),
+      env,
+      now,
+    });
     assert.equal(planned, 0, text);
-    const status = await runHostedGate(['refused'], repo.dir, out, repo.workspace(), env, now);
+    const status = await runHostedGate(['refused'], {
+      root: repo.dir,
+      out,
+      workspace: repo.workspace(),
+      env,
+      now,
+    });
     this.state['judged refusal'] = { status, text, now, output: repo.read('reports/github-output') };
   },
 );
@@ -472,7 +485,13 @@ Then(
       const out = { write: (chunk: string) => (text += chunk) };
       const env = { ...scheduled, [key]: value };
       assert.equal(
-        await runHostedGate(['refused'], repo.dir, out, repo.workspace(), env, judged.now),
+        await runHostedGate(['refused'], {
+          root: repo.dir,
+          out,
+          workspace: repo.workspace(),
+          env,
+          now: judged.now,
+        }),
         1,
         key,
       );
@@ -482,14 +501,13 @@ Then(
     }
     // A run and an attempt of several digits are the scheduled pass's own.
     repo.write('reports/github-output', '');
-    await runHostedGate(
-      ['refused'],
-      repo.dir,
-      { write: () => undefined },
-      repo.workspace(),
-      { ...scheduled, GITHUB_RUN_ID: '4207', GITHUB_RUN_ATTEMPT: '12' },
-      judged.now,
-    );
+    await runHostedGate(['refused'], {
+      root: repo.dir,
+      out: { write: () => undefined },
+      workspace: repo.workspace(),
+      env: { ...scheduled, GITHUB_RUN_ID: '4207', GITHUB_RUN_ATTEMPT: '12' },
+      now: judged.now,
+    });
     assert.match(repo.read(OBSERVATION), /"run":"4207","attempt":"12"/);
     // A shallow checkout does not hold the history that tells a new refusal from a held one: the judge refuses to say.
     const head = fixtureGit(repo.dir, ['rev-parse', 'HEAD']).trim();
@@ -499,7 +517,16 @@ Then(
       let text = '';
       const env = scheduledJudge(repo, repo.path('reports/github-output'));
       const out = { write: (chunk: string) => (text += chunk) };
-      assert.equal(await runHostedGate(['refused'], repo.dir, out, repo.workspace(), env, judged.now), 1);
+      assert.equal(
+        await runHostedGate(['refused'], {
+          root: repo.dir,
+          out,
+          workspace: repo.workspace(),
+          env,
+          now: judged.now,
+        }),
+        1,
+      );
       assert.equal(
         text,
         'porte de test hébergée : historique tronqué : le dernier changement de ' +
@@ -707,7 +734,13 @@ Then(
       }),
     );
     assert.ok(!('failure' in throughput), JSON.stringify(throughput));
-    const { slices, loads } = planFullSlices(lots, 'zz/probe.mjs', throughput, 1);
+    const { slices, loads } = planFullSlices({
+      lots,
+      canary: 'zz/probe.mjs',
+      throughput,
+      scenarios: 1,
+      root: process.cwd(),
+    });
     // By weight, heaviest first, each to the lightest lane: the static (15 minutes), the spans of covered mutants (10
     // each), then the ignored mutant (a little under 6). Counted by mutants, or weighed with what every lane pays, the
     // lanes differ.

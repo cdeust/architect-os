@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
 import { ROOT, Then, stored } from './helpers.js';
 import { freeJobs } from '../../tools/test-gate/src/domain/full-pass.js';
-import { FULL_THROUGHPUT, parseThroughput } from '../../tools/test-gate/src/infrastructure/hosted-lots.js';
+import { parseThroughput } from '../../tools/test-gate/src/infrastructure/full-throughput.js';
+import { FULL_THROUGHPUT } from '../../tools/test-gate/src/infrastructure/hosted-lots.js';
 import { GATE_LANE_CALL, assertGateLane, workflow } from './workflows.js';
 
 // The full mutation pass as a campaign of the gate's lots (docs/design/journal/268.md): a plan job under the scope

@@ -720,14 +720,13 @@ async function judgedRefusal(
   const changed = Number(fixtureGit(box.dir, ['log', '-1', '--format=%ct', 'HEAD', '--', THROUGHPUT]).trim());
   box.write('reports/judge-output', '');
   const lines: string[] = [];
-  const status = await runHostedGate(
-    ['refused'],
-    box.dir,
-    { write: (line) => lines.push(line) },
-    box.workspace(),
-    { ...scope, GITHUB_SHA: head, GITHUB_OUTPUT: box.path('reports/judge-output') },
-    new Date((changed + days * DAY_S) * 1000),
-  );
+  const status = await runHostedGate(['refused'], {
+    root: box.dir,
+    out: { write: (line) => lines.push(line) },
+    workspace: box.workspace(),
+    env: { ...scope, GITHUB_SHA: head, GITHUB_OUTPUT: box.path('reports/judge-output') },
+    now: new Date((changed + days * DAY_S) * 1000),
+  });
   assert.equal(status, 1, lines.join(''));
   assert.deepEqual(lines, ['porte de test hébergée : ' + reason + '\n']);
   const body = box.read('reports/mutation-observation.json');

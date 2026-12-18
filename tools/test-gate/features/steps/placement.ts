@@ -1,10 +1,6 @@
 import assert from 'node:assert/strict';
-import {
-  parseThroughput,
-  planFullSlices,
-  planHostedSlices,
-  type HostedSlice,
-} from '../../src/infrastructure/hosted-lots.js';
+import { parseThroughput } from '../../src/infrastructure/full-throughput.js';
+import { planFullSlices, planHostedSlices, type HostedSlice } from '../../src/infrastructure/hosted-lots.js';
 import { lanesForFiles } from '../../src/domain/hosted-lanes.js';
 import type { Lot } from '../../src/infrastructure/mutation-lot-proof.js';
 import { literalStrykerPattern } from '../../src/infrastructure/stryker-pattern.js';
@@ -72,15 +68,15 @@ function fourToAFile(groups: number): Lot[] {
 function placeHosted(world: GateWorld, lots: Lot[]) {
   const visits: [string, string][] = [];
   const policy = fixturePolicy(12, 1, 3);
-  const slices = planHostedSlices(
+  const slices = planHostedSlices({
     lots,
-    CANARY,
-    () => SOURCE,
-    COSTS,
+    canary: CANARY,
+    read: () => SOURCE,
+    costs: COSTS,
     policy,
-    process.cwd(),
-    (file, other) => visits.push([file, other]),
-  );
+    root: process.cwd(),
+    visit: (file, other) => visits.push([file, other]),
+  });
   world.state['placement'] = { lots, visits, slices, policy } satisfies Placement;
 }
 
@@ -98,9 +94,14 @@ When(
     const throughput = parseThroughput(JSON.stringify(fixtureThroughput(12, 300)));
     assert.ok(!('failure' in throughput), JSON.stringify(throughput));
     const visits: [string, string][] = [];
-    const { slices } = planFullSlices(lots, CANARY, throughput, 1, process.cwd(), (file, other) =>
-      visits.push([file, other]),
-    );
+    const { slices } = planFullSlices({
+      lots,
+      canary: CANARY,
+      throughput,
+      scenarios: 1,
+      root: process.cwd(),
+      visit: (file, other) => visits.push([file, other]),
+    });
     this.state['placement'] = { lots, visits, slices, policy: fixturePolicy(12) } satisfies Placement;
   },
 );

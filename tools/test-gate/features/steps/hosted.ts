@@ -645,8 +645,20 @@ Then('hosted planning keeps peers together and preserves a deeply nested file', 
   const read = () => '#!\n(() =>\n () =>\n  true\n )\n);\n';
   // Five mutants worth one lane each: the plan opens as many lanes as it is allowed.
   const atMost = (maxLanes: number) => ({ loadTimeMutantMs: 1, laneTargetMs: 1, maxLanes });
-  const plan = (count: number) => planHostedSlices(input, canary, read, costs, atMost(count));
-  assert.throws(() => planHostedSlices(input.slice(0, 1), canary, read, costs, atMost(3)), /canari absent/);
+  const plan = (count: number) =>
+    planHostedSlices({ lots: input, canary, read, costs, policy: atMost(count), root: process.cwd() });
+  assert.throws(
+    () =>
+      planHostedSlices({
+        lots: input.slice(0, 1),
+        canary,
+        read,
+        costs,
+        policy: atMost(3),
+        root: process.cwd(),
+      }),
+    /canari absent/,
+  );
 
   const admitted = (operation: () => ReturnType<typeof plan>) => {
     let result: ReturnType<typeof plan> | undefined;
@@ -678,7 +690,14 @@ Then('hosted planning keeps peers together and preserves a deeply nested file', 
 
   const sibling = 'src/unrelated.mjs';
   const loaded = admitted(() =>
-    planHostedSlices([...input, lot(sibling, [innermost])], canary, read, costs, atMost(2)),
+    planHostedSlices({
+      lots: [...input, lot(sibling, [innermost])],
+      canary,
+      read,
+      costs,
+      policy: atMost(2),
+      root: process.cwd(),
+    }),
   );
   assert.equal(loaded.length, 2);
   assert.ok(loaded.some(({ lots }) => lots.some((entry) => entry.file === file)));
@@ -879,8 +898,8 @@ Then('hosted planning balances measured spans and contains only within the same 
   ];
   const atMost = (maxLanes: number) => ({ loadTimeMutantMs: 1000, laneTargetMs: 1, maxLanes });
   const files = (count: number) =>
-    planHostedSlices(input, canary, read, costs, atMost(count)).map(({ lots }) =>
-      lots.map(({ file }) => file).filter((file) => file !== canary),
+    planHostedSlices({ lots: input, canary, read, costs, policy: atMost(count), root: process.cwd() }).map(
+      ({ lots }) => lots.map(({ file }) => file).filter((file) => file !== canary),
     );
   assert.deepEqual(files(2), [[measured], [fileFallback, globalFallback, ignored]]);
   assert.deepEqual(files(1), [[measured, fileFallback, globalFallback, ignored]]);
@@ -903,53 +922,57 @@ Then('hosted planning balances measured spans and contains only within the same 
     files: { [file]: { fallback: 1, samples: { [fingerprintOf('latest', 'later')]: 80 } } },
   };
   const weightedRead = () => 'preceding line\n target;\n latest;\n';
-  const rearranged = planHostedSlices(
-    [lot(file, [first, later]), lot(canary)],
+  const rearranged = planHostedSlices({
+    lots: [lot(file, [first, later]), lot(canary)],
     canary,
-    weightedRead,
-    reverse,
-    atMost(1),
-  );
+    read: weightedRead,
+    costs: reverse,
+    policy: atMost(1),
+    root: process.cwd(),
+  });
   assert.deepEqual(
     rearranged[0]?.lots.find((item) => item.file === file)?.mutants.map(({ replacement }) => replacement),
     ['later', 'first'],
   );
 
   const outer = { ...first, end: { line: 3, column: 9 } };
-  const nesting = planHostedSlices(
-    [lot(file, [outer, { ...later, end: outer.end }]), lot(measured), lot(canary)],
+  const nesting = planHostedSlices({
+    lots: [lot(file, [outer, { ...later, end: outer.end }]), lot(measured), lot(canary)],
     canary,
-    weightedRead,
-    { ...costs, fallback: 2 },
-    atMost(2),
-  );
+    read: weightedRead,
+    costs: { ...costs, fallback: 2 },
+    policy: atMost(2),
+    root: process.cwd(),
+  });
   assert.equal(nesting.filter(({ lots }) => lots.some((item) => item.file === file)).length, 2);
   const withMeasured = nesting.find(({ lots }) => lots.some((item) => item.file === measured));
   assert.equal(withMeasured?.lots.find((item) => item.file === file)?.mutants[0]?.replacement, 'later');
 
   const mid = { ...costs.files[fileFallback], fallback: 7 };
-  const flipped = planHostedSlices(
-    [lot(measured), lot(fileFallback), lot(globalFallback), lot(canary)],
+  const flipped = planHostedSlices({
+    lots: [lot(measured), lot(fileFallback), lot(globalFallback), lot(canary)],
     canary,
     read,
-    {
+    costs: {
       fallback: 6,
       files: { [measured]: { fallback: 8, samples: {} }, [fileFallback]: mid },
     },
-    atMost(2),
-  );
+    policy: atMost(2),
+    root: process.cwd(),
+  });
   assert.deepEqual(
     flipped[0]?.lots.map(({ file }) => file),
     [canary, fileFallback, globalFallback],
   );
 
-  const equal = planHostedSlices(
-    [lot(measured), lot(fileFallback), lot(canary)],
+  const equal = planHostedSlices({
+    lots: [lot(measured), lot(fileFallback), lot(canary)],
     canary,
     read,
-    { fallback: 1, files: {} },
-    atMost(2),
-  );
+    costs: { fallback: 1, files: {} },
+    policy: atMost(2),
+    root: process.cwd(),
+  });
   assert.deepEqual(
     equal.map(({ lots }) => lots.map(({ file }) => file)),
     [
@@ -958,7 +981,14 @@ Then('hosted planning balances measured spans and contains only within the same 
     ],
   );
 
-  const empty = planHostedSlices([lot(file, []), lot(canary)], canary, read, costs, atMost(2));
+  const empty = planHostedSlices({
+    lots: [lot(file, []), lot(canary)],
+    canary,
+    read,
+    costs,
+    policy: atMost(2),
+    root: process.cwd(),
+  });
   assert.equal(empty.length, 1);
   assert.deepEqual(empty[0]?.patterns, [file, canary]);
   assert.equal(empty[0]?.lots[0]?.whole, true);

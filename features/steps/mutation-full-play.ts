@@ -305,14 +305,13 @@ async function hostedCommand({ run, key, env }: StepRun, command: string): Promi
   const output = repo.path('reports/github-output-' + run.name);
   repo.write('reports/github-output-' + run.name, '');
   const out = { write: (line: string) => void run.played.lines.push(line) };
-  const status = await runHostedGate(
-    [command],
-    repo.dir,
+  const status = await runHostedGate([command], {
+    root: repo.dir,
     out,
-    repo.workspace(),
-    { ...env, GITHUB_OUTPUT: output },
+    workspace: repo.workspace(),
+    env: { ...env, GITHUB_OUTPUT: output },
     now,
-  );
+  });
   run.played.outputs[key] = outputsOf(output);
   return status;
 }

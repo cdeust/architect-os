@@ -635,14 +635,13 @@ Then(
       // A workspace without the lease, which alone may apply a mutant: the lane stops at its first mutant, before
       // any run of cucumber-js and before any mutant ends (GATE_ACTIVE_LEASE_REQUIRED), as a lane killed then would.
       let text = '';
-      const status = await runHostedGate(
-        ['replay', String(lane)],
-        repo.dir,
-        { write: (chunk) => (text += chunk) },
-        new Workspace(repo.dir),
-        // The lanes were planned by the gate of a change: so is this replay, whatever the environment of the suite.
-        {},
-      );
+      const status = await runHostedGate(['replay', String(lane)], {
+        root: repo.dir,
+        out: { write: (chunk) => (text += chunk) },
+        workspace: new Workspace(repo.dir),
+        // The lanes were planned by the gate of a change: so is this replay, now: whatever the environment of the suite.
+        env: {},
+      });
       assert.notEqual(status, 0, text);
       assert.match(text, /GATE_ACTIVE_LEASE_REQUIRED/);
       assert.equal(repo.exists(output + '/replay.json'), false);

@@ -24,19 +24,18 @@ function counted(repo: GateRepository, state: Campaign) {
   return async (...args: string[]) => {
     const command = args[0] as string;
     let output = '';
-    const status = await runHostedGate(
-      args,
-      repo.dir,
-      { write: (text) => (output += text) },
-      repo.workspace(),
-      {},
-      new Date(),
-      async (root, perimeter, canary, read) => {
+    const status = await runHostedGate(args, {
+      root: repo.dir,
+      out: { write: (text) => (output += text) },
+      workspace: repo.workspace(),
+      env: {},
+      now: new Date(),
+      inventory: async (root, perimeter, canary, read) => {
         state.calls[command] = (state.calls[command] ?? 0) + 1;
         if (command === 'replay') assert.ok(perimeter.files.length < FILES || state.lanes.length === 1);
         return mutationLots(root, perimeter, canary, read);
       },
-    );
+    });
     return { status, output };
   };
 }

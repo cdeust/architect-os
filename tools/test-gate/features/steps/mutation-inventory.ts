@@ -540,10 +540,14 @@ Then('the complete native union refuses missing identities and extra bookkeeping
   assert.ok(selected !== undefined && unplanned !== undefined);
   const valid = { ...raw, files: { [file]: { ...native, mutants: [selected] } } };
   const root = repository(this).dir;
-  const combined = await combineHostedNative(root, [{ raw: valid, report }], planned, file, 1);
+  const combined = await combineHostedNative(root, [{ raw: valid, report }], {
+    lots: planned,
+    canary: file,
+    lanes: 1,
+  });
   assert.equal(requireNativeMutationReport(combined).files.get(file)?.mutants[0]?.id, '1/0');
   await assert.rejects(
-    combineHostedNative(root, [{ raw: valid, report }], planned, file, 2),
+    combineHostedNative(root, [{ raw: valid, report }], { lots: planned, canary: file, lanes: 2 }),
     /nombre de producteurs différent du plan hébergé/,
   );
   const withNative = (mutants: typeof native.mutants): NativeProof => ({
@@ -551,12 +555,16 @@ Then('the complete native union refuses missing identities and extra bookkeeping
     report,
   });
   await assert.rejects(
-    combineHostedNative(root, [withNative([])], planned, file, 1),
+    combineHostedNative(root, [withNative([])], { lots: planned, canary: file, lanes: 1 }),
     /mutant\(s\) du lot absents/,
   );
   const bookkeeping = { ...unplanned, status: 'Ignored', statusReason: 'native bookkeeping' };
   await assert.rejects(
-    combineHostedNative(root, [withNative([selected, bookkeeping])], planned, file, 1),
+    combineHostedNative(root, [withNative([selected, bookkeeping])], {
+      lots: planned,
+      canary: file,
+      lanes: 1,
+    }),
     /mutant ignoré hors projection finale : 1\/1/,
   );
 });

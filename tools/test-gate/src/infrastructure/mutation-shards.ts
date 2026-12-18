@@ -92,14 +92,20 @@ export async function combineNative(root: string, proofs: readonly NativeProof[]
   };
 }
 
+/** The plan a hosted report is formed for: its whole inventory, the canary every lane mutates, and its lanes. */
+export interface HostedPlan {
+  readonly lots: readonly Lot[];
+  readonly canary: string;
+  readonly lanes: number;
+}
+
 /** Form the hosted report only when the complete inventory is represented in the combined native bytes. */
 export async function combineHostedNative(
   root: string,
   proofs: readonly NativeProof[],
-  lots: readonly Lot[],
-  canary: string,
-  plannedCount: number,
+  plan: HostedPlan,
 ): Promise<string> {
+  const { lots, canary, lanes: plannedCount } = plan;
   if (proofs.length !== plannedCount) throw new Error('nombre de producteurs différent du plan hébergé');
   const combined = jsonText(await combineNative(root, proofs, lots));
   const expected = lots.map((lot) =>

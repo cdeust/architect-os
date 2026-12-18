@@ -66,72 +66,6 @@ export function parseLanePolicy(text: string): LanePolicy | ReadFailure {
   );
 }
 
-/**
- * Schema of tools/test-gate/full-pass-throughput.json: every term a positive integer with the measurement it comes
- * from, a spread a mean with its deviation, every share a count of the mutants observed, at least one job left to the
- * pass, and a lower bound named only among the terms.
- */
-export function parseThroughput(text: string): Throughput | ReadFailure {
-  const said = z.string().min(1);
-  const term = z.number().int().positive();
-  const spread = z.strictObject({ meanMs: term, sdMs: z.number().int().nonnegative() });
-  const share = z
-    .strictObject({ count: z.number().int().nonnegative(), observed: term })
-    .refine(({ count, observed }) => count <= observed, 'une part compte au plus ce qui a été observé');
-  const terms = {
-    concurrentJobs: term,
-    reservedForGates: term,
-    workersPerRunner: term,
-    replayProcesses: term,
-    planPickupMs: term,
-    lanePickup: spread,
-    replayPickup: spread,
-    judgePickupMs: term,
-    planMs: term,
-    laneSetupMs: term,
-    suiteRun: spread,
-    suiteScenarios: term,
-    coveredMs: term,
-    staticMs: term,
-    staticWholeSuite: share,
-    staticShare: share,
-    replaySetupMs: term,
-    replayVerdictMs: term,
-    replayTimeoutMs: term,
-    replayTimeout: share,
-    replayStaticMs: term,
-    replayStaticWholeSuite: share,
-    judgeMs: term,
-  };
-  const names = Object.keys(terms) as (keyof typeof terms)[];
-  return parseJson(
-    z
-      .strictObject({
-        description: said,
-        unit: z.literal('milliseconds'),
-        ...terms,
-        lowerBounds: z.array(z.enum(names)),
-        provenance: z.strictObject({
-          runs: z.array(z.string().startsWith('https://github.com/')).min(1),
-          ...(Object.fromEntries(names.map((name) => [name, said])) as Record<
-            keyof typeof terms,
-            typeof said
-          >),
-        }),
-      })
-      .refine(
-        ({ concurrentJobs, reservedForGates }) => reservedForGates < concurrentJobs,
-        'reservedForGates laisse au moins un job au passage complet',
-      )
-      // A lane per free job at most, and a matrix of GitHub Actions holds at most 256 jobs.
-      .refine(
-        ({ concurrentJobs, reservedForGates }) => concurrentJobs - reservedForGates <= 256,
-        'concurrentJobs moins reservedForGates : 256 lots au plus dans une matrice',
-      ),
-    text,
-  );
-}
-
 type Mutant = Lot['mutants'][number];
 type Point = Mutant['start'];
 type Group = {
@@ -287,21 +221,50 @@ function range(file: string, { start, end }: Mutant): string {
 
 type Production = readonly { readonly lot: Lot; readonly own: readonly Group[] }[];
 
+/**
+ * What the placement of a plan works from: the canary's lot, every other lot with its groups of mutants, the root the
+ * patterns are written from, and the probe that counts the comparisons of spans, if any.
+ */
+interface Placement {
+  readonly proof: Lot;
+  readonly production: Production;
+  readonly root: string;
+  readonly visit: RangeVisit | undefined;
+}
+
+/** What the lanes of a change are planned from (`planHostedSlices`): its inventory, its costs and the lane policy. */
+export interface ChangePlan {
+  readonly lots: readonly Lot[];
+  readonly canary: string;
+  readonly read: (file: string) => string;
+  readonly costs: MutationCosts;
+  readonly policy: LanePolicy;
+  readonly root: string;
+  readonly visit?: RangeVisit;
+}
+
+/** What the lanes of the full pass are planned from (`planFullSlices`): its inventory and its measured throughput. */
+export interface FullPlan {
+  readonly lots: readonly Lot[];
+  readonly canary: string;
+  readonly throughput: Throughput;
+  /** The scenarios a run of the whole suite holds, on which a run is estimated. */
+  readonly scenarios: number;
+  readonly root: string;
+  readonly visit?: RangeVisit;
+}
+
 const costOf = (own: readonly Group[]) => own.reduce((sum, group) => sum + group.cost, 0);
 
 /** The canary's lot, and every other lot with its groups of mutants, each group costed by `costs` of its lot. */
-function split(
-  lots: readonly Lot[],
-  canary: string,
-  costs: (lot: Lot) => (mutant: Mutant) => number,
-  visit?: RangeVisit,
-) {
+function split(plan: ChangePlan | FullPlan, costs: (lot: Lot) => (mutant: Mutant) => number): Placement {
+  const { lots, canary, root, visit } = plan;
   const proof = lots.find(({ file }) => file === canary);
   if (proof === undefined) throw new Error('canari absent de l’inventaire natif');
   const production: Production = lots
     .filter((lot) => lot !== proof)
     .map((lot) => ({ lot, own: groupsOf(lot, costs(lot), visit) }));
-  return { proof, production };
+  return { proof, production, root, visit };
 }
 
 /**
@@ -309,29 +272,35 @@ function split(
  * worth (`lanesWorth`), fewer when a lane would hold no production mutant, one for an inventory that is the canary
  * alone.
  */
-export function planHostedSlices(
-  lots: readonly Lot[],
-  canary: string,
-  read: (file: string) => string,
-  costs: MutationCosts,
-  policy: LanePolicy,
-  root = process.cwd(),
-  visit?: RangeVisit,
-): HostedSlice[] {
-  const { proof, production } = split(
-    lots,
-    canary,
-    (lot) => estimate(lot, read(lot.file), costs, policy),
-    visit,
-  );
+export function planHostedSlices(plan: ChangePlan): HostedSlice[] {
+  const { read, costs, policy } = plan;
+  const placement = split(plan, (lot) => estimate(lot, read(lot.file), costs, policy));
   const count = lanesForFiles(
-    production.map(({ own }) => ({
+    placement.production.map(({ own }) => ({
       cost: costOf(own),
       maxDepth: own.reduce((max, { depth }) => Math.max(max, depth), 0),
     })),
     policy,
   );
-  return fill(proof, production, count, root, visit);
+  return fill(placement, count);
+}
+
+/** The class of each mutant of the lots, by which the full pass weighs it: ignored, run at load, or covered. */
+function kindsOf(lots: readonly Lot[]): ReadonlyMap<Mutant, keyof ShardLoad> {
+  const kinds = new Map<Mutant, keyof ShardLoad>();
+  for (const lot of lots) {
+    const atLoad = loadsWithModule(lot);
+    for (const mutant of lot.mutants)
+      kinds.set(mutant, mutant.ignored !== null ? 'ignored' : atLoad(mutant) ? 'statics' : 'covered');
+  }
+  return kinds;
+}
+
+/** What `held` holds, counted by the class `kinds` gives each of its mutants. */
+function loadIn(kinds: ReadonlyMap<Mutant, keyof ShardLoad>, held: readonly Lot[]): ShardLoad {
+  const load = { covered: 0, statics: 0, ignored: 0 };
+  for (const { mutants } of held) for (const mutant of mutants) load[kinds.get(mutant) as keyof ShardLoad]++;
+  return load;
 }
 
 /**
@@ -340,40 +309,22 @@ export function planHostedSlices(
  * lanes are balanced on the cost by which their plan is admitted; their count is `laneCount`. The caller admits the
  * plan.
  */
-export function planFullSlices(
-  lots: readonly Lot[],
-  canary: string,
-  throughput: Throughput,
-  scenarios: number,
-  root = process.cwd(),
-  visit?: RangeVisit,
-): { readonly slices: HostedSlice[]; readonly loads: ShardLoad[] } {
-  const kinds = new Map<Mutant, keyof ShardLoad>();
-  for (const lot of lots) {
-    const atLoad = loadsWithModule(lot);
-    for (const mutant of lot.mutants)
-      kinds.set(mutant, mutant.ignored !== null ? 'ignored' : atLoad(mutant) ? 'statics' : 'covered');
-  }
+export function planFullSlices(plan: FullPlan): {
+  readonly slices: HostedSlice[];
+  readonly loads: ShardLoad[];
+} {
+  const { lots, throughput, scenarios } = plan;
+  const kinds = kindsOf(lots);
+  const loadOf = (held: readonly Lot[]) => loadIn(kinds, held);
   const weight = mutantWeights(throughput, scenarios);
-  const loadOf = (held: readonly Lot[]) => {
-    const load = { covered: 0, statics: 0, ignored: 0 };
-    for (const { mutants } of held)
-      for (const mutant of mutants) load[kinds.get(mutant) as keyof ShardLoad]++;
-    return load;
-  };
-  const { proof, production } = split(
-    lots,
-    canary,
-    () => (mutant) => weight[kinds.get(mutant) as keyof ShardLoad],
-    visit,
-  );
-  const groups = production.reduce((sum, { own }) => sum + own.length, 0);
+  const placement = split(plan, () => (mutant) => weight[kinds.get(mutant) as keyof ShardLoad]);
+  const groups = placement.production.reduce((sum, { own }) => sum + own.length, 0);
   // The fill of each count laneCount tries, kept: the count it returns was most often filled already, on these inputs.
   const filled = new Map<number, HostedSlice[]>();
   const slicesOf = (n: number) => {
     const known = filled.get(n);
     if (known !== undefined) return known;
-    const slices = fill(proof, production, n, root, visit);
+    const slices = fill(placement, n);
     filled.set(n, slices);
     return slices;
   };
@@ -398,28 +349,43 @@ export function planFullSlices(
  * ignorer keeps ancestors traversable. If a whole selected ancestor and one of its children sat in the same
  * slice, an intermediate node could become active even though that identity belongs to another slice.
  */
-function fill(
-  proof: Lot,
-  production: Production,
-  count: number,
-  root: string,
-  visit?: RangeVisit,
-): HostedSlice[] {
+function fill(placement: Placement, count: number): HostedSlice[] {
   const buckets: Bucket[] = Array.from({ length: count }, () => ({ groups: [], cost: 0, whole: [] }));
+  placeGroups(buckets, placeWhole(buckets, placement.production, count), placement.visit);
+  // A lane that received nothing would only replay the suite for the canary another lane already proves.
+  const held = buckets.filter(({ groups: assigned, whole }) => assigned.length + whole.length > 0);
+  // With nothing assigned there were no production lots, so their cost was zero and lanesWorth opened one bucket.
+  const open = held.length === 0 ? buckets : held;
+  // Number the heaviest planned lots first. GitHub controls the order in which its runners start them.
+  return open.sort((a, b) => b.cost - a.cost).map((bucket) => sliceIn(bucket, placement));
+}
+
+function lightest(pool: readonly Bucket[]): Bucket {
+  return pool.reduce((best, item) => (item.cost < best.cost ? item : best));
+}
+
+/**
+ * Each file without a group, or nested deeper than the lanes that open, goes whole to the lightest lane: it still
+ * receives its complete existing scope. The groups of every other file are left to place.
+ */
+function placeWhole(buckets: readonly Bucket[], production: Production, count: number): Group[] {
   const groups: Group[] = [];
-  const lightest = (pool: readonly Bucket[]) =>
-    pool.reduce((best, item) => (item.cost < best.cost ? item : best));
   for (const { lot, own } of production) {
     if (own.length === 0 || own.some(({ depth }) => depth >= count)) {
-      // A file nested deeper than the lanes that open still receives its complete existing scope.
       const bucket = lightest(buckets);
       bucket.whole.push(lot);
       bucket.cost += costOf(own);
     } else groups.push(...own);
   }
-  // A group may not join a lane that holds a group of its file whose span holds its own: those are its chain of
-  // parents, placed before it since they are shallower. The lanes it may not join are theirs, found along that chain,
-  // never among the groups of other files.
+  return groups;
+}
+
+/**
+ * Each group to the lightest lane it may join, the shallowest first. A group may not join a lane that holds a group
+ * of its file whose span holds its own: those are its chain of parents, placed before it since they are shallower.
+ * The lanes it may not join are theirs, found along that chain, never among the groups of other files.
+ */
+function placeGroups(buckets: readonly Bucket[], groups: Group[], visit: RangeVisit | undefined): void {
   const placed = new Map<Group, Bucket>();
   for (const group of groups.sort((a, b) => a.depth - b.depth || b.cost - a.cost)) {
     const taken = new Set<Bucket>();
@@ -432,31 +398,28 @@ function fill(
     bucket.cost += group.cost;
     placed.set(group, bucket);
   }
-  // A lane that received nothing would only replay the suite for the canary another lane already proves.
-  const held = buckets.filter(({ groups: assigned, whole }) => assigned.length + whole.length > 0);
-  // With nothing assigned there were no production lots, so their cost was zero and lanesWorth opened one bucket.
-  const open = held.length === 0 ? buckets : held;
-  // Number the heaviest planned lots first. GitHub controls the order in which its runners start them.
-  return open
-    .sort((a, b) => b.cost - a.cost)
-    .map(({ groups: assigned, whole }) => {
-      const scoped = new Map<Lot, Mutant[]>();
-      for (const group of assigned) {
-        const seen = scoped.get(group.lot) ?? [];
-        seen.push(...group.mutants);
-        scoped.set(group.lot, seen);
-      }
-      return {
-        lots: [...whole, proof, ...[...scoped].map(([lot, mutants]) => ({ ...lot, whole: false, mutants }))],
-        patterns: [...whole, proof]
-          .map(({ file }) => literalStrykerPattern(root, file))
-          .concat(
-            assigned.map(({ lot, mutants }) =>
-              range(literalStrykerPattern(root, lot.file), mutants[0] as Mutant),
-            ),
-          ),
-      };
-    });
+}
+
+/** The slice of a lane: its whole files, the canary, then each file narrowed to its groups, with their patterns. */
+function sliceIn(bucket: Bucket, placement: Placement): HostedSlice {
+  const { groups: assigned, whole } = bucket;
+  const { proof, root } = placement;
+  const scoped = new Map<Lot, Mutant[]>();
+  for (const group of assigned) {
+    const seen = scoped.get(group.lot) ?? [];
+    seen.push(...group.mutants);
+    scoped.set(group.lot, seen);
+  }
+  return {
+    lots: [...whole, proof, ...[...scoped].map(([lot, mutants]) => ({ ...lot, whole: false, mutants }))],
+    patterns: [...whole, proof]
+      .map(({ file }) => literalStrykerPattern(root, file))
+      .concat(
+        assigned.map(({ lot, mutants }) =>
+          range(literalStrykerPattern(root, lot.file), mutants[0] as Mutant),
+        ),
+      ),
+  };
 }
 
 /**

@@ -50,13 +50,12 @@ export async function hostedUnder(env: NodeJS.ProcessEnv, checkout: Checkout, ..
   // A `lanes` that fails leaves no plan, and the collection that follows refuses before it reads one.
   if (args[0] === 'collect') await hostedUnder(env, checkout, 'lanes');
   let output = '';
-  const status = await runHostedGate(
-    args,
-    checkout.dir,
-    { write: (text) => (output += text) },
-    checkout.workspace(),
+  const status = await runHostedGate(args, {
+    root: checkout.dir,
+    out: { write: (text) => (output += text) },
+    workspace: checkout.workspace(),
     env,
-  );
+  });
   return { status, output };
 }
 
@@ -239,7 +238,7 @@ function slice(world: GateWorld, lots: Lot[], costs: MutationCosts, policy: Lane
     lots,
     costs,
     policy,
-    slices: planHostedSlices(lots, CANARY, sourceOf, costs, policy),
+    slices: planHostedSlices({ lots, canary: CANARY, read: sourceOf, costs, policy, root: process.cwd() }),
   };
 }
 
@@ -361,8 +360,15 @@ Then('no production file in the hosted plan is collapsed whole into a single sli
 
 Then('slicing the same synthetic inventory again gives the same slices, byte for byte', function () {
   const { lots, costs, policy, slices } = planned(this);
-  const again = planHostedSlices(structuredClone(lots), CANARY, sourceOf, structuredClone(costs), {
-    ...policy,
+  const again = planHostedSlices({
+    lots: structuredClone(lots),
+    canary: CANARY,
+    read: sourceOf,
+    costs: structuredClone(costs),
+    policy: {
+      ...policy,
+    },
+    root: process.cwd(),
   });
   assert.equal(JSON.stringify(again), JSON.stringify(slices));
 });
@@ -408,13 +414,14 @@ Then(
   function (from: number, to: number, cost: number, laneTargetMs: number, maxLanes: number, list: string) {
     const opened: number[] = [];
     for (let count = from; count <= to; count++) {
-      const slices = planHostedSlices(
-        [...separate(count), canaryLot()],
-        CANARY,
-        sourceOf,
-        { fallback: cost, files: {} },
-        { loadTimeMutantMs: 1, laneTargetMs, maxLanes },
-      );
+      const slices = planHostedSlices({
+        lots: [...separate(count), canaryLot()],
+        canary: CANARY,
+        read: sourceOf,
+        costs: { fallback: cost, files: {} },
+        policy: { loadTimeMutantMs: 1, laneTargetMs, maxLanes },
+        root: process.cwd(),
+      });
       opened.push(slices.length);
       assert.ok(slices.every(({ lots }) => lots.some(({ file }) => file !== CANARY)));
     }
@@ -441,10 +448,17 @@ const arrowInner = mutant('StringLiteral', point(5, 21), point(5, 28));
  */
 function assertEstimate(lots: Lot[], costs: MutationCosts, loadTimeMutantMs: number, expected: number): void {
   const lanes = (laneTargetMs: number) =>
-    planHostedSlices([...lots, canaryLot()], CANARY, () => SOURCE, costs, {
-      loadTimeMutantMs,
-      laneTargetMs,
-      maxLanes: 2,
+    planHostedSlices({
+      lots: [...lots, canaryLot()],
+      canary: CANARY,
+      read: () => SOURCE,
+      costs,
+      policy: {
+        loadTimeMutantMs,
+        laneTargetMs,
+        maxLanes: 2,
+      },
+      root: process.cwd(),
     }).length;
   assert.equal(expected % 2, 0);
   assert.equal(lanes(expected / 2), 2, 'the estimate is below ' + expected);
@@ -461,13 +475,14 @@ Then(
     };
     const policy = { loadTimeMutantMs: 1, laneTargetMs, maxLanes };
     assert.equal(lanesWorth(cost, policy), maxLanes);
-    const slices = planHostedSlices(
-      [lot(file, [loadedMutant]), canaryLot()],
-      CANARY,
-      () => SOURCE,
+    const slices = planHostedSlices({
+      lots: [lot(file, [loadedMutant]), canaryLot()],
+      canary: CANARY,
+      read: () => SOURCE,
       costs,
       policy,
-    );
+      root: process.cwd(),
+    });
     assert.equal(slices.length, 1);
     assert.deepEqual(slices[0]?.lots.find((entry) => entry.file === file)?.mutants, [loadedMutant]);
   },

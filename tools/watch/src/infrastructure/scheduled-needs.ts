@@ -72,7 +72,7 @@ const fullClaim = z.discriminatedUnion('kind', [
     added: z.number().int().positive(),
     fingerprint: digest,
   }),
-  // A pass its estimate refused (tools/test-gate/src/infrastructure/hosted-gate.ts, `refused`; journal 272).
+  // A pass its estimate refused (tools/test-gate/src/infrastructure/hosted-refusal.ts, `refused`; journal 272).
   // Refused at the hour or more, or under it on the lower bounds it names, never both, never neither.
   z
     .strictObject({

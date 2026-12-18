@@ -15,7 +15,7 @@ name: mutation-full
 
 on:
   # Weekly: a refused pass holds a new intent only when what decides it changed within the seven days before
-  # (tools/test-gate/src/infrastructure/hosted-gate.ts, `refused`), so this period is part of that rule.
+  # (tools/test-gate/src/infrastructure/hosted-refusal.ts, `refused`), so this period is part of that rule.
   schedule:
     - cron: '0 3 * * 1'
   workflow_dispatch:

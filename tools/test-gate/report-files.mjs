@@ -14,7 +14,7 @@ async function fileDigest(file) {
 
 // What each kind of claim of the full pass must still match among the files of this job: a comparison, the report,
 // the replay and the registry it compared; a refusal by estimate, the record the plan left and the committed
-// throughput it was estimated on (tools/test-gate/src/infrastructure/hosted-gate.ts, journal 272).
+// throughput it was estimated on (tools/test-gate/src/infrastructure/hosted-refusal.ts, journal 272).
 async function claimHolds(env, claim, path) {
   if (claim.kind === 'new-replayed-survivors') {
     const config = JSON.parse(readFileSync(new URL('./gate.json', import.meta.url), 'utf8'));

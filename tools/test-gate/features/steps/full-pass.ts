@@ -14,7 +14,7 @@ import {
   type ShardLoad,
   type Throughput,
 } from '../../src/domain/full-pass.js';
-import { parseThroughput } from '../../src/infrastructure/hosted-lots.js';
+import { parseThroughput } from '../../src/infrastructure/full-throughput.js';
 import { parseReplayLimit } from '../../src/infrastructure/replay-limit.js';
 import { Given, Then, When, type GateWorld } from './repository.js';
 
