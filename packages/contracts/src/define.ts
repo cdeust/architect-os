@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { acceptanceIdSchema, ticketsSchema } from './tickets.js';
-import { readableText } from './text.js';
+import { readableLine, readableText } from './text.js';
 
 // Producer c5fc803ae0cd5b154c60fdbc8843698be3042d0b, packages/core/src/domain/define-handoff.ts.
 export function defineHandoffSchema() {
@@ -14,8 +14,8 @@ export function defineHandoffSchema() {
   return z
     .strictObject({
       version: z.literal(1),
-      // The run is named on both pages and in the brief: a model writes it, so the same class is refused (§282).
-      run_id: readableText(z.string().min(1)),
+      // The run is named on one line of both pages and of the brief: no character of the class, no line break (§282).
+      run_id: readableLine(z.string().min(1)),
       requirements: z.array(z.strictObject({ id: requirementId, text: statement })).min(1),
       acceptance: z
         .array(

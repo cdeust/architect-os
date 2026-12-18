@@ -138,6 +138,14 @@ function planContent(prepared: PreparedPlan): SectionContent {
     independent_review: reviews && [
       reviewed(SPECIFICATION_TEXTS, reviews.define),
       reviewed(PLAN_TEXTS, reviews.plan),
+      // `plan_sha256` binds the skills of the target too (prepare.ts): they are the reviewed plan's, not the operator's.
+      ...(prepared.manifest.policy_skills
+        ? [
+            '- The skills of the target listed under ' +
+              codeSpan('policy_skills') +
+              ' in the exact settings, at the commit shown there, are bound by the receipt of that review of the plan.',
+          ]
+        : []),
     ],
   };
 }

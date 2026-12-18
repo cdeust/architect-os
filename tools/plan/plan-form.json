@@ -3,7 +3,7 @@
   "plan": {
     "heading": "Plan",
     "preface": "The plan the operator reads and approves before any work starts. Architect OS laid out this page without a model. Each text the plan quotes stands as written on lines of its own, between two lines of backticks that GitHub draws as a box, and an invisible character shows as a code.",
-    "operator": "The questions for the scouts and how the work is carried out are set by the operator's policy; no model drafted or reviewed them.",
+    "operator": "The questions for the scouts and the settings of how the work is carried out, the skills of the target apart, come from the operator's policy file, which no review receipt binds.",
     "fingerprint": "Plan fingerprint"
   },
   "spec": {
@@ -71,7 +71,7 @@
     {
       "key": "independent_review",
       "title": "Independent review of this plan",
-      "lead": "Which model drafted the specification and the plan's own text, and which other model reviewed each of them; the operator's policy and the scout questions are part of neither.",
+      "lead": "Which model drafted the specification and the plan's own text, and which other model reviewed each of them; the plan's review also binds the skills of the target, never the operator's policy file or the scout questions.",
       "required": false
     }
   ],

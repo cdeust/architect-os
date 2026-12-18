@@ -4,7 +4,7 @@ The plan the operator reads and approves before any work starts. Architect OS la
 
 Who drafted the requirements, criteria and work items, the goal, how it will be checked, the files and the risks on this page is not recorded, and no review of them is recorded.
 
-The questions for the scouts and how the work is carried out are set by the operator's policy; no model drafted or reviewed them.
+The questions for the scouts and the settings of how the work is carried out, the skills of the target apart, come from the operator's policy file, which no review receipt binds.
 
 - Plan fingerprint (SHA-256): `2cb25bda56ac1c25b0cca90776ef7714216ffe3e160442ffe171f1246446764c`
 - Planning run: `run_human_demo`
@@ -102,7 +102,7 @@ None stated in the plan.
 
 ## Independent review of this plan
 
-Which model drafted the specification and the plan's own text, and which other model reviewed each of them; the operator's policy and the scout questions are part of neither.
+Which model drafted the specification and the plan's own text, and which other model reviewed each of them; the plan's review also binds the skills of the target, never the operator's policy file or the scout questions.
 
 None: no review of this plan is recorded.
 

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { quoted } from './quoted.js';
 
 // Les écarts que la session de construction déclare au brief (docs/design/orchestration-fable-5-2.md, §14 ; journal
 // §102, §123) : un bloc de son rapport, que l'hôte extrait et valide. Une revue les reçoit comme des affirmations à
@@ -86,20 +87,14 @@ export function parseClaims(raw: unknown): GivenClaim[] {
 }
 
 /**
- * La ligne qui cite une revendication : son JSON sur une seule ligne (`JSON.stringify` échappe les contrôles C0), où
- * l'accent grave et tout caractère des catégories Cc, Cf, Zl et Zp (DEL et C1 dont NEL, marques et surcharges
- * bidirectionnelles, caractères sans chasse, étiquettes, U+2028, U+2029) sont écrits `\uXXXX`, une paire de
+ * La ligne qui cite une revendication : son JSON sur une seule ligne, écrit par `quoted` : l'accent grave et tout
+ * caractère qu'une personne ne voit pas (la classe du contrat, journal §282) y sont écrits `\uXXXX`, une paire de
  * substitution pour un caractère hors du plan de base. La ligne ne peut donc ni fermer la clôture, ni commencer une
  * autre ligne pour un lecteur CommonMark, ni cacher un caractère invisible ; le JSON reste valide et se relit en la
  * revendication. L'enregistrement garde l'empreinte de cette ligne.
  */
 export function claimLine(claim: GivenClaim): string {
-  return JSON.stringify(claim).replace(/[`\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (char) =>
-    Array.from(
-      { length: char.length },
-      (_, index) => `\\u${char.charCodeAt(index).toString(16).padStart(4, '0')}`,
-    ).join(''),
-  );
+  return quoted(claim);
 }
 
 /** Le bloc que les revues reçoivent après les critères quand la construction a déclaré au moins un écart valide. */

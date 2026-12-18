@@ -112,6 +112,41 @@ Then(
   },
 );
 
+When(
+  "the plan's review bound the skills {string} and {string} of the target at its commit",
+  function (this: World, first: string, second: string) {
+    // Spec's binding, in its byte order (prepare.ts): the skills enter `plan_sha256` with the proposal.
+    const item = laid(this);
+    const receipt = JSON.parse(item.sources.proposal);
+    const plan = receipt.reviewed_plan;
+    plan.policy_skills = {
+      target_sha256: sha256('target'),
+      commit: 'c'.repeat(40),
+      skills: [first, second].map((name) => ({ name, sha256: sha256(name) })),
+    };
+    const binding = {
+      version: plan.version,
+      run_id: plan.run_id,
+      define_sha256: plan.define_sha256,
+      proposal_sha256: plan.proposal_sha256,
+      policy_skills: plan.policy_skills,
+    };
+    plan.plan_sha256 = sha256(JSON.stringify(binding) + '\n');
+    plan.verdict.plan_sha256 = plan.plan_sha256;
+    item.sources = { ...item.sources, proposal: JSON.stringify(receipt) };
+  },
+);
+
+Then(
+  'plan.md lists the skills {string} and {string} under `policy_skills` in the exact settings',
+  function (this: World, first: string, second: string) {
+    const page = laid(this).plan!;
+    const settings = page.slice(page.indexOf('The exact settings:'), page.indexOf('\n## Questions answered'));
+    const skills = settings.slice(settings.indexOf('- `policy_skills`:'));
+    for (const name of [first, second]) assert.ok(skills.includes('`' + name + '`'), skills);
+  },
+);
+
 When('nothing changes', function () {
   // The fixture as committed.
 });
@@ -254,6 +289,11 @@ Then('the glossary of spec.md defines {string} and no other word', function (thi
     [...glossary.matchAll(/^- \*\*([^*]+)\*\*: /gm)].map((match) => match[1]),
     terms.split(', '),
   );
+});
+
+Then('plan.md holds the line {string}', function (this: World, line: string) {
+  const plan = laid(this).plan!;
+  assert.ok(plan.split('\n').includes(line), plan);
 });
 
 Then('plan.md says {string}', function (this: World, sentence: string) {

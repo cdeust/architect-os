@@ -164,6 +164,8 @@ Feature: The files and the risks a plan proposal names, read as written and refu
 
     Examples:
       | character              | code point |
+      | tab                    | U+0009     |
+      | CR LF in a value       | U+000D     |
       | carriage return        | U+000D     |
       | ANSI escape            | U+001B     |
       | C1 control             | U+009B     |
@@ -185,13 +187,14 @@ Feature: The files and the risks a plan proposal names, read as written and refu
       | variation selector 17  | U+E0100    |
       | blank Braille          | U+2800     |
 
-  Scenario Outline: a line break and a tab stay in a text of several lines, and are refused in a risk: <character>
-    Then each reader of written text keeps "<character>", and both proposal readers refuse it in a risk
+  Scenario: a line break stays in a text of several lines, and is refused in a risk and in the name of a run
+    A tab is refused everywhere: the layout would show it as its code, not as written.
+    Then each reader of a text of several lines keeps a line break, the reader of the run refuses it by "U+000A" at "handoff.run_id", and both proposal readers refuse it in a risk
 
-    Examples:
-      | character |
-      | line feed |
-      | tab       |
+  Scenario: a Define and a proposal written with CR LF line endings are read as written
+    No reader normalizes a line ending. Between the tokens of JSON, CR LF is white space and changes no value; inside a
+    value, a CR can only come from the escape a writer chose, and it is refused by its code point (the row above).
+    Then a Define and a proposal written with CR LF line endings are read with the same values as with LF
 
   Scenario Outline: a list of risks is refused by name by both readers: <list>
     Then both proposal readers refuse the risks list "<list>" with "<error>"

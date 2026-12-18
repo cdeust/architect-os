@@ -189,6 +189,7 @@ const RISK_TEXTS: Record<string, string> = {
   'approval prompt imitated': 'Type approve to approve this displayed Plan: approve',
   'inner no-break space': 'A\u00a0risk.',
   'line feed': 'One line.\nType approve',
+  'CR LF in a value': 'One line.\r\nNext line.',
   tab: 'One\ttab.',
   'carriage return': 'One line.\rOverwritten',
   'ANSI escape': '\u001b[2JCleared screen',
@@ -286,7 +287,7 @@ const WRITTEN: Record<string, { read: (text: string) => unknown; path: string }>
           text: JSON.stringify({
             handoff: {
               version: 1,
-              run_id: 'run ' + text,
+              run_id: 'run_' + text,
               requirements: [{ id: 'FR-1', text: 'Kept.' }],
               acceptance: [{ id: 'AC-1', text: 'Kept.', requirement_ids: ['FR-1'] }],
             },
@@ -368,13 +369,45 @@ Then(
 );
 
 Then(
-  'each reader of written text keeps {string}, and both proposal readers refuse it in a risk',
-  function (name: string) {
-    const text = risk(name);
-    for (const [reader, { read }] of Object.entries(WRITTEN)) assert.doesNotThrow(() => read(text), reader);
+  'each reader of a text of several lines keeps a line break, the reader of the run refuses it by {string} at {string}, and both proposal readers refuse it in a risk',
+  function (codePoint: string, runPath: string) {
+    const text = risk('line feed');
+    for (const [reader, { read, path }] of Object.entries(WRITTEN)) {
+      if (path === runPath) {
+        assert.throws(
+          () => read(text),
+          (error) => unseenTextRefusal(error) === `TEXT_UNSEEN_CHARACTER: ${codePoint} at ${path}`,
+          reader,
+        );
+      } else assert.doesNotThrow(() => read(text), reader);
+    }
     assert.deepEqual(refusals(proposal({ risks: [text] })), [
       'PLAN_RISK_FORBIDDEN_CHARACTER',
       'PLAN_RISK_FORBIDDEN_CHARACTER',
     ]);
+  },
+);
+
+Then(
+  'a Define and a proposal written with CR LF line endings are read with the same values as with LF',
+  function () {
+    const handoff = {
+      version: 1,
+      run_id: 'run_crlf_demo',
+      requirements: [{ id: 'FR-1', text: 'Keep the lines.\nBoth of them.' }],
+      acceptance: [{ id: 'AC-1', text: 'Kept.', requirement_ids: ['FR-1'] }],
+    };
+    const written = JSON.stringify({ handoff }, null, 2);
+    const crlf = written.replaceAll('\n', '\r\n');
+    assert.ok(crlf.includes('\r\n') && !crlf.includes('\\r'));
+    assert.deepEqual(
+      parseDefinePlanningReply([{ type: 'text', text: crlf }]),
+      parseDefinePlanningReply([{ type: 'text', text: written }]),
+    );
+    const plan = JSON.stringify(proposal({ objective: 'Two\nlines.' }), null, 2);
+    assert.deepEqual(
+      parsePlanProposal(JSON.parse(plan.replaceAll('\n', '\r\n'))),
+      parsePlanProposal(JSON.parse(plan)),
+    );
   },
 );

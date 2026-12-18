@@ -40,14 +40,14 @@ export function planFileRefusal(path: string): string | undefined {
 
 /**
  * The name of the first rule a risk breaks, if any: one line within its bound that holds a letter or a digit, with no
- * line break, no tab and no character a person cannot read as written (`unseenCharacter`, the one class of
+ * line break and no character a person cannot read as written (`unseenCharacter`, the one class of
  * `text.ts`). Combining marks, markdown and HTML stay text: the Plan quotes a risk as written
  * (tools/plan/src/application/summary.ts).
  */
 export function planRiskRefusal(risk: string): string | undefined {
   if (risk.length > PLAN_RISK_MAX_CHARS) return 'PLAN_RISK_TOO_LONG';
-  // One line: a risk is one item of a list, so the line break and the tab a longer text keeps are refused too.
-  if (/[\n\t]/.test(risk) || unseenCharacter(risk) !== undefined) return 'PLAN_RISK_FORBIDDEN_CHARACTER';
+  // One line: a risk is one item of a list, so the line break a longer text keeps is refused too.
+  if (unseenCharacter(risk, false) !== undefined) return 'PLAN_RISK_FORBIDDEN_CHARACTER';
   if (!/[\p{L}\p{N}]/u.test(risk)) return 'PLAN_RISK_WITHOUT_LETTER_OR_DIGIT';
   return undefined;
 }

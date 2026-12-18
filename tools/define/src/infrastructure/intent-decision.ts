@@ -5,6 +5,7 @@ import {
   parseIntent,
   type AcceptedIntent,
   type SpecPlanningConfig,
+  unseenCharacters,
 } from '@architect-os/contracts';
 import { loadIntentForm, readApprovalLine, readIntentFile } from '@architect-os/sandbox';
 
@@ -37,8 +38,8 @@ export async function confirmIntent(config: SpecPlanningConfig, resume: boolean,
   const checked = verify(config);
   if (resume) return checked;
   if (!terminal.stdin?.isTTY || !terminal.stderr.isTTY) throw Error('SPEC_INTENT_TERMINAL_REQUIRED');
-  // Render nonprinting controls visibly. Never echo the user's private commentary or path.
-  const text = config.feature_description.replace(/[\p{Cc}\p{Cf}]/gu, (ch) =>
+  // Render every character a person cannot see visibly: the one class of the contract (journal, §282). Never echo the user's private commentary or path.
+  const text = config.feature_description.replace(unseenCharacters(), (ch) =>
     ch === '\n' ? ch : '\\u{' + ch.codePointAt(0)!.toString(16) + '}',
   );
   terminal.stderr.write(
