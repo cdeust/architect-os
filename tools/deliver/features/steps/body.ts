@@ -229,18 +229,33 @@ const endsIssue = (word: string) => {
 /** A closing word as an ASCII `\b` bounds it, which a letter outside ASCII ends. */
 const ASCII_WORD = /\b(?:close|closes|closed|fix|fixes|fixed|resolve|resolves|resolved)\b/gi;
 
+/**
+ * A text cut into runs, each a word or what stands between two: a character is of a word when its compatibility form
+ * holds a letter, a mark, a digit or `_`, whatever its own category (`ⓕ` and `🄵` are symbols that read as letters).
+ */
+const runs = (text: string): { word: boolean; text: string }[] =>
+  [...text].reduce<{ word: boolean; text: string }[]>((cut, character) => {
+    const word = /[\p{L}\p{M}\p{N}_]/u.test(character.normalize('NFKC'));
+    const last = cut.at(-1);
+    if (last?.word === word) last.text += character;
+    else cut.push({ word, text: character });
+    return cut;
+  }, []);
+
 /** A text, each closing word of it, in either reading, with a zero-width space after its first character. */
 const spaced = (text: string) =>
-  text
-    .replace(ASCII_WORD, (word) => word[0] + '\u200b' + word.slice(1))
-    .replace(/[\p{L}\p{M}\p{N}_]+/gu, (word) =>
-      endsIssue(word) ? [...word][0] + '\u200b' + [...word].slice(1).join('') : word,
-    );
+  runs(text.replace(ASCII_WORD, (word) => word[0] + '\u200b' + word.slice(1)))
+    .map(({ word, text: run }) =>
+      word && endsIssue(run) ? [...run][0] + '\u200b' + [...run].slice(1).join('') : run,
+    )
+    .join('');
 
 /** The closing words of a text in either reading: as an ASCII `\b` bounds them, and each word that folds to one. */
 const closingWords = (text: string) => [
   ...(text.match(ASCII_WORD) ?? []),
-  ...(text.match(/[\p{L}\p{M}\p{N}_]+/gu) ?? []).filter(endsIssue),
+  ...runs(text)
+    .filter(({ word, text: run }) => word && endsIssue(run))
+    .map(({ text: run }) => run),
 ];
 
 Then(

@@ -167,7 +167,8 @@ interface Step {
   committed: Map<string, string>;
   committedAt: string[];
   /** Whether git fails to list the commit the build started from. */
-  committedUnreadable?: boolean;
+  /** What git says when it cannot list the commit the build started from; the commit is listed when absent. */
+  committedUnreadable?: string;
   /** Where the step stages the scenarios of the fresh inputs, and what was staged when each check started. */
   stage: ReturnType<typeof inMemoryFreshStage>;
   staged: string[][];
@@ -233,10 +234,20 @@ export function startingCommit(world: SandboxWorld): {
   return { files: s.committed, asked: s.committedAt, fingerprint: s.fingerprint.commit };
 }
 
+/** The failure of `hostGit` when git cannot list a commit: its words, and what git said in `cause`. */
+const unreadable = (said: string) =>
+  new Error('la lecture du commit a échoué : git ls-tree', { cause: Buffer.from(said) });
+
 /** Git fails to list the commit the build started from. */
-export function startingCommitUnreadable(world: SandboxWorld): void {
-  step(world).committedUnreadable = true;
+export function startingCommitUnreadable(world: SandboxWorld, said: string): void {
+  step(world).committedUnreadable = said;
 }
+
+/** What the step wrote on its error output. */
+export const stepStderr = (world: SandboxWorld): string => step(world).stderr;
+
+/** Whether the folder `steps/` of the worktree was prepared. */
+export const stepsPrepared = (world: SandboxWorld): boolean => step(world).prepared.length > 0;
 
 /** No scripted behaviour yet, for any tool a step can start. */
 const noBehaviours = (): Step['behaviours'] => ({
@@ -659,7 +670,8 @@ const start = (s: Step, args: string): Promise<void> => {
     readFile: (path) => (existsSync(path) ? readFileSync(path, 'utf8') : undefined),
     readSource: (path) => s.source.get(path),
     readCommitted: (commit) => {
-      if (s.committedUnreadable) throw new Error('fatal: not a tree object');
+      // As `hostGit` fails: its words, git's error output in `cause`.
+      if (s.committedUnreadable !== undefined) throw unreadable(s.committedUnreadable);
       s.committedAt.push(commit);
       return (path) => s.committed.get(path);
     },

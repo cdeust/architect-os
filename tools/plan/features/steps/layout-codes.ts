@@ -4,8 +4,8 @@
 // settings of the Plan.
 import { Then } from '@cucumber/cucumber';
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   codeSpan,
@@ -21,6 +21,7 @@ import {
 } from '@architect-os/contracts';
 import { settingLines } from '../../src/application/summary.js';
 import { loadPlanForm } from '../../src/infrastructure/forms.js';
+import { hostWordsEscapes, ROOT } from './host-words-check.js';
 
 /** A text of the layout scenarios: `{bs}` a backslash, `{zwsp}` a zero-width space. */
 const spelled = (text: string): string => text.replaceAll('{bs}', '\\').replaceAll('{zwsp}', '​');
@@ -74,9 +75,6 @@ Then('the setting {string} is laid out as {string}', function (value: string, li
   assert.deepEqual(settingLines(JSON.parse(value) as object, '' as Said), JSON.parse(lines));
 });
 
-/** The root of the repository, above `tools/plan/features/steps`. */
-const ROOT = join(import.meta.dirname, '..', '..', '..', '..');
-
 /** Each TypeScript file under a directory, its own `node_modules` and builds left out. */
 function typescript(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -104,28 +102,14 @@ async function sources(): Promise<string[]> {
     .flatMap(typescript);
 }
 
-/**
- * Whether a source makes words of the host, or a quoted line, out of a text: a cast to `Said` or `Quoted`, a call of
- * `worded`, or the `say` of the contracts called with parentheses instead of as a tag. A function of its own named
- * `say` is not the contracts' one.
- */
-function escapes(text: string): boolean {
-  const imported = /import\s*\{[^}]*\bsay\b[^}]*\}\s*from\s*'(?:@architect-os\/contracts|\.\/said\.js)'/.test(
-    text,
-  );
-  return (
-    /\bas\s+(?:unknown\s+as\s+)?(?:Said|Quoted)\b|<(?:Said|Quoted)>|\bworded\s*\(/.test(text) ||
-    (imported && /\bsay\s*\(/.test(text))
-  );
-}
-
 Then(
-  'the sources that cast a text to the words of the host, or call {string} or {string} as a function, are {string}',
-  async function (_worded: string, _say: string, files: string) {
-    const found = (await sources())
-      .filter((path) => escapes(readFileSync(path, 'utf8')))
-      .map((path) => relative(ROOT, path))
-      .sort();
-    assert.deepEqual(found, files.split(', '));
+  'the check of the words of the host finds nothing in the production sources, but in {string}',
+  async function (allowed: string) {
+    assert.deepEqual(hostWordsEscapes(await sources(), allowed.split(', ')), []);
   },
 );
+
+Then('the check of the words of the host refuses the source {string}', function (fixture: string) {
+  const path = join(ROOT, 'tools/plan/features/fixtures/host-words', fixture);
+  assert.notDeepEqual(hostWordsEscapes([path], []), []);
+});

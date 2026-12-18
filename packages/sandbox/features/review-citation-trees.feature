@@ -26,13 +26,28 @@ Feature: the host finds each line a review cites in the worktree the build left,
       And the step read the cited lines at the commit of its fingerprint, and at no other
       And the published report holds the line "- a proposal, which never blocks, at this line of the commit the build started from, not in the worktree it left:"
 
-    Scenario: a commit git cannot list stops the step before any session is paid
-      Given git cannot list the commit the build started from
+    Scenario Outline: a commit git cannot list stops the step before any session is paid, with what git said: <case>
+      What git wrote on its error output follows the name of the refusal, at most 512 characters of it, in one line of
+      JSON whose every control and invisible character is escaped.
+
+      Given git cannot list the commit the build started from, saying "<said>"
       When I run the step with the arguments "<folder>"
       Then the step exits with 2
-      And the step stderr is "architect-os step: STEP_START_COMMIT_UNREADABLE"
+      And the step stderr refuses the starting commit with "<shown>"
+      And the folder of the steps was not prepared
       And the sessions started were ""
       And the step published nothing
+
+      Examples:
+        | case                | said                         | shown                                |
+        | its words           | fatal: not a tree object{lf} | fatal: not a tree object\\n          |
+        | a terminal escape   | {esc}[31mred                 | \u001b[31mred                        |
+
+    Scenario: what git said is cut at 512 characters
+      Given git cannot list the commit the build started from, saying "{600 x}"
+      When I run the step with the arguments "<folder>"
+      Then the step exits with 2
+      And the step stderr refuses the starting commit with "{512 x}"
 
     Scenario: a finding that quotes a line both trees hold is shown as found in the worktree
       Given the worktree of the step holds the file "src/same.ts":

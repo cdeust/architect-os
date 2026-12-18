@@ -303,9 +303,31 @@ Feature: The specification and the plan a person reads, laid out by the host fro
 
   Scenario: only the layout of the contracts makes words of the host out of a text
     The type of the words of the host (`Said`) keeps a value out of them: a value enters a line of the host only in a
-    code span or a quoted block (`Quoted`, which `textBlock` alone makes), and a free text does not compile there.
-    Three ways around the types remain open to the language: a cast, a call of `worded` on a text, and `say` called as
-    a function on an array built at run time. The layout of the contracts and the parsing of the form are the only
-    production sources that use them.
+    code span or a quoted block (`Quoted`, which `textBlock` alone makes), and a free text does not compile there. The
+    type checker of TypeScript reads every production source of the components and finds no way around the types
+    outside the three files of the contracts that make them: no conversion to a type that carries `Said`, `Quoted` or
+    `PageLine`, and none where one is expected (a value between the parts of a template of `say` is one); no value
+    typed `any` or `unknown`, or a list or a union that holds one, where one is expected; in a source that
+    lays out a page, no conversion to `any` or `never`; no `say`, by any name or namespace, used otherwise than as the
+    tag of a template; no `worded`. It reads types, so it sees what a pattern over the text missed (an alias, a namespace, `any` from JSON).
+    It does not see a way that crosses no type at all, such as a value the host prints without a page.
 
-    Then the sources that cast a text to the words of the host, or call "worded" or "say" as a function, are "packages/contracts/src/forms.ts, packages/contracts/src/markdown.ts, packages/contracts/src/said.ts"
+    Then the check of the words of the host finds nothing in the production sources, but in "packages/contracts/src/forms.ts, packages/contracts/src/markdown.ts, packages/contracts/src/said.ts"
+
+  Scenario Outline: a source that goes around the types of the words of the host is refused: <way>
+    Then the check of the words of the host refuses the source "<source>"
+
+    Examples:
+      | way                                                  | source                     |
+      | a value typed any where a line is expected           | any-value.ts               |
+      | a line of a page converted from an object            | page-line-cast.ts          |
+      | a line converted inside a list                       | page-line-in-list.ts       |
+      | a value converted to never                           | never-cast.ts              |
+      | say through a namespace, called as a function        | namespace-say.ts           |
+      | say under another name, called as a function         | renamed-say.ts             |
+      | a value converted in a template of say               | converted-interpolation.ts |
+      | worded on a text                                     | worded-text.ts             |
+      | a value converted to never in a list                 | never-in-list.ts           |
+      | a value typed any in a list                          | any-in-list.ts             |
+      | a line converted to a type written out              | structural-line.ts         |
+      | a text converted to the brand under no name         | unnamed-brand.ts           |

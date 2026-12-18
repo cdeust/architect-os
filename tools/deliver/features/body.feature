@@ -334,6 +334,13 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
         | fíxes #13                      | f{zw}íxes #13                         |
         | 𝐟𝐢𝐱𝐞𝐬 #14                     | 𝐟{zw}𝐢𝐱𝐞𝐬 #14                   |
         | 𝐅𝐈𝐗𝐄𝐒 #15                     | 𝐅{zw}𝐈𝐗𝐄𝐒 #15                   |
+        | ⓕixes #16                     | ⓕ{zw}ixes #16                   |
+        | 🄵IXES #17                     | 🄵{zw}IXES #17                   |
+        | ⓒⓛⓞⓢⓔⓢ #18                    | ⓒ{zw}ⓛⓞⓢⓔⓢ #18                  |
+        | 🄵🄸🅇🄴🅂 #19                     | 🄵{zw}🄸🅇🄴🅂 #19                  |
+        | fixeⓢ #20                     | f{zw}ixeⓢ #20                   |
+        | 🅕IXES #21                     | 🅕IXES #21                         |
+        | ⓕ🄸ｘ𝐞ſ #22                    | ⓕ{zw}🄸ｘ𝐞ſ #22                  |
 
     Scenario: the words of the host's form are copied as they are, a value in a code span beside them made inert
       Given the record of a step that passed, with one check and one review that accepted its criterion
@@ -396,6 +403,13 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
         | words that hold one inside them    | prefixes fixes_1 2fixes unfixed #9 |
         | mathematical bold, U+1D41F         | 𝐟𝐢𝐱𝐞𝐬 #10 |
         | mathematical bold capitals, U+1D405 | 𝐅𝐈𝐗𝐄𝐒 #11 |
+        | a circled letter, U+24D5           | ⓕixes #12 |
+        | a squared letter, U+1F135          | 🄵IXES #13 |
+        | circled letters only               | ⓒⓛⓞⓢⓔⓢ #14 |
+        | squared letters only               | 🄵🄸🅇🄴🅂 #15 |
+        | a circled letter last              | fixeⓢ #16 |
+        | a negative circled letter, U+1F155 | 🅕IXES #17 |
+        | five families in one word          | ⓕ🄸ｘ𝐞ſ #18 |
 
     Scenario Outline: a title whose name holds "<name>" ends no issue
       Then the title of the template "Deliver the step ${name}" for the name "<name>" ends no issue
@@ -421,6 +435,12 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
         | Ⅽloses #16           |
         | fíxes #17            |
         | 𝐅𝐈𝐗𝐄𝐒 #18           |
+        | ⓕixes #19           |
+        | 🄵IXES #20           |
+        | ⓒⓛⓞⓢⓔⓢ #21          |
+        | 🄵🄸🅇🄴🅂 #22           |
+        | fixeⓢ #23           |
+        | ⓕ🄸ｘ𝐞ſ #24          |
 
   Rule: the report is read from the commit at the SHA-256 the record binds, strict UTF-8, or refused by name
 

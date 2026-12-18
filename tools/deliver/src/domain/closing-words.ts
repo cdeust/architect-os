@@ -3,6 +3,8 @@
 // for one of them when its compatibility form in lower case, its marks set apart, is one: `ｆｉｘｅｓ`, `ＣＬＯＳＥＤ`,
 // `cloſes`, `ﬁxed`, `Ⅽloses`, `𝐅𝐈𝐗𝐄𝐒`, `fíx`. And an ASCII `\b`, which a letter outside ASCII ends, bounds a closing word inside
 // a longer one: `éCLOSES`, or `Kfixes` with the Kelvin sign (U+212A), whose fold `k` no closing word holds.
+// A word is cut by what each character decomposes to, not by its category: `ⓕixes` and `🄵IXES` are words, though
+// `ⓕ` and `🄵` are symbols.
 
 // The patterns are built inside functions, as in `pull-request.ts`: a literal at module level is evaluated once, and
 // the mutation run would replay the whole suite for each of its mutants.
@@ -10,8 +12,25 @@
 /** The words that end an issue, in lower case. */
 const closing = () => /^(close|closes|closed|fix|fixes|fixed|resolve|resolves|resolved)$/;
 
-/** A word: a run of letters, marks, digits and underscores, as `\b` bounds an ASCII word. */
-const words = () => /[\p{L}\p{M}\p{N}_]+/gu;
+/**
+ * Whether a character is of a word: its compatibility decomposition holds a letter, a mark, a digit or `_`, whatever
+ * its own category. `ⓕ` (U+24D5) and `🄵` (U+1F135) are symbols, not letters, and decompose to `f` and `F`.
+ */
+const wordCharacter = (character: string) => /[\p{L}\p{M}\p{N}_]/u.test(character.normalize('NFKD'));
+
+/** A text, each of its words, a longest run of word characters, given to `change`; what stands between, as it is. */
+function eachWord(text: string, change: (word: string) => string): string {
+  let shown = '';
+  let word = '';
+  for (const character of text) {
+    if (wordCharacter(character)) word += character;
+    else {
+      shown += change(word) + character;
+      word = '';
+    }
+  }
+  return shown + change(word);
+}
 
 /**
  * Whether a word may end an issue once GitHub folds it. Its compatibility decomposition comes before the lower case, so
@@ -30,11 +49,12 @@ const asciiWords = () => /\b(close|closes|closed|fix|fixes|fixed|resolve|resolve
  * each closing word as an ASCII `\b` bounds it, then each word that folds to one.
  */
 export function inertWords(text: string): string {
-  return text
-    .replace(asciiWords(), (word) => word[0] + '\u200b' + word.slice(1))
-    .replace(words(), (word) => {
+  return eachWord(
+    text.replace(asciiWords(), (word) => word[0] + '\u200b' + word.slice(1)),
+    (word) => {
       if (!closingWord(word)) return word;
       const [first, ...rest] = word;
       return first + '\u200b' + rest.join('');
-    });
+    },
+  );
 }

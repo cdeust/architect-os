@@ -9,14 +9,35 @@ import type { CodeProcess } from '../../src/code-tool.js';
 import { stepDependencies } from '../../src/step-tool.js';
 import { Given, Then, When, stored, type SandboxWorld } from './helpers.js';
 import { fixtureGit, throwawayRepository } from './pass-repository.js';
-import { playedStep, startingCommit, startingCommitUnreadable } from './step-tool.js';
+import {
+  playedStep,
+  startingCommit,
+  startingCommitUnreadable,
+  stepsPrepared,
+  stepStderr,
+} from './step-tool.js';
 
 Given('the commit the build started from holds the file {string}:', function (path: string, text: string) {
   startingCommit(this).files.set(path, text + '\n');
 });
 
-Given('git cannot list the commit the build started from', function () {
-  startingCommitUnreadable(this);
+/** A text of the scenarios: `{lf}` a line feed, `{esc}` an escape, `{<n> x}` the letter x n times. */
+const spelled = (text: string): string =>
+  text
+    .replaceAll('{lf}', '\n')
+    .replaceAll('{esc}', '\u001b')
+    .replace(/\{(\d+) x\}/g, (_mark, count: string) => 'x'.repeat(Number(count)));
+
+Given('git cannot list the commit the build started from, saying {string}', function (said: string) {
+  startingCommitUnreadable(this, spelled(said));
+});
+
+Then('the step stderr refuses the starting commit with {string}', function (said: string) {
+  assert.equal(stepStderr(this), `architect-os step: STEP_START_COMMIT_UNREADABLE: "${spelled(said)}"\n`);
+});
+
+Then('the folder of the steps was not prepared', function () {
+  assert.equal(stepsPrepared(this), false);
 });
 
 Then('the step read the cited lines at the commit of its fingerprint, and at no other', function () {

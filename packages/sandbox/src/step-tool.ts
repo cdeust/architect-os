@@ -121,6 +121,7 @@ import {
   type StepAdmissionSubject,
 } from './step-admission.js';
 import { fingerprintTree, writeTreeFingerprint, type TreeFingerprint } from './tree-fingerprint.js';
+import { quoted } from './quoted.js';
 import { resolveWorktree } from './worktree.js';
 import { readPlanFormText } from './intent-source.js';
 import type { KeptVerdict } from './review-report.js';
@@ -974,6 +975,9 @@ function replayer(
  * inventées (`runnerFiles`), par chemin ; vide quand l'étape n'en joue pas. Un fichier que l'hôte ne lit pas refuse
  * l'étape avant toute session.
  */
+/** Les caractères au plus de ce que git a dit qu'un refus montre. */
+const GIT_SAID_MAX = 512;
+
 /**
  * La lecture du commit d'où la passe part, que l'empreinte a fixé, pour les lignes qu'une revue cite (journal, §287) :
  * son arbre est listé ici, avant toute session, pour qu'un échec de git ne coûte aucune session payée.
@@ -981,8 +985,10 @@ function replayer(
 function readStartingTree(deps: StepDependencies, commit: string): (path: string) => string | undefined {
   try {
     return deps.readCommitted(commit);
-  } catch {
-    throw new Refusal('STEP_START_COMMIT_UNREADABLE');
+  } catch (error) {
+    // Ce que git a dit (`cause` de `hostGit`), borné et sur une ligne de JSON où tout caractère invisible est échappé.
+    const said = String((error as Error).cause).slice(0, GIT_SAID_MAX);
+    throw new Refusal(`STEP_START_COMMIT_UNREADABLE: ${quoted(said)}`);
   }
 }
 
