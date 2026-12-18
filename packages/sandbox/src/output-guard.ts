@@ -17,56 +17,84 @@ export interface OutputGuard {
   readonly overflowed: boolean;
 }
 
+/** Les secrets d'un garde, en octets, et la longueur du plus long. */
+interface Needles {
+  readonly list: readonly Buffer[];
+  readonly longest: number;
+}
+
+/** Une place de secret dans un tampon : où il commence, combien d'octets il couvre. */
+interface Match {
+  readonly at: number;
+  readonly length: number;
+}
+
+/** Les secrets non vides, en octets. */
+function needlesOf(secrets: readonly string[]): Needles {
+  const list = secrets.filter((secret) => secret !== '').map((secret) => Buffer.from(secret));
+  return { list, longest: list.reduce((max, needle) => Math.max(max, needle.length), 0) };
+}
+
+/** Le secret complet qui commence le plus tôt à partir de `from`, le plus long à égalité ; ou aucun. */
+function earliest(needles: Needles, buffer: Buffer, from: number): Match | undefined {
+  let best: Match | undefined;
+  for (const needle of needles.list) {
+    const at = buffer.indexOf(needle, from);
+    if (at < 0) continue;
+    if (best === undefined || at < best.at) best = { at, length: needle.length };
+    else if (at === best.at) best = { at, length: Math.max(best.length, needle.length) };
+  }
+  return best;
+}
+
+/**
+ * La longueur de la plus longue fin de `buffer`, depuis `from`, qui commence un secret sans le finir. Une fin aussi
+ * longue qu'un secret ne peut pas l'être : un secret entier depuis `from` a déjà été remplacé.
+ */
+function openTail(needles: Needles, buffer: Buffer, from: number): number {
+  for (let length = Math.min(buffer.length - from, needles.longest); length !== 0; length--) {
+    const tail = buffer.subarray(buffer.length - length);
+    if (needles.list.some((needle) => needle.subarray(0, length).equals(tail))) return length;
+  }
+  return 0;
+}
+
+/**
+ * `buffer` masqué : chaque secret complet remplacé par la marque. Sa fin ouverte est gardée (`held`) sauf à la fin du
+ * flux (`final`) ; le reste est à donner (`out`).
+ */
+function masked(needles: Needles, buffer: Buffer, final: boolean): { out: Buffer; held: Buffer } {
+  const mark = Buffer.from(REDACTION_MARK);
+  const parts: Buffer[] = [];
+  let from = 0;
+  for (
+    let match = earliest(needles, buffer, from);
+    match !== undefined;
+    match = earliest(needles, buffer, from)
+  ) {
+    parts.push(buffer.subarray(from, match.at), mark);
+    from = match.at + match.length;
+  }
+  const keep = final ? 0 : openTail(needles, buffer, from);
+  parts.push(buffer.subarray(from, buffer.length - keep));
+  return { out: Buffer.concat(parts), held: Buffer.from(buffer.subarray(buffer.length - keep)) };
+}
+
 /**
  * Un garde pour un canal : `secrets` (vides ignorés), au plus `maxBytes` octets donnés en tout. Les octets sont comptés
  * après le masquage, avant d'être rendus : le flux donné n'a jamais plus de `maxBytes` octets, et un secret n'est jamais
  * coupé par la borne puisqu'il est remplacé avant elle.
  */
 export function outputGuard(secrets: readonly string[], maxBytes: number): OutputGuard {
-  const needles = secrets.filter((secret) => secret !== '').map((secret) => Buffer.from(secret));
-  const mark = Buffer.from(REDACTION_MARK);
-  let held = Buffer.alloc(0);
+  const needles = needlesOf(secrets);
+  let held: Buffer = Buffer.alloc(0);
   let given = 0;
   let overflowed = false;
 
-  /** Le secret complet qui commence le plus tôt à partir de `from`, le plus long à égalité ; ou aucun. */
-  const earliest = (buffer: Buffer, from: number): { at: number; length: number } | undefined => {
-    let best: { at: number; length: number } | undefined;
-    for (const needle of needles) {
-      const at = buffer.indexOf(needle, from);
-      if (at < 0) continue;
-      if (best === undefined || at < best.at) best = { at, length: needle.length };
-      else if (at === best.at) best = { at, length: Math.max(best.length, needle.length) };
-    }
-    return best;
-  };
-
-  const longest = needles.reduce((max, needle) => Math.max(max, needle.length), 0);
-
-  /**
-   * La longueur de la plus longue fin de `buffer`, depuis `from`, qui commence un secret sans le finir. Une fin aussi
-   * longue qu'un secret ne peut pas l'être : un secret entier depuis `from` a déjà été remplacé.
-   */
-  const openTail = (buffer: Buffer, from: number): number => {
-    for (let length = Math.min(buffer.length - from, longest); length !== 0; length--) {
-      const tail = buffer.subarray(buffer.length - length);
-      if (needles.some((needle) => needle.subarray(0, length).equals(tail))) return length;
-    }
-    return 0;
-  };
-
   /** Masque `buffer` ; garde sa fin ouverte sauf à la fin du flux ; borne ce qui est rendu. */
   const give = (buffer: Buffer, final: boolean): Buffer => {
-    const parts: Buffer[] = [];
-    let from = 0;
-    for (let match = earliest(buffer, from); match !== undefined; match = earliest(buffer, from)) {
-      parts.push(buffer.subarray(from, match.at), mark);
-      from = match.at + match.length;
-    }
-    const keep = final ? 0 : openTail(buffer, from);
-    parts.push(buffer.subarray(from, buffer.length - keep));
-    held = Buffer.from(buffer.subarray(buffer.length - keep));
-    const out = Buffer.concat(parts);
+    const { out, held: kept } = masked(needles, buffer, final);
+    held = kept;
     const room = maxBytes - given;
     if (out.length <= room) {
       given += out.length;
