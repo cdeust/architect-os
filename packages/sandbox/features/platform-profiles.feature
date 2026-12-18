@@ -101,6 +101,35 @@ Feature: module and worker profiles of the platform (docs/design/platform-v3-srt
     And the resolved environment sets "ANTHROPIC_BASE_URL" to "http://127.0.0.1:8084"
     And the resolved profile contains no "${" placeholder
 
+  Scenario: the codebase profile reaches no network, writes only its graph folder and its tmp, and carries no secret
+    Codebase, launched by the host (journal §276), reads the repository it is given and writes its graph in a private
+    folder, `${graph}`, that its launcher makes outside the repository. It has no network dependency: no domain at all.
+    When I load the committed codebase profile
+    Then the profile denies reading exactly what the committed module profile denies
+    And the profile denies writing to exactly:
+      | ${runtime}/cache |
+      | ${runtime}/state |
+    And the profile allows no network domain and denies none
+    And the profile allows writing to exactly:
+      | ${graph} |
+      | ${tmp}   |
+    And the profile allows reading exactly:
+      | ${graph} |
+      | ${tmp}   |
+    And the profile passes exactly the variables:
+      | HOME     |
+      | PATH     |
+      | LANG     |
+      | LC_ALL   |
+      | LC_CTYPE |
+    And the profile sets exactly the variables:
+      | TMPDIR | ${tmp} |
+    And the profile unsets exactly the variables:
+      | NO_PROXY |
+      | no_proxy |
+    When I resolve the profile with the variables of a platform process
+    Then the resolved profile contains no "${" placeholder
+
   Scenario Outline: the committed <name> profile, broken with <defect>, is refused
     When I break a copy of the committed <name> profile with <defect>
     Then parsing the broken profile fails with "PROFILE_INVALID"
@@ -120,3 +149,8 @@ Feature: module and worker profiles of the platform (docs/design/platform-v3-srt
       | worker | a literal token written in the file   |
       | worker | a base URL to another host            |
       | worker | a literal API key written in the file |
+      | codebase | a weakening option                  |
+      | codebase | a misspelt key [T-01]               |
+      | codebase | an API key passed through           |
+      | codebase | NO_PROXY passed through             |
+      | codebase | a literal token written in the file |

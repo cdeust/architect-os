@@ -536,7 +536,7 @@ Then(
 // The home srt is given: both production builders of runner options, under a HOME diverted to the scenario's folder,
 // which `homedir()` would follow.
 
-const PROFILES = ['builder', 'reviewer', 'checker', 'module', 'worker'] as const;
+const PROFILES = ['builder', 'reviewer', 'checker', 'module', 'worker', 'codebase'] as const;
 
 /** The profile `name` resolved with `home`, every other place and variable fixed. */
 function profileWith(name: string, home: string): ResolvedProfile {
@@ -555,6 +555,7 @@ function profileWith(name: string, home: string): ResolvedProfile {
     callbackPort: '2',
     brokerPort: '3',
     taskToken: 'task',
+    graph: '/fixture/graph',
   });
 }
 
@@ -590,7 +591,7 @@ Then('the home of both is the real home of the account', function () {
 });
 
 Then(
-  'each of the five profiles denies the reading of the folder of the operator file and of the admission receipts',
+  'each of the six profiles denies the reading of the folder of the operator file and of the admission receipts',
   function () {
     const [built] = stored<string[]>(this, 'builtHomes');
     const authority = dirname(apiKeyCommandFile());

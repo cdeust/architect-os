@@ -6,10 +6,10 @@ Feature: the image of the profiles is produced from the profile files, the image
   credential, and the reviewer of each change reads it.
 
   docs/diagrams/isolation-profiles.svg is produced whole: one function (features/support/isolation-rows.ts) writes, from
-  the five files of packages/sandbox/profiles, a complete image: its title and description, for each profile its role,
+  the six files of packages/sandbox/profiles, a complete image: its title and description, for each profile its role,
   the paths it opens for writing (allowWrite), the paths it closes for writing (denyWrite), the hosts its network list
   allows, the variables of its environment whose value holds the token of a session or of a task, and the count of the
-  paths denied for reading, once when the five lists are the same, else one per profile. The guarantee is the equality:
+  paths denied for reading, once when the six lists are the same, else one per profile. The guarantee is the equality:
   the first scenarios require the whole file to equal what the function produces from the files of the tree, and a
   difference is refused with the command that regenerates (after a build, since the command imports the built package of
   packages/sandbox); nothing in the file is written by hand. The rules below show what the function does with the text
@@ -61,24 +61,24 @@ Feature: the image of the profiles is produced from the profile files, the image
 
   Rule: the generated image is exactly what the profiles give
 
-    Scenario: the committed image is what the five committed profile files give
-      Given the five committed profile files of packages/sandbox
+    Scenario: the committed image is what the six committed profile files give
+      Given the six committed profile files of packages/sandbox
       And the text of the committed file "docs/diagrams/isolation-profiles.svg"
-      Then the generated image is what the five profiles give
+      Then the generated image is what the six profiles give
 
     Scenario: the image produced twice from the same files is the same bytes
-      Given the five committed profile files of packages/sandbox
+      Given the six committed profile files of packages/sandbox
       Then the image produced a second time from the same files is the same bytes
 
     Scenario: a profile that gains a write path, the generated file unchanged, is refused
-      Given the five committed profile files of packages/sandbox
+      Given the six committed profile files of packages/sandbox
       And the text of the committed file "docs/diagrams/isolation-profiles.svg"
       When the profile "reviewer" gains "${repo}/.git/objects" in its "writes" list
       Then the generated image is refused for exactly
         | the file is not what the profiles give, first difference at line 26; regenerate with: npm run diagram:isolation |
 
     Scenario: the generated file edited by hand is refused
-      Given the five committed profile files of packages/sandbox
+      Given the six committed profile files of packages/sandbox
       And the text of the committed file "docs/diagrams/isolation-profiles.svg"
       When the text "${worktree} · ${config} · ${tmp}</tspan>" is replaced by "${worktree} · ${config} · ${tmp} · ${home}/.npm</tspan>"
       Then the generated image is refused for exactly
@@ -87,37 +87,37 @@ Feature: the image of the profiles is produced from the profile files, the image
   Rule: what the function writes
 
     Scenario: what a profile gains is written escaped
-      Given the five committed profile files of packages/sandbox
+      Given the six committed profile files of packages/sandbox
       When the profile "checker" gains "${tmp}/a&b<c>\"d'" in its "writes" list
       Then the image written for the profiles says "${tmp}/a&amp;b&lt;c&gt;&quot;d&apos;"
       And the image written for the profiles does not say "a&b"
 
     Scenario: a variable of the environment that holds a token is written by its name, not by its value
-      Given the five committed profile files of packages/sandbox
+      Given the six committed profile files of packages/sandbox
       When the profile "checker" gains "OPENAI_API_KEY" in its "token" list
       Then the image written for the profiles says ">OPENAI_API_KEY</tspan>"
       And the image written for the profiles does not say "${sessionToken}"
 
     Scenario: a long list wraps on several lines, none longer than the room of a line
-      Given the five committed profile files of packages/sandbox
+      Given the six committed profile files of packages/sandbox
       When the profile "reviewer" gains 12 write paths
       Then no line of a list of the image written is longer than the room of a line
       And the image written for the profiles says "${tmp}/path-number-11</tspan>"
 
     Scenario: an item one character longer than the longest item is refused, because with the separator that may follow it the line would pass its room
-      Given the five committed profile files of packages/sandbox
+      Given the six committed profile files of packages/sandbox
       When the profile "reviewer" gains a write path one character over the longest item
       Then the image is refused because an item is longer than the longest item, the one character over
 
     Scenario: an item as long as the longest item is drawn, on a line of its own
-      Given the five committed profile files of packages/sandbox
+      Given the six committed profile files of packages/sandbox
       When the profile "reviewer" gains a write path as long as the longest item
       Then no line of a list of the image written is longer than the room of a line
       And the item is drawn on a line of its own
 
     Scenario: the sentence of the denied reads is refused when it does not fit its line
-      Given the five committed profile files of packages/sandbox
-      When each of the five profiles gains 1000 paths denied for reading
+      Given the six committed profile files of packages/sandbox
+      When each of the six profiles gains 1000 paths denied for reading
       Then the image is refused because the sentence of the denied reads does not fit its line
 
   Rule: the room of a text is computed for the size it is drawn at
@@ -142,7 +142,7 @@ Feature: the image of the profiles is produced from the profile files, the image
         | label    | 11   | 8    | 9    |
 
     Scenario Outline: the image passes each of its constants through the measure of its own kind
-      Given the five committed profile files of packages/sandbox
+      Given the six committed profile files of packages/sandbox
       Then the image with a <kind> of <room> characters is produced and holds it whole
       And the image with a <kind> of <over> characters is refused saying "a text of kind <kind> does not fit its line (<over> characters, <room> at most at <size> px)"
 
@@ -156,16 +156,16 @@ Feature: the image of the profiles is produced from the profile files, the image
   Rule: the produced image gives every text a family and a size
 
     Scenario: every text element of the image carries a size, in the family the measure assumes
-      Given the five committed profile files of packages/sandbox
+      Given the six committed profile files of packages/sandbox
       Then every text element of the image written carries a size and the family the measure assumes
 
     Scenario: a family or a size set on a tspan of the produced image is refused
-      Given the five committed profile files of packages/sandbox
+      Given the six committed profile files of packages/sandbox
       Then the produced image with a font-family on one of its tspan is refused
       And the produced image with a font-size on one of its tspan is refused
 
     Scenario Outline: a kind of text is drawn at the size it is measured with
-      Given the five committed profile files of packages/sandbox
+      Given the six committed profile files of packages/sandbox
       Then every text of kind <kind> of the image written is drawn at the size its measure says
 
       Examples:
@@ -182,8 +182,8 @@ Feature: the image of the profiles is produced from the profile files, the image
   Rule: the script writes that one file and a second run changes nothing
 
     Scenario: the function the script calls writes the one file, then changes nothing
-      Given the five committed profile files of packages/sandbox
-      And a temporary copy of the repository holding the five profiles and a folder of diagrams
+      Given the six committed profile files of packages/sandbox
+      And a temporary copy of the repository holding the six profiles and a folder of diagrams
       Then the copy listed before the runs holds exactly
         | docs/                                    |
         | docs/diagrams/                          |
@@ -193,6 +193,7 @@ Feature: the image of the profiles is produced from the profile files, the image
         | packages/sandbox/profiles/              |
         | packages/sandbox/profiles/builder.json  |
         | packages/sandbox/profiles/checker.json  |
+        | packages/sandbox/profiles/codebase.json |
         | packages/sandbox/profiles/module.json   |
         | packages/sandbox/profiles/reviewer.json |
         | packages/sandbox/profiles/worker.json   |
@@ -459,7 +460,7 @@ Feature: the image of the profiles is produced from the profile files, the image
   Rule: the tripwire on the image of the architecture stops the plain forms only
 
     Scenario Outline: the committed view <view> passes the tripwire
-      Given the five committed profile files of packages/sandbox
+      Given the six committed profile files of packages/sandbox
       And the text of the committed file "<view>"
       Then the image of the architecture passes its tripwire
 
@@ -474,14 +475,14 @@ Feature: the image of the profiles is produced from the profile files, the image
         | docs/diagrams/playbook.svg             |
 
     Scenario: the image of the architecture with a template string is stopped
-      Given the five committed profile files of packages/sandbox
+      Given the six committed profile files of packages/sandbox
       And the text of the committed file "docs/diagrams/architecture.svg"
       When the text "</svg>" is replaced by "<text>The auth proxy in ${home}/.npm alone holds the Claude credential</text></svg>"
       Then the image of the architecture is stopped by its tripwire for exactly
         | a template string: ${home}/.npm |
 
     Scenario: the image of the architecture with a host of a profile in upper case is stopped
-      Given the five committed profile files of packages/sandbox
+      Given the six committed profile files of packages/sandbox
       And the text of the committed file "docs/diagrams/architecture.svg"
       When the text "</svg>" is replaced by "<text>The auth proxy on REGISTRY.NPMJS.ORG holds</text></svg>"
       Then the image of the architecture is stopped by its tripwire for exactly
