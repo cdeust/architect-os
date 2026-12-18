@@ -97,48 +97,21 @@ export interface NativeDependencies {
  */
 export async function composeNative(deps: NativeDependencies) {
   const { createCallbackHost } = await import('./presentation/callback-host.js');
-  const { WorkerHost } = await import('./infrastructure/worker-host.js');
   const { TaskSandboxGroups } = await import('./infrastructure/task-sandboxes.js');
-  const { McpBrokerControl, McpUsageSink, onUsage } = await import('./infrastructure/usage-adapters.js');
-  const { UsageForwarder } = await import('./application/usage-forwarder.js');
+  const { onUsage } = await import('./infrastructure/usage-adapters.js');
   const { RouterServices } = await import('./infrastructure/router-services.js');
-  const { loadTopology } = await import('./infrastructure/topology-files.js');
-  const { GatewayError } = await import('./domain/errors.js');
   const { once } = await import('node:events');
 
-  // A profile the topology does not hold is refused here, with the topology, not at the first call of a client.
-  const topology = loadTopology(deps.files);
-  if (!topology.clients.profiles.some((profile) => profile.name === deps.profile))
-    throw new GatewayError('UNKNOWN_PROFILE', `no profile ${deps.profile}`);
-  const forwarder = new UsageForwarder(
-    new McpUsageSink(deps.data),
-    new McpBrokerControl(deps.broker),
-    deps.scheduler,
-    deps.probeMs,
-  );
+  const topology = await profiledTopology(deps);
+  const forwarder = await usageForwarder(deps);
   const groups = new TaskSandboxGroups();
-  const workers = new WorkerHost(
-    topology.servers,
-    ({ taskToken }) => deps.runners({ brokerPort: String(deps.brokerPort), taskToken }),
-    { profile: 'worker', cwd: deps.root },
-    groups,
-  );
+  const workers = await workerHost(deps, topology.servers, groups);
   // Nothing listens and nothing is launched until the whole of it is composed: a module is launched at its first
   // call (ModuleHost), and its runner takes the callback port then, once the callback host listens. Once closed, the
   // host has no port left to give: no module is launched after close().
-  const { router, modules } = await composeRouting({
-    files: deps.files,
-    runner: { start: (request) => deps.runners({ callbackPort: String(listening().port) }).start(request) },
-    launch: { profile: 'module', cwd: deps.root },
-    data: deps.data,
-    tokens: forwarder,
-    sandboxes: groups,
-    audit: deps.audit,
-    clock: deps.clock,
-    scheduler: deps.scheduler,
-    ids: deps.ids,
-    workers,
-  });
+  const { router, modules } = await composeRouting(
+    nativeRouting(deps, { tokens: forwarder, sandboxes: groups, workers }, () => listening().port),
+  );
   const front = compose({
     auth: deps.auth,
     quota: deps.quota,
@@ -165,17 +138,79 @@ export async function composeNative(deps: NativeDependencies) {
      * run one after the other and set no bound: a registry that does not answer delays the stop of the modules, up
      * to the timeout of its MCP request. Whoever calls close() bounds it.
      */
-    close: async () => {
-      const steps = [
+    close: () =>
+      inTurn([
         () => router.shutdown(),
         () => modules.close(),
         () => new Promise<void>((resolve) => callback.close(() => resolve())),
-      ];
-      const failures: unknown[] = [];
-      for (const step of steps) await step().catch((error: unknown) => failures.push(error));
-      if (failures.length > 0) throw failures[0];
-    },
+      ]),
   };
+}
+
+/** The topology, whose profiles hold the one of the tasks opened for the clients. */
+async function profiledTopology(deps: NativeDependencies) {
+  const { loadTopology } = await import('./infrastructure/topology-files.js');
+  const { GatewayError } = await import('./domain/errors.js');
+  // A profile the topology does not hold is refused here, with the topology, not at the first call of a client.
+  const topology = loadTopology(deps.files);
+  if (!topology.clients.profiles.some((profile) => profile.name === deps.profile))
+    throw new GatewayError('UNKNOWN_PROFILE', `no profile ${deps.profile}`);
+  return topology;
+}
+
+/** The forwarder of the usage of the broker to data, which gives the task tokens of the router. */
+async function usageForwarder(deps: NativeDependencies) {
+  const { McpBrokerControl, McpUsageSink } = await import('./infrastructure/usage-adapters.js');
+  const { UsageForwarder } = await import('./application/usage-forwarder.js');
+  return new UsageForwarder(
+    new McpUsageSink(deps.data),
+    new McpBrokerControl(deps.broker),
+    deps.scheduler,
+    deps.probeMs,
+  );
+}
+
+/** The host of the workers: each run under the profile `worker`, with the broker port and its task token. */
+async function workerHost(
+  deps: NativeDependencies,
+  servers: ReturnType<typeof import('./infrastructure/topology-files.js').loadTopology>['servers'],
+  groups: import('./infrastructure/task-sandboxes.js').TaskSandboxGroups,
+) {
+  const { WorkerHost } = await import('./infrastructure/worker-host.js');
+  return new WorkerHost(
+    servers,
+    ({ taskToken }) => deps.runners({ brokerPort: String(deps.brokerPort), taskToken }),
+    { profile: 'worker', cwd: deps.root },
+    groups,
+  );
+}
+
+/** What the routing of the native gateway is built from: its modules start with the callback port, read at launch. */
+function nativeRouting(
+  deps: NativeDependencies,
+  parts: Pick<RoutingDependencies, 'tokens' | 'sandboxes' | 'workers'>,
+  callbackPort: () => number,
+): RoutingDependencies {
+  return {
+    files: deps.files,
+    runner: { start: (request) => deps.runners({ callbackPort: String(callbackPort()) }).start(request) },
+    launch: { profile: 'module', cwd: deps.root },
+    data: deps.data,
+    tokens: parts.tokens,
+    sandboxes: parts.sandboxes,
+    audit: deps.audit,
+    clock: deps.clock,
+    scheduler: deps.scheduler,
+    ids: deps.ids,
+    workers: parts.workers,
+  };
+}
+
+/** Runs each step after the one before, whatever it did; once all have run, rejects with the first failure. */
+async function inTurn(steps: readonly (() => Promise<unknown>)[]): Promise<void> {
+  const failures: unknown[] = [];
+  for (const step of steps) await step().catch((error: unknown) => failures.push(error));
+  if (failures.length > 0) throw failures[0];
 }
 
 /** What the process of the native gateway is given: everything that touches the outside, so that a scenario drives it. */
@@ -217,9 +252,6 @@ export interface NativeHost {
  */
 export async function serveNative(host: NativeHost): Promise<number> {
   const { readNativeConfig } = await import('./infrastructure/native-config.js');
-  const { connectOverStreams } = await import('./infrastructure/stream-transport.js');
-  const { RandomIds } = await import('./infrastructure/mcp-routing.js');
-  const { once } = await import('node:events');
 
   const say = (text: string): void => void host.stderr.write(`${text}\n`);
   let config;
@@ -230,78 +262,137 @@ export async function serveNative(host: NativeHost): Promise<number> {
     return 1;
   }
   let code = 0;
-  const fail = (error: unknown): void => {
-    code = 1;
-    say(`gateway: ${(error as Error).message}`);
+  const lines = childLines(say);
+  const run: NativeRun = {
+    host,
+    fail: (error) => {
+      code = 1;
+      say(`gateway: ${(error as Error).message}`);
+    },
+    children: [],
+    live: new Set(),
   };
-  // What a child writes comes in chunks: a line is written once whole, and the last one when the child is gone.
-  const partial = new Map<string, string>();
-  const log = (name: string, text: string): void => {
-    const lines = `${partial.get(name) ?? ''}${text}`.split('\n');
-    partial.set(name, lines.pop()!);
-    for (const line of lines) say(`${name}: ${line}`);
-  };
-  const children: import('@architect-os/sandbox').NativeChild[] = [];
-  // Every sandbox the runners start is kept until it exits: a sandbox is a detached process group, it survives the
-  // gateway if nobody kills it.
-  const live = new Set<import('@architect-os/sandbox').Sandbox>();
-  const runners: NativeDependencies['runners'] = (variables) => {
-    const runner = host.runners(variables);
-    return {
-      start: async (request) => {
-        const sandbox = await runner.start(request);
-        live.add(sandbox);
-        void sandbox.exited.then(() => live.delete(sandbox));
-        return sandbox;
-      },
-    };
-  };
-  const connected = (child: (typeof children)[number]) => connectOverStreams(child.stdout, child.stdin);
-  let composed: Awaited<ReturnType<typeof composeNative>> | undefined;
-  let web: import('node:http').Server | undefined;
-  try {
-    const launcher = host.launch(config.processes, log);
-    const data = await launcher.start('data');
-    children.push(data);
-    const broker = await launcher.start('broker');
-    children.push(broker);
-    const clock = new SystemClock();
-    composed = await composeNative({
-      files: config.files,
-      data: await connected(data),
-      broker: await connected(broker),
-      brokerPort: config.brokerPort,
-      runners,
-      root: host.root,
-      callbackPort: 0,
-      auth: new InMemoryAuthenticator(
-        new Map([...config.tokens].map(([token, subject]) => [token, { subject }])),
-      ),
-      quota: new InMemoryQuota(config.quotaPerMinute, 60_000, clock),
-      audit: host.audit,
-      clock,
-      scheduler: host.scheduler,
-      ids: new RandomIds(),
-      profile: config.profile,
-      probeMs: host.probeMs,
-    });
-    web = createHttpHost(composed.createServer);
-    web.listen(config.port, '127.0.0.1');
-    // `once` rejects when the host emits `error` first: a port that is taken.
-    await once(web, 'listening');
-    const first = await Promise.race([
-      host.stopped.then(() => undefined),
-      data.exited.then(() => 'data'),
-      broker.exited.then(() => 'broker'),
-    ]);
-    if (first !== undefined) fail(new Error(`${first} exited`));
-  } catch (error) {
-    fail(error);
-  }
+  await serveUntilStop(run, config, lines.log).catch(run.fail);
+  await stopNative(run);
+  lines.flush();
+  return code;
+}
 
-  // The stop. Past the bound the composition is left behind: what it could not stop in time is killed below, and
-  // what it reports from then on is said to come after the bound.
-  const serving = web;
+/** The state of the process of the native gateway, from its start to its stop. */
+interface NativeRun {
+  readonly host: NativeHost;
+  /** Records a failure: the exit code becomes 1, and its message is said. */
+  readonly fail: (error: unknown) => void;
+  /** The children started, data then the broker. */
+  readonly children: import('@architect-os/sandbox').NativeChild[];
+  /**
+   * Every sandbox the runners start, kept until it exits: a sandbox is a detached process group, it survives the
+   * gateway if nobody kills it.
+   */
+  readonly live: Set<import('@architect-os/sandbox').Sandbox>;
+  composed?: Awaited<ReturnType<typeof composeNative>>;
+  web?: import('node:http').Server;
+}
+
+/**
+ * What the children write, said line by line: it comes in chunks, so a line is said once whole (`log`), and the last
+ * one when the children are gone (`flush`).
+ */
+function childLines(say: (text: string) => void) {
+  const partial = new Map<string, string>();
+  return {
+    log: (name: string, text: string): void => {
+      const lines = `${partial.get(name) ?? ''}${text}`.split('\n');
+      partial.set(name, lines.pop()!);
+      for (const line of lines) say(`${name}: ${line}`);
+    },
+    flush: (): void => {
+      for (const [name, rest] of partial) if (rest !== '') say(`${name}: ${rest}`);
+    },
+  };
+}
+
+/** The runners of the host, each sandbox they start kept in `live` until it exits. */
+function trackedRunners(
+  host: NativeHost,
+  live: Set<import('@architect-os/sandbox').Sandbox>,
+): NativeDependencies['runners'] {
+  return (variables) => tracked(host.runners(variables), live);
+}
+
+/** `runner`, each sandbox it starts kept in `live` until it exits. */
+function tracked(
+  runner: import('@architect-os/sandbox').SandboxRunner,
+  live: Set<import('@architect-os/sandbox').Sandbox>,
+): import('@architect-os/sandbox').SandboxRunner {
+  return {
+    start: async (request) => {
+      const sandbox = await runner.start(request);
+      live.add(sandbox);
+      void sandbox.exited.then(() => live.delete(sandbox));
+      return sandbox;
+    },
+  };
+}
+
+/**
+ * Starts data and the broker, composes the gateway and serves its clients over HTTP on the loopback, until the process
+ * is asked to stop or a child exits. Rejects with what failed before that.
+ */
+async function serveUntilStop(
+  run: NativeRun,
+  config: import('./infrastructure/native-config.js').NativeConfig,
+  log: (name: string, text: string) => void,
+): Promise<void> {
+  const { connectOverStreams } = await import('./infrastructure/stream-transport.js');
+  const { RandomIds } = await import('./infrastructure/mcp-routing.js');
+  const { once } = await import('node:events');
+  const { host } = run;
+  const connected = (child: (typeof run.children)[number]) => connectOverStreams(child.stdout, child.stdin);
+  const launcher = host.launch(config.processes, log);
+  const data = await launcher.start('data');
+  run.children.push(data);
+  const broker = await launcher.start('broker');
+  run.children.push(broker);
+  const clock = new SystemClock();
+  run.composed = await composeNative({
+    files: config.files,
+    data: await connected(data),
+    broker: await connected(broker),
+    brokerPort: config.brokerPort,
+    runners: trackedRunners(host, run.live),
+    root: host.root,
+    callbackPort: 0,
+    auth: new InMemoryAuthenticator(
+      new Map([...config.tokens].map(([token, subject]) => [token, { subject }])),
+    ),
+    quota: new InMemoryQuota(config.quotaPerMinute, 60_000, clock),
+    audit: host.audit,
+    clock,
+    scheduler: host.scheduler,
+    ids: new RandomIds(),
+    profile: config.profile,
+    probeMs: host.probeMs,
+  });
+  run.web = createHttpHost(run.composed.createServer);
+  run.web.listen(config.port, '127.0.0.1');
+  // `once` rejects when the host emits `error` first: a port that is taken.
+  await once(run.web, 'listening');
+  const first = await Promise.race([
+    host.stopped.then(() => undefined),
+    data.exited.then(() => 'data'),
+    broker.exited.then(() => 'broker'),
+  ]);
+  if (first !== undefined) run.fail(new Error(`${first} exited`));
+}
+
+/**
+ * The stop. Past the bound the composition is left behind: what it could not stop in time is killed here, and what it
+ * reports from then on is said to come after the bound. The children are closed last.
+ */
+async function stopNative(run: NativeRun): Promise<void> {
+  const { host, fail } = run;
+  const serving = run.web;
   let behind = false;
   const closing = (async () => {
     if (serving?.listening)
@@ -309,22 +400,20 @@ export async function serveNative(host: NativeHost): Promise<number> {
         serving.close(() => done());
         serving.closeAllConnections();
       });
-    await composed?.close();
+    await run.composed?.close();
   })().catch((error: unknown) =>
     fail(behind ? new Error(`after the bound: ${(error as Error).message}`) : error),
   );
   await Promise.race([closing, new Promise<void>((bound) => host.scheduler.after(host.graceMs, bound))]);
   behind = true;
   await Promise.all(
-    [...live].map((sandbox) =>
+    [...run.live].map((sandbox) =>
       sandbox
         .stop()
         .catch((error: unknown) => fail(new Error(`killing a sandbox: ${(error as Error).message}`))),
     ),
   );
-  await Promise.all(children.map((child) => child.close()));
-  for (const [name, rest] of partial) if (rest !== '') say(`${name}: ${rest}`);
-  return code;
+  await Promise.all(run.children.map((child) => child.close()));
 }
 
 /** What the entry reads of its process; `process` is one. */
