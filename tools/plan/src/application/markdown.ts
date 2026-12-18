@@ -27,40 +27,41 @@ function longestRun(text: string): number {
 }
 
 /**
- * Marks a line of a quoted text while the page is assembled, so that the words of the host can be told from the
- * words of the data (`hostWords`); `unmarked` removes it before the page is shown. No text can hold it: `visible`
- * writes U+0000 as `\\u{0}`.
+ * A line of a page, and whose it is: the host's own (`quoted` false), or a line of a text the page quotes. The words
+ * of the host are told from the words of the data by this, never by what a line holds (`hostWords`).
  */
-const QUOTED = '\u0000';
+export interface PageLine {
+  readonly quoted: boolean;
+  readonly text: string;
+}
+
+/** Lines the host writes itself. */
+export const host = (lines: readonly string[]): PageLine[] => lines.map((text) => ({ quoted: false, text }));
 
 /**
  * A text as it was written, in an indented code block: each line after `indent` (two spaces under a list item) and four
  * spaces, an empty line left empty. The block must follow an empty line, which every caller writes: then no line of the
  * text continues a paragraph of the host, and an empty line inside it does not end it.
  */
-export function textBlock(text: string, indent = ''): string[] {
+export function textBlock(text: string, indent = ''): PageLine[] {
   return visible(text, true)
     .split('\n')
-    .map((line) => QUOTED + (line === '' ? '' : indent + '    ' + line));
+    .map((line) => ({ quoted: true, text: line === '' ? '' : indent + '    ' + line }));
 }
 
 /** A list item whose text a model wrote: its label on the item line, an empty line, and the text in a block under it. */
-export function textItem(label: string, text: string): string[] {
-  return ['- ' + label, '', ...textBlock(text, '  ')];
-}
-
-/** The lines of a page as they are shown: the marks of `textBlock` removed. */
-export function unmarked(lines: readonly string[]): string {
-  return lines.map((line) => (line.startsWith(QUOTED) ? line.slice(QUOTED.length) : line)).join('\n');
+export function textItem(label: string, text: string): PageLine[] {
+  return [...host(['- ' + label, '']), ...textBlock(text, '  ')];
 }
 
 /**
- * The words of the host on a page still marked: each line of a block of `textBlock` left out, and each span of
- * `codeSpan` removed. A span closes on the first run of its own length, since no run inside it is as long.
+ * The words of the host on a page: each line of a quoted text left out, and each span of `codeSpan` removed. A span
+ * closes on the first run of its own length, since no run inside it is as long.
  */
-export function hostWords(lines: readonly string[]): string {
+export function hostWords(lines: readonly PageLine[]): string {
   return lines
-    .filter((line) => !line.startsWith(QUOTED))
+    .filter(({ quoted }) => !quoted)
+    .map(({ text }) => text)
     .join('\n')
     .replace(/(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g, '');
 }
