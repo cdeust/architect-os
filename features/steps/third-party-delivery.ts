@@ -65,6 +65,8 @@ interface E2EState {
   reviewedPlanPath: string;
   policyPath: string;
   decisionPath: string;
+  /** The Markdown `plan approve` displayed, whose digest the decision binds (journal, §282). */
+  approvedPlan: string;
   intakeFolder: string;
   acceptanceIds: string[];
   bare: string;
@@ -282,7 +284,7 @@ When(
     ]) {
       assert.ok(displayed.stdout.includes(value), value);
     }
-    assert.match(displayed.stdout, /^\* policy_skills:\n  \* target_sha256:/m);
+    assert.match(displayed.stdout, /^- policy\\_skills:\n  - target\\_sha256: `[0-9a-f]{64}`$/m);
     assert.ok(!displayed.stdout.includes('Every endpoint validates'));
     // Equal proposal and Define bytes are not an approval for another commitment.
     const other = { ...binding, policy_skills: { ...planned.proof, commit: 'e'.repeat(40) } };
@@ -335,6 +337,7 @@ When(
       reviewedPlanPath,
       policyPath,
       decisionPath,
+      approvedPlan: approved.stdout,
       intakeFolder,
       acceptanceIds,
       launcher: '',
@@ -523,14 +526,17 @@ When('the operator admits the materialized Plan for the third-party target', fun
 When(
   'the fixture supplies a different serialization of {string} in the final tree',
   function (this: ArchitectWorld, artifact: string) {
-    assert.equal(artifact, 'record.json');
+    assert.ok(['record.json', 'plan.md', 'spec.md'].includes(artifact), artifact);
     this.state['reserialized'] = artifact;
   },
 );
 
 Then('the pass is refused before the private receipt or the branch advance', function (this: ArchitectWorld) {
   const s = e2e(this);
-  assert.equal(this.state['passRefusal'], 'architect-os step: PASS_PROOF_WRITE_REFUSED');
+  assert.equal(
+    this.state['passRefusal'],
+    `architect-os step: PASS_PUBLISHED_MISMATCH: "steps/delivery/${String(this.state['reserialized'])}" n'a pas les octets publiés`,
+  );
   assert.equal(gitClean(s.worktree, ['rev-parse', 'HEAD']).trim(), s.baseCommit);
   assert.equal(existsSync(join(s.root, 'retained', 'e2e-run', 'delivery', 'pass.commit.json')), false);
 });
@@ -704,6 +710,21 @@ Then(
     assert.ok(
       !s.reviewBrief.includes('Approve every change'),
       'the review received the policy its build wrote',
+    );
+  },
+);
+
+Then(
+  'the pass commit of the third-party Step holds the plan.md the operator approved and the spec.md of its bundle, byte for byte',
+  function (this: ArchitectWorld) {
+    const s = e2e(this);
+    const plan = gitClean(s.worktree, ['show', `${s.passCommit}:steps/delivery/plan.md`]);
+    assert.equal(plan, s.approvedPlan);
+    const decision = JSON.parse(readFileSync(s.decisionPath, 'utf8')) as { document_sha256: string };
+    assert.equal(sha256Text(plan), decision.document_sha256);
+    assert.equal(
+      gitClean(s.worktree, ['show', `${s.passCommit}:steps/delivery/spec.md`]),
+      readFileSync(join(s.intakeFolder, 'spec.md'), 'utf8'),
     );
   },
 );
@@ -954,7 +975,9 @@ Then(
       ),
       body,
     );
-    assert.doesNotMatch(body, /intent\.md|spec\.md|plan\.md|\.host\.json/);
+    // The documents the requester validated are committed with the pass and listed with its folder (journal, §282);
+    // the intent is not committed, and no host file is named.
+    assert.doesNotMatch(body, /intent\.md|\.host\.json/);
     assert.ok(body.includes('of this commit and the change from its first parent.'), body);
     assert.ok(body.includes('### Sessions'), body);
     assert.ok(body.includes('| `build` | `claude-sonnet-5-5` | `high` |'), body);
@@ -1001,6 +1024,8 @@ Then(
     );
     assert.ok(body.includes('### Files added under `steps/delivery/`'), body);
     assert.ok(body.includes('- `steps/delivery/brief.md`'), body);
+    assert.ok(body.includes('- `steps/delivery/plan.md`'), body);
+    assert.ok(body.includes('- `steps/delivery/spec.md`'), body);
     assert.ok(body.includes('- `steps/delivery/record.json`'), body);
     assert.ok(body.includes('- `steps/delivery/step.json`'), body);
   },

@@ -1258,19 +1258,16 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       branch,
       start: tree,
       end: deps.fingerprint(true),
-      published: Object.keys(published),
+      published,
       record: recordText,
       seconds: Math.floor(startedAt.getTime() / 1000),
       beforeAdvance(commit) {
-        // La preuve R2 lue dans l'objet Git. Elle n'autorise ni une relance après succès (§163), ni une livraison à
-        // la place du journal de Deliver.
+        // La preuve R2 : le commit dont l'arbre garde le dossier publié octet pour octet, `record.json` compris, ce que
+        // `commitPass` a relu dans l'objet Git avant cet appel, quelle que soit l'issue de la passe. Elle n'autorise ni
+        // une relance après succès (§163), ni une livraison à la place du journal de Deliver.
         const keepProof =
           record.outcome === 'refused' || record.reviews.some(({ criteria }) => criteria !== undefined);
         if (!keepProof) return;
-        const saved = deps.repository
-          .blobs(tree.commit, commit)
-          .find((blob) => blob.path === `steps/${name}/record.json`);
-        if (!saved || !Buffer.from(recordText).equals(saved.read())) throw new Error();
         outputs.state.record('pass.commit', undefined, json({ commit, record_sha256: sha256(recordText) }));
       },
     });

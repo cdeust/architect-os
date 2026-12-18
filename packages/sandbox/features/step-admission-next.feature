@@ -18,6 +18,11 @@ Feature: The production issuer admits a step:next refusal-brief pass from its ve
     When the host issues the next-pass admission receipt
     Then the next-pass issuer refuses with "ADMIT_APPROVAL_VERSION_REFUSED" and writes no new receipt
 
+  Scenario: A series admitted before §282, whose folders hold no plan.md, is refused by name and not carried on
+    Given a refused pass 1 Step admitted before §282, without plan.md, with its sealed receipt, retained state and step:next folder "delivery-p2"
+    When the host issues the next-pass admission receipt
+    Then the next-pass issuer refuses with "ADMIT_PLAN_DOCUMENT_MISMATCH" and writes no new receipt
+
   Scenario: A series whose approval the authority does not hold resumes once the same Plan is approved again
     Given a refused pass 1 Step with its sealed receipt, retained state and step:next folder "delivery-p2"
     And the authority directory no longer holds the approval of the Plan

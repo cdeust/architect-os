@@ -115,6 +115,21 @@ Feature: one commit per pass, made by the host on the work branch of the worktre
       Then the pass is refused with "PASS_OUTSIDE_CHANGE"
       And the branch "step/demo" of the in-memory pass repository is at the start
 
+    Scenario Outline: a published file whose bytes in the tree are not those the host published is refused: <file>
+      Given the in-memory pass repository has "steps/p1/<file>" changed
+      When I commit the pass "p1"
+      Then the pass is refused with the code "PASS_PUBLISHED_MISMATCH" and the line: PASS_PUBLISHED_MISMATCH: "steps/p1/<file>" n'a pas les octets publiés
+      And the branch "step/demo" of the in-memory pass repository is at the start
+      And the in-memory pass repository holds its first commit alone
+
+      Examples:
+        | file        |
+        | brief.md    |
+        | step.json   |
+        | spec.md     |
+        | plan.md     |
+        | record.json |
+
     Scenario: a change outside steps/ is the work of the pass
       Given the in-memory pass repository has "stepsx/a.txt" changed
       And the in-memory pass repository has "src/steps/a.txt" changed
@@ -433,19 +448,27 @@ Feature: one commit per pass, made by the host on the work branch of the worktre
       And each call of the fake git of the pass commit received the closed environment, and commit-tree alone the identity of the host at the date 1763458200
       And the fake git of the pass commit gave cat-file the bytes "cccccccccccccccccccccccccccccccccccccccc\n" on its input
 
-    Scenario: the blobs of a pass are those of the entries git writes, a removed path left out, each asked for by its whole hash
+    Scenario: the blobs of a pass are those of the entries git writes, a removed path left out, each asked for by its whole hash; the published record no entry carries refuses the pass
       Given a fake git for the pass commit that records its calls
       And the fake git of the pass commit lists the entries "A:a.txt:1 D:gone.txt:2 M:b.txt:3 T:c.txt:4"
       And the fake git of the pass commit answers the call "cat-file --batch-check" with the bytes "1111111111111111111111111111111111111111 blob 0\n3333333333333333333333333333333333333333 blob 3\n4444444444444444444444444444444444444444 blob 4194304\n"
-      When the host commits the pass "demo" through the fake git
-      Then the fake git of the pass commit gave cat-file the bytes "1111111111111111111111111111111111111111\n3333333333333333333333333333333333333333\n4444444444444444444444444444444444444444\n" on its input
+      When the host tries to commit the pass "demo" through the fake git
+      Then the pass commit is refused with "PASS_PUBLISHED_MISMATCH"
+      And the fake git of the pass commit gave cat-file the bytes "1111111111111111111111111111111111111111\n3333333333333333333333333333333333333333\n4444444444444444444444444444444444444444\n" on its input
       And the fake git of the pass commit was asked for the blobs "1111111111111111111111111111111111111111 3333333333333333333333333333333333333333 4444444444444444444444444444444444444444"
 
-    Scenario: a pass that brings no blob asks for no size, and is committed
+    Scenario: a pass that brings no blob asks for no size and for no blob, and is refused: its published record is in none
       Given a fake git for the pass commit that records its calls
       And the fake git of the pass commit lists the entries "D:gone.txt:2"
-      When the host commits the pass "demo" through the fake git
-      Then the fake git of the pass commit was asked for no size and for no blob
+      When the host tries to commit the pass "demo" through the fake git
+      Then the pass commit is refused with "PASS_PUBLISHED_MISMATCH"
+      And the fake git of the pass commit was asked for no size and for no blob
+
+    Scenario: a published blob git gives with other bytes than the host published refuses the pass
+      Given a fake git for the pass commit that records its calls
+      And the fake git of the pass commit answers the call "cat-file blob cccccccccccccccccccccccccccccccccccccccc" with the bytes "{ }\n"
+      When the host tries to commit the pass "demo" through the fake git
+      Then the pass commit is refused with "PASS_PUBLISHED_MISMATCH"
 
     Scenario: a blob git says is above the bound refuses the pass, and is never asked for
       Given a fake git for the pass commit that records its calls

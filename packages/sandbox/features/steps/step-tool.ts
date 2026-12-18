@@ -147,6 +147,8 @@ interface Step {
   repository: InMemoryPassRepository;
   date: Date;
   publication?: Error;
+  /** A file of the published folder that the worktree keeps with other bytes than those the host published. */
+  altered?: string;
   /** The files of the launcher that the step cannot read. */
   missing: Set<string>;
   /** The files of the launcher that a scenario replaces, by path. */
@@ -734,6 +736,7 @@ const start = (s: Step, args: string): Promise<void> => {
         s.published.set(name, { ...files });
         for (const [file, text] of Object.entries(files))
           s.repository.files.set(`steps/${name}/${file}`, text);
+        if (s.altered !== undefined) s.repository.files.set(`steps/${name}/${s.altered}`, 'other bytes\n');
       },
     },
     repository: s.repository,
@@ -973,7 +976,8 @@ function stepFile(s: Step, name: string): string {
 Then('the approved Step intake still matches the Plan manifest byte for byte', function () {
   const { folder } = step(this);
   const { files_sha256: expected } = stored<{ files_sha256: Record<string, string> }>(this, 'planManifest');
-  assert.deepEqual(readdirSync(folder).sort(), Object.keys(expected).sort());
+  // plan.md stands beside the bundle the manifest binds: it shows the digest of the manifest (journal, §282).
+  assert.deepEqual(readdirSync(folder).sort(), [...Object.keys(expected), 'plan.md'].sort());
   for (const [file, digest] of Object.entries(expected)) {
     assert.equal(
       createHash('sha256')
@@ -1376,12 +1380,18 @@ Given('the step uses the materialized Plan folder', function () {
   s.folder = stored<string>(this, 'planFolder');
 });
 
-Then('the Step record binds the two approved input files', function () {
+Then('the Step record binds the approved bundle and the plan.md beside it', function () {
   const expected = stored<{ step: string; files_sha256: Record<string, string> }>(this, 'planManifest');
   const archive = step(this).published.get(expected.step);
   assert.ok(archive);
   const record = stepRecordSchema().parse(JSON.parse(archive['record.json']!));
-  assert.deepEqual(record.inputs, expected.files_sha256);
+  // The bundle the manifest binds, and the plan.md beside it that the approval binds (journal, §282).
+  const document = readFileSync(join(step(this).folder, 'plan.md'), 'utf8');
+  assert.deepEqual(record.inputs, {
+    ...expected.files_sha256,
+    'plan.md': createHash('sha256').update(document).digest('hex'),
+  });
+  assert.equal(archive['plan.md'], document);
   assert.equal(record.admission_sha256, step(this).acceptedAdmission);
 });
 

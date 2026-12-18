@@ -137,6 +137,37 @@ Feature: the step leaves its brief and its record in the worktree
       And the step published the folder "demo" and nothing else
       And the work branch of the step is still at its start commit
 
+    Scenario Outline: a published file the tree does not keep byte for byte is refused before the branch advances, even for a pass that keeps no proof: <file>
+      Given a step folder
+      And the step folder holds a step.json with a build and "no review"
+      And the step folder holds the file "plan.md" with the content "# Plan: demo"
+      And the step folder holds the file "spec.md" with the content "# Specification: demo"
+      And the build session writes the fixture "build-exact.jsonl"
+      And the worktree keeps other bytes than the published ones in the file "<file>" of the folder
+      When I run the step with the arguments "<folder>"
+      Then the step exits with 2
+      And the step stderr is "architect-os step: PASS_PUBLISHED_MISMATCH: \"steps/demo/<file>\" n'a pas les octets publiés"
+      And the step stdout is empty
+      And the work branch of the step is still at its start commit
+
+      Examples:
+        | file        |
+        | brief.md    |
+        | step.json   |
+        | spec.md     |
+        | plan.md     |
+        | record.json |
+
+    Scenario: control: the same pass whose tree keeps the published bytes is committed
+      Given a step folder
+      And the step folder holds a step.json with a build and "no review"
+      And the step folder holds the file "plan.md" with the content "# Plan: demo"
+      And the step folder holds the file "spec.md" with the content "# Specification: demo"
+      And the build session writes the fixture "build-exact.jsonl"
+      When I run the step with the arguments "<folder>"
+      Then the step exits with 0
+      And the work branch of the step is at the commit of the pass, which holds the folder "demo"
+
     Scenario: a pass that is refused is committed too, the next pass starting from its commit
       Given a step folder
       And the step folder holds a step.json with a build and "a review"

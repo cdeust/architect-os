@@ -51,7 +51,7 @@ interface Rules {
   start?: TreeFingerprint;
   branch?: string;
   end?: TreeFingerprint;
-  published: string[];
+  published: Record<string, string>;
   record: string;
   commit?: string;
   error?: unknown;
@@ -68,7 +68,7 @@ Given('a pass repository in memory on the branch {string}', function (branch: st
     branch,
     files: { 'a.txt': 'first\n', '.gitignore': '*.log\n' },
   });
-  this.state['passRules'] = { repository, published: [], record: '' } satisfies Rules;
+  this.state['passRules'] = { repository, published: {}, record: '' } satisfies Rules;
 });
 
 Given(
@@ -168,11 +168,13 @@ Given(
     const files: Record<string, string> = {
       'brief.md': 'Build.\n',
       'step.json': '{}\n',
+      'spec.md': '# Specification: p1\n',
+      'plan.md': '# Plan: p1\n',
       'record.json': r.record,
     };
     for (const [file, content] of Object.entries(files))
       r.repository.files.set(`steps/${name}/${file}`, content);
-    r.published = Object.keys(files);
+    r.published = files;
   },
 );
 
@@ -185,7 +187,7 @@ Given(
       tree,
       files: { 'a.txt': 'first\n' },
     });
-    this.state['passRules'] = { repository, published: [], record: '' } satisfies Rules;
+    this.state['passRules'] = { repository, published: {}, record: '' } satisfies Rules;
   },
 );
 
@@ -878,7 +880,7 @@ const fakePass = (): PassToCommit => ({
   branch: 'step/demo',
   start: { commit: C, tree: C, clean: true },
   end: { commit: C, tree: C, clean: false },
-  published: ['record.json'],
+  published: { 'record.json': '{}\n' },
   record: '{}\n',
   seconds: 1_763_458_200,
 });
@@ -1206,7 +1208,7 @@ Given(
       branch: 'step/demo',
       files: { 'a.txt': 'first\n', [path]: `${consoleKey()}\n` },
     });
-    this.state['passRules'] = { repository, published: [], record: '' } satisfies Rules;
+    this.state['passRules'] = { repository, published: {}, record: '' } satisfies Rules;
   },
 );
 

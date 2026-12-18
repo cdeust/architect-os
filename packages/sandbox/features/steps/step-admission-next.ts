@@ -268,6 +268,8 @@ function admitFirstPass(
     'brief.md': '# Approved plan inputs\n\nDeliver the verified commit.\n',
     'step.json': `${JSON.stringify(step, null, 2)}\n`,
     'scout.history.md': 'Where is the CI-only stop enforced?\n',
+    // The specification, a file of the bundle the manifest binds (journal, §282).
+    'spec.md': '# Specification: delivery\n',
   };
   for (const [file, text] of Object.entries(files)) writeFileSync(join(folder, file), text);
   // The document the operator approved, beside the bundle as `plan materialize` writes it, out of the manifest whose
@@ -382,6 +384,20 @@ function sealedBeforeApprovalAuthority(issued: issuer.IssuedAdmission): issuer.I
   return { path, approved_sha256 };
 }
 
+/**
+ * The receipt as it was sealed before §282, when the folder held no plan.md: the same payload without its digest,
+ * sealed by its own digest in place of the issued one. No issuer seals one any more.
+ */
+function sealedBeforeReadableDocuments(issued: issuer.IssuedAdmission): issuer.IssuedAdmission {
+  const sealed = JSON.parse(readFileSync(issued.path, 'utf8'));
+  delete sealed.payload.inputs_sha256['plan.md'];
+  const approved_sha256 = hash(JSON.stringify(sealed.payload));
+  const path = join(dirname(issued.path), `${basename(issued.path).split('-')[0]}-${approved_sha256}.json`);
+  writeFileSync(path, JSON.stringify({ ...sealed, approved_sha256 }) + '\n', { mode: 0o600, flag: 'wx' });
+  rmSync(issued.path);
+  return { path, approved_sha256 };
+}
+
 /** The state the scenarios of the next-pass issuer work on, once `published` and `retained` hold a refused pass. */
 function refusedFirstPass(
   world: SandboxWorld,
@@ -407,15 +423,19 @@ function refusedFirstPass(
   } satisfies NextIssuance;
 }
 
-const prepareRefusedStep = (version: 1 | 2, verdictReason?: () => string) =>
+const prepareRefusedStep = (version: 1 | 2, verdictReason?: () => string, before282 = false) =>
   function (this: SandboxWorld, nextName: string) {
-    const first = admitFirstPass(this, version, 'delivery', {
+    const admitted = admitFirstPass(this, version, 'delivery', {
       build: { model: 'claude-sonnet-5-5', effort: 'medium', limitSeconds: 600 },
       scouts: [{ name: 'history', model: 'claude-sonnet-5-5', effort: 'low', limitSeconds: 300 }],
       checks: [{ name: 'unit', command: ['npm', 'test'], limitSeconds: 60 }],
       reviews: [{ name: 'quality', model: 'claude-opus-5-5', effort: 'high', limitSeconds: 900 }],
       acceptance: ['AC-001'],
     });
+    const { 'plan.md': _document, ...bundle } = admitted.files;
+    const first = before282
+      ? { ...admitted, files: bundle, receipt: sealedBeforeReadableDocuments(admitted.receipt) }
+      : admitted;
     const runId = `test-admit-next-${randomUUID().slice(0, 8)}`;
     const runStateRoot = join(first.runtimeRoot, 'state', 'steps', runId);
     this.cleanups.push(() => rmSync(runStateRoot, { recursive: true, force: true }));
@@ -458,6 +478,11 @@ Then(
 Given(
   'a refused pass 1 Step with its sealed receipt, retained state and step:next folder {string}',
   prepareRefusedStep(2),
+);
+
+Given(
+  'a refused pass 1 Step admitted before §282, without plan.md, with its sealed receipt, retained state and step:next folder {string}',
+  prepareRefusedStep(2, undefined, true),
 );
 
 Given(
@@ -623,7 +648,13 @@ Given(
     assert.equal(record.outcome, 'refused');
     assert.equal(record.admission_sha256, first.receipt.approved_sha256);
     // The order `runStep` writes, which is not the sorted order of the receipt: the joint must hold on it.
-    assert.deepEqual(Object.keys(record.inputs), ['brief.md', 'step.json', 'scout.history.md', 'plan.md']);
+    assert.deepEqual(Object.keys(record.inputs), [
+      'brief.md',
+      'step.json',
+      'scout.history.md',
+      'spec.md',
+      'plan.md',
+    ]);
     assert.equal(fingerprintTree(worktree).clean, true);
   },
 );
@@ -1029,6 +1060,7 @@ When(
       'brief.md': readFileSync(join(item.nextFolder, 'brief.md'), 'utf8'),
       'step.json': readFileSync(join(item.nextFolder, 'step.json'), 'utf8'),
       'scout.history.md': readFileSync(join(item.nextFolder, 'scout.history.md'), 'utf8'),
+      'spec.md': readFileSync(join(item.nextFolder, 'spec.md'), 'utf8'),
       'plan.md': readFileSync(join(item.nextFolder, 'plan.md'), 'utf8'),
     };
     const runId2 = `test-admit-next-${randomUUID().slice(0, 8)}`;
@@ -1069,6 +1101,7 @@ function subjectForFolder(
         readFileSync(join(folder, `scout.${name}.md`), 'utf8'),
       ]),
     ),
+    'spec.md': readFileSync(join(folder, 'spec.md'), 'utf8'),
     'plan.md': readFileSync(join(folder, 'plan.md'), 'utf8'),
   };
   return {
@@ -1287,6 +1320,7 @@ Then('requireStepAdmission enforces every relaunch invariant and scout digest ch
       'scout.zeta.md': hash('Zeta question\n'),
       'scout.history.md': sealed.payload.manifest.files_sha256['scout.history.md']!,
       'scout.alpha.md': hash('Alpha question\n'),
+      'spec.md': sealed.payload.manifest.files_sha256['spec.md']!,
     },
   };
   const twoScoutReceipt = reseal({

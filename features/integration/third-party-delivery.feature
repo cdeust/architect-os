@@ -19,6 +19,7 @@ Feature: Offline end-to-end delivery of a Step to a third-party repository
     And the host delivers the step "delivery" to the bare remote and scripted forge client
     Then the third-party delivery succeeds without pushing main or a trial branch
     And the private completion proof binds the delivered commit to every reviewed acceptance criterion
+    And the pass commit of the third-party Step holds the plan.md the operator approved and the spec.md of its bundle, byte for byte
     And the review of the third-party Step received the REVIEW.md of the destination commit, not the one its build wrote
     And the record of the third-party Step keeps the destination commit and the hash of that REVIEW.md
     And the build of the third-party Step received the skill of the destination commit, and its record keeps its hash
@@ -59,6 +60,8 @@ Feature: Offline end-to-end delivery of a Step to a third-party repository
     Examples:
       | artifact    |
       | record.json |
+      | plan.md     |
+      | spec.md     |
 
   Scenario Outline: A different Define route cannot supply a Plan to an otherwise valid delivery
     Given an isolated Define plugin that returns delivery tickets
