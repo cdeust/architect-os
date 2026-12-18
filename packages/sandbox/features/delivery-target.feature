@@ -16,6 +16,18 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
   whatever is written there but "none" is refused, TARGET_GATE_OUTSIDE_LAUNCHER. Unless a scenario says the description
   is read on the host, it is parsed as the launcher's.
 
+  Rule: a planning read says what judges the change before delivery (docs/design/journal/280.md)
+
+    Scenario Outline: the planning read of <target> says the gate is <gated> and splits its checks
+      When the planning read of <target> is taken
+      Then the planning read says the gate is <gated>, with the declared checks "<declared>" and the names alone "<alone>"
+
+      Examples:
+        | target                                          | gated  | declared | alone |
+        | the launcher's own target                       | judged | none     | none  |
+        | a host description declaring "test" naming "lint" | absent | test     | lint  |
+        | a host description requiring no check           | absent | none     | none  |
+
   Rule: the base form is accepted
 
     Scenario: the base form of these scenarios is accepted

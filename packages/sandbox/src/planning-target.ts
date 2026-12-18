@@ -104,9 +104,10 @@ export function targetDescription(
     checks,
     // The same accepted bytes, read for the declarations of the checks the description requires (journal §280).
     required: requiredStepChecks(raw),
-    // Whether a gate stands for the acceptance of the change: only the launcher's own target may declare one; a
-    // description read on the host never does (its command would run outside any sandbox).
-    gated: isLauncherTarget && (raw as { requires: { gate: unknown } }).requires.gate !== 'none',
+    // Whether a gate stands for the acceptance of the change. Only the launcher's own target may declare one: the
+    // reading on the host has already refused any other value than "none" (TARGET_GATE_OUTSIDE_LAUNCHER). The reading of
+    // the launcher's target never returns its gate, so the accepted bytes say whether there is one.
+    gated: (raw as { requires: { gate: unknown } }).requires.gate !== 'none',
     // Bound a later local stability check to the very bytes read here, without expanding the sealed target.
     targetBytes: bytes.byteLength,
     target: {
