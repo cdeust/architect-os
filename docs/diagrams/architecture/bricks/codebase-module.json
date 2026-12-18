@@ -1,0 +1,12 @@
+{
+  "anchor": "platform",
+  "slot": 11,
+  "title": "Codebase as a sandboxed module",
+  "status": "next",
+  "text": "A pinned, attested release of ai-architect-mcp-codebase under its own profile, the tree read only, behind a port; its brief passed to Spec as data, then Plan files, review and scouts.",
+  "practice": {
+    "name": "Plan mode",
+    "pages": "p. 19-20"
+  },
+  "roadmap": ["Codebase as a sandboxed module"]
+}

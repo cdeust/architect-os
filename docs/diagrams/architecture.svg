@@ -250,16 +250,17 @@ label = 12 mono
 </g>
 <!-- place intent-spec 8 -->
 <!-- brick spec-release -->
-<g id="brick-spec-release" role="group" aria-label="A Spec release and a gated self-run · next" data-status="next">
-<title>A Spec release and a gated self-run · next</title>
-<desc>Both the live demo (§162) and local replay (§244) pinned source builds. Still due: a published Spec release and live delivery on architect-os with gate and hosted CI.</desc>
+<g id="brick-spec-release" role="group" aria-label="A Spec release, sandboxed and gated · next" data-status="next">
+<title>A Spec release, sandboxed and gated · next</title>
+<desc>Both the live demo (§162) and local replay (§244) pinned source builds. Still due: a published Spec release, run under its own profile with no network and pinned whole, and live delivery on architect-os with gate and hosted CI.</desc>
 <path d="M1072 940H1508Q1518 940 1518 950V1102Q1518 1126 1494 1126H1058Q1048 1126 1048 1116V964Q1048 940 1072 940Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
 <rect x="1072" y="961" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
 <text x="1090" y="972" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
-<text x="1072" y="1002" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">A Spec release and a gated self-run</text>
+<text x="1072" y="1002" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">A Spec release, sandboxed and gated</text>
 <text x="1072" y="1028" data-type-role="brick-text" font-size="15" fill="#4b4038">Both the live demo (§162) and local replay (§244) pinned</text>
-<text x="1072" y="1048" data-type-role="brick-text" font-size="15" fill="#4b4038">source builds. Still due: a published Spec release and live</text>
-<text x="1072" y="1068" data-type-role="brick-text" font-size="15" fill="#4b4038">delivery on architect-os with gate and hosted CI.</text>
+<text x="1072" y="1048" data-type-role="brick-text" font-size="15" fill="#4b4038">source builds. Still due: a published Spec release, run under its</text>
+<text x="1072" y="1068" data-type-role="brick-text" font-size="15" fill="#4b4038">own profile with no network and pinned whole, and live delivery</text>
+<text x="1072" y="1088" data-type-role="brick-text" font-size="15" fill="#4b4038">on architect-os with gate and hosted CI.</text>
 <text x="1072" y="1108" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Requirements &amp; design, p. 15-17</text>
 </g>
 <!-- place intent-spec 9 -->
@@ -1339,16 +1340,17 @@ label = 12 mono
 </g>
 <!-- place foundation 8 -->
 <!-- brick one-place-to-write -->
-<g id="brick-one-place-to-write" role="group" aria-label="One place to write · next" data-status="next">
-<title>One place to write · next</title>
-<desc>What is copied, what is written and what drifts: one place for the state of a run.</desc>
+<g id="brick-one-place-to-write" role="group" aria-label="One place to write, a list to read · next" data-status="next">
+<title>One place to write, a list to read · next</title>
+<desc>What is copied, what is written and what drifts: one place for the state of a run. A session reads only that place, its engine and the repository&apos;s .git; today it reads all but 16 paths.</desc>
 <path d="M1072 7748H1508Q1518 7748 1518 7758V7910Q1518 7934 1494 7934H1058Q1048 7934 1048 7924V7772Q1048 7748 1072 7748Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
 <rect x="1072" y="7769" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
 <text x="1090" y="7780" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
-<text x="1072" y="7810" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">One place to write</text>
+<text x="1072" y="7810" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">One place to write, a list to read</text>
 <text x="1072" y="7836" data-type-role="brick-text" font-size="15" fill="#4b4038">What is copied, what is written and what drifts: one place for</text>
-<text x="1072" y="7856" data-type-role="brick-text" font-size="15" fill="#4b4038">the state of a run.</text>
-<text x="1072" y="7916" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: none, workstation hygiene, ours</text>
+<text x="1072" y="7856" data-type-role="brick-text" font-size="15" fill="#4b4038">the state of a run. A session reads only that place, its engine</text>
+<text x="1072" y="7876" data-type-role="brick-text" font-size="15" fill="#4b4038">and the repository&apos;s .git; today it reads all but 16 paths.</text>
+<text x="1072" y="7916" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Hooks, p. 40-43</text>
 </g>
 <!-- place foundation 9 -->
 <!-- brick one-copy-of-dependencies -->
@@ -1533,5 +1535,31 @@ label = 12 mono
 <text x="88" y="9170" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: none, not a stage of the playbook</text>
 </g>
 <!-- place platform 10 -->
+<!-- brick gateway-refuses-first -->
+<g id="brick-gateway-refuses-first" role="group" aria-label="The gateway refuses before it reads · next" data-status="next">
+<title>The gateway refuses before it reads · next</title>
+<desc>The bearer checked before any byte of the body is read, and the body bounded from the contract on both hosts; the catalogue no longer answers without a bearer.</desc>
+<path d="M576 9002H1016Q1026 9002 1026 9012V9162Q1026 9188 1000 9188H566Q556 9188 556 9178V9022Q556 9002 576 9002Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
+<rect x="580" y="9023" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<text x="598" y="9034" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
+<text x="580" y="9064" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The gateway refuses before it reads</text>
+<text x="580" y="9090" data-type-role="brick-text" font-size="15" fill="#4b4038">The bearer checked before any byte of the body is read, and</text>
+<text x="580" y="9110" data-type-role="brick-text" font-size="15" fill="#4b4038">the body bounded from the contract on both hosts; the</text>
+<text x="580" y="9130" data-type-role="brick-text" font-size="15" fill="#4b4038">catalogue no longer answers without a bearer.</text>
+<text x="580" y="9170" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: none, not a stage of the playbook</text>
+</g>
 <!-- place platform 11 -->
+<!-- brick codebase-module -->
+<g id="brick-codebase-module" role="group" aria-label="Codebase as a sandboxed module · next" data-status="next">
+<title>Codebase as a sandboxed module · next</title>
+<desc>A pinned, attested release of ai-architect-mcp-codebase under its own profile, the tree read only, behind a port; its brief passed to Spec as data, then Plan files, review and scouts.</desc>
+<path d="M1060 9002H1496Q1518 9002 1518 9024V9176Q1518 9188 1506 9188H1074Q1048 9188 1048 9162V9014Q1048 9002 1060 9002Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
+<rect x="1072" y="9023" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<text x="1090" y="9034" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
+<text x="1072" y="9064" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Codebase as a sandboxed module</text>
+<text x="1072" y="9090" data-type-role="brick-text" font-size="15" fill="#4b4038">A pinned, attested release of ai-architect-mcp-codebase under</text>
+<text x="1072" y="9110" data-type-role="brick-text" font-size="15" fill="#4b4038">its own profile, the tree read only, behind a port; its brief passed</text>
+<text x="1072" y="9130" data-type-role="brick-text" font-size="15" fill="#4b4038">to Spec as data, then Plan files, review and scouts.</text>
+<text x="1072" y="9170" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Plan mode, p. 19-20</text>
+</g>
 </svg>

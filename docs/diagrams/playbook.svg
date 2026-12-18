@@ -124,8 +124,8 @@ label = 12 mono
 <text x="330" y="430" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">2 of 2 ready</text>
 </g>
 <!-- practice plan-mode -->
-<g id="practice-plan-mode" role="group" aria-label="Plan mode, p. 19-21: covered, 4 of 5 ready. The approval, written by the issuer alone (approval-authority) · ready; The Anthropic model preset, connected (model-preset) · next; One issuer of admission receipts (one-issuer) · ready; The Plan, approved by its hashes (plan-approval) · ready; plan.md: the files and the risks (plan-files-risks) · ready" data-coverage="covered">
-<title>Plan mode, p. 19-21: covered, 4 of 5 ready. The approval, written by the issuer alone (approval-authority) · ready; The Anthropic model preset, connected (model-preset) · next; One issuer of admission receipts (one-issuer) · ready; The Plan, approved by its hashes (plan-approval) · ready; plan.md: the files and the risks (plan-files-risks) · ready</title>
+<g id="practice-plan-mode" role="group" aria-label="Plan mode, p. 19-21: covered, 4 of 6 ready. The approval, written by the issuer alone (approval-authority) · ready; Codebase as a sandboxed module (codebase-module) · next; The Anthropic model preset, connected (model-preset) · next; One issuer of admission receipts (one-issuer) · ready; The Plan, approved by its hashes (plan-approval) · ready; plan.md: the files and the risks (plan-files-risks) · ready" data-coverage="covered">
+<title>Plan mode, p. 19-21: covered, 4 of 6 ready. The approval, written by the issuer alone (approval-authority) · ready; Codebase as a sandboxed module (codebase-module) · next; The Anthropic model preset, connected (model-preset) · next; One issuer of admission receipts (one-issuer) · ready; The Plan, approved by its hashes (plan-approval) · ready; plan.md: the files and the risks (plan-files-risks) · ready</title>
 <path d="M576 320H790Q800 320 800 330V466Q800 480 786 480H572Q562 480 562 470V334Q562 320 576 320Z" fill="#e2ddd6"/>
 <path d="M574 314H788Q798 314 798 324V460Q798 474 784 474H570Q560 474 560 464V328Q560 314 574 314Z" fill="#dce6dc" stroke="#dad5ce"/>
 <rect x="567" y="332" width="3" height="124" rx="1.5" fill="#cf6e39"/>
@@ -137,7 +137,8 @@ label = 12 mono
 <rect x="610" y="394" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
 <rect x="626" y="394" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
 <rect x="642" y="394" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
-<text x="578" y="430" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">4 of 5 ready</text>
+<rect x="658" y="394" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<text x="578" y="430" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">4 of 6 ready</text>
 </g>
 <!-- practice feedback-loop -->
 <g id="practice-feedback-loop" role="group" aria-label="Feedback loop, p. 31-33: covered, 3 of 7 ready. Checks with no model (checks) · ready; Fresh inputs (fresh-inputs) · ready; Scenarios written apart, then frozen (frozen-scenarios) · next; Every test, a Gherkin scenario (gherkin-suite) · ready; Mutation as a phase of the Step (mutation-phase) · next; The duration of the suite (suite-duration) · next; Gated replay across two subjects (verification-e2e) · next" data-coverage="covered">
@@ -158,8 +159,8 @@ label = 12 mono
 <text x="826" y="430" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">3 of 7 ready</text>
 </g>
 <!-- practice hooks -->
-<g id="practice-hooks" role="group" aria-label="Hooks, p. 40-43: partial, 4 of 5 ready, gap C-6. Gates: receipt, ruleset, resolver (approval-gates) · ready; The host holds every credential (host-credential) · ready; Guardrails the kernel enforces (kernel-guardrails) · ready; srt per role: five profiles (srt-per-role) · ready; No forge token in a subprocess (subprocess-token) · gap C-6" data-coverage="partial">
-<title>Hooks, p. 40-43: partial, 4 of 5 ready, gap C-6. Gates: receipt, ruleset, resolver (approval-gates) · ready; The host holds every credential (host-credential) · ready; Guardrails the kernel enforces (kernel-guardrails) · ready; srt per role: five profiles (srt-per-role) · ready; No forge token in a subprocess (subprocess-token) · gap C-6</title>
+<g id="practice-hooks" role="group" aria-label="Hooks, p. 40-43: partial, 4 of 6 ready, gap C-6. Gates: receipt, ruleset, resolver (approval-gates) · ready; The host holds every credential (host-credential) · ready; Guardrails the kernel enforces (kernel-guardrails) · ready; One place to write, a list to read (one-place-to-write) · next; srt per role: five profiles (srt-per-role) · ready; No forge token in a subprocess (subprocess-token) · gap C-6" data-coverage="partial">
+<title>Hooks, p. 40-43: partial, 4 of 6 ready, gap C-6. Gates: receipt, ruleset, resolver (approval-gates) · ready; The host holds every credential (host-credential) · ready; Guardrails the kernel enforces (kernel-guardrails) · ready; One place to write, a list to read (one-place-to-write) · next; srt per role: five profiles (srt-per-role) · ready; No forge token in a subprocess (subprocess-token) · gap C-6</title>
 <path d="M1320 320H1534Q1544 320 1544 330V466Q1544 480 1530 480H1316Q1306 480 1306 470V334Q1306 320 1320 320Z" fill="#e2ddd6"/>
 <path d="M1318 314H1532Q1542 314 1542 324V460Q1542 474 1528 474H1314Q1304 474 1304 464V328Q1304 314 1318 314Z" fill="#eae4d5" stroke="#dad5ce"/>
 <rect x="1311" y="332" width="3" height="124" rx="1.5" fill="#cf6e39"/>
@@ -171,7 +172,8 @@ label = 12 mono
 <rect x="1354" y="394" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
 <rect x="1370" y="394" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
 <rect x="1386" y="394" width="12" height="14" rx="3" fill="#845b00" stroke="#845b00"/>
-<text x="1322" y="430" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">4 of 5 ready</text>
+<rect x="1402" y="394" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<text x="1322" y="430" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">4 of 6 ready</text>
 <text x="1322" y="452" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#845b00">gap C-6</text>
 </g>
 <!-- practice skills -->
@@ -239,8 +241,8 @@ label = 12 mono
 <text x="1074" y="702" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">5 of 8 ready</text>
 </g>
 <!-- practice requirements-design -->
-<g id="practice-requirements-design" role="group" aria-label="Requirements &amp; design, p. 15-17: covered, 4 of 8 ready · 1 n/a. Define v1, from a pinned bundle (define-reader) · ready; The evidence desk, S.3 and S.4 (evidence-desk-next) · next; The evidence desk (evidence-desk) · ready; Explorations before the Plan (explorations) · next; A spec fired by the intent&apos;s merge (intent-merge-trigger) · n/a; A judge from another provider (other-judge) · next; plan:spec, Spec on read-only sessions (plan-spec) · ready; Spec to Step: one policy snapshot (policy-skills) · ready; A Spec release and a gated self-run (spec-release) · next" data-coverage="covered">
-<title>Requirements &amp; design, p. 15-17: covered, 4 of 8 ready · 1 n/a. Define v1, from a pinned bundle (define-reader) · ready; The evidence desk, S.3 and S.4 (evidence-desk-next) · next; The evidence desk (evidence-desk) · ready; Explorations before the Plan (explorations) · next; A spec fired by the intent&apos;s merge (intent-merge-trigger) · n/a; A judge from another provider (other-judge) · next; plan:spec, Spec on read-only sessions (plan-spec) · ready; Spec to Step: one policy snapshot (policy-skills) · ready; A Spec release and a gated self-run (spec-release) · next</title>
+<g id="practice-requirements-design" role="group" aria-label="Requirements &amp; design, p. 15-17: covered, 4 of 8 ready · 1 n/a. Define v1, from a pinned bundle (define-reader) · ready; The evidence desk, S.3 and S.4 (evidence-desk-next) · next; The evidence desk (evidence-desk) · ready; Explorations before the Plan (explorations) · next; A spec fired by the intent&apos;s merge (intent-merge-trigger) · n/a; A judge from another provider (other-judge) · next; plan:spec, Spec on read-only sessions (plan-spec) · ready; Spec to Step: one policy snapshot (policy-skills) · ready; A Spec release, sandboxed and gated (spec-release) · next" data-coverage="covered">
+<title>Requirements &amp; design, p. 15-17: covered, 4 of 8 ready · 1 n/a. Define v1, from a pinned bundle (define-reader) · ready; The evidence desk, S.3 and S.4 (evidence-desk-next) · next; The evidence desk (evidence-desk) · ready; Explorations before the Plan (explorations) · next; A spec fired by the intent&apos;s merge (intent-merge-trigger) · n/a; A judge from another provider (other-judge) · next; plan:spec, Spec on read-only sessions (plan-spec) · ready; Spec to Step: one policy snapshot (policy-skills) · ready; A Spec release, sandboxed and gated (spec-release) · next</title>
 <path d="M328 864H542Q552 864 552 874V1038Q552 1052 538 1052H324Q314 1052 314 1042V878Q314 864 328 864Z" fill="#e2ddd6"/>
 <path d="M326 858H540Q550 858 550 868V1032Q550 1046 536 1046H322Q312 1046 312 1036V872Q312 858 326 858Z" fill="#dce6dc" stroke="#dad5ce"/>
 <text x="330" y="898" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Requirements &amp;</text>
