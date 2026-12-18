@@ -308,7 +308,7 @@ export class SandboxCodeGraph implements CodeGraph {
     // An abort before or during the start of the sandbox is seen here; one during the reading ends it at once.
     const stop = () => client.interrupt(new Refusal('CODE_GRAPH_INTERRUPTED', interruptedBy(interruption)));
     if (interruption.aborted) stop();
-    interruption.addEventListener('abort', stop, { once: true });
+    interruption.addEventListener('abort', stop);
     const hello = Initialized.safeParse(
       await client.request('initialize', {
         protocolVersion: PROTOCOL_VERSION,

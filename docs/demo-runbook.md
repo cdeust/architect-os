@@ -179,9 +179,11 @@ verification, eleven requirements, 26 acceptance criteria linked to them, `## Fi
 eleven risks, the execution policy with the `test` check and the models, and `## Independent planning review`
 (`Define: anthropic / claude-fable-5-2 -> anthropic / claude-opus-5-5 (clear)`, the same for the Plan).
 
-**Where Codebase will plug in.** `## Files` and `## Risks` are where the module "Codebase as a sandboxed module" will
-check the files of the Plan against the tree of the target. That module is being built in a separate change. Today one
-risk says so itself: "The repository was not inspected for this proposal". Point to that line.
+**Where Codebase plugs in.** `plan prepare-graph` ([Plan](plan.md)) reads the tree of the target with the pinned
+Codebase under srt and prints, beside the preview, which files of `## Files` the graph knows and which it does not. It is
+data, outside the Markdown the client approves: a file the Plan creates is unknown by right. The risk "The repository was
+not inspected for this proposal" still stands in the Markdown, because the preview does not feed the graph back into the
+Plan yet. Point to that line.
 
 What the client sees: the Plan in Markdown, the only thing they are asked to approve. Open `$P/plan.md` and read it
 with them, in order: objective, requirements, acceptance criteria, files, risks. Their agreement, or the corrections
