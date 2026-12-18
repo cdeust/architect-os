@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import {
   parseDeliveryTarget,
   parseLauncherTargetForAdmission,
+  parseTargetDemands,
   requiredStepChecks,
 } from '../../src/delivery-target.js';
 import { parseLauncherDeliveryTarget } from '../../src/launcher-delivery-target.js';
@@ -273,3 +274,11 @@ Then(
     assert.deepEqual(read.checks.undeclared, names(alone));
   },
 );
+
+When('the demands of the delivery target on the delivery are read', function () {
+  this.state['deliveryDemands'] = parseTargetDemands(scene(this).raw);
+});
+
+Then('the delivery target demands {string}', function (expected: string) {
+  assert.deepEqual(this.state['deliveryDemands'], { ok: true, demands: JSON.parse(expected) });
+});
