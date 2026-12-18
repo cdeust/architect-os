@@ -25,7 +25,7 @@
       "commands": ["plan", "admit"],
       "owners": ["tools/plan", "packages/sandbox/src/step-admission-issuer.ts"],
       "practices": [{ "name": "Plan mode", "pages": "p. 19-20" }],
-      "rows": 2
+      "rows": 3
     },
     {
       "id": "build",

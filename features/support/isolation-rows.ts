@@ -2,11 +2,11 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadTemplate, type ProfileTemplate } from '@architect-os/sandbox';
 
-// docs/diagrams/isolation-profiles.svg is produced here whole, from the five profile files of packages/sandbox/profiles
+// docs/diagrams/isolation-profiles.svg is produced here whole, from the six profile files of packages/sandbox/profiles
 // (`npm run diagram:isolation` writes it). features/arch/isolation-diagram.feature requires the whole file to equal what
 // this produces. No part of that file is written by hand.
 
-export const PROFILES = ['builder', 'reviewer', 'checker', 'worker', 'module'] as const;
+export const PROFILES = ['builder', 'reviewer', 'checker', 'worker', 'module', 'codebase'] as const;
 
 /** What a row says a session is: the role of the profile, not a list of its file. */
 const ROLE: Record<(typeof PROFILES)[number], string> = {
@@ -15,6 +15,7 @@ const ROLE: Record<(typeof PROFILES)[number], string> = {
   checker: 'a check of a step: a command, no model',
   worker: 'the agent worker of one task',
   module: 'a platform module, MCP on its stdio',
+  codebase: 'the pinned Codebase the host launches, MCP on its stdio',
 };
 
 /** The table starts here; its right edge is at `BORDER`, inside the frame of the image (`WIDTH`). */
@@ -162,15 +163,15 @@ function row(
   };
 }
 
-/** What the five files say of the paths denied for reading: one count when the lists are the same, else one per file. */
+/** What the six files say of the paths denied for reading: one count when the lists are the same, else one per file. */
 function deniedSentence(profiles: Record<string, ProfileTemplate>): string {
   const lists = PROFILES.map((name) => (profiles[name] as ProfileTemplate).srt.filesystem.denyRead);
   const same = lists.every(
     (list) => list.length === lists[0]?.length && list.every((p, i) => p === lists[0]?.[i]),
   );
   const where = 'read in srt.filesystem.denyRead';
-  if (same) return `${String(lists[0]?.length)} paths, the same list in the five profiles; ${where}`;
-  return `${PROFILES.map((name, i) => `${name} ${String(lists[i]?.length)}`).join(', ')}: the five lists differ; ${where}`;
+  if (same) return `${String(lists[0]?.length)} paths, the same list in the six profiles; ${where}`;
+  return `${PROFILES.map((name, i) => `${name} ${String(lists[i]?.length)}`).join(', ')}: the six lists differ; ${where}`;
 }
 
 /** The texts of the image that are constants; a parameter of `profilesImage` so that a scenario can give a longer one. */
@@ -181,7 +182,7 @@ export interface ImageTexts {
   roles: Record<(typeof PROFILES)[number], string>;
 }
 export const TEXTS: ImageTexts = {
-  title: 'What each profile opens: the five profiles of the isolation',
+  title: 'What each profile opens: the six profiles of the isolation',
   subtitle:
     'packages/sandbox/profiles, one row per file; produced by npm run diagram:isolation, never edited by hand',
   header:
@@ -189,10 +190,10 @@ export const TEXTS: ImageTexts = {
   roles: ROLE,
 };
 const DESCRIPTION =
-  'One row for each of the five profiles of the isolation, builder, reviewer, checker, worker and module: its role, the paths it opens for writing, the paths it closes for writing, the hosts its network list allows, and the variables of its environment that hold a token. A last row counts the paths denied for reading: one count when the five lists are the same, else one per profile. The image is produced from the five files of packages/sandbox/profiles by one function, and the gate requires the file to equal what it produces.';
+  'One row for each of the six profiles of the isolation, builder, reviewer, checker, worker, module and codebase: its role, the paths it opens for writing, the paths it closes for writing, the hosts its network list allows, and the variables of its environment that hold a token. A last row counts the paths denied for reading: one count when the six lists are the same, else one per profile. The image is produced from the six files of packages/sandbox/profiles by one function, and the gate requires the file to equal what it produces.';
 
 /**
- * The whole image: its title and description, the five rows, then the row that counts the paths denied for reading.
+ * The whole image: its title and description, the six rows, then the row that counts the paths denied for reading.
  * Refused if a text does not fit the room of its line.
  */
 export function profilesImage(profiles: Record<string, ProfileTemplate>, texts: ImageTexts = TEXTS): string {
@@ -227,7 +228,7 @@ export function profilesImage(profiles: Record<string, ProfileTemplate>, texts: 
   ].join('\n');
 }
 
-/** The five profiles of a directory of profile files. */
+/** The six profiles of a directory of profile files. */
 export function loadProfiles(dir: string): Record<string, ProfileTemplate> {
   const loaded: Record<string, ProfileTemplate> = {};
   for (const name of PROFILES) loaded[name] = structuredClone(loadTemplate(dir, name));
@@ -239,7 +240,7 @@ export const IMAGE_FILE = join('docs', 'diagrams', 'isolation-profiles.svg');
 export const PROFILES_DIR = join('packages', 'sandbox', 'profiles');
 
 /**
- * What `npm run diagram:isolation` does, under `root`: writes IMAGE_FILE whole from the five profile files, only if it
+ * What `npm run diagram:isolation` does, under `root`: writes IMAGE_FILE whole from the six profile files, only if it
  * differs, and returns whether it wrote. It starts no process and writes no other file.
  */
 export function writeProfilesImage(root: string): boolean {

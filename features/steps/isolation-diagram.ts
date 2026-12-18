@@ -34,7 +34,7 @@ import {
 import type { ArchitectWorld } from '../support/world.js';
 
 // The scenarios of features/arch/isolation-diagram.feature. Two files, two guarantees: docs/diagrams/isolation-profiles.svg
-// is the image that features/support/isolation-rows.ts produces from the five profile files, and the whole file must
+// is the image that features/support/isolation-rows.ts produces from the six profile files, and the whole file must
 // equal it; the sentences of docs/diagrams/architecture.svg are written by hand in the files it is generated from, and
 // only a tripwire reads them. The text of the file under test
 // is the one the step "the text of the committed file" stores under `sourceText`.
@@ -320,7 +320,7 @@ function tripwire(svg: string, profiles: Record<string, ProfileTemplate>): strin
   return findings;
 }
 
-Given('the five committed profile files of packages\\/sandbox', function () {
+Given('the six committed profile files of packages\\/sandbox', function () {
   this.state['profileTemplates'] = loadProfiles(join(ROOT, 'packages', 'sandbox', 'profiles'));
 });
 
@@ -333,7 +333,7 @@ When(
   },
 );
 
-Then('the generated image is what the five profiles give', function () {
+Then('the generated image is what the six profiles give', function () {
   assert.deepEqual(compareImage(stored<string>(this, 'sourceText'), templates(this)), []);
 });
 
@@ -401,7 +401,7 @@ Then(
 Then('the image is refused because the sentence of the denied reads does not fit its line', function () {
   assert.match(
     produced(templates(this)),
-    /^a text of kind denied does not fit its line \(\d+ characters, 121 at most at 11 px\): builder \d+, reviewer \d+, checker \d+, worker \d+, module \d+: the five lists differ; read in srt\.filesystem\.denyRead$/,
+    /^a text of kind denied does not fit its line \(\d+ characters, 121 at most at 11 px\): builder \d+, reviewer \d+, checker \d+, worker \d+, module \d+, codebase \d+: the six lists differ; read in srt\.filesystem\.denyRead$/,
   );
 });
 
@@ -422,7 +422,7 @@ When('the profile {string} gains {int} write paths', function (name: string, cou
   for (let i = 0; i < count; i++) writes.push(`\${tmp}/path-number-${i}`);
 });
 
-When('each of the five profiles gains {int} paths denied for reading', function (count: number) {
+When('each of the six profiles gains {int} paths denied for reading', function (count: number) {
   for (const [name, template] of Object.entries(templates(this)))
     for (let i = 0; i < count; i++) template.srt.filesystem.denyRead.push(`/denied-${name}-${i}`);
 });
@@ -501,7 +501,7 @@ function snapshot(root: string, dir = root): Map<string, string> {
   return entries;
 }
 
-Given('a temporary copy of the repository holding the five profiles and a folder of diagrams', function () {
+Given('a temporary copy of the repository holding the six profiles and a folder of diagrams', function () {
   const root = mkdtempSync(join(tmpdir(), 'aos-isolation-diagram-'));
   this.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
   mkdirSync(join(root, 'packages', 'sandbox'), { recursive: true });
