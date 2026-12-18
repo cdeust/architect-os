@@ -117,27 +117,55 @@ function proofsRefusal(
   return undefined;
 }
 
+/** Les critères d'un verdict qu'une réception relit : tous (`every`), ou les satisfaits seuls (`met`). */
+type ReadCriteria = 'every' | 'met';
+
+function criteriaRead(
+  verdict: ReviewVerdict,
+  expected: readonly string[],
+  read: (path: string) => string | undefined,
+  scope: ReadCriteria,
+): string | undefined {
+  const named = verdict.criteria.map(({ id }) => id);
+  if (JSON.stringify(named) !== JSON.stringify(expected))
+    return `critères du verdict ${JSON.stringify(named)}, attendus ${JSON.stringify(expected)}`;
+  for (const { id, status, evidence } of verdict.criteria) {
+    if (status === 'met' && evidence.length === 0) return `${id} satisfait sans preuve`;
+    if (scope === 'met' && status !== 'met') continue;
+    const refused = proofsRefusal(id, evidence, read);
+    if (refused !== undefined) return refused;
+  }
+  return undefined;
+}
+
 /**
  * Pourquoi l'hôte refuse les critères d'un verdict, ou `undefined` s'il les reçoit. Le verdict nomme exactement les
- * critères de l'étape, dans leur ordre ; un critère satisfait porte au moins une preuve, et chaque preuve est une ligne
- * que l'hôte retrouve telle quelle dans le worktree (`rejection`, la vérification des citations d'éclaireurs). Juger qu'une ligne satisfait le
- * critère reste au relecteur ; l'hôte établit seulement que ce qu'il cite existe.
+ * critères de l'étape, dans leur ordre ; un critère satisfait porte au moins une preuve, et chaque preuve citée, quel
+ * que soit le statut, est une ligne que l'hôte retrouve telle quelle dans le worktree (`rejection`, la vérification des
+ * citations d'éclaireurs) : le rapport de l'étape montre toute preuve citée comme une ligne que l'hôte a retrouvée
+ * (journal, §287). Juger qu'une ligne satisfait le critère reste au relecteur ; l'hôte établit seulement que ce qu'il
+ * cite existe.
  */
 export function criteriaRefusal(
   verdict: ReviewVerdict,
   expected: readonly string[],
   read: (path: string) => string | undefined,
 ): string | undefined {
-  const named = verdict.criteria.map(({ id }) => id);
-  if (JSON.stringify(named) !== JSON.stringify(expected))
-    return `critères du verdict ${JSON.stringify(named)}, attendus ${JSON.stringify(expected)}`;
-  for (const { id, status, evidence } of verdict.criteria) {
-    if (status !== 'met') continue;
-    if (evidence.length === 0) return `${id} satisfait sans preuve`;
-    const refused = proofsRefusal(id, evidence, read);
-    if (refused !== undefined) return refused;
-  }
-  return undefined;
+  return criteriaRead(verdict, expected, read, 'every');
+}
+
+/**
+ * La règle des critères sous laquelle les rejeux commités des spécimens ont été enregistrés (avant §287) : seules les
+ * preuves d'un critère satisfait sont relues. La preuve d'un rejeu ne garde que les fichiers que l'hôte a lus alors
+ * (`sources`) : elle ne peut pas répondre à la règle de `criteriaRefusal`, qui en lit d'autres, sans un nouveau rejeu
+ * réel (journal, §287, étape nommée *rejeu des spécimens de revue*).
+ */
+export function recordedCriteriaRefusal(
+  verdict: ReviewVerdict,
+  expected: readonly string[],
+  read: (path: string) => string | undefined,
+): string | undefined {
+  return criteriaRead(verdict, expected, read, 'met');
 }
 
 /**
@@ -241,12 +269,30 @@ function replayable(path: string): boolean {
   );
 }
 
+/** Le rejeu du scénario qu'un constat cite (de 1), ou le refus qui le nomme : le chemin sûr, le scénario retrouvé et localisé. */
+function scenarioReplay(
+  finding: number,
+  scenario: CitedScenario,
+  context: FindingsContext,
+): { refused: string } | Replay {
+  const at = `constat ${finding}`;
+  if (!replayable(scenario.file)) return { refused: `${at} : REVIEW_SCENARIO_UNSAFE` };
+  const missing = scenarioRejection(scenario, context.read);
+  if (missing !== undefined) return { refused: `${at} : REVIEW_SCENARIO_NOT_FOUND (${missing})` };
+  const located = context.locate(scenario.file);
+  if (located === undefined) return { refused: `${at} : REVIEW_SCENARIO_NOT_FOUND (chemin non localisé)` };
+  if (!replayable(located)) return { refused: `${at} : REVIEW_SCENARIO_UNSAFE` };
+  return { finding, target: `${located}:${scenario.line}` };
+}
+
 /**
  * Les constats d'un verdict, jugés sans lancer de processus : un refus par un nom, ou les scénarios cités à rejouer.
  * Refusés : un niveau que la grille n'admet pas (`REVIEW_LEVEL_OUT_OF_DIMENSION`), un constat de correction sans scénario
  * (`REVIEW_SCENARIO_REQUIRED`), un scénario que l'hôte ne retrouve pas ou ne sait pas nommer (`REVIEW_SCENARIO_NOT_FOUND`),
- * un chemin qui ne peut pas devenir un argument sûr (`REVIEW_SCENARIO_UNSAFE`), et plus de `cap` scénarios à rejouer
- * (`REVIEW_REPLAY_CAP`). Le cap est vérifié avant tout rejeu.
+ * un chemin qui ne peut pas devenir un argument sûr (`REVIEW_SCENARIO_UNSAFE`), une ligne citée que l'hôte ne retrouve
+ * pas telle quelle dans le worktree, quel que soit le niveau (`REVIEW_CITATION_NOT_FOUND`, journal §287 : le rapport la
+ * montre comme une ligne retrouvée), et plus de `cap` scénarios à rejouer (`REVIEW_REPLAY_CAP`). Le cap est vérifié
+ * avant tout rejeu.
  */
 export function findingsReplays(
   verdict: ReviewVerdict,
@@ -259,17 +305,13 @@ export function findingsReplays(
     if (!context.levels.includes(finding.level))
       return { refused: `${at} : REVIEW_LEVEL_OUT_OF_DIMENSION (${finding.level})` };
     const { scenario } = finding;
-    if (scenario === undefined) {
-      if (finding.level === 'correctness') return { refused: `${at} : REVIEW_SCENARIO_REQUIRED` };
-      continue;
-    }
-    if (!replayable(scenario.file)) return { refused: `${at} : REVIEW_SCENARIO_UNSAFE` };
-    const missing = scenarioRejection(scenario, context.read);
-    if (missing !== undefined) return { refused: `${at} : REVIEW_SCENARIO_NOT_FOUND (${missing})` };
-    const located = context.locate(scenario.file);
-    if (located === undefined) return { refused: `${at} : REVIEW_SCENARIO_NOT_FOUND (chemin non localisé)` };
-    if (!replayable(located)) return { refused: `${at} : REVIEW_SCENARIO_UNSAFE` };
-    replays.push({ finding: index + 1, target: `${located}:${scenario.line}` });
+    if (scenario === undefined && finding.level === 'correctness')
+      return { refused: `${at} : REVIEW_SCENARIO_REQUIRED` };
+    const replay = scenario === undefined ? undefined : scenarioReplay(index + 1, scenario, context);
+    if (replay !== undefined && 'refused' in replay) return replay;
+    const cited = rejection(finding, context.read);
+    if (cited !== undefined) return { refused: `${at} : REVIEW_CITATION_NOT_FOUND (${cited})` };
+    if (replay !== undefined) replays.push(replay);
   }
   if (replays.length > cap) return { refused: `REVIEW_REPLAY_CAP (${replays.length} > ${cap})` };
   return { replays };

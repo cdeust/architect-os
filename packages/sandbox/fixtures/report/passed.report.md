@@ -1,8 +1,10 @@
 # Report: `demo`
 
-What the step built, how it was checked and who reviewed it, written by the host once the last review was over. Architect OS laid out this page without a model, from the record of the step and the receipts of its reviews. Each text a model wrote is shown as written, in an indented code block, and an invisible character shows as a code.
+What the step built, how it was checked and who reviewed it, written by the host once the last review was over. Architect OS laid out this page without a model, from the record of the step and the receipts of its reviews. Each text a model wrote is shown as written, in an indented code block.
 
 Each quoted text stands under the session that wrote it: the build for its departures from the plan, each review for its verdict. The host reworded none of them, and a reason of the host that refused a verdict may quote one.
+
+A character a person cannot see shows in a quoted text as its code, `\u{…}`, and a backslash a text holds before `u{` shows as `\u{5c}`: each code stands for one character the host coded.
 
 - Admission receipt (SHA-256): `4444444444444444444444444444444444444444444444444444444444444444`
 
@@ -20,12 +22,12 @@ The change was written by the model `claude-sonnet-5-5` of `anthropic`, with `me
 
 The plan the operator approved is `plan.md`, next to this page, and its specification `spec.md`; the build was given `brief.md`, laid out from the same plan.
 
-The work items of the plan, and what their acceptance criteria came to:
+The work items of the plan, and how many judgments of their acceptance criteria by the reviews found them met:
 
-| Work item | Size (story points) | Acceptance criteria | Their status |
+| Work item | Size (story points) | Acceptance criteria | Judgments that found them met |
 | --- | --- | --- | --- |
-| `TICKET-001` | 3 | `AC-1` | met |
-| `TICKET-002` | 2 | `AC-2` | met |
+| `TICKET-001` | 3 | `AC-1` | 2 of 2 judgments |
+| `TICKET-002` | 2 | `AC-2` | 2 of 2 judgments |
 
 The departures from the plan the build declared:
 
@@ -52,13 +54,15 @@ The departures from the plan the build declared:
 
 ## Acceptance criteria and their proof
 
-For each acceptance criterion of the approved plan, whose text is in the specification next to this page, what each review decided and the lines of the change it cites as proof. The host checked that each cited line exists; judging that it proves the criterion is the review's.
+For each acceptance criterion of the step, what each review decided and the lines it cites as proof. The host found each cited line, as quoted, in the worktree the build left; judging that it proves the criterion is the review's.
+
+The text of each criterion is in `spec.md`, next to this page.
 
 ### `AC-1`
 
 - The review `correctness` found it met.
 
-  It cites these lines of the change:
+  It cites these lines, each found as quoted by the host:
 
       src/a.ts:1: export const kinds = ['a', 'b'];
 
@@ -68,7 +72,7 @@ For each acceptance criterion of the approved plan, whose text is in the specifi
 
 - The review `secure` found it met.
 
-  It cites these lines of the change:
+  It cites these lines, each found as quoted by the host:
 
       src/a.ts:1: export const kinds = ['a', 'b'];
 
@@ -80,7 +84,7 @@ For each acceptance criterion of the approved plan, whose text is in the specifi
 
 - The review `correctness` found it met.
 
-  It cites these lines of the change:
+  It cites these lines, each found as quoted by the host:
 
       src/a.ts:1: export const kinds = ['a', 'b'];
 
@@ -90,7 +94,7 @@ For each acceptance criterion of the approved plan, whose text is in the specifi
 
 - The review `secure` found it met.
 
-  It cites these lines of the change:
+  It cites these lines, each found as quoted by the host:
 
       src/a.ts:1: export const kinds = ['a', 'b'];
 
@@ -142,8 +146,9 @@ It names nothing it did not check.
 What the reviews left undecided or did not check, then what this page never establishes.
 
 - The review `correctness` names 1 thing it did not check, quoted under its verdict.
-- The host checked that each line a review cites exists in the change; it did not judge that the line proves what the review says.
-- The gate of the repository, continuous integration and mutation testing run at delivery, after this page was written: this page holds none of their results, and no count of surviving mutants is recorded for the step.
+- The target description admitted for this step asks the delivery for a gate of the host, green for the delivered commit, and for the jobs `test` and `mutation` of the workflow `ci` of continuous integration, green for the delivered commit before the work branch is pushed. This page, laid out before the delivery, holds none of its results.
+- The delivery applies the description it reads when it runs, and its part of the pull request says what it required.
+- The host found each line a review cites, as quoted, in the worktree the build left; it did not judge that the line proves what the review says.
 - The transcripts of the sessions and the files the host kept stay on the operator's machine: their SHA-256 is below, their text is not published.
 
 ## Receipts this page is bound to
@@ -155,6 +160,8 @@ The SHA-256 of each file the host laid out this page from. The record of the ste
 - `step.json`, next to this page: `ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356`.
 - `spec.md`, next to this page: `603c828a03383f98b82bf9c6787deeb5c40c02871a1b8d6ba14b0d538020a02b`.
 - `plan.md`, next to this page: `c3964bb3b70a957ec9b233c7dd3653f6ba17701ab00facf88ae1393dc6155577`.
+- `tools/plan/plan-form.json`, the words of this page, in the launcher: `1cbeb3275e6fc8261487d7effb77ff9a565e2987a6fb771b77fd7f5a4a1cb64c`.
+- `build.claims.json`, kept on the operator's machine under the run `r0fixture`: `9ab10f0f885c9c17b9bb160e685330f8e0891ef8f13bba2ae0d86091e62bb844`.
 - `check.types.json`, kept on the operator's machine under the run `r0fixture`: `cf4eea5f62e851636c7e2eb7827ee84fd6944e1a0fb501afb6ceb7670f5073c2`.
 - `review.correctness.verdict.json`, kept on the operator's machine under the run `r0fixture`: `207ac71b6f7a14bb4c4d4ffb36630320735b3df08165cc89b3229fd430f879c3`.
 - `review.secure.verdict.json`, kept on the operator's machine under the run `r0fixture`: `4ee21b5189f03d22d57ff3bdf85be7b72d59d8522f1893fc86f3c4953712974e`.
@@ -169,7 +176,7 @@ The SHA-256 of each file the host laid out this page from. The record of the ste
 - **Review**: A model session, other than the one that built the change, that reads it and judges each acceptance criterion.
 - **Effort**: How much reasoning a model session may spend, from low to max.
 - **Host**: The Architect OS program that runs on the operator's machine, starts every session and commits the result. No model can change what it does.
-- **Verdict**: What a review returns: accept, or request changes, with a status for each acceptance criterion and each declared departure. The host refuses a verdict that cites a line the change does not hold.
+- **Verdict**: What a review returns: accept, or request changes, with a status for each acceptance criterion and each declared departure. The host refuses a verdict that cites a line it does not find, as quoted, in the worktree the build left.
 - **Finding**: A problem a review reports, at a file and a line. A finding of the level proposal never blocks; any other blocks the step.
-- **Departure**: A point where the build says it did not follow the brief, and what it did instead. Each review verifies or refutes it.
+- **Departure**: A point where the build says it did not follow the brief, and what it did instead. Each review verifies it, refutes it or says it did not check it.
 - **Receipt**: A file the host wrote at a moment of the work, named here by its SHA-256, so anyone holding it can check it is the one this page was laid out from.

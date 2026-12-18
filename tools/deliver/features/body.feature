@@ -1,6 +1,6 @@
 Feature: The title and the body of the pull request a delivery opens (pure, from the report and the record of the step and what the delivery required)
-  The body opens with steps/<name>/report.md of the delivered commit, byte for byte, at the SHA-256 its record binds
-  (journal, §287); then the host renders, for a stranger, what the delivery alone knows from the typed fields of
+  The body opens with steps/<name>/report.md of the delivered commit, at the SHA-256 its record binds, each word by
+  which GitHub ends an issue made inert and nothing else changed (journal, §287); then the host renders, for a stranger, what the delivery alone knows from the typed fields of
   steps/<name>/record.json, the files under steps/<name>/ and the target description (docs/design/exigences-spec.md,
   §4; D4 §2.8). Every value of that part is in a code span and made inert: GitHub mentions no account, links no issue
   and closes none from it. The report is "# Report: `step`" and one line, and the commit is
@@ -21,7 +21,7 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
 
         This pull request was opened by Architect OS (`npm run deliver`) for the step `step` at the commit `1111111111111111111111111111111111111111`. Outcome of the step: `passed`.
 
-        The report above is [`steps/step/report.md`](https://github.com/cdeust/architect-os/blob/1111111111111111111111111111111111111111/steps/step/report.md) of this commit, byte for byte, at the SHA-256 that [`steps/step/record.json`](https://github.com/cdeust/architect-os/blob/1111111111111111111111111111111111111111/steps/step/record.json) binds. No model wrote this part: the host rendered it from typed fields of that record alone.
+        The report above is [`steps/step/report.md`](https://github.com/cdeust/architect-os/blob/1111111111111111111111111111111111111111/steps/step/report.md) of this commit, at the SHA-256 that [`steps/step/record.json`](https://github.com/cdeust/architect-os/blob/1111111111111111111111111111111111111111/steps/step/record.json) binds, with one difference: a zero-width space follows the first letter of each word by which GitHub ends an issue at merge, so that no text the report quotes ends one. No model wrote this part: the host rendered it from typed fields of that record alone.
 
         ### What was asked
 
@@ -82,7 +82,7 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
 
         This pull request was opened by Architect OS (`npm run deliver`) for the step `step` at the commit `1111111111111111111111111111111111111111`. Outcome of the step: `refused`.
 
-        The report above is [`steps/step/report.md`](https://github.com/cdeust/architect-os/blob/1111111111111111111111111111111111111111/steps/step/report.md) of this commit, byte for byte, at the SHA-256 that [`steps/step/record.json`](https://github.com/cdeust/architect-os/blob/1111111111111111111111111111111111111111/steps/step/record.json) binds. No model wrote this part: the host rendered it from typed fields of that record alone.
+        The report above is [`steps/step/report.md`](https://github.com/cdeust/architect-os/blob/1111111111111111111111111111111111111111/steps/step/report.md) of this commit, at the SHA-256 that [`steps/step/record.json`](https://github.com/cdeust/architect-os/blob/1111111111111111111111111111111111111111/steps/step/record.json) binds, with one difference: a zero-width space follows the first letter of each word by which GitHub ends an issue at merge, so that no text the report quotes ends one. No model wrote this part: the host rendered it from typed fields of that record alone.
 
         ### What was asked
 
@@ -302,6 +302,27 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
         | ${name}: closes          | step | step:{zw} c{zw}loses        |
         | Deliver ${name}          | @x#1 | Deliver @{zw}x#{zw}1        |
         | ${name} and ${name}      | step | step and ${name}            |
+
+  Rule: no word of the report ends an issue: a zero-width space follows the first letter of each, nothing else changes
+
+    GitHub reads the words that end an issue in the description of a pull request, and its documentation says nothing
+    of a code block (« Linking a pull request to an issue »): a text the report quotes is in one, so each such word of
+    the report is made inert, whoever wrote it.
+
+    Scenario Outline: a report that quotes "<quoted>"
+      Given the record of a step that passed, with one check and one review that accepted its criterion
+      And the report of the step quotes "<quoted>" in a block
+      When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
+      Then the body opens with the report, its quoted line now "<shown>", then its delivery part
+      And no word of the body ends an issue
+
+      Examples:
+        | quoted                         | shown                                  |
+        | closes #1                      | c{zw}loses #1                          |
+        | Fixes owner/repo#2             | F{zw}ixes owner/repo#2                 |
+        | RESOLVED: #3, fixed #4         | R{zw}ESOLVED: #3, f{zw}ixed #4         |
+        | close, closed, fix, resolve #5 | c{zw}lose, c{zw}losed, f{zw}ix, r{zw}esolve #5 |
+        | disclosed prefixes unresolved  | disclosed prefixes unresolved          |
 
   Rule: the report is read from the commit at the SHA-256 the record binds, strict UTF-8, or refused by name
 

@@ -114,8 +114,10 @@ Feature: npm run reflect reads a refused step and appends what a read-only sessi
     When the reflection runs with the arguments "demo"
     Then every heading of the reflection material is one the host writes
 
-  Scenario: U+2028, U+2029, NEL and a variation selector in the brief or kept verdict are escaped in the material
-    Given the kept verdict of "quality" has a finding whose reason is "a\u2028b\u2029c\u0085d\ufe0fe"
+  # A review whose own words hold one of these characters is refused (journal, §287): the kept verdict carries them in
+  # the line it quotes from the repository, which the host shows by code and does not refuse.
+  Scenario: U+2028, U+2029, NEL and a variation selector in a line a kept verdict quotes are escaped in the material
+    Given the kept verdict of "quality" has a finding whose quote is "a\u2028b\u2029c\u0085d\ufe0fe"
     And the reflection session proposes nothing
     When the reflection runs with the arguments "demo"
     Then the reflection exits with 0

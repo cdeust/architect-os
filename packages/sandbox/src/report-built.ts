@@ -54,33 +54,34 @@ export function outcome(source: ReportSource): string[] {
   ];
 }
 
-/** What each work item's criteria came to: met by every review, not met by one, or judged by none. */
+/**
+ * What the reviews found of each work item's criteria: of the judgments they gave (one review's status for one of
+ * those criteria), how many found the criterion met.
+ */
 function ticketRows(source: ReportSource): PageLine[] {
   const tickets = source.record.tickets;
   if (tickets === undefined) return [];
-  const state = (ids: readonly string[]) => {
+  const found = (ids: readonly string[]) => {
     const given = ids.flatMap((id) => statuses(source, (verdict) => verdict.criteria, id));
-    if (given.length === 0) return 'not judged';
-    return given.every(({ status }) => status === 'met') ? 'met' : 'not all met';
+    if (given.length === 0) return 'no judgment';
+    const met = given.filter(({ status }) => status === 'met').length;
+    return met + ' of ' + given.length + (given.length === 1 ? ' judgment' : ' judgments');
   };
+  const row = (cells: readonly string[]) =>
+    '| ' + cells.map((cell) => cell.replaceAll('|', '\\|')).join(' | ') + ' |';
   return host([
     '',
-    'The work items of the plan, and what their acceptance criteria came to:',
+    'The work items of the plan, and how many judgments of their acceptance criteria by the reviews found them met:',
     '',
-    '| Work item | Size (story points) | Acceptance criteria | Their status |',
+    '| Work item | Size (story points) | Acceptance criteria | Judgments that found them met |',
     '| --- | --- | --- | --- |',
-    ...tickets.map(
-      (ticket) =>
-        '| ' +
-        [
-          codeSpan(ticket.id),
-          String(ticket.story_points),
-          inWords(ticket.acceptance_ids),
-          state(ticket.acceptance_ids),
-        ]
-          .map((cell) => cell.replaceAll('|', '\\|'))
-          .join(' | ') +
-        ' |',
+    ...tickets.map((ticket) =>
+      row([
+        codeSpan(ticket.id),
+        String(ticket.story_points),
+        inWords(ticket.acceptance_ids),
+        found(ticket.acceptance_ids),
+      ]),
     ),
   ]);
 }

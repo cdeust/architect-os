@@ -23,6 +23,7 @@ interface Scene {
   appendOnly?: readonly string[];
   targetDigests?: Delivered['targetDigests'];
   stepFiles?: readonly string[];
+  report?: string;
   body?: string;
 }
 
@@ -155,7 +156,7 @@ When(
   'the body of its pull request is rendered for the step {string} of {string}',
   function (name: string, repository: string) {
     const state = scene(this);
-    state.body = pullRequestBody(STEP_REPORT, state.record, {
+    state.body = pullRequestBody(state.report ?? STEP_REPORT, state.record, {
       repository,
       hash: HASH,
       name: given(name),
@@ -166,6 +167,26 @@ When(
     });
   },
 );
+
+Given('the report of the step quotes {string} in a block', function (quoted: string) {
+  scene(this).report = STEP_REPORT + '\n    ' + quoted + '\n';
+});
+
+Then(
+  'the body opens with the report, its quoted line now {string}, then its delivery part',
+  function (shown: string) {
+    const body = scene(this).body as string;
+    const report = STEP_REPORT + '\n    ' + shown.replaceAll('{zw}', '\u200b') + '\n';
+    assert.ok(body.startsWith(report + '\n## Delivery\n\n'), body);
+  },
+);
+
+Then('no word of the body ends an issue', function () {
+  assert.doesNotMatch(
+    scene(this).body as string,
+    /\b(close|closes|closed|fix|fixes|fixed|resolve|resolves|resolved)\b/i,
+  );
+});
 
 Then('the body of the pull request is:', function (expected: string) {
   assert.equal(scene(this).body, `${expected}\n`);

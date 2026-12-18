@@ -12,13 +12,18 @@
 
 import { unseenCharacters } from './text.js';
 
+/** The code the host shows for a character: `\u{…}`, its code point in hexadecimal. */
+const shownCode = (character: string): string => '\\u{' + character.codePointAt(0)!.toString(16) + '}';
+
 /**
  * Every character a person cannot read as written (`unseenCharacters`, the class the readers refuse) becomes a visible
- * `\u{…}`, the LF kept when asked: a second barrier behind the refusal where the text is read.
+ * `\u{…}`, the LF kept when asked: a second barrier behind the refusal where the text is read. A backslash the text
+ * holds before `u{` is shown as `\u{5c}` in turn, so each `\u{…}` on a page stands for one character the host coded,
+ * and a text that types `\u{200b}` is never read as one that holds a zero-width space (journal, §287).
  */
 function visible(text: string, keepLineFeed: boolean): string {
-  return text.replace(unseenCharacters(), (character) =>
-    keepLineFeed && character === '\n' ? character : '\\u{' + character.codePointAt(0)!.toString(16) + '}',
+  return text.replace(new RegExp(unseenCharacters().source + '|\\\\(?=u\\{)', 'gu'), (character) =>
+    keepLineFeed && character === '\n' ? character : shownCode(character),
   );
 }
 
@@ -91,8 +96,12 @@ export function commandLine(argv: readonly string[]): string {
   );
 }
 
-/** A duration in whole minutes when it is one, in seconds otherwise. */
+/**
+ * A duration in whole minutes when it is one, in seconds otherwise. A duration of 0 is one recorded in whole seconds
+ * that lasted less than one: said so, never as `0 minutes`.
+ */
 export function duration(seconds: number): string {
+  if (seconds === 0) return 'less than a second';
   if (seconds % 60 !== 0) return seconds + (seconds === 1 ? ' second' : ' seconds');
   const minutes = seconds / 60;
   return minutes + (minutes === 1 ? ' minute' : ' minutes');

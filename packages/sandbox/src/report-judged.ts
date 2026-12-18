@@ -5,15 +5,18 @@ import {
   commandLine,
   duration,
   host,
+  inWords,
   textBlock,
   textItem,
   type PageLine,
   type PlanForm,
 } from '@architect-os/contracts';
+import type { DeliveryDemands } from './delivery-target.js';
 import type { ReviewVerdict } from './review-verdict.js';
 import {
   CRITERION,
   DEPARTURE,
+  PLAN_FORM_FILE,
   received,
   session,
   statuses,
@@ -22,36 +25,45 @@ import {
   type Review,
 } from './report-source.js';
 
+/** Where the text of the criteria is: the specification of the approved plan, or the brief when the step has none. */
+function criteriaText(source: ReportSource): PageLine[] {
+  const file = 'spec.md' in source.record.inputs ? 'spec.md' : 'brief.md';
+  return host(['The text of each criterion is in ' + codeSpan(file) + ', next to this page.', '']);
+}
+
 export function acceptance(source: ReportSource): PageLine[] {
   const ids = source.step.acceptance;
   if (ids === undefined) return host(['None: the step carries no acceptance criteria.']);
-  return ids.flatMap((id, index) => {
-    const judged = source.record.reviews.flatMap(({ name }) => {
-      const criterion = received(source, name)?.criteria.find((entry) => entry.id === id);
-      if (criterion === undefined) return [];
-      return [
-        ...host(['- The review ' + codeSpan(name) + ' ' + CRITERION[criterion.status] + '.']),
-        ...(criterion.evidence.length
-          ? [
-              ...host(['', '  It cites these lines of the change:', '']),
-              ...textBlock(
-                criterion.evidence
-                  .map(({ file, line, quote }) => file + ':' + line + ': ' + quote)
-                  .join('\n'),
-                '  ',
-              ),
-            ]
-          : []),
-        ...host(['', '  Its reason:', '']),
-        ...textBlock(criterion.reason, '  '),
-        ...host(['']),
-      ];
-    });
-    return [
-      ...host([...(index ? [''] : []), '### ' + codeSpan(id), '']),
-      ...(judged.length ? judged.slice(0, -1) : host(['No review judged it.'])),
-    ];
+  return [...criteriaText(source), ...ids.flatMap((id, index) => criterion(source, id, index))];
+}
+
+/** What one review decided of a criterion: its status, the lines it cites, its reason, in its own words. */
+function decided(name: string, given: ReviewVerdict['criteria'][number]): PageLine[] {
+  const cited = given.evidence.map(({ file, line, quote }) => file + ':' + line + ': ' + quote).join('\n');
+  return [
+    ...host(['- The review ' + codeSpan(name) + ' ' + CRITERION[given.status] + '.']),
+    ...(given.evidence.length
+      ? [
+          ...host(['', '  It cites these lines, each found as quoted by the host:', '']),
+          ...textBlock(cited, '  '),
+        ]
+      : []),
+    ...host(['', '  Its reason:', '']),
+    ...textBlock(given.reason, '  '),
+    ...host(['']),
+  ];
+}
+
+/** Each review's decision on one criterion, under its identifier. */
+function criterion(source: ReportSource, id: string, index: number): PageLine[] {
+  const judged = source.record.reviews.flatMap(({ name }) => {
+    const given = received(source, name)?.criteria.find((entry) => entry.id === id);
+    return given === undefined ? [] : decided(name, given);
   });
+  return [
+    ...host([...(index ? [''] : []), '### ' + codeSpan(id), '']),
+    ...(judged.length ? judged.slice(0, -1) : host(['No review judged it.'])),
+  ];
 }
 
 export function checks(source: ReportSource): PageLine[] {
@@ -173,57 +185,93 @@ export function reviews(source: ReportSource): PageLine[] {
   ]);
 }
 
+/** Each judgment of a criterion or a departure that did not find it met or verified. */
+function undecided(source: ReportSource): string[] {
+  const criteria = (source.step.acceptance ?? []).flatMap((id) =>
+    statuses(source, (verdict) => verdict.criteria, id)
+      .filter(({ status }) => status !== 'met')
+      .map(
+        ({ review, status }) =>
+          codeSpan(id) + ': the review ' + codeSpan(review) + ' ' + CRITERION[status] + '.',
+      ),
+  );
+  const departures = source.claims.flatMap(({ id }) =>
+    statuses(source, (verdict) => verdict.claims, id)
+      .filter(({ status }) => status !== 'verified')
+      .map(
+        ({ review, status }) =>
+          'The departure ' +
+          codeSpan(id) +
+          ': the review ' +
+          codeSpan(review) +
+          ' ' +
+          DEPARTURE[status] +
+          '.',
+      ),
+  );
+  return [...criteria, ...departures];
+}
+
+/** What each review left out: its verdict, when the host refused it, or the things it says it did not check. */
+function leftOut(source: ReportSource, name: string): string[] {
+  const given = received(source, name);
+  if (given === undefined)
+    return ['The verdict of the review ' + codeSpan(name) + ' was refused: nothing it judged is counted.'];
+  const count = given.not_checked.length;
+  if (count === 0) return [];
+  const things = count === 1 ? ' thing' : ' things';
+  return [
+    'The review ' +
+      codeSpan(name) +
+      ' names ' +
+      count +
+      things +
+      ' it did not check, quoted under its verdict.',
+  ];
+}
+
 /** What the reviews left undecided or did not check, then what no report establishes. */
 export function open(form: PlanForm, source: ReportSource): string[] {
   const { record, step } = source;
   const items = [
     ...(record.reviews.length === 0 ? ['No review judged the change.'] : []),
-    ...(step.acceptance ?? []).flatMap((id) =>
-      statuses(source, (verdict) => verdict.criteria, id)
-        .filter(({ status }) => status !== 'met')
-        .map(
-          ({ review, status }) =>
-            codeSpan(id) + ': the review ' + codeSpan(review) + ' ' + CRITERION[status] + '.',
-        ),
-    ),
-    ...source.claims.flatMap(({ id }) =>
-      statuses(source, (verdict) => verdict.claims, id)
-        .filter(({ status }) => status !== 'verified')
-        .map(
-          ({ review, status }) =>
-            'The departure ' +
-            codeSpan(id) +
-            ': the review ' +
-            codeSpan(review) +
-            ' ' +
-            DEPARTURE[status] +
-            '.',
-        ),
-    ),
-    ...record.reviews.flatMap(({ name }) => {
-      const given = received(source, name);
-      if (given === undefined)
-        return [
-          'The verdict of the review ' + codeSpan(name) + ' was refused: nothing it judged is counted.',
-        ];
-      const count = given.not_checked.length;
-      return count
-        ? [
-            'The review ' +
-              codeSpan(name) +
-              ' names ' +
-              count +
-              (count === 1 ? ' thing' : ' things') +
-              ' it did not check, quoted under its verdict.',
-          ]
-        : [];
-    }),
+    ...undecided(source),
+    ...record.reviews.flatMap(({ name }) => leftOut(source, name)),
     ...step.checks
       .filter(({ name }) => !record.checks.some((check) => check.name === name))
       .map(({ name }) => 'The check ' + codeSpan(name) + ' did not run.'),
+    ...demanded(source.demands),
     ...form.report.limits,
   ];
   return items.map((item) => '- ' + item);
+}
+
+/**
+ * What the target description the admission bound asks of the delivery, from its fields alone: a gate of the host and
+ * continuous integration run after this page, which holds no result of either.
+ */
+function demanded({ gate, ci }: DeliveryDemands): string[] {
+  const gateWords =
+    gate === 'none' ? 'no gate of the host' : 'a gate of the host, green for the delivered commit';
+  const ciWords =
+    ci === 'none'
+      ? 'no continuous integration'
+      : 'the jobs ' +
+        inWords(ci.jobs) +
+        ' of the workflow ' +
+        codeSpan(ci.workflow) +
+        ' of continuous integration, green for the delivered commit before the work branch is pushed';
+  return [
+    'The target description admitted for this step asks the delivery for ' +
+      gateWords +
+      ', and for ' +
+      ciWords +
+      '.' +
+      (gate === 'none' && ci === 'none'
+        ? ''
+        : ' This page, laid out before the delivery, holds none of its results.'),
+    'The delivery applies the description it reads when it runs, and its part of the pull request says what it required.',
+  ];
 }
 
 /** The SHA-256 of each receipt the page was laid out from, and where it is. */
@@ -235,6 +283,15 @@ export function receipts(source: ReportSource): string[] {
     ...Object.entries(record.inputs).map(
       ([file, digest]) => '- ' + codeSpan(file) + ', next to this page: ' + codeSpan(digest) + '.',
     ),
+    ...(record.launcher[PLAN_FORM_FILE] === undefined
+      ? []
+      : [
+          '- ' +
+            codeSpan(PLAN_FORM_FILE) +
+            ', the words of this page, in the launcher: ' +
+            codeSpan(record.launcher[PLAN_FORM_FILE]) +
+            '.',
+        ]),
     ...Object.entries(record.kept?.files ?? {}).map(
       ([file, digest]) =>
         '- ' +

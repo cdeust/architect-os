@@ -10,6 +10,7 @@ import { skillNameSchema } from './target-skills.js';
 import { freshInputsMax, freshInputId, freshReasons, type FreshInputOutcome } from './fresh-inputs.js';
 import type { TreeFingerprint } from './tree-fingerprint.js';
 import { cacheReadShare, type ModelTokens } from './measure.js';
+import { keptFiles } from './kept-files.js';
 
 // Les schémas et les expressions sont construits dans des fonctions : un littéral au niveau du module ferait rejouer
 // toute la suite pour chacun de ses mutants (Stryker).
@@ -53,17 +54,6 @@ export function observedTokens(
     total += tokens;
   }
   return total;
-}
-
-/** Les fichiers gardés qu'un enregistrement doit hacher : un verdict par revue, un résultat par contrôle joué. */
-export function keptFiles(record: {
-  reviews: readonly { name: string }[];
-  checks: readonly { name: string }[];
-}): string[] {
-  return [
-    ...record.reviews.map(({ name }) => `review.${name}.verdict.json`),
-    ...record.checks.map(({ name }) => `check.${name}.json`),
-  ].sort();
 }
 
 export function stepRecordSchema() {
@@ -117,6 +107,8 @@ export function stepRecordSchema() {
         }),
       ])
       .optional(),
+    // Les fichiers du lanceur que l'étape a lus, par chemin sous `packages/sandbox`, et le formulaire du Plan dont le
+    // rapport prend ses mots, par son chemin dans le lanceur, `tools/plan/plan-form.json` (journal, §287).
     launcher: keyed(/^(?!.*\.\.)[a-z0-9][a-z0-9./-]*$/, digest()),
     sessions: z.array(
       z
@@ -303,7 +295,7 @@ export function stepRecordSchema() {
       (entry) =>
         entry.kept === undefined ||
         JSON.stringify(Object.keys(entry.kept.files).sort()) === JSON.stringify(keptFiles(entry)),
-      { error: 'kept files differ from the reviews and checks', path: ['kept'] },
+      { error: 'kept files differ from the reviews, checks and claims', path: ['kept'] },
     );
 }
 

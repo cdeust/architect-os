@@ -3,8 +3,8 @@
 // verdict, the findings left open, what is not proved, and the SHA-256 of each receipt it was laid out from. The host
 // lays it out without a model, from the record and the texts it kept, in the words of the Plan form
 // (`tools/plan/plan-form.json`, `report`), by the rule of the Plan's documents (journal, §282): no text a model wrote is
-// ever Markdown, it is quoted in an indented code block. The record binds the SHA-256 of the page (`report_sha256`),
-// and the delivery makes it the body of the pull request at that digest alone.
+// ever Markdown, it is quoted in an indented code block. The record binds the SHA-256 of the page (`report_sha256`,
+// step-report.ts), and the delivery makes it the body of the pull request at that digest alone.
 import {
   codeSpan,
   glossary,
@@ -17,7 +17,6 @@ import {
 import { built, outcome } from './report-built.js';
 import { acceptance, checks, open, receipts, reviews } from './report-judged.js';
 import type { ReportSource } from './report-source.js';
-import { buildRecord, type RecordParts, type StepRecord } from './step-record.js';
 
 export type { KeptVerdict, ReportSource } from './report-source.js';
 
@@ -51,6 +50,10 @@ export function reportLines(form: PlanForm, source: ReportSource): PageLine[] {
       '',
       report.quoted,
       '',
+      // Written as is: a code span of the host would code the backslash it shows (`codeSpan`).
+      'A character a person cannot see shows in a quoted text as its code, `\\u{…}`, and a backslash a text holds ' +
+        'before `u{` shows as `\\u{5c}`: each code stands for one character the host coded.',
+      '',
       '- ' +
         report.fingerprint +
         ' (SHA-256): ' +
@@ -70,16 +73,3 @@ export function reportLines(form: PlanForm, source: ReportSource): PageLine[] {
 /** `report.md`: the whole page, as the host commits it beside the record. */
 export const renderReport = (form: PlanForm, source: ReportSource): string =>
   pageText(reportLines(form, source));
-
-/**
- * The record of a step and its report, bound (journal, §287): the page is laid out from the record without the digest
- * of the page, then the record keeps the SHA-256 of the page, so neither reads a digest in the other.
- */
-export function reportedRecord(
-  form: PlanForm,
-  parts: RecordParts,
-  source: Omit<ReportSource, 'record'>,
-): { record: StepRecord; report: string } {
-  const report = renderReport(form, { ...source, record: buildRecord(parts) });
-  return { record: buildRecord({ ...parts, report }), report };
-}

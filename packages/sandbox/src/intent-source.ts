@@ -21,8 +21,13 @@ export function loadIntentForm(path: string = defaultIntentFormPath()): IntentFo
 
 export const defaultPlanFormPath = () => formPath('plan-form.json');
 
+/** The text of the Plan form, strict UTF-8: the bytes Step parses and binds in its record (journal, §287). */
+export function readPlanFormText(path: string = defaultPlanFormPath()): string {
+  return strict(readFileSync(path));
+}
+
 export function loadPlanForm(path: string = defaultPlanFormPath()): PlanForm {
-  return parsePlanForm(JSON.parse(strict(readFileSync(path))));
+  return parsePlanForm(JSON.parse(readPlanFormText(path)));
 }
 
 /** An intent is a short document; a larger file is not one. */

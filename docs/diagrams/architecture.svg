@@ -646,7 +646,7 @@ label = 12 mono
 <!-- brick step-reviews -->
 <g id="brick-step-reviews" role="group" aria-label="Step reviews: read-only, by dimension · ready" data-status="ready">
 <title>Step reviews: read-only, by dimension · ready</title>
-<desc>Sessions under the reviewer profile, given the destination&apos;s REVIEW.md and one rubric per dimension; the host replays each cited scenario, a block stops the Step, and report.md quotes each verdict.</desc>
+<desc>Sessions under the reviewer profile, given the destination&apos;s REVIEW.md and one rubric per dimension; the host finds each cited line and replays each cited scenario, a block stops the Step, and report.md quotes each verdict.</desc>
 <path d="M78 3734H514Q536 3734 536 3756V3908Q536 3920 524 3920H92Q66 3920 66 3894V3746Q66 3734 78 3734Z" fill="#e2ddd6"/>
 <path d="M76 3728H512Q534 3728 534 3750V3902Q534 3914 522 3914H90Q64 3914 64 3888V3740Q64 3728 76 3728Z" fill="#f8f7f2" stroke="#dad5ce"/>
 <rect x="88" y="3749" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
@@ -654,9 +654,9 @@ label = 12 mono
 <text x="159" y="3760" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">▲ beyond</text>
 <text x="88" y="3790" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Step reviews: read-only, by dimension</text>
 <text x="88" y="3816" data-type-role="brick-text" font-size="15" fill="#4b4038">Sessions under the reviewer profile, given the destination&apos;s</text>
-<text x="88" y="3836" data-type-role="brick-text" font-size="15" fill="#4b4038">REVIEW.md and one rubric per dimension; the host replays</text>
-<text x="88" y="3856" data-type-role="brick-text" font-size="15" fill="#4b4038">each cited scenario, a block stops the Step, and report.md</text>
-<text x="88" y="3876" data-type-role="brick-text" font-size="15" fill="#4b4038">quotes each verdict.</text>
+<text x="88" y="3836" data-type-role="brick-text" font-size="15" fill="#4b4038">REVIEW.md and one rubric per dimension; the host finds each</text>
+<text x="88" y="3856" data-type-role="brick-text" font-size="15" fill="#4b4038">cited line and replays each cited scenario, a block stops the</text>
+<text x="88" y="3876" data-type-role="brick-text" font-size="15" fill="#4b4038">Step, and report.md quotes each verdict.</text>
 <text x="88" y="3896" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: PR review, p. 37-39</text>
 <path d="M570 10010H1006Q1028 10010 1028 10032V10184Q1028 10196 1016 10196H584Q558 10196 558 10170V10022Q558 10010 570 10010Z" fill="#e2ddd6"/>
 <path d="M568 10004H1004Q1026 10004 1026 10026V10178Q1026 10190 1014 10190H582Q556 10190 556 10164V10016Q556 10004 568 10004Z" fill="#eddccf" stroke="#dad5ce"/>

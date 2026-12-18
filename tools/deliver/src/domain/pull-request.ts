@@ -256,7 +256,17 @@ export function committedReport(
 }
 
 /**
- * The body for a stranger: the report of the step as it stands (journal, §287), then what the delivery alone knows:
+ * The report as the body shows it (journal, §287): a zero-width space after the first letter of each word by which
+ * GitHub ends an issue at merge, and nothing else changed. GitHub's documentation (« Linking a pull request to an
+ * issue ») reads those words in the description of a pull request and says nothing of a code block, where the report
+ * quotes what the sessions wrote: without this, a review that quotes `closes #1` could end that issue.
+ */
+export function shownReport(report: string): string {
+  return report.replace(keywords(), (word) => `${word.slice(0, 1)}\u200b${word.slice(1)}`);
+}
+
+/**
+ * The body for a stranger: the report of the step as it stands (journal, §287), each keyword made inert (`shownReport`), then what the delivery alone knows:
  * what opened the pull request, what was asked, the paths of this pass, the sessions and costs, the launcher digests,
  * the tree the step saw, what the delivery required (including any post-admission change), what this does not
  * establish and the files under `steps/<name>/`. Every value of that part is inert; its fixed text holds no keyword that
@@ -264,12 +274,12 @@ export function committedReport(
  */
 export function pullRequestBody(report: string, record: StepRecordView, delivered: Delivered): string {
   return [
-    report,
+    shownReport(report),
     '## Delivery',
     '',
     `This pull request was opened by Architect OS (\`npm run deliver\`) for the step ${code(record.step)} at the commit ${code(delivered.hash)}. Outcome of the step: ${code(record.outcome)}.`,
     '',
-    `The report above is [${code(`steps/${delivered.name}/${REPORT_DOCUMENT}`)}](${blobAddress(delivered, REPORT_DOCUMENT)}) of this commit, byte for byte, at the SHA-256 that [${code(`steps/${delivered.name}/record.json`)}](${blobAddress(delivered, 'record.json')}) binds. No model wrote this part: the host rendered it from typed fields of that record${delivered.changedFiles?.length ? ' and the change from its first parent' : ' alone'}.`,
+    `The report above is [${code(`steps/${delivered.name}/${REPORT_DOCUMENT}`)}](${blobAddress(delivered, REPORT_DOCUMENT)}) of this commit, at the SHA-256 that [${code(`steps/${delivered.name}/record.json`)}](${blobAddress(delivered, 'record.json')}) binds, with one difference: a zero-width space follows the first letter of each word by which GitHub ends an issue at merge, so that no text the report quotes ends one. No model wrote this part: the host rendered it from typed fields of that record${delivered.changedFiles?.length ? ' and the change from its first parent' : ' alone'}.`,
     '',
     '### What was asked',
     '',

@@ -18,6 +18,8 @@ import { PassThrough } from 'node:stream';
 import type { CodeProcess } from '../../src/code-tool.js';
 import type { InMemoryPassRepository } from '../../src/in-memory-pass-repository.js';
 import { stepRecordSchema } from '../../src/step-record.js';
+import { readPlanFormText } from '../../src/intent-source.js';
+import { PLAN_FORM_FILE } from '../../src/report-source.js';
 import { playedStep } from './step-tool.js';
 import { stepDependencies, type StepDependencies } from '../../src/step-tool.js';
 import { stepsFolder, type StepsFolder } from '../../src/steps-folder.js';
@@ -283,9 +285,13 @@ Then('the published record launcher lists exactly {string}', function (files: st
 Then('the published record launcher holds the hash of each launcher file as the step read it', function () {
   const { launcher } = record(this);
   for (const [file, hash] of Object.entries(launcher)) {
-    const read = /^(code|review|scout)\.json$/.test(file)
-      ? readFileSync(join(PKG, file), 'utf8')
-      : `fixed:${file}`;
+    // The Plan form is read from the checkout of the launcher, as committed (journal, §287).
+    const read =
+      file === PLAN_FORM_FILE
+        ? readPlanFormText()
+        : /^(code|review|scout)\.json$/.test(file)
+          ? readFileSync(join(PKG, file), 'utf8')
+          : `fixed:${file}`;
     assert.equal(hash, sha256(read), file);
   }
 });

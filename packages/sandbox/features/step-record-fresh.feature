@@ -329,7 +329,7 @@ Feature: fresh inputs for the record of a step, the folder steps/ and the finger
     And the launcher file "<file>" is missing
     When I run the step with the arguments "<folder>"
     Then the step exits with 0
-    And the published record launcher lists exactly "code.json profiles/builder.json prompts/build.md"
+    And the published record launcher lists exactly "code.json profiles/builder.json prompts/build.md tools/plan/plan-form.json"
 
     Examples:
       | file                   |
@@ -346,7 +346,7 @@ Feature: fresh inputs for the record of a step, the folder steps/ and the finger
     And the step folder holds a step.json with a build, the scouts "files=claude-haiku-5-5", the checks "types" and the reviews "quality=claude-opus-5-5"
     And the step folder holds the questions of the scouts "files"
     When I run the step with the arguments "<folder>"
-    Then the published record launcher lists exactly "code.json profiles/builder.json profiles/checker.json profiles/reviewer.json prompts/build.md prompts/review.md prompts/scout.md review.json scout.json"
+    Then the published record launcher lists exactly "code.json profiles/builder.json profiles/checker.json profiles/reviewer.json prompts/build.md prompts/review.md prompts/scout.md review.json scout.json tools/plan/plan-form.json"
     And the published record launcher holds the hash of each launcher file as the step read it
 
   # --- the record fields at their limits, from a step ------------------------------------------------------------

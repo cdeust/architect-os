@@ -3,7 +3,7 @@
   "slot": 3,
   "title": "Step reviews: read-only, by dimension",
   "status": "ready",
-  "text": "Sessions under the reviewer profile, given the destination's REVIEW.md and one rubric per dimension; the host replays each cited scenario, a block stops the Step, and report.md quotes each verdict.",
+  "text": "Sessions under the reviewer profile, given the destination's REVIEW.md and one rubric per dimension; the host finds each cited line and replays each cited scenario, a block stops the Step, and report.md quotes each verdict.",
   "practice": {
     "name": "PR review",
     "pages": "p. 37-39"

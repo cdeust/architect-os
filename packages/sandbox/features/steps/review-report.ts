@@ -1,14 +1,18 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { unseenCharacters, type PageLine, type PlanForm } from '@architect-os/contracts';
 import type { GivenClaim } from '../../src/build-claims.js';
-import { loadPlanForm } from '../../src/intent-source.js';
+import type { DeliveryDemands } from '../../src/delivery-target.js';
+import { loadPlanForm, readPlanFormText } from '../../src/intent-source.js';
+import { PLAN_FORM_FILE } from '../../src/report-source.js';
 import { renderReport, reportLines, type KeptVerdict, type ReportSource } from '../../src/review-report.js';
-import type { ReviewVerdict } from '../../src/review-verdict.js';
+import { claimsRefusal, criteriaRefusal, findingLevels, findingsReplays } from '../../src/review-verdict.js';
 import { parseStepFile } from '../../src/step-file.js';
 import { buildRecord, stepRecordSchema, type RecordParts } from '../../src/step-record.js';
 import { Given, PKG, ROOT, Then, When, stored, type SandboxWorld } from './helpers.js';
+import { playedStep } from './step-tool.js';
 
 // The report of a step (review-report.feature): pure, over a source the scenario builds, then over the step tool.
 
@@ -18,6 +22,8 @@ const CORPORA = join(ROOT, 'tools', 'plan', 'features', 'fixtures', 'readable');
 
 interface Scene {
   source: ReportSource;
+  /** What the sessions wrote where a verdict quotes the change: line 1 of `src/a.ts`. */
+  quote: string;
   lines?: PageLine[];
   report?: string;
 }
@@ -25,9 +31,7 @@ const scene = (world: SandboxWorld): Scene => stored<Scene>(world, 'report');
 
 /** Characters a scenario names: `{rlo}` the right-to-left override, `{zw}` the zero-width space, `{ls}` U+2028. */
 const given = (text: string): string =>
-  text.replaceAll('{rlo}', '‮').replaceAll('{zw}', '​').replaceAll('{ls}', ' ');
-
-const digit = (d: string) => d.repeat(64);
+  text.replaceAll('{rlo}', '\u202e').replaceAll('{zw}', '\u200b').replaceAll('{ls}', '\u2028');
 
 /** What every session of a source wrote: the texts a scenario may replace, each in its place. */
 interface Texts {
@@ -45,235 +49,76 @@ const NEUTRAL: Texts = {
   quote: "export const kinds = ['a', 'b'];",
 };
 
-const session = (
-  role: 'build' | 'review',
-  model: string,
-  effort: 'low' | 'medium' | 'high',
-  durationSeconds: number,
-  name?: string,
-  completed = true,
-): RecordParts['sessions'][number] => ({
-  role,
-  ...(name === undefined ? {} : { name }),
-  config: { model, effort },
-  completed,
-  exitCode: completed ? 0 : 1,
-  stopped: false,
-  durationSeconds,
-  costUsd: 0.25,
-  costByModel: { [model]: 0.25 },
-});
+/** A source of `sources.json`, as written: its texts are placeholders, its record the parts the step gives. */
+interface WrittenSource {
+  step: unknown;
+  claims: GivenClaim[];
+  verdicts: Record<string, KeptVerdict>;
+  demands: DeliveryDemands;
+  record: Pick<RecordParts, 'sessions' | 'checks' | 'reviews' | 'outcome'> &
+    Partial<Pick<RecordParts, 'tickets' | 'claims'>> & { inputs?: (keyof typeof INPUTS)[] };
+}
 
-const inputs = {
+const INPUTS = {
   'brief.md': 'Build the thing.\n',
   'step.json': '{}\n',
   'spec.md': '# Spec\n',
   'plan.md': '# Plan\n',
 };
 
-/** The sessions of a reviewed step: the build, then each review. */
-const SESSIONS = (): RecordParts['sessions'] => [
-  session('build', 'claude-sonnet-5-5', 'medium', 600),
-  session('review', 'claude-opus-5-5', 'high', 120, 'correctness'),
-  session('review', 'claude-opus-5-5', 'high', 90, 'secure'),
-];
-
-/** A step that passed: a build, a check, two reviews that met both criteria and verified the one departure. */
-function passed(texts: Texts): ReportSource {
-  const step = parseStepFile({
-    build: { model: 'claude-sonnet-5-5', effort: 'medium', limitSeconds: 2400 },
-    scouts: [],
-    checks: [{ name: 'types', command: ['npm', 'run', 'typecheck'], limitSeconds: 600 }],
-    reviews: [
-      { name: 'correctness', model: 'claude-opus-5-5', effort: 'high', limitSeconds: 900 },
-      { name: 'secure', model: 'claude-opus-5-5', effort: 'high', limitSeconds: 900, dimension: 'security' },
-    ],
-    tickets: [
-      { id: 'TICKET-001', story_points: 3, depends_on: [], acceptance_ids: ['AC-1'] },
-      { id: 'TICKET-002', story_points: 2, depends_on: ['TICKET-001'], acceptance_ids: ['AC-2'] },
-    ],
-    acceptance: ['AC-1', 'AC-2'],
-  });
-  const claims: GivenClaim[] = [
-    {
-      id: 'CL-1',
-      brief_item: texts.briefItem,
-      instead: texts.instead,
-      evidence: [{ file: 'src/a.ts', line: 1 }, { command: 'npx cucumber-js features/a.feature' }],
-    },
-  ];
-  const verdict = (findings: ReviewVerdict['findings'], notChecked: string[]): ReviewVerdict => ({
-    verdict: 'accept',
-    findings,
-    not_checked: notChecked,
-    criteria: ['AC-1', 'AC-2'].map((id) => ({
-      id,
-      status: 'met' as const,
-      evidence: [{ file: 'src/a.ts', line: 1, quote: texts.quote }],
-      reason: texts.words,
-    })),
-    claims: [
-      {
-        id: 'CL-1',
-        status: 'verified',
-        evidence: [{ file: 'src/a.ts', line: 1, quote: texts.quote }],
-        reason: texts.words,
-      },
-    ],
-  });
-  const verdicts: Record<string, KeptVerdict> = {
-    correctness: verdict([], [texts.words]),
-    secure: verdict(
-      [{ level: 'proposal', file: 'src/a.ts', line: 1, quote: texts.quote, reason: texts.words }],
-      [],
-    ),
-  };
-  return {
-    step,
-    claims,
-    verdicts,
-    record: record({
-      tickets: step.tickets,
-      claims: { valid: true, given: [{ id: 'CL-1', sha256: digit('c') }] },
-      sessions: SESSIONS(),
-      checks: [{ name: 'types', passed: true, stopped: false, durationSeconds: 42 }],
-      reviews: [
-        {
-          name: 'correctness',
-          verdict: 'accept',
-          findings: 0,
-          criteria: [
-            { id: 'AC-1', status: 'met' },
-            { id: 'AC-2', status: 'met' },
-          ],
-          claims: [{ id: 'CL-1', status: 'verified' }],
-        },
-        {
-          name: 'secure',
-          dimension: 'security',
-          verdict: 'accept',
-          findings: 1,
-          levels: { correctness: 0, rule: 0, contradiction: 0, proposal: 1 },
-          scenarios: 0,
-          criteria: [
-            { id: 'AC-1', status: 'met' },
-            { id: 'AC-2', status: 'met' },
-          ],
-          claims: [{ id: 'CL-1', status: 'verified' }],
-        },
-      ],
-      outcome: 'passed',
-    }),
-  };
+/** Each placeholder of a written source replaced by the text a session wrote there. */
+function written(value: unknown, texts: Texts): unknown {
+  if (typeof value === 'string')
+    return value.replace(/\{\{(briefItem|instead|words|quote)\}\}/g, (_, key: keyof Texts) => texts[key]);
+  if (Array.isArray(value)) return value.map((item) => written(item, texts));
+  if (value === null || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, written(item, texts)]));
 }
 
-/** A step refused: a review that requested changes with a finding that blocks, and a verdict the host refused. */
-function refused(): ReportSource {
-  const base = passed(NEUTRAL);
-  const failing: ReviewVerdict = {
-    verdict: 'request_changes',
-    findings: [
-      {
-        level: 'correctness',
-        file: 'src/a.ts',
-        line: 1,
-        quote: NEUTRAL.quote,
-        reason: 'The second kind is never read.',
-        scenario: { file: 'features/a.feature', line: 3, step: 'Then the second kind is listed' },
-      },
-    ],
-    not_checked: [],
-    criteria: [
-      {
-        id: 'AC-1',
-        status: 'met',
-        evidence: [{ file: 'src/a.ts', line: 1, quote: NEUTRAL.quote }],
-        reason: 'Listed.',
-      },
-      { id: 'AC-2', status: 'unmet', evidence: [], reason: 'The second kind is never read.' },
-    ],
-    claims: [{ id: 'CL-1', status: 'refuted', evidence: [], reason: 'One file still holds both kinds.' }],
-  };
-  return {
-    ...base,
-    verdicts: { correctness: failing, secure: { invalid: 'claims.0.id: the verdict names CL-2, not CL-1' } },
-    record: record({
-      tickets: base.step.tickets,
-      claims: { valid: true, given: [{ id: 'CL-1', sha256: digit('c') }] },
-      sessions: SESSIONS(),
-      checks: base.record.checks,
-      reviews: [
-        {
-          name: 'correctness',
-          verdict: 'request_changes',
-          findings: 1,
-          criteria: [
-            { id: 'AC-1', status: 'met' },
-            { id: 'AC-2', status: 'unmet' },
-          ],
-          claims: [{ id: 'CL-1', status: 'refuted' }],
-        },
-        { name: 'secure', dimension: 'security', verdict: 'invalid', findings: 0 },
-      ],
-      outcome: 'refused',
-    }),
-  };
+/** The kept files of a record: the verdict of each review, the result of each check, the departures when declared. */
+function keptOf(parts: WrittenSource['record']): Record<string, string> {
+  return Object.fromEntries([
+    ...parts.checks.map(({ name }) => [`check.${name}.json`, `{"check":"${name}"}`]),
+    ...parts.reviews.map(({ name }) => [`review.${name}.verdict.json`, `{"review":"${name}"}`]),
+    ...(parts.claims === undefined ? [] : [['build.claims.json', '{"claims":[]}']]),
+  ]);
 }
 
-/** A step whose plan sets no review, no check and no criterion: a build, and nothing else. */
-function bare(): ReportSource {
-  return {
-    step: parseStepFile({
-      build: { model: 'claude-sonnet-5-5', effort: 'medium', limitSeconds: 2400 },
-      scouts: [],
-    }),
-    claims: [],
-    verdicts: {},
-    record: record({
-      sessions: [session('build', 'claude-sonnet-5-5', 'medium', 300)],
-      checks: [],
-      reviews: [],
-      outcome: 'passed',
-      inputs: { 'brief.md': inputs['brief.md'], 'step.json': inputs['step.json'] },
-    }),
-  };
-}
-
-/** A record the schema accepts, from the parts a source gives; the same tree, admission, launcher and kept files. */
-function record(
-  parts: Pick<RecordParts, 'sessions' | 'checks' | 'reviews' | 'outcome'> &
-    Partial<Pick<RecordParts, 'tickets' | 'claims' | 'inputs'>>,
-) {
+/** A record the schema accepts, from the parts a source gives; the same tree, admission, launcher and form. */
+function record({ inputs, ...parts }: WrittenSource['record']) {
+  const files = (inputs ?? Object.keys(INPUTS)) as (keyof typeof INPUTS)[];
   return stepRecordSchema().parse(
     buildRecord({
       step: 'demo',
-      admission_sha256: digit('4'),
+      admission_sha256: '4'.repeat(64),
       startedAt: new Date('2026-12-18T09:30:00.000Z'),
       tree: { commit: 'a'.repeat(40), tree: 'b'.repeat(40), clean: true },
-      inputs,
-      launcher: { 'code.json': '{}' },
-      kept: {
-        run: 'r0fixture',
-        files: Object.fromEntries([
-          ...parts.checks.map(({ name }) => [`check.${name}.json`, `{"check":"${name}"}`]),
-          ...parts.reviews.map(({ name }) => [`review.${name}.verdict.json`, `{"review":"${name}"}`]),
-        ]),
-      },
+      inputs: Object.fromEntries(files.map((file) => [file, INPUTS[file]])),
+      launcher: { 'code.json': '{}', [PLAN_FORM_FILE]: readPlanFormText() },
+      kept: { run: 'r0fixture', files: keptOf(parts) },
       ...parts,
     }),
   );
 }
 
-const SOURCES: Readonly<Record<string, () => ReportSource>> = {
-  passed: () => passed(NEUTRAL),
-  refused,
-  bare,
-};
+/** The source `name` of `sources.json`, its sessions having written `texts`. */
+function source(name: string, texts: Texts = NEUTRAL): ReportSource {
+  const all = JSON.parse(readFileSync(join(FIXTURES, 'sources.json'), 'utf8')) as Record<string, unknown>;
+  const raw = written(all[name], texts) as WrittenSource;
+  const { step, claims, verdicts, demands } = raw;
+  return { step: parseStepFile(step), claims, verdicts, demands, record: record(raw.record) };
+}
+
+/** The scene of a source whose sessions wrote `texts`. */
+const sourced = (name: string, texts: Texts = NEUTRAL): Scene => ({
+  source: source(name, texts),
+  quote: texts.quote,
+});
 
 const form = (): PlanForm => loadPlanForm();
 
 Given('the report source {string}', function (name: string) {
-  this.state['report'] = { source: SOURCES[name]!() } satisfies Scene;
+  this.state['report'] = sourced(name);
 });
 
 /** The lines of a corpus, the empty ones left out: a text of several lines, and one line for a field of one. */
@@ -287,15 +132,13 @@ Given(
   function (name: string, file: string) {
     assert.equal(name, 'passed');
     const lines = corpus(file);
-    this.state['report'] = {
-      source: passed({
-        // A departure is one line of its contract: the corpus joined on one, then its line, as the build may write.
-        briefItem: lines.join(' ').slice(0, 500),
-        instead: lines.join(' '),
-        words: lines.join('\n'),
-        quote: lines.find((line) => line.includes('</pre>'))!,
-      }),
-    } satisfies Scene;
+    this.state['report'] = sourced('passed', {
+      // A departure is one line of its contract: the corpus joined on one, then its line, as the build may write.
+      briefItem: lines.join(' ').slice(0, 500),
+      instead: lines.join(' '),
+      words: lines.join('\n'),
+      quote: lines.find((line) => line.includes('</pre>'))!,
+    });
   },
 );
 
@@ -303,9 +146,7 @@ Given(
   'the report source {string}, every text its sessions wrote reading {string}',
   function (name: string, text: string) {
     assert.equal(name, 'passed');
-    this.state['report'] = {
-      source: passed({ briefItem: text, instead: text, words: text, quote: text }),
-    } satisfies Scene;
+    this.state['report'] = sourced('passed', { briefItem: text, instead: text, words: text, quote: text });
   },
 );
 
@@ -313,7 +154,7 @@ Given(
   'the report source {string}, whose departure leaves the brief item {string}',
   function (name: string, item: string) {
     assert.equal(name, 'passed');
-    this.state['report'] = { source: passed({ ...NEUTRAL, briefItem: given(item) }) } satisfies Scene;
+    this.state['report'] = sourced('passed', { ...NEUTRAL, briefItem: given(item) });
   },
 );
 
@@ -321,6 +162,31 @@ When('the host lays out its report', function () {
   const state = scene(this);
   state.lines = reportLines(form(), state.source);
   state.report = renderReport(form(), state.source);
+});
+
+/** The worktree the verdicts of a source cite: the quote on line 1, and the scenario a correctness finding names. */
+const worktree = (quote: string) =>
+  new Map([
+    ['src/a.ts', quote + '\n'],
+    ['features/a.feature', 'Feature: kinds\n\n  Scenario: both kinds\n    Then the second kind is listed\n'],
+  ]);
+
+Then('the host receives each verdict the page shows, against the worktree its lines cite', function () {
+  const { source: shown, quote } = scene(this);
+  const read = (path: string) => worktree(quote).get(path);
+  const context = { levels: findingLevels(), read, locate: (path: string) => path };
+  for (const [name, kept] of Object.entries(shown.verdicts)) {
+    if ('invalid' in kept) continue;
+    const refused =
+      criteriaRefusal(kept, shown.step.acceptance ?? [], read) ??
+      claimsRefusal(
+        kept,
+        shown.claims.map(({ id }) => id),
+        read,
+      );
+    assert.equal(refused, undefined, name);
+    assert.ok(!('refused' in findingsReplays(kept, context, 1)), name);
+  }
 });
 
 Then('the report is the reference render {string}', function (file: string) {
@@ -414,7 +280,7 @@ Then(
   function (name: string) {
     const host = (lines: readonly PageLine[]) =>
       lines.filter(({ quoted }) => !quoted).map(({ text }) => text);
-    assert.deepEqual(host(scene(this).lines!), host(reportLines(form(), SOURCES[name]!())));
+    assert.deepEqual(host(scene(this).lines!), host(reportLines(form(), source(name))));
   },
 );
 
@@ -440,3 +306,59 @@ Then('the glossary of the report defines {string} and no other word', function (
 Given('the Plan form of the launcher is refused', function () {
   stored<{ formRefusal?: Error }>(this, 'step').formRefusal = new Error('the form is refused');
 });
+
+Given(
+  'the report source {string}, whose admitted target asks the delivery for {string}',
+  function (name: string, demands: string) {
+    const scene = sourced(name);
+    this.state['report'] = {
+      ...scene,
+      source: { ...scene.source, demands: JSON.parse(demands) as DeliveryDemands },
+    };
+  },
+);
+
+Then('the report does not say {string}', function (word: string) {
+  const report = scene(this).report!;
+  assert.ok(!report.toLowerCase().includes(word), report);
+});
+
+Given('the target description of the admission has changed since', function () {
+  stored<{ targetChanged?: boolean }>(this, 'step').targetChanged = true;
+});
+
+/** A file the step published, in the one folder it published. */
+const publishedFile = (world: SandboxWorld, file: string): string =>
+  [...playedStep(world).published.values()][0]![file]!;
+
+const formDigest = () => createHash('sha256').update(readPlanFormText()).digest('hex');
+
+Then(
+  'the published record binds the Plan form of the launcher among its files, by the SHA-256 of its text',
+  function () {
+    const record = JSON.parse(publishedFile(this, 'record.json')) as { launcher: Record<string, string> };
+    assert.equal(record.launcher[PLAN_FORM_FILE], formDigest());
+  },
+);
+
+Then(
+  'the published report holds the line {string} and the SHA-256 of the Plan form',
+  function (start: string) {
+    assert.ok(
+      publishedFile(this, 'report.md')
+        .split('\n')
+        .includes(start + '`' + formDigest() + '`.'),
+    );
+  },
+);
+
+Then(
+  'the published record keeps {string} by the SHA-256 of the step file {string}',
+  function (kept: string, file: string) {
+    const record = JSON.parse(publishedFile(this, 'record.json')) as {
+      kept: { files: Record<string, string> };
+    };
+    const text = readFileSync(join(playedStep(this).retained, file), 'utf8');
+    assert.equal(record.kept.files[kept], createHash('sha256').update(text).digest('hex'));
+  },
+);

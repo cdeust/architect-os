@@ -1,5 +1,6 @@
 import { measureSession } from '../../src/measure.js';
-import { loadPlanForm } from '../../src/intent-source.js';
+import { readPlanFormText } from '../../src/intent-source.js';
+import type { DeliveryDemands } from '../../src/delivery-target.js';
 import { ClaudeBuilder, type Builder } from '../../src/builder.js';
 import assert from 'node:assert/strict';
 import {
@@ -143,6 +144,10 @@ interface Step {
   rootRefusal?: Error;
   /** The error the Plan form of the launcher throws when the step reads it, when the scenario breaks it. */
   formRefusal?: Error;
+  /** What the admitted target asks of the delivery, `{ gate: 'none', ci: 'none' }` unless a scenario says. */
+  demands?: DeliveryDemands;
+  /** The target description is no longer the one the admission bound. */
+  targetChanged?: boolean;
   /** The fingerprint of the worktree, or the error its computation throws, and how many times it was asked. */
   fingerprint: TreeFingerprint | Error;
   fingerprints: number;
@@ -237,9 +242,12 @@ export function adoptStepFolder(world: SandboxWorld, folder: string, parent: str
     checks: newPhase(),
     checkCalls: [],
     clock: 0,
-    // The committed base of errors: empty, so that every brief is the one it was before the base.
+    // The committed base of errors: empty, so that every brief is the one it was before the base. And the line the
+    // review fixtures cite, `src/a.ts:3` quoting "x": the host finds every line a verdict cites (journal, §287). Its
+    // first two lines hold none of the quotations of the scout fixtures, which the host still rejects.
     source: new Map([
       ['reflection/errors.json', readFileSync(join(PKG, '..', '..', 'reflection', 'errors.json'), 'utf8')],
+      ['src/a.ts', '// The line the review fixtures cite is the third.\n// journal, §287\nx\n'],
     ]),
     published: new Map(),
     taken: new Set(),
@@ -664,8 +672,10 @@ const start = (s: Step, args: string): Promise<void> => {
     readLauncher: launcherFile(s),
     planForm: () => {
       if (s.formRefusal !== undefined) throw s.formRefusal;
-      return loadPlanForm();
+      return readPlanFormText();
     },
+    // What the admitted target asks of the delivery; `undefined` once its description is no longer the admitted one.
+    deliveryDemands: () => (s.targetChanged ? undefined : (s.demands ?? { gate: 'none', ci: 'none' })),
     admit: (subject) => {
       const evidence = admittedFixture(subject);
       if (s.refusedAdmission === 'missing') return requireStepAdmission(undefined, subject);

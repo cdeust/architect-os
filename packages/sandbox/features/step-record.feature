@@ -66,8 +66,8 @@ Feature: the step leaves its brief and its record in the worktree
       And the step folder holds a step.json with a build, the scouts "files=claude-haiku-5-5" and the reviews "quality=claude-opus-5-5"
       And the step folder holds the questions of the scouts "files"
       When I run the step with the arguments "<folder>"
-      Then the published record launcher lists exactly "code.json prompts/build.md prompts/review.md prompts/scout.md profiles/builder.json profiles/reviewer.json review.json scout.json"
-      And the published record field "launcher" has its keys in the order "code.json profiles/builder.json profiles/reviewer.json prompts/build.md prompts/review.md prompts/scout.md review.json scout.json"
+      Then the published record launcher lists exactly "code.json prompts/build.md prompts/review.md prompts/scout.md profiles/builder.json profiles/reviewer.json review.json scout.json tools/plan/plan-form.json"
+      And the published record field "launcher" has its keys in the order "code.json profiles/builder.json profiles/reviewer.json prompts/build.md prompts/review.md prompts/scout.md review.json scout.json tools/plan/plan-form.json"
       And the published record launcher holds the hash of each launcher file as the step read it
 
     Scenario: a step with a build alone relies on the tool of code alone
@@ -76,7 +76,7 @@ Feature: the step leaves its brief and its record in the worktree
       And the build session writes the fixture "session.jsonl"
       And the pass repository observes reads of the commit before branch advance
       When I run the step with the arguments "<folder>"
-      Then the published record launcher lists exactly "code.json profiles/builder.json prompts/build.md"
+      Then the published record launcher lists exactly "code.json profiles/builder.json prompts/build.md tools/plan/plan-form.json"
       And the step exits with 0
       And the private pass completion proof was not created
       And the step verified blobs from the commit 0 times
@@ -86,20 +86,20 @@ Feature: the step leaves its brief and its record in the worktree
       Given a step folder
       And the step folder holds a step.json with a build and "a review"
       When I run the step with the arguments "<folder>"
-      Then the published record launcher lists exactly "code.json profiles/builder.json profiles/reviewer.json prompts/build.md prompts/review.md review.json"
+      Then the published record launcher lists exactly "code.json profiles/builder.json profiles/reviewer.json prompts/build.md prompts/review.md review.json tools/plan/plan-form.json"
 
     Scenario: a step with a scout and no review relies on the tool of scouts and not on the tool of review
       Given a step folder
       And the step folder holds a step.json with a build and the scouts "files=claude-haiku-5-5"
       And the step folder holds the questions of the scouts "files"
       When I run the step with the arguments "<folder>"
-      Then the published record launcher lists exactly "code.json profiles/builder.json profiles/reviewer.json prompts/build.md prompts/scout.md scout.json"
+      Then the published record launcher lists exactly "code.json profiles/builder.json profiles/reviewer.json prompts/build.md prompts/scout.md scout.json tools/plan/plan-form.json"
 
     Scenario: a step with a check relies on the profile of the checks, which no tool file names
       Given a step folder
       And the step folder holds a step.json with a build, the checks "types" and the reviews "quality=claude-opus-5-5"
       When I run the step with the arguments "<folder>"
-      Then the published record launcher lists exactly "code.json profiles/builder.json profiles/checker.json profiles/reviewer.json prompts/build.md prompts/review.md review.json"
+      Then the published record launcher lists exactly "code.json profiles/builder.json profiles/checker.json profiles/reviewer.json prompts/build.md prompts/review.md review.json tools/plan/plan-form.json"
       And the published record launcher holds the hash of each launcher file as the step read it
 
     Scenario: a tree that is not clean is refused before any session: its pass would not replay from the repository alone
@@ -418,6 +418,12 @@ Feature: the step leaves its brief and its record in the worktree
       And the build session writes the fixture "build-odd-model.jsonl"
       And the check 1 prints "MARKER-7f3a on the output"
       And the review session writes the fixture "review-marker.jsonl"
+      And the worktree of the step holds the file "src/MARKER-7f3a.ts":
+        """
+        // The file the review fixture cites.
+        export const marker = 1;
+        // MARKER-7f3a quote
+        """
       When I run the step with the arguments "<folder>"
       Then the step exits with 1
       And the step published the folder "demo" and nothing else
@@ -707,6 +713,7 @@ Feature: the step leaves its brief and its record in the worktree
         | outcome                    | "refused"                            |
         | tree.clean                 | false                                |
         | launcher.[profiles/checker.json] | "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" |
+        | launcher.[tools/plan/plan-form.json] | "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" |
         | inputs.[scout.a-1.md]      | "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" |
         | reviews.0                    | {"name":"r","verdict":"accept","findings":3,"dimension":"security","levels":{"correctness":1,"rule":1,"contradiction":0,"proposal":1},"scenarios":1} |
         | reviews.0                    | {"name":"r","verdict":"accept","findings":1,"dimension":"general","levels":{"correctness":0,"rule":0,"contradiction":1,"proposal":0},"scenarios":0} |
@@ -718,7 +725,14 @@ Feature: the step leaves its brief and its record in the worktree
     Scenario: a record whose kept files differ from its reviews and checks reports the exact issue at path kept
       Given a record of a step that the schema accepts
       When its field "kept" becomes {"run":"r0","files":{"check.types.json":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}
-      Then the schema of the record refuses it at path "kept" with "kept files differ from the reviews and checks"
+      Then the schema of the record refuses it at path "kept" with "kept files differ from the reviews, checks and claims"
+
+    Scenario: a record that keeps the departures of the build binds their kept file, which the report shows (journal, §287)
+      Given a record of a step with two claims that the schema accepts
+      When its field "kept" becomes {"run":"r0","files":{"check.types.json":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","review.correctness.verdict.json":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}
+      Then the schema of the record refuses it at path "kept" with "kept files differ from the reviews, checks and claims"
+      When its field "kept" becomes {"run":"r0","files":{"build.claims.json":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","check.types.json":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","review.correctness.verdict.json":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}
+      Then the schema of the record accepts it
 
     Scenario: kept file digests in record.json are sorted by filename regardless of check execution order
       Given a step folder

@@ -2,9 +2,16 @@
 // host received, the statuses the reviews gave to a criterion or a departure.
 import { codeSpan, duration } from '@architect-os/contracts';
 import type { GivenClaim } from './build-claims.js';
+import type { DeliveryDemands } from './delivery-target.js';
 import type { ReviewVerdict } from './review-verdict.js';
 import { DEFAULT_SESSION_PROVIDER, type StepFile } from './step-file.js';
 import type { StepRecord } from './step-record.js';
+
+/**
+ * Where the record keeps the SHA-256 of the Plan form among the files of the launcher: its path in the checkout of the
+ * launcher, the other files being under `packages/sandbox`, where no `tools/` is.
+ */
+export const PLAN_FORM_FILE = 'tools/plan/plan-form.json';
 
 /** What a review's verdict file holds: the verdict the host received, or the reason it refused it. */
 export type KeptVerdict = ReviewVerdict | { readonly invalid: string };
@@ -19,6 +26,8 @@ export interface ReportSource {
   readonly claims: readonly GivenClaim[];
   /** The verdict file of each review that ran, by its name. */
   readonly verdicts: Readonly<Record<string, KeptVerdict>>;
+  /** What the target description the admission bound asks of the delivery once the step is over. */
+  readonly demands: DeliveryDemands;
 }
 
 export type Review = StepRecord['reviews'][number];

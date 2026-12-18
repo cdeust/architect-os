@@ -69,6 +69,7 @@ Feature: the departures a build declares reach the reviews as claims to verify, 
         [{"name":"quality","verdict":"accept","findings":0,"claims":[{"id":"CL-1","status":"verified"}]}]
         """
       And the published record is accepted by the schema
+      And the published record keeps "build.claims.json" by the SHA-256 of the step file "build.claims.json"
       And no published file but the report contains "Keep the list in one file"
       And the published report quotes "Keep the list in one file", only in its indented blocks
       And no published file but the report contains "Two files, one per kind"

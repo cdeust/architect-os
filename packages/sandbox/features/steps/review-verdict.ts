@@ -6,6 +6,7 @@ import {
   blocks,
   claimsRefusal,
   criteriaRefusal,
+  findingLevels,
   findingsReplays,
   replayRefusal,
   parseReviewVerdict,
@@ -269,13 +270,23 @@ Then(
   },
 );
 
+/** Where a finding of the verdict tests points: `src/a.ts` holds `export const a = 1;` on line 1 alone. */
+const CITATIONS: Record<string, { file: string; line: number; quote: string }> = {
+  found: { file: 'src/a.ts', line: 1, quote: 'export' },
+  lost: { file: 'ghost/never.ts', line: 999, quote: 'export' },
+  end: { file: 'src/a.ts', line: 2, quote: '' },
+  other: { file: 'src/a.ts', line: 1, quote: 'import' },
+  zero: { file: 'src/a.ts', line: 0, quote: '' },
+};
+
 /**
  * A finding of the verdict tests: `<level>` alone, or `<level>+<cited>` citing line 3 of `features/<cited>.feature`,
- * `features/a.feature` for `scenario`.
+ * `features/a.feature` for `scenario`; then `@<where>`, the line it cites (`CITATIONS`), found by default.
  */
 function finding(spec: string): Record<string, unknown> {
-  const [level, cited] = spec.split('+');
-  const base = { level, file: 'src/a.ts', line: 1, quote: 'export', reason: 'r' };
+  const [kind, at] = spec.split('@');
+  const [level, cited] = kind!.split('+');
+  const base = { level, ...CITATIONS[at ?? 'found'], reason: 'r' };
   if (cited === undefined) return base;
   const file = `features/${cited === 'scenario' ? 'a' : cited}.feature`;
   return { ...base, scenario: { file, line: 3, step: 'Then the sum is 3' } };
@@ -367,6 +378,49 @@ Then(
     );
   },
 );
+
+Then(
+  'a verdict whose criterion {string} cites {string} is refused with: {string}',
+  function (status: string, evidence: string, reason: string) {
+    const files = new Map([['src/a.ts', 'line\n'.repeat(11) + 'x = 1\n']]);
+    const verdict = valid();
+    verdict['criteria'][0]['status'] = status;
+    verdict['criteria'][0]['evidence'] = JSON.parse(evidence) as unknown;
+    assert.equal(
+      criteriaRefusal(parseReviewVerdict(verdict), ['AC-001'], (path) => files.get(path)) ?? 'none',
+      reason,
+    );
+  },
+);
+
+/** The verdict the independent review of journal §287 gave the host: every citation on a file no worktree holds. */
+function ghostVerdict(id: string, file: string, line: number) {
+  const proof = { file, line, quote: 'x' };
+  return parseReviewVerdict({
+    verdict: 'request_changes',
+    findings: [{ level: 'proposal', ...proof, reason: 'r' }],
+    not_checked: [],
+    criteria: [{ id, status: 'unmet', evidence: [proof], reason: 'r' }],
+    claims: [],
+  });
+}
+
+Then(
+  'a verdict whose criterion {string} is unmet citing {string} at line {int}, with a proposal at that line, read where no file is, is refused with: {string}',
+  function (id: string, file: string, line: number, reason: string) {
+    this.state['ghost'] = ghostVerdict(id, file, line);
+    assert.equal(criteriaRefusal(stored(this, 'ghost'), [id], () => undefined) ?? 'none', reason);
+  },
+);
+
+Then('its findings alone are refused with: {string}', function (reason: string) {
+  const planned = findingsReplays(
+    stored(this, 'ghost'),
+    { levels: findingLevels(), read: () => undefined, locate: (path) => path },
+    1,
+  );
+  assert.deepEqual(planned, { refused: reason });
+});
 
 Then(
   'a verdict whose second claim cites a line the host does not find is refused with: {string}',

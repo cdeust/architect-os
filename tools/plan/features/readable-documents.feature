@@ -161,6 +161,32 @@ Feature: The specification and the plan a person reads, laid out by the host fro
     Then plan.md says "The questions for the scouts and the settings of how the work is carried out, the skills of the target apart, come from the operator's policy file, or the host's defaults where the file sets nothing; no review receipt binds them."
     And plan.md says the review of the receipt covers only "the requirements, criteria and work items" and "the goal, how it will be checked, the files and the risks"
 
+  Scenario Outline: each code the host shows stands for one character it coded, never for one a text typed: <case>
+    A character a person cannot see is shown as its code, `{bs}u{…}`. A text may type the same six characters: a
+    backslash it holds before `u{` is coded in turn, `{bs}u{5c}`, so a page reads back to one text only (journal,
+    §287). Here `{bs}` is a backslash and `{zwsp}` a zero-width space, in the text and in what is shown.
+    Then the text "<text>" is shown as "<shown>" in a code span and in a block
+
+    Examples:
+      | case                                 | text                | shown                   |
+      | a zero-width space                   | a{zwsp}b            | a{bs}u{200b}b           |
+      | a code the text typed                | a{bs}u{200b}b       | a{bs}u{5c}u{200b}b      |
+      | a backslash before a coded character | {bs}{zwsp}          | {bs}{bs}u{200b}         |
+      | two backslashes before a typed code  | {bs}{bs}u{2e}       | {bs}{bs}u{5c}u{2e}      |
+      | a backslash before another letter    | C:{bs}users{bs}u    | C:{bs}users{bs}u        |
+
+  Scenario Outline: a duration is said in words: <seconds> seconds
+    Then a duration of <seconds> seconds is said "<words>"
+
+    Examples:
+      | seconds | words              |
+      | 0       | less than a second |
+      | 1       | 1 second           |
+      | 59      | 59 seconds         |
+      | 60      | 1 minute           |
+      | 150     | 150 seconds        |
+      | 180     | 3 minutes          |
+
   Scenario: a value no contract lets through is still laid out as data: an empty value, a pipe in a table cell
     No reader lets an empty value or a pipe into a label; the layout does not rely on it. An empty value is said in
     words, outside any code span, and a pipe in a cell is escaped, which GitHub renders as the pipe inside its cell.

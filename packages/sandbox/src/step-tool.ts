@@ -107,7 +107,7 @@ import {
   type StepRecorder,
   type StepStore,
 } from './step-store.js';
-import { PLAN_DOCUMENT, REPORT_DOCUMENT, SPEC_DOCUMENT, type PlanForm } from '@architect-os/contracts';
+import { PLAN_DOCUMENT, REPORT_DOCUMENT, SPEC_DOCUMENT } from '@architect-os/contracts';
 import { findCredential } from './credential-shapes.js';
 import { stepsFolder, type StepsFolder } from './steps-folder.js';
 import { parseTool } from './tool.js';
@@ -121,8 +121,10 @@ import {
 } from './step-admission.js';
 import { fingerprintTree, writeTreeFingerprint, type TreeFingerprint } from './tree-fingerprint.js';
 import { resolveWorktree } from './worktree.js';
-import { loadPlanForm } from './intent-source.js';
-import { reportedRecord, type KeptVerdict } from './review-report.js';
+import { readPlanFormText } from './intent-source.js';
+import type { KeptVerdict } from './review-report.js';
+import { reportedRecord, reportInputs, type ReportReaders } from './step-report.js';
+import { admittedDemands } from './admitted-target.js';
 
 export type { StepSession, ToolFile } from './builder.js';
 
@@ -175,11 +177,9 @@ export interface StepDependencies {
   readonly fingerprint: (writeObjects?: boolean) => TreeFingerprint;
   /** Le texte d'un fichier du lanceur, chemin relatif à `packages/sandbox` ; lève s'il manque. */
   readonly readLauncher: (file: string) => string;
-  /**
-   * Le formulaire du Plan du lanceur (`tools/plan/plan-form.json`), dont le rapport de l'étape prend ses mots (journal,
-   * §287) ; lève s'il ne se lit pas ou si son schéma le refuse. Lu avant toute session.
-   */
-  readonly planForm: () => PlanForm;
+  /** Le texte du formulaire du Plan et ce que la cible admise demande à la livraison, pour le rapport (journal, §287). */
+  readonly planForm: ReportReaders['planForm'];
+  readonly deliveryDemands: ReportReaders['deliveryDemands'];
   readonly admit: (subject: StepAdmissionSubject) => string;
   /**
    * La politique de revue du dépôt, lue dans le commit de la destination de la cible admise et jamais dans le worktree
@@ -918,15 +918,6 @@ export function launcherFiles(
   return Object.fromEntries([...files.keys()].sort().map((file) => [file, files.get(file) as string]));
 }
 
-/** Le formulaire du Plan, dont le rapport prend ses mots ; un formulaire illisible refuse l'étape avant toute session. */
-function readForm(deps: StepDependencies): PlanForm {
-  try {
-    return deps.planForm();
-  } catch {
-    throw new Refusal('STEP_FORM_INVALID: tools/plan/plan-form.json');
-  }
-}
-
 /**
  * La grille de chaque revue qui en a une, par nom de revue, lue dans les fichiers du lanceur que l'étape a pris ; une
  * grille que son schéma refuse, ou qui porte une autre dimension que son fichier, refuse l'étape avant toute session.
@@ -1006,7 +997,6 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     const shown = (phase: Phase) => selectEntries(base, phase, tags).shown.map(({ id }) => id);
     const launcher = launcherFiles(deps.readLauncher, step);
     const rubrics = readRubrics(launcher, step);
-    const form = readForm(deps);
     const startedAt = deps.date();
     // Les fichiers de configuration de l'exécuteur des entrées inventées, lus avant toute session : la construction ne
     // pourra pas changer la façon dont elles sont jouées.
@@ -1024,6 +1014,8 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     const policy = readPolicy(deps, step);
     // Lues pour la construction, qu'il y ait des revues ou non ; jamais dans l'arbre que la construction écrira.
     const skills = deps.targetSkills();
+    const reporting = reportInputs(deps);
+    if (typeof reporting === 'string') throw new Refusal(reporting);
     deps.steps.prepare();
     const state = deps.store.reserve(name, { intake: folder, worktree });
     const outputs: StepOutputs = { state, streams: deps.streams(name) };
@@ -1255,6 +1247,9 @@ export async function runStep(deps: StepDependencies): Promise<number> {
               outputs.state.read('review.verdict', config.name)!,
             ]),
           ),
+          ...(claims.state === 'absent'
+            ? {}
+            : { 'build.claims.json': outputs.state.read('build.claims', undefined)! }),
         },
       },
       errors: {
@@ -1266,7 +1261,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
         },
       },
     };
-    const { record, report: reportText } = reportedRecord(form, parts, {
+    const { record, report: reportText } = reportedRecord(reporting, parts, {
       step,
       claims: given,
       verdicts: Object.fromEntries(outcomes.map(({ config, verdict }) => [config.name, verdict.file])),
@@ -1582,7 +1577,8 @@ export function stepDependencies(proc: CodeProcess, buildSubscription = buildSbx
     root,
     fingerprint: (writeObjects) => (writeObjects ? writeTreeFingerprint(root()) : fingerprintTree(root())),
     readLauncher,
-    planForm: () => loadPlanForm(),
+    planForm: () => readPlanFormText(),
+    deliveryDemands: () => (target === undefined ? undefined : admittedDemands(target)),
     admit: (subject) => {
       // L'autorité et le checkout du lanceur sont ceux de ce paquet (`LAUNCHER_CHECKOUT`), que le lecteur prend de lui-même.
       const receipt = readStepAdmission(proc.env.ARCHITECT_OS_STEP_EVIDENCE, root());

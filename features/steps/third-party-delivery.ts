@@ -38,6 +38,7 @@ import { runFeatureRequest } from '../../tools/plan/src/feature-request.js';
 import { FileStepStore } from '../../packages/sandbox/src/step-store-file.js';
 import { passCommitArtifactSchema } from '../../packages/sandbox/src/step-store.js';
 import { stepRecordSchema } from '../../packages/sandbox/src/step-record.js';
+import { shownReport } from '../../tools/deliver/src/domain/pull-request.js';
 import { runStep, stepDependencies } from '../../packages/sandbox/src/step-tool.js';
 import { runDeliver } from '../../tools/deliver/src/main.js';
 import { runAdmit, runPlan } from '../../tools/plan/src/main.js';
@@ -965,90 +966,109 @@ Then(
   },
 );
 
+/** The body of the pull request the scripted forge received. */
+function postedBody(s: E2EState): string {
+  const calls = readFileSync(`${s.ghAnswersFile}.argv`, 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line) as string[]);
+  const post = calls.find((argv) => argv.includes('POST') && argv.includes(`repos/${TARGET_REPO}/pulls`))!;
+  const bodyArg = post.find((arg) => arg.startsWith('body='));
+  assert.ok(bodyArg !== undefined, 'missing body argument in POST pulls');
+  return bodyArg.slice('body='.length);
+}
+
+/**
+ * The report the pass committed opens the body (journal, §287): its bytes at the pushed commit are those the committed
+ * record binds, and the body is that report, each word that ends an issue made inert, then the delivery part.
+ */
+function assertReportIsTheBody(s: E2EState, body: string): void {
+  const at = (file: string) => gitClean(s.bare, ['show', `${s.passCommit}:steps/delivery/${file}`]);
+  const report = at('report.md');
+  const record = stepRecordSchema().parse(JSON.parse(at('record.json')));
+  assert.equal(sha256Text(report), record.report_sha256);
+  assert.ok(body.startsWith(shownReport(report) + '\n## Delivery\n\n'), body);
+  assert.ok(report.startsWith('# Report: `delivery`\n'), report);
+  assert.ok(report.includes('\n    feature.js:1: export const delivered = true;\n'), report);
+  assert.ok(report.includes('`review.security.verdict.json`, kept on the operator'), report);
+}
+
+/** What the delivery alone knows, after the report: who opened the pull request, what was asked, the paths it changed. */
+function assertDeliveryHead(s: E2EState, body: string): void {
+  assert.ok(body.includes('This pull request was opened by Architect OS (`npm run deliver`)'), body);
+  assert.ok(
+    body.includes('No model wrote this part: the host rendered it from typed fields of that record'),
+    body,
+  );
+  assert.ok(body.includes('and the change from its first parent.'), body);
+  assert.ok(
+    body.includes(
+      `[\`steps/delivery/brief.md\`](https://github.com/${TARGET_REPO}/blob/${s.passCommit}/steps/delivery/brief.md)`,
+    ),
+    body,
+  );
+  assert.ok(
+    body.includes(
+      '### Files changed by this pass outside `steps/delivery/`\n\n- `.claude/skills/secure-api/SKILL.md`\n- `REVIEW.md`\n- `feature.js`\n\n',
+    ),
+    body,
+  );
+  // The documents the requester validated are committed with the pass and listed with its folder (journal, §282);
+  // the intent is not committed, and no host file is named.
+  assert.doesNotMatch(body, /intent\.md|\.host\.json/);
+}
+
+/** The sessions and their costs, and the admission receipt, which the report shows. */
+function assertSessions(s: E2EState, body: string): void {
+  assert.ok(body.includes('### Sessions'), body);
+  assert.ok(body.includes('| `build` | `claude-sonnet-5-5` | `high` |'), body);
+  assert.ok(body.includes('| `review (security)` | `claude-opus-5-5` | `high` |'), body);
+  assert.ok(body.includes('| Total |  |  |'), body);
+  assert.ok(body.includes('0.3750'), body);
+  assert.ok(body.includes(`- Admission receipt (SHA-256): \`${s.approvedSha256}\``), body);
+}
+
+/** What the delivery required, from the target description it applied, and what it does not establish. */
+function assertRequirements(body: string): void {
+  for (const row of [
+    '| Outcome of the step | `passed` |',
+    '| Checks of the step, passed | `test` |',
+    '| Gate of the host, green for this commit | none declared |',
+    '| Continuous integration, green for this commit before the work branch was pushed | none declared |',
+    '| Append-only paths | none declared |',
+    '| Identity of the delivery | `operator` |',
+  ])
+    assert.ok(body.includes(row), row);
+  assert.ok(!body.includes('Requirements changed after admission'), body);
+  for (const item of [
+    '- No continuous integration run was required or waited for by this delivery.',
+    '- No host gate was required or run by this delivery.',
+    '- The delivery acted with the credential of the operator: the forge attributes the work branch and this pull request to the operator, not to an identity of the agent.',
+    '- Branch protection and repository rulesets were not read from the forge.',
+    "- Step checks ran on the operator's machine, not on hosted CI.",
+    "- The admission receipt and session transcripts stay on the operator's host and are not published here.",
+  ])
+    assert.ok(body.includes(item), item);
+}
+
 Then(
   'the third-party pull request body presents the complete stranger dossier',
   function (this: ArchitectWorld) {
     const s = e2e(this);
-    const calls = readFileSync(`${s.ghAnswersFile}.argv`, 'utf8')
-      .trim()
-      .split('\n')
-      .map((line) => JSON.parse(line) as string[]);
-    const post = calls.find((argv) => argv.includes('POST') && argv.includes(`repos/${TARGET_REPO}/pulls`))!;
-    const bodyArg = post.find((arg) => arg.startsWith('body='));
-    assert.ok(bodyArg !== undefined, 'missing body argument in POST pulls');
-    const body = bodyArg.slice('body='.length);
-
-    assert.ok(body.includes('This pull request was opened by Architect OS (`npm run deliver`)'), body);
-    assert.ok(body.includes('No model wrote this text:'), body);
+    const body = postedBody(s);
+    assertReportIsTheBody(s, body);
+    assertDeliveryHead(s, body);
+    assertSessions(s, body);
+    assertRequirements(body);
+    const files = ['brief.md', 'plan.md', 'record.json', 'report.md', 'spec.md', 'step.json'];
     assert.ok(
-      body.includes(
-        `[\`steps/delivery/brief.md\`](https://github.com/${TARGET_REPO}/blob/${s.passCommit}/steps/delivery/brief.md)`,
+      body.endsWith(
+        '### Files added under `steps/delivery/`\n\n' +
+          files.map((f) => `- \`steps/delivery/${f}\``).join('\n') +
+          '\n',
       ),
       body,
     );
-    assert.ok(
-      body.includes('Tickets recorded by this step: `TICKET-002`, `TICKET-001`, `TICKET-003`.'),
-      body,
-    );
-    assert.ok(
-      body.includes(
-        '### Files changed by this pass outside `steps/delivery/`\n\n- `.claude/skills/secure-api/SKILL.md`\n- `REVIEW.md`\n- `feature.js`\n\n',
-      ),
-      body,
-    );
-    // The documents the requester validated are committed with the pass and listed with its folder (journal, §282);
-    // the intent is not committed, and no host file is named.
-    assert.doesNotMatch(body, /intent\.md|\.host\.json/);
-    assert.ok(body.includes('of this commit and the change from its first parent.'), body);
-    assert.ok(body.includes('### Sessions'), body);
-    assert.ok(body.includes('| `build` | `claude-sonnet-5-5` | `high` |'), body);
-    assert.ok(body.includes('| `review (security)` | `claude-opus-5-5` | `high` |'), body);
-    assert.ok(body.includes('| Total |  |  |'), body);
-    assert.ok(body.includes('0.3750'), body);
-    assert.ok(body.includes('| `test` | `node -e process.exit(0)` | `true` | `false` |'), body);
-    assert.ok(!body.includes('Check commands omitted'), body);
-    assert.ok(body.includes(`Admission receipt SHA-256: \`${s.approvedSha256}\`.`), body);
-    assert.ok(body.includes('| Outcome of the step | `passed` |'), body);
-    assert.ok(body.includes('| Checks of the step, passed | `test` |'), body);
-    assert.ok(body.includes('| Gate of the host, green for this commit | none declared |'), body);
-    assert.ok(
-      body.includes(
-        '| Continuous integration, green for this commit before the work branch was pushed | none declared |',
-      ),
-      body,
-    );
-    assert.ok(body.includes('| Append-only paths | none declared |'), body);
-    assert.ok(body.includes('| Identity of the delivery | `operator` |'), body);
-    assert.ok(
-      body.includes(
-        '- The delivery acted with the credential of the operator: the forge attributes the work branch and this pull request to the operator, not to an identity of the agent.',
-      ),
-      body,
-    );
-    assert.ok(!body.includes('Requirements changed after admission'), body);
-    assert.ok(body.includes('### What this does not establish'), body);
-    assert.ok(
-      body.includes('- No continuous integration run was required or waited for by this delivery.'),
-      body,
-    );
-    assert.ok(body.includes('- No host gate was required or run by this delivery.'), body);
-    assert.ok(
-      body.includes('- Branch protection and repository rulesets were not read from the forge.'),
-      body,
-    );
-    assert.ok(body.includes("- Step checks ran on the operator's machine, not on hosted CI."), body);
-    assert.ok(
-      body.includes(
-        "- The admission receipt and session transcripts stay on the operator's host and are not published here.",
-      ),
-      body,
-    );
-    assert.ok(body.includes('### Files added under `steps/delivery/`'), body);
-    assert.ok(body.includes('- `steps/delivery/brief.md`'), body);
-    assert.ok(body.includes('- `steps/delivery/plan.md`'), body);
-    assert.ok(body.includes('- `steps/delivery/spec.md`'), body);
-    assert.ok(body.includes('- `steps/delivery/record.json`'), body);
-    assert.ok(body.includes('- `steps/delivery/step.json`'), body);
   },
 );
 
