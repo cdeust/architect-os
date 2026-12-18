@@ -18,6 +18,7 @@ import {
   ERROR_BODY_BOUND,
   POLICY_REFUSAL,
   errorTypeOf,
+  jsonFieldsOf,
   modelOf,
   refusalLine,
   requestSecrets,
@@ -257,15 +258,14 @@ function forwardHeaders(
 }
 
 /**
- * Extrait modèle et tokens d'une réponse JSON ou SSE de l'API Messages ; jamais le contenu. Un corps non lu (`null`,
- * `answer-body.ts`) se lit comme le texte `null`, qui ne nomme aucun usage : rien.
+ * Extrait modèle et tokens d'une réponse JSON ou SSE de l'API Messages ; jamais le contenu. Une réponse ou un événement
+ * qui n'est pas du JSON, ou qui n'en a pas les champs (`jsonFieldsOf`), ne donne rien ; aucune erreur n'est avalée.
  */
 export function usageOf(
   contentType: string,
-  body: string | null,
+  body: string,
   secrets: RequestSecrets,
 ): Omit<UsageRecord, 'at' | 'status'> {
-  const text = String(body);
   const pick = (u: Record<string, unknown> | undefined) => {
     const out: Record<string, number> = {};
     for (const key of [
@@ -277,36 +277,30 @@ export function usageOf(
       if (typeof u?.[key] === 'number') out[key] = u[key] as number;
     return out;
   };
-  try {
-    if (contentType.includes('text/event-stream')) {
-      let record: Omit<UsageRecord, 'at' | 'status'> = {};
-      for (const line of text.split('\n')) {
-        if (!line.startsWith('data:')) continue;
-        const event = JSON.parse(line.slice(5)) as {
-          type?: string;
-          message?: { model?: unknown; usage?: Record<string, unknown> };
-          usage?: Record<string, unknown>;
-        };
-        if (event.type === 'message_start')
-          record = { ...record, ...modelOf(event.message?.model, secrets), ...pick(event.message?.usage) };
-        if (event.type === 'message_delta') record = { ...record, ...pick(event.usage) };
-      }
-      return record;
+  if (contentType.includes('text/event-stream')) {
+    let record: Omit<UsageRecord, 'at' | 'status'> = {};
+    for (const line of body.split('\n')) {
+      if (!line.startsWith('data:')) continue;
+      const event = jsonFieldsOf<{
+        type?: unknown;
+        message?: { model?: unknown; usage?: Record<string, unknown> };
+        usage?: Record<string, unknown>;
+      }>(line.slice(5));
+      if (event.type === 'message_start')
+        record = { ...record, ...modelOf(event.message?.model, secrets), ...pick(event.message?.usage) };
+      if (event.type === 'message_delta') record = { ...record, ...pick(event.usage) };
     }
-    const json = JSON.parse(text) as {
-      model?: unknown;
-      usage?: Record<string, unknown>;
-      error?: { type?: unknown };
-    };
-    const errorType = errorTypeOf(json.error?.type, secrets);
-    return {
-      ...modelOf(json.model, secrets),
-      ...(errorType !== undefined ? { error_type: errorType } : {}),
-      ...pick(json.usage),
-    };
-  } catch {
-    return {};
+    return record;
   }
+  const json = jsonFieldsOf<{ model?: unknown; usage?: Record<string, unknown>; error?: { type?: unknown } }>(
+    body,
+  );
+  const errorType = errorTypeOf(json.error?.type, secrets);
+  return {
+    ...modelOf(json.model, secrets),
+    ...(errorType !== undefined ? { error_type: errorType } : {}),
+    ...pick(json.usage),
+  };
 }
 
 /** Ce que le relais d'une requête admise partage avec le proxy. */
@@ -370,7 +364,7 @@ function relay(
             status,
             ...grant,
             route: path.split('?')[0],
-            ...usageOf(String(up.headers['content-type']), text, secrets),
+            ...usageOf(String(up.headers['content-type']), body.bytes().toString('utf8'), secrets),
             ...(relay.onRefusal !== undefined &&
               status >= 400 &&
               upstreamReason(text, up.headers['request-id'], secrets)),

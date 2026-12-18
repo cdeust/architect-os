@@ -202,9 +202,13 @@ export function modelOf(value: unknown, secrets: RequestSecrets): { readonly mod
   return model === undefined ? {} : { model };
 }
 
-/** The body read as JSON; `{}` for one that is not JSON, or is `null`. A string or a number has none of its fields. */
-function bodyOf(body: string): { error?: { message?: unknown }; request_id?: unknown } {
-  return (jsonOf(body) as { error?: { message?: unknown }; request_id?: unknown } | null | undefined) ?? {};
+/**
+ * The fields `T` of a JSON text, each read as it comes: `{}` for a text that is not JSON, or is `null`, the one value of
+ * which no field can be read. A field of an array, a number, a string or a boolean reads as undefined: it has none of
+ * them, and reading it raises nothing. The only error caught is that of the parse (`jsonOf`).
+ */
+export function jsonFieldsOf<T extends object>(text: string): T {
+  return (jsonOf(text) ?? {}) as T;
 }
 
 /** The request id among `values`, in order: the first that is an identifier and carries no credential. */
@@ -228,7 +232,7 @@ export function upstreamReason(
   secrets: RequestSecrets,
 ): UpstreamReason {
   if (body === null) return { error_message_withheld: BODY_OVER_BOUND, ...requestIdOf([header], secrets) };
-  const json = bodyOf(body);
+  const json = jsonFieldsOf<{ error?: { message?: unknown }; request_id?: unknown }>(body);
   const message = json.error?.message;
   const text = typeof message === 'string' ? kept(message, MESSAGE_BOUND, secrets) : undefined;
   return {
