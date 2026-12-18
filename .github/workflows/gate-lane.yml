@@ -1,7 +1,8 @@
 # Each native slice and its independent replay use distinct standard GitHub-hosted VMs.
 # `scope` is the perimeter of the campaign (AOS_MUTATION_SCOPE, tools/test-gate/src/domain/mutation.ts): `diff`, the
 # default, for the gate of a change (gate-run.yml passes none), `full` for the full pass of mutation-full.yml
-# (docs/design/journal/268.md). Every command of a lane derives its plan again under that scope.
+# (docs/design/journal/268.md). Under that scope, the inventory of a lane derives the plan once, and its replay
+# inventories again the files of its own manifest alone (docs/design/journal/272.md).
 name: gate mutation lane
 on:
   workflow_call:

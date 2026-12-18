@@ -16,7 +16,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { MutantRecord } from '../../src/domain/mutation.js';
-import { replayLotFor } from '../../src/domain/replay-lots.js';
 import {
   expectationOf,
   failureWitness,
@@ -39,7 +38,7 @@ import {
   type Timed,
 } from '../../src/infrastructure/replay.js';
 import { parseMutationReport } from '../../src/infrastructure/mutation-report.js';
-import { CONFIG_PATH } from '../../src/infrastructure/gate.js';
+import { CONFIG_PATH } from '../../src/infrastructure/config.js';
 import { REPLAY_LIMIT } from '../../src/infrastructure/replay-limit.js';
 import { replayLimitFixture } from './replay-limit-fixture.js';
 import { FIXTURES, Given, Then, When, repository } from './repository.js';
@@ -234,18 +233,6 @@ Given('the gate mutation fixture declares its independent mutation profile', fun
   );
 });
 
-When('the gate replays mutation lot {string}', function (lot: string) {
-  return repository(this).run(['replay', '--shard', lot]);
-});
-
-When('the gate collects the mutation replay lots', function () {
-  return repository(this).run(['replay-collect']);
-});
-
-Given('the gate removes replay lot {string}', function (lot: string) {
-  repository(this).remove('reports/replay-shards/' + lot + '/replay.json');
-});
-
 Given('the gate appends a newline to the mutation report', function () {
   const repo = repository(this);
   repo.write(MUTATION, repo.read(MUTATION) + '\n');
@@ -268,16 +255,6 @@ Given('the gate report includes a second file with one surviving mutant', functi
   report.files['src/other.mjs'] = { source: original.source, mutants: [{ ...survivor, id: 'other-5' }] };
   repo.write('src/other.mjs', original.source);
   repo.write(MUTATION, JSON.stringify(report));
-});
-
-Then('replay lot {string} contains just {string}', function (lot: string, file: string) {
-  const receipt = JSON.parse(repository(this).read('reports/replay-shards/' + lot + '/replay.json'));
-  assert.deepEqual([...new Set(receipt.mutants.map((mutant: { file: string }) => mutant.file))], [file]);
-});
-
-Given('the gate copies the first replay receipt into the second lot', function () {
-  const repo = repository(this);
-  repo.write('reports/replay-shards/2/replay.json', repo.read('reports/replay-shards/1/replay.json'));
 });
 
 Then('the gate output includes {string}', function (expected: string) {
@@ -1426,16 +1403,6 @@ Then(
   },
 );
 
-Then('replay assignment identifies its lot and refuses missing or repeated membership', function () {
-  const first = new Set(['src/first.mjs', 'src/repeated.mjs']);
-  const second = new Set(['src/second.mjs', 'src/repeated.mjs']);
-  const lots = [first, second] as const;
-  assert.equal(replayLotFor('src/first.mjs', lots), 1);
-  assert.equal(replayLotFor('src/second.mjs', lots), 2);
-  assert.throws(() => replayLotFor('src/missing.mjs', lots), /mutant à rejouer sans lot/);
-  assert.throws(() => replayLotFor('src/repeated.mjs', lots), /mutant à rejouer dans deux lots/);
-});
-
 Then('the replay witness refuses malformed attempts, failing hooks and invalid selection', function () {
   const location = 'specs/runtime.feature:2';
   const name = 'step « runtime flag is read »';
@@ -1499,17 +1466,13 @@ Then('a replay without the host replacement port refuses before changing source'
   const repo = repository(this);
   const original = repo.read('src/math.mjs');
   let output = '';
-  const code = await runUnprivileged(
-    ['node', 'gate', 'replay'],
-    repo.dir,
-    {},
-    {
-      write: (line) => {
-        output += line;
-      },
-    },
-    new UnprivilegedWorkspace(repo.dir),
-  );
+  const out = { write: (line: string) => void (output += line) };
+  const code = await runUnprivileged(['node', 'gate', 'replay'], {
+    root: repo.dir,
+    env: {},
+    out,
+    workspace: new UnprivilegedWorkspace(repo.dir),
+  });
   assert.equal(code, 1);
   assert.match(output, /GATE_ACTIVE_LEASE_REQUIRED/);
   assert.equal(repo.read('src/math.mjs'), original);

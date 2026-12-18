@@ -12,9 +12,6 @@ Feature: Replay admission rejects invalid selection before the independent runne
   Scenario: only a complete first attempt with a failed Gherkin step can supply a witness
     Then the replay witness refuses malformed attempts, failing hooks and invalid selection
 
-  Scenario: every replay candidate belongs to exactly one prepared lot
-    Then replay assignment identifies its lot and refuses missing or repeated membership
-
   Scenario Outline: the replay refuses an invalid scenario list before launching Cucumber
     When the replay runner is given the following scenario list:
       """
