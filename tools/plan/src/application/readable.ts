@@ -2,8 +2,17 @@
 // specification alone, and `plan.md`, the Plan the operator approves (`summary.ts`). Both are laid out by the host from
 // the validated contract, in the words of the Plan form (`tools/plan/plan-form.json`), and nothing in them is written
 // by a model: the text a model wrote is quoted as written, in an indented code block (`markdown.ts`).
-import type { DefineHandoff, PlanForm, PlanSectionKey } from '@architect-os/contracts';
-import { codeSpan, hostWords, textItem, unmarked } from './markdown.js';
+import {
+  codeSpan,
+  glossary,
+  inWords,
+  opening,
+  textItem,
+  unmarked,
+  type DefineHandoff,
+  type PlanForm,
+  type PlanSectionKey,
+} from '@architect-os/contracts';
 
 type Requirement = DefineHandoff['requirements'][number];
 type Criterion = DefineHandoff['acceptance'][number];
@@ -11,12 +20,6 @@ type Tickets = NonNullable<DefineHandoff['tickets']>;
 
 /** What each part of a document shows; `undefined` when the producer gave nothing for it. */
 export type SectionContent = Partial<Record<PlanSectionKey, string[] | undefined>>;
-
-/** A list of values in words, each in a code span: `a`, `a and b`, `a, b and c`. */
-export function inWords(values: readonly string[]): string {
-  const shown = values.map(codeSpan);
-  return shown.length < 2 ? shown.join('') : shown.slice(0, -1).join(', ') + ' and ' + shown.at(-1);
-}
 
 export function requirementItems(requirements: readonly Requirement[]): string[] {
   return requirements.flatMap(({ id, text }) => textItem(codeSpan(id), text));
@@ -90,9 +93,6 @@ function models(actors: readonly Actor[]): string {
   return (named.length === 1 ? 'the model ' : 'the models ') + inWords(named);
 }
 
-/** Words that open a sentence: their first letter in upper case. */
-export const opening = (words: string) => words[0]!.toUpperCase() + words.slice(1);
-
 /**
  * Who drafted the texts the receipt of the review binds, named by `drafted`, and who reviewed them, as the receipt
  * records them, and nothing else: without a receipt, the host knows neither (a proposal written by hand reaches the
@@ -129,21 +129,6 @@ export interface DocumentHead {
   readonly operator?: string;
 }
 
-/** The words of a text, in lower case, each between two spaces: what a term is looked for in. */
-const words = (text: string) =>
-  ' ' +
-  text
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim() +
-  ' ';
-
-/** Whether the page says a term of the glossary, as whole words, alone or in the plural. */
-function says(page: string, term: string): boolean {
-  const said = words(term).slice(0, -1);
-  return page.includes(said + ' ') || page.includes(said + 's ');
-}
-
 /**
  * A whole document: the heading, what the reader holds, who wrote and reviewed its text, the fingerprint of the
  * contract it was laid out from and the planning run, then each part in the given order, then the words a reader may
@@ -171,19 +156,7 @@ export function renderDocument(
     '',
     ...parts.flatMap((part, index) => (index ? ['', ...part] : part)),
   ];
-  // The glossary defines the words the page itself says, and no other: a word only a quoted text says is the data's,
-  // and a term the page never says would only puzzle.
-  const said = words(hostWords(lines));
-  const terms = form.glossary.terms.filter(({ term }) => says(said, term));
-  const glossary = terms.length
-    ? [
-        '',
-        '## ' + form.glossary.title,
-        '',
-        ...terms.map(({ term, meaning }) => '- **' + term + '**: ' + meaning),
-      ]
-    : [];
-  return unmarked([...lines, ...glossary]) + '\n';
+  return unmarked([...lines, ...glossary(form.glossary.title, form.glossary.terms, lines)]) + '\n';
 }
 
 /** What `spec.md` is laid out from: the Define as Spec handed it off, and the digest of its source. */

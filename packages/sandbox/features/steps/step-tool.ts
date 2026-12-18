@@ -1,4 +1,5 @@
 import { measureSession } from '../../src/measure.js';
+import { loadPlanForm } from '../../src/intent-source.js';
 import { ClaudeBuilder, type Builder } from '../../src/builder.js';
 import assert from 'node:assert/strict';
 import {
@@ -658,6 +659,7 @@ const start = (s: Step, args: string): Promise<void> => {
       return s.fingerprints === 1 ? s.fingerprint : s.repository.snapshot();
     },
     readLauncher: launcherFile(s),
+    planForm: () => loadPlanForm(),
     admit: (subject) => {
       const evidence = admittedFixture(subject);
       if (s.refusedAdmission === 'missing') return requireStepAdmission(undefined, subject);

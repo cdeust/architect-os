@@ -95,6 +95,7 @@ import {
   sha256,
   stepRecordSchema,
   type RecordedSession,
+  type RecordParts,
 } from './step-record.js';
 import { admitPass, commitPass, PassRefusal, type PassRepository } from './pass-commit.js';
 import { gitPassRepository } from './pass-repository.js';
@@ -106,7 +107,7 @@ import {
   type StepRecorder,
   type StepStore,
 } from './step-store.js';
-import { PLAN_DOCUMENT, SPEC_DOCUMENT } from '@architect-os/contracts';
+import { PLAN_DOCUMENT, REPORT_DOCUMENT, SPEC_DOCUMENT, type PlanForm } from '@architect-os/contracts';
 import { findCredential } from './credential-shapes.js';
 import { stepsFolder, type StepsFolder } from './steps-folder.js';
 import { parseTool } from './tool.js';
@@ -120,6 +121,8 @@ import {
 } from './step-admission.js';
 import { fingerprintTree, writeTreeFingerprint, type TreeFingerprint } from './tree-fingerprint.js';
 import { resolveWorktree } from './worktree.js';
+import { loadPlanForm } from './intent-source.js';
+import { renderReport, type KeptVerdict } from './review-report.js';
 
 export type { StepSession, ToolFile } from './builder.js';
 
@@ -172,6 +175,11 @@ export interface StepDependencies {
   readonly fingerprint: (writeObjects?: boolean) => TreeFingerprint;
   /** Le texte d'un fichier du lanceur, chemin relatif à `packages/sandbox` ; lève s'il manque. */
   readonly readLauncher: (file: string) => string;
+  /**
+   * Le formulaire du Plan du lanceur (`tools/plan/plan-form.json`), dont le rapport de l'étape prend ses mots (journal,
+   * §287) ; lève s'il ne se lit pas ou si son schéma le refuse. Lu avant toute session.
+   */
+  readonly planForm: () => PlanForm;
   readonly admit: (subject: StepAdmissionSubject) => string;
   /**
    * La politique de revue du dépôt, lue dans le commit de la destination de la cible admise et jamais dans le worktree
@@ -726,7 +734,7 @@ async function verdictOf(
     replay: ((finding: number, target: string) => Promise<CheckOutcome>) | undefined;
   },
 ): Promise<{
-  file: unknown;
+  file: KeptVerdict;
   verdict: 'accept' | 'request_changes' | 'invalid';
   blocks: boolean;
   findings: number;
@@ -910,6 +918,15 @@ export function launcherFiles(
   return Object.fromEntries([...files.keys()].sort().map((file) => [file, files.get(file) as string]));
 }
 
+/** Le formulaire du Plan, dont le rapport prend ses mots ; un formulaire illisible refuse l'étape avant toute session. */
+function readForm(deps: StepDependencies): PlanForm {
+  try {
+    return deps.planForm();
+  } catch {
+    throw new Refusal('STEP_FORM_INVALID: tools/plan/plan-form.json');
+  }
+}
+
 /**
  * La grille de chaque revue qui en a une, par nom de revue, lue dans les fichiers du lanceur que l'étape a pris ; une
  * grille que son schéma refuse, ou qui porte une autre dimension que son fichier, refuse l'étape avant toute session.
@@ -989,6 +1006,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     const shown = (phase: Phase) => selectEntries(base, phase, tags).shown.map(({ id }) => id);
     const launcher = launcherFiles(deps.readLauncher, step);
     const rubrics = readRubrics(launcher, step);
+    const form = readForm(deps);
     const startedAt = deps.date();
     // Les fichiers de configuration de l'exécuteur des entrées inventées, lus avant toute session : la construction ne
     // pourra pas changer la façon dont elles sont jouées.
@@ -1154,7 +1172,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       ...(fresh?.session === undefined ? [] : [fresh.session.measure]),
       ...outcomes.map(({ measure }) => measure),
     ];
-    const record = buildRecord({
+    const parts: RecordParts = {
       step: name,
       admission_sha256,
       startedAt,
@@ -1247,10 +1265,18 @@ export async function runStep(deps: StepDependencies): Promise<number> {
           review: outcomes.length > 0 ? shown('review') : [],
         },
       },
+    };
+    // Le rapport est rendu de l'enregistrement sans son empreinte, puis l'enregistrement la garde (journal, §287).
+    const reportText = renderReport(form, {
+      record: buildRecord(parts),
+      step,
+      claims: given,
+      verdicts: Object.fromEntries(outcomes.map(({ config, verdict }) => [config.name, verdict.file])),
     });
+    const record = buildRecord({ ...parts, report: reportText });
     // Relu par son propre schéma : ce que la porte refuserait n'entre pas dans le worktree.
     const recordText = json(stepRecordSchema().parse(record));
-    const published = { ...inputs, 'record.json': recordText };
+    const published = { ...inputs, 'record.json': recordText, [REPORT_DOCUMENT]: reportText };
     deps.steps.publish(name, published);
     // L'empreinte de fin met le travail de la passe et son dossier dans le magasin d'objets ; l'hôte en fait le commit.
     const commit = commitPass(deps.repository, {
@@ -1559,6 +1585,7 @@ export function stepDependencies(proc: CodeProcess, buildSubscription = buildSbx
     root,
     fingerprint: (writeObjects) => (writeObjects ? writeTreeFingerprint(root()) : fingerprintTree(root())),
     readLauncher,
+    planForm: () => loadPlanForm(),
     admit: (subject) => {
       // L'autorité et le checkout du lanceur sont ceux de ce paquet (`LAUNCHER_CHECKOUT`), que le lecteur prend de lui-même.
       const receipt = readStepAdmission(proc.env.ARCHITECT_OS_STEP_EVIDENCE, root());

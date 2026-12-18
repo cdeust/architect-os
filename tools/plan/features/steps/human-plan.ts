@@ -20,7 +20,7 @@ import { basename, dirname, join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
 import { After, Given, Then, When } from '@cucumber/cucumber';
 import { preparePlan } from '../../src/application/prepare.js';
-import { codeSpan } from '../../src/application/markdown.js';
+import { codeSpan } from '@architect-os/contracts';
 import { renderPlanSummary } from '../../src/application/summary.js';
 import { runAdmit, runPlan } from '../../src/main.js';
 import { AdmissionRefusal } from '@architect-os/sandbox/step-admission-issuer';

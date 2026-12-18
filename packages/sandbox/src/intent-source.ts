@@ -1,18 +1,28 @@
 import { lstatSync, readFileSync } from 'node:fs';
 import { findPackageJSON } from 'node:module';
 import { dirname, join } from 'node:path';
-import { parseIntentForm, type IntentForm } from '@architect-os/contracts';
+import { parseIntentForm, parsePlanForm, type IntentForm, type PlanForm } from '@architect-os/contracts';
 import { insideCheckout } from './step-intake.js';
 import { readBoundedFile } from './private-text.js';
 import { checkPrivateDirectory } from './state-journal.js';
 
 const strict = (bytes: Buffer) => new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
 
-export const defaultIntentFormPath = () =>
-  join(dirname(findPackageJSON(import.meta.url)!), '..', '..', 'tools', 'plan', 'intent-form.json');
+// The two forms of journal §191, read from the launcher's own checkout like `models.json`: a broken file throws, and
+// the caller refuses by name. Plan reads both; Step reads the Plan form for the words of its report (journal, §287).
+const formPath = (name: string) =>
+  join(dirname(findPackageJSON(import.meta.url)!), '..', '..', 'tools', 'plan', name);
+
+export const defaultIntentFormPath = () => formPath('intent-form.json');
 
 export function loadIntentForm(path: string = defaultIntentFormPath()): IntentForm {
   return parseIntentForm(JSON.parse(strict(readFileSync(path))));
+}
+
+export const defaultPlanFormPath = () => formPath('plan-form.json');
+
+export function loadPlanForm(path: string = defaultPlanFormPath()): PlanForm {
+  return parsePlanForm(JSON.parse(strict(readFileSync(path))));
 }
 
 /** An intent is a short document; a larger file is not one. */

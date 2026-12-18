@@ -1,5 +1,6 @@
 // Text that a model, an author or a policy wrote, laid out in a Markdown document that a person reads on GitHub
-// (journal, §282). The rule of journal §230 holds: what the data says is shown as data, never read as the structure of
+// (journal, §282): `spec.md` and `plan.md` of the Plan, and the report of a Step after its reviews, `report.md`
+// (journal, §287). One rule for every document the host lays out, so it lives with the one class of `text.ts`. The rule of journal §230 holds: what the data says is shown as data, never read as the structure of
 // the page. Escaping each character Markdown could read did not hold on GitHub, whose extensions (links, mentions,
 // issue references, emoji, formulas) each read text that CommonMark leaves alone: every one forgotten was a way to hide
 // or dress a part of what a person approves. So no text a model wrote is ever Markdown. It is shown in an indented
@@ -9,7 +10,7 @@
 // items of the exact settings, under an item at the margin. Such a block has no fence a text could forge. An identifier the contracts already bound to a closed shape,
 // and a text of one line, are shown in a code span, which GitHub leaves literal too.
 
-import { unseenCharacters } from '@architect-os/contracts';
+import { unseenCharacters } from './text.js';
 
 /**
  * Every character a person cannot read as written (`unseenCharacters`, the class the readers refuse) becomes a visible
@@ -94,4 +95,46 @@ export function duration(seconds: number): string {
   if (seconds % 60 !== 0) return seconds + (seconds === 1 ? ' second' : ' seconds');
   const minutes = seconds / 60;
   return minutes + (minutes === 1 ? ' minute' : ' minutes');
+}
+
+/** A list of values in words, each in a code span: `a`, `a and b`, `a, b and c`. */
+export function inWords(values: readonly string[]): string {
+  const shown = values.map(codeSpan);
+  return shown.length < 2 ? shown.join('') : shown.slice(0, -1).join(', ') + ' and ' + shown.at(-1);
+}
+
+/** Words that open a sentence: their first letter in upper case. */
+export const opening = (words: string) => words[0]!.toUpperCase() + words.slice(1);
+
+/** The words of a text, in lower case, each between two spaces: what a term is looked for in. */
+const words = (text: string) =>
+  ' ' +
+  text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim() +
+  ' ';
+
+/** Whether the page says a term of the glossary, as whole words, alone or in the plural. */
+function says(page: string, term: string): boolean {
+  const said = words(term).slice(0, -1);
+  return page.includes(said + ' ') || page.includes(said + 's ');
+}
+
+/** A term of a glossary and what it means. */
+export interface GlossaryTerm {
+  readonly term: string;
+  readonly meaning: string;
+}
+
+/**
+ * The glossary of a page still marked, under its title: the terms the page itself says, and no other. A word only a
+ * quoted text says is the data's, and a term the page never says would only puzzle. Nothing when it says none.
+ */
+export function glossary(title: string, terms: readonly GlossaryTerm[], lines: readonly string[]): string[] {
+  const said = words(hostWords(lines));
+  const defined = terms.filter(({ term }) => says(said, term));
+  return defined.length
+    ? ['', '## ' + title, '', ...defined.map(({ term, meaning }) => '- **' + term + '**: ' + meaning)]
+    : [];
 }

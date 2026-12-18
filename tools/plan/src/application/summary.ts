@@ -1,10 +1,17 @@
 import { createHash } from 'node:crypto';
-import type { PlanApprovalDecision, PlanForm } from '@architect-os/contracts';
+import {
+  codeSpan,
+  commandLine,
+  duration,
+  opening,
+  textBlock,
+  textItem,
+  type PlanApprovalDecision,
+  type PlanForm,
+} from '@architect-os/contracts';
 import type { preparePlan, SessionView } from './prepare.js';
-import { codeSpan, commandLine, duration, textBlock, textItem } from './markdown.js';
 import {
   criterionItems,
-  opening,
   PLAN_TEXTS,
   renderDocument,
   SPECIFICATION_TEXTS,

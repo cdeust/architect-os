@@ -10,7 +10,77 @@
     "heading": "Specification",
     "preface": "The specification the plan was built from: what the change must do and how each part will be accepted. Architect OS laid out this page without a model. Each text it quotes is shown as written, in an indented code block, and an invisible character shows as a code.",
     "fingerprint": "Specification fingerprint",
-    "sections": ["requirements", "acceptance", "tickets"]
+    "sections": [
+      "requirements",
+      "acceptance",
+      "tickets"
+    ]
+  },
+  "report": {
+    "heading": "Report",
+    "preface": "What the step built, how it was checked and who reviewed it, written by the host once the last review was over. Architect OS laid out this page without a model, from the record of the step and the receipts of its reviews. Each text a model wrote is shown as written, in an indented code block, and an invisible character shows as a code.",
+    "fingerprint": "Admission receipt",
+    "quoted": "Each quoted text stands under the session that wrote it: the build for its departures from the plan, each review for its verdict. The host reworded none of them, and a reason of the host that refused a verdict may quote one.",
+    "sections": [
+      {
+        "key": "outcome",
+        "title": "Outcome",
+        "lead": "Whether the step passed and, when it did not, each reason the host recorded."
+      },
+      {
+        "key": "built",
+        "title": "What was built",
+        "lead": "Who wrote the change, the plan the operator approved for it, and each departure from that plan the build declared, in its own words."
+      },
+      {
+        "key": "acceptance",
+        "title": "Acceptance criteria and their proof",
+        "lead": "For each acceptance criterion of the approved plan, whose text is in the specification next to this page, what each review decided and the lines of the change it cites as proof. The host checked that each cited line exists; judging that it proves the criterion is the review's."
+      },
+      {
+        "key": "checks",
+        "title": "Checks played",
+        "lead": "Each command the host ran on the changed code after the build, in the order of the plan, and its result."
+      },
+      {
+        "key": "reviews",
+        "title": "Reviews",
+        "lead": "Each review of the change: its model, its verdict and each of its findings. Every finding is left open: no session acted on it after the review."
+      },
+      {
+        "key": "open",
+        "title": "What is not proved or left to do",
+        "lead": "What the reviews left undecided or did not check, then what this page never establishes."
+      },
+      {
+        "key": "receipts",
+        "title": "Receipts this page is bound to",
+        "lead": "The SHA-256 of each file the host laid out this page from. The record of the step, record.json next to this page, holds the SHA-256 of this page in turn."
+      }
+    ],
+    "limits": [
+      "The host checked that each line a review cites exists in the change; it did not judge that the line proves what the review says.",
+      "The gate of the repository, continuous integration and mutation testing run at delivery, after this page was written: this page holds none of their results, and no count of surviving mutants is recorded for the step.",
+      "The transcripts of the sessions and the files the host kept stay on the operator's machine: their SHA-256 is below, their text is not published."
+    ],
+    "terms": [
+      {
+        "term": "Verdict",
+        "meaning": "What a review returns: accept, or request changes, with a status for each acceptance criterion and each declared departure. The host refuses a verdict that cites a line the change does not hold."
+      },
+      {
+        "term": "Finding",
+        "meaning": "A problem a review reports, at a file and a line. A finding of the level proposal never blocks; any other blocks the step."
+      },
+      {
+        "term": "Departure",
+        "meaning": "A point where the build says it did not follow the brief, and what it did instead. Each review verifies or refutes it."
+      },
+      {
+        "term": "Receipt",
+        "meaning": "A file the host wrote at a moment of the work, named here by its SHA-256, so anyone holding it can check it is the one this page was laid out from."
+      }
+    ]
   },
   "run": "Planning run",
   "sections": [

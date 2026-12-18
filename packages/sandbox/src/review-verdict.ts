@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { readableText } from '@architect-os/contracts';
 import { rejection } from './scout-facts.js';
 
 /**
@@ -32,6 +33,14 @@ function proofs() {
     .max(10);
 }
 
+/**
+ * Un texte que la revue écrit de ses propres mots (une raison, une chose qu'elle n'a pas vérifiée) : il est cité dans le
+ * rapport de l'étape (journal, §287), et refusé s'il porte un caractère qu'une personne ne voit pas tel qu'il est écrit
+ * (la classe du contrat, journal §282), le saut de ligne excepté. Une citation du dépôt (un chemin, une ligne) ne l'est
+ * pas : c'est le texte du changement, montré par le code de chaque tel caractère. Le schéma JSON n'en change pas.
+ */
+const ownWords = () => readableText(z.string());
+
 /** Contrat de `prompts/review-verdict.schema.json`, que le fichier committé doit égaler. */
 export const ReviewVerdictSchema = z.strictObject({
   verdict: z.enum(['accept', 'request_changes']),
@@ -41,7 +50,7 @@ export const ReviewVerdictSchema = z.strictObject({
       file: z.string(),
       line: z.number().int(),
       quote: z.string(),
-      reason: z.string(),
+      reason: ownWords(),
       // Le scénario qui échoue : la ligne de son titre dans un fichier `.feature`, et l'étape qui échoue, telle qu'elle
       // est écrite. Exigé d'un constat `correctness` ; l'hôte le cherche dans le worktree (`findingsReplays`).
       scenario: z
@@ -53,14 +62,14 @@ export const ReviewVerdictSchema = z.strictObject({
         .optional(),
     }),
   ),
-  not_checked: z.array(z.string()),
+  not_checked: z.array(ownWords()),
   // Un statut par critère d'acceptation du brief approuvé, dans son ordre (exigence R2, docs/design/exigences-spec.md).
   criteria: z.array(
     z.strictObject({
       id: z.string().regex(/^AC-\d{1,9}$/),
       status: z.enum(['met', 'unmet', 'not_established']),
       evidence: proofs(),
-      reason: z.string(),
+      reason: ownWords(),
     }),
   ),
   // Un statut par écart que la construction a déclaré et que l'hôte a validé, dans l'ordre de ses identifiants
@@ -70,7 +79,7 @@ export const ReviewVerdictSchema = z.strictObject({
       id: z.string().regex(/^CL-\d{1,9}$/),
       status: z.enum(['verified', 'refuted', 'not_checked']),
       evidence: proofs(),
-      reason: z.string(),
+      reason: ownWords(),
     }),
   ),
 });

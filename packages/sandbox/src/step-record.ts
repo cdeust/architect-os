@@ -89,6 +89,11 @@ export function stepRecordSchema() {
       })
       .optional(),
     admission_sha256: digest().optional(),
+    // L'empreinte du rapport de l'étape, `report.md`, que l'hôte rend après la dernière revue et publie à côté de cet
+    // enregistrement (journal, §287) : la livraison en fait le corps de la pull request, à cette empreinte seulement.
+    // Le rapport montre celles des reçus dont il est rendu ; l'enregistrement ne peut donc pas être l'un d'eux. Absente
+    // des enregistrements publiés avant lui.
+    report_sha256: digest().optional(),
     // La politique de revue du dépôt, `REVIEW.md`, telle que l'hôte l'a lue avant toute session dans le commit de la
     // destination de la cible admise, jamais dans le worktree (`review-policy.ts`) : ce commit, et l'empreinte du texte
     // que les revues ont reçu, `"none"` quand ce commit n'en tient pas. Jamais son texte. Absente d'une étape sans
@@ -462,6 +467,8 @@ export interface RecordedSession {
 export interface RecordParts {
   step: string;
   admission_sha256?: string;
+  /** Le texte du rapport de l'étape, `report.md`, dont l'enregistrement garde l'empreinte. */
+  report?: string;
   startedAt: Date;
   tree: TreeFingerprint;
   /** Le texte lu au départ de chaque fichier d'entrée, par nom de fichier. */
@@ -495,6 +502,7 @@ export function buildRecord(parts: RecordParts): StepRecord {
     startedAt: parts.startedAt.toISOString(),
     tree: parts.tree,
     ...(parts.admission_sha256 ? { admission_sha256: parts.admission_sha256 } : {}),
+    ...(parts.report === undefined ? {} : { report_sha256: sha256(parts.report) }),
     inputs: digests(parts.inputs),
     ...(parts.tickets ? { tickets: parts.tickets } : {}),
     ...(parts.claims ? { claims: parts.claims } : {}),

@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { preparePlan, type PlanSources } from '../../src/application/prepare.js';
-import { codeSpan } from '../../src/application/markdown.js';
+import { codeSpan } from '@architect-os/contracts';
 import { runPlan } from '../../src/main.js';
 import { ticketTable } from '../../src/application/readable.js';
 import { planApprovalOf, renderPlanSummary, verifiedPlanApproval } from '../../src/application/summary.js';
