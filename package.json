@@ -52,6 +52,7 @@
     "lint": "node scripts/require-run.mjs && npm run format:check --silent && npm run typecheck --silent",
     "check": "node scripts/require-run.mjs && node scripts/require-sandbox-room.mjs && npm test",
     "gate": "node scripts/require-run.mjs && node scripts/require-sandbox-room.mjs && sh tools/test-gate/gate.sh",
+    "craftsmanship": "node scripts/require-run.mjs && node --import tsx tools/test-gate/src/craftsmanship.ts && bash tools/test-gate/craftsmanship.sh \"$ARCHITECT_OS_RUN_DIR/reports/craftsmanship-files\"",
     "broker:live": "node scripts/require-run.mjs && cucumber-js --profile live",
     "baseline:pilot": "node scripts/require-run.mjs && node --import tsx baseline/run.ts",
     "baseline:campaign": "node scripts/require-run.mjs && BASELINE_REPEATS=3 node --import tsx baseline/run.ts",

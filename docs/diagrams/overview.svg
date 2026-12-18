@@ -596,7 +596,17 @@ label = 12 mono
 <rect x="1372" y="199" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
 </g>
 <!-- place review-merge 8 -->
+<!-- chip craftsmanship-gate -->
+<g id="chip-craftsmanship-gate" role="group" aria-label="Craftsmanship sizes, judged before merge · ready">
+<title>Craftsmanship sizes, judged before merge · ready</title>
+<rect x="1388" y="199" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+</g>
 <!-- place review-merge 9 -->
+<!-- chip craftsmanship-ast -->
+<g id="chip-craftsmanship-ast" role="group" aria-label="Sizes of TS and JS read by the compiler · next">
+<title>Sizes of TS and JS read by the compiler · next</title>
+<rect x="1404" y="199" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+</g>
 <!-- place review-merge 10 -->
 <!-- place review-merge 11 -->
 <!-- mark error-base -->

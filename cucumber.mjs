@@ -51,6 +51,10 @@ export const macos = withReport({ paths: ['features/sandbox/**/*.feature'] }, 'r
 // - features/repository/launcher-target: `plan feature-request` from its entry in a child process, on the committed
 //   target of this checkout, which only a git checkout holds; the copy has none, and the child executes no production
 //   line in process (journal §286).
+// - features/repository/craftsmanship: reads the pin, the copied checker and the configuration as text, and runs the
+//   shell runner of the craftsmanship gate in a child process, in a repository of its own and on the committed tree;
+//   no production line in process (journal §296). The list of the files of a change, the one part in TypeScript, is
+//   judged in process by tools/test-gate/features/craftsmanship.feature.
 // - features/arch/guard: dependency-cruiser in a child process on zz-fixture-* files it writes into the tree; no
 //   production line in process. Workers that collide on those files made it fail: the configuration runs one worker
 //   (stryker.config.mjs), and the collision is what happened when it ran several and would happen again if raised.

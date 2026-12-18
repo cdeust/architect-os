@@ -451,8 +451,40 @@ function assertSign(doc: Workflow, text: string): void {
   );
 }
 
+/**
+ * The craftsmanship job (docs/design/journal/296.md): it always runs, judges the files of the change against the first
+ * parent of the commit the event judges, as the gate lists them, and ends on `npm run craftsmanship`.
+ */
+function assertCraft(craft: Workflow['jobs'][string] | undefined): void {
+  assert.equal(craft?.if, undefined, 'the craftsmanship job has a condition');
+  assert.equal(craft?.needs, undefined, 'the craftsmanship job needs another job');
+  const craftSteps = craft?.steps ?? [];
+  for (const step of craftSteps)
+    assert.equal(step.if, undefined, 'a step of the craftsmanship job has a condition');
+  assert.equal(
+    craftSteps.at(-1)?.run,
+    'sh tools/runtime/gate-job.sh -- npm run craftsmanship',
+    'the craftsmanship job does not end on npm run craftsmanship',
+  );
+  assert.ok(
+    craftSteps.some(
+      ({ run, env }) =>
+        run === 'git update-ref "$AOS_GATE_DESTINATION" HEAD^1' &&
+        isDeepStrictEqual(env, { AOS_GATE_DESTINATION: 'refs/remotes/origin/main' }),
+    ),
+    'the craftsmanship job does not point the destination at the first parent of the judged commit',
+  );
+}
+
 /** The jobs of gate-run.yml that judge: every job but `sign`. */
-const JUDGING = ['gate-linux', 'gate-linux-cucumber', 'gate-linux-lane', 'gate-linux-plan', 'gate-macos'];
+const JUDGING = [
+  'gate-linux',
+  'gate-linux-craft',
+  'gate-linux-cucumber',
+  'gate-linux-lane',
+  'gate-linux-plan',
+  'gate-macos',
+];
 
 function assertGate(text: string, file: string): void {
   if (file !== GATE_RUN) return assertGateEntry(text, file);
@@ -487,14 +519,14 @@ function assertGate(text: string, file: string): void {
   assert.deepEqual(
     Object.keys(doc.jobs).sort(),
     [...JUDGING, 'sign'],
-    `the jobs of ${file} are not the five jobs of the gate and the job that signs its receipt`,
+    `the jobs of ${file} are not the six jobs of the gate and the job that signs its receipt`,
   );
   assertSign(doc, text);
   const judge = doc.jobs['gate-linux'];
   assert.deepEqual(
     judge?.needs,
-    ['gate-linux-cucumber', 'gate-linux-plan', 'gate-linux-lane'],
-    'the judge does not need the shards, the plan and the lanes',
+    ['gate-linux-cucumber', 'gate-linux-plan', 'gate-linux-lane', 'gate-linux-craft'],
+    'the judge does not need the shards, the plan, the lanes and the craftsmanship',
   );
   // The plan job announces the lanes; nothing may skip it, and nothing may let it fail unseen.
   const plan = doc.jobs['gate-linux-plan'];
@@ -539,6 +571,7 @@ function assertGate(text: string, file: string): void {
     },
     'the shards are not a matrix of two',
   );
+  assertCraft(doc.jobs['gate-linux-craft']);
   const lane = doc.jobs['gate-linux-lane'];
   // The lanes are the plan, never a list of the workflow: no lane starts that the plan does not hold.
   assert.equal(lane?.needs, 'gate-linux-plan', 'the lanes do not need the plan job alone');
@@ -571,13 +604,15 @@ function assertGate(text: string, file: string): void {
       CUCUMBER_RESULT: '${{ needs.gate-linux-cucumber.result }}',
       PLAN_RESULT: '${{ needs.gate-linux-plan.result }}',
       LANES_RESULT: '${{ needs.gate-linux-lane.result }}',
+      CRAFT_RESULT: '${{ needs.gate-linux-craft.result }}',
     },
-    'the admission does not read the results of the shards, the plan and the lanes',
+    'the admission does not read the results of the shards, the plan, the lanes and the craftsmanship',
   );
   assert.equal(
     linuxSteps[0]?.run,
-    'test "$CUCUMBER_RESULT" = success && test "$PLAN_RESULT" = success && test "$LANES_RESULT" = success',
-    'the admission does not require the success of the shards, the plan and the lanes',
+    'test "$CUCUMBER_RESULT" = success && test "$PLAN_RESULT" = success && test "$LANES_RESULT" = success && ' +
+      'test "$CRAFT_RESULT" = success',
+    'the admission does not require the success of the shards, the plan, the lanes and the craftsmanship',
   );
   assert.equal(linuxSteps[0]?.if, undefined, 'the admission has a condition');
   // The judge derives the plan from its own checkout before it downloads, and judges on that plan alone.
@@ -864,34 +899,49 @@ Then('a gate workflow that starts or judges lanes outside the plan it derives is
     ],
     ['    needs: gate-linux-plan\n', '', /^the lanes do not need the plan job alone$/],
     [
+      'needs: [gate-linux-cucumber, gate-linux-plan, gate-linux-lane, gate-linux-craft]',
+      'needs: [gate-linux-cucumber, gate-linux-lane, gate-linux-craft]',
+      /^the judge does not need the shards, the plan, the lanes and the craftsmanship$/,
+    ],
+    [
+      'needs: [gate-linux-cucumber, gate-linux-plan, gate-linux-lane, gate-linux-craft]',
       'needs: [gate-linux-cucumber, gate-linux-plan, gate-linux-lane]',
-      'needs: [gate-linux-cucumber, gate-linux-lane]',
-      /^the judge does not need the shards, the plan and the lanes$/,
+      /^the judge does not need the shards, the plan, the lanes and the craftsmanship$/,
     ],
     [
       ' && test "$PLAN_RESULT" = success',
       '',
-      /^the admission does not require the success of the shards, the plan and the lanes$/,
+      /^the admission does not require the success of the shards, the plan, the lanes and the craftsmanship$/,
     ],
     [
       ' && test "$LANES_RESULT" = success',
       '',
-      /^the admission does not require the success of the shards, the plan and the lanes$/,
+      /^the admission does not require the success of the shards, the plan, the lanes and the craftsmanship$/,
     ],
     [
       'test "$PLAN_RESULT" = success',
       'test "$PLAN_RESULT" != failure',
-      /^the admission does not require the success of the shards, the plan and the lanes$/,
+      /^the admission does not require the success of the shards, the plan, the lanes and the craftsmanship$/,
     ],
     [
       'PLAN_RESULT: ${{ needs.gate-linux-plan.result }}',
       'PLAN_RESULT: success',
-      /^the admission does not read the results of the shards, the plan and the lanes$/,
+      /^the admission does not read the results of the shards, the plan, the lanes and the craftsmanship$/,
     ],
     [
       'LANES_RESULT: ${{ needs.gate-linux-lane.result }}',
       'LANES_RESULT: ${{ needs.gate-linux-plan.result }}',
-      /^the admission does not read the results of the shards, the plan and the lanes$/,
+      /^the admission does not read the results of the shards, the plan, the lanes and the craftsmanship$/,
+    ],
+    [
+      ' && test "$CRAFT_RESULT" = success',
+      '',
+      /^the admission does not require the success of the shards, the plan, the lanes and the craftsmanship$/,
+    ],
+    [
+      'CRAFT_RESULT: ${{ needs.gate-linux-craft.result }}',
+      'CRAFT_RESULT: success',
+      /^the admission does not read the results of the shards, the plan, the lanes and the craftsmanship$/,
     ],
     [
       'hosted.ts collect "$AOS_ANNOUNCED_LANES"',
@@ -958,12 +1008,18 @@ Then('a gate workflow that starts or judges lanes outside the plan it derives is
 });
 
 Then(
-  'its Linux admission step, given the results {string}, {string} and {string}, exits {string}',
-  function (cucumber: string, plan: string, lanes: string, outcome: string) {
+  'its Linux admission step, given the results {string}, {string}, {string} and {string}, exits {string}',
+  function (cucumber: string, plan: string, lanes: string, craft: string, outcome: string) {
     const step = workflow(text(this)).jobs['gate-linux']?.steps[0];
     assert.equal(step?.id, 'admission');
+    const results = {
+      CUCUMBER_RESULT: cucumber,
+      PLAN_RESULT: plan,
+      LANES_RESULT: lanes,
+      CRAFT_RESULT: craft,
+    };
     const result = spawnSync('/bin/sh', ['-e', '-c', step?.run as string], {
-      env: { PATH: '/usr/bin:/bin', CUCUMBER_RESULT: cucumber, PLAN_RESULT: plan, LANES_RESULT: lanes },
+      env: { PATH: '/usr/bin:/bin', ...results },
       encoding: 'utf8',
     });
     assert.equal(result.status === 0 ? 'green' : 'red', outcome, result.stderr);
@@ -1357,6 +1413,21 @@ const RUN_BREAKS: Record<string, (yaml: string) => string> = {
   'whose refusal of a dispatch reads an input': (yaml) =>
     yaml.replaceAll('${{ github.event.inputs.sha }}', () => '${{ inputs.sha }}'),
   'without the job that signs the receipt': (yaml) => yaml.slice(0, yaml.indexOf('\n  sign:\n') + 1),
+  'whose craftsmanship job runs another command': first(
+    'run: sh tools/runtime/gate-job.sh -- npm run craftsmanship',
+    'run: sh tools/runtime/gate-job.sh -- npm run craftsmanship || true',
+  ),
+  'whose craftsmanship job judges against the live destination': (yaml) => {
+    const at = yaml.indexOf('    name: gate-linux-craft\n');
+    return (
+      yaml.slice(0, at) +
+      yaml.slice(at).replace('git update-ref "$AOS_GATE_DESTINATION" HEAD^1', 'git fetch origin main')
+    );
+  },
+  'whose craftsmanship job runs only on a push': afterFirst(
+    '    name: gate-linux-craft\n',
+    "    if: github.event_name == 'push'\n",
+  ),
   'where a job that judges may ask for the identity token': afterFirst(
     '    name: gate-linux-plan\n',
     '    permissions:\n      contents: read\n      id-token: write\n',

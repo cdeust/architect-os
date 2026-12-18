@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 10318" width="1600" height="10318" role="img" aria-labelledby="t d" font-family="Arial, Liberation Sans, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 10526" width="1600" height="10526" role="img" aria-labelledby="t d" font-family="Arial, Liberation Sans, sans-serif">
 <!--
 Typography (SVG units)
 family = Arial, Liberation Sans, sans-serif
@@ -19,7 +19,7 @@ label = 12 mono
 <marker id="p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M1 1L9 5L1 9" fill="none" stroke="#cf6e39" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></marker>
 <marker id="q" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M1 1L9 5L1 9" fill="none" stroke="#61554e" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></marker>
 </defs>
-<rect x="0" y="0" width="1600" height="10318" fill="#f1eee7"/>
+<rect x="0" y="0" width="1600" height="10526" fill="#f1eee7"/>
 <text x="64" y="70" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">ARCHITECT-OS · THE CATALOGUE</text>
 <text x="64" y="124" data-type-role="diagram-title" font-family="Georgia, Times New Roman, serif" font-size="40" font-weight="600" fill="#261d17">architect-os, every brick, on the stations of its loop</text>
 <path d="M64 146H180" fill="none" stroke="#cf6e39" stroke-width="2"/>
@@ -97,38 +97,38 @@ label = 12 mono
 <text x="170" y="5578" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#4b4038">.github/workflows · docs/design/ruleset-main.json</text>
 <text x="64" y="5600" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">PLAYBOOK</text>
 <text x="170" y="5600" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#4b4038">PR review, p. 37-39</text>
-<line x1="64" y1="6300" x2="1536" y2="6300" stroke="#c2bdb6"/>
-<circle cx="94" cy="6358" r="28" fill="#f8f7f2" stroke="#61554e" stroke-width="2.4"/>
-<text x="94" y="6366" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#61554e">7</text>
-<text x="142" y="6367" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Reflect</text>
-<text x="64" y="6416" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">COMMANDS</text>
-<text x="170" y="6416" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#a53e00">npm run reflect · npm run step:next · npm run step:cost · npm run watch</text>
-<text x="64" y="6438" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">HELD BY</text>
-<text x="170" y="6438" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#4b4038">packages/sandbox · reflection · tools/watch</text>
-<text x="64" y="6460" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">PLAYBOOK</text>
-<text x="170" y="6460" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#4b4038">Closing the loop, p. 48-50 · Claude on call, p. 51-52</text>
-<line x1="64" y1="7368" x2="1536" y2="7368" stroke="#c2bdb6"/>
-<circle cx="94" cy="7426" r="28" fill="#f8f7f2" stroke="#61554e" stroke-width="2.4"/>
-<text x="94" y="7434" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#61554e">8</text>
-<text x="142" y="7435" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">What every station runs inside</text>
-<text x="64" y="7484" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">HELD BY</text>
-<text x="170" y="7484" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#4b4038">packages/sandbox/profiles · packages/sandbox/git-closed.json · tools/runtime</text>
-<text x="64" y="7506" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">PLAYBOOK</text>
-<text x="170" y="7506" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#4b4038">Hooks, p. 40-43 · CLAUDE.md, p. 23-24</text>
-<line x1="64" y1="8414" x2="1536" y2="8414" stroke="#c2bdb6"/>
-<circle cx="94" cy="8472" r="28" fill="#f8f7f2" stroke="#61554e" stroke-width="2.4"/>
-<text x="94" y="8480" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#61554e">9</text>
-<text x="142" y="8481" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">The MCP platform the loop builds and serves</text>
-<text x="64" y="8530" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">HELD BY</text>
-<text x="170" y="8530" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#4b4038">gateway · modules · services · data · packages/contracts</text>
-<text x="64" y="8552" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">PLAYBOOK</text>
-<text x="170" y="8552" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#4b4038">none, not a stage of the playbook</text>
-<line x1="64" y1="9460" x2="1536" y2="9460" stroke="#c2bdb6"/>
-<circle cx="94" cy="9518" r="28" fill="#f8f7f2" stroke="#a53e00" stroke-width="2.4"/>
-<text x="94" y="9526" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#a53e00">10</text>
-<text x="142" y="9527" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Where architect-os holds more than the playbook</text>
-<line x1="64" y1="10254" x2="1536" y2="10254" stroke="#c2bdb6"/>
-<text x="64" y="10290" data-type-role="legend" font-size="12" fill="#61554e">Generated by npm run diagram:architecture from docs/diagrams/architecture/ and the roadmap of docs/technical-reference.md. Edit those files, never this image.</text>
+<line x1="64" y1="6508" x2="1536" y2="6508" stroke="#c2bdb6"/>
+<circle cx="94" cy="6566" r="28" fill="#f8f7f2" stroke="#61554e" stroke-width="2.4"/>
+<text x="94" y="6574" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#61554e">7</text>
+<text x="142" y="6575" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Reflect</text>
+<text x="64" y="6624" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">COMMANDS</text>
+<text x="170" y="6624" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#a53e00">npm run reflect · npm run step:next · npm run step:cost · npm run watch</text>
+<text x="64" y="6646" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">HELD BY</text>
+<text x="170" y="6646" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#4b4038">packages/sandbox · reflection · tools/watch</text>
+<text x="64" y="6668" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">PLAYBOOK</text>
+<text x="170" y="6668" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#4b4038">Closing the loop, p. 48-50 · Claude on call, p. 51-52</text>
+<line x1="64" y1="7576" x2="1536" y2="7576" stroke="#c2bdb6"/>
+<circle cx="94" cy="7634" r="28" fill="#f8f7f2" stroke="#61554e" stroke-width="2.4"/>
+<text x="94" y="7642" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#61554e">8</text>
+<text x="142" y="7643" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">What every station runs inside</text>
+<text x="64" y="7692" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">HELD BY</text>
+<text x="170" y="7692" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#4b4038">packages/sandbox/profiles · packages/sandbox/git-closed.json · tools/runtime</text>
+<text x="64" y="7714" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">PLAYBOOK</text>
+<text x="170" y="7714" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#4b4038">Hooks, p. 40-43 · CLAUDE.md, p. 23-24</text>
+<line x1="64" y1="8622" x2="1536" y2="8622" stroke="#c2bdb6"/>
+<circle cx="94" cy="8680" r="28" fill="#f8f7f2" stroke="#61554e" stroke-width="2.4"/>
+<text x="94" y="8688" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#61554e">9</text>
+<text x="142" y="8689" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">The MCP platform the loop builds and serves</text>
+<text x="64" y="8738" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">HELD BY</text>
+<text x="170" y="8738" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#4b4038">gateway · modules · services · data · packages/contracts</text>
+<text x="64" y="8760" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">PLAYBOOK</text>
+<text x="170" y="8760" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#4b4038">none, not a stage of the playbook</text>
+<line x1="64" y1="9668" x2="1536" y2="9668" stroke="#c2bdb6"/>
+<circle cx="94" cy="9726" r="28" fill="#f8f7f2" stroke="#a53e00" stroke-width="2.4"/>
+<text x="94" y="9734" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#a53e00">10</text>
+<text x="142" y="9735" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Where architect-os holds more than the playbook</text>
+<line x1="64" y1="10462" x2="1536" y2="10462" stroke="#c2bdb6"/>
+<text x="64" y="10498" data-type-role="legend" font-size="12" fill="#61554e">Generated by npm run diagram:architecture from docs/diagrams/architecture/ and the roadmap of docs/technical-reference.md. Edit those files, never this image.</text>
 <!-- place intent-spec 0 -->
 <!-- brick feature-request -->
 <g id="brick-feature-request" role="group" aria-label="A feature request in plain words · ready" data-status="ready">
@@ -320,13 +320,13 @@ label = 12 mono
 <text x="88" y="1700" data-type-role="brick-text" font-size="15" fill="#4b4038">types approve, binding the hashes of the document and the</text>
 <text x="88" y="1720" data-type-role="brick-text" font-size="15" fill="#4b4038">manifest, and the host records it in its authority.</text>
 <text x="88" y="1760" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Plan mode, p. 19-20</text>
-<path d="M90 9594H526Q536 9594 536 9604V9756Q536 9780 512 9780H76Q66 9780 66 9770V9618Q66 9594 90 9594Z" fill="#e2ddd6"/>
-<path d="M88 9588H524Q534 9588 534 9598V9750Q534 9774 510 9774H74Q64 9774 64 9764V9612Q64 9588 88 9588Z" fill="#eddccf" stroke="#dad5ce"/>
-<text x="88" y="9620" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">▲ beyond</text>
-<text x="88" y="9650" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The Plan, approved by its hashes</text>
-<text x="88" y="9676" data-type-role="brick-text" font-size="15" fill="#4b4038">architect-os: a human approves the Plan, bound to the text</text>
-<text x="88" y="9696" data-type-role="brick-text" font-size="15" fill="#4b4038">shown. Partial until C-5a and C-12.</text>
-<text x="88" y="9756" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: PR review, p. 39</text>
+<path d="M90 9802H526Q536 9802 536 9812V9964Q536 9988 512 9988H76Q66 9988 66 9978V9826Q66 9802 90 9802Z" fill="#e2ddd6"/>
+<path d="M88 9796H524Q534 9796 534 9806V9958Q534 9982 510 9982H74Q64 9982 64 9972V9820Q64 9796 88 9796Z" fill="#eddccf" stroke="#dad5ce"/>
+<text x="88" y="9828" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">▲ beyond</text>
+<text x="88" y="9858" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The Plan, approved by its hashes</text>
+<text x="88" y="9884" data-type-role="brick-text" font-size="15" fill="#4b4038">architect-os: a human approves the Plan, bound to the text</text>
+<text x="88" y="9904" data-type-role="brick-text" font-size="15" fill="#4b4038">shown. Partial until C-5a and C-12.</text>
+<text x="88" y="9964" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: PR review, p. 39</text>
 </g>
 <!-- place approve-admit 1 -->
 <!-- brick one-issuer -->
@@ -343,13 +343,13 @@ label = 12 mono
 <text x="580" y="1700" data-type-role="brick-text" font-size="15" fill="#4b4038">held in memory or saved by admit proof. Sharing requires a</text>
 <text x="580" y="1720" data-type-role="brick-text" font-size="15" fill="#4b4038">separate terminal decision.</text>
 <text x="580" y="1760" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Plan mode, p. 19-20</text>
-<path d="M568 9594H1004Q1028 9594 1028 9618V9770Q1028 9780 1018 9780H578Q558 9780 558 9760V9604Q558 9594 568 9594Z" fill="#e2ddd6"/>
-<path d="M566 9588H1002Q1026 9588 1026 9612V9764Q1026 9774 1016 9774H576Q556 9774 556 9754V9598Q556 9588 566 9588Z" fill="#eddccf" stroke="#dad5ce"/>
-<text x="580" y="9620" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">▲ beyond</text>
-<text x="580" y="9650" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">One issuer of admission receipts</text>
-<text x="580" y="9676" data-type-role="brick-text" font-size="15" fill="#4b4038">architect-os: one entry seals a receipt, and no consumer of a</text>
-<text x="580" y="9696" data-type-role="brick-text" font-size="15" fill="#4b4038">receipt may import it.</text>
-<text x="580" y="9756" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Closing the loop, p. 48</text>
+<path d="M568 9802H1004Q1028 9802 1028 9826V9978Q1028 9988 1018 9988H578Q558 9988 558 9968V9812Q558 9802 568 9802Z" fill="#e2ddd6"/>
+<path d="M566 9796H1002Q1026 9796 1026 9820V9972Q1026 9982 1016 9982H576Q556 9982 556 9962V9806Q556 9796 566 9796Z" fill="#eddccf" stroke="#dad5ce"/>
+<text x="580" y="9828" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">▲ beyond</text>
+<text x="580" y="9858" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">One issuer of admission receipts</text>
+<text x="580" y="9884" data-type-role="brick-text" font-size="15" fill="#4b4038">architect-os: one entry seals a receipt, and no consumer of a</text>
+<text x="580" y="9904" data-type-role="brick-text" font-size="15" fill="#4b4038">receipt may import it.</text>
+<text x="580" y="9964" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Closing the loop, p. 48</text>
 </g>
 <!-- place approve-admit 2 -->
 <!-- brick product-owner-review -->
@@ -605,13 +605,13 @@ label = 12 mono
 <text x="88" y="3608" data-type-role="brick-text" font-size="15" fill="#4b4038">Configured commands in order under the checker profile, with</text>
 <text x="88" y="3628" data-type-role="brick-text" font-size="15" fill="#4b4038">no network and no write; the first failure stops the Step.</text>
 <text x="88" y="3688" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Feedback loop, p. 31-33</text>
-<path d="M1074 10010H1510Q1520 10010 1520 10020V10172Q1520 10196 1496 10196H1060Q1050 10196 1050 10186V10034Q1050 10010 1074 10010Z" fill="#e2ddd6"/>
-<path d="M1072 10004H1508Q1518 10004 1518 10014V10166Q1518 10190 1494 10190H1058Q1048 10190 1048 10180V10028Q1048 10004 1072 10004Z" fill="#eddccf" stroke="#dad5ce"/>
-<text x="1072" y="10036" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">▲ beyond</text>
-<text x="1072" y="10066" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Checks with no model</text>
-<text x="1072" y="10092" data-type-role="brick-text" font-size="15" fill="#4b4038">architect-os: no model and no secret in the gate; the checks of</text>
-<text x="1072" y="10112" data-type-role="brick-text" font-size="15" fill="#4b4038">a Step need no model.</text>
-<text x="1072" y="10172" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: CI/CD, p. 45</text>
+<path d="M1074 10218H1510Q1520 10218 1520 10228V10380Q1520 10404 1496 10404H1060Q1050 10404 1050 10394V10242Q1050 10218 1074 10218Z" fill="#e2ddd6"/>
+<path d="M1072 10212H1508Q1518 10212 1518 10222V10374Q1518 10398 1494 10398H1058Q1048 10398 1048 10388V10236Q1048 10212 1072 10212Z" fill="#eddccf" stroke="#dad5ce"/>
+<text x="1072" y="10244" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">▲ beyond</text>
+<text x="1072" y="10274" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Checks with no model</text>
+<text x="1072" y="10300" data-type-role="brick-text" font-size="15" fill="#4b4038">architect-os: no model and no secret in the gate; the checks of</text>
+<text x="1072" y="10320" data-type-role="brick-text" font-size="15" fill="#4b4038">a Step need no model.</text>
+<text x="1072" y="10380" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: CI/CD, p. 45</text>
 </g>
 <!-- place check-review 1 -->
 <!-- brick fresh-inputs -->
@@ -656,13 +656,13 @@ label = 12 mono
 <text x="88" y="3836" data-type-role="brick-text" font-size="15" fill="#4b4038">REVIEW.md and one rubric per dimension; the host replays</text>
 <text x="88" y="3856" data-type-role="brick-text" font-size="15" fill="#4b4038">each cited scenario, and a block stops the Step.</text>
 <text x="88" y="3896" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: PR review, p. 37-39</text>
-<path d="M570 10010H1006Q1028 10010 1028 10032V10184Q1028 10196 1016 10196H584Q558 10196 558 10170V10022Q558 10010 570 10010Z" fill="#e2ddd6"/>
-<path d="M568 10004H1004Q1026 10004 1026 10026V10178Q1026 10190 1014 10190H582Q556 10190 556 10164V10016Q556 10004 568 10004Z" fill="#eddccf" stroke="#dad5ce"/>
-<text x="580" y="10036" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">▲ beyond</text>
-<text x="580" y="10066" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Step reviews: read-only, by dimension</text>
-<text x="580" y="10092" data-type-role="brick-text" font-size="15" fill="#4b4038">architect-os: the host rereads each cited line and replays each</text>
-<text x="580" y="10112" data-type-role="brick-text" font-size="15" fill="#4b4038">cited scenario.</text>
-<text x="580" y="10172" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Subagents, p. 29</text>
+<path d="M570 10218H1006Q1028 10218 1028 10240V10392Q1028 10404 1016 10404H584Q558 10404 558 10378V10230Q558 10218 570 10218Z" fill="#e2ddd6"/>
+<path d="M568 10212H1004Q1026 10212 1026 10234V10386Q1026 10398 1014 10398H582Q556 10398 556 10372V10224Q556 10212 568 10212Z" fill="#eddccf" stroke="#dad5ce"/>
+<text x="580" y="10244" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">▲ beyond</text>
+<text x="580" y="10274" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Step reviews: read-only, by dimension</text>
+<text x="580" y="10300" data-type-role="brick-text" font-size="15" fill="#4b4038">architect-os: the host rereads each cited line and replays each</text>
+<text x="580" y="10320" data-type-role="brick-text" font-size="15" fill="#4b4038">cited scenario.</text>
+<text x="580" y="10380" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Subagents, p. 29</text>
 </g>
 <!-- place check-review 4 -->
 <!-- brick specimens -->
@@ -678,13 +678,13 @@ label = 12 mono
 <text x="580" y="3816" data-type-role="brick-text" font-size="15" fill="#4b4038">Scout, build, review and fresh-input prompts are held by real</text>
 <text x="580" y="3836" data-type-role="brick-text" font-size="15" fill="#4b4038">replays, verified in CI with no secret; admission requires them.</text>
 <text x="580" y="3896" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Evals, p. 34-35</text>
-<path d="M1060 9802H1496Q1520 9802 1520 9826V9978Q1520 9988 1510 9988H1070Q1050 9988 1050 9968V9812Q1050 9802 1060 9802Z" fill="#e2ddd6"/>
-<path d="M1058 9796H1494Q1518 9796 1518 9820V9972Q1518 9982 1508 9982H1068Q1048 9982 1048 9962V9806Q1048 9796 1058 9796Z" fill="#eddccf" stroke="#dad5ce"/>
-<text x="1072" y="9828" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">▲ beyond</text>
-<text x="1072" y="9858" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Prompt specimens, replayed for real</text>
-<text x="1072" y="9884" data-type-role="brick-text" font-size="15" fill="#4b4038">architect-os: replays committed with their evidence, verified in</text>
-<text x="1072" y="9904" data-type-role="brick-text" font-size="15" fill="#4b4038">CI with no secret.</text>
-<text x="1072" y="9964" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Evals, p. 35</text>
+<path d="M1060 10010H1496Q1520 10010 1520 10034V10186Q1520 10196 1510 10196H1070Q1050 10196 1050 10176V10020Q1050 10010 1060 10010Z" fill="#e2ddd6"/>
+<path d="M1058 10004H1494Q1518 10004 1518 10028V10180Q1518 10190 1508 10190H1068Q1048 10190 1048 10170V10014Q1048 10004 1058 10004Z" fill="#eddccf" stroke="#dad5ce"/>
+<text x="1072" y="10036" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">▲ beyond</text>
+<text x="1072" y="10066" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Prompt specimens, replayed for real</text>
+<text x="1072" y="10092" data-type-role="brick-text" font-size="15" fill="#4b4038">architect-os: replays committed with their evidence, verified in</text>
+<text x="1072" y="10112" data-type-role="brick-text" font-size="15" fill="#4b4038">CI with no secret.</text>
+<text x="1072" y="10172" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Evals, p. 35</text>
 </g>
 <!-- place check-review 5 -->
 <!-- brick review-specimens -->
@@ -797,13 +797,13 @@ label = 12 mono
 <text x="88" y="4696" data-type-role="brick-text" font-size="15" fill="#4b4038">each verdict replayed, the sandbox scenarios on macOS; no</text>
 <text x="88" y="4716" data-type-role="brick-text" font-size="15" fill="#4b4038">secret.</text>
 <text x="88" y="4756" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: CI/CD, p. 44-46</text>
-<path d="M582 9802H1018Q1028 9802 1028 9812V9964Q1028 9988 1004 9988H568Q558 9988 558 9978V9826Q558 9802 582 9802Z" fill="#e2ddd6"/>
-<path d="M580 9796H1016Q1026 9796 1026 9806V9958Q1026 9982 1002 9982H566Q556 9982 556 9972V9820Q556 9796 580 9796Z" fill="#eddccf" stroke="#dad5ce"/>
-<text x="580" y="9828" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">▲ beyond</text>
-<text x="580" y="9858" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The gate: changed-line mutation</text>
-<text x="580" y="9884" data-type-role="brick-text" font-size="15" fill="#4b4038">architect-os: every changed line is mutated, and no mutant may</text>
-<text x="580" y="9904" data-type-role="brick-text" font-size="15" fill="#4b4038">survive.</text>
-<text x="580" y="9964" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Feedback loop, p. 32</text>
+<path d="M582 10010H1018Q1028 10010 1028 10020V10172Q1028 10196 1004 10196H568Q558 10196 558 10186V10034Q558 10010 582 10010Z" fill="#e2ddd6"/>
+<path d="M580 10004H1016Q1026 10004 1026 10014V10166Q1026 10190 1002 10190H566Q556 10190 556 10180V10028Q556 10004 580 10004Z" fill="#eddccf" stroke="#dad5ce"/>
+<text x="580" y="10036" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">▲ beyond</text>
+<text x="580" y="10066" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The gate: changed-line mutation</text>
+<text x="580" y="10092" data-type-role="brick-text" font-size="15" fill="#4b4038">architect-os: every changed line is mutated, and no mutant may</text>
+<text x="580" y="10112" data-type-role="brick-text" font-size="15" fill="#4b4038">survive.</text>
+<text x="580" y="10172" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Feedback loop, p. 32</text>
 </g>
 <!-- place gate-deliver 1 -->
 <!-- brick hosted-ci -->
@@ -1074,167 +1074,198 @@ label = 12 mono
 <text x="580" y="6218" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: PR review, p. 37-39</text>
 </g>
 <!-- place review-merge 8 -->
+<!-- brick craftsmanship-gate -->
+<g id="brick-craftsmanship-gate" role="group" aria-label="Craftsmanship sizes, judged before merge · ready" data-status="ready">
+<title>Craftsmanship sizes, judged before merge · ready</title>
+<desc>A Gate job judges the changed files, then the whole tree, with a checker pinned by commit and SHA-256; one blocking violation fails the Gate, with no debt register.</desc>
+<path d="M1074 6056H1510Q1520 6056 1520 6066V6218Q1520 6242 1496 6242H1060Q1050 6242 1050 6232V6080Q1050 6056 1074 6056Z" fill="#e2ddd6"/>
+<path d="M1072 6050H1508Q1518 6050 1518 6060V6212Q1518 6236 1494 6236H1058Q1048 6236 1048 6226V6074Q1048 6050 1072 6050Z" fill="#f8f7f2" stroke="#dad5ce"/>
+<rect x="1072" y="6071" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<text x="1090" y="6082" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
+<text x="1072" y="6112" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Craftsmanship sizes, judged before merge</text>
+<text x="1072" y="6138" data-type-role="brick-text" font-size="15" fill="#4b4038">A Gate job judges the changed files, then the whole tree, with a</text>
+<text x="1072" y="6158" data-type-role="brick-text" font-size="15" fill="#4b4038">checker pinned by commit and SHA-256; one blocking violation</text>
+<text x="1072" y="6178" data-type-role="brick-text" font-size="15" fill="#4b4038">fails the Gate, with no debt register.</text>
+<text x="1072" y="6218" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Feedback loop, p. 31-33</text>
+</g>
+<!-- place review-merge 9 -->
+<!-- brick craftsmanship-ast -->
+<g id="brick-craftsmanship-ast" role="group" aria-label="Sizes of TS and JS read by the compiler · next" data-status="next">
+<title>Sizes of TS and JS read by the compiler · next</title>
+<desc>Pending the founder&apos;s decision, nothing built. The pinned checker counts braces and misses methods and nested functions; recommended: the judged repository&apos;s TypeScript compiler measures them, opt-in, failing closed.</desc>
+<path d="M74 6258H510Q534 6258 534 6282V6434Q534 6444 524 6444H84Q64 6444 64 6424V6268Q64 6258 74 6258Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
+<rect x="88" y="6279" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<text x="106" y="6290" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
+<text x="88" y="6320" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Sizes of TS and JS read by the compiler</text>
+<text x="88" y="6346" data-type-role="brick-text" font-size="15" fill="#4b4038">Pending the founder&apos;s decision, nothing built. The pinned</text>
+<text x="88" y="6366" data-type-role="brick-text" font-size="15" fill="#4b4038">checker counts braces and misses methods and nested</text>
+<text x="88" y="6386" data-type-role="brick-text" font-size="15" fill="#4b4038">functions; recommended: the judged repository&apos;s TypeScript</text>
+<text x="88" y="6406" data-type-role="brick-text" font-size="15" fill="#4b4038">compiler measures them, opt-in, failing closed.</text>
+<text x="88" y="6426" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Feedback loop, p. 31-33</text>
+</g>
+<!-- place review-merge 10 -->
+<!-- place review-merge 11 -->
 <!-- place reflect 0 -->
 <!-- brick step-next -->
 <g id="brick-step-next" role="group" aria-label="A refused Step goes back by itself · ready" data-status="ready">
 <title>A refused Step goes back by itself · ready</title>
 <desc>step:next writes the next brief from what the host kept, two relaunches at most; admit next issues its receipt.</desc>
-<path d="M90 6500H526Q536 6500 536 6510V6662Q536 6686 512 6686H76Q66 6686 66 6676V6524Q66 6500 90 6500Z" fill="#e2ddd6"/>
-<path d="M88 6494H524Q534 6494 534 6504V6656Q534 6680 510 6680H74Q64 6680 64 6670V6518Q64 6494 88 6494Z" fill="#f8f7f2" stroke="#dad5ce"/>
-<rect x="88" y="6515" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
-<text x="106" y="6526" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
-<text x="88" y="6556" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">A refused Step goes back by itself</text>
-<text x="88" y="6582" data-type-role="brick-text" font-size="15" fill="#4b4038">step:next writes the next brief from what the host kept, two</text>
-<text x="88" y="6602" data-type-role="brick-text" font-size="15" fill="#4b4038">relaunches at most; admit next issues its receipt.</text>
-<text x="88" y="6662" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Closing the loop, p. 48-50</text>
+<path d="M90 6708H526Q536 6708 536 6718V6870Q536 6894 512 6894H76Q66 6894 66 6884V6732Q66 6708 90 6708Z" fill="#e2ddd6"/>
+<path d="M88 6702H524Q534 6702 534 6712V6864Q534 6888 510 6888H74Q64 6888 64 6878V6726Q64 6702 88 6702Z" fill="#f8f7f2" stroke="#dad5ce"/>
+<rect x="88" y="6723" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<text x="106" y="6734" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
+<text x="88" y="6764" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">A refused Step goes back by itself</text>
+<text x="88" y="6790" data-type-role="brick-text" font-size="15" fill="#4b4038">step:next writes the next brief from what the host kept, two</text>
+<text x="88" y="6810" data-type-role="brick-text" font-size="15" fill="#4b4038">relaunches at most; admit next issues its receipt.</text>
+<text x="88" y="6870" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Closing the loop, p. 48-50</text>
 </g>
 <!-- place reflect 1 -->
 <!-- brick error-base -->
 <g id="brick-error-base" role="group" aria-label="The error base, written by the host · ready" data-status="ready">
 <title>The error base, written by the host · ready</title>
 <desc>npm run reflect binds each entry to kept attempts; no builder writes it; the gate is red on a defect seen twice with no check.</desc>
-<path d="M568 6500H1004Q1028 6500 1028 6524V6676Q1028 6686 1018 6686H578Q558 6686 558 6666V6510Q558 6500 568 6500Z" fill="#e2ddd6"/>
-<path d="M566 6494H1002Q1026 6494 1026 6518V6670Q1026 6680 1016 6680H576Q556 6680 556 6660V6504Q556 6494 566 6494Z" fill="#f8f7f2" stroke="#dad5ce"/>
-<rect x="580" y="6515" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
-<text x="598" y="6526" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
-<text x="651" y="6526" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">▲ beyond</text>
-<text x="580" y="6556" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The error base, written by the host</text>
-<text x="580" y="6582" data-type-role="brick-text" font-size="15" fill="#4b4038">npm run reflect binds each entry to kept attempts; no builder</text>
-<text x="580" y="6602" data-type-role="brick-text" font-size="15" fill="#4b4038">writes it; the gate is red on a defect seen twice with no check.</text>
-<text x="580" y="6662" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Closing the loop, p. 48-50</text>
-<path d="M86 10010H526Q536 10010 536 10020V10170Q536 10196 510 10196H76Q66 10196 66 10186V10030Q66 10010 86 10010Z" fill="#e2ddd6"/>
-<path d="M84 10004H524Q534 10004 534 10014V10164Q534 10190 508 10190H74Q64 10190 64 10180V10024Q64 10004 84 10004Z" fill="#eddccf" stroke="#dad5ce"/>
-<text x="88" y="10036" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">▲ beyond</text>
-<text x="88" y="10066" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The error base, written by the host</text>
-<text x="88" y="10092" data-type-role="brick-text" font-size="15" fill="#4b4038">architect-os: the host alone writes it, each entry bound to kept</text>
-<text x="88" y="10112" data-type-role="brick-text" font-size="15" fill="#4b4038">attempts, enforced by the gate.</text>
-<text x="88" y="10172" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Claude on call, p. 52</text>
+<path d="M568 6708H1004Q1028 6708 1028 6732V6884Q1028 6894 1018 6894H578Q558 6894 558 6874V6718Q558 6708 568 6708Z" fill="#e2ddd6"/>
+<path d="M566 6702H1002Q1026 6702 1026 6726V6878Q1026 6888 1016 6888H576Q556 6888 556 6868V6712Q556 6702 566 6702Z" fill="#f8f7f2" stroke="#dad5ce"/>
+<rect x="580" y="6723" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<text x="598" y="6734" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
+<text x="651" y="6734" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">▲ beyond</text>
+<text x="580" y="6764" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The error base, written by the host</text>
+<text x="580" y="6790" data-type-role="brick-text" font-size="15" fill="#4b4038">npm run reflect binds each entry to kept attempts; no builder</text>
+<text x="580" y="6810" data-type-role="brick-text" font-size="15" fill="#4b4038">writes it; the gate is red on a defect seen twice with no check.</text>
+<text x="580" y="6870" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Closing the loop, p. 48-50</text>
+<path d="M86 10218H526Q536 10218 536 10228V10378Q536 10404 510 10404H76Q66 10404 66 10394V10238Q66 10218 86 10218Z" fill="#e2ddd6"/>
+<path d="M84 10212H524Q534 10212 534 10222V10372Q534 10398 508 10398H74Q64 10398 64 10388V10232Q64 10212 84 10212Z" fill="#eddccf" stroke="#dad5ce"/>
+<text x="88" y="10244" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">▲ beyond</text>
+<text x="88" y="10274" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The error base, written by the host</text>
+<text x="88" y="10300" data-type-role="brick-text" font-size="15" fill="#4b4038">architect-os: the host alone writes it, each entry bound to kept</text>
+<text x="88" y="10320" data-type-role="brick-text" font-size="15" fill="#4b4038">attempts, enforced by the gate.</text>
+<text x="88" y="10380" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Claude on call, p. 52</text>
 </g>
 <!-- place reflect 2 -->
 <!-- brick step-cost -->
 <g id="brick-step-cost" role="group" aria-label="The cost of an accepted Step · ready" data-status="ready">
 <title>The cost of an accepted Step · ready</title>
 <desc>Tokens and the cache share of every pass, read from the commit at HEAD, never from the working directory.</desc>
-<path d="M1070 6500H1510Q1520 6500 1520 6510V6660Q1520 6686 1494 6686H1060Q1050 6686 1050 6676V6520Q1050 6500 1070 6500Z" fill="#e2ddd6"/>
-<path d="M1068 6494H1508Q1518 6494 1518 6504V6654Q1518 6680 1492 6680H1058Q1048 6680 1048 6670V6514Q1048 6494 1068 6494Z" fill="#f8f7f2" stroke="#dad5ce"/>
-<rect x="1072" y="6515" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
-<text x="1090" y="6526" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
-<text x="1072" y="6556" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The cost of an accepted Step</text>
-<text x="1072" y="6582" data-type-role="brick-text" font-size="15" fill="#4b4038">Tokens and the cache share of every pass, read from the</text>
-<text x="1072" y="6602" data-type-role="brick-text" font-size="15" fill="#4b4038">commit at HEAD, never from the working directory.</text>
-<text x="1072" y="6662" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Closing the loop, p. 48-50</text>
+<path d="M1070 6708H1510Q1520 6708 1520 6718V6868Q1520 6894 1494 6894H1060Q1050 6894 1050 6884V6728Q1050 6708 1070 6708Z" fill="#e2ddd6"/>
+<path d="M1068 6702H1508Q1518 6702 1518 6712V6862Q1518 6888 1492 6888H1058Q1048 6888 1048 6878V6722Q1048 6702 1068 6702Z" fill="#f8f7f2" stroke="#dad5ce"/>
+<rect x="1072" y="6723" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<text x="1090" y="6734" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
+<text x="1072" y="6764" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The cost of an accepted Step</text>
+<text x="1072" y="6790" data-type-role="brick-text" font-size="15" fill="#4b4038">Tokens and the cache share of every pass, read from the</text>
+<text x="1072" y="6810" data-type-role="brick-text" font-size="15" fill="#4b4038">commit at HEAD, never from the working directory.</text>
+<text x="1072" y="6870" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Closing the loop, p. 48-50</text>
 </g>
 <!-- place reflect 3 -->
 <!-- brick watch -->
 <g id="brick-watch" role="group" aria-label="The watch of Anthropic · ready" data-status="ready" data-components="tools/watch">
 <title>The watch of Anthropic · ready</title>
 <desc>The committed register records source readings. A weekly check reports changed or overdue sources; a reading is recorded separately.</desc>
-<path d="M78 6708H514Q536 6708 536 6730V6882Q536 6894 524 6894H92Q66 6894 66 6868V6720Q66 6708 78 6708Z" fill="#e2ddd6"/>
-<path d="M76 6702H512Q534 6702 534 6724V6876Q534 6888 522 6888H90Q64 6888 64 6862V6714Q64 6702 76 6702Z" fill="#f8f7f2" stroke="#dad5ce"/>
-<rect x="88" y="6723" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
-<text x="106" y="6734" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
-<text x="510" y="6734" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">tools/watch</text>
-<text x="88" y="6764" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The watch of Anthropic</text>
-<text x="88" y="6790" data-type-role="brick-text" font-size="15" fill="#4b4038">The committed register records source readings. A weekly</text>
-<text x="88" y="6810" data-type-role="brick-text" font-size="15" fill="#4b4038">check reports changed or overdue sources; a reading is</text>
-<text x="88" y="6830" data-type-role="brick-text" font-size="15" fill="#4b4038">recorded separately.</text>
-<text x="88" y="6870" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Closing the loop, p. 48-50</text>
+<path d="M78 6916H514Q536 6916 536 6938V7090Q536 7102 524 7102H92Q66 7102 66 7076V6928Q66 6916 78 6916Z" fill="#e2ddd6"/>
+<path d="M76 6910H512Q534 6910 534 6932V7084Q534 7096 522 7096H90Q64 7096 64 7070V6922Q64 6910 76 6910Z" fill="#f8f7f2" stroke="#dad5ce"/>
+<rect x="88" y="6931" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<text x="106" y="6942" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
+<text x="510" y="6942" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">tools/watch</text>
+<text x="88" y="6972" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The watch of Anthropic</text>
+<text x="88" y="6998" data-type-role="brick-text" font-size="15" fill="#4b4038">The committed register records source readings. A weekly</text>
+<text x="88" y="7018" data-type-role="brick-text" font-size="15" fill="#4b4038">check reports changed or overdue sources; a reading is</text>
+<text x="88" y="7038" data-type-role="brick-text" font-size="15" fill="#4b4038">recorded separately.</text>
+<text x="88" y="7078" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Closing the loop, p. 48-50</text>
 </g>
 <!-- place reflect 4 -->
 <!-- brick claude-on-call -->
 <g id="brick-claude-on-call" role="group" aria-label="Claude on call with Claude Tag · n/a" data-status="na">
 <title>Claude on call with Claude Tag · n/a</title>
 <desc>No incident channel exists, and no agent answers one. Not applicable: nothing is in service.</desc>
-<path d="M582 6708H1018Q1028 6708 1028 6718V6870Q1028 6894 1004 6894H568Q558 6894 558 6884V6732Q558 6708 582 6708Z" fill="#e2ddd6"/>
-<path d="M580 6702H1016Q1026 6702 1026 6712V6864Q1026 6888 1002 6888H566Q556 6888 556 6878V6726Q556 6702 580 6702Z" fill="#e6e1d7" stroke="#dad5ce"/>
-<rect x="580" y="6723" width="12" height="14" rx="3" fill="#84786f" stroke="#84786f"/>
-<text x="598" y="6734" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">n/a</text>
-<text x="580" y="6764" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Claude on call with Claude Tag</text>
-<text x="580" y="6790" data-type-role="brick-text" font-size="15" fill="#4b4038">No incident channel exists, and no agent answers one. Not</text>
-<text x="580" y="6810" data-type-role="brick-text" font-size="15" fill="#4b4038">applicable: nothing is in service.</text>
-<text x="580" y="6870" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Claude on call, p. 51-52</text>
+<path d="M582 6916H1018Q1028 6916 1028 6926V7078Q1028 7102 1004 7102H568Q558 7102 558 7092V6940Q558 6916 582 6916Z" fill="#e2ddd6"/>
+<path d="M580 6910H1016Q1026 6910 1026 6920V7072Q1026 7096 1002 7096H566Q556 7096 556 7086V6934Q556 6910 580 6910Z" fill="#e6e1d7" stroke="#dad5ce"/>
+<rect x="580" y="6931" width="12" height="14" rx="3" fill="#84786f" stroke="#84786f"/>
+<text x="598" y="6942" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">n/a</text>
+<text x="580" y="6972" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Claude on call with Claude Tag</text>
+<text x="580" y="6998" data-type-role="brick-text" font-size="15" fill="#4b4038">No incident channel exists, and no agent answers one. Not</text>
+<text x="580" y="7018" data-type-role="brick-text" font-size="15" fill="#4b4038">applicable: nothing is in service.</text>
+<text x="580" y="7078" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Claude on call, p. 51-52</text>
 </g>
 <!-- place reflect 5 -->
 <!-- brick codebase-scans -->
 <g id="brick-codebase-scans" role="group" aria-label="Recurring codebase scans · n/a" data-status="na">
 <title>Recurring codebase scans · n/a</title>
 <desc>No scheduled scan of the codebase runs. Not applicable: not a play of the PDF; a scheduled scan is kept within gap C-3.</desc>
-<path d="M1060 6708H1496Q1520 6708 1520 6732V6884Q1520 6894 1510 6894H1070Q1050 6894 1050 6874V6718Q1050 6708 1060 6708Z" fill="#e2ddd6"/>
-<path d="M1058 6702H1494Q1518 6702 1518 6726V6878Q1518 6888 1508 6888H1068Q1048 6888 1048 6868V6712Q1048 6702 1058 6702Z" fill="#e6e1d7" stroke="#dad5ce"/>
-<rect x="1072" y="6723" width="12" height="14" rx="3" fill="#84786f" stroke="#84786f"/>
-<text x="1090" y="6734" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">n/a</text>
-<text x="1072" y="6764" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Recurring codebase scans</text>
-<text x="1072" y="6790" data-type-role="brick-text" font-size="15" fill="#4b4038">No scheduled scan of the codebase runs. Not applicable: not a</text>
-<text x="1072" y="6810" data-type-role="brick-text" font-size="15" fill="#4b4038">play of the PDF; a scheduled scan is kept within gap C-3.</text>
-<text x="1072" y="6870" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: none, not in the PDF</text>
+<path d="M1060 6916H1496Q1520 6916 1520 6940V7092Q1520 7102 1510 7102H1070Q1050 7102 1050 7082V6926Q1050 6916 1060 6916Z" fill="#e2ddd6"/>
+<path d="M1058 6910H1494Q1518 6910 1518 6934V7086Q1518 7096 1508 7096H1068Q1048 7096 1048 7076V6920Q1048 6910 1058 6910Z" fill="#e6e1d7" stroke="#dad5ce"/>
+<rect x="1072" y="6931" width="12" height="14" rx="3" fill="#84786f" stroke="#84786f"/>
+<text x="1090" y="6942" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">n/a</text>
+<text x="1072" y="6972" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Recurring codebase scans</text>
+<text x="1072" y="6998" data-type-role="brick-text" font-size="15" fill="#4b4038">No scheduled scan of the codebase runs. Not applicable: not a</text>
+<text x="1072" y="7018" data-type-role="brick-text" font-size="15" fill="#4b4038">play of the PDF; a scheduled scan is kept within gap C-3.</text>
+<text x="1072" y="7078" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: none, not in the PDF</text>
 </g>
 <!-- place reflect 6 -->
 <!-- brick run-to-intent -->
 <g id="brick-run-to-intent" role="group" aria-label="A red scheduled run becomes an intent · gap C-3" data-status="gap">
 <title>A red scheduled run becomes an intent · gap C-3</title>
 <desc>Advisory or replayed survivor: one draft. Hosted triage still unproven (§245, §249).</desc>
-<path d="M86 6916H526Q536 6916 536 6926V7076Q536 7102 510 7102H76Q66 7102 66 7092V6936Q66 6916 86 6916Z" fill="#e2ddd6"/>
-<path d="M84 6910H524Q534 6910 534 6920V7070Q534 7096 508 7096H74Q64 7096 64 7086V6930Q64 6910 84 6910Z" fill="#eae4d5" stroke="#dad5ce"/>
-<rect x="88" y="6931" width="12" height="14" rx="3" fill="#845b00" stroke="#845b00"/>
-<text x="106" y="6942" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#845b00">gap C-3</text>
-<text x="88" y="6972" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">A red scheduled run becomes an intent</text>
-<text x="88" y="6998" data-type-role="brick-text" font-size="15" fill="#4b4038">Advisory or replayed survivor: one draft. Hosted triage still</text>
-<text x="88" y="7018" data-type-role="brick-text" font-size="15" fill="#4b4038">unproven (§245, §249).</text>
-<text x="88" y="7078" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Closing the loop, p. 48-50</text>
+<path d="M86 7124H526Q536 7124 536 7134V7284Q536 7310 510 7310H76Q66 7310 66 7300V7144Q66 7124 86 7124Z" fill="#e2ddd6"/>
+<path d="M84 7118H524Q534 7118 534 7128V7278Q534 7304 508 7304H74Q64 7304 64 7294V7138Q64 7118 84 7118Z" fill="#eae4d5" stroke="#dad5ce"/>
+<rect x="88" y="7139" width="12" height="14" rx="3" fill="#845b00" stroke="#845b00"/>
+<text x="106" y="7150" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#845b00">gap C-3</text>
+<text x="88" y="7180" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">A red scheduled run becomes an intent</text>
+<text x="88" y="7206" data-type-role="brick-text" font-size="15" fill="#4b4038">Advisory or replayed survivor: one draft. Hosted triage still</text>
+<text x="88" y="7226" data-type-role="brick-text" font-size="15" fill="#4b4038">unproven (§245, §249).</text>
+<text x="88" y="7286" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Closing the loop, p. 48-50</text>
 </g>
 <!-- place reflect 7 -->
 <!-- brick playbook-watched -->
 <g id="brick-playbook-watched" role="group" aria-label="The playbook in the watch register · ready" data-status="ready">
 <title>The playbook in the watch register · ready</title>
 <desc>The playbook&apos;s PDF address and the restore list of the pinned review action are sources; a new edition turns the watch red.</desc>
-<path d="M570 6916H1006Q1028 6916 1028 6938V7090Q1028 7102 1016 7102H584Q558 7102 558 7076V6928Q558 6916 570 6916Z" fill="#e2ddd6"/>
-<path d="M568 6910H1004Q1026 6910 1026 6932V7084Q1026 7096 1014 7096H582Q556 7096 556 7070V6922Q556 6910 568 6910Z" fill="#f8f7f2" stroke="#dad5ce"/>
-<rect x="580" y="6931" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
-<text x="598" y="6942" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
-<text x="580" y="6972" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The playbook in the watch register</text>
-<text x="580" y="6998" data-type-role="brick-text" font-size="15" fill="#4b4038">The playbook&apos;s PDF address and the restore list of the pinned</text>
-<text x="580" y="7018" data-type-role="brick-text" font-size="15" fill="#4b4038">review action are sources; a new edition turns the watch red.</text>
-<text x="580" y="7078" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Closing the loop, p. 48-50</text>
+<path d="M570 7124H1006Q1028 7124 1028 7146V7298Q1028 7310 1016 7310H584Q558 7310 558 7284V7136Q558 7124 570 7124Z" fill="#e2ddd6"/>
+<path d="M568 7118H1004Q1026 7118 1026 7140V7292Q1026 7304 1014 7304H582Q556 7304 556 7278V7130Q556 7118 568 7118Z" fill="#f8f7f2" stroke="#dad5ce"/>
+<rect x="580" y="7139" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<text x="598" y="7150" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
+<text x="580" y="7180" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The playbook in the watch register</text>
+<text x="580" y="7206" data-type-role="brick-text" font-size="15" fill="#4b4038">The playbook&apos;s PDF address and the restore list of the pinned</text>
+<text x="580" y="7226" data-type-role="brick-text" font-size="15" fill="#4b4038">review action are sources; a new edition turns the watch red.</text>
+<text x="580" y="7286" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Closing the loop, p. 48-50</text>
 </g>
 <!-- place reflect 8 -->
 <!-- brick watch-reading -->
 <g id="brick-watch-reading" role="group" aria-label="The reading of the watch, the inventory · next" data-status="next">
 <title>The reading of the watch, the inventory · next</title>
 <desc>O.3e: readers in parallel, then the inventory of what Anthropic offers and the platform does not use.</desc>
-<path d="M1072 6910H1508Q1518 6910 1518 6920V7072Q1518 7096 1494 7096H1058Q1048 7096 1048 7086V6934Q1048 6910 1072 6910Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
-<rect x="1072" y="6931" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
-<text x="1090" y="6942" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
-<text x="1072" y="6972" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The reading of the watch, the inventory</text>
-<text x="1072" y="6998" data-type-role="brick-text" font-size="15" fill="#4b4038">O.3e: readers in parallel, then the inventory of what Anthropic</text>
-<text x="1072" y="7018" data-type-role="brick-text" font-size="15" fill="#4b4038">offers and the platform does not use.</text>
-<text x="1072" y="7078" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Closing the loop, p. 48-50</text>
+<path d="M1072 7118H1508Q1518 7118 1518 7128V7280Q1518 7304 1494 7304H1058Q1048 7304 1048 7294V7142Q1048 7118 1072 7118Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
+<rect x="1072" y="7139" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<text x="1090" y="7150" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
+<text x="1072" y="7180" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The reading of the watch, the inventory</text>
+<text x="1072" y="7206" data-type-role="brick-text" font-size="15" fill="#4b4038">O.3e: readers in parallel, then the inventory of what Anthropic</text>
+<text x="1072" y="7226" data-type-role="brick-text" font-size="15" fill="#4b4038">offers and the platform does not use.</text>
+<text x="1072" y="7286" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Closing the loop, p. 48-50</text>
 </g>
 <!-- place reflect 9 -->
 <!-- brick reflection-effect -->
 <g id="brick-reflection-effect" role="group" aria-label="The effect of the reflection · next" data-status="next">
 <title>The effect of the reflection · next</title>
 <desc>Research, pre-registered and not yet played: review rounds and cost per accepted Step.</desc>
-<path d="M74 7118H510Q534 7118 534 7142V7294Q534 7304 524 7304H84Q64 7304 64 7284V7128Q64 7118 74 7118Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
-<rect x="88" y="7139" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
-<text x="106" y="7150" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
-<text x="88" y="7180" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The effect of the reflection</text>
-<text x="88" y="7206" data-type-role="brick-text" font-size="15" fill="#4b4038">Research, pre-registered and not yet played: review rounds</text>
-<text x="88" y="7226" data-type-role="brick-text" font-size="15" fill="#4b4038">and cost per accepted Step.</text>
-<text x="88" y="7286" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Closing the loop, p. 48-50</text>
+<path d="M74 7326H510Q534 7326 534 7350V7502Q534 7512 524 7512H84Q64 7512 64 7492V7336Q64 7326 74 7326Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
+<rect x="88" y="7347" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<text x="106" y="7358" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
+<text x="88" y="7388" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The effect of the reflection</text>
+<text x="88" y="7414" data-type-role="brick-text" font-size="15" fill="#4b4038">Research, pre-registered and not yet played: review rounds</text>
+<text x="88" y="7434" data-type-role="brick-text" font-size="15" fill="#4b4038">and cost per accepted Step.</text>
+<text x="88" y="7494" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Closing the loop, p. 48-50</text>
 </g>
 <!-- place reflect 10 -->
 <!-- brick planning-cost-exact -->
 <g id="brick-planning-cost-exact" role="group" aria-label="The exact cost of a planning · next" data-status="next">
 <title>The exact cost of a planning · next</title>
 <desc>Since §283 a planning shows its cost as a range; the cache-write duration and the session of each answer are not recorded.</desc>
-<path d="M576 7118H1016Q1026 7118 1026 7128V7278Q1026 7304 1000 7304H566Q556 7304 556 7294V7138Q556 7118 576 7118Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
-<rect x="580" y="7139" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
-<text x="598" y="7150" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
-<text x="580" y="7180" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The exact cost of a planning</text>
-<text x="580" y="7206" data-type-role="brick-text" font-size="15" fill="#4b4038">Since §283 a planning shows its cost as a range; the</text>
-<text x="580" y="7226" data-type-role="brick-text" font-size="15" fill="#4b4038">cache-write duration and the session of each answer are not</text>
-<text x="580" y="7246" data-type-role="brick-text" font-size="15" fill="#4b4038">recorded.</text>
-<text x="580" y="7286" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Closing the loop, p. 48-50</text>
+<path d="M576 7326H1016Q1026 7326 1026 7336V7486Q1026 7512 1000 7512H566Q556 7512 556 7502V7346Q556 7326 576 7326Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
+<rect x="580" y="7347" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<text x="598" y="7358" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
+<text x="580" y="7388" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The exact cost of a planning</text>
+<text x="580" y="7414" data-type-role="brick-text" font-size="15" fill="#4b4038">Since §283 a planning shows its cost as a range; the</text>
+<text x="580" y="7434" data-type-role="brick-text" font-size="15" fill="#4b4038">cache-write duration and the session of each answer are not</text>
+<text x="580" y="7454" data-type-role="brick-text" font-size="15" fill="#4b4038">recorded.</text>
+<text x="580" y="7494" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Closing the loop, p. 48-50</text>
 </g>
 <!-- place reflect 11 -->
 <!-- place foundation 0 -->
@@ -1242,355 +1273,355 @@ label = 12 mono
 <g id="brick-srt-per-role" role="group" aria-label="srt per role: six profiles · ready" data-status="ready" data-components="packages/sandbox">
 <title>srt per role: six profiles · ready</title>
 <desc>builder, reviewer, checker, module, worker and codebase, each with its writes, network and credentials; each fails eight attacks.</desc>
-<path d="M90 7546H526Q536 7546 536 7556V7708Q536 7732 512 7732H76Q66 7732 66 7722V7570Q66 7546 90 7546Z" fill="#e2ddd6"/>
-<path d="M88 7540H524Q534 7540 534 7550V7702Q534 7726 510 7726H74Q64 7726 64 7716V7564Q64 7540 88 7540Z" fill="#f8f7f2" stroke="#dad5ce"/>
-<rect x="88" y="7561" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
-<text x="106" y="7572" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
-<text x="159" y="7572" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">▲ beyond</text>
-<text x="510" y="7572" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">packages/sandbox</text>
-<text x="88" y="7602" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">srt per role: six profiles</text>
-<text x="88" y="7628" data-type-role="brick-text" font-size="15" fill="#4b4038">builder, reviewer, checker, module, worker and codebase, each</text>
-<text x="88" y="7648" data-type-role="brick-text" font-size="15" fill="#4b4038">with its writes, network and credentials; each fails eight attacks.</text>
-<text x="88" y="7708" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Hooks, p. 40-43</text>
-<path d="M1070 9594H1510Q1520 9594 1520 9604V9754Q1520 9780 1494 9780H1060Q1050 9780 1050 9770V9614Q1050 9594 1070 9594Z" fill="#e2ddd6"/>
-<path d="M1068 9588H1508Q1518 9588 1518 9598V9748Q1518 9774 1492 9774H1058Q1048 9774 1048 9764V9608Q1048 9588 1068 9588Z" fill="#eddccf" stroke="#dad5ce"/>
-<text x="1072" y="9620" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">▲ beyond</text>
-<text x="1072" y="9650" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">srt per role: six profiles</text>
-<text x="1072" y="9676" data-type-role="brick-text" font-size="15" fill="#4b4038">architect-os: kernel denials per role: a hook is bypassed by</text>
-<text x="1072" y="9696" data-type-role="brick-text" font-size="15" fill="#4b4038">rewording, denyWrite is not.</text>
-<text x="1072" y="9756" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Hooks, p. 41</text>
+<path d="M90 7754H526Q536 7754 536 7764V7916Q536 7940 512 7940H76Q66 7940 66 7930V7778Q66 7754 90 7754Z" fill="#e2ddd6"/>
+<path d="M88 7748H524Q534 7748 534 7758V7910Q534 7934 510 7934H74Q64 7934 64 7924V7772Q64 7748 88 7748Z" fill="#f8f7f2" stroke="#dad5ce"/>
+<rect x="88" y="7769" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<text x="106" y="7780" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
+<text x="159" y="7780" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">▲ beyond</text>
+<text x="510" y="7780" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">packages/sandbox</text>
+<text x="88" y="7810" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">srt per role: six profiles</text>
+<text x="88" y="7836" data-type-role="brick-text" font-size="15" fill="#4b4038">builder, reviewer, checker, module, worker and codebase, each</text>
+<text x="88" y="7856" data-type-role="brick-text" font-size="15" fill="#4b4038">with its writes, network and credentials; each fails eight attacks.</text>
+<text x="88" y="7916" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Hooks, p. 40-43</text>
+<path d="M1070 9802H1510Q1520 9802 1520 9812V9962Q1520 9988 1494 9988H1060Q1050 9988 1050 9978V9822Q1050 9802 1070 9802Z" fill="#e2ddd6"/>
+<path d="M1068 9796H1508Q1518 9796 1518 9806V9956Q1518 9982 1492 9982H1058Q1048 9982 1048 9972V9816Q1048 9796 1068 9796Z" fill="#eddccf" stroke="#dad5ce"/>
+<text x="1072" y="9828" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">▲ beyond</text>
+<text x="1072" y="9858" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">srt per role: six profiles</text>
+<text x="1072" y="9884" data-type-role="brick-text" font-size="15" fill="#4b4038">architect-os: kernel denials per role: a hook is bypassed by</text>
+<text x="1072" y="9904" data-type-role="brick-text" font-size="15" fill="#4b4038">rewording, denyWrite is not.</text>
+<text x="1072" y="9964" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Hooks, p. 41</text>
 </g>
 <!-- place foundation 1 -->
 <!-- brick host-credential -->
 <g id="brick-host-credential" role="group" aria-label="The host holds every credential · ready" data-status="ready">
 <title>The host holds every credential · ready</title>
 <desc>The auth proxy alone holds the Claude credential; a session gets a token revoked at its end.</desc>
-<path d="M568 7546H1004Q1028 7546 1028 7570V7722Q1028 7732 1018 7732H578Q558 7732 558 7712V7556Q558 7546 568 7546Z" fill="#e2ddd6"/>
-<path d="M566 7540H1002Q1026 7540 1026 7564V7716Q1026 7726 1016 7726H576Q556 7726 556 7706V7550Q556 7540 566 7540Z" fill="#f8f7f2" stroke="#dad5ce"/>
-<rect x="580" y="7561" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
-<text x="598" y="7572" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
-<text x="580" y="7602" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The host holds every credential</text>
-<text x="580" y="7628" data-type-role="brick-text" font-size="15" fill="#4b4038">The auth proxy alone holds the Claude credential; a session</text>
-<text x="580" y="7648" data-type-role="brick-text" font-size="15" fill="#4b4038">gets a token revoked at its end.</text>
-<text x="580" y="7708" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Hooks, p. 42</text>
+<path d="M568 7754H1004Q1028 7754 1028 7778V7930Q1028 7940 1018 7940H578Q558 7940 558 7920V7764Q558 7754 568 7754Z" fill="#e2ddd6"/>
+<path d="M566 7748H1002Q1026 7748 1026 7772V7924Q1026 7934 1016 7934H576Q556 7934 556 7914V7758Q556 7748 566 7748Z" fill="#f8f7f2" stroke="#dad5ce"/>
+<rect x="580" y="7769" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<text x="598" y="7780" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
+<text x="580" y="7810" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The host holds every credential</text>
+<text x="580" y="7836" data-type-role="brick-text" font-size="15" fill="#4b4038">The auth proxy alone holds the Claude credential; a session</text>
+<text x="580" y="7856" data-type-role="brick-text" font-size="15" fill="#4b4038">gets a token revoked at its end.</text>
+<text x="580" y="7916" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Hooks, p. 42</text>
 </g>
 <!-- place foundation 2 -->
 <!-- brick closed-git -->
 <g id="brick-closed-git" role="group" aria-label="Closed git · ready" data-status="ready">
 <title>Closed git · ready</title>
 <desc>Sessions cannot write .git; one file gives every git of the host its options; nested repositories are refused.</desc>
-<path d="M1070 7546H1510Q1520 7546 1520 7556V7706Q1520 7732 1494 7732H1060Q1050 7732 1050 7722V7566Q1050 7546 1070 7546Z" fill="#e2ddd6"/>
-<path d="M1068 7540H1508Q1518 7540 1518 7550V7700Q1518 7726 1492 7726H1058Q1048 7726 1048 7716V7560Q1048 7540 1068 7540Z" fill="#f8f7f2" stroke="#dad5ce"/>
-<rect x="1072" y="7561" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
-<text x="1090" y="7572" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
-<text x="1143" y="7572" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">▲ beyond</text>
-<text x="1072" y="7602" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Closed git</text>
-<text x="1072" y="7628" data-type-role="brick-text" font-size="15" fill="#4b4038">Sessions cannot write .git; one file gives every git of the host its</text>
-<text x="1072" y="7648" data-type-role="brick-text" font-size="15" fill="#4b4038">options; nested repositories are refused.</text>
-<text x="1072" y="7708" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: none, the host&apos;s git, ours</text>
-<path d="M78 9802H514Q536 9802 536 9824V9976Q536 9988 524 9988H92Q66 9988 66 9962V9814Q66 9802 78 9802Z" fill="#e2ddd6"/>
-<path d="M76 9796H512Q534 9796 534 9818V9970Q534 9982 522 9982H90Q64 9982 64 9956V9808Q64 9796 76 9796Z" fill="#eddccf" stroke="#dad5ce"/>
-<text x="88" y="9828" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">▲ beyond</text>
-<text x="88" y="9858" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Closed git</text>
-<text x="88" y="9884" data-type-role="brick-text" font-size="15" fill="#4b4038">architect-os: a session cannot write .git, and no configuration of</text>
-<text x="88" y="9904" data-type-role="brick-text" font-size="15" fill="#4b4038">the machine changes a verdict.</text>
-<text x="88" y="9964" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Subagents, p. 27</text>
+<path d="M1070 7754H1510Q1520 7754 1520 7764V7914Q1520 7940 1494 7940H1060Q1050 7940 1050 7930V7774Q1050 7754 1070 7754Z" fill="#e2ddd6"/>
+<path d="M1068 7748H1508Q1518 7748 1518 7758V7908Q1518 7934 1492 7934H1058Q1048 7934 1048 7924V7768Q1048 7748 1068 7748Z" fill="#f8f7f2" stroke="#dad5ce"/>
+<rect x="1072" y="7769" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<text x="1090" y="7780" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
+<text x="1143" y="7780" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">▲ beyond</text>
+<text x="1072" y="7810" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Closed git</text>
+<text x="1072" y="7836" data-type-role="brick-text" font-size="15" fill="#4b4038">Sessions cannot write .git; one file gives every git of the host its</text>
+<text x="1072" y="7856" data-type-role="brick-text" font-size="15" fill="#4b4038">options; nested repositories are refused.</text>
+<text x="1072" y="7916" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: none, the host&apos;s git, ours</text>
+<path d="M78 10010H514Q536 10010 536 10032V10184Q536 10196 524 10196H92Q66 10196 66 10170V10022Q66 10010 78 10010Z" fill="#e2ddd6"/>
+<path d="M76 10004H512Q534 10004 534 10026V10178Q534 10190 522 10190H90Q64 10190 64 10164V10016Q64 10004 76 10004Z" fill="#eddccf" stroke="#dad5ce"/>
+<text x="88" y="10036" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">▲ beyond</text>
+<text x="88" y="10066" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Closed git</text>
+<text x="88" y="10092" data-type-role="brick-text" font-size="15" fill="#4b4038">architect-os: a session cannot write .git, and no configuration of</text>
+<text x="88" y="10112" data-type-role="brick-text" font-size="15" fill="#4b4038">the machine changes a verdict.</text>
+<text x="88" y="10172" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Subagents, p. 27</text>
 </g>
 <!-- place foundation 3 -->
 <!-- brick aos-admission -->
 <g id="brick-aos-admission" role="group" aria-label="./aos admission · ready" data-status="ready" data-components="tools/runtime">
 <title>./aos admission · ready</title>
 <desc>A marked runtime root and free-space floors; a private run owned through a FIFO; retired runs swept by provenance; a root too long for a sandbox socket refused.</desc>
-<path d="M78 7754H514Q536 7754 536 7776V7928Q536 7940 524 7940H92Q66 7940 66 7914V7766Q66 7754 78 7754Z" fill="#e2ddd6"/>
-<path d="M76 7748H512Q534 7748 534 7770V7922Q534 7934 522 7934H90Q64 7934 64 7908V7760Q64 7748 76 7748Z" fill="#f8f7f2" stroke="#dad5ce"/>
-<rect x="88" y="7769" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
-<text x="106" y="7780" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
-<text x="510" y="7780" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">tools/runtime</text>
-<text x="88" y="7810" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">./aos admission</text>
-<text x="88" y="7836" data-type-role="brick-text" font-size="15" fill="#4b4038">A marked runtime root and free-space floors; a private run</text>
-<text x="88" y="7856" data-type-role="brick-text" font-size="15" fill="#4b4038">owned through a FIFO; retired runs swept by provenance; a</text>
-<text x="88" y="7876" data-type-role="brick-text" font-size="15" fill="#4b4038">root too long for a sandbox socket refused.</text>
-<text x="88" y="7916" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: none, the admission of a run, ours</text>
+<path d="M78 7962H514Q536 7962 536 7984V8136Q536 8148 524 8148H92Q66 8148 66 8122V7974Q66 7962 78 7962Z" fill="#e2ddd6"/>
+<path d="M76 7956H512Q534 7956 534 7978V8130Q534 8142 522 8142H90Q64 8142 64 8116V7968Q64 7956 76 7956Z" fill="#f8f7f2" stroke="#dad5ce"/>
+<rect x="88" y="7977" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<text x="106" y="7988" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
+<text x="510" y="7988" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">tools/runtime</text>
+<text x="88" y="8018" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">./aos admission</text>
+<text x="88" y="8044" data-type-role="brick-text" font-size="15" fill="#4b4038">A marked runtime root and free-space floors; a private run</text>
+<text x="88" y="8064" data-type-role="brick-text" font-size="15" fill="#4b4038">owned through a FIFO; retired runs swept by provenance; a</text>
+<text x="88" y="8084" data-type-role="brick-text" font-size="15" fill="#4b4038">root too long for a sandbox socket refused.</text>
+<text x="88" y="8124" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: none, the admission of a run, ours</text>
 </g>
 <!-- place foundation 4 -->
 <!-- brick claude-md-guarded -->
 <g id="brick-claude-md-guarded" role="group" aria-label="CLAUDE.md, held by deterministic guards · ready" data-status="ready">
 <title>CLAUDE.md, held by deterministic guards · ready</title>
 <desc>Layers and boundaries are checked by npm run arch; each descriptive file has a scenario that refuses its broken copy.</desc>
-<path d="M582 7754H1018Q1028 7754 1028 7764V7916Q1028 7940 1004 7940H568Q558 7940 558 7930V7778Q558 7754 582 7754Z" fill="#e2ddd6"/>
-<path d="M580 7748H1016Q1026 7748 1026 7758V7910Q1026 7934 1002 7934H566Q556 7934 556 7924V7772Q556 7748 580 7748Z" fill="#f8f7f2" stroke="#dad5ce"/>
-<rect x="580" y="7769" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
-<text x="598" y="7780" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
-<text x="580" y="7810" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">CLAUDE.md, held by deterministic guards</text>
-<text x="580" y="7836" data-type-role="brick-text" font-size="15" fill="#4b4038">Layers and boundaries are checked by npm run arch; each</text>
-<text x="580" y="7856" data-type-role="brick-text" font-size="15" fill="#4b4038">descriptive file has a scenario that refuses its broken copy.</text>
-<text x="580" y="7916" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: CLAUDE.md, p. 23-24</text>
+<path d="M582 7962H1018Q1028 7962 1028 7972V8124Q1028 8148 1004 8148H568Q558 8148 558 8138V7986Q558 7962 582 7962Z" fill="#e2ddd6"/>
+<path d="M580 7956H1016Q1026 7956 1026 7966V8118Q1026 8142 1002 8142H566Q556 8142 556 8132V7980Q556 7956 580 7956Z" fill="#f8f7f2" stroke="#dad5ce"/>
+<rect x="580" y="7977" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<text x="598" y="7988" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
+<text x="580" y="8018" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">CLAUDE.md, held by deterministic guards</text>
+<text x="580" y="8044" data-type-role="brick-text" font-size="15" fill="#4b4038">Layers and boundaries are checked by npm run arch; each</text>
+<text x="580" y="8064" data-type-role="brick-text" font-size="15" fill="#4b4038">descriptive file has a scenario that refuses its broken copy.</text>
+<text x="580" y="8124" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: CLAUDE.md, p. 23-24</text>
 </g>
 <!-- place foundation 5 -->
 <!-- brick kernel-guardrails -->
 <g id="brick-kernel-guardrails" role="group" aria-label="Guardrails the kernel enforces · ready" data-status="ready">
 <title>Guardrails the kernel enforces · ready</title>
 <desc>srt denyWrite keeps .git, steps/ and reflection/ from the builder, and a canary runs before each command.</desc>
-<path d="M1060 7754H1496Q1520 7754 1520 7778V7930Q1520 7940 1510 7940H1070Q1050 7940 1050 7920V7764Q1050 7754 1060 7754Z" fill="#e2ddd6"/>
-<path d="M1058 7748H1494Q1518 7748 1518 7772V7924Q1518 7934 1508 7934H1068Q1048 7934 1048 7914V7758Q1048 7748 1058 7748Z" fill="#f8f7f2" stroke="#dad5ce"/>
-<rect x="1072" y="7769" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
-<text x="1090" y="7780" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
-<text x="1072" y="7810" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Guardrails the kernel enforces</text>
-<text x="1072" y="7836" data-type-role="brick-text" font-size="15" fill="#4b4038">srt denyWrite keeps .git, steps/ and reflection/ from the builder,</text>
-<text x="1072" y="7856" data-type-role="brick-text" font-size="15" fill="#4b4038">and a canary runs before each command.</text>
-<text x="1072" y="7916" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Hooks, p. 40-43</text>
+<path d="M1060 7962H1496Q1520 7962 1520 7986V8138Q1520 8148 1510 8148H1070Q1050 8148 1050 8128V7972Q1050 7962 1060 7962Z" fill="#e2ddd6"/>
+<path d="M1058 7956H1494Q1518 7956 1518 7980V8132Q1518 8142 1508 8142H1068Q1048 8142 1048 8122V7966Q1048 7956 1058 7956Z" fill="#f8f7f2" stroke="#dad5ce"/>
+<rect x="1072" y="7977" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<text x="1090" y="7988" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
+<text x="1072" y="8018" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Guardrails the kernel enforces</text>
+<text x="1072" y="8044" data-type-role="brick-text" font-size="15" fill="#4b4038">srt denyWrite keeps .git, steps/ and reflection/ from the builder,</text>
+<text x="1072" y="8064" data-type-role="brick-text" font-size="15" fill="#4b4038">and a canary runs before each command.</text>
+<text x="1072" y="8124" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Hooks, p. 40-43</text>
 </g>
 <!-- place foundation 6 -->
 <!-- brick approval-gates -->
 <g id="brick-approval-gates" role="group" aria-label="Gates: receipt, ruleset, resolver · ready" data-status="ready">
 <title>Gates: receipt, ruleset, resolver · ready</title>
 <desc>No builder session without a sealed receipt; main by pull request only, no bypass; gate-run.yml signs each run; the resolver merges on a green gate.</desc>
-<path d="M86 7962H526Q536 7962 536 7972V8122Q536 8148 510 8148H76Q66 8148 66 8138V7982Q66 7962 86 7962Z" fill="#e2ddd6"/>
-<path d="M84 7956H524Q534 7956 534 7966V8116Q534 8142 508 8142H74Q64 8142 64 8132V7976Q64 7956 84 7956Z" fill="#f8f7f2" stroke="#dad5ce"/>
-<rect x="88" y="7977" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
-<text x="106" y="7988" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
-<text x="88" y="8018" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Gates: receipt, ruleset, resolver</text>
-<text x="88" y="8044" data-type-role="brick-text" font-size="15" fill="#4b4038">No builder session without a sealed receipt; main by pull</text>
-<text x="88" y="8064" data-type-role="brick-text" font-size="15" fill="#4b4038">request only, no bypass; gate-run.yml signs each run; the</text>
-<text x="88" y="8084" data-type-role="brick-text" font-size="15" fill="#4b4038">resolver merges on a green gate.</text>
-<text x="88" y="8124" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Hooks, p. 40-43</text>
+<path d="M86 8170H526Q536 8170 536 8180V8330Q536 8356 510 8356H76Q66 8356 66 8346V8190Q66 8170 86 8170Z" fill="#e2ddd6"/>
+<path d="M84 8164H524Q534 8164 534 8174V8324Q534 8350 508 8350H74Q64 8350 64 8340V8184Q64 8164 84 8164Z" fill="#f8f7f2" stroke="#dad5ce"/>
+<rect x="88" y="8185" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<text x="106" y="8196" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
+<text x="88" y="8226" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Gates: receipt, ruleset, resolver</text>
+<text x="88" y="8252" data-type-role="brick-text" font-size="15" fill="#4b4038">No builder session without a sealed receipt; main by pull</text>
+<text x="88" y="8272" data-type-role="brick-text" font-size="15" fill="#4b4038">request only, no bypass; gate-run.yml signs each run; the</text>
+<text x="88" y="8292" data-type-role="brick-text" font-size="15" fill="#4b4038">resolver merges on a green gate.</text>
+<text x="88" y="8332" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Hooks, p. 40-43</text>
 </g>
 <!-- place foundation 7 -->
 <!-- brick subprocess-token -->
 <g id="brick-subprocess-token" role="group" aria-label="No forge token in a subprocess · gap C-6" data-status="gap">
 <title>No forge token in a subprocess · gap C-6</title>
 <desc>The model reads. A separate job publishes. Still to prove on a hosted run: no forge token reaches a subprocess.</desc>
-<path d="M570 7962H1006Q1028 7962 1028 7984V8136Q1028 8148 1016 8148H584Q558 8148 558 8122V7974Q558 7962 570 7962Z" fill="#e2ddd6"/>
-<path d="M568 7956H1004Q1026 7956 1026 7978V8130Q1026 8142 1014 8142H582Q556 8142 556 8116V7968Q556 7956 568 7956Z" fill="#eae4d5" stroke="#dad5ce"/>
-<rect x="580" y="7977" width="12" height="14" rx="3" fill="#845b00" stroke="#845b00"/>
-<text x="598" y="7988" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#845b00">gap C-6</text>
-<text x="580" y="8018" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">No forge token in a subprocess</text>
-<text x="580" y="8044" data-type-role="brick-text" font-size="15" fill="#4b4038">The model reads. A separate job publishes. Still to prove on a</text>
-<text x="580" y="8064" data-type-role="brick-text" font-size="15" fill="#4b4038">hosted run: no forge token reaches a subprocess.</text>
-<text x="580" y="8124" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Hooks, p. 42</text>
+<path d="M570 8170H1006Q1028 8170 1028 8192V8344Q1028 8356 1016 8356H584Q558 8356 558 8330V8182Q558 8170 570 8170Z" fill="#e2ddd6"/>
+<path d="M568 8164H1004Q1026 8164 1026 8186V8338Q1026 8350 1014 8350H582Q556 8350 556 8324V8176Q556 8164 568 8164Z" fill="#eae4d5" stroke="#dad5ce"/>
+<rect x="580" y="8185" width="12" height="14" rx="3" fill="#845b00" stroke="#845b00"/>
+<text x="598" y="8196" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#845b00">gap C-6</text>
+<text x="580" y="8226" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">No forge token in a subprocess</text>
+<text x="580" y="8252" data-type-role="brick-text" font-size="15" fill="#4b4038">The model reads. A separate job publishes. Still to prove on a</text>
+<text x="580" y="8272" data-type-role="brick-text" font-size="15" fill="#4b4038">hosted run: no forge token reaches a subprocess.</text>
+<text x="580" y="8332" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Hooks, p. 42</text>
 </g>
 <!-- place foundation 8 -->
 <!-- brick one-place-to-write -->
 <g id="brick-one-place-to-write" role="group" aria-label="One place to write, a list to read · next" data-status="next">
 <title>One place to write, a list to read · next</title>
 <desc>What is copied, what is written and what drifts: one place for the state of a run. A session reads only that place, its engine and the repository&apos;s .git; today it reads all but 16 paths.</desc>
-<path d="M1072 7956H1508Q1518 7956 1518 7966V8118Q1518 8142 1494 8142H1058Q1048 8142 1048 8132V7980Q1048 7956 1072 7956Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
-<rect x="1072" y="7977" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
-<text x="1090" y="7988" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
-<text x="1072" y="8018" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">One place to write, a list to read</text>
-<text x="1072" y="8044" data-type-role="brick-text" font-size="15" fill="#4b4038">What is copied, what is written and what drifts: one place for</text>
-<text x="1072" y="8064" data-type-role="brick-text" font-size="15" fill="#4b4038">the state of a run. A session reads only that place, its engine</text>
-<text x="1072" y="8084" data-type-role="brick-text" font-size="15" fill="#4b4038">and the repository&apos;s .git; today it reads all but 16 paths.</text>
-<text x="1072" y="8124" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Hooks, p. 40-43</text>
+<path d="M1072 8164H1508Q1518 8164 1518 8174V8326Q1518 8350 1494 8350H1058Q1048 8350 1048 8340V8188Q1048 8164 1072 8164Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
+<rect x="1072" y="8185" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<text x="1090" y="8196" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
+<text x="1072" y="8226" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">One place to write, a list to read</text>
+<text x="1072" y="8252" data-type-role="brick-text" font-size="15" fill="#4b4038">What is copied, what is written and what drifts: one place for</text>
+<text x="1072" y="8272" data-type-role="brick-text" font-size="15" fill="#4b4038">the state of a run. A session reads only that place, its engine</text>
+<text x="1072" y="8292" data-type-role="brick-text" font-size="15" fill="#4b4038">and the repository&apos;s .git; today it reads all but 16 paths.</text>
+<text x="1072" y="8332" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Hooks, p. 40-43</text>
 </g>
 <!-- place foundation 9 -->
 <!-- brick one-copy-of-dependencies -->
 <g id="brick-one-copy-of-dependencies" role="group" aria-label="One copy of the dependencies · next" data-status="next">
 <title>One copy of the dependencies · next</title>
 <desc>One store the host writes, instead of a copy per worktree that a build session can write.</desc>
-<path d="M74 8164H510Q534 8164 534 8188V8340Q534 8350 524 8350H84Q64 8350 64 8330V8174Q64 8164 74 8164Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
-<rect x="88" y="8185" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
-<text x="106" y="8196" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
-<text x="88" y="8226" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">One copy of the dependencies</text>
-<text x="88" y="8252" data-type-role="brick-text" font-size="15" fill="#4b4038">One store the host writes, instead of a copy per worktree that a</text>
-<text x="88" y="8272" data-type-role="brick-text" font-size="15" fill="#4b4038">build session can write.</text>
-<text x="88" y="8332" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: none, workstation hygiene, ours</text>
+<path d="M74 8372H510Q534 8372 534 8396V8548Q534 8558 524 8558H84Q64 8558 64 8538V8382Q64 8372 74 8372Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
+<rect x="88" y="8393" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<text x="106" y="8404" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
+<text x="88" y="8434" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">One copy of the dependencies</text>
+<text x="88" y="8460" data-type-role="brick-text" font-size="15" fill="#4b4038">One store the host writes, instead of a copy per worktree that a</text>
+<text x="88" y="8480" data-type-role="brick-text" font-size="15" fill="#4b4038">build session can write.</text>
+<text x="88" y="8540" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: none, workstation hygiene, ours</text>
 </g>
 <!-- place foundation 10 -->
 <!-- brick native-skill-load -->
 <g id="brick-native-skill-load" role="group" aria-label="No native skill load in a build session · next" data-status="next">
 <title>No native skill load in a build session · next</title>
 <desc>Under --bare skills still resolve and the builder does not deny the Skill tool: a skill the build wrote could load. To close by its own escape scenario.</desc>
-<path d="M576 8164H1016Q1026 8164 1026 8174V8324Q1026 8350 1000 8350H566Q556 8350 556 8340V8184Q556 8164 576 8164Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
-<rect x="580" y="8185" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
-<text x="598" y="8196" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
-<text x="580" y="8226" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">No native skill load in a build session</text>
-<text x="580" y="8252" data-type-role="brick-text" font-size="15" fill="#4b4038">Under --bare skills still resolve and the builder does not deny</text>
-<text x="580" y="8272" data-type-role="brick-text" font-size="15" fill="#4b4038">the Skill tool: a skill the build wrote could load. To close by its</text>
-<text x="580" y="8292" data-type-role="brick-text" font-size="15" fill="#4b4038">own escape scenario.</text>
-<text x="580" y="8332" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Skills, p. 25-26</text>
+<path d="M576 8372H1016Q1026 8372 1026 8382V8532Q1026 8558 1000 8558H566Q556 8558 556 8548V8392Q556 8372 576 8372Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
+<rect x="580" y="8393" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<text x="598" y="8404" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
+<text x="580" y="8434" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">No native skill load in a build session</text>
+<text x="580" y="8460" data-type-role="brick-text" font-size="15" fill="#4b4038">Under --bare skills still resolve and the builder does not deny</text>
+<text x="580" y="8480" data-type-role="brick-text" font-size="15" fill="#4b4038">the Skill tool: a skill the build wrote could load. To close by its</text>
+<text x="580" y="8500" data-type-role="brick-text" font-size="15" fill="#4b4038">own escape scenario.</text>
+<text x="580" y="8540" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Skills, p. 25-26</text>
 </g>
 <!-- place foundation 11 -->
 <!-- brick delivery-token -->
 <g id="brick-delivery-token" role="group" aria-label="The host issues the delivery token · next" data-status="next">
 <title>The host issues the delivery token · next</title>
 <desc>The host signs for a one-hour installation token, bound to the target repository, from a key no session reads.</desc>
-<path d="M1060 8164H1496Q1518 8164 1518 8186V8338Q1518 8350 1506 8350H1074Q1048 8350 1048 8324V8176Q1048 8164 1060 8164Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
-<rect x="1072" y="8185" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
-<text x="1090" y="8196" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
-<text x="1072" y="8226" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The host issues the delivery token</text>
-<text x="1072" y="8252" data-type-role="brick-text" font-size="15" fill="#4b4038">The host signs for a one-hour installation token, bound to the</text>
-<text x="1072" y="8272" data-type-role="brick-text" font-size="15" fill="#4b4038">target repository, from a key no session reads.</text>
-<text x="1072" y="8332" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: CI/CD, p. 44-46</text>
+<path d="M1060 8372H1496Q1518 8372 1518 8394V8546Q1518 8558 1506 8558H1074Q1048 8558 1048 8532V8384Q1048 8372 1060 8372Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
+<rect x="1072" y="8393" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<text x="1090" y="8404" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
+<text x="1072" y="8434" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The host issues the delivery token</text>
+<text x="1072" y="8460" data-type-role="brick-text" font-size="15" fill="#4b4038">The host signs for a one-hour installation token, bound to the</text>
+<text x="1072" y="8480" data-type-role="brick-text" font-size="15" fill="#4b4038">target repository, from a key no session reads.</text>
+<text x="1072" y="8540" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: CI/CD, p. 44-46</text>
 </g>
 <!-- place platform 0 -->
 <!-- brick gateway -->
 <g id="brick-gateway" role="group" aria-label="Gateway · ready" data-status="ready" data-components="gateway">
 <title>Gateway · ready</title>
 <desc>Auth, catalogue, routing, quotas and audit; it runs no agent and holds no business logic.</desc>
-<path d="M90 8592H526Q536 8592 536 8602V8754Q536 8778 512 8778H76Q66 8778 66 8768V8616Q66 8592 90 8592Z" fill="#e2ddd6"/>
-<path d="M88 8586H524Q534 8586 534 8596V8748Q534 8772 510 8772H74Q64 8772 64 8762V8610Q64 8586 88 8586Z" fill="#f8f7f2" stroke="#dad5ce"/>
-<rect x="88" y="8607" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
-<text x="106" y="8618" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
-<text x="510" y="8618" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">gateway</text>
-<text x="88" y="8648" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Gateway</text>
-<text x="88" y="8674" data-type-role="brick-text" font-size="15" fill="#4b4038">Auth, catalogue, routing, quotas and audit; it runs no agent and</text>
-<text x="88" y="8694" data-type-role="brick-text" font-size="15" fill="#4b4038">holds no business logic.</text>
-<text x="88" y="8754" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: none, not a stage of the playbook</text>
+<path d="M90 8800H526Q536 8800 536 8810V8962Q536 8986 512 8986H76Q66 8986 66 8976V8824Q66 8800 90 8800Z" fill="#e2ddd6"/>
+<path d="M88 8794H524Q534 8794 534 8804V8956Q534 8980 510 8980H74Q64 8980 64 8970V8818Q64 8794 88 8794Z" fill="#f8f7f2" stroke="#dad5ce"/>
+<rect x="88" y="8815" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<text x="106" y="8826" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
+<text x="510" y="8826" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">gateway</text>
+<text x="88" y="8856" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Gateway</text>
+<text x="88" y="8882" data-type-role="brick-text" font-size="15" fill="#4b4038">Auth, catalogue, routing, quotas and audit; it runs no agent and</text>
+<text x="88" y="8902" data-type-role="brick-text" font-size="15" fill="#4b4038">holds no business logic.</text>
+<text x="88" y="8962" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: none, not a stage of the playbook</text>
 </g>
 <!-- place platform 1 -->
 <!-- brick memory-module -->
 <g id="brick-memory-module" role="group" aria-label="Memory module · ready" data-status="ready" data-components="modules/memory modules/memory-agent">
 <title>Memory module · ready</title>
 <desc>MCP on its stdio under the module profile; its manifest bounds the tables it reads and writes.</desc>
-<path d="M568 8592H1004Q1028 8592 1028 8616V8768Q1028 8778 1018 8778H578Q558 8778 558 8758V8602Q558 8592 568 8592Z" fill="#e2ddd6"/>
-<path d="M566 8586H1002Q1026 8586 1026 8610V8762Q1026 8772 1016 8772H576Q556 8772 556 8752V8596Q556 8586 566 8586Z" fill="#f8f7f2" stroke="#dad5ce"/>
-<rect x="580" y="8607" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
-<text x="598" y="8618" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
-<text x="1002" y="8618" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">modules/memory modules/memory-agent</text>
-<text x="580" y="8648" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Memory module</text>
-<text x="580" y="8674" data-type-role="brick-text" font-size="15" fill="#4b4038">MCP on its stdio under the module profile; its manifest bounds</text>
-<text x="580" y="8694" data-type-role="brick-text" font-size="15" fill="#4b4038">the tables it reads and writes.</text>
-<text x="580" y="8754" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: none, not a stage of the playbook</text>
+<path d="M568 8800H1004Q1028 8800 1028 8824V8976Q1028 8986 1018 8986H578Q558 8986 558 8966V8810Q558 8800 568 8800Z" fill="#e2ddd6"/>
+<path d="M566 8794H1002Q1026 8794 1026 8818V8970Q1026 8980 1016 8980H576Q556 8980 556 8960V8804Q556 8794 566 8794Z" fill="#f8f7f2" stroke="#dad5ce"/>
+<rect x="580" y="8815" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<text x="598" y="8826" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
+<text x="1002" y="8826" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">modules/memory modules/memory-agent</text>
+<text x="580" y="8856" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Memory module</text>
+<text x="580" y="8882" data-type-role="brick-text" font-size="15" fill="#4b4038">MCP on its stdio under the module profile; its manifest bounds</text>
+<text x="580" y="8902" data-type-role="brick-text" font-size="15" fill="#4b4038">the tables it reads and writes.</text>
+<text x="580" y="8962" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: none, not a stage of the playbook</text>
 </g>
 <!-- place platform 2 -->
 <!-- brick task-worker -->
 <g id="brick-task-worker" role="group" aria-label="Task worker · ready" data-status="ready" data-components="services/memory">
 <title>Task worker · ready</title>
 <desc>One sandbox per task; it runs agents/&lt;name&gt;.md with a task token, and has no route to the database.</desc>
-<path d="M1070 8592H1510Q1520 8592 1520 8602V8752Q1520 8778 1494 8778H1060Q1050 8778 1050 8768V8612Q1050 8592 1070 8592Z" fill="#e2ddd6"/>
-<path d="M1068 8586H1508Q1518 8586 1518 8596V8746Q1518 8772 1492 8772H1058Q1048 8772 1048 8762V8606Q1048 8586 1068 8586Z" fill="#f8f7f2" stroke="#dad5ce"/>
-<rect x="1072" y="8607" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
-<text x="1090" y="8618" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
-<text x="1494" y="8618" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">services/memory</text>
-<text x="1072" y="8648" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Task worker</text>
-<text x="1072" y="8674" data-type-role="brick-text" font-size="15" fill="#4b4038">One sandbox per task; it runs agents/&lt;name&gt;.md with a task</text>
-<text x="1072" y="8694" data-type-role="brick-text" font-size="15" fill="#4b4038">token, and has no route to the database.</text>
-<text x="1072" y="8754" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: none, not a stage of the playbook</text>
+<path d="M1070 8800H1510Q1520 8800 1520 8810V8960Q1520 8986 1494 8986H1060Q1050 8986 1050 8976V8820Q1050 8800 1070 8800Z" fill="#e2ddd6"/>
+<path d="M1068 8794H1508Q1518 8794 1518 8804V8954Q1518 8980 1492 8980H1058Q1048 8980 1048 8970V8814Q1048 8794 1068 8794Z" fill="#f8f7f2" stroke="#dad5ce"/>
+<rect x="1072" y="8815" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<text x="1090" y="8826" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
+<text x="1494" y="8826" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">services/memory</text>
+<text x="1072" y="8856" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Task worker</text>
+<text x="1072" y="8882" data-type-role="brick-text" font-size="15" fill="#4b4038">One sandbox per task; it runs agents/&lt;name&gt;.md with a task</text>
+<text x="1072" y="8902" data-type-role="brick-text" font-size="15" fill="#4b4038">token, and has no route to the database.</text>
+<text x="1072" y="8962" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: none, not a stage of the playbook</text>
 </g>
 <!-- place platform 3 -->
 <!-- brick data -->
 <g id="brick-data" role="group" aria-label="Data · ready" data-status="ready" data-components="data">
 <title>Data · ready</title>
 <desc>The only holder of pg; typed operations whose reads and writes are checked against DATA_OPS.</desc>
-<path d="M78 8800H514Q536 8800 536 8822V8974Q536 8986 524 8986H92Q66 8986 66 8960V8812Q66 8800 78 8800Z" fill="#e2ddd6"/>
-<path d="M76 8794H512Q534 8794 534 8816V8968Q534 8980 522 8980H90Q64 8980 64 8954V8806Q64 8794 76 8794Z" fill="#f8f7f2" stroke="#dad5ce"/>
-<rect x="88" y="8815" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
-<text x="106" y="8826" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
-<text x="510" y="8826" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">data</text>
-<text x="88" y="8856" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Data</text>
-<text x="88" y="8882" data-type-role="brick-text" font-size="15" fill="#4b4038">The only holder of pg; typed operations whose reads and writes</text>
-<text x="88" y="8902" data-type-role="brick-text" font-size="15" fill="#4b4038">are checked against DATA_OPS.</text>
-<text x="88" y="8962" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: none, not a stage of the playbook</text>
+<path d="M78 9008H514Q536 9008 536 9030V9182Q536 9194 524 9194H92Q66 9194 66 9168V9020Q66 9008 78 9008Z" fill="#e2ddd6"/>
+<path d="M76 9002H512Q534 9002 534 9024V9176Q534 9188 522 9188H90Q64 9188 64 9162V9014Q64 9002 76 9002Z" fill="#f8f7f2" stroke="#dad5ce"/>
+<rect x="88" y="9023" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<text x="106" y="9034" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
+<text x="510" y="9034" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">data</text>
+<text x="88" y="9064" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Data</text>
+<text x="88" y="9090" data-type-role="brick-text" font-size="15" fill="#4b4038">The only holder of pg; typed operations whose reads and writes</text>
+<text x="88" y="9110" data-type-role="brick-text" font-size="15" fill="#4b4038">are checked against DATA_OPS.</text>
+<text x="88" y="9170" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: none, not a stage of the playbook</text>
 </g>
 <!-- place platform 4 -->
 <!-- brick model-broker -->
 <g id="brick-model-broker" role="group" aria-label="Model broker · ready" data-status="ready" data-components="modules/broker">
 <title>Model broker · ready</title>
 <desc>The only holder of the API key; a task token is bound to a list of models, a ceiling and a number of requests.</desc>
-<path d="M582 8800H1018Q1028 8800 1028 8810V8962Q1028 8986 1004 8986H568Q558 8986 558 8976V8824Q558 8800 582 8800Z" fill="#e2ddd6"/>
-<path d="M580 8794H1016Q1026 8794 1026 8804V8956Q1026 8980 1002 8980H566Q556 8980 556 8970V8818Q556 8794 580 8794Z" fill="#f8f7f2" stroke="#dad5ce"/>
-<rect x="580" y="8815" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
-<text x="598" y="8826" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
-<text x="1002" y="8826" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">modules/broker</text>
-<text x="580" y="8856" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Model broker</text>
-<text x="580" y="8882" data-type-role="brick-text" font-size="15" fill="#4b4038">The only holder of the API key; a task token is bound to a list of</text>
-<text x="580" y="8902" data-type-role="brick-text" font-size="15" fill="#4b4038">models, a ceiling and a number of requests.</text>
-<text x="580" y="8962" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: none, not a stage of the playbook</text>
+<path d="M582 9008H1018Q1028 9008 1028 9018V9170Q1028 9194 1004 9194H568Q558 9194 558 9184V9032Q558 9008 582 9008Z" fill="#e2ddd6"/>
+<path d="M580 9002H1016Q1026 9002 1026 9012V9164Q1026 9188 1002 9188H566Q556 9188 556 9178V9026Q556 9002 580 9002Z" fill="#f8f7f2" stroke="#dad5ce"/>
+<rect x="580" y="9023" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<text x="598" y="9034" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
+<text x="1002" y="9034" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">modules/broker</text>
+<text x="580" y="9064" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Model broker</text>
+<text x="580" y="9090" data-type-role="brick-text" font-size="15" fill="#4b4038">The only holder of the API key; a task token is bound to a list of</text>
+<text x="580" y="9110" data-type-role="brick-text" font-size="15" fill="#4b4038">models, a ceiling and a number of requests.</text>
+<text x="580" y="9170" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: none, not a stage of the playbook</text>
 </g>
 <!-- place platform 5 -->
 <!-- brick contracts -->
 <g id="brick-contracts" role="group" aria-label="Contracts · ready" data-status="ready" data-components="packages/contracts">
 <title>Contracts · ready</title>
 <desc>Result, Run and the zod schemas of tools and data operations; no logic.</desc>
-<path d="M1060 8800H1496Q1520 8800 1520 8824V8976Q1520 8986 1510 8986H1070Q1050 8986 1050 8966V8810Q1050 8800 1060 8800Z" fill="#e2ddd6"/>
-<path d="M1058 8794H1494Q1518 8794 1518 8818V8970Q1518 8980 1508 8980H1068Q1048 8980 1048 8960V8804Q1048 8794 1058 8794Z" fill="#f8f7f2" stroke="#dad5ce"/>
-<rect x="1072" y="8815" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
-<text x="1090" y="8826" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
-<text x="1494" y="8826" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">packages/contracts</text>
-<text x="1072" y="8856" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Contracts</text>
-<text x="1072" y="8882" data-type-role="brick-text" font-size="15" fill="#4b4038">Result, Run and the zod schemas of tools and data operations;</text>
-<text x="1072" y="8902" data-type-role="brick-text" font-size="15" fill="#4b4038">no logic.</text>
-<text x="1072" y="8962" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: none, not a stage of the playbook</text>
+<path d="M1060 9008H1496Q1520 9008 1520 9032V9184Q1520 9194 1510 9194H1070Q1050 9194 1050 9174V9018Q1050 9008 1060 9008Z" fill="#e2ddd6"/>
+<path d="M1058 9002H1494Q1518 9002 1518 9026V9178Q1518 9188 1508 9188H1068Q1048 9188 1048 9168V9012Q1048 9002 1058 9002Z" fill="#f8f7f2" stroke="#dad5ce"/>
+<rect x="1072" y="9023" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+<text x="1090" y="9034" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
+<text x="1494" y="9034" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">packages/contracts</text>
+<text x="1072" y="9064" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Contracts</text>
+<text x="1072" y="9090" data-type-role="brick-text" font-size="15" fill="#4b4038">Result, Run and the zod schemas of tools and data operations;</text>
+<text x="1072" y="9110" data-type-role="brick-text" font-size="15" fill="#4b4038">no logic.</text>
+<text x="1072" y="9170" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: none, not a stage of the playbook</text>
 </g>
 <!-- place platform 6 -->
 <!-- brick loop-through-gateway -->
 <g id="brick-loop-through-gateway" role="group" aria-label="The loop through the gateway · next" data-status="next">
 <title>The loop through the gateway · next</title>
 <desc>O.2: the orchestration as a service of the platform, not a session of the maintainer.</desc>
-<path d="M84 9002H524Q534 9002 534 9012V9162Q534 9188 508 9188H74Q64 9188 64 9178V9022Q64 9002 84 9002Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
-<rect x="88" y="9023" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
-<text x="106" y="9034" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
-<text x="88" y="9064" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The loop through the gateway</text>
-<text x="88" y="9090" data-type-role="brick-text" font-size="15" fill="#4b4038">O.2: the orchestration as a service of the platform, not a</text>
-<text x="88" y="9110" data-type-role="brick-text" font-size="15" fill="#4b4038">session of the maintainer.</text>
-<text x="88" y="9170" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: none, not a stage of the playbook</text>
+<path d="M84 9210H524Q534 9210 534 9220V9370Q534 9396 508 9396H74Q64 9396 64 9386V9230Q64 9210 84 9210Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
+<rect x="88" y="9231" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<text x="106" y="9242" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
+<text x="88" y="9272" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The loop through the gateway</text>
+<text x="88" y="9298" data-type-role="brick-text" font-size="15" fill="#4b4038">O.2: the orchestration as a service of the platform, not a</text>
+<text x="88" y="9318" data-type-role="brick-text" font-size="15" fill="#4b4038">session of the maintainer.</text>
+<text x="88" y="9378" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: none, not a stage of the playbook</text>
 </g>
 <!-- place platform 7 -->
 <!-- brick governance -->
 <g id="brick-governance" role="group" aria-label="Governance, measures per client · next" data-status="next">
 <title>Governance, measures per client · next</title>
 <desc>Managed settings, rights per client, a package to distribute; usage and cost per client and per accepted task.</desc>
-<path d="M568 9002H1004Q1026 9002 1026 9024V9176Q1026 9188 1014 9188H582Q556 9188 556 9162V9014Q556 9002 568 9002Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
-<rect x="580" y="9023" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
-<text x="598" y="9034" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
-<text x="580" y="9064" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Governance, measures per client</text>
-<text x="580" y="9090" data-type-role="brick-text" font-size="15" fill="#4b4038">Managed settings, rights per client, a package to distribute;</text>
-<text x="580" y="9110" data-type-role="brick-text" font-size="15" fill="#4b4038">usage and cost per client and per accepted task.</text>
-<text x="580" y="9170" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: none, not a stage of the playbook</text>
+<path d="M568 9210H1004Q1026 9210 1026 9232V9384Q1026 9396 1014 9396H582Q556 9396 556 9370V9222Q556 9210 568 9210Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
+<rect x="580" y="9231" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<text x="598" y="9242" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
+<text x="580" y="9272" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Governance, measures per client</text>
+<text x="580" y="9298" data-type-role="brick-text" font-size="15" fill="#4b4038">Managed settings, rights per client, a package to distribute;</text>
+<text x="580" y="9318" data-type-role="brick-text" font-size="15" fill="#4b4038">usage and cost per client and per accepted task.</text>
+<text x="580" y="9378" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: none, not a stage of the playbook</text>
 </g>
 <!-- place platform 8 -->
 <!-- brick token-grant-bound -->
 <g id="brick-token-grant-bound" role="group" aria-label="The bound of each task token grant · next" data-status="next">
 <title>The bound of each task token grant · next</title>
 <desc>A grant that binds the model of the task and a narrower budget, from a producer the catalogue does not have yet.</desc>
-<path d="M1072 9002H1508Q1518 9002 1518 9012V9164Q1518 9188 1494 9188H1058Q1048 9188 1048 9178V9026Q1048 9002 1072 9002Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
-<rect x="1072" y="9023" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
-<text x="1090" y="9034" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
-<text x="1072" y="9064" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The bound of each task token grant</text>
-<text x="1072" y="9090" data-type-role="brick-text" font-size="15" fill="#4b4038">A grant that binds the model of the task and a narrower budget,</text>
-<text x="1072" y="9110" data-type-role="brick-text" font-size="15" fill="#4b4038">from a producer the catalogue does not have yet.</text>
-<text x="1072" y="9170" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: none, not a stage of the playbook</text>
+<path d="M1072 9210H1508Q1518 9210 1518 9220V9372Q1518 9396 1494 9396H1058Q1048 9396 1048 9386V9234Q1048 9210 1072 9210Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
+<rect x="1072" y="9231" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<text x="1090" y="9242" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
+<text x="1072" y="9272" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The bound of each task token grant</text>
+<text x="1072" y="9298" data-type-role="brick-text" font-size="15" fill="#4b4038">A grant that binds the model of the task and a narrower budget,</text>
+<text x="1072" y="9318" data-type-role="brick-text" font-size="15" fill="#4b4038">from a producer the catalogue does not have yet.</text>
+<text x="1072" y="9378" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: none, not a stage of the playbook</text>
 </g>
 <!-- place platform 9 -->
 <!-- brick platform-bricks -->
 <g id="brick-platform-bricks" role="group" aria-label="Marketplace, server, Cortex memory · next" data-status="next">
 <title>Marketplace, server, Cortex memory · next</title>
 <desc>Bricks 1c and 2 to 8: marketplace, catalogue, code front, server deployment; Cortex as the memory of the platform.</desc>
-<path d="M74 9210H510Q534 9210 534 9234V9386Q534 9396 524 9396H84Q64 9396 64 9376V9220Q64 9210 74 9210Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
-<rect x="88" y="9231" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
-<text x="106" y="9242" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
-<text x="88" y="9272" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Marketplace, server, Cortex memory</text>
-<text x="88" y="9298" data-type-role="brick-text" font-size="15" fill="#4b4038">Bricks 1c and 2 to 8: marketplace, catalogue, code front, server</text>
-<text x="88" y="9318" data-type-role="brick-text" font-size="15" fill="#4b4038">deployment; Cortex as the memory of the platform.</text>
-<text x="88" y="9378" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: none, not a stage of the playbook</text>
+<path d="M74 9418H510Q534 9418 534 9442V9594Q534 9604 524 9604H84Q64 9604 64 9584V9428Q64 9418 74 9418Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
+<rect x="88" y="9439" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<text x="106" y="9450" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
+<text x="88" y="9480" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Marketplace, server, Cortex memory</text>
+<text x="88" y="9506" data-type-role="brick-text" font-size="15" fill="#4b4038">Bricks 1c and 2 to 8: marketplace, catalogue, code front, server</text>
+<text x="88" y="9526" data-type-role="brick-text" font-size="15" fill="#4b4038">deployment; Cortex as the memory of the platform.</text>
+<text x="88" y="9586" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: none, not a stage of the playbook</text>
 </g>
 <!-- place platform 10 -->
 <!-- brick gateway-refuses-first -->
 <g id="brick-gateway-refuses-first" role="group" aria-label="The gateway refuses before it reads · next" data-status="next">
 <title>The gateway refuses before it reads · next</title>
 <desc>The bearer checked before any byte of the body is read, and the body bounded from the contract on both hosts; the catalogue no longer answers without a bearer.</desc>
-<path d="M576 9210H1016Q1026 9210 1026 9220V9370Q1026 9396 1000 9396H566Q556 9396 556 9386V9230Q556 9210 576 9210Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
-<rect x="580" y="9231" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
-<text x="598" y="9242" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
-<text x="580" y="9272" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The gateway refuses before it reads</text>
-<text x="580" y="9298" data-type-role="brick-text" font-size="15" fill="#4b4038">The bearer checked before any byte of the body is read, and</text>
-<text x="580" y="9318" data-type-role="brick-text" font-size="15" fill="#4b4038">the body bounded from the contract on both hosts; the</text>
-<text x="580" y="9338" data-type-role="brick-text" font-size="15" fill="#4b4038">catalogue no longer answers without a bearer.</text>
-<text x="580" y="9378" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: none, not a stage of the playbook</text>
+<path d="M576 9418H1016Q1026 9418 1026 9428V9578Q1026 9604 1000 9604H566Q556 9604 556 9594V9438Q556 9418 576 9418Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
+<rect x="580" y="9439" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<text x="598" y="9450" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
+<text x="580" y="9480" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The gateway refuses before it reads</text>
+<text x="580" y="9506" data-type-role="brick-text" font-size="15" fill="#4b4038">The bearer checked before any byte of the body is read, and</text>
+<text x="580" y="9526" data-type-role="brick-text" font-size="15" fill="#4b4038">the body bounded from the contract on both hosts; the</text>
+<text x="580" y="9546" data-type-role="brick-text" font-size="15" fill="#4b4038">catalogue no longer answers without a bearer.</text>
+<text x="580" y="9586" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: none, not a stage of the playbook</text>
 </g>
 <!-- place platform 11 -->
 <!-- brick codebase-module -->
 <g id="brick-codebase-module" role="group" aria-label="Codebase as a sandboxed module · next" data-status="next">
 <title>Codebase as a sandboxed module · next</title>
 <desc>Built for the files of a Plan (§276). Left: the tree read only and the state under the runtime once a release carries the flags, its brief passed to Spec as data, then review and scouts.</desc>
-<path d="M1060 9210H1496Q1518 9210 1518 9232V9384Q1518 9396 1506 9396H1074Q1048 9396 1048 9370V9222Q1048 9210 1060 9210Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
-<rect x="1072" y="9231" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
-<text x="1090" y="9242" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
-<text x="1072" y="9272" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Codebase as a sandboxed module</text>
-<text x="1072" y="9298" data-type-role="brick-text" font-size="15" fill="#4b4038">Built for the files of a Plan (§276). Left: the tree read only and</text>
-<text x="1072" y="9318" data-type-role="brick-text" font-size="15" fill="#4b4038">the state under the runtime once a release carries the flags, its</text>
-<text x="1072" y="9338" data-type-role="brick-text" font-size="15" fill="#4b4038">brief passed to Spec as data, then review and scouts.</text>
-<text x="1072" y="9378" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Plan mode, p. 19-20</text>
+<path d="M1060 9418H1496Q1518 9418 1518 9440V9592Q1518 9604 1506 9604H1074Q1048 9604 1048 9578V9430Q1048 9418 1060 9418Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
+<rect x="1072" y="9439" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<text x="1090" y="9450" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
+<text x="1072" y="9480" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Codebase as a sandboxed module</text>
+<text x="1072" y="9506" data-type-role="brick-text" font-size="15" fill="#4b4038">Built for the files of a Plan (§276). Left: the tree read only and</text>
+<text x="1072" y="9526" data-type-role="brick-text" font-size="15" fill="#4b4038">the state under the runtime once a release carries the flags, its</text>
+<text x="1072" y="9546" data-type-role="brick-text" font-size="15" fill="#4b4038">brief passed to Spec as data, then review and scouts.</text>
+<text x="1072" y="9586" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Plan mode, p. 19-20</text>
 </g>
 </svg>

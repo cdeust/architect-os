@@ -1,0 +1,32 @@
+{
+  "description": "The craftsmanship checker of the gate, copied byte for byte from its source repository at one commit and run from this copy alone: no file of the gate names a checkout of the source (docs/design/journal/296.md). The commit is the merge of cdeust/zetetic-team-subagents#287 into its main branch, which counts braces and parameters on code rather than on strings and generic types (issue cdeust/zetetic-team-subagents#286). The checker sources the two libraries, which read the two awk files. The source is under the MIT licence, which permits the copy on condition that its notice goes with it: LICENSE is that notice, as the source holds it at this commit. Each file is held to the SHA-256 recorded here (features/repository/craftsmanship.feature); a new version of the checker is a new commit, new digests and a pull request.",
+  "source": "https://github.com/cdeust/zetetic-team-subagents",
+  "commit": "53f8e92e8262c9266f23272edde5f0fc7c2486af",
+  "license": "MIT",
+  "files": {
+    "craftsmanship-checker.sh": {
+      "from": "tools/craftsmanship-checker.sh",
+      "sha256": "51ac0b3ea1682c1aa09be615626b5b8ad2e5d70169aa7537e203ddb629ec474f"
+    },
+    "lib/craftsmanship-detectors.sh": {
+      "from": "tools/lib/craftsmanship-detectors.sh",
+      "sha256": "267486f224b69c61ab1e2dd1c47bdf9497dd629b80e55c5608c0da9258d3ab29"
+    },
+    "lib/craftsmanship-code.awk": {
+      "from": "tools/lib/craftsmanship-code.awk",
+      "sha256": "d59460a96c0af105ed56395399f1beba947d6a5535c7ffb176e183cd1cc146ea"
+    },
+    "lib/craftsmanship-params.awk": {
+      "from": "tools/lib/craftsmanship-params.awk",
+      "sha256": "635b63fa79a5c5abf73686c660683f648c4411bf9eb89c6deebe0b129eb66340"
+    },
+    "lib/diff-scope.sh": {
+      "from": "tools/lib/diff-scope.sh",
+      "sha256": "5590dcb9a4659c320aca2bc26022bb29aad1e514f73b4426c5b5acb297b81644"
+    },
+    "LICENSE": {
+      "from": "LICENSE",
+      "sha256": "f993aa1fa35f3719ba5af3bfec7d348a3311064823329fa4b2d5967ca9ee0607"
+    }
+  }
+}
