@@ -130,6 +130,12 @@ Feature: one commit per pass, made by the host on the work branch of the worktre
         | plan.md     |
         | record.json |
 
+    Scenario: a published file the tree keeps as a link, even with the published bytes, is refused
+      Given the in-memory pass repository keeps "steps/p1/plan.md" as a link with the bytes it published
+      When I commit the pass "p1"
+      Then the pass is refused with the code "PASS_PUBLISHED_MISMATCH" and the line: PASS_PUBLISHED_MISMATCH: "steps/p1/plan.md" n'est pas un fichier ordinaire
+      And the branch "step/demo" of the in-memory pass repository is at the start
+
     Scenario: a change outside steps/ is the work of the pass
       Given the in-memory pass repository has "stepsx/a.txt" changed
       And the in-memory pass repository has "src/steps/a.txt" changed

@@ -33,13 +33,13 @@ Feature: The specification and the plan a person reads, laid out by the host fro
     Given the Plan fixture "clsx-set"
     When its first requirement reads "<text>"
     And the host lays out its documents
-    Then spec.md shows the requirement as "<shown>" and holds no other heading, link, image, cell or tag
+    Then spec.md shows the requirement as "<shown>", and holds no heading or tag of its own
 
     Examples:
       | text                               | shown                                     |
       | # Fake heading                     | \\# Fake heading                          |
-      | [a link](http://e.test)            | \\[a link\\](http://e.test)               |
-      | ![an image](http://e.test/x.png)   | !\\[an image\\](http://e.test/x.png)      |
+      | [a link](http://e.test)            | \\[a link\\](http\\://e.test)             |
+      | ![an image](http://e.test/x.png)   | !\\[an image\\](http\\://e.test/x.png)    |
       | a \| b                             | a \\\| b                                  |
       | <img src=x onerror=alert(1)>       | \\<img src=x onerror=alert(1)\\>          |
       | 1. an ordered item                 | 1\\. an ordered item                      |
@@ -47,3 +47,11 @@ Feature: The specification and the plan a person reads, laid out by the host fro
       | **bold** and _emphasis_            | \\*\\*bold\\*\\* and \\_emphasis\\_       |
       | &amp; an entity                    | \\&amp; an entity                         |
       | `code` and ~~strike~~              | \\`code\\` and \\~\\~strike\\~\\~         |
+
+  Scenario: text a model wrote reaches GitHub as the same text: no link, image, mention or formula
+    GitHub turns a bare address, a www name, an e-mail address and a mention into a link, and a text between dollar
+    signs into a formula, even once escaped. The render is GitHub's own, captured once with gh api markdown (mode gfm)
+    and committed beside its source and the Markdown it was given.
+
+    Then the hostile lines of "hostile.txt", laid out as list items, are the Markdown "hostile.md"
+    And the GitHub render "hostile.github.html" holds no link, image, mention or formula, and shows each line of "hostile.txt" as written

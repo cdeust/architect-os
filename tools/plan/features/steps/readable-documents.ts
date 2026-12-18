@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { itemText } from '../../src/application/markdown.js';
 import { preparePlan, type PlanSources } from '../../src/application/prepare.js';
 import { planApprovalOf, renderPlanSummary, verifiedPlanApproval } from '../../src/application/summary.js';
 import { loadPlanForm } from '../../src/infrastructure/forms.js';
@@ -139,7 +140,7 @@ Then('the approval recorded for that plan.md does not approve the Plan', functio
 });
 
 Then(
-  'spec.md shows the requirement as {string} and holds no other heading, link, image, cell or tag',
+  'spec.md shows the requirement as {string}, and holds no heading or tag of its own',
   function (this: World, shown: string) {
     const spec = laid(this).draft!.files['spec.md']!;
     assert.ok(spec.includes('\n- **FR-1**: ' + shown + '\n'), spec);
@@ -155,7 +156,42 @@ Then(
         '## ' + form.glossary.title,
       ],
     );
-    // Outside the escaped text, the page holds no link, image or tag of its own.
-    assert.equal(/(?<!\\)\[|(?<!\\)</.test(spec), false);
+    // Outside the escaped text, the page holds no link, image or tag of its own: the one tag the host writes is the
+    // <span> that keeps a `$` or an `@` from GitHub. What GitHub makes of the text is the scenario of its render.
+    assert.equal(/(?<!\\)\[|(?<!\\)<(?!\/?span>)/.test(spec), false);
+  },
+);
+
+// What GitHub makes of the text a model wrote (journal, §282): the source lines, the Markdown the host lays out from
+// them, and the HTML `gh api markdown` (mode gfm) returned for that Markdown, captured once and committed together. A
+// change of the escaping changes the Markdown, which then no longer matches the render: capture it again.
+const READABLE = join(FIXTURES, 'readable');
+
+Then(
+  'the hostile lines of {string}, laid out as list items, are the Markdown {string}',
+  function (source: string, markdown: string) {
+    const lines = readFileSync(join(READABLE, source), 'utf8')
+      .split('\n')
+      .filter((line) => line !== '');
+    assert.equal(
+      lines.map((line) => '- ' + itemText(line)).join('\n') + '\n',
+      readFileSync(join(READABLE, markdown), 'utf8'),
+    );
+  },
+);
+
+const ENTITIES: Readonly<Record<string, string>> = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" };
+
+Then(
+  'the GitHub render {string} holds no link, image, mention or formula, and shows each line of {string} as written',
+  function (render: string, source: string) {
+    const html = readFileSync(join(READABLE, render), 'utf8');
+    for (const transformed of ['<a ', '<img', 'math-renderer', 'user-mention', '<math', 'href='])
+      assert.equal(html.includes(transformed), false, transformed);
+    const text = html
+      .replace(/<[^>]*>/g, '')
+      .replace(/&(amp|lt|gt|quot|#39);/g, (_entity, name: string) => ENTITIES[name]!);
+    for (const line of readFileSync(join(READABLE, source), 'utf8').split('\n'))
+      if (line !== '') assert.ok(text.includes(line), line);
   },
 );

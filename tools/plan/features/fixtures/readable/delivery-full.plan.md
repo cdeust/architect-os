@@ -1,8 +1,8 @@
 # Plan: delivery
 
-This is the plan the operator reads and approves before any work starts. Architect OS laid out this page from the approved plan data without a model: the text of each part is the plan's own, unchanged, and nothing on this page was written or reworded by a model.
+The plan the operator reads and approves before any work starts. Architect OS laid out this page without a model. Its goal, requirements, criteria, work items, files and risks were written by the planning model named under independent review, then checked by a second model; the host policy sets how the work is done. Only the layout changes: blank lines go, invisible characters show as codes.
 
-- Plan fingerprint (SHA-256): `186fe3777742846e75ef076afe44352b6c0bd6bec5e0d4ad3bceb2b82d332b91`
+- Plan fingerprint (SHA-256): `902dc5f1a1d5eb7374fdfe632691d87f03cc1b4e90ab1bfd5d27b0f035610d32`
 - Planning run: `run_human_demo`
 
 ## What will be done
@@ -118,7 +118,7 @@ Which model drafted the specification and the plan, and which other model review
 ## Words used on this page
 
 - **Requirement**: Something the change must do. Its label starts with FR for a feature, or with NFR for a quality such as speed, safety or reliability.
-- **Acceptance criterion**: A statement that is either true or false once the work is done. Its label starts with AC.
+- **Acceptance criteria**: Statements that are each either true or false once the work is done. Their labels start with AC.
 - **Work item**: A part of the work with its own label, which starts with TICKET, its size and its acceptance criteria.
 - **Story points**: The relative size of a work item, not a number of hours.
 - **Scout**: A model session that reads the code and answers one question before the build. It changes nothing.

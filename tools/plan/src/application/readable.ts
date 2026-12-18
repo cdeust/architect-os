@@ -91,23 +91,28 @@ export function renderDocument(
   counts: Partial<Record<PlanSectionKey, number>> = {},
 ): string {
   const parts = keys.map((key) => section(form, key, content, counts[key]));
-  const glossary = [
-    '## ' + form.glossary.title,
+  const page = [
+    '# ' + head.words.heading + ': ' + inlineText(head.name),
     '',
-    ...form.glossary.terms.map(({ term, meaning }) => '- **' + term + '**: ' + meaning),
-  ];
-  return (
-    [
-      '# ' + head.words.heading + ': ' + inlineText(head.name),
-      '',
-      head.words.preface,
-      '',
-      '- ' + head.words.fingerprint + ' (SHA-256): `' + head.fingerprint + '`',
-      '- ' + form.run + ': ' + codeSpan(head.run_id),
-      '',
-      ...[...parts, glossary].flatMap((lines, index) => (index ? ['', ...lines] : lines)),
-    ].join('\n') + '\n'
-  );
+    head.words.preface,
+    '',
+    '- ' + head.words.fingerprint + ' (SHA-256): `' + head.fingerprint + '`',
+    '- ' + form.run + ': ' + codeSpan(head.run_id),
+    '',
+    ...parts.flatMap((lines, index) => (index ? ['', ...lines] : lines)),
+  ].join('\n');
+  // The glossary defines the words this page uses, and no other: a term the page never says would only puzzle.
+  const said = page.toLowerCase();
+  const terms = form.glossary.terms.filter(({ term }) => said.includes(term.toLowerCase()));
+  const glossary = terms.length
+    ? [
+        '',
+        '## ' + form.glossary.title,
+        '',
+        ...terms.map(({ term, meaning }) => '- **' + term + '**: ' + meaning),
+      ]
+    : [];
+  return [page, ...glossary].join('\n') + '\n';
 }
 
 /** What `spec.md` is laid out from: the Define as Spec handed it off, and the digest of its source. */

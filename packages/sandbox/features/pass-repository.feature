@@ -41,18 +41,20 @@ Feature: the repository of a pass, one contract for its two adapters
       | in memory |
       | git       |
 
-  Scenario Outline: the blobs a tree brings are each path it adds or changes, with its size in bytes and its bytes, never a removed path (<adapter>)
+  Scenario Outline: the blobs a tree brings are each path it adds or changes, with its mode, its size in bytes and its bytes, never a removed path (<adapter>)
     Given a pass repository "<adapter>" on the branch "step/demo" whose first commit holds "a.txt" and "b.txt"
     And the file "a.txt" of the pass repository holds "changed\n"
     And the file "b.txt" of the pass repository is removed
     And the file "c/d.txt" of the pass repository holds "né\n"
     And the file "a0.txt" of the pass repository holds ""
+    And the file "e.txt" of the pass repository is a link to "a.txt"
     When I take the snapshot of the pass repository
     Then the blobs the snapshot brings to the first commit are, in the order of their paths:
-      | path    | bytes | text      |
-      | a.txt   | 8     | changed\n |
-      | a0.txt  | 0     |           |
-      | c/d.txt | 4     | né\n      |
+      | path    | mode   | bytes | text      |
+      | a.txt   | 100644 | 8     | changed\n |
+      | a0.txt  | 100644 | 0     |           |
+      | c/d.txt | 100644 | 4     | né\n      |
+      | e.txt   | 120000 | 5     | a.txt     |
 
     Examples:
       | adapter   |

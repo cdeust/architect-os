@@ -29,6 +29,8 @@ const key = (files: Files): string => JSON.stringify([...files].sort());
 export class InMemoryPassRepository implements PassRepository {
   /** Le répertoire de travail : chemin -> texte. */
   readonly files = new Map<string, string>();
+  /** Les chemins du répertoire de travail qui sont des liens symboliques : leur texte est leur cible. */
+  readonly links = new Set<string>();
   /** Les chemins du répertoire de travail qu'une règle écarte : chemin -> fichier de la règle. */
   readonly ignored = new Map<string, string>();
   readonly commits = new Map<string, InMemoryCommit>();
@@ -38,6 +40,8 @@ export class InMemoryPassRepository implements PassRepository {
   /** L'arbre de l'index du worktree. */
   index: string;
   private readonly trees = new Map<string, Files>();
+  /** Les liens de chaque arbre : le même texte, lien ou fichier, fait deux arbres. */
+  private readonly treeLinks = new Map<string, ReadonlySet<string>>();
   private readonly byContent = new Map<string, string>();
   private written = 0;
 
@@ -58,12 +62,14 @@ export class InMemoryPassRepository implements PassRepository {
 
   /** L'arbre d'un contenu : le même contenu a toujours la même empreinte, `given` pour le premier qui l'enregistre. */
   private treeOf(files: Files, given?: string): string {
-    const content = key(files);
+    const links = new Set([...this.links].filter((path) => files.has(path)));
+    const content = key(files) + (links.size ? JSON.stringify([...links].sort()) : '');
     const known = this.byContent.get(content);
     if (known !== undefined) return known;
     const tree = given ?? createHash('sha1').update(content).digest('hex');
     this.byContent.set(content, tree);
     this.trees.set(tree, files);
+    this.treeLinks.set(tree, links);
     return tree;
   }
 
@@ -100,10 +106,18 @@ export class InMemoryPassRepository implements PassRepository {
   }
 
   changedPaths(commit: string, tree: string): string[] {
-    const before = this.filesOfCommit(commit);
+    const start = (this.commits.get(commit) as InMemoryCommit).tree;
+    const before = this.trees.get(start) as Files;
     const after = this.trees.get(tree) as Files;
+    const [linkedBefore, linkedAfter] = [start, tree].map(
+      (id) => this.treeLinks.get(id) as ReadonlySet<string>,
+    );
     const paths = new Set([...before.keys(), ...after.keys()]);
-    return [...paths].filter((path) => before.get(path) !== after.get(path)).sort();
+    return [...paths]
+      .filter(
+        (path) => before.get(path) !== after.get(path) || linkedBefore!.has(path) !== linkedAfter!.has(path),
+      )
+      .sort();
   }
 
   blobs(commit: string, revision: string): PassBlob[] {
@@ -115,7 +129,8 @@ export class InMemoryPassRepository implements PassRepository {
       .map((path) => {
         // Sans encodage nommé, `Buffer.from` écrit une chaîne en UTF-8.
         const bytes = Buffer.from(after.get(path) as string);
-        return { path, size: bytes.length, read: () => bytes };
+        const mode = (this.treeLinks.get(tree) as ReadonlySet<string>).has(path) ? '120000' : '100644';
+        return { path, mode, size: bytes.length, read: () => bytes };
       });
   }
 

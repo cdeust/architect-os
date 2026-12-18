@@ -1,8 +1,8 @@
 # Plan: clsx-set
 
-This is the plan the operator reads and approves before any work starts. Architect OS laid out this page from the approved plan data without a model: the text of each part is the plan's own, unchanged, and nothing on this page was written or reworded by a model.
+The plan the operator reads and approves before any work starts. Architect OS laid out this page without a model. Its goal, requirements, criteria, work items, files and risks were written by the planning model named under independent review, then checked by a second model; the host policy sets how the work is done. Only the layout changes: blank lines go, invisible characters show as codes.
 
-- Plan fingerprint (SHA-256): `01bb3108ee79be56a21541ca2107f821ed401b13d6c04cdda854e08d3c643841`
+- Plan fingerprint (SHA-256): `6fbea9509976156b29b9224c50611b3fc72b2bf74ea6631e997793df594bc8ec`
 - Planning run: `run_clsx_set01`
 
 ## What will be done
@@ -38,7 +38,7 @@ How the work is split: each item, its size, the items it waits for and the accep
 The statements a reviewer checks one by one before the change is accepted, each with the requirements it proves.
 
 - **AC-1** (proves FR-1): clsx(new Set(\['a', 'b'\])) returns 'a b'.
-- **AC-2** (proves FR-1): clsx(new Set(\['a', '', null, 'b'\]), 'c') returns 'a b c': empty and null entries are skipped.
+- **AC-2** (proves FR-1): clsx(new Set(\['a', '', null, 'b'\]), 'c') returns 'a b c'\: empty and null entries are skipped.
 - **AC-3** (proves NFR-1): The size check of the repository passes with a growth of at most 40 bytes.
 
 ## Files that will change
@@ -115,7 +115,7 @@ Which model drafted the specification and the plan, and which other model review
 ## Words used on this page
 
 - **Requirement**: Something the change must do. Its label starts with FR for a feature, or with NFR for a quality such as speed, safety or reliability.
-- **Acceptance criterion**: A statement that is either true or false once the work is done. Its label starts with AC.
+- **Acceptance criteria**: Statements that are each either true or false once the work is done. Their labels start with AC.
 - **Work item**: A part of the work with its own label, which starts with TICKET, its size and its acceptance criteria.
 - **Story points**: The relative size of a work item, not a number of hours.
 - **Scout**: A model session that reads the code and answers one question before the build. It changes nothing.

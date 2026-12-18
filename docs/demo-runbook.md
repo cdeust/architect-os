@@ -180,8 +180,9 @@ form in plain words: `## What will be done`, `## How it will be checked`, `## Wh
 `## Acceptance criteria (n)`, `## Files that will change`, `## Risks`, `## How the work is carried out` (who builds,
 which checks run, who reviews, then the exact settings), `## Questions answered before building`,
 `## Independent review of this plan`, and `## Words used on this page`, which defines every term the page uses. Each
-part opens with one sentence that says what it holds. Text a model wrote is shown as text: no heading, link, image or
-tag of its own (journal §282).
+part opens with one sentence that says what it holds. The opening sentence says who wrote the text: the planning model,
+checked by a second model; Architect OS only laid it out. Text a model wrote is shown as text: no heading, image, tag,
+link, mention or formula of its own on GitHub (journal §282).
 
 **Where Codebase will plug in.** `## Files that will change` and `## Risks` are where the module "Codebase as a sandboxed
 module" will check the files of the Plan against the tree of the target. That module is being built in a separate

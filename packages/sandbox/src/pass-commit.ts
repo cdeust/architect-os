@@ -40,6 +40,8 @@ export interface PassCommitRequest {
  */
 export interface PassBlob {
   readonly path: string;
+  /** Le mode de l'entrée dans l'arbre, tel que git l'écrit : `100644` un fichier, `100755` exécutable, `120000` un lien. */
+  readonly mode: string;
   readonly size: number;
   read(): Uint8Array;
 }
@@ -125,6 +127,9 @@ function refuseBlobs(blobs: readonly PassBlob[], published: ReadonlyMap<string, 
     if (shape !== undefined) throw new PassRefusal('PASS_CREDENTIAL', `${file} contient la forme ${shape}`);
     const text = published.get(blob.path);
     if (text === undefined) continue;
+    // L'hôte publie des fichiers ordinaires : un lien dont la cible aurait les octets publiés n'en est pas un.
+    if (blob.mode !== '100644')
+      throw new PassRefusal('PASS_PUBLISHED_MISMATCH', `${file} n'est pas un fichier ordinaire`);
     if (!Buffer.from(text).equals(bytes))
       throw new PassRefusal('PASS_PUBLISHED_MISMATCH', `${file} n'a pas les octets publiés`);
     compared++;

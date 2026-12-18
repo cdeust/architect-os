@@ -2,7 +2,7 @@
 // (journal, §282). The rule of journal §230 still holds: what the data says is shown as data, never read as the
 // structure of the page. Plain words replace the quoted JSON strings, so each character Markdown or HTML could read as
 // structure is escaped instead: the reader sees the text, the renderer sees no heading, list, link, image, table cell,
-// HTML tag, entity or code fence in it.
+// HTML tag, entity, code fence, automatic link, mention or formula in it.
 
 /** Every control, format, surrogate or separator character becomes a visible `\u{…}`; the LF is kept when asked. */
 function visible(text: string, keepLineFeed: boolean): string {
@@ -11,13 +11,25 @@ function visible(text: string, keepLineFeed: boolean): string {
   );
 }
 
-/** The characters CommonMark and GitHub read as structure wherever they stand. */
-const STRUCTURE = /[\\`*_[\]<>|#&~]/g;
+/** The characters CommonMark and GitHub read as structure wherever they stand: a backslash escape makes each one text. */
+const STRUCTURE = /[\\`*_[\]<>|#&~]/;
+/**
+ * What GitHub turns into a link, a mention or a formula even once escaped (measured with `gh api markdown`, mode gfm,
+ * journal §282): `$` opens a formula and `@` a mention or an e-mail address, so each is set in its own `<span>`, which
+ * GitHub keeps and no formula, mention or address crosses; `:` ends the scheme of a link (`https:`, `mailto:`) and the
+ * `.` after `www` opens a link without one, so each is escaped. The reader sees the same characters.
+ */
+const TRANSFORMED = /[$@]|:|(?<=www)\./i;
+const ESCAPED = new RegExp(STRUCTURE.source + '|' + TRANSFORMED.source, 'gi');
 /** What opens a block only at the start of a line: a list item, a heading underline, an ordered item. */
 const LINE_START = /^(?:[-+=]|\d{1,9}(?=[.)]))/;
 
 function escapeLine(line: string): string {
-  const escaped = line.trim().replace(STRUCTURE, (character) => '\\' + character);
+  const escaped = line
+    .trim()
+    .replace(ESCAPED, (character) =>
+      /[$@]/.test(character) ? `<span>${character}</span>` : '\\' + character,
+    );
   return escaped.replace(LINE_START, (start) => (/\d/.test(start) ? start + '\\' : '\\' + start));
 }
 

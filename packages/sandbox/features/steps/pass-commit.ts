@@ -122,6 +122,13 @@ Given('the in-memory pass repository has {string} changed', function (path: stri
   rules(this).repository.files.set(path, 'changed\n');
 });
 
+Given(
+  'the in-memory pass repository keeps {string} as a link with the bytes it published',
+  function (path: string) {
+    rules(this).repository.links.add(path);
+  },
+);
+
 Given('the in-memory pass repository has lost {string}', function (path: string) {
   rules(this).repository.files.delete(path);
 });
