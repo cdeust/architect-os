@@ -7,6 +7,14 @@ Feature: usage reading and command credential (host side)
     Then the usage is '{}'
     When I read the usage of an "application/json" body '{"type":"error","error":{"type":"rate_limit_error","message":"m"}}'
     Then the usage is '{"error_type":"rate_limit_error"}'
+    When I read the usage of an "application/json" body '{"type":"error","error":{"type":"x\\u202e\\u001b[0m","message":"m"}}'
+    Then the usage is '{"error_type":"\\"x\\\\u202e\\\\u001b[0m\\""}'
+    When I read the usage, the credential "host-key" sent, of an "application/json" body '{"error":{"type":"bad host-key"}}'
+    Then the usage is '{}'
+    When I read the usage, the credential "host-key" sent, of an "application/json" body '{"error":{"type":"key <github token>"}}'
+    Then the usage is '{}'
+    When I read the usage, the credential "host-key" sent, of an "application/json" body '{"error":{"type":"overloaded_error"}}'
+    Then the usage is '{"error_type":"overloaded_error"}'
 
   Scenario: usageOf reads a stream: a message_start without message, a usage outside message_delta ignored
     When I read the usage of a server-sent-events body:
@@ -16,6 +24,48 @@ Feature: usage reading and command credential (host side)
       data: {"type":"ping","message":{"model":"not-the-model"},"usage":{"output_tokens":9}}
       """
     Then the usage is '{"output_tokens":7}'
+
+  # expected because: « Lis ensuite le JSON sans pouvoir lever d'exception : une réponse `null`, un tableau, un nombre ou un objet sans `error` donnent explicitement « aucun usage » » (relecture de 5d437edd)
+  Scenario Outline: usageOf reads a JSON answer of any form, and gives nothing of a form that has no usage: <case>
+    When I read the usage of an "application/json" body '<body>'
+    Then the usage is '<usage>'
+
+    Examples:
+      | case                         | body                                         | usage                            |
+      | null                         | null                                         | {}                               |
+      | an array                     | []                                           | {}                               |
+      | a number                     | 42                                           | {}                               |
+      | a string                     | "text"                                       | {}                               |
+      | an object with no usage      | {"model":"m"}                                | {"model":"m"}                    |
+      | a usage that is no object    | {"model":"m","usage":5}                      | {"model":"m"}                    |
+      | an error that is null        | {"error":null,"usage":{"input_tokens":2}}    | {"input_tokens":2}               |
+      | an empty body                |                                              | {}                               |
+
+  # expected because: « Si le chemin SSE a un `catch` général du même genre, traite-le de la même façon » (relecture de 5d437edd) : un événement illisible ne donne rien, sans effacer ceux qui le sont
+  Scenario: usageOf reads each event of a stream on its own: an event that is not JSON, or null, gives nothing, a line that is no data field is no event, and the others are kept
+    When I read the usage of a server-sent-events body:
+      """
+      data: {"type":"message_start","message":{"model":"claude-opus-5-5","usage":{"input_tokens":3}}}
+      data: {not json
+      data: null
+      data: 42
+      data: {"type":"message_delta","usage":{"output_tokens":7}}
+      event{"type":"message_delta","usage":{"output_tokens":9}}
+      """
+    Then the usage is '{"model":"claude-opus-5-5","input_tokens":3,"output_tokens":7}'
+
+  # expected because: « `modelOf` écrit le `model` de la réponse dans le journal d'usage, brut » (relecture de 6536b8f3) : le modèle d'un flux passe par le même traitement que celui d'une réponse JSON
+  Scenario: usageOf reads the model of a stream as the API writes it, and keeps none that carries the credential sent
+    When I read the usage, the credential "Kq7mZ2vXp9LwR4tYb8NcJ1hGf6DsA3eU" sent, of a server-sent-events body:
+      """
+      data: {"type":"message_start","message":{"model":"claude-opus-5-5","usage":{"input_tokens":3}}}
+      """
+    Then the usage is '{"model":"claude-opus-5-5","input_tokens":3}'
+    When I read the usage, the credential "Kq7mZ2vXp9LwR4tYb8NcJ1hGf6DsA3eU" sent, of a server-sent-events body:
+      """
+      data: {"type":"message_start","message":{"model":"Kq7mZ2vXp9LwR4tYb8NcJ1hGf6DsA3eU","usage":{"input_tokens":3}}}
+      """
+    Then the usage is '{"input_tokens":3}'
 
   Scenario: commandCredential reads claudeAiOauth.accessToken and caches it while it is fresh
     Given a credential command that counts its runs and prints the access token "a" valid for one hour
@@ -68,9 +118,10 @@ Feature: usage reading and command credential (host side)
     Then reading the credential is refused with "^credential has no access token$"
 
     Examples:
-      | case               | json                                |
-      | no claudeAiOauth   | {}                                  |
-      | a non-string token | {"claudeAiOauth":{"accessToken":1}} |
+      | case               | json                                 |
+      | no claudeAiOauth   | {}                                   |
+      | a non-string token | {"claudeAiOauth":{"accessToken":1}}  |
+      | an empty token     | {"claudeAiOauth":{"accessToken":""}} |
 
   Scenario: commandCredential refuses an empty command and an output over 64 KiB
     Given a credential command with no argv

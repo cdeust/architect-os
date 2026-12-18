@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { refusalsOf, refusalsSentence } from '@architect-os/sandbox';
 import { join, resolve } from 'node:path';
 import { specHostAnswer, specPlanningConfig } from '@architect-os/contracts';
 import type { ApiPricing } from '@architect-os/contracts';
@@ -27,7 +28,8 @@ const USAGE = 'usage: plan:spec <start|resume> <session> <prd-gen-plugin-root> <
  * its billing, whatever the outcome, the standard error ends with the cost of the answers this command was given and of
  * the planning so far, estimated at the public API price of `pricing` from the lines `meter` read and the costs `ledger`
  * keeps for the session, never an invoice; a cost the host cannot read is named, and changes no exit code
- * (docs/design/journal/283.md).
+ * (docs/design/journal/283.md). Before it, when answers of this command were refused, a line says how many and why the
+ * last was: its status, type, quoted message and request id, as the proxy recorded them (journal 284).
  */
 export async function runPlanSpec(
   proc: PlanSpecProcess,
@@ -111,7 +113,11 @@ export async function runPlanSpec(
   } finally {
     let line: string;
     try {
-      const command = planningCost(answered(), pricing);
+      const lines = answered();
+      // Why the account refused, read from the lines the proxy wrote: the session's own refusal hides it (journal 284).
+      const refused = refusalsSentence(refusalsOf(lines), 'of this command');
+      if (refused !== undefined) proc.stderr.write(`architect-os plan:spec: ${refused}\n`);
+      const command = planningCost(lines, pricing);
       line = costLine(command, ledger(name).add(command), pricing, host.billing);
     } catch {
       line =
