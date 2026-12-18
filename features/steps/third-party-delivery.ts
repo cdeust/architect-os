@@ -989,7 +989,8 @@ function assertReportIsTheBody(s: E2EState, body: string): void {
   assert.equal(sha256Text(report), record.report_sha256);
   assert.ok(body.startsWith(shownReport(report) + '\n## Delivery\n\n'), body);
   assert.ok(report.startsWith('# Report: `delivery`\n'), report);
-  assert.ok(report.includes('\n    feature.js:1: export const delivered = true;\n'), report);
+  // The cited line is a code block under the list item of its review: two spaces of the item, four of the block.
+  assert.ok(report.includes('\n      feature.js:1: export const delivered = true;\n'), report);
   assert.ok(report.includes('`review.security.verdict.json`, kept on the operator'), report);
 }
 
