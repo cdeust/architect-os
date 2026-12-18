@@ -120,6 +120,7 @@ import {
 } from './step-admission.js';
 import { fingerprintTree, writeTreeFingerprint, type TreeFingerprint } from './tree-fingerprint.js';
 import { resolveWorktree } from './worktree.js';
+import { quoted } from './quoted.js';
 
 export type { StepSession, ToolFile } from './builder.js';
 
@@ -203,7 +204,11 @@ export const SESSION_ARGUMENTS = ['-p', '--verbose', '--output-format', 'stream-
 const issues = (error: z.ZodError): string =>
   error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; ');
 
-const json = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
+/**
+ * Un fichier JSON gardé pour l'opérateur : ce qu'un modèle a écrit ou une commande imprimé y passe par `quoted`, le
+ * relais unique (journal §285), donc aucun caractère qu'une personne ne voit pas n'y reste brut.
+ */
+const json = (value: unknown): string => `${quoted(value, 2)}\n`;
 
 /** Lit le dossier ; refuse avant toute session. */
 function readStep(deps: StepDependencies): ReturnType<typeof readStepFolder> & { folder: string } {
@@ -1314,6 +1319,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       ...(unreviewed ? { refusal: 'STEP_CLAIMS_UNREVIEWED' } : {}),
     };
     if (unreviewed) deps.stderr.write('architect-os step: STEP_CLAIMS_UNREVIEWED\n');
+    // Des nombres, des noms de l'hôte et des codes : aucun texte d'un modèle n'est dans cette ligne (journal §285).
     deps.stdout.write(`${JSON.stringify(summary)}\n`);
     return record.outcome === 'passed' ? 0 : 1;
   } catch (error) {

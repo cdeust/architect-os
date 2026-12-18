@@ -11,6 +11,7 @@
 import { readFileSync } from 'node:fs';
 import { findPackageJSON } from 'node:module';
 import { dirname, resolve } from 'node:path';
+import { unseenCharacters } from '@architect-os/contracts';
 import { z } from 'zod';
 
 export interface CredentialShape {
@@ -27,7 +28,7 @@ export interface CredentialShape {
  */
 function shapesSchema() {
   return z.strictObject({
-    normalisation: z.literal('remove-format-then-nfkc'),
+    normalisation: z.literal('remove-unseen-then-nfkc'),
     shapes: z
       .array(
         z.strictObject({
@@ -69,23 +70,33 @@ export function readCredentialShapes(path = credentialShapesFile()): CredentialS
 export const CREDENTIAL_SHAPES: readonly CredentialShape[] = readCredentialShapes();
 
 /**
- * Le nom de la première forme que `text` porte tel qu'il se lit, ou `undefined`. Comme la garde : les caractères de
- * format retirés (un caractère de largeur nulle ne coupe pas une clé), les formes de compatibilité repliées (NFKC).
+ * Un texte tel qu'il se lit, comme le lisent les trois gardes Python (`visible` de `comment-guard.py`, `bot-guard.py`
+ * et `publish.py`) : chaque fin de ligne de Markdown (CR LF, CR seul) devient un saut de ligne, tout autre caractère
+ * de la classe du contrat (`unseenCharacters`, ce qui ne s'affiche pas) est retiré, puis les formes de compatibilité
+ * sont repliées (NFKC). Un caractère qui ne s'affiche pas ne coupe donc ni une clé ni un mot ; un saut de ligne, que le
+ * lecteur voit, les coupe (journal §285).
  */
+export const visible = (text: string): string =>
+  text
+    .replace(/\r\n?/g, '\n')
+    .replace(unseenCharacters(), (character) => (character === '\n' ? character : ''))
+    .normalize('NFKC');
+
+/** Le nom de la première forme que `text` porte tel qu'il se lit (`visible`), ou `undefined`. */
 export function findCredential(
   text: string,
   shapes: readonly CredentialShape[] = CREDENTIAL_SHAPES,
 ): string | undefined {
-  const visible = text.replace(/\p{Cf}/gu, '').normalize('NFKC');
-  return shapes.find(({ pattern }) => pattern.test(visible))?.name;
+  const read = visible(text);
+  return shapes.find(({ pattern }) => pattern.test(read))?.name;
 }
 
 /**
  * Le nom de la première forme que portent les octets d'un fichier, quel que soit son encodage, ou `undefined`. Deux
  * lectures, toutes deux totales (aucun fichier n'est « binaire, donc non lu ») : en UTF-8, un octet invalide devenant
- * U+FFFD, pour ce qu'un texte donne à lire (un caractère de largeur nulle ne coupe pas une clé) ; puis octet par octet
- * (Latin-1), les octets NUL retirés, pour une clé écrite en UTF-16 ou en UTF-32, ou posée parmi des octets qui ne sont
- * pas du texte. Une forme est de l'ASCII : aucune des deux lectures ne dépend de la machine.
+ * U+FFFD, pour ce qu'un texte donne à lire ; puis octet par octet (Latin-1), pour une clé écrite en UTF-16 ou en
+ * UTF-32, ou posée parmi des octets qui ne sont pas du texte : `visible` en retire les octets NUL et tout autre octet
+ * de contrôle, comme le reste de la classe. Une forme est de l'ASCII : aucune des deux lectures ne dépend de la machine.
  */
 export function findCredentialInBytes(
   bytes: Uint8Array,
@@ -93,6 +104,6 @@ export function findCredentialInBytes(
 ): string | undefined {
   return (
     findCredential(new TextDecoder('utf-8').decode(bytes), shapes) ??
-    findCredential(Buffer.from(bytes).toString('latin1').replaceAll('\0', ''), shapes)
+    findCredential(Buffer.from(bytes).toString('latin1'), shapes)
   );
 }

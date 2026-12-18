@@ -299,6 +299,33 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
       {"outcome":"passed","scouts":{},"build":{"completed":true,"exitCode":0,"stopped":false,"answers":2,"turns":9,"durationSeconds":35,"costUsd":0.0770908,"cacheReadPerAnswer":39237,"costByModel":{"claude-haiku-4-5":0.0070908,"claude-sonnet-5-5":0.07}},"checks":{},"reviews":{"quality":{"model":"claude-opus-5-5","verdict":"accept","exitCode":0,"blocks":false,"findings":1,"costUsd":0.25,"costByModel":{"claude-opus-5-5":0.25}}},"costUsd":0.3270908,"costByModel":{"claude-haiku-4-5":0.0070908,"claude-opus-5-5":0.25,"claude-sonnet-5-5":0.07},"record":"steps/demo/record.json","commit":"0000000000000000000000000000000000000001"}
       """
 
+    Scenario: a kept verdict shows what the review hid as escapes
+      The files the host keeps for the operator pass through `quoted`, the one relay (journal §285).
+      Given a step folder
+      And the step folder holds a step.json with a build and "a review"
+      And the build session writes the fixture "session.jsonl"
+      And the review session writes the fixture "review-accept-hidden.jsonl"
+      When I run the step with the arguments "<folder>"
+      Then the step exits with 0
+      And the step file "review.quality.verdict.json" is:
+      """
+      {
+        "verdict": "accept",
+        "findings": [
+          {
+            "level": "proposal",
+            "file": "src/a.ts",
+            "line": 3,
+            "quote": "x",
+            "reason": "wrong\u202e\ufe0f \u0060x\u0060"
+          }
+        ],
+        "not_checked": [],
+        "criteria": [],
+        "claims": []
+      }
+      """
+
     Scenario: a review that requests changes
       Given a step folder
       And the step folder holds a step.json with a build and "a review"

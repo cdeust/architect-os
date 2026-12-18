@@ -12,6 +12,7 @@ import {
   type ErrorBase,
   type Phase,
 } from '../../src/error-base.js';
+import { quoted } from '../../src/quoted.js';
 import { Given, Then, When, ROOT, stored } from './helpers.js';
 
 /** A base as an object a scenario can break before it is written in the form of the host. */
@@ -75,7 +76,8 @@ export const twoEntryBase = (): Raw => ({
 });
 
 /** The text of a raw base in the form the host writes. */
-export const written = (raw: unknown): string => `${JSON.stringify(raw, null, 2)}\n`;
+/** A base written as the host writes it (`serializeErrorBase`): `quoted`, two spaces, one line feed at the end. */
+export const written = (raw: unknown): string => `${quoted(raw, 2)}\n`;
 
 const rawOf = (world: Parameters<typeof stored>[0]) => stored<Raw>(world, 'rawBase');
 const textOf = (world: Parameters<typeof stored>[0]): string =>

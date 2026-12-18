@@ -1,6 +1,8 @@
 // Les parties pures des contrôles sans modèle d'une étape (docs/design/orchestration-fable-5-2.md, §13, O.3c) : la fin
 // bornée d'une sortie, ce qu'est un contrôle réussi, et le bloc que reçoivent les revues. Ni fichier ni processus.
 
+import { quoted } from './quoted.js';
+
 /** Ce qu'un contrôle rend : le code de sortie (`null` si le processus a fini sur un signal), l'arrêt à la limite, la fin de la sortie. */
 export interface CheckOutcome {
   exitCode: number | null;
@@ -48,15 +50,16 @@ export interface CheckReport extends CheckOutcome {
 }
 
 /**
- * Le bloc ajouté au brief des revues. L'argv et la sortie passent par `JSON.stringify` : aucun saut de ligne, titre ou
- * séquence de terminal n'arrive tel quel dans le brief. `bound` est la borne de la sortie, celle de `outputTail`.
+ * Le bloc ajouté au brief des revues. L'argv et la sortie passent par `quoted`, le relais unique (journal §285) :
+ * aucun saut de ligne, titre, séquence de terminal ni caractère qu'une personne ne voit pas n'arrive tel quel dans le
+ * brief. `bound` est la borne de la sortie, celle de `outputTail`.
  */
 export function renderChecks(results: readonly CheckReport[], bound: number): string {
   const entries = results.flatMap((result) => [
-    `- ${result.name}: ${JSON.stringify(result.command)} exit ${result.exitCode ?? 'none'} in ${result.durationSeconds} s${
+    `- ${result.name}: ${quoted(result.command)} exit ${result.exitCode ?? 'none'} in ${result.durationSeconds} s${
       result.cut ? `, output cut to its last ${bound} bytes` : ''
     }`,
-    `  ${JSON.stringify(result.output)}`,
+    `  ${quoted(result.output)}`,
   ]);
   return [
     '## Checks played by the host',

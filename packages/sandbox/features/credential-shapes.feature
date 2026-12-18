@@ -1,8 +1,9 @@
 Feature: the shapes of a credential the repository recognises, in one file read by two readers
   .github/claude-review/credential-shapes.json is the only place where the shapes are written: the keys and OAuth
   tokens of the Claude Console, and GitHub tokens. src/credential-shapes.ts reads it (`readCredentialShapes`,
-  `findCredential`: the name of the first shape a text holds as it reads, format characters removed, compatibility forms
-  folded); the guard of the comments of the CI review (.github/claude-review/comment-guard.py), installed beside it by
+  `findCredential`: the name of the first shape a text holds as it reads, each line ending of Markdown one line feed,
+  every other character that renders as nothing removed, compatibility forms folded: features/descriptive/
+  unseen-guards.feature, journal §285); the guard of the comments of the CI review (.github/claude-review/comment-guard.py), installed beside it by
   claude-review.yml, reads the same file. Every text below goes through both, and both give the same verdict.
 
   Scenario: the committed file loads against its schema, with its shapes in order
@@ -67,6 +68,7 @@ Feature: the shapes of a credential the repository recognises, in one file read 
         | a key between bytes that are not UTF-8         | hex: 00fffe80 then sk-ant\u002dapi03-abcdefgh then 00c3 | anthropic-api-key |
         | a key cut by a soft hyphen of Latin-1          | hex: 736b2d616e742d ad then abcdefgh then 0a             | anthropic-key     |
         | a token of GitHub cut by NUL bytes             | hex: 6768 00 705f then abcdefghij0123456789 then 00      | github-token      |
+        | a key cut by a control byte that is no NUL     | hex: 736b2d616e742d 01 then abcdefgh then 0a             | anthropic-key     |
 
     Scenario Outline: the bytes of a file hold no credential: <case>
       Then the bytes of "<file>" hold no credential
@@ -76,7 +78,6 @@ Feature: the shapes of a credential the repository recognises, in one file read 
         | an empty file                     | utf8:                                       |
         | prose                             | utf8: the key is in the vault               |
         | a key cut by a line break         | hex: 736b2d616e742d 0a then abcdefgh then 0a |
-        | a key cut by a byte that is no NUL | hex: 736b2d616e742d 01 then abcdefgh then 0a |
         | a key one character short in UTF-16 | utf16le: sk-ant-abcdefg                   |
 
 
