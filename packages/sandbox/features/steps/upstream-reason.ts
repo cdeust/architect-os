@@ -93,3 +93,15 @@ Then(
     assert.equal(refusalText({ status: 400, [key]: value }), expected.replace('<value>', value));
   },
 );
+
+When(
+  'I read the reason of an error whose message is {int} times {string} then the credential sent {string}',
+  function (times: number, text: string, secret: string) {
+    const body = JSON.stringify({ error: { message: `${text.repeat(times)}${secret}` } });
+    this.state['reason'] = upstreamReason(body, undefined, [secret]);
+  },
+);
+
+Then('the reason withholds the message for the credential', function () {
+  assert.deepEqual(stored(this, 'reason'), { error_message_withheld: 'credential' });
+});

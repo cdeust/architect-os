@@ -25,6 +25,13 @@ Feature: the reason of a refused answer, kept by the proxy and read back for the
       | a credential shape is withheld by its name     | {"error":{"message":"key <github token>"}}                                                                        | -               | {"error_message_withheld":"github-token"}                             |
       | a shape cut by a zero-width character still is | {"error":{"message":"key <anthropic key cut by a zero-width character>"}}                                         | -               | {"error_message_withheld":"anthropic-api-key"}                        |
 
+  # expected because: « Fais le contrôle d'identifiant sur une fenêtre égale à la borne, plus la longueur du secret, plus une marge » (relecture de la #303) : 2 × 301 unités pour les 301 points de code lus, plus 1024 pour un identifiant qui commence avant la coupe
+  Scenario: a credential is looked for in the first 1626 code units of the message only
+    When I read the reason of an error whose message is 1611 times "a" then the credential sent "host-credential"
+    Then the reason withholds the message for the credential
+    When I read the reason of an error whose message is 1612 times "a" then the credential sent "host-credential"
+    Then the reason keeps the message 300 times "a" and "…", quoted
+
   Scenario: a message exactly at the bound is kept whole; one code point over is cut, then marked
     When I read the reason of an error whose message is 300 times "a"
     Then the reason keeps the message 300 times "a" and "", quoted
@@ -68,7 +75,6 @@ Feature: the reason of a refused answer, kept by the proxy and read back for the
     Examples:
       | case                                           | line                                                                                                     | count | text                                                                                                   |
       | a refusal the proxy wrote                      | {"status":400,"error_type":"invalid_request_error","error_message":"\\"too low\\"","request_id":"req_1"} | 1     | 400 invalid_request_error "too low" request-id req_1                                                   |
-      | a refusal of the proxy itself                  | {"status":403,"error_type":"refused_by_policy"}                                                          | 1     | 403 refused_by_policy no error message no request-id                                                   |
       | a withheld message                             | {"status":401,"error_type":"authentication_error","error_message_withheld":"anthropic-key"}              | 1     | 401 authentication_error message withheld: it carries a credential shape (anthropic-key) no request-id |
       | a raw message is never shown                   | {"status":400,"error_message":"\\u001b[2J raw"}                                                          | 1     | 400 no error type error_message unreadable no request-id                                               |
       | a quote that is not the proxy's own            | {"status":400,"error_message":"\\"\\u001b[2J\\""}                                                        | 1     | 400 no error type error_message unreadable no request-id                                               |
@@ -87,14 +93,15 @@ Feature: the reason of a refused answer, kept by the proxy and read back for the
     Then no refusal is counted
 
     Examples:
-      | case                   | line                                   |
-      | an answer              | {"status":200,"model":"m"}             |
-      | a status in text       | {"status":"400"}                       |
-      | a fractional status    | {"status":400.5}                       |
-      | no status              | {"error_type":"api_error"}             |
-      | not JSON               | 400 invalid_request_error              |
-      | an array               | [{"status":400}]                       |
-      | null                   | null                                   |
+      | case                           | line                                            |
+      | an answer                      | {"status":200,"model":"m"}                      |
+      | a status in text               | {"status":"400"}                                |
+      | a fractional status            | {"status":400.5}                                |
+      | no status                      | {"error_type":"api_error"}                      |
+      | not JSON                       | 400 invalid_request_error                       |
+      | an array                       | [{"status":400}]                                |
+      | null                           | null                                            |
+      | the proxy's own policy refusal | {"status":403,"error_type":"refused_by_policy"} |
 
   Scenario: the refusals of several lines are counted, and the last is the one named
     When I read the refusals of the usage lines:

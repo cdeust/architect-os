@@ -110,10 +110,14 @@ export async function runCodeTool(deps: CodeToolDependencies): Promise<number> {
     return exit.code ?? 1;
   } finally {
     proxy.revoke();
-    await proxy.close();
-    // Why the answers were refused, said where the operator reads, whatever the session did with them (journal 284).
-    const refused = refusalsSentence(proxy.refusals(), 'of this session');
-    if (refused !== undefined) deps.stderr.write(`architect-os auth proxy: ${refused}\n`);
+    try {
+      await proxy.close();
+    } finally {
+      // Why the answers were refused, said where the operator reads, whatever the session did with them and even when
+      // the proxy fails to close (journal 284).
+      const refused = refusalsSentence(proxy.refusals(), 'of this session');
+      if (refused !== undefined) deps.stderr.write(`architect-os auth proxy: ${refused}\n`);
+    }
   }
 }
 

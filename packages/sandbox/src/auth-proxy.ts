@@ -13,7 +13,13 @@ import {
 import { request as httpsRequest } from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { admittedBody, type RequestPolicy } from './request-policy.js';
-import { errorTypeOf, refusalLine, upstreamReason } from './upstream-reason.js';
+import {
+  ERROR_BODY_BOUND,
+  POLICY_REFUSAL,
+  errorTypeOf,
+  refusalLine,
+  upstreamReason,
+} from './upstream-reason.js';
 
 /**
  * Proxy d'authentification de l'outil 1a.0, natif, hors sandbox, sur 127.0.0.1. Seul détenteur de l'identifiant
@@ -85,10 +91,11 @@ export interface RelayOptions {
   readonly bound?: (key: string, path: string, body: Readonly<Record<string, unknown>>) => string | null;
   readonly onUsage: (record: UsageRecord) => void;
   /**
-   * Given, the relay keeps why the upstream refused: the record of each answer of 400 or more carries the reason of the
-   * upstream (`upstreamReason`: its message bounded and quoted, or withheld, and its request id), and every refused
-   * record, of the upstream or of the relay, is handed to it after `onUsage`. The proxy of 1a.0 gives one; the broker
-   * none, since the registry its records go to keeps no text of the upstream (journal 284).
+   * Given, the relay keeps why the upstream refused: the record of each answer of the upstream of 400 or more carries
+   * its reason (`upstreamReason`: its message bounded and quoted, or withheld, and its request id), and is handed to it
+   * after `onUsage`. A refusal of the relay itself (its policy, the bound of a key) is no answer of the upstream: it is
+   * not handed. The proxy of 1a.0 gives one; the broker none, since the registry its records go to keeps no text of the
+   * upstream (journal 284).
    */
   readonly onRefusal?: (record: UsageRecord) => void;
   /** The port on 127.0.0.1; 0, the default, is a free one. */
@@ -304,8 +311,8 @@ interface Forward {
   readonly scheme: RelayOptions['scheme'];
   readonly credential: CredentialSource;
   readonly log: (record: UsageRecord) => void;
-  /** Whether the record of a refused answer carries the reason of the upstream (`RelayOptions.onRefusal`). */
-  readonly reasons: boolean;
+  /** `RelayOptions.onRefusal`: given, the record of a refused answer of the upstream carries its reason. */
+  readonly onRefusal: ((record: UsageRecord) => void) | undefined;
 }
 
 /**
@@ -331,6 +338,8 @@ function relay(
 ): void {
   const path = String(req.url);
   const send = relay.upstream.protocol === 'https:' ? httpsRequest : httpRequest;
+  // The key the caller presented, its session or task token: a string, or `standing` would have refused it.
+  const presented = String(req.headers['x-api-key']);
   /** Sends the request with `token`, for `grant`. `renewable`: a refusal of this token may still be answered by another one. */
   const ask = (token: string, grant: Grant, renewable: boolean): void => {
     const outgoing = send(
@@ -341,24 +350,38 @@ function relay(
         // A refusal that may be answered by a renewed credential is held, not streamed: the client may never see it.
         const held = up.statusCode === 401 && renewable;
         if (!held) head();
+        const status = up.statusCode ?? 0;
+        // An error body is read for its reason up to `ERROR_BODY_BOUND` bytes, never past them: past them, nothing of
+        // it is kept, and the client of a streamed answer still gets it whole. An answer of 2xx is read as before.
         let answer = '';
+        let read = 0;
+        const over = () => status >= 400 && read > ERROR_BODY_BOUND;
         up.on('data', (chunk: Buffer) => {
-          answer += chunk.toString('utf8');
+          read += chunk.length;
+          answer = over() ? '' : answer + chunk.toString('utf8');
           if (!held) res.write(chunk);
         });
         up.on('end', () => {
-          const status = up.statusCode ?? 0;
-          relay.log({
+          // A faithful upstream reflects parts of the request as they are: the credential the relay sent, and the key
+          // the caller presented to it. No field that carries one of them is kept.
+          const secrets = [token, presented];
+          const record: UsageRecord = {
             at: new Date().toISOString(),
             status,
             ...grant,
             route: path.split('?')[0],
-            // The credential sent is the one secret the upstream could reflect: no field that carries it is kept.
-            ...usageOf(String(up.headers['content-type']), answer, [token]),
-            ...(relay.reasons && status >= 400 && upstreamReason(answer, up.headers['request-id'], [token])),
-          });
+            ...usageOf(String(up.headers['content-type']), answer, secrets),
+            ...(relay.onRefusal !== undefined &&
+              status >= 400 &&
+              upstreamReason(over() ? null : answer, up.headers['request-id'], secrets)),
+          };
+          relay.log(record);
+          if (status >= 400) relay.onRefusal?.(record);
           if (!held) return void res.end();
-          const refusal = () => void head().end(answer);
+          const refusal = () =>
+            over()
+              ? fail(res, 502, 'api_error', `upstream error body over ${ERROR_BODY_BOUND} bytes`)
+              : void head().end(answer);
           relay.credential(token).then((renewed) => {
             if (renewed.accessToken === token) return refusal();
             // The turn of the second send: no await from here to `ask`. The key and the relay, as they stand now.
@@ -392,7 +415,6 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     } catch (error) {
       stopped = (error as Error).message;
     }
-    if (record.status >= 400) options.onRefusal?.(record);
   };
   const forward: Forward = {
     upstream: new URL(options.upstream),
@@ -400,7 +422,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     scheme: options.scheme,
     credential: options.credential,
     log,
-    reasons: options.onRefusal !== undefined,
+    onRefusal: options.onRefusal,
   };
 
   const handle = async (req: IncomingMessage, res: ServerResponse) => {
@@ -430,7 +452,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
         status: 403,
         ...entry,
         route: path.split('?')[0],
-        error_type: 'refused_by_policy',
+        error_type: POLICY_REFUSAL,
       });
       return fail(res, 403, 'permission_error', `refused by the auth proxy: ${admitted.refusal}`);
     }

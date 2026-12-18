@@ -421,6 +421,45 @@ Feature: Auth proxy (host side, fake upstream, fake credential)
     And the usage log does not contain "host-credential"
     And the usage log does not contain "session-token-for-tests"
 
+  # expected because: un amont fidèle reflète des parties de la requête telles quelles (le 404 nomme le modèle demandé) : le jeton que la session présente au proxy ne revient jamais au journal ni à l'opérateur (journal 284, relecture de la #303)
+  Scenario: a faithful upstream that names the model asked for gives back the session token: the message is withheld, the token kept nowhere
+    Given the upstream answers the next request with 404, the request-id "req_model" and the body '{"type":"error","error":{"type":"not_found_error","message":"model: <model received>"}}'
+    When I POST through the proxy "/v1/messages" with the body '{"model":"session-token-for-tests"}'
+    Then the proxy response status is 404
+    And the proxy counts 1 refused answer, the last read '404 not_found_error message withheld: it carries a credential of the request request-id req_model'
+    And the usage log does not contain "session-token-for-tests"
+    And the usage log does not contain "host-credential"
+
+  Scenario: a refusal of the proxy itself, by its policy, is no answer of the upstream: it is not counted
+    When I POST through the proxy "/v1/messages" with the body '{"model":"m","temperature":1}'
+    Then the proxy response status is 403
+    And the proxy counts no refused answer
+
+  # expected because: « La lecture du corps n'avait déjà pas de borne sur main : borne-la, au minimum pour les réponses en erreur, avec un refus nommé au-delà ; ne touche pas au flux des réponses 2xx » (relecture de la #303)
+  Scenario: an error body over 65536 bytes is not read: the client gets it whole, the operator reads that it was not read
+    Given the upstream answers the next request with 400, the request-id "req_huge" and an error body of 65537 bytes
+    When I POST through the proxy "/v1/messages" with the body '{"model":"m"}'
+    Then the proxy response status is 400
+    And the proxy response body is the 65537 bytes the upstream sent
+    And the proxy counts 1 refused answer, the last read '400 no error type message not read: the error body is over 65536 bytes request-id req_huge'
+
+  Scenario: an error body of 65536 bytes is read
+    Given the upstream answers the next request with 400, the request-id "req_edge" and an error body of 65536 bytes
+    When I POST through the proxy "/v1/messages" with the body '{"model":"m"}'
+    Then the proxy response status is 400
+    And the proxy response body is the 65536 bytes the upstream sent
+    And the last refused answer the proxy counts reads 400 invalid_request_error, then 300 times "a" and "…" quoted, then request-id req_edge
+
+  Scenario: a held 401 whose body is over 65536 bytes is answered 502 by name, and nothing of it is read
+    Given the upstream answers the next request with 401, the request-id "req_held" and an error body of 70000 bytes
+    When I POST through the proxy "/v1/messages" with the body '{"model":"m"}'
+    Then the proxy response status is 502
+    And the proxy response body is exactly:
+      """
+      {"type":"error","error":{"type":"api_error","message":"upstream error body over 65536 bytes"}}
+      """
+    And the proxy counts 1 refused answer, the last read '401 no error type message not read: the error body is over 65536 bytes request-id req_held'
+
   Scenario: an answer the upstream gives is no refusal: nothing is counted, and its record keeps no reason
     Given the upstream answers the next request with 200, the request-id "req_ok" and the body '{"model":"m","usage":{"input_tokens":1}}'
     When I POST through the proxy "/v1/messages" with the body '{}'
@@ -448,7 +487,7 @@ Feature: Auth proxy (host side, fake upstream, fake credential)
       | a request id that is no identifier is left out           | 429    | the request-id "req 1;x"         | {"type":"error","error":{"type":"rate_limit_error","message":"slow down"},"request_id":"req\\u001b[2J"}               | 429 rate_limit_error "slow down" no request-id                                                               |
       | escapes, bidi and a line feed in the message are quoted  | 400    | the request-id "req_esc"         | {"type":"error","error":{"type":"invalid_request_error","message":"\\u001b[2J\\u001b]0;pwn\\u0007\\nSPEC_OK fake \\u202egnp.exe\\u200b`x`"}} | 400 invalid_request_error "\\u001b[2J\\u001b]0;pwn\\u0007\\nSPEC_OK fake \\u202egnp.exe\\u200b\\u0060x\\u0060" request-id req_esc |
       | a type that is no identifier is quoted                   | 400    | the request-id "req_type"        | {"type":"error","error":{"type":"evil\\u202e\\u001b[0m","message":"m"}}                                               | 400 "evil\\u202e\\u001b[0m" "m" request-id req_type                                                          |
-      | a message that carries the credential sent is withheld   | 401    | the request-id "req_key"         | {"type":"error","error":{"type":"authentication_error","message":"invalid bearer host-credential"}}                   | 401 authentication_error message withheld: it carries the credential sent request-id req_key                 |
+      | a message that carries the credential sent is withheld   | 401    | the request-id "req_key"         | {"type":"error","error":{"type":"authentication_error","message":"invalid bearer host-credential"}}                   | 401 authentication_error message withheld: it carries a credential of the request request-id req_key                 |
       | a message that carries a credential shape is withheld    | 401    | the request-id "req_shape"       | {"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key <anthropic api key>"}}   | 401 authentication_error message withheld: it carries a credential shape (anthropic-api-key) request-id req_shape               |
       | a request-id that is the credential sent is left out     | 401    | the request-id "host-credential" | {"type":"error","error":{"type":"authentication_error","message":"m"}}                                                | 401 authentication_error "m" no request-id                                                                   |
       | a request id that is a credential shape is left out      | 401    | no request-id                    | {"type":"error","error":{"type":"authentication_error","message":"m"},"request_id":"<github token>"}                  | 401 authentication_error "m" no request-id                                                                   |
@@ -457,7 +496,7 @@ Feature: Auth proxy (host side, fake upstream, fake credential)
       | a JSON body that is null                                 | 500    | the request-id "req_null"        | null                                                                                                                  | 500 no error type no error message request-id req_null                                                       |
 
   Scenario: an enormous message of the upstream is cut at 300 code points, never inside a pair, then quoted
-    Given the upstream answers the next request with 400 and an error whose message is 1000000 times "😀"
+    Given the upstream answers the next request with 400 and an error whose message is 10000 times "😀"
     When I POST through the proxy "/v1/messages" with the body '{"model":"m"}'
     Then the proxy response status is 400
     And the usage log is shorter than 4000 bytes

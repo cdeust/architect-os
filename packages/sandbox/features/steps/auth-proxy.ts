@@ -94,7 +94,9 @@ Given('a fake upstream answering with a server-sent-events stream that carries a
       const given = next.shift();
       if (given !== undefined) {
         res.writeHead(given.status, given.headers);
-        return res.end(given.body);
+        // A faithful upstream that reflects the model asked for, as the 404 of the API does.
+        const model = String((JSON.parse(body || '{}') as { model?: unknown }).model);
+        return res.end(given.body.replace('<model received>', model));
       }
       // A credential the upstream has revoked: the API answers 401 to it, in JSON, whatever the request.
       if (String(req.headers.authorization).startsWith('Bearer revoked-')) {
@@ -731,9 +733,25 @@ Then('the usage log is shorter than {int} bytes', function (bytes: number) {
 });
 
 Then(
-  'the last refused answer the proxy counts reads {int} invalid_request_error, then {int} times {string} and {string} quoted, then request-id req_big',
-  function (status: number, times: number, text: string, cut: string) {
+  'the last refused answer the proxy counts reads {int} invalid_request_error, then {int} times {string} and {string} quoted, then request-id {word}',
+  function (status: number, times: number, text: string, cut: string, id: string) {
     const { last } = running(scenario(this)).refusals();
-    assert.equal(last, `${status} invalid_request_error "${text.repeat(times)}${cut}" request-id req_big`);
+    assert.equal(last, `${status} invalid_request_error "${text.repeat(times)}${cut}" request-id ${id}`);
   },
 );
+
+Given(
+  'the upstream answers the next request with {int}, the request-id {string} and an error body of {int} bytes',
+  function (status: number, id: string, bytes: number) {
+    const head = '{"type":"error","error":{"type":"invalid_request_error","message":"';
+    const body = `${head}${'a'.repeat(bytes - head.length - 3)}"}}`;
+    scenario(this).next.push({ status, headers: { ...JSON_TYPE, 'request-id': id }, body });
+  },
+);
+
+Then('the proxy response body is the {int} bytes the upstream sent', function (bytes: number) {
+  const { response, seen } = scenario(this);
+  assert.equal(seen.length, 1);
+  assert.equal(Buffer.byteLength(response?.text ?? ''), bytes);
+  assert.ok(response?.text.startsWith('{"type":"error"'));
+});
