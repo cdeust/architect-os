@@ -523,8 +523,9 @@ When(
       proposal.risks = ['A <b>bold</b> risk.'];
       item.visibleChange = '\n\n- ```text\n  A <b>bold</b> risk.\n  ```\n\n## How the work';
     } else if (field === 'plan prose') {
-      proposal.objective = 'First paragraph.\n\n# Notes\nNext\tline.';
-      item.visibleChange = '```text\nFirst paragraph.\n\n# Notes\nNext\\u{9}line.\n```\n';
+      // A tab is refused at reading (journal, §282): the prose keeps its blank line, heading mark and inner spaces.
+      proposal.objective = 'First paragraph.\n\n# Notes\nNext  line.';
+      item.visibleChange = '```text\nFirst paragraph.\n\n# Notes\nNext  line.\n```\n';
     } else {
       assert.fail(field);
     }
