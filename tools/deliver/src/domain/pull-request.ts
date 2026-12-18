@@ -4,7 +4,7 @@
 // the delivery requirements. Pure: the record is read and checked by its schema before it reaches here (`ParseRecord`).
 
 import { createHash } from 'node:crypto';
-import { quotedLine, REPORT_DOCUMENT, unseenCharacters } from '@architect-os/contracts';
+import { eachValue, REPORT_DOCUMENT, unseenCharacters } from '@architect-os/contracts';
 import type { Reason } from './ports.js';
 import type { Target } from './target.js';
 
@@ -256,20 +256,21 @@ export function committedReport(
 }
 
 /**
- * The report as the body shows it (journal, §287): in each text a session wrote, a zero-width space after the first
+ * The report as the body shows it (journal, §287): in each value the report holds, a zero-width space after the first
  * letter of each word by which GitHub ends an issue at merge, and nothing else changed. GitHub's documentation
  * (« Linking a pull request to an issue ») reads those words in the description of a pull request and says nothing of a
- * code block, where the report quotes what the sessions wrote: without this, a review that quotes `closes #1` could end
- * that issue. A session writes only the quoted lines (`quotedLine`); the words of the host, a check named `fix` among
- * them, are copied as the host wrote them.
+ * code block or a code span, where the report puts what the sessions wrote and every value the host took from the
+ * step (a command, a path, a name): without this, a check that runs `npm test -- 'fixes #12'` could end that issue. The
+ * literal words of the host's form are copied as they are (`eachValue`). The committed page keeps its values as they
+ * were given, every character readable: the space is put in the body only, which GitHub reads.
  */
 export function shownReport(report: string): string {
   return report
     .split('\n')
     .map((line) =>
-      quotedLine(line)
-        ? line.replace(keywords(), (word) => `${word.slice(0, 1)}\u200b${word.slice(1)}`)
-        : line,
+      eachValue(line, (value) =>
+        value.replace(keywords(), (word) => `${word.slice(0, 1)}\u200b${word.slice(1)}`),
+      ),
     )
     .join('\n');
 }
@@ -288,7 +289,7 @@ export function pullRequestBody(report: string, record: StepRecordView, delivere
     '',
     `This pull request was opened by Architect OS (\`npm run deliver\`) for the step ${code(record.step)} at the commit ${code(delivered.hash)}. Outcome of the step: ${code(record.outcome)}.`,
     '',
-    `The report above is [${code(`steps/${delivered.name}/${REPORT_DOCUMENT}`)}](${blobAddress(delivered, REPORT_DOCUMENT)}) of this commit, at the SHA-256 that [${code(`steps/${delivered.name}/record.json`)}](${blobAddress(delivered, 'record.json')}) binds, with one difference: in each text the report quotes, a zero-width space follows the first letter of each word by which GitHub ends an issue at merge, so that none ends one; the words of the host are as the report holds them. No model wrote this part: the host rendered it from typed fields of that record${delivered.changedFiles?.length ? ' and the change from its first parent' : ' alone'}.`,
+    `The report above is [${code(`steps/${delivered.name}/${REPORT_DOCUMENT}`)}](${blobAddress(delivered, REPORT_DOCUMENT)}) of this commit, at the SHA-256 that [${code(`steps/${delivered.name}/record.json`)}](${blobAddress(delivered, 'record.json')}) binds, with one difference: in each value the report holds, quoted in a block or in a code span, a zero-width space follows the first letter of each word by which GitHub ends an issue at merge, so that none ends one; the words of the host's form are as the report holds them. No model wrote this part: the host rendered it from typed fields of that record${delivered.changedFiles?.length ? ' and the change from its first parent' : ' alone'}.`,
     '',
     '### What was asked',
     '',

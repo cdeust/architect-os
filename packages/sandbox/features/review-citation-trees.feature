@@ -108,7 +108,17 @@ Feature: the host finds each line a review cites in the worktree the build left,
       When the host reads "c.txt" at that commit, with a bound of 100 bytes
       Then it reads nothing
 
+    Scenario: a byte order mark the commit holds is kept, as the worktree reader keeps it
+      Given a repository whose commit holds "c.txt" with the bytes "efbbbf780a"
+      When the host reads "c.txt" at that commit, with a bound of 100 bytes
+      Then it reads the text "{bom}x\n"
+
     Scenario: a link the commit holds is no file to quote, though its target is
       Given a repository whose commit holds "l.txt" as a link to "a.txt"
       When the host reads "l.txt" at that commit, with a bound of 100 bytes
       Then it reads nothing
+
+    Scenario: the real step dependencies read a file at a commit of the repository they run in, not on its disk
+      Given a repository whose commit holds "c.txt" with the text "first\nsecond\n", which the worktree then changes
+      When the real step dependencies of a process running in that repository read "c.txt" at that commit
+      Then it reads the text "first\nsecond\n"

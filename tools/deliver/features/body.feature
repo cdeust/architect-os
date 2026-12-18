@@ -21,7 +21,7 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
 
         This pull request was opened by Architect OS (`npm run deliver`) for the step `step` at the commit `1111111111111111111111111111111111111111`. Outcome of the step: `passed`.
 
-        The report above is [`steps/step/report.md`](https://github.com/cdeust/architect-os/blob/1111111111111111111111111111111111111111/steps/step/report.md) of this commit, at the SHA-256 that [`steps/step/record.json`](https://github.com/cdeust/architect-os/blob/1111111111111111111111111111111111111111/steps/step/record.json) binds, with one difference: in each text the report quotes, a zero-width space follows the first letter of each word by which GitHub ends an issue at merge, so that none ends one; the words of the host are as the report holds them. No model wrote this part: the host rendered it from typed fields of that record alone.
+        The report above is [`steps/step/report.md`](https://github.com/cdeust/architect-os/blob/1111111111111111111111111111111111111111/steps/step/report.md) of this commit, at the SHA-256 that [`steps/step/record.json`](https://github.com/cdeust/architect-os/blob/1111111111111111111111111111111111111111/steps/step/record.json) binds, with one difference: in each value the report holds, quoted in a block or in a code span, a zero-width space follows the first letter of each word by which GitHub ends an issue at merge, so that none ends one; the words of the host's form are as the report holds them. No model wrote this part: the host rendered it from typed fields of that record alone.
 
         ### What was asked
 
@@ -82,7 +82,7 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
 
         This pull request was opened by Architect OS (`npm run deliver`) for the step `step` at the commit `1111111111111111111111111111111111111111`. Outcome of the step: `refused`.
 
-        The report above is [`steps/step/report.md`](https://github.com/cdeust/architect-os/blob/1111111111111111111111111111111111111111/steps/step/report.md) of this commit, at the SHA-256 that [`steps/step/record.json`](https://github.com/cdeust/architect-os/blob/1111111111111111111111111111111111111111/steps/step/record.json) binds, with one difference: in each text the report quotes, a zero-width space follows the first letter of each word by which GitHub ends an issue at merge, so that none ends one; the words of the host are as the report holds them. No model wrote this part: the host rendered it from typed fields of that record alone.
+        The report above is [`steps/step/report.md`](https://github.com/cdeust/architect-os/blob/1111111111111111111111111111111111111111/steps/step/report.md) of this commit, at the SHA-256 that [`steps/step/record.json`](https://github.com/cdeust/architect-os/blob/1111111111111111111111111111111111111111/steps/step/record.json) binds, with one difference: in each value the report holds, quoted in a block or in a code span, a zero-width space follows the first letter of each word by which GitHub ends an issue at merge, so that none ends one; the words of the host's form are as the report holds them. No model wrote this part: the host rendered it from typed fields of that record alone.
 
         ### What was asked
 
@@ -303,11 +303,12 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
         | Deliver ${name}          | @x#1 | Deliver @{zw}x#{zw}1        |
         | ${name} and ${name}      | step | step and ${name}            |
 
-  Rule: no word a session wrote in the report ends an issue: a zero-width space follows the first letter of each, nothing else changes
+  Rule: no value the report holds ends an issue: a zero-width space follows the first letter of each such word, nothing else changes
 
     GitHub reads the words that end an issue in the description of a pull request, and its documentation says nothing
-    of a code block (« Linking a pull request to an issue »): a text the report quotes is in one, so each such word of
-    a quoted line is made inert. A session writes only the quoted lines; the words of the host are copied as they are.
+    of a code block or a code span (« Linking a pull request to an issue »). The report puts every value in one of them:
+    each text a session wrote in a block, each value the host took from the step (a command, a path, a name) in a code
+    span. Each such word of a value is made inert; the literal words of the host's form are copied as they are.
 
     Scenario Outline: a report that quotes "<quoted>"
       Given the record of a step that passed, with one check and one review that accepted its criterion
@@ -324,11 +325,60 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
         | close, closed, fix, resolve #5 | c{zw}lose, c{zw}losed, f{zw}ix, r{zw}esolve #5 |
         | disclosed prefixes unresolved  | disclosed prefixes unresolved          |
 
-    Scenario: a check the host names "fix" is copied as the report holds it, beside a quoted line made inert
+    Scenario: the words of the host's form are copied as they are, a value in a code span beside them made inert
       Given the record of a step that passed, with one check and one review that accepted its criterion
-      And the report of the step names the check "fix" and quotes "fixes #1" in a block
+      And the report of the step holds the host line "The host fixed nothing in `fix`." and quotes "fixes #1" in a block
       When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
-      Then the body opens with the report, its host line "- `fix`: runs `npm run fix`, for at most 1 minute: passed." as written and its quoted line now "f{zw}ixes #1"
+      Then the body opens with the report, its host line now "The host fixed nothing in `f{zw}ix`." and its quoted line now "f{zw}ixes #1"
+
+    Scenario Outline: a <point> that holds "<value>" ends no issue
+      Given the record of a step that passed, with one check and one review that accepted its criterion
+      And the report of the step holds a line of the host with the <point> "<value>"
+      When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
+      Then no word of the body ends an issue
+      And the body holds the value as given, a zero-width space after the first letter of each word that ends an issue
+
+      Examples:
+        | point            | value                  |
+        | command argument | fix #1                 |
+        | command argument | fixes #12              |
+        | command argument | fixed #3               |
+        | command argument | close #4               |
+        | command argument | closes owner/repo#3    |
+        | command argument | closed #5              |
+        | command argument | resolve #6             |
+        | command argument | resolves #7            |
+        | command argument | resolved #8            |
+        | command argument | FIXES #9               |
+        | command argument | Closes: #10            |
+        | path             | fix #1/a.ts            |
+        | path             | src/fixes #12.ts       |
+        | path             | fixed #3               |
+        | path             | close #4               |
+        | path             | closes owner/repo#3    |
+        | path             | closed #5              |
+        | path             | resolve #6             |
+        | path             | resolves #7            |
+        | path             | docs/resolved #8.md    |
+        | path             | FIXES #9               |
+        | path             | Closes: #10            |
+
+    Scenario Outline: a title whose name holds "<name>" ends no issue
+      Then the title of the template "Deliver the step ${name}" for the name "<name>" ends no issue
+
+      Examples:
+        | name                |
+        | fix #1              |
+        | fixes #12           |
+        | fixed #3            |
+        | close #4            |
+        | closes owner/repo#3 |
+        | closed #5           |
+        | resolve #6          |
+        | resolves #7         |
+        | resolved #8         |
+        | FIXES #9            |
+        | Closes: #10         |
 
   Rule: the report is read from the commit at the SHA-256 the record binds, strict UTF-8, or refused by name
 

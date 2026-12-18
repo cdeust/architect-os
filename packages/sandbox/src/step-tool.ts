@@ -748,8 +748,8 @@ async function verdictOf(
   claims: { id: string; status: 'verified' | 'refuted' | 'not_checked' }[];
   levels?: Record<FindingLevel, number>;
   scenarios?: number;
-  /** The lines it cites that the host found only at the commit the build started from (`baseLines`). */
-  base: CitedLine[];
+  /** The lines it cites that the host found only at the commit the build started from (`baseLines`); none if refused. */
+  base?: CitedLine[];
 }> {
   if (output === undefined) return invalid('la session n’a donné aucune sortie structurée');
   let verdict: ReturnType<typeof parseReviewVerdict>;
@@ -793,7 +793,6 @@ function invalid(why: string) {
     findings: 0,
     criteria: [],
     claims: [],
-    base: [],
   };
 }
 
@@ -1277,7 +1276,10 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       step,
       claims: given,
       verdicts: Object.fromEntries(outcomes.map(({ config, verdict }) => [config.name, verdict.file])),
-      based: outcomes.flatMap(({ verdict }) => verdict.base),
+      based: outcomes
+        .map(({ verdict }) => verdict.base)
+        .filter((base) => base !== undefined)
+        .flat(),
     });
     // Relu par son propre schéma : ce que la porte refuserait n'entre pas dans le worktree.
     const recordText = json(stepRecordSchema().parse(record));

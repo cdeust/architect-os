@@ -2,7 +2,13 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { quotedLine, unseenCharacters, type PageLine, type PlanForm } from '@architect-os/contracts';
+import {
+  hostWords,
+  quotedLine,
+  unseenCharacters,
+  type PageLine,
+  type PlanForm,
+} from '@architect-os/contracts';
 import type { GivenClaim } from '../../src/build-claims.js';
 import type { DeliveryDemands } from '../../src/delivery-target.js';
 import { loadPlanForm, readPlanFormText } from '../../src/intent-source.js';
@@ -135,6 +141,33 @@ const form = (): PlanForm => loadPlanForm();
 Given('the report source {string}', function (name: string) {
   this.state['report'] = sourced(name);
 });
+
+Given(
+  'the report source {string}, whose check {string} runs with the argument {string}',
+  function (name: string, check: string, argument: string) {
+    const scene = sourced(name);
+    const checks = scene.source.step.checks!.map((each) =>
+      each.name === check ? { ...each, command: [...each.command, argument] } : each,
+    );
+    assert.ok(
+      checks.some((each) => each.command.includes(argument)),
+      check,
+    );
+    this.state['report'] = { ...scene, source: { ...scene.source, step: { ...scene.source.step, checks } } };
+  },
+);
+
+Then('the report shows the command {string} in a code span', function (command: string) {
+  const report = scene(this).report!;
+  assert.ok(report.includes('`' + command + '`'), report);
+});
+
+Then(
+  'the words of the host outside its code spans are those of the report of the source {string}',
+  function (name: string) {
+    assert.equal(hostWords(scene(this).lines!), hostWords(reportLines(form(), source(name))));
+  },
+);
 
 /** The lines of a corpus, the empty ones left out: a text of several lines, and one line for a field of one. */
 const corpus = (file: string) =>

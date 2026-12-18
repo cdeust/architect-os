@@ -63,6 +63,21 @@ Feature: the report of a step, once its last review is over (journal, §287)
       Then every line of the report a session wrote is empty or four spaces in at least, and each of its blocks follows an empty line of the host
       And the lines of the host are those of the report of the source "passed", in the same order
 
+    Scenario Outline: a value the step gives the host stands in a code span, never in its words: "<argument>"
+      Deliver makes inert each word that ends an issue in a value, and only there (`eachValue`): a value the host
+      took from the step must stand in a code span, the words of its form outside any.
+
+      Given the report source "passed", whose check "types" runs with the argument "<argument>"
+      When the host lays out its report
+      Then the report shows the command "npm run typecheck '<argument>'" in a code span
+      And the words of the host outside its code spans are those of the report of the source "passed"
+
+      Examples:
+        | argument            |
+        | fixes #12           |
+        | closes owner/repo#3 |
+        | RESOLVED: #8        |
+
     Scenario Outline: the bytes of the page tell each line a session wrote from the lines of the host: <case>
       Deliver holds only the bytes of the page, and makes inert the words that end an issue in the lines a session
       wrote alone (`quotedLine`): the host writes no line of its own four spaces in.

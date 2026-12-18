@@ -76,7 +76,20 @@ export function hostWords(lines: readonly PageLine[]): string {
     .filter(({ quoted }) => !quoted)
     .map(({ text }) => text)
     .join('\n')
-    .replace(/(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g, '');
+    .replace(codeSpans(), '');
+}
+
+/** Each code span of a text, its fences included: a span closes on the first run of its own length. */
+const codeSpans = () => /(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g;
+
+/**
+ * A line of a page read from its bytes, `value` applied to each value it holds (journal, §287): the whole line when a
+ * session wrote it (`quotedLine`), each code span of a line of the host, where the host puts every value it writes
+ * (`codeSpan`, `commandLine`, `inWords`). The words of the host outside a span, the literal text of its form, are left
+ * as they are.
+ */
+export function eachValue(line: string, value: (text: string) => string): string {
+  return quotedLine(line) ? value(line) : line.replace(codeSpans(), value);
 }
 
 /**

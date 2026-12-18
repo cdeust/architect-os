@@ -2,26 +2,21 @@
 // store and never from the disk or the index (`committedTree`), at the commit the pass started from, which its
 // admission binds. The path comes from a verdict, written by a model: it never reaches git as a pathspec. The whole
 // tree of the commit is listed once, and the path is looked up in that listing by equality.
-import { committedTree, type CommittedEntry, type CommittedTree } from './committed-tree.js';
+import { committedTree } from './committed-tree.js';
 import type { SourceReader } from './cited-trees.js';
 
 /**
  * A reader of the files of `commit` in the repository at `root`, as the worktree reader gives them: the text of a
- * regular file of at most `maxBytes`, in strict UTF-8, or `undefined`. Git is run on the first read only, then each
- * text once; it throws if git fails.
+ * regular file of at most `maxBytes`, in strict UTF-8, its byte order mark kept as the worktree reader keeps it, or
+ * `undefined`. The tree is listed once, when the reader is made; a file is read by one git process when it is asked
+ * for. It throws if git fails.
  */
 export function committedSourceReader(root: string, commit: string, maxBytes: number): SourceReader {
-  let tree: CommittedTree | undefined;
-  let files: Map<string, CommittedEntry> | undefined;
-  const texts = new Map<string, string | undefined>();
+  const tree = committedTree(root, [], 60_000, commit);
+  const files = new Map(tree.entries.filter(({ regular }) => regular).map((entry) => [entry.path, entry]));
   return (path) => {
-    if (texts.has(path)) return texts.get(path);
-    tree ??= committedTree(root, [], 60_000, commit);
-    files ??= new Map(tree.entries.filter(({ regular }) => regular).map((entry) => [entry.path, entry]));
     const entry = files.get(path);
-    const text = entry === undefined || entry.size > maxBytes ? undefined : strict(tree.bytes([entry])[0]!);
-    texts.set(path, text);
-    return text;
+    return entry === undefined || entry.size > maxBytes ? undefined : strict(tree.bytes([entry])[0]!);
   };
 }
 

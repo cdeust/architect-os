@@ -3,7 +3,10 @@
 import assert from 'node:assert/strict';
 import { rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
 import { committedSourceReader } from '../../src/committed-source.js';
+import type { CodeProcess } from '../../src/code-tool.js';
+import { stepDependencies } from '../../src/step-tool.js';
 import { Given, Then, When, stored, type SandboxWorld } from './helpers.js';
 import { fixtureGit, throwawayRepository } from './pass-repository.js';
 import { playedStep, startingCommit } from './step-tool.js';
@@ -73,9 +76,30 @@ When(
 );
 
 Then('it reads the text {string}', function (text: string) {
-  assert.equal(this.state['committedText'], text.replaceAll('\\n', '\n'));
+  assert.equal(this.state['committedText'], text.replaceAll('\\n', '\n').replaceAll('{bom}', '\ufeff'));
 });
 
 Then('it reads nothing', function () {
   assert.equal(this.state['committedText'], undefined);
 });
+
+When(
+  'the real step dependencies of a process running in that repository read {string} at that commit',
+  function (path: string) {
+    const { root, commit } = committed(this);
+    // Step runs in a worktree linked to the repository (`rootOf`), whose objects it shares.
+    const linked = join(root, '.claude', 'worktrees', 'step');
+    fixtureGit(root, 'worktree', 'add', '-q', '--detach', linked, 'HEAD');
+    writeFileSync(join(linked, path), 'changed in the linked worktree\n');
+    // The worktree then moves on: its `HEAD` is no longer the commit asked for.
+    fixtureGit(linked, 'commit', '-q', '-a', '-m', 'third');
+    const proc = {
+      argv: ['node', 'step.ts', '/a/b'],
+      env: {},
+      cwd: () => linked,
+      stdout: new PassThrough(),
+      stderr: new PassThrough(),
+    } as unknown as CodeProcess;
+    this.state['committedText'] = stepDependencies(proc).readCommitted(commit)(path);
+  },
+);

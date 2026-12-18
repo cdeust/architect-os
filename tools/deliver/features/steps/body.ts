@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { codeSpan, commandLine } from '@architect-os/contracts';
 import {
   bodyFits,
   committedReport,
@@ -25,6 +26,8 @@ interface Scene {
   stepFiles?: readonly string[];
   report?: string;
   body?: string;
+  /** The line of the host a scenario put a value of the step in. */
+  value?: string;
 }
 
 /** What the delivery of a scenario required unless it says otherwise: no check of the step, a gate and a workflow. */
@@ -182,34 +185,62 @@ Then(
 );
 
 Given(
-  'the report of the step names the check {string} and quotes {string} in a block',
-  function (check: string, quoted: string) {
-    scene(this).report =
-      STEP_REPORT +
-      '\n- `' +
-      check +
-      '`: runs `npm run ' +
-      check +
-      '`, for at most 1 minute: passed.\n\n    ' +
-      quoted +
-      '\n';
+  'the report of the step holds the host line {string} and quotes {string} in a block',
+  function (line: string, quoted: string) {
+    scene(this).report = STEP_REPORT + '\n' + line + '\n\n    ' + quoted + '\n';
   },
 );
 
 Then(
-  'the body opens with the report, its host line {string} as written and its quoted line now {string}',
+  'the body opens with the report, its host line now {string} and its quoted line now {string}',
   function (line: string, shown: string) {
     const body = scene(this).body as string;
-    const report = STEP_REPORT + '\n' + line + '\n\n    ' + shown.replaceAll('{zw}', '\u200b') + '\n';
+    const zw = (text: string) => text.replaceAll('{zw}', '\u200b');
+    const report = STEP_REPORT + '\n' + zw(line) + '\n\n    ' + zw(shown) + '\n';
     assert.ok(body.startsWith(report + '\n## Delivery\n\n'), body);
   },
 );
 
-Then('no word of the body ends an issue', function () {
-  assert.doesNotMatch(
-    scene(this).body as string,
-    /\b(close|closes|closed|fix|fixes|fixed|resolve|resolves|resolved)\b/i,
+/** A line of the host for each place the layout writes a value of the step, as the layout of the report writes it. */
+const VALUE_LINES: Readonly<Record<string, (value: string) => string>> = {
+  'command argument': (value) =>
+    '- `check`: runs ' + commandLine(['npm', 'test', '--', value]) + ', for at most 1 minute: passed.',
+  path: (value) => 'The text of each criterion is in ' + codeSpan(value) + ', next to this page.',
+};
+
+for (const [point, line] of Object.entries(VALUE_LINES))
+  Given(
+    `the report of the step holds a line of the host with the ${point} {string}`,
+    function (value: string) {
+      scene(this).value = line(value);
+      scene(this).report = STEP_REPORT + '\n' + line(value) + '\n';
+    },
   );
+
+Then(
+  'the body holds the value as given, a zero-width space after the first letter of each word that ends an issue',
+  function () {
+    const { body, value } = scene(this);
+    const shown = value!.replace(
+      new RegExp(KEYWORD.source, 'gi'),
+      (word) => word[0] + '\u200b' + word.slice(1),
+    );
+    assert.ok((body as string).split('\n').includes(shown), body as string);
+  },
+);
+
+Then(
+  'the title of the template {string} for the name {string} ends no issue',
+  function (template: string, name: string) {
+    assert.doesNotMatch(pullRequestTitle(template, name), KEYWORD);
+  },
+);
+
+/** A word by which GitHub ends an issue (« Linking a pull request to an issue »), written apart from the code. */
+const KEYWORD = /\b(close|closes|closed|fix|fixes|fixed|resolve|resolves|resolved)\b/i;
+
+Then('no word of the body ends an issue', function () {
+  assert.doesNotMatch(scene(this).body as string, KEYWORD);
 });
 
 Then('the body of the pull request is:', function (expected: string) {
