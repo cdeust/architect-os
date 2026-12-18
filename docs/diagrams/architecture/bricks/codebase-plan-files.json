@@ -1,0 +1,24 @@
+{
+  "anchor": "approve-admit",
+  "slot": 6,
+  "title": "The files of a Plan in the code graph",
+  "status": "ready",
+  "text": "plan prepare-graph reads the repository with the pinned, attested Codebase under srt, profile codebase, no network, its graph in a private folder; it names each file known or unknown, as data, bound to no approval (§276).",
+  "practice": {
+    "name": "Plan mode",
+    "pages": "p. 19-20"
+  },
+  "paths": [
+    "tools/plan/src/application/code-graph-preview.ts",
+    "tools/plan/src/domain/code-graph.ts",
+    "tools/plan/src/infrastructure/sandbox-code-graph.ts",
+    "packages/sandbox/profiles/codebase.json",
+    "tools/runtime/codebase-pins"
+  ],
+  "evidence": [
+    "tools/plan/features/code-graph.feature",
+    "features/sandbox/code-graph.feature",
+    "features/sandbox/escape.feature",
+    "features/infra/codebase-provision.feature"
+  ]
+}
