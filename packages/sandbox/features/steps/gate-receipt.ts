@@ -84,187 +84,142 @@ Then('the Gate receipt carries the original report, base, commit and directory i
   assert.equal(readGateReceipt(r.root, r.tree), another);
   assert.deepEqual(fs.readdirSync(dirname(r.file)), ['latest.json']);
 });
+/** One publication the Gate must refuse: its base document, its report, and where it is published from. */
+interface Publication {
+  readonly doc: Record<string, unknown>;
+  sha: string;
+  text: string;
+  run: string;
+  root: string;
+  tree: string;
+}
+
+type Spoil = (p: Publication, r: Fixture) => void;
+
+const regular = (r: Fixture) => {
+  const file = join(r.dir, 'regular');
+  writeFileSync(file, '');
+  return file;
+};
+
+/** The ways a publication is invalid: the document, the commit, the report, or the places it is published from. */
+const INVALID_PUBLICATION: Record<string, Spoil> = {
+  job: (p) => void (p.doc['job'] = 'macos'),
+  'base commit': (p) => void (p.doc['sha'] = another),
+  count: (p) => void (p.doc['count'] = 2),
+  'negative count': (p) => void (p.doc['count'] = -1),
+  shape: (p) => void (p.doc['extra'] = true),
+  pickles: (p) => void (p.doc['pickles'] = [9]),
+  sha: (p) => void (p.sha = 'BAD'),
+  'red report': (p) => void (p.text = p.text.replace('VERTE', 'ROUGE')),
+  'report commit': (p) => void (p.text = p.text.replace(sha, another)),
+  'workflow prefix': (p) => void (p.text = 'discard\n' + p.text),
+  'report line': (p) => void (p.text = p.text.replace('- tête :', 'another - tête :')),
+  'run directory': (p, r) => void (p.run = join(r.dir, 'rAbCd12')),
+  'run name': (p) => void (p.run = join(p.root, 'run', 'xAbCd12')),
+  'regular checkout': (p, r) => void (p.tree = regular(r)),
+  'regular root': (p, r) => {
+    p.root = regular(r);
+    p.run = join(p.root, 'run', 'rAbCd12');
+  },
+};
+
 Then(
   'the Gate refuses to publish an invalid {string} and keeps its previous receipt',
   function (kind: string) {
     const r = stored<Fixture>(this, 'receiptFixture');
     write(r);
-    const doc = JSON.parse(value);
-    let actualSha = sha,
-      text = report,
-      run = r.run;
-    let root = r.root,
-      tree = r.tree;
-    switch (kind) {
-      case 'job':
-        doc.job = 'macos';
-        break;
-      case 'base commit':
-        doc.sha = another;
-        break;
-      case 'count':
-        doc.count = 2;
-        break;
-      case 'negative count':
-        doc.count = -1;
-        break;
-      case 'shape':
-        doc.extra = true;
-        break;
-      case 'pickles':
-        doc.pickles = [9];
-        break;
-      case 'sha':
-        actualSha = 'BAD';
-        break;
-      case 'red report':
-        text = text.replace('VERTE', 'ROUGE');
-        break;
-      case 'report commit':
-        text = text.replace(sha, another);
-        break;
-      case 'workflow prefix':
-        text = 'discard\n' + text;
-        break;
-      case 'report line':
-        text = text.replace('- tête :', 'another - tête :');
-        break;
-      case 'run directory':
-        run = join(r.dir, 'rAbCd12');
-        break;
-      case 'run name':
-        run = join(root, 'run', 'xAbCd12');
-        break;
-      case 'regular checkout':
-        tree = join(r.dir, 'regular');
-        writeFileSync(tree, '');
-        break;
-      case 'regular root':
-        root = join(r.dir, 'regular');
-        writeFileSync(root, '');
-        run = join(root, 'run', 'rAbCd12');
-        break;
-      default:
-        assert.fail(kind);
-    }
-    assert.throws(() => publishGateReceipt(root, tree, run, actualSha, JSON.stringify(doc), text));
+    const spoil = INVALID_PUBLICATION[kind];
+    if (spoil === undefined) assert.fail(kind);
+    const p: Publication = {
+      doc: JSON.parse(value),
+      sha,
+      text: report,
+      run: r.run,
+      root: r.root,
+      tree: r.tree,
+    };
+    spoil(p, r);
+    assert.throws(() => publishGateReceipt(p.root, p.tree, p.run, p.sha, JSON.stringify(p.doc), p.text));
     assert.equal(readGateReceipt(r.root, r.tree), sha);
   },
 );
+
+/** One retained receipt the reader must refuse: the record read back, and the places it is read from. */
+interface Retained {
+  readonly record: Record<string, any>;
+  readonly other: string;
+  root: string;
+  tree: string;
+}
+
+type Corrupt = (c: Retained, r: Fixture) => void;
+
+/** Edits of the record itself, written back over the retained file. */
+const RECORD_EDITS: Record<string, Corrupt> = {
+  version: (c) => void (c.record['version'] = 'v0'),
+  job: (c) => void (c.record['job'] = 'macos'),
+  commit: (c) => void (c.record['sha'] = another),
+  'run identifier': (c) => void (c.record['run'] = 'r!'),
+  'uppercase sha': (c) => void (c.record['sha'] = 'A'.repeat(40)),
+  'malformed sha prefix': (c) => void (c.record['sha'] = 'x' + sha),
+  'malformed sha suffix': (c) => void (c.record['sha'] = sha + 'x'),
+  'root device': (c) => void (c.record['root'].device += '1'),
+  'root inode': (c) => void (c.record['root'].inode += '1'),
+  'checkout device': (c) => void (c.record['checkout'].device += '1'),
+  'checkout inode': (c) => void (c.record['checkout'].inode += '1'),
+  digest: (c) => void (c.record['digest'] = 'a'.repeat(64)),
+  'report bytes': (c) => void (c.record['report'] += 'changed'),
+  'base bytes': (c) => void (c.record['base'] += ' '),
+  'green digest over red bytes': (c) => {
+    c.record['report'] = c.record['report'].replace('VERTE', 'ROUGE');
+    c.record['digest'] = hash(c.record['base'], c.record['report']);
+  },
+  'extra field': (c) => void (c.record['extra'] = 'v'),
+};
+
+/** Edits of the file, its directory or the places the reader is given: the record stays as published. */
+const FILE_EDITS: Record<string, Corrupt> = {
+  'linked directory': (c, r) => {
+    renameSync(dirname(r.file), c.other);
+    symlinkSync(c.other, dirname(r.file));
+  },
+  'linked root': (c, r) => {
+    symlinkSync(r.root, c.other);
+    c.root = c.other;
+  },
+  'separate checkout': (c) => {
+    mkdirSync(c.other);
+    c.tree = c.other;
+  },
+  hardlinked: (c, r) => linkSync(r.file, c.other),
+  linked: (c, r) => {
+    renameSync(r.file, c.other);
+    symlinkSync(c.other, r.file);
+  },
+  'readable by another account': (_, r) => chmodSync(r.file, 0o644),
+  'extra permission bits': (_, r) => chmodSync(r.file, 0o1600),
+  malformed: (_, r) => writeFileSync(r.file, '{'),
+  'directory at latest': (_, r) => {
+    rmSync(r.file);
+    mkdirSync(r.file);
+  },
+};
+
 Then('the Gate reader refuses a {string} receipt', function (kind: string) {
   const r = stored<Fixture>(this, 'receiptFixture');
   write(r);
-  const record = JSON.parse(readFileSync(r.file, 'utf8'));
-  let root = r.root,
-    tree = r.tree;
-  const other = join(r.dir, 'other');
-  switch (kind) {
-    case 'version':
-      record.version = 'v0';
-      break;
-    case 'job':
-      record.job = 'macos';
-      break;
-    case 'commit':
-      record.sha = another;
-      break;
-    case 'run identifier':
-      record.run = 'r!';
-      break;
-    case 'uppercase sha':
-      record.sha = 'A'.repeat(40);
-      break;
-    case 'malformed sha prefix':
-      record.sha = 'x' + sha;
-      break;
-    case 'malformed sha suffix':
-      record.sha = sha + 'x';
-      break;
-    case 'root device':
-      record.root.device += '1';
-      break;
-    case 'root inode':
-      record.root.inode += '1';
-      break;
-    case 'checkout device':
-      record.checkout.device += '1';
-      break;
-    case 'checkout inode':
-      record.checkout.inode += '1';
-      break;
-    case 'digest':
-      record.digest = 'a'.repeat(64);
-      break;
-    case 'report bytes':
-      record.report += 'changed';
-      break;
-    case 'base bytes':
-      record.base += ' ';
-      break;
-    case 'green digest over red bytes':
-      record.report = record.report.replace('VERTE', 'ROUGE');
-      record.digest = hash(record.base, record.report);
-      break;
-    case 'extra field':
-      record.extra = 'v';
-      break;
-    case 'linked directory':
-      renameSync(dirname(r.file), other);
-      symlinkSync(other, dirname(r.file));
-      break;
-    case 'linked root':
-      symlinkSync(root, other);
-      root = other;
-      break;
-    case 'separate checkout':
-      mkdirSync(other);
-      tree = other;
-      break;
-    case 'hardlinked':
-      linkSync(r.file, other);
-      break;
-    case 'linked':
-      renameSync(r.file, other);
-      symlinkSync(other, r.file);
-      break;
-    case 'readable by another account':
-      chmodSync(r.file, 0o644);
-      break;
-    case 'extra permission bits':
-      chmodSync(r.file, 0o1600);
-      break;
-    case 'malformed':
-      writeFileSync(r.file, '{');
-      break;
-    case 'directory at latest':
-      rmSync(r.file);
-      mkdirSync(r.file);
-      break;
-    default:
-      assert.fail(kind);
-  }
-  if (
-    [
-      'version',
-      'job',
-      'commit',
-      'run identifier',
-      'uppercase sha',
-      'malformed sha prefix',
-      'malformed sha suffix',
-      'root device',
-      'root inode',
-      'checkout device',
-      'checkout inode',
-      'digest',
-      'report bytes',
-      'base bytes',
-      'green digest over red bytes',
-      'extra field',
-    ].includes(kind)
-  )
-    writeFileSync(r.file, JSON.stringify(record));
-  assert.equal(readGateReceipt(root, tree), undefined);
+  const c: Retained = {
+    record: JSON.parse(readFileSync(r.file, 'utf8')),
+    other: join(r.dir, 'other'),
+    root: r.root,
+    tree: r.tree,
+  };
+  const edit = RECORD_EDITS[kind] ?? FILE_EDITS[kind];
+  if (edit === undefined) assert.fail(kind);
+  edit(c, r);
+  if (kind in RECORD_EDITS) writeFileSync(r.file, JSON.stringify(c.record));
+  assert.equal(readGateReceipt(c.root, c.tree), undefined);
 });
 Then('a failed Gate publication keeps the previous receipt and removes its partial copy', function () {
   const r = stored<Fixture>(this, 'receiptFixture');
@@ -296,39 +251,46 @@ Then('a failed Gate publication keeps the previous receipt and removes its parti
   assert.equal(readGateReceipt(r.root, r.tree), sha);
 });
 
-Then('the retained Gate receipt exercises {string}', function (kind: string) {
-  const r = stored<Fixture>(this, 'receiptFixture');
-  if (kind === 'invalid directory message') {
+/** The kinds that publish or read without a retained receipt, or that fail the publication itself. */
+const PLAIN: Record<string, (r: Fixture) => void> = {
+  'invalid directory message': (r) => {
     const file = join(r.dir, 'file');
     writeFileSync(file, '');
     assert.throws(
       () => publishGateReceipt(r.root, file, r.run, sha, value, report),
       /GATE_RECEIPT_DIRECTORY_INVALID/,
     );
-    return;
-  }
-  if (kind === 'invalid proof message') {
+  },
+  'invalid proof message': (r) => {
     assert.throws(() => write(r, sha, value, 'red'), /GATE_RECEIPT_PROOF_INVALID/);
-    return;
-  }
-  if (kind === 'incomplete hash prefix' || kind === 'incomplete hash suffix') {
-    const bad = kind.endsWith('prefix') ? 'x' + sha : sha + 'x';
-    assert.throws(() => write(r, bad, value.replace(sha, bad), report.replace(sha, bad)));
-    return;
-  }
-  if (kind === 'run prefix' || kind === 'run suffix') {
-    const name = kind.endsWith('prefix') ? 'xrAbCd12' : 'rAbCd12x';
-    assert.throws(() => publishGateReceipt(r.root, r.tree, join(r.root, 'run', name), sha, value, report));
-    return;
-  }
-  if (kind === 'private durability') {
-    const opened = new Map<number, string>();
-    const events: string[] = [];
-    const rawOpen = fs.openSync,
-      rawClose = fs.closeSync,
-      rawSync = fs.fsyncSync,
-      rawRename = fs.renameSync;
-    const a = mock.method(fs, 'openSync', (path: fs.PathLike, flags: number, mode?: number) => {
+  },
+  'incomplete hash prefix': (r) => incompleteHash(r, 'x' + sha),
+  'incomplete hash suffix': (r) => incompleteHash(r, sha + 'x'),
+  'run prefix': (r) => publishFromRun(r, 'xrAbCd12'),
+  'run suffix': (r) => publishFromRun(r, 'rAbCd12x'),
+  'private durability': privateDurability,
+  'missing receipt': (r) => {
+    mkdirSync(dirname(r.file), { recursive: true, mode: 0o700 });
+    assert.equal(readGateReceipt(r.root, r.tree), undefined);
+  },
+};
+
+function incompleteHash(r: Fixture, bad: string): void {
+  assert.throws(() => write(r, bad, value.replace(sha, bad), report.replace(sha, bad)));
+}
+
+function publishFromRun(r: Fixture, name: string): void {
+  assert.throws(() => publishGateReceipt(r.root, r.tree, join(r.root, 'run', name), sha, value, report));
+}
+
+/** The calls of a publication on the file system, each noted in `events` by the descriptor it names. */
+function hookPublication(r: Fixture, opened: Map<number, string>, events: string[]) {
+  const rawOpen = fs.openSync,
+    rawClose = fs.closeSync,
+    rawSync = fs.fsyncSync,
+    rawRename = fs.renameSync;
+  return [
+    mock.method(fs, 'openSync', (path: fs.PathLike, flags: number, mode?: number) => {
       const fd = rawOpen(path, flags, mode);
       if (String(path).includes('/publish-') || String(path) === dirname(r.file)) {
         const directory = String(path) === dirname(r.file);
@@ -342,62 +304,65 @@ Then('the retained Gate receipt exercises {string}', function (kind: string) {
         events.push('open ' + opened.get(fd));
       }
       return fd;
-    });
-    const b = mock.method(fs, 'fsyncSync', (fd: number) => {
+    }),
+    mock.method(fs, 'fsyncSync', (fd: number) => {
       events.push('sync ' + opened.get(fd));
       rawSync(fd);
-    });
-    const c = mock.method(fs, 'closeSync', (fd: number) => {
+    }),
+    mock.method(fs, 'closeSync', (fd: number) => {
       if (opened.has(fd)) {
         events.push('close ' + opened.get(fd));
         opened.delete(fd);
       }
       rawClose(fd);
-    });
-    const d = mock.method(fs, 'renameSync', (from: fs.PathLike, to: fs.PathLike) => {
+    }),
+    mock.method(fs, 'renameSync', (from: fs.PathLike, to: fs.PathLike) => {
       assert.equal(to, r.file);
       events.push('rename');
       rawRename(from, to);
-    });
+    }),
+  ];
+}
+
+/** What a publication does to the file system, in order: the private file is synced and closed before the rename. */
+function privateDurability(r: Fixture): void {
+  const opened = new Map<number, string>();
+  const events: string[] = [];
+  const hooks = hookPublication(r, opened, events);
+  syncBuiltinESMExports();
+  try {
+    write(r);
+  } finally {
+    for (const hook of hooks) hook.mock.restore();
     syncBuiltinESMExports();
-    try {
-      write(r);
-    } finally {
-      for (const hook of [a, b, c, d]) hook.mock.restore();
-      syncBuiltinESMExports();
-    }
-    assert.deepEqual(events, [
-      'open file',
-      'sync file',
-      'close file',
-      'rename',
-      'open parent',
-      'sync parent',
-      'close parent',
-    ]);
-    assert.equal(opened.size, 0);
-    return;
   }
-  if (kind === 'missing receipt') {
-    mkdirSync(dirname(r.file), { recursive: true, mode: 0o700 });
-    assert.equal(readGateReceipt(r.root, r.tree), undefined);
-    return;
-  }
-  write(r);
-  if (kind === 'unsafe state directory') {
-    chmodSync(dirname(r.file), 0o755);
-    assert.equal(readGateReceipt(r.root, r.tree), undefined);
-    return;
-  }
+  assert.deepEqual(events, [
+    'open file',
+    'sync file',
+    'close file',
+    'rename',
+    'open parent',
+    'sync parent',
+    'close parent',
+  ]);
+  assert.equal(opened.size, 0);
+}
+
+/** What the reader saw of the descriptor of the retained file while the kind's fault was in place. */
+interface Seen {
+  descriptor: number;
+  read: boolean;
+  readonly close: number[];
+}
+
+/** The calls of the reader on the file system, each wrapped to apply the fault of `kind` and to note what it saw. */
+function hookReader(r: Fixture, kind: string, seen: Seen) {
   const rawFstat = fs.fstatSync,
     rawLstat = fs.lstatSync,
     rawRead = fs.readFileSync,
     rawReal = fs.realpathSync,
     rawClose = fs.closeSync;
-  const close: number[] = [];
-  let descriptor = -1,
-    read = false;
-  const hooks = [
+  return [
     mock.method(fs, 'lstatSync', (path: fs.PathLike, opt?: { bigint?: boolean }) => {
       if (kind === 'physical identities' && (path === r.root || path === r.tree))
         assert.equal(opt?.bigint, true);
@@ -407,25 +372,32 @@ Then('the retained Gate receipt exercises {string}', function (kind: string) {
       return st;
     }),
     mock.method(fs, 'fstatSync', (fd: number) => {
-      descriptor = fd;
+      seen.descriptor = fd;
       const st = rawFstat(fd, { bigint: true });
       if (kind === 'alternate uid') st.uid += 1n;
       if (kind === 'alternate device') st.dev += 1n;
       return st;
     }),
     mock.method(fs, 'readFileSync', (fd: number, encoding: BufferEncoding) => {
-      read = true;
+      seen.read = true;
       assert.equal(encoding, 'utf8');
       return rawRead(fd, encoding);
     }),
     mock.method(fs, 'realpathSync', (path: fs.PathLike) =>
-      kind === 'moved parent after reading' && read && path === dirname(r.file) ? r.dir : rawReal(path),
+      kind === 'moved parent after reading' && seen.read && path === dirname(r.file) ? r.dir : rawReal(path),
     ),
     mock.method(fs, 'closeSync', (fd: number) => {
-      close.push(fd);
+      seen.close.push(fd);
       rawClose(fd);
     }),
   ];
+}
+
+/** Reads the retained receipt through the hooks of `kind`, and holds that its one descriptor is closed. */
+function readThroughHooks(r: Fixture, kind: string): void {
+  const rawFstat = fs.fstatSync;
+  const seen: Seen = { descriptor: -1, read: false, close: [] };
+  const hooks = hookReader(r, kind, seen);
   syncBuiltinESMExports();
   let result;
   try {
@@ -438,9 +410,22 @@ Then('the retained Gate receipt exercises {string}', function (kind: string) {
     result,
     kind === 'physical identities' || kind === 'invalid encoding option' ? sha : undefined,
   );
-  assert.ok(descriptor >= 0);
-  assert.deepEqual(close, [descriptor]);
-  assert.throws(() => rawFstat(descriptor), { code: 'EBADF' });
+  assert.ok(seen.descriptor >= 0);
+  assert.deepEqual(seen.close, [seen.descriptor]);
+  assert.throws(() => rawFstat(seen.descriptor), { code: 'EBADF' });
+}
+
+Then('the retained Gate receipt exercises {string}', function (kind: string) {
+  const r = stored<Fixture>(this, 'receiptFixture');
+  const plain = PLAIN[kind];
+  if (plain !== undefined) return plain(r);
+  write(r);
+  if (kind === 'unsafe state directory') {
+    chmodSync(dirname(r.file), 0o755);
+    assert.equal(readGateReceipt(r.root, r.tree), undefined);
+    return;
+  }
+  readThroughHooks(r, kind);
 });
 
 Then(

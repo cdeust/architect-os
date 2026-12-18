@@ -162,9 +162,14 @@ const SHEET_FILL: Record<Brick['status'], string | undefined> = {
   'n/a': PAPER.chip,
 };
 
-function brickBlock(brick: Brick, model: Model, tops: Map<string, number>, reasons: string[]): string[] {
-  const file = `bricks/${brick.id}.json`;
-  const out: string[] = [];
+/** What a brick is drawn against: the model, the top of each chapter, and the reasons a text does not fit. */
+interface Layout {
+  readonly model: Model;
+  readonly tops: Map<string, number>;
+  readonly reasons: string[];
+}
+
+function brickHead(brick: Brick): string[] {
   const attributes = [
     `id="brick-${brick.id}"`,
     'role="group"',
@@ -172,10 +177,17 @@ function brickBlock(brick: Brick, model: Model, tops: Map<string, number>, reaso
     `data-status="${brick.status === 'n/a' ? 'na' : brick.status}"`,
     brick.components.length > 0 ? `data-components="${brick.components.join(' ')}"` : '',
   ].filter((a) => a !== '');
-  out.push(`<g ${attributes.join(' ')}>`);
-  out.push(`<title>${escapeXml(`${brick.title} · ${badgeLabel(brick)}`)}</title>`);
   const reason = brick.status === 'n/a' ? ` Not applicable: ${brick.reason}` : '';
-  out.push(`<desc>${escapeXml(brick.text + reason)}</desc>`);
+  return [
+    `<g ${attributes.join(' ')}>`,
+    `<title>${escapeXml(`${brick.title} · ${badgeLabel(brick)}`)}</title>`,
+    `<desc>${escapeXml(brick.text + reason)}</desc>`,
+  ];
+}
+
+/** The slot of a brick in its chapter: its badges, its words and its practice. */
+function brickSlot(brick: Brick, { tops, reasons }: Layout): string[] {
+  const file = `bricks/${brick.id}.json`;
   const owner = brick.components.join(' ');
   const word = badgeLabel(brick);
   // A status and a gap id are ASCII (an id is [A-Z][A-Za-z0-9-]*, architecture-files.ts): the measure holds the word.
@@ -187,46 +199,47 @@ function brickBlock(brick: Brick, model: Model, tops: Map<string, number>, reaso
   const body = brick.status === 'n/a' ? `${brick.text} Not applicable: ${brick.reason}` : brick.text;
   const practice = `Playbook: ${practiceWords(brick.practice)}`;
   const lines = slotText(brick.title, body, practice);
-  if (typeof lines === 'string') reasons.push(`${file}: ${lines}`);
-  else {
-    const { x, y } = slotOrigin(tops, brick.anchor, brick.slot);
-    const marks = [
-      square(x + SLOT_PAD, y + 21, brick.status),
-      say(x + SLOT_PAD + 18, y + 32, 'badge', word, { fill: PAPER_LOOK[brick.status].word }),
-    ];
-    if (brick.beyond) {
-      const at = x + SLOT_PAD + 18 + wordWidth + 16;
-      marks.push(say(at, y + 32, 'badge', BEYOND, { fill: PAPER.accentInk }));
-    }
-    out.push(
-      ...slotLines(x, y, brick.slot, { fill: SHEET_FILL[brick.status], marks }, owner, lines, practice),
-    );
+  if (typeof lines === 'string') {
+    reasons.push(`${file}: ${lines}`);
+    return [];
   }
-  const ledger = model.frame.anchors.find((a) => a.kind === 'ledger');
-  if (brick.beyond && ledger) {
-    const said = `Playbook: ${practiceWords(brick.beyond.playbook)}`;
-    const ledgerLines = slotText(brick.title, `architect-os: ${brick.beyond.ours}.`, said);
-    if (typeof ledgerLines === 'string') reasons.push(`${file}: in the ledger, ${ledgerLines}`);
-    else {
-      const { x, y } = slotOrigin(tops, ledger.id, brick.beyond.slot);
-      const marks = [say(x + SLOT_PAD, y + 32, 'badge', BEYOND, { fill: PAPER.accentInk })];
-      out.push(
-        ...slotLines(x, y, brick.beyond.slot, { fill: PAPER.accentWash, marks }, '', ledgerLines, said),
-      );
-    }
+  const { x, y } = slotOrigin(tops, brick.anchor, brick.slot);
+  const marks = [
+    square(x + SLOT_PAD, y + 21, brick.status),
+    say(x + SLOT_PAD + 18, y + 32, 'badge', word, { fill: PAPER_LOOK[brick.status].word }),
+  ];
+  if (brick.beyond) {
+    const at = x + SLOT_PAD + 18 + wordWidth + 16;
+    marks.push(say(at, y + 32, 'badge', BEYOND, { fill: PAPER.accentInk }));
   }
-  out.push('</g>');
-  return out;
+  return slotLines(x, y, brick.slot, { fill: SHEET_FILL[brick.status], marks }, owner, lines, practice);
 }
 
-/** The catalogue, from the model; the reasons a text does not fit go to `reasons`. */
-export function catalogueImage(model: Model, reasons: string[]): string {
-  const { frame } = model;
-  const fit = fitter(reasons, 'frame.json');
-  const lines: string[] = [];
-  const tops = new Map<string, number>();
+/** The slot of a brick in the ledger, when it holds more than the practice it cites. */
+function ledgerSlot(brick: Brick, { model, tops, reasons }: Layout): string[] {
+  const ledger = model.frame.anchors.find((a) => a.kind === 'ledger');
+  if (!brick.beyond || !ledger) return [];
+  const said = `Playbook: ${practiceWords(brick.beyond.playbook)}`;
+  const ledgerLines = slotText(brick.title, `architect-os: ${brick.beyond.ours}.`, said);
+  if (typeof ledgerLines === 'string') {
+    reasons.push(`bricks/${brick.id}.json: in the ledger, ${ledgerLines}`);
+    return [];
+  }
+  const { x, y } = slotOrigin(tops, ledger.id, brick.beyond.slot);
+  const marks = [say(x + SLOT_PAD, y + 32, 'badge', BEYOND, { fill: PAPER.accentInk })];
+  return slotLines(x, y, brick.beyond.slot, { fill: PAPER.accentWash, marks }, '', ledgerLines, said);
+}
 
-  // The lockup: the kicker, the title, the accent rule, then the subtitle.
+function brickBlock(brick: Brick, layout: Layout): string[] {
+  return [...brickHead(brick), ...brickSlot(brick, layout), ...ledgerSlot(brick, layout), '</g>'];
+}
+
+type Fit = ReturnType<typeof fitter>;
+type Frame = Model['frame'];
+
+/** The lockup: the kicker, the title, the accent rule, then the subtitle; the lines of the subtitle too. */
+function lockupLines(frame: Frame, reasons: string[], fit: Fit): { lines: string[]; lead: string[] } {
+  const lines: string[] = [];
   fit(frame.kicker, 'label', RIGHT - LEFT, 'the kicker');
   fit(frame.title, 'diagram-title', RIGHT - LEFT, 'the title');
   lines.push(...lockup(LEFT, frame.kicker, frame.title));
@@ -239,9 +252,13 @@ export function catalogueImage(model: Model, reasons: string[]): string {
     else lead = wrapped;
   }
   lead.forEach((l, i) => lines.push(say(LEFT, 180 + i * 24, 'brick-text', l, { fill: PAPER.text })));
+  return { lines, lead };
+}
 
-  // The legend: each mark, its square, its word and what it means; then ▲ beyond on a line of its own.
-  let y = 180 + 24 * Math.max(lead.length - 1, 0) + 56;
+/** The legend: each mark, its square, its word and what it means; then ▲ beyond on a line of its own. */
+function legendLines(frame: Frame, top: number, reasons: string[], fit: Fit): { lines: string[]; y: number } {
+  const lines: string[] = [];
+  let y = top;
   let x = LEFT;
   for (const status of STATUSES) {
     lines.push(square(x, y - 11, status));
@@ -260,43 +277,69 @@ export function catalogueImage(model: Model, reasons: string[]): string {
   const beyondX = LEFT + Math.ceil(measure(BEYOND, 'badge')!) + 10;
   fit(frame.legend.beyond, 'legend', RIGHT - beyondX, 'legend.beyond');
   lines.push(say(beyondX, y, 'legend', frame.legend.beyond, { fill: PAPER.quiet }));
+  return { lines, y };
+}
 
-  // The chapters: one per anchor, in the order of frame.json, each as high as its rows of places.
-  y += 64;
+/** The chapters: one per anchor, in the order of frame.json, each as high as its rows of places. */
+function chapterLines(
+  frame: Frame,
+  top: number,
+  fit: Fit,
+): { lines: string[]; y: number; tops: Map<string, number> } {
+  const lines: string[] = [];
+  const tops = new Map<string, number>();
+  let y = top;
   for (const anchor of frame.anchors) {
     lines.push(`<line x1="${LEFT}" y1="${y}" x2="${RIGHT}" y2="${y}" stroke="${PAPER.rule}"/>`);
-    const top = y + 36;
+    const head = y + 36;
     const ink = anchor.kind === 'ledger' ? PAPER.accentInk : PAPER.host;
     lines.push(
-      `<circle cx="${RING_X}" cy="${top + 22}" r="28" fill="${PAPER.sheet}" stroke="${ink}" stroke-width="2.4"/>`,
+      `<circle cx="${RING_X}" cy="${head + 22}" r="28" fill="${PAPER.sheet}" stroke="${ink}" stroke-width="2.4"/>`,
     );
     lines.push(
-      say(RING_X, top + 30, 'section-title', String(anchor.number), { fill: ink, anchor: 'middle' }),
+      say(RING_X, head + 30, 'section-title', String(anchor.number), { fill: ink, anchor: 'middle' }),
     );
     fit(anchor.name, 'section-title', RIGHT - NAME_X, `the name of ${anchor.id}`);
-    lines.push(say(NAME_X, top + 31, 'section-title', anchor.name));
+    lines.push(say(NAME_X, head + 31, 'section-title', anchor.name));
     factsOf(anchor).forEach(({ label, value, fill, what }, i) => {
       fit(value, 'label', RIGHT - FACT_X, `the ${what} of ${anchor.id}`);
-      lines.push(say(LEFT, top + 80 + i * FACT_LINE, 'label', label, { fill: PAPER.quiet }));
-      lines.push(say(FACT_X, top + 80 + i * FACT_LINE, 'label', value, { fill }));
+      lines.push(say(LEFT, head + 80 + i * FACT_LINE, 'label', label, { fill: PAPER.quiet }));
+      lines.push(say(FACT_X, head + 80 + i * FACT_LINE, 'label', value, { fill }));
     });
     tops.set(anchor.id, y + headOf(anchor));
     y += chapterHeight(anchor) + CHAPTER_GAP;
   }
+  return { lines, y, tops };
+}
+
+/** Each slot of each chapter is opened by a line no brick changes: a brick that comes or goes changes the lines of
+ * its own slot alone, so two pull requests that add or remove two neighbouring bricks still merge. */
+function placeBlocks(layout: Layout): string[] {
+  const blocks: string[] = [];
+  for (const anchor of layout.model.frame.anchors.filter((a) => a.kind !== 'ledger'))
+    for (let slot = 0; slot < anchor.rows * COLUMNS; slot += 1) {
+      blocks.push(`<!-- place ${anchor.id} ${slot} -->`);
+      for (const brick of layout.model.bricks.filter((b) => b.anchor === anchor.id && b.slot === slot)) {
+        blocks.push(`<!-- brick ${brick.id} -->`);
+        blocks.push(...brickBlock(brick, layout));
+      }
+    }
+  return blocks;
+}
+
+/** The catalogue, from the model; the reasons a text does not fit go to `reasons`. */
+export function catalogueImage(model: Model, reasons: string[]): string {
+  const { frame } = model;
+  const fit = fitter(reasons, 'frame.json');
+  const { lines, lead } = lockupLines(frame, reasons, fit);
+  const legend = legendLines(frame, 180 + 24 * Math.max(lead.length - 1, 0) + 56, reasons, fit);
+  lines.push(...legend.lines);
+  const chapters = chapterLines(frame, legend.y + 64, fit);
+  lines.push(...chapters.lines);
+  const { y } = chapters;
   lines.push(`<line x1="${LEFT}" y1="${y}" x2="${RIGHT}" y2="${y}" stroke="${PAPER.rule}"/>`);
   fit(frame.footer, 'legend', RIGHT - LEFT, 'the footer');
   lines.push(say(LEFT, y + 36, 'legend', frame.footer, { fill: PAPER.quiet }));
-  const height = y + 64;
-  // Each slot of each chapter is opened by a line no brick changes: a brick that comes or goes changes the lines of
-  // its own slot alone, so two pull requests that add or remove two neighbouring bricks still merge.
-  const blocks: string[] = [];
-  for (const anchor of frame.anchors.filter((a) => a.kind !== 'ledger'))
-    for (let slot = 0; slot < anchor.rows * COLUMNS; slot += 1) {
-      blocks.push(`<!-- place ${anchor.id} ${slot} -->`);
-      for (const brick of model.bricks.filter((b) => b.anchor === anchor.id && b.slot === slot)) {
-        blocks.push(`<!-- brick ${brick.id} -->`);
-        blocks.push(...brickBlock(brick, model, tops, reasons));
-      }
-    }
-  return [...paperHead(W, height, frame.title, frame.desc), ...lines, ...blocks, '</svg>', ''].join('\n');
+  const blocks = placeBlocks({ model, tops: chapters.tops, reasons });
+  return [...paperHead(W, y + 64, frame.title, frame.desc), ...lines, ...blocks, '</svg>', ''].join('\n');
 }

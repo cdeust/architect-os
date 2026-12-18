@@ -79,70 +79,97 @@ const reach = (port: number): Promise<string> =>
     socket.once('error', (error: NodeJS.ErrnoException) => resolve(String(error.code)));
   });
 
+type Started = Awaited<ReturnType<typeof startFakeModel>>;
+type Tls = ReturnType<typeof selfSigned>;
+
+/** One script for the two calls: each worker asks the model twice, a tool then its structured output. */
+const modelScript = (
+  content: string,
+  tags: string,
+  query: string,
+  output: string,
+  tls: Tls,
+): Promise<Started> =>
+  startFakeModel(
+    [
+      { tool: 'mcp__platform__memory_insert', input: { content, tags: tags.split(',') } },
+      {
+        tool: 'StructuredOutput',
+        inputFrom: (result) => ({ memory_id: (/"id"\s*:\s*"([^"]+)"/.exec(result) ?? [])[1] }),
+      },
+      { tool: 'mcp__platform__memory_search', input: { query, limit: 5 } },
+      { tool: 'StructuredOutput', input: JSON.parse(output) },
+    ],
+    { tls },
+  );
+
+function brokerConfigFile(dir: string, model: Started, key: { file: string }, brokerPort: number): string {
+  const brokerConfig = join(dir, 'broker.json');
+  const committed = JSON.parse(
+    readFileSync(join(ROOT, 'modules', 'broker', 'broker.json'), 'utf8'),
+  ) as object;
+  writeFileSync(
+    brokerConfig,
+    JSON.stringify({ ...committed, upstream: model.url, port: brokerPort, keyFile: key.file }),
+  );
+  return brokerConfig;
+}
+
+function spawnEntry(
+  ports: { port: number; brokerPort: number },
+  brokerConfig: string,
+  tls: Tls,
+  model: Started,
+): Entry {
+  const { port, brokerPort } = ports;
+  // The process is given its configuration and nothing else of this environment.
+  const child = spawn(process.execPath, [join(ROOT, 'gateway', 'dist', 'src', 'serve.js')], {
+    env: {
+      ...admittedEnvironment(),
+      GATEWAY_TOKENS: `${TOKEN}=${SUBJECT}`,
+      GATEWAY_PORT: String(port),
+      GATEWAY_QUOTA_PER_MINUTE: '100',
+      GATEWAY_PROFILE: 'owner',
+      BROKER_CONFIG: brokerConfig,
+      DATABASE_URL: 'memory',
+      NODE_EXTRA_CA_CERTS: tls.certFile,
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const entry: Entry = {
+    child,
+    port,
+    brokerPort,
+    model,
+    stdout: '',
+    stderr: '',
+    over: false,
+    ended: new Promise((resolve) => child.once('close', (code, signal) => resolve({ code, signal }))),
+  };
+  child.stdout.on('data', (chunk: Buffer) => (entry.stdout += String(chunk)));
+  child.stderr.on('data', (chunk: Buffer) => (entry.stderr += String(chunk)));
+  void entry.ended.then(() => (entry.over = true));
+  return entry;
+}
+
 Given(
   'the gateway started by its entry file, with data in memory and the broker before a fake model over HTTPS that inserts the memory {string} tagged {string} and answers with the id it got, then searches the memory for {string} and answers {string}',
   { timeout: 120_000 },
-  async function (content: string, tags: string, query: string, output: string) {
+  async function (this: ArchitectWorld, content: string, tags: string, query: string, output: string) {
     for (const file of BUILT)
       if (!existsSync(join(ROOT, file))) throw new Error(`${file} is built by tsc -b before the suite`);
     const dir = mkdtempSync(join(tmpdir(), 'gateway-entry-'));
     this.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
     const tls = selfSigned(dir);
-    // One script for the two calls: each worker asks the model twice, a tool then its structured output.
-    const model = await startFakeModel(
-      [
-        { tool: 'mcp__platform__memory_insert', input: { content, tags: tags.split(',') } },
-        {
-          tool: 'StructuredOutput',
-          inputFrom: (result) => ({ memory_id: (/"id"\s*:\s*"([^"]+)"/.exec(result) ?? [])[1] }),
-        },
-        { tool: 'mcp__platform__memory_search', input: { query, limit: 5 } },
-        { tool: 'StructuredOutput', input: JSON.parse(output) },
-      ],
-      { tls },
-    );
+    const model = await modelScript(content, tags, query, output, tls);
     this.cleanups.push(() => model.close());
     const key = keyFile(BROKER_KEY);
     this.cleanups.push(() => key.remove());
     const port = await freePort();
     const brokerPort = await freePort();
-    const brokerConfig = join(dir, 'broker.json');
-    const committed = JSON.parse(
-      readFileSync(join(ROOT, 'modules', 'broker', 'broker.json'), 'utf8'),
-    ) as object;
-    writeFileSync(
-      brokerConfig,
-      JSON.stringify({ ...committed, upstream: model.url, port: brokerPort, keyFile: key.file }),
-    );
-    // The process is given its configuration and nothing else of this environment.
-    const child = spawn(process.execPath, [join(ROOT, 'gateway', 'dist', 'src', 'serve.js')], {
-      env: {
-        ...admittedEnvironment(),
-        GATEWAY_TOKENS: `${TOKEN}=${SUBJECT}`,
-        GATEWAY_PORT: String(port),
-        GATEWAY_QUOTA_PER_MINUTE: '100',
-        GATEWAY_PROFILE: 'owner',
-        BROKER_CONFIG: brokerConfig,
-        DATABASE_URL: 'memory',
-        NODE_EXTRA_CA_CERTS: tls.certFile,
-      },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    const entry: Entry = {
-      child,
-      port,
-      brokerPort,
-      model,
-      stdout: '',
-      stderr: '',
-      over: false,
-      ended: new Promise((resolve) => child.once('close', (code, signal) => resolve({ code, signal }))),
-    };
-    child.stdout.on('data', (chunk: Buffer) => (entry.stdout += String(chunk)));
-    child.stderr.on('data', (chunk: Buffer) => (entry.stderr += String(chunk)));
-    void entry.ended.then(() => (entry.over = true));
+    const entry = spawnEntry({ port, brokerPort }, brokerConfigFile(dir, model, key, brokerPort), tls, model);
     this.cleanups.push(async () => {
-      if (!entry.over) child.kill('SIGTERM');
+      if (!entry.over) entry.child.kill('SIGTERM');
       await entry.ended;
     });
     this.state['gateway-entry'] = entry;
