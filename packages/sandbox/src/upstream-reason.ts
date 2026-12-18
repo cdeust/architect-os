@@ -80,9 +80,17 @@ const bare = (text: string) => text.replace(UNSEEN, '').normalize('NFKD').replac
  */
 const folded = (text: string) => bare(text).toLowerCase().toUpperCase();
 
+/** The runs of `size` consecutive code units of `text`, in order; none for a text shorter than `size`. */
+function runsOf(text: string, size: number): string[] {
+  const runs: string[] = [];
+  for (let end = size; end <= text.length; end += 1) runs.push(text.slice(end - size, end));
+  return runs;
+}
+
 /**
  * The credentials `secrets` as `RequestSecrets`. Their runs of `FRAGMENT` characters are cut once, at the first text
- * looked at, never for an answer that names no error; a text is then read once per length of run, in a set.
+ * looked at, never for an answer that names no error; a text is then cut in runs the same way, once per length of
+ * run, and each run looked for in a set.
  */
 export function requestSecrets(secrets: readonly string[]): RequestSecrets {
   let runs: { readonly grams: ReadonlySet<string>; readonly sizes: ReadonlySet<number> } | undefined;
@@ -92,54 +100,68 @@ export function requestSecrets(secrets: readonly string[]): RequestSecrets {
     for (const secret of secrets.map(folded)) {
       const size = Math.min(FRAGMENT, secret.length);
       sizes.add(size);
-      for (let at = 0; at + size <= secret.length; at += 1) grams.add(secret.slice(at, at + size));
+      for (const run of runsOf(secret, size)) grams.add(run);
     }
     return { grams, sizes };
   };
   return {
     carriedBy: (text) => {
-      runs ??= cut();
+      const { grams, sizes } = (runs ??= cut());
       const seen = folded(text);
-      for (const size of runs.sizes)
-        for (let at = 0; at + size <= seen.length; at += 1)
-          if (runs.grams.has(seen.slice(at, at + size))) return true;
+      for (const size of sizes) if (runsOf(seen, size).some((run) => grams.has(run))) return true;
       return false;
     },
   };
 }
 
 /**
- * What a record keeps of a text of the upstream: its first `bound` code points (never cut inside a surrogate pair),
- * `…` after a cut, quoted; or the name of the credential it carries. The decision is made on what comes out, the text
- * as it is cut, and on nothing else: a run of a credential that the cut splits leaves at most 15 of its characters in
- * the quote. Only the first code units are read, the bound of the work: `2 * bound` hold `bound` code points, and one
- * more says whether there is a cut (a code point past them, or the first half of one).
+ * The first `bound` code points of `text`, never cut inside a surrogate pair, and whether it holds more. The text is
+ * read up to the first code point past them, and no further: the bound of the work, whatever its length.
+ */
+function cutAt(text: string, bound: number): { readonly cut: string; readonly over: boolean } {
+  let cut = '';
+  let count = 0;
+  for (const point of text) {
+    if (count === bound) return { cut, over: true };
+    cut += point;
+    count += 1;
+  }
+  return { cut, over: false };
+}
+
+/**
+ * What a record keeps of a text of the upstream: its first `bound` code points (`cutAt`), `…` after a cut, quoted; or
+ * the name of the credential it carries. The decision is made on what comes out, the text as it is cut, and on nothing
+ * else: a run of a credential that the cut splits leaves at most 15 of its characters in the quote.
  */
 function kept(
   text: string,
   bound: number,
   secrets: RequestSecrets,
 ): { readonly quote: string } | { readonly withheld: string } {
-  const read = text.slice(0, 2 * bound + 1);
-  const points = Array.from(read);
-  const over = points.length > bound;
-  const cut = over ? points.slice(0, bound).join('') : read;
+  const { cut, over } = cutAt(text, bound);
   const withheld = credentialIn(cut, secrets);
   if (withheld !== undefined) return { withheld };
   return { quote: quoted(over ? `${cut}…` : cut) };
 }
 
-/**
- * Whether `text` is what `boundedQuote` writes for some text of at most `bound` code points and its `…`. Any value but
- * a string fails the last comparison, which is strict.
- */
-function isBoundedQuote(text: unknown, bound: number): boolean {
+/** The value of a JSON text; undefined for a text that is not JSON. */
+function jsonOf(text: string): unknown {
   let value: unknown;
   try {
-    value = JSON.parse(text as string);
+    value = JSON.parse(text);
   } catch {
-    return false;
+    // Not JSON: the text has no value.
   }
+  return value;
+}
+
+/**
+ * Whether `text` is what `kept` writes for some text of at most `bound` code points and its `…`. A text that
+ * is not JSON has no value, and any value but a string fails the last comparison, which is strict.
+ */
+function isBoundedQuote(text: unknown, bound: number): boolean {
+  const value = jsonOf(text as string);
   return typeof value === 'string' && Array.from(value).length <= bound + 1 && quoted(value) === text;
 }
 
@@ -164,36 +186,37 @@ export function errorTypeOf(value: unknown, secrets: RequestSecrets): string | u
 
 /** The body read as JSON; `{}` for one that is not JSON, or is `null`. A string or a number has none of its fields. */
 function bodyOf(body: string): { error?: { message?: unknown }; request_id?: unknown } {
-  try {
-    return (JSON.parse(body) as { error?: { message?: unknown }; request_id?: unknown } | null) ?? {};
-  } catch {
-    return {};
-  }
+  return (jsonOf(body) as { error?: { message?: unknown }; request_id?: unknown } | null | undefined) ?? {};
+}
+
+/** The request id among `values`, in order: the first that is an identifier and carries no credential. */
+function requestIdOf(values: readonly unknown[], secrets: RequestSecrets): { readonly request_id?: string } {
+  const id = values.find(
+    (value): value is string =>
+      typeof value === 'string' && REQUEST_ID.test(value) && credentialIn(value, secrets) === undefined,
+  );
+  return id === undefined ? {} : { request_id: id };
 }
 
 /**
  * The reason of an error answer: its message, bounded and quoted, or withheld when it carries one of `secrets` (the
  * credentials of the request) or a credential shape; its request id, from the header first. A body that is not JSON,
  * or names none of them, gives nothing of them: never the raw body. `null` for a body over `ERROR_BODY_BOUND`, not
- * read: its message is withheld by `body-over-bound`.
+ * read: its message is withheld by `body-over-bound`, and its request id is the header's alone.
  */
 export function upstreamReason(
   body: string | null,
   header: string | readonly string[] | undefined,
   secrets: RequestSecrets,
 ): UpstreamReason {
-  const json = body === null ? {} : bodyOf(body);
+  if (body === null) return { error_message_withheld: BODY_OVER_BOUND, ...requestIdOf([header], secrets) };
+  const json = bodyOf(body);
   const message = json.error?.message;
   const text = typeof message === 'string' ? kept(message, MESSAGE_BOUND, secrets) : undefined;
-  const id = [header, json.request_id].find(
-    (value): value is string =>
-      typeof value === 'string' && REQUEST_ID.test(value) && credentialIn(value, secrets) === undefined,
-  );
   return {
-    ...(body === null && { error_message_withheld: BODY_OVER_BOUND }),
     ...(text !== undefined &&
       ('withheld' in text ? { error_message_withheld: text.withheld } : { error_message: text.quote })),
-    ...(id !== undefined && { request_id: id }),
+    ...requestIdOf([header, json.request_id], secrets),
   };
 }
 
@@ -221,11 +244,12 @@ const same = (value: string) => value;
  * of the proxy itself by its policy (`POLICY_REFUSAL`).
  */
 export function refusalText(record: unknown): string | undefined {
-  const line = record as { status?: unknown; error_type?: unknown } | null;
-  const status = line?.status;
-  if (!Number.isInteger(status) || (status as number) < 400 || line?.error_type === POLICY_REFUSAL)
+  // A value that is no object, `null` among them, has none of the fields of a record.
+  const line = (record ?? {}) as { status?: unknown; error_type?: unknown };
+  const { status } = line;
+  if (!Number.isInteger(status) || (status as number) < 400 || line.error_type === POLICY_REFUSAL)
     return undefined;
-  return refusalLine(record as object, status as number);
+  return refusalLine(line, status as number);
 }
 
 /** What the operator reads of a record whose status, `status`, is a refusal: each field as `refusalText` shows it. */
@@ -253,13 +277,7 @@ export function refusalsOf(lines: readonly string[]): { readonly count: number; 
   let count = 0;
   let last: string | undefined;
   for (const text of lines) {
-    let record: unknown;
-    try {
-      record = JSON.parse(text);
-    } catch {
-      continue;
-    }
-    const shown = refusalText(record);
+    const shown = refusalText(jsonOf(text));
     if (shown === undefined) continue;
     count += 1;
     last = shown;

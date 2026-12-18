@@ -136,6 +136,11 @@ Feature: the reason of a refused answer, kept by the proxy and read back for the
     And the error type of '{"error":{"type":"Kq7mZ2vXp9LwR4tY"}}' with the credential sent "Kq7mZ2vXp9LwR4tYb8NcJ1hGf6DsA3eU0iOoPkLmNnBbVvCcXxZzQqWwEeRrTtYy" is absent
     And the error type of '{"error":{"type":"Kq7mZ2vXp9LwR4t"}}' with the credential sent "Kq7mZ2vXp9LwR4tYb8NcJ1hGf6DsA3eU0iOoPkLmNnBbVvCcXxZzQqWwEeRrTtYy" is '"Kq7mZ2vXp9LwR4t"'
 
+  # expected because: « Un type qui porte un identifiant de la requête ou une forme d'identifiant n'est pas gardé » (journal 284) : la forme d'un identifiant n'en dispense pas
+  Scenario: an error type in the form of an identifier is not kept when it carries 16 characters of a credential
+    Then the error type of '{"error":{"type":"kq7mz2vxp9lwr4ty"}}' with the credential sent "Kq7mZ2vXp9LwR4tYb8NcJ1hGf6DsA3eU0iOoPkLmNnBbVvCcXxZzQqWwEeRrTtYy" is absent
+    And the error type of '{"error":{"type":"kq7mz2vxp9lwr4t"}}' with the credential sent "Kq7mZ2vXp9LwR4tYb8NcJ1hGf6DsA3eU0iOoPkLmNnBbVvCcXxZzQqWwEeRrTtYy" is "kq7mz2vxp9lwr4t"
+
   # expected because: « une copie cassée à chaque nouvelle frontière » (journal 284) : une ligne forgée du journal d'usage n'atteint jamais le terminal brute
   Scenario Outline: what the operator reads of a line of the usage journal: <case>
     When I read the refusals of the usage lines:
@@ -156,6 +161,8 @@ Feature: the reason of a refused answer, kept by the proxy and read back for the
       | values of no string where the proxy writes one | {"status":400,"error_type":true,"error_message_withheld":true,"request_id":5}                            | 1     | 400 error_type unreadable error_message_withheld unreadable request_id unreadable                      |
       | a message that is JSON but no quoted string    | {"status":400,"error_message":"5"}                                                                       | 1     | 400 no error type error_message unreadable no request-id                                               |
       | a withheld name that goes on past its form     | {"status":401,"error_message_withheld":"ab\\u001b"}                                                      | 1     | 401 no error type error_message_withheld unreadable no request-id                                      |
+      | a quote JSON reads that the proxy writes otherwise | {"status":400,"error_message":"\\"\\u202eevil\\""}                                                 | 1     | 400 no error type error_message unreadable no request-id                                               |
+      | a type quote JSON reads that the proxy writes otherwise | {"status":400,"error_type":"\\"\\u202eevil\\""}                                              | 1     | 400 error_type unreadable no error message no request-id                                               |
 
   Scenario Outline: a line that is no refusal is not counted: <case>
     When I read the refusals of the usage lines:

@@ -354,16 +354,19 @@ function relay(
         if (!held) head();
         const status = up.statusCode ?? 0;
         // An error body is read for its reason up to `ERROR_BODY_BOUND` bytes, never past them: past them, nothing of
-        // it is kept, and the client of a streamed answer still gets it whole. An answer of 2xx is read as before.
-        let answer = '';
+        // it is kept, and the client of a streamed answer still gets it whole. An answer of 2xx is read whole. The
+        // bytes kept are decoded once, at the end: a character cut between two chunks is read as it was sent.
+        const parts: Buffer[] = [];
         let read = 0;
         const over = () => status >= 400 && read > ERROR_BODY_BOUND;
         up.on('data', (chunk: Buffer) => {
           read += chunk.length;
-          answer = over() ? '' : answer + chunk.toString('utf8');
+          if (over()) parts.length = 0;
+          else parts.push(chunk);
           if (!held) res.write(chunk);
         });
         up.on('end', () => {
+          const answer = Buffer.concat(parts).toString('utf8');
           // A faithful upstream reflects parts of the request as they are: the credential the relay sent, and the key
           // the caller presented to it, or a part of it its caller sent itself. No field that carries one is kept.
           const secrets = requestSecrets([token, presented]);

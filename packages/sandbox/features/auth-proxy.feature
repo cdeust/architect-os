@@ -474,6 +474,30 @@ Feature: Auth proxy (host side, fake upstream, fake credential)
       """
     And the proxy counts 1 refused answer, the last read '401 no error type message not read: the error body is over 65536 bytes request-id req_held'
 
+  # expected because: « ne touche pas au flux des réponses 2xx » (relecture de la #303) : la borne d'un corps d'erreur ne coupe pas la lecture d'une réponse 2xx
+  Scenario: an answer of 2xx over 65536 bytes is read whole, and its usage kept
+    Given the upstream answers the next request with 200 and the body '{"model":"m","content":"<padding>","usage":{"input_tokens":3,"output_tokens":7}}', its <padding> as many "a" as make 70000 bytes
+    When I POST through the proxy "/v1/messages" with the body '{"model":"m"}'
+    Then the proxy response status is 200
+    And the usage log holds one record matching:
+      """
+      {"status":200,"route":"/v1/messages","model":"m","input_tokens":3,"output_tokens":7}
+      """
+
+  # expected because: « au-delà, il n'en garde rien » (journal 284) : rien, pas même ce qu'il avait lu avant la borne
+  Scenario: an error body that passes 65536 bytes keeps nothing of what was read before the bound
+    Given the upstream answers the next request with 400, the request-id "req_pad" and in two pieces the body '{"type":"error","error":{"type":"invalid_request_error"}}' then spaces to 60000 bytes, and 10000 spaces more
+    When I POST through the proxy "/v1/messages" with the body '{"model":"m"}'
+    Then the proxy response status is 400
+    And the proxy counts 1 refused answer, the last read '400 no error type message not read: the error body is over 65536 bytes request-id req_pad'
+
+  # expected because: le message est coupé « jamais au milieu d'une paire de substitution » (journal 284) : un caractère coupé entre deux morceaux du corps ne l'est pas davantage
+  Scenario: an error message whose character is cut between two chunks of the body is read as it was sent
+    Given the upstream answers the next request with 400, the request-id "req_cut" and the body '{"type":"error","error":{"type":"invalid_request_error","message":"café"}}' in two pieces, cut inside its "é"
+    When I POST through the proxy "/v1/messages" with the body '{"model":"m"}'
+    Then the proxy response status is 400
+    And the proxy counts 1 refused answer, the last read '400 invalid_request_error "café" request-id req_cut'
+
   Scenario: an answer the upstream gives is no refusal: nothing is counted, and its record keeps no reason
     Given the upstream answers the next request with 200, the request-id "req_ok" and the body '{"model":"m","usage":{"input_tokens":1}}'
     When I POST through the proxy "/v1/messages" with the body '{}'

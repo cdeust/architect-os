@@ -7,6 +7,7 @@ import {
   type IncomingHttpHeaders,
   type IncomingMessage,
   type Server,
+  type ServerResponse,
 } from 'node:http';
 import { connect, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -65,8 +66,10 @@ interface UpstreamAnswer {
   status: number;
   headers: Record<string, string>;
   body: string;
+  /** Given, the body is sent as these pieces, each apart (`writeApart`), and `body` is not sent. */
+  pieces?: readonly Buffer[];
 }
-const scenario = (world: SandboxWorld) => stored<ProxyScenario>(world, 'proxy');
+export const scenario = (world: SandboxWorld) => stored<ProxyScenario>(world, 'proxy');
 const running = (s: ProxyScenario): AuthProxy => {
   assert.ok(s.proxy, 'the auth proxy is not started');
   return s.proxy;
@@ -75,6 +78,14 @@ const running = (s: ProxyScenario): AuthProxy => {
 /** Under a folder the proxy creates, so that the folder's mode is the proxy's. */
 const journalOf = (s: ProxyScenario) => new StateJournal(s.dir, '${state}/usage.jsonl');
 const usageLogPath = (s: ProxyScenario) => journalOf(s).path;
+
+/** Writes `pieces` one after the other, each 50 ms after the last: the proxy reads each as a chunk of its own. */
+function writeApart(res: ServerResponse, pieces: readonly Buffer[]): void {
+  const [first, ...rest] = pieces;
+  if (first === undefined) return void res.end();
+  res.write(first);
+  setTimeout(() => writeApart(res, rest), 50);
+}
 
 const ROUTES = ['^/v1/messages/count_tokens$', '^/v1/messages(\\?[^#]*)?$'];
 const POLICY = { bodyFields: ['model', 'messages', 'system', 'tools'], maxBodyBytes: 256 };
@@ -94,6 +105,7 @@ Given('a fake upstream answering with a server-sent-events stream that carries a
       const given = next.shift();
       if (given !== undefined) {
         res.writeHead(given.status, given.headers);
+        if (given.pieces !== undefined) return writeApart(res, given.pieces);
         // A faithful upstream that reflects the model asked for, as the 404 of the API does.
         const model = String((JSON.parse(body || '{}') as { model?: unknown }).model);
         return res.end(given.body.replace('<model received>', model));
@@ -665,7 +677,7 @@ Given(
   },
 );
 
-const JSON_TYPE = { 'content-type': 'application/json' };
+export const JSON_TYPE = { 'content-type': 'application/json' };
 
 Given(
   'the upstream answers the next request with {int}, the request-id {string} and the body {string}',
