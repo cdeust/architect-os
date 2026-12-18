@@ -127,8 +127,8 @@ label = 12 mono
 <rect x="92" y="1185" width="182" height="34" rx="17" fill="#f8f7f2" stroke="#dad5ce"/>
 <text x="183" y="1207" data-type-role="brick-text" font-size="15" text-anchor="middle" fill="#261d17">the host holds secrets</text>
 </g>
-<g id="item-srt-per-role" role="group" aria-label="srt per role: five profiles · ready">
-<title>srt per role: five profiles · ready</title>
+<g id="item-srt-per-role" role="group" aria-label="srt per role: six profiles · ready">
+<title>srt per role: six profiles · ready</title>
 <rect x="286" y="1185" width="169" height="34" rx="17" fill="#f8f7f2" stroke="#dad5ce"/>
 <text x="370.5" y="1207" data-type-role="brick-text" font-size="15" text-anchor="middle" fill="#261d17">one srt profile a role</text>
 </g>
@@ -302,6 +302,11 @@ label = 12 mono
 <rect x="644" y="349" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
 </g>
 <!-- place approve-admit 6 -->
+<!-- chip codebase-plan-files -->
+<g id="chip-codebase-plan-files" role="group" aria-label="The files of a Plan in the code graph · ready">
+<title>The files of a Plan in the code graph · ready</title>
+<rect x="660" y="349" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
+</g>
 <!-- place approve-admit 7 -->
 <!-- place approve-admit 8 -->
 <!-- place approve-admit 9 -->
@@ -661,8 +666,8 @@ label = 12 mono
 </g>
 <!-- place foundation 0 -->
 <!-- chip srt-per-role -->
-<g id="chip-srt-per-role" role="group" aria-label="srt per role: five profiles · ready">
-<title>srt per role: five profiles · ready</title>
+<g id="chip-srt-per-role" role="group" aria-label="srt per role: six profiles · ready">
+<title>srt per role: six profiles · ready</title>
 <rect x="1276" y="1157" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
 </g>
 <!-- place foundation 1 -->

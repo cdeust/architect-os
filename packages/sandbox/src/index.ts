@@ -23,3 +23,4 @@ export * from './error-base.js';
 export * from './step-series.js';
 export { cacheReadShare, type ModelTokens } from './measure.js';
 export * from './committed-tree.js';
+export { quoted } from './quoted.js';
