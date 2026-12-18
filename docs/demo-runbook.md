@@ -184,9 +184,11 @@ part opens with one sentence that says what it holds. The opening sentence says 
 checked by a second model; Architect OS only laid it out. Text a model wrote is shown as text: no heading, image, tag,
 link, mention or formula of its own on GitHub (journal §282).
 
-**Where Codebase will plug in.** `## Files that will change` and `## Risks` are where the module "Codebase as a sandboxed
-module" will check the files of the Plan against the tree of the target. That module is being built in a separate
-change. Today one risk says so itself: "The repository was not inspected for this proposal". Point to that line.
+**Where Codebase plugs in.** `plan prepare-graph` ([Plan](plan.md)) reads the tree of the target with the pinned
+Codebase under srt and prints, beside the preview, which files of `## Files that will change` the graph knows and which it
+does not. It is data, outside the Markdown the client approves: a file the Plan creates is unknown by right. The risk
+"The repository was not inspected for this proposal" still stands in the Markdown, because the preview does not feed the
+graph back into the Plan yet. Point to that line.
 
 What the client sees: the Plan in Markdown, the only thing they are asked to approve. Open `$P/plan.md` and read it
 with them, in order: what will be done, what is required, the acceptance criteria, the files, the risks. Their

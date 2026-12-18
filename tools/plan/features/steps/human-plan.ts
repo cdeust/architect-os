@@ -397,7 +397,7 @@ Then('the human Plan command prints usage', function (this: World) {
   assert.equal(item.result?.out, '');
   assert.equal(
     item.result?.err,
-    'architect-os plan: usage: plan prepare <define> <proposal> <policy> | plan summary <define> <proposal> <policy> | plan approve <define> <proposal> <policy> | plan materialize <define> <proposal> <policy> <folder>\n',
+    'architect-os plan: usage: plan prepare <define> <proposal> <policy> | plan prepare-graph <define> <proposal> <policy> <absolute-repo> <absolute-codebase-binary> | plan summary <define> <proposal> <policy> | plan approve <define> <proposal> <policy> | plan materialize <define> <proposal> <policy> <folder>\n',
   );
 });
 
