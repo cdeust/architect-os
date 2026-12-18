@@ -1,5 +1,12 @@
 import { createHash } from 'node:crypto';
-import { parseDefinePlanningReply, parsePlanProposal, parseReviewedPlan } from '@architect-os/contracts';
+import {
+  parseDefinePlanningReply,
+  parsePlanProposal,
+  parseReviewedPlan,
+  SPEC_DOCUMENT,
+  type PlanForm,
+} from '@architect-os/contracts';
+import { renderSpecification } from './readable.js';
 
 export interface PlanSources {
   readonly define: string;
@@ -7,8 +14,32 @@ export interface PlanSources {
   readonly policy: string;
 }
 
+/** A model session of the policy, as `plan.md` says it in words. */
+export interface SessionView {
+  readonly model: string;
+  readonly provider?: string | undefined;
+  readonly effort: string;
+  readonly limitSeconds: number;
+}
+
+/**
+ * What `plan.md` reads of the host policy to say it in sentences (`parseStepPolicy` of the sandbox validated it). The
+ * page then lists every field of the policy as it stands, these and the others alike.
+ */
+export interface StepPolicyView {
+  readonly build: SessionView;
+  readonly scouts: readonly (SessionView & { readonly name: string })[];
+  readonly checks: readonly {
+    readonly name: string;
+    readonly command: readonly string[];
+    readonly limitSeconds: number;
+  }[];
+  readonly reviews: readonly (SessionView & { readonly name: string })[];
+  readonly parallel: number;
+}
+
 export interface StepInputs {
-  readonly step: object;
+  readonly step: StepPolicyView;
   readonly questions: Readonly<Record<string, string>>;
 }
 
@@ -30,7 +61,12 @@ export function coveredProposal(
   return proposal;
 }
 
-export function preparePlan(sources: PlanSources, inputs: StepInputs) {
+/**
+ * The Step bundle of a Plan and the manifest the operator approves. `spec.md`, laid out from the Define in the words of
+ * the Plan form (journal, §282), is one of its files: the manifest binds its digest, the approval and the receipt bind
+ * the manifest, and the host commits it with the Step.
+ */
+export function preparePlan(sources: PlanSources, inputs: StepInputs, form: PlanForm) {
   const { handoff } = parseDefinePlanningReply([{ type: 'text', text: sources.define }]);
   const parsed: unknown = JSON.parse(sources.proposal);
   const receipt =
@@ -83,7 +119,17 @@ export function preparePlan(sources: PlanSources, inputs: StepInputs) {
   ].join('\n');
   // The criteria the Step covers, in the approved order: every review verdict gives one status each (R2).
   const step = { ...inputs.step, tickets: handoff.tickets, acceptance: proposal.acceptance_ids };
-  const files = { 'brief.md': brief, ...inputs.questions, 'step.json': JSON.stringify(step, null, 2) + '\n' };
+  const spec = renderSpecification(form, {
+    step: proposal.step,
+    define_sha256: sha256(sources.define),
+    handoff,
+  });
+  const files = {
+    'brief.md': brief,
+    ...inputs.questions,
+    [SPEC_DOCUMENT]: spec,
+    'step.json': JSON.stringify(step, null, 2) + '\n',
+  };
   const manifest = {
     version: 1,
     run_id: handoff.run_id,

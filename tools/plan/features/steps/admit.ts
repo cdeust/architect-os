@@ -117,7 +117,13 @@ const PROOF = [
 Then('the reviewed Plan folder holds exactly the approved files of the preview', function (this: World) {
   const { preview } = sources(this);
   const folder = this.state['planFolder'] as string;
-  assert.deepEqual(readdirSync(folder).sort(), Object.keys(preview.files).sort());
+  // The approved bundle, and `plan.md` beside it, outside the manifest whose digest it shows (journal, §282).
+  assert.deepEqual(readdirSync(folder).sort(), [...Object.keys(preview.files), 'plan.md'].sort());
+  assert.ok(
+    readFileSync(join(folder, 'plan.md'), 'utf8').includes(
+      '- Plan fingerprint (SHA-256): `' + preview.approval_sha256 + '`\n',
+    ),
+  );
   for (const [name, text] of Object.entries(preview.files)) {
     assert.equal(readFileSync(join(folder, name), 'utf8'), text);
     assert.equal(preview.manifest.files_sha256[name], hash(text));

@@ -284,9 +284,10 @@ export function nextPass(input: RefusedPass): Record<string, string> {
     pass: { number: pass + 1, after: input.name, record_sha256: sha256(recordText as string) },
   };
   // `step.json` en dernier : `npm run step` refuse un dossier tant qu'il manque (`publishStepIntake`).
-  const { 'brief.md': _brief, 'step.json': _step, ...questions } = inputs;
+  // Les questions des éclaireurs et les documents du Plan (`spec.md`, `plan.md`, journal §282) gardent leurs octets.
+  const { 'brief.md': _brief, 'step.json': _step, ...kept } = inputs;
   return {
-    ...questions,
+    ...kept,
     'brief.md': `${brief}${brief.endsWith('\n') ? '\n' : '\n\n'}${section}`,
     'step.json': `${JSON.stringify(nextStep, null, 2)}\n`,
   };

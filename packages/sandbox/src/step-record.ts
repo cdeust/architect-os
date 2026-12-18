@@ -76,7 +76,8 @@ export function stepRecordSchema() {
     step: z.string().regex(stepName()),
     startedAt: z.iso.datetime(),
     tree: z.strictObject({ commit: commit(), tree: commit(), clean: z.boolean() }),
-    inputs: keyed(/^(brief\.md|step\.json|scout\.[a-z][a-z0-9-]{0,31}\.md)$/, digest()),
+    // `spec.md` et `plan.md` : les documents d'un Plan, entrés au dossier de l'étape au §282.
+    inputs: keyed(/^(brief\.md|step\.json|spec\.md|plan\.md|scout\.[a-z][a-z0-9-]{0,31}\.md)$/, digest()),
     tickets: ticketsSchema().optional(),
     // Les écarts que la construction a déclarés (`src/build-claims.ts`), absent quand son rapport n'en porte aucun
     // bloc : un bloc refusé (`valid` faux) n'en donne aucun ; sinon l'identifiant que l'hôte a donné à chacun, dans

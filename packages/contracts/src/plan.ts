@@ -122,6 +122,14 @@ export function parsePlanPolicy(raw: unknown) {
     .parse(raw);
 }
 
+/**
+ * The two documents of a Plan that the host lays out for a person and commits with the Step under `steps/<name>/`
+ * (journal, §282). `spec.md` is a file of the bundle, bound by the manifest; `plan.md` shows the digest of that
+ * manifest, so it stands outside it and is bound by the approval's `document_sha256`.
+ */
+export const SPEC_DOCUMENT = 'spec.md';
+export const PLAN_DOCUMENT = 'plan.md';
+
 const approvalDigest = () => z.string().regex(/^[a-f0-9]{64}$/);
 
 /**

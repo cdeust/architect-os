@@ -167,7 +167,7 @@ Feature: Human-readable Plan summary and interactive approval
   Scenario: a decision approved under one Plan form is refused when the launcher's form renames a part
     Given a delivery Plan fixture with tickets, checks, reviews, and independent planning review
     When I approve and then change the "Plan form"
-    Then materialize and admission refuse the changed approval with "APPROVAL_MISMATCH" and write nothing
+    Then materialize and admission refuse the changed approval with "NOT_APPROVED" and write nothing
 
   Scenario Outline: Plan approval fails closed if the terminal cannot ask the operator
     Given a minimal delivery Plan fixture
@@ -205,8 +205,8 @@ Feature: Human-readable Plan summary and interactive approval
 
     Examples:
       | action  | form                            | error                                              |
-      | summary | requires the independent review | PLAN_SECTION_REQUIRED: Independent planning review |
-      | approve | requires the scout questions    | PLAN_SECTION_REQUIRED: Scout questions             |
+      | summary | requires the independent review | PLAN_SECTION_REQUIRED: Independent review of this plan |
+      | approve | requires the scout questions    | PLAN_SECTION_REQUIRED: Questions answered before building|
       | prepare | cannot be read                  | PLAN_FORM_INVALID                                  |
 
   Scenario Outline: admission reads the Plan form of the launcher and refuses by name
@@ -220,10 +220,10 @@ Feature: Human-readable Plan summary and interactive approval
       | requires the scout questions | ADMIT_PLAN_SECTION_REQUIRED |
       | cannot be read               | ADMIT_PLAN_FORM_INVALID     |
 
-  Scenario Outline: the Plan shows each file and each risk a <source> names, each as quoted data on its own line
+  Scenario Outline: the Plan shows each file and each risk a <source> names, each as escaped data on its own line
     Given a delivery Plan fixture whose "<source>" names files and risks
     When I run plan summary once
-    Then the summary shows the named files and risks, each on its own quoted line
+    Then the summary shows the named files and risks, each on its own escaped line
 
     Examples:
       | source            |
@@ -242,8 +242,8 @@ Feature: Human-readable Plan summary and interactive approval
 
     Examples:
       | fixture                                                                              | brief                                                            | approval                                                         | document                                                         |
-      | a minimal delivery Plan fixture                                                      | da805ad99ce2e89e0f09ee047206a19b451dc2bddc2015425193c19e12342ff1 | bbfe5c97d51d022d69c93428be3de03dc3d7b44fc2f10cf6b95c82de7617b9c2 | 29ec2e4449249038e51dde49bced93d45947bef88c8ac7468fa646d566877404 |
-      | a delivery Plan fixture with tickets, checks, reviews, and independent planning review | 85fc515e901f3d92810b573858b20e9698fc9392da86ae5f7df94744ab6c1826 | fdbc82082a623b363454330cb36e8c8d043856e46a9d3f48cb624746902037cb | 6b3ae2d4eed933cf759c00867eb311ebcc6131212e98d66e7ba6768f33c921ae |
+      | a minimal delivery Plan fixture                                                      | da805ad99ce2e89e0f09ee047206a19b451dc2bddc2015425193c19e12342ff1 | df6a76249dd932bec093e7a770fbd1b88415c5caf50dec031aaed61bca12cd59 | bd99fae3f8977094076467379a76fbdf2c07667eb335515aa0cd6cd8ee5f3a45 |
+      | a delivery Plan fixture with tickets, checks, reviews, and independent planning review | 85fc515e901f3d92810b573858b20e9698fc9392da86ae5f7df94744ab6c1826 | 186fe3777742846e75ef076afe44352b6c0bd6bec5e0d4ad3bceb2b82d332b91 | 08d3134a490226ee756d7bd5363d0a047527153afd14ae8ff23396f121ee5304 |
 
   Scenario Outline: an approval of a Plan is refused once a file or a risk it names changes
     Given a delivery Plan fixture whose "reviewed plan" names files and risks
@@ -279,4 +279,4 @@ Feature: Human-readable Plan summary and interactive approval
 
   Scenario: text the reader refuses is shown inert all the same if it reaches the renderer
     Given a minimal delivery Plan fixture
-    Then a file and a risk holding an ANSI escape, a bidirectional override, a line break and a line separator render as one quoted line each
+    Then a file and a risk holding an ANSI escape, a bidirectional override, a line break and a line separator render as one escaped line each

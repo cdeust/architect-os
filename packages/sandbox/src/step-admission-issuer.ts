@@ -58,6 +58,8 @@ import {
 } from './specimen-tool.js';
 import {
   digestFiles,
+  manifestFileDigests,
+  planDocumentApproved,
   selectedDocuments,
   admittedExtracts,
   publicationDigest,
@@ -216,7 +218,7 @@ export interface IssuedAdmission {
 
 /**
  * Les entrées de l'étape, lues par la fonction même de Step avant ses sessions (`readStepFolder`, avec son lecteur de
- * fichiers) et composées comme `runStep` les compose. Un dossier que Step refuserait (brief ou question vide,
+ * fichiers), celles que `runStep` hache. Un dossier que Step refuserait (brief ou question vide,
  * `STEP_CORRECTNESS_PROVIDER`, `step.json` absent ou refusé, UTF-8 mal formé) n'est pas attesté.
  */
 function folderInputs(folder: string): { step: StepFile; inputs: Record<string, string> } {
@@ -227,15 +229,19 @@ function folderInputs(folder: string): { step: StepFile; inputs: Record<string, 
     // Le refus de Step lui-même : son message reste à Step.
   }
   if (!read) return refuse('ADMIT_STEP_REFUSED');
-  const { step, raw, brief, questions } = read;
-  return {
-    step,
-    inputs: {
-      'brief.md': brief,
-      'step.json': raw,
-      ...Object.fromEntries(step.scouts.map(({ name }, index) => [`scout.${name}.md`, questions[index]!])),
-    },
-  };
+  return { step: read.step, inputs: read.inputs };
+}
+
+/**
+ * `plan.md` est le document que l'opérateur a approuvé, octet pour octet (journal, §282) : rendu de nouveau du même
+ * contrat, il a l'empreinte que l'approbation lue de l'autorité lie. Un document modifié, sans son empreinte, ou rendu
+ * d'un autre contrat n'a pas cette empreinte, et un dossier qui n'en porte pas n'a pas le document approuvé.
+ */
+function requireApprovedDocument(
+  approval: PlanApprovalReceipt,
+  inputs: Readonly<Record<string, string>>,
+): void {
+  if (!planDocumentApproved(approval, digestFiles(inputs))) refuse('ADMIT_PLAN_DOCUMENT_MISMATCH');
 }
 
 /** La racine canonique du worktree lié et son empreinte, propre. */
@@ -565,7 +571,9 @@ function verifiedStep(
   if (!isStepName(name) || !isAbsolute(request.folder) || basename(request.folder) !== name)
     refuse('ADMIT_FOLDER_INVALID');
   const { step, inputs } = folderInputs(request.folder);
-  if (!sameFileDigests(plan.manifest.files_sha256, digestFiles(inputs))) refuse('ADMIT_INPUTS_MISMATCH');
+  if (!sameFileDigests(plan.manifest.files_sha256, manifestFileDigests(digestFiles(inputs))))
+    refuse('ADMIT_INPUTS_MISMATCH');
+  requireApprovedDocument(approval, inputs);
   const { root, tree } = cleanWorktree(request.worktree, host);
   // Un lanceur sous le worktree serait écrit par la session même qu'il lance : son empreinte n'atteste rien.
   if (insideOrUnreadable(host.launcherRoot, root)) refuse('ADMIT_LAUNCHER_INSIDE_WORKTREE');
@@ -968,6 +976,8 @@ export function issueNextStepAdmission(
   );
   const { step, inputs } = folderInputs(request.folder);
   if (!sameFileDigests(digestFiles(derivedFiles), digestFiles(inputs))) refuse('ADMIT_INPUTS_MISMATCH');
+  // Une série admise avant le §282 n'a pas `plan.md` : refusée ici par son nom, et non plus tard par Step.
+  requireApprovedDocument(previous.payload.approval, inputs);
 
   const launcher = readableLauncher(host, step);
 

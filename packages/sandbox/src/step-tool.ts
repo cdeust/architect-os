@@ -106,6 +106,7 @@ import {
   type StepRecorder,
   type StepStore,
 } from './step-store.js';
+import { PLAN_DOCUMENT, SPEC_DOCUMENT } from '@architect-os/contracts';
 import { findCredential } from './credential-shapes.js';
 import { verifyDocumentBlobs } from './publication.js';
 import { stepsFolder, type StepsFolder } from './steps-folder.js';
@@ -228,13 +229,15 @@ export function requireStepReviewProvider(step: StepFile): void {
 
 /**
  * Le dossier d'une étape tel que Step le lit avant toute session : `step.json` validé, le refus
- * `STEP_CORRECTNESS_PROVIDER`, un brief et une question par éclaireur, non vides. Lève une erreur dont le message dit le
- * refus. L'émetteur du reçu d'admission l'applique tel quel : il n'atteste pas un dossier que Step refuserait.
+ * `STEP_CORRECTNESS_PROVIDER`, un brief et une question par éclaireur, non vides, et les deux documents qu'un Plan y
+ * met pour une personne (`spec.md`, `plan.md`, journal §282), lus s'ils sont là : le reçu dit s'ils doivent l'être.
+ * `inputs` est le dossier entier, celui que l'hôte hache, admet et publie. Lève une erreur dont le message dit le refus.
+ * L'émetteur du reçu d'admission l'applique tel quel : il n'atteste pas un dossier que Step refuserait.
  */
 export function readStepFolder(
   readFile: StepDependencies['readFile'],
   folder: string,
-): { step: StepFile; raw: string; brief: string; questions: string[] } {
+): { step: StepFile; raw: string; brief: string; questions: string[]; inputs: Record<string, string> } {
   const raw = readFile(join(folder, 'step.json'));
   if (raw === undefined) throw new Refusal(`step.json introuvable dans ${folder}`);
   let step: StepFile;
@@ -255,21 +258,25 @@ export function readStepFolder(
     if (question === undefined || question.trim() === '') throw new Refusal(`${file} absent ou vide`);
     return question;
   });
+  const documents = [SPEC_DOCUMENT, PLAN_DOCUMENT].flatMap((file): [string, string][] => {
+    const text = readFile(join(folder, file));
+    return text === undefined ? [] : [[file, text]];
+  });
+  const inputs: Record<string, string> = {
+    'brief.md': brief,
+    'step.json': raw,
+    ...Object.fromEntries(
+      step.scouts.map(({ name }, index) => [`scout.${name}.md`, questions[index] as string]),
+    ),
+    ...Object.fromEntries(documents),
+  };
   // Un texte de l'étape qui porte une forme de secret est refusé avant toute session : aucune ne sera payée pour une
   // étape que le port refuserait de garder (docs/design/orchestration-fable-5-2.md, §15, A).
-  const texts: [string, string][] = [
-    ['step.json', raw],
-    ['brief.md', brief],
-    ...step.scouts.map(({ name }, index): [string, string] => [
-      `scout.${name}.md`,
-      questions[index] as string,
-    ]),
-  ];
-  for (const [file, text] of texts) {
+  for (const [file, text] of Object.entries(inputs)) {
     const shape = findCredential(text);
     if (shape !== undefined) throw new Refusal(`STEP_INPUT_CREDENTIAL: ${file} contient la forme ${shape}`);
   }
-  return { step, raw, brief, questions };
+  return { step, raw, brief, questions, inputs };
 }
 
 type PlayedSession = Awaited<ReturnType<StepSession>> & { measure: SessionMeasure };
@@ -966,7 +973,7 @@ function frozenRunnerFiles(deps: StepDependencies, step: StepFile): Record<strin
 /** Une étape ; son code de sortie : 0, 1 (l'étape ne passe pas) ou 2 (refus, échec de l'outil). */
 export async function runStep(deps: StepDependencies): Promise<number> {
   try {
-    const { folder, step, raw, brief, questions } = readStep(deps);
+    const { folder, step, raw, brief, questions, inputs } = readStep(deps);
     // Avant le nom de l'étape et avant toute session : une étape se lance de la racine de son worktree, ou se refuse.
     const worktree = deps.root();
     // `resolve` : le dossier `/x/demo/.` est le dossier `demo`.
@@ -986,13 +993,6 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     const launcher = launcherFiles(deps.readLauncher, step);
     const rubrics = readRubrics(launcher, step);
     const startedAt = deps.date();
-    const inputs = {
-      'brief.md': brief,
-      'step.json': raw,
-      ...Object.fromEntries(
-        step.scouts.map(({ name: scout }, index) => [`scout.${scout}.md`, questions[index] as string]),
-      ),
-    };
     // Les fichiers de configuration de l'exécuteur des entrées inventées, lus avant toute session : la construction ne
     // pourra pas changer la façon dont elles sont jouées.
     const frozen = frozenRunnerFiles(deps, step);

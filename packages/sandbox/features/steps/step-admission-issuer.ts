@@ -67,6 +67,8 @@ import {
 } from './helpers.js';
 import { repoOf } from './runner.js';
 
+/** The `plan.md` of the fixture: the digest its approval binds. */
+const APPROVED_DOCUMENT = '# Plan: delivery\n';
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
 
 interface Issuance {
@@ -109,6 +111,8 @@ Given('an approved Step folder for a clean linked worktree with measured specime
     'step.json': JSON.stringify(step, null, 2) + '\n',
   };
   for (const [name, text] of Object.entries(files)) writeFileSync(join(folder, name), text);
+  // The document the operator approved, outside the manifest and bound by the approval (journal, §282).
+  writeFileSync(join(folder, 'plan.md'), APPROVED_DOCUMENT);
   const define = hash('reviewed Define');
   const manifest = {
     version: 1 as const,
@@ -133,7 +137,7 @@ Given('an approved Step folder for a clean linked worktree with measured specime
       version: 2,
       decision: 'approve',
       approval_sha256: hash(JSON.stringify(manifest)),
-      document_sha256: hash('# Plan: delivery\n'),
+      document_sha256: hash(APPROVED_DOCUMENT),
     },
     define: { sha256: define, review: review('define-author', 'define-reviewer') },
     plan: {
@@ -1215,6 +1219,7 @@ function subjectOf(item: Issuance): StepAdmissionSubject {
       'brief.md': read('brief.md'),
       'step.json': read('step.json'),
       'scout.history.md': read('scout.history.md'),
+      'plan.md': read('plan.md'),
     },
     step,
     launcher: launcherFiles((file) => readFileSync(join(PKG, file), 'utf8'), step),

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { isAbsolute, basename } from 'node:path';
 import type { Readable } from 'node:stream';
 import { preparePlan } from './application/prepare.js';
-import { planProposalRefusal, type PlanForm } from '@architect-os/contracts';
+import { PLAN_DOCUMENT, planProposalRefusal, type PlanForm } from '@architect-os/contracts';
 import {
   isApprovalConfirmation,
   missingPlanSection,
@@ -76,6 +76,14 @@ export async function runPlan(
     );
   }
 
+  // The form of the displayed Plan (journal, §191), and of the specification the bundle holds (§282): a broken form
+  // shows nothing, a required part left empty is named.
+  let form: PlanForm;
+  try {
+    form = readForm();
+  } catch {
+    return refuse('PLAN_FORM_INVALID');
+  }
   let draft: ReturnType<typeof preparePlan>;
   try {
     const sources = {
@@ -83,20 +91,13 @@ export async function runPlan(
       proposal: readText(proposal),
       policy: readText(policy),
     };
-    draft = preparePlan(sources, readStepInputs(sources.policy));
+    draft = preparePlan(sources, readStepInputs(sources.policy), form);
   } catch (error) {
     // A file or a risk the proposal names is refused by the name of its rule (journal, §230).
     const named = planProposalRefusal(error);
     return refuse(named === undefined ? 'PLAN_INPUT_INVALID' : `PLAN_INPUT_INVALID: ${named}`);
   }
   if (!isStepName(draft.manifest.step)) return refuse('PLAN_STEP_INVALID');
-  // The form of the displayed Plan (journal, §191): a broken form shows nothing, a required part left empty is named.
-  let form: PlanForm;
-  try {
-    form = readForm();
-  } catch {
-    return refuse('PLAN_FORM_INVALID');
-  }
   const missing = missingPlanSection(draft, form);
   if (missing !== undefined) return refuse(`PLAN_SECTION_REQUIRED: ${missing}`);
   if (action === 'prepare') {
@@ -139,9 +140,13 @@ export async function runPlan(
     return refuse(planRefusal(error, 'PLAN_NOT_APPROVED'));
   }
   // A reviewed Plan is materialized like any other: the folder starts nothing until `npm run admit` has verified its
-  // specimens and issued the receipt Step requires (journal, §125).
+  // specimens and issued the receipt Step requires (journal, §125). `plan.md` is the document the operator approved,
+  // byte for byte (§282): outside the manifest, whose digest it shows, and bound by the approval's `document_sha256`.
   try {
-    publishStepInputs(folder!, draft.manifest.step, draft.files);
+    publishStepInputs(folder!, draft.manifest.step, {
+      ...draft.files,
+      [PLAN_DOCUMENT]: renderPlanSummary(draft, form),
+    });
   } catch {
     return refuse('PLAN_PUBLISH_REFUSED');
   }
@@ -184,18 +189,18 @@ function keepSpecimensOutput(path: string, line: string): void {
  * décision 12).
  */
 function approvedPlan(define: string, proposal: string, policy: string, readForm: () => PlanForm) {
-  let draft: ReturnType<typeof preparePlan>;
-  try {
-    const sources = { define: readText(define), proposal: readText(proposal), policy: readText(policy) };
-    draft = preparePlan(sources, readStepInputs(sources.policy));
-  } catch {
-    throw new Error('ADMIT_INPUT_INVALID');
-  }
   let form: PlanForm;
   try {
     form = readForm();
   } catch {
     throw new Error('ADMIT_PLAN_FORM_INVALID');
+  }
+  let draft: ReturnType<typeof preparePlan>;
+  try {
+    const sources = { define: readText(define), proposal: readText(proposal), policy: readText(policy) };
+    draft = preparePlan(sources, readStepInputs(sources.policy), form);
+  } catch {
+    throw new Error('ADMIT_INPUT_INVALID');
   }
   return approvedReviewedPlan(draft, form);
 }

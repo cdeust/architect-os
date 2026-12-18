@@ -2,7 +2,12 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { fileURLToPath } from 'node:url';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
-import { planApprovalReceiptSchema, policyProof } from '@architect-os/contracts';
+import {
+  PLAN_DOCUMENT,
+  planApprovalReceiptSchema,
+  policyProof,
+  type PlanApprovalReceipt,
+} from '@architect-os/contracts';
 import { tmpdir } from 'node:os';
 import { apartByIdentity } from './place-identity.js';
 import { authorityFloor } from './authority-floor.js';
@@ -331,13 +336,33 @@ function scoutDigests(hashes: Readonly<Record<string, string>>) {
   );
 }
 
+/**
+ * `plan.md` montre l'empreinte du manifeste : il se tient hors de lui (journal, §282), et c'est l'approbation qui le lie,
+ * par l'empreinte du document que l'opérateur a lu (`document_sha256`, version 2). Une approbation de version 1, scellée
+ * avant le §172, n'a lié aucun document : le dossier n'en porte pas.
+ */
+export function planDocumentApproved(
+  approval: PlanApprovalReceipt,
+  inputHashes: Readonly<Record<string, string>>,
+): boolean {
+  const document = inputHashes[PLAN_DOCUMENT];
+  return approval.version === 2 ? document === approval.document_sha256 : document === undefined;
+}
+
+/** Les empreintes des fichiers que le manifeste nomme : toutes, sauf celle de `plan.md`. */
+export function manifestFileDigests(hashes: Readonly<Record<string, string>>) {
+  return Object.fromEntries(Object.entries(hashes).filter(([name]) => name !== PLAN_DOCUMENT));
+}
+
 function manifestApprovesStep(
   proof: AdmissionPayload,
   subject: StepAdmissionSubject,
-  inputHashes: Readonly<Record<string, string>>,
+  allHashes: Readonly<Record<string, string>>,
 ) {
   const { manifest, approval, define, plan, relaunch: passProof } = proof;
+  const inputHashes = manifestFileDigests(allHashes);
   const approvedOrigin =
+    planDocumentApproved(approval, allHashes) &&
     approval.approval_sha256 === admissionDigest(JSON.stringify(manifest)) &&
     (!subject.approval_sha256 || subject.approval_sha256 === approval.approval_sha256) &&
     manifest.source_sha256.define === define.sha256 &&
