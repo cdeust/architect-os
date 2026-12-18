@@ -23,18 +23,18 @@ export function readStepInputs(text: string): StepInputs {
   ];
   return {
     step,
-    shown: {
-      ...step,
-      build: { ...step.build, provider: step.build.provider ?? DEFAULT_SESSION_PROVIDER },
-      reviews: step.reviews.map((review) => ({
-        ...review,
-        provider: review.provider ?? DEFAULT_SESSION_PROVIDER,
-      })),
-    },
+    shown: { ...step, build: withProvider(step.build), reviews: step.reviews.map(withProvider) },
     defaults: [
       ...Object.keys(step).filter((key) => !Object.hasOwn(written, key)),
       ...sessions.filter(([, session]) => session.provider === undefined).map(([at]) => `${at}.provider`),
     ],
     questions: Object.fromEntries(step.scouts.map(({ name }) => [`scout.${name}.md`, questions[name]!])),
   };
+}
+
+/** A session as the page shows it: with the provider its file names, or the host's when it names none. */
+function withProvider<Session extends { readonly provider?: string }>(
+  session: Session,
+): Session & { provider: string } {
+  return { ...session, provider: session.provider ?? DEFAULT_SESSION_PROVIDER };
 }
