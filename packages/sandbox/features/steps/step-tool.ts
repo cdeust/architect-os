@@ -519,6 +519,7 @@ Then(
     assert.deepEqual(Object.keys(files).sort(), [
       'brief.md',
       'record.json',
+      'report.md',
       `scout.${scout}.md`,
       'step.json',
     ]);

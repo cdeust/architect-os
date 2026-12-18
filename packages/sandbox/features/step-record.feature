@@ -20,7 +20,7 @@ Feature: the step leaves its brief and its record in the worktree
       And the folder steps/ was prepared once, before any session
       And the step published the folder "demo" and nothing else
       And the private pass completion proof was not created
-      And the published files are exactly "brief.md record.json scout.files.md step.json"
+      And the published files are exactly "brief.md record.json report.md scout.files.md step.json"
       And the published input files are those of the step folder, byte for byte
       And the published record is accepted by the schema
       And every input hash of the published record is the sha256 of the published file beside it
@@ -42,6 +42,7 @@ Feature: the step leaves its brief and its record in the worktree
           "checks": [ { "name": "types", "passed": true, "stopped": false, "durationSeconds": 3 } ],
           "reviews": [ { "name": "quality", "verdict": "accept", "findings": 1 } ],
           "outcome": "passed",
+          "report_sha256": "the digest of report.md",
           "kept": {
             "run": "r0fixture",
             "files": {
@@ -411,7 +412,7 @@ Feature: the step leaves its brief and its record in the worktree
       And no published file contains "evil"
       And no published file contains "../x"
 
-    Scenario: a finding, a report and the output of a check leave no trace in the published files
+    Scenario: a finding reaches only the report of the step, quoted; the session report and the output of a check leave no trace
       Given a step folder
       And the step folder holds a step.json with a build, the checks "types" and the reviews "quality=claude-opus-5-5"
       And the build session writes the fixture "build-odd-model.jsonl"
@@ -421,7 +422,10 @@ Feature: the step leaves its brief and its record in the worktree
       Then the step exits with 1
       And the step published the folder "demo" and nothing else
       And the published record lists the reviews "quality=request_changes:1"
-      And no published file contains "MARKER-7f3a"
+      And no published file but the report contains "MARKER-7f3a"
+      And the published report quotes "MARKER-7f3a reason", only in its indented blocks
+      And the published report quotes "src/MARKER-7f3a.ts:3", only in its indented blocks
+      And no published file contains "MARKER-7f3a on the output"
       And the step stdout does not contain "MARKER-7f3a"
 
   Rule: the real dependencies publish into the worktree

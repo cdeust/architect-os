@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { readableLine } from '@architect-os/contracts';
 import { quoted } from './quoted.js';
 
 // Les écarts que la session de construction déclare au brief (docs/design/orchestration-fable-5-2.md, §14 ; journal
@@ -22,10 +21,8 @@ export const buildClaimsSchema = () =>
       .array(
         z.strictObject({
           // L'élément du brief dont la construction s'écarte, ce qu'elle a fait à la place, et ce qu'elle cite.
-          // Les mots de la construction, cités dans le rapport de l'étape (journal, §287) : refusés s'ils portent un
-          // caractère qu'une personne ne voit pas (la classe du contrat, journal §282). Le schéma JSON n'en change pas.
-          brief_item: readableLine(line(500)),
-          instead: readableLine(line(2000)),
+          brief_item: line(500),
+          instead: line(2000),
           evidence: z
             .array(
               z.union([
