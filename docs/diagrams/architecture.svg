@@ -411,15 +411,16 @@ label = 12 mono
 <!-- brick codebase-plan-files -->
 <g id="brick-codebase-plan-files" role="group" aria-label="The files of a Plan in the code graph · ready" data-status="ready">
 <title>The files of a Plan in the code graph · ready</title>
-<desc>The pinned, attested Codebase reads the repository under srt, with no network; plan prepare-graph names each file of the Plan known or unknown, as data (§276).</desc>
+<desc>The pinned, attested Codebase reads the repository under srt, with no network; plan prepare-graph names known and unknown files (§276). The separate Spec impact preview shows supplied facts without approval binding.</desc>
 <path d="M86 2014H526Q536 2014 536 2024V2174Q536 2200 510 2200H76Q66 2200 66 2190V2034Q66 2014 86 2014Z" fill="#e2ddd6"/>
 <path d="M84 2008H524Q534 2008 534 2018V2168Q534 2194 508 2194H74Q64 2194 64 2184V2028Q64 2008 84 2008Z" fill="#f8f7f2" stroke="#dad5ce"/>
 <rect x="88" y="2029" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
 <text x="106" y="2040" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
 <text x="88" y="2070" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The files of a Plan in the code graph</text>
 <text x="88" y="2096" data-type-role="brick-text" font-size="15" fill="#4b4038">The pinned, attested Codebase reads the repository under srt,</text>
-<text x="88" y="2116" data-type-role="brick-text" font-size="15" fill="#4b4038">with no network; plan prepare-graph names each file of the</text>
-<text x="88" y="2136" data-type-role="brick-text" font-size="15" fill="#4b4038">Plan known or unknown, as data (§276).</text>
+<text x="88" y="2116" data-type-role="brick-text" font-size="15" fill="#4b4038">with no network; plan prepare-graph names known and</text>
+<text x="88" y="2136" data-type-role="brick-text" font-size="15" fill="#4b4038">unknown files (§276). The separate Spec impact preview</text>
+<text x="88" y="2156" data-type-role="brick-text" font-size="15" fill="#4b4038">shows supplied facts without approval binding.</text>
 <text x="88" y="2176" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Plan mode, p. 19-20</text>
 </g>
 <!-- place approve-admit 7 -->

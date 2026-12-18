@@ -51,13 +51,25 @@ When('I prepare the bundled Plan with Spec impact for {string}', async function 
     const projection = join(dir, 'projection.json');
     const selected =
       kind === 'different' ? { ...snapshot, commit: 'd'.repeat(40), tree: 'e'.repeat(40) } : snapshot;
-    writeFileSync(expected, JSON.stringify({ ...identity, snapshot: selected, evidence_sha256 }));
+    writeFileSync(
+      expected,
+      JSON.stringify({
+        ...identity,
+        snapshot: selected,
+        evidence_sha256: kind === 'different-digest' ? 'd'.repeat(64) : evidence_sha256,
+      }),
+    );
     writeFileSync(
       projection,
       JSON.stringify({
-        ...identity,
+        run_id: kind === 'different-run' ? 'another-run' : identity.run_id,
+        step: kind === 'different-step' ? 'another-step' : identity.step,
         impact: {
           ...reported,
+          facts:
+            kind === 'different-fact'
+              ? [{ caller: 'src.js::other', target: snapshot.symbol }]
+              : reported.facts,
           evidence_sha256,
           provenance: 'supplied_not_attested',
           approval_binding: 'none',
@@ -79,7 +91,9 @@ Then('the impact preview retains one advisory fact beside the unchanged Plan', f
   assert.equal(item.ordinary.code, 0);
   assert.equal(item.preview.code, 0);
   const output = JSON.parse(item.preview.out);
-  assert.deepEqual(output.plan, JSON.parse(item.ordinary.out));
+  const ordinary = JSON.parse(item.ordinary.out);
+  assert.ok(!Object.hasOwn(ordinary, 'impact'));
+  assert.deepEqual(output.plan, ordinary);
   assert.equal(output.impact.approval_binding, 'none');
   assert.equal(output.impact.coverage.epistemic, 'lower-bound');
   assert.deepEqual(output.impact.facts, [{ caller: 'src.js::bill', target: 'src.js::net' }]);

@@ -26,8 +26,8 @@ import { parseStepPolicy } from '@architect-os/sandbox';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 
 const PINNED_BUNDLE_SHA256 = 'c'.repeat(64);
-const REVIEWED_REVISION = '12ae0e5cafa414ae7a67c4ad901ade260c37d275';
-const REVIEWED_BUNDLE = 'a6e53c411bbfbc926a34a0f5f3794b53dc046e32ba67710d7656683d8fd44f47';
+const REVIEWED_REVISION = '3e148394ef162c9231acafd4001a07998c5dadec';
+const REVIEWED_BUNDLE = 'efc28d56a34c203ce0b9558d345266ed33a99c4f1a78fc6b693e38244a11c671';
 
 const PluginSkillSchema = z.strictObject({
   name: z.string().regex(/^[a-z][a-z0-9-]*$/),

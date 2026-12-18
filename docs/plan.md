@@ -81,6 +81,28 @@ sh tools/runtime/provision-codebase.sh /absolute/tools/codebase-0.15.0
 
 `prepare-graph` prints, as one line, the preview `prepare` prints under `plan`, and beside it `code_graph`. That part holds the repository, the files of the Plan the graph knows (`known`) and those it does not (`unknown`), the number of files in the graph, and the version and SHA-256 of the binary that answered. It is data: a file the Plan creates is unknown by right, so nothing is refused and the approval does not bind it (`approval_binding: "none"`). It appears in this JSON only, not in the Markdown of `plan summary` and `plan approve`. Before the launch, the host compares the SHA-256 of the binary with its pin; at `initialize`, before any analysis, it compares the version the server reports with the pinned version (`PLAN_CODE_GRAPH_UNPINNED`). Codebase runs under srt with the `codebase` profile: no network, writes only in a private graph folder under the tmp of the run. After the reading the host stops the sandbox and removes that folder. An answer outside the protocol is refused (`PLAN_CODE_GRAPH_INVALID`), as is a sandbox that does not start or a process that ends first (`PLAN_CODE_GRAPH_UNAVAILABLE`). If the host cannot stop the sandbox or remove the graph folder, the preview is still printed and the error output names it (`PLAN_CODE_GRAPH_LEFTOVER`). Ctrl-C or SIGTERM during the reading stops the sandbox, removes the graph folder and exits 2 with `PLAN_CODE_GRAPH_INTERRUPTED`. Decisions and limits: [journal §276](design/journal/276.md).
 
+### Preview advisory Codebase impact from Spec
+
+This opt-in preview is separate from the file inventory of `prepare-graph` and from Plan approval. Use the
+[compatible Spec source pin](define.md#pin-the-spec-producer). A caller with a Codebase observation and its
+independently selected snapshot can send them with `start_pipeline.impact_evidence_v1` on that bundle. Record the
+acknowledged `impact_evidence_v1_sha256`, the run ID and the intended Step. Read the corresponding
+`get_pipeline_state` projection in `plan_impact_context_v1`. The current `plan:spec` host does not collect or transmit
+this optional evidence.
+
+Put the run ID, Step, chosen snapshot (commit, tree, paths and symbol) and acknowledged digest in `expected.json`,
+and keep the exact returned projection in `projection.json`:
+
+```sh
+./aos -- npm run --silent plan -- prepare-impact define.json proposal.json policy.json expected.json projection.json
+```
+
+The command returns the ordinary pending Plan under `plan` and the supplied observation separately under `impact`.
+A disagreement in snapshot, run, Step, acknowledgement or evidence bytes is refused as
+`PLAN_IMPACT_CONTEXT_MISMATCH`, without printing a preview. The observation remains a lower bound,
+`supplied_not_attested` and `approval_binding: "none"`; it proves neither runtime behavior nor complete coverage.
+Ordinary `plan prepare` does not read impact evidence, and neither approval, admission, Step nor Gate binds it. Evidence and limits: [journal §294](design/journal/294.md).
+
 ## Preview an independently reviewed Spec Plan
 
 Pass `reviewed-plan.json` in place of `proposal.json` to `plan prepare`, using the exact paired `define.json` written by the Spec planning host (`npm run plan:spec`, [Define](define.md#drive-spec-planning), which prints both paths). Plan verifies both reviews and the bound input bytes. With its approval recorded in the authority directory, `plan materialize` writes the folder as for a proposal. The folder starts nothing: Step refuses it until `npm run admit` has issued its receipt, which requires the specimen proof.
