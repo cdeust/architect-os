@@ -26,8 +26,8 @@ Two acts belong to the operator. No session, script or assistant may perform the
   expected output, taken from the offline scenarios and from the real run of 6 December 2026
   ([journal §162](design/journal/162-premiere-boucle-reelle-clsx.md)). This rehearsal did not measure it.
 - **Accepting the intent.** `plan-start` shows the intent as Define will read it, with the digest of the file and of
-  the text, and waits for `accept` typed at a terminal. Without a terminal it refuses (`SPEC_INTENT_TERMINAL_REQUIRED`),
-  and any other word stops it (`SPEC_INTENT_DECLINED`). Only the requester's final correction belongs in an accepted
+  the text, and waits for `accept` typed at a terminal. Without a terminal it refuses, and any other word stops it; the
+  rules of reading and refusal are in [journal §191](design/journal/191.md). Only the requester's final correction belongs in an accepted
   intent: otherwise stop and write a new file. An intent already accepted receives no scope question (`feasibility_focus`, the
   epic question) from the pinned Spec; it still receives the clarification questions of its size, answered in step 4.
 
