@@ -2,7 +2,8 @@
 // A stand-in for the Codebase binary (features/sandbox/code-graph.feature, journal §276): the MCP of Codebase on its
 // stdio, one JSON-RPC message per line, for the three requests the host sends. analyze_codebase writes the files of the
 // repository in <output_dir>/graph, then tries to write into the repository itself, which the codebase profile refuses;
-// query_graph reads the graph back. A repository holding `.hang` or `.noisy` asks for the two behaviours below.
+// query_graph counts the files of the graph, then reads them back. A repository holding `.hang` or `.noisy` asks for
+// the two behaviours below.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -32,7 +33,7 @@ for await (const line of createInterface({ input: process.stdin })) {
     // A repository holding `.hang`: the analysis never answers and keeps the process alive even once its stdin closes,
     // as a Codebase busy on a large repository would; only a signal to its group ends it.
     if (existsSync(join(args.path, '.hang'))) {
-      writeFileSync(join(args.output_dir, 'started'), '');
+      writeFileSync(join(args.output_dir, 'started'), args.path);
       setInterval(() => {}, 1 << 30);
       await new Promise(() => {});
     }
@@ -48,6 +49,9 @@ for await (const line of createInterface({ input: process.stdin })) {
     text(message.id, { index: { mode: 'full' } });
   } else {
     const held = JSON.parse(readFileSync(join(args.graph_path, 'files.json'), 'utf8'));
-    text(message.id, { status: 'ok', rows: held.map((path) => [path]), total_count: held.length });
+    // The count query, then the files: every cell a string, as Codebase gives them.
+    if (args.query === 'MATCH (f:File) RETURN count(f)')
+      text(message.id, { status: 'ok', rows: [[String(held.length)]], total_count: 1 });
+    else text(message.id, { status: 'ok', rows: held.map((path) => [path]), total_count: held.length });
   }
 }

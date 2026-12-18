@@ -95,16 +95,19 @@ interface Interrupted {
   readonly repo: string;
   readonly codebase: string;
   readonly pins: string;
-  readonly graphs: string[];
-  readonly sandboxes: string[];
   printed?: { code: number; out: string; err: string };
   /** The processes naming the copy while Codebase analysed: the probe that must find none afterwards found these. */
   running?: string[];
+  /** The graph folder and the sandbox folder of this reading, by name, seen while Codebase analysed. */
+  graph?: string;
+  sandbox?: string;
 }
 
 const EXAMPLE = join('docs', 'examples', 'first-plan');
 
-const sandboxFolders = (): string[] => readdirSync(sandboxesParent(tmpdir()));
+/** The sandbox folder srt was started with: its settings file `aos-sb/s-…/profile.json` is on its command line. */
+const sandboxOf = (lines: readonly string[]): string | undefined =>
+  lines.map((line) => /\/aos-sb\/(s-[^/\s]+)\//.exec(line)?.[1]).find((name) => name !== undefined);
 
 /** The processes of the host whose command line names `path`: the srt process and Codebase under it, if any is left. */
 function processesNaming(path: string): string[] {
@@ -142,14 +145,7 @@ Given(
       unknown
     >;
     writeFileSync(join(root, 'proposal.json'), JSON.stringify({ ...proposal, files: ['README.md'] }));
-    const arranged: Interrupted = {
-      root,
-      repo,
-      codebase,
-      pins,
-      graphs: graphFolders(),
-      sandboxes: sandboxFolders(),
-    };
+    const arranged: Interrupted = { root, repo, codebase, pins };
     this.state['interrupted'] = arranged;
   },
 );
@@ -182,17 +178,20 @@ When(
       undefined,
       (binary) => productionCodeGraph(binary, arranged.pins),
     ).then((code) => (printed.code = code));
-    // Codebase marks, in its graph folder, that it started its analysis, which never answers. A reading that ends first
-    // ends the wait too, and the next step names how it ended.
+    // Codebase marks, in its graph folder, that it started the analysis of this repository, which never answers. A
+    // reading that ends first ends the wait too, and the next step names how it ended.
     let ended = false;
     void run.then(() => (ended = true));
     const runTmp = join(process.env['ARCHITECT_OS_RUN_DIR']!, 'tmp');
     const analysing = () =>
-      graphFolders().some(
-        (name) => !arranged.graphs.includes(name) && existsSync(join(runTmp, name, 'started')),
-      );
-    while (!ended && !analysing()) await new Promise((done) => setTimeout(done, 50));
+      graphFolders().find((name) => {
+        const started = join(runTmp, name, 'started');
+        return existsSync(started) && readFileSync(started, 'utf8') === arranged.repo;
+      });
+    while (!ended && (arranged.graph = analysing()) === undefined)
+      await new Promise((done) => setTimeout(done, 50));
     arranged.running = processesNaming(arranged.codebase);
+    arranged.sandbox = sandboxOf(arranged.running);
     signals.emit(signal);
     await run;
     arranged.printed = printed;
@@ -207,7 +206,11 @@ Then('plan prepare-graph under srt exits 2 saying only {string}', function (this
 Then('no process of that Codebase is left, and no graph folder nor sandbox folder', function (this: World) {
   const arranged = this.state['interrupted'] as Interrupted;
   assert.ok(arranged.running!.length > 0, 'the probe saw no process of Codebase while it analysed');
+  assert.ok(
+    arranged.graph !== undefined && arranged.sandbox !== undefined,
+    'no folder of this reading was seen',
+  );
   assert.deepEqual(processesNaming(arranged.codebase), []);
-  assert.deepEqual(graphFolders(), arranged.graphs);
-  assert.deepEqual(sandboxFolders(), arranged.sandboxes);
+  assert.equal(existsSync(join(process.env['ARCHITECT_OS_RUN_DIR']!, 'tmp', arranged.graph)), false);
+  assert.equal(existsSync(join(sandboxesParent(tmpdir()), arranged.sandbox)), false);
 });

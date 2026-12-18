@@ -66,11 +66,13 @@ type Script =
   | 'endless'
   | 'repeat'
   | 'disorder'
-  | 'recount'
   | 'empty-page'
   | 'empty-id'
-  | 'negative-count'
-  | 'fractional-count'
+  | 'count-negative'
+  | 'count-fraction'
+  | 'count-number'
+  | 'count-unsafe'
+  | 'count-safe'
   | 'zero-next'
   | 'fractional-next'
   | 'abort-at-start'
@@ -201,8 +203,10 @@ class ScriptedCodebase {
       query: string;
       offset: number;
     };
-    assert.equal(query, 'MATCH (f:File) RETURN f.id ORDER BY f.id');
     assert.equal(graph_path, join(this.launches[0]!.variables.graph, 'graph'));
+    if (query === 'MATCH (f:File) RETURN count(f)')
+      return text({ status: 'ok', rows: [[this.count()]], total_count: 1 });
+    assert.equal(query, 'MATCH (f:File) RETURN f.id ORDER BY f.id');
     if (this.script === 'not-a-page') return text({ status: 'ok', rows: 'none' });
     const page = this.page(offset);
     if (page !== undefined) return text(page);
@@ -213,29 +217,46 @@ class ScriptedCodebase {
     return text({
       status: 'ok',
       rows,
-      total_count: this.script === 'short' ? this.files.length + 1 : this.files.length,
+      // As Codebase under its row window: a page that announces another counts only the rows up to its end, a lower
+      // bound that grows from page to page; the host reads the count of the count query, never this one.
+      total_count: more ? offset + rows.length : this.files.length,
       ...(more ? { next_offset: next } : {}),
     });
   }
 
+  /** The one cell of the count query: a string of digits, as Codebase gives every cell, unless the script says else. */
+  private count(): unknown {
+    const counts: Partial<Record<Script, unknown>> = {
+      short: String(this.files.length + 1),
+      endless: '3',
+      repeat: '2',
+      'empty-page': '2',
+      'empty-id': '1',
+      'zero-next': '1',
+      'fractional-next': '3',
+      'count-negative': '-1',
+      'count-fraction': '1.5',
+      'count-number': this.files.length,
+      'count-unsafe': '9007199254740992',
+      'count-safe': '9007199254740991',
+    };
+    return this.script in counts ? counts[this.script] : String(this.files.length);
+  }
+
   /** The pages of the scripts that page outside the protocol; `undefined` for the others. */
   private page(offset: number): unknown {
-    const ok = (rows: string[][], total_count: number, next_offset?: number) => ({
+    const ok = (rows: string[][], next_offset?: number) => ({
       status: 'ok',
       rows,
-      total_count,
+      total_count: offset + rows.length,
       ...(next_offset === undefined ? {} : { next_offset }),
     });
-    if (this.script === 'endless') return ok([[`f${String(offset).padStart(6, '0')}`]], 3, offset + 1);
-    if (this.script === 'repeat') return ok([['a.js']], 2, offset + 1);
-    // A count of 3 on the first page, of 2 on the last, which the two pages reach: each page alone is well formed.
-    if (this.script === 'recount') return offset === 0 ? ok([['f0']], 3, 1) : ok([['f1']], 2);
-    if (this.script === 'empty-page') return offset === 0 ? ok([['a.js']], 2, 1) : ok([], 2, 1);
-    if (this.script === 'empty-id') return ok([['']], 1);
-    if (this.script === 'negative-count') return ok([], -1);
-    if (this.script === 'fractional-count') return ok([['a.js']], 1.5);
-    if (this.script === 'zero-next') return ok([], 1, 0);
-    if (this.script === 'fractional-next') return ok([['a.js']], 3, 1.5);
+    if (this.script === 'endless') return ok([[`f${String(offset).padStart(6, '0')}`]], offset + 1);
+    if (this.script === 'repeat') return ok([['a.js']], offset + 1);
+    if (this.script === 'empty-page') return offset === 0 ? ok([['a.js']], 1) : ok([], 1);
+    if (this.script === 'empty-id') return ok([['']]);
+    if (this.script === 'zero-next') return ok([], 0);
+    if (this.script === 'fractional-next') return ok([['a.js']], 1.5);
     return undefined;
   }
 
@@ -373,7 +394,7 @@ Given(
 );
 
 Given(
-  'the {string} code graph over a repository holding {string}, in pages of two with notifications',
+  'the {string} code graph over a repository holding {string}, in pages of two that count only the rows up to their end, with notifications',
   function (this: World, adapter: string, files: string) {
     this.state['arranged'] = arrange(this, adapter, listed(files), { script: 'pages' });
   },
@@ -416,11 +437,13 @@ const CASES: Record<string, Parameters<typeof arrange>[3]> = {
   'server pages without end': { script: 'endless' },
   'server repeats its page': { script: 'repeat' },
   'server pages its ids out of order': { script: 'disorder' },
-  'server changes its count between pages': { script: 'recount' },
   'server announces another page after an empty one': { script: 'empty-page' },
   'server pages a file with an empty id': { script: 'empty-id' },
-  'server announces a negative count': { script: 'negative-count' },
-  'server announces a count that is not whole': { script: 'fractional-count' },
+  'server counts its files with a negative number': { script: 'count-negative' },
+  'server counts its files with a fraction': { script: 'count-fraction' },
+  'server counts its files with a JSON number': { script: 'count-number' },
+  'server counts more files than a safe integer holds': { script: 'count-unsafe' },
+  'server counts as many files as a safe integer holds': { script: 'count-safe' },
   'server announces a next offset of zero': { script: 'zero-next' },
   'server announces a next offset that is not whole': { script: 'fractional-next' },
   'sandbox refuses to start': { refuse: true },

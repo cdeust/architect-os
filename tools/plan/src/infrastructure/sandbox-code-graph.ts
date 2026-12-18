@@ -5,6 +5,7 @@ import type { Readable, Writable } from 'node:stream';
 import { z } from 'zod';
 import { quoted, type Sandbox, type SandboxRunner } from '@architect-os/sandbox';
 import {
+  byUtf8,
   codeGraphFailure,
   interrupted,
   interruptedBy,
@@ -37,6 +38,13 @@ const PROTOCOL_VERSION = '2025-06-18';
  * strings by their UTF-8 bytes; the host checks that order on every row.
  */
 const FILES_QUERY = 'MATCH (f:File) RETURN f.id ORDER BY f.id';
+
+/**
+ * The number of `File` nodes, asked once before the pages. The `total_count` of a page cannot bound the reading: under
+ * the row window Codebase puts on a query without LIMIT, it counts only the rows up to that window, a lower bound that
+ * grows from page to page (Codebase 0.15.0, `src/query_handlers.rs:219-222`).
+ */
+const COUNT_QUERY = 'MATCH (f:File) RETURN count(f)';
 
 export interface SandboxCodeGraphOptions {
   /** The srt runner of one launch, given the private folder `${graph}` of the profile. */
@@ -74,8 +82,20 @@ const ToolResult = z.object({
 const FilesPage = z.object({
   status: z.literal('ok'),
   rows: z.array(z.tuple([z.string().min(1)])),
-  total_count: z.number().int().nonnegative(),
   next_offset: z.number().int().positive().optional(),
+});
+/** Codebase gives every cell as a string; a count is one row of one cell, in decimal digits, a safe integer. */
+const FilesCount = z.object({
+  status: z.literal('ok'),
+  rows: z.tuple([
+    z.tuple([
+      z
+        .string()
+        .regex(/^[0-9]+$/)
+        .transform(Number)
+        .pipe(z.number().max(Number.MAX_SAFE_INTEGER)),
+    ]),
+  ]),
 });
 
 /**
@@ -188,27 +208,29 @@ async function callTool(client: LineClient, name: string, args: Record<string, u
 }
 
 /**
- * Every page of the files of the graph, checked as it arrives, so that a server can neither repeat nor page without end:
- * every page announces the same count, each id follows the last in the order of the query, the rows never pass the count,
- * and a page that announces another holds at least one row and ends where the next starts. The reading therefore ends
- * after at most the count plus one pages, and its ids are sorted.
+ * Every file of the graph: its count first, then its pages, each checked as it arrives against that count, so that a
+ * server can neither repeat nor page without end. Each id follows the last in the order of the query, the files never
+ * pass the count, a page that announces another holds at least one row and ends where the next starts, and the last
+ * page reaches the count. The reading therefore ends after at most the count plus one pages, and its ids are sorted.
  */
 async function graphFiles(client: LineClient, graph: string): Promise<string[]> {
+  const graphPath = join(graph, 'graph');
+  const counted = FilesCount.safeParse(
+    await callTool(client, 'query_graph', { graph_path: graphPath, query: COUNT_QUERY }),
+  );
+  if (!counted.success) throw invalid('query_graph: not a count of files');
+  const [[count]] = counted.data.rows;
   const files: string[] = [];
   let offset = 0;
-  let count: number | undefined;
   for (;;) {
     const page = FilesPage.safeParse(
-      await callTool(client, 'query_graph', { graph_path: join(graph, 'graph'), query: FILES_QUERY, offset }),
+      await callTool(client, 'query_graph', { graph_path: graphPath, query: FILES_QUERY, offset }),
     );
     if (!page.success) throw invalid('query_graph: not a page of files');
-    const { rows, total_count, next_offset: next } = page.data;
-    if (count !== undefined && total_count !== count)
-      throw invalid('query_graph: a count that changed between pages');
-    count = total_count;
+    const { rows, next_offset: next } = page.data;
     for (const [path] of rows) {
       const last = files.at(-1);
-      if (last !== undefined && Buffer.compare(Buffer.from(last), Buffer.from(path)) >= 0)
+      if (last !== undefined && byUtf8(last, path) >= 0)
         throw invalid('query_graph: an id that does not follow the last');
       files.push(path);
     }

@@ -56,6 +56,12 @@ export const codeGraphFailure = (code: CodeGraphErrorCode, message: string): Cod
   error: { code, message },
 });
 
+/**
+ * The order of the files of a graph: by their UTF-8 bytes, as Codebase compares the strings of `ORDER BY`. It differs from
+ * the UTF-16 order of `Array.prototype.sort` when a name holds a character beyond U+FFFF.
+ */
+export const byUtf8 = (a: string, b: string): number => Buffer.compare(Buffer.from(a), Buffer.from(b));
+
 /** What an aborted interruption says: its reason, the signal for the command. */
 export const interruptedBy = (interruption: AbortSignal): string =>
   `interrupted by ${String(interruption.reason)}`;

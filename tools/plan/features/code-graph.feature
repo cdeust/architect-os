@@ -6,9 +6,9 @@ Feature: The code graph of a repository, read from a pinned Codebase the host la
   process; features/sandbox/code-graph.feature runs it under srt. A failure is a value with a named code.
 
   Scenario Outline: contract: the <adapter> adapter reads the files of a repository, sorted, with their producer
-    Given the "<adapter>" code graph over a repository holding "src/index.js, README.md, bin/cli.js"
+    Given the "<adapter>" code graph over a repository holding "src/index.js, 😀.js, README.md, ａ.js, bin/cli.js"
     When the host reads the code graph of that repository
-    Then the code graph holds exactly "README.md, bin/cli.js, src/index.js" from the pinned binary
+    Then the code graph holds exactly "README.md, bin/cli.js, src/index.js, ａ.js, 😀.js" from the pinned binary
 
     Examples:
       | adapter   |
@@ -33,7 +33,7 @@ Feature: The code graph of a repository, read from a pinned Codebase the host la
     And the graph folder is removed and the sandbox stopped
 
   Scenario: the sandbox adapter reads every page and skips the notifications of the server
-    Given the "sandbox" code graph over a repository holding "e.js, d.js, c.js, b.js, a.js", in pages of two with notifications
+    Given the "sandbox" code graph over a repository holding "e.js, d.js, c.js, b.js, a.js", in pages of two that count only the rows up to their end, with notifications
     When the host reads the code graph of that repository
     Then the code graph holds exactly "a.js, b.js, c.js, d.js, e.js" from the pinned binary
 
@@ -70,11 +70,13 @@ Feature: The code graph of a repository, read from a pinned Codebase the host la
       | server pages without end                   | CODE_GRAPH_INVALID     | query_graph: more files than the count            |
       | server repeats its page                    | CODE_GRAPH_INVALID     | query_graph: an id that does not follow the last  |
       | server pages its ids out of order          | CODE_GRAPH_INVALID     | query_graph: an id that does not follow the last  |
-      | server changes its count between pages     | CODE_GRAPH_INVALID     | query_graph: a count that changed between pages   |
       | server announces another page after an empty one | CODE_GRAPH_INVALID | query_graph: a page that does not follow the last |
       | server pages a file with an empty id       | CODE_GRAPH_INVALID     | query_graph: not a page of files                  |
-      | server announces a negative count          | CODE_GRAPH_INVALID     | query_graph: not a page of files                  |
-      | server announces a count that is not whole | CODE_GRAPH_INVALID     | query_graph: not a page of files                  |
+      | server counts its files with a negative number | CODE_GRAPH_INVALID | query_graph: not a count of files |
+      | server counts its files with a fraction    | CODE_GRAPH_INVALID     | query_graph: not a count of files                 |
+      | server counts its files with a JSON number | CODE_GRAPH_INVALID     | query_graph: not a count of files                 |
+      | server counts more files than a safe integer holds | CODE_GRAPH_INVALID | query_graph: not a count of files |
+      | server counts as many files as a safe integer holds | CODE_GRAPH_INVALID | query_graph: pages short of the count |
       | server announces a next offset of zero     | CODE_GRAPH_INVALID     | query_graph: not a page of files                  |
       | server announces a next offset that is not whole | CODE_GRAPH_INVALID | query_graph: not a page of files                |
       | sandbox refuses to start                   | CODE_GRAPH_UNAVAILABLE | ISOLATION_UNAVAILABLE: scripted refusal           |
