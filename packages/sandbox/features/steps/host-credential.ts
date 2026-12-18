@@ -750,6 +750,41 @@ Given(
   },
 );
 
+Given(
+  'a fake Anthropic upstream that refuses every request for credit \\(400), with its request-id',
+  async function () {
+    const seen: IncomingHttpHeaders[] = [];
+    const server = createServer((req, res) => {
+      seen.push(req.headers);
+      req.resume();
+      req.on('end', () => {
+        res.writeHead(400, {
+          'content-type': 'application/json',
+          'request-id': 'req_011CSHoEeqs5C35K2UUqR7Fy',
+        });
+        res.end(
+          JSON.stringify({
+            type: 'error',
+            error: {
+              type: 'invalid_request_error',
+              message:
+                'Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.',
+            },
+            request_id: 'req_011CSHoEeqs5C35K2UUqR7Fy',
+          }),
+        );
+      });
+    });
+    server.listen(0, '127.0.0.1');
+    await new Promise((done) => server.once('listening', done));
+    this.cleanups.push(() => new Promise<void>((done) => server.close(() => done())));
+    this.state['upstream'] = {
+      url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+      seen,
+    } satisfies Upstream;
+  },
+);
+
 interface Host {
   readonly proc: CodeProcess;
   readonly runtimeRoot: string;

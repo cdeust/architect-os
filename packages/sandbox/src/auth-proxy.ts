@@ -13,6 +13,7 @@ import {
 import { request as httpsRequest } from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { admittedBody, type RequestPolicy } from './request-policy.js';
+import { errorTypeOf, refusalText, upstreamReason } from './upstream-reason.js';
 
 /**
  * Proxy d'authentification de l'outil 1a.0, natif, hors sandbox, sur 127.0.0.1. Seul détenteur de l'identifiant
@@ -20,7 +21,9 @@ import { admittedBody, type RequestPolicy } from './request-policy.js';
  * La sandbox ne connaît qu'un jeton de session aléatoire, présenté en `x-api-key`, refusé hors de la session (401) ; seules les routes
  * listées passent, en POST (403 sinon), avec un corps admis par la politique (`request-policy.ts`, 403 sinon), vers
  * l'amont fixe, avec l'`Authorization` remplacé. Une ligne d'`usage` par réponse (modèle, tokens, horodatage), sans
- * contenu ; un journal d'usage qui ne s'écrit plus arrête le proxy (503, cause nommée).
+ * contenu ; pour une réponse refusée par l'amont, sa raison : statut, `error.type`, message borné et cité, `request-id`
+ * (`upstream-reason.ts`, journal 284), que la session rapporte aussi à l'opérateur (`refusals`). Un journal d'usage
+ * qui ne s'écrit plus arrête le proxy (503, cause nommée).
  *
  * Pas de renouvellement OAuth ici : le jeton de rafraîchissement tourne à chaque usage, et le renouveler hors de
  * Claude Code sur l'hôte invaliderait la connexion de l'hôte. Le proxy relit le trousseau quand le jeton
@@ -81,6 +84,13 @@ export interface RelayOptions {
    */
   readonly bound?: (key: string, path: string, body: Readonly<Record<string, unknown>>) => string | null;
   readonly onUsage: (record: UsageRecord) => void;
+  /**
+   * Given, the relay keeps why the upstream refused: the record of each answer of 400 or more carries the reason of the
+   * upstream (`upstreamReason`: its message bounded and quoted, or withheld, and its request id), and every refused
+   * record, of the upstream or of the relay, is handed to it after `onUsage`. The proxy of 1a.0 gives one; the broker
+   * none, since the registry its records go to keeps no text of the upstream (journal 284).
+   */
+  readonly onRefusal?: (record: UsageRecord) => void;
   /** The port on 127.0.0.1; 0, the default, is a free one. */
   readonly port?: number;
 }
@@ -108,6 +118,8 @@ export interface AuthProxy {
   readonly port: number;
   /** Le jeton de session ne vaut plus rien : 401. */
   revoke(): void;
+  /** Les réponses refusées depuis le démarrage : combien, et ce que l'opérateur lit de la dernière (`refusalText`). */
+  refusals(): { readonly count: number; readonly last?: string };
   close(): Promise<void>;
 }
 
@@ -119,8 +131,14 @@ export interface UsageRecord {
   parent?: string;
   /** Chemin de la route relayée, sans requête. */
   route?: string;
-  /** `error.type` d'une réponse en erreur ; jamais le message. */
+  /** `error.type` d'une réponse en erreur : un identifiant tel quel, tout autre texte borné et cité (`errorTypeOf`). */
   error_type?: string;
+  /** Le message de l'amont, borné et cité, pour le proxy de 1a.0 seulement (`UpstreamReason`, journal 284). */
+  error_message?: string;
+  /** Le nom de la forme d'identifiant qu'un message retenu portait, jamais son texte. */
+  error_message_withheld?: string;
+  /** Le `request-id` de la réponse de l'amont, s'il a la forme d'un identifiant. */
+  request_id?: string;
   model?: string;
   input_tokens?: number;
   output_tokens?: number;
@@ -264,9 +282,10 @@ export function usageOf(contentType: string, body: string): Omit<UsageRecord, 'a
       usage?: Record<string, unknown>;
       error?: { type?: unknown };
     };
+    const errorType = errorTypeOf(json.error?.type);
     return {
       ...modelOf(json.model),
-      ...(typeof json.error?.type === 'string' ? { error_type: json.error.type } : {}),
+      ...(errorType !== undefined ? { error_type: errorType } : {}),
       ...pick(json.usage),
     };
   } catch {
@@ -281,6 +300,8 @@ interface Forward {
   readonly scheme: RelayOptions['scheme'];
   readonly credential: CredentialSource;
   readonly log: (record: UsageRecord) => void;
+  /** Whether the record of a refused answer carries the reason of the upstream (`RelayOptions.onRefusal`). */
+  readonly reasons: boolean;
 }
 
 /**
@@ -322,12 +343,15 @@ function relay(
           if (!held) res.write(chunk);
         });
         up.on('end', () => {
+          const status = up.statusCode ?? 0;
           relay.log({
             at: new Date().toISOString(),
-            status: up.statusCode ?? 0,
+            status,
             ...grant,
             route: path.split('?')[0],
             ...usageOf(String(up.headers['content-type']), answer),
+            // The credential sent is the one secret the upstream could reflect: a message that carries it is withheld.
+            ...(relay.reasons && status >= 400 && upstreamReason(answer, up.headers['request-id'], [token])),
           });
           if (!held) return void res.end();
           const refusal = () => void head().end(answer);
@@ -364,6 +388,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     } catch (error) {
       stopped = (error as Error).message;
     }
+    if (record.status >= 400) options.onRefusal?.(record);
   };
   const forward: Forward = {
     upstream: new URL(options.upstream),
@@ -371,6 +396,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     scheme: options.scheme,
     credential: options.credential,
     log,
+    reasons: options.onRefusal !== undefined,
   };
 
   const handle = async (req: IncomingMessage, res: ServerResponse) => {
@@ -449,6 +475,7 @@ export async function startAuthProxy(options: AuthProxyOptions): Promise<AuthPro
   const { usageLog } = options;
   usageLog?.append('');
   let revoked = false;
+  let refused: { count: number; last?: string } = { count: 0 };
   const scheme = options.scheme ?? 'bearer';
   const betas = scheme === 'x-api-key' ? options.betas.filter((b) => !b.startsWith('oauth-')) : options.betas;
   const relay = await startRelay({
@@ -471,12 +498,17 @@ export async function startAuthProxy(options: AuthProxyOptions): Promise<AuthPro
         throw new Error('usage log unwritable: the auth proxy refuses every request until it restarts');
       }
     },
+    onRefusal: (record) => {
+      const last = refusalText(record);
+      refused = { count: refused.count + 1, ...(last !== undefined && { last }) };
+    },
   });
   return {
     port: relay.port,
     revoke: () => {
       revoked = true;
     },
+    refusals: () => refused,
     close: () => relay.close(),
   };
 }

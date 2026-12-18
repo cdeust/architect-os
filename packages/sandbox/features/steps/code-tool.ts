@@ -46,6 +46,8 @@ interface Session {
   stdoutAtReturn?: string;
   stopped?: boolean;
   bytes?: { stdout: number; stderr: number };
+  /** What the fake proxy says it saw refused. */
+  refusals?: { count: number; last?: string };
 }
 const session = (world: SandboxWorld) => stored<Session>(world, 'codeTool');
 
@@ -83,6 +85,7 @@ Given(
     const proxy: AuthProxy = {
       port: 4321,
       revoke: () => void events.push('revoke'),
+      refusals: () => s.refusals ?? { count: 0 },
       close: async () => void events.push('close'),
     };
     const memory = new InMemorySandboxRunner(['builder', 'reviewer']);
@@ -493,6 +496,17 @@ Then(
 
 Then('the code tool stdout is {string}', function (text: string) {
   assert.equal(session(this).stdout, text);
+});
+
+Given(
+  'the proxy of the session saw {int} refused answers, the last read {string}',
+  function (count: number, last: string) {
+    session(this).refusals = { count, last };
+  },
+);
+
+Then('the code tool stderr is {string} followed by the line {string}', function (text: string, line: string) {
+  assert.equal(session(this).stderr, `${text}${line}\n`);
 });
 
 Then('the code tool stderr is {string}', function (text: string) {

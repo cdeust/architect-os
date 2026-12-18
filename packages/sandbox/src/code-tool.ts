@@ -26,6 +26,7 @@ import { guardedStream, outputGuard } from './output-guard.js';
 import { admittedOutputBound } from './runtime-context.js';
 import { authProxyOptions, loadTool, type Tool } from './tool.js';
 import { timer } from './timer.js';
+import { refusalsSentence } from './upstream-reason.js';
 
 export const PKG = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const ROOT = resolve(PKG, '..', '..');
@@ -72,7 +73,11 @@ export interface CodeToolDependencies {
 /** Le minuteur réel de la limite (`timer.ts`). */
 export { timer };
 
-/** Une session de l'outil : identifiant lisible, proxy, sandbox, puis jeton révoqué et proxy fermé ; son code de sortie. */
+/**
+ * Une session de l'outil : identifiant lisible, proxy, sandbox, puis jeton révoqué et proxy fermé ; son code de sortie.
+ * Les réponses que le proxy a vues refusées pendant la session sont nommées sur sa sortie d'erreur, la dernière avec sa
+ * raison (statut, type, message cité, `request-id`) : l'opérateur lit pourquoi le compte refuse sans ouvrir un journal.
+ */
 export async function runCodeTool(deps: CodeToolDependencies): Promise<number> {
   // Avant l'identifiant et le proxy : une session sans son prompt ne démarre pas.
   const prompt = deps.systemPrompt();
@@ -106,6 +111,9 @@ export async function runCodeTool(deps: CodeToolDependencies): Promise<number> {
   } finally {
     proxy.revoke();
     await proxy.close();
+    // Why the answers were refused, said where the operator reads, whatever the session did with them (journal 284).
+    const refused = refusalsSentence(proxy.refusals(), 'of this session');
+    if (refused !== undefined) deps.stderr.write(`architect-os auth proxy: ${refused}\n`);
   }
 }
 

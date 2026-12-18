@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import { errorTypeOf, refusalsOf, refusalsSentence, upstreamReason } from '../../src/upstream-reason.js';
+import { Then, When, stored, withComposedCredentials } from './helpers.js';
+
+/** `<N a>` written for N times "a": a long text in a table cell. */
+const expanded = withComposedCredentials;
+
+When(
+  'I read the reason of the error body {string} with the request-id header {string} and the credential sent {string}',
+  function (body: string, header: string, secret: string) {
+    this.state['reason'] = upstreamReason(expanded(body), header === '-' ? undefined : header, [secret]);
+  },
+);
+
+Then('the reason is:', function (json: string) {
+  assert.deepEqual(stored(this, 'reason'), JSON.parse(expanded(json)));
+});
+
+const typeOf = (body: string) => errorTypeOf((JSON.parse(body) as { error: { type: unknown } }).error.type);
+
+Then('the error type of {string} is {string}', function (body: string, type: string) {
+  assert.equal(typeOf(body), type);
+});
+
+Then('the error type of {string} is absent', function (body: string) {
+  assert.equal(typeOf(body), undefined);
+});
+
+Then(
+  'the error type of a type of {int} times {string} is {int} times {string} then {string}, quoted',
+  function (times: number, text: string, kept: number, same: string, cut: string) {
+    assert.equal(errorTypeOf(text.repeat(times)), `"${same.repeat(kept)}${cut}"`);
+  },
+);
+
+When('I read the refusals of the usage lines:', function (lines: string) {
+  this.state['refusals'] = refusalsOf(expanded(lines).split('\n'));
+});
+
+Then('the refusals are {int}, the last read {string}', function (count: number, last: string) {
+  assert.deepEqual(stored(this, 'refusals'), { count, last });
+});
+
+Then('no refusal is counted', function () {
+  assert.deepEqual(stored(this, 'refusals'), { count: 0 });
+});
+
+Then('the operator reads {string}', function (sentence: string) {
+  assert.equal(refusalsSentence(stored(this, 'refusals'), 'of this command'), sentence);
+});
+
+Then('the operator reads nothing', function () {
+  assert.equal(refusalsSentence(stored(this, 'refusals'), 'of this command'), undefined);
+});
+
+When(
+  'I read the reason of an error whose message is {int} times {string}',
+  function (times: number, text: string) {
+    this.state['reason'] = upstreamReason(
+      JSON.stringify({ error: { message: text.repeat(times) } }),
+      undefined,
+      [],
+    );
+  },
+);
+
+Then(
+  'the reason keeps the message {int} times {string} and {string}, quoted',
+  function (times: number, text: string, cut: string) {
+    assert.deepEqual(stored(this, 'reason'), { error_message: `"${text.repeat(times)}${cut}"` });
+  },
+);
+
+When(
+  'I read the refusals of a usage line whose message is the quote of {int} times {string}',
+  function (times: number, text: string) {
+    const line = { status: 400, error_message: JSON.stringify(text.repeat(times)) };
+    this.state['refusals'] = refusalsOf([JSON.stringify(line)]);
+  },
+);

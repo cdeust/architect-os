@@ -14,7 +14,15 @@ import { dirname, join } from 'node:path';
 import type { DataTable } from '@cucumber/cucumber';
 import { startAuthProxy, type AuthProxy, type CredentialSource } from '../../src/auth-proxy.js';
 import { holdRequest } from '../held-request.js';
-import { Given, Then, When, assertMatches, stored, type SandboxWorld } from './helpers.js';
+import {
+  Given,
+  Then,
+  When,
+  assertMatches,
+  stored,
+  withComposedCredentials,
+  type SandboxWorld,
+} from './helpers.js';
 
 /** Faux amont : enregistre méthode, chemin et en-têtes, répond en SSE avec un `usage`. */
 interface Seen {
@@ -49,6 +57,14 @@ interface ProxyScenario {
   asked?: (string | null)[];
   /** Sends the body of a request whose headers went first, and keeps its answer. */
   held?: () => Promise<void>;
+  /** The answers the upstream gives first, one per request, before its usual ones. */
+  next: UpstreamAnswer[];
+}
+/** An answer the fake upstream gives as it is: a refusal of the API, or a hostile copy of one. */
+interface UpstreamAnswer {
+  status: number;
+  headers: Record<string, string>;
+  body: string;
 }
 const scenario = (world: SandboxWorld) => stored<ProxyScenario>(world, 'proxy');
 const running = (s: ProxyScenario): AuthProxy => {
@@ -67,6 +83,7 @@ Given('a fake upstream answering with a server-sent-events stream that carries a
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'aos-proxy-')));
   mkdirSync(join(dir, 'state'), { mode: 0o700 });
   const seen: Seen[] = [];
+  const next: UpstreamAnswer[] = [];
   // `?json` answers a JSON message; `?break` cuts its answer after the headers; `?hold` never answers.
   const upstream: Server = createServer((req, res) => {
     let body = '';
@@ -74,6 +91,11 @@ Given('a fake upstream answering with a server-sent-events stream that carries a
     req.on('end', () => {
       seen.push({ method: req.method, url: req.url, headers: req.headers, body });
       const url = req.url ?? '';
+      const given = next.shift();
+      if (given !== undefined) {
+        res.writeHead(given.status, given.headers);
+        return res.end(given.body);
+      }
       // A credential the upstream has revoked: the API answers 401 to it, in JSON, whatever the request.
       if (String(req.headers.authorization).startsWith('Bearer revoked-')) {
         res.writeHead(401, { 'content-type': 'application/json', 'x-request-id': 'r-401' });
@@ -103,7 +125,7 @@ Given('a fake upstream answering with a server-sent-events stream that carries a
   });
   await new Promise<void>((done) => upstream.listen(0, '127.0.0.1', done));
   this.state['upstream'] = (upstream.address() as AddressInfo).port;
-  this.state['proxy'] = { seen, dir, token: '', proxy: undefined } satisfies ProxyScenario;
+  this.state['proxy'] = { seen, dir, token: '', proxy: undefined, next } satisfies ProxyScenario;
   // Run last-in first-out: the proxy (registered later) closes before its upstream, then the folder goes.
   this.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   this.cleanups.push(
@@ -633,5 +655,80 @@ Given(
         throw new Error(detail);
       },
     });
+  },
+);
+
+const JSON_TYPE = { 'content-type': 'application/json' };
+
+Given(
+  'the upstream answers the next request with {int}, the request-id {string} and the body {string}',
+  function (status: number, id: string, body: string) {
+    scenario(this).next.push({
+      status,
+      headers: { ...JSON_TYPE, 'request-id': id },
+      body: withComposedCredentials(body),
+    });
+  },
+);
+
+Given(
+  'the upstream answers the next request with {int}, no request-id and the body {string}',
+  function (status: number, body: string) {
+    scenario(this).next.push({ status, headers: JSON_TYPE, body });
+  },
+);
+
+Given(
+  'the upstream answers the next request with {int} and an error whose message is {int} times {string}',
+  function (status: number, times: number, text: string) {
+    const body = JSON.stringify({
+      type: 'error',
+      error: { type: 'invalid_request_error', message: text.repeat(times) },
+      request_id: 'req_big',
+    });
+    scenario(this).next.push({ status, headers: JSON_TYPE, body });
+  },
+);
+
+Then(
+  'the proxy counts {int} refused answer(s), the last read {string}',
+  function (count: number, last: string) {
+    assert.deepEqual(running(scenario(this)).refusals(), { count, last });
+  },
+);
+
+Then('the proxy counts no refused answer', function () {
+  assert.deepEqual(running(scenario(this)).refusals(), { count: 0 });
+});
+
+Then('the proxy response body is {string}', function (body: string) {
+  assert.equal(response(this).text, body);
+});
+
+/** C0 but the line feed, DEL, C1, the line and paragraph separators and every format character (bidi, zero width). */
+const RAW_CONTROL = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028\u2029]|\p{Cf}/u;
+
+Then('the usage log holds no raw control, bidirectional or zero-width character', function () {
+  assert.doesNotMatch(usageLog(this), RAW_CONTROL);
+});
+
+Then(
+  'the last refused answer the proxy counts holds no raw control, bidirectional or zero-width character',
+  function () {
+    const { last } = running(scenario(this)).refusals();
+    assert.ok(last !== undefined);
+    assert.doesNotMatch(last, RAW_CONTROL);
+  },
+);
+
+Then('the usage log is shorter than {int} bytes', function (bytes: number) {
+  assert.ok(Buffer.byteLength(usageLog(this)) < bytes, `${Buffer.byteLength(usageLog(this))} bytes`);
+});
+
+Then(
+  'the last refused answer the proxy counts reads {int} invalid_request_error, then {int} times {string} and {string} quoted, then request-id req_big',
+  function (status: number, times: number, text: string, cut: string) {
+    const { last } = running(scenario(this)).refusals();
+    assert.equal(last, `${status} invalid_request_error "${text.repeat(times)}${cut}" request-id req_big`);
   },
 );

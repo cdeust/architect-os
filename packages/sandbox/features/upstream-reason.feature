@@ -1,0 +1,96 @@
+Feature: the reason of a refused answer, kept by the proxy and read back for the operator (journal 284)
+  The proxy keeps, of an error answer of the upstream, its status, its type, its message bounded to 300 code points and
+  quoted, and its request id. A line of the usage journal is data, read with no trust: the operator is shown each field
+  only in the form the proxy writes it.
+
+  # expected because: « le error.message de l'amont, borné (par exemple 300 caractères) et cité par la fonction de citation existante du dépôt » (journal 284)
+  Scenario Outline: the reason of an error body: <case>
+    When I read the reason of the error body '<body>' with the request-id header "<header>" and the credential sent "host-credential"
+    Then the reason is:
+      """
+      <reason>
+      """
+
+    Examples:
+      | case                                              | body                                                                                                              | header  | reason                                                         |
+      | the documented body                               | {"type":"error","error":{"type":"invalid_request_error","message":"credit balance too low"},"request_id":"req_b"} | req_h   | {"error_message":"\\"credit balance too low\\"","request_id":"req_h"} |
+      | the id of the body when the header is no id       | {"type":"error","error":{"message":"m"},"request_id":"req_b"}                                                     | a b     | {"error_message":"\\"m\\"","request_id":"req_b"}               |
+      | neither id has the form of one                    | {"type":"error","error":{"message":"m"},"request_id":"req\\u0007"}                                                | -       | {"error_message":"\\"m\\""}                                    |
+      | a body that is not JSON gives nothing of it       | <html>502</html>                                                                                                  | req_h   | {"request_id":"req_h"}                                         |
+      | a JSON body that is not an object                 | "text"                                                                                                            | -       | {}                                                             |
+      | the credential sent is withheld, never quoted     | {"error":{"message":"bearer host-credential refused"}}                                                            | -       | {"error_message_withheld":"credential"}                        |
+      | a credential shape is withheld by its name        | {"error":{"message":"key <github token>"}}                                                          | -       | {"error_message_withheld":"github-token"}                      |
+      | a shape cut by a zero-width character still is    | {"error":{"message":"key <anthropic key cut by a zero-width character>"}}                                                      | -       | {"error_message_withheld":"anthropic-api-key"}                 |
+
+  Scenario: a message exactly at the bound is kept whole; one code point over is cut, then marked
+    When I read the reason of an error whose message is 300 times "a"
+    Then the reason keeps the message 300 times "a" and "", quoted
+    When I read the reason of an error whose message is 301 times "a"
+    Then the reason keeps the message 300 times "a" and "…", quoted
+
+  Scenario: a quote over the bound in a line of the usage journal is unreadable
+    When I read the refusals of a usage line whose message is the quote of 302 times "a"
+    Then the refusals are 1, the last read '400 no error type error_message unreadable no request-id'
+
+  Scenario: an error type of any form but an identifier is bounded to 64 code points and quoted
+    Then the error type of '{"error":{"type":"invalid_request_error"}}' is "invalid_request_error"
+    And the error type of '{"error":{"type":"Bad\\u202eType"}}' is '"Bad\\u202eType"'
+    And the error type of a type of 65 times "x" is 64 times "x" then "…", quoted
+    And the error type of '{"error":{"type":7}}' is absent
+
+  # expected because: « une copie cassée à chaque nouvelle frontière » (journal 284) : une ligne forgée du journal d'usage n'atteint jamais le terminal brute
+  Scenario Outline: what the operator reads of a line of the usage journal: <case>
+    When I read the refusals of the usage lines:
+      """
+      <line>
+      """
+    Then the refusals are <count>, the last read '<text>'
+
+    Examples:
+      | case                                       | line                                                                                                                           | count | text                                                                           |
+      | a refusal the proxy wrote                  | {"status":400,"error_type":"invalid_request_error","error_message":"\\"too low\\"","request_id":"req_1"}                         | 1     | 400 invalid_request_error "too low" request-id req_1                           |
+      | a refusal of the proxy itself              | {"status":403,"error_type":"refused_by_policy"}                                                                                | 1     | 403 refused_by_policy no error message no request-id                           |
+      | a withheld message                         | {"status":401,"error_type":"authentication_error","error_message_withheld":"anthropic-key"}                                    | 1     | 401 authentication_error message withheld: it carries a credential shape (anthropic-key) no request-id |
+      | a raw message is never shown               | {"status":400,"error_message":"\\u001b[2J raw"}                                                                                | 1     | 400 no error type error_message unreadable no request-id                       |
+      | a quote that is not the proxy's own        | {"status":400,"error_message":"\\"\\u001b[2J\\""}                                                                              | 1     | 400 no error type error_message unreadable no request-id                       |
+      | a message that is no string                | {"status":400,"error_message":5}                                                                                               | 1     | 400 no error type error_message unreadable no request-id                       |
+      | a raw type and a hostile request id        | {"status":500,"error_type":"x\\u202ey","request_id":"req\\nSPEC_OK"}                                                           | 1     | 500 error_type unreadable no error message request_id unreadable               |
+      | a hostile withheld name                    | {"status":401,"error_message_withheld":"\\u001b[0m"}                                                                           | 1     | 401 no error type error_message_withheld unreadable no request-id              |
+
+  Scenario Outline: a line that is no refusal is not counted: <case>
+    When I read the refusals of the usage lines:
+      """
+      <line>
+      """
+    Then no refusal is counted
+
+    Examples:
+      | case                   | line                                   |
+      | an answer              | {"status":200,"model":"m"}             |
+      | a status in text       | {"status":"400"}                       |
+      | a fractional status    | {"status":400.5}                       |
+      | no status              | {"error_type":"api_error"}             |
+      | not JSON               | 400 invalid_request_error              |
+      | an array               | [{"status":400}]                       |
+      | null                   | null                                   |
+
+  Scenario: the refusals of several lines are counted, and the last is the one named
+    When I read the refusals of the usage lines:
+      """
+      {"status":529,"error_type":"overloaded_error"}
+      {"status":200,"model":"m"}
+      {"status":400,"error_type":"invalid_request_error","request_id":"req_2"}
+      """
+    Then the operator reads "2 answers of this command refused; the last: 400 invalid_request_error no error message request-id req_2"
+
+  Scenario: one refusal is said in the singular, and no refusal says nothing
+    When I read the refusals of the usage lines:
+      """
+      {"status":529,"error_type":"overloaded_error"}
+      """
+    Then the operator reads "1 answer of this command refused; the last: 529 overloaded_error no error message no request-id"
+    When I read the refusals of the usage lines:
+      """
+      {"status":200}
+      """
+    Then the operator reads nothing

@@ -14,6 +14,15 @@ Feature: the code tool of 1a.0, composed from code.json (host side, fake runner,
     And the proxy was started with the options of code.json and the session token "tok"
     And the proxy was revoked then closed
 
+  # expected because: « Pour l'opérateur, une panne qu'il ne peut pas diagnostiquer est un défaut de notre code » (journal 284) : la session nomme sur sa sortie d'erreur pourquoi le compte a refusé
+  Scenario: the answers the proxy saw refused are named on the stderr of the session, the last with its reason, after the session ended
+    Given a code tool session with the session token "tok" and the arguments "-p hello"
+    And the proxy of the session saw 2 refused answers, the last read '400 invalid_request_error "Your credit balance is too low" request-id req_1'
+    When I run the code tool with "piped text" on stdin
+    Then the code tool exits with 0
+    And the code tool stderr is "sandbox stderr" followed by the line 'architect-os auth proxy: 2 answers of this session refused; the last: 400 invalid_request_error "Your credit balance is too low" request-id req_1'
+    And the proxy was revoked then closed
+
   # expected because: « l'adaptateur par lequel passent tous les flux le remplace par une marque avant d'écrire le moindre octet, sur les deux canaux, y compris quand il est coupé entre deux morceaux ; un scénario fait imprimer son jeton à une session et ne le retrouve dans aucun fichier » (orchestration-fable-5-2.md §14)
   Scenario: a session that prints its token on both channels, cut between two chunks, gives the host the mark and never the token
     Given a code tool session with the session token "0123456789abcdef" and the arguments "-p x"

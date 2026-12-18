@@ -405,3 +405,53 @@ Feature: Auth proxy (host side, fake upstream, fake credential)
       """
       {"type":"error","error":{"type":"api_error","message":"host credential unavailable: check the API key command of the host"}}
       """
+
+  # expected because: « Pour l'opérateur, une panne qu'il ne peut pas diagnostiquer est un défaut de notre code » (journal 284) : le proxy garde le statut, le type, le message borné et cité, et le request-id de l'amont
+  Scenario: a refusal of the upstream keeps its status, type, quoted message and request-id, in the usage log and for the operator; the client gets it unchanged
+    Given the upstream answers the next request with 400, the request-id "req_011CSHoEeqs5C35K2UUqR7Fy" and the body '{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."},"request_id":"req_011CSHoEeqs5C35K2UUqR7Fy"}'
+    When I POST through the proxy "/v1/messages" with the body '{"model":"m","system":"SECRET-PROMPT"}'
+    Then the proxy response status is 400
+    And the proxy response body is '{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."},"request_id":"req_011CSHoEeqs5C35K2UUqR7Fy"}'
+    And the usage log holds one record matching:
+      """
+      {"status":400,"route":"/v1/messages","error_type":"invalid_request_error","error_message":"\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\"","request_id":"req_011CSHoEeqs5C35K2UUqR7Fy"}
+      """
+    And the proxy counts 1 refused answer, the last read '400 invalid_request_error "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits." request-id req_011CSHoEeqs5C35K2UUqR7Fy'
+    And the usage log does not contain "SECRET-PROMPT"
+    And the usage log does not contain "host-credential"
+    And the usage log does not contain "session-token-for-tests"
+
+  Scenario: an answer the upstream gives is no refusal: nothing is counted
+    When I POST through the proxy "/v1/messages" with the body '{}'
+    Then the proxy counts no refused answer
+
+  # expected because: « une copie cassée à chaque nouvelle frontière (corps d'erreur hostile : énorme, caractères de contrôle, JSON invalide, champ absent) » (journal 284)
+  Scenario Outline: a hostile error body of the upstream: <case>
+    Given the upstream answers the next request with <status>, <id> and the body '<body>'
+    When I POST through the proxy "/v1/messages" with the body '{"model":"m"}'
+    Then the proxy response status is <status>
+    And the proxy counts 1 refused answer, the last read '<operator>'
+    And the usage log holds no raw control, bidirectional or zero-width character
+    And the last refused answer the proxy counts holds no raw control, bidirectional or zero-width character
+    And the usage log does not contain "host-credential"
+
+    Examples:
+      | case                                                     | status | id                               | body                                                                                                                  | operator                                                                                                     |
+      | a body that is not JSON keeps the status and the id      | 502    | the request-id "req_html"        | <html>bad gateway</html>                                                                                              | 502 no error type no error message request-id req_html                                                       |
+      | an error without a message, and no request-id           | 529    | no request-id                    | {"type":"error","error":{"type":"overloaded_error"}}                                                                  | 529 overloaded_error no error message no request-id                                                          |
+      | a body without an error object                           | 500    | no request-id                    | {"type":"error"}                                                                                                      | 500 no error type no error message no request-id                                                             |
+      | a message that is not a string                           | 400    | no request-id                    | {"type":"error","error":{"type":"invalid_request_error","message":{"text":"x"}}}                                      | 400 invalid_request_error no error message no request-id                                                     |
+      | the request id of the body when the header has none      | 404    | no request-id                    | {"type":"error","error":{"type":"not_found_error","message":"model: claude-nope"},"request_id":"req_body"}            | 404 not_found_error "model: claude-nope" request-id req_body                                                 |
+      | a request id that is no identifier is left out           | 429    | the request-id "req 1;x"         | {"type":"error","error":{"type":"rate_limit_error","message":"slow down"},"request_id":"req\\u001b[2J"}               | 429 rate_limit_error "slow down" no request-id                                                               |
+      | escapes, bidi and a line feed in the message are quoted  | 400    | the request-id "req_esc"         | {"type":"error","error":{"type":"invalid_request_error","message":"\\u001b[2J\\u001b]0;pwn\\u0007\\nSPEC_OK fake \\u202egnp.exe\\u200b`x`"}} | 400 invalid_request_error "\\u001b[2J\\u001b]0;pwn\\u0007\\nSPEC_OK fake \\u202egnp.exe\\u200b\\u0060x\\u0060" request-id req_esc |
+      | a type that is no identifier is quoted                   | 400    | the request-id "req_type"        | {"type":"error","error":{"type":"evil\\u202e\\u001b[0m","message":"m"}}                                               | 400 "evil\\u202e\\u001b[0m" "m" request-id req_type                                                          |
+      | a message that carries the credential sent is withheld   | 401    | the request-id "req_key"         | {"type":"error","error":{"type":"authentication_error","message":"invalid bearer host-credential"}}                   | 401 authentication_error message withheld: it carries the credential sent request-id req_key                 |
+      | a message that carries a credential shape is withheld    | 401    | the request-id "req_shape"       | {"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key <anthropic api key>"}}   | 401 authentication_error message withheld: it carries a credential shape (anthropic-api-key) request-id req_shape               |
+
+  Scenario: an enormous message of the upstream is cut at 300 code points, never inside a pair, then quoted
+    Given the upstream answers the next request with 400 and an error whose message is 1000000 times "😀"
+    When I POST through the proxy "/v1/messages" with the body '{"model":"m"}'
+    Then the proxy response status is 400
+    And the usage log is shorter than 4000 bytes
+    And the usage log holds no raw control, bidirectional or zero-width character
+    And the last refused answer the proxy counts reads 400 invalid_request_error, then 300 times "😀" and "…" quoted, then request-id req_big
