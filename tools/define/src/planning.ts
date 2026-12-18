@@ -14,6 +14,15 @@ export type { ClaudeModelDispatcher } from './domain/dispatcher.js';
 export const planningDirectory = (session: string) =>
   privateStateDirectory(process.env.ARCHITECT_OS_RUNTIME_ROOT!, ['spec-planning', session]);
 
+/**
+ * Refuses a run outside an admitted runtime (`RUNTIME_ENTRY_REQUIRED`) and a session name that is not one plain
+ * component (`SPEC_SESSION_INVALID`), before anything is written under the runtime root.
+ */
+export function admittedSession(session: string): void {
+  if (!hasAdmittedRun(process.env)) throw Error('RUNTIME_ENTRY_REQUIRED');
+  if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(session)) throw Error('SPEC_SESSION_INVALID');
+}
+
 export async function runSpecPlanning(
   node: string,
   specRoot: string,
@@ -24,8 +33,7 @@ export async function runSpecPlanning(
   operatorAnswer?: unknown,
   terminal: IntentTerminal = process,
 ) {
-  if (!hasAdmittedRun(process.env)) throw Error('RUNTIME_ENTRY_REQUIRED');
-  if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(session)) throw Error('SPEC_SESSION_INVALID');
+  admittedSession(session);
   const config = specPlanningConfig.parse(request);
   const answer = operatorAnswer === undefined ? undefined : specHostAnswer.parse(operatorAnswer);
   const journal = openPlanningJournal(planningDirectory(session));

@@ -1227,14 +1227,14 @@ label = 12 mono
 <g id="brick-planning-cost-exact" role="group" aria-label="The exact cost of a planning · next" data-status="next">
 <title>The exact cost of a planning · next</title>
 <desc>Since §283 a planning shows its cost as a range; the cache-write duration and the session of each answer are not recorded.</desc>
-<path d="M576 6910H1016Q1026 6910 1026 6920V7070Q1026 7096 1000 7096H566Q556 7096 556 7086V6930Q556 6910 576 6910Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
-<rect x="580" y="6931" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
-<text x="598" y="6942" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
-<text x="580" y="6972" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The exact cost of a planning</text>
-<text x="580" y="6998" data-type-role="brick-text" font-size="15" fill="#4b4038">Since §283 a planning shows its cost as a range; the</text>
-<text x="580" y="7018" data-type-role="brick-text" font-size="15" fill="#4b4038">cache-write duration and the session of each answer are not</text>
-<text x="580" y="7038" data-type-role="brick-text" font-size="15" fill="#4b4038">recorded.</text>
-<text x="580" y="7078" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Closing the loop, p. 48-50</text>
+<path d="M576 7118H1016Q1026 7118 1026 7128V7278Q1026 7304 1000 7304H566Q556 7304 556 7294V7138Q556 7118 576 7118Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
+<rect x="580" y="7139" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<text x="598" y="7150" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
+<text x="580" y="7180" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The exact cost of a planning</text>
+<text x="580" y="7206" data-type-role="brick-text" font-size="15" fill="#4b4038">Since §283 a planning shows its cost as a range; the</text>
+<text x="580" y="7226" data-type-role="brick-text" font-size="15" fill="#4b4038">cache-write duration and the session of each answer are not</text>
+<text x="580" y="7246" data-type-role="brick-text" font-size="15" fill="#4b4038">recorded.</text>
+<text x="580" y="7286" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Closing the loop, p. 48-50</text>
 </g>
 <!-- place reflect 11 -->
 <!-- place foundation 0 -->

@@ -39,6 +39,22 @@ export function parseApiPricing(raw: unknown): ApiPricing {
   return apiPricingSchema().parse(raw);
 }
 
+/**
+ * The model of an answer as the host shows it and keeps it: an identifier of the API's form, nothing a terminal would
+ * read as a command. The usage journal is data the proxy wrote from an answer: any other value reads as `unknown`
+ * (docs/design/journal/283.md).
+ */
+export const usageModelId = /^[a-z0-9][a-z0-9.-]{0,63}$/;
+
+/**
+ * The answers left unpriced, by model. A record of zod skips a key named `__proto__` without an issue
+ * (zod/v4/core/schemas.js, `$ZodRecord`): such a key is refused here, so that no count is lost on reading.
+ */
+const modelCounts = () =>
+  z
+    .custom<object>((raw) => typeof raw === 'object' && raw !== null && !Object.hasOwn(raw, '__proto__'))
+    .pipe(z.record(z.string().regex(usageModelId), z.number().int().positive()));
+
 /** A count of answers or lines. */
 const count = () => z.number().int().nonnegative();
 
@@ -48,7 +64,7 @@ const planningCostSchema = () =>
     low: z.number().finite().nonnegative(),
     high: z.number().finite().nonnegative(),
     answers: count(),
-    unpriced: z.record(z.string().min(1), z.number().int().positive()),
+    unpriced: modelCounts(),
     unreadable: count(),
   });
 

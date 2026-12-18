@@ -11,7 +11,9 @@ const { loadPricing } = await import('./infrastructure/pricing.js');
 // The billing of every session is the host's, from the Claude mode its proxy holds the credential of (journal 283).
 process.exitCode = await runPlanSpec(
   process,
-  claudeSessions(codeToolSession(toolDependencies(process)), hostBilling(process.env)),
+  // Read when the dispatcher is made, so that an unknown mode is refused by name (SPEC_CLAUDE_AUTH_INVALID).
+  (limitSeconds) =>
+    claudeSessions(codeToolSession(toolDependencies(process)), hostBilling(process.env))(limitSeconds),
   // The cost of the answers is read from the journal the proxy of `spec.json` appends to (journal 283).
   journalUsageMeter(usageJournal('spec.json', process.env.ARCHITECT_OS_RUNTIME_ROOT)),
   loadPricing(),

@@ -1,3 +1,4 @@
+import { parsePlanningCost } from '@architect-os/contracts';
 import type { PlanningCost } from './planning-cost.js';
 
 /**
@@ -21,6 +22,18 @@ export function sumCosts(a: PlanningCost, b: PlanningCost): PlanningCost {
     unpriced: Object.fromEntries(unpriced),
     unreadable: a.unreadable + b.unreadable,
   };
+}
+
+/**
+ * The cost a ledger takes, checked before it is kept: a figure beyond any number, or a model that is no identifier,
+ * would make every later total unreadable; refused, it leaves the ledger as it was (`PLAN_COST_UNAVAILABLE`).
+ */
+export function acceptedCost(cost: PlanningCost): PlanningCost {
+  try {
+    return parsePlanningCost(cost);
+  } catch {
+    throw Error('PLAN_COST_UNAVAILABLE');
+  }
 }
 
 export const NO_COST: PlanningCost = { low: 0, high: 0, answers: 0, unpriced: {}, unreadable: 0 };

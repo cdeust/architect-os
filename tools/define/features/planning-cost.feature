@@ -68,6 +68,7 @@ Feature: The cost of a planning, estimated at the public API price (tools/define
         | a line that is no JSON object is counted, never guessed     | not json ++ [1] ++ null ++ {"model":"claude-opus-5-5","output_tokens":1000000}                                                                                           | 20        | 20        | 4       |                       | 3          |
         | a count that is no count of tokens is read as none          | {"model":"claude-opus-5-5","input_tokens":-5,"output_tokens":"9","cache_read_input_tokens":1000000}                                                                | 0.2       | 0.2       | 1       |                       | 0          |
         | a model named after a key of every object is not priced     | {"model":"constructor","input_tokens":10}                                                                                                                          | 0         | 0         | 1       | constructor x1        | 0          |
+        | a model that is no model id reaches no terminal, as unknown | {"model":"\u001b[2J\u001b]0;pwn\u0007\\nSPEC_OK fake","input_tokens":1} ++ {"model":"__proto__","input_tokens":1} ++ {"model":"Claude-Opus","input_tokens":1} | 0 | 0 | 3 | unknown x3 | 0 |
         | a count beyond any number is read as none                   | {"model":"claude-opus-5-5","input_tokens":1e999,"output_tokens":1000000} | 20 | 20 | 1 | | 0 |
         | a line of JSON that is no object is counted unreadable      | 5 ++ "text" ++ true | 0 | 0 | 3 | | 3 |
 
@@ -101,10 +102,10 @@ Feature: The cost of a planning, estimated at the public API price (tools/define
         | journal |
         | memory  |
 
-    Scenario: the journal meter takes no part of a line a write left incomplete, before the mark or after it
+    Scenario: the journal meter reads a line a write left incomplete joined to the next, never a part of a line before the mark
       Given a usage journal whose last line a write left incomplete when the mark is taken
-      When that line is cut, then a whole line and the start of another are written
-      Then the meter reads the whole line only
+      When the proxy appends a whole line, then the start of another, as it writes, by an append that cuts nothing
+      Then the meter reads the incomplete line joined to the whole one, which the estimate counts unreadable
 
     Scenario: the journal meter reads a journal that did not exist at its mark from its first byte
       Given a usage journal that does not exist yet
@@ -123,6 +124,21 @@ Feature: The cost of a planning, estimated at the public API price (tools/define
         | adapter |
         | journal |
         | memory  |
+
+    Scenario Outline: the <adapter> ledger refuses a cost that is not one, <case>, and keeps counting
+      Given an empty <adapter> cost ledger
+      When a command that cost <cost> is added
+      And a command that cost {"low":1,"high":1,"answers":1,"unpriced":{},"unreadable":0} is added
+      Then the ledger refused the first with "PLAN_COST_UNAVAILABLE" and gave {"low":1,"high":1,"answers":1,"unpriced":{},"unreadable":0}
+
+      Examples:
+        | adapter | case                       | cost                                                                                   |
+        | journal | a figure beyond any number | {"low":1e999,"high":1e999,"answers":1,"unpriced":{},"unreadable":0}                    |
+        | memory  | a figure beyond any number | {"low":1e999,"high":1e999,"answers":1,"unpriced":{},"unreadable":0}                    |
+        | journal | a model that is no id      | {"low":0,"high":0,"answers":1,"unpriced":{"__proto__":1},"unreadable":0}               |
+        | memory  | a model that is no id      | {"low":0,"high":0,"answers":1,"unpriced":{"__proto__":1},"unreadable":0}               |
+        | journal | a model of control bytes   | {"low":0,"high":0,"answers":1,"unpriced":{"\u001bSPEC_OK":1},"unreadable":0}          |
+        | memory  | a model of control bytes   | {"low":0,"high":0,"answers":1,"unpriced":{"\u001bSPEC_OK":1},"unreadable":0}          |
 
     Scenario Outline: the journal ledger refuses a total over a line that is not a cost: <case>
       Given an empty journal cost ledger

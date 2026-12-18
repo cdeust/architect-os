@@ -6,7 +6,7 @@ import type { ClaudeModelDispatcher } from './domain/dispatcher.js';
 import { costLine, planningCost } from './domain/planning-cost.js';
 import type { UsageMeter } from './domain/usage-meter.js';
 import type { CostLedger } from './domain/cost-ledger.js';
-import { planningDirectory, runSpecPlanning } from './planning.js';
+import { admittedSession, planningDirectory, runSpecPlanning } from './planning.js';
 import type { IntentTerminal } from './infrastructure/intent-decision.js';
 
 interface PlanSpecProcess extends IntentTerminal {
@@ -53,7 +53,19 @@ export async function runPlanSpec(
   } catch {
     return refuse('SPEC_REQUEST_INVALID', 2);
   }
-  const host = dispatcher(request.session_limit_seconds);
+  // Nothing is written for a run the host refuses: not its journal, not its cost (journal 283).
+  try {
+    admittedSession(name);
+  } catch (error) {
+    return refuse((error as Error).message, 2);
+  }
+  let host: ClaudeModelDispatcher;
+  try {
+    host = dispatcher(request.session_limit_seconds);
+  } catch {
+    // The dispatcher is made billed as the host's Claude mode: an unknown mode makes none.
+    return refuse('SPEC_CLAUDE_AUTH_INVALID', 2);
+  }
   // A request prepared under another Claude mode than the one this host pays by is refused before Spec starts, never
   // turn after turn (journal 283).
   const accounts = [

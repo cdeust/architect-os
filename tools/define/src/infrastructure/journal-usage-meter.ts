@@ -7,8 +7,9 @@ export interface UsageJournal {
 
 /**
  * The meter over the usage journal of the proxy (`${state}/usage.jsonl` of `spec.json`). The mark is the end of the
- * last whole line: bytes after it were left by a write that did not complete, which the next append cuts before it
- * writes, so the first line written after the mark starts there.
+ * last whole line, so no part of a line before it is read. The proxy writes by `append`, which cuts nothing: bytes a
+ * write left incomplete stay, and the next line is written after them, so the meter reads the two as one line, which
+ * the estimate counts unreadable. Bytes after the last line break are a line not yet whole, read at a later mark.
  */
 export function journalUsageMeter(journal: UsageJournal): UsageMeter {
   return {

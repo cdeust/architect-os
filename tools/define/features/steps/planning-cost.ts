@@ -203,16 +203,24 @@ Given(
   },
 );
 
-When('that line is cut, then a whole line and the start of another are written', function (this: World) {
-  const journal = costing(this).journal!;
-  // The append of a line cuts the bytes a write left incomplete before it writes (state-journal.ts, appendLine).
-  journal.appendLine('{"c":3}');
-  journal.append('{"d"');
-});
+When(
+  'the proxy appends a whole line, then the start of another, as it writes, by an append that cuts nothing',
+  function (this: World) {
+    const journal = costing(this).journal!;
+    // As the proxy writes its usage (auth-proxy.ts, onUsage): `append`, which cuts no byte a write left incomplete.
+    journal.append('{"c":3}\n');
+    journal.append('{"d"');
+  },
+);
 
-Then('the meter reads the whole line only', function (this: World) {
-  assert.deepEqual(costing(this).read!(), ['{"c":3}']);
-});
+Then(
+  'the meter reads the incomplete line joined to the whole one, which the estimate counts unreadable',
+  function (this: World) {
+    const lines = costing(this).read!();
+    assert.deepEqual(lines, ['{"b"{"c":3}']);
+    assert.equal(planningCost(lines, loadPricing()).unreadable, 1);
+  },
+);
 
 Given('an empty {word} cost ledger', function (this: World, adapter: string) {
   const state = costing(this);
@@ -249,3 +257,13 @@ Then('the ledger refuses the total with {string}', function (this: World, code: 
   const refused = costing(this).ledgerRefused;
   assert.ok(refused instanceof Error && refused.message === code, String(refused));
 });
+
+Then(
+  'the ledger refused the first with {string} and gave {}',
+  function (this: World, code: string, total: string) {
+    const state = costing(this);
+    const refused = state.ledgerRefused;
+    assert.ok(refused instanceof Error && refused.message === code, String(refused));
+    assert.deepEqual(state.totals, [JSON.parse(total)]);
+  },
+);

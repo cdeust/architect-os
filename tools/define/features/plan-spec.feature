@@ -54,6 +54,27 @@ Feature: npm run plan:spec drives Spec planning through the dispatcher port
     Then the standard error ends with the named cost unavailable, after the outcome
     And plan:spec exits with 1 and prints the "needs_attention" outcome "fixture complete" before the named cost
 
+  Scenario: A model name in the usage journal never writes to the operator's terminal
+    Given a bound run for the runtime entry check
+    And a usage line whose model would write to the terminal is among the answers of the run
+    When the operator runs plan:spec "start" on the stand-in request
+    Then plan:spec exits with 1 and prints the "needs_attention" outcome "fixture complete"
+    And the standard error holds no control character and no line but the host's
+
+  Scenario: A session name the host refuses writes nothing, and the session it names stays usable
+    Given a bound run for the runtime entry check
+    And the cost of the planning is kept in the runtime, as the entry keeps it
+    When the operator runs plan:spec "start" for the session "stand-in/.lease-9"
+    Then plan:spec refuses with "SPEC_SESSION_INVALID" alone, and writes nothing under the runtime
+    When the operator runs plan:spec "start" on the stand-in request
+    Then plan:spec exits with 1 and prints the "needs_attention" outcome "fixture complete"
+
+  Scenario: An unknown Claude mode of the host is refused by name before any model turn
+    Given a bound run for the runtime entry check
+    And the dispatcher is billed as the Claude mode of the host, as the entry makes it
+    When the operator runs plan:spec "start" under the Claude mode "bogus"
+    Then plan:spec refuses with "SPEC_CLAUDE_AUTH_INVALID" alone, and writes nothing under the runtime
+
   Scenario: A resume of a reviewed run prints the outcome and the paths of its two files without the producer
     Given a bound run for the runtime entry check
     And a planning session whose host journal holds a run the producer passed

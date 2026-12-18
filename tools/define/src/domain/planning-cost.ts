@@ -1,4 +1,4 @@
-import type { ApiPricing } from '@architect-os/contracts';
+import { usageModelId, type ApiPricing } from '@architect-os/contracts';
 
 /** The estimate of what the answers of a planning would cost at the public API price: never an invoice. */
 export interface PlanningCost {
@@ -54,7 +54,9 @@ export function planningCost(lines: readonly string[], pricing: ApiPricing): Pla
       continue;
     }
     if (TOKENS.every((key) => count(line, key) === 0)) continue;
-    const model = typeof line['model'] === 'string' ? line['model'] : 'unknown';
+    // Shown and kept only as an identifier: a model of any other text (an escape, a line break) reads as unknown.
+    const named = line['model'];
+    const model = typeof named === 'string' && usageModelId.test(named) ? named : 'unknown';
     const price = Object.hasOwn(pricing.models, model) ? pricing.models[model] : undefined;
     if (!price) {
       unpriced.set(model, (unpriced.get(model) ?? 0) + 1);

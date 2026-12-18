@@ -1,5 +1,5 @@
 import { parsePlanningCost } from '@architect-os/contracts';
-import { NO_COST, sumCosts, type CostLedger } from '../domain/cost-ledger.js';
+import { acceptedCost, NO_COST, sumCosts, type CostLedger } from '../domain/cost-ledger.js';
 
 /** What the ledger needs of a journal: a line appended whole under its lock, and its bytes read under the same lock. */
 export interface CostJournal {
@@ -15,7 +15,7 @@ export interface CostJournal {
 export function journalCostLedger(journal: CostJournal): CostLedger {
   return {
     add(cost) {
-      journal.appendLine(JSON.stringify(cost));
+      journal.appendLine(JSON.stringify(acceptedCost(cost)));
       const lines = journal.read().toString('utf8').split('\n').slice(0, -1);
       try {
         return lines.map((line) => parsePlanningCost(JSON.parse(line))).reduce(sumCosts, NO_COST);

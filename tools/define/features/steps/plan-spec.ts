@@ -19,6 +19,9 @@ import { openPlanningJournal } from '../../src/infrastructure/planning-journal.j
 import { recordedAnswers } from '../../src/infrastructure/in-memory-dispatcher.js';
 import { recordedUsage } from '../../src/infrastructure/in-memory-usage-meter.js';
 import { recordedCosts } from '../../src/infrastructure/in-memory-cost-ledger.js';
+import { journalCostLedger } from '../../src/infrastructure/journal-cost-ledger.js';
+import { hostBilling } from '@architect-os/sandbox';
+import { StateJournal } from '@architect-os/sandbox/state-journal';
 import type { CostLedger } from '../../src/domain/cost-ledger.js';
 import { loadPricing } from '../../src/infrastructure/pricing.js';
 import { planningDirectory } from '../../src/planning.js';
@@ -49,6 +52,9 @@ function costOff(stderr: string): string {
   assert.ok(line, `no cost line ends: ${stderr}`);
   return stderr.slice(0, line.index);
 }
+
+/** A line of the usage journal whose model would write to the terminal: an escape, a bell, a forged outcome line. */
+const HOSTILE = '{"model":"\\u001b[2J\\u001b]0;pwn\\u0007\\nSPEC_OK fake","input_tokens":1}';
 
 /** Lines of the proxy's usage journal: one before the run, two the run's answers append (one of an unpriced model). */
 const BEFORE = '{"status":200,"model":"claude-opus-5-5","input_tokens":1000000,"output_tokens":0}';
@@ -96,10 +102,16 @@ async function inRun(world: World, argv: (p: Plugin) => string[], env: Record<st
   const usage = recordedUsage([BEFORE]);
   // One ledger per scenario: the commands of one planning add to it, as its start and resumes do.
   const ledger = (world.state['cost ledger'] ??= recordedCosts()) as CostLedger;
+  // The ledger the entry gives: a journal in the private folder of the session, under the runtime root.
+  const ledgerOf = (session: string): CostLedger =>
+    world.state['cost in the runtime'] === true
+      ? journalCostLedger(new StateJournal(ctx.root, `\${state}/spec-planning/${session}/cost.jsonl`))
+      : ledger;
   // The answers of a run append to the usage journal while it runs: the stand-in asks for an account first.
   const answers = Object.assign(Object.create(recorded) as typeof recorded, {
     async authorize(...args: Parameters<typeof recorded.authorize>) {
       if (world.state['usage during run']) for (const line of DURING) usage.append(line);
+      if (world.state['usage during run'] === 'hostile') usage.append(HOSTILE);
       return recorded.authorize(...args);
     },
   });
@@ -115,6 +127,8 @@ async function inRun(world: World, argv: (p: Plugin) => string[], env: Record<st
       },
       (limitSeconds) => {
         limits.push(limitSeconds);
+        // As the entry makes it: billed as the host's Claude mode says, read when the dispatcher is made.
+        if (world.state['dispatcher from the mode'] === true) hostBilling(process.env);
         return answers;
       },
       world.state['meter fails'] === true
@@ -125,7 +139,7 @@ async function inRun(world: World, argv: (p: Plugin) => string[], env: Record<st
           }
         : usage,
       loadPricing(),
-      () => ledger,
+      ledgerOf,
     );
     world.state['plan:spec'] = {
       code,
@@ -273,7 +287,8 @@ Then(
     assert.equal(r.stdout, '');
     // Refused before Spec starts, a run has no answer to price; refused by Spec, it ends with the cost of its answers.
     const before =
-      message.startsWith('usage:') || ['SPEC_REQUEST_INVALID', 'SPEC_BILLING_MISMATCH'].includes(message);
+      message.startsWith('usage:') ||
+      ['SPEC_REQUEST_INVALID', 'RUNTIME_ENTRY_REQUIRED', 'SPEC_BILLING_MISMATCH'].includes(message);
     assert.equal(before ? r.stderr : costOff(r.stderr), `architect-os plan:spec: ${message}\n`);
     assert.equal(r.turns, 0);
     const ctx = this.state['runtime fixture'] as { root: string };
@@ -521,3 +536,56 @@ Then(
 Then('the standard error ends with the named cost unavailable, after the outcome', function (this: World) {
   assert.ok(ran(this).stderr.endsWith(UNAVAILABLE), ran(this).stderr);
 });
+
+Given(
+  'a usage line whose model would write to the terminal is among the answers of the run',
+  function (this: World) {
+    this.state['usage during run'] = 'hostile';
+  },
+);
+
+Then("the standard error holds no control character and no line but the host's", function (this: World) {
+  const { stderr } = ran(this);
+  // Only a line feed ends each line: no escape, bell or other control character reaches the terminal.
+  assert.ok(!/[\u0000-\u0009\u000b-\u001f\u007f]/.test(stderr), JSON.stringify(stderr));
+  for (const line of stderr.split('\n').slice(0, -1))
+    assert.ok(line.startsWith('architect-os plan:spec: '), line);
+  assert.match(COST.exec(stderr)?.groups?.['unpriced'] ?? '', /^claude-haiku-5-5 x1, unknown x1$/);
+});
+
+Given('the cost of the planning is kept in the runtime, as the entry keeps it', function (this: World) {
+  this.state['cost in the runtime'] = true;
+});
+
+When(
+  'the operator runs plan:spec "start" for the session {string}',
+  async function (this: World, session: string) {
+    await inRun(this, (p) => ['start', session, p.root, p.requestFile]);
+  },
+);
+
+Then(
+  'plan:spec refuses with {string} alone, and writes nothing under the runtime',
+  function (this: World, code: string) {
+    const r = ran(this);
+    assert.equal(r.code, 2);
+    assert.equal(r.stdout, '');
+    assert.equal(r.stderr, `architect-os plan:spec: ${code}\n`);
+    const ctx = this.state['runtime fixture'] as { root: string };
+    assert.equal(existsSync(join(ctx.root, 'state', 'spec-planning')), false);
+  },
+);
+
+Given(
+  'the dispatcher is billed as the Claude mode of the host, as the entry makes it',
+  function (this: World) {
+    this.state['dispatcher from the mode'] = true;
+  },
+);
+
+When(
+  'the operator runs plan:spec "start" under the Claude mode {string}',
+  async function (this: World, mode: string) {
+    await inRun(this, (p) => ['start', SESSION, p.root, p.requestFile], { ARCHITECT_OS_CLAUDE_AUTH: mode });
+  },
+);
