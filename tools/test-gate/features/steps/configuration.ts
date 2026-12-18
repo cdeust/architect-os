@@ -104,11 +104,12 @@ Then('the Gate path selector filters tracked, changed and untracked files', func
 });
 
 Then('the replay commands keep their explicit argument contracts', function () {
-  assert.deepEqual(parseArguments(['replay-collect']), { name: 'replay-collect' });
-  assert.ok('failure' in parseArguments(['replay-collect', '--all']));
   assert.ok('failure' in parseArguments(['replay', '--unknown']));
   assert.deepEqual(parseArguments(['replay']), { name: 'replay' });
-  assert.deepEqual(parseArguments(['replay', '--shard', '1']), { name: 'replay', shard: 1 });
+  // The lots of the replay and of the native producers are the hosted lanes (hosted-planning.ts, hosted-lane.ts): no
+  // `--shard` and no collector of two local lots is left (docs/design/journal/272.md).
+  assert.ok('failure' in parseArguments(['replay', '--shard', '1']));
+  assert.ok('failure' in parseArguments(['replay-collect']));
   // The weekly replay of every mutant is the full pass in lots (docs/design/journal/268.md): no `--all` mode is left.
   assert.ok('failure' in parseArguments(['replay', '--all']));
 });

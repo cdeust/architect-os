@@ -50,24 +50,12 @@ if [ "$mutation_only" = false ]; then
 fi
 if [ "$job" = linux ] && node -e 'process.exit(JSON.parse(require("fs").readFileSync(process.env.ARCHITECT_OS_RUN_DIR + "/reports/gate-plan.json","utf8")).mutate.length > 0 ? 0 : 1)'; then
   started=$(date +%s)
-  if [ "$report_only" = true ]; then
-    if [ -n "${AOS_MUTATION_SHARD:-}" ]; then
-      $gate inventory --shard "$AOS_MUTATION_SHARD" || exit 1
-    else
-      $gate inventory --job linux || exit 1
-    fi
-    AOS_NATIVE_MUTATION_LOTS=1 candidate stryker run
-  else
-    $gate inventory --job linux || exit 1
-    AOS_NATIVE_MUTATION_LOTS=1 candidate stryker run
-  fi
+  $gate inventory --job linux || exit 1
+  AOS_NATIVE_MUTATION_LOTS=1 candidate stryker run
   stryker_status=$?
   echo "stryker: $(($(date +%s) - started)) s"
   if [ "$report_only" = true ]; then
     [ "$stryker_status" -eq 0 ] || exit "$stryker_status"
-    if [ -n "${AOS_MUTATION_SHARD:-}" ]; then
-      exec $gate inventory-project --shard "$AOS_MUTATION_SHARD"
-    fi
     exec $gate inventory-project --job linux
   fi
   [ "$stryker_status" -eq 0 ] || exit "$stryker_status"

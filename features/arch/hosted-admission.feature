@@ -122,8 +122,8 @@ Feature: Hosted runtime admission
       | historical jobs | no pages                                            | refuses                      |
       | historical jobs | a missing total                                     | refuses                      |
 
-  Scenario: the plan job gives its matrix the lanes of the plan, and nothing that is not a list of lanes
-    Then the plan job announces the lanes "[1,2,3]" to its matrix and refuses "[] | [0] | [01] | [1, 2] | [1,2,] | [1000] | 1 | [a] | [1]]"
+  Scenario: the plan job gives its matrix the lanes of the plan, or none behind a refused full pass, and nothing else
+    Then the plan job announces the lanes "[1,2,3]" to its matrix and refuses "[] | [0] | [01] | [1, 2] | [1,2,] | [1000] | 1 | [a] | [1]]", and behind a refused full pass announces no lane and refuses "[1] | [1,2,3] | [ ]"
 
   Scenario Outline: partial reruns bind the downloaded evidence to its physical producer
     Then the Gate resolves the producer history for "<history>"
