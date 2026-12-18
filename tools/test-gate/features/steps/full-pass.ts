@@ -150,14 +150,18 @@ Then('the full pass is admitted, estimated at {int} ms', function (estimateMs: n
   assert.deepEqual(verdict(this), { estimateMs });
 });
 
+/** The jobs of the lane the scenario gave, `mutation` or `replay`. */
+const jobOf = (world: GateWorld, job: string) =>
+  laneJobs(throughput(world), scenarios(world), world.state['lane'] as ShardLoad)[
+    job as 'mutation' | 'replay'
+  ];
+
 Then(
-  'a lane of {word} mutants takes {float} ms of mutation on average, estimated at {int}, and {float} ms of replay, estimated at {int}',
-  function (load: string, mutation: number, mutationUpper: number, replay: number, replayUpper: number) {
-    const jobs = laneJobs(throughput(this), scenarios(this), loadOf(load));
-    assert.equal(jobs.mutation.meanMs, mutation);
-    assert.equal(upperMs(jobs.mutation), mutationUpper);
-    assert.equal(jobs.replay.meanMs, replay);
-    assert.equal(upperMs(jobs.replay), replayUpper);
+  /^its (mutation|replay) takes ([\d.]+) ms on average and is estimated at (\d+) ms$/,
+  function (job: string, mean: string, upper: string) {
+    const estimate = jobOf(this, job);
+    assert.equal(estimate.meanMs, Number(mean));
+    assert.equal(upperMs(estimate), Number(upper));
   },
 );
 
@@ -198,11 +202,9 @@ function bounded(job: Estimate, seconds: number, high: number, what: string) {
 }
 
 Then(
-  'a lane of {word} mutants measured at {int} s of mutation and {int} s of replay took no longer than its estimate, which is at most {float} times its mutation and {float} times its replay',
-  function (load: string, mutation: number, replay: number, mutationHigh: number, replayHigh: number) {
-    const jobs = laneJobs(throughput(this), scenarios(this), loadOf(load));
-    bounded(jobs.mutation, mutation, mutationHigh, 'mutation');
-    bounded(jobs.replay, replay, replayHigh, 'rejeu');
+  /^its (mutation|replay), measured at (\d+) s, took no longer than its estimate, which is at most ([\d.]+) times it$/,
+  function (job: string, seconds: string, high: string) {
+    bounded(jobOf(this, job), Number(seconds), Number(high), job === 'mutation' ? 'mutation' : 'rejeu');
   },
 );
 
@@ -216,24 +218,26 @@ Then(
 
 type Measured = { load: ShardLoad; mutation: number; replay: number };
 
-Then(
-  'over these measured lanes the mean of each job lies between {float} and {float} times what the mutation took, and between {float} and {float} times what the replay took:',
-  function (low: number, high: number, replayLow: number, replayHigh: number, table: DataTable) {
-    const lanes: Measured[] = (table.raw()[0] as string[])[0]!.split(', ').map((lane) => {
+Given(
+  'these measured lanes, each its load and the seconds of its mutation and of its replay:',
+  function (table: DataTable) {
+    this.state['measured lanes'] = (table.raw()[0] as string[])[0]!.split(', ').map((lane): Measured => {
       const [load, mutation, replay] = lane.split(' ') as [string, string, string];
       return { load: loadOf(load), mutation: Number(mutation) * 1000, replay: Number(replay) * 1000 };
     });
-    const sums = { model: { mutation: 0, replay: 0 }, measured: { mutation: 0, replay: 0 } };
-    for (const lane of lanes) {
-      const jobs = laneJobs(throughput(this), scenarios(this), lane.load);
-      sums.model.mutation += jobs.mutation.meanMs;
-      sums.model.replay += jobs.replay.meanMs;
-      sums.measured.mutation += lane.mutation;
-      sums.measured.replay += lane.replay;
+  },
+);
+
+Then(
+  /^over these lanes the mean of their (mutation|replay) lies between ([\d.]+) and ([\d.]+) times what it took$/,
+  function (job: string, low: string, high: string) {
+    let model = 0;
+    let measured = 0;
+    for (const lane of this.state['measured lanes'] as Measured[]) {
+      model += laneJobs(throughput(this), scenarios(this), lane.load)[job as 'mutation' | 'replay'].meanMs;
+      measured += lane[job as 'mutation' | 'replay'];
     }
-    within(sums.model.mutation / sums.measured.mutation, low, high, 'mutation');
-    within(sums.model.replay / sums.measured.replay, replayLow, replayHigh, 'rejeu');
-    this.state['measured lanes'] = lanes;
+    within(model / measured, Number(low), Number(high), job === 'mutation' ? 'mutation' : 'rejeu');
   },
 );
 
@@ -279,9 +283,15 @@ When(
   function (load: string, groups: number) {
     const total = loadOf(load);
     const filled: number[] = [];
-    const lanes = laneCount(throughput(this), scenarios(this), total, groups, (count) => {
-      filled.push(count);
-      return even(total, count);
+    const lanes = laneCount({
+      throughput: throughput(this),
+      scenarios: scenarios(this),
+      total,
+      groups,
+      plan: (count) => {
+        filled.push(count);
+        return even(total, count);
+      },
     });
     this.state['lane count'] = { lanes, filled, loads: even(total, lanes), total };
   },

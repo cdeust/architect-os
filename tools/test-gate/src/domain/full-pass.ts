@@ -284,13 +284,19 @@ export function admitFullPass(
  * of a count whose lanes, even perfectly balanced, are refused, nor of the most. The caller admits the plan of the
  * count returned again, on its filled lanes: this choice decides the count, never the admission.
  */
-export function laneCount(
-  throughput: Throughput,
-  scenarios: number,
-  total: ShardLoad,
-  groups: number,
-  plan: (count: number) => readonly ShardLoad[],
-): number {
+export function laneCount({
+  throughput,
+  scenarios,
+  total,
+  groups,
+  plan,
+}: {
+  readonly throughput: Throughput;
+  readonly scenarios: number;
+  readonly total: ShardLoad;
+  readonly groups: number;
+  readonly plan: (count: number) => readonly ShardLoad[];
+}): number {
   const most = Math.max(1, Math.min(freeJobs(throughput), groups));
   for (let count = 1; count < most; count++) {
     const share = {

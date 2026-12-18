@@ -770,6 +770,11 @@ Then('hosted admission preserves unrelated receipts and rejects invalid lane arg
   );
   assert.equal(repo.read(selected), 'receipt for lane 1');
   assert.equal(repo.read(other), 'receipt for lane 2');
+  // Only the replay of a lane discards its timings: its inventory and its verification keep them.
+  assert.deepEqual(
+    timings(1).map((path) => repo.read(path)),
+    ['earlier timings', 'earlier timings'],
+  );
   // The replay of a lane reads the manifest its producer uploaded, never the plan: none was downloaded.
   const replayed = await invoke('replay', '1');
   assert.equal(replayed.status, 1, replayed.output);

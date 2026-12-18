@@ -207,10 +207,9 @@ export async function runHostedGate(
       workspace.remove(PLAN);
     }
     if (command === 'inventory') workspace.remove('reports/' + MANIFEST);
-    if (command === 'replay') {
-      workspace.remove(receipt(lane));
-      discardTimings(workspace, timingReceipt(lane));
-    }
+    if (command === 'replay') workspace.remove(receipt(lane));
+    // The timings of an earlier replay of this lane, discarded before anything here can refuse.
+    const freshTimings = command === 'replay' ? discardTimings(workspace, timingReceipt(lane)) : null;
     const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
     const read = (path: string) => {
       const bytes = workspace.readBytes(path);
@@ -363,7 +362,7 @@ export async function runHostedGate(
       // receipt; that the upload of a job stopped at its timeout carries it is unobserved. Recorded, never judged.
       const timings = openTimingJournal(
         workspace,
-        timingReceipt(lane),
+        freshTimings!,
         { producer, manifest: manifestHash, report: nativeHash },
         ['mutants', 'runs'],
       );

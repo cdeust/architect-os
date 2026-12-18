@@ -20,7 +20,7 @@ import type { ReplayCase, RunResult } from '../../src/domain/replay.js';
 import { limitAlarm, projectedRunMs, runLimitMs, type ReplayLimit } from '../../src/domain/replay-limit.js';
 import { CONFIG_PATH } from '../../src/infrastructure/gate.js';
 import { runHostedGate } from '../../src/infrastructure/hosted-gate.js';
-import { openTimingJournal, receiptOf } from '../../src/infrastructure/timing-journal.js';
+import { discardTimings, openTimingJournal, receiptOf } from '../../src/infrastructure/timing-journal.js';
 import { Workspace } from '../../src/infrastructure/workspace.js';
 import {
   replayAll,
@@ -492,7 +492,8 @@ Then('a replay that throws after two runs leaves the receipt of those runs', asy
     },
   };
   const receipt = 'reports/mutation/thrown-runs.json';
-  const journal = openTimingJournal(repo.workspace(), receipt, { report: 'thrown' }, ['runs']);
+  const fresh = discardTimings(repo.workspace(), receipt);
+  const journal = openTimingJournal(repo.workspace(), fresh, { report: 'thrown' }, ['runs']);
   await assert.rejects(
     replayAll([make('a'), make('b'), make('c')], repo.workspace(), runner, 20_000, {
       onRun: (ended) => journal.record('runs', recordedRun(ended)),

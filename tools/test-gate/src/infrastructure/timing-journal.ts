@@ -23,19 +23,25 @@ export function journalOf(receipt: string): string {
   return receipt.replace(/\.json$/, '.ndjson');
 }
 
-/** Removes the receipt `receipt` and its journal, as an earlier replay left them. */
-export function discardTimings(workspace: Workspace, receipt: string): void {
+declare const discarded: unique symbol;
+/** The name of a receipt whose earlier timings were discarded: the one name `openTimingJournal` takes. */
+export type FreshReceipt = string & { readonly [discarded]: true };
+
+/** Removes the receipt `receipt` and its journal, as an earlier replay left them; its name, now fresh. */
+export function discardTimings(workspace: Workspace, receipt: string): FreshReceipt {
   workspace.remove(receipt);
   workspace.remove(journalOf(receipt));
+  return receipt as FreshReceipt;
 }
 
 /**
  * Starts the journal of `receipt` over: its first line holds what every event shares (`header`) and the names of its
- * lists, each one empty in the receipt until an event fills it. The caller discarded the earlier timings first.
+ * lists, each one empty in the receipt until an event fills it. Its receipt is fresh: the type requires that the
+ * caller discarded the earlier timings first (`discardTimings`).
  */
 export function openTimingJournal(
   workspace: Workspace,
-  receipt: string,
+  receipt: FreshReceipt,
   header: Readonly<Record<string, unknown>>,
   lists: readonly string[],
 ): TimingJournal {

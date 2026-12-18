@@ -62,7 +62,10 @@ When(
     const directory = mkdtempSync(join(tmpdir(), 'timing-journal-'));
     try {
       const journal = new CountingWorkspace(directory);
-      const timings = openTimingJournal(journal, RECEIPT, HEADER, ['mutants', 'runs']);
+      const timings = openTimingJournal(journal, discardTimings(journal, RECEIPT), HEADER, [
+        'mutants',
+        'runs',
+      ]);
       for (let index = 0; index < events; index++) timings.record(...event(index));
       timings.close();
       // The receipt as it was written before the journal: the whole of it, replaced at the start and at each event.
@@ -149,7 +152,9 @@ Then(
   'closing the journal of {string} after its file was removed is refused, saying {string}',
   function (receipt: string, refusal: string) {
     inWorkspace((workspace) => {
-      const timings = openTimingJournal(workspace, receipt, { report: 'r' }, ['runs']);
+      const timings = openTimingJournal(workspace, discardTimings(workspace, receipt), { report: 'r' }, [
+        'runs',
+      ]);
       workspace.remove(journalOf(receipt));
       assert.throws(() => timings.close(), { message: refusal });
       assert.equal(workspace.read(receipt), null);

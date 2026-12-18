@@ -187,7 +187,7 @@ async function replayCommand(
   workspace.remove(settings.record);
   // Not `timings.json`: a lane of the hosted gate writes that name, with another shape, beside its own receipt.
   const timings = join(dirname(settings.record), 'replay-runs.json');
-  discardTimings(workspace, timings);
+  const fresh = discardTimings(workspace, timings);
   const bytes = workspace.readBytes(config.reports.mutation);
   const text =
     bytes === null ? null : new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
@@ -220,7 +220,7 @@ async function replayCommand(
   const runner = new CucumberRunner(root, settings.profile, workspace.path(settings.work));
   // The duration of each run, appended to the journal beside the record as it ends; the receipt of runs is formed from
   // it once the replay ended or threw (timing-journal.ts): recorded, never judged.
-  const journal = openTimingJournal(workspace, timings, { report: reportHash }, ['runs']);
+  const journal = openTimingJournal(workspace, fresh, { report: reportHash }, ['runs']);
   let mutants: Awaited<ReturnType<typeof replayAll>>;
   try {
     // The bound of a run follows the scenarios of the report, under the ceiling the gate states.

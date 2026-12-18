@@ -118,6 +118,17 @@ const FAULTS: Record<string, (repo: GateRepository) => Promise<void> | void> = {
     delete plan.slices;
     repo.write('reports/mutation-plan.json', JSON.stringify(plan, null, 2) + '\n');
   },
+  'a manifest of lane 1 without one of its files, coherent with its patterns': (repo) => {
+    const manifest = JSON.parse(repo.read(shard(1))) as {
+      lots: { file: string; whole: boolean }[];
+      patterns: string[];
+    };
+    const dropped = manifest.lots.findLast(({ whole }) => !whole);
+    assert.ok(dropped, 'lane 1 holds no narrowed file');
+    manifest.lots = manifest.lots.filter((lot) => lot !== dropped);
+    manifest.patterns = manifest.patterns.filter((pattern) => !pattern.includes(dropped.file + ':'));
+    repo.write(shard(1), JSON.stringify(manifest, null, 2) + '\n');
+  },
   'no plan kept by the derivation of the judge': (repo) => repo.remove('reports/mutation-plan.json'),
   'a plan kept for another commit': (repo) => {
     const plan = JSON.parse(repo.read('reports/mutation-plan.json'));

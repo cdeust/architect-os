@@ -210,7 +210,9 @@ function fingerprints(source: string): (mutant: Mutant) => string {
  * their starts, the larger first at one start, a body that starts before the furthest end reached so far lies inside
  * the body that reaches it, and one that starts at or after it is apart and reaches further. So, in the order of their
  * starts, a mutant is enclosed when the furthest end of the bodies started at or before it reaches its own end: one
- * pass over the lot after the sorts.
+ * pass over the lot after the sorts. That a lot is one tree is an assumption here, held by Stryker, which reports
+ * nodes of the syntax tree; `groupsOf` refuses by name two spans of a production lot that cross, so a plan never rests
+ * on a crossing this sweep would read wrongly.
  */
 function loadsWithModule(lot: Lot): (mutant: Mutant) => boolean {
   const byStart = (a: Mutant, b: Mutant) => compare(a.start, b.start);
@@ -375,9 +377,13 @@ export function planFullSlices(
     filled.set(n, slices);
     return slices;
   };
-  const count = laneCount(throughput, scenarios, loadOf(lots), groups, (n) =>
-    slicesOf(n).map(({ lots: held }) => loadOf(held)),
-  );
+  const count = laneCount({
+    throughput,
+    scenarios,
+    total: loadOf(lots),
+    groups,
+    plan: (n) => slicesOf(n).map(({ lots: held }) => loadOf(held)),
+  });
   const slices = slicesOf(count);
   return { slices, loads: slices.map(({ lots: held }) => loadOf(held)) };
 }

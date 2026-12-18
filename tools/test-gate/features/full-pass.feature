@@ -18,7 +18,9 @@ Feature: The full mutation pass is planned from its measured throughput and refu
 
     Given the committed throughput of the full pass
     And a suite of <scenarios> scenarios
-    Then a lane of <load> mutants measured at <mutation> s of mutation and <replay> s of replay took no longer than its estimate, which is at most 3.5 times its mutation and 16 times its replay
+    And a lane of <load> mutants
+    Then its mutation, measured at <mutation> s, took no longer than its estimate, which is at most 3.5 times it
+    And its replay, measured at <replay> s, took no longer than its estimate, which is at most 16 times it
 
     Examples:
       | run         | lane | scenarios | load   | mutation | replay |
@@ -79,8 +81,10 @@ Feature: The full mutation pass is planned from its measured throughput and refu
 
     Given the committed throughput of the full pass
     And a suite of <scenarios> scenarios
-    Then over these measured lanes the mean of each job lies between 1.0 and 1.3 times what the mutation took, and between <low> and <high> times what the replay took:
+    And these measured lanes, each its load and the seconds of its mutation and of its replay:
       | <lanes> |
+    Then over these lanes the mean of their mutation lies between 1.0 and 1.3 times what it took
+    And over these lanes the mean of their replay lies between <low> and <high> times what it took
     And their slowest lane, both jobs together, took no longer than the slowest estimate, which is at most 3.0 times it
 
     Examples:
@@ -190,7 +194,8 @@ Feature: The full mutation pass is planned from its measured throughput and refu
       | judgeMs                | 29000       |
     And a suite of 2000 scenarios
     And a lane of <load> mutants
-    Then a lane of <load> mutants takes <mutation> ms of mutation on average, estimated at <mutation upper>, and <replay> ms of replay, estimated at <replay upper>
+    Then its mutation takes <mutation> ms on average and is estimated at <mutation upper> ms
+    And its replay takes <replay> ms on average and is estimated at <replay upper> ms
     And the lane, its two waits counted, takes <lane> ms on average and is estimated at <lane upper> ms
     And a pass of lanes of "<load>" mutants is estimated at <wall> ms
 
