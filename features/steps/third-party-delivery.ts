@@ -1272,7 +1272,7 @@ When(
     const root = makeTemp(this, 'aos-plugin-proof-');
     const launcher = commitLauncherFixture(root);
     const host = productionAdmissionHost(join(launcher, 'packages', 'sandbox'));
-    const actor = { account: 'fixture', billing: 'subscription', quota: 12 };
+    const actor = { account: 'fixture', quota: 12 };
     const worktreeParent = join(root, 'source');
     const worktree = join(worktreeParent, '.claude', 'worktrees', 'check-heading');
     const target = join(root, 'target.json');
@@ -1321,6 +1321,8 @@ When(
       const code = runFeatureRequest(
         {
           argv: ['node', 'plan', 'feature-request', mode, request, policy, '', descriptor],
+          // A host paying by API key: every account of the request says so (journal 283).
+          env: { ARCHITECT_OS_CLAUDE_AUTH: 'api-key' },
           stdout: { write: (text) => (stdout += text) },
           stderr: { write: (text) => (stderr += text) },
         },
@@ -1336,6 +1338,9 @@ When(
     assert.equal(policy.step.reviews[0].name, 'acceptance');
     assert.equal(Object.hasOwn(policy.step.reviews[0], 'dimension'), false);
     assert.deepEqual(policy.step.checks, [acceptance]);
+    const prepared = JSON.parse(readFileSync(normal.request, 'utf8'));
+    for (const role of ['drafter', 'reviewer', 'panel_reviewer'])
+      assert.equal(prepared[role].billing, 'api-key', role);
     assert.throws(
       () =>
         preflightStepPolicy(

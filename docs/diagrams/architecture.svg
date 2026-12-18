@@ -164,14 +164,15 @@ label = 12 mono
 <!-- brick plan-spec -->
 <g id="brick-plan-spec" role="group" aria-label="plan:spec, Spec on read-only sessions · ready" data-status="ready">
 <title>plan:spec, Spec on read-only sessions · ready</title>
-<desc>Each model request is one read-only Claude session; paged writes are verified by receipt; a second model reviews the plan.</desc>
+<desc>Each model request is one read-only Claude session, billed as the host pays; a second model reviews the plan; each run ends with its cost at the public API price.</desc>
 <path d="M1070 530H1510Q1520 530 1520 540V690Q1520 716 1494 716H1060Q1050 716 1050 706V550Q1050 530 1070 530Z" fill="#e2ddd6"/>
 <path d="M1068 524H1508Q1518 524 1518 534V684Q1518 710 1492 710H1058Q1048 710 1048 700V544Q1048 524 1068 524Z" fill="#f8f7f2" stroke="#dad5ce"/>
 <rect x="1072" y="545" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
 <text x="1090" y="556" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
 <text x="1072" y="586" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">plan:spec, Spec on read-only sessions</text>
-<text x="1072" y="612" data-type-role="brick-text" font-size="15" fill="#4b4038">Each model request is one read-only Claude session; paged</text>
-<text x="1072" y="632" data-type-role="brick-text" font-size="15" fill="#4b4038">writes are verified by receipt; a second model reviews the plan.</text>
+<text x="1072" y="612" data-type-role="brick-text" font-size="15" fill="#4b4038">Each model request is one read-only Claude session, billed as</text>
+<text x="1072" y="632" data-type-role="brick-text" font-size="15" fill="#4b4038">the host pays; a second model reviews the plan; each run ends</text>
+<text x="1072" y="652" data-type-role="brick-text" font-size="15" fill="#4b4038">with its cost at the public API price.</text>
 <text x="1072" y="692" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Requirements &amp; design, p. 15-17</text>
 </g>
 <!-- place intent-spec 3 -->
@@ -1222,6 +1223,19 @@ label = 12 mono
 <text x="88" y="7286" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Closing the loop, p. 48-50</text>
 </g>
 <!-- place reflect 10 -->
+<!-- brick planning-cost-exact -->
+<g id="brick-planning-cost-exact" role="group" aria-label="The exact cost of a planning · next" data-status="next">
+<title>The exact cost of a planning · next</title>
+<desc>Since §283 a planning shows its cost as a range; the cache-write duration and the session of each answer are not recorded.</desc>
+<path d="M576 7118H1016Q1026 7118 1026 7128V7278Q1026 7304 1000 7304H566Q556 7304 556 7294V7138Q556 7118 576 7118Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
+<rect x="580" y="7139" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<text x="598" y="7150" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
+<text x="580" y="7180" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The exact cost of a planning</text>
+<text x="580" y="7206" data-type-role="brick-text" font-size="15" fill="#4b4038">Since §283 a planning shows its cost as a range; the</text>
+<text x="580" y="7226" data-type-role="brick-text" font-size="15" fill="#4b4038">cache-write duration and the session of each answer are not</text>
+<text x="580" y="7246" data-type-role="brick-text" font-size="15" fill="#4b4038">recorded.</text>
+<text x="580" y="7286" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Closing the loop, p. 48-50</text>
+</g>
 <!-- place reflect 11 -->
 <!-- place foundation 0 -->
 <!-- brick srt-per-role -->

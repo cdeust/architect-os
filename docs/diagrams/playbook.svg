@@ -286,8 +286,8 @@ label = 12 mono
 <text x="1074" y="996" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#845b00">gap C-5b</text>
 </g>
 <!-- practice closing-the-loop -->
-<g id="practice-closing-the-loop" role="group" aria-label="Closing the loop, p. 48-51: partial, 5 of 8 ready, gap C-3. The error base, written by the host (error-base) · ready; The playbook in the watch register (playbook-watched) · ready; The effect of the reflection (reflection-effect) · next; A red scheduled run becomes an intent (run-to-intent) · gap C-3; The cost of an accepted Step (step-cost) · ready; A refused Step goes back by itself (step-next) · ready; The reading of the watch, the inventory (watch-reading) · next; The watch of Anthropic (watch) · ready" data-coverage="partial">
-<title>Closing the loop, p. 48-51: partial, 5 of 8 ready, gap C-3. The error base, written by the host (error-base) · ready; The playbook in the watch register (playbook-watched) · ready; The effect of the reflection (reflection-effect) · next; A red scheduled run becomes an intent (run-to-intent) · gap C-3; The cost of an accepted Step (step-cost) · ready; A refused Step goes back by itself (step-next) · ready; The reading of the watch, the inventory (watch-reading) · next; The watch of Anthropic (watch) · ready</title>
+<g id="practice-closing-the-loop" role="group" aria-label="Closing the loop, p. 48-51: partial, 5 of 9 ready, gap C-3. The error base, written by the host (error-base) · ready; The exact cost of a planning (planning-cost-exact) · next; The playbook in the watch register (playbook-watched) · ready; The effect of the reflection (reflection-effect) · next; A red scheduled run becomes an intent (run-to-intent) · gap C-3; The cost of an accepted Step (step-cost) · ready; A refused Step goes back by itself (step-next) · ready; The reading of the watch, the inventory (watch-reading) · next; The watch of Anthropic (watch) · ready" data-coverage="partial">
+<title>Closing the loop, p. 48-51: partial, 5 of 9 ready, gap C-3. The error base, written by the host (error-base) · ready; The exact cost of a planning (planning-cost-exact) · next; The playbook in the watch register (playbook-watched) · ready; The effect of the reflection (reflection-effect) · next; A red scheduled run becomes an intent (run-to-intent) · gap C-3; The cost of an accepted Step (step-cost) · ready; A refused Step goes back by itself (step-next) · ready; The reading of the watch, the inventory (watch-reading) · next; The watch of Anthropic (watch) · ready</title>
 <path d="M824 1164H1038Q1048 1164 1048 1174V1310Q1048 1324 1034 1324H820Q810 1324 810 1314V1178Q810 1164 824 1164Z" fill="#e2ddd6"/>
 <path d="M822 1158H1036Q1046 1158 1046 1168V1304Q1046 1318 1032 1318H818Q808 1318 808 1308V1172Q808 1158 822 1158Z" fill="#eae4d5" stroke="#dad5ce"/>
 <text x="826" y="1198" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Closing the loop</text>
@@ -301,7 +301,8 @@ label = 12 mono
 <rect x="906" y="1238" width="12" height="14" rx="3" fill="#845b00" stroke="#845b00"/>
 <rect x="922" y="1238" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
 <rect x="938" y="1238" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
-<text x="826" y="1274" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">5 of 8 ready</text>
+<rect x="954" y="1238" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<text x="826" y="1274" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">5 of 9 ready</text>
 <text x="826" y="1296" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#845b00">gap C-3</text>
 </g>
 <path d="M0 1384Q800 1370 1600 1384V1720H0Z" fill="#e9e6df"/>

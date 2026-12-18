@@ -49,6 +49,7 @@ import {
   ApiKeyCommandSchema,
   apiKeyCommandCredential,
   apiKeyCommandFile,
+  hostBilling,
   hostCredential,
   programRefusal,
   readApiKeyCommand,
@@ -681,6 +682,19 @@ Given(
     const make = ADAPTERS[adapter];
     assert.ok(make, `unknown adapter: ${adapter}`);
     this.state['source'] = make(this, first, later);
+  },
+);
+
+Then('the billing of the host with env {string} is {string}', function (json: string, billing: string) {
+  assert.equal(hostBilling(JSON.parse(json) as Record<string, string | undefined>), billing);
+});
+
+Then(
+  'the billing of the host with env {string} is refused with {string}',
+  function (json: string, reason: string) {
+    assert.throws(() => hostBilling(JSON.parse(json) as Record<string, string | undefined>), {
+      message: new RegExp(reason),
+    });
   },
 );
 
