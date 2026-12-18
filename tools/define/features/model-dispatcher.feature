@@ -85,3 +85,11 @@ Feature: The dispatcher of Spec's model requests
       | structured.jsonl session.jsonl     | the exit code 0     | SPEC_SERVED_MODEL_UNOBSERVED |
       | review-sonnet.jsonl                | the exit code 0     | SPEC_SESSION_UNOBSERVED      |
       | session-killed.jsonl session.jsonl | the exit code 0     | SPEC_SESSION_UNOBSERVED      |
+
+  # expected because: « Les commandes qui échouent à cause de l'amont (préflight, plan:spec, dispatcher) nomment cette raison dans leur refus » (journal 284) : de bout en bout, le dispatcher, la session réelle de l'outil, le proxy réel, l'amont simulé ; le code de refus reste seul, la raison va à l'opérateur
+  Scenario: End to end, a session the account refuses for credit is refused by its code alone, and its stderr names the reason to the operator
+    Given the Claude dispatcher of a host billed "api-key" over a real code tool session and the real auth proxy, whose upstream refuses every request for credit, and whose session posts one request then exits with 1
+    When it answers a request on the Claude account billed "api-key"
+    Then the request is refused with "SPEC_SESSION_REFUSED" alone, its session posted once and the proxy answered 400
+    And the stderr of its session is the line 'architect-os auth proxy: 1 answer of this session refused; the last: 400 invalid_request_error "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits." request-id req_011CSHoEeqs5C35K2UUqR7Fy'
+    And the usage journal of its session holds neither the prompt nor a key
