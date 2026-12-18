@@ -61,6 +61,40 @@ Feature: npm run plan:spec drives Spec planning through the dispatcher port
     Then plan:spec exits with 1 and prints the "needs_attention" outcome "fixture complete"
     And the standard error holds no control character and no line but the host's
 
+  # expected because: « Les commandes qui échouent à cause de l'amont (préflight, plan:spec, dispatcher) nomment cette raison dans leur refus » (journal 284)
+  Scenario: The answers of the run the account refused are named before the cost, the last with its reason
+    Given a bound run for the runtime entry check
+    And the proxy recorded during the run the lines:
+      """
+      {"status":529,"route":"/v1/messages","error_type":"overloaded_error","request_id":"req_1"}
+      {"status":400,"route":"/v1/messages","error_type":"invalid_request_error","error_message":"\"Your credit balance is too low\"","request_id":"req_2"}
+      """
+    When the operator runs plan:spec "start" on the stand-in request
+    Then plan:spec exits with 1, prints the "needs_attention" outcome "fixture complete", and names before the cost the line '2 answers of this command refused; the last: 400 invalid_request_error "Your credit balance is too low" request-id req_2'
+
+  Scenario: A run whose answers were not refused names no refusal
+    Given a bound run for the runtime entry check
+    And the answers of the run append to the usage journal while it runs
+    When the operator runs plan:spec "start" on the stand-in request
+    Then the standard error names no refused answer
+
+  Scenario: A forged line of the usage journal never writes to the operator's terminal through the refusal it names
+    Given a bound run for the runtime entry check
+    And the proxy recorded during the run the lines:
+      """
+      {"status":400,"error_type":"x\u001b[2J","error_message":"\u001b]0;pwn\u0007\nSPEC_OK fake","request_id":"\u202ereq"}
+      """
+    When the operator runs plan:spec "start" on the stand-in request
+    Then plan:spec exits with 1, prints the "needs_attention" outcome "fixture complete", and names before the cost the line '1 answer of this command refused; the last: 400 error_type unreadable error_message unreadable request_id unreadable'
+
+  # expected because: « un cas de bout en bout par chemin d'appel changé » (CLAUDE.md) : le proxy réel, son journal, le compteur du journal, plan:spec
+  Scenario: End to end, a credit refusal of the account reaches the operator from the real proxy through its usage journal
+    Given a bound run for the runtime entry check
+    And the account refuses for credit every answer of the run, behind a real auth proxy whose usage journal plan:spec reads
+    When the operator runs plan:spec "start" on the stand-in request
+    Then plan:spec exits with 1, prints the "needs_attention" outcome "fixture complete", and names before the cost the line '1 answer of this command refused; the last: 400 invalid_request_error "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits." request-id req_011CSHoEeqs5C35K2UUqR7Fy'
+    And the usage journal of the run holds neither the prompt nor a key
+
   Scenario: A session name the host refuses writes nothing, and the session it names stays usable
     Given a bound run for the runtime entry check
     And the cost of the planning is kept in the runtime, as the entry keeps it

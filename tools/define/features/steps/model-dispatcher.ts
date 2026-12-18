@@ -1,13 +1,21 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { once } from 'node:events';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer, request as httpRequest } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { PassThrough, Writable } from 'node:stream';
+import { fileURLToPath } from 'node:url';
 import { Given, Then, When, type IWorld } from '@cucumber/cucumber';
 import type { SpecAccount, SpecBilling, SpecInvocation } from '@architect-os/contracts';
-import type { StepSession } from '@architect-os/sandbox/step-tool';
+import { loadTool, startAuthProxy } from '@architect-os/sandbox';
+import { codeToolSession, type StepSession } from '@architect-os/sandbox/step-tool';
 import type { ClaudeModelDispatcher } from '../../src/domain/dispatcher.js';
 import { claudeSessions } from '../../src/infrastructure/claude-sessions.js';
 import { recordedAnswers } from '../../src/infrastructure/in-memory-dispatcher.js';
 
-type World = IWorld & { state: Record<string, unknown> };
+type World = IWorld & { state: Record<string, unknown>; cleanups: (() => Promise<void> | void)[] };
 interface Fixture {
   readonly make: (limitSeconds: number) => ClaudeModelDispatcher;
   dispatcher: ClaudeModelDispatcher;
@@ -253,3 +261,137 @@ Then(
     });
   },
 );
+
+// The Claude dispatcher end to end, on the call path of a refusal of the account (journal 284): the real code tool
+// session (`codeToolSession`, `runCodeTool`) and the real auth proxy of `spec.json`, over a fake upstream that refuses
+// every request for credit, and in place of srt a runner whose session posts one request through the proxy with its
+// session token, writes nothing and exits 1.
+
+/** What the API answers to an account without credit, with its request id (docs: errors, request-id). */
+const CREDIT = {
+  type: 'error',
+  error: {
+    type: 'invalid_request_error',
+    message:
+      'Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.',
+  },
+  request_id: 'req_011CSHoEeqs5C35K2UUqR7Fy',
+};
+
+/** One POST of the session through the proxy, with its session token; resolves with the status of the answer. */
+function post(port: string, sessionToken: string): Promise<number> {
+  return new Promise((done, fail) => {
+    const req = httpRequest(
+      {
+        host: '127.0.0.1',
+        port: Number(port),
+        path: '/v1/messages',
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-api-key': sessionToken },
+      },
+      (res) => {
+        res.resume();
+        res.on('end', () => done(res.statusCode ?? 0));
+      },
+    );
+    req.on('error', fail);
+    req.end(JSON.stringify({ model: 'claude-opus-5-5', max_tokens: 4, messages: [] }));
+  });
+}
+
+type SessionDependencies = ReturnType<Parameters<typeof codeToolSession>[0]>;
+
+Given(
+  'the Claude dispatcher of a host billed "api-key" over a real code tool session and the real auth proxy, whose upstream refuses every request for credit, and whose session posts one request then exits with 1',
+  async function (this: World) {
+    const keys: unknown[] = [];
+    const upstream = createServer((req, res) => {
+      keys.push(req.headers['x-api-key']);
+      req.resume();
+      req.on('end', () => {
+        res.writeHead(400, { 'content-type': 'application/json', 'request-id': CREDIT.request_id });
+        res.end(JSON.stringify(CREDIT));
+      });
+    });
+    upstream.listen(0, '127.0.0.1');
+    await once(upstream, 'listening');
+    const root = mkdtempSync(join(tmpdir(), 'aos-dispatch-'));
+    mkdirSync(join(root, 'state'), { mode: 0o700 });
+    chmodSync(root, 0o700);
+    const prompt = join(root, 'prompt.md');
+    writeFileSync(prompt, 'prompt');
+    this.cleanups.push(async () => {
+      await new Promise<void>((done) => upstream.close(() => done()));
+      rmSync(root, { recursive: true, force: true });
+    });
+    let stderr = '';
+    const statuses: number[] = [];
+    const dependencies = (tool: string): SessionDependencies => ({
+      tool: loadTool(fileURLToPath(new URL(`../../../../packages/sandbox/${tool}`, import.meta.url))),
+      runtimeRoot: root,
+      systemPrompt: () => prompt,
+      credential: async () => ({ accessToken: 'host-credential' }),
+      scheme: 'x-api-key',
+      startProxy: (options) =>
+        startAuthProxy({
+          ...options,
+          upstream: `http://127.0.0.1:${(upstream.address() as AddressInfo).port}`,
+        }),
+      runner: (variables) => ({
+        start: async () => {
+          statuses.push(await post(variables['authProxyPort']!, variables['sessionToken']!));
+          const [stdin, stdout, err] = [new PassThrough(), new PassThrough(), new PassThrough()];
+          stdout.end();
+          err.end();
+          const exited = Promise.resolve({ code: 1, signal: null });
+          return { stdin, stdout, stderr: err, exited, stop: () => exited };
+        },
+        runInTerminal: () => Promise.reject(new Error('the session of this scenario runs on the streams')),
+      }),
+      sessionToken: () => 'session-token-of-the-dispatcher',
+      outputBound: () => 1 << 20,
+      cwd: root,
+      argv: [],
+      terminal: false,
+      stdin: new PassThrough(),
+      stdout: new PassThrough(),
+      stderr: new Writable({
+        write(chunk: Buffer, _encoding, done) {
+          stderr += chunk.toString();
+          done();
+        },
+      }),
+    });
+    const make = claudeSessions(codeToolSession(dependencies), 'api-key');
+    this.state['dispatcher'] = { make, dispatcher: make(600), calls: [] } satisfies Fixture;
+    this.state['real session'] = { keys, statuses, stderr: () => stderr, root };
+  },
+);
+
+When('it answers a request on the Claude account billed "api-key"', async function (this: World) {
+  await answer(this, request('claude-opus-5-5'), account('anthropic', 'claude-opus-5-5', 'api-key'));
+});
+
+Then(
+  'the request is refused with {string} alone, its session posted once and the proxy answered {int}',
+  function (this: World, code: string, status: number) {
+    const f = fixture(this);
+    assert.equal((f.refusal as Error).message, code);
+    const real = this.state['real session'] as { keys: unknown[]; statuses: number[] };
+    assert.deepEqual(real.statuses, [status]);
+    assert.deepEqual(real.keys, ['host-credential']);
+  },
+);
+
+Then('the stderr of its session is the line {string}', function (this: World, line: string) {
+  const real = this.state['real session'] as { stderr: () => string };
+  assert.equal(real.stderr(), `${line}\n`);
+});
+
+Then('the usage journal of its session holds neither the prompt nor a key', function (this: World) {
+  const { root } = this.state['real session'] as { root: string };
+  const text = readFileSync(join(root, 'state', 'usage.jsonl'), 'utf8');
+  for (const secret of ['host-credential', 'session-token-of-the-dispatcher', 'Write the plan as JSON.'])
+    assert.ok(!text.includes(secret), 'the usage journal holds a secret or the prompt');
+  assert.equal(text.trim().split('\n').length, 1);
+});

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { policyProof } from './policy-skills.js';
+import { MODEL_NAME } from './spec-pipeline.js';
 
 /**
  * What a plan names of the repository and of its risks (Anthropic's AI-native SDLC playbook, p. 19-20: the plan names
@@ -177,7 +178,7 @@ export function parseVerifiedPlanReply(content: readonly unknown[]) {
 const reviewSha = z.string().regex(/^[a-f0-9]{64}$/);
 const planActor = z.strictObject({
   provider: z.enum(['anthropic', 'openai', 'google']),
-  model: z.string().regex(/^[a-z0-9][a-z0-9._:-]*$/),
+  model: z.string().regex(MODEL_NAME),
 });
 const asWritten = z.string().refine((text) => text.trim().length > 0);
 const clearAxis = z.strictObject({
