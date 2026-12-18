@@ -6,7 +6,7 @@ session writing the change, checks without a model and an independent review, th
 target repository. It was rehearsed on 18 December 2026 against `cdeust/clsx-aos-demo`
 ([journal §278](design/journal/278.md)); the figures below are those of that rehearsal.
 
-**The reliable path.** Of the two identical tiny planning runs of the rehearsal, one reached a reviewed Plan and
+**The reliable path.** Of the two tiny planning runs of the rehearsal, which shared the same launcher, intent and size, one reached a reviewed Plan and
 one stopped at Spec's own review. Planning live in front of the client therefore succeeds about one time in two, as
 measured on these two runs. Play steps 1 to 5 beforehand and open the meeting at step 5, with a Plan already reviewed.
 
@@ -55,7 +55,7 @@ live remains possible; the choice is the founder's.
 
 **Keep one launcher commit.** The approval binds the Markdown that the launcher renders. Run steps 5 to 7 from the
 same launcher commit. A launcher whose rendering of the Plan changed since the approval refuses it
-(`…_APPROVAL_MISMATCH`), and a new approval is then needed.
+(`PLAN_APPROVAL_MISMATCH` or `ADMIT_APPROVAL_MISMATCH`), and a new approval is then needed.
 
 ## The run, command by command
 
@@ -69,6 +69,8 @@ AOS="$L/plugins/architect-os/cli/architect-os-deliver"
 P="$D/p"; mkdir -m 700 "$P"
 S="$D/spec-7df94ea4253baf047260dcd6299187a891b7b033"
 NAME=map-entries-demo   # a new name for every run: a delivered branch aos/<name> is never reused
+TARGET_CLONE=/absolute/path/of/the/clsx-aos-demo/clone
+FEATURE='Let clsx accept a Map anywhere it accepts an object, including inside arrays: each entry whose value is truthy adds its key as a class name, in insertion order, and falsy entries add nothing. The lite build (src/lite.js) must not change. Keep the code as small as the existing toVal function.'
 ```
 
 ### 1. Prepare the target worktree (host, about 1 s, no model)
@@ -252,9 +254,10 @@ $0.20 cache read; Opus 5.5 at $4, $20, $5 and $0.20; Sonnet 5.5 at $2, $10, $2.5
 | r3  | §279               | tiny     | 4              | `reviewed`                                            | 4 min 40 s  | 11 Fable, 4 Opus           | $1.37          |
 | r4  | §279               | tiny     | 4              | `needs_attention`: Spec's review, `missing_edge_case` | 5 min 07 s  | 10 Fable, 4 Opus           | $1.54          |
 
-Total for the four runs: about $12.92. Measured repeatability of the tiny path: one reviewed Plan in two identical runs.
-r3 and r4 differ only in Spec's semantic review. r4's review refused a gap (a `Symbol` key) that r3's Plan lists as an
-uncovered risk and that r3's review let pass.
+Total for the four runs: about $12.92. Measured repeatability of the tiny path: one reviewed Plan in two runs with the same inputs.
+Their Defines differ: Spec's fourth question changed (a size criterion in r3, engines without a global `Map` in r4),
+and so did the answer. r4's review refused a gap that does not depend on that question: a `Symbol` key, which r3's Plan
+lists as an uncovered risk and r3's review let pass.
 
 Planned for the meeting, from a reviewed tiny run: about 5 min and $1.40 of planning, then the Step (59 s and $0.24 on
 6 December 2026) and the delivery (a few seconds, no model).
@@ -269,10 +272,10 @@ Planned for the meeting, from a reviewed tiny run: about 5 min and $1.40 of plan
 | `needs_attention`, `semantic_review: missing_edge_case`                                     | Spec's semantic review found a behaviour the Define leaves open (here a `Symbol` key); `needs_attention` is terminal, with no question to answer | None on the host: a new run can fail the same way. Use the Plan reviewed beforehand. State the edge in the intent only if the requester decides it |
 | `PLAN_APPROVAL_TERMINAL_REQUIRED`                                                           | `plan-approve` run without a terminal (a script, an assistant, a pipe)                                                                           | The operator runs it in their own terminal                                                                                                         |
 | `PLAN_NOT_APPROVED`                                                                         | `plan-materialize` or `admit` before the approval, or a source changed after it                                                                  | Approve the Plan as shown; a changed source needs a new approval                                                                                   |
-| `PLAN_APPROVAL_EXISTS` or `…_APPROVAL_MISMATCH`                                             | An approval of the same Plan exists, or the renderer changed since                                                                               | Remove that one file from `~/.config/architect-os/step-admission` by hand, then approve again                                                      |
+| `PLAN_APPROVAL_EXISTS` or `PLAN_APPROVAL_MISMATCH`                                          | An approval of the same Plan exists, or the renderer changed since                                                                               | Remove that one file from `~/.config/architect-os/step-admission` by hand, then approve again                                                      |
 | `ADMIT_TARGET_CHECKS_MISSING`                                                               | `policy.json` lacks the check that `target.json` requires                                                                                        | Add the `test` check before planning: the policy is part of the approval                                                                           |
 | `API_KEY_COMMAND_NOT_NATIVE`                                                                | A macOS update changed the program pinned by the key command file                                                                                | Only the owner rewrites the file; stop the preparation                                                                                             |
-| `aos: RUNTIME_ROOT_TOO_LONG`                                                                | Runtime root over 43 bytes                                                                                                                       | `mktemp -d /short/path/on/a/large/volume/dmo-XXXX`                                                                                                 |
+| `RUNTIME_ROOT_TOO_LONG`                                                                     | Runtime root over 43 bytes                                                                                                                       | `mktemp -d /short/path/on/a/large/volume/dmo-XXXX`                                                                                                 |
 | `SPEC_BUNDLE_MISMATCH`                                                                      | The staged Spec is not the pinned bytes                                                                                                          | Stage it again from the pinned revision                                                                                                            |
 | Delivery refuses an existing `aos/<name>` branch                                            | A name delivered before                                                                                                                          | A new `NAME` for every run                                                                                                                         |
 
