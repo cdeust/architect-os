@@ -179,7 +179,8 @@ def construction(guest):
     make_temp = tempfile.TemporaryDirectory
     for kind, expected in cases.items():
         with make_temp() as folder, ExitStack() as mocks:
-            root = Path(folder)
+            # Resolved: the guest compares its work tree with Path.cwd(), which resolves a linked temporary folder.
+            root = Path(folder).resolve()
             work = root / "work"
             work.mkdir()
             guest.KIT = root / "kit"
@@ -199,8 +200,8 @@ def construction(guest):
             )
             if kind == "digest":
                 spec["digest"] = "different"
-            for path in (".git", ".claude", ".codex", "steps"):
-                if kind == "missing settings" and path in (".claude", ".codex"):
+            for path in guest.RESERVED:
+                if kind == "missing settings" and path in guest.BOUND_EMPTY:
                     continue
                 if kind == "missing evidence" and path == "steps":
                     continue
@@ -289,7 +290,7 @@ def construction(guest):
                     for i, word in enumerate(command)
                     if word == "--ro-bind"
                 ]
-                for name in (".git", ".claude", ".codex", "steps"):
+                for name in guest.RESERVED:
                     assert str(work / name) in [dest for _, dest in mounts]
                 assert ("/", "/") in mounts and (
                     str(home / "instructions.md"),

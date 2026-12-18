@@ -26,3 +26,7 @@ Feature: the SBX guest binds read-only what the Builder may never write in its w
       | no step archive               | .git .claude .codex reflection | nothing more                 | reserved path missing |
       | the base of errors as a link  | .git .claude .codex steps   | "reflection" as a link outside  | reserved symlink      |
       | the step archive as a link    | .git .claude .codex reflection | "steps" as a link outside    | reserved symlink      |
+
+  # expected because: bench/sbx/guest-contract.py runs the guest's guards and native settings against doubles, no child; each forced guard condition and each altered setting must fail one of its suites
+  Scenario: the trusted bootstrap has independent witnesses for guest guards and client settings
+    Then the guest bootstrap fixtures detect altered guard conditions and native options
