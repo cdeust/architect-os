@@ -1,7 +1,8 @@
 import { fullScopeOf, inPerimeter, type MutantRecord, type Perimeter } from '../domain/mutation.js';
 import type { ReplayLimit } from '../domain/replay-limit.js';
-import { jobOf, parseGateConfig, type GateConfig } from './config.js';
-import { changedFiles, CONFIG_PATH, fullMutationScope, mutationScope, type Output } from './gate.js';
+import { CONFIG_PATH, jobOf, parseGateConfig, type GateConfig } from './config.js';
+import type { Output } from './gate-context.js';
+import { changedFiles, fullMutationScope, mutationScope } from './gate.js';
 import { GitRepository } from './git.js';
 import type { HostedSlice } from './hosted-lots.js';
 import { jsonText } from './json.js';

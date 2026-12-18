@@ -21,10 +21,12 @@ const FULL_PASS_DETECTORS: ReadonlyMap<string, string> = new Map([
   ['mutation-full-refused', 'refused-by-estimate'],
 ]);
 
-function tiersSchema(): z.ZodType<Tiers> {
-  // Literals only: what a tier may do is a floor the file cannot raise. The queue is the ceiling; there is no tier that
-  // opens a pull request, and no session that starts without the operator.
-  const tiers = z.tuple([
+/**
+ * Literals only: what a tier may do is a floor the file cannot raise. The queue is the ceiling; there is no tier that
+ * opens a pull request, and no session that starts without the operator.
+ */
+function tiersOf() {
+  return z.tuple([
     z.strictObject({ name: z.literal('record'), session: z.literal('none'), writes: z.literal('run-log') }),
     z.strictObject({
       name: z.literal('diagnose'),
@@ -38,8 +40,12 @@ function tiersSchema(): z.ZodType<Tiers> {
       route: z.literal('operator-triage'),
     }),
   ]);
+}
+
+/** A detector: the job it reads, and what its failure does, with the text it writes for it. */
+function detectorOf() {
   const job = { id: id(), workflow: z.enum(['watch.yml', 'mutation-full.yml']), job: id() };
-  const detector = z.discriminatedUnion('failure', [
+  return z.discriminatedUnion('failure', [
     z.strictObject({ ...job, failure: z.literal('record') }),
     z.strictObject({ ...job, failure: z.literal('diagnose'), diagnosis: line(300) }),
     z.strictObject({
@@ -54,9 +60,12 @@ function tiersSchema(): z.ZodType<Tiers> {
       }),
     }),
   ]);
+}
+
+function tiersSchema(): z.ZodType<Tiers> {
   return (
     z
-      .strictObject({ version: z.literal(1), tiers, detectors: z.array(detector).min(1) })
+      .strictObject({ version: z.literal(1), tiers: tiersOf(), detectors: z.array(detectorOf()).min(1) })
       .refine(({ detectors }) => new Set(detectors.map((d) => d.id)).size === detectors.length)
       // One detector per job of Watch. The judge of the full pass has one per kind of its claim, told by its id below.
       .refine(({ detectors }) => {

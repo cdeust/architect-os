@@ -47,7 +47,8 @@ export async function replayCommand(context: GateContext): Promise<number> {
 function admitted(context: GateContext, settings: Settings): Replayed | { readonly failure: string } {
   const { config, workspace } = context;
   const bytes = workspace.readBytes(config.reports.mutation);
-  const text = bytes === null ? null : new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  const text =
+    bytes === null ? null : new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
   const report = text === null ? { failure: `${config.reports.mutation} absent` } : parseMutationReport(text);
   if ('failure' in report) return { failure: `rapport de mutation illisible : ${report.failure}` };
   const limit = parseReplayLimit(workspace.read(REPLAY_LIMIT), settings.limitMs);
@@ -62,7 +63,11 @@ function admitted(context: GateContext, settings: Settings): Replayed | { readon
  * run is appended to the journal beside the record as it ends; the receipt of runs is formed from it once the replay
  * ended or threw (timing-journal.ts): recorded, never judged.
  */
-async function replayDue(context: GateContext, replayed: Replayed, fresh: FreshReceipt): Promise<ReplayEntry[]> {
+async function replayDue(
+  context: GateContext,
+  replayed: Replayed,
+  fresh: FreshReceipt,
+): Promise<ReplayEntry[]> {
   const { config, workspace, root } = context;
   const { settings, report, limit } = replayed;
   const canary = config.canary;

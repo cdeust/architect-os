@@ -78,9 +78,28 @@ export function maintain(run: MaintainRun): void {
 
   // Raw detector outcomes are recorded first, in configuration order, even when a later form or write fails.
   // Never claim a draft has been held before the existing artifact writer has succeeded.
+  const scheduled = recorded(run);
+  if (unknownResult !== undefined) throw new MaintainRefusal('MAINTAIN_DETECTOR_UNKNOWN', unknownResult);
+  if (unknownFinding !== undefined) throw new MaintainRefusal('MAINTAIN_FINDING_UNKNOWN', unknownFinding);
+  if (missing !== undefined) throw new MaintainRefusal('MAINTAIN_DETECTOR_MISSING', missing.id);
+  if (scheduled.length === 0) return;
+  const form = readJson(run.repository, intentFormPath(), run.parseForm, 'MAINTAIN_FORM_MISSING');
+  const prepared = scheduled.map((detector) => ({
+    id: detector.id,
+    path: `${detector.id}.intent.md`,
+    text: queuedIntent(form, detector, run.facts),
+  }));
+  for (const { id, path, text } of prepared) {
+    run.queue.write(path, text);
+    run.record(`queue ${id} held for the operator's triage: ${path}`);
+  }
+}
+
+/** Records the outcome of every detector, in configuration order, and returns those whose intent is queued. */
+function recorded(run: MaintainRun): Extract<Tiers['detectors'][number], { failure: 'queue' }>[] {
   const attempt = run.facts.attempt === undefined ? '' : ` attempt ${run.facts.attempt}`;
   const scheduled: Extract<Tiers['detectors'][number], { failure: 'queue' }>[] = [];
-  for (const detector of detectors) {
+  for (const detector of run.tiers.detectors) {
     const result = run.results.get(detector.id);
     if (result === undefined) {
       run.record(`record ${detector.id} not-reported record ${run.facts.day} run ${run.facts.run}${attempt}`);
@@ -107,19 +126,5 @@ export function maintain(run: MaintainRun): void {
         break;
     }
   }
-
-  if (unknownResult !== undefined) throw new MaintainRefusal('MAINTAIN_DETECTOR_UNKNOWN', unknownResult);
-  if (unknownFinding !== undefined) throw new MaintainRefusal('MAINTAIN_FINDING_UNKNOWN', unknownFinding);
-  if (missing !== undefined) throw new MaintainRefusal('MAINTAIN_DETECTOR_MISSING', missing.id);
-  if (scheduled.length === 0) return;
-  const form = readJson(run.repository, intentFormPath(), run.parseForm, 'MAINTAIN_FORM_MISSING');
-  const prepared = scheduled.map((detector) => ({
-    id: detector.id,
-    path: `${detector.id}.intent.md`,
-    text: queuedIntent(form, detector, run.facts),
-  }));
-  for (const { id, path, text } of prepared) {
-    run.queue.write(path, text);
-    run.record(`queue ${id} held for the operator's triage: ${path}`);
-  }
+  return scheduled;
 }

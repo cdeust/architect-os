@@ -30,7 +30,9 @@ export async function inventoryCommand(
     const inventory = await inventoried(context, job);
     if (name !== 'inventory') return await checked(context, inventory, project);
     context.workspace.write(INVENTORY_PATH, inventory.text);
-    context.out.write(`inventaire ${job.name} : ${inventory.lots.length} lot(s) de mutations -> ${INVENTORY_PATH}\n`);
+    context.out.write(
+      `inventaire ${job.name} : ${inventory.lots.length} lot(s) de mutations -> ${INVENTORY_PATH}\n`,
+    );
     return 0;
   } catch (error) {
     if (name === 'inventory') context.workspace.remove(INVENTORY_PATH);

@@ -21,8 +21,8 @@ import { createRequire } from 'node:module';
 import { Given as CucumberGiven, Then as CucumberThen, When as CucumberWhen } from '@cucumber/cucumber';
 import { parseRawDiff } from '../../src/domain/diff.js';
 import { isProduction, mayHoldProduction } from '../../src/domain/layout.js';
-import { parseGateConfig, type GateConfig } from '../../src/infrastructure/config.js';
-import { changedFiles, CONFIG_PATH, runGate } from '../../src/infrastructure/gate.js';
+import { CONFIG_PATH, parseGateConfig, type GateConfig } from '../../src/infrastructure/config.js';
+import { changedFiles, runGate } from '../../src/infrastructure/gate.js';
 import { gitBytesInFixture, gitInFixture } from '../../../../packages/sandbox/features/git-fixture.js';
 import { GitRepository } from '../../src/infrastructure/git.js';
 
@@ -192,15 +192,14 @@ export class GateRepository {
     env: NodeJS.ProcessEnv = { GITHUB_STEP_SUMMARY: this.path('summary.md') },
   ): Promise<void> {
     let output = '';
-    const verdict = runGate(
-      ['node', 'main.ts', ...args],
-      this.dir,
+    const verdict = runGate(['node', 'main.ts', ...args], {
+      root: this.dir,
       env,
-      {
+      out: {
         write: (text: string) => (output += text),
       },
-      this.workspace(),
-    );
+      workspace: this.workspace(),
+    });
     await assert.doesNotReject(verdict, 'Gate must return a verdict or a refusal diagnostic');
     this.exitCode = await verdict;
     this.output = output;

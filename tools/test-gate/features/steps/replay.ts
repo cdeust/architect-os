@@ -38,7 +38,7 @@ import {
   type Timed,
 } from '../../src/infrastructure/replay.js';
 import { parseMutationReport } from '../../src/infrastructure/mutation-report.js';
-import { CONFIG_PATH } from '../../src/infrastructure/gate.js';
+import { CONFIG_PATH } from '../../src/infrastructure/config.js';
 import { REPLAY_LIMIT } from '../../src/infrastructure/replay-limit.js';
 import { replayLimitFixture } from './replay-limit-fixture.js';
 import { FIXTURES, Given, Then, When, repository } from './repository.js';
@@ -1466,17 +1466,16 @@ Then('a replay without the host replacement port refuses before changing source'
   const repo = repository(this);
   const original = repo.read('src/math.mjs');
   let output = '';
-  const code = await runUnprivileged(
-    ['node', 'gate', 'replay'],
-    repo.dir,
-    {},
-    {
+  const code = await runUnprivileged(['node', 'gate', 'replay'], {
+    root: repo.dir,
+    env: {},
+    out: {
       write: (line) => {
         output += line;
       },
     },
-    new UnprivilegedWorkspace(repo.dir),
-  );
+    workspace: new UnprivilegedWorkspace(repo.dir),
+  });
   assert.equal(code, 1);
   assert.match(output, /GATE_ACTIVE_LEASE_REQUIRED/);
   assert.equal(repo.read('src/math.mjs'), original);

@@ -4,7 +4,7 @@ import { noopLogger } from '@stryker-mutator/util';
 import { createHash } from 'node:crypto';
 import { cpSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CONFIG_PATH } from '../../src/infrastructure/gate.js';
+import { CONFIG_PATH } from '../../src/infrastructure/config.js';
 import { HOSTED_COSTS, HOSTED_LANES, planHostedSlices } from '../../src/infrastructure/hosted-lots.js';
 import type { Lot } from '../../src/infrastructure/mutation-lot-proof.js';
 import { requireNativeMutationReport } from '../../src/infrastructure/mutation-report.js';

@@ -181,11 +181,10 @@ Then('the inventory announcement failure invalidates the written inventory', asy
   let output = '';
   const inventory = 'reports/mutation-inventory.json';
   let wasWritten = false;
-  const code = await runGate(
-    ['node', 'test-gate', 'inventory', '--job', 'linux'],
-    repo.dir,
-    {},
-    {
+  const code = await runGate(['node', 'test-gate', 'inventory', '--job', 'linux'], {
+    root: repo.dir,
+    env: {},
+    out: {
       write(text) {
         if (text.startsWith('inventaire ')) {
           const published = JSON.parse(repo.read(inventory));
@@ -196,7 +195,7 @@ Then('the inventory announcement failure invalidates the written inventory', asy
         output += text;
       },
     },
-  );
+  });
   assert.equal(code, 1, output);
   assert.equal(output, 'porte de test : fixture output interrupted\n');
   assert.equal(wasWritten, true);

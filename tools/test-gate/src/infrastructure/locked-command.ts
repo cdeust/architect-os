@@ -31,8 +31,14 @@ export async function runLocked(mode: 'local' | 'hosted', args: string[]): Promi
   const workspace = new Workspace(root, (path) => gateReportPath(process.env, path), nativeReplacement);
   if (mode === 'hosted')
     return runHostedGate(args, { root, out: process.stdout, workspace, env: process.env });
-  return runGate([...process.argv.slice(0, 2), ...args], root, process.env, process.stdout, workspace, {
-    discard: clearGateReceipt,
-    publish: publishCheckedGate,
+  return runGate([...process.argv.slice(0, 2), ...args], {
+    root,
+    env: process.env,
+    out: process.stdout,
+    workspace,
+    receipt: {
+      discard: clearGateReceipt,
+      publish: publishCheckedGate,
+    },
   });
 }

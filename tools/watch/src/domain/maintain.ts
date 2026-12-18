@@ -125,32 +125,37 @@ export function tierOf(detector: Detector, result: Result, finding?: DetectorFin
 const own = (record: Readonly<Record<string, string>>, key: string): string | undefined =>
   Object.hasOwn(record, key) ? record[key] : undefined;
 
-/**
- * The queued intent of a detector, in the form's order: `# <heading>: <title>`, the field lines, then each part. A
- * field with a closed list takes the first value the form does not accept, so the host will not plan the intent until
- * the operator moves it to an accepted one.
- */
 /** The paragraph that names the archive of the judge's reports, in the evidence of either claim of the full pass. */
 function archiveOf(m: MutationEvidence): string {
   return 'Report archive ' + m.artifact + ' (SHA-256): ' + m.archive;
 }
 
-export function queuedIntent(form: FormView, detector: QueueDetector, facts: RunFacts): string {
-  const text = detector.intent;
+type Intent = QueueDetector['intent'];
+type HeldField = FormView['fields'][number] & { readonly hold: string | undefined };
+
+/**
+ * The fields of the form, each with the first value of its closed list the form does not accept, once every label and
+ * title the intent names is the form's own. A form with no value it refuses to plan would let the queue hand over an
+ * intent the host plans as it is.
+ */
+function heldFields(form: FormView, text: Intent): HeldField[] {
   const labels = new Set(form.fields.map(({ label }) => label));
   for (const label of Object.keys(text.fields))
     if (!labels.has(label)) throw new MaintainRefusal('MAINTAIN_FIELD_UNKNOWN', label);
   const titles = new Set(form.sections.map(({ title }) => title));
   for (const title of [...Object.keys(text.sections), text.evidence])
     if (!titles.has(title)) throw new MaintainRefusal('MAINTAIN_SECTION_UNKNOWN', title);
-  // A form with no value it refuses to plan would let the queue hand over an intent the host plans as it is.
   const fields = form.fields.map((field) => ({
     ...field,
     hold: field.values?.find(({ accepted }) => !accepted)?.value,
   }));
   if (!fields.some(({ hold }) => hold !== undefined)) throw new MaintainRefusal('MAINTAIN_FORM_NO_HOLD');
+  return fields;
+}
 
-  const lines = [`# ${form.heading}: ${text.title}`, ''];
+/** The line of each field: the intent's own text, or the held value of a closed list, which the intent may not set. */
+function fieldLines(fields: readonly HeldField[], text: Intent): string[] {
+  const lines: string[] = [];
   for (const { label, required, values, hold } of fields) {
     if (values !== undefined && Object.hasOwn(text.fields, label))
       throw new MaintainRefusal('MAINTAIN_FIELD_CLOSED', label);
@@ -158,30 +163,44 @@ export function queuedIntent(form: FormView, detector: QueueDetector, facts: Run
     if (value !== undefined) lines.push(`${label}: ${value}`);
     else if (required) throw new MaintainRefusal('MAINTAIN_FIELD_MISSING', label);
   }
+  return lines;
+}
 
+/** The evidence of the intent: the run that detected it, and the claim of the full pass it holds, if any. */
+function evidenceOf(detector: QueueDetector, facts: RunFacts): string {
   const attempt = facts.attempt === undefined ? '' : `, attempt ${facts.attempt}`;
   const source = `Detected by ${detector.workflow}, job ${detector.job}, run ${facts.run}${attempt}, on ${facts.day}.`;
   const m = facts.mutation;
-  const evidence =
-    m === undefined
-      ? source
-      : m.kind === 'new-replayed-survivors'
-        ? [
-            source,
-            'Commit: ' + m.commit + '. New survivors: ' + m.added + '.',
-            archiveOf(m),
-            'Mutation report SHA-256: ' + m.report,
-            'Replay SHA-256: ' + m.replay,
-            'Committed registry SHA-256: ' + m.registry,
-            'New identities SHA-256: ' + m.fingerprint,
-          ].join('\n\n')
-        : [
-            source,
-            `Commit: ${m.commit}. Refused by its estimate: ${m.lanes} lanes, ${Math.ceil(m.estimateMs / 60_000)} minutes estimated, against a target under ${m.hourMs / 60_000} minutes` +
-              (m.lowerBounds.length === 0 ? '.' : `, on the lower bounds ${m.lowerBounds.join(', ')}.`),
-            archiveOf(m),
-            'Throughput SHA-256: ' + m.throughput,
-          ].join('\n\n');
+  return m === undefined
+    ? source
+    : m.kind === 'new-replayed-survivors'
+      ? [
+          source,
+          'Commit: ' + m.commit + '. New survivors: ' + m.added + '.',
+          archiveOf(m),
+          'Mutation report SHA-256: ' + m.report,
+          'Replay SHA-256: ' + m.replay,
+          'Committed registry SHA-256: ' + m.registry,
+          'New identities SHA-256: ' + m.fingerprint,
+        ].join('\n\n')
+      : [
+          source,
+          `Commit: ${m.commit}. Refused by its estimate: ${m.lanes} lanes, ${Math.ceil(m.estimateMs / 60_000)} minutes estimated, against a target under ${m.hourMs / 60_000} minutes` +
+            (m.lowerBounds.length === 0 ? '.' : `, on the lower bounds ${m.lowerBounds.join(', ')}.`),
+          archiveOf(m),
+          'Throughput SHA-256: ' + m.throughput,
+        ].join('\n\n');
+}
+
+/**
+ * The queued intent of a detector, in the form's order: `# <heading>: <title>`, the field lines, then each part. A
+ * field with a closed list takes the first value the form does not accept, so the host will not plan the intent until
+ * the operator moves it to an accepted one.
+ */
+export function queuedIntent(form: FormView, detector: QueueDetector, facts: RunFacts): string {
+  const text = detector.intent;
+  const lines = [`# ${form.heading}: ${text.title}`, '', ...fieldLines(heldFields(form, text), text)];
+  const evidence = evidenceOf(detector, facts);
   for (const { title, required } of form.sections) {
     const paragraphs = [own(text.sections, title), title === text.evidence ? evidence : undefined].filter(
       (paragraph) => paragraph !== undefined,

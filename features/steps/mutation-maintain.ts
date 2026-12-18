@@ -16,8 +16,8 @@ import { join } from 'node:path';
 import { parse } from 'yaml';
 import { parseIntent } from '@architect-os/contracts';
 import { parseIntentForm } from '@architect-os/contracts/forms';
-import { parseGateConfig } from '../../tools/test-gate/src/infrastructure/config.js';
-import { CONFIG_PATH, runGate } from '../../tools/test-gate/src/infrastructure/gate.js';
+import { CONFIG_PATH, parseGateConfig } from '../../tools/test-gate/src/infrastructure/config.js';
+import { runGate } from '../../tools/test-gate/src/infrastructure/gate.js';
 import { fixtureGit, repository } from '../../tools/test-gate/features/steps/repository.js';
 import { runHostedGate } from '../../tools/test-gate/src/infrastructure/hosted-gate.js';
 import { compareDebt, generateDebt } from '../../tools/test-gate/src/infrastructure/debt.js';
@@ -395,13 +395,12 @@ Then(
     };
     const lines: string[] = [];
     assert.equal(
-      await runGate(
-        ['node', 'main.ts', ...command],
-        box.dir,
-        { ...next, GITHUB_OUTPUT: box.path('unavailable') },
-        { write: (line) => lines.push(line) },
+      await runGate(['node', 'main.ts', ...command], {
+        root: box.dir,
+        env: { ...next, GITHUB_OUTPUT: box.path('unavailable') },
+        out: { write: (line) => lines.push(line) },
         workspace,
-      ),
+      }),
       1,
     );
     assert.deepEqual(lines, [verdict, unavailable]);
