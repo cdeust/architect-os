@@ -7,7 +7,6 @@ import {
   type IncomingHttpHeaders,
   type IncomingMessage,
   type Server,
-  type ServerResponse,
 } from 'node:http';
 import { connect, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -15,15 +14,8 @@ import { dirname, join } from 'node:path';
 import type { DataTable } from '@cucumber/cucumber';
 import { startAuthProxy, type AuthProxy, type CredentialSource } from '../../src/auth-proxy.js';
 import { holdRequest } from '../held-request.js';
-import {
-  Given,
-  Then,
-  When,
-  assertMatches,
-  stored,
-  withComposedCredentials,
-  type SandboxWorld,
-} from './helpers.js';
+import { writeAnswer, type UpstreamAnswer } from '../upstream-answer.js';
+import { Given, Then, When, assertMatches, stored, type SandboxWorld } from './helpers.js';
 
 /** Faux amont : enregistre méthode, chemin et en-têtes, répond en SSE avec un `usage`. */
 interface Seen {
@@ -61,14 +53,6 @@ interface ProxyScenario {
   /** The answers the upstream gives first, one per request, before its usual ones. */
   next: UpstreamAnswer[];
 }
-/** An answer the fake upstream gives as it is: a refusal of the API, or a hostile copy of one. */
-interface UpstreamAnswer {
-  status: number;
-  headers: Record<string, string>;
-  body: string;
-  /** Given, the body is sent as these pieces, each apart (`writeApart`), and `body` is not sent. */
-  pieces?: readonly Buffer[];
-}
 export const scenario = (world: SandboxWorld) => stored<ProxyScenario>(world, 'proxy');
 const running = (s: ProxyScenario): AuthProxy => {
   assert.ok(s.proxy, 'the auth proxy is not started');
@@ -78,14 +62,6 @@ const running = (s: ProxyScenario): AuthProxy => {
 /** Under a folder the proxy creates, so that the folder's mode is the proxy's. */
 const journalOf = (s: ProxyScenario) => new StateJournal(s.dir, '${state}/usage.jsonl');
 const usageLogPath = (s: ProxyScenario) => journalOf(s).path;
-
-/** Writes `pieces` one after the other, each 50 ms after the last: the proxy reads each as a chunk of its own. */
-function writeApart(res: ServerResponse, pieces: readonly Buffer[]): void {
-  const [first, ...rest] = pieces;
-  if (first === undefined) return void res.end();
-  res.write(first);
-  setTimeout(() => writeApart(res, rest), 50);
-}
 
 const ROUTES = ['^/v1/messages/count_tokens$', '^/v1/messages(\\?[^#]*)?$'];
 const POLICY = { bodyFields: ['model', 'messages', 'system', 'tools'], maxBodyBytes: 256 };
@@ -103,13 +79,7 @@ Given('a fake upstream answering with a server-sent-events stream that carries a
       seen.push({ method: req.method, url: req.url, headers: req.headers, body });
       const url = req.url ?? '';
       const given = next.shift();
-      if (given !== undefined) {
-        res.writeHead(given.status, given.headers);
-        if (given.pieces !== undefined) return writeApart(res, given.pieces);
-        // A faithful upstream that reflects the model asked for, as the 404 of the API does.
-        const model = String((JSON.parse(body || '{}') as { model?: unknown }).model);
-        return res.end(given.body.replace('<model received>', model));
-      }
+      if (given !== undefined) return writeAnswer(res, given, body);
       // A credential the upstream has revoked: the API answers 401 to it, in JSON, whatever the request.
       if (String(req.headers.authorization).startsWith('Bearer revoked-')) {
         res.writeHead(401, { 'content-type': 'application/json', 'x-request-id': 'r-401' });
@@ -677,38 +647,6 @@ Given(
   },
 );
 
-export const JSON_TYPE = { 'content-type': 'application/json' };
-
-Given(
-  'the upstream answers the next request with {int}, the request-id {string} and the body {string}',
-  function (status: number, id: string, body: string) {
-    scenario(this).next.push({
-      status,
-      headers: { ...JSON_TYPE, 'request-id': id },
-      body: withComposedCredentials(body),
-    });
-  },
-);
-
-Given(
-  'the upstream answers the next request with {int}, no request-id and the body {string}',
-  function (status: number, body: string) {
-    scenario(this).next.push({ status, headers: JSON_TYPE, body: withComposedCredentials(body) });
-  },
-);
-
-Given(
-  'the upstream answers the next request with {int} and an error whose message is {int} times {string}',
-  function (status: number, times: number, text: string) {
-    const body = JSON.stringify({
-      type: 'error',
-      error: { type: 'invalid_request_error', message: text.repeat(times) },
-      request_id: 'req_big',
-    });
-    scenario(this).next.push({ status, headers: JSON_TYPE, body });
-  },
-);
-
 Then(
   'the proxy counts {int} refused answer(s), the last read {string}',
   function (count: number, last: string) {
@@ -749,15 +687,6 @@ Then(
   function (status: number, times: number, text: string, cut: string, id: string) {
     const { last } = running(scenario(this)).refusals();
     assert.equal(last, `${status} invalid_request_error "${text.repeat(times)}${cut}" request-id ${id}`);
-  },
-);
-
-Given(
-  'the upstream answers the next request with {int}, the request-id {string} and an error body of {int} bytes',
-  function (status: number, id: string, bytes: number) {
-    const head = '{"type":"error","error":{"type":"invalid_request_error","message":"';
-    const body = `${head}${'a'.repeat(bytes - head.length - 3)}"}}`;
-    scenario(this).next.push({ status, headers: { ...JSON_TYPE, 'request-id': id }, body });
   },
 );
 

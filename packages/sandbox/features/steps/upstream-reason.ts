@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   errorTypeOf,
+  modelOf,
   refusalText,
   refusalsOf,
   refusalsSentence,
@@ -152,5 +153,32 @@ Then(
       errorTypeOf(`${text.repeat(times)}${JSON.parse(json) as string}`, requestSecrets([secret])),
       undefined,
     );
+  },
+);
+
+Then(
+  'the model of the answer {string}, with the credential sent {string}, is kept as {string}',
+  function (answer: string, secret: string, kept: string) {
+    const { model } = JSON.parse(expanded(answer)) as { model?: unknown };
+    assert.deepEqual(modelOf(model, requestSecrets([secret])), JSON.parse(kept));
+  },
+);
+
+Then('the model of {int} times {string} is kept as it is', function (times: number, text: string) {
+  assert.deepEqual(modelOf(text.repeat(times), requestSecrets([])), { model: text.repeat(times) });
+});
+
+Then(
+  'the model of {int} times {string} is kept as {int} times {string} then {string}, quoted',
+  function (times: number, text: string, kept: number, same: string, cut: string) {
+    const model = `"${same.repeat(kept)}${cut}"`;
+    assert.deepEqual(modelOf(text.repeat(times), requestSecrets([])), { model });
+  },
+);
+
+Then(
+  'the model of {int} times {string} then {string}, with the credential sent {string}, is not kept',
+  function (times: number, text: string, tail: string, secret: string) {
+    assert.deepEqual(modelOf(`${text.repeat(times)}${tail}`, requestSecrets([secret])), {});
   },
 );

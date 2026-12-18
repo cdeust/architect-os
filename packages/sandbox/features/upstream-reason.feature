@@ -141,6 +141,26 @@ Feature: the reason of a refused answer, kept by the proxy and read back for the
     Then the error type of '{"error":{"type":"kq7mz2vxp9lwr4ty"}}' with the credential sent "Kq7mZ2vXp9LwR4tYb8NcJ1hGf6DsA3eU0iOoPkLmNnBbVvCcXxZzQqWwEeRrTtYy" is absent
     And the error type of '{"error":{"type":"kq7mz2vxp9lwr4t"}}' with the credential sent "Kq7mZ2vXp9LwR4tYb8NcJ1hGf6DsA3eU0iOoPkLmNnBbVvCcXxZzQqWwEeRrTtYy" is "kq7mz2vxp9lwr4t"
 
+  # expected because: « `modelOf` écrit le `model` de la réponse dans le journal d'usage, brut, sans borne, sans `quoted` et sans recherche d'identifiant » (relecture de 6536b8f3) : le modèle passe par le même traitement que les autres textes de l'amont
+  Scenario Outline: the model of an answer is kept as the API writes it, any other text quoted, none when it carries a credential: <case>
+    Then the model of the answer '<answer>', with the credential sent "Kq7mZ2vXp9LwR4tYb8NcJ1hGf6DsA3eU0iOoPkLmNnBbVvCcXxZzQqWwEeRrTtYy", is kept as '<kept>'
+
+    Examples:
+      | case                                                  | answer                                   | kept                                  |
+      | a model of the API                                    | {"model":"claude-opus-5-5"}              | {"model":"claude-opus-5-5"}           |
+      | an answer that names no model                         | {"usage":{"input_tokens":1}}             | {}                                    |
+      | a model that is no string                             | {"model":5}                              | {}                                    |
+      | a model of another form is quoted                     | {"model":"claude opus 5"}                | {"model":"\u0022claude opus 5\u0022"} |
+      | 16 characters of the credential sent                  | {"model":"Kq7mZ2vXp9LwR4tY"}             | {}                                    |
+      | 16 characters of the credential sent, as an identifier | {"model":"kq7mz2vxp9lwr4ty"}            | {}                                    |
+      | 15 characters of the credential sent                  | {"model":"Kq7mZ2vXp9LwR4t"}              | {"model":"Kq7mZ2vXp9LwR4t"}           |
+      | a credential shape                                    | {"model":"<github token>"}               | {}                                    |
+
+  Scenario: a model is looked for whole up to 128 code points, the longest identifier, and quoted past them
+    Then the model of 128 times "a" is kept as it is
+    And the model of 129 times "a" is kept as 128 times "a" then "…", quoted
+    And the model of 112 times "a" then "kq7mz2vxp9lwr4ty", with the credential sent "Kq7mZ2vXp9LwR4tYb8NcJ1hGf6DsA3eU0iOoPkLmNnBbVvCcXxZzQqWwEeRrTtYy", is not kept
+
   # expected because: « une copie cassée à chaque nouvelle frontière » (journal 284) : une ligne forgée du journal d'usage n'atteint jamais le terminal brute
   Scenario Outline: what the operator reads of a line of the usage journal: <case>
     When I read the refusals of the usage lines:

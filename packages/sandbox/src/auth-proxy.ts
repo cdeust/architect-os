@@ -12,11 +12,13 @@ import {
 } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import type { AddressInfo } from 'node:net';
+import { answerBody } from './answer-body.js';
 import { admittedBody, type RequestPolicy } from './request-policy.js';
 import {
   ERROR_BODY_BOUND,
   POLICY_REFUSAL,
   errorTypeOf,
+  modelOf,
   refusalLine,
   requestSecrets,
   upstreamReason,
@@ -254,9 +256,6 @@ function forwardHeaders(
   return out;
 }
 
-/** Le modèle d'une réponse, s'il est une chaîne. */
-const modelOf = (model: unknown): { model?: string } => (typeof model === 'string' ? { model } : {});
-
 /** Extrait modèle et tokens d'une réponse JSON ou SSE de l'API Messages ; jamais le contenu. */
 export function usageOf(
   contentType: string,
@@ -285,7 +284,7 @@ export function usageOf(
           usage?: Record<string, unknown>;
         };
         if (event.type === 'message_start')
-          record = { ...record, ...modelOf(event.message?.model), ...pick(event.message?.usage) };
+          record = { ...record, ...modelOf(event.message?.model, secrets), ...pick(event.message?.usage) };
         if (event.type === 'message_delta') record = { ...record, ...pick(event.usage) };
       }
       return record;
@@ -297,7 +296,7 @@ export function usageOf(
     };
     const errorType = errorTypeOf(json.error?.type, secrets);
     return {
-      ...modelOf(json.model),
+      ...modelOf(json.model, secrets),
       ...(errorType !== undefined ? { error_type: errorType } : {}),
       ...pick(json.usage),
     };
@@ -353,20 +352,12 @@ function relay(
         const held = up.statusCode === 401 && renewable;
         if (!held) head();
         const status = up.statusCode ?? 0;
-        // An error body is read for its reason up to `ERROR_BODY_BOUND` bytes, never past them: past them, nothing of
-        // it is kept, and the client of a streamed answer still gets it whole. An answer of 2xx is read whole. The
-        // bytes kept are decoded once, at the end: a character cut between two chunks is read as it was sent.
-        const parts: Buffer[] = [];
-        let read = 0;
-        const over = () => status >= 400 && read > ERROR_BODY_BOUND;
+        const body = answerBody(status);
         up.on('data', (chunk: Buffer) => {
-          read += chunk.length;
-          if (over()) parts.length = 0;
-          else parts.push(chunk);
+          body.add(chunk);
           if (!held) res.write(chunk);
         });
         up.on('end', () => {
-          const answer = Buffer.concat(parts).toString('utf8');
           // A faithful upstream reflects parts of the request as they are: the credential the relay sent, and the key
           // the caller presented to it, or a part of it its caller sent itself. No field that carries one is kept.
           const secrets = requestSecrets([token, presented]);
@@ -375,19 +366,19 @@ function relay(
             status,
             ...grant,
             route: path.split('?')[0],
-            ...usageOf(String(up.headers['content-type']), answer, secrets),
+            ...usageOf(String(up.headers['content-type']), body.bytes().toString('utf8'), secrets),
             ...(relay.onRefusal !== undefined &&
               status >= 400 &&
-              upstreamReason(over() ? null : answer, up.headers['request-id'], secrets)),
+              upstreamReason(body.text(), up.headers['request-id'], secrets)),
           };
           relay.log(record);
           if (status >= 400) relay.onRefusal?.(record);
           if (!held) return void res.end();
           // A 401 not read stays a 401, named: a 502 would read as passing, and be retried.
           const refusal = () =>
-            over()
+            body.text() === null
               ? fail(res, 401, 'authentication_error', `upstream error body over ${ERROR_BODY_BOUND} bytes`)
-              : void head().end(answer);
+              : void head().end(body.bytes());
           relay.credential(token).then((renewed) => {
             if (renewed.accessToken === token) return refusal();
             // The turn of the second send: no await from here to `ask`. The key and the relay, as they stand now.

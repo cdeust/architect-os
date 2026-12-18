@@ -46,8 +46,10 @@ const BODY_OVER_BOUND = 'body-over-bound';
 const ERROR_TYPE = /^[a-z][a-z0-9_]{0,63}$/;
 /** The code points of an `error.type` of any other form kept, before it is quoted. */
 const TYPE_BOUND = 64;
-/** A request id as the API writes them (`req_011CS…`). */
-const REQUEST_ID = /^[A-Za-z0-9_-]{1,128}$/;
+/** An identifier as the API writes them: a request id (`req_011CS…`), a model (`claude-opus-5-5`). */
+const API_ID = /^[A-Za-z0-9_-]{1,128}$/;
+/** The code points of a model of any other form kept, before it is quoted: the length of the longest `API_ID`. */
+const MODEL_BOUND = 128;
 /** The name of a credential shape, as `credential-shapes.json` writes them, or `credential` for the one sent. */
 const SHAPE_NAME = /^[a-z][a-z-]{0,63}$/;
 
@@ -174,14 +176,29 @@ function credentialIn(text: string, secrets: RequestSecrets): string | undefined
 }
 
 /**
- * The `error.type` a record keeps: an identifier as it is, any other text bounded and quoted; none when it carries one
- * of `secrets` (the credentials of the request) or a credential shape.
+ * A text of the upstream a record keeps in a field: as it is when it has the form `form`, any other text bounded to
+ * `bound` code points and quoted; none when it is no string, or carries one of `secrets` (the credentials of the
+ * request) or a credential shape. `bound` covers the longest text of the form: a text kept as it is was searched whole.
  */
-export function errorTypeOf(value: unknown, secrets: RequestSecrets): string | undefined {
+function fieldOf(value: unknown, form: RegExp, bound: number, secrets: RequestSecrets): string | undefined {
   if (typeof value !== 'string') return undefined;
-  const type = kept(value, TYPE_BOUND, secrets);
-  if ('withheld' in type) return undefined;
-  return ERROR_TYPE.test(value) ? value : type.quote;
+  const text = kept(value, bound, secrets);
+  if ('withheld' in text) return undefined;
+  return form.test(value) ? value : text.quote;
+}
+
+/** The `error.type` a record keeps (`fieldOf`): an identifier as the API writes them as it is. */
+export function errorTypeOf(value: unknown, secrets: RequestSecrets): string | undefined {
+  return fieldOf(value, ERROR_TYPE, TYPE_BOUND, secrets);
+}
+
+/**
+ * The `model` a record keeps of an answer (`fieldOf`): an `API_ID` as it is, so that its cost is found; none for an
+ * answer that names none, or a model that carries a credential.
+ */
+export function modelOf(value: unknown, secrets: RequestSecrets): { readonly model?: string } {
+  const model = fieldOf(value, API_ID, MODEL_BOUND, secrets);
+  return model === undefined ? {} : { model };
 }
 
 /** The body read as JSON; `{}` for one that is not JSON, or is `null`. A string or a number has none of its fields. */
@@ -193,7 +210,7 @@ function bodyOf(body: string): { error?: { message?: unknown }; request_id?: unk
 function requestIdOf(values: readonly unknown[], secrets: RequestSecrets): { readonly request_id?: string } {
   const id = values.find(
     (value): value is string =>
-      typeof value === 'string' && REQUEST_ID.test(value) && credentialIn(value, secrets) === undefined,
+      typeof value === 'string' && API_ID.test(value) && credentialIn(value, secrets) === undefined,
   );
   return id === undefined ? {} : { request_id: id };
 }
@@ -268,7 +285,7 @@ export function refusalLine(record: object, status: number): string {
     shown(line, 'error_message_withheld', matching(SHAPE_NAME), withheld) ??
       shown(line, 'error_message', (value) => isBoundedQuote(value, MESSAGE_BOUND), same) ??
       'no error message',
-    shown(line, 'request_id', matching(REQUEST_ID), (id) => `request-id ${id}`) ?? 'no request-id',
+    shown(line, 'request_id', matching(API_ID), (id) => `request-id ${id}`) ?? 'no request-id',
   ].join(' ');
 }
 
