@@ -63,6 +63,7 @@ Then(
       bundle_sha256: hash('bundle'),
       feature_description: 'Display dates',
       plan_step: 'format-dates',
+      request_size: 'tiny',
       verdict_cap: 5,
       session_limit_seconds: 30,
       drafter: account,

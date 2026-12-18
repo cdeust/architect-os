@@ -35,6 +35,7 @@ Feature: Delivery intake uses Plan's canonical preset and the Step admission evi
       | case                | reason                  |
       | fast                | ADMIT_SPECIMENS_NOT_HELD |
       | supplied policy     | FEATURE_REQUEST_INVALID  |
+      | no size             | FEATURE_REQUEST_SIZE_REQUIRED |
       | no target           | FEATURE_TARGET_REQUIRED  |
       | undeclared check    | FEATURE_TARGET_CHECK_UNDECLARED: test |
       | undeclared checks around a declared one | FEATURE_TARGET_CHECK_UNDECLARED: lint, types |

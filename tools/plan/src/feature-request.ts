@@ -74,6 +74,11 @@ export function runFeatureRequest(
   } catch {
     return fail('FEATURE_REQUEST_INVALID');
   }
+  // The size of the change is the operator's choice, never a default: Spec's default, standard, drafts an eleven-section
+  // PRD whose own review refuses it past 50 000 characters, and a tiny change asks four questions instead of eight
+  // (docs/design/journal/280.md, from §278). The contract keeps it optional so that a request written before still
+  // resumes; only a new request must name it.
+  if (parsed.input.request_size === undefined) return fail('FEATURE_REQUEST_SIZE_REQUIRED');
   let described:
     Pick<ReturnType<typeof specPlanningConfig.parse>, 'feature_description' | 'intent_source'> | undefined;
   if (parsed.intent !== undefined) {

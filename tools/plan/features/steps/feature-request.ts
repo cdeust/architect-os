@@ -140,6 +140,9 @@ When('Plan feature intake is invoked with {string}', function (variant: string) 
     writeFileSync(intentPath, INTENT);
   }
   switch (variant) {
+    case 'no size':
+      delete descriptor.input['request_size'];
+      break;
     case 'no target':
       delete descriptor['target'];
       delete descriptor['worktree'];
