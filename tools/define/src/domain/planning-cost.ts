@@ -20,10 +20,10 @@ const TOKENS = [
   'cache_creation_input_tokens',
 ] as const;
 
-/** A count of tokens of a line, or 0 when the line holds none: an error answer spends none. */
+/** A count of tokens of a line, or 0 when the line holds none, or no finite count: an error answer spends none. */
 const count = (line: Record<string, unknown>, key: (typeof TOKENS)[number]) => {
   const value = line[key];
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0;
+  return Number.isFinite(value) ? Math.max(0, value as number) : 0;
 };
 
 function parsed(text: string): Record<string, unknown> | undefined {
@@ -71,16 +71,27 @@ export function planningCost(lines: readonly string[], pricing: ApiPricing): Pla
   return { low, high, answers: lines.length, unpriced: Object.fromEntries(unpriced), unreadable };
 }
 
-/** The line the operator reads: the figure, its source and day, that it is no invoice, and how the host pays. */
-export function costLine(cost: PlanningCost, pricing: ApiPricing, billing: string): string {
-  const usd = (value: number) => value.toFixed(4);
-  const figure = cost.low === cost.high ? usd(cost.low) : `${usd(cost.low)} to ${usd(cost.high)}`;
-  const unpriced = Object.entries(cost.unpriced)
+/**
+ * The line the operator reads: the cost of this command and of the planning so far, the page and day of the price, that
+ * it is no invoice, how the host pays, and what was left unpriced or unread so far.
+ */
+export function costLine(
+  command: PlanningCost,
+  planning: PlanningCost,
+  pricing: ApiPricing,
+  billing: string,
+): string {
+  const usd = (cost: PlanningCost) =>
+    cost.low === cost.high
+      ? `${cost.low.toFixed(4)} USD`
+      : `${cost.low.toFixed(4)} to ${cost.high.toFixed(4)} USD`;
+  const unpriced = Object.entries(planning.unpriced)
     .map(([model, answers]) => `${model} x${answers}`)
     .join(', ');
   return (
-    `estimated cost ${figure} USD at the public API price (${pricing.source}, read on ${pricing.read_on}), ` +
-    `not an invoice; billed as ${billing}; ${cost.answers} answers; ` +
-    `unpriced: ${unpriced || 'none'}; unreadable lines: ${cost.unreadable}`
+    `estimated cost at the public API price (${pricing.source}, read on ${pricing.read_on}), not an invoice, ` +
+    `billed as ${billing}: this command ${usd(command)} over ${command.answers} answers; ` +
+    `the planning so far ${usd(planning)} over ${planning.answers} answers; ` +
+    `unpriced so far: ${unpriced || 'none'}; unreadable lines so far: ${planning.unreadable}`
   );
 }

@@ -6,6 +6,9 @@ import { After, Given, Then, When, type IWorld } from '@cucumber/cucumber';
 import type { ApiPricing } from '@architect-os/contracts';
 import { StateJournal } from '@architect-os/sandbox/state-journal';
 import { costLine, planningCost, type PlanningCost } from '../../src/domain/planning-cost.js';
+import type { CostLedger } from '../../src/domain/cost-ledger.js';
+import { recordedCosts } from '../../src/infrastructure/in-memory-cost-ledger.js';
+import { journalCostLedger } from '../../src/infrastructure/journal-cost-ledger.js';
 import type { UsageMeter } from '../../src/domain/usage-meter.js';
 import { recordedUsage } from '../../src/infrastructure/in-memory-usage-meter.js';
 import { journalUsageMeter } from '../../src/infrastructure/journal-usage-meter.js';
@@ -13,7 +16,7 @@ import { defaultPricingPath, loadPricing } from '../../src/infrastructure/pricin
 
 interface Costing {
   pricing?: ApiPricing;
-  copy?: string;
+  copy?: string | Buffer;
   refused?: unknown;
   cost?: PlanningCost;
   meter?: UsageMeter;
@@ -21,6 +24,9 @@ interface Costing {
   journal?: StateJournal;
   read?: () => readonly string[];
   root?: string;
+  ledger?: CostLedger;
+  totals?: PlanningCost[];
+  ledgerRefused?: unknown;
 }
 type World = IWorld & { state: Record<string, unknown> };
 const costing = (world: World): Costing => (world.state['planning cost'] ??= {}) as Costing;
@@ -57,6 +63,20 @@ Then('it holds no other model', function (this: World) {
 
 Given('a copy of the committed pricing where the text is {string}', function (this: World, text: string) {
   costing(this).copy = text;
+});
+
+Given('a copy of the committed pricing preceded by a byte order mark', function (this: World) {
+  costing(this).copy = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), readFileSync(defaultPricingPath())]);
+});
+
+Given('a copy of the committed pricing whose source ends with the byte FF', function (this: World) {
+  // The byte inside the URL: read leniently it would be U+FFFD, a URL still valid, so only the strict read refuses it.
+  const [before, after] = readFileSync(defaultPricingPath(), 'utf8').split('/pricing"');
+  costing(this).copy = Buffer.concat([
+    Buffer.from(before + '/pricing'),
+    Buffer.from([0xff]),
+    Buffer.from('"' + after),
+  ]);
 });
 
 Given(
@@ -108,10 +128,10 @@ Then(
 );
 
 Then(
-  'the operator reads {string} for the host billed {string}',
+  'the operator reads {string} for the host billed {string}, the command alone so far',
   function (this: World, line: string, billing: string) {
     const state = costing(this);
-    assert.equal(costLine(state.cost!, state.pricing!, billing), line);
+    assert.equal(costLine(state.cost!, state.cost!, state.pricing!, billing), line);
   },
 );
 
@@ -192,4 +212,40 @@ When('that line is cut, then a whole line and the start of another are written',
 
 Then('the meter reads the whole line only', function (this: World) {
   assert.deepEqual(costing(this).read!(), ['{"c":3}']);
+});
+
+Given('an empty {word} cost ledger', function (this: World, adapter: string) {
+  const state = costing(this);
+  state.totals = [];
+  if (adapter === 'memory') {
+    state.ledger = recordedCosts();
+    return;
+  }
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'aos-cost-')));
+  state.root = root;
+  mkdirSync(join(root, 'state'), { mode: 0o700 });
+  state.journal = new StateJournal(root, '${state}/spec-planning/stand-in/cost.jsonl');
+  state.ledger = journalCostLedger(state.journal);
+});
+
+Given('the cost journal holds the line {}', function (this: World, line: string) {
+  costing(this).journal!.appendLine(line);
+});
+
+When('a command that cost {} is added', function (this: World, cost: string) {
+  const state = costing(this);
+  try {
+    state.totals!.push(state.ledger!.add(JSON.parse(cost) as PlanningCost));
+  } catch (error) {
+    state.ledgerRefused = error;
+  }
+});
+
+Then('the ledger gave {} then {}', function (this: World, first: string, second: string) {
+  assert.deepEqual(costing(this).totals, [JSON.parse(first), JSON.parse(second)]);
+});
+
+Then('the ledger refuses the total with {string}', function (this: World, code: string) {
+  const refused = costing(this).ledgerRefused;
+  assert.ok(refused instanceof Error && refused.message === code, String(refused));
 });

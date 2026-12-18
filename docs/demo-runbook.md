@@ -172,17 +172,17 @@ The rehearsal answered these intents. The wording of the questions changed from 
 | Change the TypeScript declarations?                                            | no, runtime only                                             |
 | Size criterion, or engines without a global `Map` (the fourth question varied) | one branch inside `toVal`, no byte limit; or guard the check |
 
-Every `plan-start` and `plan-resume`, whatever its outcome once Spec has started, ends its standard error with the cost
-of the answers that command was given. Replayed over the 79 answers of the four rehearsal runs below, the estimate
-reads:
+Every `plan-start` and `plan-resume` the host accepts ends its standard error, whatever its outcome, with the cost of
+that command and of the planning so far (the start and every resume of the session). Replayed as one command over the 79
+lines of the rehearsal's usage journal, the four runs below, it reads:
 
 ```text
-architect-os plan:spec: estimated cost 12.9373 to 16.3076 USD at the public API price (https://platform.claude.com/docs/en/about-claude/pricing, read on 2026-12-18), not an invoice; billed as subscription; 79 answers; unpriced: none; unreadable lines: 0
+architect-os plan:spec: estimated cost at the public API price (https://platform.claude.com/docs/en/about-claude/pricing, read on 2026-12-18), not an invoice, billed as subscription: this command 12.9373 to 16.3076 USD over 79 answers; the planning so far 12.9373 to 16.3076 USD over 79 answers; unpriced so far: none; unreadable lines so far: 0
 ```
 
 The figure is a range because the proxy's record does not say whether a cache write was for five minutes or for an
-hour. Add the lines of the start and of each resume for the planning's total. Another session using the same runtime
-root at the same time would add its answers to the figure.
+hour. Another session using the same runtime root at the same time would add its answers to the figure. A journal the
+host cannot read gives `estimated cost unavailable (PLAN_COST_UNAVAILABLE)`, and the outcome stands.
 
 Copy both files to `$P` (`cp … "$P/define.json"`, `cp … "$P/reviewed-plan.json"`). Every later command reads the
 copies.

@@ -18,6 +18,8 @@ import { driveSpec } from '../../src/application/drive-spec.js';
 import { openPlanningJournal } from '../../src/infrastructure/planning-journal.js';
 import { recordedAnswers } from '../../src/infrastructure/in-memory-dispatcher.js';
 import { recordedUsage } from '../../src/infrastructure/in-memory-usage-meter.js';
+import { recordedCosts } from '../../src/infrastructure/in-memory-cost-ledger.js';
+import type { CostLedger } from '../../src/domain/cost-ledger.js';
 import { loadPricing } from '../../src/infrastructure/pricing.js';
 import { planningDirectory } from '../../src/planning.js';
 import { fixture, passedProducer } from './spec-host-recovery.js';
@@ -33,9 +35,13 @@ interface Ran {
 }
 const SESSION = 'stand-in';
 
-/** The last line of the standard error of a run Spec started: the estimated cost of its answers (journal 283). */
+/** The last line of the standard error of a run the host accepted: the estimated cost of its answers (journal 283). */
 const COST =
-  /architect-os plan:spec: estimated cost (?<figure>[^\n]*) USD at the public API price \(https:\/\/platform\.claude\.com\/docs\/en\/about-claude\/pricing, read on 2026-12-18\), not an invoice; billed as subscription; (?<answers>\d+) answers; unpriced: (?<unpriced>[^\n;]*); unreadable lines: (?<unreadable>\d+)\n$/;
+  /architect-os plan:spec: estimated cost at the public API price \(https:\/\/platform\.claude\.com\/docs\/en\/about-claude\/pricing, read on 2026-12-18\), not an invoice, billed as subscription: this command (?<command>[^\n]*) USD over (?<answers>\d+) answers; the planning so far (?<planning>[^\n]*) USD over (?<total>\d+) answers; unpriced so far: (?<unpriced>[^\n;]*); unreadable lines so far: (?<unreadable>\d+)\n$/;
+
+/** The line of a run whose cost the host could not read: named, after the outcome, which it does not change. */
+const UNAVAILABLE =
+  'architect-os plan:spec: estimated cost unavailable (PLAN_COST_UNAVAILABLE): the usage or cost journal could not be read\n';
 
 /** The standard error before the cost line, which a run Spec started must end with. */
 function costOff(stderr: string): string {
@@ -88,6 +94,8 @@ async function inRun(world: World, argv: (p: Plugin) => string[], env: Record<st
   const limits: number[] = [];
   const recorded = recordedAnswers([], 'subscription');
   const usage = recordedUsage([BEFORE]);
+  // One ledger per scenario: the commands of one planning add to it, as its start and resumes do.
+  const ledger = (world.state['cost ledger'] ??= recordedCosts()) as CostLedger;
   // The answers of a run append to the usage journal while it runs: the stand-in asks for an account first.
   const answers = Object.assign(Object.create(recorded) as typeof recorded, {
     async authorize(...args: Parameters<typeof recorded.authorize>) {
@@ -109,8 +117,15 @@ async function inRun(world: World, argv: (p: Plugin) => string[], env: Record<st
         limits.push(limitSeconds);
         return answers;
       },
-      usage,
+      world.state['meter fails'] === true
+        ? {
+            begin() {
+              throw Error('the usage journal is not private');
+            },
+          }
+        : usage,
       loadPricing(),
+      () => ledger,
     );
     world.state['plan:spec'] = {
       code,
@@ -132,17 +147,31 @@ When(
   },
 );
 
+/** The outcome a run not reviewed prints on its standard output, exit 1. */
+function notReviewed(r: Ran, status: string, reason: string) {
+  assert.equal(r.code, 1);
+  const outcome = JSON.parse(r.stdout);
+  assert.equal(r.stdout, JSON.stringify(outcome) + '\n');
+  assert.equal(outcome.status, status);
+  assert.equal(outcome.run_id, 'run_fixture_native');
+  assert.deepEqual(outcome.action.outcome.reasons, [reason]);
+}
+
 Then(
   'plan:spec exits with 1 and prints the {string} outcome {string}',
   function (this: World, status: string, reason: string) {
     const r = ran(this);
     assert.equal(costOff(r.stderr), '');
-    assert.equal(r.code, 1);
-    const outcome = JSON.parse(r.stdout);
-    assert.equal(r.stdout, JSON.stringify(outcome) + '\n');
-    assert.equal(outcome.status, status);
-    assert.equal(outcome.run_id, 'run_fixture_native');
-    assert.deepEqual(outcome.action.outcome.reasons, [reason]);
+    notReviewed(r, status, reason);
+  },
+);
+
+Then(
+  'plan:spec exits with 1 and prints the {string} outcome {string} before the named cost',
+  function (this: World, status: string, reason: string) {
+    const r = ran(this);
+    assert.equal(r.stderr, UNAVAILABLE);
+    notReviewed(r, status, reason);
   },
 );
 
@@ -389,10 +418,12 @@ async function intentRun(world: World, variant: string) {
       () => answers,
       recordedUsage(),
       loadPricing(),
+      () => recordedCosts(),
     );
     assert.equal(answers.requests.length, 0);
     // A run Spec started ends with the cost of its answers, none here; one refused before has no cost line.
-    return { text: COST.test(text) ? costOff(text) : text, output, code };
+    // Refused when its request is read, a run has no cost line; any other run the host accepted ends with it.
+    return { text: variant === 'relative source' ? text : costOff(text), output, code };
   };
   const prior = process.env;
   try {
@@ -456,19 +487,37 @@ Given('the answers of the run append to the usage journal while it runs', functi
   this.state['usage during run'] = true;
 });
 
+Given('the usage journal cannot be read', function (this: World) {
+  this.state['meter fails'] = true;
+});
+
 Then(
-  'the standard error ends with the cost {string} of {int} answers, unpriced {string}',
-  function (this: World, figure: string, answers: number, unpriced: string) {
+  'the standard error ends with the cost {string} of {int} answers, and {string} of {int} for the planning, unpriced {string}',
+  function (
+    this: World,
+    command: string,
+    answers: number,
+    planning: string,
+    total: number,
+    unpriced: string,
+  ) {
     const line = COST.exec(ran(this).stderr);
     assert.ok(line?.groups, ran(this).stderr);
+    const { groups } = line;
     assert.deepEqual(
       {
-        figure: line.groups['figure'],
-        answers: Number(line.groups['answers']),
-        unpriced: line.groups['unpriced'],
+        command: groups['command'],
+        answers: Number(groups['answers']),
+        planning: groups['planning'],
+        total: Number(groups['total']),
+        unpriced: groups['unpriced'],
+        unreadable: groups['unreadable'],
       },
-      { figure, answers, unpriced },
+      { command, answers, planning, total, unpriced, unreadable: '0' },
     );
-    assert.equal(line.groups['unreadable'], '0');
   },
 );
+
+Then('the standard error ends with the named cost unavailable, after the outcome', function (this: World) {
+  assert.ok(ran(this).stderr.endsWith(UNAVAILABLE), ran(this).stderr);
+});

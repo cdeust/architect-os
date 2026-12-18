@@ -38,7 +38,21 @@ Feature: npm run plan:spec drives Spec planning through the dispatcher port
     And the answers of the run append to the usage journal while it runs
     When the operator runs plan:spec "start" on the stand-in request
     Then plan:spec exits with 1 and prints the "needs_attention" outcome "fixture complete"
-    And the standard error ends with the cost "0.0153 to 0.0181" of 2 answers, unpriced "claude-haiku-5-5 x1"
+    And the standard error ends with the cost "0.0153 to 0.0181" of 2 answers, and "0.0153 to 0.0181" of 2 for the planning, unpriced "claude-haiku-5-5 x1"
+
+  Scenario: Each command of a planning adds its cost to the planning so far, a second start of the session included
+    Given a bound run for the runtime entry check
+    And the answers of the run append to the usage journal while it runs
+    When the operator runs plan:spec "start" on the stand-in request
+    And the operator runs plan:spec "start" on the stand-in request
+    Then the standard error ends with the cost "0.0000" of 0 answers, and "0.0153 to 0.0181" of 2 for the planning, unpriced "claude-haiku-5-5 x1"
+
+  Scenario: A cost the host cannot read is named after the outcome, which keeps its exit code
+    Given a bound run for the runtime entry check
+    And the usage journal cannot be read
+    When the operator runs plan:spec "start" on the stand-in request
+    Then the standard error ends with the named cost unavailable, after the outcome
+    And plan:spec exits with 1 and prints the "needs_attention" outcome "fixture complete" before the named cost
 
   Scenario: A resume of a reviewed run prints the outcome and the paths of its two files without the producer
     Given a bound run for the runtime entry check

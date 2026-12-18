@@ -30,11 +30,28 @@ const apiPricingSchema = () =>
     unit: z.literal('USD per million tokens'),
     models: z
       .record(specRoute.shape.model, modelPriceSchema())
-      .refine((models) => Object.keys(models).length > 0, 'no model is priced'),
+      .refine((models) => Object.keys(models).length > 0),
   });
 
 export type ApiPricing = z.infer<ReturnType<typeof apiPricingSchema>>;
 
 export function parseApiPricing(raw: unknown): ApiPricing {
   return apiPricingSchema().parse(raw);
+}
+
+/** A count of answers or lines. */
+const count = () => z.number().int().nonnegative();
+
+/** The estimate of the cost of one command of a planning, as the host keeps it in the session's ledger. */
+const planningCostSchema = () =>
+  z.strictObject({
+    low: z.number().finite().nonnegative(),
+    high: z.number().finite().nonnegative(),
+    answers: count(),
+    unpriced: z.record(z.string().min(1), z.number().int().positive()),
+    unreadable: count(),
+  });
+
+export function parsePlanningCost(raw: unknown): z.infer<ReturnType<typeof planningCostSchema>> {
+  return planningCostSchema().parse(raw);
 }

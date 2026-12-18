@@ -28,6 +28,8 @@ Feature: The cost of a planning, estimated at the public API price (tools/define
         | another version         | "version" is 2                                               |
         | a source over http      | "source" is "http://platform.claude.com/pricing"             |
         | a source that is no URL | "source" is "the pricing page"                               |
+        | a scheme ending in https | "source" is "xhttps://platform.claude.com/pricing" |
+        | a scheme starting https  | "source" is "httpsx://platform.claude.com/pricing" |
         | a day of another form   | "read_on" is "18/12/2026"                                    |
         | another unit            | "unit" is "EUR per million tokens"                           |
         | a key unknown           | "invoice" is true                                            |
@@ -37,6 +39,16 @@ Feature: The cost of a planning, estimated at the public API price (tools/define
         | a column unknown        | "models" is {"claude-fable-5-2":{"input":1,"cache_write_5m":1,"cache_write_1h":1,"cache_read":1,"output":1,"batch":1}} |
         | a negative price        | "models" is {"claude-fable-5-2":{"input":-1,"cache_write_5m":1,"cache_write_1h":1,"cache_read":1,"output":1}} |
         | a price as text         | "models" is {"claude-fable-5-2":{"input":"8","cache_write_5m":1,"cache_write_1h":1,"cache_read":1,"output":1}} |
+
+    Scenario Outline: a copy of the pricing that is not strict UTF-8 JSON is refused: <case>
+      Given a copy of the committed pricing <bytes>
+      When the copy is loaded
+      Then the copy is refused
+
+      Examples:
+        | case                    | bytes                                              |
+        | a byte order mark       | preceded by a byte order mark                      |
+        | a byte that is no UTF-8 | whose source ends with the byte FF                 |
 
   Rule: each answer is priced on its own, from its model's columns (" ++ " separates the lines of a journal)
 
@@ -56,14 +68,16 @@ Feature: The cost of a planning, estimated at the public API price (tools/define
         | a line that is no JSON object is counted, never guessed     | not json ++ [1] ++ null ++ {"model":"claude-opus-5-5","output_tokens":1000000}                                                                                           | 20        | 20        | 4       |                       | 3          |
         | a count that is no count of tokens is read as none          | {"model":"claude-opus-5-5","input_tokens":-5,"output_tokens":"9","cache_read_input_tokens":1000000}                                                                | 0.2       | 0.2       | 1       |                       | 0          |
         | a model named after a key of every object is not priced     | {"model":"constructor","input_tokens":10}                                                                                                                          | 0         | 0         | 1       | constructor x1        | 0          |
+        | a count beyond any number is read as none                   | {"model":"claude-opus-5-5","input_tokens":1e999,"output_tokens":1000000} | 20 | 20 | 1 | | 0 |
+        | a line of JSON that is no object is counted unreadable      | 5 ++ "text" ++ true | 0 | 0 | 3 | | 3 |
 
-    Scenario: the operator's line names the figure, its source and day, that it is no invoice, and how the host pays
+    Scenario: the operator's line names both figures, their source and day, that they are no invoice, and how the host pays
       When the answers {"model":"claude-opus-5-5","cache_creation_input_tokens":1000000} ++ {"model":"claude-haiku-5-5","input_tokens":1} ++ not json are priced at the committed pricing
-      Then the operator reads "estimated cost 5.0000 to 8.0000 USD at the public API price (https://platform.claude.com/docs/en/about-claude/pricing, read on 2026-12-18), not an invoice; billed as api-key; 3 answers; unpriced: claude-haiku-5-5 x1; unreadable lines: 1" for the host billed "api-key"
+      Then the operator reads "estimated cost at the public API price (https://platform.claude.com/docs/en/about-claude/pricing, read on 2026-12-18), not an invoice, billed as api-key: this command 5.0000 to 8.0000 USD over 3 answers; the planning so far 5.0000 to 8.0000 USD over 3 answers; unpriced so far: claude-haiku-5-5 x1; unreadable lines so far: 1" for the host billed "api-key", the command alone so far
 
     Scenario: a figure that does not depend on the cache duration is written once
       When the answers {"model":"claude-opus-5-5","output_tokens":1000000} are priced at the committed pricing
-      Then the operator reads "estimated cost 20.0000 USD at the public API price (https://platform.claude.com/docs/en/about-claude/pricing, read on 2026-12-18), not an invoice; billed as subscription; 1 answers; unpriced: none; unreadable lines: 0" for the host billed "subscription"
+      Then the operator reads "estimated cost at the public API price (https://platform.claude.com/docs/en/about-claude/pricing, read on 2026-12-18), not an invoice, billed as subscription: this command 20.0000 USD over 1 answers; the planning so far 20.0000 USD over 1 answers; unpriced so far: none; unreadable lines so far: 0" for the host billed "subscription", the command alone so far
 
   Rule: the usage meter gives the lines written after its mark, in order, whatever its adapter
 
@@ -96,3 +110,30 @@ Feature: The cost of a planning, estimated at the public API price (tools/define
       Given a usage journal that does not exist yet
       When the mark is taken, then the lines "first" and "second" are appended
       Then the meter reads "first" and "second" from the mark, and nothing before it
+
+  Rule: the ledger of a planning adds the cost of each of its commands, whatever its adapter
+
+    Scenario Outline: the <adapter> ledger gives the planning so far after each command
+      Given an empty <adapter> cost ledger
+      When a command that cost {"low":1,"high":2,"answers":3,"unpriced":{"claude-haiku-5-5":1},"unreadable":0} is added
+      And a command that cost {"low":0.5,"high":0.5,"answers":1,"unpriced":{"claude-haiku-5-5":2,"unknown":1},"unreadable":1} is added
+      Then the ledger gave {"low":1,"high":2,"answers":3,"unpriced":{"claude-haiku-5-5":1},"unreadable":0} then {"low":1.5,"high":2.5,"answers":4,"unpriced":{"claude-haiku-5-5":3,"unknown":1},"unreadable":1}
+
+      Examples:
+        | adapter |
+        | journal |
+        | memory  |
+
+    Scenario Outline: the journal ledger refuses a total over a line that is not a cost: <case>
+      Given an empty journal cost ledger
+      And the cost journal holds the line <line>
+      When a command that cost {"low":1,"high":1,"answers":1,"unpriced":{},"unreadable":0} is added
+      Then the ledger refuses the total with "PLAN_COST_UNAVAILABLE"
+
+      Examples:
+        | case              | line                                                                       |
+        | not JSON          | not json                                                                   |
+        | a negative figure | {"low":-1,"high":1,"answers":1,"unpriced":{},"unreadable":0}               |
+        | a key unknown     | {"low":1,"high":1,"answers":1,"unpriced":{},"unreadable":0,"paid":true}    |
+        | a count of zero   | {"low":1,"high":1,"answers":1,"unpriced":{"claude-haiku-5-5":0},"unreadable":0} |
+        | a part of answer  | {"low":1,"high":1,"answers":1.5,"unpriced":{},"unreadable":0}              |
