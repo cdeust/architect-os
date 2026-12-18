@@ -7,8 +7,8 @@ import { quoted } from './quoted.js';
  * the answer carries a `request-id` header. The upstream is the API over TLS, a faithful one: it already holds the
  * credential it receives, and its messages reflect parts of the request as they are (the model asked for, the value
  * of an `anthropic-beta` header). What it reflects, the session wrote: a session may send a part of its own token, in
- * any case, as its model. So the message is bounded, then quoted by `quoted` (control, bidirectional and zero-width
- * characters written as `\uXXXX`), and withheld whole when it carries a credential of the request (the one the relay
+ * any case, as its model. So the message is bounded, then quoted by `quoted` (control, bidirectional and format
+ * characters, U+200B among them, written as `\uXXXX`), and withheld whole when it carries a credential of the request (the one the relay
  * sent, the key its caller presented; `RequestSecrets`) or a credential shape; a type or a request id that carries one
  * is not kept. A credential the session cut into pieces shorter than `FRAGMENT`, or encoded, is not recognised. The
  * request itself, its body and its headers, is never kept.
@@ -99,6 +99,8 @@ export function requestSecrets(secrets: readonly string[]): RequestSecrets {
  * can hold `bound` code points and one more, and `FRAGMENT - 1` past them, so that a run of a credential that starts
  * within them is read whole, and nothing further. A run the text cut there, or one that starts past them, leaves
  * nothing of 16 characters in the quote; a credential shape cut there leaves at most 15 of its characters in it.
+ * What comes out is looked at too, as it is cut: NFKC composes a combining mark past the cut with the character
+ * before it, so a run the quote holds may be broken in the text read, never in the quote itself.
  */
 function kept(
   text: string,
@@ -106,10 +108,12 @@ function kept(
   secrets: RequestSecrets,
 ): { readonly quote: string } | { readonly withheld: string } {
   const read = text.slice(0, 2 * (bound + 1) + FRAGMENT - 1);
-  const withheld = credentialIn(read, secrets);
-  if (withheld !== undefined) return { withheld };
   const points = Array.from(read);
-  return { quote: quoted(points.length > bound ? `${points.slice(0, bound).join('')}…` : read) };
+  const over = points.length > bound;
+  const cut = over ? points.slice(0, bound).join('') : read;
+  const withheld = credentialIn(read, secrets) ?? credentialIn(cut, secrets);
+  if (withheld !== undefined) return { withheld };
+  return { quote: quoted(over ? `${cut}…` : cut) };
 }
 
 /**

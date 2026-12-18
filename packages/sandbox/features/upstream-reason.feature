@@ -35,7 +35,7 @@ Feature: the reason of a refused answer, kept by the proxy and read back for the
     Then the reason keeps the message 300 times "😀" and "…", quoted
 
   # expected because: « un identifiant de 2000 unités reflété au point de code 12 était gardé, et 288 caractères de son préfixe cités » (relecture de ada34f5b) : ses 16 premiers caractères sont dans la fenêtre, quelle que soit sa longueur
-  Scenario: a credential longer than 1027 code units, reflected near the start, is withheld
+  Scenario: a credential of 2000 code units, reflected near the start, is withheld
     When I read the reason of an error whose message is 12 times "a" then a credential sent of 125 times "host-credential-"
     Then the reason withholds the message for the credential
 
@@ -63,6 +63,11 @@ Feature: the reason of a refused answer, kept by the proxy and read back for the
       | a model the API does not know | {"error":{"type":"not_found_error","message":"model: claude-opus-5-5"}} | {"error_message":"\\"model: claude-opus-5-5\\""} |
       | groups of 8 split by spaces, a limit (journal 284) | {"error":{"message":"model: Kq7mZ2vX p9LwR4tY b8NcJ1hG"}} | {"error_message":"\\"model: Kq7mZ2vX p9LwR4tY b8NcJ1hG\\""} |
 
+  # expected because: « la décision porte sur ce qui sort. Teste aussi la citation telle qu'elle est coupée » (relecture de cc89cace) : une marque combinante au 301ᵉ point de code se compose par NFKC avec le 300ᵉ et casse la suite lue, pas la suite citée
+  Scenario: 16 characters of a credential that end the quote, then a combining mark it cuts, withhold the message
+    When I read the reason of an error whose message is 284 times "x" then the JSON string '"0123456789abcdee\u0301tail"', with the credential sent "0123456789abcdeeffffffffffffffff0123456789abcdef0123456789abcdef"
+    Then the reason withholds the message for the credential
+
   Scenario: a message exactly at the bound is kept whole; one code point over is cut, then marked
     When I read the reason of an error whose message is 300 times "a"
     Then the reason keeps the message 300 times "a" and "", quoted
@@ -87,6 +92,10 @@ Feature: the reason of a refused answer, kept by the proxy and read back for the
     And a usage line whose error_message_withheld is 1 times "a" reads "400 no error type message withheld: it carries a credential shape (<value>) no request-id"
     And a usage line whose error_message_withheld is 64 times "a" reads "400 no error type message withheld: it carries a credential shape (<value>) no request-id"
     And a usage line whose error_message_withheld is 65 times "a" reads "400 no error type error_message_withheld unreadable no request-id"
+
+  # expected because: « Même chose pour le type avec la borne 64 » (relecture de cc89cace) : le type est décidé sur ce qui est cité
+  Scenario: 16 characters of a credential that end a type at its bound, then a combining mark it cuts, keep no type
+    Then the error type of 48 times "x" then the JSON string '"0123456789abcdee\u0301"', with the credential sent "0123456789abcdeeffffffffffffffff0123456789abcdef0123456789abcdef", is absent
 
   Scenario: an error type of any form but an identifier is bounded to 64 code points and quoted
     Then the error type of '{"error":{"type":"invalid_request_error"}}' is "invalid_request_error"

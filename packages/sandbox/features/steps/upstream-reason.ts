@@ -136,3 +136,21 @@ Then(
     assert.equal(typeSent(body, secret), type);
   },
 );
+
+When(
+  'I read the reason of an error whose message is {int} times {string} then the JSON string {string}, with the credential sent {string}',
+  function (times: number, text: string, json: string, secret: string) {
+    const body = JSON.stringify({ error: { message: `${text.repeat(times)}${JSON.parse(json) as string}` } });
+    this.state['reason'] = upstreamReason(body, undefined, requestSecrets([secret]));
+  },
+);
+
+Then(
+  'the error type of {int} times {string} then the JSON string {string}, with the credential sent {string}, is absent',
+  function (times: number, text: string, json: string, secret: string) {
+    assert.equal(
+      errorTypeOf(`${text.repeat(times)}${JSON.parse(json) as string}`, requestSecrets([secret])),
+      undefined,
+    );
+  },
+);
