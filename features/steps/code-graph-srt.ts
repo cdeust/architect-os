@@ -12,20 +12,23 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { Given, Then, When } from '@cucumber/cucumber';
 import type { CodeGraphResult } from '../../tools/plan/src/domain/code-graph.js';
 import { productionCodeGraph, runPlan } from '../../tools/plan/src/main.js';
 import { sandboxesParent } from '@architect-os/sandbox';
+import { installedWorkspace } from '../support/installed-workspace.js';
 
 interface World {
   state: Record<string, unknown>;
   cleanups: (() => Promise<void> | void)[];
 }
 
-const STAND_IN = fileURLToPath(new URL('../fixtures/codebase/stand-in-codebase.mjs', import.meta.url));
+// The stand-in is a program a child process executes: it is taken from the installed checkout, committed with its mode,
+// as the canary probe and the profiles of the runner are. The copy of the mutation tool rewrites every JavaScript file
+// without its mode, and lies under the runs of the runtime root, which the codebase profile refuses to read (§286).
+const STAND_IN = join(installedWorkspace, 'features', 'fixtures', 'codebase', 'stand-in-codebase.mjs');
 
 /** Every file under `root`, relative and sorted, with its content: what the host compares before and after. */
 function snapshot(root: string): Record<string, string> {
@@ -68,7 +71,9 @@ When(
   { timeout: 90_000 },
   async function (this: World) {
     const { repo, pins } = this.state['srt-graph'] as { repo: string; pins: string };
-    this.state['srt-read'] = await (await productionCodeGraph(STAND_IN, pins)).files(repo);
+    this.state['srt-read'] = await (
+      await productionCodeGraph(STAND_IN, pins, installedWorkspace)
+    ).files(repo);
   },
 );
 
@@ -176,7 +181,7 @@ When(
       },
       undefined,
       undefined,
-      (binary) => productionCodeGraph(binary, arranged.pins),
+      (binary) => productionCodeGraph(binary, arranged.pins, installedWorkspace),
     ).then((code) => (printed.code = code));
     // Codebase marks, in its graph folder, that it started the analysis of this repository, which never answers. A
     // reading that ends first ends the wait too, and the next step names how it ended.
