@@ -30,7 +30,7 @@ type Judged = Awaited<ReturnType<typeof judgedRefusal>>;
 type Claim = Record<string, unknown>;
 type Inputs = NodeJS.ProcessEnv;
 
-/** The reason `hosted-gate` names for a refusal: its lanes, its minutes, and the hour or the lower bounds. */
+/** The reason `hosted-gate refused` names for a refusal: its lanes, its minutes, and the hour or the lower bounds. */
 function reasonOf(refusal: Refusal): string {
   const minutes = Math.ceil(refusal.estimateMs / 60_000);
   return (

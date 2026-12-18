@@ -4,9 +4,9 @@ import type { Inventory } from '../../src/infrastructure/hosted-job.js';
 import { mutationLots } from '../../src/infrastructure/mutation-inventory.js';
 import { Given, Then, When, repository, type GateRepository, type GateWorld } from './repository.js';
 
-// The derivations of a hosted campaign (tools/test-gate/src/infrastructure/hosted-gate.ts), counted by the inventory
-// each command is given, by command: `lanes` and `inventory` derive the whole plan, `replay` inventories the files of
-// its manifest, `verify` and `collect` inventory nothing.
+// The derivations of a hosted campaign (tools/test-gate/src/infrastructure/hosted-job.ts, `derive`), counted by the
+// inventory each command is given, by command: `lanes` and `inventory` derive the whole plan, `replay` inventories the
+// files of its manifest, `verify` and `collect` inventory nothing.
 
 const FILES = 12;
 const MANIFEST = 'reports/mutation-inventory.json';

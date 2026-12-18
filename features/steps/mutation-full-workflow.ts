@@ -36,7 +36,8 @@ const scoped = (job: Job, id: string) =>
 
 function assertWeekly(text: string): void {
   // Weekly: a refused pass holds a new intent only when what decides it changed within the seven days before
-  // (tools/test-gate/src/infrastructure/hosted-gate.ts, `refused`), so the period of the schedule is part of that rule.
+  // (tools/test-gate/src/infrastructure/hosted-refusal.ts, `refused`), so the period of the schedule is part of that
+  // rule.
   const triggers = (parse(text) as { on?: { schedule?: unknown } }).on;
   assert.deepEqual(
     triggers?.schedule,

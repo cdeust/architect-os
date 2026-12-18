@@ -1,10 +1,10 @@
 Feature: A hosted campaign derives its whole plan once per job that needs it, never once per command of a lane
 
-  Each job is its own trust boundary (tools/test-gate/src/infrastructure/hosted-gate.ts, journal 272). The plan job and
-  the judge derive the whole plan once each; the native job of a lane derives it once, for its inventory, and its
-  verification reads the manifest that inventory wrote; the replay job of a lane inventories again the files of its own
-  manifest, and only those; the judge collects on the plan its own derivation kept. Before, every command derived the
-  whole plan: 3 × lanes + 3 derivations.
+  Each job is its own trust boundary (tools/test-gate/src/infrastructure/hosted-job.ts, `derive`, journal 272). The plan
+  job and the judge derive the whole plan once each; the native job of a lane derives it once, for its inventory, and
+  its verification reads the manifest that inventory wrote; the replay job of a lane inventories again the files of its
+  own manifest, and only those; the judge collects on the plan its own derivation kept. Before, every command derived
+  the whole plan: 3 × lanes + 3 derivations.
 
   Scenario Outline: a campaign of <lanes> lanes inventories its whole perimeter <whole> times and one lane <slices> times
     Given a gate repository
