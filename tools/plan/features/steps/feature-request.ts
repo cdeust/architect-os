@@ -455,6 +455,7 @@ Then('Plan feature intake produces the normal binding in new private files', fun
     session_limit_seconds: 30,
     drafter: { ...account, route: preset.planning.drafter },
     reviewer: { ...account, route: preset.planning.reviewer },
+    panel_reviewer: { ...account, route: preset.planning.panel_reviewer },
   });
   const step = {
     build: { ...preset.execution.build, limitSeconds: 31 },
@@ -472,6 +473,7 @@ Then('Plan feature intake produces the normal binding in new private files', fun
     models: {
       drafter: preset.planning.drafter.model,
       plan_reviewer: preset.planning.reviewer.model,
+      plan_panel_reviewer: preset.planning.panel_reviewer.model,
       build: preset.execution.build.model,
       review: preset.execution.review.model,
     },

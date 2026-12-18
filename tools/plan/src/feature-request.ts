@@ -139,6 +139,8 @@ export function runFeatureRequest(
       ...(policy_source && { policy_source }),
       drafter: { ...input.drafter, route: preset.planning.drafter },
       reviewer: { ...input.reviewer, route: preset.planning.reviewer },
+      // The panel judges under the reviewer's account, so that one account keeps one quota for every role.
+      panel_reviewer: { ...input.reviewer, route: preset.planning.panel_reviewer },
     });
     step = parseStepPolicy({
       build: { ...selected, limitSeconds: buildLimit },
@@ -169,6 +171,7 @@ export function runFeatureRequest(
       models: {
         drafter: request.drafter.route.model,
         plan_reviewer: request.reviewer.route.model,
+        plan_panel_reviewer: preset.planning.panel_reviewer.model,
         build: selected.model,
         review: preset.execution.review.model,
       },
