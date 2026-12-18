@@ -1,28 +1,40 @@
-# Plan: delivery
+# Plan: `delivery`
 
-The plan the operator reads and approves before any work starts. Architect OS laid out this page without a model. Its goal, requirements, criteria, work items, files and risks were written by the planning model named under independent review, then checked by a second model; the host policy sets how the work is done. Only the layout changes: blank lines go, invisible characters show as codes.
+The plan the operator reads and approves before any work starts. Architect OS laid out this page without a model, and the host policy sets how the work is done. Each text the plan quotes is shown as written, set apart in a box of its own, where an invisible character shows as a code.
 
-- Plan fingerprint (SHA-256): `902dc5f1a1d5eb7374fdfe632691d87f03cc1b4e90ab1bfd5d27b0f035610d32`
+The text this page quotes was drafted by the model `anthropic claude-fable-5-2` and reviewed by the model `anthropic claude-opus-5-5`; no model reviewed a text it drafted.
+
+- Plan fingerprint (SHA-256): `b830b7bd8e1224df389c28060d19aef9beefb52f33483ea35e2ff3d2d42b7237`
 - Planning run: `run_human_demo`
 
 ## What will be done
 
 The goal of the change, in the words of the plan.
 
+```text
 Deliver human-readable plan validation.
+```
 
 ## How it will be checked
 
 How the team will know that the change works.
 
+```text
 Verify Markdown summary and sealed approval flow.
+```
 
 ## What is required
 
 Each requirement the change must meet. Only what is listed here is part of the change: anything else is out of scope and will not be done.
 
-- **FR-001**: Render readable plan summaries.
-- **NFR-002**: Seal explicit operator approval.
+- `FR-001`
+  ```text
+  Render readable plan summaries.
+  ```
+- `NFR-002`
+  ```text
+  Seal explicit operator approval.
+  ```
 
 ## Work items
 
@@ -30,16 +42,22 @@ How the work is split: each item, its size, the items it waits for and the accep
 
 | Work item | Size (story points) | Waits for | Acceptance criteria it covers |
 | --- | --- | --- | --- |
-| TICKET-001 | 3 | nothing | AC-001 |
-| TICKET-002 | 5 | TICKET-001 | AC-001 and AC-002 |
-| TICKET-003 | 2 | TICKET-001 and TICKET-002 | AC-002 |
+| `TICKET-001` | 3 | nothing | `AC-001` |
+| `TICKET-002` | 5 | `TICKET-001` | `AC-001` and `AC-002` |
+| `TICKET-003` | 2 | `TICKET-001` and `TICKET-002` | `AC-002` |
 
 ## Acceptance criteria (2)
 
 The statements a reviewer checks one by one before the change is accepted, each with the requirements it proves.
 
-- **AC-001** (proves FR-001): Show a scannable Markdown summary without raw JSON.
-- **AC-002** (proves NFR-002): Write a sealed decision file only after explicit confirmation.
+- `AC-001` (proves `FR-001`)
+  ```text
+  Show a scannable Markdown summary without raw JSON.
+  ```
+- `AC-002` (proves `NFR-002`)
+  ```text
+  Write a sealed decision file only after explicit confirmation.
+  ```
 
 ## Files that will change
 
@@ -57,50 +75,50 @@ None stated in the plan.
 
 Who builds the change, which checks run on it and who reviews it, followed by the exact settings the host applies.
 
-The change is written by the model **claude-sonnet-5-5**, with medium effort, for at most 1 minute.
+The change is written by the model `claude-sonnet-5-5`, with `medium` effort, for at most 1 minute.
 
 Scouts before the build: none.
 
 Checks after the build, each of which must pass:
 
-- **lint**: runs `npm run lint`, for at most 1 minute.
-- **arch**: runs `npm run arch`, for at most 1 minute.
+- `lint`: runs `npm run lint`, for at most 1 minute.
+- `arch`: runs `npm run arch`, for at most 1 minute.
 
 Reviews after the checks:
 
-- **correctness**: the model **claude-opus-5-5**, with medium effort, for at most 2 minutes.
-- **security**: the model **claude-opus-5-5**, with high effort, for at most 2 minutes.
+- `correctness`: the model `claude-opus-5-5`, with `medium` effort, for at most 2 minutes.
+- `security`: the model `claude-opus-5-5`, with `high` effort, for at most 2 minutes.
 
 At most 2 sessions of the same kind run at the same time.
 
 The exact settings:
 
-- build:
-  - model: `claude-sonnet-5-5`
-  - effort: `medium`
-  - limitSeconds: 60
-- scouts: none
-- checks:
+- `build`:
+  - `model`: `claude-sonnet-5-5`
+  - `effort`: `medium`
+  - `limitSeconds`: 60
+- `scouts`: none
+- `checks`:
   - item 1:
-    - name: `lint`
-    - command: `npm run lint`
-    - limitSeconds: 60
+    - `name`: `lint`
+    - `command`: `npm run lint`
+    - `limitSeconds`: 60
   - item 2:
-    - name: `arch`
-    - command: `npm run arch`
-    - limitSeconds: 60
-- reviews:
+    - `name`: `arch`
+    - `command`: `npm run arch`
+    - `limitSeconds`: 60
+- `reviews`:
   - item 1:
-    - model: `claude-opus-5-5`
-    - effort: `medium`
-    - limitSeconds: 120
-    - name: `correctness`
+    - `model`: `claude-opus-5-5`
+    - `effort`: `medium`
+    - `limitSeconds`: 120
+    - `name`: `correctness`
   - item 2:
-    - model: `claude-opus-5-5`
-    - effort: `high`
-    - limitSeconds: 120
-    - name: `security`
-- parallel: 2
+    - `model`: `claude-opus-5-5`
+    - `effort`: `high`
+    - `limitSeconds`: 120
+    - `name`: `security`
+- `parallel`: 2
 
 ## Questions answered before building
 
@@ -112,8 +130,8 @@ None stated in the plan.
 
 Which model drafted the specification and the plan, and which other model reviewed each of them.
 
-- The specification was drafted by **anthropic claude-fable-5-2** and reviewed by **anthropic claude-opus-5-5**: clear, no finding left open.
-- The plan was drafted by **anthropic claude-fable-5-2** and reviewed by **anthropic claude-opus-5-5**: clear, no finding left open.
+- The specification was drafted by `anthropic claude-fable-5-2` and reviewed by `anthropic claude-opus-5-5`: clear, no finding left open.
+- The plan was drafted by `anthropic claude-fable-5-2` and reviewed by `anthropic claude-opus-5-5`: clear, no finding left open.
 
 ## Words used on this page
 

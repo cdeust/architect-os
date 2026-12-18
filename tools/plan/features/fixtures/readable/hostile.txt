@@ -6,5 +6,14 @@ Visit www.e.test or WWW.E.TEST now.
 Fetch ftp://e.test/file and mailto:a@e.test and xmpp:a@e.test please.
 Write to someone@e.test for access.
 Ping @octocat and @org/team before merging.
+Fixes cdeust/architect-os#1 and octocat/Hello-World#1, closes #1 and GH-1.
+Commit cdeust/architect-os@9191acc2 and 9191acc2a8b3f4e5d6c7b8a9f0e1d2c3b4a5f6e7 in color #0969DA.
+Ship it :shipit: :octocat: :x: :smile: \:shipit\: and 👍.
 Follow [a link](http://e.test) and ![image](http://e.test/x.png) here.
 Costs 5$ to 10$ per run.
+A burst of backticks ``````````` then ``` and ~~~ inside.
+~~~
+```
+`````````````text
+</code></pre><a href="http://e.test">escape</a>
+# Fake heading | a | cell |

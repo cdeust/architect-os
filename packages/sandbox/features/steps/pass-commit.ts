@@ -125,7 +125,14 @@ Given('the in-memory pass repository has {string} changed', function (path: stri
 Given(
   'the in-memory pass repository keeps {string} as a link with the bytes it published',
   function (path: string) {
-    rules(this).repository.links.add(path);
+    rules(this).repository.modes.set(path, '120000');
+  },
+);
+
+Given(
+  'the in-memory pass repository keeps {string} as an executable with the bytes it published',
+  function (path: string) {
+    rules(this).repository.modes.set(path, '100755');
   },
 );
 
@@ -986,6 +993,19 @@ Then('the pass commit is refused with {string}', function (code: string) {
   const { error } = fake(this);
   assert.ok(error instanceof PassRefusal);
   assert.equal(error.code, code);
+});
+
+Then('the pass commit is refused with the line: {}', function (line: string) {
+  const { error } = fake(this);
+  assert.ok(error instanceof PassRefusal);
+  assert.equal(error.message, line);
+});
+
+Given('the fake git of the pass commit gives the published record the mode {word}', function (mode: string) {
+  // The entry git writes for `steps/demo/record.json`: its blob still holds the published bytes, only its mode differs.
+  answers(this, `diff-tree -r -z --raw --no-abbrev --no-renames --ignore-submodules=all ${C} ${C}`, {
+    text: `:000000 ${mode} ${'0'.repeat(40)} ${C} A\0steps/demo/record.json\0`,
+  });
 });
 
 Then(

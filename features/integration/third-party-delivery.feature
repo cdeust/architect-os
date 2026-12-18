@@ -47,21 +47,23 @@ Feature: Offline end-to-end delivery of a Step to a third-party repository
       | operator |
       | App      |
 
-  Scenario Outline: reject a stale <artifact> before recording a private receipt or advancing the branch
+  Scenario Outline: reject <how> of <artifact> before recording a private receipt or advancing the branch
     Given an isolated Define plugin that returns delivery tickets
     When the operator creates a third-party fixture repository with a bare remote and an external target description
     And the host invokes the Define reader over stdio
     And the operator prepares, approves and materializes a reviewed Plan for the third-party fixture tree
     And the operator admits the materialized Plan for the third-party target
-    And the fixture supplies a different serialization of "<artifact>" in the final tree
+    And the fixture supplies "<how>" of "<artifact>" in the final tree
     And the host runs the admitted Step with scripted build, check and review sessions on the third-party worktree
-    Then the pass is refused before the private receipt or the branch advance
+    Then the pass is refused before the private receipt or the branch advance, as "<detail>"
 
     Examples:
-      | artifact    |
-      | record.json |
-      | plan.md     |
-      | spec.md     |
+      | how                             | artifact    | detail                          |
+      | a different serialization       | record.json | n'a pas les octets publiés      |
+      | a different serialization       | plan.md     | n'a pas les octets publiés      |
+      | a different serialization       | spec.md     | n'a pas les octets publiés      |
+      | a link to its published bytes   | plan.md     | n'est pas un fichier ordinaire  |
+      | its published bytes, executable | spec.md     | n'est pas un fichier ordinaire  |
 
   Scenario Outline: A different Define route cannot supply a Plan to an otherwise valid delivery
     Given an isolated Define plugin that returns delivery tickets

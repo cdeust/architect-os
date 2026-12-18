@@ -2,12 +2,12 @@
   "version": 1,
   "plan": {
     "heading": "Plan",
-    "preface": "The plan the operator reads and approves before any work starts. Architect OS laid out this page without a model. Its goal, requirements, criteria, work items, files and risks were written by the planning model named under independent review, then checked by a second model; the host policy sets how the work is done. Only the layout changes: blank lines go, invisible characters show as codes.",
+    "preface": "The plan the operator reads and approves before any work starts. Architect OS laid out this page without a model, and the host policy sets how the work is done. Each text the plan quotes is shown as written, set apart in a box of its own, where an invisible character shows as a code.",
     "fingerprint": "Plan fingerprint"
   },
   "spec": {
     "heading": "Specification",
-    "preface": "The specification the plan was built from: what the change must do and how each part will be accepted. Architect OS laid out this page without a model. Its requirements, criteria and work items were written by the planning model, then checked by a second model. Only the layout changes: blank lines go, invisible characters show as codes.",
+    "preface": "The specification the plan was built from: what the change must do and how each part will be accepted. Architect OS laid out this page without a model. Each text it quotes is shown as written, set apart in a box of its own, where an invisible character shows as a code.",
     "fingerprint": "Specification fingerprint",
     "sections": ["requirements", "acceptance", "tickets"]
   },

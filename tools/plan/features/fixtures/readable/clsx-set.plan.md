@@ -1,28 +1,40 @@
-# Plan: clsx-set
+# Plan: `clsx-set`
 
-The plan the operator reads and approves before any work starts. Architect OS laid out this page without a model. Its goal, requirements, criteria, work items, files and risks were written by the planning model named under independent review, then checked by a second model; the host policy sets how the work is done. Only the layout changes: blank lines go, invisible characters show as codes.
+The plan the operator reads and approves before any work starts. Architect OS laid out this page without a model, and the host policy sets how the work is done. Each text the plan quotes is shown as written, set apart in a box of its own, where an invisible character shows as a code.
 
-- Plan fingerprint (SHA-256): `6fbea9509976156b29b9224c50611b3fc72b2bf74ea6631e997793df594bc8ec`
+The text this page quotes was drafted by the model `anthropic claude-sonnet-5-5` and reviewed by the model `anthropic claude-opus-5-5`; no model reviewed a text it drafted.
+
+- Plan fingerprint (SHA-256): `3e14e2cba80ca0765383c35bfec6f7456a5a6958868cd29b17f2f3338b3c6f11`
 - Planning run: `run_clsx_set01`
 
 ## What will be done
 
 The goal of the change, in the words of the plan.
 
+```text
 Let clsx take a Set of class names, as it already takes an array, without changing the result for any other input.
+```
 
 ## How it will be checked
 
 How the team will know that the change works.
 
+```text
 The existing tests still pass, new tests cover a Set with truthy and falsy entries, and the size check stays within 40 bytes.
+```
 
 ## What is required
 
 Each requirement the change must meet. Only what is listed here is part of the change: anything else is out of scope and will not be done.
 
-- **FR-1**: clsx accepts a Set of class names and joins its truthy string entries in insertion order.
-- **NFR-1**: The minified size of clsx grows by at most 40 bytes.
+- `FR-1`
+  ```text
+  clsx accepts a Set of class names and joins its truthy string entries in insertion order.
+  ```
+- `NFR-1`
+  ```text
+  The minified size of clsx grows by at most 40 bytes.
+  ```
 
 ## Work items
 
@@ -30,16 +42,25 @@ How the work is split: each item, its size, the items it waits for and the accep
 
 | Work item | Size (story points) | Waits for | Acceptance criteria it covers |
 | --- | --- | --- | --- |
-| TICKET-001 | 2 | nothing | AC-1 and AC-2 |
-| TICKET-002 | 1 | TICKET-001 | AC-3 |
+| `TICKET-001` | 2 | nothing | `AC-1` and `AC-2` |
+| `TICKET-002` | 1 | `TICKET-001` | `AC-3` |
 
 ## Acceptance criteria (3)
 
 The statements a reviewer checks one by one before the change is accepted, each with the requirements it proves.
 
-- **AC-1** (proves FR-1): clsx(new Set(\['a', 'b'\])) returns 'a b'.
-- **AC-2** (proves FR-1): clsx(new Set(\['a', '', null, 'b'\]), 'c') returns 'a b c'\: empty and null entries are skipped.
-- **AC-3** (proves NFR-1): The size check of the repository passes with a growth of at most 40 bytes.
+- `AC-1` (proves `FR-1`)
+  ```text
+  clsx(new Set(['a', 'b'])) returns 'a b'.
+  ```
+- `AC-2` (proves `FR-1`)
+  ```text
+  clsx(new Set(['a', '', null, 'b']), 'c') returns 'a b c': empty and null entries are skipped.
+  ```
+- `AC-3` (proves `NFR-1`)
+  ```text
+  The size check of the repository passes with a growth of at most 40 bytes.
+  ```
 
 ## Files that will change
 
@@ -53,51 +74,55 @@ The files the plan expects to change. The plan names each file but not its role:
 
 What could go wrong, in the words of the plan.
 
-- A Set inside an array could be read twice if the array branch also iterates it.
-- Older browsers without Set iteration would throw; clsx targets ES2015 and later.
+- ```text
+  A Set inside an array could be read twice if the array branch also iterates it.
+  ```
+- ```text
+  Older browsers without Set iteration would throw; clsx targets ES2015 and later.
+  ```
 
 ## How the work is carried out
 
 Who builds the change, which checks run on it and who reviews it, followed by the exact settings the host applies.
 
-The change is written by the model **claude-sonnet-5-5**, with medium effort, for at most 20 minutes.
+The change is written by the model `claude-sonnet-5-5`, with `medium` effort, for at most 20 minutes.
 
 Scouts before the build: none.
 
 Checks after the build, each of which must pass:
 
-- **tests**: runs `npm test`, for at most 5 minutes.
-- **size**: runs `npm run build`, for at most 5 minutes.
+- `tests`: runs `npm test`, for at most 5 minutes.
+- `size`: runs `npm run build`, for at most 5 minutes.
 
 Reviews after the checks:
 
-- **conformance**: the model **claude-opus-5-5**, with high effort, for at most 15 minutes.
+- `conformance`: the model `claude-opus-5-5`, with `high` effort, for at most 15 minutes.
 
 At most 2 sessions of the same kind run at the same time.
 
 The exact settings:
 
-- build:
-  - model: `claude-sonnet-5-5`
-  - effort: `medium`
-  - limitSeconds: 1200
-- scouts: none
-- checks:
+- `build`:
+  - `model`: `claude-sonnet-5-5`
+  - `effort`: `medium`
+  - `limitSeconds`: 1200
+- `scouts`: none
+- `checks`:
   - item 1:
-    - name: `tests`
-    - command: `npm test`
-    - limitSeconds: 300
+    - `name`: `tests`
+    - `command`: `npm test`
+    - `limitSeconds`: 300
   - item 2:
-    - name: `size`
-    - command: `npm run build`
-    - limitSeconds: 300
-- reviews:
+    - `name`: `size`
+    - `command`: `npm run build`
+    - `limitSeconds`: 300
+- `reviews`:
   - item 1:
-    - model: `claude-opus-5-5`
-    - effort: `high`
-    - limitSeconds: 900
-    - name: `conformance`
-- parallel: 2
+    - `model`: `claude-opus-5-5`
+    - `effort`: `high`
+    - `limitSeconds`: 900
+    - `name`: `conformance`
+- `parallel`: 2
 
 ## Questions answered before building
 
@@ -109,8 +134,8 @@ None stated in the plan.
 
 Which model drafted the specification and the plan, and which other model reviewed each of them.
 
-- The specification was drafted by **anthropic claude-sonnet-5-5** and reviewed by **anthropic claude-opus-5-5**: clear, no finding left open.
-- The plan was drafted by **anthropic claude-sonnet-5-5** and reviewed by **anthropic claude-opus-5-5**: clear, no finding left open.
+- The specification was drafted by `anthropic claude-sonnet-5-5` and reviewed by `anthropic claude-opus-5-5`: clear, no finding left open.
+- The plan was drafted by `anthropic claude-sonnet-5-5` and reviewed by `anthropic claude-opus-5-5`: clear, no finding left open.
 
 ## Words used on this page
 

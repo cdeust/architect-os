@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
+  chmodSync,
   copyFileSync,
   cpSync,
   existsSync,
@@ -12,6 +13,7 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
@@ -284,7 +286,7 @@ When(
     ]) {
       assert.ok(displayed.stdout.includes(value), value);
     }
-    assert.match(displayed.stdout, /^- policy\\_skills:\n  - target\\_sha256: `[0-9a-f]{64}`$/m);
+    assert.match(displayed.stdout, /^- `policy_skills`:\n  - `target_sha256`: `[0-9a-f]{64}`$/m);
     assert.ok(!displayed.stdout.includes('Every endpoint validates'));
     // Equal proposal and Define bytes are not an approval for another commitment.
     const other = { ...binding, policy_skills: { ...planned.proof, commit: 'e'.repeat(40) } };
@@ -524,22 +526,43 @@ When('the operator admits the materialized Plan for the third-party target', fun
 });
 
 When(
-  'the fixture supplies a different serialization of {string} in the final tree',
-  function (this: ArchitectWorld, artifact: string) {
+  'the fixture supplies {string} of {string} in the final tree',
+  function (this: ArchitectWorld, how: string, artifact: string) {
     assert.ok(['record.json', 'plan.md', 'spec.md'].includes(artifact), artifact);
-    this.state['reserialized'] = artifact;
+    assert.ok(how in TAMPERINGS, how);
+    this.state['tampered'] = { artifact, how } satisfies Tampered;
   },
 );
 
-Then('the pass is refused before the private receipt or the branch advance', function (this: ArchitectWorld) {
-  const s = e2e(this);
-  assert.equal(
-    this.state['passRefusal'],
-    `architect-os step: PASS_PUBLISHED_MISMATCH: "steps/delivery/${String(this.state['reserialized'])}" n'a pas les octets publiés`,
-  );
-  assert.equal(gitClean(s.worktree, ['rev-parse', 'HEAD']).trim(), s.baseCommit);
-  assert.equal(existsSync(join(s.root, 'retained', 'e2e-run', 'delivery', 'pass.commit.json')), false);
-});
+/** What the final tree keeps at the place of a published file, after the host published it and before its commit. */
+interface Tampered {
+  readonly artifact: string;
+  readonly how: string;
+}
+
+const TAMPERINGS: Readonly<Record<string, (worktree: string, file: string) => void>> = {
+  'a different serialization': (_worktree, file) => writeFileSync(file, readFileSync(file, 'utf8') + '\n'),
+  // The published bytes moved to a file of the work, and a link to it left in their place.
+  'a link to its published bytes': (worktree, file) => {
+    renameSync(file, join(worktree, 'published-copy'));
+    symlinkSync('../../published-copy', file);
+  },
+  'its published bytes, executable': (_worktree, file) => chmodSync(file, 0o755),
+};
+
+Then(
+  'the pass is refused before the private receipt or the branch advance, as {string}',
+  function (this: ArchitectWorld, detail: string) {
+    const s = e2e(this);
+    const { artifact } = this.state['tampered'] as Tampered;
+    assert.equal(
+      this.state['passRefusal'],
+      `architect-os step: PASS_PUBLISHED_MISMATCH: "steps/delivery/${artifact}" ${detail}`,
+    );
+    assert.equal(gitClean(s.worktree, ['rev-parse', 'HEAD']).trim(), s.baseCommit);
+    assert.equal(existsSync(join(s.root, 'retained', 'e2e-run', 'delivery', 'pass.commit.json')), false);
+  },
+);
 
 When(
   'the host runs the admitted Step with scripted build, check and review sessions on the third-party worktree',
@@ -656,14 +679,12 @@ When(
     const stepStreams = join(s.root, 'step-streams');
     mkdirSync(stepStreams, { recursive: true });
     try {
-      const reserialized = this.state['reserialized'];
+      const tampered = this.state['tampered'] as Tampered | undefined;
       const code = await runStep({
         ...deps,
         fingerprint(writeObjects) {
-          if (writeObjects && typeof reserialized === 'string') {
-            const file = join(s.worktree, 'steps', 'delivery', reserialized);
-            writeFileSync(file, readFileSync(file, 'utf8') + '\n');
-          }
+          if (writeObjects && tampered !== undefined)
+            TAMPERINGS[tampered.how]!(s.worktree, join(s.worktree, 'steps', 'delivery', tampered.artifact));
           return deps.fingerprint(writeObjects);
         },
         store: new FileStepStore((step) => {
@@ -678,7 +699,7 @@ When(
         builder: new ClaudeBuilder(scriptedSession),
         check: async () => ({ exitCode: 0, stopped: false, output: 'ok\n', cut: false }),
       });
-      if (reserialized) {
+      if (tampered) {
         assert.equal(code, 2);
         assert.equal(stdoutBuf.join(''), '');
         this.state['passRefusal'] = stderrBuf.join('').trim();

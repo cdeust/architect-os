@@ -180,9 +180,10 @@ form in plain words: `## What will be done`, `## How it will be checked`, `## Wh
 `## Acceptance criteria (n)`, `## Files that will change`, `## Risks`, `## How the work is carried out` (who builds,
 which checks run, who reviews, then the exact settings), `## Questions answered before building`,
 `## Independent review of this plan`, and `## Words used on this page`, which defines every term the page uses. Each
-part opens with one sentence that says what it holds. The opening sentence says who wrote the text: the planning model,
-checked by a second model; Architect OS only laid it out. Text a model wrote is shown as text: no heading, image, tag,
-link, mention or formula of its own on GitHub (journal §282).
+part opens with one sentence that says what it holds. The sentence after the opening one names, from the review
+receipt, the models that drafted the text and those that reviewed it, or says that its author is not recorded. Text a
+model wrote is quoted as written, in a box of its own: no heading, image, tag, link, mention, issue reference, emoji or
+formula of its own on GitHub (journal §282).
 
 **Where Codebase plugs in.** `plan prepare-graph` ([Plan](plan.md)) reads the tree of the target with the pinned
 Codebase under srt and prints, beside the preview, which files of `## Files that will change` the graph knows and which it

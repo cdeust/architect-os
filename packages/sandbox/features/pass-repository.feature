@@ -48,6 +48,7 @@ Feature: the repository of a pass, one contract for its two adapters
     And the file "c/d.txt" of the pass repository holds "né\n"
     And the file "a0.txt" of the pass repository holds ""
     And the file "e.txt" of the pass repository is a link to "a.txt"
+    And the file "f.sh" of the pass repository is an executable that holds "run\n"
     When I take the snapshot of the pass repository
     Then the blobs the snapshot brings to the first commit are, in the order of their paths:
       | path    | mode   | bytes | text      |
@@ -55,6 +56,7 @@ Feature: the repository of a pass, one contract for its two adapters
       | a0.txt  | 100644 | 0     |           |
       | c/d.txt | 100644 | 4     | né\n      |
       | e.txt   | 120000 | 5     | a.txt     |
+      | f.sh    | 100755 | 4     | run\n     |
 
     Examples:
       | adapter   |

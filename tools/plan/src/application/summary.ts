@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { PlanApprovalDecision, PlanForm } from '@architect-os/contracts';
 import type { preparePlan, SessionView } from './prepare.js';
-import { codeSpan, commandLine, duration, inlineText, itemText, paragraphs } from './markdown.js';
+import { codeSpan, commandLine, duration, textBlock, textItem } from './markdown.js';
 import {
   criterionItems,
   renderDocument,
@@ -21,7 +21,7 @@ const sha256 = (document: string) => createHash('sha256').update(document).diges
 function settingLines(value: object, indent: string): string[] {
   const list = Array.isArray(value);
   return Object.entries(value).flatMap(([key, child]: [string, unknown]) => {
-    const name = list ? 'item ' + (Number(key) + 1) : inlineText(key);
+    const name = list ? 'item ' + (Number(key) + 1) : codeSpan(key);
     const label = indent + '- ' + name + ':';
     if (Array.isArray(child) && child.length > 0 && child.every((entry) => typeof entry === 'string'))
       return [label + ' ' + commandLine(child)];
@@ -36,12 +36,11 @@ function settingLines(value: object, indent: string): string[] {
 /** A model session in words: its model, the provider when the policy names one, its effort and its time limit. */
 function session({ model, provider, effort, limitSeconds }: SessionView): string {
   return (
-    'the model **' +
-    inlineText(model) +
-    '**' +
-    (provider === undefined ? '' : ' of ' + inlineText(provider)) +
+    'the model ' +
+    codeSpan(model) +
+    (provider === undefined ? '' : ' of ' + codeSpan(provider)) +
     ', with ' +
-    inlineText(effort) +
+    codeSpan(effort) +
     ' effort, for at most ' +
     duration(limitSeconds)
   );
@@ -53,7 +52,7 @@ function named(title: string, sessions: readonly (SessionView & { readonly name:
   return [
     title + ':',
     '',
-    ...sessions.map((entry) => '- **' + inlineText(entry.name) + '**: ' + session(entry) + '.'),
+    ...sessions.map((entry) => '- ' + codeSpan(entry.name) + ': ' + session(entry) + '.'),
   ];
 }
 
@@ -68,9 +67,9 @@ function policyContent(prepared: PreparedPlan): string[] {
           '',
           ...policy.checks.map(
             ({ name, command, limitSeconds }) =>
-              '- **' +
-              inlineText(name) +
-              '**: runs ' +
+              '- ' +
+              codeSpan(name) +
+              ': runs ' +
               commandLine(command) +
               ', for at most ' +
               duration(limitSeconds) +
@@ -106,7 +105,7 @@ function planContent(prepared: PreparedPlan): SectionContent {
   const criteria = new Map(data.acceptance.map((entry) => [entry.id, entry]));
   const reviews = prepared.independent_reviews;
   const route = ({ provider, model }: NonNullable<typeof reviews>['define']['drafter']) =>
-    '**' + inlineText(provider) + ' ' + inlineText(model) + '**';
+    codeSpan(provider + ' ' + model);
   const reviewed = (what: string, review: NonNullable<typeof reviews>['define']) =>
     '- ' +
     what +
@@ -118,20 +117,19 @@ function planContent(prepared: PreparedPlan): SectionContent {
     review.status +
     ', no finding left open.';
   return {
-    objective: paragraphs(data.objective),
-    verification: paragraphs(data.verification),
+    objective: textBlock(data.objective),
+    verification: textBlock(data.verification),
     requirements: requirementItems(data.requirements),
     tickets: ticketTable(data.tickets),
     // preparePlan proves the exact coverage and uniqueness of the same handoff.
     acceptance: criterionItems(data.acceptance_ids.map((id) => criteria.get(id)!)),
     files: data.files?.length ? data.files.map((path) => '- ' + codeSpan(path)) : undefined,
-    risks: data.risks?.length ? data.risks.map((risk) => '- ' + inlineText(risk)) : undefined,
+    risks: data.risks?.length ? data.risks.flatMap((risk) => textItem('', risk)) : undefined,
     policy: policyContent(prepared),
     scout_questions:
       Object.keys(questions).length > 0
-        ? Object.entries(questions).map(
-            ([file, text]) =>
-              '- **' + inlineText(file.slice('scout.'.length, -'.md'.length)) + '**: ' + itemText(text),
+        ? Object.entries(questions).flatMap(([file, text]) =>
+            textItem(codeSpan(file.slice('scout.'.length, -'.md'.length)), text),
           )
         : undefined,
     independent_review: reviews && [
@@ -160,6 +158,9 @@ export function renderPlanSummary(prepared: PreparedPlan, form: PlanForm): strin
       name: prepared.manifest.step,
       fingerprint: prepared.approval_sha256,
       run_id: prepared.manifest.run_id,
+      reviews: prepared.independent_reviews
+        ? [prepared.independent_reviews.define, prepared.independent_reviews.plan]
+        : [],
     },
     form.sections.map(({ key }) => key),
     planContent(prepared),

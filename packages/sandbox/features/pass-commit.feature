@@ -130,11 +130,16 @@ Feature: one commit per pass, made by the host on the work branch of the worktre
         | plan.md     |
         | record.json |
 
-    Scenario: a published file the tree keeps as a link, even with the published bytes, is refused
-      Given the in-memory pass repository keeps "steps/p1/plan.md" as a link with the bytes it published
+    Scenario Outline: a published file the tree keeps as <kind>, even with the published bytes, is refused
+      Given the in-memory pass repository keeps "steps/p1/plan.md" as <kind> with the bytes it published
       When I commit the pass "p1"
       Then the pass is refused with the code "PASS_PUBLISHED_MISMATCH" and the line: PASS_PUBLISHED_MISMATCH: "steps/p1/plan.md" n'est pas un fichier ordinaire
       And the branch "step/demo" of the in-memory pass repository is at the start
+
+      Examples:
+        | kind          |
+        | a link        |
+        | an executable |
 
     Scenario: a change outside steps/ is the work of the pass
       Given the in-memory pass repository has "stepsx/a.txt" changed
@@ -469,6 +474,18 @@ Feature: one commit per pass, made by the host on the work branch of the worktre
       When the host tries to commit the pass "demo" through the fake git
       Then the pass commit is refused with "PASS_PUBLISHED_MISMATCH"
       And the fake git of the pass commit was asked for no size and for no blob
+
+    Scenario Outline: a published file git keeps as <kind>, with the bytes the host published, refuses the pass
+      Given a fake git for the pass commit that records its calls
+      And the fake git of the pass commit gives the published record the mode <mode>
+      When the host tries to commit the pass "demo" through the fake git
+      Then the pass commit is refused with the line: PASS_PUBLISHED_MISMATCH: "steps/demo/record.json" n'est pas un fichier ordinaire
+      And the fake git of the pass commit was asked for the blobs "cccccccccccccccccccccccccccccccccccccccc"
+
+      Examples:
+        | kind              | mode   |
+        | a link            | 120000 |
+        | an executable file | 100755 |
 
     Scenario: a published blob git gives with other bytes than the host published refuses the pass
       Given a fake git for the pass commit that records its calls

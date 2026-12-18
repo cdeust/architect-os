@@ -1,8 +1,10 @@
 // Text that a model, an author or a policy wrote, laid out in a Markdown document that a person reads on GitHub
-// (journal, §282). The rule of journal §230 still holds: what the data says is shown as data, never read as the
-// structure of the page. Plain words replace the quoted JSON strings, so each character Markdown or HTML could read as
-// structure is escaped instead: the reader sees the text, the renderer sees no heading, list, link, image, table cell,
-// HTML tag, entity, code fence, automatic link, mention or formula in it.
+// (journal, §282). The rule of journal §230 holds: what the data says is shown as data, never read as the structure of
+// the page. Escaping each character Markdown could read did not hold on GitHub, whose extensions (links, mentions,
+// issue references, emoji, formulas) each read text that CommonMark leaves alone: every one forgotten was a way to hide
+// or dress a part of what a person approves. So no text a model wrote is ever Markdown. It is shown in a fenced code
+// block, where GitHub makes nothing of it and the terminal shows the same characters, unescaped. An identifier the
+// contracts already bound to a closed shape is shown in a code span, which GitHub leaves literal too.
 
 /** Every control, format, surrogate or separator character becomes a visible `\u{…}`; the LF is kept when asked. */
 function visible(text: string, keepLineFeed: boolean): string {
@@ -11,56 +13,43 @@ function visible(text: string, keepLineFeed: boolean): string {
   );
 }
 
-/** The characters CommonMark and GitHub read as structure wherever they stand: a backslash escape makes each one text. */
-const STRUCTURE = /[\\`*_[\]<>|#&~]/;
+/** The longest run of backticks in a text: a fence longer than it cannot be closed from inside. */
+function longestRun(text: string): number {
+  return Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+}
+
 /**
- * What GitHub turns into a link, a mention or a formula even once escaped (measured with `gh api markdown`, mode gfm,
- * journal §282): `$` opens a formula and `@` a mention or an e-mail address, so each is set in its own `<span>`, which
- * GitHub keeps and no formula, mention or address crosses; `:` ends the scheme of a link (`https:`, `mailto:`) and the
- * `.` after `www` opens a link without one, so each is escaped. The reader sees the same characters.
+ * A text as it was written, in a fenced code block of info string `text`, each line after `indent` (two spaces under
+ * a list item). Its fence has more backticks than any run in the text, three at least, so no line of the text closes
+ * it: a line of tildes, or of a shorter run of backticks, stays a line of the text.
  */
-const TRANSFORMED = /[$@]|:|(?<=www)\./i;
-const ESCAPED = new RegExp(STRUCTURE.source + '|' + TRANSFORMED.source, 'gi');
-/** What opens a block only at the start of a line: a list item, a heading underline, an ordered item. */
-const LINE_START = /^(?:[-+=]|\d{1,9}(?=[.)]))/;
-
-function escapeLine(line: string): string {
-  const escaped = line
-    .trim()
-    .replace(ESCAPED, (character) =>
-      /[$@]/.test(character) ? `<span>${character}</span>` : '\\' + character,
-    );
-  return escaped.replace(LINE_START, (start) => (/\d/.test(start) ? start + '\\' : '\\' + start));
+export function textBlock(text: string, indent = ''): string[] {
+  const shown = visible(text, true);
+  const fence = '`'.repeat(Math.max(3, longestRun(shown) + 1));
+  return [fence + 'text', ...shown.split('\n'), fence].map((line) => (line === '' ? '' : indent + line));
 }
 
-/** The non-blank lines of a text, each one escaped: blank lines and the indentation that could open a code block go. */
-function lines(text: string): string[] {
-  return visible(text, true)
-    .split('\n')
-    .map(escapeLine)
-    .filter((line) => line !== '');
+/** A list item whose text a model wrote: its label on the item line, when it has one, and the text in a block under it. */
+export function textItem(label: string, text: string): string[] {
+  const [open, ...rest] = textBlock(text, '  ');
+  return label === '' ? ['- ' + open!.trimStart(), ...rest] : ['- ' + label, open!, ...rest];
 }
 
-/** One line of data inside a sentence: a line break in it is shown, never followed. */
-export function inlineText(text: string): string {
-  return escapeLine(visible(text, false));
-}
-
-/** A text of several lines as one paragraph per line, at the top level of a part. */
-export function paragraphs(text: string): string[] {
-  return lines(text).flatMap((line, index) => (index ? ['', line] : [line]));
-}
-
-/** A text of several lines inside a list item: its later lines continue the item, indented under it. */
-export function itemText(text: string): string {
-  return lines(text).join('\n  ');
+/**
+ * The page without what it quotes: each block of `textBlock` and each span of `codeSpan` removed, so what is left is
+ * the words of the host. A block closes on the first line that is its own fence and a span on the first run of its own
+ * length, since no run inside either is as long.
+ */
+export function withoutQuotes(page: string): string {
+  return page
+    .replace(/^( *)(`{3,})text\n[\s\S]*?^\1\2$/gm, '')
+    .replace(/(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g, '');
 }
 
 /** A code span that no backtick in the text can close: its fence is longer than the longest run in the text. */
 export function codeSpan(text: string): string {
   const shown = visible(text, false);
-  const longest = Math.max(0, ...(shown.match(/`+/g) ?? []).map((run) => run.length));
-  const fence = '`'.repeat(longest + 1);
+  const fence = '`'.repeat(longestRun(shown) + 1);
   // CommonMark removes one space on each side, so a text that starts or ends with a backtick keeps its own.
   const pad = /^[` ]|[` ]$/.test(shown) ? ' ' : '';
   return fence + pad + shown + pad + fence;

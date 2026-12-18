@@ -29,29 +29,49 @@ Feature: The specification and the plan a person reads, laid out by the host fro
       | the Markdown without its fingerprint  |
       | the Markdown of another contract      |
 
-  Scenario Outline: text a model wrote is shown as text, never as the structure of the page: <text>
+  Scenario Outline: text a model wrote is quoted as written, in a block no line of it can close: <case>
     Given the Plan fixture "clsx-set"
     When its first requirement reads "<text>"
     And the host lays out its documents
-    Then spec.md shows the requirement as "<shown>", and holds no heading or tag of its own
+    Then spec.md quotes the requirement line for line in a block fenced by <fence> backticks, and holds no heading, link or tag of its own
 
     Examples:
-      | text                               | shown                                     |
-      | # Fake heading                     | \\# Fake heading                          |
-      | [a link](http://e.test)            | \\[a link\\](http\\://e.test)             |
-      | ![an image](http://e.test/x.png)   | !\\[an image\\](http\\://e.test/x.png)    |
-      | a \| b                             | a \\\| b                                  |
-      | <img src=x onerror=alert(1)>       | \\<img src=x onerror=alert(1)\\>          |
-      | 1. an ordered item                 | 1\\. an ordered item                      |
-      | - a list item                      | \\- a list item                           |
-      | **bold** and _emphasis_            | \\*\\*bold\\*\\* and \\_emphasis\\_       |
-      | &amp; an entity                    | \\&amp; an entity                         |
-      | `code` and ~~strike~~              | \\`code\\` and \\~\\~strike\\~\\~         |
+      | case                                   | text                                         | fence |
+      | Markdown of every kind                 | # Fake heading \| [a link](http://e.test) <b> | 3     |
+      | a run of two backticks                 | a ``span`` inside                            | 3     |
+      | a run of three backticks               | a ```fence``` inside                         | 4     |
+      | a line of tildes and a longer fence    | a line\n~~~\n`````text                       | 6     |
+      | a blank line and leading spaces        | first\n\n    indented                        | 3     |
 
-  Scenario: text a model wrote reaches GitHub as the same text: no link, image, mention or formula
-    GitHub turns a bare address, a www name, an e-mail address and a mention into a link, and a text between dollar
-    signs into a formula, even once escaped. The render is GitHub's own, captured once with gh api markdown (mode gfm)
-    and committed beside its source and the Markdown it was given.
+  Scenario: the glossary defines the words the page says, never a word only a quoted text or a value says
+    Given the Plan fixture "clsx-set"
+    When its first requirement reads "A Scout, its Effort, the Host and the Exact settings"
+    And its step is named "build-review"
+    And the host lays out its documents
+    Then the glossary of spec.md defines "Requirement, Acceptance criteria, Work item, Story points, Check, Fingerprint, Planning run" and no other word
 
-    Then the hostile lines of "hostile.txt", laid out as list items, are the Markdown "hostile.md"
-    And the GitHub render "hostile.github.html" holds no link, image, mention or formula, and shows each line of "hostile.txt" as written
+  Scenario: text a model wrote reaches GitHub as the same text: no link, image, emoji, mention, issue reference or formula
+    GitHub reads links, mentions, references to the issues of any repository, emoji and formulas in the text of a
+    page, and none of them in a fenced code block or a code span. The renders are GitHub's own, captured with gh api
+    markdown in mode gfm, once alone and once in the context of a repository, and committed beside the Markdown they
+    were given: a change of the layout changes the Markdown, which then no longer matches the renders.
+
+    Given the Plan fixture "clsx-set"
+    When its goal, its first requirement and the command of its first check read the lines of "hostile.txt"
+    And the host lays out its documents
+    Then its "plan.md" is the reference render "hostile.plan.md"
+    And the GitHub renders "hostile.plan.gfm.html" and "hostile.plan.context.html" hold no link, image, emoji, mention, issue reference or formula
+    And each of them quotes the lines of "hostile.txt" as written, in the goal, the requirement and the command
+
+  Scenario Outline: the page says who drafted the text it quotes and who reviewed it, from the receipt alone: <case>
+    Given the Plan fixture "<fixture>"
+    When <change>
+    And the host lays out its documents
+    Then plan.md says "<plan>"
+    And spec.md says "<spec>"
+
+    Examples:
+      | case                         | fixture  | change                                                   | plan                                                                                                                                     | spec                                                                                                                         |
+      | one drafter, one reviewer    | clsx-set | nothing changes                                          | The text this page quotes was drafted by the model `anthropic claude-sonnet-5-5` and reviewed by the model `anthropic claude-opus-5-5`; no model reviewed a text it drafted. | The text this page quotes was drafted by the model `anthropic claude-sonnet-5-5` and reviewed by the model `anthropic claude-opus-5-5`; no model reviewed a text it drafted. |
+      | two drafters, two reviewers  | clsx-set | the plan was drafted by "openai gpt-5-2" and reviewed by "google gemini-3-pro" | The text this page quotes was drafted by the models `anthropic claude-sonnet-5-5` and `openai gpt-5-2` and reviewed by the models `anthropic claude-opus-5-5` and `google gemini-3-pro`; no model reviewed a text it drafted. | The text this page quotes was drafted by the model `anthropic claude-sonnet-5-5` and reviewed by the model `anthropic claude-opus-5-5`; no model reviewed a text it drafted. |
+      | no receipt                   | clsx-set | its first requirement reads "unchanged"                  | Who drafted the text this page quotes is not recorded, and no independent model reviewed it.                                           | Who drafted the text this page quotes is not recorded, and no independent model reviewed it.                                 |

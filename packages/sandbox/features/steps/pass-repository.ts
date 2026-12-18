@@ -18,6 +18,8 @@ interface Driver {
   write(path: string, text: string): void;
   /** A symbolic link at `path`, whose text is `target`. */
   link(path: string, target: string): void;
+  /** A file at `path` that holds `text` and that its owner may run. */
+  executable(path: string, text: string): void;
   remove(path: string): void;
   detach(): void;
   snapshot(): TreeFingerprint;
@@ -71,6 +73,7 @@ function gitDriver(directory: string): Driver {
       writeFileSync(join(directory, path), text);
     },
     link: (path, target) => symlinkSync(target, join(directory, path)),
+    executable: (path, text) => writeFileSync(join(directory, path), text, { mode: 0o755 }),
     remove: (path) => rmSync(join(directory, path)),
     detach: () => void fixtureGit(directory, 'checkout', '-q', '--detach'),
     snapshot: () => writeTreeFingerprint(directory),
@@ -111,7 +114,11 @@ function inMemoryDriver(files: readonly string[]): Driver {
     write: (path, text) => void repository.files.set(path, text),
     link(path, target) {
       repository.files.set(path, target);
-      repository.links.add(path);
+      repository.modes.set(path, '120000');
+    },
+    executable(path, text) {
+      repository.files.set(path, text);
+      repository.modes.set(path, '100755');
     },
     remove: (path) => void repository.files.delete(path),
     detach: () => repository.detach(),
@@ -151,6 +158,13 @@ Given(
 Given('the head of the pass repository is detached', function () {
   contract(this).driver.detach();
 });
+
+Given(
+  'the file {string} of the pass repository is an executable that holds {string}',
+  function (path: string, text: string) {
+    contract(this).driver.executable(path, text.replaceAll('\\n', '\n'));
+  },
+);
 
 Given('the file {string} of the pass repository holds {string}', function (path: string, text: string) {
   contract(this).driver.write(path, text.replaceAll('\\n', '\n'));

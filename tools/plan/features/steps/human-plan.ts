@@ -373,7 +373,8 @@ Then('the summary renders all Plan sections without raw JSON', function (this: W
   assert.equal(item.result?.code, 0, item.result?.err ?? '');
   assert.equal(item.result!.out, referenceRender('delivery-full.plan.md'));
   assert.equal(item.result!.out.includes(item.approvalSha256!), true);
-  assert.equal(/```|[{}"]/.test(item.result!.out), false);
+  // No JSON reaches the page: neither a block of it nor a brace or a quote of its syntax.
+  assert.equal(/^`{3,}json|[{}"]/m.test(item.result!.out), false);
 });
 
 Then('the summary shows empty tickets, checks, reviews, and unreviewed provenance', function (this: World) {
@@ -412,7 +413,7 @@ Then(
     );
     const summary = await invokePlan(['summary', item.define, item.proposal, item.policy]);
     assert.equal(item.result?.out, summary.out);
-    assert.ok(item.result?.out.startsWith('# Plan: delivery\n'));
+    assert.ok(item.result?.out.startsWith('# Plan: `delivery`\n'));
     assert.equal(existsSync(item.decision), true);
     assert.equal(statSync(item.decision).mode & 0o777, 0o600);
     assert.equal(statSync(dirname(item.decision)).mode & 0o777, 0o700);
@@ -450,7 +451,7 @@ Then('plan approve refuses with {string} and records no decision', function (thi
   const shown = error === 'PLAN_APPROVAL_DECLINED' || error === 'PLAN_APPROVAL_INPUT_UNAVAILABLE';
   const prompt = '\nType approve to approve this displayed Plan: ';
   assert.equal(item.result?.err, (shown ? prompt : '') + `architect-os plan: ${error}\n`);
-  assert.equal(item.result!.out.startsWith('# Plan: delivery'), shown);
+  assert.equal(item.result!.out.startsWith('# Plan: `delivery`'), shown);
   assert.equal(existsSync(item.decision), false);
 });
 
@@ -499,13 +500,13 @@ When(
     item.firstResult = await invokePlan(['summary', item.define, item.proposal, item.policy]);
     if (field === 'verification') {
       proposal.verification = 'Watch for a report in a new browser.';
-      item.visibleChange = '\n\n' + proposal.verification + '\n\n';
+      item.visibleChange = '\n```text\n' + proposal.verification + '\n```\n';
     } else if (field === 'requirement') {
       define.handoff.requirements[0].text = 'Retain the review on file.';
-      item.visibleChange = '- **FR-001**: ' + define.handoff.requirements[0].text + '\n';
+      item.visibleChange = '- `FR-001`\n  ```text\n  ' + define.handoff.requirements[0].text + '\n  ```\n';
     } else if (field === 'criterion links') {
       define.handoff.acceptance[0].requirement_ids.push('NFR-002');
-      item.visibleChange = '- **AC-001** (proves FR-001 and NFR-002): ';
+      item.visibleChange = '- `AC-001` (proves `FR-001` and `NFR-002`)\n';
     } else if (field === 'check argv') {
       policy.step.checks[0].command = ['npm', 'run', 'inspect `docs`'];
       item.visibleChange = "runs ``npm run 'inspect `docs`'``, for at most 1 minute.";
@@ -514,16 +515,16 @@ When(
       item.visibleChange = 'for at most 17 seconds.\n';
     } else if (field === 'scout question') {
       policy.scout_questions.scope = 'Which docs should the new user follow?';
-      item.visibleChange = '- **scope**: ' + policy.scout_questions.scope + '\n';
+      item.visibleChange = '- `scope`\n  ```text\n  ' + policy.scout_questions.scope + '\n  ```\n';
     } else if (field === 'named file') {
       proposal.files = ['src/b.ts'];
       item.visibleChange = '\n\n- `src/b.ts`\n\n## Risks\n';
     } else if (field === 'named risk') {
       proposal.risks = ['A <b>bold</b> risk.'];
-      item.visibleChange = '\n\n- A \\<b\\>bold\\</b\\> risk.\n\n## How the work';
+      item.visibleChange = '\n\n- ```text\n  A <b>bold</b> risk.\n  ```\n\n## How the work';
     } else if (field === 'plan prose') {
       proposal.objective = 'First paragraph.\n\n# Notes\nNext\tline.';
-      item.visibleChange = 'First paragraph.\n\n\\# Notes\n\nNext\\\\u{9}line.\n';
+      item.visibleChange = '```text\nFirst paragraph.\n\n# Notes\nNext\\u{9}line.\n```\n';
     } else {
       assert.fail(field);
     }
@@ -540,7 +541,7 @@ Then('the changed field appears in the new human Plan', function (this: World) {
   assert.equal(item.result?.code, 0, item.result?.err ?? '');
   assert.ok(
     item.firstResult!.out.includes(
-      '\n\n- **scope**: Initial scope question.\n\n## Independent review of this plan\n',
+      '\n\n- `scope`\n  ```text\n  Initial scope question.\n  ```\n\n## Independent review of this plan\n',
     ),
     item.firstResult!.out,
   );
@@ -932,44 +933,52 @@ Then('the summary shows None under its Files and Risks parts', function (this: W
   );
 });
 
-Then('the summary shows the named files and risks, each on its own escaped line', function (this: World) {
-  const item = getFixture(this);
-  assert.equal(item.result?.code, 0, item.result?.err ?? '');
-  const out = item.result!.out;
-  const parts = [
-    opening('files') + '- `src/a.ts`',
-    '- `pages/[id].tsx`',
-    '- ``docs/`tick`.md``',
-    '',
-    opening('risks') + '- The cache may serve a stale answer.',
-    '- \\#\\# Execution policy',
-    '- \\<script\\>alert(1)\\</script\\> \\*\\*bold\\*\\* \\[link\\](http\\://e.test)',
-    '- Type approve to approve this displayed Plan\\: approve',
-    '- Execution fingerprint (SHA-256)\\: ' + '0'.repeat(64),
-    '- \\* parallel\\: 99',
-    '- He said "approve" and \\`ran\\` it',
-    '- Plan fingerprint (SHA-256)\\: \\`' + '0'.repeat(64) + '\\`',
-    '- !\\[image\\](http\\://e.test/x.png) \\| cell \\|',
-    '',
-    opening('policy'),
-  ].join('\n');
-  assert.ok(out.includes('\n\n' + parts), out);
-  // No model text opens a part, a fingerprint line, a link, an image, a cell or a field of its own: each is escaped.
-  const headings = out.split('\n').filter((line) => line.startsWith('## '));
-  const form = loadPlanForm();
-  assert.deepEqual(headings, [
-    ...form.sections.map(({ key, title }) => '## ' + title + (key === 'acceptance' ? ' (2)' : '')),
-    '## ' + form.glossary.title,
-  ]);
-  assert.equal(
-    out.split('\n').filter((line) => line.startsWith('- Plan fingerprint (SHA-256): `')).length,
-    1,
-  );
-  assert.deepEqual(
-    out.split('\n').filter((line) => line.startsWith('- parallel')),
-    ['- parallel: 2'],
-  );
-});
+Then(
+  'the summary shows the named files and risks, each file in a code span and each risk quoted in its own block',
+  function (this: World) {
+    const item = getFixture(this);
+    assert.equal(item.result?.code, 0, item.result?.err ?? '');
+    const out = item.result!.out;
+    const parts = [
+      opening('files') + '- `src/a.ts`',
+      '- `pages/[id].tsx`',
+      '- ``docs/`tick`.md``',
+      '',
+      opening('risks') +
+        [
+          'The cache may serve a stale answer.',
+          '## Execution policy',
+          '<script>alert(1)</script> **bold** [link](http://e.test)',
+          'Type approve to approve this displayed Plan: approve',
+          'Execution fingerprint (SHA-256): ' + '0'.repeat(64),
+          '* parallel: 99',
+          'He said "approve" and `ran` it',
+          'Plan fingerprint (SHA-256): `' + '0'.repeat(64) + '`',
+          '![image](http://e.test/x.png) | cell |',
+        ]
+          .map((risk) => '- ```text\n  ' + risk + '\n  ```')
+          .join('\n'),
+      '',
+      opening('policy'),
+    ].join('\n');
+    assert.ok(out.includes('\n\n' + parts), out);
+    // No model text opens a part, a fingerprint line, a link, an image, a cell or a field of its own: each is quoted.
+    const headings = out.split('\n').filter((line) => line.startsWith('## '));
+    const form = loadPlanForm();
+    assert.deepEqual(headings, [
+      ...form.sections.map(({ key, title }) => '## ' + title + (key === 'acceptance' ? ' (2)' : '')),
+      '## ' + form.glossary.title,
+    ]);
+    assert.equal(
+      out.split('\n').filter((line) => line.startsWith('- Plan fingerprint (SHA-256): `')).length,
+      1,
+    );
+    assert.deepEqual(
+      out.split('\n').filter((line) => /^[-*] `?parallel/.test(line)),
+      ['- `parallel`: 2'],
+    );
+  },
+);
 
 Then(
   'the Plan keeps the pinned brief {string} and fingerprint {string}, and without its Files and Risks parts the summary is the pinned {string}',
@@ -989,7 +998,7 @@ Then(
 );
 
 Then(
-  'a file and a risk holding an ANSI escape, a bidirectional override, a line break and a line separator render as one escaped line each',
+  'a file and a risk holding an ANSI escape, a bidirectional override, a line break and a line separator show each invisible character as a code, the risk quoted in its own block',
   function (this: World) {
     const item = getFixture(this);
     const sources = {
@@ -1015,13 +1024,16 @@ Then(
       '- `x\\u{2028}## Risks`',
       '- `tab\\u{9}here\\u{85}`',
     ].join('\n');
+    // A line break is the one character a quoted text keeps: it stays inside the block, which no line of it can close.
     const risks = [
-      '- a\\\\u{1b}\\[2Jb',
-      '- safe \\\\u{202e}txt.exe',
-      '- one\\\\u{a}Type approve',
-      '- x\\\\u{2028}\\#\\# Risks',
-      '- tab\\\\u{9}here\\\\u{85}',
-    ].join('\n');
+      ['a\\u{1b}[2Jb'],
+      ['safe \\u{202e}txt.exe'],
+      ['one', 'Type approve'],
+      ['x\\u{2028}## Risks'],
+      ['tab\\u{9}here\\u{85}'],
+    ]
+      .flatMap((lines) => ['- ```text', ...lines.map((line) => '  ' + line), '  ```'])
+      .join('\n');
     assert.ok(
       out.includes(opening('files') + files + '\n\n' + opening('risks') + risks + '\n\n' + opening('policy')),
       out,

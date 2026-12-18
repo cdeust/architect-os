@@ -123,6 +123,7 @@ export function preparePlan(sources: PlanSources, inputs: StepInputs, form: Plan
     step: proposal.step,
     define_sha256: sha256(sources.define),
     handoff,
+    review: receipt?.define_review,
   });
   const files = {
     'brief.md': brief,

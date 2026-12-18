@@ -1,9 +1,9 @@
 // The documents a person reads and validates without technical knowledge (journal, §282): `spec.md`, the
 // specification alone, and `plan.md`, the Plan the operator approves (`summary.ts`). Both are laid out by the host from
 // the validated contract, in the words of the Plan form (`tools/plan/plan-form.json`), and nothing in them is written
-// by a model: the text a model wrote is shown as data, escaped (`markdown.ts`).
+// by a model: the text a model wrote is quoted as written, in a fenced code block (`markdown.ts`).
 import type { DefineHandoff, PlanForm, PlanSectionKey } from '@architect-os/contracts';
-import { codeSpan, inlineText, itemText } from './markdown.js';
+import { codeSpan, textItem, withoutQuotes } from './markdown.js';
 
 type Requirement = DefineHandoff['requirements'][number];
 type Criterion = DefineHandoff['acceptance'][number];
@@ -12,24 +12,20 @@ type Tickets = NonNullable<DefineHandoff['tickets']>;
 /** What each part of a document shows; `undefined` when the producer gave nothing for it. */
 export type SectionContent = Partial<Record<PlanSectionKey, string[] | undefined>>;
 
-/** A label of the contract (`FR-001`, `AC-001`, `TICKET-001`) in bold: the producer's rule keeps it to one word. */
-const label = (id: string) => '**' + inlineText(id) + '**';
-
-/** A list of labels in words: `FR-001`, `FR-001 and FR-002`, `FR-001, FR-002 and FR-003`. */
-function labels(ids: readonly string[]): string {
-  const shown = ids.map(inlineText);
+/** A list of values in words, each in a code span: `a`, `a and b`, `a, b and c`. */
+export function inWords(values: readonly string[]): string {
+  const shown = values.map(codeSpan);
   return shown.length < 2 ? shown.join('') : shown.slice(0, -1).join(', ') + ' and ' + shown.at(-1);
 }
 
 export function requirementItems(requirements: readonly Requirement[]): string[] {
-  return requirements.map(({ id, text }) => '- ' + label(id) + ': ' + itemText(text));
+  return requirements.flatMap(({ id, text }) => textItem(codeSpan(id), text));
 }
 
-/** Each criterion as a sentence, with the requirements it proves. */
+/** Each criterion under its label and the requirements it proves. */
 export function criterionItems(criteria: readonly Criterion[]): string[] {
-  return criteria.map(
-    ({ id, text, requirement_ids }) =>
-      '- ' + label(id) + ' (proves ' + labels(requirement_ids) + '): ' + itemText(text),
+  return criteria.flatMap(({ id, text, requirement_ids }) =>
+    textItem(codeSpan(id) + ' (proves ' + inWords(requirement_ids) + ')', text),
   );
 }
 
@@ -42,10 +38,10 @@ export function ticketTable(tickets: Tickets | undefined): string[] | undefined 
         (ticket) =>
           '| ' +
           [
-            inlineText(ticket.id),
+            codeSpan(ticket.id),
             String(ticket.story_points),
-            ticket.depends_on.length > 0 ? labels(ticket.depends_on) : 'nothing',
-            labels(ticket.acceptance_ids),
+            ticket.depends_on.length > 0 ? inWords(ticket.depends_on) : 'nothing',
+            inWords(ticket.acceptance_ids),
           ].join(' | ') +
           ' |',
       ),
@@ -71,17 +67,69 @@ function section(form: PlanForm, key: PlanSectionKey, content: SectionContent, c
   ];
 }
 
+/** A model of the review receipt: its provider, then its name. */
+interface Actor {
+  readonly provider: string;
+  readonly model: string;
+}
+
+/** One review the receipt records: the model that drafted a document and the other model that reviewed it. */
+export interface Review {
+  readonly drafter: Actor;
+  readonly reviewer: Actor;
+}
+
+/** One model or several, each named once, in words: `the model a`, `the models a and b`. */
+function models(actors: readonly Actor[]): string {
+  const named = [...new Set(actors.map(({ provider, model }) => provider + ' ' + model))];
+  return (named.length === 1 ? 'the model ' : 'the models ') + inWords(named);
+}
+
+/**
+ * Who drafted the text the page quotes and who reviewed it, as the receipt of the review records them, and nothing
+ * else: without a receipt, the host knows neither (a proposal written by hand reaches the same page).
+ */
+function provenance(reviews: readonly Review[]): string {
+  if (reviews.length === 0)
+    return 'Who drafted the text this page quotes is not recorded, and no independent model reviewed it.';
+  return (
+    'The text this page quotes was drafted by ' +
+    models(reviews.map(({ drafter }) => drafter)) +
+    ' and reviewed by ' +
+    models(reviews.map(({ reviewer }) => reviewer)) +
+    '; no model reviewed a text it drafted.'
+  );
+}
+
 export interface DocumentHead {
   readonly words: PlanForm['plan'];
   readonly name: string;
   readonly fingerprint: string;
   readonly run_id: string;
+  /** The reviews of the receipt behind the text the page quotes: none when the Plan has no receipt. */
+  readonly reviews: readonly Review[];
+}
+
+/** The words of a text, in lower case, each between two spaces: what a term is looked for in. */
+const words = (text: string) =>
+  ' ' +
+  text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim() +
+  ' ';
+
+/** Whether the page says a term of the glossary, as whole words, alone or in the plural. */
+function says(page: string, term: string): boolean {
+  const said = words(term).slice(0, -1);
+  return page.includes(said + ' ') || page.includes(said + 's ');
 }
 
 /**
- * A whole document: the heading, what the reader holds, the fingerprint of the contract it was laid out from and the
- * planning run, then each part in the given order, then the words a reader may not know. The fingerprint stands before
- * any text of the data, so no text of the data can stand where a reader looks for it.
+ * A whole document: the heading, what the reader holds, who wrote and reviewed its text, the fingerprint of the
+ * contract it was laid out from and the planning run, then each part in the given order, then the words a reader may
+ * not know. The fingerprint stands before any text of the data, so no text of the data can stand where a reader looks
+ * for it.
  */
 export function renderDocument(
   form: PlanForm,
@@ -92,18 +140,21 @@ export function renderDocument(
 ): string {
   const parts = keys.map((key) => section(form, key, content, counts[key]));
   const page = [
-    '# ' + head.words.heading + ': ' + inlineText(head.name),
+    '# ' + head.words.heading + ': ' + codeSpan(head.name),
     '',
     head.words.preface,
     '',
-    '- ' + head.words.fingerprint + ' (SHA-256): `' + head.fingerprint + '`',
+    provenance(head.reviews),
+    '',
+    '- ' + head.words.fingerprint + ' (SHA-256): ' + codeSpan(head.fingerprint),
     '- ' + form.run + ': ' + codeSpan(head.run_id),
     '',
     ...parts.flatMap((lines, index) => (index ? ['', ...lines] : lines)),
   ].join('\n');
-  // The glossary defines the words this page uses, and no other: a term the page never says would only puzzle.
-  const said = page.toLowerCase();
-  const terms = form.glossary.terms.filter(({ term }) => said.includes(term.toLowerCase()));
+  // The glossary defines the words the page itself says, and no other: a word only a quoted text says is the data's,
+  // and a term the page never says would only puzzle.
+  const said = words(withoutQuotes(page));
+  const terms = form.glossary.terms.filter(({ term }) => says(said, term));
   const glossary = terms.length
     ? [
         '',
@@ -120,6 +171,8 @@ export interface SpecificationSource {
   readonly step: string;
   readonly define_sha256: string;
   readonly handoff: DefineHandoff;
+  /** The review of the Define the receipt records, when the Plan has one. */
+  readonly review: Review | undefined;
 }
 
 /**
@@ -135,6 +188,7 @@ export function renderSpecification(form: PlanForm, source: SpecificationSource)
       name: source.step,
       fingerprint: source.define_sha256,
       run_id: handoff.run_id,
+      reviews: source.review ? [source.review] : [],
     },
     // The form keeps the order of its own parts; `spec.sections` chooses which of them the specification holds.
     form.sections.map(({ key }) => key).filter((key) => (form.spec.sections as string[]).includes(key)),

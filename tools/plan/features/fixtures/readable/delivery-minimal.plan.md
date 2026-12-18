@@ -1,28 +1,40 @@
-# Plan: delivery
+# Plan: `delivery`
 
-The plan the operator reads and approves before any work starts. Architect OS laid out this page without a model. Its goal, requirements, criteria, work items, files and risks were written by the planning model named under independent review, then checked by a second model; the host policy sets how the work is done. Only the layout changes: blank lines go, invisible characters show as codes.
+The plan the operator reads and approves before any work starts. Architect OS laid out this page without a model, and the host policy sets how the work is done. Each text the plan quotes is shown as written, set apart in a box of its own, where an invisible character shows as a code.
 
-- Plan fingerprint (SHA-256): `e1dc73fce9885e2275bf2e5537fec43980ae4013f3b118abe1b999b6b6d38251`
+Who drafted the text this page quotes is not recorded, and no independent model reviewed it.
+
+- Plan fingerprint (SHA-256): `40dcbb903d25357451a80e5547492be339381cccecb89206080842805b48c895`
 - Planning run: `run_human_demo`
 
 ## What will be done
 
 The goal of the change, in the words of the plan.
 
+```text
 Deliver human-readable plan validation.
+```
 
 ## How it will be checked
 
 How the team will know that the change works.
 
+```text
 Verify Markdown summary and sealed approval flow.
+```
 
 ## What is required
 
 Each requirement the change must meet. Only what is listed here is part of the change: anything else is out of scope and will not be done.
 
-- **FR-001**: Render readable plan summaries.
-- **NFR-002**: Seal explicit operator approval.
+- `FR-001`
+  ```text
+  Render readable plan summaries.
+  ```
+- `NFR-002`
+  ```text
+  Seal explicit operator approval.
+  ```
 
 ## Work items
 
@@ -34,8 +46,14 @@ None stated in the plan.
 
 The statements a reviewer checks one by one before the change is accepted, each with the requirements it proves.
 
-- **AC-001** (proves FR-001): Show a scannable Markdown summary without raw JSON.
-- **AC-002** (proves NFR-002): Write a sealed decision file only after explicit confirmation.
+- `AC-001` (proves `FR-001`)
+  ```text
+  Show a scannable Markdown summary without raw JSON.
+  ```
+- `AC-002` (proves `NFR-002`)
+  ```text
+  Write a sealed decision file only after explicit confirmation.
+  ```
 
 ## Files that will change
 
@@ -53,7 +71,7 @@ None stated in the plan.
 
 Who builds the change, which checks run on it and who reviews it, followed by the exact settings the host applies.
 
-The change is written by the model **claude-sonnet-5-5**, with medium effort, for at most 1 minute.
+The change is written by the model `claude-sonnet-5-5`, with `medium` effort, for at most 1 minute.
 
 Scouts before the build: none.
 
@@ -65,14 +83,14 @@ At most 2 sessions of the same kind run at the same time.
 
 The exact settings:
 
-- build:
-  - model: `claude-sonnet-5-5`
-  - effort: `medium`
-  - limitSeconds: 60
-- scouts: none
-- checks: none
-- reviews: none
-- parallel: 2
+- `build`:
+  - `model`: `claude-sonnet-5-5`
+  - `effort`: `medium`
+  - `limitSeconds`: 60
+- `scouts`: none
+- `checks`: none
+- `reviews`: none
+- `parallel`: 2
 
 ## Questions answered before building
 
