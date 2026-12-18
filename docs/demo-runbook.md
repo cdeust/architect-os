@@ -4,7 +4,9 @@ This page replays, in one sitting, the loop a client sees: an intent in plain wo
 that another model reviews, the operator approving the Plan at a terminal, the host admitting the Step, a Builder
 session writing the change, checks without a model and an independent review, then a pull request opened on the
 target repository. It was rehearsed on 18 December 2026 against `cdeust/clsx-aos-demo`
-([journal §278](design/journal/278.md)); the figures below are those of that rehearsal.
+([journal §278](design/journal/278.md)); the figures below are those of that rehearsal, which ran a Spec producer
+that still asked clarifying questions and took a plain description. The producer is now pinned at Spec #489
+([journal §324](design/journal/324.md)): the steps below follow it, and no run at that pin has played them yet.
 
 **The reliable path.** Of the two tiny planning runs of the rehearsal, which shared the same launcher, intent and size, one reached a reviewed Plan and
 one stopped at Spec's own review. Planning live in front of the client therefore succeeds about one time in two, as
@@ -23,22 +25,24 @@ Two acts belong to the operator. No session, script or assistant may perform the
   file ([journal §172](design/journal/172.md)). The rehearsal stopped there. Everything after the approval below is
   expected output, taken from the offline scenarios and from the real run of 6 December 2026
   ([journal §162](design/journal/162-premiere-boucle-reelle-clsx.md)). This rehearsal did not measure it.
-- **Answering Spec's clarifications.** Spec asks four questions for a tiny change, eight to ten for a standard one,
-  before it drafts. The operator, or the client in the room, answers them. The answers enter the Define and so the
-  approval. The wording of the questions differs from one run to the next. Prepare the intent's
-  answers, not the questions' numbers.
+- **Accepting the intent.** `plan-start` shows the intent as Define will read it, with the digest of the file and of
+  the text, and waits for `accept` typed at a terminal. Without a terminal it refuses, and any other word stops it; the
+  rules of reading and refusal are in [journal §191](design/journal/191.md). Only the requester's final correction belongs in an accepted
+  intent: otherwise stop and write a new file. An intent already accepted receives no scope question (`feasibility_focus`, the
+  epic question) from the pinned Spec; it still receives the clarification questions of its size, answered in step 4.
 
 ## Prerequisites (the day before)
 
-| What                                                                        | How                                                                                                                         | Check                                           |
-| --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| The launcher holds the panel route of journal §279 (pull request #294)      | a clean checkout of `main` that contains §279, at one commit from step 3 to step 7                                          | `tools/plan/models.json` names `panel_reviewer` |
-| Node of `.nvmrc`, Git 2.40 or later                                         | [Workstation](workstation.md)                                                                                               | `./aos -- npm run typecheck` exits 0            |
-| A runtime root of 43 bytes or fewer, on a volume with more than 32 GiB free | `D=$(mktemp -d /short/path/on/a/large/volume/dmo-XXXX)`, then `mkdir "$D/r"` and its marker ([Workstation](workstation.md)) | `./aos -- npm ci --ignore-scripts` exits 0      |
-| The API key command, for `ARCHITECT_OS_CLAUDE_AUTH=api-key`                 | `~/.config/architect-os/api-key-command.json`, mode 0600, written by the owner ([journal §197](design/journal/197.md))      | the smoke test below answers `OK`               |
-| The Spec producer pinned at `7df94ea4`                                      | [Pin the Spec producer](define.md#pin-the-spec-producer), run from `$D`                                                     | `mcp-server/index.js: OK` twice, in about 5 s   |
-| GitHub CLI signed in as an account that can push to the target              | `gh auth status`                                                                                                            | `gh pr list -R cdeust/clsx-aos-demo` answers    |
-| The target repository cloned once, as `TARGET_CLONE`                        | `git clone https://github.com/cdeust/clsx-aos-demo.git`, remote `origin`                                                    | `git -C "$TARGET_CLONE" fetch origin` exits 0   |
+| What                                                                        | How                                                                                                                         | Check                                                                    |
+| --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| The launcher holds the panel route of journal §279 (pull request #294)      | a clean checkout of `main` that contains §279, at one commit from step 3 to step 7                                          | `tools/plan/models.json` names `panel_reviewer`                          |
+| Node of `.nvmrc`, Git 2.40 or later                                         | [Workstation](workstation.md)                                                                                               | `./aos` refuses a Node that is not admitted (`RUNTIME_NODE_UNSUPPORTED`) |
+| A runtime root of 43 bytes or fewer, on a volume with more than 32 GiB free | `D=$(mktemp -d /short/path/on/a/large/volume/dmo-XXXX)`, then `mkdir "$D/r"` and its marker ([Workstation](workstation.md)) | `./aos -- npm ci --ignore-scripts` exits 0                               |
+| The launcher type-checks (a prerequisite)                                   | `./aos -- npm ci --ignore-scripts`, then `./aos -- npm run typecheck`                                                       | the typecheck exits 0                                                    |
+| The API key command, for `ARCHITECT_OS_CLAUDE_AUTH=api-key`                 | `~/.config/architect-os/api-key-command.json`, mode 0600, written by the owner ([journal §197](design/journal/197.md))      | the smoke test below answers `OK`                                        |
+| The Spec producer pinned at `2ef5006e`                                      | [Pin the Spec producer](define.md#pin-the-spec-producer), run from `$D`                                                     | `mcp-server/index.js: OK` twice, in about 5 s                            |
+| GitHub CLI signed in as an account that can push to the target              | `gh auth status`                                                                                                            | `gh pr list -R cdeust/clsx-aos-demo` answers                             |
+| The target repository cloned once, as `TARGET_CLONE`                        | `git clone https://github.com/cdeust/clsx-aos-demo.git`, remote `origin`                                                    | `git -C "$TARGET_CLONE" fetch origin` exits 0                            |
 
 The smoke test costs a few cents. It proves that the host proxy reads the key without anyone seeing it:
 
@@ -67,10 +71,9 @@ export ARCHITECT_OS_RUNTIME_ROOT="$D/r" ARCHITECT_OS_CLAUDE_AUTH=api-key
 L=/absolute/path/of/the/launcher/checkout
 AOS="$L/plugins/architect-os/cli/architect-os-deliver"
 P="$D/p"; mkdir -m 700 "$P"
-S="$D/spec-7df94ea4253baf047260dcd6299187a891b7b033"
+S="$D/spec-2ef5006e3575d58d1e522b448583ac000561327d"
 NAME=map-entries-demo   # a new name for every run: a delivered branch aos/<name> is never reused
 TARGET_CLONE=/absolute/path/of/the/clsx-aos-demo/clone
-FEATURE='Let clsx accept a Map anywhere it accepts an object, including inside arrays: each entry whose value is truthy adds its key as a class name, in insertion order, and falsy entries add nothing. The lite build (src/lite.js) must not change. Keep the code as small as the existing toVal function.'
 ```
 
 ### 1. Prepare the target worktree (host, about 1 s, no model)
@@ -106,20 +109,50 @@ import {clsx as c} from './src/index.js';import l from './src/lite.js';const r=J
 What the client sees: run in `$W` with `node --input-type=module -e '<that text>'`, it prints `["","x z","a c"]` and
 exits 1. The test is red before any model writes a line.
 
-### 3. The planning request (host, about 1 s, no model)
+### 3. The intent and the planning request (host, about 1 s, no model)
+
+The intent is a file in the form of `plugins/architect-os/templates/intent.md`, written in `$P` (private, mode 0700,
+outside every checkout), with `Status: ready`. The `capture-intent` skill of the plugin writes it with the requester.
+For the demo:
 
 ```sh
-"$AOS" request --launcher "$L" --step "$NAME" --feature "$FEATURE" \
-  --spec-revision 7df94ea4253baf047260dcd6299187a891b7b033 \
+cat > "$P/intent.md" <<'EOF'
+# Intent: Map support in clsx
+
+Author: Demo operator, Architect OS
+
+Status: ready
+
+## Problem
+
+clsx accepts strings, numbers, arrays and objects, but not a Map: a caller who holds a Map of class names must convert it by hand first.
+
+## Proposed outcome
+
+clsx accepts a Map anywhere it accepts an object, including inside arrays: each entry whose value is truthy adds its key as a class name, in insertion order, and falsy entries add nothing.
+
+## Affected users and systems
+
+Callers of clsx, and src/index.js. The lite build (src/lite.js) is not touched.
+
+## Constraints
+
+The lite build (src/lite.js) must not change. Keep the code as small as the existing toVal function. Size of the change: low.
+EOF
+```
+
+Then the request, with the pinned revision and the intent in place of a description:
+
+```sh
+"$AOS" request --launcher "$L" --step "$NAME" --intent "$P/intent.md" \
+  --spec-revision 2ef5006e3575d58d1e522b448583ac000561327d \
   --request-out "$P/request.json" --policy-out "$P/policy.gen.json" \
   --target "$P/target.json" --worktree "$W" --quota 60 --request-size tiny
 ```
 
-`FEATURE` is the intent in plain words. The rehearsal used:
-
-> Let clsx accept a Map anywhere it accepts an object, including inside arrays: each entry whose value is truthy adds
-> its key as a class name, in insertion order, and falsy entries add nothing. The lite build (src/lite.js) must not
-> change. Keep the code as small as the existing toVal function.
+`--intent` and `--feature` exclude each other (`FEATURE_OR_INTENT`). The rehearsal passed its intent as a plain
+`--feature` description, which carries no acceptance (and so could receive the scope question); an intent file is what the host
+can have accepted at the terminal.
 
 Expected:
 `{"status":"prepared",…,"billing":"api-key","models":{"drafter":"claude-fable-5-2","plan_reviewer":"claude-opus-5-5","plan_panel_reviewer":"claude-sonnet-5-5","build":"claude-sonnet-5-5","review":"claude-opus-5-5"}}`.
@@ -128,26 +161,29 @@ The request writes the policy with the `test` check of the target: use `policy.g
 (`cp "$P/policy.gen.json" "$P/policy.json"`). A target that names a check without its command is refused here, before any
 model (`FEATURE_TARGET_CHECK_UNDECLARED: test`).
 
-`--request-size tiny` is the size of this change: four sections and four clarifications. The request requires a size
+`--request-size tiny` is the size of this change: four sections and four to five clarifications (`clarificationRange` [4, 5] in Spec's `request-size.ts`). The request requires a size
 (`FEATURE_REQUEST_SIZE_REQUIRED`); a standard PRD of eleven sections failed its own review in the rehearsal (failures
 below).
 
 `billing` is how the host pays the planning turns, read from `ARCHITECT_OS_CLAUDE_AUTH` (`api-key` here, `subscription`
 under `oauth` or unset); the request writes it for every account ([journal §283](design/journal/283.md)). Run
-`plan-start` and `plan-resume` under the same mode: a request prepared under another mode is refused before Spec starts
+`plan-start` under the same mode: a request prepared under another mode is refused before Spec starts
 (`SPEC_BILLING_MISMATCH`).
 
 What the client sees: the five models of the run and who pays them, named before any session starts.
 
-### 4. Spec: clarifications, Define, Plan, independent review (real models)
+### 4. Spec: acceptance of the intent, clarifications, Define, Plan, independent review (real models)
 
 ```sh
 cd "$W" && "$AOS" plan-start --launcher "$L" --worktree "$W" --session "$NAME" \
-  --spec-root "$S" --request "$P/request.json" </dev/null
+  --spec-root "$S" --request "$P/request.json"
 ```
 
-Exit 1 with `{"status":"question","run_id",…,"action_sha256",…,"action":{"header":"Round 1: …","options":[…]}}`. Write
-each answer to a new file and give it back:
+Run it in the operator's own terminal. The host prints the intent as Define will read it and its two digests, then
+asks `Type accept to start Define with this revision, or stop to correct it:`. Type `accept` and press Enter. Spec then
+receives the accepted intent and skips its scope question, then asks its clarifications: the command ends with exit 1
+and `{"status":"question","run_id",…,"action_sha256",…,"action":{"header":"Round 1: …","options":[…]}}`. Write each
+answer to a new file and give it back. `plan-resume` asks no terminal, so it runs with its input closed:
 
 ```sh
 printf '%s\n' '{"run_id":"<run_id>","action_sha256":"<action_sha256>","selected":["<exact label of the option>"],"freeform":""}' > "$P/answer-1.json"
@@ -155,15 +191,19 @@ cd "$W" && "$AOS" plan-resume --launcher "$L" --worktree "$W" --session "$NAME" 
   --spec-root "$S" --request "$P/request.json" --answer "$P/answer-1.json" </dev/null
 ```
 
-Each answer returns the next question in 8 to 15 s. After four rounds Spec asks `Asked 4 questions. Proceed?`. Answer
-`proceed`, then wait about 3 min 40 s for the drafting by `claude-fable-5-2`, the review by `claude-opus-5-5` and the
-self-check. Expected at the end (exit 0):
+After the clarification rounds Spec asks `Asked 4 questions. Proceed?`. Answer `proceed`, then wait for the drafting by
+`claude-fable-5-2`, the review by `claude-opus-5-5` and the self-check. Expected at the end (exit 0):
 
 ```text
 {"status":"reviewed","run_id":"run_…","step":"<name>","define":"$D/r/state/spec-planning/<name>/define.json","reviewed_plan":"…/reviewed-plan.json"}
 ```
 
-The rehearsal answered these intents. The wording of the questions changed from run to run:
+A `question` is the normal behaviour of the clarification, not a sign of a wrong producer: a producer other than the
+pinned one is refused before it starts, by `SPEC_BUNDLE_MISMATCH` ([Pin the Spec producer](define.md#pin-the-spec-producer)).
+The pinned source gives a tiny run four to five clarification rounds and no scope question; no run at the pin has played
+them. The rounds, the answers below and the drafting time (about 3 min 40 s) are those of the rehearsal's producer.
+
+The rehearsal answered these questions; their wording changed from run to run. They fit the intent of step 3:
 
 | Question (theme)                                                               | Answer given                                                 |
 | ------------------------------------------------------------------------------ | ------------------------------------------------------------ |
@@ -272,6 +312,8 @@ Costs below are list-price estimates. They multiply the tokens that the host pro
 $0.20 cache read; Opus 5.5 at $4, $20, $5 and $0.20; Sonnet 5.5 at $2, $10, $2.50 and $0.10. They are not an invoice.
 They price every cache write at the 5-minute rate (the replay above gives $12.94 for the four runs, the table's
 rounded rows $12.92); at the 1-hour rate they would cost $16.31. Since §283 `plan:spec` prints this estimate itself, from `tools/define/pricing.json`.
+
+The four runs ran the producer pinned before §324, with a plain description and Spec's clarifications (the column below). Their figures are the only ones measured; none is a run of the producer pinned at `2ef5006e`.
 
 | Run | Launcher           | Size     | Clarifications | Outcome                                               | Wall time   | Model calls                | Estimated cost |
 | --- | ------------------ | -------- | -------------- | ----------------------------------------------------- | ----------- | -------------------------- | -------------- |
