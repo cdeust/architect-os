@@ -733,7 +733,7 @@ Then('the real steps folder says that {string} does not exist', function (name: 
 });
 
 Then('the real steps folder says that {string} exists', function (name: string) {
-  assert.throws(() => assert.equal(tree(this).folder.held(name), undefined));
+  assert.throws(() => assert.equal(tree(this).folder.held(name), undefined), /^Assert|ordinaire$/);
 });
 
 Then(
