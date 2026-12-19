@@ -1,5 +1,14 @@
 # Orchestration delivery queue
 
+## Codebase observations for hosted Define
+
+- [x] Check the delivery App and the independent verdict on the same witness commit.
+- [x] Read exact matches from the pinned Codebase graph for the intent and checkout.
+- [x] Bind the projection to Spec startup, retry and independent review.
+- [x] Exercise the two endpoints, document scope and retain hosted evidence.
+
+**Review.** [Journal §348](../docs/design/journal/348.md) records the local protocol replay and the separate GitHub delivery trial. A merged intent has yet to exercise both in one run.
+
 ## Read the reviewed Define after the intent merge
 
 - [x] Check Spec #496 at de701a84 and the existing Architect OS planning driver at f3d70002.

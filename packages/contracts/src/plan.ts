@@ -226,6 +226,7 @@ export function parseHostedDefineReview(text: string) {
       run_id: specRunId,
       step: asWritten,
       accepted_intent_v1: acceptedIntent,
+      define_grounding_sha256: reviewSha.optional(),
       define_review: defineReview,
       policy_skills: policyProof.optional(),
     })

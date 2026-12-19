@@ -180,6 +180,7 @@ export const specHostJournal = z.strictObject({
   version: z.literal(1),
   config_sha256: digest,
   accepted_intent_v1: acceptedIntent.optional(),
+  define_grounding_sha256: digest.optional(),
   policy_skills: policyProof.optional(),
   start_refusal: refusalCode.optional(),
   run_id: specRunId.optional(),

@@ -3,6 +3,12 @@ Feature: A merged intent starts one reviewed Define independently of Plan
   Scenario: Only the reviewed Define and its independent review reach the publisher
     Then the hosted Define returns the exact two files and cannot resume as a Plan
 
+  Scenario: The host and Spec agree on the exact bounds of the Codebase observations
+    Then only complete repository-relative Define observations fit the Spec envelope
+
+  Scenario: An incompatible interactive session stops before an operator decision
+    Then an interactive startup refusal precedes any intent prompt or graph read
+
   Scenario Outline: No publication on an incomplete or inconsistent exchange
     Then the hosted Define refuses "<case>" with "<error>"
 
@@ -13,6 +19,9 @@ Feature: A merged intent starts one reviewed Define independently of Plan
       | no context          | SPEC_DEFINE_INPUT_REQUIRED      |
       | no verifier         | SPEC_INTENT_CHANGED             |
       | no stage            | SPEC_STAGE_ACK_MISMATCH         |
+      | no grounding ack    | SPEC_GROUNDING_ACK_MISMATCH     |
+      | unsolicited graph   | SPEC_GROUNDING_ACK_MISMATCH     |
+      | other grounding     | SPEC_DEFINE_REVIEW_MISMATCH     |
       | other stage         | SPEC_STAGE_ACK_MISMATCH         |
       | question            | SPEC_UNEXPECTED_QUESTION        |
       | other run           | SPEC_DEFINE_REVIEW_MISMATCH     |

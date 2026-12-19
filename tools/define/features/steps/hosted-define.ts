@@ -1,11 +1,68 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { Then } from '@cucumber/cucumber';
+import { defineGrounding, specHostJournal } from '@architect-os/contracts';
 import { driveHostedDefine, driveSpec } from '../../src/application/drive-spec.js';
 import { fixture, passedProducer } from './spec-host-recovery.js';
 
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 const other = sha('other');
+
+Then('only complete repository-relative Define observations fit the Spec envelope', () => {
+  const symbol = { qualified_name: 'billing.ts::total', file_path: 'src/😀.ts', match_mode: 'verbatim' };
+  const source = {
+    commit: 'a'.repeat(40),
+    tree: 'b'.repeat(40),
+    producer: { version: '0.15.0', binary_sha256: other },
+    graph_stats: { nodes: 1, edges: 0, communities: 0, processes: 0 },
+    matched_symbols: [symbol],
+  };
+  const accepts = (delta: object) => defineGrounding.safeParse({ ...source, ...delta }).success;
+  assert.ok(accepts({ commit: other, tree: other, matched_symbols: [] }));
+  for (const commit of ['Z' + 'a'.repeat(63), 'a'.repeat(63) + 'Z'])
+    assert.ok(!accepts({ commit, tree: other }));
+  assert.ok(accepts({ matched_symbols: [{ ...symbol, file_path: 'src/part:two' }] }));
+  for (const commit of ['a'.repeat(39), 'A'.repeat(40), 'a'.repeat(41), other, 'a'.repeat(65)])
+    assert.ok(!accepts({ commit }));
+  for (const file_path of [
+    '',
+    '.',
+    '..',
+    'src/./x',
+    'src/../x',
+    'src//x',
+    '/file',
+    'C:file',
+    'z:/file',
+    'C:\\file',
+    'src\\file',
+    '.Git/file',
+    'src/.GIT/x',
+    'src/\nfile',
+    'src/\u200bfile',
+    'src/\ud800file',
+    'x'.repeat(385),
+  ])
+    assert.ok(!accepts({ matched_symbols: [{ ...symbol, file_path }] }), file_path);
+  assert.ok(accepts({ matched_symbols: [{ ...symbol, file_path: 'a'.repeat(384) }] }));
+  assert.ok(!accepts({ matched_symbols: [symbol, symbol] }));
+  assert.ok(!accepts({ matched_symbols: [{ ...symbol, match_mode: 'lexical' }] }));
+  for (const binary_sha256 of ['a'.repeat(63), 'F'.repeat(64), 'a'.repeat(65)])
+    assert.ok(!accepts({ producer: { ...source.producer, binary_sha256 } }));
+  const matches = Array.from({ length: 32 }, (_, i) => ({ ...symbol, qualified_name: String(i) }));
+  assert.ok(!accepts({ matched_symbols: [...matches, symbol] }));
+  const bounded = { ...source, matched_symbols: matches };
+  let room = 8192 - Buffer.byteLength(JSON.stringify(bounded));
+  for (const entry of matches) {
+    const add = Math.min(380, room);
+    entry.qualified_name += 'x'.repeat(add);
+    room -= add;
+  }
+  assert.equal(Buffer.byteLength(JSON.stringify(bounded)), 8192);
+  assert.ok(accepts(bounded));
+  matches[0]!.qualified_name += 'x';
+  assert.ok(!accepts(bounded));
+});
 
 function exchange(change: string) {
   const { config, host, files } = fixture();
@@ -24,6 +81,22 @@ function exchange(change: string) {
     skills: [{ name: 'demo', sha256: sha('rule') }],
   };
   const snapshot = { ...proof, skills: [{ name: 'demo', text: 'rule' }] };
+  const observations = {
+    commit: proof.commit,
+    tree: 'b'.repeat(40),
+    producer: { version: '0.15.0', binary_sha256: other },
+    graph_stats: { nodes: 2, edges: 1, communities: 1, processes: 0 },
+    matched_symbols: [
+      { qualified_name: 'billing.ts::total', file_path: 'billing.ts', match_mode: 'exact_name' as const },
+    ],
+  };
+  const grounded = ['clear', 'no grounding ack', 'other grounding'].includes(change);
+  if (grounded)
+    host.readGrounding = async (feature) => {
+      assert.equal(feature, config.feature_description);
+      return observations;
+    };
+  const binding = { define_grounding_sha256: sha(JSON.stringify(observations)) };
   if (change === 'clear') {
     config.policy_source = { path: '/private/target.json', worktree: '/private/worktree', proof };
     host.readPolicy = () => ({ proof, snapshot });
@@ -42,6 +115,8 @@ function exchange(change: string) {
     },
     ...(change === 'extra private field' && { session_id: 'private' }),
     ...(['clear', 'other policy'].includes(change) && { policy_skills: proof }),
+    ...(grounded && binding),
+    ...(change === 'other grounding' && { define_grounding_sha256: other }),
   };
   if (change === 'finding') review.define_review.axes.scope_creep.status = 'finding';
   const report = {
@@ -57,6 +132,7 @@ function exchange(change: string) {
       assert.deepEqual(args, {
         ...(change === 'clear' && { policy_skills: snapshot }),
         planning_stage: 'define',
+        ...(grounded && { define_grounding_v1: observations }),
         accepted_intent_v1: accepted,
         feature_description: config.feature_description,
         plan_step: 'audit',
@@ -67,6 +143,8 @@ function exchange(change: string) {
       return JSON.stringify({
         run_id,
         state_summary: {
+          ...(change === 'unsolicited graph' && binding),
+          ...(grounded && change !== 'no grounding ack' && binding),
           ...(change === 'clear' && { policy_skills: proof }),
           accepted_intent_v1: accepted,
           planning_stage: change === 'no stage' ? undefined : change === 'other stage' ? 'plan' : 'define',
@@ -112,6 +190,17 @@ function exchange(change: string) {
   };
   return { host, config, files, run_id, define, review: JSON.stringify(review) + '\n', calls: () => calls };
 }
+
+Then('an interactive startup refusal precedes any intent prompt or graph read', async () => {
+  const { host, config } = exchange('clear');
+  host.checkStartup = async () => {
+    throw Error('SPEC_ACCEPTED_INTENT_UNAVAILABLE');
+  };
+  host.verifyIntent = async () => assert.fail('unexpected intent prompt');
+  host.readGrounding = async () => assert.fail('unexpected graph read');
+  await assert.rejects(driveSpec(host, config, false), { message: 'SPEC_ACCEPTED_INTENT_UNAVAILABLE' });
+  await assert.rejects(driveSpec(host, config, true), { message: 'SPEC_RUN_JOURNAL_MISMATCH' });
+});
 
 Then('the hosted Define returns the exact two files and cannot resume as a Plan', async () => {
   const { host, config, files, run_id, define, review, calls } = exchange('clear');
@@ -167,7 +256,14 @@ Then('hosted Define refuses a different producer before recovering the original 
   };
   await assert.rejects(driveHostedDefine(host, config), { message: 'reply lost' });
   assert.equal(calls(), 3);
+  const saved = specHostJournal.parse(host.load());
+  assert.equal(saved.define_grounding_sha256, JSON.parse(review).define_grounding_sha256);
+  host.save(saved);
   host.call = call;
+  const read = host.readGrounding!;
+  host.readGrounding = async (feature) => ({ ...(await read(feature)), tree: 'e'.repeat(40) });
+  await assert.rejects(driveHostedDefine(host, config, true), { message: 'SPEC_GROUNDING_JOURNAL_MISMATCH' });
+  host.readGrounding = read;
   await assert.rejects(driveHostedDefine(host, { ...config, bundle_sha256: other }, true), {
     message: 'SPEC_RUN_JOURNAL_MISMATCH',
   });

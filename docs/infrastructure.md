@@ -306,6 +306,8 @@ Once the workflow is on main, the repository owner runs **Delivery witness** fro
 
 Record the run, PR and head SHA. Verify the author is `aos-livraison-cdeust[bot]` and the successful `aos-verdict` check on that same SHA comes from `aos-verdict-cdeust` (App ID `6125816`). A green publisher alone is insufficient. Close the trial without merging and delete its branch after checking the head again. If publication stops after branch creation, use the branch and commit in the job summary to inspect what remains. See [journal §346](design/journal/346.md).
 
+The [first run](https://github.com/cdeust/architect-os/actions/runs/50533712783) published [witness PR 9](https://github.com/cdeust/aos-witness/pull/9). The [separate verdict](https://github.com/cdeust/aos-witness/runs/155929124007) passed on its exact head. The trial branch was deleted after closing the PR without merging. [Journal §348](design/journal/348.md) records the source, target and check identities.
+
 ### The loop on GitHub
 
 The founder's rule (19 December 2026, [journal §336](design/journal/336.md)): a branch `step/<name>` is created from `main` and every stage runs on it; the intent, the specification and the Plan are validated by the merge of their pull request after approval; the commit triggers the next stage, on GitHub, not on a workstation. Tranche 1 decides and publishes; no stage job runs yet.

@@ -3,6 +3,8 @@ import { createHash } from 'node:crypto';
 import {
   parseDefinePlanningReply,
   parseHostedDefineReview,
+  defineGrounding,
+  type DefineGrounding,
   parseReviewedPlanReply,
   specActionPage,
   specPlanningConfig,
@@ -43,6 +45,7 @@ export class SpecPolicyBudgetRefusal extends Error {
 export interface SpecHost extends Omit<ClaudeModelDispatcher, 'billing'> {
   checkStartup(): Promise<void>;
   verifyIntent?(): Promise<AcceptedIntent>;
+  readGrounding?(feature: string): Promise<DefineGrounding>;
   readPolicy?(
     path: string,
     worktree: string,
@@ -434,9 +437,17 @@ async function drive(
   if (existing && !isDeepStrictEqual(existing.accepted_intent_v1, accepted))
     throw Error('SPEC_INTENT_JOURNAL_MISMATCH');
   const policy_skills = config.policy_source && checkedPolicy(host, config.policy_source);
+  const grounding =
+    stage && host.readGrounding
+      ? defineGrounding.parse(await host.readGrounding(config.feature_description))
+      : undefined;
+  const groundingDigest = grounding && actionDigest(grounding);
+  if (existing && existing.define_grounding_sha256 !== groundingDigest)
+    throw Error('SPEC_GROUNDING_JOURNAL_MISMATCH');
   if (!existing) {
     // Only an accepted, attempted start can leave a journal whose outcome is unknown.
     if (accepted) state.accepted_intent_v1 = accepted;
+    if (groundingDigest) state.define_grounding_sha256 = groundingDigest;
     if (proof) state.policy_skills = proof;
     host.save(state);
     const { feature_description, plan_step, prd_context, request_size } = config;
@@ -444,6 +455,7 @@ async function drive(
     try {
       start = await host.call('start_pipeline', {
         ...(stage && { planning_stage: stage }),
+        ...(grounding && { define_grounding_v1: grounding }),
         ...(accepted && { accepted_intent_v1: accepted }),
         ...(policy_skills && { policy_skills }),
         feature_description,
@@ -466,6 +478,7 @@ async function drive(
       throw Error('SPEC_INTENT_ACK_MISMATCH');
     if (!isDeepStrictEqual(summary?.policy_skills, proof)) throw Error('SPEC_POLICY_ACK_MISMATCH');
     if (summary?.planning_stage !== stage) throw Error('SPEC_STAGE_ACK_MISMATCH');
+    if (summary?.define_grounding_sha256 !== groundingDigest) throw Error('SPEC_GROUNDING_ACK_MISMATCH');
     state.run_id = runId(reply);
     host.save(state);
   }
@@ -517,19 +530,19 @@ async function drive(
       const define = (await host.call('get_pipeline_state', { run_id, format: 'define_handoff_v1' })) + '\n';
       if (stage) {
         const { handoff } = parseDefinePlanningReply([{ type: 'text', text: define }]);
-        const receipt = parseHostedDefineReview(
-          await host.call('get_pipeline_state', {
-            run_id,
-            format: 'define_review_v1',
-            plan_step: config.plan_step,
-          }),
-        );
+        const reviewText = await host.call('get_pipeline_state', {
+          run_id,
+          format: 'define_review_v1',
+          plan_step: config.plan_step,
+        });
+        const receipt = parseHostedDefineReview(reviewText);
         const review = receipt.define_review;
         if (
           handoff.run_id !== run_id ||
           receipt.run_id !== run_id ||
           receipt.step !== config.plan_step ||
           !isDeepStrictEqual(receipt.accepted_intent_v1, accepted) ||
+          receipt.define_grounding_sha256 !== groundingDigest ||
           !isDeepStrictEqual(receipt.policy_skills, proof) ||
           review.define_sha256 !== fileDigest(define) ||
           !matches(review.drafter, config.drafter.route) ||
@@ -541,7 +554,7 @@ async function drive(
           run_id,
           step: config.plan_step,
           define,
-          review: JSON.stringify(receipt) + '\n',
+          review: reviewText + '\n',
         };
       }
       const proposal = await host.call('get_pipeline_state', {
