@@ -111,7 +111,7 @@ const authority = z.strictObject({
 /** Private input pointer, not evidence of acceptance. Never sent to Spec or any model. */
 const intentSource = z.strictObject({ path: z.string().startsWith('/'), source_sha256: digest });
 /** Only these two digests of the operator's decision cross the Spec boundary. */
-const acceptedIntent = z.strictObject({ source_sha256: digest, feature_sha256: digest });
+export const acceptedIntent = z.strictObject({ source_sha256: digest, feature_sha256: digest });
 export type AcceptedIntent = z.infer<typeof acceptedIntent>;
 
 export const specPlanningConfig = z
