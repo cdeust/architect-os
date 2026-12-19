@@ -21,7 +21,6 @@ import {
   type MutationJudgement,
   type Perimeter,
 } from '../../src/domain/mutation.js';
-import { distributeReplayFiles } from '../../src/domain/replay-lots.js';
 import { parseMutationReport } from '../../src/infrastructure/mutation-report.js';
 import { Workspace } from '../../src/infrastructure/workspace.js';
 import { FIXTURES, Given, Then, When } from './repository.js';
@@ -250,18 +249,6 @@ Then(
     assert.equal(mutatedAt(list(mutate), file, start, end), mutated === 'yes');
   },
 );
-
-When('the gate distributes replay files {string}', function (files: string) {
-  const lots = list(files).map((entry) => {
-    const [file, weight] = entry.split(':') as [string, string];
-    return { file, mutants: Array.from({ length: Number(weight) }) };
-  });
-  this.state['replay-lots'] = distributeReplayFiles(lots).map((batch) => [...batch]);
-});
-
-Then('the first replay lot is {string} and the second is {string}', function (first: string, second: string) {
-  assert.deepEqual(this.state['replay-lots'], [list(first), list(second)]);
-});
 
 When(
   'the gate judges the {string} multiline debt with native scope {string} and Git lines {string}',

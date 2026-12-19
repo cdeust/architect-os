@@ -15,7 +15,9 @@ export type SectionContent = Partial<Record<PlanSectionKey, readonly PageLine[] 
 /** A list of values in words, each in a code span: `a`, `a and b`, `a, b and c`. */
 export function inWords(values: readonly string[]): string {
   const shown = values.map(codeSpan);
-  return shown.length < 2 ? shown.join('') : shown.slice(0, -1).join(', ') + ' and ' + shown.at(-1);
+  const last = shown.pop();
+  if (last === undefined) return '';
+  return shown.length === 0 ? last : shown.join(', ') + ' and ' + last;
 }
 
 export function requirementItems(requirements: readonly Requirement[]): PageLine[] {
@@ -132,14 +134,11 @@ export interface DocumentHead {
   readonly operator?: string;
 }
 
-/** The words of a text, in lower case, each between two spaces: what a term is looked for in. */
-const words = (text: string) =>
-  ' ' +
-  text
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim() +
-  ' ';
+/**
+ * The words of a text, in lower case, each between two spaces: what a term is looked for in. Every run of other
+ * characters is one space, so a term is said whatever stands between its words.
+ */
+const words = (text: string) => ' ' + text.toLowerCase().replace(/[^a-z0-9]+/g, ' ') + ' ';
 
 /** Whether the page says a term of the glossary, as whole words, alone or in the plural. */
 function says(page: string, term: string): boolean {
@@ -176,19 +175,23 @@ export function renderDocument(
     ]),
     ...parts.flatMap((part, index) => (index ? [...host(['']), ...part] : part)),
   ];
-  // The glossary defines the words the page itself says, and no other: a word only a quoted text says is the data's,
-  // and a term the page never says would only puzzle.
+  return [...lines, ...host(glossary(form, lines))].map(({ text }) => text).join('\n') + '\n';
+}
+
+/**
+ * The glossary of a page: the words the page itself says, and no other, or nothing when it says none. A word only a
+ * quoted text says is the data's, and a term the page never says would only puzzle.
+ */
+export function glossary(form: PlanForm, lines: readonly PageLine[]): string[] {
   const said = words(hostWords(lines));
   const terms = form.glossary.terms.filter(({ term }) => says(said, term));
-  const glossary = terms.length
-    ? [
-        '',
-        '## ' + form.glossary.title,
-        '',
-        ...terms.map(({ term, meaning }) => '- **' + term + '**: ' + meaning),
-      ]
-    : [];
-  return [...lines, ...host(glossary)].map(({ text }) => text).join('\n') + '\n';
+  if (terms.length === 0) return [];
+  return [
+    '',
+    '## ' + form.glossary.title,
+    '',
+    ...terms.map(({ term, meaning }) => '- **' + term + '**: ' + meaning),
+  ];
 }
 
 /** What `spec.md` is laid out from: the Define as Spec handed it off, and the digest of its source. */

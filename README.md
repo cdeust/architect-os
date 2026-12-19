@@ -102,7 +102,7 @@ The [owner mention](docs/design/journal/248.md) splits proposal and publication.
 
 ![E4: a refused pass committed by the host, a read-only reflection, the errors base the host alone writes, the next brief and its receipt, and the stop after two relaunches.](docs/diagrams/explain/refused-pass.svg)
 
-Scheduled Watch and full mutation runs can each leave a draft for human triage. The full mutation pass runs as a campaign of the gate's lanes over every production file, one pass at a time ([journal §268](docs/design/journal/268.md)). A failed job alone is never enough. Neither route opens a pull request. [How to check the run and triage the draft](docs/design/anthropic-watch.md#portée-de-maintain-c-3).
+Scheduled Watch and full mutation runs can each leave a draft for human triage. The full mutation pass runs as a campaign of the gate's lanes over every production file, one pass at a time ([journal §268](docs/design/journal/268.md)). Its plan is estimated from measured throughput and refused when it cannot end within an hour of its dispatch; on today's measurements every plan is refused, so no full verdict runs until the levers of [journal §272](docs/design/journal/272.md) land. A refused pass holds one standing draft, not one a week. A failed job alone is never enough. Neither route opens a pull request. [How to check the run and triage the draft](docs/design/anthropic-watch.md#portée-de-maintain-c-3).
 
 ## Which of the playbook's practices does architect-os cover, and where are its gaps?
 

@@ -142,6 +142,24 @@ Feature: The specification and the plan a person reads, laid out by the host fro
       - `parallel` (host default): 2
       """
 
+  Scenario: a build the policy file gives to another provider is shown with that provider, and nothing of it as the host's
+    Given the Plan fixture "clsx-set"
+    When its policy gives the build to the provider "openai" with the model "gpt-6.2-astra"
+    And the host lays out its documents
+    Then plan.md holds the line "The change is written by the model `gpt-6.2-astra` of `openai`, with `medium` effort, for at most 20 minutes."
+    And the exact settings of plan.md are:
+      """
+      - `build`:
+        - `model`: `gpt-6.2-astra`
+        - `effort`: `medium`
+        - `limitSeconds`: 1200
+        - `provider`: `openai`
+      - `scouts` (host default): none
+      - `checks` (host default): none
+      - `reviews` (host default): none
+      - `parallel` (host default): 2
+      """
+
   Scenario: the skills of the target a reviewed Plan binds are said bound by its review, never set apart with the policy
     Spec's receipt binds the skills of the target with the proposal (`policy_skills` in `plan_sha256`); the policy file
     and its scout questions it does not bind. The page says what the host knows of each, and nothing more.
@@ -159,6 +177,7 @@ Feature: The specification and the plan a person reads, laid out by the host fro
     When its policy asks the scout "scope" "Which files hold the parser?"
     And the host lays out its documents
     Then plan.md says "The questions for the scouts and the settings of how the work is carried out, the skills of the target apart, come from the operator's policy file, or the host's defaults where the file sets nothing; no review receipt binds them."
+    And plan.md holds the line "- `scope`: the model `claude-haiku-4-5`, with `low` effort, for at most 1 minute."
     And plan.md says the review of the receipt covers only "the requirements, criteria and work items" and "the goal, how it will be checked, the files and the risks"
 
   Scenario: a value no contract lets through is still laid out as data: an empty value, a pipe in a table cell
@@ -166,3 +185,93 @@ Feature: The specification and the plan a person reads, laid out by the host fro
     words, outside any code span, and a pipe in a cell is escaped, which GitHub renders as the pipe inside its cell.
     Then an empty value is laid out as "(empty)"
     And a work item labelled "TICKET-001|x" is the table "cell.md", which GitHub renders in "cell.gfm.html" as one row of four cells, the first "TICKET-001|x"
+
+  Rule: each rule of the layout holds on its own, function by function
+
+    Scenario Outline: the text "<text>" is shown as "<shown>" in a code span and in a block
+      Then the text "<text>" is shown as "<shown>" in a code span and in a block
+
+      Examples:
+        | text     | shown         |
+        | a b      | a b           |
+        | a{zwsp}b | a\u{200b}b    |
+
+    Scenario Outline: the value "<value>" is the code span "<span>"
+      Then the value "<value>" is the code span "<span>"
+
+      Examples:
+        | value | span        |
+        | a     | `a`         |
+        | `a    | `` `a ``    |
+        | a`    | `` a` ``    |
+        | a ``b | ```a ``b``` |
+
+    Scenario Outline: the command <argv> is shown as "<shown>"
+      `{bs}` stands for a backslash.
+
+      Then the command <argv> is shown as "<shown>"
+
+      Examples:
+        | argv                | shown                  |
+        | ["npm","run","x"]   | `npm run x`            |
+        | ["echo","a b"]      | `echo 'a b'`           |
+        | ["echo","it's"]     | `echo 'it'{bs}''s'`     |
+
+    Scenario Outline: a duration of <seconds> seconds is said "<words>"
+      Then a duration of <seconds> seconds is said "<words>"
+
+      Examples:
+        | seconds | words      |
+        | 1       | 1 second   |
+        | 2       | 2 seconds  |
+        | 61      | 61 seconds |
+        | 60      | 1 minute   |
+        | 120     | 2 minutes  |
+
+    Scenario Outline: the words of the host on the lines <lines> are <words>
+      A code span is not the host's words, whatever it holds; the lines stay apart.
+
+      Then the words of the host on the lines '<lines>' are '<words>'
+
+      Examples:
+        | lines                | words         |
+        | ["x `a b` y"]        | "x  y"        |
+        | ["x ``a ` b`` y"]    | "x  y"        |
+        | ["a","b"]            | "a\\nb"       |
+
+    Scenario Outline: the values <values> are said "<words>"
+      Then the values '<values>' are said "<words>"
+
+      Examples:
+        | values        | words               |
+        | []            |                     |
+        | ["a"]         | `a`                 |
+        | ["a","b"]     | `a` and `b`         |
+        | ["a","b","c"] | `a`, `b` and `c`    |
+
+    Scenario Outline: a page whose host lines are <lines> defines <terms>
+      A term is said as whole words, alone or in the plural, whatever stands between its words; a code span says none.
+
+      Then a page whose host lines are '<lines>' defines "<terms>"
+
+      Examples:
+        | lines                      | terms              |
+        | ["the build ends"]         | Build              |
+        | ["two builds"]             | Build              |
+        | ["the rebuild ends"]       | nothing            |
+        | ["the builder"]            | nothing            |
+        | ["a **work** item"]        | Work item          |
+        | ["the build","check"]      | Build, Check       |
+        | ["a `build check` value"]  | nothing            |
+        | ["nothing here"]           | nothing            |
+
+    Scenario Outline: the setting <value> is laid out as <lines>
+      A list of strings is one command line; any other list is a nested list, item by item.
+
+      Then the setting '<value>' is laid out as '<lines>'
+
+      Examples:
+        | value              | lines                                                  |
+        | {"cmd":["npm","x"]} | ["- `cmd`: `npm x`"]                                  |
+        | {"cmd":["npm",1]}   | ["- `cmd`:","  - item 1: `npm`","  - item 2: 1"]      |
+        | {"cmd":[]}          | ["- `cmd`: none"]                                     |

@@ -810,7 +810,7 @@ label = 12 mono
 <!-- brick hosted-ci -->
 <g id="brick-hosted-ci" role="group" aria-label="Sharded hosted CI · ready" data-status="ready">
 <title>Sharded hosted CI · ready</title>
-<desc>Lanes planned from the commit, derived again by the judge; a new commit cancels the run it supersedes. The weekly full pass runs the same lanes on all production.</desc>
+<desc>Lanes planned from the commit, derived again by the judge; a new commit cancels the run it supersedes. The weekly full pass, planned from its throughput, is refused past the hour by name.</desc>
 <path d="M568 4594H1004Q1028 4594 1028 4618V4770Q1028 4780 1018 4780H578Q558 4780 558 4760V4604Q558 4594 568 4594Z" fill="#e2ddd6"/>
 <path d="M566 4588H1002Q1026 4588 1026 4612V4764Q1026 4774 1016 4774H576Q556 4774 556 4754V4598Q556 4588 566 4588Z" fill="#f8f7f2" stroke="#dad5ce"/>
 <rect x="580" y="4609" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
@@ -818,7 +818,8 @@ label = 12 mono
 <text x="580" y="4650" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Sharded hosted CI</text>
 <text x="580" y="4676" data-type-role="brick-text" font-size="15" fill="#4b4038">Lanes planned from the commit, derived again by the judge; a</text>
 <text x="580" y="4696" data-type-role="brick-text" font-size="15" fill="#4b4038">new commit cancels the run it supersedes. The weekly full</text>
-<text x="580" y="4716" data-type-role="brick-text" font-size="15" fill="#4b4038">pass runs the same lanes on all production.</text>
+<text x="580" y="4716" data-type-role="brick-text" font-size="15" fill="#4b4038">pass, planned from its throughput, is refused past the hour by</text>
+<text x="580" y="4736" data-type-role="brick-text" font-size="15" fill="#4b4038">name.</text>
 <text x="580" y="4756" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: CI/CD, p. 44-46</text>
 </g>
 <!-- place gate-deliver 2 -->

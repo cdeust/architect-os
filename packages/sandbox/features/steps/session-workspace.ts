@@ -23,105 +23,120 @@ Then('native session settings preserve every filesystem rule as exact paths', fu
     allowPty: true,
   });
 });
-Then('session workspace binding handles {string}', function (kind: string) {
+interface Binding {
+  readonly root: string;
+  readonly run: string;
+  readonly parent: string;
+  readonly next: string;
+  readonly settings: SrtSettings;
+  readonly work: { repo: string; worktree: string };
+}
+
+/** What a variation expects: the reads left after the binding, or the refusal it must raise. */
+interface Expectation {
+  readonly refusal?: string;
+  readonly expected?: string[];
+}
+
+const GRANTS = 'workspace grants writes';
+const REOPENS = 'workspace reopens';
+
+/** A variation changes the binding it receives and names what the binding must do. */
+type Variation = (b: Binding) => Expectation;
+
+const bindingOf = (): Binding => {
   const root = '/mnt/rt',
-    run = root + '/run/rSelf12',
-    parent = run + '/tmp/aos-sb';
-  const settings: SrtSettings = {
-    network: { allowedDomains: [], deniedDomains: [] },
-    filesystem: { allowWrite: ['/checkout'], denyRead: [], denyWrite: [] },
+    run = root + '/run/rSelf12';
+  return {
+    root,
+    run,
+    parent: run + '/tmp/aos-sb',
+    next: root + '/run/rOther1',
+    settings: {
+      network: { allowedDomains: [], deniedDomains: [] },
+      filesystem: { allowWrite: ['/checkout'], denyRead: [], denyWrite: [] },
+    },
+    work: { repo: '/repository', worktree: '/checkout' },
   };
-  const work = { repo: '/repository', worktree: '/checkout' };
-  const next = root + '/run/rOther1';
-  let refusal: string | undefined;
-  let expected: string[] | undefined;
-  switch (kind) {
-    case 'checkout outside the runtime':
-      break;
-    case 'ordinary prefix neighbour':
-      work.worktree = root + '/runner';
-      work.repo = root + '/stated';
-      break;
-    case 'own checkout read fallback':
-      work.repo = run + '/fixture';
-      expected = [work.repo];
-      break;
-    case 'own checkout keeps existing reads':
-      work.repo = run + '/fixture';
-      settings.filesystem.allowRead = ['/private'];
-      expected = ['/private', work.repo];
-      break;
-    case 'linked checkout and git metadata':
-      work.repo = run + '/repo';
-      work.worktree = work.repo + '/.claude/worktrees/topic';
-      settings.filesystem.allowWrite = [work.worktree];
-      settings.filesystem.allowRead = [work.worktree];
-      expected = [work.worktree, work.repo + '/.git'];
-      break;
-    case 'mutable runtime root':
-      settings.filesystem.allowWrite = [root];
-      refusal = 'workspace grants writes';
-      break;
-    case 'mutable run collection':
-      settings.filesystem.allowWrite = [root + '/run'];
-      refusal = 'workspace grants writes';
-      break;
-    case 'mutable session collection':
-      settings.filesystem.allowWrite = [parent];
-      refusal = 'workspace grants writes';
-      break;
-    case 'foreign checkout':
-      work.worktree = next + '/repo';
-      refusal = 'workspace reopens';
-      break;
-    case 'foreign primary repository':
-      work.repo = next + '/repo';
-      refusal = 'workspace reopens';
-      break;
-    case 'shared cache':
-      work.worktree = root + '/cache';
-      refusal = 'workspace reopens';
-      break;
-    case 'durable state':
-      work.worktree = root + '/state';
-      refusal = 'workspace reopens';
-      break;
-    case 'complete current run':
-      work.repo = run;
-      refusal = 'workspace reopens';
-      break;
-    case 'checkout contains all runtime data':
-      work.worktree = '/mnt';
-      refusal = 'workspace reopens';
-      break;
-    case 'checkout equals runtime root':
-      work.worktree = root;
-      refusal = 'workspace reopens';
-      break;
-    case 'protected cache child':
-      work.repo = root + '/cache/data';
-      refusal = 'workspace reopens';
-      break;
-    case 'protected state child':
-      work.repo = root + '/state/steps';
-      refusal = 'workspace reopens';
-      break;
-    case 'run collection itself':
-      work.worktree = root + '/run';
-      refusal = 'workspace reopens';
-      break;
-    case 'checkout is session collection':
-      work.worktree = parent;
-      refusal = 'workspace reopens';
-      break;
-    default:
-      assert.fail(kind);
-  }
-  const bind = () => bindSessionWorkspace(settings, work, root, run, parent);
+};
+
+/** Cases that bind: the checkout is the run's own, or lies beside it without being under it. */
+const BINDS: Record<string, Variation> = {
+  'checkout outside the runtime': () => ({}),
+  'ordinary prefix neighbour': (b) => {
+    b.work.worktree = b.root + '/runner';
+    b.work.repo = b.root + '/stated';
+    return {};
+  },
+  'own checkout read fallback': (b) => {
+    b.work.repo = b.run + '/fixture';
+    return { expected: [b.work.repo] };
+  },
+  'own checkout keeps existing reads': (b) => {
+    b.work.repo = b.run + '/fixture';
+    b.settings.filesystem.allowRead = ['/private'];
+    return { expected: ['/private', b.work.repo] };
+  },
+  'linked checkout and git metadata': (b) => {
+    b.work.repo = b.run + '/repo';
+    b.work.worktree = b.work.repo + '/.claude/worktrees/topic';
+    b.settings.filesystem.allowWrite = [b.work.worktree];
+    b.settings.filesystem.allowRead = [b.work.worktree];
+    return { expected: [b.work.worktree, b.work.repo + '/.git'] };
+  },
+};
+
+/** Cases refused because a write is granted on a collection of the runtime. */
+const GRANTED: Record<string, Variation> = {
+  'mutable runtime root': (b) => {
+    b.settings.filesystem.allowWrite = [b.root];
+    return { refusal: GRANTS };
+  },
+  'mutable run collection': (b) => {
+    b.settings.filesystem.allowWrite = [b.root + '/run'];
+    return { refusal: GRANTS };
+  },
+  'mutable session collection': (b) => {
+    b.settings.filesystem.allowWrite = [b.parent];
+    return { refusal: GRANTS };
+  },
+};
+
+/** The checkout (`worktree`) or the primary repository (`repo`) a refusal names, and where it points. */
+const reopening = (which: 'worktree' | 'repo', place: (b: Binding) => string): Variation => {
+  return (b) => {
+    b.work[which] = place(b);
+    return { refusal: REOPENS };
+  };
+};
+
+/** Cases refused because the checkout or the repository reopens data of the runtime. */
+const REOPEN: Record<string, Variation> = {
+  'foreign checkout': reopening('worktree', (b) => b.next + '/repo'),
+  'foreign primary repository': reopening('repo', (b) => b.next + '/repo'),
+  'shared cache': reopening('worktree', (b) => b.root + '/cache'),
+  'durable state': reopening('worktree', (b) => b.root + '/state'),
+  'complete current run': reopening('repo', (b) => b.run),
+  'checkout contains all runtime data': reopening('worktree', () => '/mnt'),
+  'checkout equals runtime root': reopening('worktree', (b) => b.root),
+  'protected cache child': reopening('repo', (b) => b.root + '/cache/data'),
+  'protected state child': reopening('repo', (b) => b.root + '/state/steps'),
+  'run collection itself': reopening('worktree', (b) => b.root + '/run'),
+  'checkout is session collection': reopening('worktree', (b) => b.parent),
+};
+
+const VARIATIONS: Record<string, Variation> = { ...BINDS, ...GRANTED, ...REOPEN };
+
+Then('session workspace binding handles {string}', function (kind: string) {
+  const variation = VARIATIONS[kind];
+  if (variation === undefined) assert.fail(kind);
+  const b = bindingOf();
+  const { refusal, expected } = variation(b);
+  const bind = () => bindSessionWorkspace(b.settings, b.work, b.root, b.run, b.parent);
   if (refusal) assert.throws(bind, new RegExp(refusal));
   else {
     bind();
-    assert.deepEqual(settings.filesystem.allowRead, expected);
+    assert.deepEqual(b.settings.filesystem.allowRead, expected);
   }
 });
 

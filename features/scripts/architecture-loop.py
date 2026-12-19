@@ -47,39 +47,55 @@ class StaticDiagram(ET.TreeBuilder):
         raise ValueError("document types are not part of the diagram")
 
 
+ELEMENTS = {
+    f"{{{ns['s']}}}{name}"
+    for name in ("svg", "g", "title", "desc", "defs", "marker", "path", "rect", "text", "line", "polyline",
+                 "circle", "style", "animate", "animateMotion")
+}
+ATTRIBUTES = set(
+    "aria-label aria-labelledby data-components data-from data-to data-status data-type-role id role viewBox width height x x1 x2 y y1 y2 rx "
+    "font-family font-size font-weight text-anchor transform d points fill stroke stroke-width "
+    "stroke-dasharray marker-end marker-start markerHeight markerWidth orient refX refY "
+    "cx cy r opacity stroke-linecap stroke-linejoin stroke-dashoffset class "
+    "attributeName values keyTimes keyPoints calcMode dur repeatCount path".split()
+)
+
+
+def check_attributes(node, markers):
+    assert node.tag in ELEMENTS, node.tag
+    assert node.attrib.keys() <= ATTRIBUTES, (node.tag, node.attrib.keys() - ATTRIBUTES)
+    # The components a group depicts (features/repository/diagram-components.feature): on a group only, and a list of
+    # component paths, nothing that a renderer could read as a reference.
+    if "data-components" in node.attrib:
+        assert node.tag == f"{{{ns['s']}}}g", (node.tag, "data-components")
+        assert re.fullmatch(r"[a-z][a-z0-9-]*(/[a-z][a-z0-9-]*)?( [a-z][a-z0-9-]*(/[a-z][a-z0-9-]*)?)*", node.attrib["data-components"]), node.attrib["data-components"]
+    for key in ("fill", "stroke"):
+        if key in node.attrib:
+            assert re.fullmatch(r"none|#[0-9a-fA-F]{6}", node.attrib[key]), (key, node.attrib[key])
+    for key in ("marker-start", "marker-end"):
+        if key in node.attrib:
+            reference = node.attrib[key]
+            assert re.fullmatch(r"url\(#[A-Za-z_][\w.-]*\)", reference) and reference in markers, (key, reference)
+
+
+def check_children(node, root):
+    held = CHILDREN[local(node)]
+    for child in node:
+        name = local(child)
+        allowed = held | ({"comment"} if node is root else set())
+        assert name in allowed, f"{name} inside {local(node)}; {local(node)} holds {', '.join(sorted(allowed)) or 'no element'}"
+        if local(node) == "marker":
+            assert len(child) == 0, f"{local(child[0])} in a path of a marker; it holds no element"
+
+
 def read_static_diagram(path):
     assert path.is_file() and not path.is_symlink(), "expected a regular diagram file"
     root = ET.parse(path, parser=ET.XMLParser(target=StaticDiagram(insert_comments=True))).getroot()
-    elements = {
-        f"{{{ns['s']}}}{name}"
-        for name in ("svg", "g", "title", "desc", "defs", "marker", "path", "rect", "text", "line", "polyline",
-                     "circle", "style", "animate", "animateMotion")
-    }
     markers = {f"url(#{marker.attrib['id']})" for marker in root.findall("s:defs/s:marker", ns)}
-    attributes = set(
-        "aria-label aria-labelledby data-components data-from data-to data-status data-type-role id role viewBox width height x x1 x2 y y1 y2 rx "
-        "font-family font-size font-weight text-anchor transform d points fill stroke stroke-width "
-        "stroke-dasharray marker-end marker-start markerHeight markerWidth orient refX refY "
-        "cx cy r opacity stroke-linecap stroke-linejoin stroke-dashoffset class "
-        "attributeName values keyTimes keyPoints calcMode dur repeatCount path".split()
-    )
     for node in root.iter():
         if node.tag is ET.Comment:
             continue
-        assert node.tag in elements, node.tag
-        assert node.attrib.keys() <= attributes, (node.tag, node.attrib.keys() - attributes)
-        # The components a group depicts (features/repository/diagram-components.feature): on a group only, and a list of
-        # component paths, nothing that a renderer could read as a reference.
-        if "data-components" in node.attrib:
-            assert node.tag == f"{{{ns['s']}}}g", (node.tag, "data-components")
-            assert re.fullmatch(r"[a-z][a-z0-9-]*(/[a-z][a-z0-9-]*)?( [a-z][a-z0-9-]*(/[a-z][a-z0-9-]*)?)*", node.attrib["data-components"]), node.attrib["data-components"]
-        for key in ("fill", "stroke"):
-            if key in node.attrib:
-                assert re.fullmatch(r"none|#[0-9a-fA-F]{6}", node.attrib[key]), (key, node.attrib[key])
-        for key in ("marker-start", "marker-end"):
-            if key in node.attrib:
-                reference = node.attrib[key]
-                assert re.fullmatch(r"url\(#[A-Za-z_][\w.-]*\)", reference) and reference in markers, (key, reference)
+        check_attributes(node, markers)
 
     # What each element may hold is closed: a reader sees what a group or the root draws, and nothing that a title, a
     # description, a shape or a definition holds. A text or a mark there would pass the static reading unseen. So the
@@ -89,13 +105,7 @@ def read_static_diagram(path):
     for node in root.iter():
         if node.tag is ET.Comment:
             continue
-        held = CHILDREN[local(node)]
-        for child in node:
-            name = local(child)
-            allowed = held | ({"comment"} if node is root else set())
-            assert name in allowed, f"{name} inside {local(node)}; {local(node)} holds {', '.join(sorted(allowed)) or 'no element'}"
-            if local(node) == "marker":
-                assert len(child) == 0, f"{local(child[0])} in a path of a marker; it holds no element"
+        check_children(node, root)
     # A marker is drawn solid: what it holds inherits from the definitions and the marker, not from the shape that
     # names it, so a dash there would draw a dashed note on that shape, in the group of class motion too.
     for definitions in root.findall("s:defs", ns):
@@ -175,6 +185,52 @@ def check_lit_dash(node):
     assert stroke >= length - 1e-6, f"{refused}: its stroke is shorter than its path"
 
 
+def check_animation(node):
+    assert node.attrib.get("repeatCount") == "indefinite", ("repeatCount", node.attrib.get("repeatCount"))
+    assert re.fullmatch(r"\d+(?:\.\d+)?s", node.attrib.get("dur", "")), ("dur", node.attrib.get("dur"))
+    # A motion slower than a reader waits for is a still image: its first frame is what is seen.
+    assert 0 < float(node.attrib["dur"][:-1]) <= MAX_DURATION, ("dur", node.attrib["dur"])
+    assert node.attrib.get("calcMode") in ("linear", "discrete"), ("calcMode", node.attrib.get("calcMode"))
+    for key in ("values", "keyTimes", "keyPoints"):
+        if key in node.attrib:
+            assert NUMBERS.fullmatch(node.attrib[key]), (key, node.attrib[key])
+    if node.tag == f"{{{ns['s']}}}animate":
+        assert node.attrib.get("attributeName") in ANIMATED, ("attributeName", node.attrib.get("attributeName"))
+        assert "path" not in node.attrib and "keyPoints" not in node.attrib, "animate moves nothing along a path"
+    else:
+        assert "attributeName" not in node.attrib and "values" not in node.attrib, "animateMotion animates no attribute"
+        assert GEOMETRY.fullmatch(node.attrib.get("path", "")), ("path", node.attrib.get("path"))
+
+
+def check_motion_node(node, inside):
+    if id(node) in inside:
+        assert "data-status" not in node.attrib, "a mark inside the group of class motion"
+        assert not (node.tag == f"{{{ns['s']}}}text" and is_status(node)), (
+            f"a status {said(node)!r} inside the group of class motion"
+        )
+        # Nothing in it is read: a title or a description there would say a status no reader is sure to see.
+        assert local(node) not in ("title", "desc"), f"{local(node)} inside the group of class motion"
+        check_lit_dash(node)
+    else:
+        assert "opacity" not in node.attrib, f"opacity outside the group of class motion, on a {node.tag}"
+    # A dash on a group or on the root is inherited by every shape it holds, which then carries no dash to read.
+    assert not (local(node) in ("g", "svg") and "stroke-dasharray" in node.attrib), (
+        f"a dash on {local(node)} is inherited by every shape it holds"
+    )
+    # A fill of none is inherited: on a text, or on a group around one, it leaves the text unseen.
+    if node.attrib.get("fill") == "none":
+        hidden = next(node.iter(f"{{{ns['s']}}}text"), None)
+        assert hidden is None, f"a text with no fill: {hidden.text!r}"
+    if node.tag in ANIMATIONS:
+        assert id(node) in inside, "an animation outside the group of class motion"
+        check_animation(node)
+    else:
+        assert not (node.attrib.keys() & MOTION_ONLY), (node.tag, sorted(node.attrib.keys() & MOTION_ONLY))
+    for key in ("opacity", "cx", "cy", "r", "stroke-dashoffset"):
+        if key in node.attrib:
+            assert re.fullmatch(NUMBER, node.attrib[key]), (key, node.attrib[key])
+
+
 def check_motion(root):
     """Every animation sits in the one group of class motion, animates a closed list of attributes with numbers only,
     and moves along a path of plain geometry; no other element carries an attribute of an animation.
@@ -191,45 +247,7 @@ def check_motion(root):
     for node in root.iter():
         if node.tag is ET.Comment:
             continue
-        if id(node) in inside:
-            assert "data-status" not in node.attrib, "a mark inside the group of class motion"
-            assert not (node.tag == f"{{{ns['s']}}}text" and is_status(node)), (
-                f"a status {said(node)!r} inside the group of class motion"
-            )
-            # Nothing in it is read: a title or a description there would say a status no reader is sure to see.
-            assert local(node) not in ("title", "desc"), f"{local(node)} inside the group of class motion"
-            check_lit_dash(node)
-        else:
-            assert "opacity" not in node.attrib, f"opacity outside the group of class motion, on a {node.tag}"
-        # A dash on a group or on the root is inherited by every shape it holds, which then carries no dash to read.
-        assert not (local(node) in ("g", "svg") and "stroke-dasharray" in node.attrib), (
-            f"a dash on {local(node)} is inherited by every shape it holds"
-        )
-        # A fill of none is inherited: on a text, or on a group around one, it leaves the text unseen.
-        if node.attrib.get("fill") == "none":
-            hidden = next(node.iter(f"{{{ns['s']}}}text"), None)
-            assert hidden is None, f"a text with no fill: {hidden.text!r}"
-        if node.tag in ANIMATIONS:
-            assert id(node) in inside, "an animation outside the group of class motion"
-            assert node.attrib.get("repeatCount") == "indefinite", ("repeatCount", node.attrib.get("repeatCount"))
-            assert re.fullmatch(r"\d+(?:\.\d+)?s", node.attrib.get("dur", "")), ("dur", node.attrib.get("dur"))
-            # A motion slower than a reader waits for is a still image: its first frame is what is seen.
-            assert 0 < float(node.attrib["dur"][:-1]) <= MAX_DURATION, ("dur", node.attrib["dur"])
-            assert node.attrib.get("calcMode") in ("linear", "discrete"), ("calcMode", node.attrib.get("calcMode"))
-            for key in ("values", "keyTimes", "keyPoints"):
-                if key in node.attrib:
-                    assert NUMBERS.fullmatch(node.attrib[key]), (key, node.attrib[key])
-            if node.tag == f"{{{ns['s']}}}animate":
-                assert node.attrib.get("attributeName") in ANIMATED, ("attributeName", node.attrib.get("attributeName"))
-                assert "path" not in node.attrib and "keyPoints" not in node.attrib, "animate moves nothing along a path"
-            else:
-                assert "attributeName" not in node.attrib and "values" not in node.attrib, "animateMotion animates no attribute"
-                assert GEOMETRY.fullmatch(node.attrib.get("path", "")), ("path", node.attrib.get("path"))
-        else:
-            assert not (node.attrib.keys() & MOTION_ONLY), (node.tag, sorted(node.attrib.keys() & MOTION_ONLY))
-        for key in ("opacity", "cx", "cy", "r", "stroke-dashoffset"):
-            if key in node.attrib:
-                assert re.fullmatch(NUMBER, node.attrib[key]), (key, node.attrib[key])
+        check_motion_node(node, inside)
 
 
 MARKS = {"ready": "ready", "next": "next", "na": "n/a"}
@@ -248,6 +266,21 @@ def check_marks(root, name):
             assert re.fullmatch(r"gap [A-Z][A-Za-z0-9-]*( [A-Z][A-Za-z0-9-]*)*", badges[0]), f"{group.get('id')}: gap badge {badges[0]!r}"
         else:
             assert badges[0] == MARKS[status], f"{group.get('id')}: badge {badges[0]!r} does not say {status}"
+
+
+def badge_words(group):
+    return [node.text for node in group if local(node) == "text" and node.get("data-type-role") == "badge"]
+
+
+def check_dashed_notes(setup, name):
+    parent_of = {child: node for node in setup.iter() for child in node}
+    for shape in setup.iter():
+        if shape.tag is ET.Comment or "stroke-dasharray" not in shape.attrib:
+            continue
+        group = parent_of.get(shape)
+        assert group is not None and local(group) == "g" and "next" in badge_words(group), (
+            f"{name}: dashed note without its next badge"
+        )
 
 
 arguments = sys.argv[1:]
@@ -274,13 +307,4 @@ if roles["--setup"] is not None:
     check_typography(setup)
     # A dashed note says what is still to prove: the group it sits in, directly, carries the next badge beside it,
     # whatever the shape and wherever the group (no group carries a dash, read_static_diagram holds it).
-    parent_of = {child: node for node in setup.iter() for child in node}
-    for shape in setup.iter():
-        if shape.tag is ET.Comment or "stroke-dasharray" not in shape.attrib:
-            continue
-        group = parent_of.get(shape)
-        badges = [node.text for node in (group if group is not None else [])
-                  if local(node) == "text" and node.get("data-type-role") == "badge"]
-        assert group is not None and local(group) == "g" and "next" in badges, (
-            f"{roles['--setup']}: dashed note without its next badge"
-        )
+    check_dashed_notes(setup, roles["--setup"])

@@ -97,3 +97,23 @@ export function caseVariant(path: string): string {
   assert.notEqual(swapped, name, `a name without a letter has no case variant: ${path}`);
   return join(dirname(path), swapped);
 }
+
+/**
+ * A text whose credential shapes are composed at run time, so that no file of the repository holds one
+ * (`features/repository/no-credential-shape.feature`): `<anthropic api key>`, `<github token>`, and
+ * `<anthropic key cut by a zero-width character>` (escaped as JSON, `\u200b`).
+ */
+export function withComposedCredentials(text: string): string {
+  const anthropic = ['sk', 'ant', 'api03', 'A'.repeat(16)].join('-');
+  return text
+    .replaceAll('<anthropic api key>', anthropic)
+    .replaceAll('<github token>', `${'gh'}p_${'A'.repeat(24)}`)
+    .replaceAll(
+      '<github token cut by a zero-width character and a combining mark>',
+      `${'gh'}p_${'A'.repeat(12)}\\u200b\\u0301${'A'.repeat(12)}`,
+    )
+    .replaceAll(
+      '<anthropic key cut by a zero-width character>',
+      `${'sk'}-ant-\\u200bapi03-${'A'.repeat(12)}`,
+    );
+}

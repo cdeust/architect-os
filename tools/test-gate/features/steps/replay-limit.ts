@@ -18,16 +18,10 @@ import { parse } from 'yaml';
 import type { MutantRecord } from '../../src/domain/mutation.js';
 import type { ReplayCase, RunResult } from '../../src/domain/replay.js';
 import { limitAlarm, projectedRunMs, runLimitMs, type ReplayLimit } from '../../src/domain/replay-limit.js';
-import { CONFIG_PATH } from '../../src/infrastructure/gate.js';
+import { CONFIG_PATH } from '../../src/infrastructure/config.js';
 import { runHostedGate } from '../../src/infrastructure/hosted-gate.js';
 import { Workspace } from '../../src/infrastructure/workspace.js';
-import {
-  replayAll,
-  runRecorder,
-  type ReplayRun,
-  type Runner,
-  type Timed,
-} from '../../src/infrastructure/replay.js';
+import { replayAll, type ReplayRun, type Runner, type Timed } from '../../src/infrastructure/replay.js';
 import { parseReplayLimit, REPLAY_LIMIT } from '../../src/infrastructure/replay-limit.js';
 import { command } from './hosted.js';
 import { replayLimitFixture } from './replay-limit-fixture.js';
@@ -320,7 +314,7 @@ const pickleOf = (status: string) => ({
   pickleSteps: 1,
   attempts: [{ attempt: 0, willBeRetried: false, steps: [{ name: 'step « a step »', status }] }],
 });
-const passed: RunResult = { timedOut: false, run: { pickles: [pickleOf('PASSED')], runHooks: [] } };
+export const passed: RunResult = { timedOut: false, run: { pickles: [pickleOf('PASSED')], runHooks: [] } };
 const failed: RunResult = { timedOut: false, run: { pickles: [pickleOf('FAILED')], runHooks: [] } };
 type Script = { call: 'discover' | 'run'; tests: string[]; limit: number; answer: Timed }[];
 const stopped: RunResult = { timedOut: true, run: { failure: 'arrêté à sa limite' } };
@@ -451,61 +445,19 @@ Then(
   },
 );
 
-Then('a refused local replay leaves no receipt of runs', function () {
-  assert.equal(repository(this).exists('reports/mutation/replay-runs.json'), false);
+Then('a refused local replay leaves no receipt of runs nor their journal', function () {
+  const repo = repository(this);
+  assert.equal(repo.exists('reports/mutation/replay-runs.json'), false);
+  assert.equal(repo.exists('reports/mutation/replay-runs.ndjson'), false);
 });
 
-// The receipt of an earlier replay, which a replay that is refused must not leave behind and one that runs must replace.
-Given('the gate repository holds the receipt of runs of an earlier replay', function () {
+// The receipt of an earlier replay and its journal, which a replay that is refused must not leave behind and one that
+// runs must replace.
+Given('the gate repository holds the receipt of runs of an earlier replay and its journal', function () {
   const repo = repository(this);
   repo.write('reports/mutation/replay-runs.json', '{"report":"stale","runs":[]}\n');
+  repo.write('reports/mutation/replay-runs.ndjson', '{"header":{"report":"stale"},"lists":["runs"]}\n');
   assert.equal(repo.exists('reports/mutation/replay-runs.json'), true);
-});
-
-Then('a replay that throws after two runs leaves the receipt of those runs', async function () {
-  const repo = repository(this);
-  const file = 'src/thrown.mjs';
-  const source = 'export const original = true;\n';
-  repo.write(file, source);
-  const location = 'specs/thrown.feature:4';
-  const make = (id: string): ReplayCase => ({
-    file,
-    source,
-    mutated: 'export const original = false;\n',
-    tests: [location],
-    fallback: [],
-    problem: null,
-    mutant: { id, status: 'Survived' } as MutantRecord,
-    expectation: { survives: true },
-  });
-  let calls = 0;
-  const runner: Runner = {
-    async run() {
-      calls++;
-      if (calls === 3) throw new Error('the replay stops here');
-      return { result: passed, ms: 40 + calls };
-    },
-  };
-  const written: string[] = [];
-  const recorder = runRecorder((runs) => written.push(JSON.stringify(runs)));
-  await assert.rejects(
-    replayAll([make('a'), make('b'), make('c')], repo.workspace(), runner, 20_000, { onRun: recorder.onRun }),
-    /the replay stops here/,
-  );
-  const run = (id: string, elapsedMs: number) => ({
-    file,
-    id,
-    kind: 'mutant',
-    scenarios: 1,
-    limitMs: 20_000,
-    timedOut: false,
-    elapsedMs,
-  });
-  assert.deepEqual(
-    written.map((text) => JSON.parse(text)),
-    [[run('a', 41)], [run('a', 41), run('b', 42)]],
-  );
-  assert.equal(repo.read(file), source);
 });
 
 Then('the local replay left the receipt of its report with no run', function () {
@@ -624,14 +576,13 @@ Then(
       // A workspace without the lease, which alone may apply a mutant: the lane stops at its first mutant, before
       // any run of cucumber-js and before any mutant ends (GATE_ACTIVE_LEASE_REQUIRED), as a lane killed then would.
       let text = '';
-      const status = await runHostedGate(
-        ['replay', String(lane)],
-        repo.dir,
-        { write: (chunk) => (text += chunk) },
-        new Workspace(repo.dir),
-        // The lanes were planned by the gate of a change: so is this replay, whatever the environment of the suite.
-        {},
-      );
+      const status = await runHostedGate(['replay', String(lane)], {
+        root: repo.dir,
+        out: { write: (chunk) => (text += chunk) },
+        workspace: new Workspace(repo.dir),
+        // The lanes were planned by the gate of a change: so is this replay, now: whatever the environment of the suite.
+        env: {},
+      });
       assert.notEqual(status, 0, text);
       assert.match(text, /GATE_ACTIVE_LEASE_REQUIRED/);
       assert.equal(repo.exists(output + '/replay.json'), false);

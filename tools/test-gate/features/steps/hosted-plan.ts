@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { fixtureThroughput } from './full-throughput-fixture.js';
 import { lanesForFiles, lanesWorth, type LanePolicy } from '../../src/domain/hosted-lanes.js';
 import { runHostedGate } from '../../src/infrastructure/hosted-gate.js';
 import {
   HOSTED_COSTS,
+  FULL_THROUGHPUT,
   HOSTED_LANES,
-  HOSTED_LANES_FULL,
   parseLanePolicy,
   parseMutationCosts,
   planHostedSlices,
@@ -28,7 +28,7 @@ import {
   type GateWorld,
 } from './repository.js';
 
-type Mutant = Lot['mutants'][number];
+export type Mutant = Lot['mutants'][number];
 /** What a hosted command needs of a checkout: where it is, and its report tree. */
 export interface Checkout {
   readonly dir: string;
@@ -38,21 +38,23 @@ export interface Checkout {
 const COMMITTED = (name: string) => fileURLToPath(new URL('../../' + name, import.meta.url));
 const ANNOUNCED = 'reports/mutation-lanes.json';
 const MANIFEST = 'reports/mutation-inventory.json';
-const CANARY = 'zz/canary.mjs';
+export const CANARY = 'zz/canary.mjs';
 
 /**
  * One hosted command in a checkout, as `tools/test-gate/src/hosted.ts` would run it under its lease, with `env` as the
  * environment of the job (none by default: the gate of a change, whatever the environment of the test run).
  */
 export async function hostedUnder(env: NodeJS.ProcessEnv, checkout: Checkout, ...args: string[]) {
+  // The judge is a job: it derives its plan with `lanes`, then collects on that plan (gate-run.yml, mutation-full.yml).
+  // A `lanes` that fails leaves no plan, and the collection that follows refuses before it reads one.
+  if (args[0] === 'collect') await hostedUnder(env, checkout, 'lanes');
   let output = '';
-  const status = await runHostedGate(
-    args,
-    checkout.dir,
-    { write: (text) => (output += text) },
-    checkout.workspace(),
+  const status = await runHostedGate(args, {
+    root: checkout.dir,
+    out: { write: (text) => (output += text) },
+    workspace: checkout.workspace(),
     env,
-  );
+  });
   return { status, output };
 }
 
@@ -81,11 +83,14 @@ export function fixturePolicy(maxLanes: number, laneTargetMs = 1, loadTimeMutant
   };
 }
 
-/** The lane policies of the gate of a change and of the full pass: the same fixture policy. */
-export function writeHostedPolicy(repo: GateRepository, maxLanes: number): void {
+/**
+ * The lane policy of the gate of a change, and the throughput of the full pass: at most `maxLanes` lanes, each of
+ * the full pass holding at most `capacity` covered mutants (seven: the canary's and a fixture's two files in three).
+ */
+export function writeHostedPolicy(repo: GateRepository, maxLanes: number, capacity = 7): void {
   repo.write(HOSTED_COSTS, JSON.stringify({ files: {}, fallback: 1 }));
   repo.write(HOSTED_LANES, JSON.stringify(fixturePolicy(maxLanes)));
-  repo.write(HOSTED_LANES_FULL, JSON.stringify(fixturePolicy(maxLanes)));
+  repo.write(FULL_THROUGHPUT, JSON.stringify(fixtureThroughput(maxLanes, capacity)));
 }
 
 /** The lanes the checkout plans, as its `lanes` command announces them under `env`. */
@@ -103,8 +108,8 @@ export async function plannedLanes(checkout: Checkout, env: NodeJS.ProcessEnv = 
   return lanes;
 }
 
-const point = (line: number, column: number) => ({ line, column });
-function mutant(
+export const point = (line: number, column: number) => ({ line, column });
+export function mutant(
   mutatorName: string,
   start: Mutant['start'],
   end: Mutant['end'],
@@ -112,10 +117,10 @@ function mutant(
 ): Mutant {
   return { start, end, mutatorName, replacement, ignored: null };
 }
-function lot(file: string, mutants: Mutant[], whole = true): Lot {
+export function lot(file: string, mutants: Mutant[], whole = true): Lot {
   return { file, mutants, sourceSha256: file, whole, lines: [], nativeMutants: mutants.length };
 }
-const canaryLot = () => lot(CANARY, [mutant('BlockStatement', point(1, 1), point(3, 2))]);
+export const canaryLot = () => lot(CANARY, [mutant('BlockStatement', point(1, 1), point(3, 2))]);
 const identity = (file: string, m: Mutant) =>
   JSON.stringify([file, m.start, m.end, m.mutatorName, m.replacement, m.ignored]);
 
@@ -173,13 +178,13 @@ interface Planned {
   slices: HostedSlice[];
 }
 const planned = (world: GateWorld) => world.state['hosted plan'] as Planned;
-const sourceOf = () => '\n'.repeat(2000);
+export const sourceOf = () => '\n'.repeat(2000);
 function slice(world: GateWorld, lots: Lot[], costs: MutationCosts, policy: LanePolicy): void {
   world.state['hosted plan'] = {
     lots,
     costs,
     policy,
-    slices: planHostedSlices(lots, CANARY, sourceOf, costs, policy),
+    slices: planHostedSlices({ lots, canary: CANARY, read: sourceOf, costs, policy, root: process.cwd() }),
   };
 }
 
@@ -301,8 +306,15 @@ Then('no production file in the hosted plan is collapsed whole into a single sli
 
 Then('slicing the same synthetic inventory again gives the same slices, byte for byte', function () {
   const { lots, costs, policy, slices } = planned(this);
-  const again = planHostedSlices(structuredClone(lots), CANARY, sourceOf, structuredClone(costs), {
-    ...policy,
+  const again = planHostedSlices({
+    lots: structuredClone(lots),
+    canary: CANARY,
+    read: sourceOf,
+    costs: structuredClone(costs),
+    policy: {
+      ...policy,
+    },
+    root: process.cwd(),
   });
   assert.equal(JSON.stringify(again), JSON.stringify(slices));
 });
@@ -334,128 +346,6 @@ Then(
     assert.equal(lanesForFiles(files, { loadTimeMutantMs: 1, laneTargetMs, maxLanes }), lanes);
   },
 );
-
-/** `count` files, each with one mutant that is its own body: none is taken to run at module load. */
-const separate = (count: number) =>
-  Array.from({ length: count }, (_, index) =>
-    lot(`src/separate-${String(index).padStart(2, '0')}.mjs`, [
-      mutant('ArrowFunction', point(1, 1), point(1, 9)),
-    ]),
-  );
-
-Then(
-  '{int} to {int} separate mutants worth {int} each, for a lane worth {int} and at most {int} lanes, open {string} lanes',
-  function (from: number, to: number, cost: number, laneTargetMs: number, maxLanes: number, list: string) {
-    const opened: number[] = [];
-    for (let count = from; count <= to; count++) {
-      const slices = planHostedSlices(
-        [...separate(count), canaryLot()],
-        CANARY,
-        sourceOf,
-        { fallback: cost, files: {} },
-        { loadTimeMutantMs: 1, laneTargetMs, maxLanes },
-      );
-      opened.push(slices.length);
-      assert.ok(slices.every(({ lots }) => lots.some(({ file }) => file !== CANARY)));
-    }
-    assert.deepEqual(opened, list.split(', ').map(Number));
-  },
-);
-
-const SOURCE =
-  'const loaded = "text";\nfunction body() {\n  return "inner";\n}\nconst arrow = () => "arrow";\n';
-const fingerprint = (fragment: string, { mutatorName, replacement }: Mutant) =>
-  createHash('sha256')
-    .update(JSON.stringify([fragment, mutatorName, replacement]))
-    .digest('hex')
-    .slice(0, 16);
-const loadedMutant = mutant('StringLiteral', point(1, 16), point(1, 22));
-const bodyMutant = mutant('BlockStatement', point(2, 17), point(4, 2));
-const innerMutant = mutant('StringLiteral', point(3, 10), point(3, 17));
-const arrowMutant = mutant('ArrowFunction', point(5, 15), point(5, 28));
-const arrowInner = mutant('StringLiteral', point(5, 21), point(5, 28));
-
-/**
- * The estimated cost of the lots is exactly `expected` (an even number): two lanes open when a lane is worth half of
- * it, and one when a lane is worth one more than that.
- */
-function assertEstimate(lots: Lot[], costs: MutationCosts, loadTimeMutantMs: number, expected: number): void {
-  const lanes = (laneTargetMs: number) =>
-    planHostedSlices([...lots, canaryLot()], CANARY, () => SOURCE, costs, {
-      loadTimeMutantMs,
-      laneTargetMs,
-      maxLanes: 2,
-    }).length;
-  assert.equal(expected % 2, 0);
-  assert.equal(lanes(expected / 2), 2, 'the estimate is below ' + expected);
-  assert.equal(lanes(expected / 2 + 1), 1, 'the estimate is above ' + expected);
-}
-
-Then(
-  'one mutant measured at {int}, for a lane worth {int} and at most {int} lanes, opens a single lane that holds it',
-  function (cost: number, laneTargetMs: number, maxLanes: number) {
-    const file = 'src/heavy.mjs';
-    const costs = {
-      fallback: 1,
-      files: { [file]: { fallback: 1, samples: { [fingerprint('"text"', loadedMutant)]: cost } } },
-    };
-    const policy = { loadTimeMutantMs: 1, laneTargetMs, maxLanes };
-    assert.equal(lanesWorth(cost, policy), maxLanes);
-    const slices = planHostedSlices(
-      [lot(file, [loadedMutant]), canaryLot()],
-      CANARY,
-      () => SOURCE,
-      costs,
-      policy,
-    );
-    assert.equal(slices.length, 1);
-    assert.deepEqual(slices[0]?.lots.find((entry) => entry.file === file)?.mutants, [loadedMutant]);
-  },
-);
-
-Then('a mutant no function body encloses is estimated at the cost of a load-time mutant', function () {
-  const lots = [lot('src/a.mjs', [loadedMutant]), lot('src/b.mjs', [loadedMutant])];
-  assertEstimate(lots, { fallback: 1, files: { 'src/a.mjs': { fallback: 5, samples: {} } } }, 300, 600);
-});
-
-Then('a mutant inside a block body or an arrow body keeps the fallback of its file', function () {
-  const lots = [lot('src/a.mjs', [bodyMutant, innerMutant]), lot('src/b.mjs', [arrowMutant, arrowInner])];
-  // Two mutants at the fallback of their file, 50, and two at the global one, 7.
-  assertEstimate(lots, { fallback: 7, files: { 'src/a.mjs': { fallback: 50, samples: {} } } }, 1000, 114);
-});
-
-Then('a measured sample is taken before either estimate', function () {
-  const file = 'src/a.mjs';
-  const samples = {
-    [fingerprint('"text"', loadedMutant)]: 40,
-    [fingerprint('"inner"', innerMutant)]: 60,
-  };
-  // The body itself has no sample: the fallback of its file, 10.
-  assertEstimate(
-    [lot(file, [loadedMutant, bodyMutant, innerMutant])],
-    { fallback: 1, files: { [file]: { fallback: 10, samples } } },
-    1000,
-    110,
-  );
-});
-
-Then('an ignored mutant costs nothing wherever it is', function () {
-  const ignored = (m: Mutant, replacement: string): Mutant => ({
-    ...m,
-    replacement,
-    ignored: 'a native reason',
-  });
-  const samples = { [fingerprint('"inner"', ignored(innerMutant, 'ignored'))]: 999 };
-  assertEstimate(
-    [
-      lot('src/a.mjs', [loadedMutant, ignored(loadedMutant, 'ignored')]),
-      lot('src/b.mjs', [bodyMutant, ignored(innerMutant, 'ignored')]),
-    ],
-    { fallback: 10, files: { 'src/b.mjs': { fallback: 10, samples } } },
-    300,
-    310,
-  );
-});
 
 function setField(target: Record<string, unknown>, path: string, value: unknown): void {
   const names = path.split('.');
@@ -579,13 +469,20 @@ Then('both checkouts write the same manifest for every lane, byte for byte', asy
 });
 
 async function refusesLane(checkout: Checkout, lane: number, planned: number): Promise<void> {
-  for (const name of ['inventory', 'verify', 'replay']) {
-    const outside = await hosted(checkout, name, String(lane));
-    assert.equal(outside.status, 1, outside.output);
-    assert.equal(
-      outside.output,
-      `porte de test hébergée : lot ${lane} hors du plan re-dérivé (${planned} lot(s))\n`,
-    );
+  // The inventory of a lane derives the plan and refuses a lane outside it by name.
+  const outside = await hosted(checkout, 'inventory', String(lane));
+  assert.equal(outside.status, 1, outside.output);
+  assert.equal(
+    outside.output,
+    `porte de test hébergée : lot ${lane} hors du plan re-dérivé (${planned} lot(s))\n`,
+  );
+  // The verification and the replay derive none: with no manifest of that lane, they have nothing to verify.
+  for (const [name, manifest] of [
+    ['verify', 'reports/mutation-inventory.json'],
+    ['replay', `reports/mutation-shards/${lane}/mutation-inventory.json`],
+  ]) {
+    const unproduced = await hosted(checkout, name as string, String(lane));
+    assert.deepEqual(unproduced, { status: 1, output: `porte de test hébergée : ${manifest} absent\n` });
   }
 }
 
