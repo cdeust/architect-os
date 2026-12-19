@@ -64,19 +64,21 @@ Feature: Spec planning host wire protocol
       | total       | null  |
       | next_offset | -1    |
 
-  Scenario: Retain the operator's answer and its binding to the exact action
-    Then the Spec host answer round-trips its run, digest, selections and freeform
+  # expected because: journal §333, the journal keeps the digests of the Define the operator accepted and of the spec.md the host committed, which done must give back
+  Scenario: The journal keeps the acceptance of the Define at its gate
+    Then a Spec journal with the acceptance of its Define round-trips
 
-  Scenario Outline: Reject ambiguous or malformed operator answers
-    Then the Spec host answer rejects "<change>"
+  Scenario Outline: The journal refuses a malformed acceptance of the Define
+    Then a Spec journal refuses the acceptance of its Define with "<change>"
 
     Examples:
-      | change               |
-      | prefixed run         |
-      | suffixed run         |
-      | prefixed digest      |
-      | suffixed digest      |
-      | unrecognized field   |
+      | change                 |
+      | short Define digest    |
+      | uppercase spec digest  |
+      | missing spec digest    |
+      | answer stop            |
+      | no answer              |
+      | unrecognized field     |
 
   Scenario Outline: Restore each durable journal phase with its receipts and published digests
     Then the saved Spec journal preserves phase "<phase>" and its full record

@@ -258,14 +258,6 @@ Feature: one commit per pass, made by the host on the work branch of the worktre
       And the worktree is clean for the fingerprint and for the guard of the checkout
       And a clone of the repository alone gives the start tree and the inputs of each pass
 
-  Rule: the documents of a Plan are committed with its pass, as the receipt admitted them (journal, §282)
-
-    Scenario: the spec.md and plan.md of a Plan are committed by the host with the pass, and its record hashes them
-      Given a throwaway linked worktree on the branch "step/series" for the passes
-      When the pass "p1", from a Plan, is played, its build writing "src/one.txt"
-      Then the pass "p1" exits with 0
-      And the commit of "p1" holds its spec.md and plan.md as the folder gave them, and its record hashes them
-
   Rule: the commit is the tree the checks and the reviews judged: no ignore rule of the pass hides a file from it
 
     Scenario Outline: a file the build hides by an ignore rule it wrote is refused, and the branch stays: <rule>

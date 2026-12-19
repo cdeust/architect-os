@@ -41,9 +41,8 @@ import {
 
 const SRT_CLI = createRequire(import.meta.url).resolve('@anthropic-ai/sandbox-runtime/dist/cli.js');
 
-/** Un vrai dépôt git jetable avec un worktree à `<repo>/.claude/worktrees/w`. */
-function makeRepo(): { root: string; worktree: string } {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'aos-runner-')));
+/** Un vrai dépôt git jetable, fait dans `root`, avec un worktree à `<repo>/.claude/worktrees/w` sur `step/w`. */
+export function makeRepo(root = realpathSync(mkdtempSync(join(tmpdir(), 'aos-runner-')))) {
   const repo = join(root, 'repo');
   const git = (cwd: string, ...args: string[]) =>
     execFileSync('git', ['-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], {
@@ -87,10 +86,10 @@ const readAll = async (sandbox: Sandbox): Promise<string> => {
   return out;
 };
 
-/** The throwaway repository of the scenario, created on first use and removed by the After hook. */
-export function repoOf(world: SandboxWorld): { root: string; worktree: string } {
+/** The repository of the scenario, made by `make` (a throwaway one by default) on first use, removed after it. */
+export function repoOf(world: SandboxWorld, make = makeRepo): { root: string; worktree: string } {
   if (world.state['repo'] === undefined) {
-    const repo = makeRepo();
+    const repo = make();
     world.cleanups.push(() => rmSync(repo.root, { recursive: true, force: true }));
     world.state['repo'] = repo;
   }

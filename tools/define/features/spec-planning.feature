@@ -22,7 +22,7 @@ Feature: Host the Spec planning profile before implementation
     Then Spec planning refuses a batch reissued after acknowledgment
 
   Scenario: Allow the operator to answer the producer's structured clarification
-    Then Spec planning surfaces a clarification with label-only choices
+    Then Spec planning asks the operator a clarification with label-only choices
 
   Scenario: Allow a producer to correct a rejected section under the same identifier
     Then Spec planning allows a new prompt on the same batch identifier

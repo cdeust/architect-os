@@ -110,14 +110,14 @@ label = 12 mono
 </g>
 <!-- row 3 -->
 <!-- step question -->
-<g id="step-question" role="group" aria-label="4. The operator answers Spec. On resume, a changed target or skill revision requires a new request.">
-<desc>tools/define/src/plan-spec.ts</desc>
+<g id="step-question" role="group" aria-label="4. The operator answers Spec at the terminal, then accepts spec.md: the host commits it at its gate, with a receipt.">
+<desc>tools/define/src/infrastructure/operator-terminal.ts packages/sandbox/src/stage-commit.ts</desc>
 <circle cx="78" cy="732" r="18" fill="#f1eee7"/>
 <text x="78" y="741" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#4b4038">4</text>
 <text x="112" y="740" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">&gt; plan-resume</text>
-<text x="112" y="761" data-type-role="brick-text" font-size="15" fill="#261d17">The operator answers Spec. On resume, a changed target or skill revision requires</text>
-<text x="112" y="782" data-type-role="brick-text" font-size="15" fill="#261d17">a new request.</text>
-<text x="112" y="807" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">plan-spec.ts</text>
+<text x="112" y="761" data-type-role="brick-text" font-size="15" fill="#261d17">The operator answers Spec at the terminal, then accepts spec.md: the host commits</text>
+<text x="112" y="782" data-type-role="brick-text" font-size="15" fill="#261d17">it at its gate, with a receipt.</text>
+<text x="112" y="807" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">operator-terminal.ts · stage-commit.ts</text>
 <circle cx="1160.8" cy="737" r="4" fill="#4b4038"/>
 <path d="M1153.8 737C1129 719.1 1079.4 719.1 1054.6 737" fill="none" stroke="#4b4038" stroke-width="1.7" stroke-dasharray="5 4" stroke-linecap="round" marker-end="url(#i)"/>
 </g>
@@ -136,13 +136,13 @@ label = 12 mono
 </g>
 <!-- row 5 -->
 <!-- step approve -->
-<g id="step-approve" role="group" aria-label="6. The operator types approve in a terminal; the decision binds the hashes of the document and of its manifest, and the host records it.">
+<g id="step-approve" role="group" aria-label="6. The operator types approve in a terminal; the host commits plan.md at its gate, then records the decision of its hashes.">
 <desc>tools/plan/src/infrastructure/decision.ts</desc>
 <circle cx="78" cy="960" r="18" fill="#f1eee7"/>
 <text x="78" y="969" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#4b4038">6</text>
 <text x="112" y="968" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">&gt; plan-approve</text>
-<text x="112" y="989" data-type-role="brick-text" font-size="15" fill="#261d17">The operator types approve in a terminal; the decision binds the hashes of the</text>
-<text x="112" y="1010" data-type-role="brick-text" font-size="15" fill="#261d17">document and of its manifest, and the host records it.</text>
+<text x="112" y="989" data-type-role="brick-text" font-size="15" fill="#261d17">The operator types approve in a terminal; the host commits plan.md at its gate, then</text>
+<text x="112" y="1010" data-type-role="brick-text" font-size="15" fill="#261d17">records the decision of its hashes.</text>
 <text x="112" y="1035" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">decision.ts</text>
 <circle cx="1045.6" cy="965" r="4" fill="#cf6e39"/>
 <path d="M1052.6 965C1077.4 947.1 1127 947.1 1151.8 965" fill="none" stroke="#cf6e39" stroke-width="2" stroke-linecap="round" marker-end="url(#p)"/>
@@ -174,12 +174,12 @@ label = 12 mono
 </g>
 <!-- row 8 -->
 <!-- step scouts -->
-<g id="step-scouts" role="group" aria-label="9. step checks receipt, spec.md and plan.md before launch. Scouts read past errors; the host checks citations.">
+<g id="step-scouts" role="group" aria-label="9. step checks the receipt and the three gates before launch. Scouts read past errors; the host checks citations.">
 <desc>packages/sandbox/src/step-tool.ts packages/sandbox/profiles/reviewer.json</desc>
 <circle cx="78" cy="1302" r="18" fill="#f1eee7"/>
 <text x="78" y="1311" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#4b4038">9</text>
 <text x="112" y="1310" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">&gt; run-step</text>
-<text x="112" y="1331" data-type-role="brick-text" font-size="15" fill="#261d17">step checks receipt, spec.md and plan.md before launch. Scouts read past errors;</text>
+<text x="112" y="1331" data-type-role="brick-text" font-size="15" fill="#261d17">step checks the receipt and the three gates before launch. Scouts read past errors;</text>
 <text x="112" y="1352" data-type-role="brick-text" font-size="15" fill="#261d17">the host checks citations.</text>
 <text x="112" y="1377" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">step-tool.ts · reviewer.json</text>
 <circle cx="1160.8" cy="1307" r="4" fill="#4b4038"/>
@@ -223,12 +223,12 @@ label = 12 mono
 </g>
 <!-- row 12 -->
 <!-- step pass-commit -->
-<g id="step-pass-commit" role="group" aria-label="13. The host commits the pass with spec.md and plan.md and privately binds criteria to it. Refusals go to E4, not Deliver.">
+<g id="step-pass-commit" role="group" aria-label="13. The host commits the pass above the gates and privately binds criteria to it. Refusals go to E4, not Deliver.">
 <desc>packages/sandbox/src/pass-commit.ts packages/sandbox/src/step-tool.ts</desc>
 <circle cx="78" cy="1758" r="18" fill="#f1eee7"/>
 <text x="78" y="1767" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#4b4038">13</text>
-<text x="112" y="1766" data-type-role="brick-text" font-size="15" fill="#261d17">The host commits the pass with spec.md and plan.md and privately binds criteria to</text>
-<text x="112" y="1787" data-type-role="brick-text" font-size="15" fill="#261d17">it. Refusals go to E4, not Deliver.</text>
+<text x="112" y="1766" data-type-role="brick-text" font-size="15" fill="#261d17">The host commits the pass above the gates and privately binds criteria to it.</text>
+<text x="112" y="1787" data-type-role="brick-text" font-size="15" fill="#261d17">Refusals go to E4, not Deliver.</text>
 <text x="112" y="1812" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">pass-commit.ts · step-tool.ts</text>
 <rect x="1137.8" y="1750" width="46" height="26" rx="9" fill="#f8f7f2" stroke="#61554e" stroke-width="1.3"/>
 </g>
@@ -291,8 +291,8 @@ label = 12 mono
 </g>
 <!-- marks 0 1 -->
 <!-- marker request intent-committed -->
-<g id="marker-request-intent-committed" role="group" aria-label="The intent file, committed by name · gap C-2" data-status="gap">
-<title>The intent file, committed by name · gap C-2</title>
+<g id="marker-request-intent-committed" role="group" aria-label="Each stage committed at its gate · gap C-2" data-status="gap">
+<title>Each stage committed at its gate · gap C-2</title>
 <circle cx="781" cy="422" r="10.5" fill="#f1eee7" stroke="#61554e" stroke-width="1.3"/>
 <text x="781" y="426" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="middle" fill="#61554e">1</text>
 <rect x="796" y="415" width="12" height="14" rx="3" fill="#845b00" stroke="#845b00"/>
@@ -311,6 +311,14 @@ label = 12 mono
 <!-- marks 2 0 -->
 <!-- marks 2 1 -->
 <!-- marks 3 0 -->
+<!-- marker question intent-committed -->
+<g id="marker-question-intent-committed" role="group" aria-label="Each stage committed at its gate · gap C-2" data-status="gap">
+<title>Each stage committed at its gate · gap C-2</title>
+<circle cx="781" cy="736" r="10.5" fill="#f1eee7" stroke="#61554e" stroke-width="1.3"/>
+<text x="781" y="740" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="middle" fill="#61554e">1</text>
+<rect x="796" y="729" width="12" height="14" rx="3" fill="#845b00" stroke="#845b00"/>
+<text x="816" y="740" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#845b00">gap C-2</text>
+</g>
 <!-- marks 3 1 -->
 <!-- marks 4 0 -->
 <!-- marker summary plan-approval -->

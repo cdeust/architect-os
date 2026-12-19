@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
-import { quoted, refusalsOf, refusalsSentence } from '@architect-os/sandbox';
+import { quoted, refusalsOf, refusalsSentence, type StageGate } from '@architect-os/sandbox';
 import { join, resolve } from 'node:path';
-import { specHostAnswer, specPlanningConfig } from '@architect-os/contracts';
+import { specPlanningConfig } from '@architect-os/contracts';
 import type { ApiPricing } from '@architect-os/contracts';
 import type { ClaudeModelDispatcher } from './domain/dispatcher.js';
 import { costLine, planningCost } from './domain/planning-cost.js';
@@ -16,33 +16,40 @@ interface PlanSpecProcess extends IntentTerminal {
   readonly stdout: { write(text: string): unknown };
 }
 
-const USAGE = 'usage: plan:spec <start|resume> <session> <prd-gen-plugin-root> <request.json> [answer.json]';
+/** What the command reads and writes beyond its process: the models, their cost, and the work branch. */
+export interface PlanSpecPorts {
+  /** The dispatcher of the model turns of Spec, made for the session bound. */
+  readonly dispatcher: (limitSeconds: number) => ClaudeModelDispatcher;
+  readonly meter: UsageMeter;
+  readonly pricing: ApiPricing;
+  readonly ledger: (session: string) => CostLedger;
+  /** The work branch `step/<plan step>` that receives each accepted gate, and the issuer of its receipts (§333). */
+  readonly stages: () => StageGate;
+}
+
+const USAGE = 'usage: plan:spec <start|resume> <session> <prd-gen-plugin-root> <request.json>';
 
 /**
  * `npm run plan:spec`: drive the pinned Spec bundle through drafting and independent review, each model request of
  * Spec answered by the dispatcher `dispatcher` makes for the operator's session bound (the entry gives the real one,
  * a Claude session under srt through `spec.json`). Exit 0 prints
  * the reviewed outcome with the paths of `define.json` and `reviewed-plan.json`, which `plan prepare` reads; exit 1
- * prints an outcome that is not reviewed (a question to answer on `resume`, a plan that needs attention, a failed
- * run); exit 2 refuses by name; exit 3 is a transport or producer failure. Once the host has accepted the request and
+ * prints an outcome that is not reviewed (a plan that needs attention, a failed run, a run the operator stopped at the
+ * gate of the specification); exit 2 refuses by name, a question asked without a terminal included (every answer is
+ * typed by the operator at the terminal, journal §333); exit 3 is a transport or producer failure. Once the host has accepted the request and
  * its billing, whatever the outcome, the standard error ends with the cost of the answers this command was given and of
  * the planning so far, estimated at the public API price of `pricing` from the lines `meter` read and the costs `ledger`
  * keeps for the session, never an invoice; a cost the host cannot read is named, and changes no exit code
  * (docs/design/journal/283.md). Before it, when answers of this command were refused, a line says how many and why the
  * last was: its status, type, quoted message and request id, as the proxy recorded them (journal 284).
  */
-export async function runPlanSpec(
-  proc: PlanSpecProcess,
-  dispatcher: (limitSeconds: number) => ClaudeModelDispatcher,
-  meter: UsageMeter,
-  pricing: ApiPricing,
-  ledger: (session: string) => CostLedger,
-): Promise<number> {
+export async function runPlanSpec(proc: PlanSpecProcess, ports: PlanSpecPorts): Promise<number> {
+  const { dispatcher, meter, pricing, ledger } = ports;
   const refuse = (error: string, code: number) => {
     proc.stderr.write(`architect-os plan:spec: ${error}\n`);
     return code;
   };
-  const [mode, name, root, requestFile, answerFile, ...extra] = proc.argv.slice(2);
+  const [mode, name, root, requestFile, ...extra] = proc.argv.slice(2);
   if ((mode !== 'start' && mode !== 'resume') || !name || !root || !requestFile || extra.length > 0)
     return refuse(USAGE, 2);
   // Nothing is written for a run the host refuses: not its journal, not its cost (journal 283).
@@ -52,12 +59,10 @@ export async function runPlanSpec(
     return refuse((error as Error).message, 2);
   }
   let request: ReturnType<typeof specPlanningConfig.parse>;
-  let answer: ReturnType<typeof specHostAnswer.parse> | undefined;
   try {
     // The bytes as JSON.parse reads them: a Buffer is read as its UTF-8 string, so no encoding is named.
     const read = (file: string): unknown => JSON.parse(String(readFileSync(resolve(file))));
     request = specPlanningConfig.parse(read(requestFile));
-    answer = answerFile === undefined ? undefined : specHostAnswer.parse(read(answerFile));
   } catch {
     return refuse('SPEC_REQUEST_INVALID', 2);
   }
@@ -86,14 +91,10 @@ export async function runPlanSpec(
   }
   try {
     const outcome = await runSpecPlanning(
-      proc.execPath,
-      resolve(root),
+      { node: proc.execPath, root: resolve(root) },
       name,
-      request,
-      host,
-      mode === 'resume',
-      answer,
-      proc,
+      { request, model: host, resume: mode === 'resume' },
+      { terminal: proc, stages: ports.stages },
     );
     // The outcome carries the producer's texts (a question, its options, the reasons of an outcome), written by a model
     // and read by the operator: `quoted` writes a character no one sees as an escape (journal §285).

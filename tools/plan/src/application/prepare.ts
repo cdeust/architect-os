@@ -3,10 +3,10 @@ import {
   parseDefinePlanningReply,
   parsePlanProposal,
   parseReviewedPlan,
+  specificationOfDefine,
   SPEC_DOCUMENT,
   type PlanForm,
 } from '@architect-os/contracts';
-import { renderSpecification } from './readable.js';
 
 export interface PlanSources {
   readonly define: string;
@@ -126,10 +126,10 @@ export function preparePlan(sources: PlanSources, inputs: StepInputs, form: Plan
   ].join('\n');
   // The criteria the Step covers, in the approved order: every review verdict gives one status each (R2).
   const step = { ...inputs.step, tickets: handoff.tickets, acceptance: proposal.acceptance_ids };
-  const spec = renderSpecification(form, {
+  const spec = specificationOfDefine(form, {
     step: proposal.step,
+    define: sources.define,
     define_sha256: sha256(sources.define),
-    handoff,
     review: receipt?.define_review,
   });
   const files = {

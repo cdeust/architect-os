@@ -15,6 +15,7 @@ import {
   type SpecHostResult,
 } from '@architect-os/contracts';
 import { actionDigest, driveSpec, type SpecHost } from '../../src/application/drive-spec.js';
+import { definePause, operatorStandIn, typedAnswer } from './define-gate-producer.js';
 
 const run = 'run_host_bound';
 const author = { provider: 'openai', model: 'author' };
@@ -52,8 +53,10 @@ export function fixture() {
   });
   let state: SpecHostJournal | undefined;
   const files = new Map<string, string>();
+  const { gate, host: operator } = operatorStandIn();
   const host: SpecHost = {
     async checkStartup() {},
+    ...operator,
     load: () => structuredClone(state),
     save(value) {
       state = structuredClone(value);
@@ -70,7 +73,7 @@ export function fixture() {
       files.set(path, content);
     },
   };
-  return { host, files, config };
+  return { host, files, config, gate };
 }
 // Script only the producer. The delivery fixture supplies its own stdio handoff and committed target;
 // recovery scenarios use the small audit request. Both go through the same terminal exchange.
@@ -131,6 +134,7 @@ export function passedProducer(
       axes: { scope_creep: axis, missing_edge_case: axis },
     },
   };
+  const pause = definePause(change, run_id);
   const call = async (tool: string, args: Record<string, unknown>) => {
     if (tool === 'start_pipeline') {
       assert.deepEqual(args, {
@@ -143,27 +147,26 @@ export function passedProducer(
       });
       return json({ run_id, ...(target && { state_summary: { policy_skills: target.proof } }) });
     }
+    if (tool === 'submit_action_result') return pause.submit(args);
     assert.equal(tool, 'get_pipeline_state');
     if (args['format'] === 'action') {
       assert.deepEqual(args, { run_id, format: 'action', invocation_offset: 0 });
-      return json({
-        ...page({ kind: 'done', summary: 'complete', outcome: { status: 'passed', reasons: [] } }),
-        run_id,
-      });
+      return json({ ...page(pause.action()), run_id });
     }
     if (args['format'] === 'define_handoff_v1') {
       assert.deepEqual(args, { run_id, format: 'define_handoff_v1' });
       assert.ok(define.endsWith('\n'));
-      return define.slice(0, -1);
+      return pause.define(define);
     }
     assert.deepEqual(args, { run_id, format: 'reviewed_plan_v1', plan_step: proposal.step });
+    pause.plan();
     return JSON.stringify(receipt);
   };
   return { call, define, receipt, binding };
 }
 
 Then('the Spec host verifies the {string} terminal projection', async function (change: string) {
-  const { host, files, config } = fixture();
+  const { host, files, config, gate } = fixture();
   const { call, define, receipt } = passedProducer(config, change);
   host.call = call;
   if (['Define author', 'Define review', 'Plan author', 'Plan review'].includes(change)) {
@@ -173,6 +176,7 @@ Then('the Spec host verifies the {string} terminal projection', async function (
   }
   const outcome = { status: 'reviewed', run_id: run, step: 'audit' };
   assert.deepEqual(await driveSpec(host, config, false), outcome);
+  gate.check(define, { drafter: author, reviewer }, host.load());
   assert.equal(files.get('define.json'), define);
   const written = files.get('reviewed-plan.json')!;
   assert.deepEqual(JSON.parse(written), receipt);
@@ -229,13 +233,9 @@ Then('the Spec host handles the {string} transaction', async function (change: s
       page(submitted || change === 'changed action' || change === 'acknowledged submit' ? failed : question),
     );
   };
-  const answer = {
-    run_id: change === 'foreign answer run' ? 'run_wrong_id' : run,
-    action_sha256: change === 'stale answer' ? 'e'.repeat(64) : actionDigest(question),
-    selected: ['choice'],
-    freeform: 'notes',
-  };
-  const drive = driveSpec(host, config, change !== 'new with state', answer);
+  const typed = typedAnswer(change, question);
+  host.ask = typed.ask;
+  const drive = driveSpec(host, config, change !== 'new with state');
   const errors: Record<string, string> = {
     'resume without state': 'SPEC_RUN_JOURNAL_MISMATCH',
     'new with state': 'SPEC_RUN_JOURNAL_MISMATCH',
@@ -243,8 +243,7 @@ Then('the Spec host handles the {string} transaction', async function (change: s
     'interrupted start': 'SPEC_START_OUTCOME_UNKNOWN',
     'changed action': 'SPEC_PENDING_ACTION_CHANGED',
     'uncertain submission': 'SPEC_SUBMISSION_OUTCOME_UNKNOWN',
-    'foreign answer run': 'SPEC_ANSWER_MISMATCH',
-    'stale answer': 'SPEC_ANSWER_MISMATCH',
+    'question without a terminal': 'SPEC_ANSWER_TERMINAL_REQUIRED',
     'foreign submit run': 'SPEC_ACTION_RUN_MISMATCH',
   };
   if (errors[change]) await assert.rejects(drive, new RegExp(errors[change]));
@@ -253,6 +252,7 @@ Then('the Spec host handles the {string} transaction', async function (change: s
     assert.equal(host.load()?.history[0]?.phase, 'acknowledged');
   }
   assert.equal(submitted, ['bound answer', 'foreign submit run'].includes(change) ? 1 : 0);
+  typed.check(host.load());
 });
 
 function batch(id: string) {

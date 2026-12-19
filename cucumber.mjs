@@ -103,3 +103,14 @@ export const live = {
   import: [...config.import, 'modules/broker/live/steps/**/*.ts'],
   format: ['progress'],
 };
+
+// The pinned profile is a command of the owner, `npm run plan:pinned`, never the gate nor `npm test`: its scenarios
+// play the real Spec bundle the owner staged by docs/define.md (Pin the Spec producer), named by ARCHITECT_OS_SPEC_ROOT,
+// which is not in this tree (journal §333). tools/define/pinned is outside every path above, so no other profile
+// counts it; its model turns are canned, so it spends nothing and reads no key.
+export const pinned = {
+  ...config,
+  paths: ['tools/define/pinned/**/*.feature'],
+  import: [...config.import, 'tools/define/pinned/steps/**/*.ts'],
+  format: ['progress'],
+};

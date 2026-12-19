@@ -49,6 +49,24 @@ Feature: Recover a Spec host transaction from its durable artifacts
       | changed Define |
       | changed Plan   |
 
+  # expected because: journal §333, the Plan is drafted from the Define the operator accepted at its gate and from no other; a gate that is not Spec's contract (#494) asks nothing; an acceptance written in Spec's state on disk, with no accept in the host's journal, is refused (review R2 of #494)
+  Scenario Outline: The gate of the specification refuses every other path
+    Then the gate of the specification ends "<case>" with "<ending>"
+
+    Examples:
+      | case                                 | ending                           |
+      | stopped at the gate                  | failed                           |
+      | no gate                              | SPEC_TOOL_REFUSED: get_pipeline_state |
+      | accepted on the disk of Spec         | SPEC_DEFINE_ACCEPTANCE_MISSING   |
+      | Define changed after the gate        | SPEC_DEFINE_ACCEPTANCE_MISMATCH  |
+      | specification changed after the gate | SPEC_DEFINE_ACCEPTANCE_MISMATCH  |
+      | repeated gate                        | SPEC_DEFINE_ACCEPTANCE_REPEATED  |
+      | reordered options                    | SPEC_DEFINE_ACCEPTANCE_INVALID   |
+      | multi select                         | SPEC_DEFINE_ACCEPTANCE_INVALID   |
+      | third option                         | SPEC_DEFINE_ACCEPTANCE_INVALID   |
+      | free question                        | SPEC_DEFINE_ACCEPTANCE_INVALID   |
+      | reworded question                    | SPEC_DEFINE_ACCEPTANCE_INVALID   |
+
   Scenario Outline: Resume only a matching pending transaction
     Then the Spec host handles the "<case>" transaction
 
@@ -61,8 +79,7 @@ Feature: Recover a Spec host transaction from its durable artifacts
       | changed action       |
       | uncertain submission |
       | acknowledged submit  |
-      | foreign answer run   |
-      | stale answer         |
+      | question without a terminal |
       | bound answer         |
       | foreign submit run   |
 

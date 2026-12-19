@@ -170,6 +170,28 @@ export function planApprovalReceiptSchema() {
 
 export type PlanApprovalReceipt = z.infer<ReturnType<typeof planApprovalReceiptSchema>>;
 
+/** The gates of the loop, in their order (journal §333): the intent, the specification, the Plan. */
+export const STAGES = ['intent', 'spec', 'plan'] as const;
+export type Stage = (typeof STAGES)[number];
+
+/**
+ * The receipt of a gate the operator accepted at the terminal (journal §333), as the host's issuer records it in the
+ * host authority directory under the name of the gate's commit: the series, the gate, the SHA-256 of the document the
+ * commit adds and the commit itself. The author of a commit proves nothing; this receipt, which no session can write,
+ * is what makes a commit of the work branch a gate.
+ */
+export function stageReceiptSchema() {
+  return z.strictObject({
+    version: z.literal(1),
+    series: z.string().min(1),
+    stage: z.enum(STAGES),
+    sha256: approvalDigest(),
+    commit: z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/),
+  });
+}
+
+export type StageReceipt = z.infer<ReturnType<typeof stageReceiptSchema>>;
+
 /** ai-architect-mcp-spec packages/orchestration/src/verified-plan.ts, verified_plan_v1. */
 export function parseVerifiedPlanReply(content: readonly unknown[]) {
   const [part] = z.tuple([z.object({ type: z.literal('text'), text: z.string() })]).parse(content);

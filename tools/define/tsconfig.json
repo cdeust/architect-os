@@ -1,6 +1,6 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": { "outDir": "dist", "rootDir": "." },
-  "include": ["src", "features"],
+  "include": ["src", "features", "pinned"],
   "references": [{ "path": "../../packages/contracts" }, { "path": "../../packages/sandbox" }]
 }

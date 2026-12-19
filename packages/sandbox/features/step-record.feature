@@ -147,17 +147,17 @@ Feature: the step leaves its brief and its record in the worktree
       And the worktree keeps other bytes than the published ones in the file "<file>" of the folder
       When I run the step with the arguments "<folder>"
       Then the step exits with 2
-      And the step stderr is "architect-os step: PASS_PUBLISHED_MISMATCH: \"steps/demo/<file>\" n'a pas les octets publiés"
+      And the step stderr is "architect-os step: <refusal>"
       And the step stdout is empty
       And the work branch of the step is still at its start commit
 
       Examples:
-        | file        |
-        | brief.md    |
-        | step.json   |
-        | spec.md     |
-        | plan.md     |
-        | record.json |
+        | file        | refusal                                                                        |
+        | brief.md    | PASS_PUBLISHED_MISMATCH: \"steps/demo/brief.md\" n'a pas les octets publiés    |
+        | step.json   | PASS_PUBLISHED_MISMATCH: \"steps/demo/step.json\" n'a pas les octets publiés   |
+        | spec.md     | PASS_OUTSIDE_CHANGE                                                            |
+        | plan.md     | PASS_OUTSIDE_CHANGE                                                            |
+        | record.json | PASS_PUBLISHED_MISMATCH: \"steps/demo/record.json\" n'a pas les octets publiés |
 
     Scenario: control: the same pass whose tree keeps the published bytes is committed
       Given a step folder
@@ -291,7 +291,7 @@ Feature: the step leaves its brief and its record in the worktree
       And the step stdout is empty
       And no session was started
       And the step published nothing
-      And the fingerprint was taken 0 times
+      And the fingerprint was taken 1 times
       And the folder steps/ was not prepared
 
     Scenario Outline: a folder name that the expression refuses: <name>

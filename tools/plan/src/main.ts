@@ -9,13 +9,8 @@ import {
   unseenTextRefusal,
   type PlanForm,
 } from '@architect-os/contracts';
-import {
-  isApprovalConfirmation,
-  missingPlanSection,
-  verifiedPlanApproval,
-  planApprovalOf,
-  renderPlanSummary,
-} from './application/summary.js';
+import { missingPlanSection, verifiedPlanApproval, renderPlanSummary } from './application/summary.js';
+import { approvePlan } from './plan-approve.js';
 import { approvedReviewedPlan } from './application/admit.js';
 import {
   admissionFolder,
@@ -24,7 +19,6 @@ import {
   type AdmissionIssuers,
   type IssueNext,
 } from './infrastructure/admission.js';
-import { readApprovalLine } from './infrastructure/decision.js';
 import { loadPlanForm } from './infrastructure/forms.js';
 import { OutputRefusal, requirePrivateOutputs, writePrivateOutput } from './infrastructure/private-output.js';
 import { readStepInputs, isStepName } from './infrastructure/step-inputs.js';
@@ -110,18 +104,21 @@ export async function runPlan(
   // The command line of before §172, where the caller named the file of the decision: refused by name, never read.
   if ((action === 'approve' && extra.length === 1) || (action === 'materialize' && extra.length === 2))
     return refuse('PLAN_DECISION_ARGUMENT_REFUSED');
+  // The Plan is approved on the work branch of its target, where the host commits it (journal §333).
+  const approvable = extra.length === 2 && extra[0] === '--worktree' && isAbsolute(extra[1]!);
   if (
     !define ||
     !proposal ||
     !policy ||
     !(
-      ((action === 'prepare' || action === 'summary' || action === 'approve') && extra.length === 0) ||
+      ((action === 'prepare' || action === 'summary') && extra.length === 0) ||
+      (action === 'approve' && approvable) ||
       (action === 'materialize' && extra.length === 1) ||
       (action === 'prepare-graph' && extra.length === 2 && extra.every((path) => isAbsolute(path)))
     )
   ) {
     return refuse(
-      'usage: plan prepare <define> <proposal> <policy> | plan prepare-graph <define> <proposal> <policy> <absolute-repo> <absolute-codebase-binary> | plan summary <define> <proposal> <policy> | plan approve <define> <proposal> <policy> | plan materialize <define> <proposal> <policy> <folder>',
+      'usage: plan prepare <define> <proposal> <policy> | plan prepare-graph <define> <proposal> <policy> <absolute-repo> <absolute-codebase-binary> | plan summary <define> <proposal> <policy> | plan approve <define> <proposal> <policy> --worktree <absolute-worktree> | plan materialize <define> <proposal> <policy> <folder>',
     );
   }
 
@@ -182,25 +179,13 @@ export async function runPlan(
     return 0;
   }
   if (action === 'approve') {
-    if (!proc.readLine && (!proc.stdin?.isTTY || !proc.stdout.isTTY))
-      return refuse('PLAN_APPROVAL_TERMINAL_REQUIRED');
-    const displayed = renderPlanSummary(draft, form);
-    proc.stdout.write(displayed);
-    proc.stderr.write('\nType approve to approve this displayed Plan: ');
-    let answer: string | null;
-    try {
-      answer = await (proc.readLine ? proc.readLine() : readApprovalLine(proc.stdin!));
-    } catch {
-      return refuse('PLAN_APPROVAL_INPUT_UNAVAILABLE');
-    }
-    if (!isApprovalConfirmation(answer)) return refuse('PLAN_APPROVAL_DECLINED');
-    try {
-      // The issuer alone writes the host authority directory (journal, §172).
-      issuers.approve(planApprovalOf(draft, displayed));
-    } catch (error) {
-      return refuse(planRefusal(error, 'PLAN_APPROVAL_WRITE_FAILED'), leftBehind(error));
-    }
-    proc.stderr.write('Approved: decision recorded in the host authority directory.\n');
+    const worktree = extra[1]!;
+    const stages = () => issuers.stages(worktree);
+    const refused = await approvePlan(proc, { draft, form, stages, issuers });
+    if (refused !== undefined) return refuse(refused.code, refused.left);
+    proc.stderr.write(
+      'Approved: the Plan committed on its work branch, the decision recorded in the host authority directory.\n',
+    );
     return 0;
   }
 

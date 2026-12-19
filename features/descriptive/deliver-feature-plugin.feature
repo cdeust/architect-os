@@ -16,14 +16,15 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
     Then the plugin skill has valid frontmatter named "capture-intent" with manual invocation
     And the plugin skill helps capture an intent without deciding it
 
-  Scenario Outline: only an interactive plan start hands the real terminal to Define
+  Scenario Outline: only an interactive planning run hands the real terminal to Define and to Spec's questions
     Given a stubbed Architect OS deliver workspace
     Then planning "<mode>" with "<input>" input and "<output>" error stream uses "<stdio>" stdio
 
     Examples:
       | mode   | input    | output   | stdio    |
       | start  | terminal | terminal | inherit  |
-      | resume | terminal | terminal | captured |
+      | resume | terminal | terminal | inherit  |
+      | resume | pipe     | terminal | captured |
       | start  | pipe     | terminal | captured |
       | start  | terminal | pipe     | captured |
       | start  | pipe     | pipe     | captured |
@@ -73,7 +74,7 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
 
   Scenario: a selected Spec revision resolves to the reviewed SHA-256 through the same feature request
     Given a stubbed Architect OS deliver workspace
-    When the operator passes "request" the Spec pins "--spec-revision 2ef5006e3575d58d1e522b448583ac000561327d"
+    When the operator passes "request" the Spec pins "--spec-revision aca8e7d9eabbad1c4c246874d142571bc08e1213"
     Then the deliver tool exits with code 0
     And the generated request JSON matches the default Anthropic planning models and pinned bundle SHA-256
     And the generated policy JSON uses build model "claude-sonnet-5-5" and review model "claude-opus-5-5"
@@ -88,13 +89,13 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
     Examples:
       | operation   | pins                                                                            | reason                |
       | request     | --spec-revision main                                                            | SPEC_REVISION_UNKNOWN |
-      | request     | --spec-revision 2ef5006e                                                        | SPEC_REVISION_UNKNOWN |
-      | request     | --spec-revision 2ef5006e3575d58d1e522b448583ac000561327c                        | SPEC_REVISION_UNKNOWN |
-      | request     | --bundle-sha256 manual --spec-revision 2ef5006e3575d58d1e522b448583ac000561327d | SPEC_PIN_CONFLICT     |
-      | request     | --spec-revision 2ef5006e3575d58d1e522b448583ac000561327d --bundle-sha256 manual | SPEC_PIN_CONFLICT     |
-      | request     | --spec-revision main --spec-revision 2ef5006e3575d58d1e522b448583ac000561327d   | SPEC_PIN_CONFLICT     |
+      | request     | --spec-revision aca8e7d9                                                        | SPEC_REVISION_UNKNOWN |
+      | request     | --spec-revision aca8e7d9eabbad1c4c246874d142571bc08e1212                        | SPEC_REVISION_UNKNOWN |
+      | request     | --bundle-sha256 manual --spec-revision aca8e7d9eabbad1c4c246874d142571bc08e1213 | SPEC_PIN_CONFLICT     |
+      | request     | --spec-revision aca8e7d9eabbad1c4c246874d142571bc08e1213 --bundle-sha256 manual | SPEC_PIN_CONFLICT     |
+      | request     | --spec-revision main --spec-revision aca8e7d9eabbad1c4c246874d142571bc08e1213   | SPEC_PIN_CONFLICT     |
       | request     | --bundle-sha256 manual --bundle-sha256 manual                                   | SPEC_PIN_CONFLICT     |
-      | plan-start  | --spec-revision 2ef5006e3575d58d1e522b448583ac000561327d                        | SPEC_PIN_REQUEST_ONLY |
+      | plan-start  | --spec-revision aca8e7d9eabbad1c4c246874d142571bc08e1213                        | SPEC_PIN_REQUEST_ONLY |
       | plan-resume | --bundle-sha256 manual                                                          | SPEC_PIN_REQUEST_ONLY |
 
   Scenario: architect-os-deliver request refuses when neither Spec revision nor bundle SHA-256 is selected
@@ -134,6 +135,20 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
       | terminal | terminal | once       |
       | terminal | stream   | never      |
       | stream   | terminal | never      |
+
+  # expected because: journal §333, every question of Spec is answered at the terminal and the approved Plan is committed
+  # on the work branch of a named worktree: a file of answers, or an approval without its worktree, delegates nothing
+  Scenario Outline: a file of answers or an approval without its worktree is refused and nothing is delegated: <case>
+    Given a stubbed Architect OS deliver workspace
+    When architect-os-deliver is given <case>
+    Then the deliver tool exits with code 2 and stderr containing "<message>"
+    And nothing was delegated to the launcher and the decision file is as it was
+
+    Examples:
+      | case                                     | message                           |
+      | a file of answers for plan-resume        | SPEC_ANSWER_ARGUMENT_REFUSED      |
+      | a plan-approve without its worktree      | Worktree path must be absolute.   |
+      | a plan-approve with a relative worktree  | Worktree path must be absolute.   |
 
   Scenario Outline: the path of a decision file is refused by name and nothing is delegated: <subcommand>
     Given a stubbed Architect OS deliver workspace

@@ -33,6 +33,7 @@ import { requireStepAdmission } from '../../src/step-admission.js';
 import { FileStepStore } from '../../src/step-store-file.js';
 import { rootOf, runStep, type StepDependencies } from '../../src/step-tool.js';
 import { stepsFolder } from '../../src/steps-folder.js';
+import { stagedSteps, type StagedPass } from '../../src/stage-documents.js';
 import { fingerprintTree, writeTreeFingerprint, type TreeFingerprint } from '../../src/tree-fingerprint.js';
 import { gitInFixture } from '../git-fixture.js';
 import { admittedFixture } from './admission-fixture.js';
@@ -41,9 +42,9 @@ import { Given, PKG, Then, When, stored, type SandboxWorld } from './helpers.js'
 import { fixtureGit } from './pass-repository.js';
 
 const text = (value: string) => value.replaceAll('\\n', '\n');
-const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
+export const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 /** The date of every pass commit of the scenarios below: 18 November 2026, 09:30 UTC, in seconds. */
-const SECONDS = 1_794_994_200;
+export const SECONDS = 1_794_994_200;
 
 // --- the rules of the use case, on the in-memory adapter -------------------------------------------------------
 
@@ -336,7 +337,7 @@ Then('no branch of the in-memory pass repository holds a commit of the pass', fu
 
 // --- passes of npm run step on a throwaway linked worktree -----------------------------------------------------
 
-interface Passes {
+export interface Passes {
   repo: string;
   worktree: string;
   branch: string;
@@ -344,9 +345,11 @@ interface Passes {
   parent: string;
   witness?: string;
   builds: number;
+  /** The gates of the branch, once the passes check them (journal §333); a series from no Plan has none. */
+  gates?: (pass: StagedPass) => void;
   played: Map<string, { code: number; stdout: string; stderr: string; brief: string; step: string }>;
 }
-const passes = (world: SandboxWorld) => stored<Passes>(world, 'passes');
+export const passes = (world: SandboxWorld) => stored<Passes>(world, 'passes');
 
 const STEP_JSON = '{"build":{"model":"claude-sonnet-5-5","effort":"medium","limitSeconds":60}}\n';
 
@@ -446,7 +449,7 @@ async function play(
     reviewPolicy: () => readReviewPolicy(inMemoryDestinationTree({ commit: 'd'.repeat(40) })),
     // A target that declares no skill: these passes are about the commit, not about the skills.
     targetSkills: () => 'none',
-    steps: stepsFolder(root),
+    steps: stagedSteps(stepsFolder(root), p.gates ?? (() => undefined)),
     stage: () => assert.fail('no fresh inputs in these passes'),
     repository: gitPassRepository(root),
     stdout: out,
@@ -466,7 +469,7 @@ When('the pass {string} is played, its build writing {string}', async function (
 });
 
 /** The two documents of a Plan (journal, §282), as `plan materialize` leaves them beside the bundle. */
-const PLAN_DOCUMENTS = {
+export const PLAN_DOCUMENTS = {
   'spec.md': '# Specification: p1\n\n- **FR-1**: Keep a Set in insertion order.\n',
   'plan.md': '# Plan: p1\n\n- Plan fingerprint (SHA-256): `' + 'a'.repeat(64) + '`\n',
 };
@@ -475,22 +478,6 @@ When(
   'the pass {string}, from a Plan, is played, its build writing {string}',
   async function (name: string, path: string) {
     await play(this, name, (worktree) => write(worktree, path), PLAN_DOCUMENTS);
-  },
-);
-
-Then(
-  'the commit of {string} holds its spec.md and plan.md as the folder gave them, and its record hashes them',
-  function (name: string) {
-    const p = passes(this);
-    const [commit] = passCommits(p) as [string];
-    assert.equal(nameOf(p, commit), name);
-    const record = JSON.parse(gitInFixture(p.worktree, ['show', `${commit}:steps/${name}/record.json`])) as {
-      inputs: Record<string, string>;
-    };
-    for (const [file, text] of Object.entries(PLAN_DOCUMENTS)) {
-      assert.equal(gitInFixture(p.worktree, ['show', `${commit}:steps/${name}/${file}`]), text);
-      assert.equal(record.inputs[file], sha256(text));
-    }
   },
 );
 
@@ -543,12 +530,12 @@ Then('the pass {string} exits with 2 and the stderr {string}', function (name: s
 });
 
 /** The pass commits of the work branch, oldest first. */
-const passCommits = (p: Passes): string[] =>
+export const passCommits = (p: Passes): string[] =>
   fixtureGit(p.worktree, 'rev-list', '--reverse', `${p.first}..refs/heads/${p.branch}`)
     .split('\n')
     .filter((line) => line !== '');
 
-const nameOf = (p: Passes, commit: string): string =>
+export const nameOf = (p: Passes, commit: string): string =>
   /^Record the pass ([a-z0-9-]+) of the loop$/.exec(
     fixtureGit(p.worktree, 'log', '-1', '--format=%s', commit),
   )?.[1] ?? assert.fail(`not a pass commit: ${commit}`);

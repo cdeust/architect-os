@@ -420,7 +420,7 @@ Then(
       message,
     );
     assert.equal(
-      thrown(() => deps(this).steps.exists('demo')),
+      thrown(() => deps(this).steps.held('demo')),
       message,
     );
     assert.equal(
@@ -448,7 +448,7 @@ Then(
     for (const act of [
       () => deps(this).root(),
       () => deps(this).fingerprint(),
-      () => deps(this).steps.exists('demo'),
+      () => deps(this).steps.held('demo'),
       () => deps(this).steps.prepare(),
       () => deps(this).steps.publish('demo', { 'a.md': 'A' }),
     ]) {
@@ -531,7 +531,7 @@ Then(
     deps(this).steps.publish(name, { [first]: 'A', [second]: 'B' });
     assert.equal(readFileSync(join(root, 'steps', name, first), 'utf8'), 'A');
     assert.equal(readFileSync(join(root, 'steps', name, second), 'utf8'), 'B');
-    assert.equal(deps(this).steps.exists(name), true);
+    assert.notEqual(deps(this).steps.held(name), undefined);
   },
 );
 
@@ -729,17 +729,17 @@ Then('the entry {string} of the worktree is still {}', function (path: string, k
 });
 
 Then('the real steps folder says that {string} does not exist', function (name: string) {
-  assert.equal(tree(this).folder.exists(name), false);
+  assert.equal(tree(this).folder.held(name), undefined);
 });
 
 Then('the real steps folder says that {string} exists', function (name: string) {
-  assert.equal(tree(this).folder.exists(name), true);
+  assert.throws(() => assert.equal(tree(this).folder.held(name), undefined), /^Assert|ordinaire$/);
 });
 
 Then(
   'the real steps folder refuses {string} with {string} when asked if it exists',
   function (name: string, message: string) {
-    assert.throws(() => tree(this).folder.exists(name), { message });
+    assert.throws(() => tree(this).folder.held(name), { message });
   },
 );
 

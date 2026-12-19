@@ -12,6 +12,7 @@
 // répertoire d'autorité est jugé par un seul plancher, celui de `authority-floor.ts`, que le lecteur d'un reçu lit aussi.
 // Il donne enfin à lire, sans rien sceller ni rien créer, la preuve de spécimens qu'il dérive pour une étape
 // (`proveStepSpecimens`, journal §151) : celle à laquelle il compare le fichier de l'opérateur.
+import { admittedStagesRefusal, authorityPlace } from './admitted-stages.js';
 import {
   closeSync,
   constants,
@@ -254,21 +255,13 @@ function authorityFloor(
   worktree: string | undefined,
   create: boolean,
 ): { readonly root: string; readonly uid: number } | undefined {
-  const judged = floorOfAuthority(
-    {
-      authority: host.authority,
-      launcherCheckout: () => launcherCheckout(host.launcherRoot),
-      worktree,
-      uid: host.uid,
-    },
-    create,
-  );
+  const judged = floorOfAuthority(authorityPlace(host, worktree), create);
   if (judged?.status === 'unsafe') throw new AdmissionRefusal('ADMIT_AUTHORITY_UNSAFE', judged.left);
   return judged;
 }
 
 /** Le répertoire d'autorité où un écrivain écrit, son lieu réel, créé 0700 s'il manque (`authorityFloor`). */
-const privateAuthority = (host: AdmissionHost, worktree?: string): string =>
+export const privateAuthority = (host: AdmissionHost, worktree?: string): string =>
   authorityFloor(host, worktree, true)!.root;
 
 /**
@@ -277,7 +270,7 @@ const privateAuthority = (host: AdmissionHost, worktree?: string): string =>
  * temporaire est ensuite retiré. Un échec ne laisse jamais le nom final : au pis, un fichier temporaire que Step ne lit
  * pas.
  */
-function writeNew(path: string, text: string): void {
+export function writeNew(path: string, text: string): void {
   const temporary = join(dirname(path), `.${basename(path)}.${randomUUID()}.tmp`);
   let descriptor: number;
   try {
@@ -566,6 +559,9 @@ function verifiedStep(
     refuse('ADMIT_INPUTS_MISMATCH');
   requireApprovedDocument(approval, inputs);
   const { root, tree } = cleanWorktree(request.worktree, host);
+  // Les portes de l'étape sur sa branche (journal §333).
+  const unadmitted = admittedStagesRefusal(host, root, { name, commit: tree.commit, inputs });
+  if (unadmitted !== undefined) refuse(unadmitted);
   // Un lanceur sous le worktree serait écrit par la session même qu'il lance : son empreinte n'atteste rien.
   if (insideOrUnreadable(host.launcherRoot, root)) refuse('ADMIT_LAUNCHER_INSIDE_WORKTREE');
   const target = verifiedTarget(request.target, root, step, host);

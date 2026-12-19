@@ -2,7 +2,6 @@ import { isDeepStrictEqual } from 'node:util';
 import { createHash } from 'node:crypto';
 import {
   parseReviewedPlanReply,
-  specActionPage,
   specReceipt,
   specRunId,
   type AcceptedIntent,
@@ -10,23 +9,21 @@ import {
   type PolicySnapshot,
   type SpecAccount,
   type SpecHostAction,
-  type SpecHostAnswer,
   type SpecHostJournal,
   type SpecHostResult,
-  type SpecInvocation,
   type SpecPlanningConfig,
   type SpecReceipt,
   type SpecRoute,
 } from '@architect-os/contracts';
 import type { ClaudeModelDispatcher } from '../domain/dispatcher.js';
 import { reviewedProposal } from './verified-proposal.js';
+import { pendingAction } from './spec-pages.js';
+import { answerQuestion, requireAcceptedDefine, type OperatorHost } from './operator-answers.js';
 
 type Tool = 'start_pipeline' | 'submit_action_result' | 'get_pipeline_state';
 type Entry = SpecHostJournal['history'][number];
 type Batch = Extract<SpecHostAction, { kind: 'spawn_subagents' }>;
 type Write = Extract<SpecHostAction, { kind: 'write_file' }>;
-type ShaPage = ReturnType<typeof specActionPage.parse>;
-type ReadPage = (offset: { invocation_offset: number } | { content_offset: number }) => Promise<ShaPage>;
 
 // A known, terminal pre-run refusal, unlike a lost start response.
 export class SpecPolicyBudgetRefusal extends Error {
@@ -37,9 +34,13 @@ export class SpecPolicyBudgetRefusal extends Error {
 
 // The host drives Spec through the dispatcher's two calls; the billing it pays by is checked before Spec starts
 // (`runPlanSpec`), so the driver does not carry it.
-export interface SpecHost extends Omit<ClaudeModelDispatcher, 'billing'> {
+export interface SpecHost extends Omit<ClaudeModelDispatcher, 'billing'>, Omit<OperatorHost, 'call'> {
   checkStartup(): Promise<void>;
-  verifyIntent?(): Promise<AcceptedIntent>;
+  /**
+   * The gate of the intent: at the start, the operator accepts the text Define reads at the terminal and the host
+   * commits it; the digests of an intent file, checked again at every entry; nothing for a description.
+   */
+  verifyIntent(): Promise<AcceptedIntent | undefined>;
   readPolicy?(
     path: string,
     worktree: string,
@@ -61,107 +62,6 @@ const accountKey = ({ route, account }: SpecAccount) => JSON.stringify([route.pr
 
 function runId(reply: { run_id?: unknown } | null) {
   return specRunId.parse(reply?.run_id);
-}
-
-async function readWrite(request: ReadPage, first: ShaPage, write: Write): Promise<Write> {
-  const { run_id, __page: initial } = first;
-  if (write.content_sha256 === undefined) {
-    // Older pinned producers describe every unsliced non-batch action with zero units.
-    if (
-      initial.action_sha256 !== undefined ||
-      initial.count !== 0 ||
-      initial.total !== 0 ||
-      initial.next_offset !== null
-    )
-      throw Error('SPEC_ACTION_PAGE_INVALID');
-    return write;
-  }
-  if (initial.action_sha256 === undefined) throw Error('SPEC_ACTION_PAGE_INVALID');
-  const chunks: string[] = [];
-  let page = first;
-  let offset = 0;
-  for (;;) {
-    const { action, __page: cursor } = page;
-    if (
-      page.run_id !== run_id ||
-      cursor.action_sha256 !== initial.action_sha256 ||
-      cursor.total !== initial.total ||
-      cursor.offset !== offset
-    )
-      throw Error('SPEC_ACTION_PAGE_CHANGED');
-    switch (action.kind) {
-      case 'write_file':
-        if (action.path !== write.path || action.content_sha256 !== write.content_sha256)
-          throw Error('SPEC_ACTION_PAGE_CHANGED');
-        if (cursor.count !== action.content.length) throw Error('SPEC_ACTION_PAGE_INVALID');
-        chunks.push(action.content);
-        break;
-      default:
-        throw Error('SPEC_ACTION_PAGE_CHANGED');
-    }
-    const end = offset + cursor.count;
-    const next = cursor.next_offset;
-    if (next === null) {
-      if (end !== initial.total) throw Error('SPEC_ACTION_PAGE_INVALID');
-      break;
-    }
-    if (next <= offset || next >= initial.total || next !== end) throw Error('SPEC_ACTION_PAGE_INVALID');
-    offset = next;
-    page = await request({ content_offset: offset });
-  }
-  const content = chunks.join('');
-  if (fileDigest(content) !== write.content_sha256) throw Error('SPEC_WRITE_DIGEST_MISMATCH');
-  return { ...write, content };
-}
-
-async function pendingAction(host: SpecHost, run_id: string): Promise<SpecHostAction> {
-  const request: ReadPage = async (offset) =>
-    specActionPage.parse(
-      JSON.parse(await host.call('get_pipeline_state', { run_id, format: 'action', ...offset })),
-    );
-  // Zero invocation offset is understood by both generations, even before we know the action kind.
-  const page = await request({ invocation_offset: 0 });
-  if (page.run_id !== run_id || page.__page.offset !== 0) throw Error('SPEC_ACTION_RUN_MISMATCH');
-  if (page.action.kind === 'write_file') return readWrite(request, page, page.action);
-  if (page.action.kind !== 'spawn_subagents') {
-    if (page.__page.next_offset !== null) throw Error('SPEC_ACTION_PAGE_INVALID');
-    return page.action;
-  }
-  const batch = { ...page.action, invocations: [] as SpecInvocation[] };
-  const total = page.__page.total;
-  let action = page.action;
-  let paging = page.__page;
-  for (;;) {
-    if (paging.count !== action.invocations.length || paging.total !== total)
-      throw Error('SPEC_ACTION_PAGE_INVALID');
-    batch.invocations.push(...action.invocations);
-    const offset = paging.next_offset;
-    if (offset === null) break;
-    if (offset !== batch.invocations.length || offset >= total) throw Error('SPEC_ACTION_PAGE_INVALID');
-    const next = await request({ invocation_offset: offset });
-    if (
-      next.run_id !== run_id ||
-      next.__page.offset !== offset ||
-      next.__page.action_sha256 !== page.__page.action_sha256
-    )
-      throw Error('SPEC_ACTION_PAGE_CHANGED');
-    switch (next.action.kind) {
-      case 'spawn_subagents':
-        if (next.action.batch_id !== batch.batch_id || next.action.purpose !== batch.purpose)
-          throw Error('SPEC_ACTION_PAGE_CHANGED');
-        action = next.action;
-        paging = next.__page;
-        break;
-      default:
-        throw Error('SPEC_ACTION_PAGE_CHANGED');
-    }
-  }
-  if (
-    batch.invocations.length !== total ||
-    new Set(batch.invocations.map((item) => item.invocation_id)).size !== total
-  )
-    throw Error('SPEC_ACTION_PAGE_INVALID');
-  return batch;
 }
 
 function authorizedAccounts(config: SpecPlanningConfig) {
@@ -379,12 +279,7 @@ function checkedPolicy(host: SpecHost, source: NonNullable<SpecPlanningConfig['p
   throw Error('SPEC_POLICY_CHANGED');
 }
 
-export async function driveSpec(
-  host: SpecHost,
-  config: SpecPlanningConfig,
-  resume: boolean,
-  answer?: SpecHostAnswer,
-) {
+export async function driveSpec(host: SpecHost, config: SpecPlanningConfig, resume: boolean) {
   const authority = authorizedAccounts(config);
   const digest = actionDigest(config);
   const existing = host.load();
@@ -400,7 +295,7 @@ export async function driveSpec(
       throw Error('SPEC_POLICY_JOURNAL_MISMATCH');
     throw new SpecPolicyBudgetRefusal();
   }
-  const accepted = config.intent_source && (await host.verifyIntent?.());
+  const accepted = await host.verifyIntent();
   if (
     config.intent_source &&
     (!accepted ||
@@ -458,7 +353,7 @@ export async function driveSpec(
     return reviewedOutcome;
   }
   for (;;) {
-    const action = await pendingAction(host, run_id);
+    const action = await pendingAction((tool, args) => host.call(tool, args), run_id);
     const sha = actionDigest(action);
     let entry = state.history.at(-1);
     if (entry?.phase === 'submitting') {
@@ -504,6 +399,8 @@ export async function driveSpec(
       ) {
         throw Error('SPEC_PROJECTION_ROUTE_MISMATCH');
       }
+      // The specification the operator accepted at its gate, and no other, is the one the Plan was drafted from.
+      requireAcceptedDefine(host, state, define, scope);
       const reviewed = reviewedProposal(Buffer.from(define), run_id, config.plan_step, receipt);
       host.writeArtifact('define.json', define);
       host.writeArtifact('reviewed-plan.json', reviewed);
@@ -520,15 +417,7 @@ export async function driveSpec(
       result = confirmWrite(host, run_id, action, result);
     } else if (!result) {
       if (action.kind === 'ask_user') {
-        if (!answer) return { status: 'question' as const, run_id, action_sha256: sha, action };
-        if (answer.run_id !== run_id || answer.action_sha256 !== sha) throw Error('SPEC_ANSWER_MISMATCH');
-        result = {
-          kind: 'user_answer',
-          question_id: action.question_id,
-          selected: answer.selected,
-          freeform: answer.freeform,
-        };
-        answer = undefined;
+        result = await answerQuestion(host, state, config, action);
       } else {
         result = await dispatchBatch(host, state, entry, action, authority);
       }

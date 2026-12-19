@@ -6,9 +6,32 @@ Feature: npm run plan:spec drives Spec planning through the dispatcher port
   host itself wrote through the recovery harness of spec-host-recovery; a reviewed run from the start is proven against
   the real Spec bundle only (docs/define.md, Drive Spec planning).
 
+  # expected because: journal 283 and §333, the entry wires the host's ports, the dispatcher billed as the host's Claude
+  # mode first: a request paid otherwise is refused by it before Spec starts, without a session or a model turn
+  Scenario: The entry refuses, with the dispatcher it wires, a request paid otherwise than the host's Claude mode
+    Given a bound run for the runtime entry check
+    When the plan:spec entry starts a request paid by subscription on a host paid by API key
+    Then the entry refused it with "SPEC_BILLING_MISMATCH"
+
   Scenario: The operator corrects a material constraint and accepts only the resulting Define input
     Given a bound run for the runtime entry check
     Then the corrected private intent starts once, resumes unchanged and refuses a later edit
+
+  # expected because: journal §333, a terminal gives one line it holds per read: every line it held before the intent was shown, and a line begun, is dropped
+  Scenario Outline: What the terminal held before the gate of the intent showed it does not answer it: <held>
+    Given a bound run for the runtime entry check
+    Then the corrected private intent starts once after <held> held, resumes unchanged and refuses a later edit
+
+    Examples:
+      | held                    |
+      | two lines               |
+      | three lines             |
+      | a line and a line begun |
+
+  # expected because: journal §333, an empty line is no word: the gate of the intent asks again
+  Scenario: An empty line at the gate of the intent asks again
+    Given a bound run for the runtime entry check
+    Then the corrected private intent starts once after an empty line asked again, resumes unchanged and refuses a later edit
 
   Scenario Outline: An unaccepted input never starts Define
     Given a bound run for the runtime entry check
@@ -20,6 +43,10 @@ Feature: npm run plan:spec drives Spec planning through the dispatcher port
       | output redirected      | SPEC_INTENT_TERMINAL_REQUIRED    |
       | input redirected       | SPEC_INTENT_TERMINAL_REQUIRED    |
       | declined               | SPEC_INTENT_DECLINED             |
+      | input closed           | SPEC_INTENT_DECLINED             |
+      | typed before it was shown | SPEC_INTENT_DECLINED          |
+      | two lines held, then stop | SPEC_INTENT_DECLINED          |
+      | three lines held, then stop | SPEC_INTENT_DECLINED        |
       | old producer           | SPEC_ACCEPTED_INTENT_UNAVAILABLE |
       | changed before display | SPEC_INTENT_CHANGED              |
       | changed during display | SPEC_INTENT_CHANGED              |
@@ -132,16 +159,16 @@ Feature: npm run plan:spec drives Spec planning through the dispatcher port
       | an older producer          | 2    | SPEC_POLICY_UNAVAILABLE                                                                        |
       | a string policy input      | 2    | SPEC_POLICY_UNAVAILABLE                                                                        |
       | a missing policy target    | 2    | SPEC_POLICY_CHANGED                                                                            |
-      | no argument                | 2    | usage: plan:spec <start\|resume> <session> <prd-gen-plugin-root> <request.json> [answer.json] |
-      | an unknown mode            | 2    | usage: plan:spec <start\|resume> <session> <prd-gen-plugin-root> <request.json> [answer.json] |
-      | an empty session name      | 2    | usage: plan:spec <start\|resume> <session> <prd-gen-plugin-root> <request.json> [answer.json] |
-      | an empty plugin root       | 2    | usage: plan:spec <start\|resume> <session> <prd-gen-plugin-root> <request.json> [answer.json] |
-      | no request                 | 2    | usage: plan:spec <start\|resume> <session> <prd-gen-plugin-root> <request.json> [answer.json] |
-      | an extra argument          | 2    | usage: plan:spec <start\|resume> <session> <prd-gen-plugin-root> <request.json> [answer.json] |
+      | no argument                | 2    | usage: plan:spec <start\|resume> <session> <prd-gen-plugin-root> <request.json>             |
+      | an unknown mode            | 2    | usage: plan:spec <start\|resume> <session> <prd-gen-plugin-root> <request.json>             |
+      | an empty session name      | 2    | usage: plan:spec <start\|resume> <session> <prd-gen-plugin-root> <request.json>             |
+      | an empty plugin root       | 2    | usage: plan:spec <start\|resume> <session> <prd-gen-plugin-root> <request.json>             |
+      | no request                 | 2    | usage: plan:spec <start\|resume> <session> <prd-gen-plugin-root> <request.json>             |
+      | an extra argument          | 2    | usage: plan:spec <start\|resume> <session> <prd-gen-plugin-root> <request.json>             |
       | a missing request file     | 2    | SPEC_REQUEST_INVALID                                                                           |
       | a request that is not JSON | 2    | SPEC_REQUEST_INVALID                                                                           |
       | a request of another shape | 2    | SPEC_REQUEST_INVALID                                                                           |
-      | an answer of another shape | 2    | SPEC_REQUEST_INVALID                                                                           |
+      | a file of answers          | 2    | usage: plan:spec <start\|resume> <session> <prd-gen-plugin-root> <request.json>             |
       | a substituted bundle       | 2    | SPEC_BUNDLE_MISMATCH                                                                           |
       | a request paid by API key  | 2    | SPEC_BILLING_MISMATCH                                                                          |
       | a resume without a journal | 2    | SPEC_RUN_JOURNAL_MISMATCH                                                                      |

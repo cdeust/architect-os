@@ -7,8 +7,8 @@ const RUN_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const SHA256_RE = /^[0-9a-f]{64}$/;
 // The reviewed source pin ships inside this plugin. Neither the worktree nor the
 // installed producer supplies it. Only a request resolves it, never a resume.
-const SPEC_REVISION = '2ef5006e3575d58d1e522b448583ac000561327d';
-const SPEC_BUNDLE_SHA256 = '9593d12890b6a87b1f4d7412d30acbd2cfd1e23000bf9db698d39379cd84905c';
+const SPEC_REVISION = 'aca8e7d9eabbad1c4c246874d142571bc08e1213';
+const SPEC_BUNDLE_SHA256 = '5c705ffaf6ebf08cf8336bf3ee95bc83cb0b8639e99fdf8333578736996b67ec';
 
 function fail(message, code = 2) {
   process.stderr.write(`architect-os-deliver: ${message}\n`);
@@ -201,21 +201,18 @@ function handleRequest(flags, booleans) {
 }
 
 function handlePlanSpec(mode, flags) {
+  // Every answer to Spec is typed by the operator at the terminal (journal §333): a file of answers is refused by name.
+  if (flags.has('answer')) return fail('SPEC_ANSWER_ARGUMENT_REFUSED');
   const launcher = verifyLauncher(flags.get('launcher'));
   const worktree = requireAbsolutePath(flags.get('worktree'), 'Worktree path');
   const session = flags.get('session');
   if (!session) throw new Error('--session is required.');
   const specRoot = requireAbsolutePath(flags.get('spec-root'), 'Spec plugin root');
   const requestFile = requireAbsolutePath(flags.get('request'), 'Request file path');
-  const args = [mode, session, specRoot, requestFile];
-  const answerFile = flags.get('answer');
-  if (answerFile !== undefined) {
-    args.push(requireAbsolutePath(answerFile, 'Answer file path'));
-  }
-  // The host (not the model) confirms a private intent before its first Define. A non-terminal
-  // caller still gets the named refusal; legacy text and resume require no confirmation.
-  const result = runAos(launcher, worktree, 'plan:spec', args, {
-    inherit: mode === 'start' && process.stdin.isTTY && process.stderr.isTTY,
+  // The operator accepts the intent and the specification and answers Spec's questions at this terminal; without
+  // one the host refuses by name when a gate or a question comes.
+  const result = runAos(launcher, worktree, 'plan:spec', [mode, session, specRoot, requestFile], {
+    inherit: process.stdin.isTTY && process.stderr.isTTY,
   });
   if (result.stdout) process.stdout.write(result.stdout);
   if (result.stderr) process.stderr.write(result.stderr);
@@ -237,6 +234,8 @@ function handlePlan(action, flags) {
   const args = [action, defineFile, planFile, policyFile];
 
   if (action === 'approve') {
+    // The approved Plan is committed on the work branch of this worktree (journal §333).
+    args.push('--worktree', requireAbsolutePath(flags.get('worktree'), 'Worktree path'));
     if (!process.stdin.isTTY || !process.stdout.isTTY) return fail('PLAN_APPROVAL_TERMINAL_REQUIRED');
     const result = runAos(launcher, launcher.launcherDir, 'plan', args, { inherit: true });
     return result.status;

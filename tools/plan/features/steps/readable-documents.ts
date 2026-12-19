@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { preparePlan, type PlanSources } from '../../src/application/prepare.js';
 import { codeSpan } from '@architect-os/contracts';
 import { runPlan } from '../../src/main.js';
-import { ticketTable } from '../../src/application/readable.js';
+import { ticketTable } from '@architect-os/contracts';
 import { planApprovalOf, renderPlanSummary, verifiedPlanApproval } from '../../src/application/summary.js';
 import { loadPlanForm } from '../../src/infrastructure/forms.js';
 import { readStepInputs } from '../../src/infrastructure/step-inputs.js';

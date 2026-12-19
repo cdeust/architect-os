@@ -24,10 +24,11 @@ import { specPlanningConfig } from '@architect-os/contracts';
 import { main as runDelivery } from '../../plugins/architect-os/lib/deliver.mjs';
 import { parseStepPolicy } from '@architect-os/sandbox';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
+import { approveArgs, refusedGateCall } from './deliver-gates.js';
 
 const PINNED_BUNDLE_SHA256 = 'c'.repeat(64);
-const REVIEWED_REVISION = '2ef5006e3575d58d1e522b448583ac000561327d';
-const REVIEWED_BUNDLE = '9593d12890b6a87b1f4d7412d30acbd2cfd1e23000bf9db698d39379cd84905c';
+const REVIEWED_REVISION = 'aca8e7d9eabbad1c4c246874d142571bc08e1213';
+const REVIEWED_BUNDLE = '5c705ffaf6ebf08cf8336bf3ee95bc83cb0b8639e99fdf8333578736996b67ec';
 
 const PluginSkillSchema = z.strictObject({
   name: z.string().regex(/^[a-z][a-z0-9-]*$/),
@@ -401,6 +402,9 @@ Then('the plugin skill enforces the human-first delivery contract', function () 
   assert.match(text, /specimens\.json/, 'skill must mention hiding specimens.json');
   assert.match(text, /ARCHITECT_OS_STEP_EVIDENCE/, 'skill must mention hiding ARCHITECT_OS_STEP_EVIDENCE');
   assert.match(text, /plan-summary/, 'skill must use plan-summary for human review');
+  // Every answer to Spec is the operator's, typed at the terminal (journal §333): the skill hands no answer file.
+  assert.match(text, /never pass `--answer`/, 'skill must forbid an answer file');
+  assert.doesNotMatch(text, /action_sha256/, 'skill must not relay an answer bound to an action');
   assert.match(text, /Approve|approve/, 'skill must ask for plain human approval');
   assert.match(text, /never hash/i, 'skill must forbid self-hashing the Spec bundle');
   const guide = readFileSync(join(ROOT, 'docs/define.md'), 'utf8').split('\n');
@@ -639,8 +643,6 @@ When('architect-os-deliver runs {string} with a non-Anthropic model preset', fun
 
 When('architect-os-deliver runs the planning and delivery wrappers', function () {
   const ws = stored<DeliverWorkspace>(this, 'deliverWs');
-  const answerFile = join(ws.staging, 'answer.json');
-  writeFileSync(answerFile, '{}', 'utf8');
   const runs = [
     runDeliverBin(
       [
@@ -671,8 +673,6 @@ When('architect-os-deliver runs the planning and delivery wrappers', function ()
         ws.specRoot,
         '--request',
         ws.defineFile,
-        '--answer',
-        answerFile,
       ],
       ws.runtimeRoot,
     ),
@@ -690,20 +690,7 @@ When('architect-os-deliver runs the planning and delivery wrappers', function ()
       ],
       ws.runtimeRoot,
     ),
-    runDeliverBin(
-      [
-        'plan-approve',
-        '--launcher',
-        ws.launcher,
-        '--define',
-        ws.defineFile,
-        '--plan',
-        ws.planFile,
-        '--policy',
-        ws.policyFile,
-      ],
-      ws.runtimeRoot,
-    ),
+    runDeliverBin(approveArgs(ws), ws.runtimeRoot),
     runDeliverBin(
       [
         'plan-materialize',
@@ -1111,20 +1098,7 @@ When(
     Object.defineProperty(process.stdin, 'isTTY', { configurable: true, value: input === 'terminal' });
     Object.defineProperty(process.stdout, 'isTTY', { configurable: true, value: output === 'terminal' });
     try {
-      this.state['deliverResult'] = runDeliverBin(
-        [
-          'plan-approve',
-          '--launcher',
-          ws.launcher,
-          '--define',
-          ws.defineFile,
-          '--plan',
-          ws.planFile,
-          '--policy',
-          ws.policyFile,
-        ],
-        ws.runtimeRoot,
-      );
+      this.state['deliverResult'] = runDeliverBin(approveArgs(ws), ws.runtimeRoot);
     } finally {
       if (inputDescriptor) Object.defineProperty(process.stdin, 'isTTY', inputDescriptor);
       else Reflect.deleteProperty(process.stdin, 'isTTY');
@@ -1149,6 +1123,8 @@ Then('the approval prompt is delegated {string}', function (expected: string) {
       ws.defineFile,
       ws.planFile,
       ws.policyFile,
+      '--worktree',
+      ws.worktree,
     ]);
   } else {
     assert.equal(result.status, 2);
@@ -1311,6 +1287,14 @@ Then('the operator notes remain unchanged and no receipt is issued', function ()
   const call = JSON.parse(readFileSync(ws.logFile, 'utf8').trim());
   assert.deepEqual(call.args.slice(6, 9), ['admit', '--', 'proof']);
 });
+
+When(
+  /^architect-os-deliver is given (a file of answers for plan-resume|a plan-approve without its worktree|a plan-approve with a relative worktree)$/,
+  function (call: string) {
+    const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+    this.state['deliverResult'] = runDeliverBin(refusedGateCall(ws, call), ws.runtimeRoot);
+  },
+);
 
 When('architect-os-deliver is given the path of a decision file for {string}', function (subcommand: string) {
   const ws = stored<DeliverWorkspace>(this, 'deliverWs');

@@ -54,8 +54,12 @@
       "to": "operator",
       "kind": "return",
       "command": "plan-resume",
-      "text": "The operator answers Spec. On resume, a changed target or skill revision requires a new request.",
-      "paths": ["tools/define/src/plan-spec.ts"]
+      "text": "The operator answers Spec at the terminal, then accepts spec.md: the host commits it at its gate, with a receipt.",
+      "paths": [
+        "tools/define/src/infrastructure/operator-terminal.ts",
+        "packages/sandbox/src/stage-commit.ts"
+      ],
+      "bricks": ["intent-committed"]
     },
     {
       "id": "summary",
@@ -75,7 +79,7 @@
       "to": "host",
       "kind": "human",
       "command": "plan-approve",
-      "text": "The operator types approve in a terminal; the decision binds the hashes of the document and of its manifest, and the host records it.",
+      "text": "The operator types approve in a terminal; the host commits plan.md at its gate, then records the decision of its hashes.",
       "paths": ["tools/plan/src/infrastructure/decision.ts"],
       "bricks": ["approval-authority"]
     },
@@ -109,7 +113,7 @@
       "to": "sandbox",
       "kind": "call",
       "command": "run-step",
-      "text": "step checks receipt, spec.md and plan.md before launch. Scouts read past errors; the host checks citations.",
+      "text": "step checks the receipt and the three gates before launch. Scouts read past errors; the host checks citations.",
       "paths": ["packages/sandbox/src/step-tool.ts", "packages/sandbox/profiles/reviewer.json"]
     },
     {
@@ -146,7 +150,7 @@
       "row": 12,
       "lane": "host",
       "kind": "note",
-      "text": "The host commits the pass with spec.md and plan.md and privately binds criteria to it. Refusals go to E4, not Deliver.",
+      "text": "The host commits the pass above the gates and privately binds criteria to it. Refusals go to E4, not Deliver.",
       "paths": ["packages/sandbox/src/pass-commit.ts", "packages/sandbox/src/step-tool.ts"],
       "bricks": ["pass-credential-shapes"]
     },

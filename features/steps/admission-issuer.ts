@@ -53,6 +53,7 @@ import {
   writeHeldSpecimens,
 } from '../../packages/sandbox/features/steps/specimen-fixture.js';
 import { repoOf } from '../../packages/sandbox/features/steps/runner.js';
+import * as gates from './scenario-gates.js';
 import type { ArchitectWorld } from '../support/world.js';
 
 const SANDBOX = join(import.meta.dirname, '..', '..', 'packages', 'sandbox');
@@ -60,7 +61,8 @@ const CHECKOUT = join(SANDBOX, '..', '..');
 
 /** Git on the launcher checkout of the scenario, without any configuration of the machine. */
 function launcherGit(root: string, args: readonly string[]): void {
-  execFileSync('/usr/bin/git', args, {
+  // No background maintenance after a commit: a repack of the checkout would race the byte comparison of a scenario.
+  execFileSync('/usr/bin/git', ['-c', 'gc.auto=0', '-c', 'maintenance.auto=false', ...args], {
     cwd: root,
     stdio: 'pipe',
     env: {
@@ -121,6 +123,7 @@ function launcherCheckout(world: ArchitectWorld, specimens: (sandbox: string, mo
   specimens(sandbox, model);
   launcherGit(checkout, ['init', '-q']);
   commitLauncher(checkout, 'launcher');
+  gates.gateScenarioWorktree(world, folder);
   world.state['launcher'] = { checkout, sandbox } satisfies Launcher;
   world.state['buildModel'] = model;
 }
@@ -374,7 +377,7 @@ Then(
  * recorded, and nothing a proof or a refused admission could have added (journal, §172).
  */
 function onlyTheApproval(home: Record<string, string>): void {
-  const names = Object.keys(home).sort();
+  const names = gates.withoutGateReceipts(Object.keys(home)).sort();
   assert.deepEqual(names.slice(0, 3), [
     '.config/',
     '.config/architect-os/',
@@ -704,11 +707,8 @@ Then(
       { code: 2, out: '', err: `architect-os admit: ${code}\n` },
     );
     const authority = join(run.home, '.config', 'architect-os', 'step-admission');
-    // The approval `plan approve` recorded, and no receipt.
-    assert.deepEqual(
-      readdirSync(authority).filter((name) => !name.startsWith('approval.')),
-      [],
-    );
+    // What planning recorded, and no receipt of admission.
+    assert.deepEqual(gates.admissionReceipts(readdirSync(authority)), []);
   },
 );
 
@@ -821,8 +821,7 @@ Then(
 Then(
   'the production Step host on a clean linked worktree refuses the materialized folder without a receipt and starts no session',
   async function (this: ArchitectWorld) {
-    const folder = this.state['planFolder'] as string;
-    const { worktree } = repoOf(this);
+    const { folder, worktree } = gates.gatedScenario(this);
     const stderr = new PassThrough();
     let diagnostic = '';
     stderr.on('data', (chunk: Buffer) => (diagnostic += chunk.toString()));
@@ -1053,10 +1052,7 @@ Then(
       );
     const authority = join(scenarioHome(this), '.config', 'architect-os', 'step-admission');
     const held = existsSync(authority) ? readdirSync(authority) : [];
-    assert.deepEqual(
-      held.filter((name) => !name.startsWith('approval.')),
-      [],
-    );
+    assert.deepEqual(gates.admissionReceipts(held), []);
   },
 );
 

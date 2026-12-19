@@ -10,7 +10,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { Readable } from 'node:stream';
+import * as gates from './plan-spec-gates.js';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Given, Then, When, type IWorld } from '@cucumber/cucumber';
@@ -20,15 +20,13 @@ import { recordedAnswers } from '../../src/infrastructure/in-memory-dispatcher.j
 import { recordedUsage } from '../../src/infrastructure/in-memory-usage-meter.js';
 import { recordedCosts } from '../../src/infrastructure/in-memory-cost-ledger.js';
 import { journalCostLedger } from '../../src/infrastructure/journal-cost-ledger.js';
-import { hostBilling, startAuthProxy } from '@architect-os/sandbox';
+import { startAuthProxy } from '@architect-os/sandbox';
 import { unseenCharacters } from '@architect-os/contracts';
 import { createServer, request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { StateJournal } from '@architect-os/sandbox/state-journal';
 import type { CostLedger } from '../../src/domain/cost-ledger.js';
-import type { UsageMeter } from '../../src/domain/usage-meter.js';
 import { journalUsageMeter } from '../../src/infrastructure/journal-usage-meter.js';
-import { loadPricing } from '../../src/infrastructure/pricing.js';
 import { planningDirectory } from '../../src/planning.js';
 import { fixture, passedProducer } from './spec-host-recovery.js';
 import { runPlanSpec } from '../../src/plan-spec.js';
@@ -133,28 +131,14 @@ async function inRun(world: World, argv: (p: Plugin) => string[], env: Record<st
         argv: ['node', 'plan-spec-cli.ts', ...argv(p)],
         execPath: process.execPath,
         stdout: { write: (text: string) => out.push(text) },
-        stderr: { write: (text: string) => err.push(text) },
+        ...gates.acceptingTerminal(err),
       },
-      (limitSeconds) => {
-        limits.push(limitSeconds);
-        // As the entry makes it: billed as the host's Claude mode says, read when the dispatcher is made.
-        if (world.state['dispatcher from the mode'] === true) hostBilling(process.env);
-        return answers;
-      },
-      world.state['meter fails'] === true
-        ? {
-            begin() {
-              throw Error('the usage journal is not private');
-            },
-          }
-        : ((world.state['meter'] as UsageMeter | undefined) ?? usage),
-      loadPricing(),
-      ledgerOf,
+      gates.scenarioPorts(world, p.request.plan_step, { limits, answers, usage, ledger: ledgerOf }),
     );
     world.state['plan:spec'] = {
       code,
       stdout: out.join(''),
-      stderr: err.join(''),
+      stderr: gates.withoutIntentGate(err.join(''), p.request.feature_description),
       limits,
       turns: recorded.requests.length,
     } satisfies Ran;
@@ -273,8 +257,9 @@ const refusals: Record<string, (p: Plugin) => string[]> = {
     writeFileSync(join(p.root, 'shape.json'), JSON.stringify({ ...p.request, session_limit_seconds: 0 }));
     return ['start', SESSION, p.root, join(p.root, 'shape.json')];
   },
-  'an answer of another shape': (p) => {
-    writeFileSync(join(p.root, 'answer.json'), JSON.stringify({ run_id: 'run_fixture_native' }));
+  // Every answer is typed at the terminal (journal §333): a file of answers, the fifth argument of before, is refused.
+  'a file of answers': (p) => {
+    writeFileSync(join(p.root, 'answer.json'), JSON.stringify({ selected: ['accept'], freeform: '' }));
     return ['resume', SESSION, p.root, p.requestFile, join(p.root, 'answer.json')];
   },
   'a substituted bundle': (p) => {
@@ -436,13 +421,14 @@ async function intentRun(world: World, variant: string) {
   const start = join(directory, 'spec-started');
   const journal = join(directory, '.host.json');
   const run = async (mode: string) => {
-    const stream = Readable.from([variant === 'declined' ? 'stop\n' : 'accept\n']);
-    const stdin = Object.assign(stream, { isTTY: variant !== 'input redirected' });
+    const operator = gates.intentTerminal(variant);
+    const stdin = operator.stdin;
     let text = '';
     const stderr = {
       isTTY: variant !== 'output redirected',
       write(value: string) {
         text += value;
+        operator.stderr.write(value);
         if (variant === 'changed during display') edit();
       },
     };
@@ -460,12 +446,15 @@ async function intentRun(world: World, variant: string) {
         },
         stderr,
       },
-      () => answers,
-      recordedUsage(),
-      loadPricing(),
-      () => recordedCosts(),
+      gates.planSpecPorts(world, plugin.request.plan_step, gates.recordedPorts(answers)),
     );
     assert.equal(answers.requests.length, 0);
+    // A gate that asked took all the terminal held in raw mode, and gave it back its usual mode, on any outcome.
+    if (mode === 'start')
+      assert.deepEqual(
+        [operator.wasRaw(), operator.stdin.isRaw, operator.held()],
+        [text.includes('Type accept to start Define'), false, ''],
+      );
     // A run Spec started ends with the cost of its answers, none here; one refused before has no cost line.
     // Refused when its request is read, a run has no cost line; any other run the host accepted ends with it.
     return { text: variant === 'relative source' ? text : costOff(text), output, code };
@@ -474,7 +463,13 @@ async function intentRun(world: World, variant: string) {
   try {
     process.env = { ...prior, ...ctx.env };
     const first = await run('start');
-    if (variant !== 'accept') {
+    const accepted = ['accept', 'an empty line first'].includes(variant) || variant.endsWith('then accept');
+    // The gate of the intent commits the accepted text, byte for byte, on the work branch, and nothing else.
+    assert.equal(
+      gates.workBranch(world, 'delivery').fileText('steps/delivery/intent.md'),
+      accepted ? corrected : undefined,
+    );
+    if (!accepted) {
       assert.equal(first.code, 2, first.text);
       assert.equal(first.output, '');
       assert.equal(existsSync(start), false);
@@ -484,7 +479,7 @@ async function intentRun(world: World, variant: string) {
     const accepted_intent_v1 = { source_sha256, feature_sha256: digest(corrected) };
     assert.equal(first.code, 1, first.text);
     assert.equal(
-      first.text,
+      gates.askedOnce(first.text, variant),
       'Define input (not Plan approval):\n\n' +
         corrected.replace('\t', '\\u{9}').replace('\ufe0f', '\\u{fe0f}') +
         '\n\nSource SHA-256: ' +
@@ -515,9 +510,9 @@ async function intentRun(world: World, variant: string) {
 }
 
 Then(
-  'the corrected private intent starts once, resumes unchanged and refuses a later edit',
-  async function (this: World) {
-    await intentRun(this, 'accept');
+  /^the corrected private intent starts once(?: after (an empty line asked again|.+ held))?, resumes unchanged and refuses a later edit$/,
+  async function (this: World, after: string | null) {
+    await intentRun(this, gates.intentVariant(after));
   },
 );
 

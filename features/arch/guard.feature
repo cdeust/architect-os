@@ -53,6 +53,11 @@ Feature: Architecture guard (dependency-cruiser)
       | modules/orchestrator/src/infrastructure/zz-fixture-issuer.ts | import '../../../../packages/sandbox/src/step-admission-issuer.js'; | step-admission-issuer-only-from-the-issuing-host |
       | modules/orchestrator/features/steps/zz-fixture-issuer.ts | import '../../../../packages/sandbox/src/step-admission-issuer.js'; | step-admission-issuer-only-from-the-issuing-host |
       | gateway/src/infrastructure/zz-fixture-issuer.ts         | import '../../../packages/sandbox/src/step-admission-issuer.js'; | step-admission-issuer-only-from-the-issuing-host |
+      | tools/define/src/infrastructure/zz-fixture-issuer.ts   | import '@architect-os/sandbox/step-admission-issuer';     | step-admission-issuer-only-from-the-issuing-host |
+      | tools/define/src/application/zz-fixture-stage-issuer.ts | import '@architect-os/sandbox/stage-issuer';             | stage-issuer-only-from-the-gates              |
+      | tools/plan/src/zz-fixture-stage-issuer.ts               | import '@architect-os/sandbox/stage-issuer';             | stage-issuer-only-from-the-gates              |
+      | packages/sandbox/src/zz-fixture-stage-issuer.ts         | import './stage-issuer.js';                               | stage-issuer-only-from-the-gates              |
+      | modules/orchestrator/src/infrastructure/zz-fixture-stage-issuer.ts | import '../../../../packages/sandbox/src/stage-issuer.js'; | stage-issuer-only-from-the-gates |
       | data/src/domain/zz-fixture-cycle-a.ts                   | import './zz-fixture-cycle-b.js';\nexport const a = 1;    | no-circular                                   |
       | data/src/domain/zz-fixture-cycle-b.ts                   | import './zz-fixture-cycle-a.js';\nexport const b = 1;    | no-circular                                   |
     When the architecture guard runs

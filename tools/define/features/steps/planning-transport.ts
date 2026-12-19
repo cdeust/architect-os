@@ -19,7 +19,7 @@ import { specPlanningConfig, specHostJournal } from '@architect-os/contracts';
 import { driveSpec } from '../../src/application/drive-spec.js';
 import { fixture } from './spec-host-recovery.js';
 import { withPlanningSpec } from '../../src/infrastructure/prd-gen.js';
-import { runSpecPlanning, type ClaudeModelDispatcher } from '../../src/planning.js';
+import { planningRuns, type ClaudeModelDispatcher } from './accepting-operator.js';
 
 function plugin() {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'spec-transport-')));
@@ -240,8 +240,7 @@ Then(
       },
     };
     const session = 'A1_test-2';
-    const run = (id: string, resume = false, answer?: unknown) =>
-      runSpecPlanning(process.execPath, p.root, id, p.config, model, resume, answer);
+    const { branch, run } = planningRuns(p.root, model, p.config);
     try {
       process.env = { ...prior, ...ctx.env, ARCHITECT_OS_ADMISSION_BINDING: '' };
       await assert.rejects(run(session), { message: 'RUNTIME_ENTRY_REQUIRED' });
@@ -263,6 +262,8 @@ Then(
         });
       });
       assert.deepEqual(calls, ['authorize', 'invoke']);
+      // The gate of the intent applies to a description too: the host committed the text Define read (journal §333).
+      assert.equal(branch.fileText('steps/delivery/intent.md'), p.config.feature_description);
       assert.equal(JSON.parse(readFileSync(join(directory, 'spec-started'), 'utf8')).cortex_enabled, false);
       const result = JSON.parse(readFileSync(join(directory, 'submitted.ndjson'), 'utf8'));
       assert.deepEqual(result.responses, [
@@ -438,9 +439,8 @@ async function withStartupFixture(
   };
   try {
     process.env = { ...prior, ...ctx.env };
-    await test(p, join(ctx.root, 'state/spec-planning', session), (resume = false) =>
-      runSpecPlanning(process.execPath, p.root, session, p.config, model, resume),
-    );
+    const { run } = planningRuns(p.root, model, p.config);
+    await test(p, join(ctx.root, 'state/spec-planning', session), (resume = false) => run(session, resume));
     assert.deepEqual(dispatches, []);
   } finally {
     process.env = prior;

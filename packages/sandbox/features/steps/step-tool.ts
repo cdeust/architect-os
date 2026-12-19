@@ -1,4 +1,5 @@
 import { measureSession } from '../../src/measure.js';
+import { heldSteps } from './held-steps.js';
 import { readPlanFormText } from '../../src/intent-source.js';
 import type { DeliveryDemands } from '../../src/delivery-target.js';
 import { ClaudeBuilder, type Builder } from '../../src/builder.js';
@@ -793,9 +794,8 @@ const start = (s: Step, args: string): Promise<void> => {
         s.stage.remove();
       },
     }),
-    steps: {
+    steps: heldSteps(s.taken, () => s.repository.head().branch!, {
       prepare: () => void s.prepared.push(s.calls.length),
-      exists: (name) => s.taken.has(name),
       publish: (name, files) => {
         if (s.publication !== undefined) throw s.publication;
         s.published.set(name, { ...files });
@@ -803,7 +803,7 @@ const start = (s: Step, args: string): Promise<void> => {
           s.repository.files.set(`steps/${name}/${file}`, text);
         if (s.altered !== undefined) s.repository.files.set(`steps/${name}/${s.altered}`, 'other bytes\n');
       },
-    },
+    }),
     repository: s.repository,
     builder: s.fixtureBuilder ?? new ClaudeBuilder((...args) => deps.session(...args)),
     session: async (tool, argv, brief, limitSeconds, onOutput) => {
