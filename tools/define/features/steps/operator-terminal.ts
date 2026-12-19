@@ -181,8 +181,8 @@ When(
   },
 );
 
-When('the gate of the specification is asked with its input redirected', async function (this: World) {
-  await gate(this, ['accept\n'], 'input redirected');
+When('the gate of the specification is asked with {string}', async function (this: World, change: string) {
+  await gate(this, ['accept\n'], change);
 });
 
 Then('the gate is {word}', function (this: World, outcome: string) {

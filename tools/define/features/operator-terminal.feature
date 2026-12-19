@@ -74,6 +74,12 @@ Feature: The operator answers Spec and passes the gates at the terminal, never t
       | stop    | refused |
       |         | refused |
 
-  Scenario: The gate of the specification refuses by name without a terminal
-    When the gate of the specification is asked with its input redirected
+  Scenario Outline: The gate of the specification refuses by name without a terminal: <case>
+    When the gate of the specification is asked with "<case>"
     Then the answer is refused with "SPEC_DEFINE_TERMINAL_REQUIRED"
+
+    Examples:
+      | case                    |
+      | input redirected        |
+      | error output redirected |
+      | no input                |

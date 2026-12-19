@@ -55,7 +55,10 @@
       "kind": "return",
       "command": "plan-resume",
       "text": "The operator answers Spec at the terminal, then accepts spec.md: the host commits it at its gate, with a receipt.",
-      "paths": ["tools/define/src/infrastructure/operator-terminal.ts", "packages/sandbox/src/stage-commit.ts"],
+      "paths": [
+        "tools/define/src/infrastructure/operator-terminal.ts",
+        "packages/sandbox/src/stage-commit.ts"
+      ],
       "bricks": ["intent-committed"]
     },
     {

@@ -53,6 +53,7 @@
     "check": "node scripts/require-run.mjs && node scripts/require-sandbox-room.mjs && npm test",
     "gate": "node scripts/require-run.mjs && node scripts/require-sandbox-room.mjs && sh tools/test-gate/gate.sh",
     "broker:live": "node scripts/require-run.mjs && cucumber-js --profile live",
+    "plan:pinned": "node scripts/require-run.mjs && node scripts/require-sandbox-room.mjs && cucumber-js --profile pinned",
     "baseline:pilot": "node scripts/require-run.mjs && node --import tsx baseline/run.ts",
     "baseline:campaign": "node scripts/require-run.mjs && BASELINE_REPEATS=3 node --import tsx baseline/run.ts",
     "baseline:analyze": "node scripts/require-run.mjs && node --import tsx baseline/analyze.ts",
