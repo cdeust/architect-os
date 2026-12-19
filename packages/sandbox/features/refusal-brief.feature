@@ -382,7 +382,7 @@ Feature: the next pass of a refused step is written by the host, from what it re
         | the place before a double quote    | /srv/aos     | /home/me | \\u0022/home/me\\u0022                       | \\"<home>\\"                       |
         | a place whose dot is a dot         | /srv/a.b     | /home/me | /srv/aXb/x and /srv/a.b/x                    | /srv/aXb/x and <root>/x               |
         | a place of capitals and digits     | /Vol2/Data   | /home/me | /Vol2/Data/x and /Vol2/Xata/x and /Vol2/D1ta | <root>/x and /Vol2/Xata/x and /Vol2/D1ta |
-        | a root whose name has a key shape  | /srv/sk-ant\u002dabcdefghij | /home/me | /srv/sk-ant\u002dabcdefghij/x | <root>/x                              |
+        | a root whose name has a key shape  | /srv/sk-ant{U+002D}abcdefghij | /home/me | /srv/sk-ant{U+002D}abcdefghij/x | <root>/x                              |
 
     Scenario Outline: a section that would carry a credential is refused, and nothing is written: <case>
       Given the check "test" of the refused pass ended with the exit code <exit> and printed "<output>"
@@ -392,6 +392,9 @@ Feature: the next pass of a refused step is written by the host, from what it re
 
       Examples:
         | case                                    | exit | output                             | reason                              |
-        | an API key in a finding                 | 0    | ok                                 | use sk-ant\u002dapi03-abcdefghijk   |
-        | a GitHub token in the output of a check | 1    | GH=ghp\u005fabcdefghij0123456789   | wrong                               |
-        | a key cut by a zero width space         | 1    | sk-ant-\u200babcdefghij            | wrong                               |
+        | an API key in a finding                 | 0    | ok                                 | use sk-ant{U+002D}api03-abcdefghijk |
+        | a GitHub token in the output of a check | 1    | GH=ghp{U+005F}abcdefghij0123456789 | wrong                               |
+        | a key cut by a zero width space         | 1    | sk-ant-{U+200B}abcdefghij          | wrong                               |
+        | a key cut by a control character        | 1    | sk-ant-{U+0001}abcdefghij          | wrong                               |
+        | a key cut by a right-to-left override   | 1    | sk-ant-{U+202E}abcdefghij          | wrong                               |
+        | a key cut by a lone surrogate           | 1    | sk-ant-{U+D800}abcdefghij          | wrong                               |

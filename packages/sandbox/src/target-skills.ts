@@ -38,7 +38,7 @@ export function readTargetSkills(tree: DestinationTree, declared: readonly strin
   const skills = declared.map((name) => {
     // Le nom est une donnée de la description : relu ici, là où il devient un chemin.
     if (!skillNameSchema().safeParse(name).success)
-      throw new TargetSkillRefusal(`STEP_TARGET_SKILL_NAME: ${JSON.stringify(name)}`);
+      throw new TargetSkillRefusal(`STEP_TARGET_SKILL_NAME: ${quoted(name)}`);
     const entry = tree.entry(commit, targetSkillPath(name));
     if (entry === undefined) throw new TargetSkillRefusal(`STEP_TARGET_SKILL_MISSING: ${name}`);
     const read = destinationText(entry, targetSkillMaxBytes());

@@ -4,6 +4,7 @@ import { readPlanFormText } from '../../src/intent-source.js';
 import type { DeliveryDemands } from '../../src/delivery-target.js';
 import { ClaudeBuilder, type Builder } from '../../src/builder.js';
 import assert from 'node:assert/strict';
+import { unseenCharacters } from '@architect-os/contracts';
 import {
   chmodSync,
   existsSync,
@@ -1069,6 +1070,30 @@ Then('the step file {string} is the fixture {string}', function (name: string, f
 
 Then('the step file {string} is:', function (name: string, content: string) {
   assert.equal(readFileSync(stepFile(step(this), name), 'utf8'), `${content}\n`);
+});
+
+Then(
+  'the step file {string} holds no character a person cannot see but its line breaks',
+  function (name: string) {
+    const text = readFileSync(stepFile(step(this), name), 'utf8');
+    assert.deepEqual(
+      [...text.matchAll(unseenCharacters())].filter(([character]) => character !== '\n'),
+      [],
+    );
+  },
+);
+
+Then(
+  'the output kept in the step file {string} reads back into what the check {int} printed',
+  function (name: string, n: number) {
+    const kept = JSON.parse(readFileSync(stepFile(step(this), name), 'utf8')) as { output: string };
+    assert.equal(kept.output, checkBehaviour(step(this), n).output);
+  },
+);
+
+Then('the step file {string} names the invalid text {string}', function (name: string, code: string) {
+  const kept = JSON.parse(readFileSync(stepFile(step(this), name), 'utf8')) as { invalid?: string };
+  assert.ok(kept.invalid?.includes(code), String(kept.invalid));
 });
 
 Then('the step file {string} is exactly {string}', function (name: string, content: string) {
@@ -2247,6 +2272,12 @@ function composed(description: string): string {
     'an Anthropic API key': () => `${['sk', 'ant', 'api03'].join('-')}-${'K'.repeat(24)}`,
     'an OAuth token of Anthropic': () => `${['sk', 'ant', 'oat01'].join('-')}-${'T'.repeat(24)}`,
     'a GitHub token': () => `${['gh', 'p'].join('')}_${'g'.repeat(36)}`,
+    // JSON.stringify writes U+0001 as an escape: in the text of a step.json, the key is cut by six visible characters.
+    // U+202E reverses what follows it; U+FE0F renders as nothing; the backtick would close a fence.
+    'a text that reverses the display and holds a backtick': () =>
+      `wrong${String.fromCharCode(0x202e, 0xfe0f)} \`x\``,
+    'an Anthropic API key cut by a control character': () =>
+      `${['sk', 'ant', 'a'].join('-')}${String.fromCharCode(1)}pi03-${'K'.repeat(24)}`,
   };
   const shape = shapes[description];
   if (shape !== undefined) return shape();

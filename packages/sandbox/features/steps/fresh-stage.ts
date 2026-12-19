@@ -190,6 +190,17 @@ Then('the fresh stage holds nothing', function () {
   assert.deepEqual(stage(this).holds(), {});
 });
 
+Then(
+  'writing the name written {string} to the fresh stage fails with the message:',
+  function (written: string, message: string) {
+    const name = JSON.parse(`"${written}"`) as string;
+    assert.throws(
+      () => stage(this).stage.write({ [name]: textOf(name) }),
+      (error: Error) => error.message === message,
+    );
+  },
+);
+
 Then('writing {string} to the fresh stage fails with {string}', function (name: string, message: string) {
   assert.throws(
     () => stage(this).stage.write({ [name]: textOf(name) }),

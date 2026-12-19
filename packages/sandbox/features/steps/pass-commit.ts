@@ -1166,6 +1166,8 @@ const KEY_PLACES: Readonly<Record<string, (key: string) => [path: string, text: 
   'the work of the pass': (key) => ['src/key.ts', `export const key = '${key}';\n`],
   'the brief of the published folder': (key) => ['steps/p1/brief.md', `Build with ${key}.\n`],
   'the name of a file': (key) => [`keys/${key}.txt`, 'named\n'],
+  // The key's first hyphen as a JSON escape writes it: the reading of the bytes of a file.
+  'the name of a file, with an escape': (key) => [`keys/${key.replace('-', '\\u002d')}.txt`, 'named\n'],
   'a file whose name holds a format character and a backtick': (key) => ['a\u200b`.txt', `${key}\n`],
 };
 

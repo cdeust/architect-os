@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
+import { unseenCharacters } from '@architect-os/contracts';
 import { baseDefects, readErrorBase, type ErrorBase } from '../../src/error-base.js';
 import { reflectionJsonSchema } from '../../src/reflection.js';
 import {
@@ -468,6 +469,13 @@ Then('the reflection printed {string}', function (line: string) {
 });
 
 const summary = (r: Reflect) => JSON.parse(r.stdout) as Record<string, unknown>;
+
+Then('the reflection printed no character a person cannot see but its line break', function () {
+  const unseen = [...reflectOf(this).stdout.matchAll(unseenCharacters())].filter(
+    ([character]) => character !== '\n',
+  );
+  assert.deepEqual(unseen, []);
+});
 
 Then('the reflection printed the reason {string}', function (reason: string) {
   assert.equal(summary(reflectOf(this))['reason'], reason);

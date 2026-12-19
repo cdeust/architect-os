@@ -13,8 +13,8 @@ merge resolver reads no comment. This guard is a net for a human reader: in the 
 action's GitHub servers (the text the bot posts as a comment, a review, a title or a body, and its commit messages),
 the bot never writes the word `verdict` followed by a colon. The content of a file it edits is not among them:
 the commit tool takes paths, and a line of a file is not a comment of the bot. Each string is first read as GitHub
-renders it, in a fixed order (`rendered`): HTML references unescaped until stable, format characters removed,
-compatibility forms folded, HTML comments and tags removed, Markdown links reduced to their text, backslashes
+renders it, in a fixed order (`rendered`): HTML references unescaped until stable, each line ending of Markdown one
+line feed and every other character that renders as nothing removed, compatibility forms folded, HTML comments and tags removed, Markdown links reduced to their text, backslashes
 removed, the lookalikes of a colon and of the letters of `verdict` folded, lower case. A tool it does not know, an
 input it cannot read or render within its bounds, any error: refused.
 
@@ -116,9 +116,39 @@ LETTER_LOOKALIKES = {
 FOLD = str.maketrans({**{char: ":" for char in COLON_LOOKALIKES}, **LETTER_LOOKALIKES})
 
 
+# What renders as nothing, written once in packages/contracts/src/text.ts (`unseenCharacters`, journal §285): the
+# general categories below, then the default-ignorable code points outside them and the blank Braille pattern. Python's
+# unicodedata has no Default_Ignorable_Code_Point property: those ranges are written out as Unicode 17 lists them, and
+# features/descriptive/unseen-guards.feature compares them with the class of the contract. A Python older than the Node
+# of the repository reads more code points as unassigned (Cn), so it removes more, never less.
+UNSEEN_CATEGORIES = frozenset({"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"})
+UNSEEN_RANGES = (
+    (0x034F, 0x034F),
+    (0x115F, 0x1160),
+    (0x17B4, 0x17B5),
+    (0x180B, 0x180D),
+    (0x180F, 0x180F),
+    (0x2800, 0x2800),
+    (0x3164, 0x3164),
+    (0xFE00, 0xFE0F),
+    (0xFFA0, 0xFFA0),
+    (0xE0100, 0xE01EF),
+)
+# The line endings of Markdown, as GitHub reads them: CR LF, then a CR alone.
+LINE_ENDING = re.compile(r"\r\n?")
+
+
+def unseen(char: str) -> bool:
+    """Whether a character is of the class: it renders as nothing a reader can tell apart."""
+    code = ord(char)
+    return unicodedata.category(char) in UNSEEN_CATEGORIES or any(low <= code <= high for low, high in UNSEEN_RANGES)
+
+
 def visible(text: str) -> str:
-    """The text as it reads: no format character (category Cf), compatibility forms folded (NFKC)."""
-    return unicodedata.normalize("NFKC", "".join(c for c in text if unicodedata.category(c) != "Cf"))
+    """The text as it reads: each line ending of Markdown one line feed, every other character of the class removed (a
+    character that renders as nothing does not cut a key or a word), compatibility forms folded (NFKC)."""
+    text = LINE_ENDING.sub("\n", text)
+    return unicodedata.normalize("NFKC", "".join(c for c in text if c == "\n" or not unseen(c)))
 
 
 def rendered(text: str) -> str:

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { refusalsOf, refusalsSentence, type StageGate } from '@architect-os/sandbox';
+import { quoted, refusalsOf, refusalsSentence, type StageGate } from '@architect-os/sandbox';
 import { join, resolve } from 'node:path';
 import { specPlanningConfig } from '@architect-os/contracts';
 import type { ApiPricing } from '@architect-os/contracts';
@@ -96,8 +96,10 @@ export async function runPlanSpec(proc: PlanSpecProcess, ports: PlanSpecPorts): 
       { request, model: host, resume: mode === 'resume' },
       { terminal: proc, stages: ports.stages },
     );
+    // The outcome carries the producer's texts (a question, its options, the reasons of an outcome), written by a model
+    // and read by the operator: `quoted` writes a character no one sees as an escape (journal §285).
     if (outcome.status !== 'reviewed') {
-      proc.stdout.write(`${JSON.stringify(outcome)}\n`);
+      proc.stdout.write(`${quoted(outcome)}\n`);
       return 1;
     }
     const directory = planningDirectory(name);
@@ -105,7 +107,7 @@ export async function runPlanSpec(proc: PlanSpecProcess, ports: PlanSpecPorts): 
       define: join(directory, 'define.json'),
       reviewed_plan: join(directory, 'reviewed-plan.json'),
     };
-    proc.stdout.write(`${JSON.stringify({ ...outcome, ...files })}\n`);
+    proc.stdout.write(`${quoted({ ...outcome, ...files })}\n`);
     return 0;
   } catch (error) {
     const message = String((error as Error).message);

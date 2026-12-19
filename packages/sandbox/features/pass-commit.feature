@@ -160,7 +160,22 @@ Feature: one commit per pass, made by the host on the work branch of the worktre
         | the work of the pass                   | PASS_CREDENTIAL | PASS_CREDENTIAL: "src/key.ts" contient la forme anthropic-api-key     |
         | the brief of the published folder      | PASS_CREDENTIAL | PASS_CREDENTIAL: "steps/p1/brief.md" contient la forme anthropic-api-key |
         | the name of a file                     | PASS_CREDENTIAL | PASS_CREDENTIAL: un chemin de la passe porte la forme anthropic-api-key |
+        | the name of a file, with an escape     | PASS_CREDENTIAL | PASS_CREDENTIAL: un chemin de la passe porte la forme anthropic-api-key |
         | a file whose name holds a format character and a backtick | PASS_CREDENTIAL | PASS_CREDENTIAL: "a\\u200b\\u0060.txt" contient la forme anthropic-api-key |
+
+    Scenario Outline: a base of errors whose rule holds a key cut by <character>, written as an escape, is refused
+      `serializeErrorBase` writes the character as an escape of JSON (`quoted`): the blob is read as its escapes write it.
+      Given the in-memory pass repository has a base of errors whose rule holds a key cut by <character>
+      When I commit the pass "p1"
+      Then the pass is refused with the code "PASS_CREDENTIAL" and the line: PASS_CREDENTIAL: "reflection/errors.json" contient la forme anthropic-key
+      And the in-memory pass repository holds its first commit alone
+
+      Examples:
+        | character |
+        | U+0001    |
+        | U+200B    |
+        | U+202E    |
+        | U+D800    |
 
     Scenario Outline: a file of <bytes> bytes without a key is <verdict>
       Given the in-memory pass repository has "big.txt" of <bytes> bytes

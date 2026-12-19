@@ -13,8 +13,12 @@ import {
 } from '../../src/credential-shapes.js';
 import { Given, ROOT, Then, When, stored, type SandboxWorld } from './helpers.js';
 
-/** The text of a step, as JSON string content: `​` in the feature is a zero width space. */
-const text = (raw: string): string => JSON.parse(`"${raw}"`) as string;
+/**
+ * The text of a step: `{U+200B}` in the feature is the code point it names, a zero width space. A JSON escape would
+ * not do: the guard of the repository reads them (`findWrittenCredential`), and no file holds the shape of a credential.
+ */
+const text = (raw: string): string =>
+  raw.replace(/\{U\+([0-9A-F]{4,6})\}/g, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)));
 
 const GUARD = join(ROOT, '.github', 'claude-review', 'comment-guard.py');
 const SHAPES = join(ROOT, '.github', 'claude-review', 'credential-shapes.json');

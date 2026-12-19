@@ -5,6 +5,7 @@
 // le worktree ; aucun chemin ne vient d'une session : les noms de fichiers sont ceux que l'hôte a donnés.
 import { closeSync, constants, lstatSync, mkdirSync, openSync, rmSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
+import { quoted } from './quoted.js';
 import { hasAdmittedRun } from './runtime-context.js';
 import { checkPrivateDirectory } from './state-journal.js';
 
@@ -27,7 +28,7 @@ function fileName(): RegExp {
 
 function checkNames(files: Readonly<Record<string, string>>): void {
   for (const name of Object.keys(files)) {
-    if (!fileName().test(name)) throw new Error(`nom de scénario refusé : ${JSON.stringify(name)}`);
+    if (!fileName().test(name)) throw new Error(`nom de scénario refusé : ${quoted(name)}`);
   }
 }
 
