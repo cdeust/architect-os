@@ -13,6 +13,9 @@ import { closedEnvironment, runToEnd, type HostEnvironment } from './host-proces
 // The schemas are built when a call needs them, inside functions: a schema at module level is evaluated once, when the
 // file is loaded, and the mutation run would replay the whole suite for each of its mutants.
 
+/** The identifier of a Git object returned by the forge. */
+const objectId = () => z.string().regex(/^[0-9a-f]{40}$/);
+
 /** The identifier of a run, before it enters a path. */
 function idSchema() {
   return z.number().int().positive();
@@ -228,16 +231,90 @@ export class GhForge implements Forge {
     ]);
   }
 
-  openPullRequest(request: PullRequestRequest): PullRequestResult {
-    const { head, base, hash } = request;
+  // https://docs.github.com/en/rest/users/users#get-the-authenticated-user
+  operator() {
+    return this.read('operator', ['user'], z.object({ id: idSchema(), login: z.string() }));
+  }
+
+  // gh api --input - keeps the document out of argv and bypasses field coercion.
+  // https://cli.github.com/manual/gh_api
+  private post<T>(path: string, body: unknown, schema: z.ZodType<T>): T {
+    const args = ['--method', 'POST', 'repos/' + this.repository + '/git/' + path, '--input', '-'];
+    return this.parse(path, this.start(path, args, false, JSON.stringify(body)).out, schema);
+  }
+
+  // https://docs.github.com/en/rest/git/trees
+  snapshot(base: string) {
+    // When asked for a commit, GitHub can echo that commit as the tree response's sha.
+    // Read the commit's actual tree first, then use that exact object for both inspection and base_tree.
+    const { tree } = this.read(
+      'commit',
+      [`repos/${this.repository}/git/commits/${base}`],
+      z.object({ sha: z.literal(base), tree: z.object({ sha: objectId() }) }),
+    );
+    const raw = this.read(
+      'tree',
+      [`repos/${this.repository}/git/trees/${tree.sha}?recursive=1`],
+      z.object({
+        sha: z.literal(tree.sha),
+        truncated: z.literal(false),
+        tree: z.array(z.object({ path: z.string(), type: z.string() })),
+      }),
+    );
+    return { tree: raw.sha, paths: raw.tree.filter((item) => item.type !== 'tree').map((item) => item.path) };
+  }
+
+  addDocument(base: string, path: string, content: string): string {
+    return this.post(
+      'trees',
+      { base_tree: base, tree: [{ path, mode: '100644', type: 'blob', content }] },
+      z.object({ sha: objectId() }),
+    ).sha;
+  }
+
+  // https://docs.github.com/en/rest/git/commits
+  commitDocument(parent: string, tree: string, message: string): string {
+    return this.post('commits', { parents: [parent], tree, message }, z.object({ sha: objectId() })).sha;
+  }
+
+  matchesCommit(head: string, base: string, tree: string): boolean {
+    const commit = this.read(
+      'commit',
+      [`repos/${this.repository}/git/commits/${head}`],
+      z.object({
+        sha: z.literal(head),
+        parents: z.array(z.object({ sha: objectId() })),
+        tree: z.object({ sha: objectId() }),
+      }),
+    );
+    return commit.parents.length === 1 && commit.parents[0]!.sha === base && commit.tree.sha === tree;
+  }
+
+  // https://docs.github.com/en/rest/git/refs#create-a-reference
+  createBranch(branch: string, sha: string): void {
+    const ref = 'refs/heads/' + branch;
+    this.post(
+      'refs',
+      { ref, sha },
+      z.object({ ref: z.literal(ref), object: z.object({ sha: z.literal(sha) }) }),
+    );
+  }
+
+  branchHead(head: string): string | undefined {
     const refs = this.read(
       'refs',
       [`repos/${this.repository}/git/matching-refs/heads/${head}`],
       refsSchema(),
     );
     const ref = refs.find((found) => found.ref === `refs/heads/${head}`);
-    if (ref === undefined) return { ok: false, reason: 'la forge ne voit pas la branche de travail' };
-    if (ref.object.sha !== hash) {
+    return ref?.object.sha;
+  }
+
+  openPullRequest(request: PullRequestRequest): PullRequestResult {
+    const { head, base, hash } = request;
+    const tip = this.branchHead(head);
+    if (tip === undefined) return { ok: false, reason: 'la forge ne voit pas la branche de travail' };
+    if (tip !== hash) {
       return { ok: false, reason: "la tête de la branche de travail n'est pas le commit livré" };
     }
     const owner = this.repository.split('/')[0] as string;
@@ -321,12 +398,18 @@ export class GhForge implements Forge {
    * Runs `api <args>`; a program that did not run to its end throws, and so does one that exited with a non-zero code,
    * unless `refusable`: its exit code is then given back.
    */
-  private start(method: string, args: string[], refusable = false): { status: number; out: string } {
+  private start(
+    method: string,
+    args: string[],
+    refusable = false,
+    input?: string,
+  ): { status: number; out: string } {
     const finished = runToEnd(
       this.program,
       [...this.prefix, 'api', ...args],
       this.cwd,
       closedEnvironment(this.host, {}),
+      input,
     );
     if (finished === undefined) throw new Error(failure(method));
     if (finished.status !== 0 && !refusable) throw new Error(failure(method, finished.status));

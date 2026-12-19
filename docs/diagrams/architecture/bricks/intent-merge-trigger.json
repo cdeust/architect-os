@@ -1,12 +1,13 @@
 {
   "anchor": "intent-spec",
   "slot": 4,
-  "title": "A spec fired by the intent's merge",
-  "status": "n/a",
-  "text": "No job writes a spec when an intent merges.",
+  "title": "A merge in step/<name> picks the stage",
+  "status": "ready",
+  "text": "§336: on GitHub, an operator's merge of an artifact into step/<name> names the next stage on a check of the head.",
   "practice": {
     "name": "Requirements & design",
     "pages": "p. 16"
   },
-  "reason": "refused by decision: no session starts without the operator, who keeps cost and consent."
+  "components": ["tools/loop"],
+  "evidence": ["tools/loop/features/decision.feature", "features/descriptive/loop-workflows.feature"]
 }

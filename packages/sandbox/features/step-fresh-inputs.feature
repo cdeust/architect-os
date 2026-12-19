@@ -52,7 +52,7 @@ Feature: the fresh inputs of a step, end to end, with scripted sessions
       And the published record field "outcome" is "passed"
       And no published file contains "src/b.ts"
       And no published file contains "an input on"
-      And the published record launcher lists exactly "code.json fresh.json profiles/builder.json profiles/checker.json profiles/reviewer.json prompts/build.md prompts/fresh-inputs.schema.json prompts/fresh.md prompts/review.md review.json"
+      And the published record launcher lists exactly "code.json fresh.json profiles/builder.json profiles/checker.json profiles/reviewer.json prompts/build.md prompts/fresh-inputs.schema.json prompts/fresh.md prompts/review.md review.json tools/plan/plan-form.json"
 
     Scenario: fresh inputs without checks still play under the checker profile, which the launcher of the record names
       Given a step folder
@@ -64,7 +64,7 @@ Feature: the fresh inputs of a step, end to end, with scripted sessions
       Then the step exits with 0
       And the sessions started were "code.json fresh.json"
       And the checks started were "npx cucumber-js --profile replay /the/run/tmp/fresh/demo/fresh-1.feature"
-      And the published record launcher lists exactly "code.json fresh.json profiles/builder.json profiles/checker.json profiles/reviewer.json prompts/build.md prompts/fresh-inputs.schema.json prompts/fresh.md"
+      And the published record launcher lists exactly "code.json fresh.json profiles/builder.json profiles/checker.json profiles/reviewer.json prompts/build.md prompts/fresh-inputs.schema.json prompts/fresh.md tools/plan/plan-form.json"
 
     Scenario: fresh inputs turned off: no fresh session, no stage, nothing of them in the record, the launcher or the summary
       Given a step folder
@@ -76,7 +76,7 @@ Feature: the fresh inputs of a step, end to end, with scripted sessions
       And the sessions started were "code.json review.json"
       And the checks started were "npm run types"
       And the published record has no field "freshInputs"
-      And the published record launcher lists exactly "code.json profiles/builder.json profiles/checker.json profiles/reviewer.json prompts/build.md prompts/review.md review.json"
+      And the published record launcher lists exactly "code.json profiles/builder.json profiles/checker.json profiles/reviewer.json prompts/build.md prompts/review.md review.json tools/plan/plan-form.json"
       And the step stdout does not contain "freshInputs"
       And the step folder has no file "fresh.brief.md"
 

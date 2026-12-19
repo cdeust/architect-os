@@ -1128,6 +1128,10 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
       Given a delivery gate of the process adapter
       Then a real Gate subprocess has exactly its admitted paths, PATH and PG_BIN
 
+    Scenario: Delivery keeps the private home of a volume workstation for its nested Gate
+      Given a delivery gate on a volume workstation
+      Then a real Gate subprocess has exactly its admitted paths, PATH and PG_BIN
+
     Scenario: Delivery ignores a green-looking file created in the checkout
       Given a delivery gate of the process adapter
       Then a legacy checkout verdict cannot satisfy the delivery Gate

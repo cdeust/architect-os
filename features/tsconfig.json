@@ -1,7 +1,7 @@
 {
   "extends": "../tsconfig.base.json",
   "compilerOptions": { "outDir": "dist", "rootDir": "." },
-  "include": ["support", "steps", "scripts"],
+  "include": ["support", "steps", "scripts", "fixtures/host-words"],
   "references": [
     { "path": "../packages/contracts" },
     { "path": "../packages/sandbox" },
@@ -12,6 +12,7 @@
     { "path": "../modules/memory" },
     { "path": "../tools/evidence" },
     { "path": "../tools/watch" },
+    { "path": "../tools/loop" },
     { "path": "../tools/test-gate" },
     { "path": "../tools/define" },
     { "path": "../tools/plan" },

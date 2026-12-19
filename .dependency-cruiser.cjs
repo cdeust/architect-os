@@ -67,7 +67,8 @@ module.exports = {
     },
     {
       name: 'contracts-has-no-component-dependency',
-      comment: 'packages/contracts holds schemas and types only; it never imports a component.',
+      comment:
+        'packages/contracts holds schemas, types and the shared rules of the text a person reads (text.ts, markdown.ts: journal §282, §287); it never imports a component.',
       severity: 'error',
       from: { path: CONTRACTS },
       to: { path: COMPONENT },
@@ -169,6 +170,19 @@ module.exports = {
         ],
       },
       to: { path: '^packages/sandbox/src/launcher-delivery-target\\.ts$' },
+    },
+    {
+      name: 'loop-launches-nothing',
+      comment:
+        'The decision of the loop on GitHub (docs/design/journal/336.md) runs in a job whose token may write a check: ' +
+        'it reads the forge over HTTP and launches no process, no sandbox and no git. Of the sandbox package it ' +
+        'imports the rule of a step name, the reading of a target written on the host and the guard of a run, nothing else.',
+      severity: 'error',
+      from: { path: '^tools/loop/' },
+      to: {
+        path: '^packages/sandbox/',
+        pathNot: ['^packages/sandbox/(src/(step-record|delivery-target)\\.ts|require-run\\.mjs)$'],
+      },
     },
     {
       name: 'sandbox-runtime-only-in-sandbox',

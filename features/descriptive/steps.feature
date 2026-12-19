@@ -1,7 +1,8 @@
 Feature: the folder steps/ keeps what each step saw
   steps/<name>/ is written by the host at the end of a step (packages/sandbox/README.md): the brief, the step file, one
-  question per scout and record.json, which hashes each of them. The gate reads every folder: a brief edited after the
-  run turns it red (docs/design/orchestration-fable-5-2.md, §14).
+  question per scout, the specification and the plan when the step was given them, record.json, which hashes each of
+  them, and report.md, the report of the step, whose SHA-256 the record binds (journal, §287). The gate reads every
+  folder: a brief or a report edited after the run turns it red (docs/design/orchestration-fable-5-2.md, §14).
 
   Scenario: the committed folder steps/ of the repository follows the rule; while it is absent or empty, it passes on nothing
     Given the committed folder steps/ of the repository
@@ -146,3 +147,21 @@ Feature: the folder steps/ keeps what each step saw
       | the review removed from a record that passed with a claim | demo: record.json is refused                                                 |
       | the criteria removed from the review                      | demo: the review quality does not give a status for each criterion of step.json |
       | another criterion in the review                           | demo: the review quality does not give a status for each criterion of step.json |
+
+  Scenario: a step folder with its plan, its specification and the report the record binds follows the rule
+    Given a copy of steps/ holding the reported step folder "demo"
+    Then every entry of it follows the rule of the folders of steps
+
+  Scenario Outline: a broken copy of a reported step folder is refused: <defect>
+    Given a copy of steps/ holding the reported step folder "demo"
+    When the copy is broken with <defect>
+    Then that copy of steps/ is refused, because "<reason>"
+
+    Examples:
+      | defect                                   | reason                                                              |
+      | a report edited after the run            | demo: report.md is not the report the record binds                  |
+      | a missing report                         | demo: report.md is missing                                          |
+      | a record that binds no report            | demo: report.md is not bound by the record                          |
+      | a plan edited after the run              | demo: plan.md is not the file the record hashed                     |
+      | a missing plan                           | demo: record.inputs holds the hash of plan.md, which is not an input |
+      | a specification the record did not hash  | demo: record.inputs has no hash of spec.md                          |

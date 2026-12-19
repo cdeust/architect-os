@@ -22,6 +22,10 @@ Feature: the @claude bot cannot weigh on the verdict of the review
       | a verdict in the middle of a line                     | the verdict          |
       | a verdict behind a zero-width space                   | the verdict          |
       | a verdict with a fullwidth colon                      | the verdict          |
+      | a verdict cut by a control character                  | the verdict          |
+      | a verdict cut by a variation selector                 | the verdict          |
+      | a verdict cut by a line separator                     | the verdict          |
+      | a verdict word cut by a carriage return               | nothing              |
       | a commit whose message holds a verdict                | the verdict          |
       | a deletion whose message holds a verdict              | the verdict          |
       | a commit whose path holds a verdict                   | the verdict          |
@@ -65,7 +69,10 @@ Feature: the @claude bot cannot weigh on the verdict of the review
       | kind                                                  |
       | that looks for a verdict at the start of a line only  |
       | that reads the body alone                             |
-      | that does not remove the format characters            |
+      | that does not remove what renders as nothing          |
+      | that removes the format characters only               |
+      | that leaves out the default-ignorable ranges          |
+      | that does not read a carriage return as a line ending |
       | that does not fold the compatibility forms            |
       | that does not lower the case |
       | that does not unescape HTML references |

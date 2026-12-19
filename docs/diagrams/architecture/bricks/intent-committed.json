@@ -3,7 +3,7 @@
   "slot": 6,
   "title": "The intent file, committed by name",
   "status": "gap",
-  "text": "spec.md and plan.md are laid out by the host from the contract and committed with the Step (§282). Open: intent.md, which no approved Plan binds yet.",
+  "text": "spec.md, plan.md and report.md, the report after review, are laid out by the host and committed with the Step (§282, §287). Open: intent.md, which no approved Plan binds yet.",
   "practice": {
     "name": "Capture intent",
     "pages": "p. 11-13"

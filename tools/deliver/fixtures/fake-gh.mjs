@@ -19,6 +19,7 @@ appendFileSync(
     .sort()
     .join(' ')}\n`,
 );
+if (args.includes('--input')) appendFileSync(`${file}.stdin`, readFileSync(0, 'utf8') + '\n');
 const answers = JSON.parse(readFileSync(file, 'utf8'));
 const key = args.slice(1).join(' ');
 const post = args[1] === '--method' && args[2] === 'POST' ? answers[args.slice(1, 4).join(' ')] : undefined;

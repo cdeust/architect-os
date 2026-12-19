@@ -42,6 +42,8 @@ Feature: Architecture guard (dependency-cruiser)
       | tools/runtime/src/domain/zz-fixture-domain.ts           | import '#runtime/infrastructure/policy-file.js';          | domain-imports-only-domain-and-contracts      |
       | tools/runtime/src/application/zz-fixture-application.ts | import '#runtime/infrastructure/node-runtime-filesystem.js'; | application-imports-only-domain            |
       | tools/runtime/src/infrastructure/zz-fixture-root.ts     | import '#runtime/main.js';                                | composition-root-is-not-imported-by-layers    |
+      | tools/loop/src/infrastructure/zz-fixture-runner.ts      | import '@architect-os/sandbox';                           | loop-launches-nothing                         |
+      | tools/loop/features/steps/zz-fixture-git.ts             | import '@architect-os/sandbox/git-closed';                | loop-launches-nothing                         |
       | tools/runtime/src/infrastructure/zz-fixture-spawn.ts    | import 'node:child_process';                              | child-process-only-in-sandbox                 |
       | tools/runtime/src/application/zz-fixture-cross.ts       | import '../../../deliver/src/domain/ports.js';            | no-import-between-components                  |
       | gateway/src/domain/node_modules/zz-fixture-hidden.ts    | import '../../infrastructure/in-memory.js';               | domain-imports-only-domain-and-contracts      |

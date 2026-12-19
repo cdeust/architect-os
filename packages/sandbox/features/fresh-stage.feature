@@ -45,6 +45,15 @@ Feature: the stage of the fresh inputs: where the host puts their scenarios whil
       | disk    |
       | memory  |
 
+  Scenario: a refused name that hides a character no one sees is named with that character as an escape
+    The refusal reaches the operator: the name passes through `quoted`, the one relay (journal §285).
+    Given a fresh stage of the step "demo" on memory
+    Then writing the name written "fresh-1\u202e.feature" to the fresh stage fails with the message:
+      """
+      nom de scénario refusé : "fresh-1\u202e.feature"
+      """
+    And the fresh stage holds nothing
+
   Scenario Outline: a name the host did not give is refused before anything is written: <name> on <adapter>
     Given a fresh stage of the step "demo" on <adapter>
     Then writing "<name>" to the fresh stage fails with "nom de scénario refusé"

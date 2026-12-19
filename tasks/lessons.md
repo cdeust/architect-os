@@ -1,5 +1,9 @@
 # Engineering lessons
 
+Before saying that an owner can merge a blocked PR, check the exact head, the actor and GitHub's PR-level `viewerCanMergeAsAdmin` and `mergeStateStatus`. On [witness PR #8](https://github.com/cdeust/aos-witness/pull/8), the repository reported ADMIN and the ruleset reported pull_requests_only while the PR reported false and BLOCKED.
+
+Before proposing a GitHub App, check the [identity inventory](../docs/design/journal/185.md), the delivery target and the [witness repository](https://github.com/cdeust/aos-witness). Verify installation permissions and actual runs separately. An absent Actions secret alone cannot establish that an App is missing.
+
 Keep the gateway call flow and the runtime isolation view distinct in the README diagram. Trace each connector to the code, then render both sections together at README width to catch repeated boundaries.
 
 Verify the outcome on the Step path that can publish a change. A structured acceptance or provider completion can precede a native exit failure. Use the process exit, terminal event and timeout status together for build, scout and review.
@@ -19,3 +23,7 @@ A provider terminal and its token counts establish inference. Before releasing i
 - Pour un constructeur sous abonnement, distinguer l’installation interactive du Step sans intervention. Vérifier une installation suivie d’un Step dans deux processus et publier les preuves de renouvellement et d’isolation du trousseau.
 
 - Comparer la connectivité du constructeur SBX au profil SRT admis. Mesurer la destination depuis l’UID du client, avec un deuxième serveur effectivement en écoute comme témoin du refus, puis vérifier les règles avant le transfert et après la sortie.
+
+- Sur ce Mac, vérifier le périphérique réel de la copie de travail, du répertoire personnel de la commande, des caches et des sorties temporaires. Suspendre si Anthropic est absent ou plein. Après publication, vérifier le SHA distant, conserver les preuves, puis retirer le worktree et la branche de sa propre session avec disk-hygiene. Préserver toute donnée locale non publiée ou de provenance incertaine.
+
+- Avant de solliciter l’opérateur, vérifier le journal et la compatibilité du producteur. Valider le reçu avec son schéma puis conserver les octets reçus. Rejouer le test avec l’ordre des champs du producteur et comparer le fichier complet après reprise.

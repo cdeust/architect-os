@@ -117,3 +117,6 @@ Feature: Host entry verifies the allocation binding and its locations
 
   Scenario: a run that is not admitted gives no output bound
     Then the output bound of an environment without a run is refused with "RUNTIME_ENTRY_REQUIRED"
+
+  Scenario: A volume workstation needs the home of this run
+    Then the runtime checker requires a private home inside the bound volume run

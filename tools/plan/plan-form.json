@@ -12,6 +12,71 @@
     "fingerprint": "Specification fingerprint",
     "sections": ["requirements", "acceptance", "tickets"]
   },
+  "report": {
+    "heading": "Report",
+    "preface": "What the step built, how it was checked and who reviewed it, written by the host once the last review was over. Architect OS laid out this page without a model, from the record of the step and the receipts of its reviews. Each text a model wrote is shown as written, in an indented code block.",
+    "fingerprint": "Admission receipt",
+    "quoted": "Each quoted text stands under the session that wrote it: the build for its departures from the plan, each review for its verdict. The host reworded none of them, and a reason of the host that refused a verdict may quote one.",
+    "sections": [
+      {
+        "key": "outcome",
+        "title": "Outcome",
+        "lead": "Whether the step passed and, when it did not, each reason the host recorded."
+      },
+      {
+        "key": "built",
+        "title": "What was built",
+        "lead": "Who wrote the change, the plan the operator approved for it, and each departure from that plan the build declared, in its own words."
+      },
+      {
+        "key": "acceptance",
+        "title": "Acceptance criteria and their proof",
+        "lead": "For each acceptance criterion of the step, what each review decided and the lines it cites as proof. The host found each cited line, as quoted, in the worktree the build left, or, for a line the page says so of, at the commit the build started from; judging that it proves the criterion is the review's."
+      },
+      {
+        "key": "checks",
+        "title": "Checks played",
+        "lead": "Each command the host ran on the changed code after the build, in the order of the plan, and its result."
+      },
+      {
+        "key": "reviews",
+        "title": "Reviews",
+        "lead": "Each review of the change: its model, its verdict and each of its findings. Every finding is left open: no session acted on it after the review."
+      },
+      {
+        "key": "open",
+        "title": "What is not proved or left to do",
+        "lead": "What the reviews left undecided or did not check, then what this page never establishes."
+      },
+      {
+        "key": "receipts",
+        "title": "Receipts this page is bound to",
+        "lead": "The SHA-256 of each file the host laid out this page from. The record of the step, record.json next to this page, holds the SHA-256 of this page in turn."
+      }
+    ],
+    "limits": [
+      "The host found each line a review cites, as quoted, in the worktree the build left or at the commit the build started from; it did not judge that the line proves what the review says. A line found only at that commit, a line the build removed, may be all a met criterion cites: right for a criterion that asks to remove it, and the host does not tell that case from another.",
+      "The files the host kept stay on the operator's machine: their SHA-256 is below, their text is not published. The transcripts of the sessions are not kept: the host writes them under the run, which the first admission after the run has ended removes, and no SHA-256 binds them."
+    ],
+    "terms": [
+      {
+        "term": "Verdict",
+        "meaning": "What a review returns: accept, or request changes, with a status for each acceptance criterion and each declared departure. The host refuses a verdict that cites a line it finds, as quoted, neither in the worktree the build left nor at the commit the build started from."
+      },
+      {
+        "term": "Finding",
+        "meaning": "A problem a review reports, at a file and a line. A finding of the level proposal never blocks; any other blocks the step."
+      },
+      {
+        "term": "Departure",
+        "meaning": "A point where the build says it did not follow the brief, and what it did instead. Each review verifies it, refutes it or says it did not check it."
+      },
+      {
+        "term": "Receipt",
+        "meaning": "A file the host wrote at a moment of the work, named here by its SHA-256, so anyone holding it can check it is the one this page was laid out from."
+      }
+    ]
+  },
   "run": "Planning run",
   "sections": [
     {

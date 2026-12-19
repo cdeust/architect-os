@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { ClaudeBuilder } from '../../src/builder.js';
+import { readPlanFormText } from '../../src/intent-source.js';
 import { closedGitOptions } from '../../src/git-closed.js';
 import { checkoutIsClean } from '../../src/git-worktree.js';
 import { InMemoryPassRepository } from '../../src/in-memory-pass-repository.js';
@@ -421,6 +422,7 @@ async function play(
     folderArguments: [folder],
     readFile: (path) => (existsSync(path) ? readFileSync(path, 'utf8') : undefined),
     readSource: (path) => (path === 'reflection/errors.json' ? emptyErrorBase : undefined),
+    readCommitted: () => () => undefined,
     locateSource: () => undefined,
     readRunnerFile: () => undefined,
     writeFile: (path, content) => writeFileSync(path, content),
@@ -436,6 +438,9 @@ async function play(
     root,
     fingerprint: (writeObjects) => (writeObjects ? writeTreeFingerprint(root()) : fingerprintTree(root())),
     readLauncher: (file) => readFileSync(join(PKG, file), 'utf8'),
+    planForm: () => readPlanFormText(),
+    // A target that asks nothing of the delivery: these passes are about the commit.
+    deliveryDemands: () => ({ gate: 'none', ci: 'none' }),
     admit: (subject) => requireStepAdmission(admittedFixture(subject), subject),
     // A destination that holds no REVIEW.md: these passes are about the commit, not about the policy.
     reviewPolicy: () => readReviewPolicy(inMemoryDestinationTree({ commit: 'd'.repeat(40) })),
@@ -1174,6 +1179,8 @@ const KEY_PLACES: Readonly<Record<string, (key: string) => [path: string, text: 
   'the work of the pass': (key) => ['src/key.ts', `export const key = '${key}';\n`],
   'the brief of the published folder': (key) => ['steps/p1/brief.md', `Build with ${key}.\n`],
   'the name of a file': (key) => [`keys/${key}.txt`, 'named\n'],
+  // The key's first hyphen as a JSON escape writes it: the reading of the bytes of a file.
+  'the name of a file, with an escape': (key) => [`keys/${key.replace('-', '\\u002d')}.txt`, 'named\n'],
   'a file whose name holds a format character and a backtick': (key) => ['a\u200b`.txt', `${key}\n`],
 };
 

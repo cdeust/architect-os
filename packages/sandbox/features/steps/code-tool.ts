@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir, userInfo } from 'node:os';
 import { join, relative } from 'node:path';
 import { PassThrough, Writable } from 'node:stream';
 import { mock } from 'node:test';
@@ -696,7 +696,7 @@ Then(
       tmpRoot: tmpdir(),
       runtimeRoot: proc.env.ARCHITECT_OS_RUNTIME_ROOT!,
       runDir: proc.env.ARCHITECT_OS_RUN_DIR!,
-      home: homedir(),
+      home: realpathSync.native(userInfo().homedir),
       hostEnv: proc.env,
       trusted: [PKG, join(ROOT, 'package.json')],
       variables,

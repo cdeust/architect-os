@@ -8,9 +8,10 @@ Feature: the Claude reviews run from the files of the default branch
   is one descriptive file. Each rule has a broken copy refused.
 
   Scenario: every workflow that names a secret or asks for an identity token is started by the events written for it
-    No workflow names a stored credential: every secret named is an identifier of a federation rule, which gives no
-    access (journal §211). A workflow that exchanges under the rule of the reviews is started by workflow_run alone;
-    one that exchanges under the rule of the @claude bot, by issue_comment and issues alone: the events GitHub serves
+    Model workflows name only federation identifiers (journal §211). The delivery witness uses its own main-only
+    environment. Its one App key goes to the pinned token action and the token is limited to the witness repository.
+    The reviews and Spec (§350) each require workflow_run under their respective rules.
+    The @claude bot accepts only issue_comment and issues. GitHub serves those events
     from the default branch, and its action follows a step that refuses a pull request whose base is not the default
     branch, since the action takes the configuration of a trusted author's pull request from that base.
     broker-live.yml names the four identifiers of its own rule and nothing else: its own scenario holds it to main
@@ -25,9 +26,11 @@ Feature: the Claude reviews run from the files of the default branch
       | claude-review.yml          | workflow_run                    |
       | claude-security-review.yml | workflow_run                    |
       | claude.yml                 | issue_comment issues            |
+      | delivery-witness.yml       | workflow_dispatch               |
       | gate-push.yml              | push workflow_dispatch          |
       | gate-run.yml               | workflow_call                   |
       | gate.yml                   | pull_request                    |
+      | loop-stage.yml             | workflow_run                    |
 
   Scenario: one job per rule asks for an identity token, by its name
     An identity token in a job is what a federation rule exchanges: the job of the broker, the model job of each
@@ -43,6 +46,7 @@ Feature: the Claude reviews run from the files of the default branch
       | gate-push.yml              | gate            |
       | gate-run.yml               | sign            |
       | gate.yml                   | gate            |
+      | loop-stage.yml             | spec-identity   |
 
   Scenario Outline: a copy of "<file>" <kind> is refused by the list of the jobs
     Then a copy of "<file>" <kind> is refused by the list of the jobs
@@ -51,6 +55,7 @@ Feature: the Claude reviews run from the files of the default branch
       | file                       | kind                                              |
       | claude.yml                 | with a second job that asks for an identity token |
       | claude-review.yml          | whose first job asks for an identity token too    |
+      | loop-stage.yml             | whose first job asks for an identity token too    |
       | claude-security-review.yml | whose first job asks for an identity token too    |
       | claude-review.yml          | whose first job is granted every permission       |
       | gate.yml                   | whose workflow asks for an identity token         |
@@ -62,7 +67,17 @@ Feature: the Claude reviews run from the files of the default branch
 
     Examples:
       | file                       | kind                                                    |
+      | delivery-witness.yml       | started by a pull request event too                     |
+      | delivery-witness.yml       | that requests every installed repository                |
+      | delivery-witness.yml       | that requests check publication                         |
+      | delivery-witness.yml       | with a different target                                 |
+      | delivery-witness.yml       | without the delivery environment                        |
+      | delivery-witness.yml       | that can publish from a tag                             |
+      | delivery-witness.yml       | without the owner condition                             |
+      | delivery-witness.yml       | that exposes the delivery key to the shell              |
+      | watch.yml                  | that asks for the delivery key elsewhere                |
       | claude-review.yml          | started by a pull request event too                     |
+      | loop-stage.yml             | started by a pull request event too                     |
       | claude-security-review.yml | started by a pull request event too                     |
       | claude.yml                 | started by a review of a pull request too               |
       | claude.yml                 | started by a comment of a review too                    |

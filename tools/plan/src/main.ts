@@ -80,7 +80,7 @@ export async function productionCodeGraph(
   binary: string,
   pinsFile: string = join(PLATFORM_ROOT, 'tools', 'runtime', 'codebase-pins'),
   root: string = PLATFORM_ROOT,
-): Promise<CodeGraph> {
+): Promise<SandboxCodeGraph> {
   const { SrtSandboxRunner, processRunnerOptions } = await import('@architect-os/sandbox');
   let pins = '';
   try {

@@ -50,6 +50,19 @@ Feature: npm run reflect reads a refused step and appends what a read-only sessi
     And the reflection printed the owed check "{\"id\":\"E-0001\",\"proposed\":{\"name\":\"e-0001\",\"command\":[\"npx\",\"cucumber-js\",\"features/x.feature\"],\"limitSeconds\":300}}"
     And against the steps "old demo", both refused, the base written by the reflection has the defect "E-0001 is seen in old, demo and has no check"
 
+  Scenario: a check proposed with an argument that reverses the display is printed with that character as an escape
+    The operator reads the proposed check before writing it in the base and in the policy of a step: U+202E would
+    show "lint#kcehc" as "lint" followed by "check#" reversed (Trojan Source, CVE-2021-42574).
+    Given the base of errors before the reflection holds the technique entry "E-0001" seen in "old"
+    And the reflection session proposes:
+      """
+      {"entries":[],"recurrences":[{"id":"E-0001","sources":["review.quality.1"]}],"checks":[{"id":"E-0001","command":["npm","run","lint\u202e#kcehc"],"limitSeconds":60}],"open":[]}
+      """
+    When the reflection runs with the arguments "demo"
+    Then the reflection exits with 0
+    And the reflection printed no character a person cannot see but its line break
+    And the reflection printed the owed check "{\"id\":\"E-0001\",\"proposed\":{\"name\":\"e-0001\",\"command\":[\"npm\",\"run\",\"lint\u202e#kcehc\"],\"limitSeconds\":60}}"
+
   Scenario Outline: a proposal the host cannot check is thrown away, the others are applied: <proposal>
     Given the base of errors before the reflection holds the technique entry "E-0001" seen in "old"
     And the reflection session proposes:
@@ -114,8 +127,10 @@ Feature: npm run reflect reads a refused step and appends what a read-only sessi
     When the reflection runs with the arguments "demo"
     Then every heading of the reflection material is one the host writes
 
-  Scenario: U+2028, U+2029, NEL and a variation selector in the brief or kept verdict are escaped in the material
-    Given the kept verdict of "quality" has a finding whose reason is "a\u2028b\u2029c\u0085d\ufe0fe"
+  # A review whose own words hold one of these characters is refused (journal, §287): the kept verdict carries them in
+  # the line it quotes from the repository, which the host shows by code and does not refuse.
+  Scenario: U+2028, U+2029, NEL and a variation selector in a line a kept verdict quotes are escaped in the material
+    Given the kept verdict of "quality" has a finding whose quote is "a\u2028b\u2029c\u0085d\ufe0fe"
     And the reflection session proposes nothing
     When the reflection runs with the arguments "demo"
     Then the reflection exits with 0

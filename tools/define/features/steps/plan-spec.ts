@@ -21,6 +21,7 @@ import { recordedUsage } from '../../src/infrastructure/in-memory-usage-meter.js
 import { recordedCosts } from '../../src/infrastructure/in-memory-cost-ledger.js';
 import { journalCostLedger } from '../../src/infrastructure/journal-cost-ledger.js';
 import { hostBilling, startAuthProxy } from '@architect-os/sandbox';
+import { unseenCharacters } from '@architect-os/contracts';
 import { createServer, request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { StateJournal } from '@architect-os/sandbox/state-journal';
@@ -74,6 +75,9 @@ function pluginRoot(world: World) {
   mkdirSync(join(root, 'mcp-server'));
   const bundle = join(root, 'mcp-server', 'index.js');
   copyFileSync(new URL('../fixtures/planning-server.cjs', import.meta.url), bundle);
+  const reason = world.state['producer reason'] as string | undefined;
+  if (reason !== undefined)
+    writeFileSync(bundle, readFileSync(bundle, 'utf8').replace("'fixture complete'", JSON.stringify(reason)));
   const account = (provider: string, model: string) => ({
     route: { provider, model },
     account: provider,
@@ -164,6 +168,25 @@ When(
   'the operator runs plan:spec {string} on the stand-in request',
   async function (this: World, mode: string) {
     await inRun(this, (p) => [mode, SESSION, p.root, p.requestFile]);
+  },
+);
+
+Given(
+  'the stand-in producer ends with a reason whose last character reverses the display',
+  function (this: World) {
+    this.state['producer reason'] = `fixture complete${String.fromCharCode(0x202e)}`;
+  },
+);
+
+Then(
+  'plan:spec exits with 1 and prints the reason as an escape, which reads back into the reason',
+  function (this: World) {
+    const r = ran(this);
+    assert.equal(r.code, 1);
+    const unseen = [...r.stdout.matchAll(unseenCharacters())].filter(([character]) => character !== '\n');
+    assert.deepEqual(unseen, []);
+    const outcome = JSON.parse(r.stdout) as { action: { outcome: { reasons: string[] } } };
+    assert.deepEqual(outcome.action.outcome.reasons, [this.state['producer reason']]);
   },
 );
 

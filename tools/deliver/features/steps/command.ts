@@ -27,7 +27,7 @@ import { pullRequestBody, type Delivered } from '../../src/domain/pull-request.j
 import { httpsAddress } from '../../src/domain/requirements.js';
 import { tokenConfiguration } from '../../src/infrastructure/git-repository.js';
 import { runToEnd } from '../../src/infrastructure/host-process.js';
-import { stepRecord, stepRecordText } from './record-fixture.js';
+import { STEP_REPORT, STEP_REPORT_PATH, stepRecord, stepRecordText } from './record-fixture.js';
 import { committedNames, hostOf, temporaryDirectory } from './fixtures.js';
 import { ghForge, keyOf, pullText, REPO, type GhForgeFixture } from './gh-fixture.js';
 import { gitFixture, type GitFixture } from './git-fixture.js';
@@ -195,6 +195,7 @@ function rebindReceiptTarget(command: Command, targetPath: string, targetBytes: 
   };
   git.commitWith('h1', 'p0', {
     file: { path: 'steps/step/record.json', text: `${JSON.stringify(command.record, null, 2)}\n` },
+    files: [{ path: STEP_REPORT_PATH, text: STEP_REPORT }],
   });
   writeFileSync(join(command.home, 'gate-hash'), git.hashOf('h1'));
   command.gh.hasBranch('deliver/step', git.hashOf('h1'));
@@ -276,7 +277,10 @@ Given(
       { mode: 0o755 },
     );
     // Temporary initial commit for h1 so targetOf(command) has a hash for fake-gate, then re-bound with receipt.
-    git.commitWith(commit, parent, { file: { path: 'steps/step/record.json', text: stepRecordText() } });
+    git.commitWith(commit, parent, {
+      file: { path: 'steps/step/record.json', text: stepRecordText() },
+      files: [{ path: STEP_REPORT_PATH, text: STEP_REPORT }],
+    });
     // The runs of the forge carry the display name the committed target asks for: the push entry of the gate.
     const committed = JSON.parse(readFileSync(COMMITTED_TARGET, 'utf8')) as {
       requires: { ci: { workflow: string } };
@@ -762,8 +766,7 @@ const delivered = (command: Command): Delivered => {
       admittedSha256: command.admittedTargetSha,
       appliedSha256: applied === '' ? command.admittedTargetSha : applied,
     },
-    checkCommands: undefined,
-    stepFiles: ['steps/step/record.json'],
+    stepFiles: ['steps/step/record.json', STEP_REPORT_PATH],
     changedFiles: ['h1.txt'],
   };
 };
@@ -771,7 +774,7 @@ const delivered = (command: Command): Delivered => {
 /** The SHA-256 of the body of the pull request of the commit `h1`. */
 const bodyOf = (command: Command): string =>
   createHash('sha256')
-    .update(pullRequestBody(command.record, delivered(command)))
+    .update(pullRequestBody(STEP_REPORT, command.record, delivered(command)))
     .digest('hex');
 
 /** The SHA-256 of the target description currently committed in the launcher. */
@@ -864,7 +867,7 @@ Then(
       argv.find((argument) => argument.startsWith(`${name}=`))?.slice(name.length + 1);
     assert.deepEqual(
       [field('head'), field('base'), field('title'), field('body')],
-      [head, base, title, pullRequestBody(command.record, delivered(command))],
+      [head, base, title, pullRequestBody(STEP_REPORT, command.record, delivered(command))],
     );
   },
 );
@@ -952,7 +955,9 @@ When('I start cli.ts of the delivery command with no argument', function () {
     'ARCHITECT_OS_RUN_DIR',
     'ARCHITECT_OS_HOST_XDG_CONFIG_HOME',
     'ARCHITECT_OS_ADMISSION_BINDING',
-    ...Object.keys(runLocations('/', '/run')),
+    ...Object.keys(
+      runLocations('/', '/run', process.env.HOME === process.env.ARCHITECT_OS_RUN_DIR + '/home'),
+    ),
   ];
   const env: Record<string, string> = { PATH: process.env.PATH ?? '' };
   for (const key of keys) if (process.env[key] !== undefined) env[key] = process.env[key]!;

@@ -44,6 +44,9 @@ const PINS = join('tools', 'runtime', 'codebase-pins');
 
 /** What the scripted server does instead of answering as Codebase does. */
 type Script =
+  | 'wrong-count'
+  | 'wrong-mode'
+  | 'unverified'
   | 'answers'
   | 'pages'
   | 'frame-limit'
@@ -196,6 +199,35 @@ class ScriptedCodebase {
       if (this.script === 'hang') return this.onWait();
       if (this.script === 'no-text') return reply({ content: [] });
       return text({ index: { mode: 'full' } });
+    }
+    if (call.name === 'prepare_prd_input') {
+      const directory = this.launches[0]!.variables.graph;
+      assert.equal(this.analyzed.length, 1);
+      assert.deepEqual(call.arguments, {
+        feature_description: 'Explain total',
+        graph_path: join(directory, 'graph'),
+        output_dir: directory,
+      });
+      return text({
+        stage: 4,
+        status: 'ok',
+        mode: this.script === 'wrong-mode' ? 'finding' : 'feature',
+        tool: 'prepare_prd_input',
+        matched_symbol_count: this.script === 'wrong-count' ? 2 : 1,
+        artifact_path: directory,
+        prd_context: {
+          graph_stats: { nodes: 2, edges: 1, communities: 1, processes: 0 },
+          matched_symbols: [
+            {
+              qualified_name: 'billing.ts::total',
+              file_path: 'billing.ts',
+              match_mode: this.script === 'unverified' ? 'lexical' : 'exact_name',
+              calls: ['helper'],
+            },
+          ],
+          candidate_symbols: [{ qualified_name: 'tax.ts::totals' }],
+        },
+      });
     }
     assert.equal(call.name, 'query_graph');
     const { graph_path, query, offset } = call.arguments as {
@@ -555,6 +587,46 @@ Then(
     const [{ variables }] = server!.launches as [Launch];
     assert.deepEqual(server!.analyzed, [{ path: real, output_dir: variables.graph }]);
     assert.equal(variables.graph.startsWith(`${real!}/`), false);
+  },
+);
+
+Then('the Define projection handles {string} from Codebase', async function (this: World, script: Script) {
+  const arranged = arrange(this, 'sandbox', [], { script });
+  this.state['arranged'] = arranged;
+  const { graph, repo } = arranged;
+  assert.ok(graph instanceof SandboxCodeGraph);
+  const source = { commit: 'a'.repeat(40), tree: 'b'.repeat(40) };
+  const read = graph.grounding(repo, source, 'Explain total');
+  if (script !== 'answers')
+    return assert.rejects(read, {
+      message: 'CODE_GRAPH_INVALID',
+      cause: 'prepare_prd_input: inconsistent feature response',
+    });
+  assert.deepEqual(await read, {
+    ...source,
+    producer: { version: VERSION, binary_sha256: this.state['pinned'] },
+    graph_stats: { nodes: 2, edges: 1, communities: 1, processes: 0 },
+    matched_symbols: [
+      { qualified_name: 'billing.ts::total', file_path: 'billing.ts', match_mode: 'exact_name' },
+    ],
+  });
+});
+
+Then(
+  'the Define projection stops on invalid evidence or a sandbox left behind',
+  async function (this: World) {
+    for (const stop of [false, true]) {
+      const { graph, repo, parent } = arrange(this, 'sandbox', [], { stuck: { stop } });
+      assert.ok(graph instanceof SandboxCodeGraph);
+      await assert.rejects(
+        graph.grounding(repo, { commit: 'a'.repeat(40), tree: 'b'.repeat(stop ? 40 : 41) }, 'Explain total'),
+        {
+          message: stop ? 'CODE_GRAPH_LEFTOVER' : 'CODE_GRAPH_INVALID',
+          ...(!stop && { cause: 'prepare_prd_input: invalid Define observations' }),
+        },
+      );
+      assert.deepEqual(readdirSync(parent), []);
+    }
   },
 );
 

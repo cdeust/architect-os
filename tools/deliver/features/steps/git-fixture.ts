@@ -12,6 +12,8 @@ export interface CommitOptions {
   binary?: string;
   /** A file of that text, executable when `mode` is 0o755. */
   file?: { path: string; text: string; mode?: number };
+  /** Other files of those texts, written after `file`. */
+  files?: readonly { path: string; text: string }[];
   /** A symbolic link to that target. */
   link?: { path: string; target: string };
 }
@@ -94,6 +96,7 @@ export function gitFixture(world: DeliverWorld): GitFixture {
       write(options.file.path, options.file.text);
       if (options.file.mode !== undefined) chmodSync(join(work, options.file.path), options.file.mode);
     }
+    for (const { path, text } of options.files ?? []) write(path, text);
     if (options.link !== undefined) {
       mkdirSync(dirname(join(work, options.link.path)), { recursive: true });
       symlinkSync(options.link.target, join(work, options.link.path));

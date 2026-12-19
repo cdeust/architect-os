@@ -24,6 +24,8 @@ Just trying it? Use a [versioned source archive](docs/install-artifact.md) inste
 
 ### 2. Install and verify
 
+For a checkout on an external disk, [configure a volume workstation](docs/workstation.md#use-a-different-disk-or-an-existing-runtime) to keep each command's home beside its temporary files.
+
 For a new default setup, with no custom runtime configured:
 
 ```sh
@@ -80,13 +82,17 @@ When a target names policy skills, pass its description and worktree [before pla
 
 The planning request reads the target before any model runs. Each acceptance check the target requires is declared there by its command and limit; the request copies it into the policy, refuses a check named without its command or a target where nothing would judge the change (no check and no gate), and asks for an explicit size of the change (`--request-size tiny` or `standard`). The request names who pays the planning, from the host's Claude mode (`subscription` or `api-key`), and `plan:spec` ends with the estimated cost of that command and of the planning so far at the public API price, never an invoice ([journal §283](docs/design/journal/283.md)). Admission then refuses a Step that would play another command under that name ([journal §280](docs/design/journal/280.md)).
 
-After you approve the Markdown Plan, the plugin asks the host to [admit the Step](docs/plan.md#issue-the-step-admission-receipt) in one call. The host checks the proof from committed specimen replays twice, in memory, before sealing a receipt. A separate proof file is optional. The Plan you approve is written for a reader without technical knowledge: the host lays it out from the validated contract, without a model, and commits it with the Step as `steps/<name>/plan.md`, beside `steps/<name>/spec.md`, the specification alone. Each shows the fingerprint of the contract it was laid out from, and admission refuses a `plan.md` that is not the one approved ([journal §282](docs/design/journal/282.md)). The intent is not committed yet.
+After you approve the Markdown Plan, the plugin asks the host to [admit the Step](docs/plan.md#issue-the-step-admission-receipt) in one call. The host checks the proof from committed specimen replays twice, in memory, before sealing a receipt. A separate proof file is optional. The Plan you approve is written for a reader without technical knowledge: the host lays it out from the validated contract, without a model, and commits it with the Step as `steps/<name>/plan.md`, beside `steps/<name>/spec.md`, the specification alone. Each shows the fingerprint of the contract it was laid out from, and admission refuses a `plan.md` that is not the one approved ([journal §282](docs/design/journal/282.md)). After the last review, the host lays out `steps/<name>/report.md` the same way: what was built, the proof for each acceptance criterion, the checks, who reviewed with which model and verdict, the findings left open and what is not proved; the record binds it, and the pull request opens with it ([journal §287](docs/design/journal/287.md)). The intent is not committed yet.
 
 Four questions, each answered step by step from the code it names. Every view is generated from [`docs/diagrams/architecture/`](docs/diagrams/architecture/) (`./aos -- npm run diagram:architecture`); every mark on it is read from a brick file, and each station cites the practice of Anthropic's AI-native SDLC playbook it realises, by name and page.
 
 ### How does a feature reach GitHub, and where did the local replay stop?
 
 ![E1: the commands of one feature, from the request to delivery. The host applies the target’s declared gate and CI. The live path opens a GitHub pull request; the local replay sent its body to a scripted forge.](docs/diagrams/explain/e2e-feature.svg)
+
+**The loop on GitHub ([§336](docs/design/journal/336.md), [§337](docs/design/journal/337.md)).** The host can open the originator’s ready intent as a pull request into a new `step/<name>` branch created from the target destination. The operator reads and merges that request on GitHub. On GitHub, a push to `step/<name>` asks which stage comes next, and the merge of an artifact decides it. An intent, a specification or a Plan counts when an operator the target declares merged its pull request into the branch, and the merge brought that file alone, whatever its method. The specification and the Plan also need an operator's approval on the merged head, with no operator's request for changes standing; an intent needs every push of its branch, up to the merged head, made by operators. A revert is a pull request like any other. The check on the current head names the last validated artifact merge. The job exports the stage and that merge’s SHA as `stage` and `execution_sha`. A refusal exports neither. The [Define driver](docs/design/journal/345.md) can return a reviewed specification to a host without operator prompts. The workflow does not yet invoke it or open a specification PR. The supervised delivery command still requires Plan approval.
+
+The [Codebase reader and Define driver](docs/design/journal/348.md) can bind exact symbol matches from a selected Git tree to drafting and independent review. An [isolated delivery trial](https://github.com/cdeust/aos-witness/pull/9) also confirmed publication and an independent verdict on the same commit. The trial ran without a model.
 
 ### Which process holds which credential, what crosses each boundary instead, and what can a session never see?
 

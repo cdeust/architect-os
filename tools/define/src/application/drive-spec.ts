@@ -1,8 +1,13 @@
 import { isDeepStrictEqual } from 'node:util';
 import { createHash } from 'node:crypto';
 import {
+  parseDefinePlanningReply,
+  parseHostedDefineReview,
+  defineGrounding,
+  type DefineGrounding,
   parseReviewedPlanReply,
   specActionPage,
+  specPlanningConfig,
   specReceipt,
   specRunId,
   type AcceptedIntent,
@@ -40,6 +45,7 @@ export class SpecPolicyBudgetRefusal extends Error {
 export interface SpecHost extends Omit<ClaudeModelDispatcher, 'billing'> {
   checkStartup(): Promise<void>;
   verifyIntent?(): Promise<AcceptedIntent>;
+  readGrounding?(feature: string): Promise<DefineGrounding>;
   readPolicy?(
     path: string,
     worktree: string,
@@ -379,14 +385,34 @@ function checkedPolicy(host: SpecHost, source: NonNullable<SpecPlanningConfig['p
   throw Error('SPEC_POLICY_CHANGED');
 }
 
+/**
+ * One job per accepted intent. Only the same job holds the journal and producer state for a retry. It cannot
+ * supply an operator answer, resume an interactive run or issue a Plan receipt.
+ */
+export async function driveHostedDefine(host: SpecHost, request: unknown, resume = false) {
+  const config = specPlanningConfig.parse(request);
+  if (!config.intent_source || !config.prd_context) throw Error('SPEC_DEFINE_INPUT_REQUIRED');
+  return drive(host, config, resume, 'define');
+}
+
 export async function driveSpec(
   host: SpecHost,
   config: SpecPlanningConfig,
   resume: boolean,
   answer?: SpecHostAnswer,
 ) {
+  return drive(host, config, resume, undefined, answer);
+}
+
+async function drive(
+  host: SpecHost,
+  config: SpecPlanningConfig,
+  resume: boolean,
+  stage?: 'define',
+  answer?: SpecHostAnswer,
+) {
   const authority = authorizedAccounts(config);
-  const digest = actionDigest(config);
+  const digest = actionDigest(stage ? { stage, config } : config);
   const existing = host.load();
   if (Boolean(existing) !== resume || (existing && existing.config_sha256 !== digest))
     throw Error('SPEC_RUN_JOURNAL_MISMATCH');
@@ -411,15 +437,25 @@ export async function driveSpec(
   if (existing && !isDeepStrictEqual(existing.accepted_intent_v1, accepted))
     throw Error('SPEC_INTENT_JOURNAL_MISMATCH');
   const policy_skills = config.policy_source && checkedPolicy(host, config.policy_source);
+  const grounding =
+    stage && host.readGrounding
+      ? defineGrounding.parse(await host.readGrounding(config.feature_description))
+      : undefined;
+  const groundingDigest = grounding && actionDigest(grounding);
+  if (existing && existing.define_grounding_sha256 !== groundingDigest)
+    throw Error('SPEC_GROUNDING_JOURNAL_MISMATCH');
   if (!existing) {
     // Only an accepted, attempted start can leave a journal whose outcome is unknown.
     if (accepted) state.accepted_intent_v1 = accepted;
+    if (groundingDigest) state.define_grounding_sha256 = groundingDigest;
     if (proof) state.policy_skills = proof;
     host.save(state);
     const { feature_description, plan_step, prd_context, request_size } = config;
     let start: string;
     try {
       start = await host.call('start_pipeline', {
+        ...(stage && { planning_stage: stage }),
+        ...(grounding && { define_grounding_v1: grounding }),
         ...(accepted && { accepted_intent_v1: accepted }),
         ...(policy_skills && { policy_skills }),
         feature_description,
@@ -441,6 +477,8 @@ export async function driveSpec(
     if (accepted && !isDeepStrictEqual(summary?.accepted_intent_v1, accepted))
       throw Error('SPEC_INTENT_ACK_MISMATCH');
     if (!isDeepStrictEqual(summary?.policy_skills, proof)) throw Error('SPEC_POLICY_ACK_MISMATCH');
+    if (summary?.planning_stage !== stage) throw Error('SPEC_STAGE_ACK_MISMATCH');
+    if (summary?.define_grounding_sha256 !== groundingDigest) throw Error('SPEC_GROUNDING_ACK_MISMATCH');
     state.run_id = runId(reply);
     host.save(state);
   }
@@ -449,6 +487,7 @@ export async function driveSpec(
   const run_id = state.run_id;
   const reviewedOutcome = { status: 'reviewed' as const, run_id, step: config.plan_step };
   if (state.terminal) {
+    if (stage) throw Error('SPEC_RUN_JOURNAL_MISMATCH');
     if (
       fileDigest(host.readArtifact('define.json')) !== state.terminal.define_sha256 ||
       fileDigest(host.readArtifact('reviewed-plan.json')) !== state.terminal.reviewed_plan_sha256
@@ -459,6 +498,7 @@ export async function driveSpec(
   }
   for (;;) {
     const action = await pendingAction(host, run_id);
+    if (stage && action.kind === 'ask_user') throw Error('SPEC_UNEXPECTED_QUESTION');
     const sha = actionDigest(action);
     let entry = state.history.at(-1);
     if (entry?.phase === 'submitting') {
@@ -488,6 +528,35 @@ export async function driveSpec(
         return { status: 'needs_attention' as const, run_id, action };
       // Spec signs the compact JSON file with its LF, while the MCP text part omits the LF.
       const define = (await host.call('get_pipeline_state', { run_id, format: 'define_handoff_v1' })) + '\n';
+      if (stage) {
+        const { handoff } = parseDefinePlanningReply([{ type: 'text', text: define }]);
+        const reviewText = await host.call('get_pipeline_state', {
+          run_id,
+          format: 'define_review_v1',
+          plan_step: config.plan_step,
+        });
+        const receipt = parseHostedDefineReview(reviewText);
+        const review = receipt.define_review;
+        if (
+          handoff.run_id !== run_id ||
+          receipt.run_id !== run_id ||
+          receipt.step !== config.plan_step ||
+          !isDeepStrictEqual(receipt.accepted_intent_v1, accepted) ||
+          receipt.define_grounding_sha256 !== groundingDigest ||
+          !isDeepStrictEqual(receipt.policy_skills, proof) ||
+          review.define_sha256 !== fileDigest(define) ||
+          !matches(review.drafter, config.drafter.route) ||
+          !matches(review.reviewer, config.reviewer.route)
+        )
+          throw Error('SPEC_DEFINE_REVIEW_MISMATCH');
+        return {
+          status: 'define_reviewed' as const,
+          run_id,
+          step: config.plan_step,
+          define,
+          review: reviewText + '\n',
+        };
+      }
       const proposal = await host.call('get_pipeline_state', {
         run_id,
         format: 'reviewed_plan_v1',

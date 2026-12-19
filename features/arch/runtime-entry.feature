@@ -185,6 +185,11 @@ Feature: The shell entry aos, witnessed from outside (docs/design/orchestration-
       And the receipt of the run of the probe names "hosted-runner" and the command kind "other", and holds no argument, no stdin, no path and no inherited value
       And the working directory holds no coverage output and no redirected warnings
 
+    Scenario: a volume workstation runs only with a private home on a separate device
+      Given the runtime root of the launcher is marked "architect-os-runtime-root/v2\nenvironment=volume-workstation\n"
+      When the launcher copy runs "/usr/bin/env" from the working directory
+      Then the volume launcher refuses the account device or dispatches with a bound private home
+
     Scenario: a caller with no XDG_CONFIG_HOME has its absence handed over
       When the launcher copy runs the probe with the arguments "a b", "" and "-c" and the stdin "" from the working directory
       Then the launcher exits with the status of the probe, 5

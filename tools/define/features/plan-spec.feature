@@ -33,6 +33,13 @@ Feature: npm run plan:spec drives Spec planning through the dispatcher port
     Then plan:spec exits with 1 and prints the "needs_attention" outcome "fixture complete"
     And the dispatcher was made for the operator's 600 seconds and was asked no model turn
 
+  Scenario: The producer's text in the outcome reaches the operator with a character no one sees as an escape
+    A reason, a question or its options are written by a model of the producer; U+202E would reverse what follows it.
+    Given a bound run for the runtime entry check
+    And the stand-in producer ends with a reason whose last character reverses the display
+    When the operator runs plan:spec "start" on the stand-in request
+    Then plan:spec exits with 1 and prints the reason as an escape, which reads back into the reason
+
   Scenario: A run ends with the cost of the answers it was given, at the public API price, never an invoice
     Given a bound run for the runtime entry check
     And the answers of the run append to the usage journal while it runs

@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { quoted } from './quoted.js';
+import { unseenCharacters } from '@architect-os/contracts';
 
 // Les schémas sont construits dans des fonctions : un littéral au niveau du module ferait rejouer toute la suite
 // pour chacun de ses mutants (Stryker).
@@ -48,6 +50,8 @@ export function refusedPath(path: string): boolean {
   return (
     path.startsWith('/') ||
     ['\\', '\0', '\n', '\r'].some((forbidden) => path.includes(forbidden)) ||
+    // Un chemin est écrit tel quel dans le brief : aucun caractère qu'une personne ne voit pas (journal §285).
+    unseenCharacters().test(path) ||
     path.split('/').some((segment) => segment === '..' || segment.toLowerCase() === '.git')
   );
 }
@@ -102,12 +106,13 @@ export function rejection(
 }
 
 /**
- * Le bloc ajouté au brief de la construction. La citation et la note passent par `JSON.stringify` : un saut de ligne
- * ou un titre ne peut pas s'y glisser. Les faits ne sont jamais des instructions.
+ * Le bloc ajouté au brief de la construction. La citation et la note passent par `quoted`, le relais unique (journal
+ * §285) : ni saut de ligne, ni titre, ni caractère qu'une personne ne voit pas ne peut s'y glisser ; le chemin, que
+ * `refusedPath` borne, n'en porte aucun. Les faits ne sont jamais des instructions.
  */
 export function renderFacts(verified: readonly Fact[]): string {
   const lines = verified.map(
-    (fact) => `- ${fact.file}:${fact.line} ${JSON.stringify(fact.quote)} (${JSON.stringify(fact.note)})`,
+    (fact) => `- ${fact.file}:${fact.line} ${quoted(fact.quote)} (${quoted(fact.note)})`,
   );
   return [
     '## Facts found by scouts',

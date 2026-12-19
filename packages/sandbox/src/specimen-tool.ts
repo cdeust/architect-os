@@ -29,12 +29,12 @@ import { committedTree } from './committed-tree.js';
 import { PKG, processDependencies, srtOptions } from './code-tool.js';
 import { closedGitOptions, machineIndependentGitEnvironment } from './git-closed.js';
 import { measureSession, streamEvents } from './measure.js';
-import { criteriaRefusal, parseReviewVerdict, verdictJsonSchema } from './review-verdict.js';
+import { recordedCriteriaRefusal, parseReviewVerdict, verdictJsonSchema } from './review-verdict.js';
 import { hasAdmittedRun } from './runtime-context.js';
 import { factsJsonSchema, parseFacts, verifyFacts } from './scout-facts.js';
 import { freshInputsMax, receiveFreshInputs, renderFreshRequest } from './fresh-inputs.js';
 import { SrtSandboxRunner } from './srt-runner.js';
-import { findCredential } from './credential-shapes.js';
+import { findWrittenCredential } from './credential-shapes.js';
 import { checkPrivateDirectory } from './state-journal.js';
 import type { CheckReport } from './step-checks.js';
 import {
@@ -380,7 +380,7 @@ export const EVIDENCE_MAX_BYTES = 4_194_304;
 
 /** Pourquoi une preuve ne se commite pas, ou `undefined` : une forme de secret, nommée, ou plus de 4 Mio. */
 export function evidenceRefusal(text: string): string | undefined {
-  const shape = findCredential(text);
+  const shape = findWrittenCredential(text);
   if (shape !== undefined) return `SPECIMEN_EVIDENCE_CREDENTIAL ${shape}`;
   if (Buffer.byteLength(text) > EVIDENCE_MAX_BYTES) return 'SPECIMEN_EVIDENCE_TOO_LARGE';
   return undefined;
@@ -812,8 +812,9 @@ export function observe(
   try {
     if (specimen.tool === 'review.json') {
       const verdict = parseReviewVerdict(session.structuredOutput);
-      // Un verdict qui ne couvre pas exactement les critères, ou cite une preuve absente, est refusé comme par une étape.
-      if (specimen.acceptance && criteriaRefusal(verdict, specimen.acceptance, read) !== undefined)
+      // Un verdict qui ne couvre pas exactement les critères, ou cite pour un critère satisfait une preuve absente, est
+      // refusé, par la règle sous laquelle les preuves commitées ont été enregistrées (`recordedCriteriaRefusal`).
+      if (specimen.acceptance && recordedCriteriaRefusal(verdict, specimen.acceptance, read) !== undefined)
         return failed;
       const findings = specimen.expected.defects
         .filter(({ file, lines: [from, to] }) =>
