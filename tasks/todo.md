@@ -18,6 +18,14 @@
 
 **Review.** [Journal §344](../docs/design/journal/344.md) records the failed retry, its correction and 11 individual replays. The hosted verdict belongs to the new revision.
 
+## Native Gate on the volume workstation
+
+- [x] Reproduce the checkout lease and account path failures on a clean main checkout.
+- [x] Pass the command home to the admission validator and test that substitution is refused.
+- [x] Verify account paths against the OS account and replay the affected suites.
+
+**Review.** [Journal §349](../docs/design/journal/349.md) records the failures on a clean checkout and the reason the two home paths have different roles.
+
 ## Delivery from Architect OS to the witness
 
 - [x] Keep publication on Architect OS main and the independent verdict on the target.

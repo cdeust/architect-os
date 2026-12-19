@@ -54,7 +54,7 @@ Feature: The production issuer admits a step:next refusal-brief pass from its ve
   Scenario: Under a diverted HOME, step:next and the issuer both write the home of the account as <home>, and leave HOME as any other path
     A next brief that step:next wrote with one home and the issuer derived with another would differ byte for byte:
     the issuer would refuse it (ADMIT_INPUTS_MISMATCH). Both take the home of the account database (journal, §197).
-    Given HOME is set to the scenario's folder
+    Given the admitted command uses a HOME distinct from the account home
     And a refused pass 1 Step with its sealed receipt, retained state and step:next folder "delivery-p2", whose review cites a file under the home of the account and one under HOME
     When the host issues the next-pass admission receipt
     Then the brief of the next folder cites the first as "<home>/cited.ts", and the second, under HOME, by another name

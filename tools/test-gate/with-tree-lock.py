@@ -484,7 +484,9 @@ def verify_admission():
         k: v
         for k, v in os.environ.items()
         if k.startswith(("ARCHITECT_OS_", "XDG_", "npm_config_"))
-        or k in ("TMPDIR", "TMP", "TEMP", "NODE_COMPILE_CACHE")
+        # A volume workstation binds HOME to the admitted run. Forward the
+        # actual value to the validator only, never infer or repair it here.
+        or k in ("HOME", "TMPDIR", "TMP", "TEMP", "NODE_COMPILE_CACHE")
     }
     env["NODE_DISABLE_COMPILE_CACHE"] = "1"
     # All verbs, including restore, validate the same admission. When replay mutates the

@@ -438,6 +438,13 @@ os.kill(os.getpid(), 9)
             code = """import os,subprocess,sys
 fd=int(os.environ['AOS_GATE_LEASE_FD'])
 env=dict(os.environ)
+if env.get('HOME') == os.path.join(env['ARCHITECT_OS_RUN_DIR'], 'home'):
+    # Volume workstation. An admitted parent cannot lend a different
+    # command home to a child, even if the substitute directory exists.
+    changed = dict(env, HOME=env['TMPDIR'])
+    proc=subprocess.run([sys.executable,'-I',sys.argv[1],'begin'],env=changed,
+                        pass_fds=(fd,),input='{}',capture_output=True,text=True)
+    assert proc.returncode==1 and 'GATE_ADMISSION_REQUIRED' in proc.stderr,proc
 del env['ARCHITECT_OS_ADMISSION_BINDING']
 for action in ('begin','restore','discard','verify'):
     args=[sys.executable,'-I',sys.argv[1],action]

@@ -12,6 +12,8 @@ The [admission policy](../tools/runtime/admission.json) gives the current thresh
 
 Each command gets a fresh `HOME` at `run/<id>/home`. The next admission retires it after the owner has exited. Tools that rely on a login or Git configuration under the account home will no longer find it there. The launcher copies no credentials. Keep durable outputs outside the run. This setting governs the command environment. It cannot redirect absolute paths, system swap or applications that consult the OS account record.
 
+The [Gate checkout lease](design/journal/349.md) validates the same command `HOME`. Changing it after admission invalidates a volume run. Sandbox protections continue to use the OS account home.
+
 For the usual account home on either disk, use `environment=workstation` instead. Replace the example path and run this once from the trusted checkout or archive directory:
 
 ```sh
