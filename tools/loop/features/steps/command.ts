@@ -1,8 +1,10 @@
 // The event the job reads and the command it runs (features/event.feature, features/command.feature): `runLoop` with
 // the adapters of GitHub on the loopback, the event file GitHub writes, and the description of the target.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { INTENT_MAX_BYTES } from '@architect-os/contracts';
 import { githubForge, runLoop, TARGET_FILE } from '../../src/main.js';
 import { loopEvent } from '../../src/infrastructure/workflow-event.js';
 import { startGitHub, type GitHubServer } from './github-server.js';
@@ -109,9 +111,85 @@ Given('the pull request of the specification is open', function () {
   told.open(BRANCH, told.refs[BRANCH]!, { paths: [documentPath('spec')] });
 });
 
+const feature =
+  '# Intent: Read a file\n\nAuthor: Team\nStatus: ready\n\n## Problem\n\nUnclear.\n\n## Proposed outcome\n\nLire été.\n\n## Affected users and systems\n\nReaders.\n\n## Constraints\n\nLow.';
+const source = '<!-- private note -->\n' + feature + '  \n';
+const digest = (text: string) => createHash('sha256').update(text).digest('hex');
+
+function serveIntent(server: GitHubServer, at: string, problem?: string): void {
+  const bytes = Buffer.from(problem === 'draft' ? source.replace('ready', 'draft') : source);
+  if (problem === 'invalid UTF-8') bytes[bytes.length - 2] = 255;
+  const sha = createHash('sha1')
+    .update('blob ' + bytes.length + '\0')
+    .update(bytes)
+    .digest('hex');
+  const entry = {
+    path: problem === 'wrong path' ? 'steps/other/intent.md' : documentPath('intent'),
+    type: problem === 'submodule' ? 'commit' : 'blob',
+    mode: problem === 'symlink' ? '120000' : '100644',
+    size: problem === 'over limit' ? INTENT_MAX_BYTES + 1 : bytes.length,
+    sha,
+  };
+  const tree = { truncated: problem === 'cut tree', tree: [entry] };
+  if (problem === 'substituted content') bytes[bytes.length - 2] = 33;
+  const blob = {
+    encoding: 'base64',
+    sha: problem === 'wrong blob' ? at : sha,
+    size: bytes.length,
+    content: bytes.toString('base64').replace(/(.{60})/g, '$1\n'),
+  };
+  if (problem === 'wrong length') blob.size++;
+  if (problem === 'missing size') Reflect.deleteProperty(entry, 'size');
+  if (problem === 'wrong byte count') {
+    entry.size++;
+    blob.size++;
+  }
+  if (problem === 'damaged base64') blob.content += '!';
+  const root = '/repos/' + REPOSITORY + '/git/';
+  server.faults.set(root + 'trees/' + at, { status: 200, body: JSON.stringify(tree) });
+  server.faults.set(root + 'blobs/' + sha, {
+    status: problem === 'unavailable blob' ? 502 : 200,
+    body: JSON.stringify(blob),
+  });
+}
+
+Then(
+  'an unsuitable tree entry for {string} is refused before downloading a blob',
+  function (problem: string) {
+    const noBlob = ['cut tree', 'symlink', 'submodule', 'wrong path', 'over limit', 'missing size'].includes(
+      problem,
+    );
+    assert.equal(
+      scene(this).github!.requests.filter((r) => r.path.includes('/git/blobs/')).length,
+      noBlob ? 0 : 1,
+    );
+  },
+);
+
+Then('the job fails to read the blob without publishing a decision', function () {
+  const found = scene(this);
+  assert.equal(found.code, 3);
+  assert.match(
+    found.stderr,
+    /^architect-os loop: LOOP_FORGE_UNREADABLE: GET \/git\/blobs\/[0-9a-f]{40} 502\n$/,
+  );
+  assert.equal(found.stdout + found.summary, '');
+  assert.equal(
+    found.github!.requests.some((request) => request.method === 'POST'),
+    false,
+  );
+});
+
+Given('the intent of the execution commit has {string}', function (problem: string) {
+  const found = scene(this);
+  serveIntent(found.github!, found.story!.lastDocument!, problem);
+});
+
 /** The job on the branch `told` wrote, served through the API on the loopback, its push completing the entry. */
 async function stepBranch(world: LoopWorld, told: Story): Promise<void> {
   const server = await startGitHub(world, REPOSITORY, () => told.history());
+  if (told.lastDocument && !told.commits[told.lastDocument]!.tree.includes(documentPath('spec')))
+    serveIntent(server, told.lastDocument);
   const target = JSON.parse(readFileSync(join(REPOSITORY_ROOT, TARGET_FILE), 'utf8')) as Record<
     string,
     unknown
@@ -173,6 +251,7 @@ When('the job runs the command', async function () {
     readText: (path) => {
       if (path === '/run/event.json') return found.eventText ?? JSON.stringify(found.event);
       if (path === TARGET_FILE) return JSON.stringify(found.target);
+      if (path === 'tools/plan/intent-form.json') return readFileSync(join(REPOSITORY_ROOT, path), 'utf8');
       throw new Error(`no file ${path}`);
     },
     appendText: (path, text) => {
@@ -236,7 +315,11 @@ Then('the forge was not read', function () {
 
 Then('the job exports the stage {string} at the validated merge', function (stage: string) {
   const found = scene(this);
-  assert.equal(found.outputs, `stage=${stage}\nexecution_sha=${found.story!.lastDocument}\n`);
+  const binding =
+    stage === 'spec'
+      ? `intent_source_sha256=${digest(source)}\nintent_feature_sha256=${digest(feature)}\n`
+      : '';
+  assert.equal(found.outputs, `stage=${stage}\nexecution_sha=${found.story!.lastDocument}\n` + binding);
 });
 
 Then('the job exports no stage or commit', function () {

@@ -90,6 +90,8 @@ function assertStage(text: string, entry: string): void {
   assert.deepEqual(job.outputs, {
     stage: '${{ steps.decision.outputs.stage }}',
     execution_sha: '${{ steps.decision.outputs.execution_sha }}',
+    intent_source_sha256: '${{ steps.decision.outputs.intent_source_sha256 }}',
+    intent_feature_sha256: '${{ steps.decision.outputs.intent_feature_sha256 }}',
   });
   assert.equal(
     last.run,
@@ -143,6 +145,8 @@ const STAGE_BREAKS: Record<string, (yaml: string) => string> = {
     at(yaml, './aos -- npm exec --no -- tsc -b tools/loop', './aos -- npm --version'),
   'that exports the reporting head': (yaml) =>
     at(yaml, 'steps.decision.outputs.execution_sha', 'github.event.workflow_run.head_sha'),
+  'that confuses the two digests': (yaml) =>
+    at(yaml, 'steps.decision.outputs.intent_feature_sha256', 'steps.decision.outputs.intent_source_sha256'),
   'that disconnects the decision': (yaml) => at(yaml, 'id: decision', 'id: other'),
   'that writes the contents': (yaml) => at(yaml, '      contents: read #', '      contents: write #'),
   'that writes the pull requests': (yaml) =>

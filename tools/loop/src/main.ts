@@ -4,7 +4,18 @@
 // commit and as one JSON object on its standard output, whose `since` is the commit the stage starts from. Exit 0: a
 // decision, a refusal included, published; 2: the event or the description refused, nothing read of the forge; 3: the
 // forge could not be read or written.
+import { isUtf8 } from 'node:buffer';
+import { createHash } from 'node:crypto';
 import { appendFileSync, readFileSync } from 'node:fs';
+import {
+  canonicalIntent,
+  parseIntent,
+  parseIntentForm,
+  INTENT_MAX_BYTES,
+  type AcceptedIntent,
+  type IntentForm,
+} from '@architect-os/contracts';
+import { documentPath } from './domain/chain.js';
 import { parseLoopTarget } from '@architect-os/sandbox/delivery-target';
 import { decide, type LoopContext } from './domain/decide.js';
 import { loopEvent } from './infrastructure/workflow-event.js';
@@ -84,6 +95,28 @@ const lineOf = (head: string, decision: LoopDecision): string => `${head}: ${che
  */
 type LoopOutput = { readonly head: string } & LoopDecision;
 
+/** Match Define's source and feature digests. Nothing from the document is written to the run. */
+async function bindIntent(
+  reader: ForgeReader,
+  name: string,
+  commit: string,
+  form: IntentForm,
+): Promise<AcceptedIntent | 'LOOP_INTENT_FILE_INVALID' | 'LOOP_INTENT_INVALID'> {
+  const bytes = await reader.file(commit, documentPath(name, 'intent'), INTENT_MAX_BYTES);
+  if (!bytes) return 'LOOP_INTENT_FILE_INVALID';
+  if (!isUtf8(bytes)) return 'LOOP_INTENT_INVALID';
+  try {
+    const text = Buffer.from(bytes).toString('utf8');
+    const feature = canonicalIntent(form, parseIntent(form, text)).trim();
+    return {
+      source_sha256: createHash('sha256').update(bytes).digest('hex'),
+      feature_sha256: createHash('sha256').update(feature).digest('hex'),
+    };
+  } catch {
+    return 'LOOP_INTENT_INVALID';
+  }
+}
+
 export async function runLoop(deps: LoopDependencies): Promise<number> {
   if (deps.argv.length !== 1 || deps.argv[0] !== 'decide') {
     deps.stderr.write('usage: loop decide\n');
@@ -96,13 +129,26 @@ export async function runLoop(deps: LoopDependencies): Promise<number> {
   }
   const { reader, publisher } = deps.forge(found.access);
   try {
-    const decision = await decide(reader, found.context);
+    let decision = await decide(reader, found.context);
+    let intent: AcceptedIntent | undefined;
+    if ('stage' in decision && decision.stage === 'spec') {
+      const form = parseIntentForm(readJson(deps, 'tools/plan/intent-form.json'));
+      const binding = await bindIntent(reader, found.context.name, decision.since, form);
+      if (typeof binding === 'string') decision = { refusal: binding };
+      else intent = binding;
+    }
     await publisher.publish(found.context.head, decision);
     const summary = deps.env['GITHUB_STEP_SUMMARY'];
     if (summary) deps.appendText(summary, `### The loop\n\n${lineOf(found.context.head, decision)}\n`);
     const outputs = deps.env['GITHUB_OUTPUT'];
-    if (outputs && 'stage' in decision)
+    if (outputs && 'stage' in decision) {
       deps.appendText(outputs, `stage=${decision.stage}\nexecution_sha=${decision.since}\n`);
+      if (intent)
+        deps.appendText(
+          outputs,
+          `intent_source_sha256=${intent.source_sha256}\nintent_feature_sha256=${intent.feature_sha256}\n`,
+        );
+    }
     const output: LoopOutput = { head: found.context.head, ...decision };
     deps.stdout.write(`${JSON.stringify(output)}\n`);
     return 0;

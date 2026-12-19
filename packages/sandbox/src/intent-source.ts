@@ -1,7 +1,13 @@
 import { lstatSync, readFileSync } from 'node:fs';
 import { findPackageJSON } from 'node:module';
 import { dirname, join } from 'node:path';
-import { parseIntentForm, parsePlanForm, type IntentForm, type PlanForm } from '@architect-os/contracts';
+import {
+  INTENT_MAX_BYTES,
+  parseIntentForm,
+  parsePlanForm,
+  type IntentForm,
+  type PlanForm,
+} from '@architect-os/contracts';
 import { insideCheckout } from './step-intake.js';
 import { readBoundedFile } from './private-text.js';
 import { checkPrivateDirectory } from './state-journal.js';
@@ -30,8 +36,7 @@ export function loadPlanForm(path: string = defaultPlanFormPath()): PlanForm {
   return parsePlanForm(JSON.parse(readPlanFormText(path)));
 }
 
-/** An intent is a short document; a larger file is not one. */
-export const INTENT_MAX_BYTES = 64 * 1024;
+export { INTENT_MAX_BYTES };
 
 /** A refusal of the intent file the host can name; any other failure to read it is `INTENT_FILE_REFUSED`. */
 export class IntentFileRefusal extends Error {}

@@ -28,7 +28,27 @@ export const commitSchema = () =>
   });
 
 export const treeSchema = () =>
-  z.object({ truncated: z.boolean(), tree: z.array(z.object({ path: z.string(), type: z.string() })) });
+  z.object({
+    truncated: z.boolean(),
+    tree: z.array(
+      z.object({
+        path: z.string(),
+        type: z.string(),
+        mode: z.string(),
+        sha: sha(),
+        size: z.number().int().nonnegative().optional(),
+      }),
+    ),
+  });
+
+// https://docs.github.com/en/rest/git/blobs#get-a-blob
+export const blobSchema = () =>
+  z.object({
+    sha: sha(),
+    encoding: z.literal('base64'),
+    content: z.string(),
+    size: z.number().int().nonnegative(),
+  });
 
 /** A pull request as the list of a branch gives it: merged when it has a time of merge. */
 export const pullsSchema = () =>

@@ -4,6 +4,7 @@
 // source: https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api
 // source: https://docs.github.com/en/rest/checks/runs#create-a-check-run
 // source: https://docs.github.com/en/rest/repos/repos#list-repository-activities
+import { createHash } from 'node:crypto';
 import type { z } from 'zod';
 import type {
   DecisionPublisher,
@@ -17,6 +18,7 @@ import type {
 } from '../domain/ports.js';
 import {
   activitySchema,
+  blobSchema,
   checkRunSchema,
   commitSchema,
   compareSchema,
@@ -149,6 +151,17 @@ const names = (files: readonly { filename: string; previous_filename?: string | 
 export class GitHubForge implements ForgeReader {
   constructor(private readonly access: GitHubAccess) {}
 
+  // The head and the validated merge usually coincide. Reuse an immutable tree only within this decision.
+  private snapshot?: { commit: string; value: z.infer<ReturnType<typeof treeSchema>> };
+
+  private async entries(commit: string) {
+    if (this.snapshot?.commit !== commit) {
+      const value = await required(call(this.access, `/git/trees/${commit}?recursive=1`, treeSchema()));
+      this.snapshot = { commit, value };
+    }
+    return this.snapshot.value;
+  }
+
   async branchHead(branch: string): Promise<string | undefined> {
     return (await call(this.access, `/git/ref/heads/${branch}`, refSchema(), { absent: [404] }))?.object.sha;
   }
@@ -169,10 +182,36 @@ export class GitHubForge implements ForgeReader {
   }
 
   async tree(sha: string): Promise<readonly string[] | Truncated> {
-    const tree = await required(call(this.access, `/git/trees/${sha}?recursive=1`, treeSchema()));
+    const tree = await this.entries(sha);
     return tree.truncated
       ? 'truncated'
       : tree.tree.filter((entry) => entry.type !== 'tree').map((entry) => entry.path);
+  }
+
+  async file(sha: string, path: string, limit: number): Promise<Uint8Array | undefined> {
+    const { truncated, tree } = await this.entries(sha);
+    const entry = tree.find((item) => item.path === path);
+    if (
+      truncated ||
+      entry?.type !== 'blob' ||
+      entry.mode !== '100644' ||
+      entry.size === undefined ||
+      entry.size > limit
+    )
+      return undefined;
+    const blob = await required(call(this.access, `/git/blobs/${entry.sha}`, blobSchema()));
+    const encoded = blob.content.replaceAll('\n', '');
+    const bytes = Buffer.from(encoded, 'base64');
+    if (
+      blob.sha !== entry.sha ||
+      blob.size !== entry.size ||
+      bytes.length !== entry.size ||
+      bytes.toString('base64') !== encoded
+    )
+      return undefined;
+    // Git's object ID covers the type and byte count too (git-scm.com/book/en/v2/Git-Internals-Git-Objects).
+    const id = createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
+    return id === entry.sha ? bytes : undefined;
   }
 
   async pullsInto(branch: string): Promise<readonly ForgePull[]> {

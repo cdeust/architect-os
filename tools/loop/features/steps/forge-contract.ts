@@ -119,6 +119,49 @@ Given(
 
 const UNKNOWN = 'f'.repeat(40);
 
+Then('both forges read only the bytes of a regular file within the requested limit', async function () {
+  const story = new Story();
+  const path = documentPath('intent');
+  const bytes = Buffer.from('abc');
+  const commit = story.write([], [path], [path]);
+  // Bytes that the tree does not list are not evidence of a file at this commit.
+  story.commits[commit] = { ...story.commits[commit]!, files: { [path]: bytes, missing: bytes } };
+  const absent = story.write([], [path], [path]);
+  const cut = story.write([], [], 'truncated');
+  story.commits[cut] = { ...story.commits[cut]!, files: { [path]: bytes } };
+  const server = await startGitHub(this, REPOSITORY, () => story.history());
+  const root = '/repos/' + REPOSITORY + '/git/';
+  // printf 'abc' | git hash-object --stdin
+  const sha = 'f2ba8f84ab5c1bce84a7b441cb1959cfc7093b7f';
+  const entry = { path, type: 'blob', mode: '100644', sha, size: bytes.length };
+  server.faults.set(root + 'trees/' + commit, {
+    status: 200,
+    body: JSON.stringify({ truncated: false, tree: [{ ...entry, path: 'other' }, entry] }),
+  });
+  server.faults.set(root + 'blobs/' + sha, {
+    status: 200,
+    body: JSON.stringify({ sha, encoding: 'base64', size: 3, content: 'YWJj' }),
+  });
+  for (const forge of [new InMemoryForge(story.history()), reader(server)]) {
+    assert.equal(await forge.file(commit, path, bytes.length - 1), undefined);
+    assert.equal(await forge.file(commit, 'missing', bytes.length), undefined);
+    const read = await forge.file(commit, path, bytes.length);
+    assert.ok(read);
+    assert.deepEqual(Array.from(read), Array.from(bytes));
+    assert.equal(await forge.file(cut, path, bytes.length), undefined);
+    assert.equal(await forge.file(absent, path, bytes.length), undefined);
+  }
+  assert.deepEqual(
+    server.requests.map(({ path }) => path),
+    [
+      root + 'trees/' + commit + '?recursive=1',
+      root + 'blobs/' + sha,
+      root + 'trees/' + cut + '?recursive=1',
+      root + 'trees/' + absent + '?recursive=1',
+    ],
+  );
+});
+
 /** Each read of what the forge does not hold: a refusal by name, or the answer the port gives for it. */
 async function readUnknown(forge: ForgeReader, head: string): Promise<Record<string, unknown>> {
   const refused = (read: Promise<unknown>) =>
@@ -130,6 +173,7 @@ async function readUnknown(forge: ForgeReader, head: string): Promise<Record<str
     branch: await forge.branchHead('step/absent'),
     commit: await refused(forge.commit(UNKNOWN)),
     tree: await refused(forge.tree(UNKNOWN)),
+    file: await refused(forge.file(UNKNOWN, documentPath('intent'), 1)),
     into: await forge.pullsInto('step/absent'),
     mergedBy: await refused(forge.mergedBy(999)),
     reviews: await refused(forge.reviews(999)),
@@ -152,6 +196,7 @@ Then(
       branch: undefined,
       commit: { refused: true },
       tree: { refused: true },
+      file: { refused: true },
       into: [],
       mergedBy: { refused: true },
       reviews: { refused: true },
