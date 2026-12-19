@@ -8,7 +8,7 @@ import { INTENT_MAX_BYTES } from '@architect-os/contracts';
 import { githubForge, runLoop, TARGET_FILE } from '../../src/main.js';
 import { loopEvent } from '../../src/infrastructure/workflow-event.js';
 import { startGitHub, type GitHubServer } from './github-server.js';
-import { BRANCH, documentPath, REPOSITORY, Story } from './story.js';
+import { artifactFiles, BRANCH, documentPath, REPOSITORY, Story } from './story.js';
 import { Given, REPOSITORY_ROOT, Then, When, type LoopWorld } from './support.js';
 
 interface Scene {
@@ -121,7 +121,7 @@ Given('the job observes a report after the operator merged {string}', async func
 
 Given('the pull request of the specification is open', function () {
   const told = scene(this).story!;
-  told.open(BRANCH, told.refs[BRANCH]!, { paths: [documentPath('spec')] });
+  told.open(BRANCH, told.refs[BRANCH]!, { paths: artifactFiles('spec') });
 });
 
 const feature =

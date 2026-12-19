@@ -2,8 +2,8 @@ Feature: the merge of an artifact into step/<name> decides the stage it triggers
   The founder: « je ne lance pas l'étape suivante, le commit trigger l'étape suivante », and « en local c'est pas
   suffisant, c'est sur le git que ça doit être fait » (docs/design/journal/336.md). On GitHub, the push of
   `step/<name>` asks the loop which stage the head triggers. A document is validated when the last first-parent commit
-  that changed its path is the merge of one pull request of this repository into the branch which brought that file
-  alone onto the branch, every commit of the merge judged from the base the forge records for it, whatever the method,
+  that touched it is the merge of one pull request of this repository into the branch which brought its exact files
+  onto the branch, every commit of the merge judged from the base the forge records for it, whatever the method,
   merged by a declared operator and approved by a declared developer on the exact head that was merged.
   No request for changes from a declared developer may remain open (journal §353).
   A revert is a pull request like any other. GitHub is the state: the newest head triggers the stage of the state of
@@ -26,7 +26,8 @@ Feature: the merge of an artifact into step/<name> decides the stage it triggers
         | merge intent, then merge spec                                               | plan                                 |
         | merge intent, then merge spec, then merge plan                              | build                                |
         | merge intent, then merge spec as a squash                                   | plan                                 |
-        | merge intent, then merge spec as a rebase of two commits                    | plan                                 |
+        | merge intent, then merge spec as a rebase of one commit                     | plan                                 |
+        | merge intent, then merge spec, then merge plan as a rebase of two commits   | build                                |
         | merge intent as a rebase of two commits                                     | spec                                 |
         | merge intent pushed by an App                                               | spec                                 |
         | merge intent, then merge spec, then revert spec pushed by an App            | spec                                 |
@@ -78,6 +79,44 @@ Feature: the merge of an artifact into step/<name> decides the stage it triggers
       And the step branch then plays "merge intent, then a workflow pushed on the branch"
       Then the loop triggers "spec" at the merge of the intent, never at the head, in memory and through the API of GitHub
 
+  Rule: a single first-parent change brings in or removes all three Spec files (§357)
+
+    # expected because: journal §357, a merge or squash introduces a single change measured from the recorded
+    # previous tip. A rebase must do the same, and a pending proposal must cover exactly the same three paths.
+    Scenario Outline: the specification package in <history>
+      Given a step branch cut from main
+      And the step branch then plays "merge intent, then <history>"
+      Then the loop triggers "<trigger>", in memory and through the API of GitHub
+
+      Examples:
+        | history                                                            | trigger                                                       |
+        | merge spec squashing two commits                                   | plan                                                          |
+        | merge spec in reverse order                                        | plan                                                          |
+        | merge spec as a rebase of two commits                              | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: MULTIPLE_COMMITS     |
+        | merge spec split across two commits                                | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: MULTIPLE_COMMITS     |
+        | merge spec with only the page                                      | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: INCOMPLETE_PACKAGE   |
+        | merge spec with only the receipt                                   | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: INCOMPLETE_PACKAGE   |
+        | merge spec without the receipt                                     | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: INCOMPLETE_PACKAGE   |
+        | merge spec without the Define                                      | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: INCOMPLETE_PACKAGE   |
+        | merge spec, then merge spec with only the receipt                  | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: OTHER_FILES          |
+        | merge spec, then merge spec with a foreign receipt                 | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: OTHER_FILES          |
+        | merge spec, then replace the receipt                               | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: NOT_A_PULL_REQUEST   |
+        | merge spec, then replace the Define                                | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: NOT_A_PULL_REQUEST   |
+        | merge spec, then a folded Define                                   | nothing: LOOP_PATH_FOLDED: steps/demo/DEFINE.json              |
+        | merge spec, then a folded receipt                                  | nothing: LOOP_PATH_FOLDED: steps/demo/Define-Review.json       |
+        | merge spec, then revert spec with only the page                    | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: INCOMPLETE_PACKAGE   |
+        | merge spec, then revert spec with only the receipt                 | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: INCOMPLETE_PACKAGE   |
+        | merge spec, then revert spec split across two commits              | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: MULTIPLE_COMMITS     |
+        | merge spec, then revert spec squashing two commits                 | spec                                                          |
+        | merge spec, then revert spec as a rebase of one commit             | spec                                                          |
+        | merge spec, then revert spec, then an unrelated commit             | spec                                                          |
+        | merge spec, then revert spec, then open the pull request of spec   | nothing: LOOP_OUTPUT_EXISTS: spec                              |
+        | open the pull request of spec in reverse order                     | nothing: LOOP_OUTPUT_EXISTS: spec                              |
+        | open the pull request of spec with only the page                   | spec                                                          |
+        | open the pull request of spec with a foreign receipt               | spec                                                          |
+        | open the pull request of spec without the Define                   | spec                                                          |
+        | open the pull request of spec without the receipt                  | spec                                                          |
+
   Rule: a document whose last change is not a validated merge stops the chain, named
 
     # expected because: journal §336 (STRIDE), each threat of the tranche refused by the reason that names it: a merge
@@ -113,8 +152,8 @@ Feature: the merge of an artifact into step/<name> decides the stage it triggers
         | merge intent, then merge spec, then the merge is missing from the pull list | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: MERGE_PULL_NOT_VISIBLE |
         | merge intent, then the merge is missing from the pull list | nothing: LOOP_DOCUMENT_UNVALIDATED: intent: MERGE_PULL_NOT_VISIBLE |
         | merge intent as a rebase whose first commit adds a workflow     | nothing: LOOP_DOCUMENT_UNVALIDATED: intent: OTHER_FILES          |
-        | merge intent, then merge spec as a rebase whose first commit adds a workflow | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: OTHER_FILES |
-        | merge intent, then merge spec as a rebase whose last commit adds a workflow | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: OTHER_FILES  |
+        | merge intent, then merge spec as a rebase whose first commit adds a workflow | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: MULTIPLE_COMMITS |
+        | merge intent, then merge spec as a rebase whose last commit adds a workflow | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: MULTIPLE_COMMITS |
         | merge intent whose merge the forge does not record              | nothing: LOOP_DOCUMENT_UNVALIDATED: intent: MERGE_UNRECORDED_AT_READ |
         | merge intent, then merge spec whose merge the forge records on another base | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: MERGE_BASE_LOST |
         | merge intent whose merge the forge records twice                | nothing: LOOP_DOCUMENT_UNVALIDATED: intent: NOT_RECORDED_AS_MERGE |

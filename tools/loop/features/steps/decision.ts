@@ -8,6 +8,7 @@ import { GitHubForge } from '../../src/infrastructure/github-forge.js';
 import { InMemoryForge } from '../../src/infrastructure/in-memory-forge.js';
 import { startGitHub } from './github-server.js';
 import {
+  artifactFiles,
   BRANCH,
   documentPath,
   NAME,
@@ -31,12 +32,18 @@ const scene = (world: LoopWorld): Scene => world.state['loop'] as Scene;
 const story = (world: LoopWorld): Story => scene(world).story;
 
 /** How a pull request of a document departs from the regular one: merged by an operator, approved on its head. */
-const SHAPES: Readonly<Record<string, (path: string) => Partial<PullShape>>> = {
+const SHAPES: Readonly<Record<string, (paths: string[]) => Partial<PullShape>>> = {
   '': () => ({}),
   'by the resolver': () => ({ by: RESOLVER }),
   'by an undeclared account': () => ({ by: STRANGER }),
-  'with another file': (path) => ({ paths: [path, 'src/other.ts'] }),
-  'with a workflow': (path) => ({ paths: [path, '.github/workflows/loop-stage.yml'] }),
+  'with another file': (paths) => ({ paths: [...paths, 'src/other.ts'] }),
+  'with a workflow': (paths) => ({ paths: [...paths, '.github/workflows/loop-stage.yml'] }),
+  'with only the page': () => ({ paths: [documentPath('spec')] }),
+  'with only the receipt': () => ({ paths: ['steps/demo/define-review.json'] }),
+  'without the receipt': (paths) => ({ paths: paths.slice(1) }),
+  'without the Define': (paths) => ({ paths: paths.filter((path) => path !== 'steps/demo/define.json') }),
+  'with a foreign receipt': (paths) => ({ paths: [...paths.slice(1), 'steps/other/define-review.json'] }),
+  'in reverse order': (paths) => ({ paths: paths.reverse() }),
   'into another branch': () => ({ base: 'step/other' }),
   'from a fork': () => ({ headRepository: 'stranger/architect-os' }),
   'from a deleted fork': () => ({ headRepository: null }),
@@ -48,15 +55,18 @@ const SHAPES: Readonly<Record<string, (path: string) => Partial<PullShape>>> = {
   'approved and commented on after': () => ({ approval: 'commented' }),
   'approved and its later request for changes dismissed': () => ({ approval: 'dismissed' }),
   'approved by one operator, with changes requested by another': () => ({ approval: 'contested' }),
-  'as a rebase of two commits': (path) => ({ rebase: [[path], [path]] }),
-  'as a rebase starting with only a workflow': (path) => ({
-    rebase: [['.github/workflows/extra.yml'], [path]],
+  'as a rebase of one commit': (paths) => ({ rebase: [paths] }),
+  'as a rebase of two commits': (paths) => ({ rebase: [paths, paths] }),
+  'split across two commits': (paths) => ({ rebase: [paths.slice(1), paths.slice(0, 1)] }),
+  'squashing two commits': (paths) => ({ rebase: [paths.slice(1), paths.slice(0, 1)], squash: true }),
+  'as a rebase starting with only a workflow': (paths) => ({
+    rebase: [['.github/workflows/extra.yml'], paths],
   }),
-  'as a rebase whose first commit adds a workflow': (path) => ({
-    rebase: [[path, '.github/workflows/evil.yml'], [path]],
+  'as a rebase whose first commit adds a workflow': (paths) => ({
+    rebase: [[...paths, '.github/workflows/evil.yml'], paths],
   }),
-  'as a rebase whose last commit adds a workflow': (path) => ({
-    rebase: [[path], [path, '.github/workflows/evil.yml']],
+  'as a rebase whose last commit adds a workflow': (paths) => ({
+    rebase: [paths, [...paths, '.github/workflows/evil.yml']],
   }),
   'whose merge the forge does not record': () => ({ recorded: 'nothing' }),
   'whose merge the forge records on another base': () => ({ recorded: 'elsewhere' }),
@@ -79,6 +89,10 @@ function play(world: LoopWorld, action: string): void {
     'a workflow pushed on the branch': () => told.push(BRANCH, ['.github/workflows/loop-stage.yml']),
     'merge a pull request of another step': () => told.merge(BRANCH, { paths: ['steps/other/intent.md'] }),
     'merge a folded intent': () => told.merge(BRANCH, { paths: [`steps/${NAME}/Intent.md`] }),
+    'a folded Define': () => told.push(BRANCH, ['steps/demo/DEFINE.json']),
+    'a folded receipt': () => told.push(BRANCH, ['steps/demo/Define-Review.json']),
+    'replace the Define': () => told.push(BRANCH, ['steps/demo/define.json']),
+    'replace the receipt': () => told.push(BRANCH, ['steps/demo/define-review.json']),
     'a report in a folded folder': () => told.push(BRANCH, ['Steps/demo/report.md']),
     'a folded ancestor': () => told.push(BRANCH, ['Steps']),
     'a long s in the folder': () => told.push(BRANCH, ['ſteps/demo/report.md']),
@@ -104,13 +118,13 @@ function play(world: LoopWorld, action: string): void {
 }
 
 function playDocument(told: Story, verb: string, document: LoopDocument, how: string): void {
-  const path = documentPath(document);
+  const paths = artifactFiles(document);
   const shape = SHAPES[how];
   assert.ok(shape, `no way "${how}"`);
-  if (verb === 'push') return void told.push(BRANCH, [path]);
+  if (verb === 'push') return void told.push(BRANCH, paths);
   if (verb === 'open the pull request of')
-    return void told.open(BRANCH, told.refs[BRANCH]!, { paths: [path], ...shape(path) });
-  told.merge(BRANCH, { paths: [path], remove: verb === 'revert', ...shape(path) });
+    return void told.open(BRANCH, told.refs[BRANCH]!, { paths, ...shape(paths) });
+  told.merge(BRANCH, { paths, remove: verb === 'revert', ...shape(paths) });
 }
 
 function mergeMain(told: Story): void {

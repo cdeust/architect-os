@@ -3,7 +3,14 @@
 // branch, which descends from it, triggers its stage as long as no pull request of the stage's output exists for it. A
 // push that changes no document after a merge therefore still triggers the stage of that merge, whose own run a newer
 // push overtook; once the output exists, nothing triggers it again.
-import { documentPath, firstParentChain, lastChange, validatedDocuments, type LoopContext } from './chain.js';
+import {
+  artifactPaths,
+  exactPaths,
+  firstParentChain,
+  lastChange,
+  validatedDocuments,
+  type LoopContext,
+} from './chain.js';
 import { foldedPath } from '@architect-os/contracts';
 import { DOCUMENTS, type ForgeReader, type LoopDecision } from './ports.js';
 
@@ -19,7 +26,7 @@ export async function decide(forge: ForgeReader, context: LoopContext): Promise<
   if (typeof chain === 'string') return { refusal: chain };
   const tree = await forge.tree(context.head);
   if (tree === 'truncated') return { refusal: 'LOOP_TREE_TRUNCATED' };
-  const paths = DOCUMENTS.map((document) => documentPath(context.name, document));
+  const paths = DOCUMENTS.flatMap((document) => artifactPaths(context.name, document));
   const folded = foldedPath(tree, [`steps/${context.name}`, ...paths]);
   if (folded !== undefined) return { refusal: `LOOP_PATH_FOLDED: ${folded}` };
   const held = await validatedDocuments(forge, context, chain, tree);
@@ -34,8 +41,8 @@ export async function decide(forge: ForgeReader, context: LoopContext): Promise<
 
 /**
  * Whether the pull request a stage opens already exists, open or merged, for this state of the chain: a pull request of
- * this repository whose head descends from the state. For `spec` and `plan`, into the step branch, changing the one
- * document of the stage; for `build`, from the work branch of the step into the destination.
+ * this repository whose head descends from the state. For `spec` and `plan`, into the step branch, changing exactly
+ * the files of the stage; for `build`, from the work branch of the step into the destination.
  */
 async function outputExists(
   forge: ForgeReader,
@@ -60,6 +67,5 @@ async function outputShaped(
 ): Promise<boolean> {
   if (stage === 'build') return pull.headRef === `${context.workPrefix}${context.name}`;
   const files = await forge.pullFiles(pull.number);
-  // A truncated list cannot prove that the output changed exactly one path.
-  return files.length === 1 && files[0] === documentPath(context.name, stage);
+  return exactPaths(files, artifactPaths(context.name, stage));
 }
