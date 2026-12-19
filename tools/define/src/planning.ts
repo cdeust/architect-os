@@ -119,12 +119,10 @@ export async function runSpecPlanning(
             ask: (question) => askOperator(operator.terminal, question),
             specification: specification(config),
             async acceptSpecification(document) {
-              const accepted = await operatorAccepts(
-                operator.terminal,
-                document,
-                SPEC_PROMPT,
-                'SPEC_DEFINE_TERMINAL_REQUIRED',
-              );
+              const accepted = await operatorAccepts(operator.terminal, document, SPEC_PROMPT, {
+                terminal: 'SPEC_DEFINE_TERMINAL_REQUIRED',
+                unread: 'SPEC_DEFINE_UNREAD',
+              });
               if (accepted) commitSpec(Buffer.from(document));
               return accepted;
             },

@@ -223,6 +223,7 @@ Feature: The production issuer writes a Step admission receipt only for what it 
       | a receipt of the specification from another series             | ADMIT_STAGE_RECEIPT_REPLAYED: spec |
       | a receipt of the intent naming the gate of the Plan            | ADMIT_STAGE_RECEIPT_ORDER: intent |
       | a receipt of the Plan readable by the group                    | ADMIT_STAGE_RECEIPT_UNREADABLE |
+      | the object of the commit of the intent lost                    | ADMIT_STAGES_UNREADABLE        |
       | a specification other than the one accepted at its gate        | ADMIT_STAGE_DOCUMENT_MISMATCH: spec |
       | no specimens                                                   | ADMIT_SPECIMENS_REQUIRED       |
       | an empty specimen list                                         | ADMIT_SPECIMENS_REQUIRED       |

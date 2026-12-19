@@ -457,7 +457,10 @@ async function intentRun(world: World, variant: string) {
   const start = join(directory, 'spec-started');
   const journal = join(directory, '.host.json');
   const run = async (mode: string) => {
-    const stream = Readable.from([variant === 'declined' ? 'stop\n' : 'accept\n']);
+    const typed = ({ declined: ['stop\n'], 'input closed': [] } as Record<string, string[]>)[variant] ?? [
+      'accept\n',
+    ];
+    const stream = Readable.from(typed);
     const stdin = Object.assign(stream, { isTTY: variant !== 'input redirected' });
     let text = '';
     const stderr = {

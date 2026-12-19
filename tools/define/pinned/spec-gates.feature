@@ -47,3 +47,27 @@ Feature: the gates of a planning run against the pinned Spec bundle (journal §3
     And the work branch holds after its base the commits "Accept the intent of the step heading"
     And each commit of a gate has its receipt in the host authority, with the digest of the file it commits
     And the standard error ends with the cost of 13 answers
+
+  Scenario: an input closed at a question of Spec, then a resume without a terminal, each refuse by name and answer nothing
+    When the operator starts plan:spec for "Render the heading of the page in bold." from that worktree, typing at each prompt, then closes the input at the next:
+      | line   | prompt                                   |
+      | accept | the intent shown, as Define will read it |
+      | 2      | the kind of document: feature            |
+    Then the start refuses with "SPEC_ANSWER_UNREAD" and exit 2
+    When the operator resumes that session with no terminal
+    Then the resume refuses with "SPEC_ANSWER_TERMINAL_REQUIRED" and exit 2, and the journal of the session is as the start left it
+
+  Scenario: an input closed at the gate of the specification, then a resume without a terminal, each refuse by name and answer nothing
+    When the operator starts plan:spec for "Render the heading of the page in bold." from that worktree, typing at each prompt, then closes the input at the next:
+      | line   | prompt                                   |
+      | accept | the intent shown, as Define will read it |
+      | 2      | the kind of document: feature            |
+      | 1      | question 1: the h1 element               |
+      | 1      | question 2: the h1 element               |
+      | 1      | question 3: the h1 element               |
+      | 1      | question 4: the h1 element               |
+      | 1      | proceed to the draft                     |
+    Then the start refuses with "SPEC_DEFINE_UNREAD" and exit 2
+    When the operator resumes that session with no terminal
+    Then the resume refuses with "SPEC_DEFINE_TERMINAL_REQUIRED" and exit 2, and the journal of the session is as the start left it
+    And the work branch holds after its base the commits "Accept the intent of the step heading"

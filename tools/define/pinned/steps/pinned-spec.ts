@@ -151,22 +151,26 @@ Given(
   },
 );
 
-/** A terminal on both ends that types each line once the host has asked, and keeps what it shows, echo included. */
-function scriptedTerminal(lines: string[]) {
-  const stdin = Object.assign(new PassThrough(), { isTTY: true });
+/**
+ * A terminal on both ends that types each line once the host has asked, and keeps what it shows, echo included. Asked
+ * once no line is left, the operator closes the input; `redirected` is an input and an error output that are no terminal.
+ */
+function scriptedTerminal(lines: string[], redirected = false) {
+  const stdin = Object.assign(new PassThrough(), { isTTY: !redirected });
   const left = [...lines];
   let written = '';
   const stderr = {
-    isTTY: true,
+    isTTY: !redirected,
     write(text: string) {
       written += text;
-      const next = /:\s*$/.test(text) ? left.shift() : undefined;
+      if (!/:\s*$/.test(text)) return true;
+      const next = left.shift();
       // A terminal echoes the line typed, so what follows the prompt starts on its own line.
-      if (next !== undefined)
-        setImmediate(() => {
-          written += next + '\n';
-          stdin.write(next + '\n');
-        });
+      setImmediate(() => {
+        if (next === undefined) return void stdin.end();
+        written += next + '\n';
+        stdin.write(next + '\n');
+      });
       return true;
     },
   };
@@ -194,58 +198,101 @@ function cannedDispatcher(usage: ReturnType<typeof recordedUsage>) {
 const json200 = (model: string) =>
   JSON.stringify({ status: 200, model, input_tokens: 1000, output_tokens: 200 });
 
+/** The request of the scenario, private, and the session it is planned in. */
+function planningRequest(world: World, feature: string): void {
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'aos-pinned-request-')));
+  world.cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
+  const account = (model: string) => ({
+    route: { provider: 'anthropic', model },
+    account: 'anthropic',
+    quota: 40,
+    billing: 'subscription',
+  });
+  const request = join(folder, 'request.json');
+  writeFileSync(
+    request,
+    JSON.stringify({
+      bundle_sha256: world.state['bundle'],
+      feature_description: feature,
+      plan_step: 'heading',
+      request_size: 'tiny',
+      session_limit_seconds: 600,
+      verdict_cap: 30,
+      drafter: account('claude-fable-5-2'),
+      reviewer: account('claude-opus-5-5'),
+      panel_reviewer: account('claude-sonnet-5-5'),
+    }),
+    { mode: 0o600 },
+  );
+  const session = 'pinned-' + randomBytes(4).toString('hex');
+  world.cleanups.push(() => rmSync(planningDirectory(session), { recursive: true, force: true }));
+  world.state['request'] = { folder, request, session };
+}
+
+/** `plan:spec <mode>` of the scenario's session, from its worktree, at `terminal`. */
+async function planSpec(
+  world: World,
+  mode: 'start' | 'resume',
+  terminal: ReturnType<typeof scriptedTerminal>,
+) {
+  const { folder, request, session } = world.state['request'] as Record<string, string>;
+  const worktree = world.state['worktree'] as string;
+  const usage = recordedUsage();
+  let stdout = '';
+  const code = await runPlanSpec(
+    {
+      argv: [process.execPath, 'plan-spec', mode, session!, world.state['spec root'] as string, request!],
+      execPath: process.execPath,
+      stdin: terminal.stdin,
+      stderr: terminal.stderr,
+      stdout: { write: (text: string) => (stdout += text) },
+    },
+    {
+      dispatcher: () => cannedDispatcher(usage),
+      meter: usage,
+      pricing: loadPricing(),
+      ledger: () => recordedCosts(),
+      stages: () => planningStageGate({ INIT_CWD: worktree }, folder!),
+    },
+  );
+  assert.deepEqual(terminal.left, [], 'every typed line was asked for');
+  world.state['run'] = { code, stdout, stderr: terminal.written(), session: session! } satisfies Run;
+}
+
 When(
   'the operator starts plan:spec for {string} from that worktree, typing at each prompt:',
   async function (this: World, feature: string, prompts: DataTable) {
-    const typed = prompts.hashes().map(({ line }) => line!);
-    const worktree = this.state['worktree'] as string;
-    const folder = realpathSync(mkdtempSync(join(tmpdir(), 'aos-pinned-request-')));
-    this.cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
-    const account = (model: string) => ({
-      route: { provider: 'anthropic', model },
-      account: 'anthropic',
-      quota: 40,
-      billing: 'subscription',
-    });
-    const request = join(folder, 'request.json');
-    writeFileSync(
-      request,
-      JSON.stringify({
-        bundle_sha256: this.state['bundle'],
-        feature_description: feature,
-        plan_step: 'heading',
-        request_size: 'tiny',
-        session_limit_seconds: 600,
-        verdict_cap: 30,
-        drafter: account('claude-fable-5-2'),
-        reviewer: account('claude-opus-5-5'),
-        panel_reviewer: account('claude-sonnet-5-5'),
-      }),
-      { mode: 0o600 },
-    );
-    const session = 'pinned-' + randomBytes(4).toString('hex');
-    this.cleanups.push(() => rmSync(planningDirectory(session), { recursive: true, force: true }));
-    const terminal = scriptedTerminal(typed);
-    const usage = recordedUsage();
-    let stdout = '';
-    const code = await runPlanSpec(
-      {
-        argv: [process.execPath, 'plan-spec', 'start', session, this.state['spec root'] as string, request],
-        execPath: process.execPath,
-        stdin: terminal.stdin,
-        stderr: terminal.stderr,
-        stdout: { write: (text: string) => (stdout += text) },
-      },
-      {
-        dispatcher: () => cannedDispatcher(usage),
-        meter: usage,
-        pricing: loadPricing(),
-        ledger: () => recordedCosts(),
-        stages: () => planningStageGate({ INIT_CWD: worktree }, folder),
-      },
-    );
-    assert.deepEqual(terminal.left, [], 'every typed line was asked for');
-    this.state['run'] = { code, stdout, stderr: terminal.written(), session } satisfies Run;
+    planningRequest(this, feature);
+    await planSpec(this, 'start', scriptedTerminal(prompts.hashes().map(({ line }) => line!)));
+  },
+);
+
+When(
+  'the operator starts plan:spec for {string} from that worktree, typing at each prompt, then closes the input at the next:',
+  async function (this: World, feature: string, prompts: DataTable) {
+    planningRequest(this, feature);
+    await planSpec(this, 'start', scriptedTerminal(prompts.hashes().map(({ line }) => line!)));
+    this.state['history'] = journal(this).history;
+  },
+);
+
+Then('the start refuses with {string} and exit 2', function (this: World, code: string) {
+  assert.equal(run(this).code, 2, run(this).stderr);
+  assert.equal(run(this).stdout, '');
+  assert.ok(run(this).stderr.includes(code), run(this).stderr);
+});
+
+When('the operator resumes that session with no terminal', async function (this: World) {
+  await planSpec(this, 'resume', scriptedTerminal([], true));
+});
+
+Then(
+  'the resume refuses with {string} and exit 2, and the journal of the session is as the start left it',
+  function (this: World, code: string) {
+    assert.equal(run(this).code, 2, run(this).stderr);
+    assert.equal(run(this).stdout, '');
+    assert.ok(run(this).stderr.includes(code), run(this).stderr);
+    assert.deepEqual(journal(this).history, this.state['history']);
   },
 );
 

@@ -83,3 +83,8 @@ Feature: The operator answers Spec and passes the gates at the terminal, never t
       | input redirected        |
       | error output redirected |
       | no input                |
+
+  # expected because: journal §333, a closed or dropped terminal types no word: it must not answer stop for the operator
+  Scenario: The gate of the specification refuses by name an input that ends before a line
+    When the gate of the specification is asked with "input closed before a line"
+    Then the answer is refused with "SPEC_DEFINE_UNREAD"

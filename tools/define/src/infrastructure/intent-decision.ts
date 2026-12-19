@@ -57,7 +57,8 @@ export async function confirmIntent(
     terminal,
     'Define input (not Plan approval):\n\n' + config.feature_description + '\n',
     prompt,
-    'SPEC_INTENT_TERMINAL_REQUIRED',
+    // An intent that is not accepted starts nothing: a closed input declines it, as any other word does.
+    { terminal: 'SPEC_INTENT_TERMINAL_REQUIRED', unread: 'SPEC_INTENT_DECLINED' },
   );
   if (!accepted) throw Error('SPEC_INTENT_DECLINED');
   const after = checked(config);

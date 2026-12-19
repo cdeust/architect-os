@@ -3,7 +3,7 @@
 // receipt the issuer records in the authority of the scenario's host, as `plan:spec` and `plan approve` do.
 import { createHash } from 'node:crypto';
 import { chmodSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { PASS_IDENTITY } from '../../src/pass-commit.js';
 import { commitStage, stageBody, stageSubject, STAGES, type Stage } from '../../src/stage-commit.js';
 import { hostStageAuthority } from '../../src/stage-issuer.js';
@@ -109,4 +109,10 @@ export const gateTamperings: Readonly<Record<string, (place: GatedPlace) => void
   },
   'a receipt of the Plan readable by the group': ({ worktree, authority }) =>
     chmodSync(receiptAt(authority, gateCommits(worktree).plan).path, 0o640),
+  // Git itself fails on the history of the gates: the object of the commit of the intent is gone from the store.
+  'the object of the commit of the intent lost': ({ worktree }) => {
+    const { intent } = gateCommits(worktree);
+    const store = resolve(worktree, gitInFixture(worktree, ['rev-parse', '--git-common-dir']).trim());
+    rmSync(join(store, 'objects', intent.slice(0, 2), intent.slice(2)));
+  },
 };

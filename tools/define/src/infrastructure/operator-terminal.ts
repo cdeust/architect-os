@@ -99,14 +99,26 @@ export async function askOperator(
   }
 }
 
-/** Shows `document` and the host's prompt; true only when the operator typed `accept`. */
+/** The refusals of a gate: no terminal on both ends, and an input that ends before a line (journal §333). */
+export interface GateRefusals {
+  readonly terminal: string;
+  readonly unread: string;
+}
+
+/**
+ * Shows `document` and the host's prompt; true only when the operator typed `accept`, false for any other line. An
+ * input that ends before a line is no word typed: it refuses by `refusals.unread`, so a closed or dropped terminal
+ * never answers for the operator.
+ */
 export async function operatorAccepts(
   terminal: IntentTerminal,
   document: string,
   prompt: string,
-  code: string,
+  refusals: GateRefusals,
 ): Promise<boolean> {
-  const input = requireTerminal(terminal, code);
+  const input = requireTerminal(terminal, refusals.terminal);
   terminal.stderr.write(shown(document) + '\n' + prompt);
-  return (await readApprovalLine(input)) === 'accept';
+  const line = await readApprovalLine(input);
+  if (line === null) throw Error(refusals.unread);
+  return line === 'accept';
 }

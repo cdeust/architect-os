@@ -20,6 +20,7 @@ Feature: npm run plan:spec drives Spec planning through the dispatcher port
       | output redirected      | SPEC_INTENT_TERMINAL_REQUIRED    |
       | input redirected       | SPEC_INTENT_TERMINAL_REQUIRED    |
       | declined               | SPEC_INTENT_DECLINED             |
+      | input closed           | SPEC_INTENT_DECLINED             |
       | old producer           | SPEC_ACCEPTED_INTENT_UNAVAILABLE |
       | changed before display | SPEC_INTENT_CHANGED              |
       | changed during display | SPEC_INTENT_CHANGED              |

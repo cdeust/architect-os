@@ -9,6 +9,7 @@ import {
 } from '../../src/infrastructure/operator-terminal.js';
 
 type World = IWorld & { state: Record<string, unknown> };
+const SPEC_GATE = { terminal: 'SPEC_DEFINE_TERMINAL_REQUIRED', unread: 'SPEC_DEFINE_UNREAD' };
 interface Answered {
   answer?: { selected: string[]; freeform: string };
   refusal?: string;
@@ -142,7 +143,7 @@ When(
   'the operator gives {string} in one chunk to a gate, then to the question {string} of the options {string}',
   async function (this: World, chunk: string, header: string, labels: string) {
     const at = terminal([chunk.replaceAll('\\n', '\n')]);
-    const accepted = await operatorAccepts(at, 'spec.md\n', 'Type accept: ', 'SPEC_DEFINE_TERMINAL_REQUIRED');
+    const accepted = await operatorAccepts(at, 'spec.md\n', 'Type accept: ', SPEC_GATE);
     const sent = await askOperator(at, question(header, labels));
     this.state['answered'] = { accepted, answer: sent, shown: at.shown() } satisfies Answered;
   },
@@ -161,12 +162,7 @@ async function gate(world: World, chunks: readonly string[], change = '') {
   const at = terminal(chunks, change);
   const answered: Answered = { shown: '' };
   try {
-    answered.accepted = await operatorAccepts(
-      at,
-      '# Specification: demo\n',
-      'Type accept: ',
-      'SPEC_DEFINE_TERMINAL_REQUIRED',
-    );
+    answered.accepted = await operatorAccepts(at, '# Specification: demo\n', 'Type accept: ', SPEC_GATE);
   } catch (error) {
     answered.refusal = (error as Error).message;
   }
@@ -182,7 +178,7 @@ When(
 );
 
 When('the gate of the specification is asked with {string}', async function (this: World, change: string) {
-  await gate(this, ['accept\n'], change);
+  await gate(this, change === 'input closed before a line' ? [] : ['accept\n'], change);
 });
 
 Then('the gate is {word}', function (this: World, outcome: string) {
