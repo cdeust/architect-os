@@ -33,5 +33,5 @@ Feature: A merged intent starts one reviewed Define independently of Plan
   Scenario: A producer failure gives no projection to publish
     Then a failed hosted Define stops before reading any document
 
-  Scenario: A lost review reply can be recovered in the same job
-    Then a hosted Define can recover its review without starting or approving another run
+  Scenario: A lost review reply can only be recovered with the original producer
+    Then hosted Define refuses a different producer before recovering the original review

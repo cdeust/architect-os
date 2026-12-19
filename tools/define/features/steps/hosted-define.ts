@@ -158,7 +158,7 @@ Then('a failed hosted Define stops before reading any document', async () => {
   assert.equal(calls(), 2);
   assert.equal(files.size, 0);
 });
-Then('a hosted Define can recover its review without starting or approving another run', async () => {
+Then('hosted Define refuses a different producer before recovering the original review', async () => {
   const { host, config, define, review, run_id, calls } = exchange('clear');
   const call = host.call;
   host.call = async (tool, args) => {
@@ -168,6 +168,10 @@ Then('a hosted Define can recover its review without starting or approving anoth
   await assert.rejects(driveHostedDefine(host, config), { message: 'reply lost' });
   assert.equal(calls(), 3);
   host.call = call;
+  await assert.rejects(driveHostedDefine(host, { ...config, bundle_sha256: other }, true), {
+    message: 'SPEC_RUN_JOURNAL_MISMATCH',
+  });
+  assert.equal(calls(), 3);
   assert.deepEqual(await driveHostedDefine(host, config, true), {
     status: 'define_reviewed',
     run_id,
