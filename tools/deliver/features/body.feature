@@ -59,7 +59,7 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
         - The delivery acted with the credential of the operator: the forge attributes the work branch and this pull request to the operator, not to an identity of the agent.
         - Branch protection and repository rulesets were not read from the forge.
         - Step checks ran on the operator's machine, not on hosted CI.
-        - The admission receipt and session transcripts stay on the operator's host and are not published here.
+        - The admission receipt stays on the operator's host and is not published here; the transcripts of the sessions are not kept.
 
         ### Files added under `steps/step/`
 
@@ -118,7 +118,7 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
         - The delivery acted with the credential of the operator: the forge attributes the work branch and this pull request to the operator, not to an identity of the agent.
         - Branch protection and repository rulesets were not read from the forge.
         - Step checks ran on the operator's machine, not on hosted CI.
-        - The admission receipt and session transcripts stay on the operator's host and are not published here.
+        - The admission receipt stays on the operator's host and is not published here; the transcripts of the sessions are not kept.
 
         ### Files added under `steps/step/`
 
@@ -265,7 +265,7 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
         - The delivery acted with the credential of the operator: the forge attributes the work branch and this pull request to the operator, not to an identity of the agent.
         - Branch protection and repository rulesets were not read from the forge.
         - Step checks ran on the operator's machine, not on hosted CI.
-        - The admission receipt and session transcripts stay on the operator's host and are not published here.
+        - The admission receipt stays on the operator's host and is not published here; the transcripts of the sessions are not kept.
         """
       And the body of the pull request does not hold "Requirements changed after admission"
       And every row of the tables of the body has as many cells as its header
@@ -297,7 +297,7 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
         - The delivery acted with the credential of the operator: the forge attributes the work branch and this pull request to the operator, not to an identity of the agent.
         - Branch protection and repository rulesets were not read from the forge.
         - Step checks ran on the operator's machine, not on hosted CI.
-        - The admission receipt and session transcripts stay on the operator's host and are not published here.
+        - The admission receipt stays on the operator's host and is not published here; the transcripts of the sessions are not kept.
         """
 
     Scenario: a requirement that holds a mention, a reference, a keyword and a cell separator is inert like a value of the record

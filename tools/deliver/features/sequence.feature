@@ -61,7 +61,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"ed3babc5a77e4692c9c7ec42708ab7c7326f15c0c3b7d8e94802c1aa23340c03"}}
+        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"4bfb8fc879eb8b28ec204a2eae3bb02eed7762f74fbaed842af54b95007fc4a8"}}
         """
       And the delivery log holds exactly the result
       And the delivery clock slept 0 seconds
@@ -100,7 +100,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"reused","published":[],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":false,"body":"ed3babc5a77e4692c9c7ec42708ab7c7326f15c0c3b7d8e94802c1aa23340c03"}}
+        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"reused","published":[],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":false,"body":"4bfb8fc879eb8b28ec204a2eae3bb02eed7762f74fbaed842af54b95007fc4a8"}}
         """
       And the delivery forge holds 1 pull request, none a draft
 
@@ -113,7 +113,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
       When I deliver "step" until "end"
       Then the delivery result is:
         """
-        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"reused","published":[],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"ed3babc5a77e4692c9c7ec42708ab7c7326f15c0c3b7d8e94802c1aa23340c03"}}
+        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"reused","published":[],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"4bfb8fc879eb8b28ec204a2eae3bb02eed7762f74fbaed842af54b95007fc4a8"}}
         """
       And the delivery forge holds 1 pull request, none a draft
 
@@ -152,7 +152,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"reused","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"ed3babc5a77e4692c9c7ec42708ab7c7326f15c0c3b7d8e94802c1aa23340c03"}}
+        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"reused","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"4bfb8fc879eb8b28ec204a2eae3bb02eed7762f74fbaed842af54b95007fc4a8"}}
         """
       And the delivery log holds exactly the result
 
@@ -689,7 +689,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":3},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"ed3babc5a77e4692c9c7ec42708ab7c7326f15c0c3b7d8e94802c1aa23340c03"}}
+        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":3},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"4bfb8fc879eb8b28ec204a2eae3bb02eed7762f74fbaed842af54b95007fc4a8"}}
         """
       And the delivery clock slept 60 seconds
 
@@ -698,7 +698,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
       When I deliver "step" until "end"
       Then the delivery result is:
         """
-        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":2},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"ed3babc5a77e4692c9c7ec42708ab7c7326f15c0c3b7d8e94802c1aa23340c03"}}
+        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":2},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"4bfb8fc879eb8b28ec204a2eae3bb02eed7762f74fbaed842af54b95007fc4a8"}}
         """
 
     Scenario: a CI that never answers within the polls
@@ -810,7 +810,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":3,"polls":5},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"ed3babc5a77e4692c9c7ec42708ab7c7326f15c0c3b7d8e94802c1aa23340c03"}}
+        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":3,"polls":5},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"4bfb8fc879eb8b28ec204a2eae3bb02eed7762f74fbaed842af54b95007fc4a8"}}
         """
 
     Scenario: no runner at the last permitted attempt: no rerun, stopped
@@ -1097,7 +1097,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","ci":"none declared","gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"4ddd1e7aadf041eef85fa2b808359412b9e4083b464aadfc2aa4c1d849bed535"}}
+        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","ci":"none declared","gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"e9e5ff3824d8dc477ee33ff714492c16ff7802c1613b0804aff222bded1fbbbe"}}
         """
       And the delivery log holds exactly the result
       And the delivery pull request was asked from "deliver/step" to "main" with the title "Deliver the step step" and the body of the record
@@ -1130,7 +1130,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"none declared","published":["deliver/step"],"pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"911f9d5f511f85cd5529cf91a4274ca0c89b48f2020387cd8b6056daf09832c8"}}
+        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"none declared","published":["deliver/step"],"pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"1aa9770565e30937c591d5b05da50f5ab2cb9fab7759c8126871bc1c24e41ef9"}}
         """
 
     Scenario: a target that declares neither: the record alone is required, the work branch is pushed and the pull request opened
@@ -1152,7 +1152,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","ci":"none declared","gate":"none declared","published":["deliver/step"],"pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"c3199031092f61829ec880e3618a1d87e424c2d33465bc02eb5effc83281f446"}}
+        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","ci":"none declared","gate":"none declared","published":["deliver/step"],"pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"76e5a853099848b15023db1e6b6eb2b5544aff62282f2230a6c76931a9344c0e"}}
         """
       And the delivery log holds exactly the result
 

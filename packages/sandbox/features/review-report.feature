@@ -177,6 +177,9 @@ Feature: the report of a step, once its last review is over (journal, §287)
       And the step stderr is "architect-os step: STEP_REPORT_TARGET"
       And no session was started
 
+    Scenario: the production host reads no delivery demands before the admission that binds the target
+      Then the production host of a Step reads no delivery demands before its admission
+
     Scenario: a Plan form the step cannot read refuses it before any session
       Given a step folder
       And the step folder holds a step.json with a build and "a review"

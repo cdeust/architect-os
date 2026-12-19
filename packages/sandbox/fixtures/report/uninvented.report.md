@@ -56,7 +56,7 @@ What the reviews left undecided or did not check, then what this page never esta
 - The target description admitted for this step asks the delivery for no gate of the host, and for no continuous integration.
 - The delivery applies the description it reads when it runs, and its part of the pull request says what it required.
 - The host found each line a review cites, as quoted, in the worktree the build left or at the commit the build started from; it did not judge that the line proves what the review says. A line found only at that commit, a line the build removed, may be all a met criterion cites: right for a criterion that asks to remove it, and the host does not tell that case from another.
-- The transcripts of the sessions and the files the host kept stay on the operator's machine: their SHA-256 is below, their text is not published.
+- The files the host kept stay on the operator's machine: their SHA-256 is below, their text is not published. The transcripts of the sessions are not kept: the host writes them under the run, which the first admission after the run has ended removes, and no SHA-256 binds them.
 
 ## Receipts this page is bound to
 
@@ -67,7 +67,7 @@ The SHA-256 of each file the host laid out this page from. The record of the ste
 - `step.json`, next to this page: `ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356`.
 - `spec.md`, next to this page: `603c828a03383f98b82bf9c6787deeb5c40c02871a1b8d6ba14b0d538020a02b`.
 - `plan.md`, next to this page: `c3964bb3b70a957ec9b233c7dd3653f6ba17701ab00facf88ae1393dc6155577`.
-- `tools/plan/plan-form.json`, the words of this page, in the launcher: `28f573ac23a65fd030a2677813ac41005bc4a0a91b9a94c67e4a9e7f38202e21`.
+- `tools/plan/plan-form.json`, the words of this page, in the launcher: `c14843bb7247e5ea48f26c3be6735f92c0986faeac3c0311d005cc6a8ee4c705`.
 - `check.types.json`, kept on the operator's machine under the run `r0fixture`: `cf4eea5f62e851636c7e2eb7827ee84fd6944e1a0fb501afb6ceb7670f5073c2`.
 
 ## Words used on this page

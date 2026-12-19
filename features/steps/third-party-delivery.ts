@@ -1047,7 +1047,7 @@ function assertRequirements(body: string): void {
     '- The delivery acted with the credential of the operator: the forge attributes the work branch and this pull request to the operator, not to an identity of the agent.',
     '- Branch protection and repository rulesets were not read from the forge.',
     "- Step checks ran on the operator's machine, not on hosted CI.",
-    "- The admission receipt and session transcripts stay on the operator's host and are not published here.",
+    "- The admission receipt stays on the operator's host and is not published here; the transcripts of the sessions are not kept.",
   ])
     assert.ok(body.includes(item), item);
 }

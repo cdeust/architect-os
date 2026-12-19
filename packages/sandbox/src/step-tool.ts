@@ -1616,8 +1616,11 @@ export function stepDependencies(proc: CodeProcess, buildSubscription = buildSbx
     fingerprint: (writeObjects) => (writeObjects ? writeTreeFingerprint(root()) : fingerprintTree(root())),
     readLauncher,
     planForm: () => readPlanFormText(),
-    // Read once the admission is over (`runStep`), which sets the target it binds.
-    deliveryDemands: () => admittedDemands(target!),
+    deliveryDemands: () => {
+      const admitted = target;
+      if (admitted === undefined) throw new Refusal('STEP_ADMISSION_REQUIRED');
+      return admittedDemands(admitted);
+    },
     admit: (subject) => {
       // L'autorité et le checkout du lanceur sont ceux de ce paquet (`LAUNCHER_CHECKOUT`), que le lecteur prend de lui-même.
       const receipt = readStepAdmission(proc.env.ARCHITECT_OS_STEP_EVIDENCE, root());

@@ -1,7 +1,10 @@
 // The report of a step from a source a scenario changed (review-report.feature): how its build session ended, how a
-// check ended. What the page then says is read from its lines.
+// check ended. What the page then says is read from its lines. And the production host, which reads what the admitted
+// target asks of the delivery only once the admission has bound it.
+import assert from 'node:assert/strict';
 import { editedSource } from './review-report.js';
-import { Given } from './helpers.js';
+import { Given, Then } from './helpers.js';
+import { unadmittedHost } from './unadmitted-host.js';
 
 Given(
   'the report source {string}, whose build session ended completed {word}, stopped {word}, with the exit code {int}',
@@ -24,3 +27,7 @@ Given(
     });
   },
 );
+
+Then('the production host of a Step reads no delivery demands before its admission', function () {
+  assert.throws(() => unadmittedHost(this).deliveryDemands(), { message: 'STEP_ADMISSION_REQUIRED' });
+});

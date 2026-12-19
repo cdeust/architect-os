@@ -184,7 +184,7 @@ function notEstablished(requires: Target['requires']): string[] {
   items.push(
     '- Branch protection and repository rulesets were not read from the forge.',
     "- Step checks ran on the operator's machine, not on hosted CI.",
-    "- The admission receipt and session transcripts stay on the operator's host and are not published here.",
+    "- The admission receipt stays on the operator's host and is not published here; the transcripts of the sessions are not kept.",
   );
   return ['', '### What this does not establish', '', ...items];
 }
