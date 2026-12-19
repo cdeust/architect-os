@@ -1,0 +1,332 @@
+// The contract of the forge (features/forge-contract.feature): the same history read in memory and through the API of
+// GitHub on the loopback gives the same answers; what only the API can do (a status, a body, a page, a rename, a cut
+// list) is refused or read by name.
+import assert from 'node:assert/strict';
+import type { ForgeReader, LoopDecision } from '../../src/domain/ports.js';
+import { CHECK_NAME, GitHubForge, GitHubPublisher } from '../../src/infrastructure/github-forge.js';
+import { InMemoryForge, InMemoryPublisher } from '../../src/infrastructure/in-memory-forge.js';
+import { startGitHub, type GitHubServer } from './github-server.js';
+import { BRANCH, documentPath, REPOSITORY, Story } from './story.js';
+import { Given, Then, When, type LoopWorld } from './support.js';
+
+interface Scene {
+  story: Story;
+  github?: GitHubServer;
+  /** What the last call through the API gave, or the message it was refused with. */
+  answer?: unknown;
+  refusal?: string;
+}
+
+const scene = (world: LoopWorld): Scene => world.state['forgeContract'] as Scene;
+
+async function github(world: LoopWorld): Promise<GitHubServer> {
+  const found = scene(world);
+  found.github ??= await startGitHub(world, REPOSITORY, () => found.story.history());
+  return found.github;
+}
+
+const reader = (server: GitHubServer): GitHubForge =>
+  new GitHubForge({ api: server.api, repository: REPOSITORY, token: server.token });
+
+Given(
+  'a history that holds merges, a squash, a rebase, a revert, a fork, an open pull request and a cut tree',
+  function () {
+    const told = new Story();
+    told.artifact('intent');
+    told.artifact('spec', { squash: true });
+    told.artifact('plan', { rebase: [[documentPath('plan')], [documentPath('plan'), 'src/rebased.ts']] });
+    told.merge(BRANCH, { paths: [documentPath('spec')], remove: true });
+    told.open(BRANCH, told.refs[BRANCH]!, {
+      paths: [documentPath('spec')],
+      headRepository: 'stranger/architect-os',
+    });
+    told.open(BRANCH, told.refs[BRANCH]!, { paths: [documentPath('spec')], approval: 'earlier' });
+    told.push('main', ['src/moved.ts']);
+    told.push(BRANCH, ['src/huge.ts']);
+    const head = told.refs[BRANCH]!;
+    told.commits[head] = { ...told.commits[head]!, paths: 'truncated', tree: 'truncated' };
+    told.pullFiles[told.pulls.length] = 'truncated';
+    this.state['forgeContract'] = { story: told } satisfies Scene;
+  },
+);
+
+Given('a step branch into which {int} pull requests were opened', function (count: number) {
+  const told = new Story();
+  for (let index = 0; index < count; index++)
+    told.open(BRANCH, told.refs[BRANCH]!, { paths: [`notes/${index}.md`] });
+  this.state['forgeContract'] = { story: told } satisfies Scene;
+});
+
+Given('a step branch on which {int} commits were pushed', function (count: number) {
+  const told = new Story();
+  for (let index = 0; index < count; index++) told.push(BRANCH, [`notes/${index}.md`]);
+  this.state['forgeContract'] = { story: told } satisfies Scene;
+});
+
+Given(
+  'the API answers the changes of the step branch with a link to {string}',
+  async function (link: string) {
+    const told = scene(this).story;
+    const body = JSON.stringify(
+      told.activity[BRANCH]!.map((change) => ({
+        activity_type: change.type,
+        ref: `refs/heads/${BRANCH}`,
+        before: change.before,
+        after: change.after,
+        actor: { id: change.actor },
+      })),
+    );
+    (await github(this)).faults.set(`/repos/${REPOSITORY}/activity`, {
+      status: 200,
+      body,
+      link: `<${link}>; rel="next"`,
+    });
+  },
+);
+
+Given('a step branch whose head changes {int} files', function (count: number) {
+  const told = new Story();
+  told.push(
+    BRANCH,
+    Array.from({ length: count }, (_, index) => `many/${index}.md`),
+  );
+  this.state['forgeContract'] = { story: told } satisfies Scene;
+});
+
+Given(
+  'the API answers the pull request {int} with the status {int} and the body {string}',
+  async function (number: number, status: number, body: string) {
+    (await github(this)).faults.set(`/repos/${REPOSITORY}/pulls/${number}`, { status, body });
+  },
+);
+
+Given(
+  'the API answers the head with a file renamed from {string} to {string}',
+  async function (from: string, to: string) {
+    const told = scene(this).story;
+    const head = told.refs[BRANCH]!;
+    const parent = told.commits[head]!.parents[0]!;
+    const body = JSON.stringify({
+      sha: head,
+      parents: [{ sha: parent }],
+      files: [{ filename: to, previous_filename: from }],
+    });
+    (await github(this)).faults.set(`/repos/${REPOSITORY}/commits/${head}`, { status: 200, body });
+  },
+);
+
+const UNKNOWN = 'f'.repeat(40);
+
+/** Each read of what the forge does not hold: a refusal by name, or the answer the port gives for it. */
+async function readUnknown(forge: ForgeReader, head: string): Promise<Record<string, unknown>> {
+  const refused = (read: Promise<unknown>) =>
+    read.then(
+      (answer) => ({ answer }),
+      (error: Error) => ({ refused: error.message.startsWith('LOOP_FORGE_UNREADABLE') }),
+    );
+  return {
+    branch: await forge.branchHead('step/absent'),
+    commit: await refused(forge.commit(UNKNOWN)),
+    tree: await refused(forge.tree(UNKNOWN)),
+    into: await forge.pullsInto('step/absent'),
+    mergedBy: await refused(forge.mergedBy(999)),
+    reviews: await refused(forge.reviews(999)),
+    files: await refused(forge.pullFiles(999)),
+    activity: await forge.activity('step/absent'),
+    descendsFromUnknown: await refused(forge.descends(UNKNOWN, head)),
+    unknownDescends: await refused(forge.descends(head, UNKNOWN)),
+  };
+}
+
+Then(
+  'every read of what the forge does not hold is refused alike in memory and through the API of GitHub',
+  async function () {
+    const told = scene(this).story;
+    const head = told.refs[BRANCH]!;
+    const memory = await readUnknown(new InMemoryForge(told.history()), head);
+    const remote = await readUnknown(reader(await github(this)), head);
+    assert.deepEqual(remote, memory);
+    assert.deepEqual(memory, {
+      branch: undefined,
+      commit: { refused: true },
+      tree: { refused: true },
+      into: [],
+      mergedBy: { refused: true },
+      reviews: { refused: true },
+      files: { refused: true },
+      activity: [],
+      descendsFromUnknown: { refused: true },
+      unknownDescends: { refused: true },
+    });
+  },
+);
+
+Given(
+  'the API lists into the step branch one pull request whose head commit is {string}',
+  async function (sha: string) {
+    const pull = scene(this).story.pulls[0]!;
+    const body = JSON.stringify([
+      {
+        number: 1,
+        state: 'open',
+        merged_at: null,
+        merge_commit_sha: null,
+        head: { ref: pull.headRef, sha, repo: { full_name: REPOSITORY } },
+      },
+    ]);
+    (await github(this)).faults.set(`/repos/${REPOSITORY}/pulls`, { status: 200, body });
+  },
+);
+
+/** Every read of the port, on every commit, pull request and branch the history holds, in one record. */
+async function readAll(forge: ForgeReader, told: Story): Promise<Record<string, unknown>> {
+  const record: Record<string, unknown> = {};
+  const shas = Object.keys(told.commits);
+  for (const branch of [BRANCH, 'main', 'step/absent']) {
+    record[`head ${branch}`] = (await forge.branchHead(branch)) ?? 'absent';
+    record[`into ${branch}`] = await forge.pullsInto(branch);
+  }
+  for (const sha of shas) {
+    record[`commit ${sha}`] = await forge.commit(sha);
+    record[`tree ${sha}`] = await forge.tree(sha);
+    record[`below main ${sha}`] = await forge.descends(sha, told.refs['main']!);
+    record[`descends ${sha}`] = await forge.descends(sha, told.refs[BRANCH]!);
+  }
+  for (const branch of [BRANCH, 'main', ...told.pulls.map((pull) => pull.headRef)])
+    record[`activity ${branch}`] = await forge.activity(branch);
+  for (const { number } of told.pulls) {
+    record[`merged by ${number}`] = await forge.mergedBy(number);
+    record[`reviews ${number}`] = await forge.reviews(number);
+    record[`files ${number}`] = await forge.pullFiles(number);
+  }
+  return record;
+}
+
+Then(
+  'every read of the forge in memory and through the API of GitHub gives the same answer',
+  async function () {
+    const told = scene(this).story;
+    const memory = await readAll(new InMemoryForge(told.history()), told);
+    const remote = await readAll(reader(await github(this)), told);
+    assert.deepEqual(remote, memory);
+    assert.ok(Object.values(memory).includes('truncated'), 'the history holds a cut list');
+  },
+);
+
+When('the forge reads the pull requests into the step branch through the API of GitHub', async function () {
+  await reader(await github(this))
+    .pullsInto(BRANCH)
+    .then((pulls) => (scene(this).answer = pulls))
+    .catch((error: Error) => (scene(this).refusal = error.message));
+});
+
+When('the forge reads the changes of the step branch through the API of GitHub', async function () {
+  await reader(await github(this))
+    .activity(BRANCH)
+    .then((changes) => (scene(this).answer = changes))
+    .catch((error: Error) => (scene(this).refusal = error.message));
+});
+
+Then('it reads {int} changes of the step branch, as in memory', async function (count: number) {
+  const told = scene(this).story;
+  assert.equal((scene(this).answer as unknown[]).length, count);
+  assert.deepEqual(scene(this).answer, await new InMemoryForge(told.history()).activity(BRANCH));
+  const pages = (await github(this)).requests.filter((request) => request.path.includes('/activity'));
+  assert.equal(pages.length, 3, 'the changes were not read by their links, a page after another');
+});
+
+Then('the API was asked for the changes of the step branch once', async function () {
+  const pages = (await github(this)).requests.filter((request) => request.path.includes('/activity'));
+  assert.equal(pages.length, 1);
+});
+
+When('the forge reads the head of the step branch through the API of GitHub', async function () {
+  const told = scene(this).story;
+  scene(this).answer = await reader(await github(this)).commit(told.refs[BRANCH]!);
+});
+
+When(
+  'the forge reads who merged the pull request {int} through the API of GitHub',
+  async function (number: number) {
+    await reader(await github(this))
+      .mergedBy(number)
+      .then((account) => (scene(this).answer = account))
+      .catch((error: Error) => (scene(this).refusal = error.message));
+  },
+);
+
+When('the forge reads a branch through an API that does not answer', async function () {
+  const closed = await github(this);
+  const forge = new GitHubForge({ api: 'http://127.0.0.1:1', repository: REPOSITORY, token: closed.token });
+  await forge.branchHead(BRANCH).catch((error: Error) => (scene(this).refusal = error.message));
+});
+
+Then('it reads {int} pull requests, as in memory', async function (count: number) {
+  const told = scene(this).story;
+  assert.equal((scene(this).answer as unknown[]).length, count);
+  assert.deepEqual(scene(this).answer, await new InMemoryForge(told.history()).pullsInto(BRANCH));
+});
+
+Then('it reads the {int} files of the head, as in memory', async function (count: number) {
+  const told = scene(this).story;
+  const paths = (scene(this).answer as { paths: string[] }).paths;
+  assert.equal(paths.length, count);
+  assert.deepEqual(scene(this).answer, await new InMemoryForge(told.history()).commit(told.refs[BRANCH]!));
+});
+
+Then('it reads the head as changing {string}', function (paths: string) {
+  assert.deepEqual((scene(this).answer as { paths: string[] }).paths, paths.split(', '));
+});
+
+Then('the read gives the head commit {string}', function (sha: string) {
+  assert.equal((scene(this).answer as { headSha: string }[])[0]!.headSha, sha);
+});
+
+Then('the read is refused with {string}', function (reason: string) {
+  assert.equal(scene(this).refusal, reason);
+});
+
+Then('every request carried the token of the run', async function () {
+  const { requests, token } = await github(this);
+  assert.ok(requests.length > 0);
+  for (const request of requests) assert.equal(request.authorization, `Bearer ${token}`);
+});
+
+When(
+  'the decision {string} is published on the head through the API of GitHub',
+  async function (written: string) {
+    const server = await github(this);
+    const decision = JSON.parse(written) as LoopDecision;
+    await new GitHubPublisher({ api: server.api, repository: REPOSITORY, token: server.token }).publish(
+      'a'.repeat(40),
+      decision,
+    );
+    const memory = new InMemoryPublisher();
+    await memory.publish('a'.repeat(40), decision);
+    assert.deepEqual(memory.published, [{ head: 'a'.repeat(40), decision }]);
+  },
+);
+
+Then(
+  'the API received the check {string} concluded {string}',
+  async function (title: string, conclusion: string) {
+    const posted = (await github(this)).requests.filter((request) => request.method === 'POST');
+    assert.equal(posted.length, 1);
+    assert.equal(posted[0]!.path, `/repos/${REPOSITORY}/check-runs`);
+    assert.deepEqual(JSON.parse(posted[0]!.body), {
+      name: CHECK_NAME,
+      head_sha: 'a'.repeat(40),
+      status: 'completed',
+      conclusion,
+      output: { title, summary: title },
+    });
+  },
+);
+
+When('the API refuses the check with the status {int}', async function (status: number) {
+  const server = await github(this);
+  server.faults.set(`/repos/${REPOSITORY}/check-runs`, { status, body: '{}' });
+  await new GitHubPublisher({ api: server.api, repository: REPOSITORY, token: server.token })
+    .publish('a'.repeat(40), { stage: 'spec', since: 'a'.repeat(40) })
+    .catch((error: Error) => (scene(this).refusal = error.message));
+});

@@ -35,6 +35,26 @@ export function parseTargetRefs(
  * What a target description asks of the delivery once the step is over, as the report of the step says it (journal,
  * §287): whether a gate of the host must pass, never its command, and the jobs of continuous integration it waits for.
  */
+/**
+ * What the loop on GitHub reads of the description of its repository (docs/design/journal/336.md): the repository, the
+ * destination a step branch descends from, the prefix of the work branch of a build, and the operators. The
+ * description is the one the default branch commits, read through the launcher reading; nothing of its gate is given.
+ */
+export function parseLoopTarget(raw: unknown):
+  | {
+      ok: true;
+      repository: string;
+      destination: string;
+      workPrefix: string;
+      operators: readonly number[] | 'none';
+    }
+  | { ok: false; reason: string } {
+  const parsed = parseLauncherDeliveryTarget(raw);
+  if (!parsed.ok) return parsed;
+  const { repository, destination, workPrefix, operators } = parsed.target;
+  return { ok: true, repository, destination, workPrefix, operators };
+}
+
 export interface DeliveryDemands {
   readonly gate: 'none' | 'declared';
   readonly ci: 'none' | { readonly workflow: string; readonly jobs: readonly string[] };

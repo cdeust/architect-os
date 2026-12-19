@@ -1,0 +1,67 @@
+// What the push of a step branch triggers (docs/design/journal/336.md): a pure function of what the forge holds. No
+// registry: the state of the chain is the commit that last changed one of its documents, and the newest head of the
+// branch, which descends from it, triggers its stage as long as no pull request of the stage's output exists for it. A
+// push that changes no document after a merge therefore still triggers the stage of that merge, whose own run a newer
+// push overtook; once the output exists, nothing triggers it again.
+import { documentPath, firstParentChain, lastChange, validatedDocuments, type LoopContext } from './chain.js';
+import { foldedPath } from './fold.js';
+import { DOCUMENTS, type ForgeReader, type LoopDecision } from './ports.js';
+
+export type { LoopContext } from './chain.js';
+
+const STAGES = ['spec', 'plan', 'build'] as const;
+type Stage = (typeof STAGES)[number];
+
+/** The stage the chain at `context.head` triggers, or the named reason it triggers none. */
+export async function decide(forge: ForgeReader, context: LoopContext): Promise<LoopDecision> {
+  if ((await forge.branchHead(context.branch)) !== context.head) return { refusal: 'LOOP_HEAD_SUPERSEDED' };
+  const chain = await firstParentChain(forge, context);
+  if (typeof chain === 'string') return { refusal: chain };
+  const tree = await forge.tree(context.head);
+  if (tree === 'truncated') return { refusal: 'LOOP_TREE_TRUNCATED' };
+  const anchors = [
+    `steps/${context.name}`,
+    ...DOCUMENTS.map((document) => documentPath(context.name, document)),
+  ];
+  const folded = foldedPath(tree, anchors);
+  if (folded !== undefined) return { refusal: `LOOP_PATH_FOLDED: ${folded}` };
+  const held = await validatedDocuments(forge, context, chain, tree);
+  if (typeof held === 'string') return { refusal: held };
+  if (held.length === 0) return { refusal: 'LOOP_CHAIN_MISSING: intent' };
+  const since = chain[lastChange(chain, anchors.slice(1))]!;
+  const stage = STAGES[held.length - 1]!;
+  if (await outputExists(forge, context, stage, since.sha))
+    return { refusal: `LOOP_OUTPUT_EXISTS: ${stage}` };
+  return { stage, since: since.sha };
+}
+
+/**
+ * Whether the pull request a stage opens already exists, open or merged, for this state of the chain: a pull request of
+ * this repository whose head descends from the state. For `spec` and `plan`, into the step branch, changing the one
+ * document of the stage; for `build`, from the work branch of the step into the destination.
+ */
+async function outputExists(
+  forge: ForgeReader,
+  context: LoopContext,
+  stage: Stage,
+  since: string,
+): Promise<boolean> {
+  const base = stage === 'build' ? context.destination : context.branch;
+  for (const pull of await forge.pullsInto(base)) {
+    if (pull.headRepository !== context.repository || !(pull.open || pull.mergeCommit !== null)) continue;
+    if (!(await outputShaped(forge, context, stage, pull))) continue;
+    if (await forge.descends(since, pull.headSha)) return true;
+  }
+  return false;
+}
+
+async function outputShaped(
+  forge: ForgeReader,
+  context: LoopContext,
+  stage: Stage,
+  pull: { readonly number: number; readonly headRef: string },
+): Promise<boolean> {
+  if (stage === 'build') return pull.headRef === `${context.workPrefix}${context.name}`;
+  const files = await forge.pullFiles(pull.number);
+  return files !== 'truncated' && files.length === 1 && files[0] === documentPath(context.name, stage);
+}
