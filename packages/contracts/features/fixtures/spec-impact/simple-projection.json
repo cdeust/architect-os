@@ -1,0 +1,33 @@
+{
+  "run_id": "run_first_plan",
+  "step": "update-docs",
+  "impact": {
+    "coverage": {
+      "checked_files": 1,
+      "epistemic": "lower-bound",
+      "freshness": "fresh",
+      "incomplete": 0,
+      "truncated": false
+    },
+    "facts": [
+      {
+        "caller": "src.js::bill",
+        "target": "src.js::net"
+      }
+    ],
+    "producer": {
+      "binary_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "version": "0.15.0"
+    },
+    "snapshot": {
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "paths": ["src.js"],
+      "symbol": "src.js::net",
+      "tree": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "version": "impact_evidence_v1",
+    "evidence_sha256": "37c160944ad14eb5efe77c17775d073435d1ba06b74911f111e9cdb409ecf6bc",
+    "provenance": "supplied_not_attested",
+    "approval_binding": "none"
+  }
+}

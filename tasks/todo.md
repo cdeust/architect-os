@@ -10,6 +10,15 @@
 
 **Review.** [Journal §351](../docs/design/journal/351.md) records the missed resolver merge and the replay against the actual commits. A successful exchange on GitHub remains required.
 
+## Integrate the advisory impact preview in #279
+
+- [x] Preserve the impact reader and the Markdown and statement contracts from main.
+- [x] Check the preview and refusal cases alongside hosted Define.
+- [x] Check the default Plan bytes and generated architecture diagram.
+- [x] Record local evidence and the remaining automatic transfer in the journal.
+
+**Review.** [Journal §294](../docs/design/journal/294.md) records the real Codebase replay against both Spec revisions. The hosted transfer remains a separate integration step.
+
 ## Codebase observations for hosted Define
 
 - [x] Check the delivery App and the independent verdict on the same witness commit.

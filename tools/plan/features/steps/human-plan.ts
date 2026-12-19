@@ -298,6 +298,27 @@ When('I invoke the human Plan command with invalid {string}', async function (th
     'approve-short': ['approve', item.define, item.proposal],
     'approve-extra': ['approve', item.define, item.proposal, item.policy, 'extra', 'more'],
     'approve-empty': ['approve', item.define, item.proposal, ''],
+    'summary-two-extra': ['summary', item.define, item.proposal, item.policy, item.root, item.root],
+    'impact-short': ['prepare-impact', item.define, item.proposal, item.policy, item.define],
+    'impact-extra': [
+      'prepare-impact',
+      item.define,
+      item.proposal,
+      item.policy,
+      item.define,
+      item.define,
+      item.define,
+    ],
+    'graph-relative': ['prepare-graph', item.define, item.proposal, item.policy, 'repo', item.root],
+    'graph-extra': [
+      'prepare-graph',
+      item.define,
+      item.proposal,
+      item.policy,
+      item.root,
+      item.root,
+      item.root,
+    ],
   };
   item.result = await invokePlan(argvByShape[shape]!);
 });
@@ -399,7 +420,7 @@ Then('the human Plan command prints usage', function (this: World) {
   assert.equal(item.result?.out, '');
   assert.equal(
     item.result?.err,
-    'architect-os plan: usage: plan prepare <define> <proposal> <policy> | plan prepare-graph <define> <proposal> <policy> <absolute-repo> <absolute-codebase-binary> | plan summary <define> <proposal> <policy> | plan approve <define> <proposal> <policy> | plan materialize <define> <proposal> <policy> <folder>\n',
+    'architect-os plan: usage: plan prepare <define> <proposal> <policy> | plan prepare-graph <define> <proposal> <policy> <absolute-repo> <absolute-codebase-binary> | plan prepare-impact <define> <proposal> <policy> <expected.json> <projection.json> | plan summary <define> <proposal> <policy> | plan approve <define> <proposal> <policy> | plan materialize <define> <proposal> <policy> <folder>\n',
   );
 });
 
