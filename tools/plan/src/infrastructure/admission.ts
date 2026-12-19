@@ -25,12 +25,6 @@ import type { StageGate } from '@architect-os/sandbox';
 import { insideCheckout } from './publish.js';
 
 /**
- * La branche de travail du worktree lié `worktree` et l'émetteur des reçus de ses portes, où `plan approve` commite le
- * Plan approuvé et enregistre le reçu de sa porte (journal §333).
- */
-export const planStageGate = (worktree: string): StageGate => hostStageGate(worktree);
-
-/**
  * Ce qu'un écrivain refusé du répertoire d'autorité a créé et laissé (`AdmissionRefusal.left`), du plus profond au moins
  * profond, que `plan` et `admit` nomment après le code du refus ; rien pour toute autre erreur.
  */
@@ -55,10 +49,16 @@ export type Prove = (request: ProofRequest) => ReturnType<typeof proveStepSpecim
 export type ReadApproval = (approval_sha256: string) => PlanApprovalDecision;
 /** Enregistre dans le répertoire d'autorité l'approbation tapée au terminal, jamais par-dessus une autre. */
 export type WriteApproval = (decision: PlanApprovalDecision) => { readonly path: string };
+/**
+ * La branche de travail du worktree lié `worktree` et l'émetteur des reçus de ses portes, où `plan approve` commite le
+ * Plan approuvé et enregistre le reçu de sa porte (journal §333).
+ */
+export type OpenStages = (worktree: string) => StageGate;
 
 /**
  * Ce que `npm run plan` et `npm run admit` demandent à l'émetteur : le reçu d'une étape, d'une passe suivante, d'un
- * spécimen, la preuve, et, pour `npm run plan` seul, l'écriture et la lecture de l'approbation d'un Plan.
+ * spécimen, la preuve, et, pour `npm run plan` seul, l'écriture et la lecture de l'approbation d'un Plan, et la branche
+ * de travail où `plan approve` commite le Plan avec le reçu de sa porte.
  */
 export interface AdmissionIssuers {
   readonly step: Issue;
@@ -67,6 +67,7 @@ export interface AdmissionIssuers {
   readonly proof: Prove;
   readonly approval: ReadApproval;
   readonly approve: WriteApproval;
+  readonly stages: OpenStages;
 }
 
 /**
@@ -98,6 +99,7 @@ export function launcherIssuers(root?: string): AdmissionIssuers {
     proof: (request) => proveStepSpecimens(request, productionAdmissionHost(root)),
     approval: (approval_sha256) => readPlanApproval(approval_sha256, productionAdmissionHost(root)),
     approve: (decision) => writePlanApproval(decision, productionAdmissionHost(root)),
+    stages: (worktree) => hostStageGate(worktree, productionAdmissionHost(root)),
   };
 }
 

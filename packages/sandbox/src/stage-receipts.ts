@@ -10,6 +10,9 @@ import { readPrivateText } from './private-text.js';
 import { StageRefusal, type StageReceipts } from './stage-commit.js';
 import { LAUNCHER_CHECKOUT, stepAdmissionAuthority } from './step-admission.js';
 
+/** Le refus d'un reçu ou d'une autorité que le lecteur ne tient pas, quelle qu'en soit la raison. */
+const UNREADABLE = 'STAGE_RECEIPT_UNREADABLE';
+
 /** Un commit, tel que git le nomme : le seul nom de reçu lu, qui ne sort jamais de l'autorité. */
 const COMMIT = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 
@@ -24,7 +27,7 @@ function parsed(text: string) {
   try {
     return stageReceiptSchema().parse(JSON.parse(text));
   } catch {
-    throw new StageRefusal('STAGE_RECEIPT_UNREADABLE');
+    throw new StageRefusal(UNREADABLE);
   }
 }
 
@@ -39,15 +42,15 @@ export function stageReceiptsAt(place: AuthorityPlace): StageReceipts {
       if (!COMMIT.test(commit)) return undefined;
       const authority = authorityFloor(place, false);
       if (authority === undefined) return undefined;
-      if (authority.status !== 'held') throw new StageRefusal('STAGE_RECEIPT_UNREADABLE');
+      if (authority.status !== 'held') throw new StageRefusal(UNREADABLE);
       // Seule la lecture du fichier est jugée ci-dessous : le lieu du reçu est celui d'une autorité tenue.
       const path = stageReceiptPath(authority.root, commit);
       let text: string;
       try {
-        text = readPrivateText(path, authority.uid, 'STAGE_RECEIPT_UNREADABLE');
+        text = readPrivateText(path, authority.uid, UNREADABLE);
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-        throw new StageRefusal('STAGE_RECEIPT_UNREADABLE');
+        throw new StageRefusal(UNREADABLE);
       }
       return parsed(text);
     },

@@ -112,14 +112,15 @@ Feature: steps/<name> is published with one rename
     Then the entry "steps/demo" of the repository has the mode 0755
     And the entry "steps/demo/brief.md" of the repository has the mode 0644
 
-  # expected because: journal §333, the folder of the gates already holds intent.md, spec.md and plan.md, committed: the first pass of the series adds its files there, each by a new link, record.json last, so that its presence says the folder is whole; nothing of the gates is replaced
-  Scenario: the folder of the gates receives each file of the pass by a new link, record.json last, and keeps its gates
+  # expected because: journal §333, the folder of the gates already holds intent.md, spec.md and plan.md, committed: the first pass of the series adds its files there, each by a new link, record.json last, so that its presence says the folder is whole; nothing of the gates is replaced; the folder is synchronised after, so that its new names survive a power cut
+  Scenario: the folder of the gates receives each file of the pass by a new link, record.json last, keeps its gates, and is synchronised
     Given a repository whose .gitignore is the committed one, with steps/ prepared
     And the folder "steps/demo" of the repository holds the gates "intent.md spec.md plan.md"
     When the host publishes "demo" with "record.json={}\n" and "brief.md=Brief\n", its links logged
     Then the links were, in order:
       | link <prepared>/brief.md demo/brief.md       |
       | link <prepared>/record.json demo/record.json |
+      | sync demo                                    |
     And the directory "steps/demo" of the repository holds exactly "brief.md intent.md plan.md record.json spec.md"
     And the repository holds "steps/demo/spec.md" reading "the gate spec.md\n"
     And the repository holds "steps/demo/brief.md" reading "Brief\n"

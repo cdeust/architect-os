@@ -24,11 +24,10 @@ import { codeSpan, type Said } from '@architect-os/contracts';
 import { renderPlanSummary } from '../../src/application/summary.js';
 import { runAdmit, runPlan } from '../../src/main.js';
 import { AdmissionRefusal } from '@architect-os/sandbox/step-admission-issuer';
-import { productionIssuers } from '../../src/infrastructure/admission.js';
 import { readApprovalLine } from '../../src/infrastructure/decision.js';
 import { scenarioAuthority, scenarioHome } from './authority-home.js';
 import type { Typist } from '../../../../packages/sandbox/features/typist.js';
-import { approvedWorktree, fixtureGit, withGatedWorktree } from './gated-worktree.js';
+import { approvedBranch, gatedIssuers, withGatedWorktree } from './gated-worktree.js';
 import { loadPlanForm } from '../../src/infrastructure/forms.js';
 import { readStepInputs } from '../../src/infrastructure/step-inputs.js';
 import type { PlanForm } from '@architect-os/contracts';
@@ -102,7 +101,7 @@ export async function invokePlan(
       },
       ...(readLine ? { readLine } : {}),
     },
-    undefined,
+    gatedIssuers,
     readForm,
   );
   return { code, out, err };
@@ -409,13 +408,20 @@ Then(
     );
     const summary = await invokePlan(['summary', item.define, item.proposal, item.policy]);
     assert.equal(item.result?.out, summary.out);
-    const worktree = approvedWorktree(item.define, item.proposal, item.policy);
+    const { repository } = approvedBranch(item.define, item.proposal, item.policy);
+    const head = repository.head().commit;
+    const gates = repository.commitsNaming(head, [' of the step delivery']);
     // The gate of the Plan (journal §333): the host committed the displayed Plan, byte for byte, above the gates of
     // the intent and of the specification, and the approval binds those bytes.
-    assert.equal(fixtureGit(worktree, ['show', 'HEAD:steps/delivery/plan.md']) + '\n', summary.out);
-    assert.equal(
-      fixtureGit(worktree, ['log', '--format=%s', '-3']),
-      'Approve the plan of the step delivery\nAccept the specification of the step delivery\nAccept the intent of the step delivery',
+    const plan = repository.read(head, 'steps/delivery/plan.md');
+    assert.equal(plan && Buffer.from(plan.bytes).toString('utf8'), summary.out);
+    assert.deepEqual(
+      gates.map(({ subject }) => subject),
+      [
+        'Approve the plan of the step delivery',
+        'Accept the specification of the step delivery',
+        'Accept the intent of the step delivery',
+      ],
     );
     assert.ok(item.result?.out.startsWith('# Plan: `delivery`\n'));
     assert.equal(existsSync(item.decision), true);
@@ -423,10 +429,9 @@ Then(
     assert.equal(statSync(dirname(item.decision)).mode & 0o777, 0o700);
     // The approval under its name, beside the receipts of the three gates of its work branch (journal §333): no
     // temporary name is left beside them, and nothing beside the sources.
-    const gates = fixtureGit(worktree, ['log', '--format=%H', '-3']).split('\n');
     assert.deepEqual(
       readdirSync(dirname(item.decision)).sort(),
-      [basename(item.decision), ...gates.map((commit) => `stage.${commit}.json`)].sort(),
+      [basename(item.decision), ...gates.map(({ commit }) => `stage.${commit}.json`)].sort(),
     );
     assert.equal(existsSync(join(item.root, 'decision.json')), false);
     const raw = readFileSync(item.decision, 'utf8');
@@ -457,7 +462,12 @@ Then('plan materialize accepts the recorded decision', async function (this: Wor
 Then('plan approve refuses with {string} and records no decision', function (this: World, error: string) {
   const item = getFixture(this);
   assert.equal(item.result?.code, 2);
-  const shown = error === 'PLAN_APPROVAL_DECLINED' || error === 'PLAN_APPROVAL_INPUT_UNAVAILABLE';
+  // Refused once the Plan was shown: what the operator typed, and a worktree the commit of the Plan finds changed.
+  const shown = [
+    'PLAN_APPROVAL_DECLINED',
+    'PLAN_APPROVAL_INPUT_UNAVAILABLE',
+    'PLAN_STAGE_TREE_DIRTY',
+  ].includes(error);
   const prompt = '\nType approve to approve this displayed Plan: ';
   assert.equal(item.result?.err, (shown ? prompt : '') + `architect-os plan: ${error}\n`);
   assert.equal(item.result!.out.startsWith('# Plan: `delivery`'), shown);
@@ -687,7 +697,7 @@ When(
         stderr: { write: (text) => (err += text) },
         readLine: () => 'approve',
       },
-      { ...productionIssuers, approve: fail, approval: fail },
+      { ...gatedIssuers, approve: fail, approval: fail },
     );
     item.result = { code, out, err };
     this.state['planAction'] = action;

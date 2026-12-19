@@ -5,7 +5,16 @@
 import type { StageGate } from '@architect-os/sandbox';
 import { hostStageGate } from '@architect-os/sandbox/stage-issuer';
 
-/** The gate of the worktree `npm run` was started from: it moves to the launcher and keeps that one in `INIT_CWD`. */
-export function planningStageGate(env: NodeJS.ProcessEnv, cwd: string): StageGate {
-  return hostStageGate(env['INIT_CWD'] ?? cwd);
+/** What the gates read of the process: its environment and its working directory. */
+export interface PlanningProcess {
+  readonly env: NodeJS.ProcessEnv;
+  cwd(): string;
+}
+
+/**
+ * The gate of the worktree `npm run` was started from, opened when the first gate is committed: `npm run` moves to the
+ * launcher and keeps that worktree in `INIT_CWD`.
+ */
+export function planningStages(proc: PlanningProcess): () => StageGate {
+  return () => hostStageGate(proc.env['INIT_CWD'] ?? proc.cwd());
 }

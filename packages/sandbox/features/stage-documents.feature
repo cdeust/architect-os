@@ -52,6 +52,7 @@ Feature: a Step and its admission run only above the gates of their branch, and 
       | case                                     | folder      | files                              | name  |
       | the folder of the gates holds a pass     | steps/demo  | intent.md, spec.md, plan.md, record.json | demo  |
       | the folder of the gates lacks a gate     | steps/demo  | intent.md, spec.md                 | demo  |
+      | the folder of the gates holds other files | steps/demo | intent.md, notes.md, other.md      | demo  |
       | the folder of the gates is absent        | none        |                                    | demo  |
       | a later pass whose folder exists         | steps/demo2 | record.json                        | demo2 |
 

@@ -17,7 +17,7 @@ import { typist } from '../../../../packages/sandbox/features/typist.js';
 import { recordedUsage } from '../../src/infrastructure/in-memory-usage-meter.js';
 import { recordedCosts } from '../../src/infrastructure/in-memory-cost-ledger.js';
 import { loadPricing } from '../../src/infrastructure/pricing.js';
-import { planningStageGate } from '../../src/infrastructure/stage-gates.js';
+import { planningStages } from '../../src/infrastructure/stage-gates.js';
 
 type World = IWorld & { state: Record<string, unknown>; cleanups: Array<() => void> };
 interface Run {
@@ -230,7 +230,7 @@ async function planSpec(
       meter: usage,
       pricing: loadPricing(),
       ledger: () => recordedCosts(),
-      stages: () => planningStageGate({ INIT_CWD: worktree }, folder!),
+      stages: planningStages({ env: { INIT_CWD: worktree }, cwd: () => folder! }),
     },
   );
   assert.equal(terminal.left(), 0, 'every typed line was asked for');

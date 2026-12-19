@@ -449,6 +449,12 @@ async function intentRun(world: World, variant: string) {
       gates.planSpecPorts(world, plugin.request.plan_step, gates.recordedPorts(answers)),
     );
     assert.equal(answers.requests.length, 0);
+    // A gate that asked took all the terminal held in raw mode, and gave it back its usual mode, on any outcome.
+    if (mode === 'start')
+      assert.deepEqual(
+        [operator.wasRaw(), operator.stdin.isRaw, operator.held()],
+        [text.includes('Type accept to start Define'), false, ''],
+      );
     // A run Spec started ends with the cost of its answers, none here; one refused before has no cost line.
     // Refused when its request is read, a run has no cost line; any other run the host accepted ends with it.
     return { text: variant === 'relative source' ? text : costOff(text), output, code };
@@ -457,7 +463,7 @@ async function intentRun(world: World, variant: string) {
   try {
     process.env = { ...prior, ...ctx.env };
     const first = await run('start');
-    const accepted = variant === 'accept' || variant === 'an empty line first';
+    const accepted = ['accept', 'an empty line first'].includes(variant) || variant.endsWith('then accept');
     // The gate of the intent commits the accepted text, byte for byte, on the work branch, and nothing else.
     assert.equal(
       gates.workBranch(world, 'delivery').fileText('steps/delivery/intent.md'),
@@ -504,9 +510,9 @@ async function intentRun(world: World, variant: string) {
 }
 
 Then(
-  /^the corrected private intent starts once( after an empty line asked again)?, resumes unchanged and refuses a later edit$/,
-  async function (this: World, again: string | undefined) {
-    await intentRun(this, again ? 'an empty line first' : 'accept');
+  /^the corrected private intent starts once(?: after (an empty line asked again|.+ held))?, resumes unchanged and refuses a later edit$/,
+  async function (this: World, after: string | null) {
+    await intentRun(this, gates.intentVariant(after));
   },
 );
 

@@ -54,7 +54,12 @@ import { launcherFiles } from '../../src/step-tool.js';
 import { fingerprintTree } from '../../src/tree-fingerprint.js';
 import { commitAllInFixture, gitInFixture } from '../git-fixture.js';
 import { heldSpecimens, provenProof, type HeldSpecimens } from './specimen-fixture.js';
-import { ACCEPTED_SPECIFICATION, gateDelivery, recordedBeforeAdmission } from './gated-branch.js';
+import {
+  ACCEPTED_SPECIFICATION,
+  gatedDeliveryOf,
+  gateReceipts,
+  recordedBeforeAdmission,
+} from './gated-branch.js';
 import {
   Given,
   PKG,
@@ -95,7 +100,8 @@ export const issuance = (world: SandboxWorld) => stored<Issuance>(world, 'issuan
 export const mutable = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
 Given('an approved Step folder for a clean linked worktree with measured specimens', function () {
-  const { root: repoRoot, worktree } = repoOf(this);
+  const gated = gatedDeliveryOf(this, APPROVED_DOCUMENT);
+  const { root: repoRoot, worktree } = gated;
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'aos-admit-')));
   this.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
   const folder = join(root, 'intake', 'delivery');
@@ -196,7 +202,7 @@ Given('an approved Step folder for a clean linked worktree with measured specime
     held,
     restore: [],
   } satisfies Issuance;
-  gateDelivery(worktree, issuance(this).host, APPROVED_DOCUMENT);
+  gateReceipts(gated, issuance(this).host);
   record(this.state['issuance'] as Issuance);
 });
 
@@ -1009,23 +1015,12 @@ const receiptsIn = (authority: string) =>
   readdirSync(authority).filter((name) => !recordedBeforeAdmission(name));
 
 /** What the authority directory of the fixture holds, by name and bytes: the approval alone, before any receipt. */
-function authorityBytes(item: Issuance): Record<string, string> {
+export function authorityBytes(item: Issuance): Record<string, string> {
   if (!existsSync(item.authority) || !lstatSync(item.authority).isDirectory()) return {};
   return Object.fromEntries(
     readdirSync(item.authority).map((name) => [name, hash(readFileSync(join(item.authority, name), 'utf8'))]),
   );
 }
-
-Then('reading the proof read the approval in the authority directory and created nothing there', function () {
-  const item = issuance(this);
-  // The approval, then the receipt of each of the three gates (journal §333), each read under the identity of the user
-  // in the authority judged again (journal, §172); nothing else asked.
-  assert.deepEqual(item.asked, Array.from({ length: 4 }, () => ['authority', 'uid']).flat());
-  const held = Object.keys(authorityBytes(item));
-  assert.ok(held.includes(`approval.${item.request.plan.approval.approval_sha256}.json`), held.join(', '));
-  assert.ok(held.every(recordedBeforeAdmission), held.join(', '));
-  assert.deepEqual(authorityBytes(item), this.state['authorityBefore']);
-});
 
 When('the operator declares the proof read, saved as JSON and read back', function () {
   const item = issuance(this);

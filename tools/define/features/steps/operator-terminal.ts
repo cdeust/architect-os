@@ -6,7 +6,7 @@ import {
   operatorAccepts,
   type IntentTerminal,
 } from '../../src/infrastructure/operator-terminal.js';
-import { typist, type Typing } from '../../../../packages/sandbox/features/typist.js';
+import { typist, type Typing, type Typist } from '../../../../packages/sandbox/features/typist.js';
 
 type World = IWorld & { state: Record<string, unknown> };
 const SPEC_GATE = { terminal: 'SPEC_DEFINE_TERMINAL_REQUIRED', unread: 'SPEC_DEFINE_UNREAD' };
@@ -30,7 +30,7 @@ function typedLines(list: string): string[] {
  * A terminal at which the operator types as `typing` says, unless `change` takes the terminal away; its error output
  * keeps what the host shows, the typed lines left out.
  */
-function terminal(typing: Typing, change = ''): IntentTerminal & { shown: () => string } {
+function terminal(typing: Typing, change = ''): IntentTerminal & { shown: () => string; typed: Typist } {
   let shown = '';
   const typed = typist({ ...typing, redirected: change === 'input redirected' });
   return {
@@ -43,6 +43,7 @@ function terminal(typing: Typing, change = ''): IntentTerminal & { shown: () => 
       },
     },
     shown: () => shown,
+    typed,
   };
 }
 
@@ -143,6 +144,11 @@ Then('the terminal shows {string} once', function (this: World, text: string) {
   assert.equal(shown.split(text).length - 1, 1, shown);
 });
 
+Then('the terminal shows the question, on its own line:', function (this: World, question: string) {
+  // The question starts on a line of its own and ends with a line feed; nothing else was shown.
+  assert.equal(answered(this).shown, `\n${question}\n`);
+});
+
 Then('the answer is refused with {string}', function (this: World, code: string) {
   const { answer: sent, refusal, accepted } = answered(this);
   assert.equal(refusal, code);
@@ -179,6 +185,7 @@ async function gate(world: World, typing: Typing, change = '') {
   }
   answered.shown = at.shown();
   world.state['answered'] = answered;
+  world.state['typist'] = at.typed;
 }
 
 When(
@@ -203,7 +210,7 @@ Then('the gate is {word}', function (this: World, outcome: string) {
 When(
   'the operator types {string} at the gate of the specification, then {string} once it asks again',
   async function (this: World, first: string, then: string) {
-    await gate(this, { entries: [`${first}\n`, `${then}\n`] });
+    await gate(this, { entries: [`${first.replaceAll('<SP>', ' ')}\n`, `${then}\n`] });
   },
 );
 
@@ -238,6 +245,20 @@ When(
   'the terminal held {string} unread when the gate of the specification asks',
   async function (this: World, raw: string) {
     await gate(this, { entries: [], held: raw.replaceAll('\\n', '\n') });
+  },
+);
+
+When(
+  'the terminal held {string} unread when the gate of the specification asks, then {string} is typed',
+  async function (this: World, raw: string, word: string) {
+    await gate(this, { entries: [`${word}\n`], held: raw.replaceAll('\\n', '\n') });
+  },
+);
+
+When(
+  'the terminal fails with {string} while the gate of the specification drops what it held',
+  async function (this: World, message: string) {
+    await gate(this, { entries: ['accept\n'], held: 'accept\n', heldFails: message });
   },
 );
 

@@ -15,7 +15,6 @@ import { approvedReviewedPlan } from './application/admit.js';
 import {
   admissionFolder,
   leftBehind,
-  planStageGate,
   productionIssuers,
   type AdmissionIssuers,
   type IssueNext,
@@ -181,7 +180,7 @@ export async function runPlan(
   }
   if (action === 'approve') {
     const worktree = extra[1]!;
-    const stages = () => planStageGate(worktree);
+    const stages = () => issuers.stages(worktree);
     const refused = await approvePlan(proc, { draft, form, stages, issuers });
     if (refused !== undefined) return refuse(refused.code, refused.left);
     proc.stderr.write(

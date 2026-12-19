@@ -95,6 +95,17 @@ Feature: Human-readable Plan summary and interactive approval
     When the issuer fails with "a named refusal that left two created names" when plan runs "approve"
     Then the human Plan command refuses with "PLAN_AUTHORITY_UNSAFE" after its prompt, then names the two left behind
 
+  Scenario Outline: plan approve is told the absolute path of its work tree, or prints its usage: <extra>
+    Given a minimal delivery Plan fixture
+    When I run plan approve followed by "<extra>"
+    Then plan approve prints its usage, before it reads anything
+
+    Examples:
+      | extra                    |
+      | --worktree relative/w    |
+      | --tree /absolute/w       |
+      | --worktree /absolute/w x |
+
   Scenario: plan approve refuses the path of a decision file by name, before it prompts, and records nothing
     Given a minimal delivery Plan fixture
     When I run plan approve with the path of a decision file to write
@@ -138,9 +149,32 @@ Feature: Human-readable Plan summary and interactive approval
       | before the command reads the terminal |
       | while the terminal held it unread     |
 
+  # Journal §333: a terminal gives one line it holds per read; every line it held before the Plan was shown, and a
+  # line begun, is dropped, the gate making it raw for that time, and it is back in its usual mode after.
+  Scenario Outline: the lines the terminal held before the Plan was shown do not decide it: <held>, then <word>
+    Given a minimal delivery Plan fixture
+    When I run plan approve with "<held>" held by the terminal, then "<word>" typed
+    Then plan approve asked 1 times, then "<outcome>"
+    And the terminal is back in its usual mode and holds nothing
+
+    Examples:
+      | held            | word    | outcome  |
+      | 1\napprove\n    | no      | declined |
+      | 1\n2\napprove\n | no      | declined |
+      | 1\nno\n         | approve | approved |
+      | x\ny\nz\n       | approve | approved |
+      | 1\nappr         | no      | declined |
+
+  Scenario: a terminal that fails while what it held is dropped refuses the Plan, back in its usual mode
+    Given a minimal delivery Plan fixture
+    When I run plan approve and the terminal fails with "terminal gone" while what it held is dropped
+    Then plan approve asked 0 times, then "unavailable"
+    And the terminal is back in its usual mode
+
   # Journal §333: the Plan is shown only on the work branch of its step, above the gates of the intent and of the
-  # specification, in that order, and only when its specification is the one accepted at its gate.
-  Scenario Outline: the gate of the Plan refuses a work branch without the accepted specification before it shows the Plan
+  # specification, in that order, and only when its specification is the one accepted at its gate; a branch Git cannot
+  # read is refused without its text, and a worktree that changed is refused when the Plan is committed, once shown.
+  Scenario Outline: the gate of the Plan refuses a work branch without the accepted specification, and commits no Plan
     Given a minimal delivery Plan fixture
     And its work branch has "<defect>"
     When I run plan approve with confirmation "approve"
@@ -154,6 +188,8 @@ Feature: Human-readable Plan summary and interactive approval
       | no gate of the specification        | PLAN_STAGE_ORDER                |
       | the specification before the intent | PLAN_STAGE_ORDER                |
       | another specification accepted      | PLAN_SPECIFICATION_NOT_ACCEPTED |
+      | its branch without a commit         | PLAN_STAGE_UNREADABLE           |
+      | an untracked file in its worktree   | PLAN_STAGE_TREE_DIRTY           |
 
   Scenario Outline: the terminal reader requires a complete line and distinguishes EOF
     When I read a line from a simulated terminal containing "<raw>"
@@ -217,7 +253,12 @@ Feature: Human-readable Plan summary and interactive approval
       | redirected output   | PLAN_APPROVAL_TERMINAL_REQUIRED |
       | read failure        | PLAN_APPROVAL_INPUT_UNAVAILABLE |
       | line too long       | PLAN_APPROVAL_DECLINED           |
-      | unfinished command  | PLAN_APPROVAL_DECLINED           |
+
+  Scenario: an input that ends before a line refuses the Plan, the terminal back in its usual mode
+    Given a minimal delivery Plan fixture
+    When I attempt operator approval with "unfinished command"
+    Then plan approve refuses with "PLAN_APPROVAL_DECLINED" and records no decision
+    And the terminal is back in its usual mode and holds nothing
 
   Scenario: the exact maximum length is accepted on a split terminal line
     Given a minimal delivery Plan fixture

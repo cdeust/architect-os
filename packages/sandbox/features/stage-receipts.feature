@@ -34,15 +34,17 @@ Feature: the receipts of the gates, recorded by the host's issuer in its authori
     Then reading the receipt of the commit "<commit>" gives "<outcome>"
 
     Examples:
-      | case                                           | commit | outcome                  |
-      | nothing more                                   | a      | the receipt              |
-      | no directory                                   | a      | no receipt               |
-      | the receipt of "a" replaced by text            | a      | STAGE_RECEIPT_UNREADABLE |
-      | the receipt of "a" with a field more           | a      | STAGE_RECEIPT_UNREADABLE |
-      | the receipt of "a" readable by the group       | a      | STAGE_RECEIPT_UNREADABLE |
-      | the receipt of "a" with a second link          | a      | STAGE_RECEIPT_UNREADABLE |
-      | the receipt of "a" as a link to a copy         | a      | STAGE_RECEIPT_UNREADABLE |
-      | its directory writable by the group            | a      | STAGE_RECEIPT_UNREADABLE |
+      | case                                             | commit | outcome                           |
+      | nothing more                                     | a      | the receipt                       |
+      | no directory                                     | a      | no receipt, and no directory made |
+      | the receipt of "a" replaced by text              | a      | STAGE_RECEIPT_UNREADABLE          |
+      | the receipt of "a" with a field more             | a      | STAGE_RECEIPT_UNREADABLE          |
+      | the receipt of "a" with a text before its commit | a      | STAGE_RECEIPT_UNREADABLE          |
+      | the receipt of "a" with a text after its commit  | a      | STAGE_RECEIPT_UNREADABLE          |
+      | the receipt of "a" readable by the group         | a      | STAGE_RECEIPT_UNREADABLE          |
+      | the receipt of "a" with a second link            | a      | STAGE_RECEIPT_UNREADABLE          |
+      | the receipt of "a" as a link to a copy           | a      | STAGE_RECEIPT_UNREADABLE          |
+      | its directory writable by the group              | a      | STAGE_RECEIPT_UNREADABLE          |
 
   Scenario Outline: a name that is not a commit never leads out of the receipts: <name>
     Given the receipts of the gates "authority"

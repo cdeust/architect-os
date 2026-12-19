@@ -6,7 +6,7 @@ import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { machineIndependentGitEnvironment } from './git-closed.js';
-import { gitPassRepository } from './pass-repository.js';
+import { gitPassRepository, rawDiffEntries } from './pass-repository.js';
 import {
   StageRefusal,
   type StageChange,
@@ -25,18 +25,13 @@ const WHAT = "le commit d'une porte";
 export function stageWorktree(path: string): string {
   let worktree: string | undefined;
   try {
-    worktree = resolveWorktree(path).worktree;
-    if (worktree !== realpathSync(resolve(path))) worktree = undefined;
+    const found = resolveWorktree(path).worktree;
+    if (found === realpathSync(resolve(path))) worktree = found;
   } catch {
-    worktree = undefined;
+    // Aucun worktree à ce chemin, ou un chemin que le système ne lit pas : le refus qui suit.
   }
   if (worktree === undefined) throw new StageRefusal('STAGE_WORKTREE_ROOT_REQUIRED');
   return worktree;
-}
-
-/** Une entrée de `diff-tree --raw` : le mode nouveau, puis le statut. */
-function rawEntry(): RegExp {
-  return /^:[0-7]{6} ([0-7]{6}) [0-9a-f]{40} [0-9a-f]{40} ([A-Z])$/;
 }
 
 /** Une entrée de `ls-tree` pour un blob : son mode et son empreinte. */
@@ -61,10 +56,18 @@ export function gitStageRepository(root: () => string, timeoutMs = 60_000): Stag
   return {
     head: () => pass.head(),
     clean: () => fingerprintTree(root(), timeoutMs).clean,
-    commitsNaming(commit, naming): StageCommitInfo[] {
+    commitsNaming(commit, texts): StageCommitInfo[] {
+      // Sans texte, git rendrait toute l'histoire : aucun commit.
+      if (texts.length === 0) return [];
       // Un commit par champ NUL ; ses parties séparées par U+001F, que ni un sujet de porte ni son corps ne portent.
-      // `--grep` ne fait que trier : la règle compare le sujet entier ; l'auteur n'est pas lu.
-      const call = ['log', '--first-parent', '-z', '--fixed-strings', `--grep=${naming}`];
+      // Chaque `--grep` est un texte fixe, et un message qui en porte un suffit ; l'auteur n'est pas lu.
+      const call = [
+        'log',
+        '--first-parent',
+        '-z',
+        '--fixed-strings',
+        ...texts.map((text) => `--grep=${text}`),
+      ];
       const listed = text([...call, '--format=%H%x1f%P%x1f%s%x1f%b', commit, '--']);
       return nulFields(listed).map((record) => {
         const [hash, parents, subject, body] = record.split('\x1f') as [string, string, string, string];
@@ -88,18 +91,12 @@ export function gitStageRepository(root: () => string, timeoutMs = 60_000): Stag
         '--no-abbrev',
         '--no-renames',
       ];
-      const fields = nulFields(text([...call, '--ignore-submodules=all', commit]));
-      const changed: StageChange[] = [];
-      for (let at = 0; at < fields.length; at += 2) {
-        const entry = rawEntry().exec(fields[at] as string);
-        if (entry === null) throw new Error(`${WHAT} a échoué : git diff-tree ${commit}`);
-        changed.push({
-          path: fields[at + 1] as string,
-          mode: entry[1] as string,
-          status: entry[2] as string,
-        });
-      }
-      return changed;
+      const listed = [...call, '--ignore-submodules=all', commit];
+      return rawDiffEntries(WHAT, listed, text(listed)).map(({ path, mode, status }) => ({
+        path,
+        mode,
+        status,
+      }));
     },
     read(commit, path) {
       if (path === '' || isAbsolute(path) || path.split('/').includes('..')) return undefined;
@@ -117,7 +114,7 @@ export function gitStageRepository(root: () => string, timeoutMs = 60_000): Stag
         text(['update-index', '--add', '--cacheinfo', `100644,${blob},${path}`], index);
         return text(['write-tree'], index).trim();
       } finally {
-        rmSync(folder, { recursive: true, force: true });
+        rmSync(folder, { recursive: true });
       }
     },
     writeCommit: (request) => pass.writeCommit(request),

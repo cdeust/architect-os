@@ -36,11 +36,9 @@ import { artifactFile } from '../../src/step-store.js';
 import { launcherFiles, runStep, stepDependencies, type StepDependencies } from '../../src/step-tool.js';
 import { fingerprintTree } from '../../src/tree-fingerprint.js';
 import { commitAllInFixture } from '../git-fixture.js';
-import { acceptedOnBranch } from './gated-branch.js';
+import { acceptedOnBranch, gatedRepoOf } from './gated-branch.js';
 import { heldSpecimens, provenProof } from './specimen-fixture.js';
-import { fixtureGit } from './pass-repository.js';
 import { Given, PKG, Then, When, launcherUnderFile, stored, type SandboxWorld } from './helpers.js';
-import { repoOf } from './runner.js';
 
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
 
@@ -246,15 +244,18 @@ function admitFirstPass(
   version: 1 | 2,
   name: string,
   step: Record<string, unknown>,
+  sources?: Readonly<Record<string, string>>,
 ): FirstPass {
-  const { worktree } = repoOf(world);
-  // The destination the target names, as a clone holds it: the Step reads the review policy of the repository in that
-  // commit (src/git-destination-tree.ts), and refuses a repository that does not hold the reference.
-  fixtureGit(
-    worktree,
-    'update-ref',
-    'refs/remotes/origin/main',
-    fixtureGit(worktree, 'rev-parse', 'HEAD').trim(),
+  // The specification and the document the operator accepted at their gates, committed on the work branch.
+  const specification = '# Specification: delivery\n';
+  const document = '# Operator Plan\n';
+  // The destination the target names, as a clone holds it (`true`): the Step reads the review policy of the repository
+  // in that commit (src/git-destination-tree.ts), and refuses a repository that does not hold the reference.
+  const gated = gatedRepoOf(
+    world,
+    name,
+    { spec: specification, plan: document },
+    { files: sources, destination: true },
   );
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'aos-admit-next-')));
   world.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
@@ -270,12 +271,11 @@ function admitFirstPass(
     'step.json': `${JSON.stringify(step, null, 2)}\n`,
     'scout.history.md': 'Where is the CI-only stop enforced?\n',
     // The specification, a file of the bundle the manifest binds (journal, §282).
-    'spec.md': '# Specification: delivery\n',
+    'spec.md': specification,
   };
   for (const [file, text] of Object.entries(files)) writeFileSync(join(folder, file), text);
   // The document the operator approved, beside the bundle as `plan materialize` writes it, out of the manifest whose
   // digest it shows (journal, §282).
-  const document = '# Operator Plan\n';
   writeFileSync(join(folder, 'plan.md'), document);
 
   const define = hash('reviewed Define');
@@ -343,13 +343,13 @@ function admitFirstPass(
     uid: () => process.getuid?.(),
   };
 
-  acceptedOnBranch(worktree, name, host, { spec: files['spec.md']!, plan: document, approval });
+  acceptedOnBranch(gated, host, approval);
   const issued = issuer.issueStepAdmission(
     {
       plan,
       specimens: provenProof(parseStepFile(step), held.specimens()),
       folder,
-      worktree,
+      worktree: gated.worktree,
       target,
     },
     host,
@@ -359,7 +359,7 @@ function admitFirstPass(
   return {
     root,
     runtimeRoot,
-    worktree,
+    worktree: gated.worktree,
     authority,
     host,
     env,
@@ -615,20 +615,20 @@ const publishedRecord = (worktree: string, name: string) =>
 Given(
   'a pass {string} with one scout, admitted by the issuer, that the production Step played and refused',
   async function (this: SandboxWorld, name: string) {
-    const { worktree } = repoOf(this);
     // The file the committed streams of the scout and of the reviews quote, in the tree before the pass starts.
-    mkdirSync(join(worktree, 'src'));
-    writeFileSync(
-      join(worktree, 'src', 'a.ts'),
-      'export const a = 1;\nconst b = 2;\nexport const x = a + b;\n',
+    const first = admitFirstPass(
+      this,
+      2,
+      name,
+      {
+        build: { model: 'claude-sonnet-5-5', effort: 'medium', limitSeconds: 600 },
+        scouts: [{ name: 'history', model: 'claude-sonnet-5-5', effort: 'low', limitSeconds: 300 }],
+        checks: [{ name: 'unit', command: ['npm', 'test'], limitSeconds: 60 }],
+        reviews: [{ name: 'quality', model: 'claude-opus-5-5', effort: 'high', limitSeconds: 900 }],
+      },
+      { 'src/a.ts': 'export const a = 1;\nconst b = 2;\nexport const x = a + b;\n' },
     );
-    commitAllInFixture(worktree, 'the source the sessions quote');
-    const first = admitFirstPass(this, 2, name, {
-      build: { model: 'claude-sonnet-5-5', effort: 'medium', limitSeconds: 600 },
-      scouts: [{ name: 'history', model: 'claude-sonnet-5-5', effort: 'low', limitSeconds: 300 }],
-      checks: [{ name: 'unit', command: ['npm', 'test'], limitSeconds: 60 }],
-      reviews: [{ name: 'quality', model: 'claude-opus-5-5', effort: 'high', limitSeconds: 900 }],
-    });
+    const { worktree } = first;
     const published = join(worktree, 'steps', name);
     const retained = join(
       first.runtimeRoot,

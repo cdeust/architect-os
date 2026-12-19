@@ -48,6 +48,20 @@ When(
   },
 );
 
+When(
+  'I run plan approve with {string} held by the terminal, then {string} typed',
+  async function (this: World, raw: string, word: string) {
+    await approveTyping(this, { entries: [`${word}\n`], held: decoded(raw) });
+  },
+);
+
+When(
+  'I run plan approve and the terminal fails with {string} while what it held is dropped',
+  async function (this: World, message: string) {
+    await approveTyping(this, { entries: ['approve\n'], held: 'approve\n', heldFails: message });
+  },
+);
+
 When('I attempt operator approval with {string}', async function (this: World, source: string) {
   const item = getFixture(this);
   const args = ['approve', item.define, item.proposal, item.policy];
@@ -96,7 +110,8 @@ Given('its work branch has {string}', function (this: World, defect: string) {
 Then('its work branch holds no Plan', function (this: World) {
   const item = getFixture(this);
   const worktree = approvedWorktree(item.define, item.proposal, item.policy);
-  assert.doesNotMatch(fixtureGit(worktree, ['log', '--format=%s']), /^Approve the plan/m);
+  // No ref of the repository reaches a commit of the Plan, the branch of the step included when Git can still read it.
+  assert.doesNotMatch(fixtureGit(worktree, ['log', '--all', '--format=%s']), /^Approve the plan/m);
 });
 
 /** The Plan shown once, then the prompt `asked` times, each empty line asking again, and the outcome after them. */
@@ -108,11 +123,31 @@ Then('plan approve asked {int} times, then {string}', function (this: World, ask
       'Approved: the Plan committed on its work branch, the decision recorded in the host authority directory.\n',
     ],
     declined: [2, 'architect-os plan: PLAN_APPROVAL_DECLINED\n'],
+    unavailable: [2, 'architect-os plan: PLAN_APPROVAL_INPUT_UNAVAILABLE\n'],
   };
   assert.ok(after[outcome], outcome);
   const [code, last] = after[outcome];
   assert.equal(item.result?.code, code, item.result!.err);
   assert.equal(item.result?.err, PROMPT.repeat(asked) + last);
-  assert.equal(item.result?.out.split('# Plan: `delivery`').length, 2);
+  // The Plan is shown once, when the gate asked at all.
+  assert.equal(item.result?.out.split('# Plan: `delivery`').length, asked > 0 ? 2 : 1);
   assert.equal(existsSync(item.decision), outcome === 'approved');
+});
+
+When('I run plan approve followed by {string}', async function (this: World, extra: string) {
+  const item = getFixture(this);
+  item.result = await invokePlan(
+    ['approve', item.define, item.proposal, item.policy, ...extra.split(' ')],
+    () => 'approve',
+  );
+});
+
+Then('plan approve prints its usage, before it reads anything', function (this: World) {
+  const { result } = getFixture(this);
+  assert.equal(result?.code, 2);
+  assert.equal(result.out, '');
+  assert.match(
+    result.err,
+    /^architect-os plan: usage: .* \| plan approve <define> <proposal> <policy> --worktree <absolute-worktree> \|/,
+  );
 });

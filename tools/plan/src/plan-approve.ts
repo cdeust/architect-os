@@ -56,9 +56,10 @@ function acceptedSpecification(gate: PlanGate): StageGate | GateRefusal {
     const head = branch.repository.head();
     if (head.branch !== `step/${gate.draft.manifest.step}`) return refusal('PLAN_STAGE_BRANCH_REFUSED');
     const marks = stageMarks(branch, head.commit, gate.draft.manifest.step);
-    if (marks.intent === undefined || marks.spec === undefined) return refusal('PLAN_STAGE_ORDER');
-    const spec = gate.draft.files[SPEC_DOCUMENT];
-    if (spec === undefined || digest(spec) !== marks.spec.sha256)
+    // The gates found are the first of their order (`stageMarks`): the specification's comes after the intent's.
+    if (marks.spec === undefined) return refusal('PLAN_STAGE_ORDER');
+    // A prepared Plan always holds its `spec.md` (`preparePlan`).
+    if (digest(gate.draft.files[SPEC_DOCUMENT]!) !== marks.spec.sha256)
       return refusal('PLAN_SPECIFICATION_NOT_ACCEPTED');
     return branch;
   } catch (error) {

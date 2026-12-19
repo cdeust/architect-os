@@ -1,6 +1,7 @@
 // One bounded terminal line: a decision (accept an intent or a specification, approve a Plan), or the operator's
 // answer to a question of Spec (journal §333).
 import type { Readable } from 'node:stream';
+import { dropHeld, heldTake, type TerminalMode } from './held-terminal.js';
 
 /**
  * One line of at most `limit` bytes, its LF and a CR before it left out; `null` past the bound or at end of input. What
@@ -18,8 +19,9 @@ export async function readTerminalLine(input: Readable, limit: number): Promise<
     bytes.copy(line, length, 0, count);
     length += count;
     if (newline < 0) continue;
-    // What follows the line in the same chunk is the next answer's: it goes back to the stream, unread.
-    if (newline + 1 < bytes.length) input.unshift(bytes.subarray(newline + 1));
+    // What follows the line in the same chunk is the next answer's: it goes back to the stream, unread (nothing, when
+    // the line ends the chunk: a stream takes no empty chunk back).
+    input.unshift(bytes.subarray(newline + 1));
     return line.toString('utf8', 0, length).replace(/\r$/, '');
   }
   // An incomplete line at EOF is not an explicit confirmation.
@@ -31,18 +33,14 @@ export function readApprovalLine(input: Readable): Promise<string | null> {
   return readTerminalLine(input, 64);
 }
 
-/** A turn of the event loop that polls the terminal: what it held when asked is read into the stream by then. */
-const polled = () => new Promise<void>((resolve) => setImmediate(() => setImmediate(resolve)));
-
 /**
- * Drops what was typed before a gate shows what it asks (journal §333): the rest of a line read before, and what the
- * terminal held, asked for (`read(0)`) and read into the stream within a turn of the loop that polls it. A `read()`
- * without a size takes the whole buffer of a stream of bytes, as the terminal's is.
+ * Drops what was typed before a gate shows what it asks (journal §333): what the stream read from the terminal before
+ * (a `read()` without a size takes the whole buffer of a stream of bytes, as the terminal's is), then all the terminal
+ * still holds (`dropHeld`). Both are taken without a turn of the loop, so nothing typed after the prompt is dropped.
  */
-export async function discardTypeahead(input: Readable): Promise<void> {
-  input.read(0);
-  await polled();
+export function discardTypeahead(input: Readable): void {
   input.read();
+  dropHeld(input as Readable & TerminalMode, heldTake(input));
 }
 
 /**
@@ -54,7 +52,7 @@ export async function readGateDecision(
   input: Readable,
   ask: (again: boolean) => void,
 ): Promise<string | null> {
-  await discardTypeahead(input);
+  discardTypeahead(input);
   ask(false);
   for (;;) {
     const line = await readApprovalLine(input);

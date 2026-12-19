@@ -360,6 +360,11 @@ function loggedLinks(world: SandboxWorld, failing?: { file: string; code: string
       log.push(`link ${named(from)} ${named(to)}`);
       linkSync(from, to);
     },
+    // The folder of the step synchronised once its new names are there; the other syncs have their own scenario.
+    sync: (descriptor, path) => {
+      if (named(path) === 'demo') log.push('sync demo');
+      HOST_PUBLISH_CALLS.sync(descriptor, path);
+    },
   };
 }
 

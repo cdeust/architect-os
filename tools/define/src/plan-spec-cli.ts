@@ -3,7 +3,7 @@ const { runPlanSpec } = await import('./plan-spec.js');
 const { claudeSessions } = await import('./infrastructure/claude-sessions.js');
 const { codeToolSession, toolDependencies } = await import('@architect-os/sandbox/step-tool');
 const { hostBilling, usageJournal } = await import('@architect-os/sandbox');
-const { planningStageGate } = await import('./infrastructure/stage-gates.js');
+const { planningStages } = await import('./infrastructure/stage-gates.js');
 const { StateJournal } = await import('@architect-os/sandbox/state-journal');
 const { journalCostLedger } = await import('./infrastructure/journal-cost-ledger.js');
 const { journalUsageMeter } = await import('./infrastructure/journal-usage-meter.js');
@@ -27,5 +27,5 @@ process.exitCode = await runPlanSpec(process, {
       ),
     ),
   // The work branch of the worktree the command was started from, and the issuer of the receipts of its gates (§333).
-  stages: () => planningStageGate(process.env, process.cwd()),
+  stages: planningStages(process),
 });

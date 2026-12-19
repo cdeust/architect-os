@@ -193,6 +193,7 @@ function run(world: World, args: readonly string[]): void {
       stderr: { write: (text) => (state.err += text) },
     },
     {
+      ...production,
       step: (request) => {
         state.requests.push(request);
         if (state.refuseComparison) throw new Error('ADMIT_SPECIMENS_DISAGREE');
@@ -220,7 +221,6 @@ function run(world: World, args: readonly string[]): void {
         state.approvalReads += 1;
         return production.approval(approval_sha256);
       },
-      approve: production.approve,
     },
   );
 }

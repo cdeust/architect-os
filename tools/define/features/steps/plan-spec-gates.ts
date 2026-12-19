@@ -101,7 +101,19 @@ const TYPED: Record<string, Typing> = {
   'input closed': { entries: [] },
   'typed before it was shown': { entries: [], ahead: 'accept\n' },
   'an empty line first': { entries: ['\n', 'accept\n'] },
+  // A terminal gives one line it holds per read: every line held before the intent is shown is dropped.
+  'two lines held, then stop': { entries: ['stop\n'], held: '1\naccept\n' },
+  'three lines held, then stop': { entries: ['stop\n'], held: '1\n2\naccept\n' },
+  'two lines held, then accept': { entries: ['accept\n'], held: '1\nstop\n' },
+  'three lines held, then accept': { entries: ['accept\n'], held: 'x\ny\nz\n' },
+  'a line and a line begun held, then accept': { entries: ['accept\n'], held: '1\nsto' },
 };
+
+/** The case of an accepted start: after an empty line asked again, after what the terminal held, or at once. */
+export function intentVariant(after: string | null): string {
+  if (!after) return 'accept';
+  return after.endsWith('held') ? `${after}, then accept` : 'an empty line first';
+}
 
 /** The operator at the gate of the intent in the case `variant`, at a terminal unless its input is redirected. */
 export function intentTerminal(variant: string) {

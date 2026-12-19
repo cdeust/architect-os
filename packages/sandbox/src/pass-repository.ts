@@ -27,6 +27,38 @@ function rawEntry(): RegExp {
   return /^:[0-7]{6} ([0-7]{6}) [0-9a-f]{40} ([0-9a-f]{40}) ([A-Z])$/;
 }
 
+/** Une entrée de `diff-tree -r -z --raw --no-abbrev` : le chemin, le mode nouveau, l'empreinte nouvelle, le statut. */
+export interface RawDiffEntry {
+  readonly path: string;
+  readonly mode: string;
+  readonly blob: string;
+  readonly status: string;
+}
+
+/**
+ * Les entrées que `git <call>` (un `diff-tree -r -z --raw --no-abbrev`) a imprimées : pour chaque chemin, deux champs
+ * finis par NUL, l'entrée puis le nom tel que git l'écrit. Tout autre texte fait échouer l'appel, sous le message fixe
+ * de `what`, comme un appel qui échoue (`hostGit`).
+ */
+export function rawDiffEntries(what: string, call: readonly string[], printed: string): RawDiffEntry[] {
+  const failed = (): Error => new Error(`${what} a échoué : git ${call.join(' ')}`);
+  const fields = printed.split('\0');
+  // Le dernier champ est le vide qui suit le dernier NUL.
+  if (fields.pop() !== '' || fields.length % 2 !== 0) throw failed();
+  const entries: RawDiffEntry[] = [];
+  for (let at = 0; at < fields.length; at += 2) {
+    const entry = rawEntry().exec(fields[at] as string);
+    if (entry === null) throw failed();
+    entries.push({
+      path: fields[at + 1] as string,
+      mode: entry[1] as string,
+      blob: entry[2] as string,
+      status: entry[3] as string,
+    });
+  }
+  return entries;
+}
+
 /** Une ligne de `cat-file --batch-check` pour un blob : son empreinte, `blob`, sa taille en octets. */
 function blobSize(): RegExp {
   return /^([0-9a-f]{40}) blob (0|[1-9][0-9]*)$/;
@@ -67,19 +99,8 @@ export function gitPassRepository(root: () => string, timeoutMs = 60_000): PassR
         commit,
         tree,
       ];
-      const failed = (): Error => new Error(`${WHAT} a échoué : git ${call.join(' ')}`);
-      // Pour chaque chemin, deux champs séparés par NUL : l'entrée, puis le nom tel que git l'écrit.
-      const fields = git(call).split('\0');
-      // Le dernier champ est le vide qui suit le dernier NUL.
-      if (fields.pop() !== '' || fields.length % 2 !== 0) throw failed();
-      const kept: { path: string; mode: string; blob: string }[] = [];
-      for (let at = 0; at < fields.length; at += 2) {
-        const entry = rawEntry().exec(fields[at] as string);
-        if (entry === null) throw failed();
-        // Un chemin retiré n'apporte aucun blob au commit.
-        if (entry[3] !== 'D')
-          kept.push({ path: fields[at + 1] as string, mode: entry[1] as string, blob: entry[2] as string });
-      }
+      // Un chemin retiré n'apporte aucun blob au commit.
+      const kept = rawDiffEntries(WHAT, call, git(call)).filter(({ status }) => status !== 'D');
       if (kept.length === 0) return [];
       // La taille de chacun, d'un seul appel ; ce qui n'est pas un blob du magasin (un commit, un objet absent) échoue.
       const sized = ['cat-file', '--batch-check'];

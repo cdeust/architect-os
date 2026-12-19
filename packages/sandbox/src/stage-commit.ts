@@ -58,10 +58,10 @@ export interface StageRepository {
   /** L'arbre du worktree est-il celui de `HEAD`, sans fichier non suivi ? */
   clean(): boolean;
   /**
-   * Les commits de l'histoire de premier parent de `commit` dont le message porte `text` sur une de ses lignes, quel
-   * qu'en soit l'auteur, du plus récent au plus ancien.
+   * Les commits de l'histoire de premier parent de `commit` dont le message porte un des `texts` sur une de ses lignes,
+   * quel qu'en soit l'auteur, du plus récent au plus ancien ; aucun quand `texts` est vide.
    */
-  commitsNaming(commit: string, text: string): StageCommitInfo[];
+  commitsNaming(commit: string, texts: readonly string[]): StageCommitInfo[];
   /** Les chemins que `commit` change depuis son premier parent. */
   changes(commit: string): StageChange[];
   /** L'entrée de `path` dans l'arbre de `commit`, ou `undefined`. */
@@ -169,18 +169,18 @@ function wellFormed(
   stage: Stage,
 ): StageMark {
   const changes = repository.changes(info.commit);
-  const entry = repository.read(info.commit, path);
-  const only = changes[0];
-  const digest = entry === undefined ? '' : bytesDigest(entry.bytes);
+  const only = changes[0]!;
   if (
     info.parents.length !== 1 ||
     changes.length !== 1 ||
-    only?.path !== path ||
+    only.path !== path ||
     only.status !== 'A' ||
-    only.mode !== '100644' ||
-    info.body !== stageBody(stage, digest)
+    only.mode !== '100644'
   )
     throw new StageRefusal('STAGE_CHAIN_MALFORMED', stage);
+  // Le seul chemin ajouté, ordinaire, est celui de la porte : son entrée est dans l'arbre du commit.
+  const digest = bytesDigest(repository.read(info.commit, path)!.bytes);
+  if (info.body !== stageBody(stage, digest)) throw new StageRefusal('STAGE_CHAIN_MALFORMED', stage);
   return { commit: info.commit, sha256: digest };
 }
 
@@ -205,7 +205,9 @@ function requireReceipt(receipts: StageReceipts, series: string, stage: Stage, m
  */
 export function stageMarks(branch: StageBranch, commit: string, series: string): StageMarks {
   const { repository } = branch;
-  const found = repository.commitsNaming(commit, ` of the step ${series}`).flatMap((info) => {
+  // Les sujets des portes de la série trouvent leurs commits ; un sujet sur une autre ligne du message n'en fait pas un.
+  const subjects = STAGES.map((stage) => stageSubject(stage, series));
+  const found = repository.commitsNaming(commit, subjects).flatMap((info) => {
     const stage = STAGES.find((each) => info.subject === stageSubject(each, series));
     return stage === undefined ? [] : [{ stage, info }];
   });

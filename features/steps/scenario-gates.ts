@@ -6,30 +6,27 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { gitInFixture } from '../../packages/sandbox/features/git-fixture.js';
+import { gatedRepoOf, gateReceipts } from '../../packages/sandbox/features/steps/gated-branch.js';
 import { repoOf } from '../../packages/sandbox/features/steps/runner.js';
-import { commitStage } from '../../packages/sandbox/src/stage-commit.js';
-import { hostStageGate } from '../../packages/sandbox/src/stage-issuer.js';
 import { commitGates, planOf } from '../../tools/plan/features/steps/gated-worktree.js';
 import type { ArchitectWorld } from '../support/world.js';
 
 /**
- * The work branch of the scenario's worktree, the one admission and Step judge: `step/<step>`, with the gates of the
- * materialized Plan in `folder`, its accepted intent, its `spec.md` and its `plan.md`, committed once per scenario.
+ * The work branch of the scenario's worktree, the one admission and Step judge: the repository of the scenario, made
+ * here, its worktree on `step/<step>` with the gates of the materialized Plan in `folder`, its accepted intent, its
+ * `spec.md` and its `plan.md`, and their receipts in the authority of the scenario home.
  */
 export function gateScenarioWorktree(world: ArchitectWorld, folder: string): void {
   if (world.state['gatedWorktree'] === true) return;
   world.state['gatedWorktree'] = true;
   const series = (world.state['planManifest'] as { step: string }).step;
-  const { worktree } = repoOf(world);
-  gitInFixture(worktree, ['switch', '-q', '-c', `step/${series}`]);
-  commitGates(worktree, series, ['intent', 'spec'], readFileSync(join(folder, 'spec.md'), 'utf8'));
-  commitStage(hostStageGate(worktree), {
-    series,
-    stage: 'plan',
-    bytes: readFileSync(join(folder, 'plan.md')),
-    seconds: 1_794_994_200,
+  const read = (name: string) => readFileSync(join(folder, name), 'utf8');
+  const gated = gatedRepoOf(world, series, {
+    intent: 'Keep the order of a Set.\n',
+    spec: read('spec.md'),
+    plan: read('plan.md'),
   });
+  gateReceipts(gated);
 }
 
 /** The materialized Plan folder of the scenario and its worktree, whose gates hold: only admission can be missing. */

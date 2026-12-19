@@ -32,6 +32,7 @@ interface Message {
 interface StageDriver {
   repository: StageRepository;
   write(path: string, text: string): void;
+  remove(path: string): void;
   detach(): void;
   commitAs(author: Author, message: Message, files: Record<string, string | undefined>, mode?: string): void;
   merge(message: Message, file: [string, string]): void;
@@ -61,8 +62,8 @@ const gateOf = (current: StageScene): StageGate => ({
   receipts: current.receipts,
 });
 
-const scene = (world: SandboxWorld) => stored<StageScene>(world, 'stageScene');
-const text = (raw: string) => withComposedCredentials(raw).replaceAll('\\n', '\n');
+export const scene = (world: SandboxWorld) => stored<StageScene>(world, 'stageScene');
+export const text = (raw: string) => withComposedCredentials(raw).replaceAll('\\n', '\n');
 const OWN = 'fixture@example.invalid';
 const email = (author: Author) => (author === 'host' ? PASS_IDENTITY.email : OWN);
 
@@ -71,6 +72,7 @@ function memoryDriver(branch: string): StageDriver {
   return {
     repository: memory,
     write: (path, content) => memory.write(path, content),
+    remove: (path) => memory.remove(path),
     detach: () => memory.detach(),
     commitAs: (author, message, files, mode) => void memory.commitAs(email(author), message, files, mode),
     merge: (message, file) => void memory.mergeAs(PASS_IDENTITY.email, message, memory.head().commit, file),
@@ -111,6 +113,7 @@ function gitDriver(world: SandboxWorld, branch: string): StageDriver {
   return {
     repository: gitStageRepository(() => directory),
     write: (path, content) => put(path, content),
+    remove: (path) => put(path, undefined),
     detach: () => void fixtureGit(directory, 'checkout', '-q', '--detach'),
     commitAs(author, { subject, body }, files, mode) {
       for (const [path, content] of Object.entries(files)) put(path, content, mode);
@@ -145,7 +148,7 @@ Given('a stage repository {string} on the branch {string}', function (adapter: s
 });
 
 /** The gate commits of a scenario: each stage's document is `<stage> of demo`. */
-function commitGate(world: SandboxWorld, stage: Stage, series: string, content: string): void {
+export function commitGate(world: SandboxWorld, stage: Stage, series: string, content: string): void {
   const current = scene(world);
   current.before = current.driver.head();
   try {
@@ -255,14 +258,36 @@ Given(/^the receipts of the issuer have (.+)$/, function (change: string) {
   play(scene(this));
 });
 
+const LATER = { subject: 'later', body: '' };
+
 const CASES: Record<string, (driver: StageDriver) => void> = {
   'nothing more': () => undefined,
   'its head detached': (driver) => driver.detach(),
   'an untracked file "notes.txt"': (driver) => driver.write('notes.txt', 'notes\n'),
+  'a changed file "README.md"': (driver) => driver.write('README.md', 'changed\n'),
+  'a removed file "README.md"': (driver) => driver.remove('README.md'),
+  // Two files in the tree, one changed: the tree is clean only when every file is the one committed.
+  'a later commit adding "notes.txt", then a changed file "README.md"': (driver) => {
+    driver.commitAs('own', LATER, { 'notes.txt': 'notes\n' });
+    driver.write('README.md', 'changed\n');
+  },
+  'a later commit adding "notes.txt"': (driver) => driver.commitAs('own', LATER, { 'notes.txt': 'notes\n' }),
+  'a later commit changing "README.md"': (driver) =>
+    driver.commitAs('own', LATER, { 'README.md': 'changed\n' }),
+  'a later commit making "README.md" executable': (driver) =>
+    driver.commitAs('own', LATER, { 'README.md': 'first\n' }, '100755'),
+  'a later commit removing "README.md"': (driver) =>
+    driver.commitAs('own', LATER, { 'README.md': undefined }),
   'a commit of its own author adding "steps/demo/intent.md"': (driver) =>
     driver.commitAs('own', { subject: 'by hand', body: '' }, { 'steps/demo/intent.md': 'hand\n' }),
   'a later commit changing "steps/demo/intent.md"': (driver) =>
     driver.commitAs('own', { subject: 'later', body: '' }, { 'steps/demo/intent.md': 'changed\n' }),
+  // Its subject names the step as a gate's does, but is no gate's subject.
+  'a later commit naming the step in its subject alone': (driver) =>
+    driver.commitAs('own', { subject: 'Notes of the step demo', body: '' }, { 'notes.txt': 'notes\n' }),
+  // Its message holds the subject of the gate of the Plan on a line of its body, its own subject is no gate's.
+  'a later commit quoting the subject of the gate "plan" in its body': (driver) =>
+    driver.commitAs('own', { subject: 'later', body: stageSubject('plan', 'demo') }, { [PLAN]: 'plan\n' }),
   'a later commit removing "steps/demo/spec.md"': (driver) =>
     driver.commitAs('own', { subject: 'later', body: '' }, { 'steps/demo/spec.md': undefined }),
   'a second host commit of the gate "plan" adding "steps/demo/x"': (driver) =>

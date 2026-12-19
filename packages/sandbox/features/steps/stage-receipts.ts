@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import {
   chmodSync,
   copyFileSync,
+  existsSync,
   linkSync,
   mkdirSync,
   mkdtempSync,
@@ -116,12 +117,22 @@ Then(
   },
 );
 
+/** The receipt at `receipt` with its commit rewritten by `change`, the rest as written. */
+function recommitted(receipt: string, change: (commit: string) => string): void {
+  const held = JSON.parse(readFileSync(receipt, 'utf8')) as { commit: string };
+  writeFileSync(receipt, JSON.stringify({ ...held, commit: change(held.commit) }) + '\n');
+}
+
 const CHANGES: Record<string, (authority: string, receipt: string) => void> = {
   'nothing more': () => undefined,
   'no directory': (authority) => rmSync(authority, { recursive: true }),
   'the receipt of "a" replaced by text': (_, receipt) => writeFileSync(receipt, 'not a receipt\n'),
   'the receipt of "a" with a field more': (_, receipt) =>
     writeFileSync(receipt, JSON.stringify({ ...JSON.parse(readFileSync(receipt, 'utf8')), more: 1 }) + '\n'),
+  'the receipt of "a" with a text before its commit': (_, receipt) =>
+    recommitted(receipt, (commit) => `x${commit}`),
+  'the receipt of "a" with a text after its commit': (_, receipt) =>
+    recommitted(receipt, (commit) => `${commit}x`),
   'the receipt of "a" readable by the group': (_, receipt) => chmodSync(receipt, 0o640),
   'the receipt of "a" with a second link': (authority, receipt) =>
     linkSync(receipt, join(authority, 'second')),
@@ -159,5 +170,8 @@ Then('reading the receipt of the commit {string} gives {string}', function (lett
   const read = () => current.receipts.read(commitOf(letter));
   if (outcome === 'the receipt') assert.deepEqual(read(), current.recorded);
   else if (outcome === 'no receipt') assert.equal(read(), undefined);
-  else assert.throws(read, (error: unknown) => error instanceof Error && error.message === outcome);
+  else if (outcome === 'no receipt, and no directory made') {
+    assert.equal(read(), undefined);
+    assert.equal(existsSync(current.authority!), false);
+  } else assert.throws(read, (error: unknown) => error instanceof Error && error.message === outcome);
 });
