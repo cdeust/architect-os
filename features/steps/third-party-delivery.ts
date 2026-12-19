@@ -1000,6 +1000,22 @@ function assertReportIsTheBody(s: E2EState, body: string): void {
   const report = at('report.md');
   const record = stepRecordSchema().parse(JSON.parse(at('record.json')));
   assert.equal(sha256Text(report), record.report_sha256);
+  // The specification and the Plan the report points to are those accepted at their gates: the record binds the bytes
+  // whose SHA-256 the host's receipt of each gate holds (journal §333).
+  const authority = join(s.home, '.config', 'architect-os', 'step-admission');
+  const receipts = readdirSync(authority)
+    .filter((name) => /^stage\.[0-9a-f]{40}\.json$/.test(name))
+    .map((name) => JSON.parse(readFileSync(join(authority, name), 'utf8')) as Record<string, string>)
+    .filter(({ series }) => series === 'delivery');
+  for (const [stage, file] of [
+    ['spec', 'spec.md'],
+    ['plan', 'plan.md'],
+  ] as const) {
+    const [receipt, ...others] = receipts.filter((each) => each.stage === stage);
+    assert.deepEqual(others, []);
+    assert.equal(record.inputs[file], receipt!.sha256);
+    assert.equal(sha256Text(at(file)), receipt!.sha256);
+  }
   assert.ok(body.startsWith(inertWords(report) + '\n## Delivery\n\n'), body);
   assert.ok(report.startsWith('# Report: `delivery`\n'), report);
   // The cited line is a code block under the list item of its review: two spaces of the item, four of the block.
@@ -1027,9 +1043,8 @@ function assertDeliveryHead(s: E2EState, body: string): void {
     ),
     body,
   );
-  // The documents the requester validated are committed with the pass and listed with its folder (journal, §282);
-  // the intent is not committed, and no host file is named.
-  assert.doesNotMatch(body, /intent\.md|\.host\.json/);
+  // No host file is named; the documents the requester accepted are listed with the folder (journal §282, §333).
+  assert.doesNotMatch(body, /\.host\.json/);
 }
 
 /** The sessions and their costs, and the admission receipt, which the report shows. */

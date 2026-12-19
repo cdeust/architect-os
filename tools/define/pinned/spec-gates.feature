@@ -9,7 +9,7 @@ Feature: the gates of a planning run against the pinned Spec bundle (journal §3
       ARCHITECT_OS_SPEC_ROOT=<staged root> ./aos -- npm run plan:pinned
 
   Background:
-    Given the staged Spec root of ARCHITECT_OS_SPEC_ROOT, whose server has the SHA-256 "a1bba0d0ed4d35920c36fe223f9f75624a79bbc2e4e5fd8eeccf6bfe41eb20ee"
+    Given the staged Spec root of ARCHITECT_OS_SPEC_ROOT, whose server has the SHA-256 "5c705ffaf6ebf08cf8336bf3ee95bc83cb0b8639e99fdf8333578736996b67ec"
     And a new repository whose worktree is on the work branch "step/heading"
 
   Scenario: the operator accepts the intent, answers each question and accepts the specification at the terminal

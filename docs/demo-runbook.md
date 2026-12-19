@@ -45,7 +45,7 @@ These acts belong to the operator. No session, script or assistant may perform t
 | A runtime root of 43 bytes or fewer, on a volume with more than 32 GiB free | `D=$(mktemp -d /short/path/on/a/large/volume/dmo-XXXX)`, then `mkdir "$D/r"` and its marker ([Workstation](workstation.md)) | `./aos -- npm ci --ignore-scripts` exits 0                               |
 | The launcher type-checks (a prerequisite)                                   | `./aos -- npm ci --ignore-scripts`, then `./aos -- npm run typecheck`                                                       | the typecheck exits 0                                                    |
 | The API key command, for `ARCHITECT_OS_CLAUDE_AUTH=api-key`                 | `~/.config/architect-os/api-key-command.json`, mode 0600, written by the owner ([journal §197](design/journal/197.md))      | the smoke test below answers `OK`                                        |
-| The Spec producer pinned at `fc3a0212`                                      | [Pin the Spec producer](define.md#pin-the-spec-producer), run from `$D`                                                     | `mcp-server/index.js: OK` twice, in about 5 s                            |
+| The Spec producer pinned at `aca8e7d9`                                      | [Pin the Spec producer](define.md#pin-the-spec-producer), run from `$D`                                                     | `mcp-server/index.js: OK` twice, in about 5 s                            |
 | GitHub CLI signed in as an account that can push to the target              | `gh auth status`                                                                                                            | `gh pr list -R cdeust/clsx-aos-demo` answers                             |
 | The target repository cloned once, as `TARGET_CLONE`                        | `git clone https://github.com/cdeust/clsx-aos-demo.git`, remote `origin`                                                    | `git -C "$TARGET_CLONE" fetch origin` exits 0                            |
 
@@ -76,7 +76,7 @@ export ARCHITECT_OS_RUNTIME_ROOT="$D/r" ARCHITECT_OS_CLAUDE_AUTH=api-key
 L=/absolute/path/of/the/launcher/checkout
 AOS="$L/plugins/architect-os/cli/architect-os-deliver"
 P="$D/p"; mkdir -m 700 "$P"
-S="$D/spec-fc3a0212ef1f65d20d898a46c80ecf0f95f4ce6f"
+S="$D/spec-aca8e7d9eabbad1c4c246874d142571bc08e1213"
 NAME=map-entries-demo   # a new name for every run: a delivered branch aos/<name> is never reused
 TARGET_CLONE=/absolute/path/of/the/clsx-aos-demo/clone
 ```
@@ -150,7 +150,7 @@ Then the request, with the pinned revision and the intent in place of a descript
 
 ```sh
 "$AOS" request --launcher "$L" --step "$NAME" --intent "$P/intent.md" \
-  --spec-revision fc3a0212ef1f65d20d898a46c80ecf0f95f4ce6f \
+  --spec-revision aca8e7d9eabbad1c4c246874d142571bc08e1213 \
   --request-out "$P/request.json" --policy-out "$P/policy.gen.json" \
   --target "$P/target.json" --worktree "$W" --quota 60 --request-size tiny
 ```
@@ -337,7 +337,7 @@ $0.20 cache read; Opus 5.5 at $4, $20, $5 and $0.20; Sonnet 5.5 at $2, $10, $2.5
 They price every cache write at the 5-minute rate (the replay above gives $12.94 for the four runs, the table's
 rounded rows $12.92); at the 1-hour rate they would cost $16.31. Since §283 `plan:spec` prints this estimate itself, from `tools/define/pricing.json`.
 
-The four runs ran the producer pinned before §324, with a plain description and Spec's clarifications (the column below). Their figures are the only ones measured; none is a run of the producer pinned at `fc3a0212`.
+The four runs ran the producer pinned before §324, with a plain description and Spec's clarifications (the column below). Their figures are the only ones measured; none is a run of the producer pinned at `aca8e7d9`.
 
 | Run | Launcher           | Size     | Clarifications | Outcome                                               | Wall time   | Model calls                | Estimated cost |
 | --- | ------------------ | -------- | -------------- | ----------------------------------------------------- | ----------- | -------------------------- | -------------- |

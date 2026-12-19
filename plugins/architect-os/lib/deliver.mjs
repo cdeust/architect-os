@@ -7,8 +7,8 @@ const RUN_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const SHA256_RE = /^[0-9a-f]{64}$/;
 // The reviewed source pin ships inside this plugin. Neither the worktree nor the
 // installed producer supplies it. Only a request resolves it, never a resume.
-const SPEC_REVISION = 'fc3a0212ef1f65d20d898a46c80ecf0f95f4ce6f';
-const SPEC_BUNDLE_SHA256 = 'a1bba0d0ed4d35920c36fe223f9f75624a79bbc2e4e5fd8eeccf6bfe41eb20ee';
+const SPEC_REVISION = 'aca8e7d9eabbad1c4c246874d142571bc08e1213';
+const SPEC_BUNDLE_SHA256 = '5c705ffaf6ebf08cf8336bf3ee95bc83cb0b8639e99fdf8333578736996b67ec';
 
 function fail(message, code = 2) {
   process.stderr.write(`architect-os-deliver: ${message}\n`);
