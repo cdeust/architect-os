@@ -24,6 +24,8 @@ Just trying it? Use a [versioned source archive](docs/install-artifact.md) inste
 
 ### 2. Install and verify
 
+For a checkout on an external disk, [configure a volume workstation](docs/workstation.md#use-a-different-disk-or-an-existing-runtime) to keep each command's home beside its temporary files.
+
 For a new default setup, with no custom runtime configured:
 
 ```sh

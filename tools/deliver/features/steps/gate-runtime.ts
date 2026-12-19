@@ -5,12 +5,13 @@ import { temporaryDirectory } from './fixtures.js';
 import type { DeliverWorld } from './support.js';
 
 /** A fresh private admission for a single scenario. The binding refers to the actual directory in this fixture. */
-export function gateRuntime(world: DeliverWorld) {
+export function gateRuntime(world: DeliverWorld, volume = false) {
   const root = realpathSync(temporaryDirectory(world)),
     name = 'rABC123',
     run = join(root, 'run', name);
   mkdirSync(join(root, 'state'), { mode: 0o700 });
-  const locations = runLocations(root, run);
+  const environment = volume ? 'volume-workstation' : 'hosted-runner';
+  const locations = runLocations(root, run, volume);
   for (const [key, path] of Object.entries(locations)) {
     if (key === 'npm_config_globalconfig' || key === 'npm_config_userconfig') {
       mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
@@ -24,12 +25,12 @@ export function gateRuntime(world: DeliverWorld) {
     JSON.stringify({
       schema: 'architect-os-runtime-receipt/v2',
       run: name,
-      environment: 'hosted-runner',
+      environment,
       observations: { root: observed },
     }) + '\n';
   writeFileSync(
     join(root, '.architect-os-runtime-root'),
-    'architect-os-runtime-root/v2\nenvironment=hosted-runner\n',
+    'architect-os-runtime-root/v2\nenvironment=' + environment + '\n',
   );
   writeFileSync(join(run, 'admission.json'), receipt, { mode: 0o600 });
   const env = {

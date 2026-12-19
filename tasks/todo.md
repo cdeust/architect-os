@@ -214,3 +214,14 @@ The hosted gate later judged these lines (journal section 111):
 - [x] Isoler l’archive Ubuntu pour le sandbox et ajouter PGDG, signé par la clé gérée par le paquet `postgresql-common` présent sur le runner, pour les jobs PostgreSQL.
 - [x] Exécuter les tests de préparation, des trois revues et des schémas. Voir le [journal, section 119](../docs/design/journal.md#119-les-paquets-du-runner-ne-dépendent-que-de-leurs-archives-26-novembre-2026).
 - [ ] Confirmer le téléchargement et les signatures sur le prochain runner GitHub, puis obtenir la revue indépendante de ce commit.
+
+## Poste de développement sur volume externe
+
+- [x] Identifier les volumes, les caches, les données persistantes et les worktrees.
+- [x] Isoler le HOME des commandes sur le volume marqué et vérifier les deux réserves.
+- [x] Vérifier le refus du disque du compte, le nettoyage et les chemins réels.
+- [ ] Vérifier les références GitHub et retirer les ressources jetables de cette session.
+
+### Revue
+
+Le lancement réel sur macOS a vérifié onze chemins sur le volume externe et la suppression du répertoire personnel libéré à l’admission suivante. Les scénarios vérifient aussi le refus du périphérique du compte avant le nettoyage. La publication et le retrait du worktree sont attestés séparément après le push.

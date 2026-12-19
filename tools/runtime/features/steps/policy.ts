@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ENVIRONMENTS, type AdmissionPolicy } from '../../src/domain/policy.js';
+import { ENVIRONMENTS, reserveOf, type AdmissionPolicy } from '../../src/domain/policy.js';
 import { decodePolicy, type DecodedPolicy } from '../../src/infrastructure/policy-file.js';
 import { Given, kept, POLICY_PATH, Then, When, type RuntimeWorld } from './support.js';
 
@@ -111,3 +111,11 @@ Then(
     assert.equal(accepted(this).environments.workstation.rootFloorBytes, BigInt(floor));
   },
 );
+
+Then('the volume workstation uses the workstation reserve', function () {
+  const policy = accepted(this);
+  assert.deepEqual(reserveOf(policy, 'volume-workstation'), {
+    name: 'volume-workstation',
+    reserve: policy.environments.workstation,
+  });
+});

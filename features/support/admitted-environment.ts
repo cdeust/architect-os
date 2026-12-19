@@ -7,7 +7,9 @@ export function admittedEnvironment(): Record<string, string> {
     'ARCHITECT_OS_RUN_DIR',
     'ARCHITECT_OS_ADMISSION_BINDING',
     'ARCHITECT_OS_HOST_XDG_CONFIG_HOME',
-    ...Object.keys(runLocations('/', '/run')),
+    ...Object.keys(
+      runLocations('/', '/run', process.env.HOME === process.env.ARCHITECT_OS_RUN_DIR + '/home'),
+    ),
   ];
   return Object.fromEntries(
     keys.flatMap((key) => (process.env[key] === undefined ? [] : [[key, process.env[key]!]])),

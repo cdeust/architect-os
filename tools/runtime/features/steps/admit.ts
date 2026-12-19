@@ -372,3 +372,20 @@ Then(
     }
   },
 );
+
+Then('the runtime bootstrap binding selects a private volume home', function () {
+  assert.match(admitted(this).binding, /^volume:[0-9]+:[0-9]+:[A-Za-z0-9_-]+$/);
+});
+
+Then('the janitor of the admission kept {string}', function (path: string) {
+  assert.ok(kept<MemoryRootJanitor>(this, 'admissionJanitor').has(path));
+});
+
+Given(
+  'the memory runtime home is unknown, though inspection of no path would find a separate device',
+  function () {
+    const filesystem = memory(this).homeAt(undefined);
+    const inspect = filesystem.inspectRoot.bind(filesystem);
+    filesystem.inspectRoot = (path: string | undefined) => inspect(path ?? '/home/owner');
+  },
+);
