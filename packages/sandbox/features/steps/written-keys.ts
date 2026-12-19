@@ -26,6 +26,14 @@ Then('a key cut by the escape {string} is found in the bytes of a file of UTF-16
 });
 
 Then(
+  'a key cut by {word} and by the escape {string} is found in the bytes of a file of UTF-8',
+  function (codePoint: string, escape: string) {
+    const key = `${['sk', 'ant', 'ab'].join('-')}${named(codePoint)}cd${escape}efgh`;
+    assert.equal(findCredentialInBytes(Buffer.from(key, 'utf8')), 'anthropic-key');
+  },
+);
+
+Then(
   'with the one shape {string}, the text {string} holds it as written',
   function (pattern: string, text: string) {
     assert.equal(

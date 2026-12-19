@@ -93,35 +93,45 @@ export function findCredential(
 }
 
 /**
- * Les échappes de JSON qui écrivent un caractère que `visible` retire : `\uXXXX` (une moitié d'une paire de substitution
- * comprise) et les contrôles `\b`, `\t`, `\f`. Les autres (`\n`, `\r`, `\"`, `\\`, `\/`) écrivent un caractère qui
- * coupe une clé comme le font leurs deux caractères. L'expression est construite dans une fonction : un littéral au
- * niveau du module ferait rejouer toute la suite pour chacun de ses mutants (Stryker).
+ * Les échappes qu'écrit le dépôt et qui écrivent un caractère que `visible` retire. Celles de JSON (`quoted`,
+ * `JSON.stringify`) : `\uXXXX` (une moitié d'une paire de substitution comprise) et les contrôles `\b`, `\t`, `\f` ;
+ * les autres (`\n`, `\r`, `\"`, `\\`, `\/`) écrivent un caractère qui coupe une clé comme le font leurs deux
+ * caractères. Et celle des pages de l'hôte (`\u{…}`, `packages/contracts/src/markdown.ts`, journal §287), un point de
+ * code de un à six chiffres hexadécimaux. L'expression est construite dans une fonction : un littéral au niveau du
+ * module ferait rejouer toute la suite pour chacun de ses mutants (Stryker).
  */
 function hidingEscape(): RegExp {
-  return /\\(?:u[0-9A-Fa-f]{4}|[bft])/g;
+  return /\\(?:u\{([0-9A-Fa-f]{1,6})\}|u[0-9A-Fa-f]{4}|[bft])/g;
+}
+
+/** Le plus grand point de code Unicode : au-delà, `\u{…}` n'écrit aucun caractère et reste tel quel. */
+function lastCodePoint(): number {
+  return 0x10ffff;
+}
+
+/** Le caractère qu'écrit une échappe de `hidingEscape` ; `braced`, les chiffres d'une échappe `\u{…}`. */
+function written(escape: string, braced: string | undefined): string {
+  if (braced === undefined) return JSON.parse(`"${escape}"`) as string;
+  const codePoint = parseInt(braced, 16);
+  return codePoint > lastCodePoint() ? escape : String.fromCodePoint(codePoint);
 }
 
 /**
  * Le nom de la première forme que porte un texte que l'hôte garde, relaie ou commite, ou `undefined` : le texte tel qu'il
- * se lit (`findCredential`), puis tel que ses échappes de JSON l'écrivent. `quoted` et `JSON.stringify` écrivent un
- * caractère de la classe en échappe : une clé coupée par `\u200b` dans le texte est entière une fois la valeur
- * relue, et la lecture du texte seul ne la voyait pas (journal §285). Les échappes sont lues après `visible`,
- * pour qu'une échappe écrite en UTF-16 (ses octets NUL retirés) se lise aussi. Les deux lectures restent : une forme
- * qui commencerait par un chiffre hexadécimal perdrait, dans la seconde, ses premiers caractères pris par une échappe
- * qui la précède. Les gardes Python lisent un commentaire tel que GitHub le rend, où une échappe est six caractères
- * visibles : elles s'en tiennent à `visible`.
+ * se lit (`findCredential`), puis tel que ses échappes l'écrivent (`hidingEscape`). `quoted` et `JSON.stringify`
+ * écrivent un caractère de la classe en échappe, et les pages de l'hôte en `\u{…}` : une clé coupée par `\u200b`
+ * ou `\u{200b}` dans le texte est entière une fois l'échappe lue, et la lecture du texte seul ne la voyait pas
+ * (journal §285). Les échappes sont lues après `visible`, pour qu'une échappe écrite en UTF-16 (ses octets NUL retirés)
+ * se lise aussi. Les deux lectures restent : une forme qui commencerait par un chiffre hexadécimal perdrait, dans la
+ * seconde, ses premiers caractères pris par une échappe qui la précède. Les gardes Python lisent un commentaire tel que
+ * GitHub le rend, où une échappe est six caractères visibles : elles s'en tiennent à `visible`.
  */
 export function findWrittenCredential(
   text: string,
   shapes: readonly CredentialShape[] = CREDENTIAL_SHAPES,
 ): string | undefined {
   return (
-    findCredential(text, shapes) ??
-    findCredential(
-      visible(text).replace(hidingEscape(), (escape) => JSON.parse(`"${escape}"`) as string),
-      shapes,
-    )
+    findCredential(text, shapes) ?? findCredential(visible(text).replace(hidingEscape(), written), shapes)
   );
 }
 

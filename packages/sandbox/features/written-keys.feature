@@ -22,9 +22,18 @@ Feature: a key cut by a character no one sees is found where the host writes it 
       | \r           | not found |
       | \\\\u200b    | not found |
       | \u0021       | not found |
+      | \u{200b}     | found     |
+      | \u{1}        | found     |
+      | \u{E0100}    | found     |
+      | \u{10ffff}   | found     |
+      | \u{110000}   | not found |
+      | \u{21}       | not found |
 
   Scenario: an escape written in UTF-16 is read in the bytes of a file
     Then a key cut by the escape "\u200b" is found in the bytes of a file of UTF-16
+
+  Scenario: a key cut both by a character no one sees and by an escape is found in the bytes of a file of UTF-8
+    Then a key cut by U+200B and by the escape "\u200b" is found in the bytes of a file of UTF-8
 
   Scenario: a shape that begins with a hexadecimal digit is read in the text too, where an escape would take it
     Then with the one shape "AKIA[0-9]{4}", the text "\uAAAAKIA1234" holds it as written
