@@ -43,10 +43,6 @@ export function reportLines(form: PlanForm, source: ReportSource): PageLine[] {
     open: host(open(form, source)),
     receipts: host(receipts(source)),
   };
-  const admission =
-    source.record.admission_sha256 === undefined
-      ? say`none recorded`
-      : codeSpan(source.record.admission_sha256);
   const lines: PageLine[] = [
     ...host([
       say`# ${report.heading}: ${codeSpan(source.record.step)}`,
@@ -58,7 +54,7 @@ export function reportLines(form: PlanForm, source: ReportSource): PageLine[] {
       // Written as is: a code span of the host would code the backslash it shows (`codeSpan`).
       say`A character a person cannot see shows in a quoted text as its code, \`\\u{…}\`, and a backslash a text holds before \`u{\` shows as \`\\u{5c}\`: each code stands for one character the host coded.`,
       say``,
-      say`- ${report.fingerprint} (SHA-256): ${admission}`,
+      say`- ${report.fingerprint} (SHA-256): ${codeSpan(source.record.admission_sha256!)}`,
       say``,
     ]),
     ...report.sections.flatMap(({ key }, index) => [

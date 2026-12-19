@@ -6,6 +6,7 @@ import {
   blocks,
   claimsRefusal,
   criteriaRefusal,
+  recordedCriteriaRefusal,
   findingLevels,
   findingsReplays,
   replayRefusal,
@@ -390,20 +391,28 @@ Then(
   },
 );
 
+/** The valid verdict, its criterion of the given status citing `evidence`, and the worktree it cites: line 12 of `src/a.ts`. */
+function citingCriterion(status: string, evidence: string) {
+  const files = new Map([['src/a.ts', 'line\n'.repeat(11) + 'x = 1\n']]);
+  const verdict = valid();
+  verdict['criteria'][0]['status'] = status;
+  verdict['criteria'][0]['evidence'] = JSON.parse(evidence) as unknown;
+  return { verdict: parseReviewVerdict(verdict), read: (path: string) => files.get(path) };
+}
+
 Then(
   'a verdict whose criterion {string} cites {string} is refused with: {string}',
   function (status: string, evidence: string, reason: string) {
-    const files = new Map([['src/a.ts', 'line\n'.repeat(11) + 'x = 1\n']]);
-    const verdict = valid();
-    verdict['criteria'][0]['status'] = status;
-    verdict['criteria'][0]['evidence'] = JSON.parse(evidence) as unknown;
-    assert.equal(
-      criteriaRefusal(parseReviewVerdict(verdict), ['AC-001'], {
-        built: (path) => files.get(path),
-        base: noTree,
-      }) ?? 'none',
-      reason,
-    );
+    const { verdict, read } = citingCriterion(status, evidence);
+    assert.equal(criteriaRefusal(verdict, ['AC-001'], { built: read, base: noTree }) ?? 'none', reason);
+  },
+);
+
+Then(
+  'a verdict whose criterion {string} cites {string} is refused under the rule of the recorded replays with: {string}',
+  function (status: string, evidence: string, reason: string) {
+    const { verdict, read } = citingCriterion(status, evidence);
+    assert.equal(recordedCriteriaRefusal(verdict, ['AC-001'], read) ?? 'none', reason);
   },
 );
 

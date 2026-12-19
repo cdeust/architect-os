@@ -147,6 +147,20 @@ Feature: the review verdict contract
       | a criterion not established past the end      | not_established | [{"file":"src/a.ts","line":99,"quote":"x"}]     | AC-001 : preuve refusée (ligne absente)                |
       | an unmet criterion whose quote is absent      | unmet           | [{"file":"src/a.ts","line":12,"quote":"y = 2"}] | AC-001 : preuve refusée (citation absente de la ligne) |
 
+  Scenario Outline: the evidence of a criterion under the rule of the recorded replays, which reads the met ones alone: <case>
+    The committed replays of the review specimens were recorded before §287 (journal, §287): only the proofs of a met
+    criterion are read again, in the worktree of the specimen.
+
+    Then a verdict whose criterion "<status>" cites '<evidence>' is refused under the rule of the recorded replays with: "<reason>"
+
+    Examples:
+      | case                                      | status          | evidence                                        | reason                                                 |
+      | a met criterion with its line             | met             | [{"file":"src/a.ts","line":12,"quote":"x = 1"}] | none                                                   |
+      | a met criterion citing a lost file        | met             | [{"file":"src/b.ts","line":1,"quote":"x"}]      | AC-001 : preuve refusée (fichier absent)               |
+      | a met criterion whose quote is absent     | met             | [{"file":"src/a.ts","line":12,"quote":"y = 2"}] | AC-001 : preuve refusée (citation absente de la ligne) |
+      | an unmet criterion citing a lost file     | unmet           | [{"file":"src/b.ts","line":1,"quote":"x"}]      | none                                                   |
+      | a criterion not established past the end  | not_established | [{"file":"src/a.ts","line":99,"quote":"x"}]     | none                                                   |
+
   Scenario: a verdict whose unmet criterion and proposal cite a line the change does not hold is refused
     Then a verdict whose criterion "AC-1" is unmet citing "ghost/never.ts" at line 999, with a proposal at that line, read where no file is, is refused with: "AC-1 : preuve refusée (fichier absent)"
     And its findings alone are refused with: "constat 1 : REVIEW_CITATION_NOT_FOUND (fichier absent)"

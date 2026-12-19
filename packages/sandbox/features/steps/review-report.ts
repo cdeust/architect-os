@@ -62,15 +62,15 @@ const NEUTRAL: Texts = {
   quote: "export const kinds = ['a', 'b'];",
 };
 
-/** A source of `sources.json`, as written: its texts are placeholders, its record the parts the step gives. */
-interface WrittenSource {
+/** A source of the fixtures, as written: its texts are placeholders, its record the parts the step gives. */
+export interface WrittenSource {
   step: unknown;
   claims: GivenClaim[];
   verdicts: Record<string, KeptVerdict>;
   demands: DeliveryDemands;
   based?: CitedLine[];
   record: Pick<RecordParts, 'sessions' | 'checks' | 'reviews' | 'outcome'> &
-    Partial<Pick<RecordParts, 'tickets' | 'claims'>> & { inputs?: (keyof typeof INPUTS)[] };
+    Partial<Pick<RecordParts, 'tickets' | 'claims' | 'freshInputs'>> & { inputs?: (keyof typeof INPUTS)[] };
 }
 
 const INPUTS = {
@@ -115,10 +115,22 @@ function record({ inputs, ...parts }: WrittenSource['record']) {
   );
 }
 
-/** The source `name` of `sources.json`, its sessions having written `texts`. */
-function source(name: string, texts: Texts = NEUTRAL): ReportSource {
-  const all = JSON.parse(readFileSync(join(FIXTURES, 'sources.json'), 'utf8')) as Record<string, unknown>;
+/** The files of the sources: those of the first renders, of steps refused before any review, of judged steps. */
+const SOURCES = ['sources.json', 'sources-stopped.json', 'sources-judged.json'];
+
+/** What a scenario changes in a written source before the host reads it. */
+export type Edit = (raw: WrittenSource) => void;
+
+/** The source `name` of the fixtures, its sessions having written `texts`, changed by `edit`. */
+function source(name: string, texts: Texts = NEUTRAL, edit: Edit = () => {}): ReportSource {
+  const all = Object.assign(
+    {},
+    ...SOURCES.map(
+      (file) => JSON.parse(readFileSync(join(FIXTURES, file), 'utf8')) as Record<string, unknown>,
+    ),
+  ) as Record<string, unknown>;
   const raw = written(all[name], texts) as WrittenSource;
+  edit(raw);
   const { step, claims, verdicts, demands, based } = raw;
   return {
     step: parseStepFile(step),
@@ -135,6 +147,11 @@ const sourced = (name: string, texts: Texts = NEUTRAL): Scene => ({
   source: source(name, texts),
   quote: texts.quote,
 });
+
+/** The scene of a source a scenario changed, its sessions having written the neutral texts. */
+export function editedSource(world: SandboxWorld, name: string, edit: Edit): void {
+  world.state['report'] = { source: source(name, NEUTRAL, edit), quote: NEUTRAL.quote };
+}
 
 const form = (): PlanForm => loadPlanForm();
 

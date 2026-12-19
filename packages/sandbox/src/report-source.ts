@@ -19,13 +19,17 @@ export type KeptVerdict = ReviewVerdict | { readonly invalid: string };
 
 /** What the report is laid out from: all of it data the host holds once the last review is over. */
 export interface ReportSource {
-  /** The record of the step, without the digest of this page, which it binds once the page is laid out. */
+  /**
+   * The record of the step, without the digest of this page, which it binds once the page is laid out. It is the one
+   * the step has just built: unlike the record of an older step, it holds the admission receipt the step ran under, the
+   * Plan form among the files of the launcher (`reportedRecord`), and the files it kept.
+   */
   readonly record: StepRecord;
   /** The step file: the checks of the plan and their commands, the reviews it sets, its acceptance criteria. */
   readonly step: StepFile;
   /** The departures the build declared, as the host gave them to the reviews: none when it gave none. */
   readonly claims: readonly GivenClaim[];
-  /** The verdict file of each review that ran, by its name. */
+  /** The verdict file of each review that ran, by its name: one for each review of the record. */
   readonly verdicts: Readonly<Record<string, KeptVerdict>>;
   /**
    * The lines the reviews cite that the host found only at the commit the pass started from: lines the worktree the
@@ -55,10 +59,10 @@ export function session({ model, provider, effort, durationSeconds }: Session): 
 export const succeeded = ({ completed, stopped, exitCode }: Session): boolean =>
   completed && !stopped && (exitCode ?? 0) === 0;
 
-/** The verdict a review received, when the host received it. */
+/** The verdict a review of the record received, when the host received it. */
 export function received(source: ReportSource, name: string): ReviewVerdict | undefined {
-  const kept = source.verdicts[name];
-  return kept === undefined || 'invalid' in kept ? undefined : kept;
+  const kept = source.verdicts[name]!;
+  return 'invalid' in kept ? undefined : kept;
 }
 
 /** The statuses of a criterion or a departure across the reviews that received a verdict. */

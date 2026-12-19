@@ -27,6 +27,41 @@ Feature: the report of a step, once its last review is over (journal, §287)
       Then the report is the reference render "bare.report.md"
       And the host receives each verdict the page shows, against the worktree its lines cite
 
+  Rule: the page says why the host refused a step, before its reviews or after them, and what each review decided
+
+    Scenario Outline: <case>
+      Given the report source "<source>"
+      When the host lays out its report
+      Then the report is the reference render "<source>.report.md"
+      And the host receives each verdict the page shows, against the worktree its lines cite
+
+      Examples:
+        | case                                                                                    | source     |
+        | a build that did not complete, after a scout, leaves its checks and its review unplayed | unfinished |
+        | a check that failed leaves the next one unplayed, and the departures were refused       | checks     |
+        | an invented input that failed refuses a step whose departures no review verifies        | invented   |
+        | a fresh session whose output the host refused played no input                           | uninvented |
+        | three reviews disagree on a criterion and on two departures                             | judged     |
+        | a step that passed its one review, without acceptance criterion or departure            | accepted   |
+
+    Scenario Outline: a build session that ended completed <completed>, stopped <stopped>, with the exit code <code>
+      Given the report source "unfinished", whose build session ended completed <completed>, stopped <stopped>, with the exit code <code>
+      When the host lays out its report
+      Then the report holds the line "The change was written by the model `claude-sonnet-5-5` of `anthropic`, with `medium` effort, in 40 minutes; the session <ended>."
+
+      Examples:
+        | completed | stopped | code | ended            |
+        | true      | false   | 0    | completed        |
+        | false     | false   | 0    | did not complete |
+        | true      | true    | 0    | did not complete |
+        | true      | false   | 1    | did not complete |
+
+    Scenario: a check stopped at its time limit says so, and refuses the step
+      Given the report source "checks", whose check "lint" was stopped at its time limit
+      When the host lays out its report
+      Then the report holds the line "- `lint`: runs `npm run lint`, for at most 5 minutes: was stopped at its time limit, after 75 seconds."
+      And the report holds the line "- The check `lint` was stopped at its time limit."
+
   Rule: the page says what the admitted target asks of the delivery, from its fields, and promises nothing else
 
     Scenario Outline: a target that asks for <case>

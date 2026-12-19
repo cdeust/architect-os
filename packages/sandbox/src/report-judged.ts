@@ -202,13 +202,14 @@ export function reviews(source: ReportSource): PageLine[] {
 
 /** Each judgment of a criterion or a departure that did not find it met or verified. */
 function undecided(source: ReportSource): Said[] {
-  const criteria = (source.step.acceptance ?? []).flatMap((id) =>
-    statuses(source, (verdict) => verdict.criteria, id)
-      .filter(({ status }) => status !== 'met')
-      .map(
-        ({ review, status }) => say`${codeSpan(id)}: the review ${codeSpan(review)} ${CRITERION[status]}.`,
-      ),
-  );
+  const criteria =
+    source.step.acceptance?.flatMap((id) =>
+      statuses(source, (verdict) => verdict.criteria, id)
+        .filter(({ status }) => status !== 'met')
+        .map(
+          ({ review, status }) => say`${codeSpan(id)}: the review ${codeSpan(review)} ${CRITERION[status]}.`,
+        ),
+    ) ?? [];
   const departures = source.claims.flatMap(({ id }) =>
     statuses(source, (verdict) => verdict.claims, id)
       .filter(({ status }) => status !== 'verified')
@@ -270,21 +271,20 @@ function demanded({ gate, ci }: DeliveryDemands): Said[] {
   ];
 }
 
-/** The SHA-256 of each receipt the page was laid out from, and where it is. */
+/**
+ * The SHA-256 of each receipt the page was laid out from, and where it is. The record is the one the step has just
+ * built (`ReportSource`): it holds the admission receipt, the Plan form among the files of the launcher, and the kept
+ * files.
+ */
 export function receipts(source: ReportSource): Said[] {
   const { record } = source;
-  const admission =
-    record.admission_sha256 === undefined ? say`none recorded.` : say`${codeSpan(record.admission_sha256)}.`;
-  const form = record.launcher[PLAN_FORM_FILE];
   return [
-    say`- The admission receipt of the step, in the host authority of the operator: ${admission}`,
+    say`- The admission receipt of the step, in the host authority of the operator: ${codeSpan(record.admission_sha256!)}.`,
     ...Object.entries(record.inputs).map(
       ([file, digest]) => say`- ${codeSpan(file)}, next to this page: ${codeSpan(digest)}.`,
     ),
-    ...(form === undefined
-      ? []
-      : [say`- ${codeSpan(PLAN_FORM_FILE)}, the words of this page, in the launcher: ${codeSpan(form)}.`]),
-    ...Object.entries(record.kept?.files ?? {}).map(
+    say`- ${codeSpan(PLAN_FORM_FILE)}, the words of this page, in the launcher: ${codeSpan(record.launcher[PLAN_FORM_FILE]!)}.`,
+    ...Object.entries(record.kept!.files).map(
       ([file, digest]) =>
         say`- ${codeSpan(file)}, kept on the operator's machine under the run ${codeSpan(record.kept!.run)}: ${codeSpan(digest)}.`,
     ),

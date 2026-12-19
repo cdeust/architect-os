@@ -121,21 +121,23 @@ function proofsRefusal(
   return undefined;
 }
 
-/** Les critères d'un verdict qu'une réception relit : tous (`every`), ou les satisfaits seuls (`met`). */
-type ReadCriteria = 'every' | 'met';
+/** Les critères d'un verdict dont une réception relit les preuves : tous, ou les satisfaits seuls. */
+type ReadCriterion = (status: ReviewVerdict['criteria'][number]['status']) => boolean;
+const EVERY_CRITERION: ReadCriterion = () => true;
+const MET_CRITERION: ReadCriterion = (status) => status === 'met';
 
 function criteriaRead(
   verdict: ReviewVerdict,
   expected: readonly string[],
   trees: CitedTrees,
-  scope: ReadCriteria,
+  reads: ReadCriterion,
 ): string | undefined {
   const named = verdict.criteria.map(({ id }) => id);
   if (JSON.stringify(named) !== JSON.stringify(expected))
     return `critères du verdict ${JSON.stringify(named)}, attendus ${JSON.stringify(expected)}`;
   for (const { id, status, evidence } of verdict.criteria) {
     if (status === 'met' && evidence.length === 0) return `${id} satisfait sans preuve`;
-    if (scope === 'met' && status !== 'met') continue;
+    if (!reads(status)) continue;
     const refused = proofsRefusal(id, evidence, trees);
     if (refused !== undefined) return refused;
   }
@@ -155,7 +157,7 @@ export function criteriaRefusal(
   expected: readonly string[],
   trees: CitedTrees,
 ): string | undefined {
-  return criteriaRead(verdict, expected, trees, 'every');
+  return criteriaRead(verdict, expected, trees, EVERY_CRITERION);
 }
 
 /**
@@ -170,7 +172,7 @@ export function recordedCriteriaRefusal(
   read: SourceReader,
 ): string | undefined {
   // La preuve d'un rejeu ne garde aucun arbre de départ : seul le worktree du spécimen est relu.
-  return criteriaRead(verdict, expected, { built: read, base: noTree }, 'met');
+  return criteriaRead(verdict, expected, { built: read, base: noTree }, MET_CRITERION);
 }
 
 /**
