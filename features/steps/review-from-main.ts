@@ -29,7 +29,7 @@ const WORKFLOWS = '.github/workflows';
 const RUN = '${{ github.sha }}';
 /** The events GitHub serves from the default branch, with its last commit as the commit of the run. */
 const DEFAULT_BRANCH_EVENTS = ['issue_comment', 'issues', 'schedule', 'workflow_run'];
-const REVIEW_RULE = /\bCLAUDE_REVIEW_[A-Z_]+_ID\b/;
+const WORKFLOW_RUN_RULE = /\bCLAUDE_(?:REVIEW|SPEC)_[A-Z_]+_ID\b/;
 /** The second rule, of the @claude bot (docs/design/journal/211.md): it accepts claude.yml on these two events alone. */
 const BOT_RULE = /\bCLAUDE_BOT_[A-Z_]+_ID\b/;
 const BOT_EVENTS = ['issue_comment', 'issues'];
@@ -241,8 +241,8 @@ function eventsOfPrivileged(files: Record<string, string>): Record<string, strin
       file === DELIVERY ? [DELIVERY_KEY] : [],
       `${file} names an unexpected credential`,
     );
-    if (secrets.some((name) => REVIEW_RULE.test(name))) {
-      assert.deepEqual(events, ['workflow_run'], `${file} exchanges under the rule of the reviews`);
+    if (secrets.some((name) => WORKFLOW_RUN_RULE.test(name))) {
+      assert.deepEqual(events, ['workflow_run'], `${file} requires the trusted workflow_run event`);
     }
     if (secrets.some((name) => BOT_RULE.test(name))) {
       assert.deepEqual(events, BOT_EVENTS, `${file} exchanges under the rule of the bot`);

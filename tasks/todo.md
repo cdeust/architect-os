@@ -18,6 +18,15 @@
 
 **Review.** [Journal §345](../docs/design/journal/345.md) records the protocol replay with Spec #496, simulated model replies and the remaining work on GitHub.
 
+## Verify the Spec identity on GitHub
+
+- [x] Confirm the repository subject and the four existing secret names against journal §345.
+- [x] Isolate the exchange from the decision and request a proof on integration into main.
+- [x] Replay the exchange offline and verify the workflow contracts.
+- [ ] Check the actual GitHub run after integration.
+
+**Review.** [Journal §350](../docs/design/journal/350.md) records the offline checks and the evidence expected from GitHub.
+
 ## Intent publication follow-up on #337
 
 - [x] Read the Linux gate on 2af64237. Only mutation failed, with 11 survivors.
