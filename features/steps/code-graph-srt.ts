@@ -77,6 +77,27 @@ When(
   },
 );
 
+Then(
+  'the production Define reader returns only the named symbol from that graph under srt',
+  { timeout: 90_000 },
+  async function (this: World) {
+    const { repo, pins } = this.state['srt-graph'] as { repo: string; pins: string };
+    const reader = await productionCodeGraph(STAND_IN, pins, installedWorkspace);
+    const snapshot = { commit: 'a'.repeat(40), tree: 'b'.repeat(40) };
+    assert.deepEqual(await reader.grounding(repo, snapshot, 'total'), {
+      ...snapshot,
+      producer: {
+        version: '0.15.0',
+        binary_sha256: createHash('sha256').update(readFileSync(STAND_IN)).digest('hex'),
+      },
+      graph_stats: { nodes: 1, edges: 0, communities: 0, processes: 0 },
+      matched_symbols: [
+        { qualified_name: 'src/index.js::total', file_path: 'src/index.js', match_mode: 'verbatim' },
+      ],
+    });
+  },
+);
+
 Then('the code graph under srt holds exactly {string}', function (this: World, files: string) {
   const read = this.state['srt-read'] as CodeGraphResult;
   assert.equal(read.status, 'ok', JSON.stringify(read));

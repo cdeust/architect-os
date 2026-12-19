@@ -13,6 +13,12 @@ Feature: Codebase under srt, through the production code graph of plan (journal 
     And the repository read under srt holds exactly what it held before
     And no graph folder is left under the tmp of the run
 
+  Scenario: Define uses the private graph prepared by the same pinned process
+    Given a repository holding "src/index.js" and a stand-in Codebase pinned for this platform
+    Then the production Define reader returns only the named symbol from that graph under srt
+    And the repository read under srt holds exactly what it held before
+    And no graph folder is left under the tmp of the run
+
   Scenario: a Codebase that writes much on its stderr is read to its end, its stderr drained by the host
     Given a repository holding ".noisy, README.md" and a stand-in Codebase pinned for this platform
     When the production code graph reads that repository under srt

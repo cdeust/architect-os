@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { z } from 'zod';
+import { defineGrounding, type DefineGrounding } from '@architect-os/contracts';
 import { quoted, type Sandbox, type SandboxRunner } from '@architect-os/sandbox';
 import {
   byUtf8,
@@ -11,6 +12,7 @@ import {
   interruptedBy,
   type CodeGraph,
   type CodeGraphErrorCode,
+  type CodeGraphProducer,
   type CodeGraphResult,
 } from '../domain/code-graph.js';
 import type { CodebasePin } from './codebase-pin.js';
@@ -67,6 +69,22 @@ class Refusal extends Error {
 }
 
 const invalid = (message: string) => new Refusal('CODE_GRAPH_INVALID', message);
+
+type Projection<T> = (client: LineClient, graph: string, producer: CodeGraphProducer) => Promise<T>;
+
+// Codebase v0.15.0 src/prd_handlers.rs, feature mode. Strip candidates, incidental
+// symbol details and machine-local paths before crossing the Spec boundary.
+const Prepared = z.object({
+  stage: z.literal(4),
+  status: z.literal('ok'),
+  mode: z.literal('feature'),
+  tool: z.literal('prepare_prd_input'),
+  matched_symbol_count: z.number(),
+  prd_context: z.object({
+    graph_stats: defineGrounding.shape.graph_stats,
+    matched_symbols: z.array(defineGrounding.shape.matched_symbols.element.strip()),
+  }),
+});
 
 // Each schema names the fields the host reads; other fields of an answer are ignored, never trusted.
 const Response = z.union([
@@ -282,6 +300,45 @@ export class SandboxCodeGraph implements CodeGraph {
     repo: string,
     interruption: AbortSignal = new AbortController().signal,
   ): Promise<CodeGraphResult> {
+    return this.query(repo, interruption, async (client, graph, producer) => ({
+      files: await graphFiles(client, graph),
+      producer,
+    }));
+  }
+
+  async grounding(
+    repo: string,
+    snapshot: Pick<DefineGrounding, 'commit' | 'tree'>,
+    feature: string,
+    interruption: AbortSignal = new AbortController().signal,
+  ): Promise<DefineGrounding> {
+    const result = await this.query(repo, interruption, async (client, graph, producer) => {
+      const prepared = Prepared.safeParse(
+        await callTool(client, 'prepare_prd_input', {
+          feature_description: feature,
+          graph_path: join(graph, 'graph'),
+          output_dir: graph,
+        }),
+      );
+      if (
+        !prepared.success ||
+        prepared.data.matched_symbol_count !== prepared.data.prd_context.matched_symbols.length
+      )
+        throw invalid('prepare_prd_input: inconsistent feature response');
+      const packet = defineGrounding.safeParse({ ...snapshot, producer, ...prepared.data.prd_context });
+      if (!packet.success) throw invalid('prepare_prd_input: invalid Define observations');
+      return packet.data;
+    });
+    if (result.leftover) throw Error(result.leftover.code);
+    if (result.status === 'failed') throw Error(result.error.code, { cause: result.error.message });
+    return result.graph;
+  }
+
+  private async query<T>(
+    repo: string,
+    interruption: AbortSignal,
+    project: Projection<T>,
+  ): Promise<CodeGraphResult<T>> {
     const { pin, binary } = this.options;
     if (pin === undefined) return codeGraphFailure('CODE_GRAPH_UNPINNED', 'no pin for this platform');
     let digest: string;
@@ -300,13 +357,16 @@ export class SandboxCodeGraph implements CodeGraph {
       return codeGraphFailure('CODE_GRAPH_UNAVAILABLE', `no private graph folder: ${String(error)}`);
     }
     let sandbox: Sandbox | undefined;
-    let result: CodeGraphResult;
+    let result: CodeGraphResult<T>;
     try {
       sandbox = await this.options
         .runner({ graph })
         .start({ profile: CODEBASE_PROFILE, cwd: repo, command: [binary] });
-      const files = await this.read(sandbox, realpathSync(repo), graph, pin.version, interruption);
-      result = { status: 'ok', graph: { files, producer: { version: pin.version, binary_sha256: digest } } };
+      const producer = { version: pin.version, binary_sha256: digest };
+      result = {
+        status: 'ok',
+        graph: await this.read(sandbox, realpathSync(repo), graph, producer, interruption, project),
+      };
     } catch (error) {
       result =
         error instanceof Refusal
@@ -319,13 +379,15 @@ export class SandboxCodeGraph implements CodeGraph {
       : { ...result, leftover: { code: 'CODE_GRAPH_LEFTOVER', message: left.join('; ') } };
   }
 
-  private async read(
+  private async read<T>(
     sandbox: Sandbox,
     repo: string,
     graph: string,
-    version: string,
+    producer: CodeGraphProducer,
     interruption: AbortSignal,
-  ): Promise<string[]> {
+    project: Projection<T>,
+  ): Promise<T> {
+    const { version } = producer;
     const client = new LineClient(sandbox.stdout, sandbox.stdin, tail(sandbox.stderr, STDERR_TAIL_BYTES));
     // An abort before or during the start of the sandbox is seen here; one during the reading ends it at once.
     const stop = () => client.interrupt(new Refusal('CODE_GRAPH_INTERRUPTED', interruptedBy(interruption)));
@@ -346,6 +408,6 @@ export class SandboxCodeGraph implements CodeGraph {
       );
     client.notify('notifications/initialized');
     await callTool(client, 'analyze_codebase', { path: repo, output_dir: graph });
-    return graphFiles(client, graph);
+    return project(client, graph, producer);
   }
 }

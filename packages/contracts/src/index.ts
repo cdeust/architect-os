@@ -9,6 +9,7 @@ export * from './modules.js';
 export * from './evidence.js';
 export * from './define.js';
 export * from './plan.js';
+export * from './define-grounding.js';
 export * from './policy-skills.js';
 export * from './models.js';
 export * from './pricing.js';

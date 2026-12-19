@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // A stand-in for the Codebase binary (features/sandbox/code-graph.feature, journal §276): the MCP of Codebase on its
-// stdio, one JSON-RPC message per line, for the three requests the host sends. analyze_codebase writes the files of the
+// stdio, one JSON-RPC message per line. analyze_codebase writes the files of the
 // repository in <output_dir>/graph, then tries to write into the repository itself, which the codebase profile refuses;
 // query_graph counts the files of the graph, then reads them back. A repository holding `.hang` or `.noisy` asks for
 // the two behaviours below.
@@ -49,6 +49,26 @@ for await (const line of createInterface({ input: process.stdin })) {
     text(message.id, { index: { mode: 'full' } });
   } else {
     const held = JSON.parse(readFileSync(join(args.graph_path, 'files.json'), 'utf8'));
+    if (name === 'prepare_prd_input') {
+      const matched_symbols = held.map((file_path) => ({
+        qualified_name: file_path + '::' + args.feature_description,
+        file_path,
+        match_mode: 'verbatim',
+      }));
+      text(message.id, {
+        stage: 4,
+        status: 'ok',
+        mode: 'feature',
+        tool: name,
+        matched_symbol_count: matched_symbols.length,
+        prd_context: {
+          graph_stats: { nodes: held.length, edges: 0, communities: 0, processes: 0 },
+          matched_symbols,
+          candidate_symbols: [{ qualified_name: 'ignored' }],
+        },
+      });
+      continue;
+    }
     // The count query, then the files: every cell a string, as Codebase gives them.
     if (args.query === 'MATCH (f:File) RETURN count(f)')
       text(message.id, { status: 'ok', rows: [[String(held.length)]], total_count: 1 });
