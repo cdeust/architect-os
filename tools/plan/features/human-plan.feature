@@ -22,17 +22,22 @@ Feature: Human-readable Plan summary and interactive approval
       | malformed policy  | PLAN_INPUT_INVALID |
       | unsafe step name  | PLAN_STEP_INVALID  |
 
-  Scenario Outline: plan summary and approve refuse wrong invocation shapes
+  Scenario Outline: plan refuses wrong invocation shapes with its usage: <shape>
     Given a minimal delivery Plan fixture
     When I invoke the human Plan command with invalid "<shape>"
     Then the human Plan command prints usage
 
     Examples:
-      | shape         |
-      | summary-extra |
-      | approve-short |
-      | approve-extra |
-      | approve-empty |
+      | shape             |
+      | summary-extra     |
+      | summary-two-extra |
+      | approve-short     |
+      | approve-extra     |
+      | approve-empty     |
+      | impact-short      |
+      | impact-extra      |
+      | graph-relative    |
+      | graph-extra       |
 
   Scenario Outline: plan approve accepts human confirmation and the issuer records a decision materialize accepts
     Given a delivery Plan fixture with tickets, checks, reviews, and independent planning review

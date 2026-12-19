@@ -6,6 +6,7 @@ import { preparePlan } from './application/prepare.js';
 import {
   PLAN_DOCUMENT,
   planProposalRefusal,
+  readSpecImpactContext,
   unseenTextRefusal,
   type PlanForm,
 } from '@architect-os/contracts';
@@ -32,6 +33,7 @@ import { publishStepInputs } from './infrastructure/publish.js';
 import { codeGraphPreview } from './application/code-graph-preview.js';
 import type { CodeGraph, CodeGraphResult } from './domain/code-graph.js';
 import { pinFor } from './infrastructure/codebase-pin.js';
+import { readImpactJson, type ImpactJson } from './infrastructure/impact-context.js';
 import { SandboxCodeGraph } from './infrastructure/sandbox-code-graph.js';
 
 interface PlanProcess {
@@ -94,6 +96,23 @@ export async function productionCodeGraph(
   });
 }
 
+/**
+ * `prepare-impact` (journal §294): the Plan as `prepare` prints it and, beside it, the Spec impact projection the
+ * operator kept, if it is the one expected for this Plan; otherwise the refusal that names why nothing is shown.
+ */
+function impactPreview(
+  draft: ReturnType<typeof preparePlan>,
+  paths: readonly string[],
+): { readonly line: string } | { readonly refused: string } {
+  const [expected, projection] = paths.map(readImpactJson) as [ImpactJson, ImpactJson];
+  if (!('json' in expected)) return expected;
+  if (!('json' in projection)) return projection;
+  const read = readSpecImpactContext(expected.json, projection.json, draft.manifest);
+  if (read.status === 'refused') return { refused: read.code };
+  const { approvalView: _internal, ...plan } = draft;
+  return { line: `${JSON.stringify({ plan: { status: 'pending', ...plan }, impact: read.impact })}\n` };
+}
+
 export async function runPlan(
   proc: PlanProcess,
   issuers: AdmissionIssuers = productionIssuers,
@@ -116,12 +135,13 @@ export async function runPlan(
     !policy ||
     !(
       ((action === 'prepare' || action === 'summary' || action === 'approve') && extra.length === 0) ||
+      (action === 'prepare-impact' && extra.length === 2) ||
       (action === 'materialize' && extra.length === 1) ||
       (action === 'prepare-graph' && extra.length === 2 && extra.every((path) => isAbsolute(path)))
     )
   ) {
     return refuse(
-      'usage: plan prepare <define> <proposal> <policy> | plan prepare-graph <define> <proposal> <policy> <absolute-repo> <absolute-codebase-binary> | plan summary <define> <proposal> <policy> | plan approve <define> <proposal> <policy> | plan materialize <define> <proposal> <policy> <folder>',
+      'usage: plan prepare <define> <proposal> <policy> | plan prepare-graph <define> <proposal> <policy> <absolute-repo> <absolute-codebase-binary> | plan prepare-impact <define> <proposal> <policy> <expected.json> <projection.json> | plan summary <define> <proposal> <policy> | plan approve <define> <proposal> <policy> | plan materialize <define> <proposal> <policy> <folder>',
     );
   }
 
@@ -150,6 +170,12 @@ export async function runPlan(
   if (!isStepName(draft.manifest.step)) return refuse('PLAN_STEP_INVALID');
   const missing = missingPlanSection(draft, form);
   if (missing !== undefined) return refuse(`PLAN_SECTION_REQUIRED: ${missing}`);
+  if (action === 'prepare-impact') {
+    const shown = impactPreview(draft, extra);
+    if ('refused' in shown) return refuse(shown.refused);
+    proc.stdout.write(shown.line);
+    return 0;
+  }
   if (action === 'prepare') {
     const { approvalView: _internal, ...preview } = draft;
     proc.stdout.write(`${JSON.stringify({ status: 'pending', ...preview })}\n`);
