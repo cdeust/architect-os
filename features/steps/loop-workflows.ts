@@ -32,7 +32,7 @@ interface Workflow {
 
 const ENTRY = 'loop-entry.yml';
 const STAGE = 'loop-stage.yml';
-const PROBE = 'spec-identity-request.yml';
+const GATE = 'gate-push.yml';
 const committed = (file: string): string => readFileSync(join(ROOT, '.github/workflows', file), 'utf8');
 
 /** What the entry may be: a trigger on a push of a step branch, with no permission, no secret and no action. */
@@ -49,14 +49,30 @@ function assertEntry(text: string): void {
   for (const step of jobs[0]!.steps ?? []) assert.equal(step.uses, undefined, 'the entry uses an action');
 }
 
-/** A push to main can request an authentication check without a decision or a model call. */
-function assertProbe(): void {
-  assert.deepEqual(parse(committed(PROBE)), {
-    name: 'Spec identity request',
-    on: { push: { branches: ['main'], paths: ['.github/workflows/' + STAGE, '.github/workflows/' + PROBE] } },
-    permissions: {},
-    jobs: { request: { 'runs-on': 'ubuntu-24.04', 'timeout-minutes': 1, steps: [{ run: 'true' }] } },
+/** The resolver dispatches this gate. A human merge runs it on push. */
+function assertProbe(job: Job): void {
+  const gate = parse(committed(GATE));
+  assert.equal(gate.name, 'gate-push');
+  assert.ok(gate.on.push.branches.includes('main'));
+  assert.ok(gate.on.workflow_dispatch.inputs.sha.required);
+  assert.deepEqual(job.permissions, { contents: 'read' });
+  assert.deepEqual(job.outputs, { changed: '${{ steps.paths.outputs.changed }}' });
+  assert.equal(job.steps?.length, 1);
+  assert.equal(job.steps?.[0]?.id, 'paths');
+  assert.deepEqual(job.steps?.[0]?.env, {
+    GH_TOKEN: '${{ github.token }}',
+    MERGE_SHA: '${{ github.event.workflow_run.head_sha }}',
   });
+  assert.equal(
+    job.if?.replace(/\s+/g, ' '),
+    [
+      "github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/main'",
+      "&& github.event.workflow_run.path == '.github/workflows/gate-push.yml'",
+      '&& github.event.workflow_run.head_repository.full_name == github.repository',
+      "&& github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.conclusion == 'success'",
+      "&& (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')",
+    ].join(' '),
+  );
 }
 
 function assertIdentity(job: Job): void {
@@ -64,7 +80,7 @@ function assertIdentity(job: Job): void {
   assert.ok(script && !script.includes('${{'));
   assert.deepEqual(job, {
     name: 'loop / verify Spec identity',
-    needs: 'decide',
+    needs: ['decide', 'identity-change'],
     if: job.if,
     'runs-on': 'ubuntu-24.04',
     'timeout-minutes': 2,
@@ -93,9 +109,8 @@ function assertIdentity(job: Job): void {
       "&& startsWith(github.event.workflow_run.head_branch, 'step/') && needs.decide.result == 'success'",
       "&& needs.decide.outputs.stage == 'spec' && needs.decide.outputs.execution_sha != ''",
       "&& needs.decide.outputs.intent_source_sha256 != '' && needs.decide.outputs.intent_feature_sha256 != '')",
-      "|| (github.event.workflow_run.path == '.github/workflows/spec-identity-request.yml'",
-      "&& github.event.workflow_run.head_branch == 'main'",
-      "&& github.event.workflow_run.event == 'push' && needs.decide.result == 'skipped') ) }}",
+      "|| (needs.decide.result == 'skipped' && needs.identity-change.result == 'success'",
+      "&& needs.identity-change.outputs.changed == 'true') ) }}",
     ].join(' '),
   );
 }
@@ -106,12 +121,19 @@ function assertStage(text: string, entry: string): void {
   const entryName = (parse(entry) as Workflow).name;
   assert.deepEqual(
     doc.on,
-    { workflow_run: { workflows: [entryName, 'Spec identity request'], types: ['completed'] } },
+    {
+      workflow_run: {
+        workflows: [entryName, 'gate-push'],
+        types: ['completed'],
+        branches: ['main', 'step/**'],
+      },
+    },
     'the stage waits for another run',
   );
   assert.deepEqual(doc.permissions, {}, 'the stage grants a permission to every job');
   assert.ok(!/pull_request_target|download-artifact/.test(text), 'the stage names what it must not');
-  assert.deepEqual(Object.keys(doc.jobs).sort(), ['decide', 'spec-identity']);
+  assert.deepEqual(Object.keys(doc.jobs).sort(), ['decide', 'identity-change', 'spec-identity']);
+  assertProbe(doc.jobs['identity-change']!);
   const { ['spec-identity']: identity, ...other } = doc.jobs;
   assertIdentity(identity!);
   assert.ok(!/\bsecrets\.|id-token/.test(JSON.stringify({ ...doc, jobs: other })));
@@ -159,9 +181,8 @@ function assertStage(text: string, entry: string): void {
   );
 }
 
-Then('the loop trusts only its two empty entries and isolates the Spec identity check', function () {
+Then('the loop accepts the step entry and the main gate and isolates the Spec identity check', function () {
   assertEntry(committed(ENTRY));
-  assertProbe();
   assertStage(committed(STAGE), committed(ENTRY));
 });
 
@@ -222,15 +243,23 @@ const STAGE_BREAKS: Record<string, (yaml: string) => string> = {
   'without the guard of the push': (yaml) =>
     at(yaml, "      github.event.workflow_run.event == 'push'\n      && ", '      '),
   'waiting for another workflow': (yaml) =>
+    at(yaml, '    workflows: [Loop entry, gate-push]', '    workflows: [Loop entry, Claude review request]'),
+  'with a probe outside main': (yaml) =>
     at(
       yaml,
-      '    workflows: [Loop entry, Spec identity request]',
-      '    workflows: [Loop entry, Claude review request]',
+      "github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.conclusion",
+      'true && github.event.workflow_run.conclusion',
     ),
-  'with a probe outside main': (yaml) => at(yaml, "github.event.workflow_run.head_branch == 'main'", 'true'),
+  'with a probe from another gate': (yaml) =>
+    at(yaml, '.github/workflows/gate-push.yml', '.github/workflows/gate.yml'),
+  'without resolver merges': (yaml) =>
+    at(yaml, "github.event.workflow_run.event == 'workflow_dispatch'", 'false'),
+  'with unchecked workflow changes': (yaml) =>
+    at(yaml, "needs.identity-change.outputs.changed == 'true'", 'true'),
   'with an undecided stage': (yaml) => at(yaml, "needs.decide.outputs.stage == 'spec'", 'true'),
   'with a shared identity': (yaml) => at(yaml, 'CLAUDE_SPEC_WORKSPACE_ID', 'CLAUDE_REVIEW_WORKSPACE_ID'),
-  'with an identity output': (yaml) => at(yaml, '    needs: decide', '    needs: decide\n    outputs: {}'),
+  'with an identity output': (yaml) =>
+    at(yaml, '    needs: [decide, identity-change]', '    needs: [decide, identity-change]\n    outputs: {}'),
 };
 
 Then('a copy of the entry of the loop {} is refused', function (kind: string) {
@@ -243,6 +272,56 @@ Then('a copy of the stage of the loop {} is refused', function (kind: string) {
   const breakIt = STAGE_BREAKS[kind];
   assert.ok(breakIt !== undefined, `no broken stage named "${kind}"`);
   assert.throws(() => assertStage(breakIt(committed(STAGE)), committed(ENTRY)));
+});
+
+Then('the main identity filter with {string} reports {string}', function (trial: string, expected: string) {
+  const job = (parse(committed(STAGE)) as Workflow).jobs['identity-change']!;
+  const script = job.steps![0]!.run!;
+  const sha = 'a'.repeat(40);
+  const other = { sha, files: [{ filename: 'docs/loop-stage.yml' }] };
+  const changed = { sha, files: [{ filename: '.github/workflows/loop-stage.yml' }] };
+  const pages: Record<string, unknown[]> = {
+    workflow: [changed],
+    'later page': [other, changed],
+    'unrelated merge': [other],
+    'another commit': [other, { ...changed, sha: 'b'.repeat(40) }],
+    'incomplete page': [changed, { sha }],
+    'failed call': [changed],
+    'empty response': [],
+  };
+  const stub = [
+    'gh() {',
+    '  [[ "$*" == "api --paginate repos/cdeust/architect-os/commits/$MERGE_SHA" ]] || return 1',
+    '  printf "%s" "$REPLY_PAGES"',
+    '  [[ "$CASE" != "failed call" ]]',
+    '}',
+  ].join('\n');
+  const dir = mkdtempSync(join(tmpdir(), 'main-gate-'));
+  try {
+    const jq = spawnSync('/bin/sh', ['-c', 'command -v jq'], { encoding: 'utf8' });
+    assert.equal(jq.status, 0);
+    symlinkSync(jq.stdout.trim(), join(dir, 'jq'));
+    const run = spawnSync('/bin/bash', ['-ec', stub + '\n' + script], {
+      cwd: dir,
+      encoding: 'utf8',
+      env: {
+        PATH: dir,
+        GITHUB_REPOSITORY: 'cdeust/architect-os',
+        MERGE_SHA: sha,
+        CASE: trial,
+        GITHUB_OUTPUT: 'output',
+        REPLY_PAGES: pages[trial]!.map((page) => JSON.stringify(page)).join('\n'),
+      },
+    });
+    assert.ifError(run.error);
+    assert.notEqual(run.status, null);
+    const output = join(dir, 'output');
+    assert.equal(run.status === 0, expected !== 'refused', run.stderr);
+    if (expected === 'refused') assert.equal(existsSync(output), false);
+    else assert.equal(readFileSync(output, 'utf8'), 'changed=' + expected + '\n');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 Then('the Spec exchange with {string} ends at {string}', function (trial: string, last: string) {

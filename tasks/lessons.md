@@ -1,5 +1,7 @@
 # Engineering lessons
 
+Exercise both human merges and resolver merges before claiming a post-merge action runs. The resolver merged #344 using the GitHub Actions token. GitHub started the explicitly dispatched main gate and skipped the push-only identity request. A successful pre-merge gate proves neither token issuance nor a completed stage.
+
 Before saying that an owner can merge a blocked PR, check the exact head, the actor and GitHub's PR-level `viewerCanMergeAsAdmin` and `mergeStateStatus`. On [witness PR #8](https://github.com/cdeust/aos-witness/pull/8), the repository reported ADMIN and the ruleset reported pull_requests_only while the PR reported false and BLOCKED.
 
 Before proposing a GitHub App, check the [identity inventory](../docs/design/journal/185.md), the delivery target and the [witness repository](https://github.com/cdeust/aos-witness). Verify installation permissions and actual runs separately. An absent Actions secret alone cannot establish that an App is missing.

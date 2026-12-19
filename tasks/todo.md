@@ -1,5 +1,15 @@
 # Orchestration delivery queue
 
+## Run the playbook on GitHub
+
+- [ ] Verify the Spec identity after human and resolver merges without inference.
+- [ ] Exercise an actual intent merge. Generate and independently review the specification on GitHub.
+- [ ] Read the merged Define on another runner, review the Plan and open its PR.
+- [ ] Bind the build to the merged Plan, review its changes and open the final PR.
+- [ ] Verify a revert PR and the next decision. Keep optional impact previews outside this run.
+
+**Review.** [Journal §351](../docs/design/journal/351.md) records the missed resolver merge and the replay against the actual commits. A successful exchange on GitHub remains required.
+
 ## Codebase observations for hosted Define
 
 - [x] Check the delivery App and the independent verdict on the same witness commit.
