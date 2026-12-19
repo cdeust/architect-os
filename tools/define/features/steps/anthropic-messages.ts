@@ -1,0 +1,339 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { mock } from 'node:test';
+import { Then } from '@cucumber/cucumber';
+import type { SpecAccount, SpecInvocation } from '@architect-os/contracts';
+import { driveHostedDefine } from '../../src/application/drive-spec.js';
+import { anthropicMessages } from '../../src/infrastructure/anthropic-messages.js';
+import { fixture } from './spec-host-recovery.js';
+
+const route = { provider: 'anthropic', model: 'fixture-author' } as const;
+const role: SpecAccount = { route, account: 'spec-ci', billing: 'federated', quota: 1 };
+const turn: SpecInvocation = {
+  invocation_id: 'draft',
+  subagent_type: 'architect',
+  description: 'Draft',
+  prompt: 'Draft as JSON.',
+  model_route: route,
+  model: route.model,
+  isolation: 'none',
+};
+const settings = { account: role.account, limitSeconds: 13, maxTokens: 7 };
+const token = '!synthetic-credential~';
+const options = { ...settings, accessToken: async () => token };
+const reply = {
+  type: 'message',
+  role: 'assistant',
+  id: 'msg_abc',
+  model: route.model,
+  stop_reason: 'end_turn',
+  usage: { output_tokens: settings.maxTokens },
+  content: [
+    { type: 'thinking', thinking: 'private' },
+    { type: 'text', text: ' A ' },
+    { type: 'redacted_thinking', data: 'private' },
+    { type: 'text', text: 'B\n' },
+  ],
+};
+
+Then(
+  'a hosted turn with {string} effort returns the assistant text and its receipt',
+  async (effort: string) => {
+    const calls: unknown[] = [];
+    let deadline: AbortSignal | undefined;
+    const model = anthropicMessages(
+      {
+        ...settings,
+        async accessToken(signal) {
+          deadline = signal;
+          return token;
+        },
+      },
+      async (url, init) => {
+        calls.push({ url, ...init, body: JSON.parse(String(init?.body)) });
+        return Response.json(reply);
+      },
+    );
+    assert.equal(model.billing, 'federated');
+    assert.equal(await model.authorize(role), true);
+    assert.deepEqual(await model.invoke(effort === 'none' ? turn : { ...turn, effort: 'high' }, role), {
+      text: ' A B\n',
+      route,
+      billing: role.billing,
+      account: role.account,
+      session_id: reply.id,
+    });
+    assert.ok(deadline instanceof AbortSignal);
+    assert.deepEqual(calls, [
+      {
+        url: 'https://api.anthropic.com/v1/messages',
+        method: 'POST',
+        redirect: 'error',
+        signal: deadline,
+        headers: {
+          authorization: 'Bearer ' + token,
+          'anthropic-version': '2026-10-21',
+          'content-type': 'application/json',
+        },
+        body: {
+          model: route.model,
+          system: readFileSync(
+            new URL('../../../../packages/sandbox/prompts/spec.md', import.meta.url),
+            'utf8',
+          ),
+          messages: [{ role: 'user', content: turn.prompt }],
+          max_tokens: settings.maxTokens,
+          ...(effort === 'none' ? {} : { output_config: { effort } }),
+        },
+      },
+    ]);
+  },
+);
+
+Then('an unauthorized hosted turn never reaches the token issuer', async () => {
+  let attempts = 0;
+  const model = anthropicMessages(
+    {
+      ...settings,
+      accessToken: async () => {
+        attempts++;
+        return token;
+      },
+    },
+    async () => Response.json(reply),
+  );
+  const other = { ...route, provider: 'openai' as const };
+  const error = { message: 'SPEC_MESSAGES_ROUTE_REFUSED' };
+  const denied: SpecAccount[] = [
+    { ...role, account: 'other' },
+    { ...role, billing: 'api-key' },
+    { ...role, route: other },
+  ];
+  for (const account of denied) {
+    assert.equal(await model.authorize(account), false);
+    await assert.rejects(model.invoke({ ...turn, model_route: account.route }, account), error);
+  }
+  for (const change of [
+    { model: 'other' },
+    { model_route: other },
+    { model_route: { ...route, model: 'other' } },
+  ])
+    await assert.rejects(model.invoke({ ...turn, ...change }, role), error);
+  assert.equal(attempts, 0);
+});
+
+Then('the hosted dispatcher checks both operator limits', () => {
+  for (const change of [
+    { account: ' ' },
+    { limitSeconds: 2147484 },
+    ...[0, -1, 1.5, Infinity, Number.MAX_SAFE_INTEGER + 1].flatMap((value) => [
+      { maxTokens: value },
+      { limitSeconds: value },
+    ]),
+  ])
+    assert.throws(() => anthropicMessages({ ...options, ...change }), {
+      message: 'SPEC_MESSAGES_SETTINGS_INVALID',
+    });
+  anthropicMessages({ ...options, limitSeconds: 2147483, maxTokens: 1 });
+  anthropicMessages({ ...options, limitSeconds: 1 });
+});
+
+Then('the Messages request obeys the Spec byte limit', async () => {
+  const descriptor = JSON.parse(
+    readFileSync(new URL('../../../../packages/sandbox/spec.json', import.meta.url), 'utf8'),
+  );
+  const bound: number = descriptor.authProxy.policy.maxBodyBytes;
+  let issuances = 0;
+  const model = anthropicMessages(
+    {
+      ...settings,
+      async accessToken() {
+        issuances++;
+        return token;
+      },
+    },
+    async () => Response.json(reply),
+  );
+  // Exercise the configured boundary without allocating a 64 MiB request for every mutation.
+  let measured = bound;
+  const byteLength = Buffer.byteLength;
+  const meter = mock.method(Buffer, 'byteLength', (...args: Parameters<typeof byteLength>) =>
+    typeof args[0] === 'string' && args[0].includes(turn.prompt) ? measured : byteLength(...args),
+  );
+  try {
+    await model.invoke(turn, role);
+    measured++;
+    await assert.rejects(model.invoke(turn, role), { message: 'SPEC_REQUEST_TOO_LARGE' });
+    assert.equal(issuances, 1);
+  } finally {
+    meter.mock.restore();
+  }
+});
+
+Then('expiry during token acquisition prevents the Messages request', async () => {
+  const controller = new AbortController();
+  const timer = mock.method(AbortSignal, 'timeout', () => controller.signal);
+  let requests = 0;
+  let received: AbortSignal | undefined;
+  try {
+    const model = anthropicMessages(
+      {
+        ...settings,
+        async accessToken(signal) {
+          received = signal;
+          controller.abort();
+          return token;
+        },
+      },
+      async () => {
+        requests++;
+        return Response.json(reply);
+      },
+    );
+    await assert.rejects(model.invoke(turn, role), { message: 'SPEC_MESSAGE_REFUSED' });
+    assert.deepEqual(
+      timer.mock.calls.map((call) => call.arguments),
+      [[13000]],
+    );
+    assert.equal(received, controller.signal);
+    assert.equal(requests, 0);
+  } finally {
+    timer.mock.restore();
+  }
+});
+
+const overrides: Record<string, object> = {
+  'wrong type': { type: 'error' },
+  'wrong role': { role: 'user' },
+  'missing message ID': { id: undefined },
+  'invalid message ID': { id: 'bad id' },
+  'other model': { model: 'other' },
+  'missing usage': { usage: null },
+  'negative usage': { usage: { output_tokens: -1 } },
+  'fractional usage': { usage: { output_tokens: 1.2 } },
+  'excess usage': { usage: { output_tokens: settings.maxTokens + 1 } },
+  truncation: { stop_reason: 'max_tokens' },
+  refusal: { stop_reason: 'refusal' },
+  'tool block': { content: [...reply.content, { type: 'tool_use' }] },
+  'empty content': { content: [] },
+  'blank text': { content: [{ type: 'text', text: '  ' }] },
+};
+Then(
+  'a hosted turn with {string} is refused after {int} Messages requests',
+  async (fault: string, count: number) => {
+    let requests = 0;
+    let issuances = 0;
+    let rejected: Response | undefined;
+    const model = anthropicMessages(
+      {
+        ...settings,
+        async accessToken() {
+          issuances++;
+          if (fault === 'issuer error') throw Error(token);
+          if (fault === 'empty token') return '';
+          if (fault === 'malformed token') return 'bad token';
+          if (fault === 'token prefix') return ' ' + token;
+          if (fault === 'token suffix') return token + ' ';
+          if (fault === 'non-ASCII token') return 'é';
+          return token;
+        },
+      },
+      async () => {
+        requests++;
+        if (fault === 'transport error') throw Error(token);
+        if (fault === 'missing body') return new Response(null);
+        if (fault === 'malformed JSON') return new Response(token);
+        const status = new Map([
+          ['unauthorized', 401],
+          ['rate limit', 429],
+          ['overloaded', 529],
+        ]).get(fault);
+        if (status) {
+          rejected = new Response(token, { status });
+          return rejected;
+        }
+        return Response.json({ ...reply, ...overrides[fault] });
+      },
+    );
+    await assert.rejects(model.invoke(turn, role), (error: unknown) => {
+      assert.ok(error instanceof Error);
+      assert.equal(error.message, 'SPEC_MESSAGE_REFUSED');
+      assert.equal(error.cause, undefined);
+      assert.deepEqual(Object.keys(error), []);
+      return true;
+    });
+    assert.equal(requests, count);
+    assert.equal(issuances, 1);
+    if (rejected) assert.equal(rejected.bodyUsed, true);
+  },
+);
+
+Then('the shared hosted account stops the reviewer after one {string} draft', async (outcome: string) => {
+  const { config, host } = fixture();
+  const accepted = {
+    source_sha256: 'a'.repeat(64),
+    feature_sha256: createHash('sha256').update(config.feature_description).digest('hex'),
+  };
+  config.intent_source = { path: '/private/intent.md', source_sha256: accepted.source_sha256 };
+  config.prd_context = 'feature';
+  config.drafter = role;
+  config.reviewer = { ...role, route: { ...route, model: 'fixture-reviewer' } };
+  host.verifyIntent = async () => accepted;
+  let requests = 0;
+  const model = anthropicMessages(options, async () => {
+    requests++;
+    return outcome === 'served' ? Response.json(reply) : new Response(token, { status: 401 });
+  });
+  host.authorize = model.authorize;
+  host.invoke = model.invoke;
+  const results: unknown[] = [];
+  const run_id = 'run_host_test';
+  const end = { kind: 'failed', step: 'verify', reason: 'end' };
+  host.call = async (tool, args) => {
+    assert.ok(!JSON.stringify(args).includes(token));
+    if (tool === 'start_pipeline')
+      return JSON.stringify({
+        run_id,
+        state_summary: { planning_stage: 'define', accepted_intent_v1: accepted },
+      });
+    if (tool === 'submit_action_result') {
+      results.push(args['result']);
+      return JSON.stringify({ run_id });
+    }
+    const invocation =
+      results.length === 0
+        ? turn
+        : {
+            ...turn,
+            invocation_id: 'review',
+            model_route: config.reviewer.route,
+            model: config.reviewer.route.model,
+          };
+    const action =
+      results.length >= 2
+        ? end
+        : {
+            kind: 'spawn_subagents',
+            purpose: 'draft',
+            batch_id: invocation.invocation_id,
+            invocations: [invocation],
+          };
+    return JSON.stringify({ run_id, action, __page: { offset: 0, count: 1, total: 1, next_offset: null } });
+  };
+  assert.deepEqual(await driveHostedDefine(host, config), { status: 'failed', run_id, action: end });
+  assert.equal(requests, 1);
+  const draft =
+    outcome === 'served'
+      ? { raw_text: ' A B\n', model_receipt: { ...route, session_id: reply.id } }
+      : { error: 'SPEC_NATIVE_RECEIPT_REFUSED' };
+  assert.deepEqual(results, [
+    { kind: 'subagent_batch_result', batch_id: 'draft', responses: [{ invocation_id: 'draft', ...draft }] },
+    {
+      kind: 'subagent_batch_result',
+      batch_id: 'review',
+      responses: [{ invocation_id: 'review', error: 'SPEC_ACCOUNT_OR_QUOTA_REFUSED' }],
+    },
+  ]);
+  assert.ok(!JSON.stringify(host.load()).includes(token));
+});
