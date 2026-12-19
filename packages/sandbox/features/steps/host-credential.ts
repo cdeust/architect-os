@@ -560,13 +560,24 @@ function profileWith(name: string, home: string): ResolvedProfile {
   });
 }
 
-Given("HOME is set to the scenario's folder", function () {
+function divertHome(world: SandboxWorld) {
   const home = process.env['HOME'];
-  this.cleanups.push(() => {
+  world.cleanups.push(() => {
     if (home === undefined) delete process.env['HOME'];
     else process.env['HOME'] = home;
   });
-  process.env['HOME'] = rootOf(this);
+  process.env['HOME'] = rootOf(world);
+}
+
+Given("HOME is set to the scenario's folder", function () {
+  divertHome(this);
+});
+
+Given('the admitted command uses a HOME distinct from the account home', function () {
+  // The volume launcher already diverted HOME. Changing it again would invalidate
+  // the admission that step:next must verify before reading retained evidence.
+  if (process.env['HOME'] !== join(process.env['ARCHITECT_OS_RUN_DIR']!, 'home')) divertHome(this);
+  assert.notEqual(process.env['HOME'], realpathSync.native(userInfo().homedir));
 });
 
 When('the options of the code tool and of a platform process are made', function () {
