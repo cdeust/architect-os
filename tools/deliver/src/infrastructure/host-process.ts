@@ -37,7 +37,7 @@ export function closedEnvironment(
 
 /**
  * Runs `program` in `cwd` and waits for its end, with `environment` as its whole environment: nothing of this process
- * is added to it. Its three streams are pipes of this call (the default of `spawnSync`): it reads nothing, its standard
+ * is added to it. Its three streams are pipes of this call (the default of `spawnSync`): input is optional, its standard
  * error is captured and dropped, neither returned nor shown. `undefined`: the program did not run to its end (it could
  * not be started, or a signal ended it); a program that exited with a non-zero code is a `Finished` like another.
  */
@@ -46,10 +46,12 @@ export function runToEndBytes(
   args: readonly string[],
   cwd: string,
   environment: Readonly<Record<string, string>>,
+  input?: string,
 ): Finished<Buffer> | undefined {
   const result = spawnSync(program, args, {
     cwd,
     env: environment,
+    input,
     // The lists of a whole tree pass here: the default bound (1 MiB) would end git before its end.
     maxBuffer: 1 << 30,
   });
@@ -62,8 +64,9 @@ export function runToEnd(
   args: readonly string[],
   cwd: string,
   environment: Readonly<Record<string, string>>,
+  input?: string,
 ): Finished | undefined {
-  const finished = runToEndBytes(program, args, cwd, environment);
+  const finished = runToEndBytes(program, args, cwd, environment, input);
   return finished && { status: finished.status, out: finished.out.toString() };
 }
 

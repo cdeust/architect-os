@@ -6,6 +6,7 @@
   "license": "MIT",
   "description": "La boucle sur GitHub : ce que déclenche la fusion d'un artefact dans step/<nom> (docs/design/journal/336.md).",
   "dependencies": {
+    "@architect-os/contracts": "0.1.0",
     "@architect-os/sandbox": "0.1.0",
     "zod": "4.6.7"
   }

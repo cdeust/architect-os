@@ -1,5 +1,17 @@
 # Orchestration delivery queue
 
+## GitHub artifact publication and hosted lifecycle
+
+- [x] Verify the playbook stages against the producer and consumer contracts, the target and the merge decision.
+- [x] Start the change on the target destination and open the ready Intent as a single-file PR. Prove a safe restart on the same input and a refusal on a conflicting one.
+- [ ] Verify on the forge adapter and in memory, run type checking, lint, architecture, description and mutation checks. Record the measured limits.
+- [ ] Drive the independent Define run with the accepted Intent and Codebase evidence. Preserve the reviewed handoff and review together for the Plan job.
+- [ ] Resume Plan from the approved version, bind its independent review and its human approval to Build, then exercise Step, Test and the final PR.
+- [ ] Demonstrate merged artifact and revert triggers on GitHub, delivery, operational monitoring and rollback on a real target. Keep the owner’s merges and deployment decisions explicit.
+- [ ] After that proof, assess additional isolation against actual execution requirements.
+
+**Review.** The originator path passed 2,583 scenarios and 6,583 steps with the loop, descriptive, host-process and port suites. Type checking, formatting and the architecture check passed before the final tree lookup change. The [GitHub readback](../docs/design/journal/337.md) then distinguished a commit identifier from its tree identifier. The runner must verify that correction and the two new refusal cases on the published revision. No live intent was submitted.
+
 ## GitHub loop decision, PR #336
 
 - [x] Recover Claude’s uncommitted changes and Gate run 50488783003 on c89778a7.
