@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { refusalsOf, refusalsSentence, type StageRepository } from '@architect-os/sandbox';
+import { refusalsOf, refusalsSentence, type StageGate } from '@architect-os/sandbox';
 import { join, resolve } from 'node:path';
 import { specPlanningConfig } from '@architect-os/contracts';
 import type { ApiPricing } from '@architect-os/contracts';
@@ -23,8 +23,8 @@ export interface PlanSpecPorts {
   readonly meter: UsageMeter;
   readonly pricing: ApiPricing;
   readonly ledger: (session: string) => CostLedger;
-  /** The repository of the worktree whose branch `step/<plan step>` receives each accepted gate (journal §333). */
-  readonly stages: () => StageRepository;
+  /** The work branch `step/<plan step>` that receives each accepted gate, and the issuer of its receipts (§333). */
+  readonly stages: () => StageGate;
 }
 
 const USAGE = 'usage: plan:spec <start|resume> <session> <prd-gen-plugin-root> <request.json>';

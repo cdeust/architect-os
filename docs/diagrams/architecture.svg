@@ -222,17 +222,18 @@ label = 12 mono
 </g>
 <!-- place intent-spec 6 -->
 <!-- brick intent-committed -->
-<g id="brick-intent-committed" role="group" aria-label="The intent file, committed by name · gap C-2" data-status="gap">
-<title>The intent file, committed by name · gap C-2</title>
-<desc>spec.md and plan.md are laid out by the host from the contract and committed with the Step (§282). Open: intent.md, which no approved Plan binds yet.</desc>
+<g id="brick-intent-committed" role="group" aria-label="Each stage committed at its gate · gap C-2" data-status="gap">
+<title>Each stage committed at its gate · gap C-2</title>
+<desc>intent.md, spec.md and plan.md are accepted at the terminal and committed by the host on the step branch, each with an issuer receipt (§333). Open: a role per file, Spec&apos;s hidden-character cases at the pin, a real run through the gates.</desc>
 <path d="M86 946H526Q536 946 536 956V1106Q536 1132 510 1132H76Q66 1132 66 1122V966Q66 946 86 946Z" fill="#e2ddd6"/>
 <path d="M84 940H524Q534 940 534 950V1100Q534 1126 508 1126H74Q64 1126 64 1116V960Q64 940 84 940Z" fill="#eae4d5" stroke="#dad5ce"/>
 <rect x="88" y="961" width="12" height="14" rx="3" fill="#845b00" stroke="#845b00"/>
 <text x="106" y="972" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#845b00">gap C-2</text>
-<text x="88" y="1002" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The intent file, committed by name</text>
-<text x="88" y="1028" data-type-role="brick-text" font-size="15" fill="#4b4038">spec.md and plan.md are laid out by the host from the contract</text>
-<text x="88" y="1048" data-type-role="brick-text" font-size="15" fill="#4b4038">and committed with the Step (§282). Open: intent.md, which no</text>
-<text x="88" y="1068" data-type-role="brick-text" font-size="15" fill="#4b4038">approved Plan binds yet.</text>
+<text x="88" y="1002" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Each stage committed at its gate</text>
+<text x="88" y="1028" data-type-role="brick-text" font-size="15" fill="#4b4038">intent.md, spec.md and plan.md are accepted at the terminal</text>
+<text x="88" y="1048" data-type-role="brick-text" font-size="15" fill="#4b4038">and committed by the host on the step branch, each with an</text>
+<text x="88" y="1068" data-type-role="brick-text" font-size="15" fill="#4b4038">issuer receipt (§333). Open: a role per file, Spec&apos;s</text>
+<text x="88" y="1088" data-type-role="brick-text" font-size="15" fill="#4b4038">hidden-character cases at the pin, a real run through the gates.</text>
 <text x="88" y="1108" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Capture intent, p. 11-13</text>
 </g>
 <!-- place intent-spec 7 -->

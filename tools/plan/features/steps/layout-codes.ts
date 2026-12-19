@@ -3,14 +3,7 @@
 // exact settings.
 import { Then } from '@cucumber/cucumber';
 import assert from 'node:assert/strict';
-import {
-  codeSpan,
-  commandLine,
-  duration,
-  host,
-  hostWords,
-  textBlock,
-} from '@architect-os/contracts';
+import { codeSpan, commandLine, duration, host, hostWords, textBlock } from '@architect-os/contracts';
 import { glossary, inWords } from '@architect-os/contracts';
 import { settingLines } from '../../src/application/summary.js';
 import { loadPlanForm } from '../../src/infrastructure/forms.js';

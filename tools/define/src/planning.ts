@@ -5,7 +5,7 @@ import {
   commitStage,
   StageRefusal,
   type Stage,
-  type StageRepository,
+  type StageGate,
 } from '@architect-os/sandbox';
 import { hasAdmittedRun } from '@architect-os/sandbox/runtime-context';
 import { privateStateDirectory } from '@architect-os/sandbox/state-journal';
@@ -54,7 +54,7 @@ export interface PlanningRun {
 export interface PlanningOperator {
   readonly terminal: IntentTerminal;
   /** Opened at the first gate: a run refused before it reads no repository. */
-  readonly stages: () => StageRepository;
+  readonly stages: () => StageGate;
 }
 
 const digest = (text: string) => createHash('sha256').update(text).digest('hex');
@@ -111,7 +111,8 @@ export async function runSpecPlanning(
             ...journal,
             call,
             checkStartup,
-            verifyIntent: () => confirmIntent(config, run.resume, operator.terminal, gate(operator, config, 'intent')),
+            verifyIntent: () =>
+              confirmIntent(config, run.resume, operator.terminal, gate(operator, config, 'intent')),
             readPolicy: readPlanningPolicy,
             authorize: (account) => run.model.authorize(account),
             invoke: (invocation, account) => run.model.invoke(invocation, account),

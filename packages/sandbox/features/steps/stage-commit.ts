@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { InMemoryStageRepository } from '../../src/in-memory-stage-repository.js';
+import { InMemoryStageReceipts, InMemoryStageRepository } from '../../src/in-memory-stage-repository.js';
 import { PASS_IDENTITY } from '../../src/pass-commit.js';
 import {
   bytesDigest,
@@ -12,6 +12,9 @@ import {
   stageSubject,
   STAGES,
   type Stage,
+  type StageGate,
+  type StageReceipt,
+  StageRefusal,
   type StageRepository,
 } from '../../src/stage-commit.js';
 import { gitStageRepository } from '../../src/stage-repository.js';
@@ -41,10 +44,22 @@ interface StageDriver {
 
 interface StageScene {
   driver: StageDriver;
+  /** The receipts of the issuer, held in memory: their own contract is stage-receipts.feature. */
+  receipts: InMemoryStageReceipts;
+  /** The commit of each gate committed, by its stage. */
+  gates: Partial<Record<Stage, string>>;
   before?: string;
   committed?: string;
   refusal?: unknown;
+  /** The last receipt the issuer recorded, when a scenario watches it. */
+  recorded?: StageReceipt;
 }
+
+/** The work branch of the scene: its repository and the issuer of its receipts. */
+const gateOf = (current: StageScene): StageGate => ({
+  repository: current.driver.repository,
+  receipts: current.receipts,
+});
 
 const scene = (world: SandboxWorld) => stored<StageScene>(world, 'stageScene');
 const text = (raw: string) => withComposedCredentials(raw).replaceAll('\\n', '\n');
@@ -122,7 +137,11 @@ function gitDriver(world: SandboxWorld, branch: string): StageDriver {
 
 Given('a stage repository {string} on the branch {string}', function (adapter: string, branch: string) {
   const driver = adapter === 'git' ? gitDriver(this, branch) : memoryDriver(branch);
-  this.state['stageScene'] = { driver } satisfies StageScene;
+  this.state['stageScene'] = {
+    driver,
+    receipts: new InMemoryStageReceipts(),
+    gates: {},
+  } satisfies StageScene;
 });
 
 /** The gate commits of a scenario: each stage's document is `<stage> of demo`. */
@@ -130,24 +149,28 @@ function commitGate(world: SandboxWorld, stage: Stage, series: string, content: 
   const current = scene(world);
   current.before = current.driver.head();
   try {
-    current.committed = commitStage(current.driver.repository, {
+    current.committed = commitStage(gateOf(current), {
       series,
       stage,
       bytes: Buffer.from(content),
       seconds: 1_766_000_000,
     });
+    current.gates[stage] = current.committed;
     current.refusal = undefined;
   } catch (error) {
     current.refusal = error;
   }
 }
 
-Given('the host has committed the gates {string} of the series {string}', function (list: string, series: string) {
-  for (const stage of list === 'none' ? [] : (list.split(' ') as Stage[])) {
-    commitGate(this, stage, series, `${stage} of ${series}\n`);
-    assert.equal(scene(this).refusal, undefined, String(scene(this).refusal));
-  }
-});
+Given(
+  'the host has committed the gates {string} of the series {string}',
+  function (list: string, series: string) {
+    for (const stage of list === 'none' ? [] : (list.split(' ') as Stage[])) {
+      commitGate(this, stage, series, `${stage} of ${series}\n`);
+      assert.equal(scene(this).refusal, undefined, String(scene(this).refusal));
+    }
+  },
+);
 
 When(
   'the host commits the gate {string} of the series {string} with {string}',
@@ -162,6 +185,76 @@ const hostPlan = (body = stageBody('plan', bytesDigest(Buffer.from('plan\n')))) 
   body,
 });
 
+/** The receipt the issuer holds for the gate `stage` of the scene. */
+function receiptOf(current: StageScene, stage: Stage) {
+  const commit = current.gates[stage]!;
+  const receipt = current.receipts.read(commit);
+  assert.ok(receipt, `no receipt for the gate ${stage}`);
+  return { commit, receipt };
+}
+
+/** What a scenario changes of the receipts the issuer holds, by hand, as a writer of the authority could. */
+const RECEIPT_CASES: Record<string, (current: StageScene) => void> = {
+  'the receipt of the gate "plan" removed': (current) => {
+    current.receipts.forget(receiptOf(current, 'plan').commit);
+  },
+  'the receipt of the gate "spec" recorded for another document': (current) => {
+    const { commit, receipt } = receiptOf(current, 'spec');
+    current.receipts.put(commit, { ...receipt, sha256: bytesDigest(Buffer.from('another\n')) });
+  },
+  'the receipt of the gate "intent" naming the gate "spec"': (current) => {
+    const { commit, receipt } = receiptOf(current, 'intent');
+    current.receipts.put(commit, { ...receipt, stage: 'spec' });
+  },
+  'the receipts of the gates "intent" and "spec" swapped': (current) => {
+    const intent = receiptOf(current, 'intent');
+    const spec = receiptOf(current, 'spec');
+    current.receipts.put(intent.commit, spec.receipt);
+    current.receipts.put(spec.commit, intent.receipt);
+  },
+  'the receipt of the gate "spec" naming another series': (current) => {
+    const { commit, receipt } = receiptOf(current, 'spec');
+    current.receipts.put(commit, { ...receipt, series: 'other' });
+  },
+};
+
+Given('the issuer fails to record a receipt', function () {
+  const current = scene(this);
+  current.receipts.record = () => {
+    throw new StageRefusal('STAGE_RECEIPT_UNWRITTEN', 'intent');
+  };
+});
+
+Given(
+  'a commit of the host of the gate {string} of the series {string} with {string}, without its receipt',
+  function (stage: Stage, series: string, content: string) {
+    const bytes = Buffer.from(text(content));
+    scene(this).driver.commitAs(
+      'host',
+      { subject: stageSubject(stage, series), body: stageBody(stage, bytesDigest(bytes)) },
+      { [stagePath(series, stage)]: text(content) },
+    );
+  },
+);
+
+Then('the receipt the issuer recorded names a commit the branch does not hold', function () {
+  const current = scene(this);
+  const recorded = current.recorded!;
+  assert.deepEqual(current.receipts.read(recorded.commit), recorded);
+  assert.notEqual(recorded.commit, current.driver.head());
+  // The branch holds no gate: the orphan receipt names a commit no chain of the series reads.
+  assert.throws(
+    () => stageChain(gateOf(current), current.driver.head(), 'demo'),
+    (error: unknown) => error instanceof Error && error.message === 'STAGE_CHAIN_MISSING: intent',
+  );
+});
+
+Given(/^the receipts of the issuer have (.+)$/, function (change: string) {
+  const play = RECEIPT_CASES[change];
+  assert.ok(play, `unknown change: ${change}`);
+  play(scene(this));
+});
+
 const CASES: Record<string, (driver: StageDriver) => void> = {
   'nothing more': () => undefined,
   'its head detached': (driver) => driver.detach(),
@@ -173,11 +266,15 @@ const CASES: Record<string, (driver: StageDriver) => void> = {
   'a later commit removing "steps/demo/spec.md"': (driver) =>
     driver.commitAs('own', { subject: 'later', body: '' }, { 'steps/demo/spec.md': undefined }),
   'a second host commit of the gate "plan" adding "steps/demo/x"': (driver) =>
-    driver.commitAs('host', hostPlan(stageBody('plan', bytesDigest(Buffer.from('x\n')))), { 'steps/demo/x': 'x\n' }),
+    driver.commitAs('host', hostPlan(stageBody('plan', bytesDigest(Buffer.from('x\n')))), {
+      'steps/demo/x': 'x\n',
+    }),
   'a host commit of the gate "plan" adding two files': (driver) =>
     driver.commitAs('host', hostPlan(), { [PLAN]: 'plan\n', 'other.txt': 'other\n' }),
   'a host commit of the gate "plan" whose body names another file': (driver) =>
-    driver.commitAs('host', hostPlan(stageBody('spec', bytesDigest(Buffer.from('plan\n')))), { [PLAN]: 'plan\n' }),
+    driver.commitAs('host', hostPlan(stageBody('spec', bytesDigest(Buffer.from('plan\n')))), {
+      [PLAN]: 'plan\n',
+    }),
   'a host merge of the gate "plan"': (driver) => driver.merge(hostPlan()),
   'a host commit of the gate "plan" adding an executable': (driver) =>
     driver.commitAs('host', hostPlan(), { [PLAN]: 'plan\n' }, '100755'),
@@ -197,10 +294,15 @@ Given('another commit moves the branch {string} just before the advance', functi
   const current = scene(this);
   const { driver } = current;
   const inner = driver.repository;
+  const record = current.receipts.record.bind(current.receipts);
+  current.receipts.record = (receipt) => {
+    current.recorded = receipt;
+    record(receipt);
+  };
   driver.repository = {
     head: () => inner.head(),
     clean: () => inner.clean(),
-    hostCommits: (commit) => inner.hostCommits(commit),
+    commitsNaming: (commit, naming) => inner.commitsNaming(commit, naming),
     changes: (commit) => inner.changes(commit),
     read: (commit, path) => inner.read(commit, path),
     treeWith: (commit, path, bytes) => inner.treeWith(commit, path, bytes),
@@ -214,15 +316,12 @@ Given('another commit moves the branch {string} just before the advance', functi
   };
 });
 
-Then(
-  'the head of the stage repository adds only {string} over its one parent',
-  function (path: string) {
-    const { driver } = scene(this);
-    const head = driver.head();
-    assert.deepEqual(driver.added(head), [path]);
-    assert.equal(driver.describe(head).parents.length, 1);
-  },
-);
+Then('the head of the stage repository adds only {string} over its one parent', function (path: string) {
+  const { driver } = scene(this);
+  const head = driver.head();
+  assert.deepEqual(driver.added(head), [path]);
+  assert.equal(driver.describe(head).parents.length, 1);
+});
 
 Then(
   "the head of the stage repository is the host's commit {string} for {string} of {string}",
@@ -235,7 +334,11 @@ Then(
     const stage = file.replace(/\.md$/, '') as Stage;
     assert.deepEqual(
       { author: described.author, subject: described.subject, body: described.body },
-      { author: PASS_IDENTITY.email, subject, body: stageBody(stage, bytesDigest(Buffer.from(text(content)))) },
+      {
+        author: PASS_IDENTITY.email,
+        subject,
+        body: stageBody(stage, bytesDigest(Buffer.from(text(content)))),
+      },
     );
     assert.equal(described.parents[0], current.before);
   },
@@ -253,13 +356,19 @@ Then(
 Then(
   'the chain of the series {string} holds the three gates in order, the plan at the head',
   function (series: string) {
-    const { driver } = scene(this);
-    const chain = stageChain(driver.repository, driver.head(), series);
+    const current = scene(this);
+    const { driver } = current;
+    const chain = stageChain(gateOf(current), driver.head(), series);
     assert.equal(chain.plan.commit, driver.head());
     assert.equal(driver.describe(chain.plan.commit).parents[0], chain.spec.commit);
     assert.equal(driver.describe(chain.spec.commit).parents[0], chain.intent.commit);
-    for (const stage of STAGES)
-      assert.equal(chain[stage].sha256, bytesDigest(Buffer.from(driver.fileText(stagePath(series, stage))!)));
+    for (const stage of STAGES) {
+      const sha256 = bytesDigest(Buffer.from(driver.fileText(stagePath(series, stage))!));
+      assert.equal(chain[stage].sha256, sha256);
+      // Each gate has the receipt the issuer recorded when the operator accepted it: what the commit says, nothing else.
+      const { commit } = chain[stage];
+      assert.deepEqual(current.receipts.read(commit), { version: 1, series, stage, sha256, commit });
+    }
   },
 );
 
@@ -283,10 +392,13 @@ Then('the gate commit is the head and the branch has not moved', function () {
   assert.equal(current.driver.head(), current.before);
 });
 
-Then('reading the chain of the series {string} is refused with {string}', function (series: string, code: string) {
-  const { driver } = scene(this);
-  assert.throws(
-    () => stageChain(driver.repository, driver.head(), series),
-    (error: unknown) => error instanceof Error && error.message === code,
-  );
-});
+Then(
+  'reading the chain of the series {string} is refused with {string}',
+  function (series: string, code: string) {
+    const current = scene(this);
+    assert.throws(
+      () => stageChain(gateOf(current), current.driver.head(), series),
+      (error: unknown) => error instanceof Error && error.message === code,
+    );
+  },
+);

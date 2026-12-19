@@ -215,6 +215,15 @@ Feature: The production issuer writes a Step admission receipt only for what it 
 
     Examples:
       | change                                                         | code                           |
+      | a work branch without its gates                                | ADMIT_STAGE_CHAIN_MISSING: intent |
+      | a gate of the Plan without its receipt                         | ADMIT_STAGE_RECEIPT_MISSING: plan |
+      | a commit of the host forging the gate of the Plan              | ADMIT_STAGE_RECEIPT_MISSING: plan |
+      | a receipt of the specification for another document            | ADMIT_STAGE_RECEIPT_MISMATCH: spec |
+      | the receipts of the intent and of the specification swapped    | ADMIT_STAGE_RECEIPT_REPLAYED: intent |
+      | a receipt of the specification from another series             | ADMIT_STAGE_RECEIPT_REPLAYED: spec |
+      | a receipt of the intent naming the gate of the Plan            | ADMIT_STAGE_RECEIPT_ORDER: intent |
+      | a receipt of the Plan readable by the group                    | ADMIT_STAGE_RECEIPT_UNREADABLE |
+      | a specification other than the one accepted at its gate        | ADMIT_STAGE_DOCUMENT_MISMATCH: spec |
       | no specimens                                                   | ADMIT_SPECIMENS_REQUIRED       |
       | an empty specimen list                                         | ADMIT_SPECIMENS_REQUIRED       |
       | a missing build specimen                                       | ADMIT_SPECIMENS_DISAGREE       |

@@ -18,13 +18,18 @@ skill of the plugin runs. Every subcommand ends in the same host entries as the 
 
 ## What the operator alone does
 
-Two acts belong to the operator. No session, script or assistant may perform them (`CLAUDE.md`, hard boundaries):
+These acts belong to the operator. No session, script or assistant may perform them (`CLAUDE.md`, hard boundaries):
 
 - **Approving the Plan.** `plan-approve` prints the Markdown Plan and waits for `approve` typed at a terminal. Redirected
   input or output records no decision (`PLAN_APPROVAL_TERMINAL_REQUIRED`), and no command accepts the path of a decision
   file ([journal §172](design/journal/172.md)). The rehearsal stopped there. Everything after the approval below is
   expected output, taken from the offline scenarios and from the real run of 6 December 2026
   ([journal §162](design/journal/162-premiere-boucle-reelle-clsx.md)). This rehearsal did not measure it.
+- **Answering Spec and accepting each gate.** Every question of Spec, the intent, the specification and the Plan are
+  answered at the operator's terminal; each accepted gate is one commit of the host on `step/$NAME`, with its receipt
+  in the host authority directory, and the Step refuses a branch without the three in order
+  ([journal §333](design/journal/333.md)). An accepted gate cannot be replaced: to correct an accepted specification,
+  plan again under a new name.
 - **Accepting the intent.** `plan-start` shows the intent as Define will read it, with the digest of the file and of
   the text, and waits for `accept` typed at a terminal. Without a terminal it refuses, and any other word stops it; the
   rules of reading and refusal are in [journal §191](design/journal/191.md). Only the requester's final correction belongs in an accepted
@@ -40,7 +45,7 @@ Two acts belong to the operator. No session, script or assistant may perform the
 | A runtime root of 43 bytes or fewer, on a volume with more than 32 GiB free | `D=$(mktemp -d /short/path/on/a/large/volume/dmo-XXXX)`, then `mkdir "$D/r"` and its marker ([Workstation](workstation.md)) | `./aos -- npm ci --ignore-scripts` exits 0                               |
 | The launcher type-checks (a prerequisite)                                   | `./aos -- npm ci --ignore-scripts`, then `./aos -- npm run typecheck`                                                       | the typecheck exits 0                                                    |
 | The API key command, for `ARCHITECT_OS_CLAUDE_AUTH=api-key`                 | `~/.config/architect-os/api-key-command.json`, mode 0600, written by the owner ([journal §197](design/journal/197.md))      | the smoke test below answers `OK`                                        |
-| The Spec producer pinned at `2ef5006e`                                      | [Pin the Spec producer](define.md#pin-the-spec-producer), run from `$D`                                                     | `mcp-server/index.js: OK` twice, in about 5 s                            |
+| The Spec producer pinned at `fc3a0212`                                      | [Pin the Spec producer](define.md#pin-the-spec-producer), run from `$D`                                                     | `mcp-server/index.js: OK` twice, in about 5 s                            |
 | GitHub CLI signed in as an account that can push to the target              | `gh auth status`                                                                                                            | `gh pr list -R cdeust/clsx-aos-demo` answers                             |
 | The target repository cloned once, as `TARGET_CLONE`                        | `git clone https://github.com/cdeust/clsx-aos-demo.git`, remote `origin`                                                    | `git -C "$TARGET_CLONE" fetch origin` exits 0                            |
 
@@ -71,7 +76,7 @@ export ARCHITECT_OS_RUNTIME_ROOT="$D/r" ARCHITECT_OS_CLAUDE_AUTH=api-key
 L=/absolute/path/of/the/launcher/checkout
 AOS="$L/plugins/architect-os/cli/architect-os-deliver"
 P="$D/p"; mkdir -m 700 "$P"
-S="$D/spec-2ef5006e3575d58d1e522b448583ac000561327d"
+S="$D/spec-fc3a0212ef1f65d20d898a46c80ecf0f95f4ce6f"
 NAME=map-entries-demo   # a new name for every run: a delivered branch aos/<name> is never reused
 TARGET_CLONE=/absolute/path/of/the/clsx-aos-demo/clone
 ```
@@ -145,7 +150,7 @@ Then the request, with the pinned revision and the intent in place of a descript
 
 ```sh
 "$AOS" request --launcher "$L" --step "$NAME" --intent "$P/intent.md" \
-  --spec-revision 2ef5006e3575d58d1e522b448583ac000561327d \
+  --spec-revision fc3a0212ef1f65d20d898a46c80ecf0f95f4ce6f \
   --request-out "$P/request.json" --policy-out "$P/policy.gen.json" \
   --target "$P/target.json" --worktree "$W" --quota 60 --request-size tiny
 ```
@@ -180,19 +185,23 @@ cd "$W" && "$AOS" plan-start --launcher "$L" --worktree "$W" --session "$NAME" \
 ```
 
 Run it in the operator's own terminal. The host prints the intent as Define will read it and its two digests, then
-asks `Type accept to start Define with this revision, or stop to correct it:`. Type `accept` and press Enter. Spec then
-receives the accepted intent and skips its scope question, then asks its clarifications: the command ends with exit 1
-and `{"status":"question","run_id",…,"action_sha256",…,"action":{"header":"Round 1: …","options":[…]}}`. Write each
-answer to a new file and give it back. `plan-resume` asks no terminal, so it runs with its input closed:
+asks `Type accept to start Define with this revision, or stop to correct it:`. Type `accept` and press Enter: the host commits the
+intent as `steps/$NAME/intent.md` on `step/$NAME` ([journal §333](design/journal/333.md)). Spec then receives the
+accepted intent and skips its scope question, then asks its clarifications **in the same terminal**: each question is
+shown with its numbered options; type a label, the numbers of the options, or your own words where the question admits
+them. No file answers Spec: `--answer` is refused by name (`SPEC_ANSWER_ARGUMENT_REFUSED`). After an interruption,
+`plan-resume` takes up the same session, at a terminal too:
 
 ```sh
-printf '%s\n' '{"run_id":"<run_id>","action_sha256":"<action_sha256>","selected":["<exact label of the option>"],"freeform":""}' > "$P/answer-1.json"
 cd "$W" && "$AOS" plan-resume --launcher "$L" --worktree "$W" --session "$NAME" \
-  --spec-root "$S" --request "$P/request.json" --answer "$P/answer-1.json" </dev/null
+  --spec-root "$S" --request "$P/request.json"
 ```
 
 After the clarification rounds Spec asks `Asked 4 questions. Proceed?`. Answer `proceed`, then wait for the drafting by
-`claude-fable-5-2`, the review by `claude-opus-5-5` and the self-check. Expected at the end (exit 0):
+`claude-fable-5-2`, the review by `claude-opus-5-5` and the self-check. Once its review passed the Define, Spec stops
+on `define_acceptance`: the host shows the specification, `spec.md` as a person reads it, and asks you to type
+`accept`. On `accept` it commits `steps/$NAME/spec.md` on the branch and lets Spec draft the Plan from that Define; any
+other word stops the run (`failed`). Expected at the end (exit 0):
 
 ```text
 {"status":"reviewed","run_id":"run_…","step":"<name>","define":"$D/r/state/spec-planning/<name>/define.json","reviewed_plan":"…/reviewed-plan.json"}
@@ -277,10 +286,13 @@ Before the approval, both following commands refuse by name and write nothing:
 That is the boundary to show. The operator then types, in their own terminal:
 
 ```sh
-"$AOS" plan-approve --launcher "$L" --define "$P/define.json" --plan "$P/reviewed-plan.json" --policy "$P/policy.json"
+"$AOS" plan-approve --launcher "$L" --define "$P/define.json" --plan "$P/reviewed-plan.json" --policy "$P/policy.json" \
+  --worktree "$W"
 ```
 
-It prints the same Markdown and asks for confirmation on standard error. Type `approve` and press Enter. The issuer
+It first checks that `step/$NAME` holds the accepted intent and specification, each with its receipt, and that the
+Plan's `spec.md` is the accepted one. It prints the same Markdown and asks for confirmation on standard error. Type
+`approve` and press Enter. The host commits `steps/$NAME/plan.md` on the branch with its receipt, then the issuer
 records `approval.<approval_sha256>.json` in `~/.config/architect-os/step-admission`, a directory that every sandbox
 profile denies to the sessions.
 
@@ -324,7 +336,7 @@ $0.20 cache read; Opus 5.5 at $4, $20, $5 and $0.20; Sonnet 5.5 at $2, $10, $2.5
 They price every cache write at the 5-minute rate (the replay above gives $12.94 for the four runs, the table's
 rounded rows $12.92); at the 1-hour rate they would cost $16.31. Since §283 `plan:spec` prints this estimate itself, from `tools/define/pricing.json`.
 
-The four runs ran the producer pinned before §324, with a plain description and Spec's clarifications (the column below). Their figures are the only ones measured; none is a run of the producer pinned at `2ef5006e`.
+The four runs ran the producer pinned before §324, with a plain description and Spec's clarifications (the column below). Their figures are the only ones measured; none is a run of the producer pinned at `fc3a0212`.
 
 | Run | Launcher           | Size     | Clarifications | Outcome                                               | Wall time   | Model calls                | Estimated cost |
 | --- | ------------------ | -------- | -------------- | ----------------------------------------------------- | ----------- | -------------------------- | -------------- |

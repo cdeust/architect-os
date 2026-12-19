@@ -19,8 +19,16 @@ import {
   type NextAdmissionRequest,
   type ProofRequest,
 } from '@architect-os/sandbox/step-admission-issuer';
+import { hostStageGate } from '@architect-os/sandbox/stage-issuer';
 import type { PlanApprovalDecision } from '@architect-os/contracts';
+import type { StageGate } from '@architect-os/sandbox';
 import { insideCheckout } from './publish.js';
+
+/**
+ * La branche de travail du worktree lié `worktree` et l'émetteur des reçus de ses portes, où `plan approve` commite le
+ * Plan approuvé et enregistre le reçu de sa porte (journal §333).
+ */
+export const planStageGate = (worktree: string): StageGate => hostStageGate(worktree);
 
 /**
  * Ce qu'un écrivain refusé du répertoire d'autorité a créé et laissé (`AdmissionRefusal.left`), du plus profond au moins

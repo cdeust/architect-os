@@ -36,7 +36,8 @@ export interface OperatorHost {
 const digest = (text: string) => createHash('sha256').update(text).digest('hex');
 
 /** The gate's question is Spec's contract, byte for byte: two options, `accept` then `stop`, one to choose. */
-const contractQuestion = (question: Question): boolean => isDeepStrictEqual(question, DEFINE_ACCEPTANCE_QUESTION);
+const contractQuestion = (question: Question): boolean =>
+  isDeepStrictEqual(question, DEFINE_ACCEPTANCE_QUESTION);
 
 /** The review the routes of the request name: who drafts the Define and who reviews it. */
 export function requestReview(config: SpecPlanningConfig): Review {
@@ -63,7 +64,11 @@ async function acceptDefine(
   // The journal keeps the operator's `accept` and the digest Spec records for it (`accepted_define.define_sha256`):
   // `done` must give back that Define, whatever the state of Spec on disk says.
   if (accepted)
-    state.define_acceptance = { answer: 'accept', define_sha256: digest(define), spec_sha256: digest(document) };
+    state.define_acceptance = {
+      answer: 'accept',
+      define_sha256: digest(define),
+      spec_sha256: digest(document),
+    };
   return {
     kind: 'user_answer',
     question_id: question.question_id,

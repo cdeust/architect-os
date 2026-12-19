@@ -176,6 +176,12 @@ export function passedProducer(
   // A run whose acceptance was written in Spec's state on disk by hand: Spec serves its Plan without any pause.
   let gate: Gate = change === 'accepted on the disk of Spec' ? 'accept' : 'open';
   let reads = 0;
+  // Whether the last action Spec gave is its pause: #494 serves the Define then, and after an `accept` only.
+  let paused = false;
+  // What the MCP adapter of the host (prd-gen.ts) throws for an error result, such as #494's `define_not_accepted`.
+  const notAccepted = () => {
+    throw Error('SPEC_TOOL_REFUSED: get_pipeline_state');
+  };
   const call = async (tool: string, args: Record<string, unknown>) => {
     if (tool === 'start_pipeline') {
       assert.deepEqual(args, {
@@ -201,18 +207,21 @@ export function passedProducer(
     assert.equal(tool, 'get_pipeline_state');
     if (args['format'] === 'action') {
       assert.deepEqual(args, { run_id, format: 'action', invocation_offset: 0 });
-      return json({ ...page(gateAction(change, gate, ++reads)), run_id });
+      const action = gateAction(change, gate, ++reads) as { kind: string };
+      paused = action.kind === 'ask_user';
+      return json({ ...page(action), run_id });
     }
     if (args['format'] === 'define_handoff_v1') {
       assert.deepEqual(args, { run_id, format: 'define_handoff_v1' });
       assert.ok(define.endsWith('\n'));
+      if (!paused && gate !== 'accept') notAccepted();
       // A producer that gives `done` another Define than the one it showed at the gate.
       if (gate === 'accept' && change === 'Define changed after the gate') return define.slice(0, -2) + ' }';
       return define.slice(0, -1);
     }
     assert.deepEqual(args, { run_id, format: 'reviewed_plan_v1', plan_step: proposal.step });
     // Spec #494 serves no Plan format while the pause waits for `accept`: the error result of the MCP tool.
-    if (gate !== 'accept') throw Error(JSON.stringify({ error: { code: 'define_not_accepted' } }));
+    if (gate !== 'accept') notAccepted();
     return JSON.stringify(receipt);
   };
   return { call, define, receipt, binding };
@@ -1172,32 +1181,35 @@ Then('the Spec wire decoder refuses a digest with a {string}', function (positio
   );
 });
 
-Then('the gate of the specification ends {string} with {string}', async function (change: string, ending: string) {
-  const { host, files, config, gate } = fixture();
-  host.call = passedProducer(config, change).call;
-  gate.accept = change !== 'stopped at the gate';
-  if (change === 'specification changed after the gate') {
-    const shown = host.acceptSpecification;
-    host.acceptSpecification = async (document) => {
-      host.specification = (define, review) => specificationOf(define, review) + 'changed\n';
-      return shown(document);
-    };
-  }
-  const drive = driveSpec(host, config, false);
-  if (ending === 'failed') {
-    assert.equal((await drive).status, 'failed');
-    assert.equal(host.load()?.define_acceptance, undefined);
-  } else await assert.rejects(drive, (error: Error) => error.message.includes(ending));
-  // No Define and no Plan leave a run whose specification the operator did not accept as shown.
-  assert.equal(files.size, 0);
-  const asked = [
-    'no gate',
-    'accepted on the disk of Spec',
-    'reordered options',
-    'multi select',
-    'third option',
-    'free question',
-    'reworded question',
-  ];
-  assert.equal(gate.shown.length, asked.includes(change) ? 0 : 1);
-});
+Then(
+  'the gate of the specification ends {string} with {string}',
+  async function (change: string, ending: string) {
+    const { host, files, config, gate } = fixture();
+    host.call = passedProducer(config, change).call;
+    gate.accept = change !== 'stopped at the gate';
+    if (change === 'specification changed after the gate') {
+      const shown = host.acceptSpecification;
+      host.acceptSpecification = async (document) => {
+        host.specification = (define, review) => specificationOf(define, review) + 'changed\n';
+        return shown(document);
+      };
+    }
+    const drive = driveSpec(host, config, false);
+    if (ending === 'failed') {
+      assert.equal((await drive).status, 'failed');
+      assert.equal(host.load()?.define_acceptance, undefined);
+    } else await assert.rejects(drive, new RegExp(`^Error: ${ending}$`));
+    // No Define and no Plan leave a run whose specification the operator did not accept as shown.
+    assert.equal(files.size, 0);
+    const asked = [
+      'no gate',
+      'accepted on the disk of Spec',
+      'reordered options',
+      'multi select',
+      'third option',
+      'free question',
+      'reworded question',
+    ];
+    assert.equal(gate.shown.length, asked.includes(change) ? 0 : 1);
+  },
+);

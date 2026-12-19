@@ -351,7 +351,8 @@ function loggedLinks(world: SandboxWorld, failing?: { file: string; code: string
   const steps = join(own(world).repository, 'steps');
   const log: string[] = [];
   world.state['publicationLinks'] = log;
-  const named = (path: string): string => path.slice(steps.length + 1).replace(/^\.demo\.publishing-[^/]+/, '<prepared>');
+  const named = (path: string): string =>
+    path.slice(steps.length + 1).replace(/^\.demo\.publishing-[^/]+/, '<prepared>');
   return {
     link: (from, to) => {
       if (failing !== undefined && to.endsWith(`/${failing.file}`))
@@ -381,6 +382,9 @@ Then('the links were, in order:', function (table: { raw(): string[][] }) {
   assert.deepEqual(stored<string[]>(this, 'publicationLinks'), expected[0] === 'none' ? [] : expected);
 });
 
-Then('the directory {string} of the repository holds exactly {string}', function (folder: string, names: string) {
-  assert.deepEqual(readdirSync(join(own(this).repository, folder)).sort(), names.split(' '));
-});
+Then(
+  'the directory {string} of the repository holds exactly {string}',
+  function (folder: string, names: string) {
+    assert.deepEqual(readdirSync(join(own(this).repository, folder)).sort(), names.split(' '));
+  },
+);

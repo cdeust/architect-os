@@ -28,4 +28,5 @@ export { quoted } from './quoted.js';
 export * from './stage-commit.js';
 export { gitStageRepository, stageWorktree } from './stage-repository.js';
 export * from './stage-documents.js';
-export { InMemoryStageRepository } from './in-memory-stage-repository.js';
+export { InMemoryStageReceipts, InMemoryStageRepository } from './in-memory-stage-repository.js';
+export { hostStageReceipts, stageReceiptsAt } from './stage-receipts.js';

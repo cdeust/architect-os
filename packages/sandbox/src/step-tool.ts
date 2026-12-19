@@ -99,6 +99,7 @@ import {
 import { admitPass, commitPass, PassRefusal, type PassRepository } from './pass-commit.js';
 import { repositoryGates, stagedPublication, type StagedPass } from './stage-documents.js';
 import { gitStageRepository } from './stage-repository.js';
+import { hostStageReceipts } from './stage-receipts.js';
 import { gitPassRepository } from './pass-repository.js';
 import { fileStepStore } from './step-store-file.js';
 import {
@@ -990,9 +991,14 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     const branch = admitPass(deps.repository, tree);
     // Les portes de la branche, dans l'ordre, et le dossier de la passe libre (journal §333) : avant toute session. Les
     // documents que les portes ont commités dans ce dossier n'y sont pas écrits de nouveau.
-    const kept = stagedPublication(deps.steps, deps.gates, { name, branch, commit: tree.commit, inputs }, (message) => {
-      throw new Refusal(message);
-    });
+    const kept = stagedPublication(
+      deps.steps,
+      deps.gates,
+      { name, branch, commit: tree.commit, inputs },
+      (message) => {
+        throw new Refusal(message);
+      },
+    );
     const { base, text: baseText } = readBase(deps);
     // Stryker disable next-line ArrayDeclaration: équivalent: « Stryker was here » ne suit pas l'expression d'une étiquette, aucune entrée ne la porte.
     const tags = step.tags ?? [];
@@ -1599,7 +1605,10 @@ export function stepDependencies(proc: CodeProcess, buildSubscription = buildSbx
     steps: stepsFolder(root),
     stage: (step) => freshStage(proc.env, step),
     repository: gitPassRepository(root),
-    gates: repositoryGates(() => gitStageRepository(root)),
+    gates: repositoryGates(() => ({
+      repository: gitStageRepository(root),
+      receipts: hostStageReceipts(root()),
+    })),
     stdout: proc.stdout,
     stderr: proc.stderr,
   };

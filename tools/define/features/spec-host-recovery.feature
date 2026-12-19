@@ -56,7 +56,7 @@ Feature: Recover a Spec host transaction from its durable artifacts
     Examples:
       | case                                 | ending                           |
       | stopped at the gate                  | failed                           |
-      | no gate                              | define_not_accepted              |
+      | no gate                              | SPEC_TOOL_REFUSED: get_pipeline_state |
       | accepted on the disk of Spec         | SPEC_DEFINE_ACCEPTANCE_MISSING   |
       | Define changed after the gate        | SPEC_DEFINE_ACCEPTANCE_MISMATCH  |
       | specification changed after the gate | SPEC_DEFINE_ACCEPTANCE_MISMATCH  |

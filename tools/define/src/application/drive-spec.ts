@@ -279,11 +279,7 @@ function checkedPolicy(host: SpecHost, source: NonNullable<SpecPlanningConfig['p
   throw Error('SPEC_POLICY_CHANGED');
 }
 
-export async function driveSpec(
-  host: SpecHost,
-  config: SpecPlanningConfig,
-  resume: boolean,
-) {
+export async function driveSpec(host: SpecHost, config: SpecPlanningConfig, resume: boolean) {
   const authority = authorizedAccounts(config);
   const digest = actionDigest(config);
   const existing = host.load();

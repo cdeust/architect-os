@@ -21,7 +21,7 @@ import { fixture } from './spec-host-recovery.js';
 import { withPlanningSpec } from '../../src/infrastructure/prd-gen.js';
 import { runSpecPlanning, type ClaudeModelDispatcher, type PlanningOperator } from '../../src/planning.js';
 import { Readable } from 'node:stream';
-import { InMemoryStageRepository } from '@architect-os/sandbox';
+import { InMemoryStageReceipts, InMemoryStageRepository } from '@architect-os/sandbox';
 
 /**
  * The operator at a terminal who accepts the intent of each start, and the work branch of the step in memory, kept
@@ -29,6 +29,7 @@ import { InMemoryStageRepository } from '@architect-os/sandbox';
  */
 export function acceptingOperator(step: string): PlanningOperator & { branch: InMemoryStageRepository } {
   const branch = new InMemoryStageRepository(`step/${step}`, { 'README.md': 'target\n' });
+  const receipts = new InMemoryStageReceipts();
   return {
     branch,
     get terminal() {
@@ -37,7 +38,7 @@ export function acceptingOperator(step: string): PlanningOperator & { branch: In
         stderr: { isTTY: true, write: () => true },
       };
     },
-    stages: () => branch,
+    stages: () => ({ repository: branch, receipts }),
   };
 }
 
@@ -463,7 +464,12 @@ async function withStartupFixture(
     process.env = { ...prior, ...ctx.env };
     const operator = acceptingOperator(p.config.plan_step);
     await test(p, join(ctx.root, 'state/spec-planning', session), (resume = false) =>
-      runSpecPlanning({ node: process.execPath, root: p.root }, session, { request: p.config, model, resume }, operator),
+      runSpecPlanning(
+        { node: process.execPath, root: p.root },
+        session,
+        { request: p.config, model, resume },
+        operator,
+      ),
     );
     assert.deepEqual(dispatches, []);
   } finally {

@@ -54,6 +54,7 @@ import { launcherFiles } from '../../src/step-tool.js';
 import { fingerprintTree } from '../../src/tree-fingerprint.js';
 import { commitAllInFixture, gitInFixture } from '../git-fixture.js';
 import { heldSpecimens, provenProof, type HeldSpecimens } from './specimen-fixture.js';
+import { gateTamperings, gateWorktree } from './gated-branch.js';
 import {
   Given,
   PKG,
@@ -69,6 +70,8 @@ import { repoOf } from './runner.js';
 
 /** The `plan.md` of the fixture: the digest its approval binds. */
 const APPROVED_DOCUMENT = '# Plan: delivery\n';
+/** The `spec.md` of the fixture: the specification the operator accepted at its gate, which the manifest binds. */
+const ACCEPTED_SPECIFICATION = '# Specification: delivery\n\n- **FR-1**: Deliver the verified commit.\n';
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
 
 interface Issuance {
@@ -109,6 +112,7 @@ Given('an approved Step folder for a clean linked worktree with measured specime
     'brief.md': '# Approved plan inputs\n\nDeliver the verified commit.\n',
     'scout.history.md': 'Where is the CI-only stop enforced?\n',
     'step.json': JSON.stringify(step, null, 2) + '\n',
+    'spec.md': ACCEPTED_SPECIFICATION,
   };
   for (const [name, text] of Object.entries(files)) writeFileSync(join(folder, name), text);
   // The document the operator approved, outside the manifest and bound by the approval (journal, §282).
@@ -194,7 +198,10 @@ Given('an approved Step folder for a clean linked worktree with measured specime
     held,
     restore: [],
   } satisfies Issuance;
-  record(this.state['issuance'] as Issuance);
+  const item = this.state['issuance'] as Issuance;
+  // The gates the operator accepted on the work branch, each with the receipt the issuer recorded (journal §333).
+  gateWorktree(worktree, 'delivery', item.host, { spec: ACCEPTED_SPECIFICATION, plan: APPROVED_DOCUMENT });
+  record(item);
 });
 
 /**
@@ -280,7 +287,7 @@ const variants: Record<string, (item: Issuance) => void> = {
     reapprove(item, { 'brief.md': hash(text) });
   },
   'file digests listed in reverse order': (item) =>
-    reapprove(item, {}, ['step.json', 'scout.history.md', 'brief.md']),
+    reapprove(item, {}, ['spec.md', 'step.json', 'scout.history.md', 'brief.md']),
   'an operator proof with its roles in another order': (item) =>
     (item.request.specimens as Specimen[]).reverse(),
   'an operator proof with its keys in another order': (item) => {
@@ -356,7 +363,24 @@ function buildOn(item: Issuance, model: string) {
   item.request.specimens = provenProof(step, item.held.specimens());
 }
 
+/** What a writer of the worktree or of the authority could change of the gates of the work branch (journal §333). */
+const gateChanges: Record<string, (item: Issuance) => void> = {
+  ...Object.fromEntries(
+    Object.entries(gateTamperings).map(([name, tamper]) => [
+      name,
+      (item: Issuance) =>
+        tamper({ worktree: item.worktree, authority: item.authority, plan: APPROVED_DOCUMENT }),
+    ]),
+  ),
+  'a specification other than the one accepted at its gate': (item) => {
+    const text = '# Specification: delivery\n\n- **FR-1**: Deliver another commit.\n';
+    writeFileSync(join(item.request.folder, 'spec.md'), text);
+    reapprove(item, { 'spec.md': hash(text) });
+  },
+};
+
 const changes: Record<string, (item: Issuance) => void> = {
+  ...gateChanges,
   'no specimens': (item) => (item.request.specimens = undefined),
   'a forged results line': (item) =>
     rewriteRecords(item, (record) =>
@@ -1001,9 +1025,13 @@ Then(
   },
 );
 
-/** The receipts an authority directory holds: every name but the approval `plan approve` recorded (journal, §172). */
+/** What the hosts of planning recorded before admission: the approval of `plan approve` (journal, §172) and the
+ * receipt of each gate of the work branch (journal §333). */
+const recordedBeforeAdmission = (name: string) => name.startsWith('approval.') || name.startsWith('stage.');
+
+/** The receipts of admission an authority directory holds: every name but what planning recorded. */
 const receiptsIn = (authority: string) =>
-  readdirSync(authority).filter((name) => !name.startsWith('approval.'));
+  readdirSync(authority).filter((name) => !recordedBeforeAdmission(name));
 
 /** What the authority directory of the fixture holds, by name and bytes: the approval alone, before any receipt. */
 function authorityBytes(item: Issuance): Record<string, string> {
@@ -1015,14 +1043,12 @@ function authorityBytes(item: Issuance): Record<string, string> {
 
 Then('reading the proof read the approval in the authority directory and created nothing there', function () {
   const item = issuance(this);
-  // The approval, read under the identity of the user (journal, §172); nothing else asked.
-  assert.deepEqual(item.asked, ['authority', 'uid']);
+  // The approval, then the receipt of each of the three gates (journal §333), each read under the identity of the user
+  // in the authority judged again (journal, §172); nothing else asked.
+  assert.deepEqual(item.asked, Array.from({ length: 4 }, () => ['authority', 'uid']).flat());
   const held = Object.keys(authorityBytes(item));
   assert.ok(held.includes(`approval.${item.request.plan.approval.approval_sha256}.json`), held.join(', '));
-  assert.ok(
-    held.every((name) => name.startsWith('approval.')),
-    held.join(', '),
-  );
+  assert.ok(held.every(recordedBeforeAdmission), held.join(', '));
   assert.deepEqual(authorityBytes(item), this.state['authorityBefore']);
 });
 
@@ -1082,6 +1108,7 @@ function subjectOf(item: Issuance): StepAdmissionSubject {
       'step.json': read('step.json'),
       'scout.history.md': read('scout.history.md'),
       'plan.md': read('plan.md'),
+      'spec.md': read('spec.md'),
     },
     step,
     launcher: launcherFiles((file) => readFileSync(join(PKG, file), 'utf8'), step),
@@ -1147,9 +1174,7 @@ Then(
     const item = issuance(this);
     assert.equal(item.refusal, foldsCase(dirname(item.worktree)) ? folded : kept);
     const authority = item.host.authority();
-    const receipts = existsSync(authority)
-      ? readdirSync(authority).filter((name) => !name.startsWith('approval.'))
-      : [];
+    const receipts = existsSync(authority) ? receiptsIn(authority) : [];
     assert.deepEqual(receipts, []);
   },
 );
@@ -1163,8 +1188,8 @@ Then('the issuer refuses with {string} and writes no receipt', function (code: s
   // A relative authority is not resolved against the working directory, not even created there.
   if (!isAbsolute(authority)) assert.equal(existsSync(authority), false);
   else if (existsSync(authority) && lstatSync(authority).isDirectory()) {
-    // The approval `plan approve` recorded is no receipt (journal, §172).
-    const names = readdirSync(authority).filter((name) => !name.startsWith('approval.'));
+    // What planning recorded is no receipt of admission (journal, §172, §333).
+    const names = receiptsIn(authority);
     // Never a final name; a temporary one only when its removal failed.
     assert.deepEqual(
       names.filter((name) => !name.startsWith('.')),

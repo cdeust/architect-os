@@ -26,8 +26,8 @@ import { parseStepPolicy } from '@architect-os/sandbox';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 
 const PINNED_BUNDLE_SHA256 = 'c'.repeat(64);
-const REVIEWED_REVISION = '2ef5006e3575d58d1e522b448583ac000561327d';
-const REVIEWED_BUNDLE = '9593d12890b6a87b1f4d7412d30acbd2cfd1e23000bf9db698d39379cd84905c';
+const REVIEWED_REVISION = 'fc3a0212ef1f65d20d898a46c80ecf0f95f4ce6f';
+const REVIEWED_BUNDLE = 'a1bba0d0ed4d35920c36fe223f9f75624a79bbc2e4e5fd8eeccf6bfe41eb20ee';
 
 const PluginSkillSchema = z.strictObject({
   name: z.string().regex(/^[a-z][a-z0-9-]*$/),
@@ -401,6 +401,9 @@ Then('the plugin skill enforces the human-first delivery contract', function () 
   assert.match(text, /specimens\.json/, 'skill must mention hiding specimens.json');
   assert.match(text, /ARCHITECT_OS_STEP_EVIDENCE/, 'skill must mention hiding ARCHITECT_OS_STEP_EVIDENCE');
   assert.match(text, /plan-summary/, 'skill must use plan-summary for human review');
+  // Every answer to Spec is the operator's, typed at the terminal (journal §333): the skill hands no answer file.
+  assert.match(text, /never pass `--answer`/, 'skill must forbid an answer file');
+  assert.doesNotMatch(text, /action_sha256/, 'skill must not relay an answer bound to an action');
   assert.match(text, /Approve|approve/, 'skill must ask for plain human approval');
   assert.match(text, /never hash/i, 'skill must forbid self-hashing the Spec bundle');
   const guide = readFileSync(join(ROOT, 'docs/define.md'), 'utf8').split('\n');
@@ -639,8 +642,6 @@ When('architect-os-deliver runs {string} with a non-Anthropic model preset', fun
 
 When('architect-os-deliver runs the planning and delivery wrappers', function () {
   const ws = stored<DeliverWorkspace>(this, 'deliverWs');
-  const answerFile = join(ws.staging, 'answer.json');
-  writeFileSync(answerFile, '{}', 'utf8');
   const runs = [
     runDeliverBin(
       [
@@ -671,8 +672,6 @@ When('architect-os-deliver runs the planning and delivery wrappers', function ()
         ws.specRoot,
         '--request',
         ws.defineFile,
-        '--answer',
-        answerFile,
       ],
       ws.runtimeRoot,
     ),
@@ -701,6 +700,8 @@ When('architect-os-deliver runs the planning and delivery wrappers', function ()
         ws.planFile,
         '--policy',
         ws.policyFile,
+        '--worktree',
+        ws.worktree,
       ],
       ws.runtimeRoot,
     ),
@@ -1122,6 +1123,8 @@ When(
           ws.planFile,
           '--policy',
           ws.policyFile,
+          '--worktree',
+          ws.worktree,
         ],
         ws.runtimeRoot,
       );
@@ -1149,6 +1152,8 @@ Then('the approval prompt is delegated {string}', function (expected: string) {
       ws.defineFile,
       ws.planFile,
       ws.policyFile,
+      '--worktree',
+      ws.worktree,
     ]);
   } else {
     assert.equal(result.status, 2);
@@ -1311,6 +1316,43 @@ Then('the operator notes remain unchanged and no receipt is issued', function ()
   const call = JSON.parse(readFileSync(ws.logFile, 'utf8').trim());
   assert.deepEqual(call.args.slice(6, 9), ['admit', '--', 'proof']);
 });
+
+When(
+  /^architect-os-deliver is given (a file of answers for plan-resume|a plan-approve without its worktree|a plan-approve with a relative worktree)$/,
+  function (case_: string) {
+    const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+    const sources = ['--define', ws.defineFile, '--plan', ws.planFile, '--policy', ws.policyFile];
+    const answerFile = join(ws.staging, 'answer.json');
+    writeFileSync(answerFile, '{}', 'utf8');
+    const runs: Record<string, string[]> = {
+      'a file of answers for plan-resume': [
+        'plan-resume',
+        '--launcher',
+        ws.launcher,
+        '--worktree',
+        ws.worktree,
+        '--session',
+        'sess-1',
+        '--spec-root',
+        ws.specRoot,
+        '--request',
+        ws.defineFile,
+        '--answer',
+        answerFile,
+      ],
+      'a plan-approve without its worktree': ['plan-approve', '--launcher', ws.launcher, ...sources],
+      'a plan-approve with a relative worktree': [
+        'plan-approve',
+        '--launcher',
+        ws.launcher,
+        ...sources,
+        '--worktree',
+        'worktree',
+      ],
+    };
+    this.state['deliverResult'] = runDeliverBin(runs[case_]!, ws.runtimeRoot);
+  },
+);
 
 When('architect-os-deliver is given the path of a decision file for {string}', function (subcommand: string) {
   const ws = stored<DeliverWorkspace>(this, 'deliverWs');

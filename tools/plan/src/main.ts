@@ -11,11 +11,11 @@ import {
 } from '@architect-os/contracts';
 import { missingPlanSection, verifiedPlanApproval, renderPlanSummary } from './application/summary.js';
 import { approvePlan } from './plan-approve.js';
-import { gitStageRepository, stageWorktree } from '@architect-os/sandbox';
 import { approvedReviewedPlan } from './application/admit.js';
 import {
   admissionFolder,
   leftBehind,
+  planStageGate,
   productionIssuers,
   type AdmissionIssuers,
   type IssueNext,
@@ -181,10 +181,12 @@ export async function runPlan(
   }
   if (action === 'approve') {
     const worktree = extra[1]!;
-    const stages = () => gitStageRepository(() => stageWorktree(worktree));
+    const stages = () => planStageGate(worktree);
     const refused = await approvePlan(proc, { draft, form, stages, issuers });
     if (refused !== undefined) return refuse(refused.code, refused.left);
-    proc.stderr.write('Approved: the Plan committed on its work branch, the decision recorded in the host authority directory.\n');
+    proc.stderr.write(
+      'Approved: the Plan committed on its work branch, the decision recorded in the host authority directory.\n',
+    );
     return 0;
   }
 

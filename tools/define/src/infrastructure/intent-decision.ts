@@ -1,5 +1,10 @@
 import { createHash } from 'node:crypto';
-import { canonicalIntent, parseIntent, type AcceptedIntent, type SpecPlanningConfig } from '@architect-os/contracts';
+import {
+  canonicalIntent,
+  parseIntent,
+  type AcceptedIntent,
+  type SpecPlanningConfig,
+} from '@architect-os/contracts';
 import { loadIntentForm, readIntentFile } from '@architect-os/sandbox';
 import { operatorAccepts, type IntentTerminal } from './operator-terminal.js';
 

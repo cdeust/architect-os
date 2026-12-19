@@ -20,7 +20,12 @@ import { recordedAnswers } from '../../src/infrastructure/in-memory-dispatcher.j
 import { recordedUsage } from '../../src/infrastructure/in-memory-usage-meter.js';
 import { recordedCosts } from '../../src/infrastructure/in-memory-cost-ledger.js';
 import { journalCostLedger } from '../../src/infrastructure/journal-cost-ledger.js';
-import { hostBilling, InMemoryStageRepository, startAuthProxy } from '@architect-os/sandbox';
+import {
+  hostBilling,
+  InMemoryStageReceipts,
+  InMemoryStageRepository,
+  startAuthProxy,
+} from '@architect-os/sandbox';
 import { createServer, request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { StateJournal } from '@architect-os/sandbox/state-journal';
@@ -95,13 +100,19 @@ function pluginRoot(world: World) {
 }
 type Plugin = ReturnType<typeof pluginRoot>;
 
-/** The work branch of the scenario's planning, in memory, kept across its start and its resumes. */
-function workBranch(world: World, step: string): InMemoryStageRepository {
-  return ((world.state['work branch'] as InMemoryStageRepository | undefined) ??= new InMemoryStageRepository(
-    `step/${step}`,
-    { 'README.md': 'target\n' },
-  ));
+/** The work branch of the scenario's planning and the receipts of its gates, in memory, kept across its runs. */
+function workGate(
+  world: World,
+  step: string,
+): { repository: InMemoryStageRepository; receipts: InMemoryStageReceipts } {
+  return ((world.state['work branch'] as ReturnType<typeof workGate> | undefined) ??= {
+    repository: new InMemoryStageRepository(`step/${step}`, { 'README.md': 'target\n' }),
+    receipts: new InMemoryStageReceipts(),
+  });
 }
+
+/** The work branch of the scenario's planning. */
+const workBranch = (world: World, step: string) => workGate(world, step).repository;
 
 /** What the gate of the intent shows a description: its text and its digest, then the prompt (journal §333). */
 function intentGate(feature: string): string {
@@ -176,7 +187,7 @@ async function inRun(world: World, argv: (p: Plugin) => string[], env: Record<st
             : ((world.state['meter'] as UsageMeter | undefined) ?? usage),
         pricing: loadPricing(),
         ledger: ledgerOf,
-        stages: () => workBranch(world, p.request.plan_step),
+        stages: () => workGate(world, p.request.plan_step),
       },
     );
     world.state['plan:spec'] = {
@@ -475,7 +486,7 @@ async function intentRun(world: World, variant: string) {
         meter: recordedUsage(),
         pricing: loadPricing(),
         ledger: () => recordedCosts(),
-        stages: () => workBranch(world, plugin.request.plan_step),
+        stages: () => workGate(world, plugin.request.plan_step),
       },
     );
     assert.equal(answers.requests.length, 0);

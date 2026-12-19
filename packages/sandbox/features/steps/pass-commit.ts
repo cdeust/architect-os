@@ -33,6 +33,7 @@ import { FileStepStore } from '../../src/step-store-file.js';
 import { rootOf, runStep, type StepDependencies } from '../../src/step-tool.js';
 import { stepsFolder } from '../../src/steps-folder.js';
 import { commitStage } from '../../src/stage-commit.js';
+import { InMemoryStageReceipts } from '../../src/in-memory-stage-repository.js';
 import { repositoryGates } from '../../src/stage-documents.js';
 import { gitStageRepository } from '../../src/stage-repository.js';
 import { fingerprintTree, writeTreeFingerprint, type TreeFingerprint } from '../../src/tree-fingerprint.js';
@@ -346,8 +347,11 @@ interface Passes {
   parent: string;
   witness?: string;
   builds: number;
-  /** The gates committed on the branch by the host (journal §333): the passes then play against them. */
-  gated?: boolean;
+  /**
+   * The receipts of the gates the issuer recorded (journal §333), once the passes check the gates of their branch: the
+   * passes then play against them.
+   */
+  gated?: InMemoryStageReceipts;
   played: Map<string, { code: number; stdout: string; stderr: string; brief: string; step: string }>;
 }
 const passes = (world: SandboxWorld) => stored<Passes>(world, 'passes');
@@ -450,7 +454,9 @@ async function play(
     stage: () => assert.fail('no fresh inputs in these passes'),
     repository: gitPassRepository(root),
     // The gates of production once the host committed them; a series of passes from no Plan has none to check.
-    gates: p.gated ? repositoryGates(() => gitStageRepository(root)) : () => undefined,
+    gates: p.gated
+      ? repositoryGates(() => ({ repository: gitStageRepository(root), receipts: p.gated! }))
+      : () => undefined,
     stdout: out,
     stderr: err,
   };
@@ -493,6 +499,8 @@ Given(
       'another spec.md': '# Specification: p1\n\n- **FR-1**: Keep a Set sorted.\n',
     };
     const repository = gitStageRepository(() => rootOf(p.worktree));
+    // The receipts the issuer records at each gate, held in memory: their own contract is stage-receipts.feature.
+    const receipts = new InMemoryStageReceipts();
     const gates = [
       ['intent', INTENT],
       ['spec', documents[spec]],
@@ -500,9 +508,9 @@ Given(
     ] as const;
     for (const [stage, text] of gates) {
       assert.ok(text !== undefined, `no document ${stage}`);
-      commitStage(repository, { series, stage, bytes: Buffer.from(text), seconds: SECONDS });
+      commitStage({ repository, receipts }, { series, stage, bytes: Buffer.from(text), seconds: SECONDS });
     }
-    p.gated = true;
+    p.gated = receipts;
   },
 );
 
@@ -511,7 +519,7 @@ Then('no session of the passes ran', function () {
 });
 
 Given('the passes of the worktree check the gates of their branch', function () {
-  passes(this).gated = true;
+  passes(this).gated = new InMemoryStageReceipts();
 });
 
 Then(
@@ -532,7 +540,11 @@ Then(
       .trim()
       .split('\n')
       .filter((path) => path.startsWith('steps/'));
-    assert.deepEqual(changed.sort(), [`steps/${name}/brief.md`, `steps/${name}/record.json`, `steps/${name}/step.json`]);
+    assert.deepEqual(changed.sort(), [
+      `steps/${name}/brief.md`,
+      `steps/${name}/record.json`,
+      `steps/${name}/step.json`,
+    ]);
   },
 );
 

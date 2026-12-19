@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import { Then, When, type IWorld } from '@cucumber/cucumber';
 import type { Question } from '../../src/application/operator-answers.js';
-import { askOperator, operatorAccepts, type IntentTerminal } from '../../src/infrastructure/operator-terminal.js';
+import {
+  askOperator,
+  operatorAccepts,
+  type IntentTerminal,
+} from '../../src/infrastructure/operator-terminal.js';
 
 type World = IWorld & { state: Record<string, unknown> };
 interface Answered {
@@ -113,11 +117,14 @@ When(
   },
 );
 
-Then('the host sends the selection {string} and the words {string}', function (this: World, selected: string, words: string) {
-  const { answer: sent, refusal } = answered(this);
-  assert.equal(refusal, undefined);
-  assert.deepEqual(sent, { selected: selected === '' ? [] : selected.split(', '), freeform: words });
-});
+Then(
+  'the host sends the selection {string} and the words {string}',
+  function (this: World, selected: string, words: string) {
+    const { answer: sent, refusal } = answered(this);
+    assert.equal(refusal, undefined);
+    assert.deepEqual(sent, { selected: selected === '' ? [] : selected.split(', '), freeform: words });
+  },
+);
 
 Then('the terminal shows {string} once', function (this: World, text: string) {
   const { shown } = answered(this);
@@ -141,11 +148,14 @@ When(
   },
 );
 
-Then('the gate is passed and the host sends the selection {string}', function (this: World, selected: string) {
-  const { accepted, answer: sent } = answered(this);
-  assert.equal(accepted, true);
-  assert.deepEqual(sent, { selected: [selected], freeform: '' });
-});
+Then(
+  'the gate is passed and the host sends the selection {string}',
+  function (this: World, selected: string) {
+    const { accepted, answer: sent } = answered(this);
+    assert.equal(accepted, true);
+    assert.deepEqual(sent, { selected: [selected], freeform: '' });
+  },
+);
 
 async function gate(world: World, chunks: readonly string[], change = '') {
   const at = terminal(chunks, change);
@@ -164,9 +174,12 @@ async function gate(world: World, chunks: readonly string[], change = '') {
   world.state['answered'] = answered;
 }
 
-When('the operator types {string} at the gate of the specification', async function (this: World, word: string) {
-  await gate(this, [`${word}\n`]);
-});
+When(
+  'the operator types {string} at the gate of the specification',
+  async function (this: World, word: string) {
+    await gate(this, [`${word}\n`]);
+  },
+);
 
 When('the gate of the specification is asked with its input redirected', async function (this: World) {
   await gate(this, ['accept\n'], 'input redirected');

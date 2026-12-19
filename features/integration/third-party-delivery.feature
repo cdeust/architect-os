@@ -55,15 +55,19 @@ Feature: Offline end-to-end delivery of a Step to a third-party repository
     And the operator admits the materialized Plan for the third-party target
     And the fixture supplies "<how>" of "<artifact>" in the final tree
     And the host runs the admitted Step with scripted build, check and review sessions on the third-party worktree
-    Then the pass is refused before the private receipt or the branch advance, as "<detail>"
+    Then the pass is refused before the private receipt or the branch advance, as "<refusal>"
 
+    # The specification and the Plan are the documents of their gates, committed before the pass (journal §333): the
+    # pass does not publish them, and a change to them is a change outside the pass.
     Examples:
-      | how                             | artifact    | detail                          |
-      | a different serialization       | record.json | n'a pas les octets publiés      |
-      | a different serialization       | plan.md     | n'a pas les octets publiés      |
-      | a different serialization       | spec.md     | n'a pas les octets publiés      |
-      | a link to its published bytes   | plan.md     | n'est pas un fichier ordinaire  |
-      | its published bytes, executable | spec.md     | n'est pas un fichier ordinaire  |
+      | how                             | artifact    | refusal                                                                                |
+      | a different serialization       | record.json | PASS_PUBLISHED_MISMATCH: \"steps/delivery/record.json\" n'a pas les octets publiés     |
+      | a link to its published bytes   | record.json | PASS_PUBLISHED_MISMATCH: \"steps/delivery/record.json\" n'est pas un fichier ordinaire |
+      | its published bytes, executable | record.json | PASS_PUBLISHED_MISMATCH: \"steps/delivery/record.json\" n'est pas un fichier ordinaire |
+      | a different serialization       | plan.md     | PASS_OUTSIDE_CHANGE                                                                    |
+      | a different serialization       | spec.md     | PASS_OUTSIDE_CHANGE                                                                    |
+      | a link to its published bytes   | plan.md     | PASS_OUTSIDE_CHANGE                                                                    |
+      | its published bytes, executable | spec.md     | PASS_OUTSIDE_CHANGE                                                                    |
 
   Scenario Outline: A different Define route cannot supply a Plan to an otherwise valid delivery
     Given an isolated Define plugin that returns delivery tickets

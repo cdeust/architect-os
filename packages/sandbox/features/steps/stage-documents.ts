@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { InMemoryStageRepository } from '../../src/in-memory-stage-repository.js';
+import { InMemoryStageReceipts, InMemoryStageRepository } from '../../src/in-memory-stage-repository.js';
 import { commitStage, STAGES, type Stage } from '../../src/stage-commit.js';
 import { repositoryGates, stagedPublication } from '../../src/stage-documents.js';
 import type { StepsFolder } from '../../src/steps-folder.js';
@@ -14,6 +14,7 @@ const DOCUMENTS: Record<string, string> = {
 
 interface Staging {
   repository: InMemoryStageRepository;
+  receipts: InMemoryStageReceipts;
   folders: Map<string, readonly string[]>;
   failing?: boolean;
   kept?: ReadonlySet<string>;
@@ -23,17 +24,30 @@ interface Staging {
 
 const staging = (world: SandboxWorld) => stored<Staging>(world, 'staging');
 
-function commitGates(world: SandboxWorld, series: string, gates: readonly Stage[], texts: Record<Stage, string>) {
+function commitGates(
+  world: SandboxWorld,
+  series: string,
+  gates: readonly Stage[],
+  texts: Record<Stage, string>,
+) {
   const repository = new InMemoryStageRepository(`step/${series}`, { 'README.md': 'target\n' });
+  const receipts = new InMemoryStageReceipts();
   for (const stage of gates)
-    commitStage(repository, { series, stage, bytes: Buffer.from(texts[stage]), seconds: 1_794_994_200 });
-  world.state['staging'] = { repository, folders: new Map() } satisfies Staging;
+    commitStage(
+      { repository, receipts },
+      { series, stage, bytes: Buffer.from(texts[stage]), seconds: 1_794_994_200 },
+    );
+  world.state['staging'] = { repository, receipts, folders: new Map() } satisfies Staging;
 }
 
 Given(
   'the gates of the series {string} committed with {string} and {string}',
   function (series: string, spec: string, plan: string) {
-    commitGates(this, series, STAGES, { intent: 'Keep the order.\n', spec: DOCUMENTS[spec]!, plan: DOCUMENTS[plan]! });
+    commitGates(this, series, STAGES, {
+      intent: 'Keep the order.\n',
+      spec: DOCUMENTS[spec]!,
+      plan: DOCUMENTS[plan]!,
+    });
   },
 );
 
@@ -70,7 +84,7 @@ When(
     if (plan !== 'none') inputs['plan.md'] = DOCUMENTS[plan]!;
     const gates = repositoryGates(() => {
       if (s.failing) throw new Error('the repository is unreadable');
-      return s.repository;
+      return { repository: s.repository, receipts: s.receipts };
     });
     const pass = { name, branch, commit: s.repository.head().commit, inputs };
     try {

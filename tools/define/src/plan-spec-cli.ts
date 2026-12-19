@@ -2,7 +2,8 @@ import '@architect-os/sandbox/require-run';
 const { runPlanSpec } = await import('./plan-spec.js');
 const { claudeSessions } = await import('./infrastructure/claude-sessions.js');
 const { codeToolSession, toolDependencies } = await import('@architect-os/sandbox/step-tool');
-const { gitStageRepository, hostBilling, stageWorktree, usageJournal } = await import('@architect-os/sandbox');
+const { hostBilling, usageJournal } = await import('@architect-os/sandbox');
+const { planningStageGate } = await import('./infrastructure/stage-gates.js');
 const { StateJournal } = await import('@architect-os/sandbox/state-journal');
 const { journalCostLedger } = await import('./infrastructure/journal-cost-ledger.js');
 const { journalUsageMeter } = await import('./infrastructure/journal-usage-meter.js');
@@ -20,8 +21,11 @@ process.exitCode = await runPlanSpec(process, {
   // The cost of each command of a planning, kept in the private folder of its session.
   ledger: (session) =>
     journalCostLedger(
-      new StateJournal(process.env.ARCHITECT_OS_RUNTIME_ROOT, `\${state}/spec-planning/${session}/cost.jsonl`),
+      new StateJournal(
+        process.env.ARCHITECT_OS_RUNTIME_ROOT,
+        `\${state}/spec-planning/${session}/cost.jsonl`,
+      ),
     ),
-  // The worktree the command was started from: `npm run` moves to the launcher and keeps it in `INIT_CWD` (§333).
-  stages: () => gitStageRepository(() => stageWorktree(process.env.INIT_CWD ?? process.cwd())),
+  // The work branch of the worktree the command was started from, and the issuer of the receipts of its gates (§333).
+  stages: () => planningStageGate(process.env, process.cwd()),
 });

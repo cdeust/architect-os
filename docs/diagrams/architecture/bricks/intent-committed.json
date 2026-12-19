@@ -1,9 +1,9 @@
 {
   "anchor": "intent-spec",
   "slot": 6,
-  "title": "The intent file, committed by name",
+  "title": "Each stage committed at its gate",
   "status": "gap",
-  "text": "spec.md and plan.md are laid out by the host from the contract and committed with the Step (§282). Open: intent.md, which no approved Plan binds yet.",
+  "text": "intent.md, spec.md and plan.md are accepted at the terminal and committed by the host on the step branch, each with an issuer receipt (§333). Open: a role per file, Spec's hidden-character cases at the pin, a real run through the gates.",
   "practice": {
     "name": "Capture intent",
     "pages": "p. 11-13"

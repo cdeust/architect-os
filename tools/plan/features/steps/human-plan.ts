@@ -259,6 +259,8 @@ async function approveFixture(item: HumanPlanFixture): Promise<CommandResult> {
 Given('the authority directory already holds {string}', async function (this: World, held: string) {
   const item = getFixture(this);
   const authority = dirname(item.decision);
+  // The gates of the intent and of the specification were accepted, with their receipts, before the authority changed.
+  withGatedWorktree(['approve', item.define, item.proposal, item.policy]);
   if (held === 'the approval of this Plan') {
     const first = await approveFixture(item);
     assert.equal(first.code, 0, first.err);
@@ -268,12 +270,10 @@ Given('the authority directory already holds {string}', async function (this: Wo
     writeFileSync(item.linkTarget, 'keep-link-target');
     symlinkSync(item.linkTarget, item.decision);
   } else if (held === 'a mode that others can read') {
-    mkdirSync(authority, { recursive: true, mode: 0o700 });
     chmodSync(authority, 0o755);
   } else if (held === 'a link in place of the directory') {
     const real = join(item.root, 'real-authority');
-    mkdirSync(real, { mode: 0o700 });
-    mkdirSync(dirname(authority), { recursive: true, mode: 0o700 });
+    renameSync(authority, real);
     symlinkSync(real, authority, 'dir');
   } else {
     assert.fail(held);
@@ -390,8 +390,14 @@ Then('the summary shows empty tickets, checks, reviews, and unreviewed provenanc
 Then('the human Plan command refuses with {string}', function (this: World, error: string) {
   const item = getFixture(this);
   assert.deepEqual(item.result, { code: 2, out: '', err: `architect-os plan: ${error}\n` });
-  // Refused before anything is shown or asked: the authority of the scenario holds nothing (journal, §172 and §191).
-  assert.equal(existsSync(scenarioAuthority(this)), false);
+  // Refused before anything is shown or asked: the authority of the scenario holds no approval (journal, §172 and
+  // §191), at most the receipts of the gates the work branch of an approval had before it (journal §333).
+  const authority = scenarioAuthority(this);
+  const held = existsSync(authority) ? readdirSync(authority) : [];
+  assert.deepEqual(
+    held.filter((name) => !/^stage\.[0-9a-f]{40}\.json$/.test(name)),
+    [],
+  );
 });
 
 Then('the human Plan command prints usage', function (this: World) {
@@ -415,9 +421,9 @@ Then(
     );
     const summary = await invokePlan(['summary', item.define, item.proposal, item.policy]);
     assert.equal(item.result?.out, summary.out);
+    const worktree = approvedWorktree(item.define, item.proposal, item.policy);
     // The gate of the Plan (journal §333): the host committed the displayed Plan, byte for byte, above the gates of
     // the intent and of the specification, and the approval binds those bytes.
-    const worktree = approvedWorktree(item.define, item.proposal, item.policy);
     assert.equal(fixtureGit(worktree, ['show', 'HEAD:steps/delivery/plan.md']) + '\n', summary.out);
     assert.equal(
       fixtureGit(worktree, ['log', '--format=%s', '-3']),
@@ -427,8 +433,13 @@ Then(
     assert.equal(existsSync(item.decision), true);
     assert.equal(statSync(item.decision).mode & 0o777, 0o600);
     assert.equal(statSync(dirname(item.decision)).mode & 0o777, 0o700);
-    // The approval alone, under its name: no temporary name is left beside it, and nothing beside the sources.
-    assert.deepEqual(readdirSync(dirname(item.decision)), [basename(item.decision)]);
+    // The approval under its name, beside the receipts of the three gates of its work branch (journal §333): no
+    // temporary name is left beside them, and nothing beside the sources.
+    const gates = fixtureGit(worktree, ['log', '--format=%H', '-3']).split('\n');
+    assert.deepEqual(
+      readdirSync(dirname(item.decision)).sort(),
+      [basename(item.decision), ...gates.map((commit) => `stage.${commit}.json`)].sort(),
+    );
     assert.equal(existsSync(join(item.root, 'decision.json')), false);
     const raw = readFileSync(item.decision, 'utf8');
     assert.ok(raw.endsWith('\n'));
@@ -470,10 +481,10 @@ Then(
   function (this: World, error: string) {
     const item = getFixture(this);
     assert.equal(item.result?.code, 2);
-    assert.equal(
-      item.result?.err,
-      `\nType approve to approve this displayed Plan: architect-os plan: ${error}\n`,
-    );
+    // An authority whose receipts of the gates cannot be read is refused before the Plan is shown (journal §333).
+    const prompt = error.startsWith('PLAN_STAGE_') ? '' : '\nType approve to approve this displayed Plan: ';
+    assert.equal(item.result?.err, `${prompt}architect-os plan: ${error}\n`);
+    assert.equal(item.result?.out.startsWith('# Plan: `delivery`'), prompt !== '');
     if (item.linkTarget) {
       assert.equal(lstatSync(item.decision).isSymbolicLink(), true);
       assert.equal(readFileSync(item.linkTarget, 'utf8'), 'keep-link-target');

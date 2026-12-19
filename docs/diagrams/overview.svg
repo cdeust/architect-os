@@ -190,7 +190,7 @@ label = 12 mono
 <text x="76" y="654" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
 </g>
 <!-- gaps intent-spec -->
-<g id="gaps-intent-spec" role="group" aria-label="The intent file, committed by name · gap C-2" data-status="gap">
+<g id="gaps-intent-spec" role="group" aria-label="Each stage committed at its gate · gap C-2" data-status="gap">
 <text x="264" y="654" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" text-anchor="end" fill="#845b00">gap C-2</text>
 </g>
 <!-- place intent-spec 0 -->
@@ -226,8 +226,8 @@ label = 12 mono
 </g>
 <!-- place intent-spec 6 -->
 <!-- chip intent-committed -->
-<g id="chip-intent-committed" role="group" aria-label="The intent file, committed by name · gap C-2">
-<title>The intent file, committed by name · gap C-2</title>
+<g id="chip-intent-committed" role="group" aria-label="Each stage committed at its gate · gap C-2">
+<title>Each stage committed at its gate · gap C-2</title>
 <rect x="172" y="611" width="12" height="14" rx="3" fill="#845b00" stroke="#845b00"/>
 </g>
 <!-- place intent-spec 7 -->

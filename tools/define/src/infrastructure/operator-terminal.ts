@@ -32,7 +32,8 @@ export function requireTerminal(terminal: IntentTerminal, code: string): Readabl
 /** The options of a question, numbered from 1, each with its description. */
 function optionLines(question: Question): string[] {
   return (question.options ?? []).map(
-    ({ label, description }, at) => `${at + 1}. ${shown(label)}${description ? ' — ' + shown(description) : ''}`,
+    ({ label, description }, at) =>
+      `${at + 1}. ${shown(label)}${description ? ' — ' + shown(description) : ''}`,
   );
 }
 
@@ -49,7 +50,10 @@ export function chosenLabels(question: Question, line: string): Reading {
   const exact = options.find(({ label }) => label === line.trim());
   if (exact) return { selected: [exact.label] };
   if (options.length === 0 || !/^\s*\d+(?:[\s,]+\d+)*\s*$/.test(line)) return 'own';
-  const numbers = line.trim().split(/[\s,]+/).map(Number);
+  const numbers = line
+    .trim()
+    .split(/[\s,]+/)
+    .map(Number);
   const known = numbers.every((n) => n >= 1 && n <= options.length);
   const once = new Set(numbers).size === numbers.length;
   if (!known || !once || (!question.multi_select && numbers.length !== 1)) return 'invalid';
@@ -64,9 +68,17 @@ function questionText(question: Question): string {
       : question.multi_select
         ? 'Type the numbers of your choices, or your own answer, on one line:'
         : 'Type the number of your choice, or your own answer, on one line:';
-  return ['', shown(question.header), '', shown(question.description), '', ...optionLines(question), '', how, ''].join(
-    '\n',
-  );
+  return [
+    '',
+    shown(question.header),
+    '',
+    shown(question.description),
+    '',
+    ...optionLines(question),
+    '',
+    how,
+    '',
+  ].join('\n');
 }
 
 /** Reads the operator's answer to a question of Spec; an empty line is asked again. */

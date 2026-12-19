@@ -71,8 +71,8 @@ Feature: Human-readable Plan summary and interactive approval
       | held                               | error                 |
       | the approval of this Plan          | PLAN_APPROVAL_EXISTS  |
       | a link at the name of the approval | PLAN_APPROVAL_EXISTS  |
-      | a mode that others can read        | PLAN_AUTHORITY_UNSAFE |
-      | a link in place of the directory   | PLAN_AUTHORITY_UNSAFE |
+      | a mode that others can read        | PLAN_STAGE_RECEIPT_UNREADABLE |
+      | a link in place of the directory   | PLAN_STAGE_RECEIPT_UNREADABLE |
 
   Scenario Outline: A failure of the issuer that names no refusal is Plan's own refusal: <failure> on <action>
     Given a minimal delivery Plan fixture

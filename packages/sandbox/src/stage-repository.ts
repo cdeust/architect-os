@@ -8,7 +8,6 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { machineIndependentGitEnvironment } from './git-closed.js';
 import { gitPassRepository } from './pass-repository.js';
 import {
-  STAGE_AUTHOR,
   StageRefusal,
   type StageChange,
   type StageCommitInfo,
@@ -62,9 +61,10 @@ export function gitStageRepository(root: () => string, timeoutMs = 60_000): Stag
   return {
     head: () => pass.head(),
     clean: () => fingerprintTree(root(), timeoutMs).clean,
-    hostCommits(commit): StageCommitInfo[] {
+    commitsNaming(commit, naming): StageCommitInfo[] {
       // Un commit par champ NUL ; ses parties séparées par U+001F, que ni un sujet de porte ni son corps ne portent.
-      const call = ['log', '--first-parent', '-z', '--fixed-strings', `--author=<${STAGE_AUTHOR}>`];
+      // `--grep` ne fait que trier : la règle compare le sujet entier ; l'auteur n'est pas lu.
+      const call = ['log', '--first-parent', '-z', '--fixed-strings', `--grep=${naming}`];
       const listed = text([...call, '--format=%H%x1f%P%x1f%s%x1f%b', commit, '--']);
       return nulFields(listed).map((record) => {
         const [hash, parents, subject, body] = record.split('\x1f') as [string, string, string, string];
@@ -78,13 +78,26 @@ export function gitStageRepository(root: () => string, timeoutMs = 60_000): Stag
     },
     changes(commit): StageChange[] {
       // `--root` : un commit racine se compare à l'arbre vide ; `--no-commit-id` : aucune ligne d'en-tête.
-      const call = ['diff-tree', '--root', '--no-commit-id', '-r', '-z', '--raw', '--no-abbrev', '--no-renames'];
+      const call = [
+        'diff-tree',
+        '--root',
+        '--no-commit-id',
+        '-r',
+        '-z',
+        '--raw',
+        '--no-abbrev',
+        '--no-renames',
+      ];
       const fields = nulFields(text([...call, '--ignore-submodules=all', commit]));
       const changed: StageChange[] = [];
       for (let at = 0; at < fields.length; at += 2) {
         const entry = rawEntry().exec(fields[at] as string);
         if (entry === null) throw new Error(`${WHAT} a échoué : git diff-tree ${commit}`);
-        changed.push({ path: fields[at + 1] as string, mode: entry[1] as string, status: entry[2] as string });
+        changed.push({
+          path: fields[at + 1] as string,
+          mode: entry[1] as string,
+          status: entry[2] as string,
+        });
       }
       return changed;
     },

@@ -1,12 +1,12 @@
 // The gate of the Plan (journal §172, §282 and §333): the operator reads the displayed Plan at a terminal and types
 // `approve`; the host then commits that document, byte for byte, as `steps/<name>/plan.md` on the work branch of the
-// target, above the accepted intent and the accepted specification, and the issuer records the approval in the host
-// authority directory. The specification the Plan holds must be the one the operator accepted at its gate: the
+// target, above the accepted intent and the accepted specification, with the receipt of its gate, and the issuer
+// records the approval in the host authority directory. The specification the Plan holds must be the one the operator accepted at its gate: the
 // `spec.md` of the bundle is the one committed on the branch.
 import { createHash } from 'node:crypto';
 import type { Readable } from 'node:stream';
 import { SPEC_DOCUMENT, type PlanForm } from '@architect-os/contracts';
-import { commitStage, stageMarks, StageRefusal, type StageRepository } from '@architect-os/sandbox';
+import { commitStage, stageMarks, StageRefusal, type StageGate } from '@architect-os/sandbox';
 import type { preparePlan } from './application/prepare.js';
 import { isApprovalConfirmation, planApprovalOf, renderPlanSummary } from './application/summary.js';
 import { leftBehind, type AdmissionIssuers } from './infrastructure/admission.js';
@@ -25,8 +25,8 @@ export interface ApprovalTerminal {
 export interface PlanGate {
   readonly draft: Draft;
   readonly form: PlanForm;
-  /** The repository of the worktree of the target, opened when the gate first reads it. */
-  readonly stages: () => StageRepository;
+  /** The work branch of the target and the issuer of the receipts of its gates, opened when the gate first reads it. */
+  readonly stages: () => StageGate;
   readonly issuers: AdmissionIssuers;
 }
 
@@ -47,20 +47,20 @@ const stageRefusal = (error: unknown) =>
   refusal(error instanceof StageRefusal ? `PLAN_${error.message}` : 'PLAN_STAGE_UNREADABLE');
 
 /**
- * Before the Plan is shown: the work branch of its step, with the intent and the specification committed, and the
- * specification of this Plan the one committed.
+ * Before the Plan is shown: the work branch of its step, with the intent and the specification committed, each with
+ * its receipt, and the specification of this Plan the one committed.
  */
-function acceptedSpecification(gate: PlanGate): StageRepository | GateRefusal {
+function acceptedSpecification(gate: PlanGate): StageGate | GateRefusal {
   try {
-    const repository = gate.stages();
-    const head = repository.head();
+    const branch = gate.stages();
+    const head = branch.repository.head();
     if (head.branch !== `step/${gate.draft.manifest.step}`) return refusal('PLAN_STAGE_BRANCH_REFUSED');
-    const marks = stageMarks(repository, head.commit, gate.draft.manifest.step);
+    const marks = stageMarks(branch, head.commit, gate.draft.manifest.step);
     if (marks.intent === undefined || marks.spec === undefined) return refusal('PLAN_STAGE_ORDER');
     const spec = gate.draft.files[SPEC_DOCUMENT];
     if (spec === undefined || digest(spec) !== marks.spec.sha256)
       return refusal('PLAN_SPECIFICATION_NOT_ACCEPTED');
-    return repository;
+    return branch;
   } catch (error) {
     return stageRefusal(error);
   }
@@ -77,17 +77,22 @@ function record(gate: PlanGate, displayed: string): GateRefusal | undefined {
     return undefined;
   } catch (error) {
     const code = error instanceof Error && /^ADMIT_[A-Z_]+$/.test(error.message);
-    const named = code ? 'PLAN_' + (error as Error).message.slice('ADMIT_'.length) : 'PLAN_APPROVAL_WRITE_FAILED';
+    const named = code
+      ? 'PLAN_' + (error as Error).message.slice('ADMIT_'.length)
+      : 'PLAN_APPROVAL_WRITE_FAILED';
     return refusal(named, leftBehind(error));
   }
 }
 
 /** `plan approve`: the gate of the Plan; its refusal by name, or `undefined` once committed and recorded. */
-export async function approvePlan(terminal: ApprovalTerminal, gate: PlanGate): Promise<GateRefusal | undefined> {
+export async function approvePlan(
+  terminal: ApprovalTerminal,
+  gate: PlanGate,
+): Promise<GateRefusal | undefined> {
   if (!terminal.readLine && (!terminal.stdin?.isTTY || !terminal.stdout.isTTY))
     return refusal('PLAN_APPROVAL_TERMINAL_REQUIRED');
-  const repository = acceptedSpecification(gate);
-  if ('code' in repository) return repository;
+  const branch = acceptedSpecification(gate);
+  if ('code' in branch) return branch;
   const displayed = renderPlanSummary(gate.draft, gate.form);
   terminal.stdout.write(displayed);
   terminal.stderr.write('\nType approve to approve this displayed Plan: ');
@@ -99,7 +104,7 @@ export async function approvePlan(terminal: ApprovalTerminal, gate: PlanGate): P
   }
   if (!isApprovalConfirmation(answer)) return refusal('PLAN_APPROVAL_DECLINED');
   try {
-    commitStage(repository, {
+    commitStage(branch, {
       series: gate.draft.manifest.step,
       stage: 'plan',
       bytes: Buffer.from(displayed),

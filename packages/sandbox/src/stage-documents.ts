@@ -1,9 +1,10 @@
-// What admission and Step require of the gates (journal §333): the work branch carries, in order, the host commits of
-// the intent, of the specification and of the Plan, each file unchanged since, and the `spec.md` and `plan.md` the
+// What admission and Step require of the gates (journal §333): the work branch carries, in order, the commits of the
+// intent, of the specification and of the Plan, each with the receipt the host's issuer recorded when the operator
+// accepted it, each file unchanged since, and the `spec.md` and `plan.md` the
 // receipts bind (the manifest binds `spec.md`, the approval binds `plan.md`) are the ones committed at their gates.
 // Step publishes into the folder of the gates without writing those documents again.
 import { PLAN_DOCUMENT, SPEC_DOCUMENT } from '@architect-os/contracts';
-import { bytesDigest, onlyStageFiles, stageChain, StageRefusal, type StageRepository } from './stage-commit.js';
+import { bytesDigest, onlyStageFiles, stageChain, StageRefusal, type StageBranch } from './stage-commit.js';
 import type { StepsFolder } from './steps-folder.js';
 
 /** The documents of the bundle and the gate that committed each. */
@@ -17,12 +18,12 @@ const BOUND = [
  * unchanged, and `inputs` holds the `spec.md` and the `plan.md` committed at their gates, byte for byte.
  */
 export function requireStageDocuments(
-  repository: StageRepository,
+  branch: StageBranch,
   commit: string,
   series: string,
   inputs: Readonly<Record<string, string>>,
 ): void {
-  const chain = stageChain(repository, commit, series);
+  const chain = stageChain(branch, commit, series);
   for (const [stage, file] of BOUND) {
     const text = inputs[file];
     if (text === undefined || bytesDigest(Buffer.from(text)) !== chain[stage].sha256)
@@ -41,9 +42,9 @@ export interface StagedPass {
 /** The series of a work branch: `step/<series>`. */
 export const seriesOf = (branch: string): string => branch.slice('step/'.length);
 
-/** The gates of a pass on the repository of its worktree: `requireStageDocuments` for the series of its branch. */
-export function repositoryGates(repository: () => StageRepository): (pass: StagedPass) => void {
-  return (pass) => requireStageDocuments(repository(), pass.commit, seriesOf(pass.branch), pass.inputs);
+/** The gates of a pass on the work branch of its worktree: `requireStageDocuments` for the series of its branch. */
+export function repositoryGates(branch: () => StageBranch): (pass: StagedPass) => void {
+  return (pass) => requireStageDocuments(branch(), pass.commit, seriesOf(pass.branch), pass.inputs);
 }
 
 /**

@@ -1,9 +1,19 @@
-// L'adaptateur en mémoire du port `StageRepository` (stage-commit.ts) : un dépôt de commits, de branches et d'un
-// worktree tenus dans des tables, que le contrat (stage-repository.feature) joue comme l'adaptateur git.
+// Les adaptateurs en mémoire des ports `StageRepository` et `StageAuthority` (stage-commit.ts) : un dépôt de commits,
+// de branches et d'un worktree tenus dans des tables, que le contrat (stage-commit.feature) joue comme l'adaptateur git,
+// et des reçus tenus dans une table, que le contrat (stage-receipts.feature) joue comme l'émetteur de l'hôte.
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import type { PassCommitRequest, PassHead } from './pass-commit.js';
 import { PASS_IDENTITY } from './pass-commit.js';
-import type { StageChange, StageCommitInfo, StageEntry, StageRepository } from './stage-commit.js';
+import {
+  StageRefusal,
+  type StageAuthority,
+  type StageChange,
+  type StageCommitInfo,
+  type StageEntry,
+  type StageReceipt,
+  type StageRepository,
+} from './stage-commit.js';
 
 type Tree = ReadonlyMap<string, StageEntry>;
 
@@ -13,7 +23,10 @@ interface MemoryCommit extends StageCommitInfo {
 }
 
 const same = (a: StageEntry | undefined, b: StageEntry | undefined) =>
-  a?.mode === b?.mode && a !== undefined && b !== undefined && Buffer.from(a.bytes).equals(Buffer.from(b.bytes));
+  a?.mode === b?.mode &&
+  a !== undefined &&
+  b !== undefined &&
+  Buffer.from(a.bytes).equals(Buffer.from(b.bytes));
 
 function equalTrees(a: Tree, b: Tree): boolean {
   return a.size === b.size && [...a].every(([path, entry]) => same(entry, b.get(path)));
@@ -73,11 +86,12 @@ export class InMemoryStageRepository implements StageRepository {
     return equalTrees(this.files, this.treeOf(this.head().commit));
   }
 
-  hostCommits(commit: string): StageCommitInfo[] {
+  commitsNaming(commit: string, text: string): StageCommitInfo[] {
     const found: StageCommitInfo[] = [];
     for (let at: string | undefined = commit; at !== undefined; at = this.commitOf(at).parents[0]) {
-      const { author, tree: _tree, ...info } = this.commitOf(at);
-      if (author === PASS_IDENTITY.email) found.push(info);
+      const { author: _author, tree: _tree, ...info } = this.commitOf(at);
+      // `text` tient sur une ligne, comme le `--grep` de git le lit : le message entier le porte ou non.
+      if (`${info.subject}\n${info.body}`.includes(text)) found.push(info);
     }
     return found;
   }
@@ -170,5 +184,31 @@ export class InMemoryStageRepository implements StageRepository {
   fileText(path: string): string | undefined {
     const entry = this.files.get(path);
     return entry === undefined ? undefined : Buffer.from(entry.bytes).toString('utf8');
+  }
+}
+
+/** Les reçus des portes, tenus dans une table sous le nom de leur commit. */
+export class InMemoryStageReceipts implements StageAuthority {
+  private readonly held = new Map<string, StageReceipt>();
+
+  read(commit: string): StageReceipt | undefined {
+    return this.held.get(commit);
+  }
+
+  record(receipt: StageReceipt): void {
+    const held = this.held.get(receipt.commit);
+    if (held !== undefined && !isDeepStrictEqual(held, receipt))
+      throw new StageRefusal('STAGE_RECEIPT_UNWRITTEN', receipt.stage);
+    this.held.set(receipt.commit, receipt);
+  }
+
+  /** Ce qu'un scénario pose à la main sous le nom d'un commit, par-dessus ce qui y est. */
+  put(commit: string, receipt: StageReceipt): void {
+    this.held.set(commit, receipt);
+  }
+
+  /** Ce qu'un scénario retire à la main : le reçu de `commit`. */
+  forget(commit: string): void {
+    this.held.delete(commit);
   }
 }

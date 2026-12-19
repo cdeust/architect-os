@@ -108,7 +108,10 @@ function writeNew(calls: PublishCalls, path: string, text: string, made: string[
  * `record.json` en dernier : sa présence dit que le dossier est entier, pour Deliver comme pour la passe suivante.
  */
 function recordLast(names: readonly string[]): string[] {
-  return [...names.filter((file) => file !== 'record.json'), ...names.filter((file) => file === 'record.json')];
+  return [
+    ...names.filter((file) => file !== 'record.json'),
+    ...names.filter((file) => file === 'record.json'),
+  ];
 }
 
 /** Le dossier de préparation, le dossier des portes et le nom de l'étape. */
@@ -147,7 +150,8 @@ function renameOnto(calls: PublishCalls, staging: string, folder: string, name: 
     calls.rename(staging, folder);
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
-    if (code === 'ENOTEMPTY' || code === 'EEXIST' || code === 'ENOTDIR') throw new Error(`steps/${name} existe déjà`);
+    if (code === 'ENOTEMPTY' || code === 'EEXIST' || code === 'ENOTDIR')
+      throw new Error(`steps/${name} existe déjà`);
     throw error;
   }
 }

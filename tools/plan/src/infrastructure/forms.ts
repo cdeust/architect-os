@@ -16,4 +16,12 @@ import { dirname, join } from 'node:path';
 
 /** The copy of the intent template the plugin ships, written whole from the intent form (`npm run intent:template`). */
 export const pluginIntentTemplatePath = () =>
-  join(dirname(findPackageJSON(import.meta.url)!), '..', '..', 'plugins', 'architect-os', 'templates', 'intent.md');
+  join(
+    dirname(findPackageJSON(import.meta.url)!),
+    '..',
+    '..',
+    'plugins',
+    'architect-os',
+    'templates',
+    'intent.md',
+  );
