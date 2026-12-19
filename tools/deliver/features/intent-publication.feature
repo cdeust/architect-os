@@ -43,6 +43,11 @@ Feature: the host offers the originator's intent to a new step on GitHub
       | changed            | 2    | INTENT_HEAD_OCCUPIED       | 0    | 0     |
       | wrong parent       | 2    | INTENT_HEAD_OCCUPIED       | 0    | 0     |
       | extra parent       | 2    | INTENT_HEAD_OCCUPIED       | 0    | 0     |
+      | unrelated retry    | 3    | INTENT_PUBLICATION_FAILED  | 0    | 0     |
+      | failed write       | 3    | INTENT_PUBLICATION_FAILED  | 0    | 0     |
+      | prefixed id        | 3    | INTENT_PUBLICATION_FAILED  | 0    | 0     |
+      | suffixed id        | 3    | INTENT_PUBLICATION_FAILED  | 0    | 0     |
+      | occupied directory | 2    | INTENT_PATH_OCCUPIED       | 0    | 0     |
       | unrelated tree     | 3    | INTENT_PUBLICATION_FAILED  | 0    | 0     |
       | unrelated commit   | 3    | INTENT_PUBLICATION_FAILED  | 0    | 0     |
       | truncated          | 3    | INTENT_PUBLICATION_FAILED  | 0    | 0     |
@@ -50,6 +55,17 @@ Feature: the host offers the originator's intent to a new step on GitHub
       | wrong ref          | 3    | INTENT_PUBLICATION_FAILED  | 1    | 0     |
       | wrong sha          | 3    | INTENT_PUBLICATION_FAILED  | 1    | 0     |
       | other author       | 2    | INTENT_AUTHOR_MISMATCH     | 2    | 1     |
+
+  Scenario Outline: the adapter names a failed read without disclosing the response
+    Given the launcher and the forge for a "<condition>" intent
+    Then the intent adapter refuses the "<read>" read with "the forge did not answer: <method>"
+
+    Examples:
+      | condition        | read     | method   |
+      | invalid operator | operator | operator |
+      | unrelated commit | snapshot | commit   |
+      | unrelated tree   | snapshot | tree     |
+      | unrelated retry  | retry    | commit   |
 
   Scenario: the same pull request survives an interrupted publication
     Then the intent can resume across each publication boundary in memory

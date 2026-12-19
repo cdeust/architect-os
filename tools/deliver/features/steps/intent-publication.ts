@@ -97,7 +97,7 @@ Given('the launcher and the forge for a {string} intent', function (condition: s
       truncated: false,
       tree: [
         { path: 'steps', type: 'tree' },
-        { path: 'steps/another/plan.md', type: 'blob' },
+        { path: 'steps/demo-extra/plan.md', type: 'blob' },
       ],
     }),
     [post + 'git/trees']: reply({ sha: UPDATED }),
@@ -112,21 +112,32 @@ Given('the launcher and the forge for a {string} intent', function (condition: s
     [prefix + 'pulls?head=cdeust%3Aintent%2Fdemo&base=step%2Fdemo&state=open&per_page=100']: reply([]),
     [post + 'pulls']: reply(pr),
   });
-  if (condition === 'resume' || condition === 'changed') {
+  if (['resume', 'changed', 'unrelated retry'].includes(condition)) {
     api[refs + STEP] = reply([ref(STEP, BASE)]);
     api[refs + HEAD] = reply([ref(HEAD, TIP)]);
     api[prefix + 'git/commits/' + TIP] = reply({
-      tree: { sha: condition === 'resume' ? UPDATED : TREE },
+      sha: condition === 'unrelated retry' ? BASE : TIP,
+      tree: { sha: condition === 'changed' ? TREE : UPDATED },
       parents: [{ sha: BASE }],
     });
     api[prefix + 'pulls?head=cdeust%3Aintent%2Fdemo&base=step%2Fdemo&state=open&per_page=100'] = reply([pr]);
   }
+  if (condition === 'failed write') api[post + 'git/trees'] = { ...reply({ sha: UPDATED }), exit: 1 };
+  if (condition === 'prefixed id') api[post + 'git/commits'] = reply({ sha: 'x' + TIP });
+  if (condition === 'suffixed id') api[post + 'git/commits'] = reply({ sha: TIP + 'x' });
+  if (condition === 'occupied directory')
+    api[prefix + 'git/trees/' + TREE + '?recursive=1'] = reply({
+      sha: TREE,
+      truncated: false,
+      tree: [{ path: 'steps/demo/README.md', type: 'blob' }],
+    });
   if (condition === 'unrelated tree')
     api[prefix + 'git/trees/' + TREE + '?recursive=1'] = reply({ sha: BASE, truncated: false, tree: [] });
   if (condition === 'unrelated commit')
     api[prefix + 'git/commits/' + BASE] = reply({ sha: TIP, tree: { sha: TREE } });
   if (condition === 'truncated')
     api[prefix + 'git/trees/' + TREE + '?recursive=1'] = reply({ sha: TREE, truncated: true, tree: [] });
+  if (condition === 'invalid operator') api.user = reply({ id: 0, login: 'private-response' });
   if (condition === 'different actor') api.user = reply({ id: 42, login: 'other' });
   if (condition === 'prefix only') api[refs + 'main'] = reply([ref('main2', BASE)]);
   if (condition === 'step moved') api[refs + STEP] = reply([ref(STEP, TIP)]);
@@ -134,6 +145,7 @@ Given('the launcher and the forge for a {string} intent', function (condition: s
   if (condition === 'wrong parent' || condition === 'extra parent') {
     api[refs + HEAD] = reply([ref(HEAD, TIP)]);
     api[prefix + 'git/commits/' + TIP] = reply({
+      sha: TIP,
       tree: { sha: UPDATED },
       parents: condition === 'wrong parent' ? [{ sha: TIP }] : [{ sha: BASE }, { sha: TIP }],
     });
@@ -144,6 +156,17 @@ Given('the launcher and the forge for a {string} intent', function (condition: s
   if (condition === 'unknown repository')
     api[prefix.slice(0, -1)] = reply({ full_name: 'another/repository' });
   writeFileSync(answers, JSON.stringify(api));
+});
+Then('the intent adapter refuses the {string} read with {string}', function (read: string, message: string) {
+  const { forge } = attempt(this).gh;
+  const reads = new Map<string, () => unknown>([
+    ['operator', () => forge.operator()],
+    ['snapshot', () => forge.snapshot(BASE)],
+    ['retry', () => forge.matchesCommit(TIP, BASE, UPDATED)],
+  ]);
+  const call = reads.get(read);
+  assert.ok(call);
+  assert.throws(call, { message });
 });
 When('the host proposes the intent', async function () {
   const a = attempt(this);
@@ -160,13 +183,16 @@ Then('the only publication is a request to merge the exact intent into the new s
   const a = attempt(this);
   assert.equal(a.stderr, '');
   assert.equal(a.code, 0);
-  assert.deepEqual(JSON.parse(a.stdout), {
-    branch: STEP,
-    base: BASE,
-    head: TIP,
-    url: 'https://github.com/cdeust/architect-os/pull/7',
-    created: true,
-  });
+  assert.equal(
+    a.stdout,
+    JSON.stringify({
+      branch: STEP,
+      base: BASE,
+      head: TIP,
+      url: 'https://github.com/cdeust/architect-os/pull/7',
+      created: true,
+    }) + '\n',
+  );
   const calls = a.gh.asked();
   assert.equal(
     calls.some((c) => c.includes('Démo')),

@@ -1,16 +1,25 @@
 # Orchestration delivery queue
 
+## Intent publication follow-up on #337
+
+- [x] Read the Linux gate on 2af64237. Only mutation failed, with 11 survivors.
+- [x] Exercise the exact client responses, method diagnostics, path boundaries and process output.
+- [x] Verify the commit returned on a retry before reusing its tree and parent.
+- [x] Replay the affected cases and mutations, run the project checks and record the results.
+
+**Review.** [Journal §344](../docs/design/journal/344.md) records the failed retry, its correction and 11 individual replays. The hosted verdict belongs to the new revision.
+
 ## GitHub artifact publication and hosted lifecycle
 
 - [x] Verify the playbook stages against the producer and consumer contracts, the target and the merge decision.
 - [x] Start the change on the target destination and open the ready Intent as a single-file PR. Prove a safe restart on the same input and a refusal on a conflicting one.
-- [ ] Verify on the forge adapter and in memory, run type checking, lint, architecture, description and mutation checks. Record the measured limits.
+- [x] Verify on the forge adapter and in memory, run type checking, lint, architecture, description and mutation checks. Record the measured limits.
 - [ ] Drive the independent Define run with the accepted Intent and Codebase evidence. Preserve the reviewed handoff and review together for the Plan job.
 - [ ] Resume Plan from the approved version, bind its independent review and its human approval to Build, then exercise Step, Test and the final PR.
 - [ ] Demonstrate merged artifact and revert triggers on GitHub, delivery, operational monitoring and rollback on a real target. Keep the owner’s merges and deployment decisions explicit.
 - [ ] After that proof, assess additional isolation against actual execution requirements.
 
-**Review.** The originator path passed 2,583 scenarios and 6,583 steps with the loop, descriptive, host-process and port suites. Type checking, formatting and the architecture check passed before the final tree lookup change. The [GitHub readback](../docs/design/journal/337.md) then distinguished a commit identifier from its tree identifier. The runner must verify that correction and the two new refusal cases on the published revision. No live intent was submitted.
+**Review.** The originator path passed 2,583 scenarios and 6,583 steps with the loop, descriptive, host-process and port suites. Type checking, formatting and the architecture check passed before the final tree lookup change. The [GitHub readback](../docs/design/journal/337.md) then distinguished a commit identifier from its tree identifier. The first hosted run then passed the scenario rules and found the eleven mutations addressed in §344. No live intent was submitted.
 
 ## GitHub loop decision, PR #336
 

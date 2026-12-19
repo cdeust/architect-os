@@ -281,7 +281,11 @@ export class GhForge implements Forge {
     const commit = this.read(
       'commit',
       [`repos/${this.repository}/git/commits/${head}`],
-      z.object({ parents: z.array(z.object({ sha: objectId() })), tree: z.object({ sha: objectId() }) }),
+      z.object({
+        sha: z.literal(head),
+        parents: z.array(z.object({ sha: objectId() })),
+        tree: z.object({ sha: objectId() }),
+      }),
     );
     return commit.parents.length === 1 && commit.parents[0]!.sha === base && commit.tree.sha === tree;
   }
