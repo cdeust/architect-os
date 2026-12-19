@@ -28,6 +28,7 @@ Feature: the loop on GitHub is entered by a file that holds nothing and decided 
 
     Examples:
       | kind                                |
+      | without its workspace build         |
       | that exports the reporting head     |
       | that disconnects the decision       |
       | that writes the contents            |

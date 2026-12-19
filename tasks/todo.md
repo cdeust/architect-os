@@ -8,6 +8,8 @@
 - [x] Verify the local command, workflow contract, lint, types and dependency boundaries.
 - [x] Document the hosted verification required on PR #336 and the first post-merge push.
 
+- [x] Reproduce the workflow from a clean install, compile its workspace dependencies before the token-bearing command, and verify a broken workflow is refused.
+
 **Review.** The initial run passed 172 scenarios and 556 steps. Five new scenarios failed before the corrections. The loop and descriptive suites now pass 2,209 scenarios and 4,979 steps, including the 199 loop and workflow scenarios. The [journal](../docs/design/journal/336.md) records the six command invocations, their HTTP fixture and the outstanding hosted proof. The first live decision requires the workflow on the default branch.
 
 ## Spec ticket estimates through Step

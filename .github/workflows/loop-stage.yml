@@ -64,6 +64,9 @@ jobs:
       - name: Install (lockfile, scripts disabled)
         run: ./aos -- npm ci --ignore-scripts
 
+      - name: Build the loop and its workspace dependencies
+        run: ./aos -- npm exec --no -- tsc -b tools/loop
+
       - name: Decide the stage of the head and publish it
         id: decision
         env:

@@ -80,6 +80,11 @@ function assertStage(text: string, entry: string): void {
     { ref: '${{ github.sha }}', 'persist-credentials': false },
     'the checkout is not the default branch',
   );
+  assert.deepEqual(
+    steps.slice(-3, -1).map((step) => step.run),
+    ['./aos -- npm ci --ignore-scripts', './aos -- npm exec --no -- tsc -b tools/loop'],
+    'build the workspace dependencies after installation and before the decision',
+  );
   const last = steps.at(-1)!;
   assert.equal(last.id, 'decision');
   assert.deepEqual(job.outputs, {
@@ -134,6 +139,8 @@ const ENTRY_BREAKS: Record<string, (yaml: string) => string> = {
 };
 
 const STAGE_BREAKS: Record<string, (yaml: string) => string> = {
+  'without its workspace build': (yaml) =>
+    at(yaml, './aos -- npm exec --no -- tsc -b tools/loop', './aos -- npm --version'),
   'that exports the reporting head': (yaml) =>
     at(yaml, 'steps.decision.outputs.execution_sha', 'github.event.workflow_run.head_sha'),
   'that disconnects the decision': (yaml) => at(yaml, 'id: decision', 'id: other'),
