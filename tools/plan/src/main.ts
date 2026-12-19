@@ -105,8 +105,8 @@ function impactPreview(
   paths: readonly string[],
 ): { readonly line: string } | { readonly refused: string } {
   const [expected, projection] = paths.map(readImpactJson) as [ImpactJson, ImpactJson];
-  if ('refused' in expected) return expected;
-  if ('refused' in projection) return projection;
+  if (!('json' in expected)) return expected;
+  if (!('json' in projection)) return projection;
   const read = readSpecImpactContext(expected.json, projection.json, draft.manifest);
   if (read.status === 'refused') return { refused: read.code };
   const { approvalView: _internal, ...plan } = draft;
