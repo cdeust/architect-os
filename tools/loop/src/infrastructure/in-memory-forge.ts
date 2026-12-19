@@ -42,11 +42,12 @@ const unreadable = (): never => {
 
 /** `head` and every commit it reaches through any parent, the nearest first. */
 export function ancestry(history: ForgeHistory, head: string): string[] {
-  const seen = [head];
-  for (let index = 0; index < seen.length; index++)
-    for (const parent of history.commits[seen[index]!]?.parents ?? [])
-      if (!seen.includes(parent)) seen.push(parent);
-  return seen;
+  const seen = new Set([head]);
+  for (const sha of seen) {
+    const commit = history.commits[sha]!;
+    for (const parent of commit.parents) seen.add(parent);
+  }
+  return [...seen];
 }
 
 export class InMemoryForge implements ForgeReader {

@@ -24,7 +24,7 @@ export const commitSchema = () =>
   z.object({
     sha: sha(),
     parents: z.array(z.object({ sha: sha() })),
-    files: z.array(fileSchema()).optional(),
+    files: z.array(fileSchema()),
   });
 
 export const treeSchema = () =>
@@ -62,6 +62,7 @@ export const filesSchema = () => z.array(fileSchema());
 export const activitySchema = () =>
   z.array(
     z.object({
+      timestamp: z.iso.datetime(),
       activity_type: z.string(),
       ref: z.string(),
       before: sha(),

@@ -19,16 +19,13 @@ export async function decide(forge: ForgeReader, context: LoopContext): Promise<
   if (typeof chain === 'string') return { refusal: chain };
   const tree = await forge.tree(context.head);
   if (tree === 'truncated') return { refusal: 'LOOP_TREE_TRUNCATED' };
-  const anchors = [
-    `steps/${context.name}`,
-    ...DOCUMENTS.map((document) => documentPath(context.name, document)),
-  ];
-  const folded = foldedPath(tree, anchors);
+  const paths = DOCUMENTS.map((document) => documentPath(context.name, document));
+  const folded = foldedPath(tree, [`steps/${context.name}`, ...paths]);
   if (folded !== undefined) return { refusal: `LOOP_PATH_FOLDED: ${folded}` };
   const held = await validatedDocuments(forge, context, chain, tree);
   if (typeof held === 'string') return { refusal: held };
   if (held.length === 0) return { refusal: 'LOOP_CHAIN_MISSING: intent' };
-  const since = chain[lastChange(chain, anchors.slice(1))]!;
+  const since = chain[lastChange(chain, paths)]!;
   const stage = STAGES[held.length - 1]!;
   if (await outputExists(forge, context, stage, since.sha))
     return { refusal: `LOOP_OUTPUT_EXISTS: ${stage}` };
@@ -63,5 +60,6 @@ async function outputShaped(
 ): Promise<boolean> {
   if (stage === 'build') return pull.headRef === `${context.workPrefix}${context.name}`;
   const files = await forge.pullFiles(pull.number);
-  return files !== 'truncated' && files.length === 1 && files[0] === documentPath(context.name, stage);
+  // A truncated list cannot prove that the output changed exactly one path.
+  return files.length === 1 && files[0] === documentPath(context.name, stage);
 }

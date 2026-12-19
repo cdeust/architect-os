@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { githubForge, runLoop, TARGET_FILE } from '../../src/main.js';
-import { ENTRY_WORKFLOW, loopEvent } from '../../src/infrastructure/workflow-event.js';
+import { loopEvent } from '../../src/infrastructure/workflow-event.js';
 import { startGitHub, type GitHubServer } from './github-server.js';
-import { BRANCH, REPOSITORY, Story } from './story.js';
+import { BRANCH, documentPath, REPOSITORY, Story } from './story.js';
 import { Given, REPOSITORY_ROOT, Then, When, type LoopWorld } from './support.js';
 
 interface Scene {
@@ -21,6 +21,7 @@ interface Scene {
   stdout: string;
   stderr: string;
   summary: string;
+  outputs: string;
   /** The bytes of the event file, when they are not the event written as JSON. */
   eventText?: string;
   /** The message every read of a forge that fails otherwise than by a refusal throws. */
@@ -32,7 +33,7 @@ const scene = (world: LoopWorld): Scene => world.state['loopCommand'] as Scene;
 /** The run of the entry GitHub completed for a push of `step/demo`, as `workflow_run` carries it. */
 const runOf = (head: string): Record<string, unknown> => ({
   event: 'push',
-  path: ENTRY_WORKFLOW,
+  path: '.github/workflows/loop-entry.yml',
   conclusion: 'success',
   head_branch: BRANCH,
   head_sha: head,
@@ -47,6 +48,7 @@ Given('the run of the entry completed for a push of the step branch', function (
     stdout: '',
     stderr: '',
     summary: '',
+    outputs: '',
   } satisfies Scene;
 });
 
@@ -76,30 +78,64 @@ Given(
   async function () {
     const told = new Story();
     told.artifact('intent');
-    const server = await startGitHub(this, REPOSITORY, () => told.history());
-    const target = JSON.parse(readFileSync(join(REPOSITORY_ROOT, TARGET_FILE), 'utf8')) as Record<
-      string,
-      unknown
-    >;
-    this.state['loopCommand'] = {
-      event: { workflow_run: runOf(told.refs[BRANCH]!) },
-      story: told,
-      target,
-      github: server,
-      env: {
-        GITHUB_EVENT_PATH: '/run/event.json',
-        GITHUB_REPOSITORY: REPOSITORY,
-        GITHUB_TOKEN: server.token,
-        GITHUB_API_URL: server.api,
-        GITHUB_STEP_SUMMARY: '/run/summary.md',
-      },
-      argv: ['decide'],
-      stdout: '',
-      stderr: '',
-      summary: '',
-    } satisfies Scene;
+    await stepBranch(this, told);
   },
 );
+
+Given(
+  'the step branch holds the intent an operator merged, and a workflow pushed after it completed the entry',
+  async function () {
+    const told = new Story();
+    told.artifact('intent');
+    told.push(BRANCH, ['.github/workflows/loop-stage.yml']);
+    await stepBranch(this, told);
+  },
+);
+
+Given('the job observes a report after the operator merged {string}', async function (history: string) {
+  const told = new Story();
+  for (const action of history.split(', ')) {
+    const [verb, document] = action.split(' ');
+    assert.ok(verb === 'add' || verb === 'remove');
+    assert.ok(document === 'intent' || document === 'spec' || document === 'plan');
+    told.artifact(document, { remove: verb === 'remove' });
+  }
+  told.push(BRANCH, ['steps/demo/reports/pass.json']);
+  await stepBranch(this, told);
+});
+
+Given('the pull request of the specification is open', function () {
+  const told = scene(this).story!;
+  told.open(BRANCH, told.refs[BRANCH]!, { paths: [documentPath('spec')] });
+});
+
+/** The job on the branch `told` wrote, served through the API on the loopback, its push completing the entry. */
+async function stepBranch(world: LoopWorld, told: Story): Promise<void> {
+  const server = await startGitHub(world, REPOSITORY, () => told.history());
+  const target = JSON.parse(readFileSync(join(REPOSITORY_ROOT, TARGET_FILE), 'utf8')) as Record<
+    string,
+    unknown
+  >;
+  world.state['loopCommand'] = {
+    event: { workflow_run: runOf(told.refs[BRANCH]!) },
+    story: told,
+    target,
+    github: server,
+    env: {
+      GITHUB_EVENT_PATH: '/run/event.json',
+      GITHUB_REPOSITORY: REPOSITORY,
+      GITHUB_TOKEN: server.token,
+      GITHUB_API_URL: server.api,
+      GITHUB_STEP_SUMMARY: '/run/summary.md',
+      GITHUB_OUTPUT: '/run/outputs',
+    },
+    argv: ['decide'],
+    stdout: '',
+    stderr: '',
+    summary: '',
+    outputs: '',
+  } satisfies Scene;
+}
 
 Given('the environment of the job has no {string}', function (name: string) {
   scene(this).env[name] = undefined;
@@ -140,6 +176,10 @@ When('the job runs the command', async function () {
       throw new Error(`no file ${path}`);
     },
     appendText: (path, text) => {
+      if (path === '/run/outputs') {
+        found.outputs += text;
+        return;
+      }
       assert.equal(path, '/run/summary.md');
       found.summary += text;
     },
@@ -158,18 +198,21 @@ function failing(message: string): ReturnType<typeof githubForge> {
   return { reader, publisher: { publish: fail } } as unknown as ReturnType<typeof githubForge>;
 }
 
+/** The line a scenario writes, its head and the commit the stage starts from put in. */
+const filled = (found: Scene, line: string): string =>
+  line.replace('<head>', found.story!.refs[BRANCH]!).replace('<since>', found.story!.lastDocument!);
+
 Then('the command exits {int} and writes {string}', function (code: number, line: string) {
   const found = scene(this);
   assert.equal(found.code, code);
-  const head = found.story!.refs[BRANCH]!;
-  const written = line.replace('<head>', head);
+  const written = filled(found, line);
   assert.equal(code === 0 ? found.stdout : found.stderr, `${written}\n`);
   assert.equal(code === 0 ? found.stderr : found.stdout, '');
 });
 
 Then('the summary of the run reads {string}', function (line: string) {
   const found = scene(this);
-  const written = line.replace('<head>', found.story!.refs[BRANCH]!);
+  const written = filled(found, line);
   assert.equal(found.summary, written === '' ? '' : `### The loop\n\n${written}\n`);
 });
 
@@ -179,9 +222,23 @@ Then('the head carries the check {string}', function (title: string) {
   assert.equal(posted.length, 1);
   const body = JSON.parse(posted[0]!.body) as { head_sha: string; output: { title: string } };
   assert.equal(body.head_sha, found.story!.refs[BRANCH]!);
-  assert.equal(body.output.title, title);
+  assert.equal(body.output.title, filled(found, title));
+});
+
+Then('the head is not the commit the stage starts from', function () {
+  const told = scene(this).story!;
+  assert.notEqual(told.refs[BRANCH], told.lastDocument);
 });
 
 Then('the forge was not read', function () {
   assert.deepEqual(scene(this).github!.requests, []);
+});
+
+Then('the job exports the stage {string} at the validated merge', function (stage: string) {
+  const found = scene(this);
+  assert.equal(found.outputs, `stage=${stage}\nexecution_sha=${found.story!.lastDocument}\n`);
+});
+
+Then('the job exports no stage or commit', function () {
+  assert.equal(scene(this).outputs, '');
 });

@@ -8,12 +8,14 @@ import { parse } from 'yaml';
 import { ROOT, Then } from './helpers.js';
 
 interface Step {
+  id?: string;
   uses?: string;
   run?: string;
   with?: Record<string, unknown>;
   env?: Record<string, string>;
 }
 interface Job {
+  outputs?: Record<string, string>;
   if?: string;
   permissions?: unknown;
   steps?: Step[];
@@ -79,6 +81,11 @@ function assertStage(text: string, entry: string): void {
     'the checkout is not the default branch',
   );
   const last = steps.at(-1)!;
+  assert.equal(last.id, 'decision');
+  assert.deepEqual(job.outputs, {
+    stage: '${{ steps.decision.outputs.stage }}',
+    execution_sha: '${{ steps.decision.outputs.execution_sha }}',
+  });
   assert.equal(
     last.run,
     './aos -- npm run --silent loop -- decide',
@@ -127,6 +134,9 @@ const ENTRY_BREAKS: Record<string, (yaml: string) => string> = {
 };
 
 const STAGE_BREAKS: Record<string, (yaml: string) => string> = {
+  'that exports the reporting head': (yaml) =>
+    at(yaml, 'steps.decision.outputs.execution_sha', 'github.event.workflow_run.head_sha'),
+  'that disconnects the decision': (yaml) => at(yaml, 'id: decision', 'id: other'),
   'that writes the contents': (yaml) => at(yaml, '      contents: read #', '      contents: write #'),
   'that writes the pull requests': (yaml) =>
     at(yaml, '      pull-requests: read #', '      pull-requests: write #'),

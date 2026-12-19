@@ -1,8 +1,9 @@
 // The composition root of `npm run loop -- decide` (docs/design/journal/336.md), run by the job `decide` of
 // loop-stage.yml from the files of the default branch. It reads the event GitHub wrote, the description of the target
-// this commit holds and the forge, decides, then writes the decision in the summary of the run and as a check on the
-// head commit. Exit 0: a decision, a refusal included, published; 2: the event or the description refused, nothing
-// read of the forge; 3: the forge could not be read or written.
+// this commit holds and the forge, decides, then writes the decision in the summary of the run, as a check on the head
+// commit and as one JSON object on its standard output, whose `since` is the commit the stage starts from. Exit 0: a
+// decision, a refusal included, published; 2: the event or the description refused, nothing read of the forge; 3: the
+// forge could not be read or written.
 import { appendFileSync, readFileSync } from 'node:fs';
 import { parseLoopTarget } from '@architect-os/sandbox/delivery-target';
 import { decide, type LoopContext } from './domain/decide.js';
@@ -70,12 +71,18 @@ function readJson(deps: LoopDependencies, path: string): unknown {
   try {
     return JSON.parse(deps.readText(path));
   } catch {
-    return undefined;
+    // Let the event or target schema reject a missing or malformed input without disclosing its contents.
   }
 }
 
-/** The line of the decision, for the summary of the run and the standard output. */
+/** The line of the decision, for the summary of the run. */
 const lineOf = (head: string, decision: LoopDecision): string => `${head}: ${checkOf(decision).title}`;
+
+/**
+ * What the command writes on its standard output, one JSON object: the head it decided on, and the stage with the
+ * commit it starts from, the state of the chain, or the refusal. The stage checks out `since`, never the head.
+ */
+type LoopOutput = { readonly head: string } & LoopDecision;
 
 export async function runLoop(deps: LoopDependencies): Promise<number> {
   if (deps.argv.length !== 1 || deps.argv[0] !== 'decide') {
@@ -91,10 +98,13 @@ export async function runLoop(deps: LoopDependencies): Promise<number> {
   try {
     const decision = await decide(reader, found.context);
     await publisher.publish(found.context.head, decision);
-    const line = lineOf(found.context.head, decision);
     const summary = deps.env['GITHUB_STEP_SUMMARY'];
-    if (summary) deps.appendText(summary, `### The loop\n\n${line}\n`);
-    deps.stdout.write(`${line}\n`);
+    if (summary) deps.appendText(summary, `### The loop\n\n${lineOf(found.context.head, decision)}\n`);
+    const outputs = deps.env['GITHUB_OUTPUT'];
+    if (outputs && 'stage' in decision)
+      deps.appendText(outputs, `stage=${decision.stage}\nexecution_sha=${decision.since}\n`);
+    const output: LoopOutput = { head: found.context.head, ...decision };
+    deps.stdout.write(`${JSON.stringify(output)}\n`);
     return 0;
   } catch (error) {
     const message = (error as Error).message;

@@ -185,13 +185,20 @@ function activity(history: ForgeHistory, api: string, query: URLSearchParams): {
   const from = Number(query.get('after') ?? 0);
   const changes = history.activity[branch] ?? [];
   const body = changes.slice(from, from + size).map((change) => ({
+    timestamp: new Date(change.at).toISOString(),
     activity_type: change.type,
     ref: `refs/heads/${branch}`,
     before: change.before,
     after: change.after,
     actor: change.actor === null ? null : { id: change.actor, login: `account-${change.actor}` },
   }));
-  if (from + size >= changes.length) return { body };
+  if (from + size >= changes.length) {
+    if (from === 0) return { body };
+    // A final page can still advertise the previous page. There is no next cursor to follow.
+    const previous = new URLSearchParams(query);
+    previous.set('after', String(from - size));
+    return { body, link: `<${api}${BY_NUMBER}?${previous.toString()}>; rel="prev"` };
+  }
   const next = new URLSearchParams(query);
   next.set('after', String(from + size));
   return { body, link: `<${api}${BY_NUMBER}?${next.toString()}>; rel="next"` };

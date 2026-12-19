@@ -59,7 +59,7 @@ async function send(
       'user-agent': 'architect-os-loop',
       'x-github-api-version': '2022-11-28',
     },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    body: JSON.stringify(body),
   }).catch(() => {
     throw unreadable(name, 'unreachable');
   });
@@ -95,7 +95,7 @@ async function call<T>(
 
 /** The target of the link `next` of an answer, or undefined on the last page. */
 function nextLink(header: string | null): string | undefined {
-  return /<([^>]+)>;\s*rel="next"/.exec(header ?? '')?.[1];
+  return header?.match(/<([^>]+)>;\s*rel="next"/)?.[1];
 }
 
 /**
@@ -103,14 +103,19 @@ function nextLink(header: string | null): string | undefined {
  * A link outside the API is never followed, so the token of the run goes nowhere else.
  * source: https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api
  */
-async function linked<T>(access: GitHubAccess, path: string, schema: z.ZodType<readonly T[]>): Promise<T[]> {
+async function linked<T>(
+  access: GitHubAccess,
+  path: string,
+  schema: z.ZodType<readonly T[]>,
+  include: (item: T) => boolean,
+): Promise<T[]> {
   const name = `GET ${path}`;
   const items: T[] = [];
   let url: string | undefined = `${access.api}/repos/${access.repository}${path}`;
   while (url !== undefined) {
     if (!url.startsWith(`${access.api}/`)) throw unreadable(name, 'foreign link');
     const response = await send(access, 'GET', url, name);
-    items.push(...(await parsedAnswer(response, name, schema)));
+    items.push(...(await parsedAnswer(response, name, schema)).filter(include));
     url = nextLink(response.headers.get('link'));
   }
   return items;
@@ -149,14 +154,14 @@ export class GitHubForge implements ForgeReader {
   }
 
   async commit(sha: string): Promise<ForgeCommit> {
-    let parents: string[] = [];
+    let parents!: string[];
     const files = await pages(
       this.access,
       `/commits/${sha}`,
       async (path) => {
         const commit = await required(call(this.access, path, commitSchema()));
         parents = commit.parents.map((parent) => parent.sha);
-        return commit.files ?? [];
+        return commit.files;
       },
       MOST_FILES,
     );
@@ -213,10 +218,9 @@ export class GitHubForge implements ForgeReader {
     const ref = `refs/heads/${branch}`;
     const path = `/activity?ref=${encodeURIComponent(ref)}&per_page=${PAGE}`;
     // The query names the branch; a change of another one the answer would hold is not read as one of it.
-    const changes = (await linked(this.access, path, activitySchema())).filter(
-      (change) => change.ref === ref,
-    );
+    const changes = await linked(this.access, path, activitySchema(), (change) => change.ref === ref);
     return changes.map((change) => ({
+      at: Date.parse(change.timestamp),
       type: change.activity_type,
       before: change.before,
       after: change.after,
@@ -244,10 +248,13 @@ export class GitHubForge implements ForgeReader {
 /** The name of the check the decision is published under, on the head commit. */
 export const CHECK_NAME = 'loop / decide';
 
-/** The title and the conclusion of the check of a decision. */
+/**
+ * The title and the conclusion of the check of a decision. A stage names the commit it starts from, the state of the
+ * chain, which is not the head when a commit that changes no document was pushed after it.
+ */
 export function checkOf(decision: LoopDecision): { conclusion: 'success' | 'neutral'; title: string } {
   return 'stage' in decision
-    ? { conclusion: 'success', title: `triggers ${decision.stage}` }
+    ? { conclusion: 'success', title: `triggers ${decision.stage} at ${decision.since}` }
     : { conclusion: 'neutral', title: `triggers nothing: ${decision.refusal}` };
 }
 

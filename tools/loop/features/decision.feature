@@ -14,7 +14,9 @@ Feature: the merge of an artifact into step/<name> decides the stage it triggers
 
     # expected because: journal §336, the intent alone triggers the specification, the intent and the specification
     # the Plan, the three the build; a revert triggers again the stage that wrote what it removed, and a document
-    # restored counts only when an operator merges it again; nothing validated triggers nothing
+    # restored counts only when an operator merges it again; nothing validated triggers nothing; the branch of an
+    # intent's head is read from its creation to the merged head, so that what an undeclared account pushed on it after
+    # the merge, or on a branch of the same name deleted before, leaves the intent the operators' own
     Scenario Outline: the chain <history> triggers <trigger>
       Given a step branch cut from main
       And the step branch then plays "<history>"
@@ -29,6 +31,10 @@ Feature: the merge of an artifact into step/<name> decides the stage it triggers
         | merge intent, then merge spec as a squash                                   | plan                                 |
         | merge intent, then merge spec as a rebase of two commits                    | plan                                 |
         | merge intent as a rebase of two commits                                     | spec                                 |
+        | merge intent on a branch with two operator pushes | spec |
+        | merge intent with a deletion at merge time | spec |
+        | merge intent pushed on by an undeclared account after its merge             | spec                                 |
+        | merge intent on a branch name an undeclared account used before             | spec                                 |
         | merge intent, then merge spec approved and commented on after             | plan                                 |
         | nothing                                                                     | nothing: LOOP_CHAIN_MISSING: intent  |
         | merge intent, then revert intent                                            | nothing: LOOP_CHAIN_MISSING: intent  |
@@ -70,16 +76,25 @@ Feature: the merge of an artifact into step/<name> decides the stage it triggers
         | merge intent, then merge spec, then merge plan, then open a pull request into main from another branch | build |
         | merge intent, then merge spec, then force push the commit below the head         | nothing: LOOP_OUTPUT_EXISTS: spec   |
 
+    # expected because: second review of journal §336, the stage starts from the state of the chain, never from the
+    # head: a workflow pushed on the branch after the merge of the intent triggers the specification at that merge,
+    # which the check, the summary and the output of the command name, so that the stage never reads the workflow
+    Scenario: a workflow pushed after the merge of the intent triggers the specification at that merge
+      Given a step branch cut from main
+      And the step branch then plays "merge intent, then a workflow pushed on the branch"
+      Then the loop triggers "spec" at the merge of the intent, never at the head, in memory and through the API of GitHub
+
   Rule: a document whose last change is not a validated merge stops the chain, named
 
     # expected because: journal §336 (STRIDE), each threat of the tranche refused by the reason that names it: a merge
     # by an account the target does not declare (the resolver among them), a pull request that brings another file or
-    # a workflow, by any commit of a rebase too, a merge the forge does not record, records twice, records as a push
-    # or records on another base, a merge
+    # a workflow, by any commit of a rebase too, a merge the forge has not recorded at this read, one it records twice
+    # or as a push, which is no merge, or records on another base, a merge
     # of a pull request into another branch, from a fork, or that two pull requests claim, an approval on an earlier
     # commit, one withdrawn by a request for changes of the same or of another operator, one whose request for changes
     # was dismissed, or none, an intent whose head an undeclared or deleted account pushed, even once among the
-    # operator's pushes, or the forge does not record,
+    # operator's pushes, or under the operator's last push, or whose pushes the forge does not record down to the
+    # creation of its branch,
     # a document pushed without a pull request, a revert merged by an undeclared account
     Scenario Outline: <history> stops the chain
       Given a step branch cut from main
@@ -93,17 +108,28 @@ Feature: the merge of an artifact into step/<name> decides the stage it triggers
         | merge intent, then merge spec by an undeclared account          | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: MERGED_BY_UNDECLARED   |
         | merge intent, then merge spec with another file                 | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: OTHER_FILES            |
         | merge intent, then merge spec with a workflow                   | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: OTHER_FILES            |
+        | merge intent as a rebase starting with only a workflow | nothing: LOOP_DOCUMENT_UNVALIDATED: intent: OTHER_FILES |
+        | merge intent, then merge spec, then the merge is missing from the pull list | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: MERGE_PULL_NOT_VISIBLE |
+        | merge intent, then the merge is missing from the pull list | nothing: LOOP_DOCUMENT_UNVALIDATED: intent: MERGE_PULL_NOT_VISIBLE |
         | merge intent as a rebase whose first commit adds a workflow     | nothing: LOOP_DOCUMENT_UNVALIDATED: intent: OTHER_FILES          |
         | merge intent, then merge spec as a rebase whose first commit adds a workflow | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: OTHER_FILES |
         | merge intent, then merge spec as a rebase whose last commit adds a workflow | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: OTHER_FILES  |
-        | merge intent whose merge the forge does not record              | nothing: LOOP_DOCUMENT_UNVALIDATED: intent: MERGE_UNRECORDED     |
+        | merge intent whose merge the forge does not record              | nothing: LOOP_DOCUMENT_UNVALIDATED: intent: MERGE_UNRECORDED_AT_READ |
         | merge intent, then merge spec whose merge the forge records on another base | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: MERGE_BASE_LOST |
         | merge intent pushed by an undeclared account                    | nothing: LOOP_DOCUMENT_UNVALIDATED: intent: HEAD_PUSHED_BY_UNDECLARED |
         | merge intent pushed by a deleted account                        | nothing: LOOP_DOCUMENT_UNVALIDATED: intent: HEAD_PUSHED_BY_UNDECLARED |
         | merge intent whose head the forge does not record               | nothing: LOOP_DOCUMENT_UNVALIDATED: intent: HEAD_UNRECORDED      |
-        | merge intent whose merge the forge records twice                | nothing: LOOP_DOCUMENT_UNVALIDATED: intent: MERGE_UNRECORDED     |
-        | merge intent whose merge commit the forge records as a push     | nothing: LOOP_DOCUMENT_UNVALIDATED: intent: MERGE_UNRECORDED     |
+        | merge intent whose merge the forge records twice                | nothing: LOOP_DOCUMENT_UNVALIDATED: intent: NOT_RECORDED_AS_MERGE |
+        | merge intent whose merge commit the forge records as a push     | nothing: LOOP_DOCUMENT_UNVALIDATED: intent: NOT_RECORDED_AS_MERGE |
         | merge intent pushed by an undeclared account and again by the operator | nothing: LOOP_DOCUMENT_UNVALIDATED: intent: HEAD_PUSHED_BY_UNDECLARED |
+        | merge intent with a head re-created after the merge | nothing: LOOP_DOCUMENT_UNVALIDATED: intent: HEAD_PUSHED_BY_UNDECLARED |
+        | merge intent with a push at merge time | nothing: LOOP_DOCUMENT_UNVALIDATED: intent: HEAD_CHRONOLOGY_UNPROVEN |
+        | merge intent with a nonzero creation base | nothing: LOOP_DOCUMENT_UNVALIDATED: intent: HEAD_UNRECORDED |
+        | merge intent with a push instead of a creation | nothing: LOOP_DOCUMENT_UNVALIDATED: intent: HEAD_UNRECORDED |
+        | merge intent with another recorded head | nothing: LOOP_DOCUMENT_UNVALIDATED: intent: HEAD_UNRECORDED |
+        | merge intent pushed first by an undeclared account and last by the operator | nothing: LOOP_DOCUMENT_UNVALIDATED: intent: HEAD_PUSHED_BY_UNDECLARED |
+        | merge intent whose first push the forge does not record         | nothing: LOOP_DOCUMENT_UNVALIDATED: intent: HEAD_UNRECORDED      |
+        | merge intent whose head the forge records on a commit the branch never held | nothing: LOOP_DOCUMENT_UNVALIDATED: intent: HEAD_UNRECORDED |
         | merge intent, then merge spec, then revert spec pushed by an undeclared account | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: HEAD_PUSHED_BY_UNDECLARED |
         | merge intent, then merge spec into another branch               | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: NOT_A_PULL_REQUEST     |
         | merge intent, then merge spec from a fork                       | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: FORK                   |
@@ -142,8 +168,21 @@ Feature: the merge of an artifact into step/<name> decides the stage it triggers
 
       Examples:
         | history                 | trigger                                         |
+        | a report in a folded folder | nothing: LOOP_PATH_FOLDED: Steps/demo/report.md |
+        | a folded ancestor | nothing: LOOP_PATH_FOLDED: Steps |
+        | a long s in the folder | nothing: LOOP_PATH_FOLDED: ſteps/demo/report.md |
         | merge a folded intent   | nothing: LOOP_PATH_FOLDED: steps/demo/Intent.md |
         | merge a folded folder   | nothing: LOOP_PATH_FOLDED: Steps/demo/intent.md |
+
+    # expected because: §336 records both forms of sharp s and the long s on case-insensitive APFS
+    Scenario Outline: Unicode spelling <path> collides with the ASCII step
+      Then the path "<path>" collides with the anchor "<anchor>"
+
+      Examples:
+        | path                      | anchor         |
+        | steps/groẞ/intent.md      | steps/gross    |
+        | steps/groß/plan.md        | steps/gross    |
+        | ſteps/demo                | steps/demo     |
 
   Rule: what the forge cannot give whole, and a branch that does not descend from main, trigger nothing
 

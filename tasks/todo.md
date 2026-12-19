@@ -1,5 +1,15 @@
 # Orchestration delivery queue
 
+## GitHub loop decision, PR #336
+
+- [x] Recover Claude’s uncommitted changes and Gate run 50488783003 on c89778a7.
+- [x] Bind the check, summary and job outputs to the validated merge. Verify intent provenance and incomplete merge observations.
+- [x] Exercise the 28 surviving and 3 uncovered mutations without changing the gate.
+- [x] Verify the local command, workflow contract, lint, types and dependency boundaries.
+- [x] Document the hosted verification required on PR #336 and the first post-merge push.
+
+**Review.** The initial run passed 172 scenarios and 556 steps. Five new scenarios failed before the corrections. The loop and descriptive suites now pass 2,209 scenarios and 4,979 steps, including the 199 loop and workflow scenarios. The [journal](../docs/design/journal/336.md) records the six command invocations, their HTTP fixture and the outstanding hosted proof. The first live decision requires the workflow on the default branch.
+
 ## Spec ticket estimates through Step
 
 - [x] Trace the producer checkpoint and the Define, Plan and Step entrypoints.

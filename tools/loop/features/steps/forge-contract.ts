@@ -3,7 +3,7 @@
 // list) is refused or read by name.
 import assert from 'node:assert/strict';
 import type { ForgeReader, LoopDecision } from '../../src/domain/ports.js';
-import { CHECK_NAME, GitHubForge, GitHubPublisher } from '../../src/infrastructure/github-forge.js';
+import { GitHubForge, GitHubPublisher } from '../../src/infrastructure/github-forge.js';
 import { InMemoryForge, InMemoryPublisher } from '../../src/infrastructure/in-memory-forge.js';
 import { startGitHub, type GitHubServer } from './github-server.js';
 import { BRANCH, documentPath, REPOSITORY, Story } from './story.js';
@@ -41,6 +41,7 @@ Given(
       headRepository: 'stranger/architect-os',
     });
     told.open(BRANCH, told.refs[BRANCH]!, { paths: [documentPath('spec')], approval: 'earlier' });
+    delete told.pullFiles[told.pulls.length - 1];
     told.push('main', ['src/moved.ts']);
     told.push(BRANCH, ['src/huge.ts']);
     const head = told.refs[BRANCH]!;
@@ -69,6 +70,7 @@ Given(
     const told = scene(this).story;
     const body = JSON.stringify(
       told.activity[BRANCH]!.map((change) => ({
+        timestamp: new Date(change.at).toISOString(),
         activity_type: change.type,
         ref: `refs/heads/${BRANCH}`,
         before: change.before,
@@ -79,7 +81,7 @@ Given(
     (await github(this)).faults.set(`/repos/${REPOSITORY}/activity`, {
       status: 200,
       body,
-      link: `<${link}>; rel="next"`,
+      link: `<${link}>;rel="next"`,
     });
   },
 );
@@ -242,7 +244,10 @@ Then('the API was asked for the changes of the step branch once', async function
 
 When('the forge reads the head of the step branch through the API of GitHub', async function () {
   const told = scene(this).story;
-  scene(this).answer = await reader(await github(this)).commit(told.refs[BRANCH]!);
+  await reader(await github(this))
+    .commit(told.refs[BRANCH]!)
+    .then((commit) => (scene(this).answer = commit))
+    .catch((error: Error) => (scene(this).refusal = error.message));
 });
 
 When(
@@ -314,7 +319,7 @@ Then(
     assert.equal(posted.length, 1);
     assert.equal(posted[0]!.path, `/repos/${REPOSITORY}/check-runs`);
     assert.deepEqual(JSON.parse(posted[0]!.body), {
-      name: CHECK_NAME,
+      name: 'loop / decide',
       head_sha: 'a'.repeat(40),
       status: 'completed',
       conclusion,
@@ -329,4 +334,62 @@ When('the API refuses the check with the status {int}', async function (status: 
   await new GitHubPublisher({ api: server.api, repository: REPOSITORY, token: server.token })
     .publish('a'.repeat(40), { stage: 'spec', since: 'a'.repeat(40) })
     .catch((error: Error) => (scene(this).refusal = error.message));
+});
+
+Given('the API reports a change of another branch alongside the requested one', async function () {
+  const change = scene(this).story.activity[BRANCH]![0]!;
+  const body = JSON.stringify(
+    [BRANCH, 'step/other'].map((branch) => ({
+      activity_type: change.type,
+      ref: `refs/heads/${branch}`,
+      before: change.before,
+      after: change.after,
+      actor: { id: change.actor },
+      timestamp: new Date(change.at).toISOString(),
+    })),
+  );
+  (await github(this)).faults.set(`/repos/${REPOSITORY}/activity`, { status: 200, body });
+});
+
+Then('only the requested activity is returned', function () {
+  assert.deepEqual(scene(this).answer, scene(this).story.activity[BRANCH]);
+});
+
+When('the API acknowledges a check without its identifier', async function () {
+  const server = await github(this);
+  server.faults.set(`/repos/${REPOSITORY}/check-runs`, { status: 201, body: '{}' });
+  await new GitHubPublisher({ api: server.api, repository: REPOSITORY, token: server.token })
+    .publish('a'.repeat(40), { refusal: 'LOOP_HEAD_SUPERSEDED' })
+    .catch((error: Error) => (scene(this).refusal = error.message));
+});
+
+Given('the API omits the changed files of the head', async function () {
+  const sha = scene(this).story.refs[BRANCH]!;
+  (await github(this)).faults.set(`/repos/${REPOSITORY}/commits/${sha}`, {
+    status: 200,
+    body: JSON.stringify({ sha, parents: [] }),
+  });
+});
+
+Then('the head is refused as an incomplete commit', function () {
+  const sha = scene(this).story.refs[BRANCH]!;
+  assert.equal(
+    scene(this).refusal,
+    `LOOP_FORGE_UNREADABLE: GET /commits/${sha}?per_page=100&page=1 malformed`,
+  );
+});
+
+Given('the API dates the update {string}', async function (timestamp: string) {
+  const change = scene(this).story.activity[BRANCH]![0]!;
+  const body = JSON.stringify([
+    {
+      activity_type: change.type,
+      ref: `refs/heads/${BRANCH}`,
+      before: change.before,
+      after: change.after,
+      actor: { id: change.actor },
+      timestamp,
+    },
+  ]);
+  (await github(this)).faults.set(`/repos/${REPOSITORY}/activity`, { status: 200, body });
 });

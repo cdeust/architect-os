@@ -1,6 +1,7 @@
 // The decision of the loop, played on a history the scenario writes (features/decision.feature), on the forge in memory
 // and through the API of GitHub served on the loopback: both must give the decision the row expects.
 import assert from 'node:assert/strict';
+import { foldedPath } from '../../src/domain/fold.js';
 import { decide, type LoopContext } from '../../src/domain/decide.js';
 import type { LoopDecision, LoopDocument } from '../../src/domain/ports.js';
 import { GitHubForge } from '../../src/infrastructure/github-forge.js';
@@ -48,6 +49,9 @@ const SHAPES: Readonly<Record<string, (path: string) => Partial<PullShape>>> = {
   'approved and its later request for changes dismissed': () => ({ approval: 'dismissed' }),
   'approved by one operator, with changes requested by another': () => ({ approval: 'contested' }),
   'as a rebase of two commits': (path) => ({ rebase: [[path], [path]] }),
+  'as a rebase starting with only a workflow': (path) => ({
+    rebase: [['.github/workflows/extra.yml'], [path]],
+  }),
   'as a rebase whose first commit adds a workflow': (path) => ({
     rebase: [[path, '.github/workflows/evil.yml'], [path]],
   }),
@@ -62,6 +66,18 @@ const SHAPES: Readonly<Record<string, (path: string) => Partial<PullShape>>> = {
   'pushed by an undeclared account': () => ({ pusher: STRANGER }),
   'pushed by a deleted account': () => ({ pusher: null }),
   'whose head the forge does not record': () => ({ pusher: 'unrecorded' }),
+  'pushed first by an undeclared account and last by the operator': () => ({ pusher: 'under' }),
+  'whose first push the forge does not record': () => ({ pusher: 'cut' }),
+  'whose head the forge records on a commit the branch never held': () => ({ pusher: 'gap' }),
+  'on a branch with two operator pushes': () => ({ pusher: 'two' }),
+  'with a deletion at merge time': () => ({ pusher: 'deleted' }),
+  'with a head re-created after the merge': () => ({ pusher: 'later' }),
+  'with a push at merge time': () => ({ pusher: 'same' }),
+  'with a nonzero creation base': () => ({ pusher: 'badOrigin' }),
+  'with a push instead of a creation': () => ({ pusher: 'invalidCreation' }),
+  'with another recorded head': () => ({ pusher: 'missingHead' }),
+  'pushed on by an undeclared account after its merge': () => ({ pusher: 'after' }),
+  'on a branch name an undeclared account used before': () => ({ pusher: 'reused' }),
 };
 
 /** One action of a history, as a row writes it. */
@@ -77,6 +93,10 @@ function play(world: LoopWorld, action: string): void {
     'a workflow pushed on the branch': () => told.push(BRANCH, ['.github/workflows/loop-stage.yml']),
     'merge a pull request of another step': () => told.merge(BRANCH, { paths: ['steps/other/intent.md'] }),
     'merge a folded intent': () => told.merge(BRANCH, { paths: [`steps/${NAME}/Intent.md`] }),
+    'a report in a folded folder': () => told.push(BRANCH, ['Steps/demo/report.md']),
+    'a folded ancestor': () => told.push(BRANCH, ['Steps']),
+    'a long s in the folder': () => told.push(BRANCH, ['ſteps/demo/report.md']),
+    'the merge is missing from the pull list': () => told.pulls.pop(),
     'merge a folded folder': () => told.merge(BRANCH, { paths: [`Steps/${NAME}/intent.md`] }),
     'main moves on': () => told.push('main', ['src/main-moved.ts']),
     'main merged into the branch': () => mergeMain(told),
@@ -208,6 +228,18 @@ Then(
   },
 );
 
+Then(
+  'the loop triggers {string} at the merge of the {word}, never at the head, in memory and through the API of GitHub',
+  async function (stage: string, document: LoopDocument) {
+    const told = story(this);
+    const path = documentPath(document);
+    const pull = told.pulls.find((each) => told.pullFiles[each.number]?.includes(path))!;
+    assert.notEqual(pull.mergeCommit, told.refs[BRANCH]);
+    assert.equal(told.lastDocument, pull.mergeCommit);
+    await bothDecide(this, contextOf(this), stage);
+  },
+);
+
 /** The decision on the forge in memory and through the API of GitHub: both the one expected. */
 async function bothDecide(world: LoopWorld, context: LoopContext, expected: string): Promise<void> {
   const told = story(world);
@@ -222,3 +254,7 @@ async function bothDecide(world: LoopWorld, context: LoopContext, expected: stri
   // The state the stage starts from: the commit that last changed a document, whatever was pushed after it.
   if ('since' in memory) assert.equal(memory.since, told.lastDocument);
 }
+
+Then('the path {string} collides with the anchor {string}', function (path: string, anchor: string) {
+  assert.equal(foldedPath([path], [anchor]), path);
+});

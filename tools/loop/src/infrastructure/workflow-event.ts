@@ -36,7 +36,8 @@ export function loopEvent(
   if (run.head_repository?.full_name !== repository)
     return { refusal: 'LOOP_EVENT_REFUSED: a head of another repository' };
   if (!/^[0-9a-f]{40}$/.test(run.head_sha)) return { refusal: 'LOOP_EVENT_REFUSED: not a commit' };
-  const branch = run.head_branch ?? '';
+  const branch = run.head_branch;
+  if (branch === null) return { refusal: 'LOOP_BRANCH_NAME' };
   const name = branch.slice('step/'.length);
   if (!branch.startsWith('step/') || !isStepName(name)) return { refusal: 'LOOP_BRANCH_NAME' };
   return { branch, name, head: run.head_sha };

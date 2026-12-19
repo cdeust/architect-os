@@ -35,6 +35,8 @@ export interface ForgePull {
  * numeric identifier of the account that made it, null when the account is deleted.
  */
 export interface ForgeActivity {
+  /** Time of this ref update, in milliseconds since the Unix epoch. */
+  readonly at: number;
   readonly type: string;
   readonly before: string;
   readonly after: string;

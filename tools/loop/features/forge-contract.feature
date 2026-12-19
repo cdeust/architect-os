@@ -57,10 +57,28 @@ Feature: the forge of the loop reads one history alike in memory and through the
 
     # expected because: journal §336, the changes of a branch are paged by a cursor the API gives in the link of each
     # answer, and read whole; a link outside the API is never followed, so the token of the run goes nowhere else
-    Scenario: the changes of a branch longer than a page are read whole by their links
+    Scenario: the changes of a branch are read until its last page links only to the previous one
       Given a step branch on which 205 commits were pushed
       When the forge reads the changes of the step branch through the API of GitHub
       Then it reads 205 changes of the step branch, as in memory
+
+    Scenario: a commit with no file list is not evidence of an empty commit
+      Given a step branch whose head changes 1 files
+      And the API omits the changed files of the head
+      When the forge reads the head of the step branch through the API of GitHub
+      Then the head is refused as an incomplete commit
+
+    Scenario: an unknown update time cannot establish the history at merge
+      Given a step branch on which 1 commits were pushed
+      And the API dates the update "unknown"
+      When the forge reads the changes of the step branch through the API of GitHub
+      Then the read is refused with "LOOP_FORGE_UNREADABLE: GET /activity?ref=refs%2Fheads%2Fstep%2Fdemo&per_page=100 malformed"
+
+    Scenario: a response that mixes branches only supplies evidence for the requested branch
+      Given a step branch on which 1 commits were pushed
+      And the API reports a change of another branch alongside the requested one
+      When the forge reads the changes of the step branch through the API of GitHub
+      Then only the requested activity is returned
 
     Scenario: a link to the next changes outside the API is not followed
       Given a step branch on which 1 commits were pushed
@@ -98,7 +116,8 @@ Feature: the forge of the loop reads one history alike in memory and through the
 
   Rule: the decision is published as one check on the head
 
-    # expected because: journal §336, the decision is a check on the head commit: a stage succeeds, a refusal is
+    # expected because: journal §336, the decision is a check on the head commit: a stage succeeds and names the
+    # commit it starts from, which is not the head when a commit that changes no document follows it; a refusal is
     # neutral, so that a refusal never reads as a failed run of the code
     Scenario Outline: the decision <decision> is published as a check
       Given a step branch into which 1 pull requests were opened
@@ -106,11 +125,16 @@ Feature: the forge of the loop reads one history alike in memory and through the
       Then the API received the check "<title>" concluded "<conclusion>"
 
       Examples:
-        | decision                                                       | title                                 | conclusion |
-        | {"stage":"plan","since":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"} | triggers plan                    | success    |
-        | {"refusal":"LOOP_OUTPUT_EXISTS: spec"}                         | triggers nothing: LOOP_OUTPUT_EXISTS: spec | neutral |
+        | decision                                                            | title                                                     | conclusion |
+        | {"stage":"plan","since":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"} | triggers plan at bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb | success    |
+        | {"refusal":"LOOP_OUTPUT_EXISTS: spec"}                              | triggers nothing: LOOP_OUTPUT_EXISTS: spec                | neutral    |
 
     Scenario: a check the API refuses is refused by name
       Given a step branch into which 1 pull requests were opened
       When the API refuses the check with the status 403
       Then the read is refused with "LOOP_FORGE_UNREADABLE: POST /check-runs 403"
+
+    Scenario: a successful status with no check identifier does not prove publication
+      Given a step branch into which 1 pull requests were opened
+      When the API acknowledges a check without its identifier
+      Then the read is refused with "LOOP_FORGE_UNREADABLE: POST /check-runs malformed"

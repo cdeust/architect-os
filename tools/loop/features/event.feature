@@ -34,6 +34,7 @@ Feature: the job believes of its event only the head of a push of a step branch 
       | head_sha        | "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"   | LOOP_EVENT_REFUSED: not a commit                    |
       | head_sha        | "zbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" | LOOP_EVENT_REFUSED: not a commit                   |
       | head_sha        | "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbz" | LOOP_EVENT_REFUSED: not a commit                   |
+      | head_branch     | "task/demo"                                | LOOP_BRANCH_NAME                                    |
       | head_branch     | "main"                                     | LOOP_BRANCH_NAME                                    |
       | head_branch     | null                                       | LOOP_BRANCH_NAME                                    |
       | head_branch     | "step/--force"                             | LOOP_BRANCH_NAME                                    |

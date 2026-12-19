@@ -29,6 +29,10 @@ concurrency:
 jobs:
   decide:
     name: loop / decide
+    # The validated merge supplies input data. The runner and configuration stay on the default branch.
+    outputs:
+      stage: ${{ steps.decision.outputs.stage }}
+      execution_sha: ${{ steps.decision.outputs.execution_sha }}
     # A first sieve on what GitHub says of the run; the command decides again from the event file and the API.
     if: >-
       github.event.workflow_run.event == 'push'
@@ -61,6 +65,7 @@ jobs:
         run: ./aos -- npm ci --ignore-scripts
 
       - name: Decide the stage of the head and publish it
+        id: decision
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: ./aos -- npm run --silent loop -- decide

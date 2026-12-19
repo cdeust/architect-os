@@ -28,6 +28,8 @@ Feature: the loop on GitHub is entered by a file that holds nothing and decided 
 
     Examples:
       | kind                                |
+      | that exports the reporting head     |
+      | that disconnects the decision       |
       | that writes the contents            |
       | that writes the pull requests       |
       | that asks for an identity token     |
