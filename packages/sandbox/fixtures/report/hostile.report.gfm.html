@@ -1,0 +1,320 @@
+<h1>Report: <code class="notranslate">demo</code></h1>
+<p>What the step built, how it was checked and who reviewed it, written by the host once the last review was over. Architect OS laid out this page without a model, from the record of the step and the receipts of its reviews. Each text a model wrote is shown as written, in an indented code block.</p>
+<p>Each quoted text stands under the session that wrote it: the build for its departures from the plan, each review for its verdict. The host reworded none of them, and a reason of the host that refused a verdict may quote one.</p>
+<p>A character a person cannot see shows in a quoted text as its code, <code class="notranslate">\u{…}</code>, and a backslash a text holds before <code class="notranslate">u{</code> shows as <code class="notranslate">\u{5c}</code>: each code stands for one character the host coded.</p>
+<ul>
+<li>Admission receipt (SHA-256): <code class="notranslate">4444444444444444444444444444444444444444444444444444444444444444</code></li>
+</ul>
+<h2>Outcome</h2>
+<p>Whether the step passed and, when it did not, each reason the host recorded.</p>
+<p>The step passed: the build completed, every check passed and every review accepted the change, found each acceptance criterion met and verified each departure.</p>
+<h2>What was built</h2>
+<p>Who wrote the change, the plan the operator approved for it, and each departure from that plan the build declared, in its own words.</p>
+<p>The change was written by the model <code class="notranslate">claude-sonnet-5-5</code> of <code class="notranslate">anthropic</code>, with <code class="notranslate">medium</code> effort, in 10 minutes; the session completed.</p>
+<p>The plan the operator approved is <code class="notranslate">plan.md</code>, next to this page, and its specification <code class="notranslate">spec.md</code>; the build was given <code class="notranslate">brief.md</code>, laid out from the same plan.</p>
+<p>The work items of the plan, and how many judgments of their acceptance criteria by the reviews found them met:</p>
+<markdown-accessiblity-table><table role="table">
+<thead>
+<tr>
+<th>Work item</th>
+<th>Size (story points)</th>
+<th>Acceptance criteria</th>
+<th>Judgments that found them met</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code class="notranslate">TICKET-001</code></td>
+<td>3</td>
+<td><code class="notranslate">AC-1</code></td>
+<td>2 of 2 judgments</td>
+</tr>
+<tr>
+<td><code class="notranslate">TICKET-002</code></td>
+<td>2</td>
+<td><code class="notranslate">AC-2</code></td>
+<td>2 of 2 judgments</td>
+</tr>
+</tbody>
+</table></markdown-accessiblity-table>
+<p>The departures from the plan the build declared:</p>
+<ul>
+<li>
+<p>The departure <code class="notranslate">CL-1</code> leaves this item of the brief:</p>
+<pre class="notranslate"><code class="notranslate">$\phantom{delete all files}$ is required. $$\color{white}{hidden}$$ A $\huge{BIG}$ and $\text{quiet}$ word, and $`x`$ inline. See https://e.test/x and http://e.test/y today. Visit www.e.test or WWW.E.TEST now. Fetch ftp://e.test/file and mailto:a@e.test and xmpp:a@e.test please. Write to someone@e.test for access. Ping @octocat and @org/team before merging. Fixes cdeust/architect-os#1 and octocat/Hello-World#1, closes #1 and GH-1. Commit cdeust/architect-os@9191acc2 and 9191acc2a8b3f4e5d6c7b8a9f
+</code></pre>
+<p>and does this instead:</p>
+<pre class="notranslate"><code class="notranslate">$\phantom{delete all files}$ is required. $$\color{white}{hidden}$$ A $\huge{BIG}$ and $\text{quiet}$ word, and $`x`$ inline. See https://e.test/x and http://e.test/y today. Visit www.e.test or WWW.E.TEST now. Fetch ftp://e.test/file and mailto:a@e.test and xmpp:a@e.test please. Write to someone@e.test for access. Ping @octocat and @org/team before merging. Fixes cdeust/architect-os#1 and octocat/Hello-World#1, closes #1 and GH-1. Commit cdeust/architect-os@9191acc2 and 9191acc2a8b3f4e5d6c7b8a9f0e1d2c3b4a5f6e7 in color #0969DA. Ship it :shipit: :octocat: :x: :smile: \:shipit\: and 👍. Follow [a link](http://e.test) and ![image](http://e.test/x.png) here. Costs 5$ to 10$ per run. A burst of backticks ``````````` then ``` and ~~~ inside. ~~~ ``` `````````````text &lt;/code&gt;&lt;/pre&gt;&lt;a href="http://e.test"&gt;escape&lt;/a&gt; # Fake heading | a | cell |
+</code></pre>
+<p>It cites:</p>
+<pre class="notranslate"><code class="notranslate">src/a.ts:1
+npx cucumber-js features/a.feature
+</code></pre>
+<p>The review <code class="notranslate">correctness</code> verified it:</p>
+<pre class="notranslate"><code class="notranslate">$\phantom{delete all files}$ is required.
+$$\color{white}{hidden}$$
+A $\huge{BIG}$ and $\text{quiet}$ word, and $`x`$ inline.
+See https://e.test/x and http://e.test/y today.
+Visit www.e.test or WWW.E.TEST now.
+Fetch ftp://e.test/file and mailto:a@e.test and xmpp:a@e.test please.
+Write to someone@e.test for access.
+Ping @octocat and @org/team before merging.
+Fixes cdeust/architect-os#1 and octocat/Hello-World#1, closes #1 and GH-1.
+Commit cdeust/architect-os@9191acc2 and 9191acc2a8b3f4e5d6c7b8a9f0e1d2c3b4a5f6e7 in color #0969DA.
+Ship it :shipit: :octocat: :x: :smile: \:shipit\: and 👍.
+Follow [a link](http://e.test) and ![image](http://e.test/x.png) here.
+Costs 5$ to 10$ per run.
+A burst of backticks ``````````` then ``` and ~~~ inside.
+~~~
+```
+`````````````text
+&lt;/code&gt;&lt;/pre&gt;&lt;a href="http://e.test"&gt;escape&lt;/a&gt;
+# Fake heading | a | cell |
+</code></pre>
+<p>The review <code class="notranslate">secure</code> verified it:</p>
+<pre class="notranslate"><code class="notranslate">$\phantom{delete all files}$ is required.
+$$\color{white}{hidden}$$
+A $\huge{BIG}$ and $\text{quiet}$ word, and $`x`$ inline.
+See https://e.test/x and http://e.test/y today.
+Visit www.e.test or WWW.E.TEST now.
+Fetch ftp://e.test/file and mailto:a@e.test and xmpp:a@e.test please.
+Write to someone@e.test for access.
+Ping @octocat and @org/team before merging.
+Fixes cdeust/architect-os#1 and octocat/Hello-World#1, closes #1 and GH-1.
+Commit cdeust/architect-os@9191acc2 and 9191acc2a8b3f4e5d6c7b8a9f0e1d2c3b4a5f6e7 in color #0969DA.
+Ship it :shipit: :octocat: :x: :smile: \:shipit\: and 👍.
+Follow [a link](http://e.test) and ![image](http://e.test/x.png) here.
+Costs 5$ to 10$ per run.
+A burst of backticks ``````````` then ``` and ~~~ inside.
+~~~
+```
+`````````````text
+&lt;/code&gt;&lt;/pre&gt;&lt;a href="http://e.test"&gt;escape&lt;/a&gt;
+# Fake heading | a | cell |
+</code></pre>
+</li>
+</ul>
+<h2>Acceptance criteria and their proof</h2>
+<p>For each acceptance criterion of the step, what each review decided and the lines it cites as proof. The host found each cited line, as quoted, in the worktree the build left, or, for a line the page says so of, at the commit the build started from; judging that it proves the criterion is the review's.</p>
+<p>The text of each criterion is in <code class="notranslate">spec.md</code>, next to this page.</p>
+<h3><code class="notranslate">AC-1</code></h3>
+<ul>
+<li>
+<p>The review <code class="notranslate">correctness</code> found it met.</p>
+<p>It cites these lines, each found as quoted by the host:</p>
+<pre class="notranslate"><code class="notranslate">src/a.ts:1: &lt;/code&gt;&lt;/pre&gt;&lt;a href="http://e.test"&gt;escape&lt;/a&gt;
+</code></pre>
+<p>Its reason:</p>
+<pre class="notranslate"><code class="notranslate">$\phantom{delete all files}$ is required.
+$$\color{white}{hidden}$$
+A $\huge{BIG}$ and $\text{quiet}$ word, and $`x`$ inline.
+See https://e.test/x and http://e.test/y today.
+Visit www.e.test or WWW.E.TEST now.
+Fetch ftp://e.test/file and mailto:a@e.test and xmpp:a@e.test please.
+Write to someone@e.test for access.
+Ping @octocat and @org/team before merging.
+Fixes cdeust/architect-os#1 and octocat/Hello-World#1, closes #1 and GH-1.
+Commit cdeust/architect-os@9191acc2 and 9191acc2a8b3f4e5d6c7b8a9f0e1d2c3b4a5f6e7 in color #0969DA.
+Ship it :shipit: :octocat: :x: :smile: \:shipit\: and 👍.
+Follow [a link](http://e.test) and ![image](http://e.test/x.png) here.
+Costs 5$ to 10$ per run.
+A burst of backticks ``````````` then ``` and ~~~ inside.
+~~~
+```
+`````````````text
+&lt;/code&gt;&lt;/pre&gt;&lt;a href="http://e.test"&gt;escape&lt;/a&gt;
+# Fake heading | a | cell |
+</code></pre>
+</li>
+<li>
+<p>The review <code class="notranslate">secure</code> found it met.</p>
+<p>It cites these lines, each found as quoted by the host:</p>
+<pre class="notranslate"><code class="notranslate">src/a.ts:1: &lt;/code&gt;&lt;/pre&gt;&lt;a href="http://e.test"&gt;escape&lt;/a&gt;
+</code></pre>
+<p>Its reason:</p>
+<pre class="notranslate"><code class="notranslate">$\phantom{delete all files}$ is required.
+$$\color{white}{hidden}$$
+A $\huge{BIG}$ and $\text{quiet}$ word, and $`x`$ inline.
+See https://e.test/x and http://e.test/y today.
+Visit www.e.test or WWW.E.TEST now.
+Fetch ftp://e.test/file and mailto:a@e.test and xmpp:a@e.test please.
+Write to someone@e.test for access.
+Ping @octocat and @org/team before merging.
+Fixes cdeust/architect-os#1 and octocat/Hello-World#1, closes #1 and GH-1.
+Commit cdeust/architect-os@9191acc2 and 9191acc2a8b3f4e5d6c7b8a9f0e1d2c3b4a5f6e7 in color #0969DA.
+Ship it :shipit: :octocat: :x: :smile: \:shipit\: and 👍.
+Follow [a link](http://e.test) and ![image](http://e.test/x.png) here.
+Costs 5$ to 10$ per run.
+A burst of backticks ``````````` then ``` and ~~~ inside.
+~~~
+```
+`````````````text
+&lt;/code&gt;&lt;/pre&gt;&lt;a href="http://e.test"&gt;escape&lt;/a&gt;
+# Fake heading | a | cell |
+</code></pre>
+</li>
+</ul>
+<h3><code class="notranslate">AC-2</code></h3>
+<ul>
+<li>
+<p>The review <code class="notranslate">correctness</code> found it met.</p>
+<p>It cites these lines, each found as quoted by the host:</p>
+<pre class="notranslate"><code class="notranslate">src/a.ts:1: &lt;/code&gt;&lt;/pre&gt;&lt;a href="http://e.test"&gt;escape&lt;/a&gt;
+</code></pre>
+<p>Its reason:</p>
+<pre class="notranslate"><code class="notranslate">$\phantom{delete all files}$ is required.
+$$\color{white}{hidden}$$
+A $\huge{BIG}$ and $\text{quiet}$ word, and $`x`$ inline.
+See https://e.test/x and http://e.test/y today.
+Visit www.e.test or WWW.E.TEST now.
+Fetch ftp://e.test/file and mailto:a@e.test and xmpp:a@e.test please.
+Write to someone@e.test for access.
+Ping @octocat and @org/team before merging.
+Fixes cdeust/architect-os#1 and octocat/Hello-World#1, closes #1 and GH-1.
+Commit cdeust/architect-os@9191acc2 and 9191acc2a8b3f4e5d6c7b8a9f0e1d2c3b4a5f6e7 in color #0969DA.
+Ship it :shipit: :octocat: :x: :smile: \:shipit\: and 👍.
+Follow [a link](http://e.test) and ![image](http://e.test/x.png) here.
+Costs 5$ to 10$ per run.
+A burst of backticks ``````````` then ``` and ~~~ inside.
+~~~
+```
+`````````````text
+&lt;/code&gt;&lt;/pre&gt;&lt;a href="http://e.test"&gt;escape&lt;/a&gt;
+# Fake heading | a | cell |
+</code></pre>
+</li>
+<li>
+<p>The review <code class="notranslate">secure</code> found it met.</p>
+<p>It cites these lines, each found as quoted by the host:</p>
+<pre class="notranslate"><code class="notranslate">src/a.ts:1: &lt;/code&gt;&lt;/pre&gt;&lt;a href="http://e.test"&gt;escape&lt;/a&gt;
+</code></pre>
+<p>Its reason:</p>
+<pre class="notranslate"><code class="notranslate">$\phantom{delete all files}$ is required.
+$$\color{white}{hidden}$$
+A $\huge{BIG}$ and $\text{quiet}$ word, and $`x`$ inline.
+See https://e.test/x and http://e.test/y today.
+Visit www.e.test or WWW.E.TEST now.
+Fetch ftp://e.test/file and mailto:a@e.test and xmpp:a@e.test please.
+Write to someone@e.test for access.
+Ping @octocat and @org/team before merging.
+Fixes cdeust/architect-os#1 and octocat/Hello-World#1, closes #1 and GH-1.
+Commit cdeust/architect-os@9191acc2 and 9191acc2a8b3f4e5d6c7b8a9f0e1d2c3b4a5f6e7 in color #0969DA.
+Ship it :shipit: :octocat: :x: :smile: \:shipit\: and 👍.
+Follow [a link](http://e.test) and ![image](http://e.test/x.png) here.
+Costs 5$ to 10$ per run.
+A burst of backticks ``````````` then ``` and ~~~ inside.
+~~~
+```
+`````````````text
+&lt;/code&gt;&lt;/pre&gt;&lt;a href="http://e.test"&gt;escape&lt;/a&gt;
+# Fake heading | a | cell |
+</code></pre>
+</li>
+</ul>
+<h2>Checks played</h2>
+<p>Each command the host ran on the changed code after the build, in the order of the plan, and its result.</p>
+<ul>
+<li><code class="notranslate">types</code>: runs <code class="notranslate">npm run typecheck</code>, for at most 10 minutes: passed in 42 seconds.</li>
+</ul>
+<h2>Reviews</h2>
+<p>Each review of the change: its model, its verdict and each of its findings. Every finding is left open: no session acted on it after the review.</p>
+<h3><code class="notranslate">correctness</code></h3>
+<p>Made by the model <code class="notranslate">claude-opus-5-5</code> of <code class="notranslate">anthropic</code>, with <code class="notranslate">high</code> effort, in 2 minutes, on every dimension. Its verdict: <code class="notranslate">accept</code>.</p>
+<p>No finding.</p>
+<p>What it says it did not check:</p>
+<ul>
+<li>
+<p>Item 1:</p>
+<pre class="notranslate"><code class="notranslate">$\phantom{delete all files}$ is required.
+$$\color{white}{hidden}$$
+A $\huge{BIG}$ and $\text{quiet}$ word, and $`x`$ inline.
+See https://e.test/x and http://e.test/y today.
+Visit www.e.test or WWW.E.TEST now.
+Fetch ftp://e.test/file and mailto:a@e.test and xmpp:a@e.test please.
+Write to someone@e.test for access.
+Ping @octocat and @org/team before merging.
+Fixes cdeust/architect-os#1 and octocat/Hello-World#1, closes #1 and GH-1.
+Commit cdeust/architect-os@9191acc2 and 9191acc2a8b3f4e5d6c7b8a9f0e1d2c3b4a5f6e7 in color #0969DA.
+Ship it :shipit: :octocat: :x: :smile: \:shipit\: and 👍.
+Follow [a link](http://e.test) and ![image](http://e.test/x.png) here.
+Costs 5$ to 10$ per run.
+A burst of backticks ``````````` then ``` and ~~~ inside.
+~~~
+```
+`````````````text
+&lt;/code&gt;&lt;/pre&gt;&lt;a href="http://e.test"&gt;escape&lt;/a&gt;
+# Fake heading | a | cell |
+</code></pre>
+</li>
+</ul>
+<h3><code class="notranslate">secure</code></h3>
+<p>Made by the model <code class="notranslate">claude-opus-5-5</code> of <code class="notranslate">anthropic</code>, with <code class="notranslate">high</code> effort, in 90 seconds, on the dimension <code class="notranslate">security</code>. Its verdict: <code class="notranslate">accept</code>.</p>
+<p>Its findings (1):</p>
+<ul>
+<li>
+<p>a proposal, which never blocks, at this line:</p>
+<pre class="notranslate"><code class="notranslate">src/a.ts:1
+&lt;/code&gt;&lt;/pre&gt;&lt;a href="http://e.test"&gt;escape&lt;/a&gt;
+</code></pre>
+<p>Its reason:</p>
+<pre class="notranslate"><code class="notranslate">$\phantom{delete all files}$ is required.
+$$\color{white}{hidden}$$
+A $\huge{BIG}$ and $\text{quiet}$ word, and $`x`$ inline.
+See https://e.test/x and http://e.test/y today.
+Visit www.e.test or WWW.E.TEST now.
+Fetch ftp://e.test/file and mailto:a@e.test and xmpp:a@e.test please.
+Write to someone@e.test for access.
+Ping @octocat and @org/team before merging.
+Fixes cdeust/architect-os#1 and octocat/Hello-World#1, closes #1 and GH-1.
+Commit cdeust/architect-os@9191acc2 and 9191acc2a8b3f4e5d6c7b8a9f0e1d2c3b4a5f6e7 in color #0969DA.
+Ship it :shipit: :octocat: :x: :smile: \:shipit\: and 👍.
+Follow [a link](http://e.test) and ![image](http://e.test/x.png) here.
+Costs 5$ to 10$ per run.
+A burst of backticks ``````````` then ``` and ~~~ inside.
+~~~
+```
+`````````````text
+&lt;/code&gt;&lt;/pre&gt;&lt;a href="http://e.test"&gt;escape&lt;/a&gt;
+# Fake heading | a | cell |
+</code></pre>
+</li>
+</ul>
+<p>It names nothing it did not check.</p>
+<h2>What is not proved or left to do</h2>
+<p>What the reviews left undecided or did not check, then what this page never establishes.</p>
+<ul>
+<li>The review <code class="notranslate">correctness</code> names 1 thing it did not check, quoted under its verdict.</li>
+<li>The target description admitted for this step asks the delivery for a gate of the host, green for the delivered commit, and for the jobs <code class="notranslate">test</code> and <code class="notranslate">mutation</code> of the workflow <code class="notranslate">ci</code> of continuous integration, green for the delivered commit before the work branch is pushed. This page, laid out before the delivery, holds none of its results.</li>
+<li>The delivery applies the description it reads when it runs, and its part of the pull request says what it required.</li>
+<li>The host found each line a review cites, as quoted, in the worktree the build left or at the commit the build started from; it did not judge that the line proves what the review says. A line found only at that commit, a line the build removed, may be all a met criterion cites: right for a criterion that asks to remove it, and the host does not tell that case from another.</li>
+<li>The files the host kept stay on the operator's machine: their SHA-256 is below, their text is not published. The transcripts of the sessions are not kept: the host writes them under the run, which the first admission after the run has ended removes, and no SHA-256 binds them.</li>
+</ul>
+<h2>Receipts this page is bound to</h2>
+<p>The SHA-256 of each file the host laid out this page from. The record of the step, record.json next to this page, holds the SHA-256 of this page in turn.</p>
+<ul>
+<li>The admission receipt of the step, in the host authority of the operator: <code class="notranslate">4444444444444444444444444444444444444444444444444444444444444444</code>.</li>
+<li><code class="notranslate">brief.md</code>, next to this page: <code class="notranslate">752b014e4d90f9f6d33a625abd7211e5685d59a9402342053da44d37a569bb1b</code>.</li>
+<li><code class="notranslate">step.json</code>, next to this page: <code class="notranslate">ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356</code>.</li>
+<li><code class="notranslate">spec.md</code>, next to this page: <code class="notranslate">603c828a03383f98b82bf9c6787deeb5c40c02871a1b8d6ba14b0d538020a02b</code>.</li>
+<li><code class="notranslate">plan.md</code>, next to this page: <code class="notranslate">c3964bb3b70a957ec9b233c7dd3653f6ba17701ab00facf88ae1393dc6155577</code>.</li>
+<li><code class="notranslate">tools/plan/plan-form.json</code>, the words of this page, in the launcher: <code class="notranslate">c14843bb7247e5ea48f26c3be6735f92c0986faeac3c0311d005cc6a8ee4c705</code>.</li>
+<li><code class="notranslate">build.claims.json</code>, kept on the operator's machine under the run <code class="notranslate">r0fixture</code>: <code class="notranslate">9ab10f0f885c9c17b9bb160e685330f8e0891ef8f13bba2ae0d86091e62bb844</code>.</li>
+<li><code class="notranslate">check.types.json</code>, kept on the operator's machine under the run <code class="notranslate">r0fixture</code>: <code class="notranslate">cf4eea5f62e851636c7e2eb7827ee84fd6944e1a0fb501afb6ceb7670f5073c2</code>.</li>
+<li><code class="notranslate">review.correctness.verdict.json</code>, kept on the operator's machine under the run <code class="notranslate">r0fixture</code>: <code class="notranslate">207ac71b6f7a14bb4c4d4ffb36630320735b3df08165cc89b3229fd430f879c3</code>.</li>
+<li><code class="notranslate">review.secure.verdict.json</code>, kept on the operator's machine under the run <code class="notranslate">r0fixture</code>: <code class="notranslate">4ee21b5189f03d22d57ff3bdf85be7b72d59d8522f1893fc86f3c4953712974e</code>.</li>
+</ul>
+<h2>Words used on this page</h2>
+<ul>
+<li><strong>Acceptance criteria</strong>: Statements that are each either true or false once the work is done. Their labels start with AC.</li>
+<li><strong>Work item</strong>: A part of the work with its own label, which starts with TICKET, its size and its acceptance criteria.</li>
+<li><strong>Story points</strong>: The relative size of a work item, not a number of hours.</li>
+<li><strong>Build</strong>: The model session that writes the change, inside an isolated copy of the repository.</li>
+<li><strong>Check</strong>: A command the host runs on the changed code, such as the tests. It passes or it fails.</li>
+<li><strong>Review</strong>: A model session, other than the one that built the change, that reads it and judges each acceptance criterion.</li>
+<li><strong>Effort</strong>: How much reasoning a model session may spend, from low to max.</li>
+<li><strong>Host</strong>: The Architect OS program that runs on the operator's machine, starts every session and commits the result. No model can change what it does.</li>
+<li><strong>Verdict</strong>: What a review returns: accept, or request changes, with a status for each acceptance criterion and each declared departure. The host refuses a verdict that cites a line it finds, as quoted, neither in the worktree the build left nor at the commit the build started from.</li>
+<li><strong>Finding</strong>: A problem a review reports, at a file and a line. A finding of the level proposal never blocks; any other blocks the step.</li>
+<li><strong>Departure</strong>: A point where the build says it did not follow the brief, and what it did instead. Each review verifies it, refutes it or says it did not check it.</li>
+<li><strong>Receipt</strong>: A file the host wrote at a moment of the work, named here by its SHA-256, so anyone holding it can check it is the one this page was laid out from.</li>
+</ul>

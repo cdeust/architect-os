@@ -55,6 +55,25 @@ Feature: the review verdict contract
       | an extra key in a claim      |
       | a claim evidence quote on two lines |
       | eleven proofs for a claim    |
+      | a finding reason with a right-to-left override |
+      | a finding reason with a zero-width space       |
+      | a criterion reason with a byte order mark      |
+      | a claim reason with a line separator           |
+      | a thing not checked with a tag character       |
+      | a criterion reason with a tab                  |
+
+  Scenario Outline: a verdict whose own words <case> parses: a person reads them as written
+    When I parse a valid verdict whose finding reason is "<reason>"
+    Then the parsed finding reason is "<reason>"
+
+    Examples:
+      | case                                   | reason                         |
+      | run on several lines                   | first line\nsecond line        |
+      | hold an emoji and an accent            | café 👍                         |
+
+  Scenario: a quote of the repository is not refused for a character a person cannot see: the review quotes the change
+    When I parse a valid verdict whose finding quote holds a zero-width space
+    Then the parsed verdict keeps that quote as written
 
   Scenario Outline: blocks: <case>
     Given a verdict "<verdict>" with finding levels "<levels>"
@@ -114,6 +133,37 @@ Feature: the review verdict contract
       | a refuted claim whose quote is absent | refuted     | [{"file":"src/a.ts","line":12,"quote":"y = 2"}]               | CL-1 : preuve refusée (citation absente de la ligne) |
       | a claim not checked citing a lost file | not_checked | [{"file":"src/b.ts","line":1,"quote":"x"}]                   | CL-1 : preuve refusée (fichier absent)               |
       | a second proof that is wrong          | verified    | [{"file":"src/a.ts","line":12,"quote":"x"},{"file":"src/a.ts","line":11,"quote":"x = 1"}] | CL-1 : preuve refusée (citation absente de la ligne) |
+
+  Scenario Outline: the evidence of a criterion, whatever its status: <case>
+    Then a verdict whose criterion "<status>" cites '<evidence>' is refused with: "<reason>"
+
+    Examples:
+      | case                                          | status          | evidence                                        | reason                                                 |
+      | a met criterion with its line                 | met             | [{"file":"src/a.ts","line":12,"quote":"x = 1"}] | none                                                   |
+      | a met criterion without proof                 | met             | []                                              | AC-001 satisfait sans preuve                           |
+      | an unmet criterion without proof              | unmet           | []                                              | none                                                   |
+      | a criterion not established without proof    | not_established | []                                              | none                                                   |
+      | an unmet criterion citing a lost file         | unmet           | [{"file":"src/b.ts","line":1,"quote":"x"}]      | AC-001 : preuve refusée (fichier absent)               |
+      | a criterion not established past the end      | not_established | [{"file":"src/a.ts","line":99,"quote":"x"}]     | AC-001 : preuve refusée (ligne absente)                |
+      | an unmet criterion whose quote is absent      | unmet           | [{"file":"src/a.ts","line":12,"quote":"y = 2"}] | AC-001 : preuve refusée (citation absente de la ligne) |
+
+  Scenario Outline: the evidence of a criterion under the rule of the recorded replays, which reads the met ones alone: <case>
+    The committed replays of the review specimens were recorded before §287 (journal, §287): only the proofs of a met
+    criterion are read again, in the worktree of the specimen.
+
+    Then a verdict whose criterion "<status>" cites '<evidence>' is refused under the rule of the recorded replays with: "<reason>"
+
+    Examples:
+      | case                                      | status          | evidence                                        | reason                                                 |
+      | a met criterion with its line             | met             | [{"file":"src/a.ts","line":12,"quote":"x = 1"}] | none                                                   |
+      | a met criterion citing a lost file        | met             | [{"file":"src/b.ts","line":1,"quote":"x"}]      | AC-001 : preuve refusée (fichier absent)               |
+      | a met criterion whose quote is absent     | met             | [{"file":"src/a.ts","line":12,"quote":"y = 2"}] | AC-001 : preuve refusée (citation absente de la ligne) |
+      | an unmet criterion citing a lost file     | unmet           | [{"file":"src/b.ts","line":1,"quote":"x"}]      | none                                                   |
+      | a criterion not established past the end  | not_established | [{"file":"src/a.ts","line":99,"quote":"x"}]     | none                                                   |
+
+  Scenario: a verdict whose unmet criterion and proposal cite a line the change does not hold is refused
+    Then a verdict whose criterion "AC-1" is unmet citing "ghost/never.ts" at line 999, with a proposal at that line, read where no file is, is refused with: "AC-1 : preuve refusée (fichier absent)"
+    And its findings alone are refused with: "constat 1 : REVIEW_CITATION_NOT_FOUND (fichier absent)"
 
   Scenario: the host checks the proofs of every claim, not only of the first
     Then a verdict whose second claim cites a line the host does not find is refused with: "CL-2 : preuve refusée (citation absente de la ligne)"
@@ -188,6 +238,11 @@ Feature: the review verdict contract
         | are refused for a path the disk names unsafely     | correctness+renamed               | correctness,proposal                    | 1   | constat 1 : REVIEW_SCENARIO_UNSAFE                          |
         | are refused past the cap, before any replay        | correctness+scenario,correctness+scenario | correctness,proposal            | 1   | REVIEW_REPLAY_CAP (2 > 1)                                   |
         | ask replays up to the cap                          | correctness+scenario,correctness+scenario | correctness,proposal            | 2   | replay features/a.feature:3 for 1, features/a.feature:3 for 2 |
+        | are refused for a proposal citing a lost file      | proposal@lost                     | correctness,rule,contradiction,proposal | 1   | constat 1 : REVIEW_CITATION_NOT_FOUND (fichier absent)      |
+        | are refused for a rule citing past the end         | proposal,rule@end                 | correctness,rule,contradiction,proposal | 1   | constat 2 : REVIEW_CITATION_NOT_FOUND (ligne absente)       |
+        | are refused for a contradiction quoting another text | contradiction@other             | correctness,rule,contradiction,proposal | 1   | constat 1 : REVIEW_CITATION_NOT_FOUND (citation absente de la ligne) |
+        | are refused for a found scenario at a lost line    | correctness+scenario@lost         | correctness,proposal                    | 1   | constat 1 : REVIEW_CITATION_NOT_FOUND (fichier absent)      |
+        | are refused for a citation on line 0               | proposal@zero                     | correctness,proposal                    | 1   | constat 1 : REVIEW_CITATION_NOT_FOUND (ligne absente)       |
 
     Scenario Outline: a cited path that cannot be one safe argument is refused before any read: <file>
       Then the scenario file "<file>" is refused as unsafe before the worktree is read

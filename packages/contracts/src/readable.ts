@@ -4,7 +4,18 @@
 // by a model: the text a model wrote is quoted as written, in an indented code block (`markdown.ts`).
 import { parseDefinePlanningReply, type DefineHandoff } from './define.js';
 import type { PlanForm, PlanSectionKey } from './forms.js';
-import { codeSpan, host, hostWords, textItem, type PageLine } from './markdown.js';
+import {
+  codeSpan,
+  glossary,
+  host,
+  inWords,
+  opening,
+  pageText,
+  tableRow,
+  textItem,
+  type PageLine,
+} from './markdown.js';
+import { say, type Said } from './said.js';
 
 type Requirement = DefineHandoff['requirements'][number];
 type Criterion = DefineHandoff['acceptance'][number];
@@ -13,14 +24,6 @@ type Tickets = NonNullable<DefineHandoff['tickets']>;
 /** What each part of a document shows; `undefined` when the producer gave nothing for it. */
 export type SectionContent = Partial<Record<PlanSectionKey, readonly PageLine[] | undefined>>;
 
-/** A list of values in words, each in a code span: `a`, `a and b`, `a, b and c`. */
-export function inWords(values: readonly string[]): string {
-  const shown = values.map(codeSpan);
-  const last = shown.pop();
-  if (last === undefined) return '';
-  return shown.length === 0 ? last : shown.join(', ') + ' and ' + last;
-}
-
 export function requirementItems(requirements: readonly Requirement[]): PageLine[] {
   return requirements.flatMap(({ id, text }) => textItem(codeSpan(id), text));
 }
@@ -28,30 +31,23 @@ export function requirementItems(requirements: readonly Requirement[]): PageLine
 /** Each criterion under its label and the requirements it proves. */
 export function criterionItems(criteria: readonly Criterion[]): PageLine[] {
   return criteria.flatMap(({ id, text, requirement_ids }) =>
-    textItem(codeSpan(id) + ' (proves ' + inWords(requirement_ids) + ')', text),
+    textItem(say`${codeSpan(id)} (proves ${inWords(requirement_ids)})`, text),
   );
 }
 
-/** A cell of a table: a `|` in it, even inside a code span, would end the cell, so it is escaped (GFM, tables). */
-const cell = (markdown: string) => markdown.replaceAll('|', '\\|');
-
-export function ticketTable(tickets: Tickets | undefined): string[] | undefined {
+/** The table of the work items; a `|` in a cell, even inside a code span, is escaped (`tableRow`). */
+export function ticketTable(tickets: Tickets | undefined): Said[] | undefined {
   return (
     tickets && [
-      '| Work item | Size (story points) | Waits for | Acceptance criteria it covers |',
-      '| --- | --- | --- | --- |',
-      ...tickets.map(
-        (ticket) =>
-          '| ' +
-          [
-            codeSpan(ticket.id),
-            String(ticket.story_points),
-            ticket.depends_on.length > 0 ? inWords(ticket.depends_on) : 'nothing',
-            inWords(ticket.acceptance_ids),
-          ]
-            .map(cell)
-            .join(' | ') +
-          ' |',
+      say`| Work item | Size (story points) | Waits for | Acceptance criteria it covers |`,
+      say`| --- | --- | --- | --- |`,
+      ...tickets.map((ticket) =>
+        tableRow([
+          codeSpan(ticket.id),
+          say`${ticket.story_points}`,
+          ticket.depends_on.length > 0 ? inWords(ticket.depends_on) : say`nothing`,
+          inWords(ticket.acceptance_ids),
+        ]),
       ),
     ]
   );
@@ -64,8 +60,8 @@ export function hostTable(tickets: Tickets | undefined): PageLine[] | undefined 
 }
 
 /** What an absent part shows: the same words for every part but the independent review, which says what it lacks. */
-const ABSENT: Partial<Record<PlanSectionKey, string>> = {
-  independent_review: 'None: no review of this plan is recorded.',
+const ABSENT: Partial<Record<PlanSectionKey, Said>> = {
+  independent_review: say`None: no review of this plan is recorded.`,
 };
 
 /** One part: its title, the sentence that says what it holds, then its content or the words of an absent part. */
@@ -73,8 +69,8 @@ function section(form: PlanForm, key: PlanSectionKey, content: SectionContent, c
   // The form lists every key once (its schema): each part has its words.
   const { title, lead } = form.sections.find((entry) => entry.key === key)!;
   return [
-    ...host(['## ' + title + (count === undefined ? '' : ' (' + count + ')'), '', lead, '']),
-    ...(content[key] ?? host([ABSENT[key] ?? 'None stated in the plan.'])),
+    ...host([count === undefined ? say`## ${title}` : say`## ${title} (${count})`, say``, lead, say``]),
+    ...(content[key] ?? host([ABSENT[key] ?? say`None stated in the plan.`])),
   ];
 }
 
@@ -91,36 +87,28 @@ export interface Review {
 }
 
 /** One model or several, each named once, in words: `the model a`, `the models a and b`. */
-function models(actors: readonly Actor[]): string {
+function models(actors: readonly Actor[]): Said {
   const named = [...new Set(actors.map(({ provider, model }) => provider + ' ' + model))];
-  return (named.length === 1 ? 'the model ' : 'the models ') + inWords(named);
+  return named.length === 1 ? say`the model ${inWords(named)}` : say`the models ${inWords(named)}`;
 }
-
-/** Words that open a sentence: their first letter in upper case. */
-export const opening = (words: string) => words[0]!.toUpperCase() + words.slice(1);
 
 /**
  * Who drafted the texts the receipt of the review binds, named by `drafted`, and who reviewed them, as the receipt
  * records them, and nothing else: without a receipt, the host knows neither (a proposal written by hand reaches the
  * same page). What no receipt binds, the policy and the scout questions, is the operator's (`operator` of the form).
  */
-function provenance(drafted: string, reviews: readonly Review[]): string {
+function provenance(drafted: Said, reviews: readonly Review[]): Said {
   if (reviews.length === 0)
-    return 'Who drafted ' + drafted + ' on this page is not recorded, and no review of them is recorded.';
-  return (
-    opening(drafted) +
-    ' on this page were drafted by ' +
-    models(reviews.map(({ drafter }) => drafter)) +
-    ' and reviewed by ' +
-    models(reviews.map(({ reviewer }) => reviewer)) +
-    '; no model reviewed a text it drafted.'
-  );
+    return say`Who drafted ${drafted} on this page is not recorded, and no review of them is recorded.`;
+  const drafters = models(reviews.map(({ drafter }) => drafter));
+  const reviewers = models(reviews.map(({ reviewer }) => reviewer));
+  return say`${opening(drafted)} on this page were drafted by ${drafters} and reviewed by ${reviewers}; no model reviewed a text it drafted.`;
 }
 
 /** What the review of the Define binds: the specification. */
-export const SPECIFICATION_TEXTS = 'the requirements, criteria and work items';
+export const SPECIFICATION_TEXTS = say`the requirements, criteria and work items`;
 /** What the review of the Plan binds besides: the plan's own text, its policy apart. */
-export const PLAN_TEXTS = 'the goal, how it will be checked, the files and the risks';
+export const PLAN_TEXTS = say`the goal, how it will be checked, the files and the risks`;
 
 export interface DocumentHead {
   readonly words: Pick<PlanForm['plan'], 'heading' | 'preface' | 'fingerprint'>;
@@ -128,23 +116,11 @@ export interface DocumentHead {
   readonly fingerprint: string;
   readonly run_id: string;
   /** The texts of the page a review receipt binds, in words. */
-  readonly drafted: string;
+  readonly drafted: Said;
   /** The reviews of the receipt behind those texts: none when the Plan has no receipt. */
   readonly reviews: readonly Review[];
   /** Whose is the rest of the page, when the page shows what no receipt binds. */
-  readonly operator?: string;
-}
-
-/**
- * The words of a text, in lower case, each between two spaces: what a term is looked for in. Every run of other
- * characters is one space, so a term is said whatever stands between its words.
- */
-const words = (text: string) => ' ' + text.toLowerCase().replace(/[^a-z0-9]+/g, ' ') + ' ';
-
-/** Whether the page says a term of the glossary, as whole words, alone or in the plural. */
-function says(page: string, term: string): boolean {
-  const said = words(term).slice(0, -1);
-  return page.includes(said + ' ') || page.includes(said + 's ');
+  readonly operator?: Said;
 }
 
 /**
@@ -163,36 +139,20 @@ export function renderDocument(
   const parts = keys.map((key) => section(form, key, content, counts[key]));
   const lines: PageLine[] = [
     ...host([
-      '# ' + head.words.heading + ': ' + codeSpan(head.name),
-      '',
+      say`# ${head.words.heading}: ${codeSpan(head.name)}`,
+      say``,
       head.words.preface,
-      '',
+      say``,
       provenance(head.drafted, head.reviews),
-      '',
-      ...(head.operator === undefined ? [] : [head.operator, '']),
-      '- ' + head.words.fingerprint + ' (SHA-256): ' + codeSpan(head.fingerprint),
-      '- ' + form.run + ': ' + codeSpan(head.run_id),
-      '',
+      say``,
+      ...(head.operator === undefined ? [] : [head.operator, say``]),
+      say`- ${head.words.fingerprint} (SHA-256): ${codeSpan(head.fingerprint)}`,
+      say`- ${form.run}: ${codeSpan(head.run_id)}`,
+      say``,
     ]),
-    ...parts.flatMap((part, index) => (index ? [...host(['']), ...part] : part)),
+    ...parts.flatMap((part, index) => (index ? [...host([say``]), ...part] : part)),
   ];
-  return [...lines, ...host(glossary(form, lines))].map(({ text }) => text).join('\n') + '\n';
-}
-
-/**
- * The glossary of a page: the words the page itself says, and no other, or nothing when it says none. A word only a
- * quoted text says is the data's, and a term the page never says would only puzzle.
- */
-export function glossary(form: PlanForm, lines: readonly PageLine[]): string[] {
-  const said = words(hostWords(lines));
-  const terms = form.glossary.terms.filter(({ term }) => says(said, term));
-  if (terms.length === 0) return [];
-  return [
-    '',
-    '## ' + form.glossary.title,
-    '',
-    ...terms.map(({ term, meaning }) => '- **' + term + '**: ' + meaning),
-  ];
+  return pageText([...lines, ...glossary(form.glossary.title, form.glossary.terms, lines)]);
 }
 
 /** What `spec.md` is laid out from: the Define as Spec handed it off, and the digest of its source. */

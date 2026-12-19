@@ -224,16 +224,16 @@ label = 12 mono
 <!-- brick intent-committed -->
 <g id="brick-intent-committed" role="group" aria-label="Each stage committed at its gate · gap C-2" data-status="gap">
 <title>Each stage committed at its gate · gap C-2</title>
-<desc>intent.md, spec.md and plan.md are accepted at the terminal and committed by the host on the step branch, each with an issuer receipt (§333). Open: a role per file, Spec&apos;s hidden-character cases at the pin, a real run through the gates.</desc>
+<desc>intent.md, spec.md and plan.md accepted at the terminal and committed on the step branch with a host receipt (§333); report.md committed with the Step (§287). Open: a role per file, a real run.</desc>
 <path d="M86 946H526Q536 946 536 956V1106Q536 1132 510 1132H76Q66 1132 66 1122V966Q66 946 86 946Z" fill="#e2ddd6"/>
 <path d="M84 940H524Q534 940 534 950V1100Q534 1126 508 1126H74Q64 1126 64 1116V960Q64 940 84 940Z" fill="#eae4d5" stroke="#dad5ce"/>
 <rect x="88" y="961" width="12" height="14" rx="3" fill="#845b00" stroke="#845b00"/>
 <text x="106" y="972" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#845b00">gap C-2</text>
 <text x="88" y="1002" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Each stage committed at its gate</text>
-<text x="88" y="1028" data-type-role="brick-text" font-size="15" fill="#4b4038">intent.md, spec.md and plan.md are accepted at the terminal</text>
-<text x="88" y="1048" data-type-role="brick-text" font-size="15" fill="#4b4038">and committed by the host on the step branch, each with an</text>
-<text x="88" y="1068" data-type-role="brick-text" font-size="15" fill="#4b4038">issuer receipt (§333). Open: a role per file, Spec&apos;s</text>
-<text x="88" y="1088" data-type-role="brick-text" font-size="15" fill="#4b4038">hidden-character cases at the pin, a real run through the gates.</text>
+<text x="88" y="1028" data-type-role="brick-text" font-size="15" fill="#4b4038">intent.md, spec.md and plan.md accepted at the terminal and</text>
+<text x="88" y="1048" data-type-role="brick-text" font-size="15" fill="#4b4038">committed on the step branch with a host receipt (§333);</text>
+<text x="88" y="1068" data-type-role="brick-text" font-size="15" fill="#4b4038">report.md committed with the Step (§287). Open: a role per file,</text>
+<text x="88" y="1088" data-type-role="brick-text" font-size="15" fill="#4b4038">a real run.</text>
 <text x="88" y="1108" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Capture intent, p. 11-13</text>
 </g>
 <!-- place intent-spec 7 -->
@@ -647,7 +647,7 @@ label = 12 mono
 <!-- brick step-reviews -->
 <g id="brick-step-reviews" role="group" aria-label="Step reviews: read-only, by dimension · ready" data-status="ready">
 <title>Step reviews: read-only, by dimension · ready</title>
-<desc>Sessions under the reviewer profile, given the destination&apos;s REVIEW.md and one rubric per dimension; the host replays each cited scenario, and a block stops the Step.</desc>
+<desc>Sessions under the reviewer profile, given the destination&apos;s REVIEW.md and one rubric per dimension; the host finds each cited line and replays each cited scenario, a block stops the Step, and report.md quotes each verdict.</desc>
 <path d="M78 3734H514Q536 3734 536 3756V3908Q536 3920 524 3920H92Q66 3920 66 3894V3746Q66 3734 78 3734Z" fill="#e2ddd6"/>
 <path d="M76 3728H512Q534 3728 534 3750V3902Q534 3914 522 3914H90Q64 3914 64 3888V3740Q64 3728 76 3728Z" fill="#f8f7f2" stroke="#dad5ce"/>
 <rect x="88" y="3749" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
@@ -655,8 +655,9 @@ label = 12 mono
 <text x="159" y="3760" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">▲ beyond</text>
 <text x="88" y="3790" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Step reviews: read-only, by dimension</text>
 <text x="88" y="3816" data-type-role="brick-text" font-size="15" fill="#4b4038">Sessions under the reviewer profile, given the destination&apos;s</text>
-<text x="88" y="3836" data-type-role="brick-text" font-size="15" fill="#4b4038">REVIEW.md and one rubric per dimension; the host replays</text>
-<text x="88" y="3856" data-type-role="brick-text" font-size="15" fill="#4b4038">each cited scenario, and a block stops the Step.</text>
+<text x="88" y="3836" data-type-role="brick-text" font-size="15" fill="#4b4038">REVIEW.md and one rubric per dimension; the host finds each</text>
+<text x="88" y="3856" data-type-role="brick-text" font-size="15" fill="#4b4038">cited line and replays each cited scenario, a block stops the</text>
+<text x="88" y="3876" data-type-role="brick-text" font-size="15" fill="#4b4038">Step, and report.md quotes each verdict.</text>
 <text x="88" y="3896" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: PR review, p. 37-39</text>
 <path d="M570 10010H1006Q1028 10010 1028 10032V10184Q1028 10196 1016 10196H584Q558 10196 558 10170V10022Q558 10010 570 10010Z" fill="#e2ddd6"/>
 <path d="M568 10004H1004Q1026 10004 1026 10026V10178Q1026 10190 1014 10190H582Q556 10190 556 10164V10016Q556 10004 568 10004Z" fill="#eddccf" stroke="#dad5ce"/>
@@ -827,15 +828,15 @@ label = 12 mono
 <!-- brick deliver -->
 <g id="brick-deliver" role="group" aria-label="Spec to local Git: branch delivered · ready" data-status="ready" data-components="tools/deliver">
 <title>Spec to local Git: branch delivered · ready</title>
-<desc>§244: local Git, no target gate or CI. §247: a scripted forge received ticket IDs and changed paths in the PR body. Deliver never merges.</desc>
+<desc>§244: local Git, no target gate or CI. §287: the PR body opens with the step&apos;s report.md, at the digest its record binds. Deliver never merges.</desc>
 <path d="M1070 4594H1510Q1520 4594 1520 4604V4754Q1520 4780 1494 4780H1060Q1050 4780 1050 4770V4614Q1050 4594 1070 4594Z" fill="#e2ddd6"/>
 <path d="M1068 4588H1508Q1518 4588 1518 4598V4748Q1518 4774 1492 4774H1058Q1048 4774 1048 4764V4608Q1048 4588 1068 4588Z" fill="#f8f7f2" stroke="#dad5ce"/>
 <rect x="1072" y="4609" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
 <text x="1090" y="4620" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
 <text x="1494" y="4620" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">tools/deliver</text>
 <text x="1072" y="4650" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Spec to local Git: branch delivered</text>
-<text x="1072" y="4676" data-type-role="brick-text" font-size="15" fill="#4b4038">§244: local Git, no target gate or CI. §247: a scripted forge</text>
-<text x="1072" y="4696" data-type-role="brick-text" font-size="15" fill="#4b4038">received ticket IDs and changed paths in the PR body. Deliver</text>
+<text x="1072" y="4676" data-type-role="brick-text" font-size="15" fill="#4b4038">§244: local Git, no target gate or CI. §287: the PR body opens</text>
+<text x="1072" y="4696" data-type-role="brick-text" font-size="15" fill="#4b4038">with the step&apos;s report.md, at the digest its record binds. Deliver</text>
 <text x="1072" y="4716" data-type-role="brick-text" font-size="15" fill="#4b4038">never merges.</text>
 <text x="1072" y="4756" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: CI/CD, p. 44-46</text>
 </g>

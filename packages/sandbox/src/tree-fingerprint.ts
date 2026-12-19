@@ -52,7 +52,9 @@ export function hostGit(
     // Les deux listes d'un arbre entier passent ici : la borne par défaut (1 Mio) arrêterait git avant sa fin.
     maxBuffer: 1 << 30,
   });
-  if (result.status !== 0) throw new Error(`${what} a échoué : git ${call.join(' ')}`);
+  // Ce que git a écrit sur sa sortie d'erreur voyage dans `cause`, brut : celui qui le montre le borne et l'échappe.
+  if (result.status !== 0)
+    throw new Error(`${what} a échoué : git ${call.join(' ')}`, { cause: result.stderr });
   return result.stdout;
 }
 

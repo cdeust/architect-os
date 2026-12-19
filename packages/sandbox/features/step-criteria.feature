@@ -75,7 +75,7 @@ Feature: a review gives a status for each acceptance criterion of the Step, and 
         """
       When I run the step with the arguments "<folder>"
       Then the step exits with 1
-      And the published files are exactly "brief.md record.json step.json"
+      And the published files are exactly "brief.md record.json report.md step.json"
       And the host keeps the exact completion proof of the pass "demo"
       And the step verified blobs from the commit 0 times
       And the session 2 got exactly the brief:

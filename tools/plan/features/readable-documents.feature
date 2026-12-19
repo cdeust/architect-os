@@ -180,6 +180,32 @@ Feature: The specification and the plan a person reads, laid out by the host fro
     And plan.md holds the line "- `scope`: the model `claude-haiku-4-5`, with `low` effort, for at most 1 minute."
     And plan.md says the review of the receipt covers only "the requirements, criteria and work items" and "the goal, how it will be checked, the files and the risks"
 
+  Scenario Outline: each code the host shows stands for one character it coded, never for one a text typed: <case>
+    A character a person cannot see is shown as its code, `{bs}u{…}`. A text may type the same six characters: a
+    backslash it holds before `u{` is coded in turn, `{bs}u{5c}`, so a page reads back to one text only (journal,
+    §287). Here `{bs}` is a backslash and `{zwsp}` a zero-width space, in the text and in what is shown.
+    Then the text "<text>" is shown as "<shown>" in a code span and in a block
+
+    Examples:
+      | case                                 | text                | shown                   |
+      | a zero-width space                   | a{zwsp}b            | a{bs}u{200b}b           |
+      | a code the text typed                | a{bs}u{200b}b       | a{bs}u{5c}u{200b}b      |
+      | a backslash before a coded character | {bs}{zwsp}          | {bs}{bs}u{200b}         |
+      | two backslashes before a typed code  | {bs}{bs}u{2e}       | {bs}{bs}u{5c}u{2e}      |
+      | a backslash before another letter    | C:{bs}users{bs}u    | C:{bs}users{bs}u        |
+
+  Scenario Outline: a duration is said in words: <seconds> seconds
+    Then a duration of <seconds> seconds is said "<words>"
+
+    Examples:
+      | seconds | words              |
+      | 0       | less than a second |
+      | 1       | 1 second           |
+      | 59      | 59 seconds         |
+      | 60      | 1 minute           |
+      | 150     | 150 seconds        |
+      | 180     | 3 minutes          |
+
   Scenario: a value no contract lets through is still laid out as data: an empty value, a pipe in a table cell
     No reader lets an empty value or a pipe into a label; the layout does not rely on it. An empty value is said in
     words, outside any code span, and a pipe in a cell is escaped, which GitHub renders as the pipe inside its cell.
@@ -187,14 +213,6 @@ Feature: The specification and the plan a person reads, laid out by the host fro
     And a work item labelled "TICKET-001|x" is the table "cell.md", which GitHub renders in "cell.gfm.html" as one row of four cells, the first "TICKET-001|x"
 
   Rule: each rule of the layout holds on its own, function by function
-
-    Scenario Outline: the text "<text>" is shown as "<shown>" in a code span and in a block
-      Then the text "<text>" is shown as "<shown>" in a code span and in a block
-
-      Examples:
-        | text     | shown         |
-        | a b      | a b           |
-        | a{zwsp}b | a\u{200b}b    |
 
     Scenario Outline: the value "<value>" is the code span "<span>"
       Then the value "<value>" is the code span "<span>"
@@ -207,7 +225,7 @@ Feature: The specification and the plan a person reads, laid out by the host fro
         | a ``b | ```a ``b``` |
 
     Scenario Outline: the command <argv> is shown as "<shown>"
-      `{bs}` stands for a backslash.
+      Here `{bs}` is a backslash.
 
       Then the command <argv> is shown as "<shown>"
 
@@ -215,18 +233,7 @@ Feature: The specification and the plan a person reads, laid out by the host fro
         | argv                | shown                  |
         | ["npm","run","x"]   | `npm run x`            |
         | ["echo","a b"]      | `echo 'a b'`           |
-        | ["echo","it's"]     | `echo 'it'{bs}''s'`     |
-
-    Scenario Outline: a duration of <seconds> seconds is said "<words>"
-      Then a duration of <seconds> seconds is said "<words>"
-
-      Examples:
-        | seconds | words      |
-        | 1       | 1 second   |
-        | 2       | 2 seconds  |
-        | 61      | 61 seconds |
-        | 60      | 1 minute   |
-        | 120     | 2 minutes  |
+        | ["echo","it's"]     | `echo 'it'{bs}''s'`    |
 
     Scenario Outline: the words of the host on the lines <lines> are <words>
       A code span is not the host's words, whatever it holds; the lines stay apart.
@@ -238,6 +245,21 @@ Feature: The specification and the plan a person reads, laid out by the host fro
         | ["x `a b` y"]        | "x  y"        |
         | ["x ``a ` b`` y"]    | "x  y"        |
         | ["a","b"]            | "a\\nb"       |
+
+    Scenario Outline: the line "<line>" is <whose>, read from the bytes of a page
+      A text a session wrote stands four spaces in at least, and the host writes none of its own lines there; an empty
+      line holds no word.
+
+      Then the line "<line>" is read as <whose>
+
+      Examples:
+        | line            | whose                    |
+        | {sp4}fixes #1   | a line a session wrote   |
+        | {sp4}{sp4}a     | a line a session wrote   |
+        | {sp3}fix        | a line of the host       |
+        | {sp2}Its reason: | a line of the host      |
+        | - `fix`: passed | a line of the host       |
+        |                 | a line of the host       |
 
     Scenario Outline: the values <values> are said "<words>"
       Then the values '<values>' are said "<words>"
@@ -275,3 +297,6 @@ Feature: The specification and the plan a person reads, laid out by the host fro
         | {"cmd":["npm","x"]} | ["- `cmd`: `npm x`"]                                  |
         | {"cmd":["npm",1]}   | ["- `cmd`:","  - item 1: `npm`","  - item 2: 1"]      |
         | {"cmd":[]}          | ["- `cmd`: none"]                                     |
+        | {"strict":true}    | ["- `strict`: true"]                                   |
+        | {"strict":false}   | ["- `strict`: false"]                                  |
+        | {"none":null}      | ["- `none`: null"]                                     |

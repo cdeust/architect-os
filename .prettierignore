@@ -32,3 +32,5 @@ docs/communication/deck
 # and the Plan fixture they come from is bound by the digests of its own bytes (the Define in the reviewed Plan).
 /tools/plan/features/fixtures/readable
 /tools/plan/features/fixtures/clsx-set
+# The reference renders of report.md and GitHub's renders of it (journal §287), compared byte for byte.
+/packages/sandbox/fixtures/report/*.report.*

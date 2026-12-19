@@ -25,6 +25,20 @@ Feature: what the commit of HEAD records, read from its object store and never f
       | a file staged and not committed                 | d/a.txt                      | staged d/b.txt     | .    | d     | d/a.txt file 8                   |
       | an empty blob, then one that reads as a header  | d/a:empty d/b:header         | nothing else       | .    | d     | d/a file 0, d/b file 48          |
 
+  Scenario Outline: what git said is kept with the failure: <case>
+    The words of the failure name the call; what git wrote on its error output goes with it, as `cause`, for the one who
+    shows it to bound and escape it.
+
+    Given a throwaway repository whose commit holds "d/a.txt"
+    And the throwaway repository then has "<after>"
+    When the commit is read in "." for "d", and the bytes of its entries
+    Then git said "<said>" on its error output
+
+    Examples:
+      | case                    | after         | said                  |
+      | no repository           | no repository | not a git repository  |
+      | a repository, no commit | no commit     | Not a valid object name HEAD |
+
   Scenario Outline: the commit is not read: <case>
     Given a throwaway repository whose commit holds "d/a.txt"
     And the throwaway repository then has "<after>"

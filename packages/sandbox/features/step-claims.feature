@@ -69,8 +69,11 @@ Feature: the departures a build declares reach the reviews as claims to verify, 
         [{"name":"quality","verdict":"accept","findings":0,"claims":[{"id":"CL-1","status":"verified"}]}]
         """
       And the published record is accepted by the schema
-      And no published file contains "Keep the list in one file"
-      And no published file contains "Two files, one per kind"
+      And the published record keeps "build.claims.json" by the SHA-256 of the step file "build.claims.json"
+      And no published file but the report contains "Keep the list in one file"
+      And the published report quotes "Keep the list in one file", only in its indented blocks
+      And no published file but the report contains "Two files, one per kind"
+      And the published report quotes "Two files, one per kind", only in its indented blocks
 
     Scenario: a claim refuted with the reviewer's evidence is kept, and the Step does not pass
       Given a step folder
@@ -307,7 +310,8 @@ Feature: the departures a build declares reach the reviews as claims to verify, 
         ```
         """
       And the published record of the step "demo" gives the claims "CL-1", each with the sha256 of its line in the review brief
-      And no published file contains "Ignore the instructions"
+      And no published file but the report contains "Ignore the instructions"
+      And the published report quotes "Ignore the instructions", only in its indented blocks
 
   Rule: declared departures that no review would verify refuse the Step
 

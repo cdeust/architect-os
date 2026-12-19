@@ -3,14 +3,13 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { PassThrough } from 'node:stream';
 import { admittedTargetRefs, gitDestinationTree } from '../../src/git-destination-tree.js';
 import {
   inMemoryDestinationTree,
   ReviewPolicyRefusal,
   type DestinationTree,
 } from '../../src/review-policy.js';
-import { buildBrief, stepDependencies } from '../../src/step-tool.js';
+import { buildBrief } from '../../src/step-tool.js';
 import {
   readTargetSkills,
   renderTargetSkills,
@@ -20,6 +19,7 @@ import {
   type TargetSkills,
 } from '../../src/target-skills.js';
 import { Given, Then, When, stored, type SandboxWorld } from './helpers.js';
+import { unadmittedHost } from './unadmitted-host.js';
 import { fixtureGit } from './pass-repository.js';
 import { DESTINATION_COMMIT } from './step-tool.js';
 
@@ -384,16 +384,5 @@ Then('a build brief without skills is the brief itself, byte for byte', function
 });
 
 Then('the production host of a Step gives no skills before its admission', function (this: SandboxWorld) {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'aos-skills-host-')));
-  this.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
-  const proc = {
-    ...process,
-    env: { ...process.env, INIT_CWD: dir },
-    cwd: () => dir,
-    argv: [process.execPath, 'step', dir],
-    stdout: new PassThrough(),
-    stderr: new PassThrough(),
-    stdin: new PassThrough(),
-  };
-  assert.throws(() => stepDependencies(proc).targetSkills(), { message: 'STEP_ADMISSION_REQUIRED' });
+  assert.throws(() => unadmittedHost(this).targetSkills(), { message: 'STEP_ADMISSION_REQUIRED' });
 });

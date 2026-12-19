@@ -8,19 +8,26 @@ import { checkPrivateDirectory } from './state-journal.js';
 
 const strict = (bytes: Buffer) => new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
 
-export const defaultIntentFormPath = () =>
-  join(dirname(findPackageJSON(import.meta.url)!), '..', '..', 'tools', 'plan', 'intent-form.json');
+// The two forms of journal §191, read from the launcher's own checkout like `models.json`: a broken file throws, and
+// the caller refuses by name. Plan reads both; Step reads the Plan form for the words of its report (journal, §287).
+const formPath = (name: string) =>
+  join(dirname(findPackageJSON(import.meta.url)!), '..', '..', 'tools', 'plan', name);
+
+export const defaultIntentFormPath = () => formPath('intent-form.json');
 
 export function loadIntentForm(path: string = defaultIntentFormPath()): IntentForm {
   return parseIntentForm(JSON.parse(strict(readFileSync(path))));
 }
 
-/** The form of the displayed Plan, whose words `spec.md` and `plan.md` are laid out in (journal, §282 and §333). */
-export const defaultPlanFormPath = () =>
-  join(dirname(findPackageJSON(import.meta.url)!), '..', '..', 'tools', 'plan', 'plan-form.json');
+export const defaultPlanFormPath = () => formPath('plan-form.json');
+
+/** The text of the Plan form, strict UTF-8: the bytes Step parses and binds in its record (journal, §287). */
+export function readPlanFormText(path: string = defaultPlanFormPath()): string {
+  return strict(readFileSync(path));
+}
 
 export function loadPlanForm(path: string = defaultPlanFormPath()): PlanForm {
-  return parsePlanForm(JSON.parse(strict(readFileSync(path))));
+  return parsePlanForm(JSON.parse(readPlanFormText(path)));
 }
 
 /** An intent is a short document; a larger file is not one. */

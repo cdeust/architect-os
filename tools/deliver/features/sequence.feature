@@ -35,7 +35,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         head
         committedFile h1 steps/step/record.json
         remoteHead deliver/step
-        committedFile h1 steps/step/step.json
+        committedFile h1 steps/step/report.md
         committedEntries h1 steps/step
         changedPaths p0 h1
         verdict
@@ -61,7 +61,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"1a16a97a3794c75b384acb95cedbbb7fd00ec4dea0d93e47f416018c897338c8"}}
+        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"4bfb8fc879eb8b28ec204a2eae3bb02eed7762f74fbaed842af54b95007fc4a8"}}
         """
       And the delivery log holds exactly the result
       And the delivery clock slept 0 seconds
@@ -100,7 +100,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"reused","published":[],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":false,"body":"1a16a97a3794c75b384acb95cedbbb7fd00ec4dea0d93e47f416018c897338c8"}}
+        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"reused","published":[],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":false,"body":"4bfb8fc879eb8b28ec204a2eae3bb02eed7762f74fbaed842af54b95007fc4a8"}}
         """
       And the delivery forge holds 1 pull request, none a draft
 
@@ -113,7 +113,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
       When I deliver "step" until "end"
       Then the delivery result is:
         """
-        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"reused","published":[],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"1a16a97a3794c75b384acb95cedbbb7fd00ec4dea0d93e47f416018c897338c8"}}
+        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"reused","published":[],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"4bfb8fc879eb8b28ec204a2eae3bb02eed7762f74fbaed842af54b95007fc4a8"}}
         """
       And the delivery forge holds 1 pull request, none a draft
 
@@ -152,7 +152,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"reused","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"1a16a97a3794c75b384acb95cedbbb7fd00ec4dea0d93e47f416018c897338c8"}}
+        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"reused","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"4bfb8fc879eb8b28ec204a2eae3bb02eed7762f74fbaed842af54b95007fc4a8"}}
         """
       And the delivery log holds exactly the result
 
@@ -201,7 +201,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
       Then the delivery calls named "committedFile" are:
         """
         committedFile h1 steps/step/record.json
-        committedFile h1 steps/step/step.json
+        committedFile h1 steps/step/report.md
         """
       And the delivery outcome is "delivered"
 
@@ -304,6 +304,28 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         | valid but for a byte        | one that its schema accepts but for a byte that is not UTF-8 |
         | JSON its schema refuses     | the text "{\"step\":\"step\"}"                 |
         | the record of another step  | the record of the step "other"                 |
+
+    Scenario Outline: the report of the step, refused before any push: <case>
+      Given the delivery commit holds as the report of the step <report>
+      When I deliver "step" until "end"
+      Then the delivery stopped at the phase "préalables" because "<reason>"
+      And the delivery acts are:
+        """
+        fetch
+        """
+      And the delivery log holds no entry
+
+      Examples:
+        | case                                  | report                                                  | reason                 |
+        | absent                                | nothing                                                 | rapport d'étape absent |
+        | a record that binds no report         | the report, beside a record that binds none             | rapport d'étape absent |
+        | a byte changed                        | the report with its last byte changed                   | rapport d'étape refusé |
+        | bytes that are not UTF-8 at the digest | bytes that are not UTF-8, at the digest the record binds | rapport d'étape refusé |
+
+    Scenario: the body of the pull request opens with the report of the step, then its delivery part
+      When I deliver "step" until "end"
+      Then the delivery outcome is "delivered"
+      And the delivery pull request body opens with the report of the step, then its delivery part
 
     Scenario Outline: a name that is not a branch name: nothing is fetched
       When I deliver "<name>" until "end"
@@ -410,7 +432,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
       And the delivery calls named "committedFile, committedEntries" are:
         """
         committedFile h1 steps/step/record.json
-        committedFile h1 steps/step/step.json
+        committedFile h1 steps/step/report.md
         committedEntries h1 steps/step
         committedEntries h1 docs/design/journal.md
         committedEntries p1 docs/design/journal.md
@@ -505,7 +527,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
       And the delivery calls named "committedFile" are:
         """
         committedFile h1 steps/step/record.json
-        committedFile h1 steps/step/step.json
+        committedFile h1 steps/step/report.md
         committedFile p0 a.md
         committedFile h1 a.md
         """
@@ -518,7 +540,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
       And the delivery calls named "committedFile, committedEntries" are:
         """
         committedFile h1 steps/step/record.json
-        committedFile h1 steps/step/step.json
+        committedFile h1 steps/step/report.md
         committedEntries h1 steps/step
         committedEntries h1 a.md
         committedEntries p0 a.md
@@ -536,7 +558,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
       And the delivery calls named "committedFile, push" are:
         """
         committedFile h1 steps/step/record.json
-        committedFile h1 steps/step/step.json
+        committedFile h1 steps/step/report.md
         push h1 sentinel/gate-1a-step
         """
       And the delivery log holds exactly the result
@@ -667,7 +689,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":3},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"1a16a97a3794c75b384acb95cedbbb7fd00ec4dea0d93e47f416018c897338c8"}}
+        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":3},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"4bfb8fc879eb8b28ec204a2eae3bb02eed7762f74fbaed842af54b95007fc4a8"}}
         """
       And the delivery clock slept 60 seconds
 
@@ -676,7 +698,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
       When I deliver "step" until "end"
       Then the delivery result is:
         """
-        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":2},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"1a16a97a3794c75b384acb95cedbbb7fd00ec4dea0d93e47f416018c897338c8"}}
+        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":2},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"4bfb8fc879eb8b28ec204a2eae3bb02eed7762f74fbaed842af54b95007fc4a8"}}
         """
 
     Scenario: a CI that never answers within the polls
@@ -788,7 +810,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":3,"polls":5},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"1a16a97a3794c75b384acb95cedbbb7fd00ec4dea0d93e47f416018c897338c8"}}
+        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":3,"polls":5},"gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"4bfb8fc879eb8b28ec204a2eae3bb02eed7762f74fbaed842af54b95007fc4a8"}}
         """
 
     Scenario: no runner at the last permitted attempt: no rerun, stopped
@@ -1035,8 +1057,8 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         | the forge of the delivery sequence answers that the destination holds the commit | la destination contient déjà le commit livré              |
         | a draft pull request from "deliver/step" to "main" is open on the forge of the delivery sequence | une pull request en brouillon est ouverte pour cette tête |
 
-    Scenario: a body longer than the forge takes is refused before any push
-      Given the record of the step has 1100 checks
+    Scenario: a body longer than the forge takes is refused before any push: the report alone is 65 536 characters
+      Given the report of the step is 65536 characters long
       When I deliver "step" until "end"
       Then the delivery stopped at the phase "préalables" because "le corps de la pull request dépasse la limite de la forge"
       And the delivery acts are:
@@ -1045,8 +1067,8 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery log holds no entry
 
-    Scenario: a body the forge takes, though long, is delivered
-      Given the record of the step has 800 checks
+    Scenario: a body the forge takes, though its report is long, is delivered
+      Given the report of the step is 60000 characters long
       When I deliver "step" until "end"
       Then the delivery outcome is "delivered"
 
@@ -1075,7 +1097,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","ci":"none declared","gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"306c797d17c283f683807e3f407ebdc3345b54756e3da5c2b2a4cb4fbf3d4032"}}
+        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","ci":"none declared","gate":"ran","published":["deliver/step"],"base":"p0","pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"e9e5ff3824d8dc477ee33ff714492c16ff7802c1613b0804aff222bded1fbbbe"}}
         """
       And the delivery log holds exactly the result
       And the delivery pull request was asked from "deliver/step" to "main" with the title "Deliver the step step" and the body of the record
@@ -1108,7 +1130,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"none declared","published":["deliver/step"],"pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"56a5586d7a3bf7da96f0aebe8499a6a0e496ba0302647dba544be978434230b0"}}
+        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","trial":"sentinel/gate-1a-step","ci":{"run":42,"attempts":1,"polls":1},"gate":"none declared","published":["deliver/step"],"pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"1aa9770565e30937c591d5b05da50f5ab2cb9fab7759c8126871bc1c24e41ef9"}}
         """
 
     Scenario: a target that declares neither: the record alone is required, the work branch is pushed and the pull request opened
@@ -1130,7 +1152,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery result is:
         """
-        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","ci":"none declared","gate":"none declared","published":["deliver/step"],"pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"8cee8439986c935543a4674d8e43b87a9376dc294a4defbe54b74c0739ff43ea"}}
+        {"outcome":"delivered","hash":"h1","step":"step","target":{"repository":"cdeust/architect-os","destination":"main","admittedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","appliedSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","requirementsChanged":false,"identity":"operator"},"checks":"none declared","ci":"none declared","gate":"none declared","published":["deliver/step"],"pullRequest":{"number":1,"url":"https://github.com/cdeust/architect-os/pull/1","created":true,"body":"76e5a853099848b15023db1e6b6eb2b5544aff62282f2230a6c76931a9344c0e"}}
         """
       And the delivery log holds exactly the result
 
@@ -1389,52 +1411,23 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the body of the delivery pull request does not hold "unchanged.js"
       And the body of the delivery pull request does not hold "unrelated"
-      And the body of the delivery pull request holds "of this commit and the change from its first parent."
+      And the body of the delivery pull request holds "of that record and the change from its first parent."
       And the body of the delivery pull request does not hold "changed bytes"
       And the body of the delivery pull request does not hold "TICKET-999"
       And the body of the delivery pull request does not hold "Tickets recorded by this step"
 
-    Scenario: only recorded ticket identifiers, in their original order, still no claim of a code change
-      Given the record of the step names tickets "TICKET-017, TICKET-003"
+    Scenario: the files under the step folder are listed in order, the report among them
+      Given the commit holds the extra step files "steps/step/z.md, steps/step/brief.md"
       When I deliver "step" until "end"
       Then the delivery outcome is "delivered"
-      And the delivery pull request body holds:
-        """
-        Brief of this step: [`steps/step/brief.md`](https://github.com/cdeust/architect-os/blob/1111111111111111111111111111111111111111/steps/step/brief.md).
-
-        Tickets recorded by this step: `TICKET-017`, `TICKET-003`.
-
-        ### Sessions
-        """
-      And the body of the delivery pull request does not hold "Files changed by this pass"
-
-    Scenario: a committed step.json matching the record digest supplies check commands and step files are listed in order
-      Given the commit holds a verified step.json with check command "npm run typecheck" for "types-deliver" and extra step files "steps/step/z.md, steps/step/brief.md"
-      When I deliver "step" until "end"
-      Then the delivery outcome is "delivered"
-      And the delivery pull request body holds:
-        """
-        | `types-deliver` | `npm run typecheck` | `true` | `false` | 3 |
-        """
       And the delivery pull request body holds:
         """
         ### Files added under `steps/step/`
 
         - `steps/step/brief.md`
         - `steps/step/record.json`
-        - `steps/step/step.json`
+        - `steps/step/report.md`
         - `steps/step/z.md`
-        """
-
-    Scenario: a committed step.json whose digest does not match the record omits check commands
-      Given the delivery file "steps/step/step.json" holds '{"checks":[{"name":"types-deliver","command":["evil"]}]}' at "h1"
-      When I deliver "step" until "end"
-      Then the delivery outcome is "delivered"
-      And the delivery pull request body holds:
-        """
-        | `types-deliver` | unavailable | `true` | `false` | 3 |
-
-        Check commands omitted: `steps/step/step.json` is absent or its digest does not match the record.
         """
 
     Scenario: target bytes changed after admission are reported in the pull request body with both digests
