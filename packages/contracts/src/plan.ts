@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { policyProof } from './policy-skills.js';
-import { MODEL_NAME } from './spec-pipeline.js';
+import { acceptedIntent, MODEL_NAME, specRunId } from './spec-pipeline.js';
 import { readableText, unseenCharacter } from './text.js';
 
 /**
@@ -209,6 +209,29 @@ const exactPlan = z.strictObject(
   },
   proposalKeys,
 );
+const defineReview = z.strictObject({
+  version: z.literal(1),
+  define_sha256: reviewSha,
+  input_sha256: reviewSha,
+  drafter: planActor,
+  reviewer: planActor,
+  axes: z.strictObject({ scope_creep: clearAxis, missing_edge_case: clearAxis }),
+});
+
+// Spec #496, readHostedDefineReview. Host compares both routes with its independently
+// configured pair. No session identifiers or raw policy inputs may cross this boundary.
+export function parseHostedDefineReview(text: string) {
+  return z
+    .strictObject({
+      run_id: specRunId,
+      step: asWritten,
+      accepted_intent_v1: acceptedIntent,
+      define_review: defineReview,
+      policy_skills: policyProof.optional(),
+    })
+    .parse(JSON.parse(text));
+}
+
 const planReview = z
   .strictObject({
     reviewed_plan: z.strictObject({
@@ -223,14 +246,7 @@ const planReview = z
       reviewer: planActor,
       verdict: z.strictObject({ plan_sha256: reviewSha, status: z.literal('clear'), findings: z.tuple([]) }),
     }),
-    define_review: z.strictObject({
-      version: z.literal(1),
-      define_sha256: reviewSha,
-      input_sha256: reviewSha,
-      drafter: planActor,
-      reviewer: planActor,
-      axes: z.strictObject({ scope_creep: clearAxis, missing_edge_case: clearAxis }),
-    }),
+    define_review: defineReview,
   })
   // Each review is of another model than its draft; the provider may be shared and the sessions stay in Spec's ledger
   // (ai-architect-mcp-spec, reviewed-plan.ts: the reply names each role by its route alone).

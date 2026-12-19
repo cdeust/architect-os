@@ -1,5 +1,14 @@
 # Orchestration delivery queue
 
+## Read the reviewed Define after the intent merge
+
+- [x] Check Spec #496 at de701a84 and the existing Architect OS planning driver at f3d70002.
+- [x] Exercise the separate, one-shot host entry from an accepted intent. Refuse questions, missing acknowledgments and mismatched evidence.
+- [x] Bind the exact Define bytes and review to the run, intent, step, policy and model routes without issuing a Plan.
+- [x] Verify compatibility with interactive planning and record publication limits.
+
+**Review.** [Journal §345](../docs/design/journal/345.md) records the protocol replay with Spec #496, simulated model replies and the remaining work on GitHub.
+
 ## Intent publication follow-up on #337
 
 - [x] Read the Linux gate on 2af64237. Only mutation failed, with 11 survivors.
