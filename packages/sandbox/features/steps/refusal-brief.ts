@@ -7,7 +7,15 @@ import { sha256 } from '../../src/step-record.js';
 import { Given, Then, When, stored, type SandboxWorld } from './helpers.js';
 
 /** A string of a step, as JSON string content: `\n` in the feature is a line break. */
-const unescaped = (text: string): string => JSON.parse(`"${text}"`) as string;
+/**
+ * The text of a step: the escapes of JSON are read, then `{U+002D}` is the code point it names. A key a row holds is
+ * written with a code point named so (`sk-ant{U+002D}…`): the guard of the repository reads JSON escapes too
+ * (`findWrittenCredential`), and no file holds the shape of a credential.
+ */
+const unescaped = (text: string): string =>
+  (JSON.parse(`"${text}"`) as string).replace(/\{U\+([0-9A-F]{4,6})\}/g, (_, hex: string) =>
+    String.fromCodePoint(parseInt(hex, 16)),
+  );
 
 type Json = Record<string, unknown>;
 

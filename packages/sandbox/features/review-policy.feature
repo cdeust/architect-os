@@ -41,7 +41,9 @@ Feature: the review policy a Step gives its reviews is the one of the destinatio
         | memory  | a policy that is not UTF-8                    | STEP_REVIEW_POLICY_NOT_UTF8                      |
         | git     | a policy that is not UTF-8                    | STEP_REVIEW_POLICY_NOT_UTF8                      |
         | memory  | a policy that holds the shape of a credential | STEP_REVIEW_POLICY_CREDENTIAL: anthropic-key     |
+        | memory  | a policy that writes a credential with an escape | STEP_REVIEW_POLICY_CREDENTIAL: anthropic-key     |
         | git     | a policy that holds the shape of a credential | STEP_REVIEW_POLICY_CREDENTIAL: anthropic-key     |
+        | git     | a policy that writes a credential with an escape | STEP_REVIEW_POLICY_CREDENTIAL: anthropic-key     |
 
     Scenario Outline: a destination whose commit is written "<commit>" is no destination
       The commit of the destination is one hash of 40 hexadecimal digits, whatever an adapter gives: it enters the
@@ -211,6 +213,7 @@ Feature: the review policy a Step gives its reviews is the one of the destinatio
         | a policy one byte above its bound             | STEP_REVIEW_POLICY_TOO_LARGE                 |
         | a policy that is not UTF-8                    | STEP_REVIEW_POLICY_NOT_UTF8                  |
         | a policy that holds the shape of a credential | STEP_REVIEW_POLICY_CREDENTIAL: anthropic-key |
+        | a policy that writes a credential with an escape | STEP_REVIEW_POLICY_CREDENTIAL: anthropic-key |
 
   Rule: record.json keeps the commit and the hash of the policy, in a closed form
 

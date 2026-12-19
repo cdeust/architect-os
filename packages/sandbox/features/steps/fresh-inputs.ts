@@ -77,6 +77,10 @@ const DEFECTS: Record<string, (world: SandboxWorld) => void> = {
   'a paragraph separator in a step text': (w) => void (firstStep(w, 1)['text'] = 'a b'),
   'an escape character in a step text': (w) => void (firstStep(w, 1)['text'] = 'a\u001b[2Jb'),
   'a delete character in a step text': (w) => void (firstStep(w, 1)['text'] = 'a\u007fb'),
+  'a right-to-left override in a step text': (w) => void (firstStep(w, 1)['text'] = 'a\u202eb'),
+  'a zero width space in the title': (w) => void (firstInput(w)['input']['title'] = 'a\u200bb'),
+  'a variation selector in the expected behaviour': (w) => void (firstInput(w)['expected'] = 'a\ufe0fb'),
+  'a tag character in a doc string line': (w) => void (firstStep(w, 2)['docString'] = ['a\udb40\udc41b']),
   'a step text of 501 characters': (w) => void (firstStep(w, 1)['text'] = 'x'.repeat(501)),
   'an empty step text': (w) => void (firstStep(w, 1)['text'] = ''),
   'the keyword Scenario': (w) => void (firstStep(w, 1)['keyword'] = 'Scenario'),

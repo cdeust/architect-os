@@ -102,6 +102,12 @@ Feature: the skills a target declares reach the build as data, read at the desti
         | a/b        |
         | a.md       |
 
+    Scenario: a refused name that hides a character no one sees is named with that character as an escape
+      The refusal reaches the operator: the name passes through `quoted`, the one relay (journal §285).
+      Given a skills destination of the memory adapter that holds the skill
+      When the host reads the declared skill written "secure\u202eipa" of that destination
+      Then the skills read are STEP_TARGET_SKILL_NAME: "secure\u202eipa"
+
   Rule: the skills are those of the admitted target, whose description is read again as the receipt binds it
 
     Scenario Outline: an admitted target that declares <names><since>

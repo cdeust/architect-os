@@ -109,7 +109,7 @@ import {
   type StepStore,
 } from './step-store.js';
 import { PLAN_DOCUMENT, REPORT_DOCUMENT, SPEC_DOCUMENT } from '@architect-os/contracts';
-import { findCredential } from './credential-shapes.js';
+import { findWrittenCredential } from './credential-shapes.js';
 import { stepsFolder, type StepsFolder } from './steps-folder.js';
 import { parseTool } from './tool.js';
 import {
@@ -220,7 +220,11 @@ export const SESSION_ARGUMENTS = ['-p', '--verbose', '--output-format', 'stream-
 const issues = (error: z.ZodError): string =>
   error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; ');
 
-const json = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
+/**
+ * Un fichier JSON gardé pour l'opérateur : ce qu'un modèle a écrit ou une commande imprimé y passe par `quoted`, le
+ * relais unique (journal §285), donc aucun caractère qu'une personne ne voit pas n'y reste brut.
+ */
+const json = (value: unknown): string => `${quoted(value, 2)}\n`;
 
 /** Lit le dossier ; refuse avant toute session. */
 function readStep(deps: StepDependencies): ReturnType<typeof readStepFolder> & { folder: string } {
@@ -287,7 +291,7 @@ export function readStepFolder(
   // Un texte de l'étape qui porte une forme de secret est refusé avant toute session : aucune ne sera payée pour une
   // étape que le port refuserait de garder (docs/design/orchestration-fable-5-2.md, §15, A).
   for (const [file, text] of Object.entries(inputs)) {
-    const shape = findCredential(text);
+    const shape = findWrittenCredential(text);
     if (shape !== undefined) throw new Refusal(`STEP_INPUT_CREDENTIAL: ${file} contient la forme ${shape}`);
   }
   return { step, raw, brief, questions, inputs };
@@ -1369,6 +1373,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       ...(unreviewed ? { refusal: 'STEP_CLAIMS_UNREVIEWED' } : {}),
     };
     if (unreviewed) deps.stderr.write('architect-os step: STEP_CLAIMS_UNREVIEWED\n');
+    // Des nombres, des noms de l'hôte et des codes : aucun texte d'un modèle n'est dans cette ligne (journal §285).
     deps.stdout.write(`${JSON.stringify(summary)}\n`);
     return record.outcome === 'passed' ? 0 : 1;
   } catch (error) {

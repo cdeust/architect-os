@@ -193,6 +193,13 @@ When(
 );
 
 When(
+  'the host reads the declared skill written {string} of that destination',
+  function (this: SandboxWorld, written: string) {
+    readSkills(this, [JSON.parse(`"${written}"`) as string]);
+  },
+);
+
+When(
   'the host reads the skills of a target that declares none, from that destination',
   function (this: SandboxWorld) {
     readSkills(this, 'none');

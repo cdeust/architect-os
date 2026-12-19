@@ -5,6 +5,7 @@
 import { z } from 'zod';
 import { checkSchema, tagSchema } from './step-file.js';
 import { isStepName } from './step-record.js';
+import { quoted } from './quoted.js';
 
 /** Le chemin de la base, depuis la racine du worktree. */
 export const ERROR_BASE_PATH = 'reflection/errors.json';
@@ -114,8 +115,12 @@ export const errorBaseSchema = () =>
     });
 export type ErrorBase = z.infer<ReturnType<typeof errorBaseSchema>>;
 
-/** La forme écrite de la base : celle que l'hôte écrit, et la seule que la porte accepte. */
-export const serializeErrorBase = (base: ErrorBase): string => `${JSON.stringify(base, null, 2)}\n`;
+/**
+ * La forme écrite de la base : celle que l'hôte écrit, et la seule que la porte accepte. Elle est commitée et relue :
+ * ses textes, écrits par la réflexion, passent par `quoted`, et aucun caractère qu'une personne ne voit pas n'y reste
+ * brut (journal §285).
+ */
+export const serializeErrorBase = (base: ErrorBase): string => `${quoted(base, 2)}\n`;
 
 const issues = (error: z.ZodError): string =>
   error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; ');
@@ -170,12 +175,13 @@ function fields(entry: ErrorEntry): string {
           ['cause', entry.cause],
           ['rule', entry.rule],
         ];
-  return named.map(([name, text]) => `${name} ${JSON.stringify(text)}`).join('; ');
+  return named.map(([name, text]) => `${name} ${quoted(text)}`).join('; ');
 }
 
 /**
  * Le bloc des erreurs qu'une phase reçoit, ou `undefined` s'il n'y en a aucune : le brief reste alors octet pour octet
- * celui d'avant la base. Chaque texte passe par `JSON.stringify` : aucun saut de ligne ni titre n'y entre.
+ * celui d'avant la base. Chaque texte passe par `quoted`, le relais unique (journal §285) : aucun saut de ligne, titre ni
+ * caractère qu'une personne ne voit pas n'y entre.
  */
 export function renderErrors(base: ErrorBase, phase: Phase, tags: readonly string[]): string | undefined {
   const { shown, more } = selectEntries(base, phase, tags);

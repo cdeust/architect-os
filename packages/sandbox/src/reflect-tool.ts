@@ -32,6 +32,7 @@ import {
   type ReflectionSources,
 } from './reflection-ports.js';
 import { passed } from './step-checks.js';
+import { quoted } from './quoted.js';
 import { stepFileSchema } from './step-file.js';
 import { isStepName, sha256, stepRecordSchema } from './step-record.js';
 import { codeToolSession, rootOf, SESSION_ARGUMENTS, toolDependencies } from './step-tool.js';
@@ -51,7 +52,12 @@ export interface ReflectDependencies {
 /** Le refus d'une réflexion : un code nommé, la base inchangée. */
 class Refusal extends Error {}
 
-const json = (value: unknown): string => `${JSON.stringify(value)}\n`;
+/**
+ * Une ligne de la sortie que lit l'opérateur. Elle porte des textes de session (un contrôle proposé, son argv), écrits
+ * par `quoted` : un caractère qu'une personne ne voit pas, comme U+202E qui retourne l'ordre d'affichage, y est une
+ * échappe, et la ligne se relit en la même valeur (journal §285).
+ */
+const json = (value: unknown): string => `${quoted(value)}\n`;
 
 /** L'étape, sa base, son enregistrement lié à son dossier, sa session et ce qu'elle a gardé ; refuse avant toute session. */
 function prepare(deps: ReflectDependencies) {

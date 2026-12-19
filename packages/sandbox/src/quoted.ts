@@ -1,6 +1,7 @@
-// Une valeur citée dans un bloc que l'hôte donne à un modèle : une ligne de JSON, rien de brut. Lecteurs : la passe
-// suivante d'une étape refusée (refusal-brief.ts), le commit d'une passe (pass-commit.ts) et les skills d'une cible
-// (target-skills.ts, docs/design/journal/222.md).
+// Une valeur citée, écrite par un modèle, imprimée par une commande ou tenue par une cible : une ligne de JSON, rien de
+// brut. Le seul relais d'un tel texte vers le brief d'un modèle, un refus, un fichier que l'hôte garde ou une sortie que
+// lit l'opérateur (journal §285 ; §222 pour les skills d'une cible). Une clé qu'un caractère de la classe coupait y est
+// coupée par six caractères visibles : l'hôte la lit telle que l'échappe l'écrit (`findWrittenCredential`).
 
 import { unseenCharacters } from '@architect-os/contracts';
 

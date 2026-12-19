@@ -64,6 +64,8 @@ Feature: the reason of a refused answer, kept by the proxy and read back for the
       | it whole, in upper case | {"error":{"message":"model: KQ7MZ2VXP9LWR4TYB8NCJ1HGF6DSA3EU0IOOPKLMNNBBVVCCXXZZQQWWEERRTTYY"}} | {"error_message_withheld":"credential"} |
       | 16 characters, its i written as a dotless i | {"error":{"message":"model: J1hGf6DsA3eU0\\u0131Oo"}} | {"error_message_withheld":"credential"} |
       | 16 characters cut by a zero-width character | {"error":{"message":"model: Kq7mZ2vX\\u200bp9LwR4tY"}} | {"error_message_withheld":"credential"} |
+      | 16 characters cut by a control character U+0001 | {"error":{"message":"model: Kq7mZ2vX\\u0001p9LwR4tY"}} | {"error_message_withheld":"credential"} |
+      | 16 characters cut by a private-use character U+E000 | {"error":{"message":"model: Kq7mZ2vX\\ue000p9LwR4tY"}} | {"error_message_withheld":"credential"} |
       | 16 characters as the request id of the body | {"error":{"message":"m"},"request_id":"Kq7mZ2vXp9LwR4tY"} | {"error_message":"\\"m\\""} |
       | a credit refusal of the API | {"error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."}} | {"error_message":"\\"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.\\""} |
       | a model the API does not know | {"error":{"type":"not_found_error","message":"model: claude-opus-5-5"}} | {"error_message":"\\"model: claude-opus-5-5\\""} |
