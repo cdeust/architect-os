@@ -6,6 +6,8 @@ import {
   blocks,
   claimsRefusal,
   criteriaRefusal,
+  recordedCriteriaRefusal,
+  findingLevels,
   findingsReplays,
   replayRefusal,
   parseReviewVerdict,
@@ -15,6 +17,7 @@ import {
   ReviewVerdictSchema,
   type ReviewVerdict,
 } from '../../src/review-verdict.js';
+import { noTree } from '../../src/cited-trees.js';
 import { Given, PKG, Then, When, stored } from './helpers.js';
 
 const valid = (): Record<string, any> => ({
@@ -84,6 +87,14 @@ const DEFECTS: Record<string, (v: Record<string, any>) => unknown> = {
   'a missing claim reason': (v) => delete v['claims'][0]['reason'],
   'an extra key in a claim': (v) => (v['claims'][0]['note'] = 'x'),
   'a claim evidence quote on two lines': (v) => (v['claims'][0]['evidence'][0]['quote'] = 'x\ny'),
+  // The verdict's own words are quoted in the report of the step (journal, §287): a character a person cannot see is
+  // refused by the class of the contract, the line feed apart.
+  'a finding reason with a right-to-left override': (v) => (v['findings'][0]['reason'] = 'a\u202eb'),
+  'a finding reason with a zero-width space': (v) => (v['findings'][0]['reason'] = 'a\u200bb'),
+  'a criterion reason with a byte order mark': (v) => (v['criteria'][0]['reason'] = '\ufeffmet'),
+  'a claim reason with a line separator': (v) => (v['claims'][0]['reason'] = 'a\u2028b'),
+  'a thing not checked with a tag character': (v) => (v['not_checked'] = ['a\u{e0041}b']),
+  'a criterion reason with a tab': (v) => (v['criteria'][0]['reason'] = 'a\tb'),
   'eleven proofs for a claim': (v) =>
     (v['claims'][0]['evidence'] = Array.from({ length: 11 }, () => v['claims'][0]['evidence'][0])),
   'eleven proofs for a criterion': (v) =>
@@ -186,7 +197,10 @@ Then(
     const files = new Map([['src/a.ts', 'line\n'.repeat(11) + 'x = 1\n']]);
     const expected = ids === '' ? [] : ids.split(' ');
     assert.equal(
-      criteriaRefusal(parseReviewVerdict(valid()), expected, (path) => files.get(path)) ?? 'none',
+      criteriaRefusal(parseReviewVerdict(valid()), expected, {
+        built: (path) => files.get(path),
+        base: noTree,
+      }) ?? 'none',
       reason,
     );
   },
@@ -255,19 +269,32 @@ Then(
     const files = new Map([['src/a.ts', 'line\n'.repeat(11) + 'x = 1\n']]);
     const expected = ids === '' ? [] : ids.split(' ');
     assert.equal(
-      claimsRefusal(parseReviewVerdict(valid()), expected, (path) => files.get(path)) ?? 'none',
+      claimsRefusal(parseReviewVerdict(valid()), expected, {
+        built: (path) => files.get(path),
+        base: noTree,
+      }) ?? 'none',
       reason,
     );
   },
 );
 
+/** Where a finding of the verdict tests points: `src/a.ts` holds `export const a = 1;` on line 1 alone. */
+const CITATIONS: Record<string, { file: string; line: number; quote: string }> = {
+  found: { file: 'src/a.ts', line: 1, quote: 'export' },
+  lost: { file: 'ghost/never.ts', line: 999, quote: 'export' },
+  end: { file: 'src/a.ts', line: 2, quote: '' },
+  other: { file: 'src/a.ts', line: 1, quote: 'import' },
+  zero: { file: 'src/a.ts', line: 0, quote: '' },
+};
+
 /**
  * A finding of the verdict tests: `<level>` alone, or `<level>+<cited>` citing line 3 of `features/<cited>.feature`,
- * `features/a.feature` for `scenario`.
+ * `features/a.feature` for `scenario`; then `@<where>`, the line it cites (`CITATIONS`), found by default.
  */
 function finding(spec: string): Record<string, unknown> {
-  const [level, cited] = spec.split('+');
-  const base = { level, file: 'src/a.ts', line: 1, quote: 'export', reason: 'r' };
+  const [kind, at] = spec.split('@');
+  const [level, cited] = kind!.split('+');
+  const base = { level, ...CITATIONS[at ?? 'found'], reason: 'r' };
   if (cited === undefined) return base;
   const file = `features/${cited === 'scenario' ? 'a' : cited}.feature`;
   return { ...base, scenario: { file, line: 3, step: 'Then the sum is 3' } };
@@ -294,7 +321,7 @@ Then(
     });
     const planned = findingsReplays(
       verdict,
-      { levels: levels.split(',') as FindingLevel[], read: (path) => files.get(path), locate },
+      { levels: levels.split(',') as FindingLevel[], read: (path) => files.get(path), base: noTree, locate },
       Number(cap),
     );
     const said =
@@ -321,6 +348,7 @@ Then('the scenario file {string} is refused as unsafe before the worktree is rea
     {
       levels: ['correctness'],
       read: (path) => (touched.push(path), 'Scenario: x\nThen the sum is 3\n'),
+      base: (path) => (touched.push(path), undefined),
       locate: (path) => (touched.push(path), path),
     },
     1,
@@ -354,11 +382,71 @@ Then(
     verdict['claims'][0]['status'] = status;
     verdict['claims'][0]['evidence'] = JSON.parse(evidence) as unknown;
     assert.equal(
-      claimsRefusal(parseReviewVerdict(verdict), ['CL-1'], (path) => files.get(path)) ?? 'none',
+      claimsRefusal(parseReviewVerdict(verdict), ['CL-1'], {
+        built: (path) => files.get(path),
+        base: noTree,
+      }) ?? 'none',
       reason,
     );
   },
 );
+
+/** The valid verdict, its criterion of the given status citing `evidence`, and the worktree it cites: line 12 of `src/a.ts`. */
+function citingCriterion(status: string, evidence: string) {
+  const files = new Map([['src/a.ts', 'line\n'.repeat(11) + 'x = 1\n']]);
+  const verdict = valid();
+  verdict['criteria'][0]['status'] = status;
+  verdict['criteria'][0]['evidence'] = JSON.parse(evidence) as unknown;
+  return { verdict: parseReviewVerdict(verdict), read: (path: string) => files.get(path) };
+}
+
+Then(
+  'a verdict whose criterion {string} cites {string} is refused with: {string}',
+  function (status: string, evidence: string, reason: string) {
+    const { verdict, read } = citingCriterion(status, evidence);
+    assert.equal(criteriaRefusal(verdict, ['AC-001'], { built: read, base: noTree }) ?? 'none', reason);
+  },
+);
+
+Then(
+  'a verdict whose criterion {string} cites {string} is refused under the rule of the recorded replays with: {string}',
+  function (status: string, evidence: string, reason: string) {
+    const { verdict, read } = citingCriterion(status, evidence);
+    assert.equal(recordedCriteriaRefusal(verdict, ['AC-001'], read) ?? 'none', reason);
+  },
+);
+
+/** The verdict the independent review of journal §287 gave the host: every citation on a file no worktree holds. */
+function ghostVerdict(id: string, file: string, line: number) {
+  const proof = { file, line, quote: 'x' };
+  return parseReviewVerdict({
+    verdict: 'request_changes',
+    findings: [{ level: 'proposal', ...proof, reason: 'r' }],
+    not_checked: [],
+    criteria: [{ id, status: 'unmet', evidence: [proof], reason: 'r' }],
+    claims: [],
+  });
+}
+
+Then(
+  'a verdict whose criterion {string} is unmet citing {string} at line {int}, with a proposal at that line, read where no file is, is refused with: {string}',
+  function (id: string, file: string, line: number, reason: string) {
+    this.state['ghost'] = ghostVerdict(id, file, line);
+    assert.equal(
+      criteriaRefusal(stored(this, 'ghost'), [id], { built: noTree, base: noTree }) ?? 'none',
+      reason,
+    );
+  },
+);
+
+Then('its findings alone are refused with: {string}', function (reason: string) {
+  const planned = findingsReplays(
+    stored(this, 'ghost'),
+    { levels: findingLevels(), read: noTree, base: noTree, locate: (path) => path },
+    1,
+  );
+  assert.deepEqual(planned, { refused: reason });
+});
 
 Then(
   'a verdict whose second claim cites a line the host does not find is refused with: {string}',
@@ -372,9 +460,27 @@ Then(
       evidence: [{ file: 'src/a.ts', line: 12, quote: 'y = 2' }],
       reason: 'r',
     });
-    assert.equal(
-      claimsRefusal(parseReviewVerdict(verdict), ['CL-1', 'CL-2'], (path) => files.get(path)) ?? 'none',
-      reason,
-    );
+    const trees = { built: (path: string) => files.get(path), base: noTree };
+    assert.equal(claimsRefusal(parseReviewVerdict(verdict), ['CL-1', 'CL-2'], trees) ?? 'none', reason);
   },
 );
+
+When('I parse a valid verdict whose finding reason is {string}', function (reason: string) {
+  const verdict = valid();
+  verdict['findings'][0]['reason'] = reason.replaceAll('\\n', '\n');
+  this.state['parsed'] = ReviewVerdictSchema.parse(verdict);
+});
+
+Then('the parsed finding reason is {string}', function (reason: string) {
+  assert.equal((this.state['parsed'] as ReviewVerdict).findings[0]!.reason, reason.replaceAll('\\n', '\n'));
+});
+
+When('I parse a valid verdict whose finding quote holds a zero-width space', function () {
+  const verdict = valid();
+  verdict['findings'][0]['quote'] = 'const a\u200b = 1;';
+  this.state['parsed'] = ReviewVerdictSchema.parse(verdict);
+});
+
+Then('the parsed verdict keeps that quote as written', function () {
+  assert.equal((this.state['parsed'] as ReviewVerdict).findings[0]!.quote, 'const a\u200b = 1;');
+});

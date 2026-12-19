@@ -102,12 +102,17 @@ When(
       this.state['committedFailure'] = 'nothing';
     } catch (error) {
       this.state['committedFailure'] = (error as Error).message;
+      this.state['committedCause'] = String((error as Error).cause);
     }
   },
 );
 
 Then('the reading of the commit fails with {string}', function (expected: string) {
   assert.equal(stored<string>(this, 'committedFailure'), expected);
+});
+
+Then('git said {string} on its error output', function (said: string) {
+  assert.match(stored<string>(this, 'committedCause'), new RegExp('^fatal: ' + said));
 });
 
 /** The tree of the whole commit, whose `bytes` records the paths of each batch it is asked for. */

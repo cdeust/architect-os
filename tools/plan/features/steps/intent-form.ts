@@ -12,6 +12,7 @@ import {
   loadPlanForm,
   pluginIntentTemplatePath,
 } from '../../src/infrastructure/forms.js';
+import { breakReport } from './plan-form-report.js';
 
 interface FormEvidence {
   root: string;
@@ -302,7 +303,7 @@ Given('a broken copy of the Plan form {string}', function (defect: string) {
         copy.glossary.terms[0].meaning = 'Something **bold**.';
         return true;
     }
-    return false;
+    return breakReport(copy, defect);
   });
 });
 

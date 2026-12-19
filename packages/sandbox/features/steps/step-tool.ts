@@ -1,4 +1,6 @@
 import { measureSession } from '../../src/measure.js';
+import { readPlanFormText } from '../../src/intent-source.js';
+import type { DeliveryDemands } from '../../src/delivery-target.js';
 import { ClaudeBuilder, type Builder } from '../../src/builder.js';
 import assert from 'node:assert/strict';
 import {
@@ -140,6 +142,12 @@ interface Step {
   prepared: number[];
   /** The error the root of the worktree throws, when the step is not launched from it. */
   rootRefusal?: Error;
+  /** The error the Plan form of the launcher throws when the step reads it, when the scenario breaks it. */
+  formRefusal?: Error;
+  /** What the admitted target asks of the delivery, `{ gate: 'none', ci: 'none' }` unless a scenario says. */
+  demands?: DeliveryDemands;
+  /** The target description is no longer the one the admission bound. */
+  targetChanged?: boolean;
   /** The fingerprint of the worktree, or the error its computation throws, and how many times it was asked. */
   fingerprint: TreeFingerprint | Error;
   fingerprints: number;
@@ -155,6 +163,12 @@ interface Step {
   replaced: Map<string, string>;
   /** The files of the worktree that `locateSource` cannot name, though `readSource` reads them. */
   unlocated: Set<string>;
+  /** The files of the commit the build started from, as `readCommitted` gives them, and the commits it was asked for. */
+  committed: Map<string, string>;
+  committedAt: string[];
+  /** Whether git fails to list the commit the build started from. */
+  /** What git says when it cannot list the commit the build started from; the commit is listed when absent. */
+  committedUnreadable?: string;
   /** Where the step stages the scenarios of the fresh inputs, and what was staged when each check started. */
   stage: ReturnType<typeof inMemoryFreshStage>;
   staged: string[][];
@@ -207,6 +221,46 @@ export function playedStep(world: SandboxWorld): {
 }
 
 /**
+ * The commit the build of a step started from, as `readCommitted` reads it: its files, which a scenario sets, the
+ * commits the step asked it for, and the commit of the fingerprint the step took before any session.
+ */
+export function startingCommit(world: SandboxWorld): {
+  files: Map<string, string>;
+  asked: readonly string[];
+  fingerprint: string;
+} {
+  const s = step(world);
+  assert.ok(!(s.fingerprint instanceof Error), 'the fingerprint of the step throws');
+  return { files: s.committed, asked: s.committedAt, fingerprint: s.fingerprint.commit };
+}
+
+/** The failure of `hostGit` when git cannot list a commit: its words, and what git said in `cause`. */
+const unreadable = (said: string) =>
+  new Error('la lecture du commit a échoué : git ls-tree', { cause: Buffer.from(said) });
+
+/** Git fails to list the commit the build started from. */
+export function startingCommitUnreadable(world: SandboxWorld, said: string): void {
+  step(world).committedUnreadable = said;
+}
+
+/** What the step wrote on its error output. */
+export const stepStderr = (world: SandboxWorld): string => step(world).stderr;
+
+/** Whether the folder `steps/` of the worktree was prepared. */
+export const stepsPrepared = (world: SandboxWorld): boolean => step(world).prepared.length > 0;
+
+/** No scripted behaviour yet, for any tool a step can start. */
+const noBehaviours = (): Step['behaviours'] => ({
+  'code.json': {},
+  'review.json': {},
+  'scout.json': {},
+  'fresh.json': {},
+  'ci-review.json': {},
+  'reflect.json': {},
+  'spec.json': {},
+});
+
+/**
  * A fresh step whose folder is `folder`, written by someone else (the next pass of a refused step); its outputs go
  * under `parent`, which the caller cleans up.
  */
@@ -215,15 +269,7 @@ export function adoptStepFolder(world: SandboxWorld, folder: string, parent: str
     folder,
     outputs: { retained: join(parent, 'retained-output'), streams: join(parent, 'raw-streams') },
     calls: [],
-    behaviours: {
-      'code.json': {},
-      'review.json': {},
-      'scout.json': {},
-      'fresh.json': {},
-      'ci-review.json': {},
-      'reflect.json': {},
-      'spec.json': {},
-    },
+    behaviours: noBehaviours(),
     stage: inMemoryFreshStage('/the/run/tmp/fresh/demo'),
     staged: [],
     stageWrites: 0,
@@ -234,9 +280,12 @@ export function adoptStepFolder(world: SandboxWorld, folder: string, parent: str
     checks: newPhase(),
     checkCalls: [],
     clock: 0,
-    // The committed base of errors: empty, so that every brief is the one it was before the base.
+    // The committed base of errors: empty, so that every brief is the one it was before the base. And the line the
+    // review fixtures cite, `src/a.ts:3` quoting "x": the host finds every line a verdict cites (journal, §287). Its
+    // first two lines hold none of the quotations of the scout fixtures, which the host still rejects.
     source: new Map([
       ['reflection/errors.json', readFileSync(join(PKG, '..', '..', 'reflection', 'errors.json'), 'utf8')],
+      ['src/a.ts', '// The line the review fixtures cite is the third.\n// journal, §287\nx\n'],
     ]),
     published: new Map(),
     taken: new Set(),
@@ -253,6 +302,8 @@ export function adoptStepFolder(world: SandboxWorld, folder: string, parent: str
     missing: new Set(),
     replaced: new Map(),
     unlocated: new Set(),
+    committed: new Map(),
+    committedAt: [],
     finished: false,
     stdout: '',
     stderr: '',
@@ -518,6 +569,7 @@ Then(
     assert.deepEqual(Object.keys(files).sort(), [
       'brief.md',
       'record.json',
+      'report.md',
       `scout.${scout}.md`,
       'step.json',
     ]);
@@ -617,6 +669,12 @@ const start = (s: Step, args: string): Promise<void> => {
     folderArguments: args === '' ? [] : args.split(' ').map((arg) => arg.replace('<folder>', s.folder)),
     readFile: (path) => (existsSync(path) ? readFileSync(path, 'utf8') : undefined),
     readSource: (path) => s.source.get(path),
+    readCommitted: (commit) => {
+      // As `hostGit` fails: its words, git's error output in `cause`.
+      if (s.committedUnreadable !== undefined) throw unreadable(s.committedUnreadable);
+      s.committedAt.push(commit);
+      return (path) => s.committed.get(path);
+    },
     locateSource: (path) => (s.unlocated.has(path) ? undefined : memoryLocator(s.source)(path)),
     readRunnerFile: (path) => (s.realRunnerReader ? s.realRunnerReader(path) : s.source.get(path)),
     writeFile: (path, content) => writeFileSync(path, content),
@@ -658,6 +716,12 @@ const start = (s: Step, args: string): Promise<void> => {
       return s.fingerprints === 1 ? s.fingerprint : s.repository.snapshot();
     },
     readLauncher: launcherFile(s),
+    planForm: () => {
+      if (s.formRefusal !== undefined) throw s.formRefusal;
+      return readPlanFormText();
+    },
+    // What the admitted target asks of the delivery; `undefined` once its description is no longer the admitted one.
+    deliveryDemands: () => (s.targetChanged ? undefined : (s.demands ?? { gate: 'none', ci: 'none' })),
     admit: (subject) => {
       const evidence = admittedFixture(subject);
       if (s.refusedAdmission === 'missing') return requireStepAdmission(undefined, subject);

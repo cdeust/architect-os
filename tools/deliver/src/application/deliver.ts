@@ -34,11 +34,12 @@ import {
   remoteMatchesRepository,
 } from '../domain/requirements.js';
 import type { CiRequirement, GateRequirement, Target } from '../domain/target.js';
+import { REPORT_DOCUMENT } from '@architect-os/contracts';
 import {
   bodyFits,
+  committedReport,
   pullRequestBody,
   pullRequestTitle,
-  stepCheckCommands,
   type ParseRecord,
   type StepRecordView,
 } from '../domain/pull-request.js';
@@ -213,10 +214,12 @@ function prerequisites(
   const work = repository.remoteHead(branches.work);
   const plan = planPublication(hash, work, (ancestor) => repository.isAncestor(ancestor, hash));
   if (!plan.ok) return refuse(plan.reason);
-  const checkCommands = stepCheckCommands(
-    repository.committedFile(hash, `steps/${record.step}/step.json`),
-    record.inputs['step.json'],
+  // The body of the pull request is the report of the step, at the SHA-256 the record binds (journal, §287).
+  const report = committedReport(
+    repository.committedFile(hash, `steps/${options.name}/${REPORT_DOCUMENT}`),
+    record.report_sha256,
   );
+  if ('reason' in report) return refuse(report.reason);
   const stepFiles = repository
     .committedEntries(hash, `steps/${record.step}`)
     .map((entry) => entry.path)
@@ -224,14 +227,13 @@ function prerequisites(
   // The admitted parent was verified above. Never substitute the moving destination, a plan or the working tree.
   const delta = repository.changedPaths(record.tree.commit, hash);
   const changedFiles = delta.filter((path) => !path.startsWith(`steps/${record.step}/`)).sort();
-  const body = pullRequestBody(record, {
+  const body = pullRequestBody(report.report, record, {
     repository: target.repository,
     hash,
     name: record.step,
     requires: target.requires,
     appendOnly: target.appendOnly,
     targetDigests: { admittedSha256: receipt.target.sha256, appliedSha256: options.targetSha256 },
-    checkCommands,
     stepFiles,
     changedFiles,
   });

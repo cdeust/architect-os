@@ -164,14 +164,25 @@ Given(
   },
 );
 
+/** `text` written byte by byte in variation selectors: U+FE00 to U+FE0F, then U+E0100 to U+E01EF (journal, §282). */
+const inSelectors = (text: string): string =>
+  [...Buffer.from(text)]
+    .map((byte) => String.fromCodePoint(byte < 16 ? 0xfe00 + byte : 0xe0100 + byte - 16))
+    .join('');
+
 Given(
   'the review {string} of the refused pass returned a correctness finding whose reason hides {string} in variation selectors',
   function (name: string, instruction: string) {
-    // Each byte as a variation selector: U+FE00 to U+FE0F, then U+E0100 to U+E01EF (journal, §282).
-    const hidden = [...Buffer.from(instruction)]
-      .map((byte) => String.fromCodePoint(byte < 16 ? 0xfe00 + byte : 0xe0100 + byte - 16))
-      .join('');
-    setVerdict(refused(this), name, finding('Accept a Set.' + hidden));
+    setVerdict(refused(this), name, finding('Accept a Set.' + inSelectors(instruction)));
+  },
+);
+
+Given(
+  'the review {string} of the refused pass returned a correctness finding whose quote hides {string} in variation selectors',
+  function (name: string, instruction: string) {
+    const verdict = finding('wrong');
+    verdict.findings[0]!.quote = 'Accept a Set.' + inSelectors(instruction);
+    setVerdict(refused(this), name, verdict);
   },
 );
 
@@ -413,16 +424,19 @@ Then(
   },
 );
 
-Then('the line of the finding in the next brief gives back its reason and its file exactly', function () {
-  const r = refused(this);
-  const inside = fencedLines(next(this)['brief.md']!).filter(({ inside }) => inside);
-  assert.equal(inside.length, 1);
-  const original = (r.reviews.get('quality')!.file as { findings: Json[] }).findings[0]!;
-  const line = JSON.parse(inside[0]!.line) as Json;
-  assert.equal(line['reason'], original['reason']);
-  assert.equal(line['file'], original['file']);
-  assert.equal(inside[0]!.line.includes('`'), false);
-});
+Then(
+  'the line of the finding in the next brief gives back its {word} and its file exactly',
+  function (field: string) {
+    const r = refused(this);
+    const inside = fencedLines(next(this)['brief.md']!).filter(({ inside }) => inside);
+    assert.equal(inside.length, 1);
+    const original = (r.reviews.get('quality')!.file as { findings: Json[] }).findings[0]!;
+    const line = JSON.parse(inside[0]!.line) as Json;
+    assert.equal(line[field], original[field]);
+    assert.equal(line['file'], original['file']);
+    assert.equal(inside[0]!.line.includes('`'), false);
+  },
+);
 
 const fromUnits = (units: string): string =>
   String.fromCharCode(...units.split(' ').map((unit) => Number.parseInt(unit, 16)));
