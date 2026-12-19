@@ -21,9 +21,6 @@ export const documentPath = (document: string): string => `steps/${NAME}/${docum
 
 /** The commit before a branch exists, as the forge writes it in the record of its creation. */
 const NO_COMMIT = '0'.repeat(40);
-/** Commits a branch of a head held before its head, which the decision reads only as the forge records them. */
-const FIRST = 'f'.repeat(40);
-const OTHER = 'e'.repeat(40);
 
 /** How a pull request of an artifact is written, merged and reviewed; each key left out is the regular one. */
 export interface PullShape {
@@ -39,32 +36,8 @@ export interface PullShape {
   readonly squash?: boolean;
   /** Merged by a rebase: the paths of each commit of the pull request, each replayed on the branch, in order. */
   readonly rebase?: readonly (readonly string[])[];
-  /**
-   * Who pushed the head of the pull request on its branch; `unrecorded` when the forge holds no record of it, `twice`
-   * when an undeclared account pushed it, then the operator pushed it again; `under` when an undeclared account
-   * created the branch on a first commit and the operator pushed the head on top; `cut` when the forge records the
-   * operator's push of the head and nothing of the commit under it; `gap` when it records the creation of the branch
-   * on another commit than the one the push of the head started from; `after` when an undeclared account pushed on
-   * the branch after the merge; `reused` when an undeclared account created and deleted a branch of the same name
-   * before the operator created this one.
-   */
-  readonly pusher?:
-    | number
-    | null
-    | 'unrecorded'
-    | 'twice'
-    | 'under'
-    | 'cut'
-    | 'gap'
-    | 'after'
-    | 'reused'
-    | 'later'
-    | 'same'
-    | 'two'
-    | 'invalidCreation'
-    | 'missingHead'
-    | 'deleted'
-    | 'badOrigin';
+  /** The account that supplied the branch can differ from the reviewer and merger. */
+  readonly pusher?: number;
   /**
    * What the forge records of the merge: its base, another commit as its base, nothing, two merges of it on two bases,
    * or a push of it and no merge.
@@ -164,14 +137,6 @@ export class Story {
         by,
       );
     this.noteDocument(branch, merged, shape.paths);
-    const ref = this.pulls[number - 1]!.headRef;
-    if (shape.pusher === 'after') this.record(ref, 'push', head, FIRST, STRANGER);
-    if (shape.pusher === 'later') this.record(ref, 'branch_creation', NO_COMMIT, head, OPERATOR);
-    if (shape.pusher === 'same' || shape.pusher === 'deleted') {
-      if (shape.pusher === 'deleted') this.record(ref, 'branch_deletion', head, NO_COMMIT, OPERATOR);
-      const changes = this.activity[ref]!;
-      changes[0] = { ...changes[0]!, at: this.activity[branch]![0]!.at };
-    }
     this.reviews[number] = reviewsOf(shape.approval ?? 'head', head, earlier);
     return merged;
   }
@@ -204,46 +169,8 @@ export class Story {
       mergedBy: state.mergeCommit === null ? null : (shape.by ?? OPERATOR),
     });
     this.pullFiles[number] = [...new Set([...shape.paths, ...(shape.rebase ?? []).flat()])];
-    this.recordHead(headRef, head, shape.pusher === undefined ? OPERATOR : shape.pusher);
+    this.record(headRef, 'branch_creation', NO_COMMIT, head, shape.pusher ?? OPERATOR);
     return number;
-  }
-
-  /** What the forge records of the branch of the head of a pull request, as `pusher` says. */
-  private recordHead(headRef: string, head: string, pusher: NonNullable<PullShape['pusher']> | null): void {
-    const stories: Record<Extract<typeof pusher, string>, () => void> = {
-      unrecorded: () => undefined,
-      twice: () => {
-        this.record(headRef, 'branch_creation', NO_COMMIT, head, STRANGER);
-        this.record(headRef, 'force_push', head, head, OPERATOR);
-      },
-      under: () => {
-        this.record(headRef, 'branch_creation', NO_COMMIT, FIRST, STRANGER);
-        this.record(headRef, 'push', FIRST, head, OPERATOR);
-      },
-      cut: () => this.record(headRef, 'push', FIRST, head, OPERATOR),
-      gap: () => {
-        this.record(headRef, 'branch_creation', NO_COMMIT, OTHER, OPERATOR);
-        this.record(headRef, 'push', FIRST, head, OPERATOR);
-      },
-      after: () => this.record(headRef, 'branch_creation', NO_COMMIT, head, OPERATOR),
-      later: () => this.record(headRef, 'branch_creation', NO_COMMIT, head, STRANGER),
-      same: () => this.record(headRef, 'branch_creation', NO_COMMIT, head, OPERATOR),
-      deleted: () => this.record(headRef, 'branch_creation', NO_COMMIT, head, OPERATOR),
-      badOrigin: () => this.record(headRef, 'branch_creation', FIRST, head, OPERATOR),
-      invalidCreation: () => this.record(headRef, 'push', NO_COMMIT, head, OPERATOR),
-      missingHead: () => this.record(headRef, 'branch_creation', NO_COMMIT, FIRST, OPERATOR),
-      two: () => {
-        this.record(headRef, 'branch_creation', NO_COMMIT, FIRST, OPERATOR);
-        this.record(headRef, 'push', FIRST, head, SECOND_OPERATOR);
-      },
-      reused: () => {
-        this.record(headRef, 'branch_creation', NO_COMMIT, FIRST, STRANGER);
-        this.record(headRef, 'branch_deletion', FIRST, NO_COMMIT, STRANGER);
-        this.record(headRef, 'branch_creation', NO_COMMIT, head, OPERATOR);
-      },
-    };
-    if (typeof pusher === 'string') return stories[pusher]();
-    this.record(headRef, 'branch_creation', NO_COMMIT, head, pusher);
   }
 
   /** The pull request of a document, merged by the operator, approved on its head. */
