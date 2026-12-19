@@ -304,3 +304,14 @@ export interface Progress {
   /** Told when the phase starts. */
   phase(phase: Stage): void;
 }
+
+/** The host's create-only operations for a proposal, separate from final delivery. */
+export interface IntentForge extends Pick<Forge, 'canonicalName' | 'openPullRequest'> {
+  operator(): { id: number; login: string };
+  branchHead(branch: string): string | undefined;
+  snapshot(base: string): { tree: string; paths: readonly string[] };
+  addDocument(base: string, path: string, content: string): string;
+  commitDocument(parent: string, tree: string, message: string): string;
+  matchesCommit(head: string, base: string, tree: string): boolean;
+  createBranch(branch: string, sha: string): void;
+}

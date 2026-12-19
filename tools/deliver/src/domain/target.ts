@@ -6,6 +6,8 @@ export interface Target {
   description: string;
   /** `owner/name`: where the runs are read and the pull request is opened. */
   repository: string;
+  /** Numeric accounts allowed to publish and merge an intent (journal 336). */
+  operators?: readonly number[] | None;
   /** The name the checkout gives the remote of that repository. */
   remote: string;
   /**

@@ -1,7 +1,7 @@
 // The decision of the loop, played on a history the scenario writes (features/decision.feature), on the forge in memory
 // and through the API of GitHub served on the loopback: both must give the decision the row expects.
 import assert from 'node:assert/strict';
-import { foldedPath } from '../../src/domain/fold.js';
+import { foldedPath } from '@architect-os/contracts';
 import { decide, type LoopContext } from '../../src/domain/decide.js';
 import type { LoopDecision, LoopDocument } from '../../src/domain/ports.js';
 import { GitHubForge } from '../../src/infrastructure/github-forge.js';

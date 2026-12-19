@@ -15,6 +15,7 @@ export * from './pricing.js';
 export * from './forms.js';
 export * from './text.js';
 export * from './intent.js';
+export * from './fold.js';
 export * from './spec-pipeline.js';
 export { ticketsSchema } from './tickets.js';
 export * from './markdown.js';

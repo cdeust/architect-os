@@ -4,7 +4,7 @@
 // push that changes no document after a merge therefore still triggers the stage of that merge, whose own run a newer
 // push overtook; once the output exists, nothing triggers it again.
 import { documentPath, firstParentChain, lastChange, validatedDocuments, type LoopContext } from './chain.js';
-import { foldedPath } from './fold.js';
+import { foldedPath } from '@architect-os/contracts';
 import { DOCUMENTS, type ForgeReader, type LoopDecision } from './ports.js';
 
 export type { LoopContext } from './chain.js';
