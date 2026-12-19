@@ -91,6 +91,17 @@ Feature: The forms of the intent and of the Plan are descriptive files of Plan (
       | empty glossary                 |
       | duplicate glossary term        |
       | glossary meaning with emphasis |
+      | missing report                 |
+      | report with six parts          |
+      | report part unknown            |
+      | report duplicate part          |
+      | report duplicate title         |
+      | report lead with HTML          |
+      | report without limits          |
+      | report limit with a link       |
+      | report quoted sentence on two lines |
+      | report without terms           |
+      | report term already in the glossary |
 
   Scenario: the plugin's intent template is the one the command writes from the form
     Then the committed plugin intent template equals the template rendered from the intent form

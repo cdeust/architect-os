@@ -305,14 +305,31 @@ Given('the reflection session throws {string}', function (message: string) {
   reflectOf(this).script.failure = new Error(message);
 });
 
+/** A kept verdict of two findings whose first holds `text`, given as JSON string content, in its field `field`. */
+function keptFinding(
+  world: Parameters<typeof stored>[0],
+  review: string,
+  field: 'reason' | 'quote',
+  text: string,
+): void {
+  const r = reflectOf(world);
+  const kept = verdict(2);
+  kept.findings[0]![field] = JSON.parse(`"${text}"`) as string;
+  r.attempts.get(RUN)!.set(`review.${review}.verdict.json`, JSON.stringify(kept));
+  publish(r);
+}
+
 Given(
   'the kept verdict of {string} has a finding whose reason is {string}',
   function (review: string, reason: string) {
-    const r = reflectOf(this);
-    const kept = verdict(2);
-    kept.findings[0]!.reason = JSON.parse(`"${reason}"`) as string;
-    r.attempts.get(RUN)!.set(`review.${review}.verdict.json`, JSON.stringify(kept));
-    publish(r);
+    keptFinding(this, review, 'reason', reason);
+  },
+);
+
+Given(
+  'the kept verdict of {string} has a finding whose quote is {string}',
+  function (review: string, quote: string) {
+    keptFinding(this, review, 'quote', quote);
   },
 );
 

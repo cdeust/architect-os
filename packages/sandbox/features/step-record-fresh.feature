@@ -176,7 +176,7 @@ Feature: fresh inputs for the record of a step, the folder steps/ and the finger
     And the step folder holds the file "brief.md" with the escaped content "Build the thing.\n"
     And the step folder holds the questions of the scouts "files"
     When I run the step with the arguments "<folder>"
-    Then the published files are exactly "brief.md record.json scout.files.md step.json"
+    Then the published files are exactly "brief.md record.json report.md scout.files.md step.json"
     And the published file "step.json" contains "\u0066iles"
     And the published record lists the sessions "scout.files build"
     And every input hash of the published record is the sha256 of the published file beside it
@@ -223,7 +223,7 @@ Feature: fresh inputs for the record of a step, the folder steps/ and the finger
     And the build session rewrites the file "record.json" of the step folder with "{}"
     When I run the step with the arguments "<folder>"
     Then the step exits with 0
-    And the published files are exactly "brief.md record.json step.json"
+    And the published files are exactly "brief.md record.json report.md step.json"
     And the published record is accepted by the schema
     And the published record field "step" is "demo"
 
@@ -329,7 +329,7 @@ Feature: fresh inputs for the record of a step, the folder steps/ and the finger
     And the launcher file "<file>" is missing
     When I run the step with the arguments "<folder>"
     Then the step exits with 0
-    And the published record launcher lists exactly "code.json profiles/builder.json prompts/build.md"
+    And the published record launcher lists exactly "code.json profiles/builder.json prompts/build.md tools/plan/plan-form.json"
 
     Examples:
       | file                   |
@@ -346,7 +346,7 @@ Feature: fresh inputs for the record of a step, the folder steps/ and the finger
     And the step folder holds a step.json with a build, the scouts "files=claude-haiku-5-5", the checks "types" and the reviews "quality=claude-opus-5-5"
     And the step folder holds the questions of the scouts "files"
     When I run the step with the arguments "<folder>"
-    Then the published record launcher lists exactly "code.json profiles/builder.json profiles/checker.json profiles/reviewer.json prompts/build.md prompts/review.md prompts/scout.md review.json scout.json"
+    Then the published record launcher lists exactly "code.json profiles/builder.json profiles/checker.json profiles/reviewer.json prompts/build.md prompts/review.md prompts/scout.md review.json scout.json tools/plan/plan-form.json"
     And the published record launcher holds the hash of each launcher file as the step read it
 
   # --- the record fields at their limits, from a step ------------------------------------------------------------
@@ -360,7 +360,7 @@ Feature: fresh inputs for the record of a step, the folder steps/ and the finger
     And the review session writes the fixture "review-accept-proposal.jsonl"
     When I run the step with the arguments "<folder>"
     Then the step exits with 0
-    And the published files are exactly "brief.md record.json scout.abcdefghijklmnopqrstuvwxyz-12345.md step.json"
+    And the published files are exactly "brief.md record.json report.md scout.abcdefghijklmnopqrstuvwxyz-12345.md step.json"
     And the published record is accepted by the schema
     And the published record lists the sessions "scout.abcdefghijklmnopqrstuvwxyz-12345 build review.abcdefghijklmnopqrstuvwxyz-12345"
     And the published record lists the checks "abcdefghijklmnopqrstuvwxyz-12345=passed"
@@ -371,7 +371,7 @@ Feature: fresh inputs for the record of a step, the folder steps/ and the finger
     And the step folder holds a step.json with a build and the scouts "s8=claude-haiku-5-5 s1=claude-haiku-5-5 s2=claude-haiku-5-5 s3=claude-haiku-5-5 s4=claude-haiku-5-5 s5=claude-haiku-5-5 s6=claude-haiku-5-5 s7=claude-haiku-5-5"
     And the step folder holds the questions of the scouts "s8 s1 s2 s3 s4 s5 s6 s7"
     When I run the step with the arguments "<folder>"
-    Then the published files are exactly "brief.md record.json scout.s1.md scout.s2.md scout.s3.md scout.s4.md scout.s5.md scout.s6.md scout.s7.md scout.s8.md step.json"
+    Then the published files are exactly "brief.md record.json report.md scout.s1.md scout.s2.md scout.s3.md scout.s4.md scout.s5.md scout.s6.md scout.s7.md scout.s8.md step.json"
     And the published record lists the sessions "scout.s8 scout.s1 scout.s2 scout.s3 scout.s4 scout.s5 scout.s6 scout.s7 build"
     And every input hash of the published record is the sha256 of the published file beside it
     And the published record is accepted by the schema
@@ -385,7 +385,7 @@ Feature: fresh inputs for the record of a step, the folder steps/ and the finger
     And the review session writes the fixture "review-accept-proposal.jsonl"
     When I run the step with the arguments "<folder>"
     Then the step exits with 0
-    And the published files are exactly "brief.md record.json scout.files.md step.json"
+    And the published files are exactly "brief.md record.json report.md scout.files.md step.json"
     And the published record lists the sessions "scout.files build review.files"
     And the published record lists the reviews "files=accept:1"
 

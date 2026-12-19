@@ -130,6 +130,11 @@ export function parsePlanPolicy(raw: unknown) {
  */
 export const SPEC_DOCUMENT = 'spec.md';
 export const PLAN_DOCUMENT = 'plan.md';
+/**
+ * The report a Step lays out once its last review is over and commits beside its record, which binds its SHA-256; the
+ * delivery makes it the body of the pull request (journal, §287).
+ */
+export const REPORT_DOCUMENT = 'report.md';
 
 const approvalDigest = () => z.string().regex(/^[a-f0-9]{64}$/);
 

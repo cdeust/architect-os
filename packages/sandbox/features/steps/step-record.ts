@@ -18,6 +18,8 @@ import { PassThrough } from 'node:stream';
 import type { CodeProcess } from '../../src/code-tool.js';
 import type { InMemoryPassRepository } from '../../src/in-memory-pass-repository.js';
 import { stepRecordSchema } from '../../src/step-record.js';
+import { readPlanFormText } from '../../src/intent-source.js';
+import { PLAN_FORM_FILE } from '../../src/report-source.js';
 import { playedStep } from './step-tool.js';
 import { stepDependencies, type StepDependencies } from '../../src/step-tool.js';
 import { stepsFolder, type StepsFolder } from '../../src/steps-folder.js';
@@ -226,7 +228,8 @@ Then('the published file {string} contains {string}', function (file: string, te
 
 Then('the published input files are those of the step folder, byte for byte', function () {
   const files = only(this);
-  const inputs = Object.keys(files).filter((file) => file !== 'record.json');
+  // The record and the report are laid out by the host at the end of the pass; every other file is an input, as read.
+  const inputs = Object.keys(files).filter((file) => file !== 'record.json' && file !== 'report.md');
   assert.ok(inputs.length >= 2);
   for (const file of inputs) {
     assert.ok(readFileSync(join(step(this).folder, file)).equals(Buffer.from(files[file] as string)), file);
@@ -243,10 +246,12 @@ Then('every input hash of the published record is the sha256 of the published fi
   assert.deepEqual(
     Object.keys(inputs).sort(),
     Object.keys(files)
-      .filter((file) => file !== 'record.json')
+      .filter((file) => file !== 'record.json' && file !== 'report.md')
       .sort(),
   );
   for (const [file, hash] of Object.entries(inputs)) assert.equal(hash, sha256(files[file] as string), file);
+  // The report beside them is bound by its own digest in the record (journal, §287).
+  assert.equal(record(this)['report_sha256'], sha256(files['report.md'] as string));
 });
 
 Then('the published record input {string} is the sha256 of {string}', function (file: string, text: string) {
@@ -260,13 +265,17 @@ Then('the published record is JSON on two-space indentation with a final line br
 });
 
 Then('the published record, without its launcher, is:', function (expected: string) {
-  const { launcher, inputs, admission_sha256, ...rest } = record(this);
+  const { launcher, inputs, admission_sha256, report_sha256, ...rest } = record(this);
   const { acceptedAdmission } = step(this);
+  assert.equal(report_sha256, sha256(only(this)['report.md'] as string));
   assert.match(admission_sha256, /^[a-f0-9]{64}$/);
   assert.equal(admission_sha256, acceptedAdmission);
   assert.equal(typeof launcher, 'object');
   assert.deepEqual(Object.keys(inputs), ['brief.md', 'step.json', 'scout.files.md']);
-  assert.deepEqual({ ...rest, inputs: 'the hashes' }, JSON.parse(expected));
+  assert.deepEqual(
+    { ...rest, inputs: 'the hashes', report_sha256: 'the digest of report.md' },
+    JSON.parse(expected),
+  );
 });
 
 Then('the published record launcher lists exactly {string}', function (files: string) {
@@ -276,9 +285,13 @@ Then('the published record launcher lists exactly {string}', function (files: st
 Then('the published record launcher holds the hash of each launcher file as the step read it', function () {
   const { launcher } = record(this);
   for (const [file, hash] of Object.entries(launcher)) {
-    const read = /^(code|review|scout)\.json$/.test(file)
-      ? readFileSync(join(PKG, file), 'utf8')
-      : `fixed:${file}`;
+    // The Plan form is read from the checkout of the launcher, as committed (journal, §287).
+    const read =
+      file === PLAN_FORM_FILE
+        ? readPlanFormText()
+        : /^(code|review|scout)\.json$/.test(file)
+          ? readFileSync(join(PKG, file), 'utf8')
+          : `fixed:${file}`;
     assert.equal(hash, sha256(read), file);
   }
 });
@@ -324,6 +337,19 @@ Then('the published record lists the reviews {string}', function (names: string)
 
 Then('no published file contains {string}', function (text: string) {
   for (const [file, content] of Object.entries(only(this))) assert.ok(!content.includes(text), file);
+});
+
+Then('no published file but the report contains {string}', function (text: string) {
+  for (const [file, content] of Object.entries(only(this)))
+    if (file !== 'report.md') assert.ok(!content.includes(text), file);
+});
+
+// What a session wrote reaches the report only quoted (journal, §287): every line that holds it is a line of an indented
+// code block, four spaces in at least, and no heading, item or paragraph of the host holds it.
+Then('the published report quotes {string}, only in its indented blocks', function (text: string) {
+  const lines = (only(this)['report.md'] as string).split('\n').filter((line) => line.includes(text));
+  assert.ok(lines.length > 0, text);
+  for (const line of lines) assert.match(line, /^ {4,}\S/, line);
 });
 
 Then('the step stdout does not contain {string}', function (text: string) {

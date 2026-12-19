@@ -10,6 +10,7 @@ import { skillNameSchema } from './target-skills.js';
 import { freshInputsMax, freshInputId, freshReasons, type FreshInputOutcome } from './fresh-inputs.js';
 import type { TreeFingerprint } from './tree-fingerprint.js';
 import { cacheReadShare, type ModelTokens } from './measure.js';
+import { keptFiles } from './kept-files.js';
 
 // Les schémas et les expressions sont construits dans des fonctions : un littéral au niveau du module ferait rejouer
 // toute la suite pour chacun de ses mutants (Stryker).
@@ -55,17 +56,6 @@ export function observedTokens(
   return total;
 }
 
-/** Les fichiers gardés qu'un enregistrement doit hacher : un verdict par revue, un résultat par contrôle joué. */
-export function keptFiles(record: {
-  reviews: readonly { name: string }[];
-  checks: readonly { name: string }[];
-}): string[] {
-  return [
-    ...record.reviews.map(({ name }) => `review.${name}.verdict.json`),
-    ...record.checks.map(({ name }) => `check.${name}.json`),
-  ].sort();
-}
-
 export function stepRecordSchema() {
   const commit = () => z.string().regex(/^[0-9a-f]{40}$/);
   const digest = () => z.string().regex(/^[0-9a-f]{64}$/);
@@ -89,6 +79,11 @@ export function stepRecordSchema() {
       })
       .optional(),
     admission_sha256: digest().optional(),
+    // L'empreinte du rapport de l'étape, `report.md`, que l'hôte rend après la dernière revue et publie à côté de cet
+    // enregistrement (journal, §287) : la livraison en fait le corps de la pull request, à cette empreinte seulement.
+    // Le rapport montre celles des reçus dont il est rendu ; l'enregistrement ne peut donc pas être l'un d'eux. Absente
+    // des enregistrements publiés avant lui.
+    report_sha256: digest().optional(),
     // La politique de revue du dépôt, `REVIEW.md`, telle que l'hôte l'a lue avant toute session dans le commit de la
     // destination de la cible admise, jamais dans le worktree (`review-policy.ts`) : ce commit, et l'empreinte du texte
     // que les revues ont reçu, `"none"` quand ce commit n'en tient pas. Jamais son texte. Absente d'une étape sans
@@ -112,6 +107,8 @@ export function stepRecordSchema() {
         }),
       ])
       .optional(),
+    // Les fichiers du lanceur que l'étape a lus, par chemin sous `packages/sandbox`, et le formulaire du Plan dont le
+    // rapport prend ses mots, par son chemin dans le lanceur, `tools/plan/plan-form.json` (journal, §287).
     launcher: keyed(/^(?!.*\.\.)[a-z0-9][a-z0-9./-]*$/, digest()),
     sessions: z.array(
       z
@@ -298,7 +295,7 @@ export function stepRecordSchema() {
       (entry) =>
         entry.kept === undefined ||
         JSON.stringify(Object.keys(entry.kept.files).sort()) === JSON.stringify(keptFiles(entry)),
-      { error: 'kept files differ from the reviews and checks', path: ['kept'] },
+      { error: 'kept files differ from the reviews, checks and claims', path: ['kept'] },
     );
 }
 
@@ -462,6 +459,8 @@ export interface RecordedSession {
 export interface RecordParts {
   step: string;
   admission_sha256?: string;
+  /** Le texte du rapport de l'étape, `report.md`, dont l'enregistrement garde l'empreinte. */
+  report?: string;
   startedAt: Date;
   tree: TreeFingerprint;
   /** Le texte lu au départ de chaque fichier d'entrée, par nom de fichier. */
@@ -495,6 +494,7 @@ export function buildRecord(parts: RecordParts): StepRecord {
     startedAt: parts.startedAt.toISOString(),
     tree: parts.tree,
     ...(parts.admission_sha256 ? { admission_sha256: parts.admission_sha256 } : {}),
+    ...(parts.report === undefined ? {} : { report_sha256: sha256(parts.report) }),
     inputs: digests(parts.inputs),
     ...(parts.tickets ? { tickets: parts.tickets } : {}),
     ...(parts.claims ? { claims: parts.claims } : {}),
