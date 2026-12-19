@@ -33,6 +33,10 @@ Feature: the fresh inputs of a step: the output a fresh session gives, what the 
         | a paragraph separator in a step text       | inputs.0.input.steps.0.text       |
         | an escape character in a step text         | inputs.0.input.steps.0.text       |
         | a delete character in a step text          | inputs.0.input.steps.0.text       |
+        | a right-to-left override in a step text    | inputs.0.input.steps.0.text       |
+        | a zero width space in the title            | inputs.0.input.title              |
+        | a variation selector in the expected behaviour | inputs.0.expected             |
+        | a tag character in a doc string line       | inputs.0.input.steps.1.docString.0 |
         | a step text of 501 characters              | inputs.0.input.steps.0.text       |
         | an empty step text                         | inputs.0.input.steps.0.text       |
         | the keyword Scenario                       | inputs.0.input.steps.0.keyword    |

@@ -107,7 +107,7 @@ import {
   type StepStore,
 } from './step-store.js';
 import { PLAN_DOCUMENT, SPEC_DOCUMENT } from '@architect-os/contracts';
-import { findCredential } from './credential-shapes.js';
+import { findWrittenCredential } from './credential-shapes.js';
 import { stepsFolder, type StepsFolder } from './steps-folder.js';
 import { parseTool } from './tool.js';
 import {
@@ -275,7 +275,7 @@ export function readStepFolder(
   // Un texte de l'étape qui porte une forme de secret est refusé avant toute session : aucune ne sera payée pour une
   // étape que le port refuserait de garder (docs/design/orchestration-fable-5-2.md, §15, A).
   for (const [file, text] of Object.entries(inputs)) {
-    const shape = findCredential(text);
+    const shape = findWrittenCredential(text);
     if (shape !== undefined) throw new Refusal(`STEP_INPUT_CREDENTIAL: ${file} contient la forme ${shape}`);
   }
   return { step, raw, brief, questions, inputs };

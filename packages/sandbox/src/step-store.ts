@@ -14,7 +14,7 @@ import {
   type StepArtifactKind,
   type StepEvent,
 } from '@architect-os/contracts';
-import { findCredential } from './credential-shapes.js';
+import { findWrittenCredential } from './credential-shapes.js';
 import { ReviewVerdictSchema } from './review-verdict.js';
 import { buildClaimsSchema } from './build-claims.js';
 import { freshInputsSchema } from './fresh-inputs.js';
@@ -186,7 +186,7 @@ function contentSchemas(): Partial<Record<StepArtifactKind, () => z.ZodType>> {
 
 /** Refuse un texte qui porte une forme de secret ; le message nomme la forme, jamais la valeur. */
 function refuseCredential(file: string, text: string): void {
-  const shape = findCredential(text);
+  const shape = findWrittenCredential(text);
   if (shape !== undefined)
     throw new StepStoreError('STEP_ARTIFACT_CREDENTIAL', `${file} contient la forme ${shape}`);
 }
@@ -203,9 +203,10 @@ export function artifactFile(kind: StepArtifactKind, name: string | undefined): 
 
 /**
  * Vérifie un artefact avant toute écriture, dans cet ordre : son genre et son nom (présent pour une session ou un
- * contrôle, absent sinon), sa taille en octets UTF-8, l'absence d'une forme de secret dans son texte ; pour un genre
- * JSON, ensuite, que c'est du JSON, l'absence d'une forme de secret dans sa valeur une fois les échappements lus
- * (`\u0073k-ant-` y est `sk-ant-`), puis le schéma de son genre.
+ * contrôle, absent sinon), sa taille en octets UTF-8, l'absence d'une forme de secret dans son texte, tel qu'il se lit
+ * et tel que ses échappes de JSON l'écrivent (`findWrittenCredential` : `\u0073k-ant-` y est `sk-ant-`, et une clé
+ * coupée par `\u200b` y est entière, dans un fichier JSON comme dans un brief qui cite des valeurs par `quoted`) ; pour
+ * un genre JSON, ensuite, que c'est du JSON, puis le schéma de son genre.
  */
 export function checkArtifact(kind: StepArtifactKind, name: string | undefined, text: string): void {
   const unnamed = UNNAMED_STEP_ARTIFACT_KINDS.includes(kind);
@@ -231,7 +232,6 @@ export function checkArtifact(kind: StepArtifactKind, name: string | undefined, 
   } catch {
     throw new StepStoreError('STEP_ARTIFACT_INVALID', `${file} n'est pas du JSON`);
   }
-  refuseCredential(file, JSON.stringify(value));
   if (!schema().safeParse(value).success)
     throw new StepStoreError('STEP_ARTIFACT_INVALID', `${file} ne suit pas le schéma de ${kind}`);
 }

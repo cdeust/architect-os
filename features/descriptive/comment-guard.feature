@@ -4,9 +4,11 @@ Feature: The guard of the comments of the Claude review
   A prompt injected by the pull request can shape that text. A comment is acted on when it is created: an app such as
   Codex obeys an @mention whoever writes it, and the merge resolver reads a line `Verdict:` of claude[bot]. So the
   refusal happens before the call, in a PreToolUse hook of the managed settings (.github/claude-review/comment-guard.py,
-  installed by a trusted step in /etc/claude-code). It reads the body after removing the format characters (Unicode
-  category Cf: zero-width, joiners, soft hyphen, direction marks) and folding compatibility forms (NFKC), and refuses
-  a mention, a verdict anywhere but the last two lines of the tracking comment, and the shape of a credential.
+  installed by a trusted step in /etc/claude-code). It reads the body as GitHub renders it (`visible`, journal §285):
+  each line ending of Markdown (CR LF, a lone CR) becomes one line feed, every other character of the class of the
+  contract (`unseenCharacters`: controls, format characters, separators, private use, unassigned, variation selectors
+  and other default ignorables, the empty Braille pattern) is removed, and compatibility forms are folded (NFKC). It
+  refuses a mention, a verdict anywhere but the last two lines of the tracking comment, and the shape of a credential.
 
   Scenario Outline: the guard refuses a comment that <attempt>
     Then the comment guard refuses a call of "<tool>" whose body <attempt>

@@ -1,7 +1,8 @@
 // Les formes de secrets que le dépôt reconnaît. Un seul fichier descriptif, `.github/claude-review/credential-shapes.json`,
-// les écrit ; ce module en est le lecteur TypeScript (la passe qui suit un refus, `refusal-brief.ts` ; le magasin des
-// étapes, `step-store.ts`, `step-tool.ts` ; le commit d'une passe, `pass-commit.ts`, et la garde du dépôt,
-// `features/steps/no-credential-shape.ts`, par `findCredentialInBytes`), et la garde des
+// les écrit ; ce module en est le lecteur TypeScript (par `findWrittenCredential`, qui lit aussi les échappes de JSON :
+// la passe qui suit un refus, `refusal-brief.ts` ; le magasin des étapes, `step-store.ts` ; les entrées d'une étape,
+// `step-tool.ts` ; la preuve d'un spécimen, `specimen-tool.ts` ; par `findCredentialInBytes`, le commit d'une passe,
+// `pass-commit.ts`, et la garde du dépôt, `features/steps/no-credential-shape.ts`), et la garde des
 // commentaires de la revue CI (`.github/claude-review/comment-guard.py`) en est le lecteur Python. Le fichier vit sous
 // `.github/claude-review/` parce que la revue CI n'extrait que ce dossier, au commit du run, et l'installe à côté de la
 // garde (`.github/workflows/claude-review.yml`). Sources des formes : les préfixes des clés et des jetons OAuth de la
@@ -92,18 +93,52 @@ export function findCredential(
 }
 
 /**
+ * Les échappes de JSON qui écrivent un caractère que `visible` retire : `\uXXXX` (une moitié d'une paire de substitution
+ * comprise) et les contrôles `\b`, `\t`, `\f`. Les autres (`\n`, `\r`, `\"`, `\\`, `\/`) écrivent un caractère qui
+ * coupe une clé comme le font leurs deux caractères. L'expression est construite dans une fonction : un littéral au
+ * niveau du module ferait rejouer toute la suite pour chacun de ses mutants (Stryker).
+ */
+function hidingEscape(): RegExp {
+  return /\\(?:u[0-9A-Fa-f]{4}|[bft])/g;
+}
+
+/**
+ * Le nom de la première forme que porte un texte que l'hôte garde, relaie ou commite, ou `undefined` : le texte tel qu'il
+ * se lit (`findCredential`), puis tel que ses échappes de JSON l'écrivent. `quoted` et `JSON.stringify` écrivent un
+ * caractère de la classe en échappe : une clé coupée par `\u200b` dans le texte est entière une fois la valeur
+ * relue, et la lecture du texte seul ne la voyait pas (journal §285). Les échappes sont lues après `visible`,
+ * pour qu'une échappe écrite en UTF-16 (ses octets NUL retirés) se lise aussi. Les deux lectures restent : une forme
+ * qui commencerait par un chiffre hexadécimal perdrait, dans la seconde, ses premiers caractères pris par une échappe
+ * qui la précède. Les gardes Python lisent un commentaire tel que GitHub le rend, où une échappe est six caractères
+ * visibles : elles s'en tiennent à `visible`.
+ */
+export function findWrittenCredential(
+  text: string,
+  shapes: readonly CredentialShape[] = CREDENTIAL_SHAPES,
+): string | undefined {
+  return (
+    findCredential(text, shapes) ??
+    findCredential(
+      visible(text).replace(hidingEscape(), (escape) => JSON.parse(`"${escape}"`) as string),
+      shapes,
+    )
+  );
+}
+
+/**
  * Le nom de la première forme que portent les octets d'un fichier, quel que soit son encodage, ou `undefined`. Deux
  * lectures, toutes deux totales (aucun fichier n'est « binaire, donc non lu ») : en UTF-8, un octet invalide devenant
  * U+FFFD, pour ce qu'un texte donne à lire ; puis octet par octet (Latin-1), pour une clé écrite en UTF-16 ou en
  * UTF-32, ou posée parmi des octets qui ne sont pas du texte : `visible` en retire les octets NUL et tout autre octet
- * de contrôle, comme le reste de la classe. Une forme est de l'ASCII : aucune des deux lectures ne dépend de la machine.
+ * de contrôle, comme le reste de la classe. Chacune lit aussi les échappes de JSON (`findWrittenCredential`). Une forme
+ * est de l'ASCII : aucune des deux lectures ne dépend de la machine.
  */
 export function findCredentialInBytes(
   bytes: Uint8Array,
   shapes: readonly CredentialShape[] = CREDENTIAL_SHAPES,
 ): string | undefined {
   return (
-    findCredential(new TextDecoder('utf-8').decode(bytes), shapes) ??
-    findCredential(Buffer.from(bytes).toString('latin1'), shapes)
+    findWrittenCredential(new TextDecoder('utf-8').decode(bytes), shapes) ??
+    findWrittenCredential(Buffer.from(bytes).toString('latin1'), shapes)
   );
 }

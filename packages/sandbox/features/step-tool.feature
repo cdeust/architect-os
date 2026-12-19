@@ -1663,6 +1663,14 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
       And the step stderr does not hold a GitHub token
       And no session was started
 
+    Scenario: a step.json whose JSON writes a key cut by a control character as an escape is refused before any session
+      Given a step folder
+      And the step folder holds a step.json whose build model holds an Anthropic API key cut by a control character
+      When I run the step with the arguments "<folder>"
+      Then the step exits with 2
+      And the step stderr is "architect-os step: STEP_INPUT_CREDENTIAL: step.json contient la forme anthropic-api-key"
+      And no session was started
+
     Scenario: a build report that holds a key is not kept: the step stops in 2, publishes nothing, and the report stays in the streams
       Given a step folder
       And the step folder holds a step.json with a build and the reviews "quality=claude-opus-5-5"

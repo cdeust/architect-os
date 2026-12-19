@@ -2,6 +2,7 @@
 // structurée d'une session neuve, la vérification de l'hôte et le scénario qu'il en écrit. Ni fichier ni processus.
 // Ce qu'une session invente est une donnée : l'hôte l'écrit dans un gabarit fixe de Gherkin, ligne par ligne, et le
 // donne à un exécuteur fixe que le fichier de l'étape nomme. Rien n'en atteint un shell.
+import { readableLine } from '@architect-os/contracts';
 import { z } from 'zod';
 import { refusedPath } from './scout-facts.js';
 import { passed } from './step-checks.js';
@@ -12,14 +13,18 @@ import { quoted } from './quoted.js';
 
 /**
  * Une ligne de Gherkin que l'hôte écrit : aucun caractère de contrôle (C0, DEL, C1), aucun séparateur de ligne ou de
- * paragraphe. Le gabarit seul fait la structure du fichier ; une valeur ne peut pas y commencer une ligne.
+ * paragraphe. Le gabarit seul fait la structure du fichier ; une valeur ne peut pas y commencer une ligne. Cette
+ * expression est celle du schéma donné à la session (`prompts/fresh-inputs.schema.json`) ; l'hôte refuse en plus toute
+ * la classe du contrat (`readableLine`, `unseenCharacters` : format, comme U+202E qui retourne l'ordre d'affichage, et
+ * tout caractère qu'une personne ne voit pas). Le fichier est joué tel quel et gardé pour l'opérateur
+ * (`fresh.feature`) : il ne peut pas passer par `quoted`, et ce qu'il porte se lit tel qu'il est écrit (journal §285).
  */
 function oneLine(): RegExp {
   return /^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]*$/;
 }
 
 /** Une ligne de texte libre d'une ligne : de 1 à `max` caractères. */
-const line = (max: number) => z.string().min(1).max(max).regex(oneLine());
+const line = (max: number) => readableLine(z.string().min(1).max(max).regex(oneLine()));
 
 /**
  * Une ligne d'un bloc de texte d'un step : elle ne porte ni `"""` ni trois accents graves, les deux délimiteurs d'un
@@ -27,13 +32,12 @@ const line = (max: number) => z.string().min(1).max(max).regex(oneLine());
  * l'exécuteur reçoit est celle que la session a écrite.
  */
 const docLine = () =>
-  z
-    .string()
-    .max(500)
-    .regex(oneLine())
-    .refine((text) => !['"""', '```', '\\"\\"\\"'].some((delimiter) => text.includes(delimiter)), {
+  readableLine(z.string().max(500).regex(oneLine())).refine(
+    (text) => !['"""', '```', '\\"\\"\\"'].some((delimiter) => text.includes(delimiter)),
+    {
       error: 'a doc string line holds a delimiter',
-    });
+    },
+  );
 
 /** Le plus d'entrées qu'une étape peut demander : `freshInputs.count` de `step.json` vaut de 1 à ce nombre. */
 export function freshInputsMax(): number {

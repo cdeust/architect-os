@@ -34,7 +34,7 @@ import { hasAdmittedRun } from './runtime-context.js';
 import { factsJsonSchema, parseFacts, verifyFacts } from './scout-facts.js';
 import { freshInputsMax, receiveFreshInputs, renderFreshRequest } from './fresh-inputs.js';
 import { SrtSandboxRunner } from './srt-runner.js';
-import { findCredential } from './credential-shapes.js';
+import { findWrittenCredential } from './credential-shapes.js';
 import { checkPrivateDirectory } from './state-journal.js';
 import type { CheckReport } from './step-checks.js';
 import {
@@ -380,7 +380,7 @@ export const EVIDENCE_MAX_BYTES = 4_194_304;
 
 /** Pourquoi une preuve ne se commite pas, ou `undefined` : une forme de secret, nommée, ou plus de 4 Mio. */
 export function evidenceRefusal(text: string): string | undefined {
-  const shape = findCredential(text);
+  const shape = findWrittenCredential(text);
   if (shape !== undefined) return `SPECIMEN_EVIDENCE_CREDENTIAL ${shape}`;
   if (Buffer.byteLength(text) > EVIDENCE_MAX_BYTES) return 'SPECIMEN_EVIDENCE_TOO_LARGE';
   return undefined;

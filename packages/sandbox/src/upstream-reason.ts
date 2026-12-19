@@ -1,4 +1,4 @@
-import { MODEL_NAME } from '@architect-os/contracts';
+import { MODEL_NAME, unseenCharacters } from '@architect-os/contracts';
 import { findCredential } from './credential-shapes.js';
 import { quoted } from './quoted.js';
 
@@ -67,16 +67,13 @@ export interface RequestSecrets {
 }
 
 /**
- * The characters a reader does not see: format characters and default ignorables (U+200B, U+034F, U+FE0F, U+3164…).
- * Local until the contract's `unseenCharacters` lands with #299: then one class for every reader (journal 284).
- */
-const UNSEEN = /[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
-/**
- * A text as a credential is looked for in it, each character on its own, never composed with its neighbours: unseen
- * characters removed, then compatibility forms decomposed (NFKD) and their marks removed. NFKC would compose a mark
+ * A text as a credential is looked for in it, each character on its own, never composed with its neighbours: the
+ * characters a reader does not see removed, the one class of the contract (`unseenCharacters`: controls, format
+ * characters, private use, unassigned, default ignorables such as U+200B, U+034F, U+FE0F, U+3164; journal §285), then
+ * compatibility forms decomposed (NFKD) and their marks removed. NFKC would compose a mark
  * with the character before it, and break a run that the quote still writes whole. Case is kept: shapes need it.
  */
-const bare = (text: string) => text.replace(UNSEEN, '').normalize('NFKD').replace(/\p{M}/gu, '');
+const bare = (text: string) => text.replace(unseenCharacters(), '').normalize('NFKD').replace(/\p{M}/gu, '');
 /**
  * A bare text in one case, to compare credentials in any case: lower then upper, since `ẞ` has no upper of its own
  * (`ẞ`, `ß` and `ss` all read `SS`; `ı` reads `I`, as `i` does).

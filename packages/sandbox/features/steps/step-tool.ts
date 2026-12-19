@@ -2183,6 +2183,9 @@ function composed(description: string): string {
     'an Anthropic API key': () => `${['sk', 'ant', 'api03'].join('-')}-${'K'.repeat(24)}`,
     'an OAuth token of Anthropic': () => `${['sk', 'ant', 'oat01'].join('-')}-${'T'.repeat(24)}`,
     'a GitHub token': () => `${['gh', 'p'].join('')}_${'g'.repeat(36)}`,
+    // JSON.stringify writes U+0001 as an escape: in the text of a step.json, the key is cut by six visible characters.
+    'an Anthropic API key cut by a control character': () =>
+      `${['sk', 'ant', 'a'].join('-')}${String.fromCharCode(1)}pi03-${'K'.repeat(24)}`,
   };
   const shape = shapes[description];
   if (shape !== undefined) return shape();
