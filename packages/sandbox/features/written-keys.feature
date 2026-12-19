@@ -35,6 +35,10 @@ Feature: a key cut by a character no one sees is found where the host writes it 
   Scenario: a key cut both by a character no one sees and by an escape is found in the bytes of a file of UTF-8
     Then a key cut by U+200B and by the escape "\u200b" is found in the bytes of a file of UTF-8
 
+  Scenario: a key cut both by a byte that is no UTF-8 and by an escape is found in the bytes of a file
+    UTF-8 reads the lone byte 0x80 as U+FFFD, which cuts the key; Latin-1 reads it as U+0080, which `visible` removes.
+    Then a key cut by the byte 0x80 and by the escape "\u200b" is found in the bytes of a file
+
   Scenario: a shape that begins with a hexadecimal digit is read in the text too, where an escape would take it
     Then with the one shape "AKIA[0-9]{4}", the text "\uAAAAKIA1234" holds it as written
 

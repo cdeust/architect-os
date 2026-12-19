@@ -44,6 +44,11 @@ const HELD: Record<
   'a policy one byte above its bound': { kind: 'file', bytes: Buffer.alloc(reviewPolicyMaxBytes() + 1, 'x') },
   'a policy that is not UTF-8': { kind: 'file', bytes: Buffer.from([0x23, 0x20, 0xff, 0x0a]) },
   'a policy that holds the shape of a credential': { kind: 'file', bytes: Buffer.from(KEYED) },
+  // The key as a JSON escape writes it (`\u002d` for its first hyphen): the reading of the repository guard.
+  'a policy that writes a credential with an escape': {
+    kind: 'file',
+    bytes: Buffer.from(KEYED.replace('sk-', 'sk\\u002d')),
+  },
   'a link at the name of the policy': { kind: 'link' },
   'a directory at the name of the policy': { kind: 'directory' },
   'no policy': { kind: 'absent' },

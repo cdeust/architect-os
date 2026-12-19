@@ -160,6 +160,7 @@ Feature: one commit per pass, made by the host on the work branch of the worktre
         | the work of the pass                   | PASS_CREDENTIAL | PASS_CREDENTIAL: "src/key.ts" contient la forme anthropic-api-key     |
         | the brief of the published folder      | PASS_CREDENTIAL | PASS_CREDENTIAL: "steps/p1/brief.md" contient la forme anthropic-api-key |
         | the name of a file                     | PASS_CREDENTIAL | PASS_CREDENTIAL: un chemin de la passe porte la forme anthropic-api-key |
+        | the name of a file, with an escape     | PASS_CREDENTIAL | PASS_CREDENTIAL: un chemin de la passe porte la forme anthropic-api-key |
         | a file whose name holds a format character and a backtick | PASS_CREDENTIAL | PASS_CREDENTIAL: "a\\u200b\\u0060.txt" contient la forme anthropic-api-key |
 
     Scenario Outline: a base of errors whose rule holds a key cut by <character>, written as an escape, is refused

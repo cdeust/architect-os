@@ -26,6 +26,18 @@ Then('a key cut by the escape {string} is found in the bytes of a file of UTF-16
 });
 
 Then(
+  'a key cut by the byte {word} and by the escape {string} is found in the bytes of a file',
+  function (byte: string, escape: string) {
+    const bytes = Buffer.concat([
+      Buffer.from(`${['sk', 'ant', 'ab'].join('-')}`),
+      Buffer.from([Number(byte)]),
+      Buffer.from(`cd${escape}efgh`),
+    ]);
+    assert.equal(findCredentialInBytes(bytes), 'anthropic-key');
+  },
+);
+
+Then(
   'a key cut by {word} and by the escape {string} is found in the bytes of a file of UTF-8',
   function (codePoint: string, escape: string) {
     const key = `${['sk', 'ant', 'ab'].join('-')}${named(codePoint)}cd${escape}efgh`;

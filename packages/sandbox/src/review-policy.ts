@@ -7,7 +7,7 @@
 // Le texte d'une cible est une donnée : il est rendu ligne par ligne en chaînes JSON, comme les contrôles et les
 // revendications, et le bloc dit ce qu'il ne peut pas changer. Aucun schéma ne lui est appliqué : la forme de la
 // politique de ce dépôt (features/steps/review-policy.ts) n'est pas celle d'un dépôt tiers.
-import { findCredential } from './credential-shapes.js';
+import { findWrittenCredential } from './credential-shapes.js';
 import { quoted } from './quoted.js';
 
 /** Le chemin de la politique dans l'arbre d'un dépôt. */
@@ -63,7 +63,7 @@ export function destinationText(
   } catch {
     return { refused: 'NOT_UTF8' };
   }
-  const shape = findCredential(text);
+  const shape = findWrittenCredential(text);
   if (shape !== undefined) return { refused: 'CREDENTIAL', detail: shape };
   return { text };
 }

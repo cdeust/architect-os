@@ -1,8 +1,10 @@
 // Les formes de secrets que le dépôt reconnaît. Un seul fichier descriptif, `.github/claude-review/credential-shapes.json`,
-// les écrit ; ce module en est le lecteur TypeScript (par `findWrittenCredential`, qui lit aussi les échappes de JSON :
-// la passe qui suit un refus, `refusal-brief.ts` ; le magasin des étapes, `step-store.ts` ; les entrées d'une étape,
-// `step-tool.ts` ; la preuve d'un spécimen, `specimen-tool.ts` ; par `findCredentialInBytes`, le commit d'une passe,
-// `pass-commit.ts`, et la garde du dépôt, `features/steps/no-credential-shape.ts`), et la garde des
+// les écrit ; ce module en est le lecteur TypeScript (par `findWrittenCredential`, qui lit aussi les échappes que le
+// dépôt écrit : la passe qui suit un refus, `refusal-brief.ts` ; le magasin des étapes, `step-store.ts` ; les entrées
+// d'une étape, `step-tool.ts` ; la preuve d'un spécimen, `specimen-tool.ts` ; la politique de revue, `review-policy.ts` ;
+// les chemins d'une passe, `pass-commit.ts` ; par `findCredentialInBytes`, les octets d'une passe et la garde du dépôt,
+// `features/steps/no-credential-shape.ts`). `findCredential` seul ne lit que des textes déjà décodés de JSON (les
+// paliers de `tools/watch`, le message d'un amont, `upstream-reason.ts`). La garde des
 // commentaires de la revue CI (`.github/claude-review/comment-guard.py`) en est le lecteur Python. Le fichier vit sous
 // `.github/claude-review/` parce que la revue CI n'extrait que ce dossier, au commit du run, et l'installe à côté de la
 // garde (`.github/workflows/claude-review.yml`). Sources des formes : les préfixes des clés et des jetons OAuth de la

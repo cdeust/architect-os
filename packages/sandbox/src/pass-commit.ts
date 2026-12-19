@@ -14,7 +14,7 @@
 // magasin d'objets chaque blob que l'arbre de la passe ajoute ou change, et refuse la passe, par le nom du fichier et
 // de la forme, jamais par la valeur. Les formes sont celles de `.github/claude-review/credential-shapes.json`, lues par
 // `credential-shapes.ts` : la liste n'a pas de seconde copie.
-import { findCredential, findCredentialInBytes } from './credential-shapes.js';
+import { findCredentialInBytes, findWrittenCredential } from './credential-shapes.js';
 import { quoted } from './quoted.js';
 import { sha256 } from './step-record.js';
 import type { TreeFingerprint } from './tree-fingerprint.js';
@@ -116,7 +116,7 @@ export function passScanMaxBytes(): number {
 function refuseBlobs(blobs: readonly PassBlob[], published: ReadonlyMap<string, string>): void {
   let compared = 0;
   for (const blob of blobs) {
-    const named = findCredential(blob.path);
+    const named = findWrittenCredential(blob.path);
     if (named !== undefined)
       throw new PassRefusal('PASS_CREDENTIAL', `un chemin de la passe porte la forme ${named}`);
     const file = quoted(blob.path);
