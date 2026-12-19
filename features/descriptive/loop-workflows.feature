@@ -1,14 +1,14 @@
 Feature: the loop on GitHub is entered by a file that holds nothing and decided by one from the default branch
   The push of `step/<name>` runs loop-entry.yml, a file of the pushed branch: it holds no permission, no secret and no
-  action, and only completes. Its completion runs loop-stage.yml, which GitHub serves from the default branch: one job,
+  action, and only completes. Its completion runs loop-stage.yml, which GitHub serves from the default branch. The decision job,
   guarded by the push of this repository, which checks out the default branch, may read the contents and the pull
   requests and write a check, and runs `npm run loop -- decide` (docs/design/journal/336.md). The entry declares no
   concurrency: a group would let a later push cancel the entry of a merge, and the stage it would have asked for.
 
   # expected because: journal §336, the entry is the one file of the loop the branch writes, so it holds nothing a
   # branch could use; the stage believes only the head of the run, from the default branch, with the least privilege
-  Scenario: the entry holds nothing and the stage waits for it alone
-    Then the entry of the loop holds no permission, no secret and no action, and the stage waits for it alone
+  Scenario: only a complete Spec decision or a main integration can ask for the isolated exchange
+    Then the loop trusts only its two empty entries and isolates the Spec identity check
 
   Scenario Outline: an entry of the loop <kind> is refused
     Then a copy of the entry of the loop <kind> is refused
@@ -42,6 +42,10 @@ Feature: the loop on GitHub is entered by a file that holds nothing and decided 
       | without the guard of the repository |
       | without the guard of the push       |
       | waiting for another workflow        |
+      | with a probe outside main           |
+      | with an undecided stage             |
+      | with a shared identity              |
+      | with an identity output             |
 
   # expected because: the rules of every workflow of the repository (features/descriptive/workflows.feature), for the
   # two files of the loop, kept here so that the list of the gate does not grow past its file
@@ -55,7 +59,25 @@ Feature: the loop on GitHub is entered by a file that holds nothing and decided 
       | file           |
       | loop-entry.yml |
       | loop-stage.yml |
+      | spec-identity-request.yml |
 
   Scenario: the stage of the loop admits its own project commands
     Given the committed workflow "loop-stage.yml"
     Then each hosted package job provisions its root before setup and admits its project commands
+
+  # §350. Exercise the committed script with only jq and a simulated transport.
+  Scenario Outline: no credential or provider response reaches the log or summary
+    Then the Spec exchange with "<case>" ends at "<last>"
+
+    Examples:
+      | case          | last     |
+      | configuration | none     |
+      | oidc-error    | oidc     |
+      | empty         | oidc     |
+      | redirect      | oidc     |
+      | denied        | exchange |
+      | malformed     | exchange |
+      | expired       | exchange |
+      | missing       | exchange |
+      | multiple      | exchange |
+      | success       | exchange |

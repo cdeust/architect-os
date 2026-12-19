@@ -1,8 +1,10 @@
-// The two workflows of the loop on GitHub (features/descriptive/loop-workflows.feature, docs/design/journal/336.md):
+// The workflows of the loop on GitHub (features/descriptive/loop-workflows.feature, journal §336 and §350):
 // the entry, which the pushed branch holds, holds nothing; the stage, which GitHub serves from the default branch,
 // believes only the head of the run and runs the versioned command with the least the token may do.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { ROOT, Then } from './helpers.js';
@@ -30,6 +32,7 @@ interface Workflow {
 
 const ENTRY = 'loop-entry.yml';
 const STAGE = 'loop-stage.yml';
+const PROBE = 'spec-identity-request.yml';
 const committed = (file: string): string => readFileSync(join(ROOT, '.github/workflows', file), 'utf8');
 
 /** What the entry may be: a trigger on a push of a step branch, with no permission, no secret and no action. */
@@ -46,23 +49,73 @@ function assertEntry(text: string): void {
   for (const step of jobs[0]!.steps ?? []) assert.equal(step.uses, undefined, 'the entry uses an action');
 }
 
-/** What the stage may be: the completion of the entry alone, one job that reads, writes one check and runs the command. */
+/** A push to main can request an authentication check without a decision or a model call. */
+function assertProbe(): void {
+  assert.deepEqual(parse(committed(PROBE)), {
+    name: 'Spec identity request',
+    on: { push: { branches: ['main'], paths: ['.github/workflows/' + STAGE, '.github/workflows/' + PROBE] } },
+    permissions: {},
+    jobs: { request: { 'runs-on': 'ubuntu-24.04', 'timeout-minutes': 1, steps: [{ run: 'true' }] } },
+  });
+}
+
+function assertIdentity(job: Job): void {
+  const script = job.steps?.[0]?.run;
+  assert.ok(script && !script.includes('${{'));
+  assert.deepEqual(job, {
+    name: 'loop / verify Spec identity',
+    needs: 'decide',
+    if: job.if,
+    'runs-on': 'ubuntu-24.04',
+    'timeout-minutes': 2,
+    permissions: { 'id-token': 'write' },
+    steps: [
+      {
+        name: 'Verify the Spec federation rule without invoking a model',
+        shell: 'bash',
+        env: {
+          RULE: '${{ secrets.CLAUDE_SPEC_FEDERATION_RULE_ID }}',
+          ORGANIZATION: '${{ secrets.ANTHROPIC_ORGANIZATION_ID }}',
+          ACCOUNT: '${{ secrets.CLAUDE_SPEC_SERVICE_ACCOUNT_ID }}',
+          WORKSPACE: '${{ secrets.CLAUDE_SPEC_WORKSPACE_ID }}',
+        },
+        run: script,
+      },
+    ],
+  });
+  const guard = job.if?.replace(/\s+/g, ' ');
+  assert.equal(
+    guard,
+    [
+      "${{ !cancelled() && github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/main'",
+      "&& github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository",
+      "&& ( (github.event.workflow_run.path == '.github/workflows/loop-entry.yml' && github.event.workflow_run.event == 'push'",
+      "&& startsWith(github.event.workflow_run.head_branch, 'step/') && needs.decide.result == 'success'",
+      "&& needs.decide.outputs.stage == 'spec' && needs.decide.outputs.execution_sha != ''",
+      "&& needs.decide.outputs.intent_source_sha256 != '' && needs.decide.outputs.intent_feature_sha256 != '')",
+      "|| (github.event.workflow_run.path == '.github/workflows/spec-identity-request.yml'",
+      "&& github.event.workflow_run.head_branch == 'main'",
+      "&& github.event.workflow_run.event == 'push' && needs.decide.result == 'skipped') ) }}",
+    ].join(' '),
+  );
+}
+
+/** Only the decision may read the repository and write a check. */
 function assertStage(text: string, entry: string): void {
   const doc = parse(text) as Workflow;
   const entryName = (parse(entry) as Workflow).name;
   assert.deepEqual(
     doc.on,
-    { workflow_run: { workflows: [entryName], types: ['completed'] } },
+    { workflow_run: { workflows: [entryName, 'Spec identity request'], types: ['completed'] } },
     'the stage waits for another run',
   );
   assert.deepEqual(doc.permissions, {}, 'the stage grants a permission to every job');
-  assert.ok(
-    !/\bsecrets\.|id-token|pull_request_target|download-artifact/.test(text),
-    'the stage names what it must not',
-  );
-  const jobs = Object.values(doc.jobs);
-  assert.equal(jobs.length, 1, 'the stage has more than one job');
-  const job = jobs[0]!;
+  assert.ok(!/pull_request_target|download-artifact/.test(text), 'the stage names what it must not');
+  assert.deepEqual(Object.keys(doc.jobs).sort(), ['decide', 'spec-identity']);
+  const { ['spec-identity']: identity, ...other } = doc.jobs;
+  assertIdentity(identity!);
+  assert.ok(!/\bsecrets\.|id-token/.test(JSON.stringify({ ...doc, jobs: other })));
+  const job = other.decide!;
   assert.deepEqual(
     job.permissions,
     { contents: 'read', 'pull-requests': 'read', checks: 'write' },
@@ -70,6 +123,7 @@ function assertStage(text: string, entry: string): void {
   );
   for (const guard of [
     "workflow_run.event == 'push'",
+    "workflow_run.path == '.github/workflows/loop-entry.yml'",
     'workflow_run.head_repository.full_name == github.repository',
   ])
     assert.ok(job.if?.includes(guard), `the job runs without the guard ${guard}`);
@@ -105,13 +159,11 @@ function assertStage(text: string, entry: string): void {
   );
 }
 
-Then(
-  'the entry of the loop holds no permission, no secret and no action, and the stage waits for it alone',
-  function () {
-    assertEntry(committed(ENTRY));
-    assertStage(committed(STAGE), committed(ENTRY));
-  },
-);
+Then('the loop trusts only its two empty entries and isolates the Spec identity check', function () {
+  assertEntry(committed(ENTRY));
+  assertProbe();
+  assertStage(committed(STAGE), committed(ENTRY));
+});
 
 const at = (text: string, find: string, replace: string): string => {
   assert.ok(text.includes(find), `the committed workflow no longer holds ${JSON.stringify(find)}`);
@@ -170,7 +222,15 @@ const STAGE_BREAKS: Record<string, (yaml: string) => string> = {
   'without the guard of the push': (yaml) =>
     at(yaml, "      github.event.workflow_run.event == 'push'\n      && ", '      '),
   'waiting for another workflow': (yaml) =>
-    at(yaml, '    workflows: [Loop entry]', '    workflows: [Loop entry, Claude review request]'),
+    at(
+      yaml,
+      '    workflows: [Loop entry, Spec identity request]',
+      '    workflows: [Loop entry, Claude review request]',
+    ),
+  'with a probe outside main': (yaml) => at(yaml, "github.event.workflow_run.head_branch == 'main'", 'true'),
+  'with an undecided stage': (yaml) => at(yaml, "needs.decide.outputs.stage == 'spec'", 'true'),
+  'with a shared identity': (yaml) => at(yaml, 'CLAUDE_SPEC_WORKSPACE_ID', 'CLAUDE_REVIEW_WORKSPACE_ID'),
+  'with an identity output': (yaml) => at(yaml, '    needs: decide', '    needs: decide\n    outputs: {}'),
 };
 
 Then('a copy of the entry of the loop {} is refused', function (kind: string) {
@@ -183,4 +243,42 @@ Then('a copy of the stage of the loop {} is refused', function (kind: string) {
   const breakIt = STAGE_BREAKS[kind];
   assert.ok(breakIt !== undefined, `no broken stage named "${kind}"`);
   assert.throws(() => assertStage(breakIt(committed(STAGE)), committed(ENTRY)));
+});
+
+Then('the Spec exchange with {string} ends at {string}', function (trial: string, last: string) {
+  const job = (parse(committed(STAGE)) as Workflow).jobs['spec-identity']!;
+  const stub = readFileSync(join(ROOT, 'features/fixtures/spec-identity.sh'), 'utf8');
+  const dir = mkdtempSync(join(tmpdir(), 'spec-identity-'));
+  const read = (file: string): string =>
+    existsSync(join(dir, file)) ? readFileSync(join(dir, file), 'utf8') : '';
+  try {
+    const jq = spawnSync('/bin/sh', ['-c', 'command -v jq'], { encoding: 'utf8' });
+    assert.equal(jq.status, 0);
+    symlinkSync(jq.stdout.trim(), join(dir, 'jq'));
+    const run = spawnSync('/bin/bash', ['-ec', stub + '\n' + job.steps![0]!.run], {
+      cwd: dir,
+      encoding: 'utf8',
+      env: {
+        PATH: dir,
+        CASE: trial,
+        GITHUB_SHA: 'a'.repeat(40),
+        GITHUB_STEP_SUMMARY: 'summary',
+        ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'private-request',
+        ACTIONS_ID_TOKEN_REQUEST_URL: 'https://runner.invalid/id?job=fixture',
+        RULE: 'private-rule',
+        ORGANIZATION: 'private-org',
+        ACCOUNT: 'private-account',
+        WORKSPACE: trial === 'configuration' ? '' : 'private-workspace',
+      },
+    });
+    assert.ifError(run.error);
+    const summary = read('summary');
+    assert.doesNotMatch(run.stdout + run.stderr + summary, /private-/);
+    assert.equal(run.status, trial === 'success' ? 0 : 1, run.stdout + run.stderr);
+    assert.equal(read('calls'), last === 'none' ? '' : last === 'oidc' ? 'oidc\n' : 'oidc\nexchange\n');
+    if (trial === 'success') assert.ok(summary.includes('a'.repeat(40)));
+    else assert.equal(summary, '');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

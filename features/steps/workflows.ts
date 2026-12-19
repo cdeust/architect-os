@@ -1507,13 +1507,14 @@ const provision = 'sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"';
 
 /**
  * The jobs that check out nothing, a closed list: the two jobs of each entry of the gate that repeat a verdict, and the
- * job that signs the receipt. Without a tree there is no project command to admit: such a job holds no checkout and
+ * job that signs the receipt and the Spec identity check. Without a tree there is no project command to admit. They hold no checkout and
  * no npm, npx or node command.
  */
 const TREELESS: Record<string, string[]> = {
   'gate.yml': ['gate-linux', 'gate-macos'],
   'gate-push.yml': ['gate-linux', 'gate-macos'],
   'gate-run.yml': ['sign'],
+  'loop-stage.yml': ['spec-identity'],
 };
 const PACKAGE_COMMAND = /(?:^|[\s;&|])(?:npm|npx|node)(?=\s)/m;
 

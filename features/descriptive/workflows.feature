@@ -191,13 +191,14 @@ Feature: GitHub workflows
   Scenario: the workflows that exchange an identity token at Anthropic, and the identifiers each names, are a closed table
     The broker has its rule; the two reviews share another, which accepts their two files on the default branch alone
     (journal §185, §5); the @claude bot has a third, which accepts claude.yml there for a comment or an issue
-    (journal §211). The organization is the same. No other workflow names an identifier of a rule, asks the
+    (journal §211). Spec verifies a fourth rule in its own job (§350). The organization is the same. No other workflow names an identifier of a rule, asks the
     runner for the token itself or calls the exchange.
     Then the workflows that exchange an identity token at Anthropic name exactly these identifiers:
       | broker-live.yml            | ANTHROPIC_FEDERATION_RULE_ID ANTHROPIC_ORGANIZATION_ID ANTHROPIC_SERVICE_ACCOUNT_ID ANTHROPIC_WORKSPACE_ID                   |
       | claude-review.yml          | ANTHROPIC_ORGANIZATION_ID CLAUDE_REVIEW_FEDERATION_RULE_ID CLAUDE_REVIEW_SERVICE_ACCOUNT_ID CLAUDE_REVIEW_WORKSPACE_ID |
       | claude-security-review.yml | ANTHROPIC_ORGANIZATION_ID CLAUDE_REVIEW_FEDERATION_RULE_ID CLAUDE_REVIEW_SERVICE_ACCOUNT_ID CLAUDE_REVIEW_WORKSPACE_ID |
       | claude.yml                 | ANTHROPIC_ORGANIZATION_ID CLAUDE_BOT_FEDERATION_RULE_ID CLAUDE_BOT_SERVICE_ACCOUNT_ID CLAUDE_BOT_WORKSPACE_ID |
+      | loop-stage.yml             | ANTHROPIC_ORGANIZATION_ID CLAUDE_SPEC_FEDERATION_RULE_ID CLAUDE_SPEC_SERVICE_ACCOUNT_ID CLAUDE_SPEC_WORKSPACE_ID |
 
   Scenario: the workflows that may ask GitHub for an identity token are a closed list
     The two reviews need the token for the model, under their rule, and the @claude bot under its own (journal §211):
@@ -214,6 +215,7 @@ Feature: GitHub workflows
       | gate.yml                   |
       | gate-push.yml              |
       | gate-run.yml               |
+      | loop-stage.yml             |
 
   Scenario Outline: a line that exchanges an identity token or names the rule is seen: <line>
     Then a line that exchanges an identity token or names the rule is seen: <line>
