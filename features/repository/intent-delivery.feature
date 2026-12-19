@@ -1,0 +1,47 @@
+Feature: submit a ready intent from a Git worktree for independent developer review
+  # Journal §354. No model or GitHub credential is needed to exercise the two jobs.
+  Scenario Outline: the preparation job creates only a new pair of branches
+    Then a hosted intent with "<case>" leaves "<result>" on the Git remote
+
+    Examples:
+      | case             | result     |
+      | ready            | one commit |
+      | retry            | one commit |
+      | draft            | unchanged  |
+      | invalid name     | unchanged  |
+      | occupied step    | unchanged  |
+      | occupied intent  | unchanged  |
+      | moved main       | unchanged  |
+      | folded directory | unchanged  |
+      | occupied path    | unchanged  |
+      | oversized        | unchanged  |
+      | rejected push    | unchanged  |
+
+  Scenario Outline: the App verifies the pull request on first publication and on retry
+    Then the intent publisher with "<case>" stops after "<last>" with result "<result>"
+
+    Examples:
+      | case         | last   | result  |
+      | new          | verify | success |
+      | retry        | verify | success |
+      | app          | none   | refusal |
+      | no-token     | none   | refusal |
+      | step         | none   | refusal |
+      | sha          | none   | refusal |
+      | moved-main   | main   | refusal |
+      | moved-step   | step   | refusal |
+      | moved-intent | intent | refusal |
+      | duplicate    | list   | refusal |
+      | malformed    | list   | refusal |
+      | unavailable  | list   | refusal |
+      | reject       | post   | refusal |
+      | closed       | verify | refusal |
+      | author       | verify | refusal |
+      | human        | verify | refusal |
+      | draft        | verify | refusal |
+      | parent       | verify | refusal |
+      | target       | verify | refusal |
+      | base         | verify | refusal |
+      | fork         | verify | refusal |
+      | branch       | verify | refusal |
+      | head         | verify | refusal |

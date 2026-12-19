@@ -165,45 +165,90 @@ const identityJobs = (doc: Workflow): string[] =>
 const asksIdentity = (doc: Workflow): boolean => identityJobs(doc).length > 0;
 
 const DELIVERY = 'delivery-witness.yml';
+const INTENT_DELIVERY = 'intent-delivery.yml';
 const DELIVERY_KEY = 'AOS_DELIVERY_APP_PRIVATE_KEY';
 
-/** The environment is restricted to main on GitHub. Its key goes only to the token action.
- * The shell gets the witness token. No caller expressions, extra steps, checkout or job credentials. */
-function assertDelivery(doc: Workflow): void {
+/** Only the publisher enters the delivery environment. It never checks out code. */
+function assertDelivery(doc: Workflow, intent: boolean): void {
   const script = doc.jobs['publish']?.steps?.[1]?.run;
   assert.ok(script && !script.includes('${{'), 'the publisher must use only its fixed environment');
+  const guard = [
+    "github.repository == 'cdeust/architect-os'",
+    'github.actor == github.repository_owner',
+    ...(intent ? ['github.triggering_actor == github.repository_owner'] : []),
+    "github.ref == 'refs/heads/main'",
+    ...(intent ? [] : ['github.run_attempt == 1']),
+  ].join(' && ');
   assert.deepEqual(doc, {
-    name: 'Delivery witness',
-    on: { workflow_dispatch: null },
+    name: intent ? 'Intent delivery' : 'Delivery witness',
+    on: {
+      workflow_dispatch: intent
+        ? {
+            inputs: {
+              step: { description: 'Feature name', type: 'string', required: true },
+              intent: { description: 'Complete ready intent in Markdown', type: 'string', required: true },
+            },
+          }
+        : null,
+    },
     permissions: {},
     jobs: {
+      ...(intent
+        ? {
+            prepare: {
+              if: guard,
+              'runs-on': 'ubuntu-24.04',
+              permissions: { contents: 'write' },
+              outputs: { name: '${{ steps.commit.outputs.name }}', head: '${{ steps.commit.outputs.head }}' },
+              steps: [
+                {
+                  uses: 'actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803',
+                  with: { ref: RUN, 'persist-credentials': false },
+                },
+                { run: 'sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"' },
+                {
+                  uses: 'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1',
+                  with: { 'node-version-file': '.nvmrc', 'package-manager-cache': false },
+                },
+                { run: './aos -- npm ci --ignore-scripts' },
+                { run: './aos -- npm exec --no -- tsc -b tools/deliver' },
+                {
+                  name: 'Validate the request and push both new refs atomically',
+                  id: 'commit',
+                  env: { GITHUB_TOKEN: '${{ github.token }}' },
+                  run: './aos -- node scripts/prepare-intent.mjs',
+                },
+              ],
+            },
+          }
+        : {}),
       publish: {
-        if: [
-          "github.repository == 'cdeust/architect-os'",
-          'github.actor == github.repository_owner',
-          "github.ref == 'refs/heads/main'",
-          'github.run_attempt == 1',
-        ].join(' && '),
+        ...(intent ? { needs: 'prepare' } : {}),
+        if: guard,
         environment: 'delivery',
         'runs-on': 'ubuntu-24.04',
         steps: [
           {
-            name: 'Mint the witness installation token',
+            name: intent ? 'Mint a repository-scoped PR token' : 'Mint the witness installation token',
             id: 'app',
             uses: 'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc',
             with: {
               'client-id': '${{ vars.AOS_DELIVERY_APP_CLIENT_ID }}',
               'private-key': '${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}',
               owner: 'cdeust',
-              repositories: 'aos-witness',
-              'permission-contents': 'write',
+              repositories: intent ? 'architect-os' : 'aos-witness',
+              'permission-contents': intent ? 'read' : 'write',
               'permission-pull-requests': 'write',
             },
           },
           {
-            name: 'Publish one file and verify the resulting pull request',
+            name: intent
+              ? 'Open and verify the intent pull request'
+              : 'Publish one file and verify the resulting pull request',
             env: {
-              TARGET: 'cdeust/aos-witness',
+              ...(intent
+                ? { STEP: '${{ needs.prepare.outputs.name }}', HEAD_SHA: '${{ needs.prepare.outputs.head }}' }
+                : { TARGET: 'cdeust/aos-witness' }),
               GH_TOKEN: '${{ steps.app.outputs.token }}',
               APP_SLUG: '${{ steps.app.outputs.app-slug }}',
             },
@@ -235,12 +280,9 @@ function eventsOfPrivileged(files: Record<string, string>): Record<string, strin
       ...secrets.filter((name) => !RULE_IDENTIFIER.test(name)),
       ...keys(doc).filter((key) => STORED_CREDENTIAL.test(key)),
     ];
-    if (file === DELIVERY) assertDelivery(doc);
-    assert.deepEqual(
-      credentials,
-      file === DELIVERY ? [DELIVERY_KEY] : [],
-      `${file} names an unexpected credential`,
-    );
+    const delivery = file === DELIVERY || file === INTENT_DELIVERY;
+    if (delivery) assertDelivery(doc, file === INTENT_DELIVERY);
+    assert.deepEqual(credentials, delivery ? [DELIVERY_KEY] : [], `${file} names an unexpected credential`);
     if (secrets.some((name) => WORKFLOW_RUN_RULE.test(name))) {
       assert.deepEqual(events, ['workflow_run'], `${file} requires the trusted workflow_run event`);
     }
@@ -326,6 +368,9 @@ const THE_JOB = '    runs-on: ubuntu-24.04\n';
 const withStep = (yaml: string, step: string): string => at(yaml, '    steps:\n', `    steps:\n${step}`);
 
 const MAIN_BREAKS: Record<string, (yaml: string) => string> = {
+  'that grants content writes to the intent App': (yaml) =>
+    at(yaml, 'permission-contents: read', 'permission-contents: write'),
+  'that prepares a different commit': (yaml) => at(yaml, 'ref: ${{ github.sha }}', 'ref: main'),
   'that requests every installed repository': (yaml) => at(yaml, '          repositories: aos-witness\n', ''),
   'that requests check publication': (yaml) =>
     at(yaml, 'permission-contents: write', 'permission-checks: write'),
