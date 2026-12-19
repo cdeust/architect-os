@@ -234,6 +234,10 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | skills         | ["secure-api","9-lives"]                               |
         | skills         | ["a","b","c","d","e","f","g","h"]                      |
         | skills         | ["a234567890123456789012345678901234567890123456789012345678901234"] |
+        | operators      | "none"                                                 |
+        | operators      | [1]                                                    |
+        | operators      | [3167767,9007199254740991]                             |
+        | operators      | [1,2,3,4,5,6,7,8]                                      |
 
     Scenario Outline: a label of 64 characters
       Given a delivery target of the base form
@@ -255,6 +259,21 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
       And the delivery target field "skills" is removed
       When the delivery target is <parsed>
       Then the parsed delivery target is the one of the same copy whose skills are written '"none"'
+
+      Examples:
+        | parsed                                   |
+        | parsed                                   |
+        | parsed as a description read on the host |
+
+    # expected because: journal §336, the operators are a key a description may leave out, like the skills: a
+    # description written before it, and the receipt bound to its bytes, stay valid; the loop then refuses to decide
+    Scenario Outline: a copy that leaves out the operators reads as one that writes "none", <parsed>
+      Given a delivery target of the base form
+      And the delivery target field "requires.gate" is set to '"none"'
+      And the delivery target field "appendOnly" is set to '[]'
+      And the delivery target field "operators" is removed
+      When the delivery target is <parsed>
+      Then the parsed delivery target is the one of the same copy whose operators are written '"none"'
 
       Examples:
         | parsed                                   |
@@ -423,6 +442,16 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | skills         | "None"                         | $.skills a requirement is                          |
         | skills         | null                           | $.skills a requirement is                          |
         | skills         | [1]                            | $.skills.0                                         |
+        | operators      | []                             | $.operators                                        |
+        | operators      | [1,2,3,4,5,6,7,8,9]            | $.operators                                        |
+        | operators      | [1,1]                          | $.operators the operators are all different        |
+        | operators      | [0]                            | $.operators.0                                      |
+        | operators      | [-1]                           | $.operators.0                                      |
+        | operators      | [1.5]                          | $.operators.0                                      |
+        | operators      | ["cdeust"]                     | $.operators.0                                      |
+        | operators      | ["3167767"]                    | $.operators.0                                      |
+        | operators      | "cdeust"                       | $.operators a requirement is                       |
+        | operators      | null                           | $.operators a requirement is                       |
         | requires.gate.command    | []                             | $.requires.gate.command                                      |
         | requires.gate.command    | ["a","b","c","d","e","f","g","h","i","j","k","l","m","n","o","p","q"] | $.requires.gate.command        |
         | requires.gate.command    | [""]                           | $.requires.gate.command.0                                    |

@@ -1,0 +1,64 @@
+// What the decision of the loop reads of the forge (docs/design/journal/336.md): one repository, read only. The
+// adapters are the REST API of GitHub (infrastructure/github-forge.ts) and the memory (infrastructure/in-memory-forge.ts);
+// features/forge-contract.feature plays the same history on both.
+
+/** The three documents of a step, in their order: each is `steps/<name>/<document>.md`. */
+export type LoopDocument = 'intent' | 'spec' | 'plan';
+export const DOCUMENTS: readonly LoopDocument[] = ['intent', 'spec', 'plan'];
+
+/** A list the forge could not give whole: never read as complete. */
+export type Truncated = 'truncated';
+
+/** A commit: its parents, the first one first, and each path it changes against its first parent. */
+export interface ForgeCommit {
+  readonly sha: string;
+  readonly parents: readonly string[];
+  /** Each path added, changed or removed against the first parent; both names of a rename. */
+  readonly paths: readonly string[] | Truncated;
+}
+
+/** A pull request into a branch, as the list of the forge gives it now. */
+export interface ForgePull {
+  readonly number: number;
+  readonly headRef: string;
+  /** Null when the repository of the head is gone (a deleted fork). */
+  readonly headRepository: string | null;
+  readonly headSha: string;
+  readonly open: boolean;
+  /** The commit its merge wrote on the branch; null while it is not merged. */
+  readonly mergeCommit: string | null;
+}
+
+/** A review of a pull request, in the order the forge gives them (oldest first). */
+export interface ForgeReview {
+  readonly reviewer: number;
+  readonly state: string;
+  /** The head of the pull request the review was given on. */
+  readonly commit: string;
+}
+
+export interface ForgeReader {
+  /** The commit a branch points at now; undefined when there is no such branch. */
+  branchHead(branch: string): Promise<string | undefined>;
+  commit(sha: string): Promise<ForgeCommit>;
+  /** Every path of the tree of a commit that is not a folder. */
+  tree(sha: string): Promise<readonly string[] | Truncated>;
+  /** Every pull request whose base is `branch`, whatever its state, the oldest first. */
+  pullsInto(branch: string): Promise<readonly ForgePull[]>;
+  /** The numeric identifier of the account that merged a pull request; null when none did, or it is deleted. */
+  mergedBy(number: number): Promise<number | null>;
+  reviews(number: number): Promise<readonly ForgeReview[]>;
+  /** The paths a pull request changes. */
+  pullFiles(number: number): Promise<readonly string[] | Truncated>;
+  /** Whether `head` is `ancestor` or descends from it; false when either is unknown or they share no history. */
+  descends(ancestor: string, head: string): Promise<boolean>;
+}
+
+/** What a merge of an artifact triggers: a stage and the state of the chain that triggered it, or a named refusal. */
+export type LoopDecision =
+  { readonly stage: 'spec' | 'plan' | 'build'; readonly since: string } | { readonly refusal: string };
+
+/** Where the decision is published for the operator: a check on the head commit. */
+export interface DecisionPublisher {
+  publish(head: string, decision: LoopDecision): Promise<void>;
+}

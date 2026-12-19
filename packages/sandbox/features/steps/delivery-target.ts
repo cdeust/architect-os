@@ -43,6 +43,7 @@ const base = (): Record<string, unknown> => ({
   },
   appendOnly: ['docs/design/journal.md'],
   skills: 'none',
+  operators: [3167767],
 });
 
 /** The object that holds the last key of a dotted path, and that key. */
@@ -166,6 +167,20 @@ Then(
     assert.ok(twin.ok, twin.ok ? '' : twin.reason);
     assert.deepStrictEqual(result.target, twin.target);
     assert.equal(result.target.skills, 'none');
+  },
+);
+
+Then(
+  'the parsed delivery target is the one of the same copy whose operators are written {string}',
+  function (this: SandboxWorld, written: string) {
+    const result = parsed(this);
+    assert.ok(result.ok, result.ok ? '' : result.reason);
+    const reading = scene(this).host ? parseDeliveryTarget : parseLauncherDeliveryTarget;
+    const raw = { ...structuredClone(scene(this).raw), operators: JSON.parse(written) as unknown };
+    const twin = reading(raw);
+    assert.ok(twin.ok, twin.ok ? '' : twin.reason);
+    assert.deepStrictEqual(result.target, twin.target);
+    assert.equal(result.target.operators, 'none');
   },
 );
 
