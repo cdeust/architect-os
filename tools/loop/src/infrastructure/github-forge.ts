@@ -82,7 +82,13 @@ async function call<T>(
 ): Promise<T | undefined> {
   const method = options.method ?? 'GET';
   const name = `${method} ${path}`;
-  const response = await send(access, method, `${access.api}/repos/${access.repository}${path}`, name, options.body);
+  const response = await send(
+    access,
+    method,
+    `${access.api}/repos/${access.repository}${path}`,
+    name,
+    options.body,
+  );
   if (options.absent?.includes(response.status)) return undefined;
   return parsedAnswer(response, name, schema);
 }
@@ -207,7 +213,9 @@ export class GitHubForge implements ForgeReader {
     const ref = `refs/heads/${branch}`;
     const path = `/activity?ref=${encodeURIComponent(ref)}&per_page=${PAGE}`;
     // The query names the branch; a change of another one the answer would hold is not read as one of it.
-    const changes = (await linked(this.access, path, activitySchema())).filter((change) => change.ref === ref);
+    const changes = (await linked(this.access, path, activitySchema())).filter(
+      (change) => change.ref === ref,
+    );
     return changes.map((change) => ({
       type: change.activity_type,
       before: change.before,

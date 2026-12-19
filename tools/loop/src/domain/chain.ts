@@ -73,7 +73,9 @@ export async function changeRefusal(
   path: string,
   approval: boolean,
 ): Promise<string | undefined> {
-  const merges = (await forge.pullsInto(context.branch)).filter((pull) => pull.mergeCommit === chain[at]!.sha);
+  const merges = (await forge.pullsInto(context.branch)).filter(
+    (pull) => pull.mergeCommit === chain[at]!.sha,
+  );
   if (merges.length !== 1) return 'NOT_A_PULL_REQUEST';
   const pull = merges[0]!;
   if (pull.headRepository !== context.repository) return 'FORK';

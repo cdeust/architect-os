@@ -115,7 +115,11 @@ const ENTRY_BREAKS: Record<string, (yaml: string) => string> = {
       "        run: 'true'\n      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803\n",
     ),
   'that cancels an entry': (yaml) =>
-    at(yaml, 'permissions: {}\n', 'permissions: {}\n\nconcurrency:\n  group: loop-entry\n  cancel-in-progress: true\n'),
+    at(
+      yaml,
+      'permissions: {}\n',
+      'permissions: {}\n\nconcurrency:\n  group: loop-entry\n  cancel-in-progress: true\n',
+    ),
   'in a concurrency group': (yaml) =>
     at(yaml, 'permissions: {}\n', 'permissions: {}\n\nconcurrency: loop-entry-${{ github.ref }}\n'),
   'on every branch': (yaml) => at(yaml, "    branches: ['step/**']\n", "    branches: ['**']\n"),

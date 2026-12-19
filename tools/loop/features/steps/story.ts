@@ -29,14 +29,7 @@ export interface PullShape {
   readonly by?: number;
   /** `head`: an approval of the operator on the merged head; `earlier`: on a commit before it; `none`. */
   readonly approval?:
-    | 'head'
-    | 'earlier'
-    | 'none'
-    | 'withdrawn'
-    | 'stranger'
-    | 'commented'
-    | 'dismissed'
-    | 'contested';
+    'head' | 'earlier' | 'none' | 'withdrawn' | 'stranger' | 'commented' | 'dismissed' | 'contested';
   readonly base?: string;
   readonly headRepository?: string | null;
   /** Merged by a squash: one commit on the branch, no second parent. */
@@ -126,9 +119,7 @@ export class Story {
   merge(branch: string, shape: PullShape): string {
     const tip = this.refs[branch]!;
     const earlier = this.change(tip, ['draft.md']);
-    const head = shape.rebase
-      ? this.replay(tip, shape.rebase)
-      : this.change(tip, shape.paths, shape.remove);
+    const head = shape.rebase ? this.replay(tip, shape.rebase) : this.change(tip, shape.paths, shape.remove);
     const merged = shape.rebase
       ? this.replay(tip, shape.rebase)
       : shape.squash
@@ -139,7 +130,13 @@ export class Story {
     const by = shape.by ?? OPERATOR;
     if (recorded === 'twice') this.record(branch, 'pr_merge', earlier, merged, by);
     if (recorded !== 'nothing')
-      this.record(branch, recorded === 'push' ? 'push' : 'pr_merge', recorded === 'elsewhere' ? earlier : tip, merged, by);
+      this.record(
+        branch,
+        recorded === 'push' ? 'push' : 'pr_merge',
+        recorded === 'elsewhere' ? earlier : tip,
+        merged,
+        by,
+      );
     this.noteDocument(branch, merged, shape.paths);
     const number = this.addPull(shape, head, { open: false, mergeCommit: merged, branch });
     this.reviews[number] = reviewsOf(shape.approval ?? 'head', head, earlier);
