@@ -27,16 +27,21 @@ type PreparedPlan = ReturnType<typeof preparePlan>;
 
 const sha256 = (document: string) => createHash('sha256').update(document).digest('hex');
 
-/** The words of the host for a value of JSON that is neither a text nor a number, as JSON writes it. */
-const LITERALS: Readonly<Record<string, Said>> = { true: say`true`, false: say`false`, null: say`null` };
-
 /**
- * A value of the exact settings that is no list and no object: a string in a code span, any other as JSON writes it.
- * A boolean or null is said in the host's own words, never as its value (`said.ts`); what is left is a number.
+ * A value of the exact settings that is no list and no object: a string in a code span, any other as JSON writes it, by
+ * its type. A boolean or null is said in the host's own words, never as its value (`said.ts`).
  */
 function scalar(child: unknown): Said {
-  if (typeof child === 'string') return codeSpan(child);
-  return LITERALS[String(child)] ?? say`${child as number}`;
+  switch (typeof child) {
+    case 'string':
+      return codeSpan(child);
+    case 'number':
+      return say`${child}`;
+    case 'boolean':
+      return child ? say`true` : say`false`;
+    default:
+      return say`null`;
+  }
 }
 
 /**
