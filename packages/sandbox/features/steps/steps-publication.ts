@@ -7,6 +7,7 @@ import {
   copyFileSync,
   existsSync,
   lstatSync,
+  linkSync,
   mkdirSync,
   mkdtempSync,
   openSync,
@@ -334,4 +335,52 @@ Then('the repository holds {string} reading {string}', function (path: string, t
 Then('the entry {string} of the repository has the mode {int}', function (path: string, mode: number) {
   const stats = lstatSync(join(own(this).repository, path));
   assert.equal(stats.mode & 0o777, parseInt(String(mode), 8));
+});
+
+Given(
+  'the folder {string} of the repository holds the gates {string}',
+  function (folder: string, files: string) {
+    const target = join(own(this).repository, folder);
+    mkdirSync(target);
+    for (const file of files.split(' ')) writeFileSync(join(target, file), `the gate ${file}\n`);
+  },
+);
+
+/** A link logged relative to steps/, the prepared folder as `<prepared>`. */
+function loggedLinks(world: SandboxWorld, failing?: { file: string; code: string }): Partial<PublishCalls> {
+  const steps = join(own(world).repository, 'steps');
+  const log: string[] = [];
+  world.state['publicationLinks'] = log;
+  const named = (path: string): string => path.slice(steps.length + 1).replace(/^\.demo\.publishing-[^/]+/, '<prepared>');
+  return {
+    link: (from, to) => {
+      if (failing !== undefined && to.endsWith(`/${failing.file}`))
+        throw Object.assign(new Error(`link failed: ${failing.code}`), { code: failing.code });
+      log.push(`link ${named(from)} ${named(to)}`);
+      linkSync(from, to);
+    },
+  };
+}
+
+When(
+  'the host publishes {string} with {string} and {string}, its links logged',
+  function (name: string, first: string, second: string) {
+    attempt(this, loggedLinks(this), name, filesOf([first, second]));
+  },
+);
+
+When(
+  'the link of {string} fails with {string} while publishing {string} with {string} and {string}',
+  function (file: string, code: string, name: string, first: string, second: string) {
+    attempt(this, loggedLinks(this, { file, code }), name, filesOf([first, second]));
+  },
+);
+
+Then('the links were, in order:', function (table: { raw(): string[][] }) {
+  const expected = table.raw().map(([line]) => line);
+  assert.deepEqual(stored<string[]>(this, 'publicationLinks'), expected[0] === 'none' ? [] : expected);
+});
+
+Then('the directory {string} of the repository holds exactly {string}', function (folder: string, names: string) {
+  assert.deepEqual(readdirSync(join(own(this).repository, folder)).sort(), names.split(' '));
 });

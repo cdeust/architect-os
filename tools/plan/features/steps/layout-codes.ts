@@ -10,8 +10,8 @@ import {
   host,
   hostWords,
   textBlock,
-} from '../../src/application/markdown.js';
-import { glossary, inWords } from '../../src/application/readable.js';
+} from '@architect-os/contracts';
+import { glossary, inWords } from '@architect-os/contracts';
 import { settingLines } from '../../src/application/summary.js';
 import { loadPlanForm } from '../../src/infrastructure/forms.js';
 

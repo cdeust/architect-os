@@ -22,6 +22,7 @@ import { loadPlanForm } from '../../src/infrastructure/forms.js';
 import { readStepInputs } from '../../src/infrastructure/step-inputs.js';
 import { publishStepInputs } from '../../src/infrastructure/publish.js';
 import { scenarioAuthority, scenarioHome } from './authority-home.js';
+import { withGatedWorktree } from './gated-worktree.js';
 
 interface World {
   state: Record<string, unknown>;
@@ -68,7 +69,7 @@ async function launch(args: readonly string[], answer?: string): Promise<TextRes
   let out = '';
   let err = '';
   const code = await runPlan({
-    argv: [process.execPath, 'plan', ...args],
+    argv: [process.execPath, 'plan', ...withGatedWorktree(args)],
     ...(answer === undefined ? {} : { readLine: () => answer }),
     stdout: {
       write: (text) => {

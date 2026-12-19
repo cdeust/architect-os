@@ -20,13 +20,14 @@ import { basename, dirname, join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
 import { After, Given, Then, When } from '@cucumber/cucumber';
 import { preparePlan } from '../../src/application/prepare.js';
-import { codeSpan } from '../../src/application/markdown.js';
+import { codeSpan } from '@architect-os/contracts';
 import { renderPlanSummary } from '../../src/application/summary.js';
 import { runAdmit, runPlan } from '../../src/main.js';
 import { AdmissionRefusal } from '@architect-os/sandbox/step-admission-issuer';
 import { productionIssuers } from '../../src/infrastructure/admission.js';
 import { readApprovalLine } from '../../src/infrastructure/decision.js';
 import { scenarioAuthority, scenarioHome } from './authority-home.js';
+import { approvedWorktree, fixtureGit, withGatedWorktree } from './gated-worktree.js';
 import { loadPlanForm } from '../../src/infrastructure/forms.js';
 import { readStepInputs } from '../../src/infrastructure/step-inputs.js';
 import type { PlanForm } from '@architect-os/contracts';
@@ -84,7 +85,7 @@ async function invokePlan(
   let err = '';
   const code = await runPlan(
     {
-      argv: [process.execPath, 'plan', ...args],
+      argv: [process.execPath, 'plan', ...withGatedWorktree(args, readForm)],
       ...(stdin === undefined ? {} : { stdin }),
       stdout: {
         ...(stdoutTTY === undefined ? {} : { isTTY: stdoutTTY }),
@@ -399,7 +400,7 @@ Then('the human Plan command prints usage', function (this: World) {
   assert.equal(item.result?.out, '');
   assert.equal(
     item.result?.err,
-    'architect-os plan: usage: plan prepare <define> <proposal> <policy> | plan prepare-graph <define> <proposal> <policy> <absolute-repo> <absolute-codebase-binary> | plan summary <define> <proposal> <policy> | plan approve <define> <proposal> <policy> | plan materialize <define> <proposal> <policy> <folder>\n',
+    'architect-os plan: usage: plan prepare <define> <proposal> <policy> | plan prepare-graph <define> <proposal> <policy> <absolute-repo> <absolute-codebase-binary> | plan summary <define> <proposal> <policy> | plan approve <define> <proposal> <policy> --worktree <absolute-worktree> | plan materialize <define> <proposal> <policy> <folder>\n',
   );
 });
 
@@ -410,10 +411,18 @@ Then(
     assert.equal(item.result?.code, 0, item.result?.err ?? '');
     assert.equal(
       item.result?.err,
-      '\nType approve to approve this displayed Plan: Approved: decision recorded in the host authority directory.\n',
+      '\nType approve to approve this displayed Plan: Approved: the Plan committed on its work branch, the decision recorded in the host authority directory.\n',
     );
     const summary = await invokePlan(['summary', item.define, item.proposal, item.policy]);
     assert.equal(item.result?.out, summary.out);
+    // The gate of the Plan (journal §333): the host committed the displayed Plan, byte for byte, above the gates of
+    // the intent and of the specification, and the approval binds those bytes.
+    const worktree = approvedWorktree(item.define, item.proposal, item.policy);
+    assert.equal(fixtureGit(worktree, ['show', 'HEAD:steps/delivery/plan.md']) + '\n', summary.out);
+    assert.equal(
+      fixtureGit(worktree, ['log', '--format=%s', '-3']),
+      'Approve the plan of the step delivery\nAccept the specification of the step delivery\nAccept the intent of the step delivery',
+    );
     assert.ok(item.result?.out.startsWith('# Plan: `delivery`\n'));
     assert.equal(existsSync(item.decision), true);
     assert.equal(statSync(item.decision).mode & 0o777, 0o600);
@@ -734,11 +743,13 @@ When(
         argv: [
           process.execPath,
           'plan',
-          action,
-          item.define,
-          item.proposal,
-          item.policy,
-          ...(action === 'materialize' ? [item.folder] : []),
+          ...withGatedWorktree([
+            action,
+            item.define,
+            item.proposal,
+            item.policy,
+            ...(action === 'materialize' ? [item.folder] : []),
+          ]),
         ],
         stdout: { write: (text) => (out += text) },
         stderr: { write: (text) => (err += text) },

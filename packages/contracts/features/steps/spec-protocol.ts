@@ -3,7 +3,6 @@ import { Then } from '@cucumber/cucumber';
 import {
   specActionPage,
   specHostAction,
-  specHostAnswer,
   specHostJournal,
   specHostResult,
   specPlanningConfig,
@@ -12,7 +11,6 @@ import {
 const run_id = 'run_def1_2026';
 const digest = '0123456789abcdef'.repeat(4);
 const route = { provider: 'openai', model: 'draft-v2.1:latest' };
-const answer = { run_id, action_sha256: digest, selected: ['one'], freeform: 'detail' };
 const action = { kind: 'write_file', path: 'part.md', content: 'é' };
 
 function invocation(invocation_id: string, effort: string) {
@@ -72,20 +70,25 @@ Then('a Spec action page rejects {string} set to {word}', function (field: strin
   assert.equal(specActionPage.safeParse(page).success, false);
 });
 
-Then('the Spec host answer round-trips its run, digest, selections and freeform', function () {
-  assert.deepEqual(specHostAnswer.parse(answer), answer);
+const acceptance = { answer: 'accept', define_sha256: 'c'.repeat(64), spec_sha256: 'd'.repeat(64) };
+
+Then('a Spec journal with the acceptance of its Define round-trips', function () {
+  const saved = { ...journal('pending'), define_acceptance: acceptance };
+  assert.deepEqual(specHostJournal.parse(saved), saved);
 });
 
-Then('the Spec host answer rejects {string}', function (change: string) {
+Then('a Spec journal refuses the acceptance of its Define with {string}', function (change: string) {
   const invalid: Record<string, object> = {
-    'prefixed run': { run_id: '!' + run_id },
-    'suffixed run': { run_id: run_id + '!' },
-    'prefixed digest': { action_sha256: '!' + digest },
-    'suffixed digest': { action_sha256: digest + '!' },
-    'unrecognized field': { unauthorized: true },
+    'short Define digest': { ...acceptance, define_sha256: 'c'.repeat(63) },
+    'uppercase spec digest': { ...acceptance, spec_sha256: 'D'.repeat(64) },
+    'missing spec digest': { answer: 'accept', define_sha256: acceptance.define_sha256 },
+    'answer stop': { ...acceptance, answer: 'stop' },
+    'no answer': { define_sha256: acceptance.define_sha256, spec_sha256: acceptance.spec_sha256 },
+    'unrecognized field': { ...acceptance, accepted_by: 'operator' },
   };
   assert.ok(Object.hasOwn(invalid, change));
-  assert.equal(specHostAnswer.safeParse({ ...answer, ...invalid[change] }).success, false);
+  const saved = { ...journal('pending'), define_acceptance: invalid[change] };
+  assert.equal(specHostJournal.safeParse(saved).success, false);
 });
 
 function journal(phase: string, model = route.model, session = 'session-1') {

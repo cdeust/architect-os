@@ -162,13 +162,26 @@ export function planningProof(config: SpecPlanningConfig) {
   return proof && 'commit' in proof ? proof : undefined;
 }
 
-export const specHostAnswer = z.strictObject({
-  run_id: specRunId,
-  action_sha256: digest,
-  selected: z.array(id),
-  freeform: z.string(),
-});
-export type SpecHostAnswer = z.infer<typeof specHostAnswer>;
+/**
+ * The question Spec stops on once its review of the Define is done (journal §333): the host shows the specification,
+ * the operator types `accept` or not at the terminal, and the host answers `accept` or `stop`. Spec's contract, byte
+ * for byte (ai-architect-mcp-spec #494, packages/orchestration/src/define-acceptance.ts, DEFINE_ACCEPTANCE_QUESTION):
+ * the same for every run and every Define.
+ */
+export const DEFINE_ACCEPTANCE = 'define_acceptance';
+export const DEFINE_ACCEPTANCE_QUESTION = {
+  kind: 'ask_user',
+  question_id: DEFINE_ACCEPTANCE,
+  header: 'Accept the specification?',
+  description:
+    'The independent review passed this specification; read it with get_pipeline_state format ' +
+    'define_handoff_v1, then accept it to draft the Plan from it unchanged, or stop to end the run.',
+  options: [
+    { label: 'accept', description: 'Draft the Plan from this specification' },
+    { label: 'stop', description: 'End this run; the specification is not accepted' },
+  ],
+  multi_select: false,
+} as const;
 
 // The producer refused this input before allocating a run. Do not retain or print its message.
 const refusalCode = z.literal('plan_policy_too_large');
@@ -183,6 +196,10 @@ export const specHostJournal = z.strictObject({
   policy_skills: policyProof.optional(),
   start_refusal: refusalCode.optional(),
   run_id: specRunId.optional(),
+  /** The Define the operator accepted at the terminal, and the `spec.md` the host committed for it (journal §333). */
+  define_acceptance: z
+    .strictObject({ answer: z.literal('accept'), define_sha256: digest, spec_sha256: digest })
+    .optional(),
   terminal: z
     .strictObject({
       define_sha256: digest,

@@ -42,8 +42,16 @@ function harness(change: string) {
     drafter: account(author, change === 'quota' ? 1 : 2),
     reviewer: account(review, 2),
   });
+  const asked: unknown[] = [];
   const host: SpecHost = {
     async checkStartup() {},
+    verifyIntent: async () => undefined,
+    async ask(question) {
+      asked.push(question);
+      return { selected: ['First'], freeform: '' };
+    },
+    specification: () => assert.fail('unexpected gate of the specification'),
+    acceptSpecification: async () => assert.fail('unexpected gate of the specification'),
     async call(tool, args) {
       if (tool === 'start_pipeline') return JSON.stringify({ run_id });
       if (tool === 'submit_action_result') {
@@ -119,7 +127,7 @@ function harness(change: string) {
       assert.fail('A refused plan must not write a handoff');
     },
   };
-  return { host, config, calls: () => invoked, submitted: () => result };
+  return { host, config, calls: () => invoked, submitted: () => result, asked };
 }
 
 Then('Spec planning handles {string} without an unapproved model call', async function (change: string) {
@@ -201,11 +209,12 @@ Then('Spec planning refuses a batch reissued after acknowledgment', async functi
   assert.equal(calls(), 2);
 });
 
-Then('Spec planning surfaces a clarification with label-only choices', async function () {
-  const { host, config, calls } = harness('clarification');
+Then('Spec planning asks the operator a clarification with label-only choices', async function () {
+  const { host, config, calls, asked, submitted } = harness('clarification');
   const read = host.call;
+  let reads = 0;
   host.call = (tool, args) =>
-    tool === 'get_pipeline_state'
+    tool === 'get_pipeline_state' && ++reads === 1
       ? Promise.resolve(
           JSON.stringify({
             run_id,
@@ -220,9 +229,24 @@ Then('Spec planning surfaces a clarification with label-only choices', async fun
           }),
         )
       : read(tool, args);
-  const outcome = await driveSpec(host, config, false);
-  assert.equal(outcome.status, 'question');
-  assert.deepEqual(outcome.action.options, [{ label: 'First' }, { label: 'Second' }]);
+  // The operator answers at the terminal, and their choice is what the host sends Spec, by its label.
+  assert.equal((await driveSpec(host, config, false)).status, 'needs_attention');
+  assert.deepEqual(asked, [
+    {
+      kind: 'ask_user',
+      question_id: 'clarification_answer',
+      header: 'Select a source',
+      description: 'Which source applies?',
+      options: [{ label: 'First' }, { label: 'Second' }],
+      multi_select: false,
+    },
+  ]);
+  assert.deepEqual(submitted(), {
+    kind: 'user_answer',
+    question_id: 'clarification_answer',
+    selected: ['First'],
+    freeform: '',
+  });
   assert.equal(calls(), 0);
 });
 

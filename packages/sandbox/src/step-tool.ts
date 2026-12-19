@@ -97,6 +97,8 @@ import {
   type RecordedSession,
 } from './step-record.js';
 import { admitPass, commitPass, PassRefusal, type PassRepository } from './pass-commit.js';
+import { repositoryGates, stagedPublication, type StagedPass } from './stage-documents.js';
+import { gitStageRepository } from './stage-repository.js';
 import { gitPassRepository } from './pass-repository.js';
 import { fileStepStore } from './step-store-file.js';
 import {
@@ -191,6 +193,11 @@ export interface StepDependencies {
   readonly stage: (step: string) => FreshStage;
   /** Le dépôt du worktree, où l'hôte commite la passe. */
   readonly repository: PassRepository;
+  /**
+   * Les portes de la branche (journal §333) : l'intent, la spécification puis le Plan commités par l'hôte, et le
+   * `spec.md` et le `plan.md` de l'étape les leurs ; lève un `StageRefusal` sinon.
+   */
+  readonly gates: (pass: StagedPass) => void;
   readonly stdout: Writable;
   readonly stderr: Writable;
 }
@@ -977,11 +984,15 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     const name = basename(resolve(folder));
     if (!isStepName(name))
       throw new Refusal(`le nom de l'étape doit suivre ^[a-z][a-z0-9-]{0,31}$ : ${name}`);
-    if (deps.steps.exists(name)) throw new Refusal(`l'étape ${name} a déjà un dossier dans steps/`);
     // Pris avant toute session, et les textes lus ici sont ceux que l'hôte publiera : jamais relus à la fin.
     const tree = deps.fingerprint();
     // La branche que la passe avancera, et un départ propre : refusés avant toute session.
     const branch = admitPass(deps.repository, tree);
+    // Les portes de la branche, dans l'ordre, et le dossier de la passe libre (journal §333) : avant toute session. Les
+    // documents que les portes ont commités dans ce dossier n'y sont pas écrits de nouveau.
+    const kept = stagedPublication(deps.steps, deps.gates, { name, branch, commit: tree.commit, inputs }, (message) => {
+      throw new Refusal(message);
+    });
     const { base, text: baseText } = readBase(deps);
     // Stryker disable next-line ArrayDeclaration: équivalent: « Stryker was here » ne suit pas l'expression d'une étiquette, aucune entrée ne la porte.
     const tags = step.tags ?? [];
@@ -1250,7 +1261,10 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     });
     // Relu par son propre schéma : ce que la porte refuserait n'entre pas dans le worktree.
     const recordText = json(stepRecordSchema().parse(record));
-    const published = { ...inputs, 'record.json': recordText };
+    const published = {
+      ...Object.fromEntries(Object.entries(inputs).filter(([file]) => !kept.has(file))),
+      'record.json': recordText,
+    };
     deps.steps.publish(name, published);
     // L'empreinte de fin met le travail de la passe et son dossier dans le magasin d'objets ; l'hôte en fait le commit.
     const commit = commitPass(deps.repository, {
@@ -1585,6 +1599,7 @@ export function stepDependencies(proc: CodeProcess, buildSubscription = buildSbx
     steps: stepsFolder(root),
     stage: (step) => freshStage(proc.env, step),
     repository: gitPassRepository(root),
+    gates: repositoryGates(() => gitStageRepository(root)),
     stdout: proc.stdout,
     stderr: proc.stderr,
   };

@@ -2,7 +2,8 @@
 // specification alone, and `plan.md`, the Plan the operator approves (`summary.ts`). Both are laid out by the host from
 // the validated contract, in the words of the Plan form (`tools/plan/plan-form.json`), and nothing in them is written
 // by a model: the text a model wrote is quoted as written, in an indented code block (`markdown.ts`).
-import type { DefineHandoff, PlanForm, PlanSectionKey } from '@architect-os/contracts';
+import { parseDefinePlanningReply, type DefineHandoff } from './define.js';
+import type { PlanForm, PlanSectionKey } from './forms.js';
 import { codeSpan, host, hostWords, textItem, type PageLine } from './markdown.js';
 
 type Requirement = DefineHandoff['requirements'][number];
@@ -228,4 +229,21 @@ export function renderSpecification(form: PlanForm, source: SpecificationSource)
     },
     { acceptance: handoff.acceptance.length },
   );
+}
+
+/** A Define file as Spec signs it (its LF included), its digest, the step it plans and the review of it, if any. */
+export interface DefineDocument {
+  readonly step: string;
+  readonly define: string;
+  readonly define_sha256: string;
+  readonly review: Review | undefined;
+}
+
+/**
+ * `spec.md` of a Define file: the one layout of the gate of the specification, where the operator accepts it before the
+ * Plan is drafted, and of the bundle of the Plan, which must hold the same bytes (journal §333).
+ */
+export function specificationOfDefine(form: PlanForm, source: DefineDocument): string {
+  const { handoff } = parseDefinePlanningReply([{ type: 'text', text: source.define }]);
+  return renderSpecification(form, { ...source, handoff });
 }

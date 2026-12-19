@@ -1,17 +1,23 @@
 import { createHash } from 'node:crypto';
-import type { PlanApprovalDecision, PlanForm } from '@architect-os/contracts';
-import type { preparePlan, SessionView } from './prepare.js';
-import { codeSpan, commandLine, duration, host, textBlock, textItem } from './markdown.js';
 import {
+  codeSpan,
+  commandLine,
   criterionItems,
+  duration,
+  host,
+  hostTable,
   opening,
   PLAN_TEXTS,
   renderDocument,
-  SPECIFICATION_TEXTS,
   requirementItems,
-  hostTable,
+  SPECIFICATION_TEXTS,
+  textBlock,
+  textItem,
+  type PlanApprovalDecision,
+  type PlanForm,
   type SectionContent,
-} from './readable.js';
+} from '@architect-os/contracts';
+import type { preparePlan, SessionView } from './prepare.js';
 
 type PreparedPlan = ReturnType<typeof preparePlan>;
 

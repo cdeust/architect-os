@@ -201,21 +201,18 @@ function handleRequest(flags, booleans) {
 }
 
 function handlePlanSpec(mode, flags) {
+  // Every answer to Spec is typed by the operator at the terminal (journal §333): a file of answers is refused by name.
+  if (flags.has('answer')) return fail('SPEC_ANSWER_ARGUMENT_REFUSED');
   const launcher = verifyLauncher(flags.get('launcher'));
   const worktree = requireAbsolutePath(flags.get('worktree'), 'Worktree path');
   const session = flags.get('session');
   if (!session) throw new Error('--session is required.');
   const specRoot = requireAbsolutePath(flags.get('spec-root'), 'Spec plugin root');
   const requestFile = requireAbsolutePath(flags.get('request'), 'Request file path');
-  const args = [mode, session, specRoot, requestFile];
-  const answerFile = flags.get('answer');
-  if (answerFile !== undefined) {
-    args.push(requireAbsolutePath(answerFile, 'Answer file path'));
-  }
-  // The host (not the model) confirms a private intent before its first Define. A non-terminal
-  // caller still gets the named refusal; legacy text and resume require no confirmation.
-  const result = runAos(launcher, worktree, 'plan:spec', args, {
-    inherit: mode === 'start' && process.stdin.isTTY && process.stderr.isTTY,
+  // The operator accepts the intent and the specification and answers Spec's questions at this terminal; without
+  // one the host refuses by name when a gate or a question comes.
+  const result = runAos(launcher, worktree, 'plan:spec', [mode, session, specRoot, requestFile], {
+    inherit: process.stdin.isTTY && process.stderr.isTTY,
   });
   if (result.stdout) process.stdout.write(result.stdout);
   if (result.stderr) process.stderr.write(result.stderr);
@@ -238,6 +235,8 @@ function handlePlan(action, flags) {
 
   if (action === 'approve') {
     if (!process.stdin.isTTY || !process.stdout.isTTY) return fail('PLAN_APPROVAL_TERMINAL_REQUIRED');
+    // The approved Plan is committed on the work branch of this worktree (journal §333).
+    args.push('--worktree', requireAbsolutePath(flags.get('worktree'), 'Worktree path'));
     const result = runAos(launcher, launcher.launcherDir, 'plan', args, { inherit: true });
     return result.status;
   }

@@ -32,6 +32,9 @@ import { requireStepAdmission } from '../../src/step-admission.js';
 import { FileStepStore } from '../../src/step-store-file.js';
 import { rootOf, runStep, type StepDependencies } from '../../src/step-tool.js';
 import { stepsFolder } from '../../src/steps-folder.js';
+import { commitStage } from '../../src/stage-commit.js';
+import { repositoryGates } from '../../src/stage-documents.js';
+import { gitStageRepository } from '../../src/stage-repository.js';
 import { fingerprintTree, writeTreeFingerprint, type TreeFingerprint } from '../../src/tree-fingerprint.js';
 import { gitInFixture } from '../git-fixture.js';
 import { admittedFixture } from './admission-fixture.js';
@@ -343,6 +346,8 @@ interface Passes {
   parent: string;
   witness?: string;
   builds: number;
+  /** The gates committed on the branch by the host (journal §333): the passes then play against them. */
+  gated?: boolean;
   played: Map<string, { code: number; stdout: string; stderr: string; brief: string; step: string }>;
 }
 const passes = (world: SandboxWorld) => stored<Passes>(world, 'passes');
@@ -444,6 +449,8 @@ async function play(
     steps: stepsFolder(root),
     stage: () => assert.fail('no fresh inputs in these passes'),
     repository: gitPassRepository(root),
+    // The gates of production once the host committed them; a series of passes from no Plan has none to check.
+    gates: p.gated ? repositoryGates(() => gitStageRepository(root)) : () => undefined,
     stdout: out,
     stderr: err,
   };
@@ -473,19 +480,59 @@ When(
   },
 );
 
+/** The accepted intent of the series, as the gate of the intent commits it. */
+const INTENT = '# Intent\n\nKeep a Set in insertion order.\n';
+
+Given(
+  'the host committed the gates of {string} on the branch: its intent, then {string}, then {string}',
+  function (series: string, spec: string, plan: string) {
+    const p = passes(this);
+    const documents: Record<string, string> = {
+      'the spec.md of the Plan': PLAN_DOCUMENTS['spec.md'],
+      'the plan.md of the Plan': PLAN_DOCUMENTS['plan.md'],
+      'another spec.md': '# Specification: p1\n\n- **FR-1**: Keep a Set sorted.\n',
+    };
+    const repository = gitStageRepository(() => rootOf(p.worktree));
+    const gates = [
+      ['intent', INTENT],
+      ['spec', documents[spec]],
+      ['plan', documents[plan]],
+    ] as const;
+    for (const [stage, text] of gates) {
+      assert.ok(text !== undefined, `no document ${stage}`);
+      commitStage(repository, { series, stage, bytes: Buffer.from(text), seconds: SECONDS });
+    }
+    p.gated = true;
+  },
+);
+
+Then('no session of the passes ran', function () {
+  assert.equal(passes(this).builds, 0);
+});
+
+Given('the passes of the worktree check the gates of their branch', function () {
+  passes(this).gated = true;
+});
+
 Then(
-  'the commit of {string} holds its spec.md and plan.md as the folder gave them, and its record hashes them',
+  'the commit of {string} leaves the documents of its gates as they were, and its record hashes them',
   function (name: string) {
     const p = passes(this);
-    const [commit] = passCommits(p) as [string];
+    const commit = passCommits(p).at(-1)!;
     assert.equal(nameOf(p, commit), name);
     const record = JSON.parse(gitInFixture(p.worktree, ['show', `${commit}:steps/${name}/record.json`])) as {
       inputs: Record<string, string>;
     };
-    for (const [file, text] of Object.entries(PLAN_DOCUMENTS)) {
+    for (const [file, text] of Object.entries({ 'intent.md': INTENT, ...PLAN_DOCUMENTS })) {
       assert.equal(gitInFixture(p.worktree, ['show', `${commit}:steps/${name}/${file}`]), text);
-      assert.equal(record.inputs[file], sha256(text));
+      if (file !== 'intent.md') assert.equal(record.inputs[file], sha256(text));
     }
+    // The pass adds its own files and writes none of the gates again: they keep the blobs their gates committed.
+    const changed = gitInFixture(p.worktree, ['diff-tree', '--no-commit-id', '--name-only', '-r', commit])
+      .trim()
+      .split('\n')
+      .filter((path) => path.startsWith('steps/'));
+    assert.deepEqual(changed.sort(), [`steps/${name}/brief.md`, `steps/${name}/record.json`, `steps/${name}/step.json`]);
   },
 );
 

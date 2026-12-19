@@ -16,10 +16,12 @@ import {
   constants,
   fchmodSync,
   fsyncSync,
+  linkSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
   openSync,
+  readdirSync,
   renameSync,
   rmdirSync,
   unlinkSync,
@@ -27,6 +29,7 @@ import {
   type Stats,
 } from 'node:fs';
 import { join } from 'node:path';
+import { onlyStageFiles } from './stage-commit.js';
 
 /** Le dossier `steps/` : un nom d'étape y a-t-il déjà son dossier, et l'y écrire une fois. */
 export interface StepsFolder {
@@ -38,8 +41,13 @@ export interface StepsFolder {
   /** Vrai pour tout ce qui occupe `steps/<nom>`, un lien pendant compris. */
   exists(name: string): boolean;
   /**
+   * Les noms que porte `steps/<nom>/`, `undefined` s'il n'y a rien ; lève si ce n'est pas un dossier ordinaire.
+   */
+  held(name: string): readonly string[] | undefined;
+  /**
    * Pose `steps/<nom>/` avec chaque fichier (nom de fichier -> texte), d'un seul renommage, sans jamais remplacer un
-   * fichier ni un dossier qui en porte un.
+   * fichier ni un dossier qui en porte un. Le dossier des portes (journal §333), qui porte déjà `intent.md`, `spec.md`
+   * et `plan.md` commités, reçoit chaque fichier d'un lien neuf, `record.json` en dernier.
    */
   publish(name: string, files: Readonly<Record<string, string>>): void;
 }
@@ -60,11 +68,14 @@ const NEW_FILE = constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | con
 export interface PublishCalls {
   readonly rename: (from: string, to: string) => void;
   readonly sync: (descriptor: number, path: string) => void;
+  /** Le lien neuf d'un fichier préparé dans le dossier des portes (journal §333), pour relever l'ordre ou échouer. */
+  readonly link: (from: string, to: string) => void;
 }
 
 export const HOST_PUBLISH_CALLS: PublishCalls = {
   rename: (from, to) => renameSync(from, to),
   sync: (descriptor) => fsyncSync(descriptor),
+  link: (from, to) => linkSync(from, to),
 };
 
 /** `lstat` : ce qui est au chemin sans suivre un lien, `undefined` s'il n'y a rien. */
@@ -90,6 +101,67 @@ function writeNew(calls: PublishCalls, path: string, text: string, made: string[
     calls.sync(descriptor, path);
   } finally {
     closeSync(descriptor);
+  }
+}
+
+/**
+ * `record.json` en dernier : sa présence dit que le dossier est entier, pour Deliver comme pour la passe suivante.
+ */
+function recordLast(names: readonly string[]): string[] {
+  return [...names.filter((file) => file !== 'record.json'), ...names.filter((file) => file === 'record.json')];
+}
+
+/** Le dossier de préparation, le dossier des portes et le nom de l'étape. */
+interface Placement {
+  readonly staging: string;
+  readonly folder: string;
+  readonly name: string;
+}
+
+/**
+ * Lie chaque fichier préparé dans le dossier des portes, `record.json` en dernier. Un nom déjà pris fait échouer son
+ * lien (EEXIST) : rien n'est remplacé, et ce que cet appel a lié part, dans l'ordre inverse.
+ */
+function linkInto(calls: PublishCalls, where: Placement, names: readonly string[]): void {
+  const { staging, folder, name } = where;
+  const linked: string[] = [];
+  try {
+    for (const file of recordLast(names)) {
+      calls.link(join(staging, file), join(folder, file));
+      linked.push(join(folder, file));
+    }
+  } catch (error) {
+    for (const path of linked.reverse()) unlinkSync(path);
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new Error(`steps/${name} existe déjà`);
+    throw error;
+  }
+}
+
+/**
+ * Le seul geste visible d'une publication neuve. Un dossier qui n'est pas vide, un fichier ou un lien à ce nom font
+ * échouer le renommage (ENOTEMPTY, EEXIST, ENOTDIR) : rien n'est remplacé. Seul un dossier vide, posé entre le contrôle
+ * et ce geste, serait remplacé, et il ne porte rien.
+ */
+function renameOnto(calls: PublishCalls, staging: string, folder: string, name: string): void {
+  try {
+    calls.rename(staging, folder);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ENOTEMPTY' || code === 'EEXIST' || code === 'ENOTDIR') throw new Error(`steps/${name} existe déjà`);
+    throw error;
+  }
+}
+
+/**
+ * Le dossier de préparation part, et lui seul : ses fichiers, puis lui-même, vide. Un retrait qui échoue laisse un
+ * dossier de préparation, que `.gitignore` écarte ; l'échec d'origine, s'il y en a un, est celui que l'appelant lit.
+ */
+function removeStaging(made: readonly string[], staging: string): void {
+  try {
+    for (const file of made) unlinkSync(file);
+    rmdirSync(staging);
+  } catch {
+    // Rien à ajouter à l'issue de la publication.
   }
 }
 
@@ -121,6 +193,13 @@ export function stepsFolder(root: () => string, calls: PublishCalls = HOST_PUBLI
       if (!present()) mkdirSync(path());
     },
     exists: (name) => present() && entry(join(path(), name)) !== undefined,
+    held(name) {
+      if (!present()) return undefined;
+      const own = entry(join(path(), name));
+      if (own === undefined) return undefined;
+      if (!own.isDirectory()) throw new Error(`steps/${name} n'est pas un dossier ordinaire`);
+      return readdirSync(join(path(), name));
+    },
     publish(name, files) {
       if (!present()) throw new Error('steps a disparu pendant l’étape');
       const names = Object.keys(files);
@@ -128,36 +207,26 @@ export function stepsFolder(root: () => string, calls: PublishCalls = HOST_PUBLI
       const steps = path();
       const folder = join(steps, name);
       // Relu au moment d'écrire : une session de construction a tourné depuis le premier contrôle.
-      if (entry(folder) !== undefined) throw new Error(`steps/${name} existe déjà`);
+      // Un dossier déjà là n'est reçu que s'il est celui des portes : leurs trois fichiers, et rien d'autre.
+      const gates = entry(folder);
+      if (gates !== undefined && !(gates.isDirectory() && onlyStageFiles(readdirSync(folder))))
+        throw new Error(`steps/${name} existe déjà`);
       const staging = mkdtempSync(join(steps, `.${name}${PUBLISHING_INFIX}`));
       // Ce que cet appel a créé dans le dossier de préparation, dans l'ordre : tout ce qu'un échec retire.
       const made: string[] = [];
       try {
         for (const file of names) writeNew(calls, join(staging, file), files[file] as string, made);
         syncDirectory(staging, FOLDER_MODE);
-        try {
-          // Le seul geste visible. Un dossier qui n'est pas vide, un fichier ou un lien à ce nom font échouer le
-          // renommage (ENOTEMPTY, EEXIST, ENOTDIR) : rien n'est remplacé. Seul un dossier vide, posé entre le contrôle
-          // ci-dessus et ce geste, serait remplacé, et il ne porte rien.
-          calls.rename(staging, folder);
-        } catch (error) {
-          const code = (error as NodeJS.ErrnoException).code;
-          if (code === 'ENOTEMPTY' || code === 'EEXIST' || code === 'ENOTDIR')
-            throw new Error(`steps/${name} existe déjà`);
-          throw error;
-        }
+        if (gates !== undefined) linkInto(calls, { staging, folder, name }, names);
+        else renameOnto(calls, staging, folder, name);
       } catch (error) {
-        // Le dossier de préparation part, et lui seul : ses fichiers, puis lui-même, vide. Un retrait qui échoue laisse
-        // un dossier de préparation, que `.gitignore` écarte ; l'échec d'origine passe.
-        try {
-          for (const file of made) unlinkSync(file);
-          rmdirSync(staging);
-        } catch {
-          // L'échec d'origine est celui que l'appelant doit lire.
-        }
+        removeStaging(made, staging);
         throw error;
       }
-      syncDirectory(steps);
+      if (gates === undefined) return syncDirectory(steps);
+      // Les fichiers sont liés dans le dossier des portes : la préparation n'en garde que des noms en double.
+      syncDirectory(folder);
+      removeStaging(made, staging);
     },
   };
 }

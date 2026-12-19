@@ -1,0 +1,174 @@
+// L'adaptateur en mémoire du port `StageRepository` (stage-commit.ts) : un dépôt de commits, de branches et d'un
+// worktree tenus dans des tables, que le contrat (stage-repository.feature) joue comme l'adaptateur git.
+import { createHash } from 'node:crypto';
+import type { PassCommitRequest, PassHead } from './pass-commit.js';
+import { PASS_IDENTITY } from './pass-commit.js';
+import type { StageChange, StageCommitInfo, StageEntry, StageRepository } from './stage-commit.js';
+
+type Tree = ReadonlyMap<string, StageEntry>;
+
+interface MemoryCommit extends StageCommitInfo {
+  readonly author: string;
+  readonly tree: string;
+}
+
+const same = (a: StageEntry | undefined, b: StageEntry | undefined) =>
+  a?.mode === b?.mode && a !== undefined && b !== undefined && Buffer.from(a.bytes).equals(Buffer.from(b.bytes));
+
+function equalTrees(a: Tree, b: Tree): boolean {
+  return a.size === b.size && [...a].every(([path, entry]) => same(entry, b.get(path)));
+}
+
+export class InMemoryStageRepository implements StageRepository {
+  private readonly trees = new Map<string, Tree>();
+  private readonly commits = new Map<string, MemoryCommit>();
+  private readonly refs = new Map<string, string>();
+  private branch: string | undefined;
+  private detached = '';
+  /** Les fichiers du worktree, que l'index suit toujours ici. */
+  private files: Map<string, StageEntry>;
+
+  /** Un dépôt sur `branch`, dont le premier commit, écrit par `author`, porte `files`. */
+  constructor(branch: string, files: Readonly<Record<string, string>>, author = 'fixture@example.invalid') {
+    const tree = new Map(Object.entries(files).map(([path, text]) => [path, this.entry(text)]));
+    const first = this.store({ parents: [], author, subject: 'first', body: '', tree: this.keep(tree) });
+    this.refs.set(branch, first);
+    this.branch = branch;
+    this.files = new Map(tree);
+  }
+
+  private entry(text: string, mode = '100644'): StageEntry {
+    return { mode, bytes: Buffer.from(text) };
+  }
+
+  private keep(tree: Tree): string {
+    const id = `tree-${this.trees.size + 1}`;
+    this.trees.set(id, new Map(tree));
+    return id;
+  }
+
+  private store(commit: Omit<MemoryCommit, 'commit'>): string {
+    const id = createHash('sha1').update(`${this.commits.size}:${commit.subject}`).digest('hex');
+    this.commits.set(id, { ...commit, commit: id });
+    return id;
+  }
+
+  private commitOf(id: string): MemoryCommit {
+    const found = this.commits.get(id);
+    if (found === undefined) throw new Error(`commit inconnu : ${id}`);
+    return found;
+  }
+
+  private treeOf(commit: string): Tree {
+    return this.trees.get(this.commitOf(commit).tree)!;
+  }
+
+  head(): PassHead {
+    return this.branch === undefined
+      ? { branch: undefined, commit: this.detached }
+      : { branch: this.branch, commit: this.refs.get(this.branch)! };
+  }
+
+  clean(): boolean {
+    return equalTrees(this.files, this.treeOf(this.head().commit));
+  }
+
+  hostCommits(commit: string): StageCommitInfo[] {
+    const found: StageCommitInfo[] = [];
+    for (let at: string | undefined = commit; at !== undefined; at = this.commitOf(at).parents[0]) {
+      const { author, tree: _tree, ...info } = this.commitOf(at);
+      if (author === PASS_IDENTITY.email) found.push(info);
+    }
+    return found;
+  }
+
+  changes(commit: string): StageChange[] {
+    const parent = this.commitOf(commit).parents[0];
+    const before: Tree = parent === undefined ? new Map() : this.treeOf(parent);
+    const after = this.treeOf(commit);
+    const paths = [...new Set([...before.keys(), ...after.keys()])].sort();
+    return paths.flatMap((path): StageChange[] => {
+      const [old, now] = [before.get(path), after.get(path)];
+      if (same(old, now)) return [];
+      if (now === undefined) return [{ path, mode: '000000', status: 'D' }];
+      return [{ path, mode: now.mode, status: old === undefined ? 'A' : 'M' }];
+    });
+  }
+
+  read(commit: string, path: string): StageEntry | undefined {
+    return this.treeOf(commit).get(path);
+  }
+
+  treeWith(commit: string, path: string, bytes: Uint8Array): string {
+    const tree = new Map(this.treeOf(commit));
+    tree.set(path, { mode: '100644', bytes: Buffer.from(bytes) });
+    return this.keep(tree);
+  }
+
+  writeCommit({ tree, parent, subject, body }: PassCommitRequest): string {
+    return this.store({ parents: [parent], author: PASS_IDENTITY.email, subject, body, tree });
+  }
+
+  advance(branch: string, expected: string, commit: string): boolean {
+    if (this.refs.get(branch) !== expected) return false;
+    this.refs.set(branch, commit);
+    return true;
+  }
+
+  checkout(from: string, to: string): void {
+    if (!equalTrees(this.files, this.treeOf(from))) throw new Error('un fichier local a changé');
+    this.files = new Map(this.treeOf(to));
+  }
+
+  // Ce que fait un scénario autour du port : écrire un fichier, détacher la tête, commiter à la main, déplacer la branche.
+
+  /** Un fichier du worktree, que rien ne commite. */
+  write(path: string, text: string, mode = '100644'): void {
+    this.files.set(path, this.entry(text, mode));
+  }
+
+  /** La tête détachée sur son commit. */
+  detach(): void {
+    this.detached = this.head().commit;
+    this.branch = undefined;
+  }
+
+  /** Un commit écrit par `author` au-dessus de la tête, avec `files` changés (le texte `undefined` retire). */
+  commitAs(
+    author: string,
+    message: { subject: string; body: string },
+    files: Readonly<Record<string, string | undefined>>,
+    mode = '100644',
+  ): string {
+    const head = this.head().commit;
+    const tree = new Map(this.treeOf(head));
+    for (const [path, text] of Object.entries(files))
+      if (text === undefined) tree.delete(path);
+      else tree.set(path, this.entry(text, mode));
+    const commit = this.store({ parents: [head], author, ...message, tree: this.keep(tree) });
+    if (this.branch !== undefined) this.refs.set(this.branch, commit);
+    this.files = new Map(tree);
+    return commit;
+  }
+
+  /** Un commit de fusion écrit par `author`, au-dessus de la tête et d'un second parent. */
+  mergeAs(author: string, message: { subject: string; body: string }, second: string): string {
+    const head = this.head().commit;
+    const tree = this.commitOf(head).tree;
+    const commit = this.store({ parents: [head, second], author, ...message, tree });
+    if (this.branch !== undefined) this.refs.set(this.branch, commit);
+    return commit;
+  }
+
+  /** Les parents, l'auteur et le message d'un commit. */
+  describe(commit: string): { parents: readonly string[]; author: string; subject: string; body: string } {
+    const { parents, author, subject, body } = this.commitOf(commit);
+    return { parents, author, subject, body };
+  }
+
+  /** Le texte d'un fichier du worktree, ou `undefined`. */
+  fileText(path: string): string | undefined {
+    const entry = this.files.get(path);
+    return entry === undefined ? undefined : Buffer.from(entry.bytes).toString('utf8');
+  }
+}

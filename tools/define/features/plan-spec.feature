@@ -125,16 +125,16 @@ Feature: npm run plan:spec drives Spec planning through the dispatcher port
       | an older producer          | 2    | SPEC_POLICY_UNAVAILABLE                                                                        |
       | a string policy input      | 2    | SPEC_POLICY_UNAVAILABLE                                                                        |
       | a missing policy target    | 2    | SPEC_POLICY_CHANGED                                                                            |
-      | no argument                | 2    | usage: plan:spec <start\|resume> <session> <prd-gen-plugin-root> <request.json> [answer.json] |
-      | an unknown mode            | 2    | usage: plan:spec <start\|resume> <session> <prd-gen-plugin-root> <request.json> [answer.json] |
-      | an empty session name      | 2    | usage: plan:spec <start\|resume> <session> <prd-gen-plugin-root> <request.json> [answer.json] |
-      | an empty plugin root       | 2    | usage: plan:spec <start\|resume> <session> <prd-gen-plugin-root> <request.json> [answer.json] |
-      | no request                 | 2    | usage: plan:spec <start\|resume> <session> <prd-gen-plugin-root> <request.json> [answer.json] |
-      | an extra argument          | 2    | usage: plan:spec <start\|resume> <session> <prd-gen-plugin-root> <request.json> [answer.json] |
+      | no argument                | 2    | usage: plan:spec <start\|resume> <session> <prd-gen-plugin-root> <request.json>             |
+      | an unknown mode            | 2    | usage: plan:spec <start\|resume> <session> <prd-gen-plugin-root> <request.json>             |
+      | an empty session name      | 2    | usage: plan:spec <start\|resume> <session> <prd-gen-plugin-root> <request.json>             |
+      | an empty plugin root       | 2    | usage: plan:spec <start\|resume> <session> <prd-gen-plugin-root> <request.json>             |
+      | no request                 | 2    | usage: plan:spec <start\|resume> <session> <prd-gen-plugin-root> <request.json>             |
+      | an extra argument          | 2    | usage: plan:spec <start\|resume> <session> <prd-gen-plugin-root> <request.json>             |
       | a missing request file     | 2    | SPEC_REQUEST_INVALID                                                                           |
       | a request that is not JSON | 2    | SPEC_REQUEST_INVALID                                                                           |
       | a request of another shape | 2    | SPEC_REQUEST_INVALID                                                                           |
-      | an answer of another shape | 2    | SPEC_REQUEST_INVALID                                                                           |
+      | a file of answers          | 2    | usage: plan:spec <start\|resume> <session> <prd-gen-plugin-root> <request.json>             |
       | a substituted bundle       | 2    | SPEC_BUNDLE_MISMATCH                                                                           |
       | a request paid by API key  | 2    | SPEC_BILLING_MISMATCH                                                                          |
       | a resume without a journal | 2    | SPEC_RUN_JOURNAL_MISMATCH                                                                      |

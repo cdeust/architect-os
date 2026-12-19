@@ -111,3 +111,47 @@ Feature: steps/<name> is published with one rename
     When the host publishes "demo" with "brief.md=Brief\n" under the umask 077
     Then the entry "steps/demo" of the repository has the mode 0755
     And the entry "steps/demo/brief.md" of the repository has the mode 0644
+
+  # expected because: journal §333, the folder of the gates already holds intent.md, spec.md and plan.md, committed: the first pass of the series adds its files there, each by a new link, record.json last, so that its presence says the folder is whole; nothing of the gates is replaced
+  Scenario: the folder of the gates receives each file of the pass by a new link, record.json last, and keeps its gates
+    Given a repository whose .gitignore is the committed one, with steps/ prepared
+    And the folder "steps/demo" of the repository holds the gates "intent.md spec.md plan.md"
+    When the host publishes "demo" with "record.json={}\n" and "brief.md=Brief\n", its links logged
+    Then the links were, in order:
+      | link <prepared>/brief.md demo/brief.md       |
+      | link <prepared>/record.json demo/record.json |
+    And the directory "steps/demo" of the repository holds exactly "brief.md intent.md plan.md record.json spec.md"
+    And the repository holds "steps/demo/spec.md" reading "the gate spec.md\n"
+    And the repository holds "steps/demo/brief.md" reading "Brief\n"
+    And the entry "steps/demo/brief.md" of the repository has the mode 644
+    And the directory steps/ of the repository holds exactly "demo"
+
+  # expected because: « sans jamais remplacer un fichier ni un dossier qui en porte un » (§14): a folder at the name is received only when it holds the three gates and nothing else
+  Scenario Outline: a folder at the name that is not the folder of the gates is refused: <files>
+    Given a repository whose .gitignore is the committed one, with steps/ prepared
+    And the folder "steps/demo" of the repository holds the gates "<files>"
+    When the host publishes "demo" with "record.json={}\n" and "brief.md=Brief\n", its links logged
+    Then the publication of "demo" is refused with "steps/demo existe déjà"
+    And the links were, in order:
+      | none |
+    And the directory steps/ of the repository holds exactly "demo"
+
+    Examples:
+      | files                              |
+      | intent.md spec.md                  |
+      | intent.md spec.md plan.md brief.md |
+      | brief.md                           |
+
+  # expected because: a link that finds its name taken (EEXIST) refuses the whole publication: the links already made go, so that no partial pass is left beside the gates
+  Scenario Outline: a link that fails with <code> undoes the links made before it, and leaves no prepared folder
+    Given a repository whose .gitignore is the committed one, with steps/ prepared
+    And the folder "steps/demo" of the repository holds the gates "intent.md spec.md plan.md"
+    When the link of "record.json" fails with "<code>" while publishing "demo" with "record.json={}\n" and "brief.md=Brief\n"
+    Then the publication of "demo" <outcome>
+    And the directory "steps/demo" of the repository holds exactly "intent.md plan.md spec.md"
+    And the directory steps/ of the repository holds exactly "demo"
+
+    Examples:
+      | code   | outcome                                  |
+      | EEXIST | is refused with "steps/demo existe déjà" |
+      | EIO    | failed with the code "EIO"               |

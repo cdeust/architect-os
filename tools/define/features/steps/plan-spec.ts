@@ -20,7 +20,7 @@ import { recordedAnswers } from '../../src/infrastructure/in-memory-dispatcher.j
 import { recordedUsage } from '../../src/infrastructure/in-memory-usage-meter.js';
 import { recordedCosts } from '../../src/infrastructure/in-memory-cost-ledger.js';
 import { journalCostLedger } from '../../src/infrastructure/journal-cost-ledger.js';
-import { hostBilling, startAuthProxy } from '@architect-os/sandbox';
+import { hostBilling, InMemoryStageRepository, startAuthProxy } from '@architect-os/sandbox';
 import { createServer, request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { StateJournal } from '@architect-os/sandbox/state-journal';
@@ -95,6 +95,31 @@ function pluginRoot(world: World) {
 }
 type Plugin = ReturnType<typeof pluginRoot>;
 
+/** The work branch of the scenario's planning, in memory, kept across its start and its resumes. */
+function workBranch(world: World, step: string): InMemoryStageRepository {
+  return ((world.state['work branch'] as InMemoryStageRepository | undefined) ??= new InMemoryStageRepository(
+    `step/${step}`,
+    { 'README.md': 'target\n' },
+  ));
+}
+
+/** What the gate of the intent shows a description: its text and its digest, then the prompt (journal §333). */
+function intentGate(feature: string): string {
+  return (
+    'Define input (not Plan approval):\n\n' +
+    feature +
+    '\n\nDefine SHA-256: ' +
+    createHash('sha256').update(feature).digest('hex') +
+    '\nType accept to start Define with this revision, or stop to correct it: '
+  );
+}
+
+/** The standard error after the gate of the intent, which a start that reaches it shows first, once. */
+function withoutIntentGate(stderr: string, feature: string): string {
+  const shown = intentGate(feature);
+  return stderr.startsWith(shown) ? stderr.slice(shown.length) : stderr;
+}
+
 async function inRun(world: World, argv: (p: Plugin) => string[], env: Record<string, string> = {}) {
   const ctx = world.state['runtime fixture'] as { root: string; env: Record<string, string> };
   mkdirSync(join(ctx.root, 'state'), { recursive: true, mode: 0o700 });
@@ -124,33 +149,40 @@ async function inRun(world: World, argv: (p: Plugin) => string[], env: Record<st
   const prior = process.env;
   try {
     process.env = { ...prior, ...ctx.env, ...env };
+    const args = argv(p);
     const code = await runPlanSpec(
       {
-        argv: ['node', 'plan-spec-cli.ts', ...argv(p)],
+        argv: ['node', 'plan-spec-cli.ts', ...args],
         execPath: process.execPath,
+        // The operator at the terminal accepts the intent of a start (journal §333).
+        stdin: Object.assign(Readable.from(['accept\n']), { isTTY: true }),
         stdout: { write: (text: string) => out.push(text) },
-        stderr: { write: (text: string) => err.push(text) },
+        stderr: { isTTY: true, write: (text: string) => err.push(text) },
       },
-      (limitSeconds) => {
-        limits.push(limitSeconds);
-        // As the entry makes it: billed as the host's Claude mode says, read when the dispatcher is made.
-        if (world.state['dispatcher from the mode'] === true) hostBilling(process.env);
-        return answers;
+      {
+        dispatcher(limitSeconds) {
+          limits.push(limitSeconds);
+          // As the entry makes it: billed as the host's Claude mode says, read when the dispatcher is made.
+          if (world.state['dispatcher from the mode'] === true) hostBilling(process.env);
+          return answers;
+        },
+        meter:
+          world.state['meter fails'] === true
+            ? {
+                begin() {
+                  throw Error('the usage journal is not private');
+                },
+              }
+            : ((world.state['meter'] as UsageMeter | undefined) ?? usage),
+        pricing: loadPricing(),
+        ledger: ledgerOf,
+        stages: () => workBranch(world, p.request.plan_step),
       },
-      world.state['meter fails'] === true
-        ? {
-            begin() {
-              throw Error('the usage journal is not private');
-            },
-          }
-        : ((world.state['meter'] as UsageMeter | undefined) ?? usage),
-      loadPricing(),
-      ledgerOf,
     );
     world.state['plan:spec'] = {
       code,
       stdout: out.join(''),
-      stderr: err.join(''),
+      stderr: withoutIntentGate(err.join(''), p.request.feature_description),
       limits,
       turns: recorded.requests.length,
     } satisfies Ran;
@@ -250,8 +282,9 @@ const refusals: Record<string, (p: Plugin) => string[]> = {
     writeFileSync(join(p.root, 'shape.json'), JSON.stringify({ ...p.request, session_limit_seconds: 0 }));
     return ['start', SESSION, p.root, join(p.root, 'shape.json')];
   },
-  'an answer of another shape': (p) => {
-    writeFileSync(join(p.root, 'answer.json'), JSON.stringify({ run_id: 'run_fixture_native' }));
+  // Every answer is typed at the terminal (journal §333): a file of answers, the fifth argument of before, is refused.
+  'a file of answers': (p) => {
+    writeFileSync(join(p.root, 'answer.json'), JSON.stringify({ selected: ['accept'], freeform: '' }));
     return ['resume', SESSION, p.root, p.requestFile, join(p.root, 'answer.json')];
   },
   'a substituted bundle': (p) => {
@@ -437,10 +470,13 @@ async function intentRun(world: World, variant: string) {
         },
         stderr,
       },
-      () => answers,
-      recordedUsage(),
-      loadPricing(),
-      () => recordedCosts(),
+      {
+        dispatcher: () => answers,
+        meter: recordedUsage(),
+        pricing: loadPricing(),
+        ledger: () => recordedCosts(),
+        stages: () => workBranch(world, plugin.request.plan_step),
+      },
     );
     assert.equal(answers.requests.length, 0);
     // A run Spec started ends with the cost of its answers, none here; one refused before has no cost line.
@@ -451,13 +487,18 @@ async function intentRun(world: World, variant: string) {
   try {
     process.env = { ...prior, ...ctx.env };
     const first = await run('start');
+    const intentFile = 'steps/delivery/intent.md';
     if (variant !== 'accept') {
       assert.equal(first.code, 2, first.text);
       assert.equal(first.output, '');
       assert.equal(existsSync(start), false);
       assert.equal(existsSync(journal), false);
+      // An intent refused or declined is never committed.
+      assert.equal(workBranch(world, 'delivery').fileText(intentFile), undefined);
       return first.text;
     }
+    // The gate of the intent: the host committed the accepted text, byte for byte, on the work branch.
+    assert.equal(workBranch(world, 'delivery').fileText(intentFile), corrected);
     const accepted_intent_v1 = { source_sha256, feature_sha256: digest(corrected) };
     assert.equal(first.code, 1, first.text);
     assert.equal(

@@ -12,6 +12,9 @@
 // répertoire d'autorité est jugé par un seul plancher, celui de `authority-floor.ts`, que le lecteur d'un reçu lit aussi.
 // Il donne enfin à lire, sans rien sceller ni rien créer, la preuve de spécimens qu'il dérive pour une étape
 // (`proveStepSpecimens`, journal §151) : celle à laquelle il compare le fichier de l'opérateur.
+import { StageRefusal, type StageRepository } from './stage-commit.js';
+import { requireStageDocuments, type StagedPass } from './stage-documents.js';
+import { gitStageRepository } from './stage-repository.js';
 import {
   closeSync,
   constants,
@@ -161,6 +164,8 @@ export interface AdmissionHost {
   readonly launcherTarget?: () => { readonly path: string; readonly bytes: Buffer } | undefined;
   /** L'environnement du processus hôte pour la vérification du dossier gardé d'une passe suivante. */
   readonly env?: NodeJS.ProcessEnv;
+  /** Le dépôt du worktree, lu pour les commits des portes (journal §333) ; celui de Git par défaut. */
+  readonly stages?: (worktree: string) => StageRepository;
 }
 
 /** L'hôte de production, sur le lanceur de `root` (`packages/sandbox` de ce checkout par défaut). */
@@ -230,6 +235,20 @@ function requireApprovedDocument(
 }
 
 /** La racine canonique du worktree lié et son empreinte, propre. */
+/**
+ * Les portes de l'étape sur sa branche (journal §333) : l'intent, la spécification puis le Plan, chacun commité par
+ * l'hôte et inchangé depuis, et le `spec.md` et le `plan.md` du dossier ceux de leurs portes. Refusé par le code de la
+ * porte sous le préfixe de l'admission (`ADMIT_STAGE_CHAIN_MISSING: spec`) ; un échec de Git, `ADMIT_STAGES_UNREADABLE`.
+ */
+function requireAdmittedStages(host: AdmissionHost, root: string, subject: StagedPass): void {
+  const stages = host.stages ?? ((worktree: string) => gitStageRepository(() => worktree));
+  try {
+    requireStageDocuments(stages(root), subject.commit, subject.name, subject.inputs);
+  } catch (error) {
+    refuse(error instanceof StageRefusal ? `ADMIT_${error.message}` : 'ADMIT_STAGES_UNREADABLE');
+  }
+}
+
 function cleanWorktree(worktree: string, host: AdmissionHost): { root: string; tree: TreeFingerprint } {
   let tree: TreeFingerprint | undefined;
   try {
@@ -566,6 +585,7 @@ function verifiedStep(
     refuse('ADMIT_INPUTS_MISMATCH');
   requireApprovedDocument(approval, inputs);
   const { root, tree } = cleanWorktree(request.worktree, host);
+  requireAdmittedStages(host, root, { name, branch: `step/${name}`, commit: tree.commit, inputs });
   // Un lanceur sous le worktree serait écrit par la session même qu'il lance : son empreinte n'atteste rien.
   if (insideOrUnreadable(host.launcherRoot, root)) refuse('ADMIT_LAUNCHER_INSIDE_WORKTREE');
   const target = verifiedTarget(request.target, root, step, host);

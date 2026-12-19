@@ -1,7 +1,7 @@
 import { lstatSync, readFileSync } from 'node:fs';
 import { findPackageJSON } from 'node:module';
 import { dirname, join } from 'node:path';
-import { parseIntentForm, type IntentForm } from '@architect-os/contracts';
+import { parseIntentForm, parsePlanForm, type IntentForm, type PlanForm } from '@architect-os/contracts';
 import { insideCheckout } from './step-intake.js';
 import { readBoundedFile } from './private-text.js';
 import { checkPrivateDirectory } from './state-journal.js';
@@ -13,6 +13,14 @@ export const defaultIntentFormPath = () =>
 
 export function loadIntentForm(path: string = defaultIntentFormPath()): IntentForm {
   return parseIntentForm(JSON.parse(strict(readFileSync(path))));
+}
+
+/** The form of the displayed Plan, whose words `spec.md` and `plan.md` are laid out in (journal, §282 and §333). */
+export const defaultPlanFormPath = () =>
+  join(dirname(findPackageJSON(import.meta.url)!), '..', '..', 'tools', 'plan', 'plan-form.json');
+
+export function loadPlanForm(path: string = defaultPlanFormPath()): PlanForm {
+  return parsePlanForm(JSON.parse(strict(readFileSync(path))));
 }
 
 /** An intent is a short document; a larger file is not one. */

@@ -9,7 +9,7 @@
 // items of the exact settings, under an item at the margin. Such a block has no fence a text could forge. An identifier the contracts already bound to a closed shape,
 // and a text of one line, are shown in a code span, which GitHub leaves literal too.
 
-import { unseenCharacters } from '@architect-os/contracts';
+import { unseenCharacters } from './text.js';
 
 /**
  * Every character a person cannot read as written (`unseenCharacters`, the class the readers refuse) becomes a visible

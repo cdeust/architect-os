@@ -1,5 +1,7 @@
 import { measureSession } from '../../src/measure.js';
 import { ClaudeBuilder, type Builder } from '../../src/builder.js';
+import { STAGE_FILES } from '../../src/stage-commit.js';
+import { seriesOf } from '../../src/stage-documents.js';
 import assert from 'node:assert/strict';
 import {
   chmodSync,
@@ -136,6 +138,7 @@ interface Step {
   /** What the step published, by step name, and the names that already have a folder in `steps/`. */
   published: Map<string, Record<string, string>>;
   taken: Set<string>;
+  gateRefusal?: Error;
   /** The count of sessions started when the folder steps/ was prepared, once per call. */
   prepared: number[];
   /** The error the root of the worktree throws, when the step is not launched from it. */
@@ -728,9 +731,20 @@ const start = (s: Step, args: string): Promise<void> => {
         s.stage.remove();
       },
     }),
+    // The gates of the branch hold, unless the scenario refuses them (journal §333): stage-documents.feature plays them.
+    gates: () => {
+      if (s.gateRefusal !== undefined) throw s.gateRefusal;
+    },
     steps: {
       prepare: () => void s.prepared.push(s.calls.length),
       exists: (name) => s.taken.has(name),
+      // The folder of the series holds the three files of its gates; a name taken holds a published pass too.
+      held: (name) =>
+        s.taken.has(name)
+          ? [...STAGE_FILES, 'record.json']
+          : name === seriesOf(s.repository.head().branch!)
+            ? [...STAGE_FILES]
+            : undefined,
       publish: (name, files) => {
         if (s.publication !== undefined) throw s.publication;
         s.published.set(name, { ...files });

@@ -25,3 +25,7 @@ export * from './step-series.js';
 export { cacheReadShare, type ModelTokens } from './measure.js';
 export * from './committed-tree.js';
 export { quoted } from './quoted.js';
+export * from './stage-commit.js';
+export { gitStageRepository, stageWorktree } from './stage-repository.js';
+export * from './stage-documents.js';
+export { InMemoryStageRepository } from './in-memory-stage-repository.js';
