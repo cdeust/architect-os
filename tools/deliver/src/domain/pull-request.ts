@@ -3,6 +3,7 @@
 // Pure: the record is read and checked by its schema before it reaches here (`ParseRecord`).
 
 import { createHash } from 'node:crypto';
+import { unseenCharacters } from '@architect-os/contracts';
 import type { Target } from './target.js';
 
 /** A recorded model session in `record.json` (`packages/sandbox/src/step-record.ts`). */
@@ -89,9 +90,9 @@ export function bodyFits(body: string): boolean {
 }
 
 /**
- * A value made inert as text: no control character (a line break would end a row of a table), no format character (a
- * bidirectional override or a zero-width character could reorder what is read or hide a keyword: each becomes U+FFFD,
- * seen), no `@` that mentions an account, no `#` that names an issue, no `:` that starts an address, no keyword that
+ * A value made inert as text: no control character (a line break would end a row of a table), no other character a
+ * person cannot see (the one class of the contract, journal §282: a bidirectional override or a zero-width character
+ * could reorder what is read or hide a keyword, a variation selector carry hidden text; each becomes U+FFFD, seen), no `@` that mentions an account, no `#` that names an issue, no `:` that starts an address, no keyword that
  * closes an issue. A zero-width space is put after each `@`, `#` and `:` and after the first letter of each keyword:
  * what is read stays the same, what GitHub links is gone. `|` would split a cell of a table, and a backtick end a code
  * span: both are replaced.
@@ -99,7 +100,7 @@ export function bodyFits(body: string): boolean {
 export function inert(value: string): string {
   return value
     .replace(/\p{Cc}/gu, ' ')
-    .replace(/\p{Cf}/gu, '\ufffd')
+    .replace(unseenCharacters(), '\ufffd')
     .replace(/`/g, "'")
     .replace(/\|/g, '¦')
     .replace(/[@#:]/g, (sign) => `${sign}​`)

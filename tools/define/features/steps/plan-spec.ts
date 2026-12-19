@@ -20,9 +20,13 @@ import { recordedAnswers } from '../../src/infrastructure/in-memory-dispatcher.j
 import { recordedUsage } from '../../src/infrastructure/in-memory-usage-meter.js';
 import { recordedCosts } from '../../src/infrastructure/in-memory-cost-ledger.js';
 import { journalCostLedger } from '../../src/infrastructure/journal-cost-ledger.js';
-import { hostBilling } from '@architect-os/sandbox';
+import { hostBilling, startAuthProxy } from '@architect-os/sandbox';
+import { createServer, request } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { StateJournal } from '@architect-os/sandbox/state-journal';
 import type { CostLedger } from '../../src/domain/cost-ledger.js';
+import type { UsageMeter } from '../../src/domain/usage-meter.js';
+import { journalUsageMeter } from '../../src/infrastructure/journal-usage-meter.js';
 import { loadPricing } from '../../src/infrastructure/pricing.js';
 import { planningDirectory } from '../../src/planning.js';
 import { fixture, passedProducer } from './spec-host-recovery.js';
@@ -112,6 +116,8 @@ async function inRun(world: World, argv: (p: Plugin) => string[], env: Record<st
     async authorize(...args: Parameters<typeof recorded.authorize>) {
       if (world.state['usage during run']) for (const line of DURING) usage.append(line);
       if (world.state['usage during run'] === 'hostile') usage.append(HOSTILE);
+      for (const line of (world.state['refused lines'] as string[] | undefined) ?? []) usage.append(line);
+      await (world.state['during run'] as (() => Promise<void>) | undefined)?.();
       return recorded.authorize(...args);
     },
   });
@@ -137,7 +143,7 @@ async function inRun(world: World, argv: (p: Plugin) => string[], env: Record<st
               throw Error('the usage journal is not private');
             },
           }
-        : usage,
+        : ((world.state['meter'] as UsageMeter | undefined) ?? usage),
       loadPricing(),
       ledgerOf,
     );
@@ -364,7 +370,8 @@ const corrected = [
   '',
   '## Proposed outcome',
   '',
-  'Download the receipt.',
+  // A variation selector, which no one sees, is echoed as its code (journal, §282).
+  'Download the receipt\ufe0f.',
   '',
   '## Affected users and systems',
   '',
@@ -456,7 +463,7 @@ async function intentRun(world: World, variant: string) {
     assert.equal(
       first.text,
       'Define input (not Plan approval):\n\n' +
-        corrected.replace('\t', '\\u{9}') +
+        corrected.replace('\t', '\\u{9}').replace('\ufe0f', '\\u{fe0f}') +
         '\n\nSource SHA-256: ' +
         source_sha256 +
         '\nDefine SHA-256: ' +
@@ -589,3 +596,88 @@ When(
     await inRun(this, (p) => ['start', SESSION, p.root, p.requestFile], { ARCHITECT_OS_CLAUDE_AUTH: mode });
   },
 );
+
+Given('the proxy recorded during the run the lines:', function (this: World, lines: string) {
+  this.state['refused lines'] = lines.split('\n');
+});
+
+/** The refusal of the API when the account has no credit left, as its documentation writes the body. */
+const CREDIT_REFUSAL =
+  '{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."},"request_id":"req_011CSHoEeqs5C35K2UUqR7Fy"}';
+
+Given(
+  'the account refuses for credit every answer of the run, behind a real auth proxy whose usage journal plan:spec reads',
+  async function (this: World) {
+    const ctx = this.state['runtime fixture'] as { root: string };
+    mkdirSync(join(ctx.root, 'state'), { recursive: true, mode: 0o700 });
+    const upstream = createServer((req, res) => {
+      req.resume();
+      req.on('end', () => {
+        res.writeHead(400, {
+          'content-type': 'application/json',
+          'request-id': 'req_011CSHoEeqs5C35K2UUqR7Fy',
+        });
+        res.end(CREDIT_REFUSAL);
+      });
+    });
+    await new Promise<void>((done) => upstream.listen(0, '127.0.0.1', done));
+    // The journal the entry reads (`usageJournal` of spec.json), under the runtime root of the run.
+    const journal = new StateJournal(ctx.root, '${state}/usage.jsonl');
+    const proxy = await startAuthProxy({
+      upstream: `http://127.0.0.1:${(upstream.address() as AddressInfo).port}`,
+      routes: ['^/v1/messages$'],
+      betas: [],
+      scheme: 'x-api-key',
+      policy: { bodyFields: ['model', 'max_tokens', 'messages'], maxBodyBytes: 1024 },
+      sessionToken: 'session-token',
+      credential: async () => ({ accessToken: 'host-key' }),
+      usageLog: journal,
+    });
+    this.cleanups.push(() => {
+      void proxy.close();
+      upstream.close();
+    });
+    // One answer of a session of the run: a request of 4 tokens, as the client of the session sends it.
+    this.state['during run'] = () =>
+      new Promise<void>((done, fail) => {
+        const sent = request(
+          {
+            host: '127.0.0.1',
+            port: proxy.port,
+            path: '/v1/messages',
+            method: 'POST',
+            headers: { 'content-type': 'application/json', 'x-api-key': 'session-token' },
+          },
+          (res) => {
+            res.resume();
+            res.on('end', done);
+          },
+        );
+        sent.on('error', fail);
+        sent.end(
+          '{"model":"claude-opus-5-5","max_tokens":4,"messages":[{"role":"user","content":"SECRET-PROMPT"}]}',
+        );
+      });
+    this.state['meter'] = journalUsageMeter(journal);
+    this.state['usage journal'] = journal;
+  },
+);
+
+Then(
+  'plan:spec exits with 1, prints the {string} outcome {string}, and names before the cost the line {string}',
+  function (this: World, status: string, reason: string, line: string) {
+    const r = ran(this);
+    assert.equal(costOff(r.stderr), `architect-os plan:spec: ${line}\n`);
+    notReviewed(r, status, reason);
+  },
+);
+
+Then('the standard error names no refused answer', function (this: World) {
+  assert.ok(!ran(this).stderr.includes('refused; the last:'), ran(this).stderr);
+});
+
+Then('the usage journal of the run holds neither the prompt nor a key', function (this: World) {
+  const text = String((this.state['usage journal'] as StateJournal).read());
+  for (const secret of ['SECRET-PROMPT', 'host-key', 'session-token'])
+    assert.ok(!text.includes(secret), secret);
+});

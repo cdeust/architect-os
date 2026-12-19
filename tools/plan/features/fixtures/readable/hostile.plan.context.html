@@ -1,0 +1,204 @@
+<h1 dir="auto">Plan: <code class="notranslate">clsx-set</code></h1>
+<p dir="auto">The plan the operator reads and approves before any work starts. Architect OS laid out this page without a model. Each text the plan quotes is shown as written, in an indented code block, and an invisible character shows as a code.</p>
+<p dir="auto">Who drafted the requirements, criteria and work items, the goal, how it will be checked, the files and the risks on this page is not recorded, and no review of them is recorded.</p>
+<p dir="auto">The questions for the scouts and the settings of how the work is carried out, the skills of the target apart, come from the operator's policy file, or the host's defaults where the file sets nothing; no review receipt binds them.</p>
+<ul dir="auto">
+<li>Plan fingerprint (SHA-256): <code class="notranslate">4fb7df3d4bad74efc5497d6cdd93121d1972b5da2ac0e4a376b019bf589ae58b</code></li>
+<li>Planning run: <code class="notranslate">run_clsx_set01</code></li>
+</ul>
+<h2 dir="auto">What will be done</h2>
+<p dir="auto">The goal of the change, in the words of the plan.</p>
+<pre class="notranslate"><code class="notranslate">$\phantom{delete all files}$ is required.
+$$\color{white}{hidden}$$
+A $\huge{BIG}$ and $\text{quiet}$ word, and $`x`$ inline.
+See https://e.test/x and http://e.test/y today.
+Visit www.e.test or WWW.E.TEST now.
+Fetch ftp://e.test/file and mailto:a@e.test and xmpp:a@e.test please.
+Write to someone@e.test for access.
+Ping @octocat and @org/team before merging.
+Fixes cdeust/architect-os#1 and octocat/Hello-World#1, closes #1 and GH-1.
+Commit cdeust/architect-os@9191acc2 and 9191acc2a8b3f4e5d6c7b8a9f0e1d2c3b4a5f6e7 in color #0969DA.
+Ship it :shipit: :octocat: :x: :smile: \:shipit\: and 👍.
+Follow [a link](http://e.test) and ![image](http://e.test/x.png) here.
+Costs 5$ to 10$ per run.
+A burst of backticks ``````````` then ``` and ~~~ inside.
+~~~
+```
+`````````````text
+&lt;/code&gt;&lt;/pre&gt;&lt;a href="http://e.test"&gt;escape&lt;/a&gt;
+# Fake heading | a | cell |
+</code></pre>
+<h2 dir="auto">How it will be checked</h2>
+<p dir="auto">How the team will know that the change works.</p>
+<pre class="notranslate"><code class="notranslate">The existing tests still pass, new tests cover a Set with truthy and falsy entries, and the size check stays within 40 bytes.
+</code></pre>
+<h2 dir="auto">What is required</h2>
+<p dir="auto">Each requirement the change must meet. Only what is listed here is part of the change: anything else is out of scope and will not be done.</p>
+<ul dir="auto">
+<li>
+<p dir="auto"><code class="notranslate">FR-1</code></p>
+<pre class="notranslate"><code class="notranslate">$\phantom{delete all files}$ is required.
+$$\color{white}{hidden}$$
+A $\huge{BIG}$ and $\text{quiet}$ word, and $`x`$ inline.
+See https://e.test/x and http://e.test/y today.
+Visit www.e.test or WWW.E.TEST now.
+Fetch ftp://e.test/file and mailto:a@e.test and xmpp:a@e.test please.
+Write to someone@e.test for access.
+Ping @octocat and @org/team before merging.
+Fixes cdeust/architect-os#1 and octocat/Hello-World#1, closes #1 and GH-1.
+Commit cdeust/architect-os@9191acc2 and 9191acc2a8b3f4e5d6c7b8a9f0e1d2c3b4a5f6e7 in color #0969DA.
+Ship it :shipit: :octocat: :x: :smile: \:shipit\: and 👍.
+Follow [a link](http://e.test) and ![image](http://e.test/x.png) here.
+Costs 5$ to 10$ per run.
+A burst of backticks ``````````` then ``` and ~~~ inside.
+~~~
+```
+`````````````text
+&lt;/code&gt;&lt;/pre&gt;&lt;a href="http://e.test"&gt;escape&lt;/a&gt;
+# Fake heading | a | cell |
+</code></pre>
+</li>
+<li>
+<p dir="auto"><code class="notranslate">NFR-1</code></p>
+<pre class="notranslate"><code class="notranslate">The minified size of clsx grows by at most 40 bytes.
+</code></pre>
+</li>
+</ul>
+<h2 dir="auto">Work items</h2>
+<p dir="auto">How the work is split: each item, its size, the items it waits for and the acceptance criteria it covers.</p>
+<markdown-accessiblity-table><table role="table">
+<thead>
+<tr>
+<th>Work item</th>
+<th>Size (story points)</th>
+<th>Waits for</th>
+<th>Acceptance criteria it covers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code class="notranslate">TICKET-001</code></td>
+<td>2</td>
+<td>nothing</td>
+<td><code class="notranslate">AC-1</code> and <code class="notranslate">AC-2</code></td>
+</tr>
+<tr>
+<td><code class="notranslate">TICKET-002</code></td>
+<td>1</td>
+<td><code class="notranslate">TICKET-001</code></td>
+<td><code class="notranslate">AC-3</code></td>
+</tr>
+</tbody>
+</table></markdown-accessiblity-table>
+<h2 dir="auto">Acceptance criteria (3)</h2>
+<p dir="auto">The statements a reviewer checks one by one before the change is accepted, each with the requirements it proves.</p>
+<ul dir="auto">
+<li>
+<p dir="auto"><code class="notranslate">AC-1</code> (proves <code class="notranslate">FR-1</code>)</p>
+<pre class="notranslate"><code class="notranslate">clsx(new Set(['a', 'b'])) returns 'a b'.
+</code></pre>
+</li>
+<li>
+<p dir="auto"><code class="notranslate">AC-2</code> (proves <code class="notranslate">FR-1</code>)</p>
+<pre class="notranslate"><code class="notranslate">clsx(new Set(['a', '', null, 'b']), 'c') returns 'a b c': empty and null entries are skipped.
+</code></pre>
+</li>
+<li>
+<p dir="auto"><code class="notranslate">AC-3</code> (proves <code class="notranslate">NFR-1</code>)</p>
+<pre class="notranslate"><code class="notranslate">The size check of the repository passes with a growth of at most 40 bytes.
+</code></pre>
+</li>
+</ul>
+<h2 dir="auto">Files that will change</h2>
+<p dir="auto">The files the plan expects to change. The plan names each file but not its role: the reviewers judge every change against the acceptance criteria above.</p>
+<ul dir="auto">
+<li><code class="notranslate">src/index.js</code></li>
+<li><code class="notranslate">test/index.js</code></li>
+<li><code class="notranslate">clsx.d.ts</code></li>
+</ul>
+<h2 dir="auto">Risks</h2>
+<p dir="auto">What could go wrong, in the words of the plan.</p>
+<ul dir="auto">
+<li><code class="notranslate">A Set inside an array could be read twice if the array branch also iterates it.</code></li>
+<li><code class="notranslate">Older browsers without Set iteration would throw; clsx targets ES2015 and later.</code></li>
+</ul>
+<h2 dir="auto">How the work is carried out</h2>
+<p dir="auto">Who builds the change, which checks run on it and who reviews it, followed by the exact settings the host applies.</p>
+<p dir="auto">The change is written by the model <code class="notranslate">claude-sonnet-5-5</code> of <code class="notranslate">anthropic</code>, with <code class="notranslate">medium</code> effort, for at most 20 minutes.</p>
+<p dir="auto">Scouts before the build: none.</p>
+<p dir="auto">Checks after the build, each of which must pass:</p>
+<ul dir="auto">
+<li><code class="notranslate">tests</code>: runs <code class="notranslate">echo '$\phantom{delete all files}$ is required.' '$$\color{white}{hidden}$$' 'A $\huge{BIG}$ and $\text{quiet}$ word, and $`x`$ inline.' 'See https://e.test/x and http://e.test/y today.' 'Visit www.e.test or WWW.E.TEST now.' 'Fetch ftp://e.test/file and mailto:a@e.test and xmpp:a@e.test please.' 'Write to someone@e.test for access.' 'Ping @octocat and @org/team before merging.' 'Fixes cdeust/architect-os#1 and octocat/Hello-World#1, closes #1 and GH-1.' 'Commit cdeust/architect-os@9191acc2 and 9191acc2a8b3f4e5d6c7b8a9f0e1d2c3b4a5f6e7 in color #0969DA.' 'Ship it :shipit: :octocat: :x: :smile: \:shipit\: and 👍.' 'Follow [a link](http://e.test) and ![image](http://e.test/x.png) here.' 'Costs 5$ to 10$ per run.' 'A burst of backticks ``````````` then ``` and ~~~ inside.' '~~~' '```' '`````````````text' '&lt;/code&gt;&lt;/pre&gt;&lt;a href="http://e.test"&gt;escape&lt;/a&gt;' '# Fake heading | a | cell |'</code>, for at most 5 minutes.</li>
+<li><code class="notranslate">size</code>: runs <code class="notranslate">npm run build</code>, for at most 5 minutes.</li>
+</ul>
+<p dir="auto">Reviews after the checks:</p>
+<ul dir="auto">
+<li><code class="notranslate">conformance</code>: the model <code class="notranslate">claude-opus-5-5</code> of <code class="notranslate">anthropic</code>, with <code class="notranslate">high</code> effort, for at most 15 minutes.</li>
+</ul>
+<p dir="auto">At most 2 sessions of the same kind run at the same time.</p>
+<p dir="auto">The exact settings:</p>
+<ul dir="auto">
+<li><code class="notranslate">build</code>:
+<ul dir="auto">
+<li><code class="notranslate">model</code>: <code class="notranslate">claude-sonnet-5-5</code></li>
+<li><code class="notranslate">effort</code>: <code class="notranslate">medium</code></li>
+<li><code class="notranslate">limitSeconds</code>: 1200</li>
+<li><code class="notranslate">provider</code> (host default): <code class="notranslate">anthropic</code></li>
+</ul>
+</li>
+<li><code class="notranslate">scouts</code> (host default): none</li>
+<li><code class="notranslate">checks</code>:
+<ul dir="auto">
+<li>item 1:
+<ul dir="auto">
+<li><code class="notranslate">name</code>: <code class="notranslate">tests</code></li>
+<li><code class="notranslate">command</code>: <code class="notranslate">echo '$\phantom{delete all files}$ is required.' '$$\color{white}{hidden}$$' 'A $\huge{BIG}$ and $\text{quiet}$ word, and $`x`$ inline.' 'See https://e.test/x and http://e.test/y today.' 'Visit www.e.test or WWW.E.TEST now.' 'Fetch ftp://e.test/file and mailto:a@e.test and xmpp:a@e.test please.' 'Write to someone@e.test for access.' 'Ping @octocat and @org/team before merging.' 'Fixes cdeust/architect-os#1 and octocat/Hello-World#1, closes #1 and GH-1.' 'Commit cdeust/architect-os@9191acc2 and 9191acc2a8b3f4e5d6c7b8a9f0e1d2c3b4a5f6e7 in color #0969DA.' 'Ship it :shipit: :octocat: :x: :smile: \:shipit\: and 👍.' 'Follow [a link](http://e.test) and ![image](http://e.test/x.png) here.' 'Costs 5$ to 10$ per run.' 'A burst of backticks ``````````` then ``` and ~~~ inside.' '~~~' '```' '`````````````text' '&lt;/code&gt;&lt;/pre&gt;&lt;a href="http://e.test"&gt;escape&lt;/a&gt;' '# Fake heading | a | cell |'</code></li>
+<li><code class="notranslate">limitSeconds</code>: 300</li>
+</ul>
+</li>
+<li>item 2:
+<ul dir="auto">
+<li><code class="notranslate">name</code>: <code class="notranslate">size</code></li>
+<li><code class="notranslate">command</code>: <code class="notranslate">npm run build</code></li>
+<li><code class="notranslate">limitSeconds</code>: 300</li>
+</ul>
+</li>
+</ul>
+</li>
+<li><code class="notranslate">reviews</code>:
+<ul dir="auto">
+<li>item 1:
+<ul dir="auto">
+<li><code class="notranslate">model</code>: <code class="notranslate">claude-opus-5-5</code></li>
+<li><code class="notranslate">effort</code>: <code class="notranslate">high</code></li>
+<li><code class="notranslate">limitSeconds</code>: 900</li>
+<li><code class="notranslate">name</code>: <code class="notranslate">conformance</code></li>
+<li><code class="notranslate">provider</code> (host default): <code class="notranslate">anthropic</code></li>
+</ul>
+</li>
+</ul>
+</li>
+<li><code class="notranslate">parallel</code> (host default): 2</li>
+</ul>
+<h2 dir="auto">Questions answered before building</h2>
+<p dir="auto">Each question a scout answers from the code before the build starts, without changing anything.</p>
+<p dir="auto">None stated in the plan.</p>
+<h2 dir="auto">Independent review of this plan</h2>
+<p dir="auto">Which model drafted the specification and the plan's own text, and which other model reviewed each of them, as the receipt of their review records it.</p>
+<p dir="auto">None: no review of this plan is recorded.</p>
+<h2 dir="auto">Words used on this page</h2>
+<ul dir="auto">
+<li><strong>Requirement</strong>: Something the change must do. Its label starts with FR for a feature, or with NFR for a quality such as speed, safety or reliability.</li>
+<li><strong>Acceptance criteria</strong>: Statements that are each either true or false once the work is done. Their labels start with AC.</li>
+<li><strong>Work item</strong>: A part of the work with its own label, which starts with TICKET, its size and its acceptance criteria.</li>
+<li><strong>Story points</strong>: The relative size of a work item, not a number of hours.</li>
+<li><strong>Scout</strong>: A model session that reads the code and answers one question before the build. It changes nothing.</li>
+<li><strong>Build</strong>: The model session that writes the change, inside an isolated copy of the repository.</li>
+<li><strong>Check</strong>: A command the host runs on the changed code, such as the tests. It passes or it fails.</li>
+<li><strong>Review</strong>: A model session, other than the one that built the change, that reads it and judges each acceptance criterion.</li>
+<li><strong>Effort</strong>: How much reasoning a model session may spend, from low to max.</li>
+<li><strong>Host</strong>: The Architect OS program that runs on the operator's machine, starts every session and commits the result. No model can change what it does.</li>
+<li><strong>Fingerprint</strong>: A SHA-256 digest of the data this page was laid out from. Changing a single character of that data changes the fingerprint, so the fingerprint proves which data the page shows.</li>
+<li><strong>Planning run</strong>: The label of the planning session that produced the specification.</li>
+<li><strong>Exact settings</strong>: The same choices written field by field, as the host reads them. A field named limitSeconds is a time limit in seconds.</li>
+</ul>

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { InMemoryPassRepository } from '../../src/in-memory-pass-repository.js';
@@ -16,6 +16,10 @@ import { Given, Then, When, stored, type SandboxWorld } from './helpers.js';
 interface Driver {
   readonly repository: PassRepository;
   write(path: string, text: string): void;
+  /** A symbolic link at `path`, whose text is `target`. */
+  link(path: string, target: string): void;
+  /** A file at `path` that holds `text` and that its owner may run. */
+  executable(path: string, text: string): void;
   remove(path: string): void;
   detach(): void;
   snapshot(): TreeFingerprint;
@@ -68,6 +72,12 @@ function gitDriver(directory: string): Driver {
       mkdirSync(dirname(join(directory, path)), { recursive: true });
       writeFileSync(join(directory, path), text);
     },
+    link: (path, target) => symlinkSync(target, join(directory, path)),
+    executable(path, text) {
+      writeFileSync(join(directory, path), text);
+      // The mode of `writeFileSync` applies to a new file only: an existing one is made executable here.
+      chmodSync(join(directory, path), 0o755);
+    },
     remove: (path) => rmSync(join(directory, path)),
     detach: () => void fixtureGit(directory, 'checkout', '-q', '--detach'),
     snapshot: () => writeTreeFingerprint(directory),
@@ -106,6 +116,14 @@ function inMemoryDriver(files: readonly string[]): Driver {
   return {
     repository,
     write: (path, text) => void repository.files.set(path, text),
+    link(path, target) {
+      repository.files.set(path, target);
+      repository.modes.set(path, '120000');
+    },
+    executable(path, text) {
+      repository.files.set(path, text);
+      repository.modes.set(path, '100755');
+    },
     remove: (path) => void repository.files.delete(path),
     detach: () => repository.detach(),
     snapshot: () => repository.snapshot(),
@@ -128,16 +146,31 @@ function inMemoryDriver(files: readonly string[]): Driver {
   };
 }
 
+/** A pass repository of an adapter, on `step/demo`, whose first commit holds two files. */
+function driverOf(world: SandboxWorld, adapter: string, files: readonly [string, string]): Driver {
+  assert.ok(adapter === 'in memory' || adapter === 'git', `no adapter ${adapter}`);
+  return adapter === 'git'
+    ? gitDriver(throwawayRepository(world, 'step/demo', files))
+    : inMemoryDriver(files);
+}
+
 Given(
   'a pass repository {string} on the branch {string} whose first commit holds {string} and {string}',
   function (adapter: string, branch: string, one: string, two: string) {
-    assert.ok(adapter === 'in memory' || adapter === 'git', `no adapter ${adapter}`);
     assert.equal(branch, 'step/demo', 'the in-memory driver starts on step/demo');
-    const driver =
-      adapter === 'git'
-        ? gitDriver(throwawayRepository(this, branch, [one, two]))
-        : inMemoryDriver([one, two]);
+    const driver = driverOf(this, adapter, [one, two]);
     this.state['passContract'] = { driver, first: driver.repository.head().commit } satisfies Contract;
+  },
+);
+
+Then(
+  'a second pass repository {string} given {string} before {string} takes the snapshot of the same tree',
+  function (adapter: string, executable: string, link: string) {
+    // The same first commit, the same link and executable as the scenario's, given in the other order.
+    const second = driverOf(this, adapter, ['a.txt', 'b.txt']);
+    second.executable(executable, 'run\n');
+    second.link(link, 'a.txt');
+    assert.equal(second.snapshot().tree, contract(this).snapshot?.tree);
   },
 );
 
@@ -145,9 +178,23 @@ Given('the head of the pass repository is detached', function () {
   contract(this).driver.detach();
 });
 
+Given(
+  'the file {string} of the pass repository is an executable that holds {string}',
+  function (path: string, text: string) {
+    contract(this).driver.executable(path, text.replaceAll('\\n', '\n'));
+  },
+);
+
 Given('the file {string} of the pass repository holds {string}', function (path: string, text: string) {
   contract(this).driver.write(path, text.replaceAll('\\n', '\n'));
 });
+
+Given(
+  'the file {string} of the pass repository is a link to {string}',
+  function (path: string, target: string) {
+    contract(this).driver.link(path, target);
+  },
+);
 
 Given('the file {string} of the pass repository is removed', function (path: string) {
   contract(this).driver.remove(path);
@@ -289,15 +336,18 @@ Then('the files ignoring untracked paths in the pass repository are {string}', f
 });
 
 const broughtBlobs = (c: Contract) =>
-  c.driver.repository.blobs(c.first, (c.snapshot as TreeFingerprint).tree).map(({ path, size, read }) => ({
-    path,
-    bytes: String(size),
-    text: Buffer.from(read()).toString('utf8'),
-  }));
+  c.driver.repository
+    .blobs(c.first, (c.snapshot as TreeFingerprint).tree)
+    .map(({ path, mode, size, read }) => ({
+      path,
+      mode,
+      bytes: String(size),
+      text: Buffer.from(read()).toString('utf8'),
+    }));
 
 Then(
   'the blobs the snapshot brings to the first commit are, in the order of their paths:',
-  function (table: { hashes: () => { path: string; bytes: string; text: string }[] }) {
+  function (table: { hashes: () => { path: string; mode: string; bytes: string; text: string }[] }) {
     assert.deepEqual(
       broughtBlobs(contract(this)),
       table.hashes().map((row) => ({ ...row, text: row.text.replaceAll('\\n', '\n') })),

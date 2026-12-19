@@ -32,9 +32,6 @@ import {
 } from '@architect-os/contracts';
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { readApprovalLine } from './decision-line.js';
-import type { Readable } from 'node:stream';
-import { readExtracts, documentNames } from './publication.js';
 import { accountHome } from './account-home.js';
 import { authorityFloor as floorOfAuthority, judgeable } from './authority-floor.js';
 import { basename, dirname, isAbsolute, join, normalize, resolve } from 'node:path';
@@ -59,9 +56,8 @@ import {
 } from './specimen-tool.js';
 import {
   digestFiles,
-  selectedDocuments,
-  admittedExtracts,
-  publicationDigest,
+  manifestFileDigests,
+  planDocumentApproved,
   parseSealedStepAdmission,
   parseSpecimens,
   promptRoutes,
@@ -144,16 +140,6 @@ export interface NextAdmissionRequest {
   readonly worktree: string;
 }
 
-/** A selection, never an approval from the caller. */
-export interface PublicRequest extends AdmissionRequest {
-  readonly sharing: {
-    readonly condition: string;
-    readonly directory: string;
-    readonly stdin: Readable & { readonly isTTY?: boolean };
-    readonly stderr: { readonly isTTY?: boolean; write(text: string): unknown };
-  };
-}
-
 /** Ce que l'émetteur lit de l'hôte. */
 export interface AdmissionHost {
   /** Le texte d'un fichier du lanceur, chemin relatif à `packages/sandbox` : celui que Step lira. */
@@ -217,7 +203,7 @@ export interface IssuedAdmission {
 
 /**
  * Les entrées de l'étape, lues par la fonction même de Step avant ses sessions (`readStepFolder`, avec son lecteur de
- * fichiers) et composées comme `runStep` les compose. Un dossier que Step refuserait (brief ou question vide,
+ * fichiers), celles que `runStep` hache. Un dossier que Step refuserait (brief ou question vide,
  * `STEP_CORRECTNESS_PROVIDER`, `step.json` absent ou refusé, UTF-8 mal formé) n'est pas attesté.
  */
 function folderInputs(folder: string): { step: StepFile; inputs: Record<string, string> } {
@@ -228,15 +214,19 @@ function folderInputs(folder: string): { step: StepFile; inputs: Record<string, 
     // Le refus de Step lui-même : son message reste à Step.
   }
   if (!read) return refuse('ADMIT_STEP_REFUSED');
-  const { step, raw, brief, questions } = read;
-  return {
-    step,
-    inputs: {
-      'brief.md': brief,
-      'step.json': raw,
-      ...Object.fromEntries(step.scouts.map(({ name }, index) => [`scout.${name}.md`, questions[index]!])),
-    },
-  };
+  return { step: read.step, inputs: read.inputs };
+}
+
+/**
+ * `plan.md` est le document que l'opérateur a approuvé, octet pour octet (journal, §282) : rendu de nouveau du même
+ * contrat, il a l'empreinte que l'approbation lue de l'autorité lie. Un document modifié, sans son empreinte, ou rendu
+ * d'un autre contrat n'a pas cette empreinte, et un dossier qui n'en porte pas n'a pas le document approuvé.
+ */
+function requireApprovedDocument(
+  approval: PlanApprovalReceipt,
+  inputs: Readonly<Record<string, string>>,
+): void {
+  if (!planDocumentApproved(approval, digestFiles(inputs))) refuse('ADMIT_PLAN_DOCUMENT_MISMATCH');
 }
 
 /** La racine canonique du worktree lié et son empreinte, propre. */
@@ -526,7 +516,7 @@ function verifyPlannedSkills(root: string, target: AdmittedTarget, expected: Pol
  * d'étape exigé par la cible existe dans le fichier de l'étape.
  */
 function verifiedTarget(targetPath: string, worktreeRoot: string, step: StepFile, host: AdmissionHost) {
-  const { target, checks, required, targetBytes } = targetDescription(
+  const { target, checks, required } = targetDescription(
     targetPath,
     worktreeRoot,
     host.launcherTarget,
@@ -543,7 +533,7 @@ function verifiedTarget(targetPath: string, worktreeRoot: string, step: StepFile
     const played = step.checks.find((check) => check.name === declared.name);
     if (!isDeepStrictEqual(played, declared)) return refuse('ADMIT_TARGET_CHECK_CHANGED');
   }
-  return { target, targetBytes };
+  return target;
 }
 
 /**
@@ -559,7 +549,6 @@ function verifiedStep(
   subject: StepAdmissionSubject;
   specimens: Specimens;
   target: AdmittedTarget;
-  targetBytes: number;
   approval: PlanApprovalDecision;
 } {
   const { plan } = request;
@@ -573,11 +562,13 @@ function verifiedStep(
   if (!isStepName(name) || !isAbsolute(request.folder) || basename(request.folder) !== name)
     refuse('ADMIT_FOLDER_INVALID');
   const { step, inputs } = folderInputs(request.folder);
-  if (!sameFileDigests(plan.manifest.files_sha256, digestFiles(inputs))) refuse('ADMIT_INPUTS_MISMATCH');
+  if (!sameFileDigests(plan.manifest.files_sha256, manifestFileDigests(digestFiles(inputs))))
+    refuse('ADMIT_INPUTS_MISMATCH');
+  requireApprovedDocument(approval, inputs);
   const { root, tree } = cleanWorktree(request.worktree, host);
   // Un lanceur sous le worktree serait écrit par la session même qu'il lance : son empreinte n'atteste rien.
   if (insideOrUnreadable(host.launcherRoot, root)) refuse('ADMIT_LAUNCHER_INSIDE_WORKTREE');
-  const { target, targetBytes } = verifiedTarget(request.target, root, step, host);
+  const target = verifiedTarget(request.target, root, step, host);
   verifyPlannedSkills(root, target, plan.manifest.policy_skills);
   const launcher = readableLauncher(host, step);
   const subject: StepAdmissionSubject = {
@@ -594,7 +585,7 @@ function verifiedStep(
     define_review: plan.define.review,
     plan_review: plan.plan.review,
   };
-  return { subject, specimens: derivedSpecimens(subject, host), target, targetBytes, approval };
+  return { subject, specimens: derivedSpecimens(subject, host), target, approval };
 }
 
 /**
@@ -615,33 +606,25 @@ export function proveStepSpecimens(
  * Émet le reçu d'admission d'une étape dans le répertoire d'autorité, après avoir vérifié tout ce qu'il atteste.
  * Lève un `AdmissionRefusal` nommé, et n'écrit aucun reçu, au premier écart.
  */
-export function issueStepAdmission(request: PublicRequest, host?: AdmissionHost): Promise<IssuedAdmission>;
-export function issueStepAdmission(request: AdmissionRequest, host?: AdmissionHost): IssuedAdmission;
 export function issueStepAdmission(
-  request: AdmissionRequest | PublicRequest,
-  host?: AdmissionHost,
-): IssuedAdmission | Promise<IssuedAdmission>;
-export function issueStepAdmission(
-  request: AdmissionRequest | PublicRequest,
+  request: AdmissionRequest,
   host: AdmissionHost = productionAdmissionHost(),
-): IssuedAdmission | Promise<IssuedAdmission> {
-  // All forms go through the same derivation and the same single write. Only a separate
-  // terminal confirmation can add a publication to a new receipt.
-  const prepare = () => {
-    let declared: Specimens | undefined;
-    try {
-      declared = parseSpecimens(request.specimens);
-    } catch {
-      // Absente ou sans la forme du reçu : aucune preuve de spécimens.
-    }
-    if (!declared) return refuse('ADMIT_SPECIMENS_REQUIRED');
-    const { plan } = request;
-    const { subject, specimens, target, targetBytes, approval } = verifiedStep(request, host);
-    if (!agrees(declared, specimens)) refuse('ADMIT_SPECIMENS_DISAGREE');
-    const { name, worktree: root, tree, inputs, launcher } = subject;
-    let payload: ReturnType<typeof parseStepAdmissionPayload>;
-    try {
-      payload = parseStepAdmissionPayload({
+): IssuedAdmission {
+  let declared: Specimens | undefined;
+  try {
+    declared = parseSpecimens(request.specimens);
+  } catch {
+    // Absente ou sans la forme du reçu : aucune preuve de spécimens.
+  }
+  if (!declared) return refuse('ADMIT_SPECIMENS_REQUIRED');
+  const { plan } = request;
+  const { subject, specimens, target, approval } = verifiedStep(request, host);
+  if (!agrees(declared, specimens)) refuse('ADMIT_SPECIMENS_DISAGREE');
+  const { name, worktree: root, tree, inputs, launcher } = subject;
+  let receipt: StepAdmissionAuthority | undefined;
+  try {
+    receipt = seal(
+      parseStepAdmissionPayload({
         step: name,
         worktree: { root, commit: tree.commit, tree: tree.tree, clean: tree.clean },
         manifest: plan.manifest,
@@ -652,145 +635,17 @@ export function issueStepAdmission(
         plan: plan.plan,
         specimens,
         target,
-      });
-    } catch {
-      return refuse('ADMIT_EVIDENCE_MISMATCH');
-    }
-    return { subject, payload, targetBytes, approval };
-  };
-  const attest = ({ subject, payload }: ReturnType<typeof prepare>) => {
-    let receipt: StepAdmissionAuthority | undefined;
-    try {
-      receipt = seal(payload);
-      // Le jugement même de Step, avant toute écriture : un reçu qu'il refuserait n'est pas émis.
-      requireStepAdmission(receipt, subject);
-    } catch {
-      receipt = undefined;
-    }
-    if (!receipt) return refuse('ADMIT_EVIDENCE_MISMATCH');
-    return receipt;
-  };
-  const issue = (candidate: ReturnType<typeof prepare>) => {
-    const { name, worktree: root } = candidate.subject;
-    const receipt = attest(candidate);
-    const path = join(privateAuthority(host, root), `${name}-${receipt.approved_sha256}.json`);
-    writeNew(path, `${JSON.stringify(receipt)}\n`);
-    return { path, approved_sha256: receipt.approved_sha256 };
-  };
-  if (!('sharing' in request)) return issue(prepare());
-  const { sharing } = request;
-  // The operator names conditions, not claims about the forge. Only Deliver resolves branches,
-  // compares repository metadata, and checks the identity selected by the target.
-  const [id, visibility, work, trial, ...extra] = sharing.condition.split(':');
-  if (extra.length || !id || !/^[1-9][0-9]*$/.test(id)) return refuse('ADMIT_PUBLICATION_ARGUMENT');
-  const observe = (candidate: ReturnType<typeof prepare>) => {
-    const { payload, approval } = candidate;
-    if (insideOrUnreadable(sharing.directory, payload.worktree.root))
-      return refuse('ADMIT_PUBLICATION_REFUSED');
-    const files = readExtracts(sharing.directory, host.uid());
-    const selected = selectedDocuments().parse({
-      version: 1,
-      directory: sharing.directory,
-      audience: {
-        repository: payload.target.repository,
-        base: payload.target.destination,
-        target_sha256: payload.target.sha256,
-        id: Number(id),
-        visibility,
-        work,
-        trial: trial === '-' ? null : trial,
-      },
-      digests: digestFiles(files),
-    });
-    const { audience, digests } = selected;
-    const privateHashes = [
-      approval.document_sha256,
-      ...Object.values(payload.manifest.source_sha256),
-      ...Object.values(payload.inputs_sha256),
-    ];
-    if (Object.values(digests).some((d) => privateHashes.includes(d)))
-      return refuse('ADMIT_PUBLICATION_REFUSED');
-    const digest = publicationDigest(payload, selected);
-    payload.publication = { ...selected, consent_sha256: digest };
-    // Do not solicit a public decision on evidence that Step would refuse. Reuse its
-    // complete judgment, including the consent binding, without issuing a receipt.
-    attest(candidate);
-    const preview = [
-      '# Share three operator-selected summaries?',
-      'These are public summaries selected by you, not the original intent, private specification or approved Markdown Plan.',
-      'Condition: GitHub must report the repository ID and visibility below. Admission is offline and has not verified them.',
-      'Audience: all present and future readers. Copies may outlive this repository and its current visibility.',
-      'Repository: ' +
-        audience.repository +
-        ' (expected ID ' +
-        audience.id +
-        ', ' +
-        audience.visibility +
-        ')',
-      'Target SHA-256: ' + audience.target_sha256,
-      'Required branches (checked at delivery): ' +
-        audience.work +
-        ' -> ' +
-        audience.base +
-        '; trial: ' +
-        (audience.trial ?? 'none'),
-      'Step parent: ' + payload.worktree.commit + ' / plan: ' + approval.approval_sha256,
-      ...documentNames().map(
-        (name) =>
-          'steps/' +
-          payload.step +
-          '/' +
-          name +
-          ' (' +
-          Buffer.byteLength(files[name]) +
-          ' bytes, SHA-256 ' +
-          digests[name] +
-          ')\n' +
-          files[name],
-      ),
-      'Consent SHA-256: ' + digest,
-      'Type share ' + digest.slice(0, 16) + ' to consent for this pass only: ',
-    ].join('\n');
-    return { candidate, digest, preview };
-  };
-  return (async () => {
-    if (!sharing.stdin.isTTY || !sharing.stderr.isTTY) return refuse('ADMIT_PUBLICATION_TERMINAL');
-    try {
-      const first = observe(prepare());
-      sharing.stderr.write(first.preview);
-      if ((await readApprovalLine(sharing.stdin)) !== 'share ' + first.digest.slice(0, 16))
-        return refuse('ADMIT_PUBLICATION_DECLINED');
-      // Keep the approved subject. Do not reread the Plan decision: §172, rule 12.
-      const candidate = first.candidate;
-      const selection = candidate.payload.publication!;
-      // A local stability check only. Do not query Git a third time or claim a fresh
-      // launcher HEAD. Deliver verifies the committed launcher target again before effects.
-      const { target } = candidate.payload;
-      const changed = 'ADMIT_PUBLICATION_CHANGED';
-      let current: Buffer;
-      try {
-        if (realpathSync.native(request.target) !== target.path) return refuse(changed);
-        current = readBoundedFile(
-          target.path,
-          candidate.targetBytes,
-          changed,
-          (stat) => stat.size === candidate.targetBytes,
-        );
-      } catch {
-        return refuse(changed);
-      }
-      if (createHash('sha256').update(current).digest('hex') !== target.sha256) return refuse(changed);
-      try {
-        admittedExtracts(selection, host.uid());
-      } catch {
-        return refuse(changed);
-      }
-      return issue(candidate);
-    } catch (error) {
-      if (error instanceof AdmissionRefusal) throw error;
-      return refuse('ADMIT_PUBLICATION_REFUSED');
-    }
-  })();
+      }),
+    );
+    // Le jugement même de Step, avant toute écriture : un reçu qu'il refuserait n'est pas émis.
+    requireStepAdmission(receipt, subject);
+  } catch {
+    receipt = undefined;
+  }
+  if (!receipt) return refuse('ADMIT_EVIDENCE_MISMATCH');
+  const path = join(privateAuthority(host, root), `${name}-${receipt.approved_sha256}.json`);
+  writeNew(path, `${JSON.stringify(receipt)}\n`);
+  return { path, approved_sha256: receipt.approved_sha256 };
 }
 
 /**
@@ -976,6 +831,8 @@ export function issueNextStepAdmission(
   );
   const { step, inputs } = folderInputs(request.folder);
   if (!sameFileDigests(digestFiles(derivedFiles), digestFiles(inputs))) refuse('ADMIT_INPUTS_MISMATCH');
+  // Une série admise avant le §282 n'a pas `plan.md` : refusée ici par son nom, et non plus tard par Step.
+  requireApprovedDocument(previous.payload.approval, inputs);
 
   const launcher = readableLauncher(host, step);
 

@@ -41,18 +41,60 @@ Feature: the repository of a pass, one contract for its two adapters
       | in memory |
       | git       |
 
-  Scenario Outline: the blobs a tree brings are each path it adds or changes, with its size in bytes and its bytes, never a removed path (<adapter>)
+  Scenario Outline: the blobs a tree brings are each path it adds or changes, with its mode, its size in bytes and its bytes, never a removed path (<adapter>)
     Given a pass repository "<adapter>" on the branch "step/demo" whose first commit holds "a.txt" and "b.txt"
     And the file "a.txt" of the pass repository holds "changed\n"
     And the file "b.txt" of the pass repository is removed
     And the file "c/d.txt" of the pass repository holds "né\n"
     And the file "a0.txt" of the pass repository holds ""
+    And the file "e.txt" of the pass repository is a link to "a.txt"
+    And the file "f.sh" of the pass repository is an executable that holds "run\n"
     When I take the snapshot of the pass repository
     Then the blobs the snapshot brings to the first commit are, in the order of their paths:
-      | path    | bytes | text      |
-      | a.txt   | 8     | changed\n |
-      | a0.txt  | 0     |           |
-      | c/d.txt | 4     | né\n      |
+      | path    | mode   | bytes | text      |
+      | a.txt   | 100644 | 8     | changed\n |
+      | a0.txt  | 100644 | 0     |           |
+      | c/d.txt | 100644 | 4     | né\n      |
+      | e.txt   | 120000 | 5     | a.txt     |
+      | f.sh    | 100755 | 4     | run\n     |
+
+    Examples:
+      | adapter   |
+      | in memory |
+      | git       |
+
+  Scenario Outline: a file whose mode alone changes is a changed path (<adapter>)
+    Given a pass repository "<adapter>" on the branch "step/demo" whose first commit holds "a.txt" and "b.txt"
+    And the file "a.txt" of the pass repository is an executable that holds "first\n"
+    When I take the snapshot of the pass repository
+    Then the snapshot of the pass repository is not clean
+    And the paths changed from the first commit to the snapshot are "a.txt"
+
+    Examples:
+      | adapter   |
+      | in memory |
+      | git       |
+
+  Scenario Outline: an executable added, then removed, leaves the tree of the first commit (<adapter>)
+    Given a pass repository "<adapter>" on the branch "step/demo" whose first commit holds "a.txt" and "b.txt"
+    And the file "f.sh" of the pass repository is an executable that holds "run\n"
+    When I take the snapshot of the pass repository
+    And the file "f.sh" of the pass repository is removed
+    And I take the snapshot of the pass repository
+    Then the snapshot of the pass repository is clean
+    And the paths changed from the first commit to the snapshot are ""
+
+    Examples:
+      | adapter   |
+      | in memory |
+      | git       |
+
+  Scenario Outline: the same files and modes make the same tree, whatever order they were given in (<adapter>)
+    Given a pass repository "<adapter>" on the branch "step/demo" whose first commit holds "a.txt" and "b.txt"
+    And the file "e.txt" of the pass repository is a link to "a.txt"
+    And the file "f.sh" of the pass repository is an executable that holds "run\n"
+    When I take the snapshot of the pass repository
+    Then a second pass repository "<adapter>" given "f.sh" before "e.txt" takes the snapshot of the same tree
 
     Examples:
       | adapter   |

@@ -19,6 +19,7 @@ interface WatchDependenciesSnapshot {
     readonly observation?: string;
     readonly artifact?: string;
     readonly archive?: string;
+    readonly refused?: string;
     readonly replay?: string;
     readonly compare?: string;
     readonly exported?: string;
@@ -51,29 +52,57 @@ function claims(text: string | undefined) {
 }
 
 const digest = z.string().regex(/^[0-9a-f]{64}$/);
-const fullClaim = z.strictObject({
+// The claim is compared byte for byte with its parsed form: each schema keeps the order its producer writes.
+const producer = {
   version: z.literal(1),
   workflow: z.literal('mutation-full.yml'),
   job: z.literal('mutation-full'),
   run: z.string(),
   attempt: z.string(),
   commit: z.string().regex(/^[0-9a-f]{40}$/),
-  kind: z.literal('new-replayed-survivors'),
-  observedUtcDay: z.string(),
-  report: digest,
-  registry: digest,
-  replay: digest,
-  added: z.number().int().positive(),
-  fingerprint: digest,
-});
+};
+const fullClaim = z.discriminatedUnion('kind', [
+  z.strictObject({
+    ...producer,
+    kind: z.literal('new-replayed-survivors'),
+    observedUtcDay: z.string(),
+    report: digest,
+    registry: digest,
+    replay: digest,
+    added: z.number().int().positive(),
+    fingerprint: digest,
+  }),
+  // A pass its estimate refused (tools/test-gate/src/infrastructure/hosted-refusal.ts, `refused`; journal 272).
+  // Refused at the hour or more, or under it on the lower bounds it names, never both, never neither.
+  z
+    .strictObject({
+      ...producer,
+      kind: z.literal('refused-by-estimate'),
+      observedUtcDay: z.string(),
+      lanes: z.number().int().positive(),
+      estimateMs: z.number().int().positive(),
+      hourMs: z.literal(3_600_000),
+      lowerBounds: z.array(z.string().regex(/^[a-z][A-Za-z]*$/)),
+      throughput: digest,
+      standing: z.boolean(),
+    })
+    .refine(({ estimateMs, hourMs, lowerBounds }) => estimateMs >= hourMs === (lowerBounds.length === 0)),
+]);
 
-/** A comparison observation precedes the artifact checks. Join it to the finished producer, never its logs. */
+/**
+ * The steps of the judge each claim needs: a comparison ran the replay of rule 7 green and the registry red after a
+ * plan it admitted; a refusal stopped at its plan, so neither ran.
+ */
+const STEPS = {
+  'new-replayed-survivors': { refused: 'success', replay: 'success', compare: 'failure' },
+  'refused-by-estimate': { refused: 'failure', replay: 'skipped', compare: 'skipped' },
+} as const;
+
+/** An observation precedes the artifact checks. Join it to the finished producer, never its logs. */
 function finalized(job: WatchDependenciesSnapshot['mutation'], commit: string | undefined) {
   if (
     !job ||
     job.result !== 'failure' ||
-    job.replay !== 'success' ||
-    job.compare !== 'failure' ||
     job.exported !== 'success' ||
     job.uploaded !== 'success' ||
     !job.artifact ||
@@ -85,27 +114,19 @@ function finalized(job: WatchDependenciesSnapshot['mutation'], commit: string | 
   )
     return undefined;
   const parsed = fullClaim.safeParse(jsonAt(job.observation));
+  if (!parsed.success) return undefined;
+  const steps = STEPS[parsed.data.kind];
   if (
-    !parsed.success ||
+    job.refused !== steps.refused ||
+    job.replay !== steps.replay ||
+    job.compare !== steps.compare ||
     parsed.data.commit !== commit ||
     !matches(job.context, parsed.data) ||
     JSON.stringify(parsed.data) !== job.observation
   )
     return undefined;
-  const { observedUtcDay, report, registry, replay, added, fingerprint } = parsed.data;
-  return {
-    observedUtcDay,
-    evidence: {
-      commit,
-      report,
-      registry,
-      replay,
-      added,
-      fingerprint,
-      artifact: job.artifact,
-      archive: job.archive,
-    },
-  };
+  const { version, workflow, job: name, run, attempt, observedUtcDay, ...claim } = parsed.data;
+  return { observedUtcDay, evidence: { ...claim, artifact: job.artifact, archive: job.archive } };
 }
 
 /** Consume scheduler-scoped dependency values; no forge access, parsing of filenames, or artifact side effects here. */

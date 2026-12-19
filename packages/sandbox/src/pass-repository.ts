@@ -24,7 +24,7 @@ function hash(): RegExp {
 
 /** Une entrée de `diff-tree --raw` : les deux modes, les deux empreintes entières, puis le statut ; l'empreinte gardée est la nouvelle. */
 function rawEntry(): RegExp {
-  return /^:[0-7]{6} [0-7]{6} [0-9a-f]{40} ([0-9a-f]{40}) ([A-Z])$/;
+  return /^:[0-7]{6} ([0-7]{6}) [0-9a-f]{40} ([0-9a-f]{40}) ([A-Z])$/;
 }
 
 /** Une ligne de `cat-file --batch-check` pour un blob : son empreinte, `blob`, sa taille en octets. */
@@ -72,12 +72,13 @@ export function gitPassRepository(root: () => string, timeoutMs = 60_000): PassR
       const fields = git(call).split('\0');
       // Le dernier champ est le vide qui suit le dernier NUL.
       if (fields.pop() !== '' || fields.length % 2 !== 0) throw failed();
-      const kept: { path: string; blob: string }[] = [];
+      const kept: { path: string; mode: string; blob: string }[] = [];
       for (let at = 0; at < fields.length; at += 2) {
         const entry = rawEntry().exec(fields[at] as string);
         if (entry === null) throw failed();
         // Un chemin retiré n'apporte aucun blob au commit.
-        if (entry[2] !== 'D') kept.push({ path: fields[at + 1] as string, blob: entry[1] as string });
+        if (entry[3] !== 'D')
+          kept.push({ path: fields[at + 1] as string, mode: entry[1] as string, blob: entry[2] as string });
       }
       if (kept.length === 0) return [];
       // La taille de chacun, d'un seul appel ; ce qui n'est pas un blob du magasin (un commit, un objet absent) échoue.
@@ -95,11 +96,12 @@ export function gitPassRepository(root: () => string, timeoutMs = 60_000): PassR
       const unsized = (): Error => new Error(`${WHAT} a échoué : git ${sized.join(' ')}`);
       // Une ligne par blob demandé, chacune finie par un saut de ligne : ni moins, ni plus.
       if (sizes.length !== kept.length + 1) throw unsized();
-      return kept.map(({ path, blob }, at) => {
+      return kept.map(({ path, mode, blob }, at) => {
         const line = blobSize().exec(sizes[at] as string);
         if (line?.[1] !== blob) throw unsized();
         return {
           path,
+          mode,
           size: Number(line[2]),
           read: () =>
             hostGit(WHAT, root(), ['cat-file', 'blob', blob], machineIndependentGitEnvironment(), timeoutMs),

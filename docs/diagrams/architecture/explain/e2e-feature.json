@@ -64,7 +64,7 @@
       "to": "operator",
       "kind": "return",
       "command": "plan-summary",
-      "text": "plan summary renders Markdown from typed records, showing the destination commit and policy digests when present.",
+      "text": "plan summary lays out the Plan in plain words from typed records, without a model: what the operator approves.",
       "paths": ["tools/plan/src/application/summary.ts"],
       "bricks": ["plan-approval"]
     },
@@ -94,7 +94,7 @@
       "lane": "host",
       "kind": "note",
       "command": "admit",
-      "text": "admit checks proof before preview. A separate choice binds three summaries and their audience.",
+      "text": "admit checks proof before preview, and that plan.md is the document the approval binds.",
       "paths": [
         "packages/sandbox/src/step-admission-issuer.ts",
         "tools/plan/src/infrastructure/admission.ts",
@@ -109,7 +109,7 @@
       "to": "sandbox",
       "kind": "call",
       "command": "run-step",
-      "text": "step checks receipt and selected summaries before launch. Scouts read past errors; the host checks citations.",
+      "text": "step checks receipt, spec.md and plan.md before launch. Scouts read past errors; the host checks citations.",
       "paths": ["packages/sandbox/src/step-tool.ts", "packages/sandbox/profiles/reviewer.json"]
     },
     {
@@ -146,7 +146,7 @@
       "row": 12,
       "lane": "host",
       "kind": "note",
-      "text": "Pass + consent for summaries. The host privately binds criteria to the commit. Refusals go to E4, not Deliver.",
+      "text": "The host commits the pass with spec.md and plan.md and privately binds criteria to it. Refusals go to E4, not Deliver.",
       "paths": ["packages/sandbox/src/pass-commit.ts", "packages/sandbox/src/step-tool.ts"],
       "bricks": ["pass-credential-shapes"]
     },
@@ -156,7 +156,7 @@
       "lane": "host",
       "kind": "note",
       "command": "deliver",
-      "text": "Deliver rechecks shared bytes and audience. Only CI needs a trial branch. A failed gate or CI stops publication.",
+      "text": "Deliver rechecks the committed pass. Only CI needs a trial branch. A failed gate or CI stops publication.",
       "paths": ["tools/deliver/src/application/deliver.ts"]
     },
     {

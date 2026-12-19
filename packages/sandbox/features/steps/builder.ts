@@ -5,13 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { linkSync, mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { mock } from 'node:test';
-import { EventEmitter, getEventListeners } from 'node:events';
-import { PassThrough } from 'node:stream';
-import type { ChildProcessWithoutNullStreams } from 'node:child_process';
-import { SbxInterrupted, type withSbxVm, type SbxPolicy } from '../../src/sbx-vm.js';
+import type { SbxPolicy } from '../../src/sbx-vm.js';
 import { SbxBuilder } from '../../src/sbx-builder.js';
 import { PKG } from '../../src/code-tool.js';
-import { After, Given, Then } from '@cucumber/cucumber';
+import { After } from '@cucumber/cucumber';
+import { Given, Then, type SandboxWorld } from './helpers.js';
+import { fixtureVm } from './builder-vm.js';
 import {
   ClaudeBuilder,
   InMemoryBuilder,
@@ -29,320 +28,174 @@ interface Contract {
   expected: BuildOutcome;
 }
 
-function fixtureVm(
-  request: BuildRequest,
-  policy: SbxPolicy,
-  archive: string,
-  kind: string,
-): typeof withSbxVm {
-  return async (work, pins, deadline, network, use) => {
-    assert.equal(work, request.worktree);
-    assert.equal(network.allowRegistry, true);
-    assert.deepEqual(pins, policy);
-    assert.equal(deadline, request.config.limitSeconds);
-    const name = 'fixture-vm',
-      controller = new AbortController();
-    const actions: unknown[] = [];
-    let closedInput: PassThrough | undefined;
-    let killed = false;
-    const result = await use({
-      name,
-      signal: controller.signal,
-      copy: async (...args) => {
-        actions.push(args);
-      },
-      setup: async (args) => {
-        actions.push(args);
-      },
-      pipes: (args) => {
-        assert.deepEqual(actions, [
-          [archive, '/tmp/aos-client.tgz'],
-          [join(PKG, 'sbx/codex-guest.py'), '/tmp/aos-guest.py'],
-          ['/usr/bin/python3', '-I', '/tmp/aos-guest.py', 'install', policy.archiveSha512],
-          [
-            '/usr/bin/install',
-            '-o',
-            '0',
-            '-g',
-            '0',
-            '-m',
-            '0444',
-            '--',
-            '/tmp/aos-guest.py',
-            '/opt/aos-builder/guest.py',
-          ],
-        ]);
-        assert.deepEqual(args, ['/usr/bin/python3', '-I', '/opt/aos-builder/guest.py', 'build']);
-        const stdin = new PassThrough(),
-          stdout = new PassThrough(),
-          stderr = new PassThrough(),
-          emitter = new EventEmitter();
-        closedInput = stdin;
-        if (kind === 'broken pipe') stdin.destroy();
-        let closed = false;
-        const close = (code = 0) => {
-          if (!closed) {
-            closed = true;
-            stdout.end();
-            queueMicrotask(() => emitter.emit('close', code));
-          }
-        };
-        const send = (o: unknown) => stdout.write(JSON.stringify(o) + '\n');
-        const guest = {
-          kind: 'result',
-          guest: {
-            report:
-              kind === 'long report'
-                ? 'é'.repeat(600)
-                : kind === 'boundary report'
-                  ? 'é'.repeat(512)
-                  : 'fixture report',
-            exitCode: kind === 'nonzero' ? 9 : 0,
-            completed: kind !== 'no completion',
-            version: kind === 'version' ? 'unexpected' : policy.clientVersion,
-            uid: kind === 'root' ? 0 : 65534,
-          },
-        };
-        stdin.once('data', (buf: Buffer) => {
-          const f = JSON.parse(buf.toString());
-          assert.equal(buf.at(-1), 10);
-          assert.ok(stderr.readableFlowing);
-          assert.ok(stdin.listenerCount('error') > 0);
-          assert.match(f.token, /^[a-zA-Z0-9_-]{43}$/);
-          assert.equal(f.port, network.port);
-          assert.equal(f.host.split('.')[0], 'host');
-          assert.equal(f.gateway.split('.')[0], 'gateway');
-          assert.deepEqual(f, {
-            host: f.host,
-            gateway: f.gateway,
-            model: request.config.model,
-            effort: request.config.effort,
-            brief: request.brief,
-            systemPrompt: request.systemPrompt,
-            version: policy.clientVersion,
-            digest: policy.clientSha256,
-            token: f.token,
-            port: network.port,
-          });
-          if (kind === 'empty') {
-            close();
-            return;
-          }
-          if (kind === 'oversize') {
-            stdout.write('x'.repeat(4097));
-            return;
-          }
-          if (kind === 'invalid UTF8') {
-            const wire = Buffer.from(JSON.stringify(guest) + '\n');
-            wire[wire.indexOf('fixture report')] = 255;
-            stdout.write(wire);
-            close();
-            return;
-          }
-          if (kind === 'null frame') {
-            send(null);
-            return;
-          }
-          if (kind === 'invalid JSON') {
-            stdout.write('bad\n');
-            return;
-          }
-          if (kind === 'cut frame') {
-            stdout.write('{');
-            close();
-            return;
-          }
-          if (kind === 'extra field') {
-            send({ ...guest, removed: true });
-            return;
-          }
-          if (kind === 'bad request') {
-            send({ kind: 'request' });
-            return;
-          }
-          if (kind === 'no requests') {
-            send(guest);
-            close();
-            return;
-          }
-          if (kind === 'abort during run') controller.abort();
-          void (async () => {
-            const body = JSON.stringify({
-              model: request.config.model,
-              stream: true,
-              store: false,
-              input: [],
-            });
-            const url = 'http://127.0.0.1:' + f.port + '/v1/responses';
-            for (let i = 0; i < (kind === 'mixed terminals' ? 2 : 1); i++) {
-              const res = await fetch(url, {
-                method: 'POST',
-                headers: { authorization: 'Bearer ' + (kind === 'bad token' ? 'wrong' : f.token) },
-                body,
-              });
-              if (kind === 'over budget') {
-                await assert.rejects(res.text(), TypeError);
-                continue;
-              }
-              const text = await res.text();
-              assert.equal(res.status, ['bad token', 'abort during run'].includes(kind) ? 401 : 200);
-              if (res.status === 200) assert.ok(text.includes('response.'));
-            }
-            if (kind === 'frame boundary') stdout.write(JSON.stringify(guest).padEnd(4096, ' ') + '\n');
-            else send(guest);
-            if (kind === 'extra frame') send(guest);
-            close(kind === 'bad child exit' ? 1 : 0);
-          })().catch((error: Error) => {
-            stdout.destroy(error);
-            close(2);
-          });
-        });
-        return Object.assign(emitter, {
-          stdin,
-          stdout,
-          stderr,
-          kill: (sig: string) => {
-            assert.ok(stdin.destroyed);
-            assert.equal(sig, 'SIGKILL');
-            killed = true;
-            close();
-            return true;
-          },
-        }) as unknown as ChildProcessWithoutNullStreams;
-      },
-    });
-    assert.ok(killed);
-    assert.ok(closedInput?.destroyed);
-    assert.equal(getEventListeners(controller.signal, 'abort').length, 0);
-    if (kind === 'completed' || kind === 'stopped') assert.ok(closedInput.writableEnded);
-    if (kind === 'stopped' || controller.signal.aborted) throw new SbxInterrupted(name);
-    return { name, result };
+const CODEX_MODEL = 'gpt-6.2-sol';
+const RECEIPT = {
+  model: CODEX_MODEL,
+  request: 1,
+  terminal: 'completed',
+  inputTokens: 5,
+  outputTokens: 2,
+} as const;
+
+/** The checkout and the client archive of a Codex session, with the faults of the kinds that spoil them. */
+interface CodexFiles {
+  readonly root: string;
+  readonly worktree: string;
+  readonly archive: string;
+  readonly offered: string;
+  readonly policy: SbxPolicy;
+}
+
+function codexFiles(world: SandboxWorld, session: string): CodexFiles {
+  const root = mkdtempSync(join(tmpdir(), 'builder-contract-'));
+  world.state['builderFixture'] = root;
+  world.state['fixtureKind'] = session;
+  const worktree = join(root, 'work'),
+    archive = join(root, 'client');
+  mkdirSync(worktree);
+  writeFileSync(archive, 'fixture');
+  const policy = JSON.parse(readFileSync(join(PKG, 'sbx/isolation.json'), 'utf8'));
+  policy.archiveSha512 = createHash('sha512').update('fixture').digest('base64');
+  if (session === 'hardlink') linkSync(archive, join(worktree, 'alias'));
+  if (session === 'wrong digest') policy.archiveSha512 = '0'.repeat(88);
+  if (session === 'archive symlink') symlinkSync(archive, join(root, 'alias'));
+  if (session === 'archive inside') writeFileSync(join(worktree, 'archive'), 'fixture');
+  const offered =
+    session === 'archive symlink'
+      ? join(root, 'alias')
+      : session === 'archive inside'
+        ? join(worktree, 'archive')
+        : archive;
+  return { root, worktree, archive, offered, policy };
+}
+
+/** The line the fixture VM keeps of the session, and the request that produces it. */
+function codexRequest(files: CodexFiles, stopped: boolean, output: Buffer[]) {
+  const { policy, worktree } = files;
+  const guest = stopped
+    ? undefined
+    : { exitCode: 0, completed: true, version: policy.clientVersion, uid: 65534 as const };
+  const stream = Buffer.from(
+    JSON.stringify({
+      vm: 'fixture-vm',
+      removed: true,
+      model: CODEX_MODEL,
+      clientVersion: policy.clientVersion,
+      clientSha256: policy.clientSha256,
+      requests: 1,
+      inputTokens: 5,
+      outputTokens: 2,
+      guest,
+    }) + '\n',
+  );
+  const request: BuildRequest = {
+    config: { provider: 'openai', model: CODEX_MODEL, effort: 'high', limitSeconds: 31 },
+    worktree,
+    systemPrompt: 'trusted',
+    brief: 'task',
+    maxBytes: stream.length,
+    onOutput: (b) => output.push(Buffer.from(b)),
+  };
+  return { request, stream };
+}
+
+function codexOutcome(policy: SbxPolicy, stopped: boolean): BuildOutcome {
+  return {
+    provider: 'openai',
+    exitCode: stopped ? 1 : 0,
+    stopped,
+    client: { version: policy.clientVersion, sha256: policy.clientSha256 },
+    receipts: [RECEIPT],
+    measure: {
+      ...measureSession(''),
+      report: stopped ? '' : 'fixture report',
+      completed: !stopped,
+      durationSeconds: 0,
+      answers: 1,
+      turns: 1,
+      models: [CODEX_MODEL],
+      inputTokens: 5,
+      outputTokens: 2,
+    },
   };
 }
-Given('the {string} builder receives a {string} native session', function (adapter: string, session: string) {
+
+/** The terminal event of the model's answer. */
+const terminalEvent = (status: 'completed' | 'failed') => ({
+  type: 'response.' + status,
+  response: {
+    model: CODEX_MODEL,
+    status,
+    usage: { input_tokens: 5, output_tokens: 2, total_tokens: 7 },
+  },
+});
+
+/** The receipt the builder journals for the request number `request`, whose answer ended in `terminal`. */
+const receiptOf = (request: number, terminal: 'completed' | 'failed') => ({ ...RECEIPT, request, terminal });
+
+/** The answer of the fake upstream: one server-sent event. */
+const eventStream = (event: unknown) =>
+  new Response('data: ' + JSON.stringify(event) + '\n\n', {
+    headers: { 'content-type': 'text/event-stream' },
+  });
+
+/** What the builder reached upstream with and what it journaled, which the run verifies once it is done. */
+interface Witness {
+  readonly observed: AbortSignal[];
+  journalCount: number;
+}
+
+/** The builder of a Codex session over the fixture VM, with a fake upstream whose terminal events follow the kind. */
+function codexBuilder(world: SandboxWorld, files: CodexFiles, request: BuildRequest, session: string) {
+  const witness: Witness = { observed: [], journalCount: 0 };
+  const terminalStatus = session === 'failed terminal' ? 'failed' : 'completed';
+  const mixed = session === 'mixed terminals';
+  let now = Date.now();
+  if (session === 'elapsed') world.state['fixtureClock'] = () => now;
+  const builder = new SbxBuilder(
+    {
+      allowRegistry: true,
+      policy: files.policy,
+      archive: files.offered,
+      guestSource: join(PKG, 'sbx/codex-guest.py'),
+      budget: { requests: 2, bytes: 4096, tokens: session === 'over budget' ? 6 : 14 },
+      access: async (signal) => {
+        witness.observed.push(signal);
+        return 'fixture';
+      },
+      record: (r) => {
+        witness.journalCount++;
+        assert.deepEqual(r, receiptOf(r.request, mixed && r.request === 2 ? 'failed' : terminalStatus));
+      },
+      upstream: async () => {
+        now += 550;
+        const failed = mixed && witness.observed.length === 2;
+        return eventStream(terminalEvent(failed ? 'failed' : terminalStatus));
+      },
+    },
+    fixtureVm(request, files.policy, files.archive, session),
+  );
+  return { builder, witness };
+}
+
+function codexFixture(world: SandboxWorld, session: string): void {
   const stopped = session === 'stopped';
-  if (adapter === 'Codex') {
-    const root = mkdtempSync(join(tmpdir(), 'builder-contract-'));
-    this.state['builderFixture'] = root;
-    this.state['fixtureKind'] = session;
-    const worktree = join(root, 'work'),
-      archive = join(root, 'client');
-    mkdirSync(worktree);
-    writeFileSync(archive, 'fixture');
-    const policy = JSON.parse(readFileSync(join(PKG, 'sbx/isolation.json'), 'utf8'));
-    policy.archiveSha512 = createHash('sha512').update('fixture').digest('base64');
-    const model = 'gpt-6.2-sol';
-    const guest = stopped
-      ? undefined
-      : { exitCode: 0, completed: true, version: policy.clientVersion, uid: 65534 as const };
-    const terminalStatus = session === 'failed terminal' ? 'failed' : 'completed';
-    const terminal = {
-      type: 'response.' + terminalStatus,
-      response: {
-        model,
-        status: terminalStatus,
-        usage: { input_tokens: 5, output_tokens: 2, total_tokens: 7 },
-      },
-    };
-    const receipt = { model, request: 1, terminal: 'completed', inputTokens: 5, outputTokens: 2 } as const;
-    const output: Buffer[] = [];
-    const stream = Buffer.from(
-      JSON.stringify({
-        vm: 'fixture-vm',
-        removed: true,
-        model,
-        clientVersion: policy.clientVersion,
-        clientSha256: policy.clientSha256,
-        requests: 1,
-        inputTokens: 5,
-        outputTokens: 2,
-        guest,
-      }) + '\n',
-    );
-    const request: BuildRequest = {
-      config: { provider: 'openai', model, effort: 'high', limitSeconds: 31 },
-      worktree,
-      systemPrompt: 'trusted',
-      brief: 'task',
-      maxBytes: stream.length,
-      onOutput: (b) => output.push(Buffer.from(b)),
-    };
-    const expected: BuildOutcome = {
-      provider: 'openai',
-      exitCode: stopped ? 1 : 0,
-      stopped,
-      client: { version: policy.clientVersion, sha256: policy.clientSha256 },
-      receipts: [receipt],
-      measure: {
-        ...measureSession(''),
-        report: stopped ? '' : 'fixture report',
-        completed: !stopped,
-        durationSeconds: 0,
-        answers: 1,
-        turns: 1,
-        models: [model],
-        inputTokens: 5,
-        outputTokens: 2,
-      },
-    };
-    if (session === 'hardlink') linkSync(archive, join(worktree, 'alias'));
-    if (session === 'wrong digest') policy.archiveSha512 = '0'.repeat(88);
-    if (session === 'archive symlink') symlinkSync(archive, join(root, 'alias'));
-    if (session === 'archive inside') writeFileSync(join(worktree, 'archive'), 'fixture');
-    const observed: AbortSignal[] = [];
-    let journalCount = 0,
-      now = Date.now();
-    if (session === 'elapsed') this.state['fixtureClock'] = () => now;
-    const builder = new SbxBuilder(
-      {
-        allowRegistry: true,
-        policy,
-        archive:
-          session === 'archive symlink'
-            ? join(root, 'alias')
-            : session === 'archive inside'
-              ? join(worktree, 'archive')
-              : archive,
-        guestSource: join(PKG, 'sbx/codex-guest.py'),
-        budget: { requests: 2, bytes: 4096, tokens: session === 'over budget' ? 6 : 14 },
-        access: async (signal) => {
-          observed.push(signal);
-          return 'fixture';
-        },
-        record: (r) => {
-          journalCount++;
-          assert.deepEqual(r, {
-            ...receipt,
-            request: r.request,
-            terminal: session === 'mixed terminals' && r.request === 2 ? 'failed' : terminalStatus,
-          });
-        },
-        upstream: async () => {
-          now += 550;
-          const failed = session === 'mixed terminals' && observed.length === 2;
-          return new Response(
-            'data: ' +
-              JSON.stringify(
-                failed
-                  ? { type: 'response.failed', response: { ...terminal.response, status: 'failed' } }
-                  : terminal,
-              ) +
-              '\n\n',
-            { headers: { 'content-type': 'text/event-stream' } },
-          );
-        },
-      },
-      fixtureVm(request, policy, archive, session),
-    );
-    this.state['builderContract'] = { builder, request, output, stream, expected } satisfies Contract;
-    this.state['verifyRun'] = () => {
-      assert.equal(journalCount, observed.length);
-      assert.ok(observed.every((s) => s.aborted));
-      if (session === 'abort during run') assert.equal(observed.length, 0);
-      if (session === 'mixed terminals') assert.equal(journalCount, 2);
-    };
-    return;
-  }
+  const files = codexFiles(world, session);
+  const output: Buffer[] = [];
+  const { request, stream } = codexRequest(files, stopped, output);
+  const expected = codexOutcome(files.policy, stopped);
+  const { builder, witness } = codexBuilder(world, files, request, session);
+  world.state['builderContract'] = { builder, request, output, stream, expected } satisfies Contract;
+  world.state['verifyRun'] = () => {
+    assert.equal(witness.journalCount, witness.observed.length);
+    assert.ok(witness.observed.every((s) => s.aborted));
+    if (session === 'abort during run') assert.equal(witness.observed.length, 0);
+    if (session === 'mixed terminals') assert.equal(witness.journalCount, 2);
+  };
+}
+
+/** The Claude builder, or the in-memory one, over the recorded stream of a session. */
+function claudeFixture(world: SandboxWorld, adapter: string, stopped: boolean): void {
   const stream = readFileSync(
     new URL('../../fixtures/' + (stopped ? 'session-killed' : 'build-exact') + '.jsonl', import.meta.url),
   );
@@ -382,7 +235,12 @@ Given('the {string} builder receives a {string} native session', function (adapt
           write(stream.subarray(1));
           return { exitCode: expected.exitCode, stopped };
         });
-  this.state['builderContract'] = { builder, request, output, stream, expected } satisfies Contract;
+  world.state['builderContract'] = { builder, request, output, stream, expected } satisfies Contract;
+}
+
+Given('the {string} builder receives a {string} native session', function (adapter: string, session: string) {
+  if (adapter === 'Codex') codexFixture(this, session);
+  else claudeFixture(this, adapter, session === 'stopped');
 });
 Then('the Builder port returns the native outcome and usage', async function () {
   const { builder, request, expected, output, stream } = this.state['builderContract'] as Contract;

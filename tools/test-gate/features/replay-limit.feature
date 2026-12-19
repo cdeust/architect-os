@@ -175,10 +175,10 @@ Feature: Test gate, rule 7: the bound of a whole-suite replay run follows the sc
     And the gate configuration declares the replay
     And the gate mutation report is the fixture "survivor"
     And <setup>
-    And the gate repository holds the receipt of runs of an earlier replay
+    And the gate repository holds the receipt of runs of an earlier replay and its journal
     When the gate replays the mutation report
     Then the gate refuses the replay limit file before any run, saying "<reason>"
-    And a refused local replay leaves no receipt of runs
+    And a refused local replay leaves no receipt of runs nor their journal
 
     Examples:
       | fault                                 | setup                                                                                          | reason                       |
@@ -196,7 +196,7 @@ Feature: Test gate, rule 7: the bound of a whole-suite replay run follows the sc
     And the gate configuration declares the replay
     And the gate mutation report is the fixture "survivor"
     And the gate replay limit file is the fixture of the gate configuration
-    And the gate repository holds the receipt of runs of an earlier replay
+    And the gate repository holds the receipt of runs of an earlier replay and its journal
     When the gate replays the mutation report
     Then the gate output starts with "rejeu : "
     And the local replay records every run it started beside its record, both naming the same report
@@ -216,7 +216,7 @@ Feature: Test gate, rule 7: the bound of a whole-suite replay run follows the sc
     And the gate mutation report is the fixture "survivor"
     And the gate mutation report keeps only the mutants ""
     And the gate replay limit file is the fixture of the gate configuration
-    And the gate repository holds the receipt of runs of an earlier replay
+    And the gate repository holds the receipt of runs of an earlier replay and its journal
     When the gate replays the mutation report
     Then the gate exits with 0
     And the local replay left the receipt of its report with no run

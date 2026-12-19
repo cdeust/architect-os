@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import { After, Given, Then, When } from '@cucumber/cucumber';
 import { runPlan } from '../../src/main.js';
 import { preparePlan } from '../../src/application/prepare.js';
+import { loadPlanForm } from '../../src/infrastructure/forms.js';
 import { readStepInputs } from '../../src/infrastructure/step-inputs.js';
 import { publishStepInputs } from '../../src/infrastructure/publish.js';
 import { scenarioAuthority, scenarioHome } from './authority-home.js';
@@ -486,7 +487,18 @@ Then('the materialized files match the preview and its manifest', function (this
     proposal: hash(readFileSync(proposal, 'utf8')),
     policy: hash(readFileSync(policy, 'utf8')),
   });
-  assert.deepEqual(readdirSync(folder).sort(), Object.keys(preview.files).sort());
+  // The bundle, then `plan.md`, the approved document, outside the manifest whose digest it shows (journal, §282).
+  assert.deepEqual(readdirSync(folder).sort(), [...Object.keys(preview.files), 'plan.md'].sort());
+  assert.ok(
+    preview.files['spec.md']!.includes(
+      '- Specification fingerprint (SHA-256): `' + preview.manifest.source_sha256.define + '`\n',
+    ),
+  );
+  assert.ok(
+    readFileSync(join(folder, 'plan.md'), 'utf8').includes(
+      '- Plan fingerprint (SHA-256): `' + preview.approval_sha256 + '`\n',
+    ),
+  );
   for (const [name, text] of Object.entries(preview.files)) {
     assert.equal(readFileSync(join(folder, name), 'utf8'), text);
     assert.equal(preview.manifest.files_sha256[name], hash(text));
@@ -547,7 +559,7 @@ Then('the Plan validation identifies the rejected coverage or question', functio
   if (load(item.policy).step.scouts) {
     assert.throws(() => readStepInputs(policy), { message: 'PLAN_SCOUT_QUESTIONS_INVALID' });
   } else {
-    assert.throws(() => preparePlan({ define, proposal, policy }, readStepInputs(policy)), {
+    assert.throws(() => preparePlan({ define, proposal, policy }, readStepInputs(policy), loadPlanForm()), {
       message: 'PLAN_COVERAGE_INVALID',
     });
   }
@@ -687,7 +699,12 @@ Then(
         assert.fail(field);
     }
     assert.throws(
-      () => preparePlan({ define, proposal: JSON.stringify(receipt), policy }, readStepInputs(policy)),
+      () =>
+        preparePlan(
+          { define, proposal: JSON.stringify(receipt), policy },
+          readStepInputs(policy),
+          loadPlanForm(),
+        ),
       { message: 'PLAN_REVIEW_EVIDENCE_MISMATCH' },
     );
   },
@@ -697,7 +714,7 @@ Then('Plan reports a schema error for the JSON primitive {string}', function (th
   const item = scenario(this);
   const define = readFileSync(item.define, 'utf8');
   const policy = readFileSync(item.policy, 'utf8');
-  assert.throws(() => preparePlan({ define, proposal, policy }, readStepInputs(policy)), {
+  assert.throws(() => preparePlan({ define, proposal, policy }, readStepInputs(policy), loadPlanForm()), {
     name: 'ZodError',
   });
 });
@@ -726,7 +743,7 @@ Then('preparing the reviewed proposal refuses its coverage', function (this: Wor
     define = readFileSync(item.define, 'utf8'),
     proposal = readFileSync(item.proposal, 'utf8'),
     policy = readFileSync(item.policy, 'utf8');
-  assert.throws(() => preparePlan({ define, proposal, policy }, readStepInputs(policy)), {
+  assert.throws(() => preparePlan({ define, proposal, policy }, readStepInputs(policy), loadPlanForm()), {
     message: 'PLAN_COVERAGE_INVALID',
   });
 });

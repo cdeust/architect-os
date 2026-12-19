@@ -40,6 +40,8 @@ export interface PassCommitRequest {
  */
 export interface PassBlob {
   readonly path: string;
+  /** Le mode de l'entrée dans l'arbre, tel que git l'écrit : `100644` un fichier, `100755` exécutable, `120000` un lien. */
+  readonly mode: string;
   readonly size: number;
   read(): Uint8Array;
 }
@@ -77,7 +79,8 @@ export type PassRefusalCode =
   | 'PASS_OUTSIDE_CHANGE'
   | 'PASS_UNRECORDED_IGNORE'
   | 'PASS_CREDENTIAL'
-  | 'PASS_UNSCANNED_FILE';
+  | 'PASS_UNSCANNED_FILE'
+  | 'PASS_PUBLISHED_MISMATCH';
 
 export class PassRefusal extends Error {
   /** Le message est le code, suivi de `detail` quand le refus nomme un fichier : `<code>: <detail>`. */
@@ -104,7 +107,14 @@ export function passScanMaxBytes(): number {
  * nomme la forme, et le fichier tel que `quoted` l'écrit (une session a choisi son nom : aucun saut de ligne ni
  * caractère de format n'atteint la sortie) ; un nom qui porte lui-même la forme n'est pas écrit.
  */
-function refuseCredentials(blobs: readonly PassBlob[]): void {
+/**
+ * Lit une fois chaque blob que la passe ajoute ou change : refusé si son chemin ou ses octets portent une forme de
+ * secret, s'il dépasse la borne de sa lecture, ou si c'est un fichier publié dont les octets ne sont pas ceux que
+ * l'hôte a publiés (journal, §282 : les documents que l'approbation lie, et tout le dossier, entrent tels quels dans le
+ * commit). Un fichier publié qu'aucun blob ne porte est refusé de même.
+ */
+function refuseBlobs(blobs: readonly PassBlob[], published: ReadonlyMap<string, string>): void {
+  let compared = 0;
   for (const blob of blobs) {
     const named = findCredential(blob.path);
     if (named !== undefined)
@@ -112,9 +122,19 @@ function refuseCredentials(blobs: readonly PassBlob[]): void {
     const file = quoted(blob.path);
     if (blob.size > passScanMaxBytes())
       throw new PassRefusal('PASS_UNSCANNED_FILE', `${file} dépasse ${passScanMaxBytes()} octets`);
-    const shape = findCredentialInBytes(blob.read());
+    const bytes = blob.read();
+    const shape = findCredentialInBytes(bytes);
     if (shape !== undefined) throw new PassRefusal('PASS_CREDENTIAL', `${file} contient la forme ${shape}`);
+    const text = published.get(blob.path);
+    if (text === undefined) continue;
+    // L'hôte publie des fichiers ordinaires : un lien dont la cible aurait les octets publiés n'en est pas un.
+    if (blob.mode !== '100644')
+      throw new PassRefusal('PASS_PUBLISHED_MISMATCH', `${file} n'est pas un fichier ordinaire`);
+    if (!Buffer.from(text).equals(bytes))
+      throw new PassRefusal('PASS_PUBLISHED_MISMATCH', `${file} n'a pas les octets publiés`);
+    compared++;
   }
+  if (compared !== published.size) throw new PassRefusal('PASS_PUBLISHED_MISMATCH');
 }
 
 // L'expression est construite dans une fonction : un littéral au niveau du module ferait rejouer toute la suite pour
@@ -173,8 +193,8 @@ export interface PassToCommit {
   /** L'empreinte prise avant toute session, et celle prise après la publication du dossier. */
   readonly start: TreeFingerprint;
   readonly end: TreeFingerprint;
-  /** Les noms des fichiers publiés sous `steps/<nom>/`, et le texte de `record.json`. */
-  readonly published: readonly string[];
+  /** Les fichiers publiés sous `steps/<nom>/`, chacun avec le texte que l'hôte a écrit ; et celui de `record.json`. */
+  readonly published: Readonly<Record<string, string>>;
   readonly record: string;
   /** La date du commit, en secondes : celle du départ de la passe, que l'enregistrement donne aussi. */
   readonly seconds: number;
@@ -185,7 +205,7 @@ export interface PassToCommit {
 /**
  * Le commit d'une passe : l'arbre de son empreinte de fin, le commit de départ pour seul parent, sur la branche de
  * travail. Refusé si la branche a bougé, si ce qui change sous `steps/` n'est pas exactement le dossier publié de la
- * passe, ou si un blob que l'arbre ajoute ou change porte une forme de secret ou dépasse la borne de sa lecture. Rend l'empreinte du commit, que l'index du worktree a désormais pour arbre.
+ * passe, si un fichier de ce dossier n'a pas dans l'arbre les octets que l'hôte a publiés, ou si un blob que l'arbre ajoute ou change porte une forme de secret ou dépasse la borne de sa lecture. Rend l'empreinte du commit, que l'index du worktree a désormais pour arbre.
  */
 export function commitPass(repository: PassRepository, pass: PassToCommit): string {
   const { name, branch, start, end } = pass;
@@ -196,14 +216,15 @@ export function commitPass(repository: PassRepository, pass: PassToCommit): stri
   const folder = `steps/${name}/`;
   const all = repository.changedPaths(start.commit, end.tree);
   const changed = all.filter((path) => path.startsWith('steps/'));
-  const expected = pass.published.map((file) => folder + file);
+  const published = new Map(Object.entries(pass.published).map(([file, text]) => [folder + file, text]));
+  const expected = [...published.keys()];
   // Un chemin de `steps/` hors du dossier de la passe, ou un fichier publié qui n'entre pas dans l'arbre (qu'un fichier
   // d'exclusion écrit par la session écarterait), est hors du changement de la passe.
   if (changed.length !== expected.length || !expected.every((path) => changed.includes(path)))
     throw new PassRefusal('PASS_OUTSIDE_CHANGE');
   if (unrecordedIgnore(repository, start.commit, all)) throw new PassRefusal('PASS_UNRECORDED_IGNORE');
   // Le travail de la session et le dossier de la passe : tout ce que le commit apporterait à l'histoire.
-  refuseCredentials(repository.blobs(start.commit, end.tree));
+  refuseBlobs(repository.blobs(start.commit, end.tree), published);
   const commit = repository.writeCommit({
     tree: end.tree,
     parent: start.commit,

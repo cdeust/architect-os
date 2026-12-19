@@ -5,6 +5,9 @@ import type { ReplayRecord } from '../domain/replay.js';
 import type { ReadFailure } from '../domain/violation.js';
 import { parseJson } from './json.js';
 
+/** The descriptive configuration, relative to the repository root. */
+export const CONFIG_PATH = 'tools/test-gate/gate.json';
+
 const Glob = z.string().min(1);
 const FileSet = z.strictObject({ include: z.array(Glob).min(1), exclude: z.array(Glob) });
 const Path = z.string().min(1);

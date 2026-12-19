@@ -7,6 +7,9 @@ export interface HeldAnswer {
   readonly body: string;
 }
 
+/** The headers of a request. */
+export type RequestHeaders = Record<string, string>;
+
 /** A request whose headers are sent, and whose body waits for `send`. */
 export interface Held {
   send(): Promise<HeldAnswer>;
@@ -20,7 +23,7 @@ export interface Held {
  * the client that the server asked for the body (node_modules/@types/node/http.d.ts, `http.request` and
  * `ClientRequestEventMap`). The one helper of the scenarios of the relay, for the proxy of 1a.0 and for the broker.
  */
-export const holdRequest = (port: number, path: string, headers: Record<string, string>, body: string) =>
+export const holdRequest = (port: number, path: string, headers: RequestHeaders, body: string) =>
   new Promise<Held>((asked, failed) => {
     let answered: (answer: HeldAnswer) => void = () => undefined;
     const answer = new Promise<HeldAnswer>((done) => (answered = done));

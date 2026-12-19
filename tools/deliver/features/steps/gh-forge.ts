@@ -87,53 +87,6 @@ When('I ask the gh forge for the run', function () {
   attempt(this, () => ghOf(this).forge.run(COMMIT, 'gate', TRIAL));
 });
 
-Then(
-  'the gh adapter distinguishes the approved internal repository from changed or malformed metadata',
-  function () {
-    const { answers, forge } = ghOf(this);
-    const expected = { id: 457, visibility: 'internal' as const };
-    const ask = (metadata: object) => {
-      answers('repo', '', { stdout: JSON.stringify({ full_name: REPO, ...metadata }) });
-      return forge.canonicalName(expected);
-    };
-    assert.equal(ask(expected), REPO);
-    assert.equal(ask({ ...expected, id: 458 }), undefined);
-    assert.equal(ask({ ...expected, visibility: 'private' }), undefined);
-    assert.equal(ask({ ...expected, visibility: 'public' }), undefined);
-    assert.equal(ask({ id: expected.id }), undefined);
-    assert.throws(() => ask({ ...expected, visibility: 'unknown' }), {
-      message: 'the forge did not answer: repository',
-    });
-  },
-);
-
-Then(
-  'the gh adapter asks for the final publication decision only when creating a pull request and respects the answer',
-  function () {
-    const gh = ghOf(this);
-    const head = 'deliver/step';
-    gh.hasBranch(head, COMMIT);
-    const request = { head, hash: COMMIT, base: DESTINATION, title: 'Step', body: 'Reviewed' };
-    const events: number[] = [];
-    const attempt = (allow: boolean) =>
-      gh.forge.openPullRequest({
-        ...request,
-        beforeCreate: () => {
-          // The branch and the list of open requests have already been read. No speculative POST.
-          events.push(gh.asked().length);
-          return allow;
-        },
-      });
-    assert.deepEqual(attempt(false), { ok: false, reason: 'accord de publication non vérifié' });
-    assert.deepEqual(gh.created(), []);
-    assert.equal(attempt(true).ok, true);
-    const found = attempt(false);
-    assert.ok(found.ok && !found.created);
-    assert.deepEqual(events, [2, 4]);
-    assert.equal(gh.created().length, 1);
-  },
-);
-
 When('I ask the gh forge for the canonical name', function () {
   attempt(this, () => ghOf(this).forge.canonicalName());
 });

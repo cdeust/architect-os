@@ -67,6 +67,8 @@ import {
 } from './helpers.js';
 import { repoOf } from './runner.js';
 
+/** The `plan.md` of the fixture: the digest its approval binds. */
+const APPROVED_DOCUMENT = '# Plan: delivery\n';
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
 
 interface Issuance {
@@ -109,6 +111,8 @@ Given('an approved Step folder for a clean linked worktree with measured specime
     'step.json': JSON.stringify(step, null, 2) + '\n',
   };
   for (const [name, text] of Object.entries(files)) writeFileSync(join(folder, name), text);
+  // The document the operator approved, outside the manifest and bound by the approval (journal, §282).
+  writeFileSync(join(folder, 'plan.md'), APPROVED_DOCUMENT);
   const define = hash('reviewed Define');
   const manifest = {
     version: 1 as const,
@@ -133,7 +137,7 @@ Given('an approved Step folder for a clean linked worktree with measured specime
       version: 2,
       decision: 'approve',
       approval_sha256: hash(JSON.stringify(manifest)),
-      document_sha256: hash('# Plan: delivery\n'),
+      document_sha256: hash(APPROVED_DOCUMENT),
     },
     define: { sha256: define, review: review('define-author', 'define-reviewer') },
     plan: {
@@ -537,6 +541,9 @@ const changes: Record<string, (item: Issuance) => void> = {
   },
   'a relative folder': (item) => Object.assign(item.request, { folder: 'intake/delivery' }),
   'a changed brief': (item) => writeFileSync(join(item.request.folder, 'brief.md'), 'Another task.\n'),
+  'a changed plan document': (item) =>
+    writeFileSync(join(item.request.folder, 'plan.md'), '# Plan: delivery\n\nAnother objective.\n'),
+  'a missing plan document': (item) => rmSync(join(item.request.folder, 'plan.md')),
   'a missing brief': (item) => rmSync(join(item.request.folder, 'brief.md')),
   'a brief that is a directory': (item) => {
     rmSync(join(item.request.folder, 'brief.md'));
@@ -590,6 +597,9 @@ const changes: Record<string, (item: Issuance) => void> = {
   },
   'a Plan digest other than the manifest': (item) =>
     Object.assign(item.request.plan.plan, { sha256: hash('another proposal') }),
+  // The payload's own schema refuses it before any seal: the receipt is never formed.
+  'a Define digest that is not a digest': (item) =>
+    Object.assign(item.request.plan.define, { sha256: 'invalid' }),
   'an approval of another manifest': (item) => {
     // Recorded too: the authority holds it, and the check of the receipt against its manifest is what refuses it.
     Object.assign(item.request.plan.approval, { approval_sha256: hash('another manifest') });
@@ -950,170 +960,6 @@ Then(
   },
 );
 
-When(
-  'the issuer presents the publication with {string} and receives {string}',
-  async function (variation: string, result: string) {
-    const item = issuance(this);
-    const { request, host } = item;
-    const state = join(process.env.ARCHITECT_OS_RUNTIME_ROOT!, 'state');
-    const directory = mkdtempSync(join(state, 'summaries-'));
-    this.cleanups.push(() => rmSync(directory, { recursive: true, force: true }));
-    const summaries = {
-      'intent.md': 'Résumé de la demande.\n',
-      'spec.md': 'Conditions publiques.\n',
-      'plan.md': 'Une étape livrable.\n',
-    };
-    if (variation === 'private input')
-      summaries['spec.md'] = readFileSync(join(request.folder, 'brief.md'), 'utf8');
-    if (variation === 'approved Plan') summaries['plan.md'] = '# Plan: delivery\n';
-    if (variation === 'invalid evidence') Object.assign(request.plan.define, { sha256: 'invalid' });
-    if (variation === 'different Define')
-      Object.assign(request.plan.plan, { define_sha256: hash('another Define') });
-    for (const [name, text] of Object.entries(summaries))
-      writeFileSync(join(directory, name.replace('.md', '.public.md')), text, { mode: 0o600 });
-    const trial = variation === 'no trial' ? null : 'trial/delivery';
-    const condition = '457:internal:deliver/delivery:' + (trial ?? '-');
-    const variations: Record<string, string> = {
-      'extra field': condition + ':extra',
-      'leading space': ' ' + condition,
-      'trailing space': condition.replace('457:', '457 :'),
-      'unknown visibility': condition.replace('internal', 'other'),
-    };
-    const stdin = Object.assign(new PassThrough(), { isTTY: variation !== 'piped input' });
-    const target = join(item.root, 'selected.json');
-    const other = join(item.root, 'same-description.json');
-    const original = readFileSync(request.target, 'utf8');
-    writeFileSync(other, original);
-    symlinkSync(request.target, target);
-    const before = authorityBytes(item);
-    const account: string[] = [];
-    let preview = '',
-      contentReads = 0;
-    let restoreRead: (() => void) | undefined;
-    const stderr = {
-      isTTY: variation !== 'piped preview',
-      write(text: string) {
-        preview += text;
-        if (variation === 'changed target path') {
-          fs.unlinkSync(target);
-          symlinkSync(other, target);
-        }
-        if (variation === 'changed target')
-          writeFileSync(request.target, original.replace('Fixture', 'Another'));
-        if (variation === 'revised summary')
-          writeFileSync(join(directory, 'spec.public.md'), 'Another version.\n');
-        if (variation === 'shortened target') {
-          writeFileSync(request.target, original.slice(0, -1));
-          // A changed length is rejected at stat time, not after consuming the changed bytes.
-          const stat = lstatSync(request.target);
-          const read = fs.readSync;
-          const spy = mock.method(fs, 'readSync', (...args: Parameters<typeof read>) => {
-            const current = fs.fstatSync(args[0]);
-            if (current.ino === stat.ino && current.dev === stat.dev) contentReads++;
-            return read(...args);
-          });
-          syncBuiltinESMExports();
-          restoreRead = () => {
-            spy.mock.restore();
-            syncBuiltinESMExports();
-          };
-        }
-      },
-    };
-    // A missing or unreadable preview gets a refusal, never an unbounded wait.
-    queueMicrotask(() => {
-      const answer = preview.match(/Type (share [a-f0-9]{16}) to consent/)?.[1];
-      stdin.end(variation === 'declined' ? 'no\n' : (answer ?? 'no') + '\n');
-    });
-    const expectedApproval = request.plan.approval;
-    const reads: string[] = [];
-    const submit = async () =>
-      issueStepAdmission(
-        {
-          ...request,
-          plan: {
-            ...request.plan,
-            get approval() {
-              reads.push(preview ? 'after preview' : 'before preview');
-              return expectedApproval;
-            },
-          },
-          target,
-          sharing: {
-            condition: variations[variation] ?? condition,
-            directory: variation === 'worktree' ? item.worktree : directory,
-            stdin,
-            stderr,
-          },
-        },
-        {
-          ...host,
-          uid() {
-            account.push('uid');
-            return host.uid();
-          },
-        },
-      );
-    try {
-      if (result !== 'accepted') {
-        await assert.rejects(submit, { message: result });
-        assert.deepEqual(authorityBytes(item), before);
-        assert.equal(contentReads, 0);
-        if (variation === 'worktree') assert.deepEqual(account, ['uid']); // approval, never an extract read
-        if (result === 'ADMIT_PUBLICATION_CHANGED' || result === 'ADMIT_PUBLICATION_DECLINED')
-          assert.match(preview, /Type share /);
-        else assert.equal(preview, '');
-        return;
-      }
-      const issued = await submit();
-      item.issued = issued;
-      const sealed = parseSealedStepAdmission(readStepAdmission(issued.path, item.worktree, item.authority));
-      assert.deepEqual(reads, ['before preview']);
-      assert.deepEqual(sealed?.payload.approval, expectedApproval);
-      const selection = sealed?.payload.publication;
-      assert.ok(selection);
-      const digest = selection.consent_sha256;
-      assert.deepEqual(receiptsIn(item.authority), [basename(issued.path)]);
-      assert.deepEqual(selection.audience, {
-        repository: 'cdeust/architect-os',
-        base: 'main',
-        work: 'deliver/delivery',
-        trial,
-        visibility: 'internal',
-        id: 457,
-        target_sha256: hash(original),
-      });
-      const lines = [
-        '# Share three operator-selected summaries?',
-        'These are public summaries selected by you, not the original intent, private specification or approved Markdown Plan.',
-        'Condition: GitHub must report the repository ID and visibility below. Admission is offline and has not verified them.',
-        'Audience: all present and future readers. Copies may outlive this repository and its current visibility.',
-        'Repository: cdeust/architect-os (expected ID 457, internal)',
-        'Target SHA-256: ' + hash(original),
-        'Required branches (checked at delivery): deliver/delivery -> main; trial: ' + (trial ?? 'none'),
-        'Step parent: ' +
-          fingerprintTree(item.worktree).commit +
-          ' / plan: ' +
-          request.plan.approval.approval_sha256,
-      ];
-      for (const [name, text] of Object.entries(summaries)) {
-        lines.push(
-          'steps/delivery/' + name + ' (' + Buffer.byteLength(text) + ' bytes, SHA-256 ' + hash(text) + ')',
-          text,
-        );
-      }
-      lines.push(
-        'Consent SHA-256: ' + digest,
-        'Type share ' + digest.slice(0, 16) + ' to consent for this pass only: ',
-      );
-      assert.equal(preview, lines.join('\n'));
-    } finally {
-      restoreRead?.();
-      stdin.destroy();
-    }
-  },
-);
-
 /** Every string a JSON value holds, keys aside. */
 function strings(value: unknown, into = new Set<string>()): Set<string> {
   if (typeof value === 'string') into.add(value);
@@ -1235,6 +1081,7 @@ function subjectOf(item: Issuance): StepAdmissionSubject {
       'brief.md': read('brief.md'),
       'step.json': read('step.json'),
       'scout.history.md': read('scout.history.md'),
+      'plan.md': read('plan.md'),
     },
     step,
     launcher: launcherFiles((file) => readFileSync(join(PKG, file), 'utf8'), step),

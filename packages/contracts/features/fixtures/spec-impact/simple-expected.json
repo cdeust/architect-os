@@ -1,0 +1,11 @@
+{
+  "run_id": "run_first_plan",
+  "step": "update-docs",
+  "snapshot": {
+    "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "tree": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "paths": ["src.js"],
+    "symbol": "src.js::net"
+  },
+  "evidence_sha256": "37c160944ad14eb5efe77c17775d073435d1ba06b74911f111e9cdb409ecf6bc"
+}

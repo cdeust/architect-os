@@ -117,40 +117,48 @@ export function streamEvents(stream: string): { values: unknown[]; ignoredLines:
   return { values, ignoredLines: lines.length - values.length };
 }
 
-/** Les mesures d'une session `claude -p --verbose --output-format stream-json`. */
-export function measureSession(stream: string): SessionMeasure {
-  const { values: all, ignoredLines } = streamEvents(stream);
+/** Le nombre de réponses du modèle : les identifiants distincts des messages `assistant` du flux. */
+function answerCount(events: readonly unknown[]): number {
   const ids = new Set<string>();
   const assistantEvent = assistantEventSchema();
-  for (const event of all) {
+  for (const event of events) {
     const assistant = assistantEvent.safeParse(event);
     if (assistant.success) ids.add(assistant.data.message.id);
   }
-  const answers = ids.size;
+  return ids.size;
+}
+
+/** Les mesures d'un flux sans événement `result` lisible : rien n'y est lu que les réponses et les lignes ignorées. */
+function unreadMeasure(answers: number, ignoredLines: number): SessionMeasure {
+  return {
+    resultRead: false,
+    completed: false,
+    answers,
+    turns: 0,
+    durationSeconds: 0,
+    costUsd: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    cacheReadPerAnswer: 0,
+    models: [],
+    costByModel: {},
+    tokensByModel: {},
+    permissionDenials: 0,
+    ignoredLines,
+    report: '',
+    structuredOutput: undefined,
+  };
+}
+
+/** Les mesures d'une session `claude -p --verbose --output-format stream-json`. */
+export function measureSession(stream: string): SessionMeasure {
+  const { values: all, ignoredLines } = streamEvents(stream);
+  const answers = answerCount(all);
   const resultEvent = resultEventSchema();
   const result = all.map((event) => resultEvent.safeParse(event)).find((parsed) => parsed.success)?.data;
-  if (result === undefined) {
-    return {
-      resultRead: false,
-      completed: false,
-      answers,
-      turns: 0,
-      durationSeconds: 0,
-      costUsd: 0,
-      inputTokens: 0,
-      outputTokens: 0,
-      cacheReadTokens: 0,
-      cacheWriteTokens: 0,
-      cacheReadPerAnswer: 0,
-      models: [],
-      costByModel: {},
-      tokensByModel: {},
-      permissionDenials: 0,
-      ignoredLines,
-      report: '',
-      structuredOutput: undefined,
-    };
-  }
+  if (result === undefined) return unreadMeasure(answers, ignoredLines);
   // Par une Map, jamais par un accès à une clé de l'objet : un nom de modèle vient du flux de la session.
   const costs = new Map(result.modelUsage.map(([model, usage]) => [model, usage.costUSD]));
   const tokenSchema = modelTokensSchema();

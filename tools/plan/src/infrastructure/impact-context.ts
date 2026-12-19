@@ -1,21 +1,27 @@
-import { closeSync, constants, fstatSync, openSync, readSync } from 'node:fs';
+import { readBoundedFile } from '@architect-os/sandbox/private-text';
 
-const LIMIT = 64 * 1024;
+/** The largest expected snapshot or Spec projection `plan prepare-impact` reads. */
+const IMPACT_FILE_BYTES = 64 * 1024;
+/** A path that names no regular file of `IMPACT_FILE_BYTES` at most: missing, a link, a FIFO, a folder, too large. */
+const UNREADABLE = 'PLAN_IMPACT_CONTEXT_UNREADABLE';
 
-export function readImpactContext(path: string): Uint8Array {
-  const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+/** A document the operator kept, read as JSON, or the refusal that names why it was not. */
+export type ImpactJson = { readonly json: unknown } | { readonly refused: string };
+
+/**
+ * An expected snapshot or a Spec impact projection the operator kept (journal §294), read through the host's one
+ * reader of a named file (no final link followed, a regular file of 64 KiB at most), then as strict UTF-8 JSON.
+ */
+export function readImpactJson(path: string): ImpactJson {
+  let bytes: Buffer;
   try {
-    const stat = fstatSync(fd);
-    if (!stat.isFile() || stat.size > LIMIT) throw new Error('size');
-    const bytes = Buffer.allocUnsafe(LIMIT + 1);
-    let used = 0;
-    while (used < bytes.length) {
-      const read = readSync(fd, bytes, used, bytes.length - used, null);
-      if (read === 0) return bytes.subarray(0, used);
-      used += read;
-    }
-    throw new Error('size');
-  } finally {
-    closeSync(fd);
+    bytes = readBoundedFile(path, IMPACT_FILE_BYTES, UNREADABLE, () => true);
+  } catch {
+    return { refused: UNREADABLE };
+  }
+  try {
+    return { json: JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) };
+  } catch {
+    return { refused: 'PLAN_IMPACT_CONTEXT_INVALID' };
   }
 }

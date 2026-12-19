@@ -50,7 +50,8 @@ const scene = (world: DeliverWorld): Scene => world.state['pullBody'] as Scene;
 
 /**
  * Characters a cell of a table cannot show, by name: `{zw}` the zero-width space, `{lf}` a line break, `{rlo}` the
- * right-to-left override, `{wj}` the word joiner, `{bom}` the zero-width no-break space, `{fffd}` the replacement
+ * right-to-left override, `{wj}` the word joiner, `{bom}` the zero-width no-break space, `{vs}` and `{vs17}` the variation selectors U+FE0F and U+E0100, `{filler}`
+ * the Hangul filler, `{braille}` the blank Braille pattern, `{fffd}` the replacement
  * character.
  */
 const NAMED: readonly (readonly [string, string])[] = [
@@ -59,6 +60,10 @@ const NAMED: readonly (readonly [string, string])[] = [
   ['{rlo}', '\u202e'],
   ['{wj}', '\u2060'],
   ['{bom}', '\ufeff'],
+  ['{vs}', '\ufe0f'],
+  ['{vs17}', '\u{e0100}'],
+  ['{filler}', '\u3164'],
+  ['{braille}', '\u2800'],
   ['{fffd}', '\ufffd'],
 ];
 const shown = (text: string): string =>

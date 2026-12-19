@@ -38,6 +38,7 @@ interface RecordStep {
   acceptedAdmission?: string;
   stdout: string;
   publication?: Error;
+  altered?: string;
   rewrites: { file: string; content: string }[];
   missing: Set<string>;
   repository: InMemoryPassRepository;
@@ -59,6 +60,13 @@ Given('the fingerprint of the worktree names another commit', function () {
 Given('the pass of the step also changes {string} of its worktree', function (path: string) {
   step(this).repository.files.set(path, 'changed\n');
 });
+
+Given(
+  'the worktree keeps other bytes than the published ones in the file {string} of the folder',
+  function (file: string) {
+    step(this).altered = file;
+  },
+);
 
 Then('the work branch of the step is still at its start commit', function () {
   assert.equal(step(this).repository.branches.get('step/demo'), 'a'.repeat(40));

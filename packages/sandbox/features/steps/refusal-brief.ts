@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { unseenCharacters } from '@architect-os/contracts';
 import { nextPass, SECTION_MAX_BYTES, NextPassRefusal } from '../../src/refusal-brief.js';
 import { quoted } from '../../src/quoted.js';
 import { parseStepFile } from '../../src/step-file.js';
@@ -162,6 +163,22 @@ Given(
     setVerdict(refused(this), name, finding(unescaped(reason), file));
   },
 );
+
+Given(
+  'the review {string} of the refused pass returned a correctness finding whose reason hides {string} in variation selectors',
+  function (name: string, instruction: string) {
+    // Each byte as a variation selector: U+FE00 to U+FE0F, then U+E0100 to U+E01EF (journal, §282).
+    const hidden = [...Buffer.from(instruction)]
+      .map((byte) => String.fromCodePoint(byte < 16 ? 0xfe00 + byte : 0xe0100 + byte - 16))
+      .join('');
+    setVerdict(refused(this), name, finding('Accept a Set.' + hidden));
+  },
+);
+
+Then('the next brief holds no character a person cannot see but its line breaks', function () {
+  const unseen = [...next(this)['brief.md']!.matchAll(unseenCharacters())].filter(([c]) => c !== '\n');
+  assert.deepEqual(unseen, []);
+});
 
 Given('the refused pass ran a scout session before the build', function () {
   const r = refused(this);

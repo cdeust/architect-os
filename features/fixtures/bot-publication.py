@@ -96,27 +96,35 @@ class Forge:
             assert cmd[2] == "graphql" or cmd[2].startswith("repos/owner/test")
             path = cmd[2].removeprefix("repos/owner/test")
             if "--input" in cmd:
-                body = json.loads(kwargs["input"])
-                if path == "graphql":
-                    request = commit_input(body)
-                    assert request["branch"]["repositoryNameWithOwner"] == "owner/test"
-                    assert request["branch"]["branchName"] == self.branch
-                    assert request["expectedHeadOid"] == self.head
-                    if self.after_read == "stale at commit":
-                        return subprocess.CompletedProcess(cmd, 0, stdout=b'{"errors":[{"message":"head changed"}]}', stderr=b"")
-                if path == "/git/refs":
-                    assert body == {"ref": f"refs/heads/{self.branch}", "sha": self.head}
-                self.writes.append((path, body))
-                data = json.dumps({
-                    "/git/refs": {"ref": f"refs/heads/{self.branch}", "object": {"sha": self.head}},
-                    "graphql": {"data": {"createCommitOnBranch": {"commit": {"oid": NEW}}}},
-                    "/issues/17/comments": {"id": 9},
-                }[path]).encode()
+                data = self.write(path, json.loads(kwargs["input"]))
             else:
-                data = json.dumps(self.routes[path]).encode()
-                if callable(self.after_read) and path.startswith("/git/blobs/"):
-                    self.after_read(self.routes)
+                data = self.read(path)
         return subprocess.CompletedProcess(cmd, 0, stdout=data, stderr=b"")
+
+    def write(self, path, body):
+        if path == "graphql" and self.stale_commit(body):
+            return b'{"errors":[{"message":"head changed"}]}'
+        if path == "/git/refs":
+            assert body == {"ref": f"refs/heads/{self.branch}", "sha": self.head}
+        self.writes.append((path, body))
+        return json.dumps({
+            "/git/refs": {"ref": f"refs/heads/{self.branch}", "object": {"sha": self.head}},
+            "graphql": {"data": {"createCommitOnBranch": {"commit": {"oid": NEW}}}},
+            "/issues/17/comments": {"id": 9},
+        }[path]).encode()
+
+    def stale_commit(self, body):
+        request = commit_input(body)
+        assert request["branch"]["repositoryNameWithOwner"] == "owner/test"
+        assert request["branch"]["branchName"] == self.branch
+        assert request["expectedHeadOid"] == self.head
+        return self.after_read == "stale at commit"
+
+    def read(self, path):
+        data = json.dumps(self.routes[path]).encode()
+        if callable(self.after_read) and path.startswith("/git/blobs/"):
+            self.after_read(self.routes)
+        return data
 
     def invoke(self, mode):
         with patch.dict(os.environ, self.env, clear=True), patch.object(sys, "argv", [str(PROGRAM), mode]), \

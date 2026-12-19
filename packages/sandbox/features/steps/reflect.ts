@@ -565,10 +565,11 @@ Then('the reflection material holds only the failed checks {string}', function (
 
 Then('the reflection material has no raw Unicode line separators and holds their escapes', function () {
   const brief = call(reflectOf(this)).brief;
-  assert.equal(/[\u2028\u2029\u0085]/.test(brief), false, 'raw Unicode line separator found');
+  assert.equal(/[\u2028\u2029\u0085\ufe0f]/.test(brief), false, 'raw Unicode line separator found');
   assert.ok(brief.includes('\\u2028'), 'missing \\u2028');
   assert.ok(brief.includes('\\u2029'), 'missing \\u2029');
   assert.ok(brief.includes('\\u0085'), 'missing \\u0085');
+  assert.ok(brief.includes('\\ufe0f'), 'missing \\ufe0f');
 });
 
 Then('every heading of the reflection material is one the host writes', function () {

@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 
+// The fields of Spec's `impact_evidence_v1` projection (`plan_impact_context_v1`), in the order Spec writes them, so
+// that the digest of the parsed value is the digest Spec computed and acknowledged (journal §294).
 const digest = z.string().regex(/^[0-9a-f]{64}$/u);
 const oid = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u);
 const text = z
@@ -14,13 +16,10 @@ const snapshot = z.strictObject({
   symbol: text,
   tree: oid,
 });
-const pendingBinding = {
-  run_id: text,
-  step: text,
-};
-const expected = z.strictObject({ ...pendingBinding, snapshot, evidence_sha256: digest });
-const projection = z.strictObject({
-  ...pendingBinding,
+const binding = { run_id: text, step: text };
+const expectedSchema = z.strictObject({ ...binding, snapshot, evidence_sha256: digest });
+const projectionSchema = z.strictObject({
+  ...binding,
   impact: z.strictObject({
     coverage: z.strictObject({
       checked_files: z.number().int().positive(),
@@ -39,42 +38,52 @@ const projection = z.strictObject({
   }),
 });
 
-function canonical(value: unknown): string {
-  if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
-  if (value !== null && typeof value === 'object')
-    return (
-      '{' +
-      Object.entries(value)
-        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-        .map(([key, field]) => JSON.stringify(key) + ':' + canonical(field))
-        .join(',') +
-      '}'
-    );
-  return JSON.stringify(value);
+type Snapshot = z.infer<typeof snapshot>;
+export type SpecImpact = z.infer<typeof projectionSchema>['impact'];
+export type SpecImpactRead =
+  | { readonly status: 'ok'; readonly impact: SpecImpact }
+  | {
+      readonly status: 'refused';
+      readonly code: 'PLAN_IMPACT_CONTEXT_INVALID' | 'PLAN_IMPACT_CONTEXT_MISMATCH';
+    };
+
+/** Spec compares the snapshots with their paths sorted: the same set of paths, in any order, is the same snapshot. */
+function sameSnapshot(left: Snapshot, right: Snapshot): boolean {
+  const sorted = (value: Snapshot) => JSON.stringify({ ...value, paths: [...value.paths].sort() });
+  return sorted(left) === sorted(right);
 }
 
-function normalizedScope(scope: z.infer<typeof snapshot>) {
-  return { ...scope, paths: [...scope.paths].sort() };
+/** The digest Spec acknowledged: SHA-256 of the projection's observation, without the three labels Spec adds after. */
+function evidenceDigest({ coverage, facts, producer, snapshot, version }: SpecImpact): string {
+  return createHash('sha256')
+    .update(JSON.stringify({ coverage, facts, producer, snapshot, version }))
+    .digest('hex');
 }
 
-/** A read-only preview assertion; no part enters the Plan's manifest or approval. */
+/**
+ * The Spec impact projection `received`, shown only if it is the one the operator `expected` for this Plan: the same
+ * planning run and Step as the Plan's manifest, the same snapshot, the acknowledged digest, and that digest the
+ * digest of its observation. A read-only preview: no part enters the Plan's manifest or its approval.
+ */
 export function readSpecImpactContext(
-  expectedInput: unknown,
-  receivedInput: unknown,
+  expected: unknown,
+  received: unknown,
   manifest: { readonly run_id: string; readonly step: string },
-) {
-  const sources = expected.parse(expectedInput);
-  const result = projection.parse(receivedInput);
-  const { provenance: _provenance, approval_binding: _approval, evidence_sha256, ...payload } = result.impact;
+): SpecImpactRead {
+  const sources = expectedSchema.safeParse(expected);
+  const projection = projectionSchema.safeParse(received);
+  if (!sources.success || !projection.success)
+    return { status: 'refused', code: 'PLAN_IMPACT_CONTEXT_INVALID' };
+  const bound = (value: { run_id: string; step: string }) =>
+    value.run_id === manifest.run_id && value.step === manifest.step;
+  const { impact } = projection.data;
   if (
-    sources.run_id !== manifest.run_id ||
-    sources.step !== manifest.step ||
-    result.run_id !== sources.run_id ||
-    result.step !== sources.step ||
-    canonical(normalizedScope(sources.snapshot)) !== canonical(normalizedScope(payload.snapshot)) ||
-    evidence_sha256 !== sources.evidence_sha256 ||
-    evidence_sha256 !== createHash('sha256').update(canonical(payload)).digest('hex')
+    !bound(sources.data) ||
+    !bound(projection.data) ||
+    !sameSnapshot(sources.data.snapshot, impact.snapshot) ||
+    impact.evidence_sha256 !== sources.data.evidence_sha256 ||
+    impact.evidence_sha256 !== evidenceDigest(impact)
   )
-    throw new Error('PLAN_IMPACT_CONTEXT_MISMATCH');
-  return result.impact;
+    return { status: 'refused', code: 'PLAN_IMPACT_CONTEXT_MISMATCH' };
+  return { status: 'ok', impact };
 }
