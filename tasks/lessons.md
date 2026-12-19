@@ -19,3 +19,5 @@ A provider terminal and its token counts establish inference. Before releasing i
 - Pour un constructeur sous abonnement, distinguer l’installation interactive du Step sans intervention. Vérifier une installation suivie d’un Step dans deux processus et publier les preuves de renouvellement et d’isolation du trousseau.
 
 - Comparer la connectivité du constructeur SBX au profil SRT admis. Mesurer la destination depuis l’UID du client, avec un deuxième serveur effectivement en écoute comme témoin du refus, puis vérifier les règles avant le transfert et après la sortie.
+
+- Sur ce Mac, vérifier le périphérique réel de la copie de travail, du répertoire personnel de la commande, des caches et des sorties temporaires. Suspendre si Anthropic est absent ou plein. Après publication, vérifier le SHA distant, conserver les preuves, puis retirer le worktree et la branche de sa propre session avec disk-hygiene. Préserver toute donnée locale non publiée ou de provenance incertaine.

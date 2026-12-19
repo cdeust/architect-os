@@ -76,11 +76,20 @@ function planFixture(root: string) {
 
 function fixtureEnvironment(root: string): NodeJS.ProcessEnv {
   return {
-    ...admittedEnvironment(),
     HOME: root,
+    ...admittedEnvironment(),
     PATH: process.env.PATH,
     TSX_TSCONFIG_PATH: process.env.TSX_TSCONFIG_PATH,
   };
+}
+
+// The fixture CLI must live under a trusted installation directory of the command home.
+// Each scenario owns its entire temporary subtree, including when HOME is bound by the launcher.
+function draftDirectory(prefix: string): string {
+  const home = admittedEnvironment()['HOME'];
+  const parent = home === undefined ? tmpdir() : join(home, '.local');
+  mkdirSync(parent, { recursive: true, mode: 0o700 });
+  return mkdtempSync(join(parent, prefix));
 }
 
 function fakeDraftEnvironment(root: string, provider: string, refused = false): NodeJS.ProcessEnv {
@@ -132,7 +141,7 @@ function fakeDraftEnvironment(root: string, provider: string, refused = false): 
 }
 
 Then('a measured {string} draft supplies one receipt that binds the prepared Plan', (provider: string) => {
-  const root = mkdtempSync(join(tmpdir(), 'measured-draft-'));
+  const root = draftDirectory('measured-draft-');
   try {
     const { define, policy } = planFixture(root);
     const receipt = join(root, 'draft.jsonl');
@@ -184,7 +193,7 @@ Then('a measured {string} draft supplies one receipt that binds the prepared Pla
 });
 
 Then('a measured draft without a provider installation publishes only a refusal receipt', () => {
-  const root = mkdtempSync(join(tmpdir(), 'measured-draft-refusal-'));
+  const root = draftDirectory('measured-draft-refusal-');
   try {
     const { define } = planFixture(root);
     const receipt = join(root, 'draft.jsonl');
@@ -297,7 +306,7 @@ Then('a measured Antigravity import supplies one receipt that binds the prepared
 Then(
   'both Plan entrypoints return one when a successful native Gemini process supplies a refused response',
   () => {
-    const root = mkdtempSync(join(tmpdir(), 'gemini-exit-'));
+    const root = draftDirectory('gemini-exit-');
     try {
       const { define } = planFixture(root);
       const env = fakeDraftEnvironment(root, 'gemini', true);

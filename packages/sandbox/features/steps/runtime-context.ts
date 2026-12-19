@@ -479,3 +479,15 @@ Then('the output bound of the run is refused with {string}', function (message: 
 Then('the output bound of an environment without a run is refused with {string}', function (message: string) {
   assert.throws(() => admittedOutputBound({}), { message });
 });
+
+Then('the runtime checker requires a private home inside the bound volume run', function () {
+  const c = context(this);
+  fs.writeFileSync(c.marker, 'architect-os-runtime-root/v2\nenvironment=volume-workstation\n');
+  bind(c, fs.readFileSync(c.receipt, 'utf8').replace('hosted-runner', 'volume-workstation'));
+  assert.equal(hasAdmittedRun(c.env), false);
+  c.env['HOME'] = join(c.run, 'home');
+  assert.equal(hasAdmittedRun(c.env), false);
+  fs.mkdirSync(c.env['HOME']);
+  assert.equal(hasAdmittedRun(c.env), true);
+  assert.equal(hasAdmittedRun({ ...c.env, HOME: c.root }), false);
+});

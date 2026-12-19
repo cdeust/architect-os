@@ -955,7 +955,9 @@ When('I start cli.ts of the delivery command with no argument', function () {
     'ARCHITECT_OS_RUN_DIR',
     'ARCHITECT_OS_HOST_XDG_CONFIG_HOME',
     'ARCHITECT_OS_ADMISSION_BINDING',
-    ...Object.keys(runLocations('/', '/run')),
+    ...Object.keys(
+      runLocations('/', '/run', process.env.HOME === process.env.ARCHITECT_OS_RUN_DIR + '/home'),
+    ),
   ];
   const env: Record<string, string> = { PATH: process.env.PATH ?? '' };
   for (const key of keys) if (process.env[key] !== undefined) env[key] = process.env[key]!;

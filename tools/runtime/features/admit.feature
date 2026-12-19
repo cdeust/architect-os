@@ -429,3 +429,44 @@ Feature: The admission of a run (application: admit, over the in-memory runtime 
       When the runtime admission runs for the setting "/mnt/aos"
       Then the runtime admission is refused with "RUNTIME_SETUP_FAILED"
       And the memory runtime filesystem made nothing
+
+  Rule: a volume workstation gives each command a private home on the marked volume
+
+    Background:
+      Given the memory runtime marker of "/mnt/aos" reads "architect-os-runtime-root/v2\nenvironment=volume-workstation\n" on device 7
+
+    Scenario: both workstation floors apply to the command volume even when the account disk is full
+      Given the memory runtime device 8 has "0" blocks of "1" bytes free
+      When the runtime admission runs for the setting "/mnt/aos"
+      Then the runtime admission admits the run "r000001"
+      And the memory runtime path "/mnt/aos/run/r000001/home" remains a directory
+      And the runtime receipt names the environment "volume-workstation", the floors "1000" and "500", and the observations "1001" and "1001"
+      And the runtime bootstrap binding selects a private volume home
+
+    Scenario: a root on the account device is refused
+      Given the janitor of the admission at "/mnt/aos" holds the released run "rended1" and the directories of the records
+      And the memory runtime home is "/mnt/home", a directory on device 7
+      When the runtime admission runs for the setting "/mnt/aos"
+      Then the runtime admission is refused with "RUNTIME_ROOT_UNSAFE"
+      And the janitor of the admission kept "/mnt/aos/run/rended1"
+
+    Scenario: the volume profile needs a known account directory
+      Given the memory runtime home is unknown, though inspection of no path would find a separate device
+      When the runtime admission runs for the setting "/mnt/aos"
+      Then the runtime admission is refused with "RUNTIME_SPACE_UNAVAILABLE"
+
+    Scenario: a missing account directory cannot establish device separation
+      Given the memory runtime home is "/home/gone", which does not exist
+      When the runtime admission runs for the setting "/mnt/aos"
+      Then the runtime admission is refused with "RUNTIME_SPACE_UNAVAILABLE"
+
+    Scenario: no fallback to the account when the volume is at its floor
+      Given the memory runtime device 7 has "1000" blocks of "1" bytes free
+      When the runtime admission runs for the setting "/mnt/aos"
+      Then the runtime admission is refused with "RUNTIME_ROOT_SPACE_LOW"
+
+    Scenario: failing to create the private home rolls back the run
+      Given the memory runtime path "/mnt/aos/run/r000001/home" cannot be made
+      When the runtime admission runs for the setting "/mnt/aos"
+      Then the runtime admission is refused with "RUNTIME_SETUP_FAILED"
+      And the memory runtime path "/mnt/aos/run/r000001" does not exist

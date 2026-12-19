@@ -9,7 +9,7 @@
 import { absentCaches, recordCaches, sweep } from '#runtime/application/sweep.js';
 import type { RootJanitor } from '#runtime/domain/janitor.js';
 import { readMarker, type MarkerReading } from '#runtime/domain/marker.js';
-import { reserveOf, type AdmissionPolicy } from '#runtime/domain/policy.js';
+import { reserveOf, VOLUME_WORKSTATION, type AdmissionPolicy } from '#runtime/domain/policy.js';
 import type { RuntimeFilesystem } from '#runtime/domain/ports.js';
 import { receiptText, type CommandKind } from '#runtime/domain/receipt.js';
 import type { RefusalCode } from '#runtime/domain/refusal.js';
@@ -66,6 +66,16 @@ export function admit(deps: AdmitDependencies, setting: string | undefined, comm
   const selected = reserveOf(policy, reading.name);
   if (selected === undefined) return refuse('RUNTIME_ENVIRONMENT_UNKNOWN');
 
+  // Verify separation before the janitor can retire anything on a wrongly marked account device.
+  const volumeHome = selected.name === VOLUME_WORKSTATION;
+  if (volumeHome) {
+    const account = filesystem.homeDirectory();
+    if (account === undefined) return refuse('RUNTIME_SPACE_UNAVAILABLE');
+    const location = filesystem.inspectRoot(account);
+    if (location.kind !== 'directory') return refuse('RUNTIME_SPACE_UNAVAILABLE');
+    if (location.device === state.device) return refuse('RUNTIME_ROOT_UNSAFE');
+  }
+
   // The root is the marked one: what abandoned runs left is retired before its space is measured, so that a root
   // filled by them is not refused for ever. The sweep never refuses; it removes only what the runtime recorded.
   sweep(
@@ -78,10 +88,13 @@ export function admit(deps: AdmitDependencies, setting: string | undefined, comm
     state,
   );
 
-  const home = filesystem.homeDirectory();
-  if (home === undefined) return refuse('RUNTIME_SPACE_UNAVAILABLE');
   const rootSample = filesystem.sample(root);
-  const homeSample = filesystem.sample(home);
+  let homeSample = rootSample;
+  if (!volumeHome) {
+    const home = filesystem.homeDirectory();
+    if (home === undefined) return refuse('RUNTIME_SPACE_UNAVAILABLE');
+    homeSample = filesystem.sample(home);
+  }
   // A sample of another directory than the root inspected above measures nothing of it.
   if (rootSample?.device !== state.device || rootSample.inode !== state.inode)
     return refuse('RUNTIME_SPACE_UNAVAILABLE');
@@ -118,6 +131,7 @@ export function admit(deps: AdmitDependencies, setting: string | undefined, comm
   try {
     const prepared =
       RUN_DIRECTORIES.every((below) => make(below, (path) => filesystem.createDirectory(root, path))) &&
+      (!volumeHome || make(['home'], (path) => filesystem.createDirectory(root, path))) &&
       RUN_EMPTY_FILES.every((below) => make(below, (path) => filesystem.createFile(root, path, '')));
     if (prepared) {
       const receipt = receiptText({
@@ -135,9 +149,9 @@ export function admit(deps: AdmitDependencies, setting: string | undefined, comm
           admitted: true,
           run: allocation.name,
           receipt,
-          binding: [allocation.device, allocation.inode, Buffer.from(receipt).toString('base64url')].join(
-            ':',
-          ),
+          binding:
+            (volumeHome ? 'volume:' : '') +
+            [allocation.device, allocation.inode, Buffer.from(receipt).toString('base64url')].join(':'),
         };
     }
   } catch (error) {

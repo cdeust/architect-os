@@ -20,6 +20,7 @@ import {
 } from 'node:fs';
 import { tmpdir, userInfo } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
+import { hasAdmittedRun } from '@architect-os/sandbox/runtime-context';
 import { admittedEnvironment } from '../support/admitted-environment.js';
 import type { ArchitectWorld } from '../support/world.js';
 import { Given, ROOT, stored, Then, When } from './helpers.js';
@@ -1811,3 +1812,31 @@ Then(
     assert.deepEqual(refused(stored<Map<string, string>>(this, 'admissionSources')), [[file, specifier]]);
   },
 );
+
+Then('the volume launcher refuses the account device or dispatches with a bound private home', function () {
+  const { root, result } = launcher(this);
+  assert.ok(result);
+  if (statSync(root).dev === statSync(userInfo().homedir).dev) {
+    assert.equal(result.status, 2);
+    assert.equal(result.stderr, 'aos: RUNTIME_ROOT_UNSAFE\n');
+    assert.equal(result.stdout, '');
+    assert.deepEqual(readdirSync(root), [MARKER]);
+    return;
+  }
+  assert.equal(result.status, 0, result.stderr);
+  const env = Object.fromEntries(
+    result.stdout
+      .trimEnd()
+      .split('\n')
+      .map((line) => {
+        const index = line.indexOf('=');
+        return [line.slice(0, index), line.slice(index + 1)];
+      }),
+  );
+  assert.equal(hasAdmittedRun(env), true);
+  assert.ok(env['ARCHITECT_OS_RUN_DIR']);
+  assert.equal(env['HOME'], join(env['ARCHITECT_OS_RUN_DIR'], 'home'));
+  assert.equal(statSync(env['HOME']).dev, statSync(root).dev);
+  admitted(this, PRINT_RUN);
+  assert.equal(existsSync(env['HOME']), false);
+});

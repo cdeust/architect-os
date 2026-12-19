@@ -14,6 +14,7 @@ import { hostOf, temporaryDirectory } from './fixtures.js';
 import type { GitFixture } from './git-fixture.js';
 import {
   modeOf,
+  processGate,
   type FileLogFixture,
   type ProcessGateFixture,
   type TimerClockFixture,
@@ -26,13 +27,17 @@ const gitOf = (world: DeliverWorld): GitFixture => world.state['portRepository']
 const gateOf = (world: DeliverWorld): ProcessGateFixture => world.state['portGate'] as ProcessGateFixture;
 const logOf = (world: DeliverWorld): FileLogFixture => world.state['portLog'] as FileLogFixture;
 
+Given('a delivery gate on a volume workstation', function () {
+  this.state['portGate'] = processGate(this, true);
+});
+
 Then('a real Gate subprocess has exactly its admitted paths, PATH and PG_BIN', async function () {
   const { runtime, worktree, log, logPath } = gateOf(this);
   const original = {
     ...runtime.env,
     PATH: '/usr/bin:/bin',
     PG_BIN: '/operator/postgresql',
-    HOME: '/operator/home',
+    HOME: runtime.env.HOME ?? '/operator/home',
     GH_TOKEN: 'test',
     GITHUB_TOKEN: 'test',
     SSH_AUTH_SOCK: 'agent',
