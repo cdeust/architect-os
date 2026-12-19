@@ -88,7 +88,7 @@ Four questions, each answered step by step from the code it names. Every view is
 
 ![E1: the commands of one feature, from the request to delivery. The host applies the target’s declared gate and CI. The live path opens a GitHub pull request; the local replay sent its body to a scripted forge.](docs/diagrams/explain/e2e-feature.svg)
 
-**The loop on GitHub, first tranche ([§336](docs/design/journal/336.md)).** On GitHub, a push to `step/<name>` asks which stage comes next, and the merge of an artifact decides it. An intent, a specification or a Plan counts when an operator the target declares merged its pull request into the branch, with that file alone. The specification and the Plan also need that operator's approval on the merged head. A revert is a pull request like any other. The decision is a check on the head commit. No job runs the stage yet: the operator still types approve and starts deliver.
+**The loop on GitHub, first tranche ([§336](docs/design/journal/336.md)).** On GitHub, a push to `step/<name>` asks which stage comes next, and the merge of an artifact decides it. An intent, a specification or a Plan counts when an operator the target declares merged its pull request into the branch, and the merge brought that file alone, whatever its method. The specification and the Plan also need an operator's approval on the merged head, with no operator's request for changes standing; an intent needs its head pushed by operators alone. A revert is a pull request like any other. The decision is a check on the head commit. No job runs the stage yet: the operator still types approve and starts deliver.
 
 ### Which process holds which credential, what crosses each boundary instead, and what can a session never see?
 

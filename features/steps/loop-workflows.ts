@@ -22,6 +22,7 @@ interface Workflow {
   name?: string;
   on?: unknown;
   permissions?: unknown;
+  concurrency?: unknown;
   jobs: Record<string, Job>;
 }
 
@@ -34,6 +35,8 @@ function assertEntry(text: string): void {
   const doc = parse(text) as Workflow;
   assert.deepEqual(doc.on, { push: { branches: ['step/**'] } }, 'the entry is not the push of a step branch');
   assert.deepEqual(doc.permissions, {}, 'the entry holds a permission');
+  // A group keeps one run waiting and cancels the one before it: a later push would drop the entry of a merge.
+  assert.equal(doc.concurrency, undefined, 'the entry declares a concurrency group');
   assert.ok(!/\bsecrets\.|id-token/.test(text), 'the entry names a secret or an identity token');
   const jobs = Object.values(doc.jobs);
   assert.equal(jobs.length, 1, 'the entry has more than one job');
@@ -111,6 +114,10 @@ const ENTRY_BREAKS: Record<string, (yaml: string) => string> = {
       "        run: 'true'\n",
       "        run: 'true'\n      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803\n",
     ),
+  'that cancels an entry': (yaml) =>
+    at(yaml, 'permissions: {}\n', 'permissions: {}\n\nconcurrency:\n  group: loop-entry\n  cancel-in-progress: true\n'),
+  'in a concurrency group': (yaml) =>
+    at(yaml, 'permissions: {}\n', 'permissions: {}\n\nconcurrency: loop-entry-${{ github.ref }}\n'),
   'on every branch': (yaml) => at(yaml, "    branches: ['step/**']\n", "    branches: ['**']\n"),
   'on a pull request target': (yaml) => at(yaml, 'on:\n  push:\n', 'on:\n  pull_request_target:\n'),
 };

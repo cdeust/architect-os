@@ -29,6 +29,18 @@ export interface ForgePull {
   readonly mergeCommit: string | null;
 }
 
+/**
+ * A change of a branch the forge records: a push, a force push, its creation, the merge of a pull request. `before` is
+ * the commit the branch held before it (forty zeros for a creation), `after` the one it holds after; `actor` is the
+ * numeric identifier of the account that made it, null when the account is deleted.
+ */
+export interface ForgeActivity {
+  readonly type: string;
+  readonly before: string;
+  readonly after: string;
+  readonly actor: number | null;
+}
+
 /** A review of a pull request, in the order the forge gives them (oldest first). */
 export interface ForgeReview {
   readonly reviewer: number;
@@ -50,7 +62,12 @@ export interface ForgeReader {
   reviews(number: number): Promise<readonly ForgeReview[]>;
   /** The paths a pull request changes. */
   pullFiles(number: number): Promise<readonly string[] | Truncated>;
-  /** Whether `head` is `ancestor` or descends from it; false when either is unknown or they share no history. */
+  /** Every change the forge records of a branch, a deleted one too, the newest first. */
+  activity(branch: string): Promise<readonly ForgeActivity[]>;
+  /**
+   * Whether `head` is `ancestor` or descends from it; false when they share no history. A commit the forge does not hold
+   * is refused by name, never read as "no": a descent the decision cannot read must not open a stage.
+   */
   descends(ancestor: string, head: string): Promise<boolean>;
 }
 

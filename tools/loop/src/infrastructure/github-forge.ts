@@ -3,9 +3,11 @@
 // ones each call expects, is the refusal `LOOP_FORGE_UNREADABLE`, which names the call and never the body.
 // source: https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api
 // source: https://docs.github.com/en/rest/checks/runs#create-a-check-run
+// source: https://docs.github.com/en/rest/repos/repos#list-repository-activities
 import type { z } from 'zod';
 import type {
   DecisionPublisher,
+  ForgeActivity,
   ForgeCommit,
   ForgePull,
   ForgeReader,
@@ -14,6 +16,7 @@ import type {
   Truncated,
 } from '../domain/ports.js';
 import {
+  activitySchema,
   checkRunSchema,
   commitSchema,
   compareSchema,
@@ -40,6 +43,36 @@ const MOST_FILES = 3000;
 const unreadable = (call: string, status: number | string): Error =>
   new Error(`LOOP_FORGE_UNREADABLE: ${call} ${status}`);
 
+/** One request to the API with the token of the run; an API that does not answer is refused by the call it was. */
+async function send(
+  access: GitHubAccess,
+  method: string,
+  url: string,
+  name: string,
+  body?: unknown,
+): Promise<Response> {
+  return fetch(url, {
+    method,
+    headers: {
+      accept: 'application/vnd.github+json',
+      authorization: `Bearer ${access.token}`,
+      'user-agent': 'architect-os-loop',
+      'x-github-api-version': '2022-11-28',
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  }).catch(() => {
+    throw unreadable(name, 'unreachable');
+  });
+}
+
+/** The answer of a request, checked by `schema`; a status that is not a success is refused by name. */
+async function parsedAnswer<T>(response: Response, name: string, schema: z.ZodType<T>): Promise<T> {
+  if (!response.ok) throw unreadable(name, response.status);
+  const parsed = schema.safeParse(await response.json().catch(() => undefined));
+  if (!parsed.success) throw unreadable(name, 'malformed');
+  return parsed.data;
+}
+
 /** One call: the parsed answer, or undefined for a status `absent` lists; any other failure refused by name. */
 async function call<T>(
   access: GitHubAccess,
@@ -48,23 +81,33 @@ async function call<T>(
   options: { method?: string; body?: unknown; absent?: readonly number[] } = {},
 ): Promise<T | undefined> {
   const method = options.method ?? 'GET';
-  const response = await fetch(`${access.api}/repos/${access.repository}${path}`, {
-    method,
-    headers: {
-      accept: 'application/vnd.github+json',
-      authorization: `Bearer ${access.token}`,
-      'user-agent': 'architect-os-loop',
-      'x-github-api-version': '2022-11-28',
-    },
-    ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
-  }).catch(() => {
-    throw unreadable(`${method} ${path}`, 'unreachable');
-  });
+  const name = `${method} ${path}`;
+  const response = await send(access, method, `${access.api}/repos/${access.repository}${path}`, name, options.body);
   if (options.absent?.includes(response.status)) return undefined;
-  if (!response.ok) throw unreadable(`${method} ${path}`, response.status);
-  const parsed = schema.safeParse(await response.json().catch(() => undefined));
-  if (!parsed.success) throw unreadable(`${method} ${path}`, 'malformed');
-  return parsed.data;
+  return parsedAnswer(response, name, schema);
+}
+
+/** The target of the link `next` of an answer, or undefined on the last page. */
+function nextLink(header: string | null): string | undefined {
+  return /<([^>]+)>;\s*rel="next"/.exec(header ?? '')?.[1];
+}
+
+/**
+ * Every item of a list the API pages by cursor: each answer names the next page in its link `next`, until the last.
+ * A link outside the API is never followed, so the token of the run goes nowhere else.
+ * source: https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api
+ */
+async function linked<T>(access: GitHubAccess, path: string, schema: z.ZodType<readonly T[]>): Promise<T[]> {
+  const name = `GET ${path}`;
+  const items: T[] = [];
+  let url: string | undefined = `${access.api}/repos/${access.repository}${path}`;
+  while (url !== undefined) {
+    if (!url.startsWith(`${access.api}/`)) throw unreadable(name, 'foreign link');
+    const response = await send(access, 'GET', url, name);
+    items.push(...(await parsedAnswer(response, name, schema)));
+    url = nextLink(response.headers.get('link'));
+  }
+  return items;
 }
 
 const required = async <T>(answer: Promise<T | undefined>): Promise<T> => (await answer)!;
@@ -160,11 +203,33 @@ export class GitHubForge implements ForgeReader {
     return files === 'truncated' ? files : names(files);
   }
 
+  async activity(branch: string): Promise<readonly ForgeActivity[]> {
+    const ref = `refs/heads/${branch}`;
+    const path = `/activity?ref=${encodeURIComponent(ref)}&per_page=${PAGE}`;
+    // The query names the branch; a change of another one the answer would hold is not read as one of it.
+    const changes = (await linked(this.access, path, activitySchema())).filter((change) => change.ref === ref);
+    return changes.map((change) => ({
+      type: change.activity_type,
+      before: change.before,
+      after: change.after,
+      actor: change.actor?.id ?? null,
+    }));
+  }
+
+  /**
+   * The comparison of the two commits. GitHub answers 404 both for a commit it does not hold and for two commits that
+   * share no history: on a 404, both commits are read, and one the forge does not hold is refused by name.
+   */
   async descends(ancestor: string, head: string): Promise<boolean> {
     const compared = await call(this.access, `/compare/${ancestor}...${head}`, compareSchema(), {
       absent: [404],
     });
-    return compared?.status === 'ahead' || compared?.status === 'identical';
+    if (compared === undefined) {
+      await this.commit(ancestor);
+      await this.commit(head);
+      return false;
+    }
+    return compared.status === 'ahead' || compared.status === 'identical';
   }
 }
 

@@ -2,7 +2,7 @@
 // `step/demo` cut from it, and what the operator and others do on it. The same data feeds the forge in memory and the
 // loopback server that answers as the REST API of GitHub does, so that the contract and the decisions play on both.
 import { createHash } from 'node:crypto';
-import type { ForgeReview, LoopDocument } from '../../src/domain/ports.js';
+import type { ForgeActivity, ForgeReview, LoopDocument } from '../../src/domain/ports.js';
 import type { ForgeHistory, HistoryCommit, HistoryPull } from '../../src/infrastructure/in-memory-forge.js';
 
 export const REPOSITORY = 'cdeust/architect-os';
@@ -10,6 +10,8 @@ export const NAME = 'demo';
 export const BRANCH = `step/${NAME}`;
 /** The numeric identifier of the account of the operator, as the target declares it. */
 export const OPERATOR = 3167767;
+/** A second operator the target declares. */
+export const SECOND_OPERATOR = 5151;
 /** An account the target does not declare. */
 export const STRANGER = 4242;
 /** The account of `github-actions[bot]`, which a resolver merges under. */
@@ -17,17 +19,40 @@ export const RESOLVER = 41898282;
 
 export const documentPath = (document: string): string => `steps/${NAME}/${document}.md`;
 
+/** The commit before a branch exists, as the forge writes it in the record of its creation. */
+const NO_COMMIT = '0'.repeat(40);
+
 /** How a pull request of an artifact is written, merged and reviewed; each key left out is the regular one. */
 export interface PullShape {
   readonly paths: readonly string[];
   readonly remove?: boolean;
   readonly by?: number;
   /** `head`: an approval of the operator on the merged head; `earlier`: on a commit before it; `none`. */
-  readonly approval?: 'head' | 'earlier' | 'none' | 'withdrawn' | 'stranger' | 'commented';
+  readonly approval?:
+    | 'head'
+    | 'earlier'
+    | 'none'
+    | 'withdrawn'
+    | 'stranger'
+    | 'commented'
+    | 'dismissed'
+    | 'contested';
   readonly base?: string;
   readonly headRepository?: string | null;
   /** Merged by a squash: one commit on the branch, no second parent. */
   readonly squash?: boolean;
+  /** Merged by a rebase: the paths of each commit of the pull request, each replayed on the branch, in order. */
+  readonly rebase?: readonly (readonly string[])[];
+  /**
+   * Who pushed the head of the pull request on its branch; `unrecorded` when the forge holds no record of it, `twice`
+   * when an undeclared account pushed it, then the operator pushed it again.
+   */
+  readonly pusher?: number | null | 'unrecorded' | 'twice';
+  /**
+   * What the forge records of the merge: its base, another commit as its base, nothing, two merges of it on two bases,
+   * or a push of it and no merge.
+   */
+  readonly recorded?: 'base' | 'elsewhere' | 'nothing' | 'twice' | 'push';
 }
 
 export class Story {
@@ -36,6 +61,9 @@ export class Story {
   readonly pulls: HistoryPull[] = [];
   readonly reviews: Record<number, ForgeReview[]> = {};
   readonly pullFiles: Record<number, readonly string[] | 'truncated'> = {};
+  readonly activity: Record<string, ForgeActivity[]> = {};
+  /** The commit that last changed a document of the step on the branch: the state of its chain. */
+  lastDocument: string | undefined;
   private made = 0;
 
   constructor() {
@@ -45,8 +73,8 @@ export class Story {
   }
 
   history(): ForgeHistory {
-    const { refs, commits, pulls, reviews, pullFiles } = this;
-    return structuredClone({ refs, commits, pulls, reviews, pullFiles });
+    const { refs, commits, pulls, reviews, pullFiles, activity } = this;
+    return structuredClone({ refs, commits, pulls, reviews, pullFiles, activity });
   }
 
   /** A commit written as data: its sha is the count of commits before it, hashed. */
@@ -68,22 +96,51 @@ export class Story {
     return this.write([from], [...paths], tree);
   }
 
+  /** A change of a branch the forge records, the newest first. */
+  record(branch: string, type: string, before: string, after: string, actor: number | null): void {
+    (this.activity[branch] ??= []).unshift({ type, before, after, actor });
+  }
+
+  /** Notes the commit as the state of the chain when one of `paths` is a document of the step. */
+  private noteDocument(branch: string, sha: string, paths: readonly string[]): void {
+    if (branch === BRANCH && paths.some((path) => /^steps\/demo\/(intent|spec|plan)\.md$/.test(path)))
+      this.lastDocument = sha;
+  }
+
   /** A commit pushed on a branch, as git pushes it: no pull request. */
   push(branch: string, paths: readonly string[], remove = false): string {
-    const sha = this.change(this.refs[branch]!, paths, remove);
+    const before = this.refs[branch]!;
+    const sha = this.change(before, paths, remove);
     this.refs[branch] = sha;
+    this.record(branch, 'push', before, sha, OPERATOR);
+    this.noteDocument(branch, sha, paths);
     return sha;
+  }
+
+  /** Commits on top of `from`, one per list of paths, in order; the last. */
+  private replay(from: string, commits: readonly (readonly string[])[]): string {
+    return commits.reduce((at, paths) => this.change(at, paths), from);
   }
 
   /** A pull request into a branch, opened from a branch of `head`, merged as `shape` says; its merge commit. */
   merge(branch: string, shape: PullShape): string {
     const tip = this.refs[branch]!;
     const earlier = this.change(tip, ['draft.md']);
-    const head = this.change(tip, shape.paths, shape.remove);
-    const merged = shape.squash
-      ? this.change(tip, shape.paths, shape.remove)
-      : this.mergeCommit(tip, head, shape);
+    const head = shape.rebase
+      ? this.replay(tip, shape.rebase)
+      : this.change(tip, shape.paths, shape.remove);
+    const merged = shape.rebase
+      ? this.replay(tip, shape.rebase)
+      : shape.squash
+        ? this.change(tip, shape.paths, shape.remove)
+        : this.mergeCommit(tip, head, shape);
     this.refs[branch] = merged;
+    const recorded = shape.recorded ?? 'base';
+    const by = shape.by ?? OPERATOR;
+    if (recorded === 'twice') this.record(branch, 'pr_merge', earlier, merged, by);
+    if (recorded !== 'nothing')
+      this.record(branch, recorded === 'push' ? 'push' : 'pr_merge', recorded === 'elsewhere' ? earlier : tip, merged, by);
+    this.noteDocument(branch, merged, shape.paths);
     const number = this.addPull(shape, head, { open: false, mergeCommit: merged, branch });
     this.reviews[number] = reviewsOf(shape.approval ?? 'head', head, earlier);
     return merged;
@@ -105,17 +162,23 @@ export class Story {
     state: { open: boolean; mergeCommit: string | null; branch: string; headRef?: string | undefined },
   ): number {
     const number = this.pulls.length + 1;
+    const headRef = state.headRef ?? `artifact-${number}`;
     this.pulls.push({
       number,
       baseRef: shape.base ?? state.branch,
-      headRef: state.headRef ?? `artifact-${number}`,
+      headRef,
       headRepository: shape.headRepository === undefined ? REPOSITORY : shape.headRepository,
       headSha: head,
       open: state.open,
       mergeCommit: state.mergeCommit,
       mergedBy: state.mergeCommit === null ? null : (shape.by ?? OPERATOR),
     });
-    this.pullFiles[number] = [...shape.paths];
+    this.pullFiles[number] = [...new Set([...shape.paths, ...(shape.rebase ?? []).flat()])];
+    const pusher = shape.pusher === undefined ? OPERATOR : shape.pusher;
+    if (pusher === 'twice') {
+      this.record(headRef, 'branch_creation', NO_COMMIT, head, STRANGER);
+      this.record(headRef, 'force_push', head, head, OPERATOR);
+    } else if (pusher !== 'unrecorded') this.record(headRef, 'branch_creation', NO_COMMIT, head, pusher);
     return number;
   }
 
@@ -137,5 +200,9 @@ function reviewsOf(
   if (approval === 'withdrawn')
     return [approved, { reviewer: OPERATOR, state: 'CHANGES_REQUESTED', commit: head }];
   if (approval === 'commented') return [approved, { reviewer: OPERATOR, state: 'COMMENTED', commit: head }];
+  // GitHub gives a dismissed review the state DISMISSED in place of the one it had.
+  if (approval === 'dismissed') return [approved, { reviewer: OPERATOR, state: 'DISMISSED', commit: head }];
+  if (approval === 'contested')
+    return [approved, { reviewer: SECOND_OPERATOR, state: 'CHANGES_REQUESTED', commit: head }];
   return [{ reviewer: STRANGER, state: 'COMMENTED', commit: head }, approved];
 }

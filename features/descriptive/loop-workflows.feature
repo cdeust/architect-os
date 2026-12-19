@@ -2,7 +2,8 @@ Feature: the loop on GitHub is entered by a file that holds nothing and decided 
   The push of `step/<name>` runs loop-entry.yml, a file of the pushed branch: it holds no permission, no secret and no
   action, and only completes. Its completion runs loop-stage.yml, which GitHub serves from the default branch: one job,
   guarded by the push of this repository, which checks out the default branch, may read the contents and the pull
-  requests and write a check, and runs `npm run loop -- decide` (docs/design/journal/336.md).
+  requests and write a check, and runs `npm run loop -- decide` (docs/design/journal/336.md). The entry declares no
+  concurrency: a group would let a later push cancel the entry of a merge, and the stage it would have asked for.
 
   # expected because: journal §336, the entry is the one file of the loop the branch writes, so it holds nothing a
   # branch could use; the stage believes only the head of the run, from the default branch, with the least privilege
@@ -17,6 +18,8 @@ Feature: the loop on GitHub is entered by a file that holds nothing and decided 
       | with a permission        |
       | that names a secret      |
       | with a checkout          |
+      | that cancels an entry    |
+      | in a concurrency group   |
       | on every branch          |
       | on a pull request target |
 
@@ -35,3 +38,20 @@ Feature: the loop on GitHub is entered by a file that holds nothing and decided 
       | without the guard of the repository |
       | without the guard of the push       |
       | waiting for another workflow        |
+
+  # expected because: the rules of every workflow of the repository (features/descriptive/workflows.feature), for the
+  # two files of the loop, kept here so that the list of the gate does not grow past its file
+  Scenario Outline: workflow <file> of the loop pins its actions, installs without scripts and checks out without credentials
+    Given the committed workflow "<file>"
+    Then every action it uses is pinned by a commit SHA
+    And every npm ci in it has --ignore-scripts
+    And every checkout in it has persist-credentials false
+
+    Examples:
+      | file           |
+      | loop-entry.yml |
+      | loop-stage.yml |
+
+  Scenario: the stage of the loop admits its own project commands
+    Given the committed workflow "loop-stage.yml"
+    Then each hosted package job provisions its root before setup and admits its project commands

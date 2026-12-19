@@ -13,6 +13,7 @@ import {
   OPERATOR,
   REPOSITORY,
   RESOLVER,
+  SECOND_OPERATOR,
   STRANGER,
   Story,
   type PullShape,
@@ -44,6 +45,23 @@ const SHAPES: Readonly<Record<string, (path: string) => Partial<PullShape>>> = {
   'as a squash': () => ({ squash: true }),
   'approved by an undeclared account only': () => ({ approval: 'stranger' }),
   'approved and commented on after': () => ({ approval: 'commented' }),
+  'approved and its later request for changes dismissed': () => ({ approval: 'dismissed' }),
+  'approved by one operator, with changes requested by another': () => ({ approval: 'contested' }),
+  'as a rebase of two commits': (path) => ({ rebase: [[path], [path]] }),
+  'as a rebase whose first commit adds a workflow': (path) => ({
+    rebase: [[path, '.github/workflows/evil.yml'], [path]],
+  }),
+  'as a rebase whose last commit adds a workflow': (path) => ({
+    rebase: [[path], [path, '.github/workflows/evil.yml']],
+  }),
+  'whose merge the forge does not record': () => ({ recorded: 'nothing' }),
+  'whose merge the forge records on another base': () => ({ recorded: 'elsewhere' }),
+  'whose merge the forge records twice': () => ({ recorded: 'twice' }),
+  'whose merge commit the forge records as a push': () => ({ recorded: 'push' }),
+  'pushed by an undeclared account and again by the operator': () => ({ pusher: 'twice' }),
+  'pushed by an undeclared account': () => ({ pusher: STRANGER }),
+  'pushed by a deleted account': () => ({ pusher: null }),
+  'whose head the forge does not record': () => ({ pusher: 'unrecorded' }),
 };
 
 /** One action of a history, as a row writes it. */
@@ -153,7 +171,11 @@ When('the loop decides on the commit below the head', function () {
   scene(this).head = told.commits[told.refs[BRANCH]!]!.parents[0]!;
 });
 
-/** The context the job gives the decision: this repository's target, the operator its one declared account. */
+When('the loop decides on the head', function () {
+  delete scene(this).head;
+});
+
+/** The context the job gives the decision: this repository's target, which declares two operators. */
 function contextOf(world: LoopWorld): LoopContext {
   const told = story(world);
   const head = scene(world).head ?? told.refs[BRANCH]!;
@@ -164,7 +186,7 @@ function contextOf(world: LoopWorld): LoopContext {
     head,
     destination: 'main',
     workPrefix: 'deliver/',
-    operators: [OPERATOR],
+    operators: [OPERATOR, SECOND_OPERATOR],
   };
 }
 
@@ -197,5 +219,6 @@ async function bothDecide(world: LoopWorld, context: LoopContext, expected: stri
   );
   assert.equal(shown(memory), expected);
   assert.deepEqual(remote, memory);
-  if ('since' in memory) assert.equal(memory.since, context.head);
+  // The state the stage starts from: the commit that last changed a document, whatever was pushed after it.
+  if ('since' in memory) assert.equal(memory.since, told.lastDocument);
 }

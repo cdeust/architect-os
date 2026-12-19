@@ -7,6 +7,7 @@
 // source: https://docs.github.com/en/rest/pulls/reviews#list-reviews-for-a-pull-request
 // source: https://docs.github.com/en/rest/git/trees#get-a-tree
 // source: https://docs.github.com/en/rest/commits/commits#compare-two-commits
+// source: https://docs.github.com/en/rest/repos/repos#list-repository-activities
 import { z } from 'zod';
 
 const sha = () => z.string().regex(/^[0-9a-f]{40}$/);
@@ -56,6 +57,18 @@ export const reviewsSchema = () =>
   );
 
 export const filesSchema = () => z.array(fileSchema());
+
+/** A change of a branch: what it was, the commits before and after it, and who made it (null for a deleted account). */
+export const activitySchema = () =>
+  z.array(
+    z.object({
+      activity_type: z.string(),
+      ref: z.string(),
+      before: sha(),
+      after: sha(),
+      actor: z.object({ id: z.number().int().positive() }).nullable(),
+    }),
+  );
 
 /** A created check: its identifier alone is read, to know the forge answered. */
 export const checkRunSchema = () => z.object({ id: z.number().int().positive() });

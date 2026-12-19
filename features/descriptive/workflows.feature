@@ -22,8 +22,6 @@ Feature: GitHub workflows
       | gate-push.yml              |
       | gate-run.yml               |
       | gate-lane.yml              |
-      | loop-entry.yml             |
-      | loop-stage.yml             |
       | mutation-full.yml          |
       | pipeline-after-merge.yml   |
       | preview-bundle.yml         |
@@ -657,7 +655,6 @@ Feature: GitHub workflows
       | mutation-full.yml |
       | broker-live.yml   |
       | watch.yml         |
-      | loop-stage.yml    |
       | bench-sandbox.yml |
 
   Scenario Outline: <file> builds before each Stryker run, since the configuration of Stryker loads helpers from the build

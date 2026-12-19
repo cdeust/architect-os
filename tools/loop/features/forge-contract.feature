@@ -9,12 +9,13 @@ Feature: the forge of the loop reads one history alike in memory and through the
     # expected because: journal §336, the contract of the port: one history, every read, the same answer; a review of
     # a deleted account, which the API gives without a user, is no review of an operator
     Scenario: every read of a history agrees
-      Given a history that holds merges, a squash, a revert, a fork, an open pull request and a cut tree
+      Given a history that holds merges, a squash, a rebase, a revert, a fork, an open pull request and a cut tree
       Then every read of the forge in memory and through the API of GitHub gives the same answer
       And every request carried the token of the run
 
     # expected because: journal §336, what the forge does not hold is refused by name on both adapters; a branch that
-    # does not exist has no head, and a commit it does not hold is no ancestor nor descendant of any
+    # does not exist has no head and no change; the descent of a commit the forge does not hold is refused, never read
+    # as "no", which would read as no pull request of output and open a stage (review of #336)
     Scenario: every read of what the forge does not hold agrees
       Given a step branch into which 1 pull requests were opened
       Then every read of what the forge does not hold is refused alike in memory and through the API of GitHub
@@ -53,6 +54,20 @@ Feature: the forge of the loop reads one history alike in memory and through the
         | a wrong field   | 200    | {"merged_by":{"id":"one"}} | LOOP_FORGE_UNREADABLE: GET /pulls/1 malformed |
         | no merger field | 200    | {"number":1}             | LOOP_FORGE_UNREADABLE: GET /pulls/1 malformed  |
         | no JSON         | 200    | <html>                   | LOOP_FORGE_UNREADABLE: GET /pulls/1 malformed  |
+
+    # expected because: journal §336, the changes of a branch are paged by a cursor the API gives in the link of each
+    # answer, and read whole; a link outside the API is never followed, so the token of the run goes nowhere else
+    Scenario: the changes of a branch longer than a page are read whole by their links
+      Given a step branch on which 205 commits were pushed
+      When the forge reads the changes of the step branch through the API of GitHub
+      Then it reads 205 changes of the step branch, as in memory
+
+    Scenario: a link to the next changes outside the API is not followed
+      Given a step branch on which 1 commits were pushed
+      And the API answers the changes of the step branch with a link to "https://elsewhere.invalid/activity?after=1"
+      When the forge reads the changes of the step branch through the API of GitHub
+      Then the read is refused with "LOOP_FORGE_UNREADABLE: GET /activity?ref=refs%2Fheads%2Fstep%2Fdemo&per_page=100 foreign link"
+      And the API was asked for the changes of the step branch once
 
     # expected because: journal §336, a commit is forty lower-case hexadecimal digits, and nothing else is read as one
     Scenario Outline: a head commit that is no commit is refused: <case>
@@ -93,7 +108,7 @@ Feature: the forge of the loop reads one history alike in memory and through the
       Examples:
         | decision                                                       | title                                 | conclusion |
         | {"stage":"plan","since":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"} | triggers plan                    | success    |
-        | {"refusal":"LOOP_CHAIN_UNCHANGED"}                             | triggers nothing: LOOP_CHAIN_UNCHANGED | neutral    |
+        | {"refusal":"LOOP_OUTPUT_EXISTS: spec"}                         | triggers nothing: LOOP_OUTPUT_EXISTS: spec | neutral |
 
     Scenario: a check the API refuses is refused by name
       Given a step branch into which 1 pull requests were opened

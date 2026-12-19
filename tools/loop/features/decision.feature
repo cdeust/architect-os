@@ -2,10 +2,12 @@ Feature: the merge of an artifact into step/<name> decides the stage it triggers
   The founder: « je ne lance pas l'étape suivante, le commit trigger l'étape suivante », and « en local c'est pas
   suffisant, c'est sur le git que ça doit être fait » (docs/design/journal/336.md). On GitHub, the push of
   `step/<name>` asks the loop which stage the head triggers. A document is validated when the last first-parent commit
-  that changed its path is the merge of one pull request of this repository into the branch, changing that file alone,
-  merged by a declared operator, and, for the specification and the Plan, approved by an operator on the head it
-  merged. A revert is a pull request like any other. GitHub is the state: a stage whose pull request of output exists
-  for the same state of the chain is not triggered again. Every row is decided on the forge in memory and through the
+  that changed its path is the merge of one pull request of this repository into the branch which brought that file
+  alone onto the branch, every commit of the merge judged from the base the forge records for it, whatever the method,
+  merged by a declared operator; the specification and the Plan approved by an operator on the head it merged, with no
+  request for changes of an operator standing; an intent, or a removal, with its merged head pushed by operators alone.
+  A revert is a pull request like any other. GitHub is the state: the newest head triggers the stage of the state of
+  its chain until the pull request of output of that state exists, and never after. Every row is decided on the forge in memory and through the
   API of GitHub served on the loopback, from the same history.
 
   Rule: the validated documents trigger the next stage, once per state of the chain
@@ -25,6 +27,8 @@ Feature: the merge of an artifact into step/<name> decides the stage it triggers
         | merge intent, then merge spec, then merge plan                              | build                                |
         | merge intent without approval                                               | spec                                 |
         | merge intent, then merge spec as a squash                                   | plan                                 |
+        | merge intent, then merge spec as a rebase of two commits                    | plan                                 |
+        | merge intent as a rebase of two commits                                     | spec                                 |
         | merge intent, then merge spec approved and commented on after             | plan                                 |
         | nothing                                                                     | nothing: LOOP_CHAIN_MISSING: intent  |
         | merge intent, then revert intent                                            | nothing: LOOP_CHAIN_MISSING: intent  |
@@ -36,10 +40,11 @@ Feature: the merge of an artifact into step/<name> decides the stage it triggers
         | merge intent, then main moves on                                            | spec                                 |
         | merge intent, then merge spec, then revert spec without approval            | spec                                 |
 
-    # expected because: journal §336, a stage is triggered by the commit that last changed the chain, once: a commit
-    # that changes none of its documents (an empty commit, a pass report under the folder, an unrelated commit, a
-    # workflow, the document of another step, main merged in) triggers nothing, and neither does a state whose pull
-    # request of output exists, open or merged; a pull request from another repository is not the output of a stage
+    # expected because: journal §336, a stage is triggered by the state of the chain, the commit that last changed one
+    # of its documents, as long as its pull request of output does not exist: a commit after it that changes none of
+    # its documents (an empty commit, a pass report under the folder, an unrelated commit, a workflow, the document of
+    # another step, main merged in) triggers that stage again while the output is missing, never once it exists, open
+    # or merged; a pull request from another repository is not the output of a stage
     Scenario Outline: the loop does not trigger again: <history>
       Given a step branch cut from main
       And the step branch then plays "<history>"
@@ -48,13 +53,14 @@ Feature: the merge of an artifact into step/<name> decides the stage it triggers
       Examples:
         | history                                                                          | trigger                             |
         | merge intent, then open the pull request of spec                                 | nothing: LOOP_OUTPUT_EXISTS: spec   |
-        | merge intent, then open the pull request of spec, then an empty commit           | nothing: LOOP_CHAIN_UNCHANGED       |
-        | merge intent, then open the pull request of spec, then a pass report under the folder | nothing: LOOP_CHAIN_UNCHANGED  |
-        | merge intent, then open the pull request of spec, then an unrelated commit       | nothing: LOOP_CHAIN_UNCHANGED       |
-        | merge intent, then an unrelated commit                                           | nothing: LOOP_CHAIN_UNCHANGED       |
-        | merge intent, then a workflow pushed on the branch                               | nothing: LOOP_CHAIN_UNCHANGED       |
-        | merge intent, then merge a pull request of another step                          | nothing: LOOP_CHAIN_UNCHANGED       |
-        | merge intent, then main moves on, then main merged into the branch               | nothing: LOOP_CHAIN_UNCHANGED       |
+        | merge intent, then open the pull request of spec, then an empty commit           | nothing: LOOP_OUTPUT_EXISTS: spec   |
+        | merge intent, then open the pull request of spec, then a pass report under the folder | nothing: LOOP_OUTPUT_EXISTS: spec |
+        | merge intent, then open the pull request of spec, then an unrelated commit       | nothing: LOOP_OUTPUT_EXISTS: spec   |
+        | merge intent, then an unrelated commit                                           | spec                                |
+        | merge intent, then a workflow pushed on the branch                               | spec                                |
+        | merge intent, then merge a pull request of another step                          | spec                                |
+        | merge intent, then main moves on, then main merged into the branch               | spec                                |
+        | merge intent, then merge spec, then an empty commit                              | plan                                |
         | merge intent, then merge spec, then merge plan, then open the pull request of the build | nothing: LOOP_OUTPUT_EXISTS: build |
         | merge intent, then merge spec, then merge plan, then open the pull request of the build from a fork | build      |
         | merge intent, then open the pull request of spec from a fork                     | spec                                |
@@ -67,9 +73,14 @@ Feature: the merge of an artifact into step/<name> decides the stage it triggers
   Rule: a document whose last change is not a validated merge stops the chain, named
 
     # expected because: journal §336 (STRIDE), each threat of the tranche refused by the reason that names it: a merge
-    # by an account the target does not declare (the resolver among them), a pull request that changes another file or
-    # a workflow, a merge of a pull request into another branch, from a fork, or that two pull requests claim, an approval on an earlier commit, a withdrawn one
-    # or none, a document pushed without a pull request, a revert merged by an undeclared account
+    # by an account the target does not declare (the resolver among them), a pull request that brings another file or
+    # a workflow, by any commit of a rebase too, a merge the forge does not record, records twice, records as a push
+    # or records on another base, a merge
+    # of a pull request into another branch, from a fork, or that two pull requests claim, an approval on an earlier
+    # commit, one withdrawn by a request for changes of the same or of another operator, one whose request for changes
+    # was dismissed, or none, an intent whose head an undeclared or deleted account pushed, even once among the
+    # operator's pushes, or the forge does not record,
+    # a document pushed without a pull request, a revert merged by an undeclared account
     Scenario Outline: <history> stops the chain
       Given a step branch cut from main
       And the step branch then plays "<history>"
@@ -82,12 +93,26 @@ Feature: the merge of an artifact into step/<name> decides the stage it triggers
         | merge intent, then merge spec by an undeclared account          | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: MERGED_BY_UNDECLARED   |
         | merge intent, then merge spec with another file                 | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: OTHER_FILES            |
         | merge intent, then merge spec with a workflow                   | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: OTHER_FILES            |
+        | merge intent as a rebase whose first commit adds a workflow     | nothing: LOOP_DOCUMENT_UNVALIDATED: intent: OTHER_FILES          |
+        | merge intent, then merge spec as a rebase whose first commit adds a workflow | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: OTHER_FILES |
+        | merge intent, then merge spec as a rebase whose last commit adds a workflow | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: OTHER_FILES  |
+        | merge intent whose merge the forge does not record              | nothing: LOOP_DOCUMENT_UNVALIDATED: intent: MERGE_UNRECORDED     |
+        | merge intent, then merge spec whose merge the forge records on another base | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: MERGE_BASE_LOST |
+        | merge intent pushed by an undeclared account                    | nothing: LOOP_DOCUMENT_UNVALIDATED: intent: HEAD_PUSHED_BY_UNDECLARED |
+        | merge intent pushed by a deleted account                        | nothing: LOOP_DOCUMENT_UNVALIDATED: intent: HEAD_PUSHED_BY_UNDECLARED |
+        | merge intent whose head the forge does not record               | nothing: LOOP_DOCUMENT_UNVALIDATED: intent: HEAD_UNRECORDED      |
+        | merge intent whose merge the forge records twice                | nothing: LOOP_DOCUMENT_UNVALIDATED: intent: MERGE_UNRECORDED     |
+        | merge intent whose merge commit the forge records as a push     | nothing: LOOP_DOCUMENT_UNVALIDATED: intent: MERGE_UNRECORDED     |
+        | merge intent pushed by an undeclared account and again by the operator | nothing: LOOP_DOCUMENT_UNVALIDATED: intent: HEAD_PUSHED_BY_UNDECLARED |
+        | merge intent, then merge spec, then revert spec pushed by an undeclared account | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: HEAD_PUSHED_BY_UNDECLARED |
         | merge intent, then merge spec into another branch               | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: NOT_A_PULL_REQUEST     |
         | merge intent, then merge spec from a fork                       | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: FORK                   |
         | merge intent, then merge spec from a deleted fork               | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: FORK                   |
         | merge intent, then merge spec approved on an earlier commit     | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: APPROVAL_STALE         |
         | merge intent, then merge spec without approval                  | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: NO_APPROVAL            |
-        | merge intent, then merge spec with the approval withdrawn       | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: NO_APPROVAL            |
+        | merge intent, then merge spec with the approval withdrawn       | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: CHANGES_REQUESTED      |
+        | merge intent, then merge spec approved by one operator, with changes requested by another | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: CHANGES_REQUESTED |
+        | merge intent, then merge spec approved and its later request for changes dismissed | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: NO_APPROVAL |
         | merge intent, then merge spec approved by an undeclared account only | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: NO_APPROVAL       |
         | merge intent, then merge spec, then a second pull request claims the merge of the head | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: NOT_A_PULL_REQUEST |
         | merge intent, then merge spec, then merge plan without approval | nothing: LOOP_DOCUMENT_UNVALIDATED: plan: NO_APPROVAL            |
@@ -164,3 +189,14 @@ Feature: the merge of an artifact into step/<name> decides the stage it triggers
       And the step branch then plays "merge intent, then merge spec"
       When the loop decides on the commit below the head
       Then the loop triggers "nothing: LOOP_HEAD_SUPERSEDED", in memory and through the API of GitHub
+
+    # expected because: journal §336 (review of #336), « le commit trigger l'étape suivante »: the operator merges the
+    # intent, an unrelated commit lands before its decision runs; the run of the merge finds its head passed, and the
+    # run of the unrelated commit still triggers the stage of the merge, from the state of the merge
+    Scenario: a merge whose run a later push overtakes still triggers its stage
+      Given a step branch cut from main
+      And the step branch then plays "merge intent, then an unrelated commit"
+      When the loop decides on the commit below the head
+      Then the loop triggers "nothing: LOOP_HEAD_SUPERSEDED", in memory and through the API of GitHub
+      When the loop decides on the head
+      Then the loop triggers "spec", in memory and through the API of GitHub

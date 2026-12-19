@@ -1,6 +1,8 @@
 // What the push of a step branch triggers (docs/design/journal/336.md): a pure function of what the forge holds. No
-// registry: the state of the chain is the commit that last changed one of its documents, and a head triggers only when
-// it is that commit and no pull request of the stage's output exists yet for it.
+// registry: the state of the chain is the commit that last changed one of its documents, and the newest head of the
+// branch, which descends from it, triggers its stage as long as no pull request of the stage's output exists for it. A
+// push that changes no document after a merge therefore still triggers the stage of that merge, whose own run a newer
+// push overtook; once the output exists, nothing triggers it again.
 import { documentPath, firstParentChain, lastChange, validatedDocuments, type LoopContext } from './chain.js';
 import { foldedPath } from './fold.js';
 import { DOCUMENTS, type ForgeReader, type LoopDecision } from './ports.js';
@@ -26,8 +28,7 @@ export async function decide(forge: ForgeReader, context: LoopContext): Promise<
   const held = await validatedDocuments(forge, context, chain, tree);
   if (typeof held === 'string') return { refusal: held };
   if (held.length === 0) return { refusal: 'LOOP_CHAIN_MISSING: intent' };
-  const since = chain[lastChange(chain, anchors.slice(1))];
-  if (since?.sha !== context.head) return { refusal: 'LOOP_CHAIN_UNCHANGED' };
+  const since = chain[lastChange(chain, anchors.slice(1))]!;
   const stage = STAGES[held.length - 1]!;
   if (await outputExists(forge, context, stage, since.sha))
     return { refusal: `LOOP_OUTPUT_EXISTS: ${stage}` };

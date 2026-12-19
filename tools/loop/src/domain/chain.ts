@@ -52,30 +52,72 @@ export function lastChange(chain: readonly ForgeCommit[], paths: readonly string
   return chain.findIndex((commit) => changed(commit).some((path) => paths.includes(path)));
 }
 
+/** The kind of change the forge records when it merges a pull request into a branch, whatever the method. */
+const MERGE = 'pr_merge';
+
+/** Whether a commit changes `path` and nothing else. */
+const changesOnly = (commit: ForgeCommit, path: string): boolean =>
+  changed(commit).length === 1 && changed(commit)[0] === path;
+
 /**
  * Why the last change of a document is not validated, or undefined when it is: the merge commit of one merged pull
- * request of this repository into this branch, whose change is that path alone, merged by an operator; for the
- * specification and the Plan it still holds, approved by an operator on the head the pull request merged.
+ * request of this repository into this branch, which brought onto the branch that path alone, merged by an operator.
+ * The specification and the Plan it writes must be approved by an operator on the head the pull request merged; an
+ * intent, or a document removed, must have that head pushed by operators alone.
  */
 export async function changeRefusal(
   forge: ForgeReader,
   context: LoopContext,
-  commit: ForgeCommit,
+  chain: readonly ForgeCommit[],
+  at: number,
+  path: string,
   approval: boolean,
 ): Promise<string | undefined> {
-  const merges = (await forge.pullsInto(context.branch)).filter((pull) => pull.mergeCommit === commit.sha);
+  const merges = (await forge.pullsInto(context.branch)).filter((pull) => pull.mergeCommit === chain[at]!.sha);
   if (merges.length !== 1) return 'NOT_A_PULL_REQUEST';
   const pull = merges[0]!;
   if (pull.headRepository !== context.repository) return 'FORK';
-  if (changed(commit).length !== 1) return 'OTHER_FILES';
+  const brought = await broughtIn(forge, context, chain, at);
+  if (typeof brought === 'string') return brought;
+  if (!brought.every((commit) => changesOnly(commit, path))) return 'OTHER_FILES';
   const mergedBy = await forge.mergedBy(pull.number);
   if (!context.operators.some((operator) => operator === mergedBy)) return 'MERGED_BY_UNDECLARED';
-  return approval ? approvalRefusal(forge, context, pull.number, pull.headSha) : undefined;
+  return approval
+    ? approvalRefusal(forge, context, pull.number, pull.headSha)
+    : headRefusal(forge, context, pull.headRef, pull.headSha);
 }
 
 /**
- * The last decisive review of each operator: an approval, a request for changes, or an approval dismissed. A comment
- * after an approval leaves it standing, as GitHub reads it. An approval on another commit than the merged head is stale.
+ * The commits the merge of a pull request wrote on the branch, its merge commit first: from it down the first parent
+ * to, without, the commit the branch held before the push of the merge, as the forge records it. One commit for a merge
+ * or a squash; one per commit of the pull request for a rebase, whose merge commit is the last one rebased, so that a
+ * commit rebased before it is judged too. A merge the forge does not record once, or whose base is not on the first
+ * parent history of the head, is named.
+ */
+async function broughtIn(
+  forge: ForgeReader,
+  context: LoopContext,
+  chain: readonly ForgeCommit[],
+  at: number,
+): Promise<readonly ForgeCommit[] | string> {
+  const merge = chain[at]!.sha;
+  const bases = (await forge.activity(context.branch))
+    .filter((change) => change.type === MERGE && change.after === merge)
+    .map((change) => change.before);
+  if (bases.length !== 1) return 'MERGE_UNRECORDED';
+  const brought: ForgeCommit[] = [];
+  for (const commit of chain.slice(at)) {
+    brought.push(commit);
+    if (commit.parents[0] === bases[0]) return brought;
+  }
+  return 'MERGE_BASE_LOST';
+}
+
+/**
+ * The last decisive review of each operator: an approval, a request for changes, or a review dismissed. A request for
+ * changes of any operator that still stands refuses, whoever else approved; a dismissal, which any account with write
+ * access can make, never brings back an approval its operator withdrew. A comment after an approval leaves it standing,
+ * as GitHub reads it. An approval on another commit than the merged head is stale.
  */
 async function approvalRefusal(
   forge: ForgeReader,
@@ -87,9 +129,29 @@ async function approvalRefusal(
   for (const review of await forge.reviews(number))
     if (context.operators.includes(review.reviewer) && DECISIVE.includes(review.state))
       last.set(review.reviewer, review);
-  const approvals = [...last.values()].filter((review) => review.state === 'APPROVED');
+  const standing = [...last.values()];
+  if (standing.some((review) => review.state === 'CHANGES_REQUESTED')) return 'CHANGES_REQUESTED';
+  const approvals = standing.filter((review) => review.state === 'APPROVED');
   if (approvals.some((review) => review.commit === head)) return undefined;
   return approvals.length === 0 ? 'NO_APPROVAL' : 'APPROVAL_STALE';
+}
+
+/**
+ * Why the head a pull request merged without an approval is not the operators' own, or undefined: GitHub records no
+ * trace of what the merger saw, and refuses an author the approval of their own pull request, but it records who wrote
+ * each head of a branch, after the branch is deleted too. Every push that made the merged head must be an operator's.
+ */
+async function headRefusal(
+  forge: ForgeReader,
+  context: LoopContext,
+  branch: string,
+  head: string,
+): Promise<string | undefined> {
+  const pushes = (await forge.activity(branch)).filter((change) => change.after === head);
+  if (pushes.length === 0) return 'HEAD_UNRECORDED';
+  return pushes.every((push) => context.operators.some((operator) => operator === push.actor))
+    ? undefined
+    : 'HEAD_PUSHED_BY_UNDECLARED';
 }
 
 /** The documents the head holds, each validated, in their order; or the refusal of the first that is not. */
@@ -108,7 +170,7 @@ export async function validatedDocuments(
       if (present) return `LOOP_DOCUMENT_UNVALIDATED: ${document}: FROM_DESTINATION`;
       continue;
     }
-    const reason = await changeRefusal(forge, context, chain[at]!, present && document !== 'intent');
+    const reason = await changeRefusal(forge, context, chain, at, path, present && document !== 'intent');
     if (reason !== undefined) return `LOOP_DOCUMENT_UNVALIDATED: ${document}: ${reason}`;
     if (present) held.push({ document, at });
   }

@@ -2,6 +2,7 @@
 // same history (features/forge-contract.feature plays both).
 import type {
   DecisionPublisher,
+  ForgeActivity,
   ForgeCommit,
   ForgePull,
   ForgeReader,
@@ -30,6 +31,8 @@ export interface ForgeHistory {
   readonly pulls: readonly HistoryPull[];
   readonly reviews: Readonly<Record<number, readonly ForgeReview[]>>;
   readonly pullFiles: Readonly<Record<number, readonly string[] | Truncated>>;
+  /** What the forge records of each branch, deleted ones too, the newest first. */
+  readonly activity: Readonly<Record<string, readonly ForgeActivity[]>>;
 }
 
 /** What the forge answers for what it does not hold: a refusal by name, as the adapter of GitHub gives one. */
@@ -97,8 +100,14 @@ export class InMemoryForge implements ForgeReader {
     return this.history.pullFiles[number] ?? [];
   }
 
+  async activity(branch: string): Promise<readonly ForgeActivity[]> {
+    return this.history.activity[branch] ?? [];
+  }
+
   async descends(ancestor: string, head: string): Promise<boolean> {
-    return this.history.commits[head] !== undefined && ancestry(this.history, head).includes(ancestor);
+    this.known(ancestor);
+    this.known(head);
+    return ancestry(this.history, head).includes(ancestor);
   }
 }
 

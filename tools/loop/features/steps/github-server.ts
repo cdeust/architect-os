@@ -11,6 +11,8 @@ import type { LoopWorld } from './support.js';
 export interface Fault {
   readonly status: number;
   readonly body: string;
+  /** The header `link` of the answer, when the scenario writes one. */
+  readonly link?: string;
 }
 
 export interface GitHubServer {
@@ -163,9 +165,36 @@ const documented = (request: IncomingMessage): boolean =>
   request.headers['x-github-api-version'] === '2022-11-28' &&
   request.headers.accept === 'application/vnd.github+json';
 
-function answer(response: ServerResponse, status: number, body: string): void {
-  response.writeHead(status, { 'content-type': 'application/json' });
+function answer(response: ServerResponse, status: number, body: string, link?: string): void {
+  response.writeHead(status, { 'content-type': 'application/json', ...(link === undefined ? {} : { link }) });
   response.end(body);
+}
+
+/** The path under which GitHub names the next page of a list it pages by cursor: the repository by its number. */
+const BY_NUMBER = '/repositories/1/activity';
+
+/**
+ * The changes of a branch, as the API lists them: `ref` written `refs/heads/<branch>` or `<branch>`, `per_page` of them
+ * from the cursor `after`, and the link `next` to the rest while some are left.
+ * source: https://docs.github.com/en/rest/repos/repos#list-repository-activities
+ */
+function activity(history: ForgeHistory, api: string, query: URLSearchParams): { body: Json; link?: string } {
+  const ref = query.get('ref') ?? '';
+  const branch = ref.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : ref;
+  const size = Number(query.get('per_page') ?? 30);
+  const from = Number(query.get('after') ?? 0);
+  const changes = history.activity[branch] ?? [];
+  const body = changes.slice(from, from + size).map((change) => ({
+    activity_type: change.type,
+    ref: `refs/heads/${branch}`,
+    before: change.before,
+    after: change.after,
+    actor: change.actor === null ? null : { id: change.actor, login: `account-${change.actor}` },
+  }));
+  if (from + size >= changes.length) return { body };
+  const next = new URLSearchParams(query);
+  next.set('after', String(from + size));
+  return { body, link: `<${api}${BY_NUMBER}?${next.toString()}>; rel="next"` };
 }
 
 /** Starts the server for the history `read` gives at each request, and stops it at the end of the scenario. */
@@ -189,7 +218,11 @@ export async function startGitHub(
       });
       if (!documented(request)) return answer(response, 400, '{"message":"Bad request"}');
       const fault = [...state.faults].find(([path]) => url.pathname.startsWith(path));
-      if (fault !== undefined) return answer(response, fault[1].status, fault[1].body);
+      if (fault !== undefined) return answer(response, fault[1].status, fault[1].body, fault[1].link);
+      if (request.method === 'GET' && (url.pathname === `${prefix}activity` || url.pathname === BY_NUMBER)) {
+        const listed = activity(read(), state.api, url.searchParams);
+        return answer(response, 200, JSON.stringify(listed.body), listed.link);
+      }
       if (request.method === 'POST' && url.pathname === `${prefix}check-runs`)
         return answer(response, 201, '{"id":1}');
       if (request.method !== 'GET' || !url.pathname.startsWith(prefix)) return answer(response, 404, '{}');

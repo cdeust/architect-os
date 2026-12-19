@@ -29,11 +29,12 @@ const reader = (server: GitHubServer): GitHubForge =>
   new GitHubForge({ api: server.api, repository: REPOSITORY, token: server.token });
 
 Given(
-  'a history that holds merges, a squash, a revert, a fork, an open pull request and a cut tree',
+  'a history that holds merges, a squash, a rebase, a revert, a fork, an open pull request and a cut tree',
   function () {
     const told = new Story();
     told.artifact('intent');
     told.artifact('spec', { squash: true });
+    told.artifact('plan', { rebase: [[documentPath('plan')], [documentPath('plan'), 'src/rebased.ts']] });
     told.merge(BRANCH, { paths: [documentPath('spec')], remove: true });
     told.open(BRANCH, told.refs[BRANCH]!, {
       paths: [documentPath('spec')],
@@ -55,6 +56,33 @@ Given('a step branch into which {int} pull requests were opened', function (coun
     told.open(BRANCH, told.refs[BRANCH]!, { paths: [`notes/${index}.md`] });
   this.state['forgeContract'] = { story: told } satisfies Scene;
 });
+
+Given('a step branch on which {int} commits were pushed', function (count: number) {
+  const told = new Story();
+  for (let index = 0; index < count; index++) told.push(BRANCH, [`notes/${index}.md`]);
+  this.state['forgeContract'] = { story: told } satisfies Scene;
+});
+
+Given(
+  'the API answers the changes of the step branch with a link to {string}',
+  async function (link: string) {
+    const told = scene(this).story;
+    const body = JSON.stringify(
+      told.activity[BRANCH]!.map((change) => ({
+        activity_type: change.type,
+        ref: `refs/heads/${BRANCH}`,
+        before: change.before,
+        after: change.after,
+        actor: { id: change.actor },
+      })),
+    );
+    (await github(this)).faults.set(`/repos/${REPOSITORY}/activity`, {
+      status: 200,
+      body,
+      link: `<${link}>; rel="next"`,
+    });
+  },
+);
 
 Given('a step branch whose head changes {int} files', function (count: number) {
   const told = new Story();
@@ -104,8 +132,9 @@ async function readUnknown(forge: ForgeReader, head: string): Promise<Record<str
     mergedBy: await refused(forge.mergedBy(999)),
     reviews: await refused(forge.reviews(999)),
     files: await refused(forge.pullFiles(999)),
-    descendsFromUnknown: await forge.descends(UNKNOWN, head),
-    unknownDescends: await forge.descends(head, UNKNOWN),
+    activity: await forge.activity('step/absent'),
+    descendsFromUnknown: await refused(forge.descends(UNKNOWN, head)),
+    unknownDescends: await refused(forge.descends(head, UNKNOWN)),
   };
 }
 
@@ -125,8 +154,9 @@ Then(
       mergedBy: { refused: true },
       reviews: { refused: true },
       files: { refused: true },
-      descendsFromUnknown: false,
-      unknownDescends: false,
+      activity: [],
+      descendsFromUnknown: { refused: true },
+      unknownDescends: { refused: true },
     });
   },
 );
@@ -162,6 +192,8 @@ async function readAll(forge: ForgeReader, told: Story): Promise<Record<string, 
     record[`below main ${sha}`] = await forge.descends(sha, told.refs['main']!);
     record[`descends ${sha}`] = await forge.descends(sha, told.refs[BRANCH]!);
   }
+  for (const branch of [BRANCH, 'main', ...told.pulls.map((pull) => pull.headRef)])
+    record[`activity ${branch}`] = await forge.activity(branch);
   for (const { number } of told.pulls) {
     record[`merged by ${number}`] = await forge.mergedBy(number);
     record[`reviews ${number}`] = await forge.reviews(number);
@@ -186,6 +218,26 @@ When('the forge reads the pull requests into the step branch through the API of 
     .pullsInto(BRANCH)
     .then((pulls) => (scene(this).answer = pulls))
     .catch((error: Error) => (scene(this).refusal = error.message));
+});
+
+When('the forge reads the changes of the step branch through the API of GitHub', async function () {
+  await reader(await github(this))
+    .activity(BRANCH)
+    .then((changes) => (scene(this).answer = changes))
+    .catch((error: Error) => (scene(this).refusal = error.message));
+});
+
+Then('it reads {int} changes of the step branch, as in memory', async function (count: number) {
+  const told = scene(this).story;
+  assert.equal((scene(this).answer as unknown[]).length, count);
+  assert.deepEqual(scene(this).answer, await new InMemoryForge(told.history()).activity(BRANCH));
+  const pages = (await github(this)).requests.filter((request) => request.path.includes('/activity'));
+  assert.equal(pages.length, 3, 'the changes were not read by their links, a page after another');
+});
+
+Then('the API was asked for the changes of the step branch once', async function () {
+  const pages = (await github(this)).requests.filter((request) => request.path.includes('/activity'));
+  assert.equal(pages.length, 1);
 });
 
 When('the forge reads the head of the step branch through the API of GitHub', async function () {

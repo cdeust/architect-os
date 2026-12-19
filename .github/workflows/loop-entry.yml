@@ -13,11 +13,9 @@ on:
 
 permissions: {}
 
-# One entry at a time per pushed branch; a newer push cancels the entry of an older one, whose head the decision would
-# find passed. The decision itself is never cancelled (loop-stage.yml).
-concurrency:
-  group: loop-entry-${{ github.ref }}
-  cancel-in-progress: true
+# No concurrency group: a group keeps one run waiting and cancels the one before it, so a later push could drop the
+# entry of a merge. Every push asks the loop; the decision reads the state of the chain, not the head alone, so the
+# entry of the newest push still triggers the stage a merge before it asked for (loop-stage.yml).
 
 jobs:
   enter:
