@@ -210,6 +210,12 @@ Then('the accepted target description requires the identity {string}', function 
   assert.deepEqual(accepted(this).requires.identity, JSON.parse(expected));
 });
 
+Then('the accepted target description declares the operators {string}', function (expected: string) {
+  const result = parsed(this);
+  assert.ok(result.ok, result.ok ? '' : result.reason);
+  assert.deepEqual(result.target.operators, expected.split(', ').map(Number));
+});
+
 Then('the accepted target description keeps no append-only file', function () {
   assert.deepEqual(accepted(this).appendOnly, []);
 });

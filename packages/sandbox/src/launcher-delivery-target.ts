@@ -130,8 +130,9 @@ function writtenRequirements(raw: unknown): {
   ci: unknown;
   identity: unknown;
   skills: unknown;
+  operators: unknown;
 } {
-  const { requires, skills } = (raw ?? {}) as {
+  const { requires, skills, operators } = (raw ?? {}) as {
     requires?: {
       step?: { checks?: unknown } | null;
       gate?: unknown;
@@ -139,6 +140,7 @@ function writtenRequirements(raw: unknown): {
       identity?: unknown;
     } | null;
     skills?: unknown;
+    operators?: unknown;
   };
   return {
     checks: requires?.step?.checks,
@@ -146,6 +148,7 @@ function writtenRequirements(raw: unknown): {
     ci: requires?.ci,
     identity: requires?.identity,
     skills,
+    operators,
   };
 }
 
@@ -247,6 +250,7 @@ function deliveryTargetSchema(raw: unknown, gate: (written: unknown) => GateSche
     requires: requiresSchema(written, gate),
     appendOnly: z.array(repositoryPathSchema()).max(8),
     skills: skillsSchema(written.skills),
+    operators: operatorsSchema(written.operators),
   });
   return object.pipe(targetRelationships<z.output<typeof object>>());
 }
@@ -327,6 +331,26 @@ function skillsSchema(written: unknown) {
   )
     .optional()
     .transform((skills) => skills ?? 'none');
+}
+
+/**
+ * The operators of the target, by the numeric identifier of their GitHub account (docs/design/journal/336.md): the
+ * accounts whose merge of an artifact of a step, and whose approval, the loop believes. A login can be renamed and then
+ * taken by another account; an identifier never is. Like the skills, the key may be left out: absent, it reads as
+ * `"none"`, so that no description written before it, and no receipt bound to one, is refused; the loop then refuses
+ * every decision. A declaration is always written.
+ */
+function operatorsSchema(written: unknown) {
+  return requirement(
+    written,
+    z
+      .array(z.number().int().positive(), { error: neither })
+      .min(1)
+      .max(8)
+      .refine((ids) => new Set(ids).size === ids.length, 'the operators are all different'),
+  )
+    .optional()
+    .transform((operators) => operators ?? 'none');
 }
 
 /** The keys of a description that its relationships read. */

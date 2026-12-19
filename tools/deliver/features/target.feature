@@ -27,6 +27,13 @@ Feature: The target description of this repository, tools/deliver/targets/archit
       Then the target description is accepted
       And the accepted target description requires the identity '"operator"'
 
+    # expected because: journal §336, the loop on GitHub believes the merge and the approval of the operators this
+    # file declares, by the numeric identifier of their account: here the owner of the repository
+    Scenario: the committed file declares its operators by the identifier of their account
+      When the committed target description is loaded
+      Then the target description is accepted
+      And the accepted target description declares the operators "3167767"
+
     Scenario: a broken copy of the committed file is refused with the reason of the schema
       When the committed target description is loaded
       And the target description field "requires.ci.jobs" is set to '[]'

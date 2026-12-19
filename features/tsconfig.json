@@ -12,6 +12,7 @@
     { "path": "../modules/memory" },
     { "path": "../tools/evidence" },
     { "path": "../tools/watch" },
+    { "path": "../tools/loop" },
     { "path": "../tools/test-gate" },
     { "path": "../tools/define" },
     { "path": "../tools/plan" },
