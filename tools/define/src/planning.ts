@@ -1,8 +1,14 @@
 import { readPlanningPolicy } from '@architect-os/sandbox';
 import { hasAdmittedRun } from '@architect-os/sandbox/runtime-context';
 import { privateStateDirectory } from '@architect-os/sandbox/state-journal';
-import { specHostAnswer, specPlanningConfig } from '@architect-os/contracts';
-import { driveSpec } from './application/drive-spec.js';
+import { specHostAnswer, specPlanningConfig, type SpecPlanningConfig } from '@architect-os/contracts';
+import { driveHostedDefine, driveSpec, type SpecHost } from './application/drive-spec.js';
+import {
+  hostedRequest,
+  type DefineDecision,
+  type DefineSettings,
+  type IntentReader,
+} from './infrastructure/hosted-request.js';
 import type { ClaudeModelDispatcher } from './domain/dispatcher.js';
 import { openPlanningJournal } from './infrastructure/planning-journal.js';
 import { confirmIntent, type IntentTerminal } from './infrastructure/intent-decision.js';
@@ -36,6 +42,62 @@ export async function runSpecPlanning(
   admittedSession(session);
   const config = specPlanningConfig.parse(request);
   const answer = operatorAnswer === undefined ? undefined : specHostAnswer.parse(operatorAnswer);
+  return withSession(node, specRoot, session, config, model, (host) =>
+    driveSpec(
+      { ...host, verifyIntent: () => confirmIntent(config, resume, terminal) },
+      config,
+      resume,
+      answer,
+    ),
+  );
+}
+
+/** The trusted job supplies the decision and settings separately. There is no terminal or interactive resume. */
+export async function runHostedDefine(
+  node: string,
+  specRoot: string,
+  session: string,
+  decision: DefineDecision,
+  reader: IntentReader,
+  settings: DefineSettings,
+  model: ClaudeModelDispatcher,
+) {
+  admittedSession(session);
+  const { config, accepted, source } = await hostedRequest(
+    decision,
+    reader,
+    settings,
+    planningDirectory(session),
+  );
+  if (
+    [config.drafter, config.reviewer, config.panel_reviewer].some(
+      (role) => role && role.billing !== model.billing,
+    )
+  )
+    throw Error('SPEC_BILLING_MISMATCH');
+  return withSession(
+    node,
+    specRoot,
+    session,
+    config,
+    model,
+    async (host, journal) => {
+      journal.storeMergedIntent(source);
+      return driveHostedDefine({ ...host, verifyIntent: async () => accepted }, config);
+    },
+    'define',
+  );
+}
+
+async function withSession<T>(
+  node: string,
+  specRoot: string,
+  session: string,
+  config: SpecPlanningConfig,
+  model: ClaudeModelDispatcher,
+  drive: (host: SpecHost, journal: ReturnType<typeof openPlanningJournal>) => Promise<T>,
+  stage?: 'define',
+) {
   const journal = openPlanningJournal(planningDirectory(session));
   try {
     return await withPlanningSpec(
@@ -45,20 +107,18 @@ export async function runSpecPlanning(
       process.env.TMPDIR!,
       config,
       (call, checkStartup) =>
-        driveSpec(
+        drive(
           {
             ...journal,
             call,
             checkStartup,
-            verifyIntent: () => confirmIntent(config, resume, terminal),
             readPolicy: readPlanningPolicy,
             authorize: (account) => model.authorize(account),
             invoke: (invocation, account) => model.invoke(invocation, account),
           },
-          config,
-          resume,
-          answer,
+          journal,
         ),
+      stage,
     );
   } finally {
     journal.release();

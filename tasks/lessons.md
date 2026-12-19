@@ -4,6 +4,8 @@ Before saying that an owner can merge a blocked PR, check the exact head, the ac
 
 Before proposing a GitHub App, check the [identity inventory](../docs/design/journal/185.md), the delivery target and the [witness repository](https://github.com/cdeust/aos-witness). Verify installation permissions and actual runs separately. An absent Actions secret alone cannot establish that an App is missing.
 
+Exercise the SDLC with a real engineering change in an isolated Git worktree. Keep a feature branch, publish each stage commit as a pull request, and verify developer approval of the merged revision. A documentation example and a green decision job cannot establish that the development loop works.
+
 Keep the gateway call flow and the runtime isolation view distinct in the README diagram. Trace each connector to the code, then render both sections together at README width to catch repeated boundaries.
 
 Verify the outcome on the Step path that can publish a change. A structured acceptance or provider completion can precede a native exit failure. Use the process exit, terminal event and timeout status together for build, scout and review.

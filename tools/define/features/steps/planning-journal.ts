@@ -39,11 +39,19 @@ Then('a released planning journal can be resumed from disk', function () {
     const resumedState = { ...state, run_id: 'run_local_fixture' };
     writer.save(resumedState);
     writer.writeArtifact('Plan_2.final-v1', 'révisé\n');
+    writer.storeMergedIntent('accepted Git blob');
+    writer.writeArtifact('intent.md', 'producer rendering');
+    assert.throws(() => writer.writeArtifact('.merged-intent.md', 'other'), {
+      message: 'SPEC_ARTIFACT_PATH_REFUSED',
+    });
     writer.release();
 
     const resumed = openPlanningJournal(directory);
     assert.deepEqual(resumed.load(), resumedState);
     assert.deepEqual(resumed.readArtifact('Plan_2.final-v1'), Buffer.from('révisé\n'));
+    assert.equal(fs.readFileSync(join(directory, '.merged-intent.md'), 'utf8'), 'accepted Git blob');
+    assert.equal(resumed.readArtifact('intent.md').toString(), 'producer rendering');
+    assert.throws(() => resumed.storeMergedIntent('other'), { message: 'SPEC_ARTIFACT_CONFLICT' });
     assert.equal(fs.statSync(join(directory, '.host.json')).mode & 0o777, 0o600);
     resumed.release();
     assert.deepEqual(fs.readdirSync(directory).sort(), [
@@ -52,7 +60,9 @@ Then('a released planning journal can be resumed from disk', function () {
       '.lease-1.done',
       '.lease-2',
       '.lease-2.done',
+      '.merged-intent.md',
       'Plan_2.final-v1',
+      'intent.md',
     ]);
     assert.equal(fs.readFileSync(join(directory, '.lease-2.done')).length, 0);
   });

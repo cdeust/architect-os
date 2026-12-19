@@ -2,7 +2,7 @@ const { appendFileSync } = require('node:fs');
 const { createInterface } = require('node:readline');
 
 function capabilitiesForTest() {
-  return ['define_handoff_v1', 'reviewed_plan_v1'];
+  return ['define_handoff_v1', 'reviewed_plan_v1', 'define_review_v1'];
 }
 
 function schemaForTest() {
@@ -10,7 +10,11 @@ function schemaForTest() {
     projection: { type: 'object', properties: { format: { type: 'string', enum: capabilitiesForTest() } } },
     start: {
       type: 'object',
-      properties: { cortex_enabled: { type: 'boolean' }, accepted_intent_v1: { type: 'object' } },
+      properties: {
+        cortex_enabled: { type: 'boolean' },
+        accepted_intent_v1: { type: 'object' },
+        planning_stage: { type: 'string', const: 'define' },
+      },
     },
   };
 }
@@ -53,7 +57,10 @@ async function serve() {
           appendFileSync('spec-started', JSON.stringify(args) + '\n');
           body = { run_id };
           if (args.accepted_intent_v1) {
-            body.state_summary = { accepted_intent_v1: args.accepted_intent_v1 };
+            body.state_summary = {
+              accepted_intent_v1: args.accepted_intent_v1,
+              planning_stage: args.planning_stage,
+            };
             appendFileSync('intent-accepted', 'yes');
           }
           break;

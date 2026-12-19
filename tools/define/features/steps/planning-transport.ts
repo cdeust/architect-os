@@ -15,11 +15,11 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Then, type IWorld } from '@cucumber/cucumber';
-import { specPlanningConfig, specHostJournal } from '@architect-os/contracts';
+import { INTENT_MAX_BYTES, specPlanningConfig, specHostJournal } from '@architect-os/contracts';
 import { driveSpec } from '../../src/application/drive-spec.js';
 import { fixture } from './spec-host-recovery.js';
 import { withPlanningSpec } from '../../src/infrastructure/prd-gen.js';
-import { runSpecPlanning, type ClaudeModelDispatcher } from '../../src/planning.js';
+import { runHostedDefine, runSpecPlanning, type ClaudeModelDispatcher } from '../../src/planning.js';
 
 function plugin() {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'spec-transport-')));
@@ -417,6 +417,7 @@ async function withStartupFixture(
     fixture: ReturnType<typeof plugin>,
     sessionDirectory: string,
     run: (resume?: boolean) => Promise<unknown>,
+    model: ClaudeModelDispatcher,
   ) => Promise<void>,
 ) {
   const ctx = context.state['runtime fixture'] as { root: string; env: Record<string, string> };
@@ -438,8 +439,11 @@ async function withStartupFixture(
   };
   try {
     process.env = { ...prior, ...ctx.env };
-    await test(p, join(ctx.root, 'state/spec-planning', session), (resume = false) =>
-      runSpecPlanning(process.execPath, p.root, session, p.config, model, resume),
+    await test(
+      p,
+      join(ctx.root, 'state/spec-planning', session),
+      (resume = false) => runSpecPlanning(process.execPath, p.root, session, p.config, model, resume),
+      model,
     );
     assert.deepEqual(dispatches, []);
   } finally {
@@ -452,6 +456,99 @@ function replacePinnedFixture(fixture: ReturnType<typeof plugin>, source: string
   writeFileSync(fixture.bundle, source);
   fixture.config.bundle_sha256 = createHash('sha256').update(source).digest('hex');
 }
+
+async function exerciseHosted(context: PlanningWorld, change?: string, code?: string) {
+  await withStartupFixture(context, async (p, directory, _run, model) => {
+    const feature =
+      '# Intent: Read a file\n\nAuthor: Team\nStatus: ready\n\n## Problem\n\nUnclear.\n\n## Proposed outcome\n\nLire été.\n\n## Affected users and systems\n\nReaders.\n\n## Constraints\n\nLow.';
+    const source = '<!-- note -->\n' + feature + '  \n';
+    const digest = (text: string) => createHash('sha256').update(text).digest('hex');
+    const accepted = { source_sha256: digest(source), feature_sha256: digest(feature) };
+    const decision = { step: 'guide-reader', execution_sha: 'a'.repeat(40), accepted };
+    let bytes: Buffer | undefined = Buffer.from(source);
+    let fixture = readFileSync(p.bundle, 'utf8');
+    if (change === 'unsafe step') decision.step = '../other';
+    if (change === 'branch ref') decision.execution_sha = 'step/guide-reader';
+    if (change === 'short commit') decision.execution_sha = 'a'.repeat(39);
+    if (change === 'prefix before commit') decision.execution_sha = 'g' + decision.execution_sha;
+    if (change === 'suffix after commit') decision.execution_sha += 'g';
+    if (change === 'nonhex commit') decision.execution_sha = 'g'.repeat(40);
+    if (change === 'missing blob') bytes = undefined;
+    if (change === 'oversized blob') bytes = Buffer.alloc(INTENT_MAX_BYTES + 1);
+    if (change === 'exact byte limit') bytes = Buffer.alloc(INTENT_MAX_BYTES);
+    if (change === 'invalid UTF-8') bytes = Buffer.from([255]);
+    if (change === 'changed comment') bytes = Buffer.from(source.replace('note', 'changed'));
+    if (change === 'changed projection') accepted.feature_sha256 = digest(feature + '\n');
+    if (change === 'wrong drafter billing') p.config.drafter.billing = 'api-key';
+    if (change === 'wrong reviewer billing') p.config.reviewer.billing = 'api-key';
+    if (change === 'wrong panel billing')
+      p.config.panel_reviewer = {
+        ...p.config.reviewer,
+        route: { provider: 'anthropic', model: 'panel' },
+        billing: 'api-key',
+      };
+    if (change === 'missing Define stage') fixture = fixture.replace('planning_stage:', 'other:');
+    if (change === 'different stage') fixture = fixture.replace("const: 'define'", "const: 'plan'");
+    if (change === 'no independent review') fixture = fixture.replace("'define_review_v1'", "'other'");
+    if (!change) fixture = fixture.replace("'reviewed_plan_v1'", "'other'");
+    replacePinnedFixture(p, fixture);
+    p.config.prd_context = 'feature';
+    const reads: unknown[] = [];
+    const reader = {
+      async file(...args: [string, string, number]) {
+        reads.push(args);
+        return bytes;
+      },
+    };
+    const session = change === 'unsafe session' ? '../other' : 'startup-check';
+    const run = () => runHostedDefine(process.execPath, p.root, session, decision, reader, p.config, model);
+    if (code) {
+      const observed = await run().catch((error: unknown) => error);
+      assert.ok(observed instanceof Error);
+      assert.equal(observed.message, code);
+      assert.equal(existsSync(join(directory, 'spec-started')), false);
+      assert.equal(existsSync(join(directory, '.host.json')), false);
+      if (code === 'SPEC_INTENT_CHANGED') assert.equal(existsSync(join(directory, 'tools-listed')), false);
+      if (code === 'SPEC_DECISION_INVALID') assert.deepEqual(reads, []);
+      return;
+    }
+    const outcome = await run().catch((error: unknown) => error);
+    assert.deepEqual(outcome, {
+      status: 'needs_attention',
+      run_id: 'run_fixture_native',
+      action: {
+        kind: 'done',
+        summary: '',
+        outcome: { status: 'needs_attention', reasons: ['fixture complete'] },
+      },
+    });
+    assert.deepEqual(reads, [['a'.repeat(40), 'steps/guide-reader/intent.md', INTENT_MAX_BYTES]]);
+    assert.deepEqual(JSON.parse(readFileSync(join(directory, 'spec-started'), 'utf8')), {
+      accepted_intent_v1: accepted,
+      feature_description: feature,
+      plan_step: 'guide-reader',
+      planning_stage: 'define',
+      prd_context: 'feature',
+      cortex_enabled: false,
+    });
+    assert.equal(readFileSync(join(directory, '.merged-intent.md'), 'utf8'), source);
+    assert.ok(existsSync(join(directory, '.lease-1.done')));
+    await assert.rejects(run(), { message: 'SPEC_RUN_JOURNAL_MISMATCH' });
+  });
+}
+
+Then<PlanningWorld>(
+  'hosted planning reads the selected merge and stops at its independent review',
+  async function () {
+    await exerciseHosted(this);
+  },
+);
+Then<PlanningWorld>(
+  'hosted planning refuses {string} with {string} before starting Spec',
+  async function (change: string, code: string) {
+    await exerciseHosted(this, change, code);
+  },
+);
 
 Then<PlanningWorld>(
   'native planning can retry the same fresh session after a startup preflight refusal',
