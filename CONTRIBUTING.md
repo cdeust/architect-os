@@ -2,6 +2,12 @@
 
 Thank you for contributing. Read `CLAUDE.md` first: it is the contract the review applies.
 
+## Report a bug
+
+For bugs unrelated to security, search [GitHub Issues](https://github.com/cdeust/architect-os/issues) for an existing report. If none matches, open an issue with the version or commit, operating system, minimal steps to reproduce, and expected and actual behavior. Remove credentials and personal information from any logs you share.
+
+For a suspected vulnerability, follow the [Security Policy](SECURITY.md). Do not use a public issue.
+
 ## Workflow
 
 1. Fork or branch from `main`. Work in a branch; never push to `main` directly.
