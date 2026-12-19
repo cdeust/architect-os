@@ -4,8 +4,9 @@
 import { closeSync, constants, fstatSync, openSync, readSync, realpathSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
-export function runLocations(root: string, run: string) {
+export function runLocations(root: string, run: string, privateHome = false) {
   return {
+    ...(privateHome ? { HOME: join(run, 'home') } : {}),
     TMPDIR: join(run, 'tmp'),
     TMP: join(run, 'tmp'),
     TEMP: join(run, 'tmp'),
@@ -85,7 +86,7 @@ export function hasAdmittedRun(env: Readonly<NodeJS.ProcessEnv>): boolean {
       return false;
     const identity = env.ARCHITECT_OS_HOST_XDG_CONFIG_HOME!;
     if (identity !== 'unset' && !identity.startsWith('set:')) return false;
-    const locations = runLocations(root, run);
+    const locations = runLocations(root, run, receipt.environment === 'volume-workstation');
     for (const [key, value] of Object.entries(locations)) {
       if (env[key] !== value || realpathSync(value) !== value) return false;
       const stat = statSync(value, { bigint: true });

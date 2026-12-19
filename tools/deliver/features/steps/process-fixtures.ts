@@ -36,9 +36,9 @@ export interface ProcessGateFixture extends GateFixture {
   log(): string;
 }
 
-export function processGate(world: DeliverWorld): ProcessGateFixture {
+export function processGate(world: DeliverWorld, volume = false): ProcessGateFixture {
   const worktree = temporaryDirectory(world);
-  const runtime = gateRuntime(world);
+  const runtime = gateRuntime(world, volume);
   let command: string[] = [];
   const fixture: ProcessGateFixture = {
     worktree,
