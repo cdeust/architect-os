@@ -9,6 +9,15 @@
 
 **Review.** [Journal §344](../docs/design/journal/344.md) records the failed retry, its correction and 11 individual replays. The hosted verdict belongs to the new revision.
 
+## Delivery from Architect OS to the witness
+
+- [x] Keep publication on Architect OS main and the independent verdict on the target.
+- [x] Limit the delivery environment to main and the installation token to aos-witness.
+- [x] Check the workflow and refusal cases before opening a PR.
+- [ ] Confirm the App-authored trial PR and the verdict on its exact head on GitHub.
+
+**Review.** [Journal §346](../docs/design/journal/346.md) records the trial. The three workflow suites passed 547 scenarios and 1,104 steps offline. Actionlint, formatting, type checking and dependency rules passed. The protected environment has a single branch policy for main. The owner provisions its key outside the session.
+
 ## GitHub artifact publication and hosted lifecycle
 
 - [x] Verify the playbook stages against the producer and consumer contracts, the target and the merge decision.

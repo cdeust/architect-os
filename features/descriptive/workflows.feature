@@ -18,6 +18,7 @@ Feature: GitHub workflows
       | claude-review-retry.yml    |
       | claude-security-review.yml |
       | claude.yml                 |
+      | delivery-witness.yml       |
       | gate.yml                   |
       | gate-push.yml              |
       | gate-run.yml               |

@@ -1,5 +1,9 @@
 # Engineering lessons
 
+Before saying that an owner can merge a blocked PR, check the exact head, the actor and GitHub's PR-level `viewerCanMergeAsAdmin` and `mergeStateStatus`. On [witness PR #8](https://github.com/cdeust/aos-witness/pull/8), the repository reported ADMIN and the ruleset reported pull_requests_only while the PR reported false and BLOCKED.
+
+Before proposing a GitHub App, check the [identity inventory](../docs/design/journal/185.md), the delivery target and the [witness repository](https://github.com/cdeust/aos-witness). Verify installation permissions and actual runs separately. An absent Actions secret alone cannot establish that an App is missing.
+
 Keep the gateway call flow and the runtime isolation view distinct in the README diagram. Trace each connector to the code, then render both sections together at README width to catch repeated boundaries.
 
 Verify the outcome on the Step path that can publish a change. A structured acceptance or provider completion can precede a native exit failure. Use the process exit, terminal event and timeout status together for build, scout and review.

@@ -164,10 +164,62 @@ const identityJobs = (doc: Workflow): string[] =>
     .sort();
 const asksIdentity = (doc: Workflow): boolean => identityJobs(doc).length > 0;
 
+const DELIVERY = 'delivery-witness.yml';
+const DELIVERY_KEY = 'AOS_DELIVERY_APP_PRIVATE_KEY';
+
+/** The environment is restricted to main on GitHub. Its key goes only to the token action.
+ * The shell gets the witness token. No caller expressions, extra steps, checkout or job credentials. */
+function assertDelivery(doc: Workflow): void {
+  const script = doc.jobs['publish']?.steps?.[1]?.run;
+  assert.ok(script && !script.includes('${{'), 'the publisher must use only its fixed environment');
+  assert.deepEqual(doc, {
+    name: 'Delivery witness',
+    on: { workflow_dispatch: null },
+    permissions: {},
+    jobs: {
+      publish: {
+        if: [
+          "github.repository == 'cdeust/architect-os'",
+          'github.actor == github.repository_owner',
+          "github.ref == 'refs/heads/main'",
+          'github.run_attempt == 1',
+        ].join(' && '),
+        environment: 'delivery',
+        'runs-on': 'ubuntu-24.04',
+        steps: [
+          {
+            name: 'Mint the witness installation token',
+            id: 'app',
+            uses: 'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc',
+            with: {
+              'client-id': '${{ vars.AOS_DELIVERY_APP_CLIENT_ID }}',
+              'private-key': '${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}',
+              owner: 'cdeust',
+              repositories: 'aos-witness',
+              'permission-contents': 'write',
+              'permission-pull-requests': 'write',
+            },
+          },
+          {
+            name: 'Publish one file and verify the resulting pull request',
+            env: {
+              TARGET: 'cdeust/aos-witness',
+              GH_TOKEN: '${{ steps.app.outputs.token }}',
+              APP_SLUG: '${{ steps.app.outputs.app-slug }}',
+            },
+            shell: 'bash',
+            run: script,
+          },
+        ],
+      },
+    },
+  });
+}
+
 /**
  * The rule of the default branch for the workflow files given: the events of each file that names a secret or asks
- * for an identity token. No file names a stored credential: a secret that is not an identifier of a rule, or a key
- * under which the action takes a credential of the model. The rule of the reviews is named only by a file that
+ * for an identity token. Only the closed delivery contract above can name the delivery App key.
+ * No file takes a stored model credential. The rule of the reviews is named only by a file that
  * workflow_run starts; the rule of the bot, only by one that a comment or an issue starts. Such a file, and every
  * file that default-branch events alone start, checks out nothing but the commit of its run and names no
  * environment; its action is given the token of its job, so the identity token is exchanged for the model alone.
@@ -183,7 +235,12 @@ function eventsOfPrivileged(files: Record<string, string>): Record<string, strin
       ...secrets.filter((name) => !RULE_IDENTIFIER.test(name)),
       ...keys(doc).filter((key) => STORED_CREDENTIAL.test(key)),
     ];
-    assert.deepEqual(credentials, [], `${file} names a stored credential`);
+    if (file === DELIVERY) assertDelivery(doc);
+    assert.deepEqual(
+      credentials,
+      file === DELIVERY ? [DELIVERY_KEY] : [],
+      `${file} names an unexpected credential`,
+    );
     if (secrets.some((name) => REVIEW_RULE.test(name))) {
       assert.deepEqual(events, ['workflow_run'], `${file} exchanges under the rule of the reviews`);
     }
@@ -269,6 +326,17 @@ const THE_JOB = '    runs-on: ubuntu-24.04\n';
 const withStep = (yaml: string, step: string): string => at(yaml, '    steps:\n', `    steps:\n${step}`);
 
 const MAIN_BREAKS: Record<string, (yaml: string) => string> = {
+  'that requests every installed repository': (yaml) => at(yaml, '          repositories: aos-witness\n', ''),
+  'that requests check publication': (yaml) =>
+    at(yaml, 'permission-contents: write', 'permission-checks: write'),
+  'with a different target': (yaml) => at(yaml, 'TARGET: cdeust/aos-witness', 'TARGET: cdeust/architect-os'),
+  'without the delivery environment': (yaml) => at(yaml, '    environment: delivery\n', ''),
+  'that can publish from a tag': (yaml) => at(yaml, 'refs/heads/main', 'refs/tags/demo'),
+  'without the owner condition': (yaml) => at(yaml, '      && github.actor == github.repository_owner\n', ''),
+  'that exposes the delivery key to the shell': (yaml) =>
+    at(yaml, 'steps.app.outputs.token', 'secrets.AOS_DELIVERY_APP_PRIVATE_KEY'),
+  'that asks for the delivery key elsewhere': (yaml) =>
+    withStep(yaml, tokenStep('${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}')),
   'started by a pull request event too': (yaml) => at(yaml, '\non:\n', '\non:\n  pull_request:\n'),
   'started by a review of a pull request too': (yaml) =>
     at(yaml, '\non:\n', '\non:\n  pull_request_review:\n    types: [submitted]\n'),
