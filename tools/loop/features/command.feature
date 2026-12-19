@@ -13,6 +13,39 @@ Feature: the job decides the stage of a push and publishes it
     Then the command exits 0 and writes '{"head":"<head>","stage":"spec","since":"<since>"}'
     And the summary of the run reads "<head>: triggers spec at <since>"
     And the head carries the check "triggers spec at <since>"
+    And the job exports the stage "spec" at the validated merge
+
+  Scenario Outline: a merged intent unfit for Define cannot dispatch Spec
+    Given the step branch holds the intent an operator merged, and a workflow pushed after it completed the entry
+    And the intent of the execution commit has "<problem>"
+    When the job runs the command
+    Then the command exits 0 and writes '{"head":"<head>","refusal":"LOOP_INTENT_<reason>"}'
+    And the head carries the check "triggers nothing: LOOP_INTENT_<reason>"
+    And an unsuitable tree entry for "<problem>" is refused before downloading a blob
+    And the job exports no stage or commit
+
+    Examples:
+      | problem             | reason       |
+      | draft               | INVALID      |
+      | invalid UTF-8       | INVALID      |
+      | symlink             | FILE_INVALID |
+      | submodule           | FILE_INVALID |
+      | wrong path          | FILE_INVALID |
+      | cut tree            | FILE_INVALID |
+      | over limit          | FILE_INVALID |
+      | missing size        | FILE_INVALID |
+      | wrong blob          | FILE_INVALID |
+      | wrong length        | FILE_INVALID |
+      | wrong byte count    | FILE_INVALID |
+      | damaged base64      | FILE_INVALID |
+      | substituted content | FILE_INVALID |
+
+  Scenario: the forge cannot return the validated intent
+    Given the step branch holds the intent an operator merged, and the push of its merge completed the entry
+    And the intent of the execution commit has "unavailable blob"
+    When the job runs the command
+    Then the job fails to read the blob without publishing a decision
+    And the job exports no stage or commit
 
   # expected because: second review of journal §336, the stage starts from the state of the chain, never from the
   # head: after a workflow pushed on the merge of the intent, the decision names that merge, not the head

@@ -39,6 +39,15 @@
 
 **Review.** The originator path passed 2,583 scenarios and 6,583 steps with the loop, descriptive, host-process and port suites. Type checking, formatting and the architecture check passed before the final tree lookup change. The [GitHub readback](../docs/design/journal/337.md) then distinguished a commit identifier from its tree identifier. The first hosted run then passed the scenario rules and found the eleven mutations addressed in §344. No live intent was submitted.
 
+### Input of the hosted specification
+
+- [x] Read the intent at the commit chosen by the loop, including after a revert or a later push.
+- [x] Check the regular file, byte limit, UTF-8 and ready form before exporting a Spec trigger.
+- [x] Bind the original bytes and the canonical Define input without passing document text through job outputs.
+- [x] Exercise the command, both adapters and the committed workflow before publication.
+
+**Review.** [Journal §347](../docs/design/journal/347.md) records the verified file and job outputs. The hosted Define job still needs to consume them, obtain Codebase evidence, run Spec and publish the reviewed result.
+
 ## GitHub loop decision, PR #336
 
 - [x] Recover Claude’s uncommitted changes and Gate run 50488783003 on c89778a7.

@@ -33,6 +33,8 @@ jobs:
     outputs:
       stage: ${{ steps.decision.outputs.stage }}
       execution_sha: ${{ steps.decision.outputs.execution_sha }}
+      intent_source_sha256: ${{ steps.decision.outputs.intent_source_sha256 }}
+      intent_feature_sha256: ${{ steps.decision.outputs.intent_feature_sha256 }}
     # A first sieve on what GitHub says of the run; the command decides again from the event file and the API.
     if: >-
       github.event.workflow_run.event == 'push'

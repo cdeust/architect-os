@@ -6,6 +6,9 @@ Feature: the forge of the loop reads one history alike in memory and through the
 
   Rule: both adapters give the same answers
 
+    Scenario: a file at its exact byte limit is read from the requested tree
+      Then both forges read only the bytes of a regular file within the requested limit
+
     # expected because: journal §336, the contract of the port: one history, every read, the same answer; a review of
     # a deleted account, which the API gives without a user, is no review of an operator
     Scenario: every read of a history agrees

@@ -82,8 +82,8 @@ function routes(history: ForgeHistory): [RegExp, Route][] {
         if (tree === undefined) return undefined;
         const listed = tree === 'truncated' ? [] : tree;
         const entries = [
-          ...folders(listed).map((path) => ({ path, type: 'tree' })),
-          ...listed.map((path) => ({ path, type: 'blob' })),
+          ...folders(listed).map((path) => ({ path, type: 'tree', mode: '040000', sha: at })),
+          ...listed.map((path) => ({ path, type: 'blob', mode: '100644', sha: at })),
         ];
         return { truncated: tree === 'truncated', tree: entries };
       },

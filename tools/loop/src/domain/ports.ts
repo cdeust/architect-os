@@ -57,6 +57,8 @@ export interface ForgeReader {
   commit(sha: string): Promise<ForgeCommit>;
   /** Every path of the tree of a commit that is not a folder. */
   tree(sha: string): Promise<readonly string[] | Truncated>;
+  /** Regular file at this commit only. Absent or unsuitable entries have no bytes. */
+  file(sha: string, path: string, limit: number): Promise<Uint8Array | undefined>;
   /** Every pull request whose base is `branch`, whatever its state, the oldest first. */
   pullsInto(branch: string): Promise<readonly ForgePull[]>;
   /** The numeric identifier of the account that merged a pull request; null when none did, or it is deleted. */

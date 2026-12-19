@@ -16,6 +16,7 @@ export interface HistoryCommit {
   readonly parents: readonly string[];
   readonly paths: readonly string[] | Truncated;
   readonly tree: readonly string[] | Truncated;
+  readonly files?: Readonly<Record<string, Uint8Array>>;
 }
 
 /** A pull request of a history: what the list of a branch gives, its base, and who merged it. */
@@ -72,6 +73,13 @@ export class InMemoryForge implements ForgeReader {
 
   async tree(sha: string): Promise<readonly string[] | Truncated> {
     return this.known(sha).tree;
+  }
+
+  async file(sha: string, path: string, limit: number): Promise<Uint8Array | undefined> {
+    const { tree, files = {} } = this.known(sha);
+    if (!Array.isArray(tree) || !tree.includes(path)) return undefined;
+    const bytes = files[path];
+    return bytes && bytes.length <= limit ? bytes : undefined;
   }
 
   async pullsInto(branch: string): Promise<readonly ForgePull[]> {
