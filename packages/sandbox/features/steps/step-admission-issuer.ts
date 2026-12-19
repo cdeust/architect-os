@@ -54,7 +54,7 @@ import { launcherFiles } from '../../src/step-tool.js';
 import { fingerprintTree } from '../../src/tree-fingerprint.js';
 import { commitAllInFixture, gitInFixture } from '../git-fixture.js';
 import { heldSpecimens, provenProof, type HeldSpecimens } from './specimen-fixture.js';
-import { gateTamperings, gateWorktree } from './gated-branch.js';
+import { ACCEPTED_SPECIFICATION, gateDelivery, recordedBeforeAdmission } from './gated-branch.js';
 import {
   Given,
   PKG,
@@ -69,12 +69,10 @@ import {
 import { repoOf } from './runner.js';
 
 /** The `plan.md` of the fixture: the digest its approval binds. */
-const APPROVED_DOCUMENT = '# Plan: delivery\n';
-/** The `spec.md` of the fixture: the specification the operator accepted at its gate, which the manifest binds. */
-const ACCEPTED_SPECIFICATION = '# Specification: delivery\n\n- **FR-1**: Deliver the verified commit.\n';
-const hash = (text: string) => createHash('sha256').update(text).digest('hex');
+export const APPROVED_DOCUMENT = '# Plan: delivery\n';
+export const hash = (text: string) => createHash('sha256').update(text).digest('hex');
 
-interface Issuance {
+export interface Issuance {
   root: string;
   repo: string;
   worktree: string;
@@ -92,9 +90,9 @@ interface Issuance {
   /** A failed cleanup may leave a temporary name, never the final one. */
   temporaryMayRemain?: boolean;
 }
-const issuance = (world: SandboxWorld) => stored<Issuance>(world, 'issuance');
+export const issuance = (world: SandboxWorld) => stored<Issuance>(world, 'issuance');
 
-const mutable = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+export const mutable = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
 Given('an approved Step folder for a clean linked worktree with measured specimens', function () {
   const { root: repoRoot, worktree } = repoOf(this);
@@ -198,10 +196,8 @@ Given('an approved Step folder for a clean linked worktree with measured specime
     held,
     restore: [],
   } satisfies Issuance;
-  const item = this.state['issuance'] as Issuance;
-  // The gates the operator accepted on the work branch, each with the receipt the issuer recorded (journal §333).
-  gateWorktree(worktree, 'delivery', item.host, { spec: ACCEPTED_SPECIFICATION, plan: APPROVED_DOCUMENT });
-  record(item);
+  gateDelivery(worktree, issuance(this).host, APPROVED_DOCUMENT);
+  record(this.state['issuance'] as Issuance);
 });
 
 /**
@@ -250,7 +246,7 @@ function rewriteRecords(item: Issuance, edit: (record: Record<string, any>) => R
 }
 
 /** The manifest with these file digests, in this order, and the approval of that manifest. */
-function reapprove(item: Issuance, files: Record<string, string>, order?: readonly string[]) {
+export function reapprove(item: Issuance, files: Record<string, string>, order?: readonly string[]) {
   const manifest = item.request.plan.manifest as { files_sha256: Record<string, string> };
   const merged = { ...manifest.files_sha256, ...files };
   manifest.files_sha256 = Object.fromEntries(
@@ -363,24 +359,7 @@ function buildOn(item: Issuance, model: string) {
   item.request.specimens = provenProof(step, item.held.specimens());
 }
 
-/** What a writer of the worktree or of the authority could change of the gates of the work branch (journal §333). */
-const gateChanges: Record<string, (item: Issuance) => void> = {
-  ...Object.fromEntries(
-    Object.entries(gateTamperings).map(([name, tamper]) => [
-      name,
-      (item: Issuance) =>
-        tamper({ worktree: item.worktree, authority: item.authority, plan: APPROVED_DOCUMENT }),
-    ]),
-  ),
-  'a specification other than the one accepted at its gate': (item) => {
-    const text = '# Specification: delivery\n\n- **FR-1**: Deliver another commit.\n';
-    writeFileSync(join(item.request.folder, 'spec.md'), text);
-    reapprove(item, { 'spec.md': hash(text) });
-  },
-};
-
 const changes: Record<string, (item: Issuance) => void> = {
-  ...gateChanges,
   'no specimens': (item) => (item.request.specimens = undefined),
   'a forged results line': (item) =>
     rewriteRecords(item, (record) =>
@@ -1024,10 +1003,6 @@ Then(
       assert.ok(!text.includes(path), `the proof names ${path}`);
   },
 );
-
-/** What the hosts of planning recorded before admission: the approval of `plan approve` (journal, §172) and the
- * receipt of each gate of the work branch (journal §333). */
-const recordedBeforeAdmission = (name: string) => name.startsWith('approval.') || name.startsWith('stage.');
 
 /** The receipts of admission an authority directory holds: every name but what planning recorded. */
 const receiptsIn = (authority: string) =>

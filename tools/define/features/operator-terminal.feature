@@ -28,6 +28,11 @@ Feature: The operator answers Spec and passes the gates at the terminal, never t
       | 3 1     | Third, First  |
       | 2       | Second        |
 
+  Scenario: A number typed twice for a question of several choices is asked again
+    When the operator types "1, 1" then "2" to the question "Which sources?" of the options "First, Second" with several choices
+    Then the host sends the selection "Second" and the words ""
+    And the terminal shows "Those numbers choose no option of this question. Type your answer again:" once
+
   Scenario: Numbers that choose nothing are asked again, and the operator is told so
     When the operator types "4", "2" to the question "Which source?" of the options "First, Second"
     Then the terminal shows "Those numbers choose no option of this question. Type your answer again:" once
@@ -57,7 +62,7 @@ Feature: The operator answers Spec and passes the gates at the terminal, never t
       | input closed before a line | SPEC_ANSWER_UNREAD            |
       | a line past 4096 bytes     | SPEC_ANSWER_UNREAD            |
 
-  # expected because: journal §333, one process reads the gate of the intent, the answers and the gate of the specification: what one chunk gives after a line is the next read's
+  # expected because: journal §333, one process reads the gate of the intent, the answers and the gate of the specification: what one chunk typed at the gate gives after its line is the next read's
   Scenario: Two answers given in one chunk are read one after the other
     When the operator gives "accept\n2\n" in one chunk to a gate, then to the question "Which source?" of the options "First, Second"
     Then the gate is passed and the host sends the selection "Second"
@@ -72,7 +77,29 @@ Feature: The operator answers Spec and passes the gates at the terminal, never t
       | Accept  | refused |
       | accept. | refused |
       | stop    | refused |
-      |         | refused |
+
+  # expected because: journal §333, an empty line is no word: the gate asks again, and never answers stop for the operator
+  Scenario: An empty line at the gate of the specification asks again
+    When the operator types "" at the gate of the specification, then "accept" once it asks again
+    Then the gate is passed after asking 2 times
+
+  # expected because: journal §333, only a word typed after the specification is shown decides: what was typed before is dropped
+  Scenario Outline: What was typed before the gate of the specification asked does not answer it: <chunk>, then <word>
+    When the operator types "<chunk>" in one chunk to the question "Which source?" of the options "First, Second", then "<word>" at the gate
+    Then the gate is <outcome> with the selection "First"
+
+    Examples:
+      | chunk       | word   | outcome |
+      | 1\naccept\n | stop   | refused |
+      | 1\n\n       | accept | passed  |
+
+  Scenario: An accept typed ahead and alone does not pass the gate of the specification
+    When the operator types "1\naccept\n" in one chunk to the question "Which source?" of the options "First, Second", then "" at the gate
+    Then the gate refuses with "SPEC_DEFINE_UNREAD" after the selection "First"
+
+  Scenario: What the terminal held before the gate asked does not answer it
+    When the terminal held "accept\n" unread when the gate of the specification asks
+    Then the answer is refused with "SPEC_DEFINE_UNREAD"
 
   Scenario Outline: The gate of the specification refuses by name without a terminal: <case>
     When the gate of the specification is asked with "<case>"

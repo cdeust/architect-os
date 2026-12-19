@@ -24,6 +24,7 @@ import { specPlanningConfig } from '@architect-os/contracts';
 import { main as runDelivery } from '../../plugins/architect-os/lib/deliver.mjs';
 import { parseStepPolicy } from '@architect-os/sandbox';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
+import { approveArgs, refusedGateCall } from './deliver-gates.js';
 
 const PINNED_BUNDLE_SHA256 = 'c'.repeat(64);
 const REVIEWED_REVISION = 'aca8e7d9eabbad1c4c246874d142571bc08e1213';
@@ -689,22 +690,7 @@ When('architect-os-deliver runs the planning and delivery wrappers', function ()
       ],
       ws.runtimeRoot,
     ),
-    runDeliverBin(
-      [
-        'plan-approve',
-        '--launcher',
-        ws.launcher,
-        '--define',
-        ws.defineFile,
-        '--plan',
-        ws.planFile,
-        '--policy',
-        ws.policyFile,
-        '--worktree',
-        ws.worktree,
-      ],
-      ws.runtimeRoot,
-    ),
+    runDeliverBin(approveArgs(ws), ws.runtimeRoot),
     runDeliverBin(
       [
         'plan-materialize',
@@ -1112,22 +1098,7 @@ When(
     Object.defineProperty(process.stdin, 'isTTY', { configurable: true, value: input === 'terminal' });
     Object.defineProperty(process.stdout, 'isTTY', { configurable: true, value: output === 'terminal' });
     try {
-      this.state['deliverResult'] = runDeliverBin(
-        [
-          'plan-approve',
-          '--launcher',
-          ws.launcher,
-          '--define',
-          ws.defineFile,
-          '--plan',
-          ws.planFile,
-          '--policy',
-          ws.policyFile,
-          '--worktree',
-          ws.worktree,
-        ],
-        ws.runtimeRoot,
-      );
+      this.state['deliverResult'] = runDeliverBin(approveArgs(ws), ws.runtimeRoot);
     } finally {
       if (inputDescriptor) Object.defineProperty(process.stdin, 'isTTY', inputDescriptor);
       else Reflect.deleteProperty(process.stdin, 'isTTY');
@@ -1319,38 +1290,9 @@ Then('the operator notes remain unchanged and no receipt is issued', function ()
 
 When(
   /^architect-os-deliver is given (a file of answers for plan-resume|a plan-approve without its worktree|a plan-approve with a relative worktree)$/,
-  function (case_: string) {
+  function (call: string) {
     const ws = stored<DeliverWorkspace>(this, 'deliverWs');
-    const sources = ['--define', ws.defineFile, '--plan', ws.planFile, '--policy', ws.policyFile];
-    const answerFile = join(ws.staging, 'answer.json');
-    writeFileSync(answerFile, '{}', 'utf8');
-    const runs: Record<string, string[]> = {
-      'a file of answers for plan-resume': [
-        'plan-resume',
-        '--launcher',
-        ws.launcher,
-        '--worktree',
-        ws.worktree,
-        '--session',
-        'sess-1',
-        '--spec-root',
-        ws.specRoot,
-        '--request',
-        ws.defineFile,
-        '--answer',
-        answerFile,
-      ],
-      'a plan-approve without its worktree': ['plan-approve', '--launcher', ws.launcher, ...sources],
-      'a plan-approve with a relative worktree': [
-        'plan-approve',
-        '--launcher',
-        ws.launcher,
-        ...sources,
-        '--worktree',
-        'worktree',
-      ],
-    };
-    this.state['deliverResult'] = runDeliverBin(runs[case_]!, ws.runtimeRoot);
+    this.state['deliverResult'] = runDeliverBin(refusedGateCall(ws, call), ws.runtimeRoot);
   },
 );
 

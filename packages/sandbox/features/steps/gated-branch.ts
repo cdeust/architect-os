@@ -9,7 +9,8 @@ import { commitStage, stageBody, stageSubject, STAGES, type Stage } from '../../
 import { hostStageAuthority } from '../../src/stage-issuer.js';
 import { stageReceiptPath } from '../../src/stage-receipts.js';
 import { gitStageRepository } from '../../src/stage-repository.js';
-import type { AdmissionHost } from '../../src/step-admission-issuer.js';
+import { writePlanApproval, type AdmissionHost } from '../../src/step-admission-issuer.js';
+import type { PlanApprovalDecision } from '@architect-os/contracts';
 import { gitInFixture } from '../git-fixture.js';
 
 /** The accepted intent of the fixtures. */
@@ -31,6 +32,36 @@ export function gateWorktree(
   for (const stage of STAGES)
     commitStage(gate, { series, stage, bytes: Buffer.from(texts[stage]), seconds: 1_794_994_200 });
 }
+
+/**
+ * What the operator accepted before an admission, in the authority of `host`: the gates of `series` on the worktree,
+ * each with the receipt the issuer recorded (`gateWorktree`), then the approval of the Plan he typed, recorded where
+ * `plan approve` records it (journal, §172).
+ */
+export function acceptedOnBranch(
+  worktree: string,
+  series: string,
+  host: AdmissionHost,
+  accepted: { readonly spec: string; readonly plan: string; readonly approval: PlanApprovalDecision },
+): void {
+  gateWorktree(worktree, series, host, { spec: accepted.spec, plan: accepted.plan });
+  writePlanApproval(accepted.approval, host);
+}
+
+/** The `spec.md` of the fixtures of the issuer: the specification accepted at its gate, which the manifest binds. */
+export const ACCEPTED_SPECIFICATION =
+  '# Specification: delivery\n\n- **FR-1**: Deliver the verified commit.\n';
+
+/** The gates of the series `delivery` the operator accepted on the worktree: `ACCEPTED_SPECIFICATION`, then `plan`. */
+export const gateDelivery = (worktree: string, host: AdmissionHost, plan: string): void =>
+  gateWorktree(worktree, 'delivery', host, { spec: ACCEPTED_SPECIFICATION, plan });
+
+/**
+ * What the hosts of planning recorded in the authority before admission: the approval of `plan approve` (journal, §172)
+ * and the receipt of each gate of the work branch (journal §333).
+ */
+export const recordedBeforeAdmission = (name: string) =>
+  name.startsWith('approval.') || name.startsWith('stage.');
 
 /** A work branch `gateWorktree` made for the series `delivery`, the authority of its receipts and its `plan.md`. */
 export interface GatedPlace {

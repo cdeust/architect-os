@@ -7,13 +7,13 @@ import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFile
 import { syncBuiltinESMExports } from 'node:module';
 import os, { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PassThrough } from 'node:stream';
 import { mock } from 'node:test';
 import { Given, Then, When, type DataTable, type IWorld } from '@cucumber/cucumber';
 import type { SpecAccount, SpecInvocation } from '@architect-os/contracts';
 import { runPlanSpec } from '../../src/plan-spec.js';
 import { planningDirectory } from '../../src/planning.js';
 import { gitInFixture } from '../../../../packages/sandbox/features/git-fixture.js';
+import { typist } from '../../../../packages/sandbox/features/typist.js';
 import { recordedUsage } from '../../src/infrastructure/in-memory-usage-meter.js';
 import { recordedCosts } from '../../src/infrastructure/in-memory-cost-ledger.js';
 import { loadPricing } from '../../src/infrastructure/pricing.js';
@@ -151,31 +151,9 @@ Given(
   },
 );
 
-/**
- * A terminal on both ends that types each line once the host has asked, and keeps what it shows, echo included. Asked
- * once no line is left, the operator closes the input; `redirected` is an input and an error output that are no terminal.
- */
-function scriptedTerminal(lines: string[], redirected = false) {
-  const stdin = Object.assign(new PassThrough(), { isTTY: !redirected });
-  const left = [...lines];
-  let written = '';
-  const stderr = {
-    isTTY: !redirected,
-    write(text: string) {
-      written += text;
-      if (!/:\s*$/.test(text)) return true;
-      const next = left.shift();
-      // A terminal echoes the line typed, so what follows the prompt starts on its own line.
-      setImmediate(() => {
-        if (next === undefined) return void stdin.end();
-        written += next + '\n';
-        stdin.write(next + '\n');
-      });
-      return true;
-    },
-  };
-  return { stdin, stderr, written: () => written, left };
-}
+/** The operator at a terminal who types each line of `lines` once the host has asked (journal §333). */
+const scriptedTerminal = (lines: readonly string[], redirected = false) =>
+  typist({ entries: lines.map((line) => line + '\n'), redirected });
 
 /** The scripted dispatcher: each answer recorded as the proxy of `spec.json` would append it to the usage journal. */
 function cannedDispatcher(usage: ReturnType<typeof recordedUsage>) {
@@ -255,7 +233,7 @@ async function planSpec(
       stages: () => planningStageGate({ INIT_CWD: worktree }, folder!),
     },
   );
-  assert.deepEqual(terminal.left, [], 'every typed line was asked for');
+  assert.equal(terminal.left(), 0, 'every typed line was asked for');
   world.state['run'] = { code, stdout, stderr: terminal.written(), session: session! } satisfies Run;
 }
 

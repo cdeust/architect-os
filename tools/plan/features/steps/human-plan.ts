@@ -17,7 +17,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { PassThrough, Readable } from 'node:stream';
+import { Readable } from 'node:stream';
 import { After, Given, Then, When } from '@cucumber/cucumber';
 import { preparePlan } from '../../src/application/prepare.js';
 import { codeSpan, type Said } from '@architect-os/contracts';
@@ -27,12 +27,13 @@ import { AdmissionRefusal } from '@architect-os/sandbox/step-admission-issuer';
 import { productionIssuers } from '../../src/infrastructure/admission.js';
 import { readApprovalLine } from '../../src/infrastructure/decision.js';
 import { scenarioAuthority, scenarioHome } from './authority-home.js';
+import type { Typist } from '../../../../packages/sandbox/features/typist.js';
 import { approvedWorktree, fixtureGit, withGatedWorktree } from './gated-worktree.js';
 import { loadPlanForm } from '../../src/infrastructure/forms.js';
 import { readStepInputs } from '../../src/infrastructure/step-inputs.js';
 import type { PlanForm } from '@architect-os/contracts';
 
-interface World {
+export interface World {
   state: Record<string, unknown>;
   cleanups: (() => Promise<void> | void)[];
 }
@@ -65,7 +66,7 @@ interface HumanPlanFixture {
 
 const fixtures = new WeakMap<World, HumanPlanFixture>();
 
-function getFixture(world: World): HumanPlanFixture {
+export function getFixture(world: World): HumanPlanFixture {
   const item = fixtures.get(world);
   assert.ok(item, 'Human Plan fixture is required');
   return item;
@@ -74,10 +75,10 @@ function getFixture(world: World): HumanPlanFixture {
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 const writeJson = (path: string, value: unknown) => writeFileSync(path, JSON.stringify(value));
 
-async function invokePlan(
+export async function invokePlan(
   args: readonly string[],
   readLine?: () => string | null | Promise<string | null>,
-  stdin?: Readable & { isTTY?: boolean },
+  typed?: Typist,
   stdoutTTY?: boolean,
   readForm?: () => PlanForm,
 ): Promise<CommandResult> {
@@ -86,7 +87,7 @@ async function invokePlan(
   const code = await runPlan(
     {
       argv: [process.execPath, 'plan', ...withGatedWorktree(args, readForm)],
-      ...(stdin === undefined ? {} : { stdin }),
+      ...(typed === undefined ? {} : { stdin: typed.stdin }),
       stdout: {
         ...(stdoutTTY === undefined ? {} : { isTTY: stdoutTTY }),
         write: (text) => {
@@ -96,6 +97,7 @@ async function invokePlan(
       stderr: {
         write: (text) => {
           err += text;
+          typed?.stderr.write(text);
         },
       },
       ...(readLine ? { readLine } : {}),
@@ -305,7 +307,7 @@ When('I invoke the human Plan command with invalid {string}', async function (th
 
 When('I run plan approve with confirmation {string}', async function (this: World, reply: string) {
   const item = getFixture(this);
-  const input = reply === '<EOF>' ? null : reply === '<whitespace>' ? '   \t  ' : reply;
+  const input = reply === '<EOF>' ? null : reply;
   item.result = await invokePlan(['approve', item.define, item.proposal, item.policy], () => input);
 });
 
@@ -317,22 +319,8 @@ When('I run plan approve with the path of a decision file to write', async funct
   );
 });
 
-When(
-  'I run plan approve using the terminal input stream with {string}',
-  async function (this: World, raw: string) {
-    const item = getFixture(this);
-    const decoded = raw.replace(/\\n/g, '\n');
-    item.result = await invokePlan(
-      ['approve', item.define, item.proposal, item.policy],
-      undefined,
-      simulatedTerminal(decoded),
-      true,
-    );
-  },
-);
-
-function simulatedTerminal(raw: string, isTTY = true) {
-  return Object.assign(Readable.from([Buffer.from(raw, 'utf8')]), { isTTY });
+function simulatedTerminal(raw: string) {
+  return Object.assign(Readable.from([Buffer.from(raw, 'utf8')]), { isTTY: true });
 }
 
 When(
@@ -659,73 +647,6 @@ Then(
     assert.deepEqual(readdirSync(dirname(item.decision)).sort(), before);
   },
 );
-
-When('I attempt operator approval with {string}', async function (this: World, source: string) {
-  const item = getFixture(this);
-  const args = ['approve', item.define, item.proposal, item.policy];
-  switch (source) {
-    case 'missing input':
-      item.result = await invokePlan(args, undefined, undefined, true);
-      return;
-    case 'redirected input':
-      item.result = await invokePlan(args, undefined, simulatedTerminal('approve\n', false), true);
-      return;
-    case 'redirected output':
-      item.result = await invokePlan(args, undefined, simulatedTerminal('approve\n'), false);
-      return;
-    case 'read failure':
-      item.result = await invokePlan(args, () => {
-        throw new Error('test input unavailable');
-      });
-      return;
-    case 'line too long':
-      item.result = await invokePlan(
-        args,
-        undefined,
-        simulatedTerminal('approve' + ' '.repeat(58) + '\n'),
-        true,
-      );
-      return;
-    case 'unfinished command':
-      item.result = await invokePlan(args, undefined, simulatedTerminal('approve'), true);
-      return;
-    default:
-      assert.fail(source);
-  }
-});
-
-When(
-  'I approve with exactly 64 bytes before Enter using separate terminal chunks',
-  async function (this: World) {
-    const item = getFixture(this);
-    const input = Object.assign(Readable.from(['app', Buffer.from('rove' + ' '.repeat(57)), '\nignored']), {
-      isTTY: true,
-    });
-    item.result = await invokePlan(
-      ['approve', item.define, item.proposal, item.policy],
-      undefined,
-      input,
-      true,
-    );
-  },
-);
-
-When('the terminal stays open after Enter', async function (this: World) {
-  const item = getFixture(this);
-  const input = Object.assign(new PassThrough(), { isTTY: true });
-  input.write('approve\n');
-  try {
-    item.result = await invokePlan(
-      ['approve', item.define, item.proposal, item.policy],
-      undefined,
-      input,
-      true,
-    );
-    assert.equal(input.destroyed, false);
-  } finally {
-    input.destroy();
-  }
-});
 
 /** What an issuer of the scenario throws: a refusal it names, or something that names none. */
 /** What a refused writer of the authority left of what it created, from the deepest. */

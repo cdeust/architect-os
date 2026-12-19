@@ -12,10 +12,7 @@
 // répertoire d'autorité est jugé par un seul plancher, celui de `authority-floor.ts`, que le lecteur d'un reçu lit aussi.
 // Il donne enfin à lire, sans rien sceller ni rien créer, la preuve de spécimens qu'il dérive pour une étape
 // (`proveStepSpecimens`, journal §151) : celle à laquelle il compare le fichier de l'opérateur.
-import { StageRefusal } from './stage-commit.js';
-import { stageReceiptsAt } from './stage-receipts.js';
-import { requireStageDocuments, type StagedPass } from './stage-documents.js';
-import { gitStageRepository } from './stage-repository.js';
+import { admittedStagesRefusal, authorityPlace } from './admitted-stages.js';
 import {
   closeSync,
   constants,
@@ -37,7 +34,7 @@ import {
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { accountHome } from './account-home.js';
-import { authorityFloor as floorOfAuthority, judgeable, type AuthorityPlace } from './authority-floor.js';
+import { authorityFloor as floorOfAuthority, judgeable } from './authority-floor.js';
 import { basename, dirname, isAbsolute, join, normalize, resolve } from 'node:path';
 import { PKG } from './code-tool.js';
 import {
@@ -233,24 +230,6 @@ function requireApprovedDocument(
   if (!planDocumentApproved(approval, digestFiles(inputs))) refuse('ADMIT_PLAN_DOCUMENT_MISMATCH');
 }
 
-/**
- * Les portes de l'étape sur sa branche (journal §333) : l'intent, la spécification puis le Plan, chacun commité avec
- * le reçu que cet émetteur a enregistré dans l'autorité, inchangé depuis, et le `spec.md` et le `plan.md` du dossier
- * ceux de leurs portes. Refusé par le code de la porte sous le préfixe de l'admission (`ADMIT_STAGE_CHAIN_MISSING:
- * spec`, `ADMIT_STAGE_RECEIPT_MISSING: plan`) ; un échec de Git, `ADMIT_STAGES_UNREADABLE`.
- */
-function requireAdmittedStages(host: AdmissionHost, root: string, subject: StagedPass): void {
-  try {
-    const branch = {
-      repository: gitStageRepository(() => root),
-      receipts: stageReceiptsAt(authorityPlace(host, root)),
-    };
-    requireStageDocuments(branch, subject.commit, subject.name, subject.inputs);
-  } catch (error) {
-    refuse(error instanceof StageRefusal ? `ADMIT_${error.message}` : 'ADMIT_STAGES_UNREADABLE');
-  }
-}
-
 /** La racine canonique du worktree lié et son empreinte, propre. */
 function cleanWorktree(worktree: string, host: AdmissionHost): { root: string; tree: TreeFingerprint } {
   let tree: TreeFingerprint | undefined;
@@ -271,16 +250,6 @@ function cleanWorktree(worktree: string, host: AdmissionHost): { root: string; t
  * son lanceur et de son identité, et sur le `worktree` que l'acte juge, quand il y en a un. Son refus est rendu sous le
  * code de l'émetteur, avec ce qu'un écrivain refusé a laissé (`left`).
  */
-/** Ce que l'hôte de l'émission dit de l'autorité, du checkout de son lanceur et de son identité, pour `worktree`. */
-export function authorityPlace(host: AdmissionHost, worktree: string | undefined): AuthorityPlace {
-  return {
-    authority: host.authority,
-    launcherCheckout: () => launcherCheckout(host.launcherRoot),
-    worktree,
-    uid: host.uid,
-  };
-}
-
 function authorityFloor(
   host: AdmissionHost,
   worktree: string | undefined,
@@ -590,7 +559,9 @@ function verifiedStep(
     refuse('ADMIT_INPUTS_MISMATCH');
   requireApprovedDocument(approval, inputs);
   const { root, tree } = cleanWorktree(request.worktree, host);
-  requireAdmittedStages(host, root, { name, branch: `step/${name}`, commit: tree.commit, inputs });
+  // Les portes de l'étape sur sa branche (journal §333).
+  const unadmitted = admittedStagesRefusal(host, root, { name, commit: tree.commit, inputs });
+  if (unadmitted !== undefined) refuse(unadmitted);
   // Un lanceur sous le worktree serait écrit par la session même qu'il lance : son empreinte n'atteste rien.
   if (insideOrUnreadable(host.launcherRoot, root)) refuse('ADMIT_LAUNCHER_INSIDE_WORKTREE');
   const target = verifiedTarget(request.target, root, step, host);

@@ -8,10 +8,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { After } from '@cucumber/cucumber';
 import { SPEC_DOCUMENT, type PlanForm } from '@architect-os/contracts';
-import { commitStage, isStepName, type Stage } from '@architect-os/sandbox';
+import { commitStage, isStepName, stagePath, stageSubject, type Stage } from '@architect-os/sandbox';
 import { hostStageGate } from '@architect-os/sandbox/stage-issuer';
 import { stepAdmissionAuthority } from '@architect-os/sandbox/step-admission';
 import { preparePlan } from '../../src/application/prepare.js';
+import { runPlan } from '../../src/main.js';
 import { loadPlanForm } from '../../src/infrastructure/forms.js';
 import { readStepInputs } from '../../src/infrastructure/step-inputs.js';
 import { gitInFixture } from '../../../../packages/sandbox/features/git-fixture.js';
@@ -92,11 +93,6 @@ export function planOf(sources: readonly string[], form: () => PlanForm = loadPl
   }
 }
 
-/**
- * `plan approve <define> <proposal> <policy>` given the worktree of its Plan: the gates of the intent and of the
- * specification committed on `step/<step>`, one worktree per Plan in a scenario, so that a second approval finds its
- * own. Sources `plan` refuses get a worktree with no gate: the refusal of the sources comes first.
- */
 /** The worktree `withGatedWorktree` gave the approval of these sources in this scenario. */
 export function approvedWorktree(define: string, proposal: string, policy: string): string {
   const worktree = approvals.get([define, proposal, policy].join('\0'));
@@ -104,6 +100,11 @@ export function approvedWorktree(define: string, proposal: string, policy: strin
   return worktree;
 }
 
+/**
+ * `plan approve <define> <proposal> <policy>` given the worktree of its Plan: the gates of the intent and of the
+ * specification committed on `step/<step>`, one worktree per Plan in a scenario, so that a second approval finds its
+ * own. Sources `plan` refuses get a worktree with no gate: the refusal of the sources comes first.
+ */
 export function withGatedWorktree(
   args: readonly string[],
   form: () => PlanForm = loadPlanForm,
@@ -124,4 +125,40 @@ export function withGatedWorktree(
     approvals.set(key, worktree);
   }
   return [...args, '--worktree', worktree];
+}
+
+/** `runPlan` with the worktree of its Plan given to an approval (`withGatedWorktree`). */
+export const runGatedPlan: typeof runPlan = (proc, ...rest) =>
+  runPlan({ ...proc, argv: [...proc.argv.slice(0, 2), ...withGatedWorktree(proc.argv.slice(2))] }, ...rest);
+
+/** What a work branch the gate of the Plan refuses has in place of the accepted one (journal §333). */
+const DEFECTS: Record<string, (accepted: WorkBranch) => WorkBranch> = {
+  'another branch at its head': (accepted) => accepted,
+  'no gate': (accepted) => ({ ...accepted, gates: [] }),
+  'no gate of the specification': (accepted) => ({ ...accepted, gates: ['intent'] }),
+  'the specification before the intent': (accepted) => ({ ...accepted, gates: [] }),
+  'another specification accepted': (accepted) => ({ ...accepted, spec: 'Another specification.\n' }),
+};
+
+/**
+ * The work branch the next `plan approve` of these sources finds: the accepted one but for `defect`. The branch of
+ * another step at its head is checked out above the gates; a specification before the intent is a commit under the
+ * subject of the gate, written by the fixture, as a session would forge it, with no intent below it.
+ */
+export function defectiveWorkBranch(sources: readonly string[], defect: string): void {
+  const plan = planOf(sources);
+  const change = DEFECTS[defect];
+  assert.ok(plan && change, defect);
+  const worktree = workBranchWorktree(
+    plan.step,
+    change({ branch: `step/${plan.step}`, gates: ['intent', 'spec'], spec: plan.spec }),
+  );
+  if (defect === 'another branch at its head') fixtureGit(worktree, ['checkout', '-q', '-b', 'step/other']);
+  if (defect === 'the specification before the intent') {
+    mkdirSync(join(worktree, 'steps', plan.step), { recursive: true });
+    writeFileSync(join(worktree, stagePath(plan.step, 'spec')), plan.spec);
+    fixtureGit(worktree, ['add', '-A']);
+    fixtureGit(worktree, ['commit', '-q', '-m', stageSubject('spec', plan.step)]);
+  }
+  approvals.set(sources.join('\0'), worktree);
 }

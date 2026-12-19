@@ -56,8 +56,6 @@ Feature: Human-readable Plan summary and interactive approval
       | no             |
       | yes            |
       | y              |
-      |                |
-      | <whitespace>   |
       | approve please |
       | <EOF>          |
 
@@ -118,6 +116,44 @@ Feature: Human-readable Plan summary and interactive approval
     Given a minimal delivery Plan fixture
     When I run plan approve using the terminal input stream with "approve\n"
     Then plan approve succeeds and the authority directory holds the decision alone
+
+  # Journal §333: only a word typed after the Plan is shown decides; an empty line, or one of spaces, asks again.
+  Scenario Outline: an empty line at the gate of the Plan asks again
+    Given a minimal delivery Plan fixture
+    When I run plan approve typing "<lines>", a line at each prompt
+    Then plan approve asked <asked> times, then "<outcome>"
+
+    Examples:
+      | lines                | asked | outcome  |
+      | \napprove\n          | 2     | approved |
+      |    \n\nno\n          | 3     | declined |
+
+  Scenario Outline: what was typed before the Plan was shown does not approve it
+    Given a minimal delivery Plan fixture
+    When I run plan approve with "approve\n" typed "<when>"
+    Then plan approve refuses with "PLAN_APPROVAL_DECLINED" and records no decision
+
+    Examples:
+      | when                                  |
+      | before the command reads the terminal |
+      | while the terminal held it unread     |
+
+  # Journal §333: the Plan is shown only on the work branch of its step, above the gates of the intent and of the
+  # specification, in that order, and only when its specification is the one accepted at its gate.
+  Scenario Outline: the gate of the Plan refuses a work branch without the accepted specification before it shows the Plan
+    Given a minimal delivery Plan fixture
+    And its work branch has "<defect>"
+    When I run plan approve with confirmation "approve"
+    Then plan approve refuses with "<error>" and records no decision
+    And its work branch holds no Plan
+
+    Examples:
+      | defect                              | error                           |
+      | another branch at its head          | PLAN_STAGE_BRANCH_REFUSED       |
+      | no gate                             | PLAN_STAGE_ORDER                |
+      | no gate of the specification        | PLAN_STAGE_ORDER                |
+      | the specification before the intent | PLAN_STAGE_ORDER                |
+      | another specification accepted      | PLAN_SPECIFICATION_NOT_ACCEPTED |
 
   Scenario Outline: the terminal reader requires a complete line and distinguishes EOF
     When I read a line from a simulated terminal containing "<raw>"

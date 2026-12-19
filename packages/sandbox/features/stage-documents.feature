@@ -55,6 +55,24 @@ Feature: a Step and its admission run only above the gates of their branch, and 
       | the folder of the gates is absent        | none        |                                    | demo  |
       | a later pass whose folder exists         | steps/demo2 | record.json                        | demo2 |
 
+  # expected because: journal §333, a file or a link in place of a folder of steps/ takes its name as a folder does
+  Scenario Outline: a file in place of the folder of the pass takes its name: <name>
+    Given the gates of the series "demo" committed with "the spec.md" and "the plan.md"
+    And a file in place of the folder "steps/<name>"
+    When the pass "<name>" of the branch "step/demo" is staged with "the spec.md" and "the plan.md"
+    Then the staging of the pass is refused with "l'étape <name> a déjà un dossier dans steps/"
+
+    Examples:
+      | name  |
+      | demo  |
+      | demo2 |
+
+  Scenario: a failure to read the folder steps/ is not a refusal, and passes as it is
+    Given the gates of the series "demo" committed with "the spec.md" and "the plan.md"
+    And the folder steps/ fails when it is read
+    When the pass "demo2" of the branch "step/demo" is staged with "the spec.md" and "the plan.md"
+    Then the staging fails with "steps/ is unreadable"
+
   Scenario: a failure of the repository is not a refusal of the gates, and passes as it is
     Given the gates of the series "demo" committed with "the spec.md" and "the plan.md"
     And the folder "steps/demo" holding "intent.md, spec.md, plan.md"

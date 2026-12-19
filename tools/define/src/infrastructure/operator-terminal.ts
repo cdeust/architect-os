@@ -5,7 +5,7 @@
 // text reaches the operator; the host's own prompt follows it on its own line.
 import type { Readable } from 'node:stream';
 import { unseenCharacters } from '@architect-os/contracts';
-import { readApprovalLine, readTerminalLine } from '@architect-os/sandbox';
+import { readGateDecision, readTerminalLine } from '@architect-os/sandbox';
 import type { Question } from '../application/operator-answers.js';
 
 export interface IntentTerminal {
@@ -106,9 +106,10 @@ export interface GateRefusals {
 }
 
 /**
- * Shows `document` and the host's prompt; true only when the operator typed `accept`, false for any other line. An
- * input that ends before a line is no word typed: it refuses by `refusals.unread`, so a closed or dropped terminal
- * never answers for the operator.
+ * Shows `document` and the host's prompt; true only when the operator typed `accept`, false for any other word. What was
+ * typed before the document was shown is dropped, and an empty line asks again (`readGateDecision`): no word typed
+ * ahead answers a gate. An input that ends before a word is no word typed: it refuses by `refusals.unread`, so a closed
+ * or dropped terminal never answers for the operator.
  */
 export async function operatorAccepts(
   terminal: IntentTerminal,
@@ -117,8 +118,9 @@ export async function operatorAccepts(
   refusals: GateRefusals,
 ): Promise<boolean> {
   const input = requireTerminal(terminal, refusals.terminal);
-  terminal.stderr.write(shown(document) + '\n' + prompt);
-  const line = await readApprovalLine(input);
+  const line = await readGateDecision(input, (again) => {
+    terminal.stderr.write(again ? prompt : shown(document) + '\n' + prompt);
+  });
   if (line === null) throw Error(refusals.unread);
   return line === 'accept';
 }

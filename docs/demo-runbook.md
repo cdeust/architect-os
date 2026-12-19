@@ -29,7 +29,8 @@ These acts belong to the operator. No session, script or assistant may perform t
   answered at the operator's terminal; each accepted gate is one commit of the host on `step/$NAME`, with its receipt
   in the host authority directory, and the Step refuses a branch without the three in order
   ([journal §333](design/journal/333.md)). An accepted gate cannot be replaced: to correct an accepted specification,
-  plan again under a new name.
+  plan again under a new name. At a gate, only a word typed after its prompt answers: what was typed before the prompt
+  is dropped, and an empty line asks again.
 - **Accepting the intent.** `plan-start` shows the intent as Define will read it, with the digest of the file and of
   the text, and waits for `accept` typed at a terminal. Without a terminal it refuses, and any other word stops it; the
   rules of reading and refusal are in [journal §191](design/journal/191.md). Only the requester's final correction belongs in an accepted

@@ -6,7 +6,6 @@ import { join } from 'node:path';
 import { openPlanningJournal } from '../../src/infrastructure/planning-journal.js';
 import { Then } from '@cucumber/cucumber';
 import {
-  DEFINE_ACCEPTANCE_QUESTION as DEFINE_ACCEPTANCE_QUESTION_OF_SPEC,
   specActionPage,
   specHostJournal,
   specPlanningConfig,
@@ -16,6 +15,7 @@ import {
   type SpecHostResult,
 } from '@architect-os/contracts';
 import { actionDigest, driveSpec, type SpecHost } from '../../src/application/drive-spec.js';
+import { definePause, operatorStandIn, typedAnswer } from './define-gate-producer.js';
 
 const run = 'run_host_bound';
 const author = { provider: 'openai', model: 'author' };
@@ -53,17 +53,10 @@ export function fixture() {
   });
   let state: SpecHostJournal | undefined;
   const files = new Map<string, string>();
-  // The operator at the gate of the specification: what the host showed, and the word typed (journal §333).
-  const gate = { shown: [] as string[], accept: true };
+  const { gate, host: operator } = operatorStandIn();
   const host: SpecHost = {
     async checkStartup() {},
-    verifyIntent: async () => undefined,
-    ask: async () => assert.fail('unexpected question to the operator'),
-    specification: specificationOf,
-    async acceptSpecification(document) {
-      gate.shown.push(document);
-      return gate.accept;
-    },
+    ...operator,
     load: () => structuredClone(state),
     save(value) {
       state = structuredClone(value);
@@ -82,38 +75,6 @@ export function fixture() {
   };
   return { host, files, config, gate };
 }
-
-/** A stand-in layout of `spec.md`: its Define and the two models of its review, nothing else. */
-export function specificationOf(define: string, review: { drafter: typeof author; reviewer: typeof author }) {
-  return `spec of ${hash(define)} drafted by ${review.drafter.model}, reviewed by ${review.reviewer.model}\n`;
-}
-
-type Gate = 'open' | 'accept' | 'stop';
-
-/** The gate's question as a producer under test words it: Spec's contract, or one change of it. */
-const GATE_QUESTIONS: Record<string, object> = {
-  'reordered options': { options: [{ label: 'stop' }, { label: 'accept' }] },
-  'multi select': { multi_select: true },
-  'third option': { options: [{ label: 'accept' }, { label: 'stop' }, { label: 'later' }] },
-  'free question': { options: null },
-  'reworded question': { header: 'Accept the Define?' },
-};
-
-/**
- * The action a producer under test gives at its `n`th read: the gate until it is answered (none for `no gate`), the
- * gate again after `accept` for `repeated gate`, `failed` after `stop`, `done` after `accept`.
- */
-function gateAction(change: string, gate: Gate, n: number): object {
-  // Spec #494: `stop` ends the run `failed` with `define_declined`, and no Plan is drafted.
-  if (gate === 'stop') return { kind: 'failed', step: 'implementation_gate', reason: 'define_declined' };
-  const again = change === 'repeated gate' && n === 2;
-  if ((gate === 'open' && change !== 'no gate') || again)
-    return { ...DEFINE_ACCEPTANCE_QUESTION, ...GATE_QUESTIONS[change] };
-  return { kind: 'done', summary: 'complete', outcome: { status: 'passed', reasons: [] } };
-}
-
-/** The question Spec stops on after its review of the Define: #494's bytes, which the contract keeps (journal §333). */
-export const DEFINE_ACCEPTANCE_QUESTION = DEFINE_ACCEPTANCE_QUESTION_OF_SPEC;
 // Script only the producer. The delivery fixture supplies its own stdio handoff and committed target;
 // recovery scenarios use the small audit request. Both go through the same terminal exchange.
 export function passedProducer(
@@ -173,15 +134,7 @@ export function passedProducer(
       axes: { scope_creep: axis, missing_edge_case: axis },
     },
   };
-  // A run whose acceptance was written in Spec's state on disk by hand: Spec serves its Plan without any pause.
-  let gate: Gate = change === 'accepted on the disk of Spec' ? 'accept' : 'open';
-  let reads = 0;
-  // Whether the last action Spec gave is its pause: #494 serves the Define then, and after an `accept` only.
-  let paused = false;
-  // What the MCP adapter of the host (prd-gen.ts) throws for an error result, such as #494's `define_not_accepted`.
-  const notAccepted = () => {
-    throw Error('SPEC_TOOL_REFUSED: get_pipeline_state');
-  };
+  const pause = definePause(change, run_id);
   const call = async (tool: string, args: Record<string, unknown>) => {
     if (tool === 'start_pipeline') {
       assert.deepEqual(args, {
@@ -194,34 +147,19 @@ export function passedProducer(
       });
       return json({ run_id, ...(target && { state_summary: { policy_skills: target.proof } }) });
     }
-    if (tool === 'submit_action_result') {
-      // The host's answer at the gate: `accept`, as Spec's contract names it, or `stop`, which ends the run.
-      const word = change === 'stopped at the gate' ? 'stop' : 'accept';
-      assert.deepEqual(args, {
-        run_id,
-        result: { kind: 'user_answer', question_id: 'define_acceptance', selected: [word], freeform: '' },
-      });
-      gate = word;
-      return json({ run_id });
-    }
+    if (tool === 'submit_action_result') return pause.submit(args);
     assert.equal(tool, 'get_pipeline_state');
     if (args['format'] === 'action') {
       assert.deepEqual(args, { run_id, format: 'action', invocation_offset: 0 });
-      const action = gateAction(change, gate, ++reads) as { kind: string };
-      paused = action.kind === 'ask_user';
-      return json({ ...page(action), run_id });
+      return json({ ...page(pause.action()), run_id });
     }
     if (args['format'] === 'define_handoff_v1') {
       assert.deepEqual(args, { run_id, format: 'define_handoff_v1' });
       assert.ok(define.endsWith('\n'));
-      if (!paused && gate !== 'accept') notAccepted();
-      // A producer that gives `done` another Define than the one it showed at the gate.
-      if (gate === 'accept' && change === 'Define changed after the gate') return define.slice(0, -2) + ' }';
-      return define.slice(0, -1);
+      return pause.define(define);
     }
     assert.deepEqual(args, { run_id, format: 'reviewed_plan_v1', plan_step: proposal.step });
-    // Spec #494 serves no Plan format while the pause waits for `accept`: the error result of the MCP tool.
-    if (gate !== 'accept') notAccepted();
+    pause.plan();
     return JSON.stringify(receipt);
   };
   return { call, define, receipt, binding };
@@ -238,13 +176,7 @@ Then('the Spec host verifies the {string} terminal projection', async function (
   }
   const outcome = { status: 'reviewed', run_id: run, step: 'audit' };
   assert.deepEqual(await driveSpec(host, config, false), outcome);
-  // The operator saw `spec.md` of this Define, laid out with the routes of the request, before the Plan was drafted.
-  assert.deepEqual(gate.shown, [specificationOf(define, { drafter: author, reviewer })]);
-  assert.deepEqual(host.load()?.define_acceptance, {
-    answer: 'accept',
-    define_sha256: hash(define),
-    spec_sha256: hash(gate.shown[0]!),
-  });
+  gate.check(define, { drafter: author, reviewer }, host.load());
   assert.equal(files.get('define.json'), define);
   const written = files.get('reviewed-plan.json')!;
   assert.deepEqual(JSON.parse(written), receipt);
@@ -301,13 +233,8 @@ Then('the Spec host handles the {string} transaction', async function (change: s
       page(submitted || change === 'changed action' || change === 'acknowledged submit' ? failed : question),
     );
   };
-  // The operator's answer, typed at the terminal; none without one, and the question stays pending for a resume.
-  const asked: unknown[] = [];
-  host.ask = async (action) => {
-    asked.push(action);
-    if (change === 'question without a terminal') throw Error('SPEC_ANSWER_TERMINAL_REQUIRED');
-    return { selected: ['choice'], freeform: 'notes' };
-  };
+  const typed = typedAnswer(change, question);
+  host.ask = typed.ask;
   const drive = driveSpec(host, config, change !== 'new with state');
   const errors: Record<string, string> = {
     'resume without state': 'SPEC_RUN_JOURNAL_MISMATCH',
@@ -325,13 +252,7 @@ Then('the Spec host handles the {string} transaction', async function (change: s
     assert.equal(host.load()?.history[0]?.phase, 'acknowledged');
   }
   assert.equal(submitted, ['bound answer', 'foreign submit run'].includes(change) ? 1 : 0);
-  const askedOnce = ['bound answer', 'foreign submit run', 'question without a terminal'].includes(change);
-  assert.deepEqual(asked, askedOnce ? [question] : []);
-  if (change === 'question without a terminal') {
-    const [entry] = host.load()!.history;
-    assert.equal(entry?.phase, 'pending');
-    assert.equal(entry?.result, undefined);
-  }
+  typed.check(host.load());
 });
 
 function batch(id: string) {
@@ -1180,36 +1101,3 @@ Then('the Spec wire decoder refuses a digest with a {string}', function (positio
     false,
   );
 });
-
-Then(
-  'the gate of the specification ends {string} with {string}',
-  async function (change: string, ending: string) {
-    const { host, files, config, gate } = fixture();
-    host.call = passedProducer(config, change).call;
-    gate.accept = change !== 'stopped at the gate';
-    if (change === 'specification changed after the gate') {
-      const shown = host.acceptSpecification;
-      host.acceptSpecification = async (document) => {
-        host.specification = (define, review) => specificationOf(define, review) + 'changed\n';
-        return shown(document);
-      };
-    }
-    const drive = driveSpec(host, config, false);
-    if (ending === 'failed') {
-      assert.equal((await drive).status, 'failed');
-      assert.equal(host.load()?.define_acceptance, undefined);
-    } else await assert.rejects(drive, new RegExp(`^Error: ${ending}$`));
-    // No Define and no Plan leave a run whose specification the operator did not accept as shown.
-    assert.equal(files.size, 0);
-    const asked = [
-      'no gate',
-      'accepted on the disk of Spec',
-      'reordered options',
-      'multi select',
-      'third option',
-      'free question',
-      'reworded question',
-    ];
-    assert.equal(gate.shown.length, asked.includes(change) ? 0 : 1);
-  },
-);

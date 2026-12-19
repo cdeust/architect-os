@@ -34,7 +34,7 @@ interface StageDriver {
   write(path: string, text: string): void;
   detach(): void;
   commitAs(author: Author, message: Message, files: Record<string, string | undefined>, mode?: string): void;
-  merge(message: Message): void;
+  merge(message: Message, file: [string, string]): void;
   head(): string;
   describe(commit: string): { parents: readonly string[]; author: string; subject: string; body: string };
   added(commit: string): string[];
@@ -73,7 +73,7 @@ function memoryDriver(branch: string): StageDriver {
     write: (path, content) => memory.write(path, content),
     detach: () => memory.detach(),
     commitAs: (author, message, files, mode) => void memory.commitAs(email(author), message, files, mode),
-    merge: (message) => void memory.mergeAs(PASS_IDENTITY.email, message, memory.head().commit),
+    merge: (message, file) => void memory.mergeAs(PASS_IDENTITY.email, message, memory.head().commit, file),
     head: () => memory.head().commit,
     describe: (commit) => memory.describe(commit),
     added: (commit) => memory.changes(commit).map(({ path }) => path),
@@ -269,13 +269,27 @@ const CASES: Record<string, (driver: StageDriver) => void> = {
     driver.commitAs('host', hostPlan(stageBody('plan', bytesDigest(Buffer.from('x\n')))), {
       'steps/demo/x': 'x\n',
     }),
+  // Each malformed gate differs from a well-formed one by one thing alone (wellFormed, stage-commit.ts).
   'a host commit of the gate "plan" adding two files': (driver) =>
-    driver.commitAs('host', hostPlan(), { [PLAN]: 'plan\n', 'other.txt': 'other\n' }),
+    driver.commitAs('host', hostPlan(), { [PLAN]: 'plan\n', 'zz.txt': 'other\n' }),
+  'a host commit of the gate "plan" adding only "steps/demo/other.md"': (driver) =>
+    driver.commitAs('host', hostPlan(stageBody('plan', '')), { 'steps/demo/other.md': 'plan\n' }),
+  'a host commit of the gate "plan" changing a "steps/demo/plan.md" of its own author': (driver) => {
+    driver.commitAs('own', { subject: 'draft', body: '' }, { [PLAN]: 'draft\n' });
+    driver.commitAs('host', hostPlan(), { [PLAN]: 'plan\n' });
+  },
+  'a later commit making "steps/demo/intent.md" executable': (driver) =>
+    driver.commitAs(
+      'own',
+      { subject: 'later', body: '' },
+      { 'steps/demo/intent.md': 'intent of demo\n' },
+      '100755',
+    ),
   'a host commit of the gate "plan" whose body names another file': (driver) =>
     driver.commitAs('host', hostPlan(stageBody('spec', bytesDigest(Buffer.from('plan\n')))), {
       [PLAN]: 'plan\n',
     }),
-  'a host merge of the gate "plan"': (driver) => driver.merge(hostPlan()),
+  'a host merge of the gate "plan"': (driver) => driver.merge(hostPlan(), [PLAN, 'plan\n']),
   'a host commit of the gate "plan" adding an executable': (driver) =>
     driver.commitAs('host', hostPlan(), { [PLAN]: 'plan\n' }, '100755'),
   'a host commit of the gate "plan" adding "steps/demo/plan.md"': (driver) =>

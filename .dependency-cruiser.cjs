@@ -136,23 +136,40 @@ module.exports = {
         'worker, a module (the orchestrator included) or the workbench never can: the receipt and the approval are ' +
         'unsigned, and the sealing and every write of the authority directory live in that module alone (journal, ' +
         '§172), so a consumer that imported it could certify itself. Only the scenarios of the sandbox package, of ' +
-        'Plan and of the root may import it. Its one companion, the issuer of the receipts of the gates ' +
-        '(stage-issuer.ts, journal §333), writes through it and is held by the same rule: the receipt of the intent ' +
-        'and of the specification is recorded when the operator accepts them at the terminal of `npm run plan:spec`, ' +
-        'whose gate adapter (tools/define/src/infrastructure/stage-gates.ts) is the one other importer; that of the ' +
-        'Plan, behind `npm run plan -- approve`, through the issuing adapter of Plan.',
+        'Plan and of the root may import it. Its one companion in production is the issuer of the receipts of the ' +
+        'gates (stage-issuer.ts, journal §333), which writes the authority directory through it.',
       severity: 'error',
       from: {
         pathNot: [
           '^tools/plan/src/infrastructure/admission\\.ts$',
-          '^tools/define/src/infrastructure/stage-gates\\.ts$',
           '^packages/sandbox/src/stage-issuer\\.ts$',
           '^packages/sandbox/features/',
           '^tools/plan/features/',
           '^features/',
         ],
       },
-      to: { path: '^packages/sandbox/src/(?:step-admission-issuer|stage-issuer)\\.ts$' },
+      to: { path: '^packages/sandbox/src/step-admission-issuer\\.ts$' },
+    },
+    {
+      name: 'stage-issuer-only-from-the-gates',
+      comment:
+        'The issuer of the receipts of the gates (journal §333) records, in the authority directory of the host, the ' +
+        'receipt of each document the operator accepted at the terminal: the intent and the specification, in the gate ' +
+        'adapter of `npm run plan:spec` (tools/define/src/infrastructure/stage-gates.ts), and the Plan, behind ' +
+        '`npm run plan -- approve`, in the issuing adapter of Plan. A session, a worker, a module or the code of Step ' +
+        'that imported it could record a receipt for a document no one accepted, and Step and admission would take that ' +
+        'document for an accepted one. Only the scenarios of the sandbox package, of Plan and of the root may import it.',
+      severity: 'error',
+      from: {
+        pathNot: [
+          '^tools/plan/src/infrastructure/admission\\.ts$',
+          '^tools/define/src/infrastructure/stage-gates\\.ts$',
+          '^packages/sandbox/features/',
+          '^tools/plan/features/',
+          '^features/',
+        ],
+      },
+      to: { path: '^packages/sandbox/src/stage-issuer\\.ts$' },
     },
     {
       name: 'launcher-delivery-target-only-from-the-launcher-reader',

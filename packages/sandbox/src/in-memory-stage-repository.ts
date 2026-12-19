@@ -165,12 +165,22 @@ export class InMemoryStageRepository implements StageRepository {
     return commit;
   }
 
-  /** Un commit de fusion écrit par `author`, au-dessus de la tête et d'un second parent. */
-  mergeAs(author: string, message: { subject: string; body: string }, second: string): string {
+  /**
+   * Un commit de fusion écrit par `author`, au-dessus de la tête et d'un second parent, avec `file` ajouté s'il est donné :
+   * le changement par rapport au premier parent est alors celui d'une porte bien formée, seul le nombre de parents diffère.
+   */
+  mergeAs(
+    author: string,
+    message: { subject: string; body: string },
+    second: string,
+    file?: [string, string],
+  ): string {
     const head = this.head().commit;
-    const tree = this.commitOf(head).tree;
-    const commit = this.store({ parents: [head, second], author, ...message, tree });
+    const tree = new Map(this.treeOf(head));
+    if (file !== undefined) tree.set(file[0], this.entry(file[1], '100644'));
+    const commit = this.store({ parents: [head, second], author, ...message, tree: this.keep(tree) });
     if (this.branch !== undefined) this.refs.set(this.branch, commit);
+    this.files = new Map(tree);
     return commit;
   }
 

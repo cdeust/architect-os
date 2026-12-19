@@ -53,10 +53,7 @@ import {
   writeHeldSpecimens,
 } from '../../packages/sandbox/features/steps/specimen-fixture.js';
 import { repoOf } from '../../packages/sandbox/features/steps/runner.js';
-import { gitInFixture } from '../../packages/sandbox/features/git-fixture.js';
-import { commitStage } from '../../packages/sandbox/src/stage-commit.js';
-import { hostStageGate } from '../../packages/sandbox/src/stage-issuer.js';
-import { commitGates } from '../../tools/plan/features/steps/gated-worktree.js';
+import * as gates from './scenario-gates.js';
 import type { ArchitectWorld } from '../support/world.js';
 
 const SANDBOX = join(import.meta.dirname, '..', '..', 'packages', 'sandbox');
@@ -126,29 +123,9 @@ function launcherCheckout(world: ArchitectWorld, specimens: (sandbox: string, mo
   specimens(sandbox, model);
   launcherGit(checkout, ['init', '-q']);
   commitLauncher(checkout, 'launcher');
-  gateScenarioWorktree(world, folder);
+  gates.gateScenarioWorktree(world, folder);
   world.state['launcher'] = { checkout, sandbox } satisfies Launcher;
   world.state['buildModel'] = model;
-}
-
-/**
- * The work branch of the scenario's worktree, the one admission and Step judge: `step/<step>`, with the gates
- * `plan:spec` and `plan approve` commit for the materialized Plan (journal §333), the accepted intent, its `spec.md`
- * and the `plan.md` the operator approved, each with its receipt in the authority of the scenario home.
- */
-function gateScenarioWorktree(world: ArchitectWorld, folder: string): void {
-  if (world.state['gatedWorktree'] === true) return;
-  world.state['gatedWorktree'] = true;
-  const series = (world.state['planManifest'] as { step: string }).step;
-  const { worktree } = repoOf(world);
-  gitInFixture(worktree, ['switch', '-q', '-c', `step/${series}`]);
-  commitGates(worktree, series, ['intent', 'spec'], readFileSync(join(folder, 'spec.md'), 'utf8'));
-  commitStage(hostStageGate(worktree), {
-    series,
-    stage: 'plan',
-    bytes: readFileSync(join(folder, 'plan.md')),
-    seconds: 1_794_994_200,
-  });
 }
 
 Given('a launcher checkout whose specimens hold for the materialized Plan', function (this: ArchitectWorld) {
@@ -400,11 +377,7 @@ Then(
  * recorded, and nothing a proof or a refused admission could have added (journal, §172).
  */
 function onlyTheApproval(home: Record<string, string>): void {
-  // Beside it, the receipts of the gates of the work branches of the scenario (journal §333), recorded before.
-  const gate = /^\.config\/architect-os\/step-admission\/stage\.[a-f0-9]{40}\.json$/;
-  const names = Object.keys(home)
-    .filter((name) => !gate.test(name))
-    .sort();
+  const names = gates.withoutGateReceipts(Object.keys(home)).sort();
   assert.deepEqual(names.slice(0, 3), [
     '.config/',
     '.config/architect-os/',
@@ -734,11 +707,8 @@ Then(
       { code: 2, out: '', err: `architect-os admit: ${code}\n` },
     );
     const authority = join(run.home, '.config', 'architect-os', 'step-admission');
-    // The approval `plan approve` recorded, the receipts of the gates (journal §333), and no receipt of admission.
-    assert.deepEqual(
-      readdirSync(authority).filter((name) => !name.startsWith('approval.') && !name.startsWith('stage.')),
-      [],
-    );
+    // What planning recorded, and no receipt of admission.
+    assert.deepEqual(gates.admissionReceipts(readdirSync(authority)), []);
   },
 );
 
@@ -851,10 +821,7 @@ Then(
 Then(
   'the production Step host on a clean linked worktree refuses the materialized folder without a receipt and starts no session',
   async function (this: ArchitectWorld) {
-    const folder = this.state['planFolder'] as string;
-    // The gates of the work branch hold (journal §333): what is missing is the receipt of admission alone.
-    gateScenarioWorktree(this, folder);
-    const { worktree } = repoOf(this);
+    const { folder, worktree } = gates.gatedScenario(this);
     const stderr = new PassThrough();
     let diagnostic = '';
     stderr.on('data', (chunk: Buffer) => (diagnostic += chunk.toString()));
@@ -1085,11 +1052,7 @@ Then(
       );
     const authority = join(scenarioHome(this), '.config', 'architect-os', 'step-admission');
     const held = existsSync(authority) ? readdirSync(authority) : [];
-    // The approval and the receipts of the gates (journal §333) are what planning recorded; no receipt of admission.
-    assert.deepEqual(
-      held.filter((name) => !name.startsWith('approval.') && !name.startsWith('stage.')),
-      [],
-    );
+    assert.deepEqual(gates.admissionReceipts(held), []);
   },
 );
 

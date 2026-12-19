@@ -99,9 +99,6 @@ import {
   type RecordParts,
 } from './step-record.js';
 import { admitPass, commitPass, PassRefusal, type PassRepository } from './pass-commit.js';
-import { repositoryGates, stagedPublication, type StagedPass } from './stage-documents.js';
-import { gitStageRepository } from './stage-repository.js';
-import { hostStageReceipts } from './stage-receipts.js';
 import { gitPassRepository } from './pass-repository.js';
 import { fileStepStore } from './step-store-file.js';
 import {
@@ -113,7 +110,7 @@ import {
 } from './step-store.js';
 import { PLAN_DOCUMENT, REPORT_DOCUMENT, SPEC_DOCUMENT } from '@architect-os/contracts';
 import { findCredential } from './credential-shapes.js';
-import { stepsFolder, type StepsFolder } from './steps-folder.js';
+import { stagedStepsFolder, written, type StagedSteps } from './stage-documents.js';
 import { parseTool } from './tool.js';
 import {
   freezeStepLauncher,
@@ -206,16 +203,11 @@ export interface StepDependencies {
   readonly targetSkills: () => TargetSkills;
   readonly dispose?: () => void;
   /** Le dossier `steps/` du worktree. */
-  readonly steps: StepsFolder;
+  readonly steps: StagedSteps;
   /** La pose des scénarios des entrées inventées d'une étape, hors du worktree, le temps de les jouer. */
   readonly stage: (step: string) => FreshStage;
   /** Le dépôt du worktree, où l'hôte commite la passe. */
   readonly repository: PassRepository;
-  /**
-   * Les portes de la branche (journal §333) : l'intent, la spécification puis le Plan commités par l'hôte, et le
-   * `spec.md` et le `plan.md` de l'étape les leurs ; lève un `StageRefusal` sinon.
-   */
-  readonly gates: (pass: StagedPass) => void;
   readonly stdout: Writable;
   readonly stderr: Writable;
 }
@@ -1025,18 +1017,9 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       throw new Refusal(`le nom de l'étape doit suivre ^[a-z][a-z0-9-]{0,31}$ : ${name}`);
     // Pris avant toute session, et les textes lus ici sont ceux que l'hôte publiera : jamais relus à la fin.
     const tree = deps.fingerprint();
-    // La branche que la passe avancera, et un départ propre : refusés avant toute session.
+    // La branche, un départ propre, ses portes et un dossier libre (journal §333) : refusés avant toute session.
     const branch = admitPass(deps.repository, tree);
-    // Les portes de la branche, dans l'ordre, et le dossier de la passe libre (journal §333) : avant toute session. Les
-    // documents que les portes ont commités dans ce dossier n'y sont pas écrits de nouveau.
-    const kept = stagedPublication(
-      deps.steps,
-      deps.gates,
-      { name, branch, commit: tree.commit, inputs },
-      (message) => {
-        throw new Refusal(message);
-      },
-    );
+    const kept = deps.steps.staged({ name, branch, commit: tree.commit, inputs }, Refusal);
     const { base, text: baseText } = readBase(deps);
     // Stryker disable next-line ArrayDeclaration: équivalent: « Stryker was here » ne suit pas l'expression d'une étiquette, aucune entrée ne la porte.
     const tags = step.tags ?? [];
@@ -1322,13 +1305,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     });
     // Relu par son propre schéma : ce que la porte refuserait n'entre pas dans le worktree.
     const recordText = json(stepRecordSchema().parse(record));
-    // Les documents que les portes ont commités dans le dossier n'y sont pas réécrits (journal §333) ; le rapport y entre
-    // à côté d'eux (journal §287).
-    const published = {
-      ...Object.fromEntries(Object.entries(inputs).filter(([file]) => !kept.has(file))),
-      'record.json': recordText,
-      [REPORT_DOCUMENT]: reportText,
-    };
+    const published = { ...written(inputs, kept), 'record.json': recordText, [REPORT_DOCUMENT]: reportText };
     deps.steps.publish(name, published);
     // L'empreinte de fin met le travail de la passe et son dossier dans le magasin d'objets ; l'hôte en fait le commit.
     const commit = commitPass(deps.repository, {
@@ -1667,13 +1644,9 @@ export function stepDependencies(proc: CodeProcess, buildSubscription = buildSbx
       return boundTargetSkills(root, admitted, policy);
     },
     dispose: () => snapshot?.dispose(),
-    steps: stepsFolder(root),
+    steps: stagedStepsFolder(root),
     stage: (step) => freshStage(proc.env, step),
     repository: gitPassRepository(root),
-    gates: repositoryGates(() => ({
-      repository: gitStageRepository(root),
-      receipts: hostStageReceipts(root()),
-    })),
     stdout: proc.stdout,
     stderr: proc.stderr,
   };

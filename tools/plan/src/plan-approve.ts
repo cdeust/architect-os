@@ -10,7 +10,7 @@ import { commitStage, stageMarks, StageRefusal, type StageGate } from '@architec
 import type { preparePlan } from './application/prepare.js';
 import { isApprovalConfirmation, planApprovalOf, renderPlanSummary } from './application/summary.js';
 import { leftBehind, type AdmissionIssuers } from './infrastructure/admission.js';
-import { readApprovalLine } from './infrastructure/decision.js';
+import { readGateDecision } from './infrastructure/decision.js';
 
 type Draft = ReturnType<typeof preparePlan>;
 
@@ -94,11 +94,18 @@ export async function approvePlan(
   const branch = acceptedSpecification(gate);
   if ('code' in branch) return branch;
   const displayed = renderPlanSummary(gate.draft, gate.form);
-  terminal.stdout.write(displayed);
-  terminal.stderr.write('\nType approve to approve this displayed Plan: ');
+  // The Plan, then the prompt; an empty line asks again, and what was typed before the Plan was shown is dropped.
+  const ask = (again: boolean) => {
+    if (!again) terminal.stdout.write(displayed);
+    terminal.stderr.write('\nType approve to approve this displayed Plan: ');
+  };
   let answer: string | null;
   try {
-    answer = await (terminal.readLine ? terminal.readLine() : readApprovalLine(terminal.stdin!));
+    if (!terminal.readLine) answer = await readGateDecision(terminal.stdin!, ask);
+    else {
+      ask(false);
+      answer = await terminal.readLine();
+    }
   } catch {
     return refusal('PLAN_APPROVAL_INPUT_UNAVAILABLE');
   }

@@ -138,8 +138,6 @@ Feature: the step leaves its brief and its record in the worktree
       And the step published the folder "demo" and nothing else
       And the work branch of the step is still at its start commit
 
-    # The specification and the Plan are the documents of their gates, committed before the pass (journal §333): the
-    # pass does not publish them, and changing them is a change outside the pass.
     Scenario Outline: a published file the tree does not keep byte for byte is refused before the branch advances, even for a pass that keeps no proof: <file>
       Given a step folder
       And the step folder holds a step.json with a build and "no review"
@@ -283,8 +281,6 @@ Feature: the step leaves its brief and its record in the worktree
 
   Rule: a step that cannot start publishes nothing, and no session is started
 
-    # The folder of the series holds the documents of its gates (journal §333): whether the name is taken is read on
-    # the branch the tree is at, once the tree is fingerprinted, and still before any session.
     Scenario: a name that already has a folder in steps/
       Given a step folder
       And the step folder holds a step.json with a build and "no review"

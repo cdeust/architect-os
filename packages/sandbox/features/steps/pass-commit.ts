@@ -33,10 +33,7 @@ import { requireStepAdmission } from '../../src/step-admission.js';
 import { FileStepStore } from '../../src/step-store-file.js';
 import { rootOf, runStep, type StepDependencies } from '../../src/step-tool.js';
 import { stepsFolder } from '../../src/steps-folder.js';
-import { commitStage } from '../../src/stage-commit.js';
-import { InMemoryStageReceipts } from '../../src/in-memory-stage-repository.js';
-import { repositoryGates } from '../../src/stage-documents.js';
-import { gitStageRepository } from '../../src/stage-repository.js';
+import { stagedSteps, type StagedPass } from '../../src/stage-documents.js';
 import { fingerprintTree, writeTreeFingerprint, type TreeFingerprint } from '../../src/tree-fingerprint.js';
 import { gitInFixture } from '../git-fixture.js';
 import { admittedFixture } from './admission-fixture.js';
@@ -45,9 +42,9 @@ import { Given, PKG, Then, When, stored, type SandboxWorld } from './helpers.js'
 import { fixtureGit } from './pass-repository.js';
 
 const text = (value: string) => value.replaceAll('\\n', '\n');
-const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
+export const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 /** The date of every pass commit of the scenarios below: 18 November 2026, 09:30 UTC, in seconds. */
-const SECONDS = 1_794_994_200;
+export const SECONDS = 1_794_994_200;
 
 // --- the rules of the use case, on the in-memory adapter -------------------------------------------------------
 
@@ -340,7 +337,7 @@ Then('no branch of the in-memory pass repository holds a commit of the pass', fu
 
 // --- passes of npm run step on a throwaway linked worktree -----------------------------------------------------
 
-interface Passes {
+export interface Passes {
   repo: string;
   worktree: string;
   branch: string;
@@ -348,14 +345,11 @@ interface Passes {
   parent: string;
   witness?: string;
   builds: number;
-  /**
-   * The receipts of the gates the issuer recorded (journal §333), once the passes check the gates of their branch: the
-   * passes then play against them.
-   */
-  gated?: InMemoryStageReceipts;
+  /** The gates of the branch, once the passes check them (journal §333); a series from no Plan has none. */
+  gates?: (pass: StagedPass) => void;
   played: Map<string, { code: number; stdout: string; stderr: string; brief: string; step: string }>;
 }
-const passes = (world: SandboxWorld) => stored<Passes>(world, 'passes');
+export const passes = (world: SandboxWorld) => stored<Passes>(world, 'passes');
 
 const STEP_JSON = '{"build":{"model":"claude-sonnet-5-5","effort":"medium","limitSeconds":60}}\n';
 
@@ -455,13 +449,9 @@ async function play(
     reviewPolicy: () => readReviewPolicy(inMemoryDestinationTree({ commit: 'd'.repeat(40) })),
     // A target that declares no skill: these passes are about the commit, not about the skills.
     targetSkills: () => 'none',
-    steps: stepsFolder(root),
+    steps: stagedSteps(stepsFolder(root), p.gates ?? (() => undefined)),
     stage: () => assert.fail('no fresh inputs in these passes'),
     repository: gitPassRepository(root),
-    // The gates of production once the host committed them; a series of passes from no Plan has none to check.
-    gates: p.gated
-      ? repositoryGates(() => ({ repository: gitStageRepository(root), receipts: p.gated! }))
-      : () => undefined,
     stdout: out,
     stderr: err,
   };
@@ -479,7 +469,7 @@ When('the pass {string} is played, its build writing {string}', async function (
 });
 
 /** The two documents of a Plan (journal, §282), as `plan materialize` leaves them beside the bundle. */
-const PLAN_DOCUMENTS = {
+export const PLAN_DOCUMENTS = {
   'spec.md': '# Specification: p1\n\n- **FR-1**: Keep a Set in insertion order.\n',
   'plan.md': '# Plan: p1\n\n- Plan fingerprint (SHA-256): `' + 'a'.repeat(64) + '`\n',
 };
@@ -488,68 +478,6 @@ When(
   'the pass {string}, from a Plan, is played, its build writing {string}',
   async function (name: string, path: string) {
     await play(this, name, (worktree) => write(worktree, path), PLAN_DOCUMENTS);
-  },
-);
-
-/** The accepted intent of the series, as the gate of the intent commits it. */
-const INTENT = '# Intent\n\nKeep a Set in insertion order.\n';
-
-Given(
-  'the host committed the gates of {string} on the branch: its intent, then {string}, then {string}',
-  function (series: string, spec: string, plan: string) {
-    const p = passes(this);
-    const documents: Record<string, string> = {
-      'the spec.md of the Plan': PLAN_DOCUMENTS['spec.md'],
-      'the plan.md of the Plan': PLAN_DOCUMENTS['plan.md'],
-      'another spec.md': '# Specification: p1\n\n- **FR-1**: Keep a Set sorted.\n',
-    };
-    const repository = gitStageRepository(() => rootOf(p.worktree));
-    // The receipts the issuer records at each gate, held in memory: their own contract is stage-receipts.feature.
-    const receipts = new InMemoryStageReceipts();
-    const gates = [
-      ['intent', INTENT],
-      ['spec', documents[spec]],
-      ['plan', documents[plan]],
-    ] as const;
-    for (const [stage, text] of gates) {
-      assert.ok(text !== undefined, `no document ${stage}`);
-      commitStage({ repository, receipts }, { series, stage, bytes: Buffer.from(text), seconds: SECONDS });
-    }
-    p.gated = receipts;
-  },
-);
-
-Then('no session of the passes ran', function () {
-  assert.equal(passes(this).builds, 0);
-});
-
-Given('the passes of the worktree check the gates of their branch', function () {
-  passes(this).gated = new InMemoryStageReceipts();
-});
-
-Then(
-  'the commit of {string} leaves the documents of its gates as they were, and its record hashes them',
-  function (name: string) {
-    const p = passes(this);
-    const commit = passCommits(p).at(-1)!;
-    assert.equal(nameOf(p, commit), name);
-    const record = JSON.parse(gitInFixture(p.worktree, ['show', `${commit}:steps/${name}/record.json`])) as {
-      inputs: Record<string, string>;
-    };
-    for (const [file, text] of Object.entries({ 'intent.md': INTENT, ...PLAN_DOCUMENTS })) {
-      assert.equal(gitInFixture(p.worktree, ['show', `${commit}:steps/${name}/${file}`]), text);
-      if (file !== 'intent.md') assert.equal(record.inputs[file], sha256(text));
-    }
-    // The pass adds its own files and writes none of the gates again: they keep the blobs their gates committed.
-    const changed = gitInFixture(p.worktree, ['diff-tree', '--no-commit-id', '--name-only', '-r', commit])
-      .trim()
-      .split('\n')
-      .filter((path) => path.startsWith('steps/'));
-    assert.deepEqual(changed.sort(), [
-      `steps/${name}/brief.md`,
-      `steps/${name}/record.json`,
-      `steps/${name}/step.json`,
-    ]);
   },
 );
 
@@ -602,12 +530,12 @@ Then('the pass {string} exits with 2 and the stderr {string}', function (name: s
 });
 
 /** The pass commits of the work branch, oldest first. */
-const passCommits = (p: Passes): string[] =>
+export const passCommits = (p: Passes): string[] =>
   fixtureGit(p.worktree, 'rev-list', '--reverse', `${p.first}..refs/heads/${p.branch}`)
     .split('\n')
     .filter((line) => line !== '');
 
-const nameOf = (p: Passes, commit: string): string =>
+export const nameOf = (p: Passes, commit: string): string =>
   /^Record the pass ([a-z0-9-]+) of the loop$/.exec(
     fixtureGit(p.worktree, 'log', '-1', '--format=%s', commit),
   )?.[1] ?? assert.fail(`not a pass commit: ${commit}`);

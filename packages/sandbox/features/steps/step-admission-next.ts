@@ -36,7 +36,7 @@ import { artifactFile } from '../../src/step-store.js';
 import { launcherFiles, runStep, stepDependencies, type StepDependencies } from '../../src/step-tool.js';
 import { fingerprintTree } from '../../src/tree-fingerprint.js';
 import { commitAllInFixture } from '../git-fixture.js';
-import { gateWorktree } from './gated-branch.js';
+import { acceptedOnBranch } from './gated-branch.js';
 import { heldSpecimens, provenProof } from './specimen-fixture.js';
 import { fixtureGit } from './pass-repository.js';
 import { Given, PKG, Then, When, launcherUnderFile, stored, type SandboxWorld } from './helpers.js';
@@ -343,10 +343,7 @@ function admitFirstPass(
     uid: () => process.getuid?.(),
   };
 
-  // The gates the operator accepted on the work branch, each with the receipt the issuer recorded (journal §333).
-  gateWorktree(worktree, name, host, { spec: files['spec.md']!, plan: document });
-  // The approval the operator typed, recorded where `plan approve` records it (journal, §172).
-  issuer.writePlanApproval(approval, host);
+  acceptedOnBranch(worktree, name, host, { spec: files['spec.md']!, plan: document, approval });
   const issued = issuer.issueStepAdmission(
     {
       plan,

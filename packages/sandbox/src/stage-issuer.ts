@@ -2,14 +2,15 @@
 // (`npm run plan:spec`) ou approuve le Plan (`npm run plan -- approve`), l'hôte commite le document sur la branche de
 // travail, et ce module enregistre, entre l'écriture du commit et l'avance de la branche (`commitStage`), le reçu de la
 // porte dans le répertoire d'autorité de l'hôte, par l'écrivain même de l'approbation du Plan (`writeNew`, au
-// plancher `privateAuthority`). Il est de la famille de l'émetteur : seuls les adaptateurs de ces deux commandes
-// l'importent (règle `step-admission-issuer-only-from-the-issuing-host` de `.dependency-cruiser.cjs`).
+// plancher `privateAuthority`). Seuls les adaptateurs de ces deux commandes l'importent (règle
+// `stage-issuer-only-from-the-gates` de `.dependency-cruiser.cjs`), et lui seul, avec l'adaptateur d'émission de Plan,
+// importe l'émetteur (règle `step-admission-issuer-only-from-the-issuing-host`).
 import { isDeepStrictEqual } from 'node:util';
 import { StageRefusal, type StageAuthority, type StageGate } from './stage-commit.js';
 import { stageReceiptPath, stageReceiptsAt } from './stage-receipts.js';
 import { gitStageRepository, stageWorktree } from './stage-repository.js';
+import { authorityPlace } from './admitted-stages.js';
 import {
-  authorityPlace,
   privateAuthority,
   productionAdmissionHost,
   writeNew,

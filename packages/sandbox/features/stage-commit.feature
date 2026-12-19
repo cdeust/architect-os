@@ -95,19 +95,25 @@ Feature: the gates of the loop, each one commit of the host on the work branch, 
       | in memory | none             | nothing more                                                   | STAGE_CHAIN_MISSING: intent      |
       | in memory | intent spec plan | a later commit changing "steps/demo/intent.md"                 | STAGE_CHAIN_CHANGED: intent      |
       | in memory | intent spec plan | a later commit removing "steps/demo/spec.md"                   | STAGE_CHAIN_CHANGED: spec        |
+      | in memory | intent spec plan | a later commit making "steps/demo/intent.md" executable        | STAGE_CHAIN_CHANGED: intent      |
       | in memory | intent spec plan | a second host commit of the gate "plan" adding "steps/demo/x"  | STAGE_CHAIN_REPEATED: plan       |
       | in memory | intent spec      | a host commit of the gate "plan" adding two files              | STAGE_CHAIN_MALFORMED: plan      |
       | in memory | intent spec      | a host commit of the gate "plan" whose body names another file | STAGE_CHAIN_MALFORMED: plan      |
       | in memory | intent spec      | a host merge of the gate "plan"                                | STAGE_CHAIN_MALFORMED: plan      |
+      | in memory | intent spec      | a host commit of the gate "plan" adding only "steps/demo/other.md" | STAGE_CHAIN_MALFORMED: plan  |
+      | in memory | intent spec      | a host commit of the gate "plan" changing a "steps/demo/plan.md" of its own author | STAGE_CHAIN_MALFORMED: plan |
       | in memory | intent spec      | a host commit of the gate "plan" adding an executable          | STAGE_CHAIN_MALFORMED: plan      |
       | in memory | intent           | a host commit of the gate "plan" adding "steps/demo/plan.md"   | STAGE_ORDER                      |
       | in memory | intent spec      | a commit of its own author for the gate "plan"                 | STAGE_RECEIPT_MISSING: plan      |
       | in memory | intent spec      | a host commit of the gate "plan" adding "steps/demo/plan.md"   | STAGE_RECEIPT_MISSING: plan      |
       | git       | intent spec      | nothing more                                                   | STAGE_CHAIN_MISSING: plan        |
       | git       | intent spec plan | a later commit changing "steps/demo/intent.md"                 | STAGE_CHAIN_CHANGED: intent      |
+      | git       | intent spec plan | a later commit making "steps/demo/intent.md" executable        | STAGE_CHAIN_CHANGED: intent      |
       | git       | intent spec plan | a second host commit of the gate "plan" adding "steps/demo/x"  | STAGE_CHAIN_REPEATED: plan       |
       | git       | intent spec      | a host commit of the gate "plan" adding two files              | STAGE_CHAIN_MALFORMED: plan      |
       | git       | intent spec      | a host commit of the gate "plan" adding an executable          | STAGE_CHAIN_MALFORMED: plan      |
+      | git       | intent spec      | a host commit of the gate "plan" adding only "steps/demo/other.md" | STAGE_CHAIN_MALFORMED: plan  |
+      | git       | intent spec      | a host commit of the gate "plan" changing a "steps/demo/plan.md" of its own author | STAGE_CHAIN_MALFORMED: plan |
       | git       | intent           | a host commit of the gate "plan" adding "steps/demo/plan.md"   | STAGE_ORDER                      |
       | git       | intent spec      | a commit of its own author for the gate "plan"                 | STAGE_RECEIPT_MISSING: plan      |
       | git       | intent spec      | a host commit of the gate "plan" adding "steps/demo/plan.md"   | STAGE_RECEIPT_MISSING: plan      |

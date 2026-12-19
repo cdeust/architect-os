@@ -38,8 +38,6 @@ export interface StepsFolder {
    * dossier qui existe, sur chaque hôte (sous Linux, srt pose un fichier vide à la place d'un chemin refusé absent).
    */
   prepare(): void;
-  /** Vrai pour tout ce qui occupe `steps/<nom>`, un lien pendant compris. */
-  exists(name: string): boolean;
   /**
    * Les noms que porte `steps/<nom>/`, `undefined` s'il n'y a rien ; lève si ce n'est pas un dossier ordinaire.
    */
@@ -51,6 +49,9 @@ export interface StepsFolder {
    */
   publish(name: string, files: Readonly<Record<string, string>>): void;
 }
+
+/** `steps/<nom>` est là, mais n'est pas un dossier ordinaire : un fichier, ou un lien (`held`). */
+export class NotAFolder extends Error {}
 
 /** Le préfixe des dossiers de préparation, écarté par `.gitignore` (`/steps/.*.publishing-*`). */
 export const PUBLISHING_INFIX = '.publishing-';
@@ -196,12 +197,11 @@ export function stepsFolder(root: () => string, calls: PublishCalls = HOST_PUBLI
     prepare() {
       if (!present()) mkdirSync(path());
     },
-    exists: (name) => present() && entry(join(path(), name)) !== undefined,
     held(name) {
       if (!present()) return undefined;
       const own = entry(join(path(), name));
       if (own === undefined) return undefined;
-      if (!own.isDirectory()) throw new Error(`steps/${name} n'est pas un dossier ordinaire`);
+      if (!own.isDirectory()) throw new NotAFolder(`steps/${name} n'est pas un dossier ordinaire`);
       return readdirSync(join(path(), name));
     },
     publish(name, files) {

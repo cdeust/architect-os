@@ -16,13 +16,12 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { After, Given, Then, When } from '@cucumber/cucumber';
-import { runPlan } from '../../src/main.js';
+import { runGatedPlan } from './gated-worktree.js';
 import { preparePlan } from '../../src/application/prepare.js';
 import { loadPlanForm } from '../../src/infrastructure/forms.js';
 import { readStepInputs } from '../../src/infrastructure/step-inputs.js';
 import { publishStepInputs } from '../../src/infrastructure/publish.js';
 import { scenarioAuthority, scenarioHome } from './authority-home.js';
-import { withGatedWorktree } from './gated-worktree.js';
 
 interface World {
   state: Record<string, unknown>;
@@ -68,8 +67,8 @@ const json = (path: string, value: unknown) => writeFileSync(path, JSON.stringif
 async function launch(args: readonly string[], answer?: string): Promise<TextResult> {
   let out = '';
   let err = '';
-  const code = await runPlan({
-    argv: [process.execPath, 'plan', ...withGatedWorktree(args)],
+  const code = await runGatedPlan({
+    argv: [process.execPath, 'plan', ...args],
     ...(answer === undefined ? {} : { readLine: () => answer }),
     stdout: {
       write: (text) => {

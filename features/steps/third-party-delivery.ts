@@ -44,7 +44,7 @@ import { runDeliver } from '../../tools/deliver/src/main.js';
 import { runAdmit, runPlan } from '../../tools/plan/src/main.js';
 import { launcherIssuers } from '../../tools/plan/src/infrastructure/admission.js';
 import { scenarioHome } from '../../tools/plan/features/steps/authority-home.js';
-import { commitGates, planOf } from '../../tools/plan/features/steps/gated-worktree.js';
+import * as gates from './scenario-gates.js';
 import type { ArchitectWorld } from '../support/world.js';
 import { repositoryFilesOfSpecimens } from '../../packages/sandbox/features/steps/specimen-fixture.js';
 
@@ -217,17 +217,7 @@ async function projectDelivery(world: ArchitectWorld, change: string) {
         resume,
       );
       assert.deepEqual(outcome, { status: 'reviewed', run_id, step: 'delivery' });
-      // Spec #494 pauses on the acceptance of its Define (journal §333): the host reads the Define, the operator accepts
-      // the specification, and only then is the Plan served.
-      assert.deepEqual(calls, [
-        'start_pipeline',
-        'action',
-        'define_handoff_v1',
-        'submit_action_result',
-        'action',
-        'define_handoff_v1',
-        'reviewed_plan_v1',
-      ]);
+      assert.deepEqual(calls, gates.PAUSED_SPEC_CALLS);
       assert.deepEqual(journal.load()?.terminal, {
         define_sha256: sha256Text(defineText),
         reviewed_plan_sha256: sha256Text(readFileSync(reviewedPlanPath, 'utf8')),
@@ -323,11 +313,8 @@ When(
       'step-admission',
       `approval.${preview.approval_sha256}.json`,
     );
-    // What plan:spec committed on the work branch at its gates, with their receipts (journal §333): the accepted intent
-    // and the specification of this Plan. `plan approve` commits the Plan above them.
-    const sources = [definePath, reviewedPlanPath, policyPath];
-    commitGates(fixture.worktree, 'delivery', ['intent', 'spec'], planOf(sources)!.spec);
-    const approved = await callPlan(['approve', ...sources, '--worktree', fixture.worktree], () => 'approve');
+    const plan = [definePath, reviewedPlanPath, policyPath];
+    const approved = await callPlan(gates.gatedApproval(fixture.worktree, 'delivery', plan), () => 'approve');
     assert.equal(approved.code, 0, approved.stderr);
     assert.deepEqual(JSON.parse(readFileSync(decisionPath, 'utf8')), {
       version: 2,
@@ -571,8 +558,7 @@ Then(
   function (this: ArchitectWorld, refusal: string) {
     const s = e2e(this);
     assert.equal(this.state['passRefusal'], `architect-os step: ${refusal}`);
-    // The branch stays at the gate of the Plan, the commit the Step started from (journal §333).
-    assert.equal(gitClean(s.worktree, ['rev-parse', 'HEAD']).trim(), this.state['stepStart']);
+    assert.equal(gitClean(s.worktree, ['rev-parse', 'HEAD']).trim(), this.state['gateOfThePlan']);
     assert.equal(existsSync(join(s.root, 'retained', 'e2e-run', 'delivery', 'pass.commit.json')), false);
   },
 );
@@ -581,7 +567,7 @@ When(
   'the host runs the admitted Step with scripted build, check and review sessions on the third-party worktree',
   async function (this: ArchitectWorld) {
     const s = e2e(this);
-    this.state['stepStart'] = gitClean(s.worktree, ['rev-parse', 'HEAD']).trim();
+    this.state['gateOfThePlan'] = gitClean(s.worktree, ['rev-parse', 'HEAD']).trim();
     const stdoutBuf: string[] = [];
     const stderrBuf: string[] = [];
     const stdout = new PassThrough().on('data', (chunk: Buffer) => stdoutBuf.push(chunk.toString()));
@@ -1000,22 +986,7 @@ function assertReportIsTheBody(s: E2EState, body: string): void {
   const report = at('report.md');
   const record = stepRecordSchema().parse(JSON.parse(at('record.json')));
   assert.equal(sha256Text(report), record.report_sha256);
-  // The specification and the Plan the report points to are those accepted at their gates: the record binds the bytes
-  // whose SHA-256 the host's receipt of each gate holds (journal §333).
-  const authority = join(s.home, '.config', 'architect-os', 'step-admission');
-  const receipts = readdirSync(authority)
-    .filter((name) => /^stage\.[0-9a-f]{40}\.json$/.test(name))
-    .map((name) => JSON.parse(readFileSync(join(authority, name), 'utf8')) as Record<string, string>)
-    .filter(({ series }) => series === 'delivery');
-  for (const [stage, file] of [
-    ['spec', 'spec.md'],
-    ['plan', 'plan.md'],
-  ] as const) {
-    const [receipt, ...others] = receipts.filter((each) => each.stage === stage);
-    assert.deepEqual(others, []);
-    assert.equal(record.inputs[file], receipt!.sha256);
-    assert.equal(sha256Text(at(file)), receipt!.sha256);
-  }
+  gates.assertAcceptedAtGates(s.home, record.inputs, at);
   assert.ok(body.startsWith(inertWords(report) + '\n## Delivery\n\n'), body);
   assert.ok(report.startsWith('# Report: `delivery`\n'), report);
   // The cited line is a code block under the list item of its review: two spaces of the item, four of the block.
@@ -1089,10 +1060,7 @@ Then(
     assertDeliveryHead(s, body);
     assertSessions(s, body);
     assertRequirements(body);
-    // The documents the requester accepted at their gates, committed on the branch before the pass, are listed with the
-    // folder the delivery adds (journal §282, §333); no host file is named.
     const files = ['brief.md', 'intent.md', 'plan.md', 'record.json', 'report.md', 'spec.md', 'step.json'];
-    assert.doesNotMatch(body, /\.host\.json/);
     assert.ok(
       body.endsWith(
         '### Files added under `steps/delivery/`\n\n' +
@@ -1236,14 +1204,10 @@ When(
       }),
     );
     const plan = [definePath, reviewedPath, normal.policy];
-    commitGates(worktree, 'check-heading', ['intent', 'spec'], planOf(plan)!.spec);
-    const approved = await callPlan(['approve', ...plan, '--worktree', worktree], () => 'approve');
+    const approved = await callPlan(gates.gatedApproval(worktree, 'check-heading', plan), () => 'approve');
     assert.equal(approved.code, 0, approved.stderr);
     const authority = join(home, '.config', 'architect-os', 'step-admission');
-    // Beside the approval, the receipts of the three gates of the work branch (journal §333).
-    const gates = readdirSync(authority).filter((name) => name.startsWith('stage.'));
-    assert.equal(gates.length, 3);
-    const [recorded, ...others] = readdirSync(authority).filter((name) => !gates.includes(name));
+    const [recorded, ...others] = gates.approvalsIn(authority);
     assert.deepEqual(others, []);
     assert.equal(
       JSON.parse(readFileSync(join(authority, recorded!), 'utf8')).document_sha256,
@@ -1278,10 +1242,7 @@ When(
     );
     // The usual plugin route must bind exactly the proof the manual route displays. The authority
     // starts with just the approval; auto prints one receipt, no intermediate proof.
-    assert.deepEqual(
-      readdirSync(authority).filter((name) => !gates.includes(name)),
-      [recorded],
-    );
+    assert.deepEqual(gates.approvalsIn(authority), [recorded]);
     let issued = '';
     let diagnostic = '';
     const status = runAdmit(

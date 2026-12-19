@@ -304,7 +304,7 @@ Then('the entry {string} of the repository is absent', function (path: string) {
 });
 
 Then('the real steps folder of that repository says that {string} does not exist', function (name: string) {
-  assert.equal(stepsFolder(() => own(this).repository).exists(name), false);
+  assert.equal(stepsFolder(() => own(this).repository).held(name), undefined);
 });
 
 Then('the publication of {string} is refused with {string}', function (_name: string, message: string) {

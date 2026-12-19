@@ -90,8 +90,10 @@ export async function answerQuestion(
 }
 
 /**
- * At `done`, the Define is the one the operator accepted, byte for byte, and `spec.md` laid out from it with the review
- * its receipt records is the document the host committed: otherwise the Plan was drafted from another specification.
+ * At `done`, `spec.md` laid out from the Define with the review its receipt records is the document the operator
+ * accepted and the host committed: otherwise the Plan was drafted from another specification. `spec.md` shows the
+ * SHA-256 of the Define it was laid out from as its fingerprint (`renderSpecification`), so the same `spec.md` is the
+ * same Define, byte for byte.
  */
 export function requireAcceptedDefine(
   host: Pick<OperatorHost, 'specification'>,
@@ -101,9 +103,6 @@ export function requireAcceptedDefine(
 ): void {
   const accepted = state.define_acceptance;
   if (!accepted) throw Error('SPEC_DEFINE_ACCEPTANCE_MISSING');
-  if (
-    digest(define) !== accepted.define_sha256 ||
-    digest(host.specification(define, review)) !== accepted.spec_sha256
-  )
+  if (digest(host.specification(define, review)) !== accepted.spec_sha256)
     throw Error('SPEC_DEFINE_ACCEPTANCE_MISMATCH');
 }

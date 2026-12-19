@@ -207,6 +207,25 @@ Feature: The production issuer writes a Step admission receipt only for what it 
     When the host issues the Step admission receipt
     Then the issuer refuses with "ADMIT_TARGET_INSIDE_WORKTREE" where the file system folds case and with "ADMIT_TARGET_INVALID" where it keeps it, and writes no receipt
 
+  Scenario Outline: Every refusal of the gates of the work branch is named and writes nothing: <change>
+    Given an approved Step folder for a clean linked worktree with measured specimens
+    And the gates of the issuance are changed by "<change>"
+    When the host issues the Step admission receipt
+    Then the issuer refuses with "<code>" and writes no receipt
+
+    Examples:
+      | change                                                      | code                                 |
+      | a work branch without its gates                             | ADMIT_STAGE_CHAIN_MISSING: intent    |
+      | a gate of the Plan without its receipt                      | ADMIT_STAGE_RECEIPT_MISSING: plan    |
+      | a commit of the host forging the gate of the Plan           | ADMIT_STAGE_RECEIPT_MISSING: plan    |
+      | a receipt of the specification for another document         | ADMIT_STAGE_RECEIPT_MISMATCH: spec   |
+      | the receipts of the intent and of the specification swapped | ADMIT_STAGE_RECEIPT_REPLAYED: intent |
+      | a receipt of the specification from another series          | ADMIT_STAGE_RECEIPT_REPLAYED: spec   |
+      | a receipt of the intent naming the gate of the Plan         | ADMIT_STAGE_RECEIPT_ORDER: intent    |
+      | a receipt of the Plan readable by the group                 | ADMIT_STAGE_RECEIPT_UNREADABLE       |
+      | the object of the commit of the intent lost                 | ADMIT_STAGES_UNREADABLE              |
+      | a specification other than the one accepted at its gate     | ADMIT_STAGE_DOCUMENT_MISMATCH: spec  |
+
   Scenario Outline: Every refusal is named and writes nothing: <change>
     Given an approved Step folder for a clean linked worktree with measured specimens
     And the issuance is changed by "<change>"
@@ -215,16 +234,6 @@ Feature: The production issuer writes a Step admission receipt only for what it 
 
     Examples:
       | change                                                         | code                           |
-      | a work branch without its gates                                | ADMIT_STAGE_CHAIN_MISSING: intent |
-      | a gate of the Plan without its receipt                         | ADMIT_STAGE_RECEIPT_MISSING: plan |
-      | a commit of the host forging the gate of the Plan              | ADMIT_STAGE_RECEIPT_MISSING: plan |
-      | a receipt of the specification for another document            | ADMIT_STAGE_RECEIPT_MISMATCH: spec |
-      | the receipts of the intent and of the specification swapped    | ADMIT_STAGE_RECEIPT_REPLAYED: intent |
-      | a receipt of the specification from another series             | ADMIT_STAGE_RECEIPT_REPLAYED: spec |
-      | a receipt of the intent naming the gate of the Plan            | ADMIT_STAGE_RECEIPT_ORDER: intent |
-      | a receipt of the Plan readable by the group                    | ADMIT_STAGE_RECEIPT_UNREADABLE |
-      | the object of the commit of the intent lost                    | ADMIT_STAGES_UNREADABLE        |
-      | a specification other than the one accepted at its gate        | ADMIT_STAGE_DOCUMENT_MISMATCH: spec |
       | no specimens                                                   | ADMIT_SPECIMENS_REQUIRED       |
       | an empty specimen list                                         | ADMIT_SPECIMENS_REQUIRED       |
       | a missing build specimen                                       | ADMIT_SPECIMENS_DISAGREE       |

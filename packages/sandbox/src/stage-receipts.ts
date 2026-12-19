@@ -1,7 +1,7 @@
 // Les reçus des portes (journal §333), lus dans le répertoire d'autorité de l'hôte : ce que l'admission et Step
 // demandent pour tenir un commit de la branche de travail pour une porte. Le lecteur est ici, du côté des
 // consommateurs, comme celui du reçu de Step (`readStepAdmission`) : seul l'émetteur les écrit (stage-issuer.ts), et
-// un consommateur ne l'importe jamais (règle `step-admission-issuer-only-from-the-issuing-host`). L'autorité est jugée
+// un consommateur ne l'importe jamais (règle `stage-issuer-only-from-the-gates`). L'autorité est jugée
 // par le plancher de ses écrivains (`authorityFloor`), et chaque reçu est lu par le lecteur des fichiers privés.
 import { join } from 'node:path';
 import { stageReceiptSchema } from '@architect-os/contracts';
@@ -40,13 +40,11 @@ export function stageReceiptsAt(place: AuthorityPlace): StageReceipts {
       const authority = authorityFloor(place, false);
       if (authority === undefined) return undefined;
       if (authority.status !== 'held') throw new StageRefusal('STAGE_RECEIPT_UNREADABLE');
+      // Seule la lecture du fichier est jugée ci-dessous : le lieu du reçu est celui d'une autorité tenue.
+      const path = stageReceiptPath(authority.root, commit);
       let text: string;
       try {
-        text = readPrivateText(
-          stageReceiptPath(authority.root, commit),
-          authority.uid,
-          'STAGE_RECEIPT_UNREADABLE',
-        );
+        text = readPrivateText(path, authority.uid, 'STAGE_RECEIPT_UNREADABLE');
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
         throw new StageRefusal('STAGE_RECEIPT_UNREADABLE');
@@ -62,7 +60,7 @@ export function hostStageReceipts(worktree: string): StageReceipts {
     authority: stepAdmissionAuthority,
     launcherCheckout: () => LAUNCHER_CHECKOUT,
     worktree,
-    // Stryker disable next-line OptionalChaining: équivalent: l'hôte est POSIX (macOS, Linux), où process.getuid existe toujours ; là où il manquerait, le plancher refuse faute d'identité
-    uid: () => process.getuid?.(),
+    // L'hôte est POSIX (macOS, Linux) : process.getuid y existe toujours, comme partout ailleurs dans ce paquet.
+    uid: () => process.getuid!(),
   });
 }

@@ -19,28 +19,7 @@ import { specPlanningConfig, specHostJournal } from '@architect-os/contracts';
 import { driveSpec } from '../../src/application/drive-spec.js';
 import { fixture } from './spec-host-recovery.js';
 import { withPlanningSpec } from '../../src/infrastructure/prd-gen.js';
-import { runSpecPlanning, type ClaudeModelDispatcher, type PlanningOperator } from '../../src/planning.js';
-import { Readable } from 'node:stream';
-import { InMemoryStageReceipts, InMemoryStageRepository } from '@architect-os/sandbox';
-
-/**
- * The operator at a terminal who accepts the intent of each start, and the work branch of the step in memory, kept
- * across the runs of a scenario (journal §333).
- */
-export function acceptingOperator(step: string): PlanningOperator & { branch: InMemoryStageRepository } {
-  const branch = new InMemoryStageRepository(`step/${step}`, { 'README.md': 'target\n' });
-  const receipts = new InMemoryStageReceipts();
-  return {
-    branch,
-    get terminal() {
-      return {
-        stdin: Object.assign(Readable.from(['accept\n']), { isTTY: true }),
-        stderr: { isTTY: true, write: () => true },
-      };
-    },
-    stages: () => ({ repository: branch, receipts }),
-  };
-}
+import { planningRuns, type ClaudeModelDispatcher } from './accepting-operator.js';
 
 function plugin() {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'spec-transport-')));
@@ -261,9 +240,7 @@ Then(
       },
     };
     const session = 'A1_test-2';
-    const operator = acceptingOperator('delivery');
-    const run = (id: string, resume = false, request: unknown = p.config) =>
-      runSpecPlanning({ node: process.execPath, root: p.root }, id, { request, model, resume }, operator);
+    const { branch, run } = planningRuns(p.root, model, p.config);
     try {
       process.env = { ...prior, ...ctx.env, ARCHITECT_OS_ADMISSION_BINDING: '' };
       await assert.rejects(run(session), { message: 'RUNTIME_ENTRY_REQUIRED' });
@@ -286,7 +263,7 @@ Then(
       });
       assert.deepEqual(calls, ['authorize', 'invoke']);
       // The gate of the intent applies to a description too: the host committed the text Define read (journal §333).
-      assert.equal(operator.branch.fileText('steps/delivery/intent.md'), p.config.feature_description);
+      assert.equal(branch.fileText('steps/delivery/intent.md'), p.config.feature_description);
       assert.equal(JSON.parse(readFileSync(join(directory, 'spec-started'), 'utf8')).cortex_enabled, false);
       const result = JSON.parse(readFileSync(join(directory, 'submitted.ndjson'), 'utf8'));
       assert.deepEqual(result.responses, [
@@ -462,15 +439,8 @@ async function withStartupFixture(
   };
   try {
     process.env = { ...prior, ...ctx.env };
-    const operator = acceptingOperator(p.config.plan_step);
-    await test(p, join(ctx.root, 'state/spec-planning', session), (resume = false) =>
-      runSpecPlanning(
-        { node: process.execPath, root: p.root },
-        session,
-        { request: p.config, model, resume },
-        operator,
-      ),
-    );
+    const { run } = planningRuns(p.root, model, p.config);
+    await test(p, join(ctx.root, 'state/spec-planning', session), (resume = false) => run(session, resume));
     assert.deepEqual(dispatches, []);
   } finally {
     process.env = prior;

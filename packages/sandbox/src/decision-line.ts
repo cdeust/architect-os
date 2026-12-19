@@ -30,3 +30,35 @@ export async function readTerminalLine(input: Readable, limit: number): Promise<
 export function readApprovalLine(input: Readable): Promise<string | null> {
   return readTerminalLine(input, 64);
 }
+
+/** A turn of the event loop that polls the terminal: what it held when asked is read into the stream by then. */
+const polled = () => new Promise<void>((resolve) => setImmediate(() => setImmediate(resolve)));
+
+/**
+ * Drops what was typed before a gate shows what it asks (journal §333): the rest of a line read before, and what the
+ * terminal held, asked for (`read(0)`) and read into the stream within a turn of the loop that polls it. A `read()`
+ * without a size takes the whole buffer of a stream of bytes, as the terminal's is.
+ */
+export async function discardTypeahead(input: Readable): Promise<void> {
+  input.read(0);
+  await polled();
+  input.read();
+}
+
+/**
+ * The decision typed at a gate once `ask` has shown what it asks (journal §333): what was typed before is dropped, and
+ * an empty line asks again (`ask(true)`), so only a word typed after the question decides; `null` at end of input or
+ * past the bound.
+ */
+export async function readGateDecision(
+  input: Readable,
+  ask: (again: boolean) => void,
+): Promise<string | null> {
+  await discardTypeahead(input);
+  ask(false);
+  for (;;) {
+    const line = await readApprovalLine(input);
+    if (line === null || line.trim() !== '') return line;
+    ask(true);
+  }
+}

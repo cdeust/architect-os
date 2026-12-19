@@ -10,6 +10,11 @@ Feature: npm run plan:spec drives Spec planning through the dispatcher port
     Given a bound run for the runtime entry check
     Then the corrected private intent starts once, resumes unchanged and refuses a later edit
 
+  # expected because: journal §333, an empty line is no word: the gate of the intent asks again
+  Scenario: An empty line at the gate of the intent asks again
+    Given a bound run for the runtime entry check
+    Then the corrected private intent starts once after an empty line asked again, resumes unchanged and refuses a later edit
+
   Scenario Outline: An unaccepted input never starts Define
     Given a bound run for the runtime entry check
     Then the planning host refuses intent case "<case>" before start with "<reason>"
@@ -21,6 +26,7 @@ Feature: npm run plan:spec drives Spec planning through the dispatcher port
       | input redirected       | SPEC_INTENT_TERMINAL_REQUIRED    |
       | declined               | SPEC_INTENT_DECLINED             |
       | input closed           | SPEC_INTENT_DECLINED             |
+      | typed before it was shown | SPEC_INTENT_DECLINED          |
       | old producer           | SPEC_ACCEPTED_INTENT_UNAVAILABLE |
       | changed before display | SPEC_INTENT_CHANGED              |
       | changed during display | SPEC_INTENT_CHANGED              |
