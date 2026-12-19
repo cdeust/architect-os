@@ -120,4 +120,13 @@ if (command === 'path' && args.length === 1) {
   }
   appendFileSync(process.env.GITHUB_OUTPUT, 'reports=' + root + '\n');
   if (process.env.AOS_FULL_COMPARISON) await exportFullObservation(process.env);
+  if (process.env.AOS_SUMMARIZE_CUCUMBER === '1') {
+    // The verified reports path is already published; diagnostics never decide this job's result.
+    try {
+      const { publishCucumberSummary } = await import('./cucumber-shard-summary.mjs');
+      await publishCucumberSummary(join(root, 'cucumber.ndjson'), process.env.GITHUB_STEP_SUMMARY);
+    } catch {
+      // Only the judge decides the result from the uploaded evidence.
+    }
+  }
 } else throw new Error('expected path reports/<name> or clean or announce or publish');

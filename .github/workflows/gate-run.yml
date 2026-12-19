@@ -104,6 +104,7 @@ jobs:
         if: always() && steps.runtime.outcome == 'success'
         env:
           AOS_GATE_CONTEXT_SHA: ${{ steps.runtime.outputs.context_sha }}
+          AOS_SUMMARIZE_CUCUMBER: '1'
         run: sh tools/runtime/gate-job.sh -- node tools/test-gate/report-files.mjs publish
 
       - name: Upload the functional report

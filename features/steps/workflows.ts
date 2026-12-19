@@ -17,6 +17,7 @@ import { basename, dirname, join } from 'node:path';
 import { parse, stringify } from 'yaml';
 import { z } from 'zod';
 import { Given, ROOT, Then, stored } from './helpers.js';
+import { PRODUCED, SOURCE, pushEntry } from '../support/gate-push-entry.js';
 
 /**
  * Shape of a GitHub Actions workflow as far as the guards need it (docs.github.com, "Workflow syntax for GitHub
@@ -828,6 +829,45 @@ Then('a copy of the workflow whose job runs {} is rejected', function (kind: str
   assert.notEqual(broken, text(this));
   assert.throws(() => assertNamedImages(broken), /not on an image named with its version/);
 });
+
+Then('its Cucumber shard exports and summarizes its report before the unchanged upload', function () {
+  const generated = pushEntry(readFileSync(join(ROOT, SOURCE), 'utf8'));
+  assert.equal(generated, readFileSync(join(ROOT, PRODUCED), 'utf8'));
+  assert.equal(
+    workflow(generated).jobs.gate?.uses,
+    'cdeust/architect-os/.github/workflows/gate-run.yml@main',
+  );
+  const shards = workflow(text(this)).jobs['gate-linux-cucumber'];
+  assert.ok(shards);
+  const exports = shards.steps.findIndex(({ id }) => id === 'exports');
+  assert.ok(exports > 0);
+  const collect = shards.steps[exports - 1];
+  const publish = shards.steps[exports];
+  const upload = shards.steps[exports + 1];
+  assert.ok(collect?.run?.includes('|| test -s "$ARCHITECT_OS_RUN_DIR/reports/cucumber.ndjson"'));
+  assert.equal(publish?.if, "always() && steps.runtime.outcome == 'success'");
+  assert.equal(publish?.['continue-on-error'], undefined);
+  assert.equal(publish?.env?.AOS_SUMMARIZE_CUCUMBER, '1');
+  assert.equal(publish?.run, 'sh tools/runtime/gate-job.sh -- node tools/test-gate/report-files.mjs publish');
+  assert.equal(
+    upload?.with?.path,
+    '${{ steps.exports.outputs.reports }}/cucumber.ndjson\n${{ steps.exports.outputs.reports }}/cucumber-head\n',
+  );
+  assert.equal(upload?.with?.['if-no-files-found'], 'error');
+});
+
+Then(
+  'real green and red Cucumber reports and unavailable evidence have distinct shard diagnostics',
+  { timeout: 100_000 },
+  function () {
+    const probe = spawnSync(process.execPath, [join(ROOT, 'features/scripts/check-shard-display.mjs')], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      timeout: 90_000,
+    });
+    assert.equal(probe.status, 0, probe.error?.message ?? probe.stderr);
+  },
+);
 
 Then('it satisfies the gate workflow rules', function () {
   assertGate(text(this), file(this));

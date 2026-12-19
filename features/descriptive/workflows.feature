@@ -116,6 +116,13 @@ Feature: GitHub workflows
       | gate-push.yml | gate-linux | success   | green   |
       | gate-push.yml | gate-macos |           | red     |
 
+  Scenario: a Cucumber shard summarizes failures without deciding whether the Gate passes
+    Given the committed workflow "gate-run.yml"
+    Then its Cucumber shard exports and summarizes its report before the unchanged upload
+
+  Scenario: the shard display names outcomes in both Actions surfaces
+    Then real green and red Cucumber reports and unavailable evidence have distinct shard diagnostics
+
   # The job that signs the receipt is the only one with the identity token of the run. It runs no file of the judged
   # tree: what it signs is what GitHub records of the run of this file.
   Scenario Outline: a copy of gate-run.yml <kind> is rejected: "<refusal>"
