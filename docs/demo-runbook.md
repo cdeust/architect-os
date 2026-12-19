@@ -209,8 +209,9 @@ other word stops the run (`failed`). Expected at the end (exit 0):
 
 A `question` is the normal behaviour of the clarification, not a sign of a wrong producer: a producer other than the
 pinned one is refused before it starts, by `SPEC_BUNDLE_MISMATCH` ([Pin the Spec producer](define.md#pin-the-spec-producer)).
-The pinned source gives a tiny run four to five clarification rounds and no scope question; no run at the pin has played
-them. The rounds, the answers below and the drafting time (about 3 min 40 s) are those of the rehearsal's producer.
+The pinned source gives a tiny run four to five clarification rounds and no scope question. The owner's replay at the
+pin (`npm run plan:pinned`, every model turn canned, journal §333) played four rounds, `proceed` and the gate of the
+specification; its request carried no accepted intent file, so Spec also asked the kind of document first. The rounds, the answers below and the drafting time (about 3 min 40 s) are those of the rehearsal's producer.
 
 The rehearsal answered these questions; their wording changed from run to run. They fit the intent of step 3:
 
