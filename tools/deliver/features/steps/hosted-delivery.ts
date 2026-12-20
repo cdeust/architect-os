@@ -39,6 +39,8 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
   const reverted = git.hashOf('revert');
   git.checkout('h1');
   const previous = 'sentinel/gate-1a-step';
+  if (kind === 'occupied work branch')
+    git.git(git.work, 'push', '--quiet', git.bare, parent + ':refs/heads/deliver/step');
   if (kind === 'previous failed trial')
     git.git(git.work, 'push', '--quiet', git.bare, reverted + ':refs/heads/' + previous);
   git.git(
@@ -92,7 +94,9 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
     c.gitProgram = wrapper;
   }
   gh.setIdentity(kind === 'wrong application' ? 'other[bot]' : bot);
-  gh.answers('open', '', { stdout: JSON.stringify(pullText(1, 'deliver/step', commit, false, bot)) });
+  gh.answers('open', '', {
+    stdout: JSON.stringify(pullText(1, 'deliver/step', commit, kind !== 'ready response', bot)),
+  });
   const run = {
     id: 123,
     run_attempt: 2,
@@ -191,9 +195,23 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
     .split('\n');
   assert.deepEqual(
     remote.filter((name) => name !== 'step/step' && !(kind === 'previous failed trial' && name === previous)),
-    published ? ['deliver/step', 'main'] : effect === 'trial' ? ['main', trial] : ['main'],
+    published
+      ? ['deliver/step', 'main']
+      : effect === 'stopped'
+        ? ['deliver/step', 'main', trial]
+        : effect === 'trial'
+          ? ['main', trial]
+          : ['main'],
   );
-  assert.equal(gh.created().length, published ? 1 : 0);
+  assert.equal(gh.created().length, published || kind === 'ready response' ? 1 : 0);
+  if (kind === 'ready response') {
+    assert.equal(JSON.parse(c.stdout).reason, 'la forge ne confirme pas le brouillon demandé');
+    assert.equal(JSON.parse(c.stdout).pullRequest, undefined);
+  }
+  if (kind === 'occupied work branch') {
+    assert.equal(git.git(git.bare, 'rev-parse', 'refs/heads/deliver/step').trim(), parent);
+    assert.equal(JSON.parse(c.stdout).reason, 'push refusé');
+  }
   assert.equal(
     gh.asked().some((call) => call.includes('rerun-failed-jobs')),
     false,
@@ -210,11 +228,30 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
   if (kind === 'stale run') assert.match(c.stderr, /BUILD_DELIVERY_REFUSED/);
   if (kind === 'operator target') assert.deepEqual(gh.asked(), []);
   if (kind === 'green jobs') assert.ok(c.stdout.endsWith('\n'));
+  // Only the endpoint selects the credential. The PR body links to the Actions attempt.
   const expected = gh
     .asked()
-    .map((request) => (request.includes('/actions/') ? 'GITHUB_TOKEN PATH' : 'GH_TOKEN PATH'));
+    .map((request) =>
+      request.startsWith(`api repos/${REPO}/actions/`) ||
+      request.startsWith(`api --paginate --slurp repos/${REPO}/actions/`)
+        ? 'GITHUB_TOKEN PATH'
+        : 'GH_TOKEN PATH',
+    );
   assert.deepEqual(gh.environments(), expected);
   if (published) {
+    const argv = gh.createdArguments();
+    assert.deepEqual(
+      argv.filter((field) => field.startsWith('draft=')),
+      ['draft=true'],
+    );
+    assert.equal(argv[argv.indexOf('draft=true') - 1], '-F');
+    const body = argv.find((field) => field.startsWith('body='));
+    assert.ok(body);
+    assert.ok(body.includes('https://github.com/cdeust/architect-os/actions/runs/123/attempts/2'));
+    assert.ok(body.includes("Architect OS requested a draft for the owner's decision"));
+    assert.ok(body.includes('- Step review does not establish a pull request review or owner approval.'));
+    assert.ok(!body.includes("operator's machine"));
+    assert.ok(!body.includes("operator's host"));
     assert.equal(git.git(git.bare, 'rev-parse', 'refs/heads/deliver/step').trim(), commit);
     assert.equal(gh.asked().filter((call) => call.includes('/attempts/2/jobs?')).length, 2);
     assert.equal(JSON.parse(c.stdout).gate, 'reused');
@@ -254,7 +291,7 @@ Then('every hosted publication binding is required', function () {
     attempt: 2,
     hash: commit,
     destination: base,
-    delivery: { name: 'step', until: 'end', trialPerCommit: true },
+    delivery: { name: 'step', until: 'end', hosted: { run: 109, attempt: 2 } },
     branch: 'step/step',
     head: parent,
   });

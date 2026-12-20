@@ -50,6 +50,7 @@ export type PullRequestRefusal =
   | 'la forge ne voit pas la branche de travail'
   | "la tête de la branche de travail n'est pas le commit livré"
   | 'une pull request en brouillon est ouverte pour cette tête'
+  | 'la forge ne confirme pas le brouillon demandé'
   | 'la destination contient déjà le commit livré'
   | 'la forge a refusé la pull request'
   | 'le corps de la pull request diffère du texte demandé'
@@ -65,6 +66,8 @@ export interface PullRequestRequest {
   hash: string;
   title: string;
   body: string;
+  /** Only the hosted Build asks for a draft, held for the owner's decision. */
+  draft?: true;
 }
 
 /**
@@ -121,7 +124,7 @@ export interface Repository {
   /** The hash of the branch on the remote, as last fetched. */
   remoteHead(branch: string): string | undefined;
   isAncestor(ancestor: string, descendant: string): boolean;
-  /** Fast-forward only. A hosted trial must create a new ref, including when a prior ref already has the same SHA. */
+  /** Fast-forward only. Hosted trial and work pushes must create a new ref, even at an identical SHA. */
   push(hash: string, branch: string, createOnly?: true): 'pushed' | 'refused';
   /**
    * The bytes of the regular file at `path` in the tree of the commit `hash`, as that commit records it, whatever the
@@ -161,9 +164,9 @@ export interface Forge {
   ): CiRun | undefined;
   rerunFailed(id: number): void;
   /**
-   * Opens a pull request from `head` to `base`, never as a draft, and never merges it. The open pull request of the same
+   * Opens a pull request from `head` to `base` in the requested draft state and never merges it. The open pull request of the same
    * head and base is given back, not doubled (`created` false), with the account that opened it (`author`). Nothing
-   * is opened when the forge does not see `head` at `hash`. The raw body must match the request on creation and
+   * is opened when the forge does not see `head` at `hash`. Draft state and raw body must match on creation and
    * reuse. A divergence never authorizes editing the pull request.
    */
   openPullRequest(request: PullRequestRequest): PullRequestResult;

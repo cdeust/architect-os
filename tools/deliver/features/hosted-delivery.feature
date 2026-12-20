@@ -16,6 +16,8 @@ Feature: Publish a restored Build with the proof of another job in this attempt
     Examples:
       | case                 | effect    |
       | previous failed trial | published |
+      | occupied work branch  | stopped   |
+      | ready response        | stopped   |
       | occupied trial        | trial     |
       | no admission         | refused   |
       | broken launcher      | refused   |

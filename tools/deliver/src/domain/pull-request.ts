@@ -54,6 +54,7 @@ export interface Delivered {
   stepFiles: readonly string[];
   /** Sorted paths outside this Step's dossier, from the admitted parent to this exact pass commit. */
   changedFiles?: readonly string[];
+  hosted?: { run: number; attempt: number } | undefined;
 }
 
 /** The most characters GitHub takes in the body of a pull request. */
@@ -168,7 +169,7 @@ function requirements(delivered: Delivered): string[] {
   return lines;
 }
 
-function notEstablished(requires: Target['requires']): string[] {
+function notEstablished({ requires, hosted }: Delivered): string[] {
   const items: string[] = [];
   if (requires.ci === 'none') {
     items.push('- No continuous integration run was required or waited for by this delivery.');
@@ -181,11 +182,13 @@ function notEstablished(requires: Target['requires']): string[] {
       '- The delivery acted with the credential of the operator: the forge attributes the work branch and this pull request to the operator, not to an identity of the agent.',
     );
   }
-  items.push(
-    '- Branch protection and repository rulesets were not read from the forge.',
-    "- Step checks ran on the operator's machine, not on hosted CI.",
-    "- The admission receipt stays on the operator's host and is not published here; the transcripts of the sessions are not kept.",
-  );
+  items.push('- Branch protection and repository rulesets were not read from the forge.');
+  if (hosted) items.push('- Step review does not establish a pull request review or owner approval.');
+  else
+    items.push(
+      "- Step checks ran on the operator's machine, not on hosted CI.",
+      "- The admission receipt stays on the operator's host and is not published here; the transcripts of the sessions are not kept.",
+    );
   return ['', '### What this does not establish', '', ...items];
 }
 
@@ -263,7 +266,9 @@ export function pullRequestBody(report: string, record: StepRecordView, delivere
     report,
     '## Delivery',
     '',
-    `This pull request was opened by Architect OS (\`npm run deliver\`) for the step ${code(record.step)} at the commit ${code(delivered.hash)}. Outcome of the step: ${code(record.outcome)}.`,
+    delivered.hosted
+      ? `Architect OS requested a draft for the owner's decision after [hosted Build and Step review](https://github.com/${delivered.repository}/actions/runs/${delivered.hosted.run}/attempts/${delivered.hosted.attempt}) for ${code(record.step)} at ${code(delivered.hash)}. Outcome of the step: ${code(record.outcome)}.`
+      : `This pull request was opened by Architect OS (\`npm run deliver\`) for the step ${code(record.step)} at the commit ${code(delivered.hash)}. Outcome of the step: ${code(record.outcome)}.`,
     '',
     `The report above is [${code(`steps/${delivered.name}/${REPORT_DOCUMENT}`)}](${blobAddress(delivered, REPORT_DOCUMENT)}) of this commit, at the SHA-256 that [${code(`steps/${delivered.name}/record.json`)}](${blobAddress(delivered, 'record.json')}) binds, with one difference: everywhere in this description, a zero-width space follows the first letter of each word by which GitHub ends an issue at merge, so that none ends one. No model wrote this part: the host rendered it from typed fields of that record${delivered.changedFiles?.length ? ' and the change from its first parent' : ' alone'}.`,
     '',
@@ -281,7 +286,7 @@ export function pullRequestBody(report: string, record: StepRecordView, delivere
       [[code(record.tree.commit), code(record.tree.tree), code(String(record.tree.clean))]],
     ),
     ...requirements(delivered),
-    ...notEstablished(delivered.requires),
+    ...notEstablished(delivered),
     ...addedStepFiles(delivered),
     '',
   ].join('\n');

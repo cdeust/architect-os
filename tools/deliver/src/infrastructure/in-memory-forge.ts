@@ -151,10 +151,14 @@ export class InMemoryForge implements Forge {
       return { ok: false, reason: "la tête de la branche de travail n'est pas le commit livré" };
     }
     const open = this.pulls.find((pull) => pull.head === head && pull.base === base);
-    if (open?.draft === true) {
-      return { ok: false, reason: 'une pull request en brouillon est ouverte pour cette tête' };
-    }
     if (open !== undefined) {
+      if (open.draft !== (request.draft === true))
+        return {
+          ok: false,
+          reason: open.draft
+            ? 'une pull request en brouillon est ouverte pour cette tête'
+            : 'la forge ne confirme pas le brouillon demandé',
+        };
       if (open.body !== request.body)
         return { ok: false, reason: 'le corps de la pull request diffère du texte demandé' };
       return { ok: true, number: open.number, url: this.address(open), created: false, author: open.author };
@@ -166,7 +170,7 @@ export class InMemoryForge implements Forge {
       number: this.pulls.length + 1,
       head,
       base,
-      draft: false,
+      draft: request.draft === true,
       author: this.acting ?? '',
       body: request.body,
     };
