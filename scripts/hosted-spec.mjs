@@ -43,6 +43,9 @@ function settingsForLauncher() {
 }
 
 async function generate(env) {
+  // A retry of a failed publisher reuses the artifact. A retry of the paid job needs a new decision.
+  if (!/^[1-9][0-9]*$/.test(env.SPEC_ATTEMPT) || env.SPEC_ATTEMPT !== env.GITHUB_RUN_ATTEMPT)
+    throw Error('SPEC_ATTEMPT_MISMATCH');
   const step = StepNameSchema.parse(env.STEP);
   const execution_sha = env.EXECUTION_SHA;
   if (!/^[0-9a-f]{40}$/.test(execution_sha) || !env.GITHUB_TOKEN || !env.RUNNER_TEMP)

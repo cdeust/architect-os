@@ -1,0 +1,47 @@
+Feature: Reserve one hosted Spec attempt at the selected merge (§366)
+
+  # expected because: a fresh hosted runner has no prior planning journal. The check is written before
+  # inference. A failed job or a lost create response must never grant a second attempt on that merge.
+  Scenario: the same decision cannot spend again after the create response is lost
+    Then only a new execution commit can reserve Spec after a lost reservation response
+
+  Scenario Outline: the reservation protocol fails closed for <case>
+    Then a Spec reservation with "<case>" makes "<requests>" and returns "<result>"
+
+    Examples:
+      | case                 | requests | result                     |
+      | fresh                | GET POST | 2                          |
+      | prior attempt        | GET      | ATTEMPT_ALREADY_STARTED    |
+      | several checks       | GET      | ATTEMPT_ALREADY_STARTED    |
+      | missing count        | GET      | ATTEMPT_HISTORY_INVALID    |
+      | missing list         | GET      | ATTEMPT_HISTORY_INVALID    |
+      | hidden check         | GET      | ATTEMPT_HISTORY_INVALID    |
+      | contradictory list   | GET      | ATTEMPT_HISTORY_INVALID    |
+      | pagination           | GET      | ATTEMPT_HISTORY_INVALID    |
+      | redirected read      | GET      | ATTEMPT_HISTORY_INVALID    |
+      | read failed          | GET      | ATTEMPT_HISTORY_INVALID    |
+      | malformed read       | GET      | ATTEMPT_HISTORY_INVALID    |
+      | refused create       | GET POST | ATTEMPT_HISTORY_INVALID    |
+      | malformed create     | GET POST | ATTEMPT_HISTORY_INVALID    |
+      | wrong id             | GET POST | ATTEMPT_HISTORY_INVALID    |
+      | wrong name           | GET POST | ATTEMPT_HISTORY_INVALID    |
+      | wrong sha            | GET POST | ATTEMPT_HISTORY_INVALID    |
+      | wrong attempt        | GET POST | ATTEMPT_HISTORY_INVALID    |
+      | wrong run            | GET POST | ATTEMPT_HISTORY_INVALID    |
+      | wrong status         | GET POST | ATTEMPT_HISTORY_INVALID    |
+      | wrong conclusion     | GET POST | ATTEMPT_HISTORY_INVALID    |
+      | bad repository       |          | ATTEMPT_HISTORY_INVALID    |
+      | missing token        |          | ATTEMPT_HISTORY_INVALID    |
+      | invalid execution    |          | ATTEMPT_HISTORY_INVALID    |
+      | invalid run          |          | ATTEMPT_HISTORY_INVALID    |
+      | invalid attempt      |          | ATTEMPT_HISTORY_INVALID    |
+
+  Scenario Outline: only a verified creation exports the attempt of the decision job
+    Then the Spec reservation command with "<case>" writes "<output>" and reports "<result>"
+
+    Examples:
+      | case           | output         | result                       |
+      | fresh          | spec_attempt=2 | success                      |
+      | prior attempt  |                | SPEC_ATTEMPT_ALREADY_STARTED |
+      | lost response  |                | SPEC_ATTEMPT_HISTORY_INVALID |
+      | missing output |                | SPEC_ATTEMPT_HISTORY_INVALID |

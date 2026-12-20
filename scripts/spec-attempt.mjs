@@ -1,0 +1,100 @@
+import './require-run.mjs';
+import { appendFileSync } from 'node:fs';
+
+const repository = 'cdeust/architect-os';
+const api = 'https://api.github.com/repos/' + repository;
+const name = 'loop / Spec attempt';
+const invalid = 'SPEC_ATTEMPT_HISTORY_INVALID';
+const occupied = 'SPEC_ATTEMPT_ALREADY_STARTED';
+
+// https://docs.github.com/en/rest/checks/runs#list-check-runs-for-a-git-reference
+// The workflow serializes decisions for this step. Checks do not enforce a unique name.
+// Never clear a reservation, including one whose create response the runner lost.
+export async function assertFreshSpecAttempt(env, transport = fetch) {
+  const { GITHUB_TOKEN: token, EXECUTION_SHA: sha, GITHUB_RUN_ID: run, GITHUB_RUN_ATTEMPT: attempt } = env;
+  if (
+    env.GITHUB_REPOSITORY !== repository ||
+    !token ||
+    !/^[0-9a-f]{40}$/.test(sha) ||
+    !/^[1-9][0-9]*$/.test(run) ||
+    !/^[1-9][0-9]*$/.test(attempt)
+  )
+    throw Error(invalid);
+
+  async function request(path, body) {
+    try {
+      const response = await transport(api + path, {
+        method: body ? 'POST' : 'GET',
+        redirect: 'error',
+        headers: {
+          accept: 'application/vnd.github+json',
+          authorization: 'Bearer ' + token,
+          'x-github-api-version': '2022-11-28',
+          ...(body && { 'content-type': 'application/json' }),
+        },
+        body: JSON.stringify(body),
+      });
+      if (response.status !== (body ? 201 : 200)) {
+        await response.body?.cancel();
+        throw Error(invalid);
+      }
+      return { data: await response.json(), paged: response.headers.has('link') };
+    } catch {
+      // Transport failures and malformed responses may contain credentials or private details.
+      throw Error(invalid);
+    }
+  }
+
+  const query = new URLSearchParams({ check_name: name, filter: 'all', per_page: '1' });
+  const { data, paged } = await request('/commits/' + sha + '/check-runs?' + query);
+  if (
+    !Number.isSafeInteger(data?.total_count) ||
+    data.total_count < 0 ||
+    !Array.isArray(data.check_runs) ||
+    data.check_runs.length !== Math.min(1, data.total_count)
+  )
+    throw Error(invalid);
+  if (data.total_count) throw Error(occupied);
+  if (paged) throw Error(invalid);
+
+  // https://docs.github.com/en/rest/checks/runs#create-a-check-run
+  const check = {
+    name,
+    head_sha: sha,
+    external_id: run + ':' + attempt,
+    status: 'completed',
+    conclusion: 'neutral',
+  };
+  const { data: created } = await request('/check-runs', {
+    ...check,
+    output: {
+      title: 'Spec generation reserved',
+      summary:
+        'Reserved by [this attempt](https://github.com/' +
+        repository +
+        '/actions/runs/' +
+        run +
+        '/attempts/' +
+        attempt +
+        ').',
+    },
+  });
+  if (
+    !Number.isSafeInteger(created?.id) ||
+    created.id < 1 ||
+    !Object.entries(check).every(([key, value]) => created[key] === value)
+  )
+    throw Error(invalid);
+  return attempt;
+}
+
+if (import.meta.main) {
+  try {
+    if (!process.env.GITHUB_OUTPUT) throw Error(invalid);
+    const attempt = await assertFreshSpecAttempt(process.env);
+    appendFileSync(process.env.GITHUB_OUTPUT, 'spec_attempt=' + attempt + '\n');
+  } catch (error) {
+    console.error(error?.message === occupied ? occupied : invalid);
+    process.exitCode = 1;
+  }
+}

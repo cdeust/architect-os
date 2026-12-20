@@ -9,20 +9,8 @@ import { join } from 'node:path';
 import { parse } from 'yaml';
 import { ROOT, Then } from './helpers.js';
 
-interface Step {
-  shell?: string;
-  id?: string;
-  uses?: string;
-  run?: string;
-  with?: Record<string, unknown>;
-  env?: Record<string, string>;
-}
-interface Job {
-  outputs?: Record<string, string>;
-  if?: string;
-  permissions?: unknown;
-  steps?: Step[];
-}
+import { assertSpecJob, assertSpecDelivery, type Job } from './loop-jobs.js';
+
 interface Workflow {
   name?: string;
   'run-name'?: string;
@@ -123,92 +111,6 @@ function assertIdentity(job: Job): void {
 }
 
 /** Only the decision may read the repository and write a check. */
-function assertSpecJob(job: Job, decision: Job, identity: Job) {
-  const steps = job.steps!;
-  assert.equal(steps.length, 9);
-  const generate = steps[6]!;
-  const seal = steps[7]!;
-  const upload = steps[8]!;
-  const name = '${{ needs.decide.outputs.step_name }}';
-  const sha = '${{ needs.decide.outputs.execution_sha }}';
-  assert.deepEqual(job, {
-    name: 'loop / generate and review Spec',
-    needs: ['decide', 'spec-identity'],
-    if: "${{ !cancelled() && needs.decide.result == 'success' && needs.spec-identity.result == 'success' && needs.decide.outputs.stage == 'spec' && needs.decide.outputs.step_name != '' }}",
-    'runs-on': 'ubuntu-24.04',
-    'timeout-minutes': 20,
-    permissions: { contents: 'read', 'id-token': 'write' },
-    outputs: {
-      artifact_id: '${{ steps.upload.outputs.artifact-id }}',
-      files_sha256: '${{ steps.seal.outputs.files_sha256 }}',
-    },
-    steps,
-  });
-  const [checkout, provision, setup, install] = decision.steps!;
-  assert.deepEqual(steps.slice(0, 5), [
-    { ...checkout, name: 'Checkout the launcher from main' },
-    provision,
-    { uses: setup!.uses, with: setup!.with },
-    { run: install!.run },
-    { run: './aos -- npm exec --no -- tsc -b tools/loop tools/plan tools/define' },
-  ]);
-  assert.deepEqual(steps[5], {
-    name: 'Read the pinned non-interactive producer',
-    run: './aos -- node --import tsx scripts/provision-spec.mjs',
-  });
-  assert.deepEqual(generate, {
-    name: 'Generate the reviewed package from the accepted merge',
-    env: {
-      ...identity.steps![0]!.env,
-      GITHUB_TOKEN: '${{ github.token }}',
-      STEP: name,
-      EXECUTION_SHA: sha,
-      INTENT_SOURCE_SHA256: '${{ needs.decide.outputs.intent_source_sha256 }}',
-      INTENT_FEATURE_SHA256: '${{ needs.decide.outputs.intent_feature_sha256 }}',
-    },
-    run: './aos -- node --import tsx scripts/hosted-spec.mjs',
-  });
-  assert.deepEqual(seal, {
-    name: 'Bind the three reviewed blobs to this job',
-    id: 'seal',
-    env: { STEP: name },
-    shell: 'bash',
-    run: [
-      'set -euo pipefail',
-      'cd "$RUNNER_TEMP/reviewed-spec/steps/$STEP"',
-      "digest=$(sha256sum define-review.json define.json spec.md | sha256sum | cut -d' ' -f1)",
-      'echo "files_sha256=$digest" >> "$GITHUB_OUTPUT"',
-      '',
-    ].join('\n'),
-  });
-  assert.match(upload.uses!, /^actions\/upload-artifact@[0-9a-f]{40}$/);
-  assert.deepEqual(upload, {
-    id: 'upload',
-    uses: upload.uses,
-    with: {
-      name: 'spec-' + name + '-' + sha,
-      path: '${{ runner.temp }}/reviewed-spec/',
-      'if-no-files-found': 'error',
-    },
-  });
-}
-
-function assertSpecDelivery(job: Job) {
-  assert.deepEqual(job, {
-    needs: ['decide', 'generate-spec'],
-    if: "${{ !cancelled() && needs.decide.result == 'success' && needs.generate-spec.result == 'success' && needs.decide.outputs.stage == 'spec' }}",
-    permissions: { contents: 'write', actions: 'read' },
-    uses: './.github/workflows/stage-delivery.yml',
-    with: {
-      step: '${{ needs.decide.outputs.step_name }}',
-      execution_sha: '${{ needs.decide.outputs.execution_sha }}',
-      artifact_id: '${{ needs.generate-spec.outputs.artifact_id }}',
-      files_sha256: '${{ needs.generate-spec.outputs.files_sha256 }}',
-    },
-    secrets: { AOS_DELIVERY_APP_PRIVATE_KEY: '${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}' },
-  });
-}
-
 function assertStage(text: string, entry: string): void {
   const doc = parse(text) as Workflow;
   const entryName = (parse(entry) as Workflow).name;
@@ -272,18 +174,38 @@ function assertStage(text: string, entry: string): void {
     'the checkout is not the default branch',
   );
   assert.deepEqual(
-    steps.slice(-3, -1).map((step) => step.run),
-    ['./aos -- npm ci --ignore-scripts', './aos -- npm exec --no -- tsc -b tools/loop'],
+    steps.slice(-5, -3).map((step) => step.run),
+    ['./aos -- npm ci --ignore-scripts', './aos -- npm exec --no -- tsc -b tools/loop tools/deliver'],
     'build the workspace dependencies after installation and before the decision',
   );
-  const last = steps.at(-1)!;
+  const last = steps.at(-3)!;
   assert.equal(last.id, 'decision');
+  const attempt = {
+    GITHUB_TOKEN: '${{ github.token }}',
+    EXECUTION_SHA: '${{ steps.decision.outputs.execution_sha }}',
+  };
+  assert.deepEqual(steps.slice(-2), [
+    {
+      name: 'Check that the selected merge can still receive a Spec',
+      if: "steps.decision.outputs.stage == 'spec'",
+      env: { ...attempt, STEP: '${{ steps.decision.outputs.step_name }}' },
+      run: './aos -- node scripts/check-spec-base.mjs',
+    },
+    {
+      name: 'Reserve one generation per accepted merge',
+      id: 'reserve',
+      if: "steps.decision.outputs.stage == 'spec'",
+      env: attempt,
+      run: './aos -- node --import tsx scripts/spec-attempt.mjs',
+    },
+  ]);
   assert.deepEqual(job.outputs, {
     stage: '${{ steps.decision.outputs.stage }}',
     step_name: '${{ steps.decision.outputs.step_name }}',
     execution_sha: '${{ steps.decision.outputs.execution_sha }}',
     intent_source_sha256: '${{ steps.decision.outputs.intent_source_sha256 }}',
     intent_feature_sha256: '${{ steps.decision.outputs.intent_feature_sha256 }}',
+    spec_attempt: '${{ steps.reserve.outputs.spec_attempt }}',
   });
   assert.equal(
     last.run,
@@ -330,6 +252,9 @@ const ENTRY_BREAKS: Record<string, (yaml: string) => string> = {
 };
 
 const STAGE_BREAKS: Record<string, (yaml: string) => string> = {
+  'without the occupancy check': (yaml) => at(yaml, 'scripts/check-spec-base.mjs', 'scripts/other.mjs'),
+  'without the reservation': (yaml) => at(yaml, 'scripts/spec-attempt.mjs', 'scripts/other.mjs'),
+  'with a recycled attempt': (yaml) => at(yaml, 'needs.decide.outputs.spec_attempt', 'github.run_attempt'),
   'without producer verification': (yaml) => at(yaml, 'scripts/provision-spec.mjs', 'scripts/other.mjs'),
   'without independent identity': (yaml) => at(yaml, "needs.spec-identity.result == 'success'", 'true'),
   'with a moving generation head': (yaml) =>

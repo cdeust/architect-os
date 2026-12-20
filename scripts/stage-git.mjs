@@ -50,7 +50,7 @@ function checkAdvance(git, base, tip, dir) {
   if (touches(changed, dir, true)) throw Error('SPEC_BASE_DIVERGED');
 }
 
-function commitFiles(git, kind, base, name, files) {
+function checkPaths(git, kind, base, name) {
   const dir = 'steps/' + name;
   const entries = git(['ls-tree', '-r', '-z', base]).toString().split('\0');
   if (kind === 'spec') {
@@ -69,7 +69,10 @@ function commitFiles(git, kind, base, name, files) {
     )
   )
     throw Error(kind.toUpperCase() + '_PATH_OCCUPIED');
+}
 
+function commitFiles(git, kind, base, name, files) {
+  const dir = 'steps/' + name;
   const root = mkdtempSync(join(tmpdir(), 'aos-stage-'));
   const tree = join(root, 'worktree');
   const index = join(root, 'index');
@@ -134,12 +137,16 @@ function commitFiles(git, kind, base, name, files) {
   }
 }
 
-export function prepareStage(kind, name, base, token, readFiles) {
+function validateRef(kind, name, base) {
+  if (typeof name !== 'string' || !isStepName(name) || !/^[a-f0-9]{40}$/.test(base))
+    throw Error(kind.toUpperCase() + '_REF_INVALID');
+}
+
+// The paid job and the publisher must agree about the entire first-parent interval.
+function proposalBase(kind, name, base, token) {
   const refuse = (reason) => {
     throw Error(kind.toUpperCase() + '_' + reason);
   };
-  if (typeof name !== 'string' || !isStepName(name) || !/^[a-f0-9]{40}$/.test(base)) refuse('REF_INVALID');
-  const files = readFiles();
   const repo = process.cwd();
   const auth = tokenConfiguration({ address, token });
   // Same bound as prepare-project.mjs. Only network calls receive the repository credential.
@@ -191,6 +198,25 @@ export function prepareStage(kind, name, base, token, readFiles) {
     );
     checkAdvance(git, base, tip, 'steps/' + name);
   }
+  checkPaths(git, kind, base, name);
+  return { git, auth, initial, step, branch, proposal, remoteRefs, refs, tip, refuse };
+}
+
+export function checkSpecBase(name, base, token) {
+  validateRef('spec', name, base);
+  const { refs, proposal } = proposalBase('spec', name, base, token);
+  if (refs.has(proposal)) throw Error('SPEC_PROPOSAL_EXISTS');
+}
+
+export function prepareStage(kind, name, base, token, readFiles) {
+  validateRef(kind, name, base);
+  const files = readFiles();
+  const { git, auth, initial, step, branch, proposal, remoteRefs, refs, tip, refuse } = proposalBase(
+    kind,
+    name,
+    base,
+    token,
+  );
   const head = commitFiles(git, kind, base, name, files);
   const wanted = initial
     ? [

@@ -37,6 +37,7 @@ jobs:
       execution_sha: ${{ steps.decision.outputs.execution_sha }}
       intent_source_sha256: ${{ steps.decision.outputs.intent_source_sha256 }}
       intent_feature_sha256: ${{ steps.decision.outputs.intent_feature_sha256 }}
+      spec_attempt: ${{ steps.reserve.outputs.spec_attempt }}
     # A first sieve on what GitHub says of the run; the command decides again from the event file and the API.
     if: >-
       github.event.workflow_run.event == 'push'
@@ -49,7 +50,7 @@ jobs:
     permissions:
       contents: read # the branch, its commits, its tree and its comparison with main
       pull-requests: read # the pull requests of the commits, their files and their reviews
-      checks: write # the one check of the decision on the head
+      checks: write # decision on the head and a single Spec reservation on its accepted merge
     steps:
       - name: Checkout the default branch
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -70,13 +71,29 @@ jobs:
         run: ./aos -- npm ci --ignore-scripts
 
       - name: Build the loop and its workspace dependencies
-        run: ./aos -- npm exec --no -- tsc -b tools/loop
+        run: ./aos -- npm exec --no -- tsc -b tools/loop tools/deliver
 
       - name: Decide the stage of the head and publish it
         id: decision
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: ./aos -- npm run --silent loop -- decide
+
+      - name: Check that the selected merge can still receive a Spec
+        if: steps.decision.outputs.stage == 'spec'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          STEP: ${{ steps.decision.outputs.step_name }}
+          EXECUTION_SHA: ${{ steps.decision.outputs.execution_sha }}
+        run: ./aos -- node scripts/check-spec-base.mjs
+
+      - name: Reserve one generation per accepted merge
+        id: reserve
+        if: steps.decision.outputs.stage == 'spec'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          EXECUTION_SHA: ${{ steps.decision.outputs.execution_sha }}
+        run: ./aos -- node --import tsx scripts/spec-attempt.mjs
 
   # The resolver's GITHUB_TOKEN merge produces a dispatched gate instead of a push (§351).
   # Compare workflow blobs and read the metadata of earlier attempts (§358). This runner cannot request OIDC or publish anything.
@@ -257,6 +274,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           STEP: ${{ needs.decide.outputs.step_name }}
           EXECUTION_SHA: ${{ needs.decide.outputs.execution_sha }}
+          SPEC_ATTEMPT: ${{ needs.decide.outputs.spec_attempt }}
           INTENT_SOURCE_SHA256: ${{ needs.decide.outputs.intent_source_sha256 }}
           INTENT_FEATURE_SHA256: ${{ needs.decide.outputs.intent_feature_sha256 }}
           RULE: ${{ secrets.CLAUDE_SPEC_FEDERATION_RULE_ID }}

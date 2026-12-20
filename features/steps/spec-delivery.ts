@@ -122,6 +122,10 @@ Then('publishing Spec with {string} leaves {string} on the Git remote', (trial: 
       writeFileSync(join(source, 'change.txt'), 'later');
       commit();
     }
+    if (trial === 'advanced inside step') {
+      writeFileSync(join(source, folder, 'notes.md'), 'later');
+      commit();
+    }
     if (trial === 'folded change') {
       mkdirSync(join(source, 'Steps', step.toUpperCase()), { recursive: true });
       writeFileSync(join(source, 'Steps', step.toUpperCase(), 'extra'), 'later');
@@ -146,6 +150,34 @@ Then('publishing Spec with {string} leaves {string} on the Git remote', (trial: 
     const tip = git('rev-parse', 'HEAD');
     if (trial !== 'missing step') git('push', '-q', origin, 'HEAD:refs/heads/' + base);
     if (trial === 'occupied proposal') git('push', '-q', origin, 'HEAD:refs/heads/' + branch);
+    // Run the same preflight as the decision job before a packet or model exists.
+    const preflight: Record<string, string> = {
+      original: '',
+      'advanced outside step': '',
+      'advanced inside step': 'SPEC_BASE_DIVERGED',
+      'reports before revert': '',
+      'reports after revert': '',
+      'missing step': 'SPEC_STEP_MISSING',
+      'reset step': 'SPEC_BASE_DIVERGED',
+      'reverted intent': 'SPEC_BASE_DIVERGED',
+      'merged change': 'SPEC_BASE_DIVERGED',
+      'folded change': 'SPEC_BASE_DIVERGED',
+      'occupied proposal': 'SPEC_PROPOSAL_EXISTS',
+      'occupied path': 'SPEC_PATH_OCCUPIED',
+      'executable intent': 'SPEC_PATH_OCCUPIED',
+      'linked intent': 'SPEC_PATH_OCCUPIED',
+    };
+    if (Object.hasOwn(preflight, trial)) {
+      const before = refs();
+      const checked = spawnSync(process.execPath, [join(ROOT, 'scripts/check-spec-base.mjs')], {
+        encoding: 'utf8',
+        cwd: repo,
+        env: { ...process.env, GITHUB_TOKEN: 'fixture', STEP: step, EXECUTION_SHA: execution },
+      });
+      assert.equal(checked.status, preflight[trial] ? 1 : 0, checked.stderr);
+      assert.equal(checked.stderr.trim(), preflight[trial]);
+      assert.equal(refs(), before);
+    }
     if (trial === 'raced step')
       writeFileSync(
         join(origin, 'hooks', 'post-receive'),
