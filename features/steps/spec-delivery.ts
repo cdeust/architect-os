@@ -15,9 +15,10 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseReviewedPlan, STEP_ARTIFACT_MAX_BYTES } from '@architect-os/contracts';
-import { packSpecStage, readSpecStage } from '../../tools/plan/src/application/spec-stage.js';
-import { loadPlanForm } from '../../tools/plan/src/infrastructure/forms.js';
+import { STEP_ARTIFACT_MAX_BYTES } from '@architect-os/contracts';
+import { readSpecStage } from '../../tools/plan/src/application/spec-stage.js';
+import { packPlanStage, readPlanStage } from '../../tools/plan/src/application/plan-stage.js';
+import { reviewedPlanExample } from '../../tools/plan/features/steps/plan-stage.js';
 import { ROOT, Then } from './helpers.js';
 
 const step = 'clsx-set';
@@ -25,36 +26,18 @@ const folder = 'steps/_review/' + step;
 
 // Use the actual producer and consumer of the three blobs. The Git writer never needs to interpret a model reply.
 function reviewedFiles() {
-  const fixture = (file: string) =>
-    readFileSync(join(ROOT, 'tools/plan/features/fixtures', step, file), 'utf8');
-  const {
-    define_review,
-    reviewed_plan: { run_id },
-  } = parseReviewedPlan(JSON.parse(fixture('reviewed-plan.json')));
-  const accepted_intent_v1 = { source_sha256: 'a'.repeat(64), feature_sha256: 'b'.repeat(64) };
-  const expected = {
-    step,
-    accepted_intent_v1,
-    drafter: define_review.drafter,
-    reviewer: define_review.reviewer,
-  };
-  const form = loadPlanForm();
-  const files = packSpecStage(
-    expected,
-    {
-      status: 'define_reviewed',
-      step,
-      run_id,
-      define: fixture('define.json'),
-      review: JSON.stringify({ run_id, step, accepted_intent_v1, define_review }) + '\n',
-    },
-    form,
-  );
-  readSpecStage(expected, files, form);
-  return files;
+  const { expected, plan, form } = reviewedPlanExample();
+  const spec = expected.spec;
+  readSpecStage(expected, spec, form);
+  const files = packPlanStage(expected, plan, form);
+  readPlanStage(expected, files, form);
+  return { spec, plan: files };
 }
 
-Then('publishing Spec with {string} leaves {string} on the Git remote', (trial: string, result: string) => {
+function publish(stage: string, trial: string, result: string) {
+  const kind = stage.toLowerCase();
+  const code = stage.toUpperCase() + '_';
+  const delivery = kind === 'plan' ? { STAGE: 'plan' } : {};
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'spec-remote-')));
   const origin = join(dir, 'origin.git');
   const repo = join(dir, 'trusted');
@@ -87,7 +70,7 @@ Then('publishing Spec with {string} leaves {string} on the Git remote', (trial: 
     const intent = join(source, folder, 'intent.md');
     mkdirSync(join(source, folder), { recursive: true });
     if (trial === 'linked intent') symlinkSync('../../untrusted', intent);
-    else writeFileSync(intent, 'accepted\n');
+    else writeFileSync(intent, trial === 'empty intent' ? '' : 'accepted\n');
     if (trial === 'occupied path') writeFileSync(join(source, folder, 'SPEC.md'), 'old');
     const addReport = (parent: string) => {
       mkdirSync(join(source, parent, 'reports'), { recursive: true });
@@ -101,7 +84,22 @@ Then('publishing Spec with {string} leaves {string} on the Git remote', (trial: 
     git('add', '.');
     if (trial === 'executable intent') git('update-index', '--chmod=+x', folder + '/intent.md');
     git('commit', '-qm', 'accepted intent');
-    const files = reviewedFiles();
+    const reviewed = reviewedFiles();
+    const files = kind === 'plan' ? reviewed.plan : reviewed.spec;
+    if (kind === 'plan') {
+      for (const [file, bytes] of Object.entries(reviewed.spec)) {
+        const name = file.slice(folder.length + 1);
+        if (trial === 'missing ' + name) continue;
+        if (trial === 'linked ' + name) symlinkSync('../../untrusted', join(source, file));
+        else if (trial === 'oversized Define' && name === 'define.json')
+          writeFileSync(join(source, file), Buffer.alloc(STEP_ARTIFACT_MAX_BYTES + 1, 32));
+        else writeFileSync(join(source, file), bytes);
+      }
+      if (trial === 'other file') writeFileSync(join(source, folder, 'notes'), 'unapproved');
+      git('add', '.');
+      if (trial === 'executable receipt') git('update-index', '--chmod=+x', folder + '/define-review.json');
+      git('commit', '-qm', 'accepted Spec');
+    }
     const report = () => {
       mkdirSync(join(source, 'reports', step), { recursive: true });
       writeFileSync(join(source, 'reports', step, 'pass.json'), '{}');
@@ -118,7 +116,7 @@ Then('publishing Spec with {string} leaves {string} on the Git remote', (trial: 
     }
     const execution = git('rev-parse', 'HEAD');
     if (trial === 'reports after revert') report();
-    const branch = 'spec/' + step + '/' + execution;
+    const branch = kind + '/' + step + '/' + execution;
     const base = 'step/' + step;
     const commit = () => {
       git('add', '.');
@@ -151,6 +149,11 @@ Then('publishing Spec with {string} leaves {string} on the Git remote', (trial: 
         git('merge', '--no-ff', '-qm', 'merge', 'side');
       }
     }
+    if (trial === 'reverted Define') {
+      writeFileSync(join(source, folder, 'define.json'), 'replacement\n');
+      commit();
+      git('revert', '--no-edit', 'HEAD');
+    }
     if (trial === 'unrelated step') {
       git('checkout', '-q', '--detach', main);
       git('commit', '--allow-empty', '-qm', 'other first parent');
@@ -163,32 +166,42 @@ Then('publishing Spec with {string} leaves {string} on the Git remote', (trial: 
     // Run the same preflight as the decision job before a packet or model exists.
     const preflight: Record<string, string> = {
       original: '',
+      'empty intent': 'PATH_OCCUPIED',
+      'oversized Define': 'PATH_OCCUPIED',
+      'missing spec.md': 'PATH_OCCUPIED',
+      'missing define.json': 'PATH_OCCUPIED',
+      'missing define-review.json': 'PATH_OCCUPIED',
+      'linked spec.md': 'PATH_OCCUPIED',
+      'linked define.json': 'PATH_OCCUPIED',
+      'executable receipt': 'PATH_OCCUPIED',
+      'other file': 'PATH_OCCUPIED',
+      'reverted Define': 'BASE_DIVERGED',
       'advanced outside step': '',
-      'advanced inside step': 'SPEC_BASE_DIVERGED',
+      'advanced inside step': 'BASE_DIVERGED',
       'reports before revert': '',
       'reports after revert': '',
-      'report in review': 'SPEC_PATH_OCCUPIED',
-      'existing execution': 'SPEC_PATH_OCCUPIED',
-      'execution after merge': 'SPEC_BASE_DIVERGED',
-      'missing step': 'SPEC_STEP_MISSING',
-      'reset step': 'SPEC_BASE_DIVERGED',
-      'reverted intent': 'SPEC_BASE_DIVERGED',
-      'merged change': 'SPEC_BASE_DIVERGED',
-      'folded change': 'SPEC_BASE_DIVERGED',
-      'occupied proposal': 'SPEC_PROPOSAL_EXISTS',
-      'occupied path': 'SPEC_PATH_OCCUPIED',
-      'executable intent': 'SPEC_PATH_OCCUPIED',
-      'linked intent': 'SPEC_PATH_OCCUPIED',
+      'report in review': 'PATH_OCCUPIED',
+      'existing execution': 'PATH_OCCUPIED',
+      'execution after merge': 'BASE_DIVERGED',
+      'missing step': 'STEP_MISSING',
+      'reset step': 'BASE_DIVERGED',
+      'reverted intent': 'BASE_DIVERGED',
+      'merged change': 'BASE_DIVERGED',
+      'folded change': 'BASE_DIVERGED',
+      'occupied proposal': 'PROPOSAL_EXISTS',
+      'occupied path': 'PATH_OCCUPIED',
+      'executable intent': 'PATH_OCCUPIED',
+      'linked intent': 'PATH_OCCUPIED',
     };
     if (Object.hasOwn(preflight, trial)) {
       const before = refs();
       const checked = spawnSync(process.execPath, [join(ROOT, 'scripts/check-spec-base.mjs')], {
         encoding: 'utf8',
         cwd: repo,
-        env: { ...process.env, GITHUB_TOKEN: 'fixture', STEP: step, EXECUTION_SHA: execution },
+        env: { ...process.env, ...delivery, GITHUB_TOKEN: 'fixture', STEP: step, EXECUTION_SHA: execution },
       });
       assert.equal(checked.status, preflight[trial] ? 1 : 0, checked.stderr);
-      assert.equal(checked.stderr.trim(), preflight[trial]);
+      assert.equal(checked.stderr.trim(), preflight[trial] ? code + preflight[trial] : '');
       assert.equal(refs(), before);
     }
     if (trial === 'raced step')
@@ -201,18 +214,21 @@ Then('publishing Spec with {string} leaves {string} on the Git remote', (trial: 
       writeFileSync(join(origin, 'hooks', 'update'), '#!/bin/sh\nexit 1\n', { mode: 0o700 });
     mkdirSync(join(packet, folder), { recursive: true });
     for (const [file, bytes] of Object.entries(files)) writeFileSync(join(packet, file), bytes);
-    const page = join(packet, folder, 'spec.md');
+    const page = join(packet, folder, kind + '.md');
+    const names =
+      kind === 'plan' ? 'plan.md policy.json reviewed-plan.json' : 'define-review.json define.json spec.md';
     const digest = () =>
       execFileSync(
         '/bin/bash',
-        [
-          '-ec',
-          "set -euo pipefail\nsha256sum define-review.json define.json spec.md | sha256sum | cut -d' ' -f1",
-        ],
+        ['-ec', 'set -euo pipefail\nsha256sum ' + names + " | sha256sum | cut -d' ' -f1"],
         { cwd: join(packet, folder), encoding: 'utf8' },
       ).trim();
     let expectedDigest = digest();
     if (trial === 'stale digest') writeFileSync(page, 'different\n');
+    if (trial === 'swapped package') {
+      for (const path of Object.keys(files)) unlinkSync(join(packet, path));
+      for (const [path, bytes] of Object.entries(reviewed.spec)) writeFileSync(join(packet, path), bytes);
+    }
     if (trial === 'missing file') unlinkSync(page);
     if (trial === 'extra file') writeFileSync(join(packet, folder, 'notes'), 'extra');
     if (trial === 'extra directory') mkdirSync(join(packet, 'other'));
@@ -244,7 +260,10 @@ Then('publishing Spec with {string} leaves {string} on the Git remote', (trial: 
           GITHUB_OUTPUT: lose ? dir : output,
           EXECUTION_SHA: trial === 'invalid parent' ? 'HEAD' : execution,
           STEP: trial === 'invalid name' ? '../bad' : step,
-          SPEC_DIRECTORY: packet,
+          ...delivery,
+          ...(trial === 'original' && kind === 'spec'
+            ? { SPEC_DIRECTORY: packet }
+            : { STAGE_DIRECTORY: packet }),
           FILES_SHA256: trial === 'missing digest' ? '' : expectedDigest,
         },
       });
@@ -254,7 +273,7 @@ Then('publishing Spec with {string} leaves {string} on the Git remote', (trial: 
       assert.equal(first.status, trial === 'lost response' ? 1 : 0, first.stderr);
       assert.equal(remote('rev-parse', branch + '^'), execution);
       if (trial === 'lost response') {
-        assert.equal(first.stderr.trim(), 'SPEC_OUTPUT_FAILED');
+        assert.equal(first.stderr.trim(), code + 'OUTPUT_FAILED');
         renameSync(repo, join(dir, 'earlier-checkout'));
         checkout();
       }
@@ -292,7 +311,7 @@ Then('publishing Spec with {string} leaves {string} on the Git remote', (trial: 
       if (trial === 'lost response' || trial === 'retry') assert.equal(refs(), before);
     } else {
       assert.equal(answer.status, 1, answer.stderr);
-      assert.equal(answer.stderr.trim(), 'SPEC_' + result);
+      assert.equal(answer.stderr.trim(), code + result);
       assert.equal(readFileSync(output, 'utf8'), '');
       if (trial === 'raced step') {
         assert.equal(remote('rev-parse', base), main);
@@ -305,4 +324,6 @@ Then('publishing Spec with {string} leaves {string} on the Git remote', (trial: 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
+}
+
+Then(/^publishing (Spec|Plan) with "([^"]+)" leaves "([^"]+)" on the Git remote$/, publish);

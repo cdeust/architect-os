@@ -1,12 +1,12 @@
-// A separate job verifies the producer and its review with readSpecStage. This checkout only publishes bytes.
+// The generation job verifies its own output with readSpecStage or readPlanStage. This checkout only publishes bytes.
 import './require-run.mjs';
 import { createHash } from 'node:crypto';
 import { isUtf8 } from 'node:buffer';
 import { appendFileSync, lstatSync, readdirSync, realpathSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
-import { REVIEW_ROOT, reviewFolder, SPEC_DOCUMENT, STEP_ARTIFACT_MAX_BYTES } from '@architect-os/contracts';
+import { REVIEW_ROOT, reviewFolder, STEP_ARTIFACT_MAX_BYTES } from '@architect-os/contracts';
 import { readBoundedFile } from '@architect-os/sandbox/private-text';
-import { prepareStage } from './stage-git.mjs';
+import { prepareStage, reviewedStage } from './stage-git.mjs';
 
 function directory(path, expected) {
   if (!lstatSync(path).isDirectory()) throw Error();
@@ -14,7 +14,7 @@ function directory(path, expected) {
   if (names.length !== expected.length || !expected.every((name) => names.includes(name))) throw Error();
 }
 
-function readSpec(root, step, expected) {
+function readPackage(root, step, expected, names, code) {
   let files;
   try {
     if (!isAbsolute(root) || realpathSync(root) !== root) throw Error();
@@ -22,14 +22,13 @@ function readSpec(root, step, expected) {
     directory(join(root, 'steps'), ['_review']);
     directory(join(root, REVIEW_ROOT), [step]);
     const dir = join(root, reviewFolder(step));
-    const names = [SPEC_DOCUMENT, 'define.json', 'define-review.json'];
     directory(dir, names);
     files = Object.fromEntries(
       names.map((name) => {
         const bytes = readBoundedFile(
           join(dir, name),
           STEP_ARTIFACT_MAX_BYTES,
-          'SPEC_FILE_INVALID',
+          code + 'FILE_INVALID',
           (stat) => stat.nlink === 1 && (stat.mode & 0o111) === 0,
         );
         if (!isUtf8(bytes) || bytes.includes(0) || bytes.at(-1) !== 10) throw Error();
@@ -37,21 +36,24 @@ function readSpec(root, step, expected) {
       }),
     );
   } catch {
-    throw Error('SPEC_FILE_INVALID');
+    throw Error(code + 'FILE_INVALID');
   }
   // Match the producer's GNU sha256sum manifest, using the exact buffers handed to hash-object.
   const hash = createHash('sha256');
   for (const name of Object.keys(files).sort())
     hash.update(createHash('sha256').update(files[name]).digest('hex') + '  ' + name + '\n');
-  if (hash.digest('hex') !== expected) throw Error('SPEC_DIGEST_MISMATCH');
+  if (hash.digest('hex') !== expected) throw Error(code + 'DIGEST_MISMATCH');
   return files;
 }
 
 try {
-  const { STEP, EXECUTION_SHA, SPEC_DIRECTORY, GITHUB_TOKEN, GITHUB_OUTPUT } = process.env;
-  if (!GITHUB_TOKEN || !GITHUB_OUTPUT || !SPEC_DIRECTORY) throw Error('SPEC_ENVIRONMENT_INVALID');
-  const { head, branch, base } = prepareStage('spec', STEP, EXECUTION_SHA, GITHUB_TOKEN, () =>
-    readSpec(SPEC_DIRECTORY, STEP, process.env.FILES_SHA256),
+  const { STEP, EXECUTION_SHA, STAGE_DIRECTORY, GITHUB_TOKEN, GITHUB_OUTPUT, STAGE = 'spec' } = process.env;
+  const kind = reviewedStage(STAGE);
+  const code = kind.toUpperCase() + '_';
+  const root = STAGE_DIRECTORY ?? (kind === 'spec' && process.env.SPEC_DIRECTORY);
+  if (!GITHUB_TOKEN || !GITHUB_OUTPUT || !root) throw Error(code + 'ENVIRONMENT_INVALID');
+  const { head, branch, base } = prepareStage(kind, STEP, EXECUTION_SHA, GITHUB_TOKEN, (names) =>
+    readPackage(root, STEP, process.env.FILES_SHA256, names, code),
   );
   try {
     appendFileSync(
@@ -59,9 +61,13 @@ try {
       'name=' + STEP + '\nhead=' + head + '\nbase=' + base + '\nbranch=' + branch + '\n',
     );
   } catch {
-    throw Error('SPEC_OUTPUT_FAILED');
+    throw Error(code + 'OUTPUT_FAILED');
   }
 } catch (error) {
-  console.error(/^SPEC_[A-Z_]+$/.test(error.message) ? error.message : 'SPEC_PREPARATION_FAILED');
+  console.error(
+    /^(?:SPEC|PLAN)_[A-Z_]+$|^STAGE_INVALID$/.test(error.message)
+      ? error.message
+      : 'STAGE_PREPARATION_FAILED',
+  );
   process.exitCode = 1;
 }

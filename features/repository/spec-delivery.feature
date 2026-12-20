@@ -54,6 +54,7 @@ Feature: publish the reviewed Spec as one proposal rooted at the accepted intent
     Examples:
       | case              | last     | result  |
       | current           | artifact | success |
+      | wrong-stage       | artifact | refusal |
       | wrong-id          | artifact | refusal |
       | wrong-run         | artifact | refusal |
       | wrong-main        | artifact | refusal |

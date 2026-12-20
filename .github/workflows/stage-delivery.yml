@@ -6,6 +6,8 @@ on:
       step:
         required: true
         type: string
+      stage:
+        type: string
       execution_sha:
         type: string
       artifact_id:
@@ -16,7 +18,7 @@ on:
       AOS_DELIVERY_APP_PRIVATE_KEY:
         required: true
 
-# prepare inherits only the caller's contents: write and, for Spec alone, actions: read.
+# prepare inherits only the caller's contents: write and, for reviewed artifacts, actions: read.
 # The separate App runner drops both. No workflow has access to a model here.
 jobs:
   prepare:
@@ -27,9 +29,10 @@ jobs:
       && github.workflow_ref == 'cdeust/architect-os/.github/workflows/intent-delivery.yml@refs/heads/main'
       && github.actor == github.repository_owner
       && github.triggering_actor == github.repository_owner
-      && github.event.inputs.step == inputs.step
+      && github.event.inputs.step == inputs.step && inputs.stage == ''
       && inputs.execution_sha == '' && inputs.artifact_id == '' && inputs.files_sha256 == '')
       || (github.event_name == 'workflow_run'
+      && (inputs.stage == '' || inputs.stage == 'spec' || inputs.stage == 'plan')
       && github.workflow_ref == 'cdeust/architect-os/.github/workflows/loop-stage.yml@refs/heads/main'
       && github.event.workflow_run.event == 'push'
       && github.event.workflow_run.path == '.github/workflows/loop-entry.yml'
@@ -38,9 +41,9 @@ jobs:
       && github.event.workflow_run.head_branch == format('step/{0}', inputs.step)))
     runs-on: ubuntu-24.04
     outputs:
-      name: ${{ steps.intent.outputs.name || steps.spec.outputs.name }}
-      head: ${{ steps.intent.outputs.head || steps.spec.outputs.head }}
-      base: ${{ github.event_name == 'workflow_dispatch' && github.sha || steps.spec.outputs.base }}
+      name: ${{ steps.intent.outputs.name || steps.reviewed.outputs.name }}
+      head: ${{ steps.intent.outputs.head || steps.reviewed.outputs.head }}
+      base: ${{ github.event_name == 'workflow_dispatch' && github.sha || steps.reviewed.outputs.base }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -67,31 +70,35 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ARTIFACT_ID: ${{ inputs.artifact_id }}
           STEP: ${{ inputs.step }}
+          STAGE: ${{ inputs.stage }}
           EXECUTION_SHA: ${{ inputs.execution_sha }}
         shell: bash
         run: |
           set -euo pipefail
+          kind="${STAGE:-spec}"
+          [[ "$kind" == spec || "$kind" == plan ]] || exit 1
           [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ && "$EXECUTION_SHA" =~ ^[0-9a-f]{40}$ && "$STEP" =~ ^[a-z][a-z0-9-]{0,31}$ ]] || exit 1
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" |
-            jq -es 'length == 1 and (.[0] | .expired == false and (.id|tostring) == env.ARTIFACT_ID and
-              .name == ("spec-" + env.STEP + "-" + env.EXECUTION_SHA) and
+            jq -es --arg kind "$kind" 'length == 1 and (.[0] | .expired == false and (.id|tostring) == env.ARTIFACT_ID and
+              .name == ($kind + "-" + env.STEP + "-" + env.EXECUTION_SHA) and
               (.workflow_run.id|tostring) == env.GITHUB_RUN_ID and .workflow_run.head_branch == "main" and
               .workflow_run.head_sha == env.GITHUB_SHA)' >/dev/null
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: github.event_name == 'workflow_run'
         with:
           artifact-ids: ${{ inputs.artifact_id }}
-          path: ${{ runner.temp }}/reviewed-spec
+          path: ${{ runner.temp }}/reviewed-stage
           digest-mismatch: error
-      - name: Verify the three blobs and push the Spec proposal
+      - name: Verify the three blobs and push the reviewed proposal
         if: github.event_name == 'workflow_run'
-        id: spec
+        id: reviewed
         env:
           GITHUB_TOKEN: ${{ github.token }}
           STEP: ${{ inputs.step }}
+          STAGE: ${{ inputs.stage || 'spec' }}
           EXECUTION_SHA: ${{ inputs.execution_sha }}
           FILES_SHA256: ${{ inputs.files_sha256 }}
-          SPEC_DIRECTORY: ${{ runner.temp }}/reviewed-spec
+          STAGE_DIRECTORY: ${{ runner.temp }}/reviewed-stage
         run: ./aos -- node scripts/prepare-spec.mjs
 
   publish:
@@ -116,6 +123,7 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           APP_SLUG: ${{ steps.app.outputs.app-slug }}
           STEP: ${{ needs.prepare.outputs.name }}
+          STAGE: ${{ inputs.stage }}
           EXECUTION_SHA: ${{ inputs.execution_sha }}
           BASE_SHA: ${{ needs.prepare.outputs.base }}
           HEAD_SHA: ${{ needs.prepare.outputs.head }}
@@ -131,12 +139,13 @@ jobs:
           head="intent/$STEP"
           if [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then
             [[ "$EXECUTION_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
-            kind=spec
-            head="spec/$STEP/$EXECUTION_SHA"
+            kind="${STAGE:-spec}"
+            [[ "$kind" == spec || "$kind" == plan ]] || exit 1
+            head="$kind/$STEP/$EXECUTION_SHA"
             gh api "$repo/git/commits/$HEAD_SHA" |
               jq -es 'length == 1 and (.[0] | .sha == env.HEAD_SHA and [.parents[].sha] == [env.EXECUTION_SHA])' >/dev/null
           else
-            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && -z "$EXECUTION_SHA" && "$BASE_SHA" == "$GITHUB_SHA" ]] || exit 1
+            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && -z "$STAGE" && -z "$EXECUTION_SHA" && "$BASE_SHA" == "$GITHUB_SHA" ]] || exit 1
             actual=$(gh api "$repo/git/ref/heads/main" --jq .object.sha)
             [[ "$actual" == "$GITHUB_SHA" ]] || exit 1
           fi

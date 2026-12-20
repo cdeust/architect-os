@@ -145,11 +145,12 @@ Then('a hosted intent with {string} leaves {string} on the Git remote', (trial: 
   }
 });
 
-const publishers = ['artifact', 'spec', 'intent'] as const;
-function publisher(kind: (typeof publishers)[number]) {
+const publishers = ['artifact', 'spec', 'intent', 'plan artifact', 'plan'] as const;
+function publisher(operation: (typeof publishers)[number]) {
   return (trial: string, last: string, result: string) => {
-    const spec = kind !== 'intent';
-    const metadata = kind === 'artifact';
+    const metadata = operation.endsWith('artifact');
+    const kind = operation.startsWith('plan') ? 'plan' : operation === 'intent' ? 'intent' : 'spec';
+    const generated = kind !== 'intent';
     const parent = 'c'.repeat(40);
     const workflow = parse(readFileSync(join(ROOT, '.github/workflows/stage-delivery.yml'), 'utf8'));
     const stub = readFileSync(join(ROOT, 'features/fixtures/intent-delivery.sh'), 'utf8');
@@ -166,13 +167,14 @@ function publisher(kind: (typeof publishers)[number]) {
         env: {
           PATH: dir,
           CASE: trial,
-          GITHUB_EVENT_NAME: spec ? 'workflow_run' : 'workflow_dispatch',
-          BASE_SHA: spec ? 'd'.repeat(40) : 'a'.repeat(40),
-          EXECUTION_SHA: spec ? (trial === 'invalid-execution' ? 'bad' : parent) : '',
+          GITHUB_EVENT_NAME: generated ? 'workflow_run' : 'workflow_dispatch',
+          BASE_SHA: generated ? 'd'.repeat(40) : 'a'.repeat(40),
+          EXECUTION_SHA: generated ? (trial === 'invalid-execution' ? 'bad' : parent) : '',
           GITHUB_RUN_ID: '42',
           ARTIFACT_ID: trial === 'multiple' ? '7,9' : '7',
-          PROPOSAL: spec ? 'spec/demo/' + parent : 'intent/demo',
+          PROPOSAL: generated ? kind + '/demo/' + parent : 'intent/demo',
           KIND: kind,
+          STAGE: trial === 'invalid-stage' ? 'intent' : kind === 'plan' ? 'plan' : '',
           GITHUB_REPOSITORY: 'cdeust/architect-os',
           GITHUB_SERVER_URL: 'https://github.com',
           GITHUB_SHA: 'a'.repeat(40),
@@ -190,7 +192,7 @@ function publisher(kind: (typeof publishers)[number]) {
       const calls = metadata
         ? ['artifact']
         : [
-            spec ? 'commit' : 'main',
+            generated ? 'commit' : 'main',
             'step',
             kind,
             'list',

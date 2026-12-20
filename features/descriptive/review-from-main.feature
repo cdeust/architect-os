@@ -87,6 +87,7 @@ Feature: the Claude reviews run from the files of the default branch
       | stage-delivery.yml         | that accepts a different caller                         |
       | stage-delivery.yml         | that changes the downloaded artifact                    |
       | stage-delivery.yml         | that bypasses the file digest                           |
+      | stage-delivery.yml         | that prepares the wrong reviewed stage                  |
       | stage-delivery.yml         | started by a pull request event too                     |
       | stage-delivery.yml         | without the owner condition                             |
       | watch.yml                  | that asks for the delivery key elsewhere                |
