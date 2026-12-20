@@ -12,6 +12,28 @@ Feature: the folder steps/ keeps what each step saw
     Given a copy of steps/ holding the valid step folder "demo"
     Then every entry of it follows the rule of the folders of steps
 
+  Scenario: the review and the execution may share a name and never share evidence
+    Given a copy of steps/ in a repository, holding the valid step folder "demo"
+    When the copy holds the file "_review/demo/intent.md"
+    And the copy is added and committed
+    Then every entry of it follows the rule of the folders of steps
+    When the path "demo/record.json" of the copy is removed from the disk only
+    Then that copy of steps/ is refused, because "demo: record.json is missing"
+
+  Scenario Outline: a <path> cannot be hidden beside the intent
+    Given a copy of steps/ in a repository, holding the valid step folder "demo"
+    When the copy holds the file "_review/demo/intent.md"
+    And the copy holds the file "_review/<path>"
+    Then that copy of steps/ is refused, because "steps/_review: review layout is refused"
+
+    Examples:
+      | path                   |
+      | demo/record.json       |
+      | demo/step.json         |
+      | demo/spec.md           |
+      | demo/reports/report.md |
+      | Other/intent.md        |
+
   Scenario: a Step record can carry the same tickets as its approved input
     Given a copy of steps/ holding a ticketed step folder "demo"
     Then every entry of it follows the rule of the folders of steps

@@ -92,7 +92,9 @@ When(
     const directory = join(repository(this), root);
     try {
       const tree = committedTree(directory, paths.split(' '));
-      const object = (id: string): CommittedEntry[] => [{ path: 'd', regular: true, size: 0, object: id }];
+      const object = (id: string): CommittedEntry[] => [
+        { path: 'd', mode: '100644', regular: true, size: 0, object: id },
+      ];
       const chosen: Record<string, () => readonly CommittedEntry[]> = {
         'its entries': () => tree.entries,
         'an absent object': () => object('f'.repeat(40)),
