@@ -107,7 +107,7 @@ Given('the operator merged an unapproved {string}', async function (change: stri
   await stepBranch(this, told);
 });
 
-Given('the job observes a report after the operator merged {string}', async function (history: string) {
+function mergedHistory(history: string) {
   const told = new Story();
   for (const action of history.split(', ')) {
     const [verb, document] = action.split(' ');
@@ -115,6 +115,15 @@ Given('the job observes a report after the operator merged {string}', async func
     assert.ok(document === 'intent' || document === 'spec' || document === 'plan');
     told.artifact(document, { remove: verb === 'remove' });
   }
+  return told;
+}
+
+Given('the operator just merged {string}', async function (history: string) {
+  await stepBranch(this, mergedHistory(history));
+});
+
+Given('the job observes a report after the operator merged {string}', async function (history: string) {
+  const told = mergedHistory(history);
   told.push(BRANCH, ['steps/demo/reports/pass.json']);
   await stepBranch(this, told);
 });
@@ -129,7 +138,10 @@ const feature =
 const source = '<!-- private note -->\n' + feature + '  \n';
 const digest = (text: string) => createHash('sha256').update(text).digest('hex');
 
-function serveIntent(server: GitHubServer, at: string, problem?: string): void {
+function serveIntent(server: GitHubServer, story: Story, problem?: string): void {
+  const at = story.lastDocument!;
+  const paths = story.commits[at]!.tree;
+  assert.ok(Array.isArray(paths) && paths.includes(documentPath('intent')));
   const bytes = Buffer.from(problem === 'draft' ? source.replace('ready', 'draft') : source);
   if (problem === 'invalid UTF-8') bytes[bytes.length - 2] = 255;
   const sha = createHash('sha1')
@@ -143,7 +155,12 @@ function serveIntent(server: GitHubServer, at: string, problem?: string): void {
     size: problem === 'over limit' ? INTENT_MAX_BYTES + 1 : bytes.length,
     sha,
   };
-  const tree = { truncated: problem === 'cut tree', tree: [entry] };
+  const tree = {
+    truncated: problem === 'cut tree',
+    tree: paths.map((path) =>
+      path === documentPath('intent') ? entry : { path, type: 'blob', mode: '100644', sha: at },
+    ),
+  };
   if (problem === 'substituted content') bytes[bytes.length - 2] = 33;
   const blob = {
     encoding: 'base64',
@@ -195,14 +212,13 @@ Then('the job fails to read the blob without publishing a decision', function ()
 
 Given('the intent of the execution commit has {string}', function (problem: string) {
   const found = scene(this);
-  serveIntent(found.github!, found.story!.lastDocument!, problem);
+  serveIntent(found.github!, found.story!, problem);
 });
 
 /** The job on the branch `told` wrote, served through the API on the loopback, its push completing the entry. */
 async function stepBranch(world: LoopWorld, told: Story): Promise<void> {
   const server = await startGitHub(world, REPOSITORY, () => told.history());
-  if (told.lastDocument && !told.commits[told.lastDocument]!.tree.includes(documentPath('spec')))
-    serveIntent(server, told.lastDocument);
+  if (told.lastDocument) serveIntent(server, told);
   const target = JSON.parse(readFileSync(join(REPOSITORY_ROOT, TARGET_FILE), 'utf8')) as Record<
     string,
     unknown
@@ -328,11 +344,11 @@ Then('the forge was not read', function () {
 
 Then('the job exports the stage {string} at the validated merge', function (stage: string) {
   const found = scene(this);
-  const binding =
-    stage === 'spec'
-      ? `intent_source_sha256=${digest(source)}\nintent_feature_sha256=${digest(feature)}\n`
-      : '';
-  assert.equal(found.outputs, `stage=${stage}\nexecution_sha=${found.story!.lastDocument}\n` + binding);
+  assert.equal(
+    found.outputs,
+    `stage=${stage}\nstep_name=demo\nexecution_sha=${found.story!.lastDocument}\n` +
+      `intent_source_sha256=${digest(source)}\nintent_feature_sha256=${digest(feature)}\n`,
+  );
 });
 
 Then('the job exports no stage or commit', function () {

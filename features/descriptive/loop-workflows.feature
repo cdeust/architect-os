@@ -44,6 +44,7 @@ Feature: the loop on GitHub is entered by a file that holds nothing and decided 
       | without its workspace build         |
       | that exports the reporting head     |
       | that confuses the two digests       |
+      | that exports the unparsed branch    |
       | that disconnects the decision       |
       | that writes the contents            |
       | that writes the pull requests       |

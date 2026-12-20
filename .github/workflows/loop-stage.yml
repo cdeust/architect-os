@@ -33,6 +33,7 @@ jobs:
     # The validated merge supplies input data. The runner and configuration stay on the default branch.
     outputs:
       stage: ${{ steps.decision.outputs.stage }}
+      step_name: ${{ steps.decision.outputs.step_name }}
       execution_sha: ${{ steps.decision.outputs.execution_sha }}
       intent_source_sha256: ${{ steps.decision.outputs.intent_source_sha256 }}
       intent_feature_sha256: ${{ steps.decision.outputs.intent_feature_sha256 }}
