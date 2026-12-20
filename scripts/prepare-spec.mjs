@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { isUtf8 } from 'node:buffer';
 import { appendFileSync, lstatSync, readdirSync, realpathSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
-import { SPEC_DOCUMENT, STEP_ARTIFACT_MAX_BYTES } from '@architect-os/contracts';
+import { REVIEW_ROOT, reviewFolder, SPEC_DOCUMENT, STEP_ARTIFACT_MAX_BYTES } from '@architect-os/contracts';
 import { readBoundedFile } from '@architect-os/sandbox/private-text';
 import { prepareStage } from './stage-git.mjs';
 
@@ -19,8 +19,9 @@ function readSpec(root, step, expected) {
   try {
     if (!isAbsolute(root) || realpathSync(root) !== root) throw Error();
     directory(root, ['steps']);
-    directory(join(root, 'steps'), [step]);
-    const dir = join(root, 'steps', step);
+    directory(join(root, 'steps'), ['_review']);
+    directory(join(root, REVIEW_ROOT), [step]);
+    const dir = join(root, reviewFolder(step));
     const names = [SPEC_DOCUMENT, 'define.json', 'define-review.json'];
     directory(dir, names);
     files = Object.fromEntries(

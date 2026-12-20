@@ -290,7 +290,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP/reviewed-spec/steps/$STEP"
+          cd "$RUNNER_TEMP/reviewed-spec/steps/_review/$STEP"
           digest=$(sha256sum define-review.json define.json spec.md | sha256sum | cut -d' ' -f1)
           echo "files_sha256=$digest" >> "$GITHUB_OUTPUT"
 

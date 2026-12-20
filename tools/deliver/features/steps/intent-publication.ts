@@ -206,7 +206,7 @@ Then('the only publication is a request to merge the exact intent into the new s
     [
       {
         base_tree: TREE,
-        tree: [{ path: 'steps/demo/intent.md', mode: '100644', type: 'blob', content: TEXT }],
+        tree: [{ path: 'steps/_review/demo/intent.md', mode: '100644', type: 'blob', content: TEXT }],
       },
       { message: 'Propose the intent for demo', parents: [BASE], tree: UPDATED },
       { ref: 'refs/heads/step/demo', sha: BASE },
@@ -226,7 +226,7 @@ Then('the only publication is a request to merge the exact intent into the new s
     '-f',
     'title=Propose the intent for demo',
     '-f',
-    'body=Review steps/demo/intent.md. Merging this pull request accepts the intent.',
+    'body=Review steps/_review/demo/intent.md. Merging this pull request accepts the intent.',
     '-F',
     'draft=false',
   ]);
@@ -276,8 +276,12 @@ function memory(condition: string) {
   if (condition === 'no operators') target.operators = 'none';
   if (condition === 'application') target.requires.identity = { app: 'robot' };
   if (condition === 'parent') paths.push('steps');
+  if (condition === 'review root') paths.push('steps/_review');
+  if (condition === 'review folder') paths.push('steps/_review/demo');
+  if (condition === 'review alias') paths.push('steps/_REVIEW/demo/plan.md');
+  if (condition === 'execution') paths.push('steps/demo/step.json');
   if (condition === 'folder') paths.push('steps/demo');
-  if (condition === 'document') paths.push('steps/demo/intent.md');
+  if (condition === 'document') paths.push('steps/_review/demo/intent.md');
   if (condition === 'alias') paths.push('Steps/DEMO/README.md');
   if (condition === 'refused') client.refusing = 'refused';
   const forge: IntentForge = {
@@ -289,7 +293,7 @@ function memory(condition: string) {
       return { tree: TREE, paths };
     },
     addDocument: (tree, path, content) => {
-      assert.deepEqual([tree, path, content], [TREE, 'steps/demo/intent.md', TEXT]);
+      assert.deepEqual([tree, path, content], [TREE, 'steps/_review/demo/intent.md', TEXT]);
       return UPDATED;
     },
     commitDocument: (base, tree, message) => {
@@ -341,6 +345,6 @@ Then('the intent can resume across each publication boundary in memory', functio
     base: STEP,
     hash: TIP,
     title: 'Propose the intent for demo',
-    body: 'Review steps/demo/intent.md. Merging this pull request accepts the intent.',
+    body: 'Review steps/_review/demo/intent.md. Merging this pull request accepts the intent.',
   });
 });

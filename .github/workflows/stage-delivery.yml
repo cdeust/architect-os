@@ -151,7 +151,7 @@ jobs:
             jq -er 'if type != "array" then error("invalid response") elif length == 0 then "new" elif length == 1 then .[0].number else error("multiple proposals") end')
           if [[ "$number" == new ]]; then
             number=$(gh api "$repo/pulls" -f base="$base" -f head="$head" -f title="Propose the $kind for $STEP" \
-              -f body="Review steps/$STEP/$kind.md at $HEAD_SHA. A developer must approve this revision before merging it into $base." --jq .number)
+              -f body="Review steps/_review/$STEP/$kind.md at $HEAD_SHA. A developer must approve this revision before merging it into $base." --jq .number)
           fi
           [[ "$number" =~ ^[1-9][0-9]*$ ]] || exit 1
           gh api "$repo/pulls/$number" | jq -e --arg author "${APP_SLUG}[bot]" --arg repo "$GITHUB_REPOSITORY" \

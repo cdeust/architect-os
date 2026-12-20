@@ -350,3 +350,15 @@ Avant correction, dix scénarios échouaient, dont trois où la forge substituai
 ### Revue
 
 La vérification initiale a refusé le deuxième checkout dans un job privilégié. Le lanceur ne récupère désormais que trois fichiers dont les tailles et les empreintes sont vérifiées. La contre-revue a identifié deux causes de dépenses inutiles, une branche devenue impropre à la publication et une tentative sans PR après échec. Les contrôles de [§366](../docs/design/journal/366.md) couvrent les deux cas. La projection locale a passé 2 406 scénarios et 5 977 étapes. Le rejeu du producteur réel avec HTTP simulé a donné trois fichiers après seize tours. Il ne prouve ni le tarif ni la livraison réelle.
+
+## Séparation des entrées en revue et des preuves de Step
+
+- [x] Reproduire sur la proposition de la #354 les trois refus des contrôles de dépôt.
+- [x] Conserver les contraintes de Step et les 75 dossiers historiques.
+- [x] Appliquer le chemin de revue commun aux publications, à la décision et aux lecteurs.
+- [x] Tester les répertoires occupés, les alias, le revert et les paquets incomplets.
+- [ ] Vérifier sur GitHub une nouvelle proposition et le déclenchement de Spec après approbation et fusion.
+
+### Revue
+
+Les [contrôles structurels](../docs/design/journal/367.md) et les [contrôles de publication](../docs/design/journal/370.md) ont des responsabilités distinctes. Les 597 scénarios ciblés passent. Après ajout du refus d’un nom invalide à la lecture de Spec, les 269 scénarios de la boucle et du contrat Spec passent. Le rejeu du producteur avec le transport simulé conserve les trois fichiers dans le même répertoire. Les deux refus avant génération ont demandé zéro jeton.

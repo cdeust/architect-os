@@ -3,28 +3,18 @@
 import { mkdtempSync, rmSync, rmdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { foldedPath } from '@architect-os/contracts';
+import { reviewFolder } from '@architect-os/contracts';
 import { isStepName } from '@architect-os/sandbox';
 import { machineIndependentGitEnvironment } from '@architect-os/sandbox/git-closed';
 import { hostGit } from '../packages/sandbox/dist/src/tree-fingerprint.js';
+import { stagePathOccupied } from '../tools/deliver/dist/src/application/propose-intent.js';
 import { tokenConfiguration } from '../tools/deliver/dist/src/infrastructure/git-repository.js';
 
 const address = 'https://github.com/cdeust/architect-os';
 
-function touches(paths, dir, allowReports = false) {
-  return (
-    paths.some(
-      (p) =>
-        p === 'steps' ||
-        p === dir ||
-        (p.startsWith(dir + '/') && !(allowReports && p.startsWith(dir + '/reports/'))),
-    ) || foldedPath(paths, [dir]) !== undefined
-  );
-}
-
 // A later unrelated change leaves the proposal's parent alone. Compare each first-parent delta,
 // including merges, so that a modification followed by a revert cannot revive a previous decision.
-function checkAdvance(git, base, tip, dir) {
+function checkAdvance(git, base, tip, name) {
   if (base === tip) return;
   // A force-push may have made the expected base unavailable to this fresh checkout.
   // Ignoring a missing exclusion still requires the last first parent to be exactly base.
@@ -47,11 +37,11 @@ function checkAdvance(git, base, tip, dir) {
   ])
     .toString()
     .split('\0');
-  if (touches(changed, dir, true)) throw Error('SPEC_BASE_DIVERGED');
+  if (stagePathOccupied(changed, name)) throw Error('SPEC_BASE_DIVERGED');
 }
 
 function checkPaths(git, kind, base, name) {
-  const dir = 'steps/' + name;
+  const dir = reviewFolder(name);
   const entries = git(['ls-tree', '-r', '-z', base]).toString().split('\0');
   if (kind === 'spec') {
     const intent = entries.findIndex(
@@ -62,17 +52,16 @@ function checkPaths(git, kind, base, name) {
     entries.splice(intent, 1);
   }
   if (
-    touches(
+    stagePathOccupied(
       entries.map((entry) => entry.slice(entry.indexOf('\t') + 1)),
-      dir,
-      kind === 'spec',
+      name,
     )
   )
     throw Error(kind.toUpperCase() + '_PATH_OCCUPIED');
 }
 
 function commitFiles(git, kind, base, name, files) {
-  const dir = 'steps/' + name;
+  const dir = reviewFolder(name);
   const root = mkdtempSync(join(tmpdir(), 'aos-stage-'));
   const tree = join(root, 'worktree');
   const index = join(root, 'index');
@@ -196,7 +185,7 @@ function proposalBase(kind, name, base, token) {
       ],
       auth,
     );
-    checkAdvance(git, base, tip, 'steps/' + name);
+    checkAdvance(git, base, tip, name);
   }
   checkPaths(git, kind, base, name);
   return { git, auth, initial, step, branch, proposal, remoteRefs, refs, tip, refuse };

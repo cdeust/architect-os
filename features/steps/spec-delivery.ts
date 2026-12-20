@@ -21,7 +21,7 @@ import { loadPlanForm } from '../../tools/plan/src/infrastructure/forms.js';
 import { ROOT, Then } from './helpers.js';
 
 const step = 'clsx-set';
-const folder = 'steps/' + step;
+const folder = 'steps/_review/' + step;
 
 // Use the actual producer and consumer of the three blobs. The Git writer never needs to interpret a model reply.
 function reviewedFiles() {
@@ -89,6 +89,12 @@ Then('publishing Spec with {string} leaves {string} on the Git remote', (trial: 
     if (trial === 'linked intent') symlinkSync('../../untrusted', intent);
     else writeFileSync(intent, 'accepted\n');
     if (trial === 'occupied path') writeFileSync(join(source, folder, 'SPEC.md'), 'old');
+    const addReport = (parent: string) => {
+      mkdirSync(join(source, parent, 'reports'), { recursive: true });
+      writeFileSync(join(source, parent, 'reports/pass.json'), '{}');
+    };
+    if (trial === 'report in review') addReport(folder);
+    if (trial === 'existing execution') addReport('steps/' + step);
     // Reading the step as Git objects must not materialize links or require a checkout filter.
     writeFileSync(join(source, '.gitattributes'), '* filter=unavailable\n');
     symlinkSync('../untrusted', join(source, 'unrelated'));
@@ -97,8 +103,8 @@ Then('publishing Spec with {string} leaves {string} on the Git remote', (trial: 
     git('commit', '-qm', 'accepted intent');
     const files = reviewedFiles();
     const report = () => {
-      mkdirSync(join(source, folder, 'reports'));
-      writeFileSync(join(source, folder, 'reports/pass.json'), '{}');
+      mkdirSync(join(source, 'reports', step), { recursive: true });
+      writeFileSync(join(source, 'reports', step, 'pass.json'), '{}');
       git('add', '.');
       git('commit', '-qm', 'report');
     };
@@ -126,9 +132,13 @@ Then('publishing Spec with {string} leaves {string} on the Git remote', (trial: 
       writeFileSync(join(source, folder, 'notes.md'), 'later');
       commit();
     }
+    if (trial === 'execution after merge') {
+      addReport('steps/' + step);
+      commit();
+    }
     if (trial === 'folded change') {
-      mkdirSync(join(source, 'Steps', step.toUpperCase()), { recursive: true });
-      writeFileSync(join(source, 'Steps', step.toUpperCase(), 'extra'), 'later');
+      mkdirSync(join(source, 'Steps', '_review', step.toUpperCase()), { recursive: true });
+      writeFileSync(join(source, 'Steps', '_review', step.toUpperCase(), 'extra'), 'later');
       commit();
     }
     if (['changed intent', 'reverted intent', 'merged change'].includes(trial)) {
@@ -157,6 +167,9 @@ Then('publishing Spec with {string} leaves {string} on the Git remote', (trial: 
       'advanced inside step': 'SPEC_BASE_DIVERGED',
       'reports before revert': '',
       'reports after revert': '',
+      'report in review': 'SPEC_PATH_OCCUPIED',
+      'existing execution': 'SPEC_PATH_OCCUPIED',
+      'execution after merge': 'SPEC_BASE_DIVERGED',
       'missing step': 'SPEC_STEP_MISSING',
       'reset step': 'SPEC_BASE_DIVERGED',
       'reverted intent': 'SPEC_BASE_DIVERGED',
@@ -203,6 +216,13 @@ Then('publishing Spec with {string} leaves {string} on the Git remote', (trial: 
     if (trial === 'missing file') unlinkSync(page);
     if (trial === 'extra file') writeFileSync(join(packet, folder, 'notes'), 'extra');
     if (trial === 'extra directory') mkdirSync(join(packet, 'other'));
+    if (trial === 'extra review') mkdirSync(join(packet, 'steps', '_review', 'second'));
+    if (trial === 'extra peer') mkdirSync(join(packet, 'steps', 'second'));
+    if (trial === 'linked review') {
+      const path = join(packet, 'steps', '_review');
+      renameSync(path, join(dir, 'target'));
+      symlinkSync(join(dir, 'target'), path);
+    }
     if (trial === 'linked file' || trial === 'linked folder' || trial === 'linked root') {
       const path = trial === 'linked file' ? page : trial === 'linked folder' ? join(packet, folder) : packet;
       renameSync(path, join(dir, 'target'));

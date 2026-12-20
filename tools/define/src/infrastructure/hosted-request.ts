@@ -7,6 +7,7 @@ import {
   specPlanningConfig,
   type AcceptedIntent,
   type SpecPlanningConfig,
+  reviewFolder,
 } from '@architect-os/contracts';
 import { loadIntentForm } from '@architect-os/sandbox';
 import { isStepName, sha256 } from '@architect-os/sandbox/step-record';
@@ -33,7 +34,7 @@ export async function hostedRequest(
 ) {
   if (!isStepName(step) || !/^[0-9a-f]{40}$/.test(execution_sha)) throw Error('SPEC_DECISION_INVALID');
   const accepted = acceptedIntent.parse(input);
-  const bytes = await reader.file(execution_sha, `steps/${step}/intent.md`, INTENT_MAX_BYTES);
+  const bytes = await reader.file(execution_sha, `${reviewFolder(step)}/intent.md`, INTENT_MAX_BYTES);
   if (!bytes || bytes.length > INTENT_MAX_BYTES || !isUtf8(bytes)) throw Error('SPEC_INTENT_FILE_INVALID');
   const source = Buffer.from(bytes).toString('utf8');
   if (sha256(source) !== accepted.source_sha256) throw Error('SPEC_INTENT_CHANGED');

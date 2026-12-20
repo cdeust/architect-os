@@ -1,6 +1,19 @@
-import { foldedPath } from '@architect-os/contracts';
+import { foldedPath, REVIEW_ROOT, reviewFolder } from '@architect-os/contracts';
 import type { IntentForge } from '../domain/ports.js';
 import type { Target } from '../domain/target.js';
+
+// A proposal must leave Step free to create its own evidence folder at execution time.
+export function stagePathOccupied(paths: readonly string[], name: string): boolean {
+  const anchors = ['steps/' + name, reviewFolder(name)];
+  return (
+    paths.some(
+      (path) =>
+        path === 'steps' ||
+        path === REVIEW_ROOT ||
+        anchors.some((dir) => path === dir || path.startsWith(dir + '/')),
+    ) || foldedPath(paths, anchors) !== undefined
+  );
+}
 
 /** The host has read the ready document in its private directory. Only a merge can accept it.
  * The forge can create references, never move them. A restart can reuse the proposal only if the
@@ -18,14 +31,9 @@ export function proposeIntent(forge: IntentForge, target: Target, name: string, 
   const head = 'intent/' + name;
   const step = forge.branchHead(branch);
   if (step !== undefined && step !== base) return 'INTENT_STEP_OCCUPIED';
-  const dir = 'steps/' + name;
   const snapshot = forge.snapshot(base);
-  if (
-    snapshot.paths.some((path) => path === 'steps' || path === dir || path.startsWith(dir + '/')) ||
-    foldedPath(snapshot.paths, [dir]) !== undefined
-  )
-    return 'INTENT_PATH_OCCUPIED';
-  const path = dir + '/intent.md';
+  if (stagePathOccupied(snapshot.paths, name)) return 'INTENT_PATH_OCCUPIED';
+  const path = reviewFolder(name) + '/intent.md';
   const title = 'Propose the intent for ' + name;
   const previous = forge.branchHead(head);
   const tree = forge.addDocument(snapshot.tree, path, content);
