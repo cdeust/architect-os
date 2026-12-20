@@ -4,6 +4,7 @@ export * from './worktree.js';
 export * from './srt-runner.js';
 export * from './in-memory.js';
 export * from './capped.js';
+export { specFederation } from './spec-federation.js';
 export * from './tool.js';
 export * from './auth-proxy.js';
 export * from './spec-messages-proxy.js';
