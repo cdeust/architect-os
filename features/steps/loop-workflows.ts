@@ -276,6 +276,9 @@ const STAGE_BREAKS: Record<string, (yaml: string) => string> = {
   'without the reservation': (yaml) => at(yaml, 'scripts/spec-attempt.mjs', 'scripts/other.mjs'),
   'with a recycled attempt': (yaml) => at(yaml, 'needs.decide.outputs.stage_attempt', 'github.run_attempt'),
   'without producer verification': (yaml) => at(yaml, 'scripts/provision-spec.mjs', 'scripts/other.mjs'),
+  'that drops failed costs': (yaml) => at(yaml, 'if: always()', 'if: success()'),
+  'that uploads private files': (yaml) => at(yaml, '/hosted-cost.json', '/'),
+  'that reuses a cost artifact': (yaml) => at(yaml, 'cost-${{ needs.decide.outputs.stage }}', 'cost'),
   'without independent identity': (yaml) => at(yaml, "needs.spec-identity.result == 'success'", 'true'),
   'with a moving generation head': (yaml) =>
     at(yaml, 'EXECUTION_SHA: ${{ needs.decide.outputs.execution_sha }}', 'EXECUTION_SHA: ${{ github.sha }}'),

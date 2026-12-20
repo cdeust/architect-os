@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { mock } from 'node:test';
 import { canonicalIntent, parseIntent, reviewFolder } from '@architect-os/contracts';
 import { loadIntentForm, loadPlanForm } from '@architect-os/sandbox';
+import { measureSession } from '@architect-os/sandbox/measure';
 import { packSpecStage } from '../../tools/plan/dist/src/application/spec-stage.js';
 import { packPlanStage } from '../../tools/plan/dist/src/application/plan-stage.js';
 import { readStepInputs } from '../../tools/plan/dist/src/infrastructure/step-inputs.js';
@@ -254,10 +255,12 @@ const proof = mock.method(productionIssuers, 'proof', (request) => {
 mock.method(productionIssuers, 'step', (request) => {
   calls.push('step');
   assert.deepEqual(request, { ...proof.mock.calls[0].arguments[0], specimens });
+  if (trial === 'admission refused') throw Error('BUILD_ADMISSION_REFUSED');
   return issued;
 });
 const { admitHostedBuild } = await import('../../scripts/hosted-build.mjs');
 const runner = [
+  'admission refused',
   'runner handoff',
   'replayed job',
   'wrong stage',
@@ -266,6 +269,8 @@ const runner = [
   'invalid record',
 ].includes(trial);
 const output = join(process.env.RUNNER_TEMP, 'github-output');
+const costFile = join(process.env.RUNNER_TEMP, 'hosted-cost.json');
+const snapshot = () => JSON.parse(readFileSync(costFile, 'utf8'));
 const commit = 'e'.repeat(40);
 const sha256 = 'f'.repeat(64);
 const transfer = [];
@@ -275,6 +280,7 @@ if (runner) {
     STAGE: trial === 'wrong stage' ? 'plan' : 'build',
     STAGE_ATTEMPT: '1',
     GITHUB_OUTPUT: trial === 'lost output' ? '' : output,
+    GITHUB_RUN_ID: '12345',
     GITHUB_RUN_ATTEMPT: trial === 'replayed job' ? '2' : '1',
     ACTIONS_ID_TOKEN_REQUEST_URL: 'https://pipelines.actions.githubusercontent.com/job/idtoken',
     ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'runner-only',
@@ -287,7 +293,7 @@ if (runner) {
   mock.module('@architect-os/sandbox/step-tool', {
     exports: {
       stepDependencies: (proc, subscription, federate) => ({ proc, subscription, federate }),
-      runStep: async ({ proc, subscription, federate }) => {
+      runStep: async ({ proc, subscription, federate, audit }) => {
         assert.deepEqual(calls, ['approve', 'proof', 'step']);
         assert.equal(proc.cwd(), worktree);
         assert.deepEqual(proc.argv, [process.execPath, 'step', folder]);
@@ -312,6 +318,15 @@ if (runner) {
         const reviewer = federate(600);
         assert.ok(builder.federation.signal instanceof AbortSignal);
         assert.notEqual(builder.federation.signal, reviewer.federation.signal);
+        const { build, reviews } = JSON.parse(policy).step;
+        const session = (role, model, fixture) => {
+          const finish = audit.beginSession({ role, model });
+          assert.equal(snapshot().attempts.at(-1).status, 'started');
+          const raw = fixture ? readFileSync(join('packages/sandbox/fixtures', fixture), 'utf8') : '';
+          finish(measureSession(raw));
+        };
+        session('build', build.model, 'build-exact.jsonl');
+        session('review', reviews[0].model, trial === 'runner handoff' ? undefined : 'structured.jsonl');
         return trial === 'runner handoff' ? 1 : 0;
       },
     },
@@ -354,6 +369,54 @@ try {
 } catch (error) {
   result = error.message;
 }
+if (!runner || ['replayed job', 'wrong stage', 'lost output'].includes(trial)) {
+  assert.ok(!existsSync(costFile));
+} else {
+  const cost = snapshot();
+  assert.equal(cost.run_id, '12345');
+  assert.equal(cost.run_attempt, '1');
+  assert.equal(cost.stage, 'build');
+  assert.equal(cost.step, step);
+  assert.equal(cost.execution_sha, execution);
+  assert.equal(cost.outcome, trial === 'verified candidate' ? 'success' : 'failed');
+  assert.doesNotMatch(
+    JSON.stringify(cost),
+    /Done: two files changed|Verdict given|runner-only|structured_output/,
+  );
+  if (trial === 'admission refused') {
+    assert.deepEqual(cost.attempts, []);
+    assert.equal(cost.totals.low, 0);
+  } else {
+    const interrupted = trial === 'runner handoff';
+    const { build, reviews } = JSON.parse(policy).step;
+    assert.deepEqual(
+      cost.attempts.map(({ role, model, status, amount }) => [
+        role,
+        model,
+        status,
+        amount.source,
+        amount.low,
+      ]),
+      [
+        ['build', build.model, 'completed', 'sdk', 0.5625],
+        interrupted
+          ? ['review', reviews[0].model, 'interrupted', 'unknown', null]
+          : ['review', reviews[0].model, 'completed', 'sdk', 0.25],
+      ],
+    );
+    assert.equal(cost.totals.complete, !interrupted);
+    assert.deepEqual(cost.attempts[0].cost_by_model_usd, {
+      'claude-sonnet-5-5': 0.5,
+      'claude-haiku-4-5': 0.0625,
+    });
+    assert.deepEqual(cost.attempts[0].tokens_by_model, {
+      'claude-sonnet-5-5': null,
+      'claude-haiku-4-5': null,
+    });
+    assert.equal(cost.totals.low, interrupted ? null : 0.8125);
+    assert.equal(cost.totals.known.low, interrupted ? 0.5625 : 0.8125);
+  }
+}
 if (trial === 'verified candidate') {
   assert.deepEqual(transfer, ['verified', 'packed']);
   assert.equal(readFileSync(output, 'utf8'), 'build_sha=' + commit + '\nbundle_sha256=' + sha256 + '\n');
@@ -366,6 +429,7 @@ if (
     'current review',
     'approval withdrawn',
     'destination advanced',
+    'admission refused',
     'runner handoff',
     'verified candidate',
     'invalid record',

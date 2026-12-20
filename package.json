@@ -40,6 +40,7 @@
     "intent:template": "node scripts/require-run.mjs && node --import tsx features/scripts/intent-template.ts",
     "watch": "node scripts/require-run.mjs && node --import tsx tools/watch/src/cli.ts",
     "loop": "node scripts/require-run.mjs && node --import tsx tools/loop/src/cli.ts",
+    "loop:cost": "node scripts/require-run.mjs && node scripts/loop-cost.mjs",
     "define": "node scripts/require-run.mjs && node --import tsx tools/define/src/cli.ts",
     "plan": "node scripts/require-run.mjs && node --import tsx tools/plan/src/cli.ts",
     "admit": "node scripts/require-run.mjs && node --import tsx tools/plan/src/admit-cli.ts",

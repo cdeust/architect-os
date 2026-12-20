@@ -28,6 +28,12 @@ Feature: Hosted Spec dispatches a single federated Messages turn through the hos
   Scenario: Public errors are unchanged without a diagnostic observer
     Then an unobserved rejection exposes only the Messages refusal
 
+  Scenario: Every dispatched request retains its own position across redrafts and parallel judges
+    Then hosted usage distinguishes a repeated draft ID and two concurrent judges
+
+  Scenario: An audited dispatcher requires the driver's coordinates before any request
+    Then a hosted turn without audit coordinates cannot spend a token
+
   Scenario Outline: Failures are final and reveal no upstream diagnostic
     Then a hosted turn with "<fault>" is refused after <requests> Messages requests as "<reason>"
 

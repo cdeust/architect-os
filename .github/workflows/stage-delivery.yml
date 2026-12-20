@@ -102,6 +102,7 @@ jobs:
         run: ./aos -- node scripts/prepare-spec.mjs
 
   publish:
+    name: publish ${{ inputs.stage || (github.event_name == 'workflow_dispatch' && 'intent' || 'spec') }} step/${{ needs.prepare.outputs.name }}
     needs: prepare
     if: github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/main'
     permissions: {}

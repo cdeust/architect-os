@@ -36,6 +36,23 @@ Feature: A hosted Define starts only for a new proposal
       | fault        | code       |
       | rate limit   | http_429   |
       | private stop | other_stop |
+      | transport    | transport  |
+
+  Scenario Outline: The cost report survives a producer refusal or abrupt interruption
+    A correction reuses the draft batch and invocation identifiers with a new prompt.
+    Each response contributes once. A missing counter leaves the total incomplete.
+
+    Then the Define job preserves the cost of "<trial>" without publishing
+
+    Examples:
+      | trial         |
+      | accepted turn |
+      | revised draft |
+      | partial retry |
+      | interruption  |
+
+  Scenario: The Plan job prices both roles and keeps the cost report outside the package
+    Then the Plan job packages its proposal and prices drafting and review separately
 
   Scenario Outline: Only a reviewed result can proceed and no private text enters a public log
     Then the hosted Define outcome "<case>" emits only "<code>" and "<categories>"

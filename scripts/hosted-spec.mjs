@@ -9,6 +9,7 @@ import { anthropicMessages } from '../tools/define/dist/src/infrastructure/anthr
 import { GitHubForge } from '../tools/loop/dist/src/infrastructure/github-forge.js';
 import { packSpecStage, readSpecStage } from '../tools/plan/dist/src/application/spec-stage.js';
 import { generateHostedPlan } from './hosted-plan.mjs';
+import { startHostedCost } from './hosted-cost.mjs';
 import { settingsForLauncher } from './planning-launcher.mjs';
 
 async function generate(env) {
@@ -22,6 +23,17 @@ async function generate(env) {
   if (!/^[0-9a-f]{40}$/.test(execution_sha) || !env.GITHUB_TOKEN || !env.RUNNER_TEMP)
     throw Error('SPEC_DECISION_INVALID');
   const accepted = { source_sha256: env.INTENT_SOURCE_SHA256, feature_sha256: env.INTENT_FEATURE_SHA256 };
+  const audit = startHostedCost(env);
+  let outcome = 'failed';
+  try {
+    await propose(env, { stage, step, execution_sha, accepted }, audit);
+    outcome = 'success';
+  } finally {
+    audit.finish(outcome);
+  }
+}
+
+async function propose(env, { stage, step, execution_sha, accepted }, audit) {
   const forge = new GitHubForge({
     api: 'https://api.github.com',
     repository: 'cdeust/architect-os',
@@ -38,6 +50,7 @@ async function generate(env) {
     accessToken: specFederation(env),
     maxTokens: 8192,
     limitSeconds: settings.session_limit_seconds,
+    beginTurn: audit.beginTurn,
     onRefusal: (code) => console.error(JSON.stringify({ message_refusal: code })),
   });
   const input = {

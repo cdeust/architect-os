@@ -113,6 +113,7 @@ const newPhase = (): Phase => ({
   runningWhenStarted: [],
 });
 interface Step {
+  audit?: StepDependencies['audit'];
   fixtureBuilder?: Builder;
   refusedAdmission?: string;
   /** What the destination of the admitted target holds; without it, a commit with no REVIEW.md. */
@@ -667,6 +668,7 @@ const start = (s: Step, args: string): Promise<void> => {
     return { ...s.outputs, run: 'r0fixture' };
   });
   const deps: StepDependencies = {
+    audit: s.audit,
     folderArguments: args === '' ? [] : args.split(' ').map((arg) => arg.replace('<folder>', s.folder)),
     readFile: (path) => (existsSync(path) ? readFileSync(path, 'utf8') : undefined),
     readSource: (path) => s.source.get(path),

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { costUpload } from './loop-jobs.js';
 
 // Whole job comparisons keep credentials, conditions and command order in the same assertion.
 const main = "github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/main'";
@@ -79,6 +80,7 @@ export function assertBuildJob(job: unknown) {
           'if-no-files-found': 'error',
         },
       },
+      costUpload,
     ],
   });
 }

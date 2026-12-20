@@ -1,5 +1,18 @@
 # Orchestration delivery queue
 
+## Audit the cost of each hosted change
+
+- [x] Preserve every Define and Plan attempt, including usage received before rejection, retries and interruption.
+- [x] Reuse Build and review session measures without adding their component amounts twice.
+- [x] Keep an independent report on failure, separate from the artifacts admitted for publication.
+- [x] Correlate runs, stage revisions, no-model work and explicitly incomplete totals across the change.
+- [x] Exercise the generation entry point and report reader with offline responses only.
+- [ ] Verify the hosted artifacts and the publication names on a newly authorized change after integration.
+
+### Review
+
+The [cost audit](../docs/design/journal/392.md) preserves the usage of a refused Messages response and separates SDK session totals from model subtotals. Local validation covered 1,716 scenarios and 3,784 steps. The final focused run passed 76 scenarios, including the reader consuming the launcher's actual snapshots. The selected mutations yielded 226 kills and 13 runtime errors with no survivor or uncovered mutant. The real metadata of [the failed generation](https://github.com/cdeust/architect-os/actions/runs/50628298571) produces a missing receipt and an unknown cost. No paid inference or rerun was used for this change.
+
 ## Diagnose the refused Messages turn on #363
 
 - [x] Prove the exact public stderr through the real hosted generation entry point, with only external services simulated.

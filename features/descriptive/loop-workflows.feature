@@ -72,6 +72,9 @@ Feature: the loop on GitHub is entered by a file that holds nothing and decided 
       | without the reservation             |
       | with a recycled attempt             |
       | without producer verification       |
+      | that drops failed costs             |
+      | that uploads private files          |
+      | that reuses a cost artifact         |
       | without independent identity        |
       | with a moving generation head       |
       | with a different artifact           |

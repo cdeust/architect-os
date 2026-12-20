@@ -1,4 +1,18 @@
-import type { SpecAccount, SpecBilling, SpecInvocation, SpecRoute } from '@architect-os/contracts';
+import type {
+  SpecAccount,
+  SpecBilling,
+  SpecHostAction,
+  SpecInvocation,
+  SpecRoute,
+} from '@architect-os/contracts';
+
+/** Positions in the private history and its ordered batch. A redraft can reuse both producer IDs. */
+export interface SpecTurnContext {
+  readonly role: 'generation' | 'review' | 'panel';
+  readonly purpose: Extract<SpecHostAction, { kind: 'spawn_subagents' }>['purpose'];
+  readonly batch: number;
+  readonly index: number;
+}
 
 /**
  * The planning host authorizes the entire batch before reserving quota. Each invocation returns the
@@ -10,6 +24,7 @@ export interface ClaudeModelDispatcher {
   invoke(
     invocation: SpecInvocation,
     account: SpecAccount,
+    context?: SpecTurnContext,
   ): Promise<{
     text: string;
     route: SpecRoute;
