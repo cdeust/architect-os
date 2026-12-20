@@ -324,3 +324,16 @@ Le lancement réel sur macOS a vérifié onze chemins sur le volume externe et l
 - [x] Exercise the two preparation paths and the isolated publisher offline (§365).
 
 **Review.** [Journal §365](../docs/design/journal/365.md) records the local Git and Bash checks. A GitHub run must still prove delivery under the protected environment.
+
+## Entrées de la boucle hébergée (20 décembre 2026)
+
+- [x] Vérifier les contrats du lecteur de la forge, de Define et du Plan.
+- [x] Reproduire sur la forge de test l’absence des empreintes après la Spec et le Plan.
+- [x] Relire l’intent au commit de la décision pour les trois étapes et transmettre le nom vérifié.
+- [x] Vérifier les refus, le retour arrière, le déplacement de la branche et le contrat du workflow.
+- [x] Contrôler les scénarios, les types, le format et l’architecture.
+- [ ] Vérifier la publication sur GitHub puis le premier parcours réel.
+
+### Revue
+
+Avant correction, dix scénarios échouaient, dont trois où la forge substituait le contenu du blob de l’intent. Après correction, les 931 scénarios et les 2 240 étapes des suites ciblées passent. Stryker détecte les 21 mutations des lignes de décision testées. La preuve sur GitHub devra distinguer la décision, la publication de la PR et son approbation.

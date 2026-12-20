@@ -88,6 +88,33 @@ Feature: the job decides the stage of a push and publishes it
       | add intent, add spec, add plan, remove plan | plan  |
       | add intent, add spec, remove spec           | spec  |
 
+  Scenario Outline: the complete tree of a fresh merge binds <stage> to its original intent
+    Given the operator just merged "<history>"
+    When the job runs the command
+    Then the job exports the stage "<stage>" at the validated merge
+    And the head carries the check "triggers <stage> at <since>"
+
+    Examples:
+      | history                                     | stage |
+      | add intent, add spec                        | plan  |
+      | add intent, add spec, add plan              | build |
+      | add intent, add spec, add plan, remove plan | plan  |
+
+  # The job re-reads the intent in the selected tree even when that merge only removed the Plan.
+  Scenario Outline: a corrupted intent in the selected merge prevents <stage> from starting
+    Given the job observes a report after the operator merged "<history>"
+    And the intent of the execution commit has "substituted content"
+    When the job runs the command
+    Then the command exits 0 and writes '{"head":"<head>","refusal":"LOOP_INTENT_FILE_INVALID"}'
+    And the head carries the check "triggers nothing: LOOP_INTENT_FILE_INVALID"
+    And the job exports no stage or commit
+
+    Examples:
+      | history                                     | stage |
+      | add intent, add spec                        | plan  |
+      | add intent, add spec, add plan              | build |
+      | add intent, add spec, add plan, remove plan | plan  |
+
   Scenario: a run without a summary still publishes its check
     Given the step branch holds the intent an operator merged, and the push of its merge completed the entry
     And the environment of the job has no "GITHUB_STEP_SUMMARY"

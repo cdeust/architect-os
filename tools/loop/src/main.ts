@@ -91,7 +91,7 @@ const lineOf = (head: string, decision: LoopDecision): string => `${head}: ${che
 
 /**
  * What the command writes on its standard output, one JSON object: the head it decided on, and the stage with the
- * commit it starts from, the state of the chain, or the refusal. The stage checks out `since`, never the head.
+ * commit it starts from, the state of the chain, or the refusal. Each job reads its inputs at `since`.
  */
 type LoopOutput = { readonly head: string } & LoopDecision;
 
@@ -130,25 +130,21 @@ export async function runLoop(deps: LoopDependencies): Promise<number> {
   const { reader, publisher } = deps.forge(found.access);
   try {
     let decision = await decide(reader, found.context);
-    let intent: AcceptedIntent | undefined;
-    if ('stage' in decision && decision.stage === 'spec') {
+    let dispatch: string | undefined;
+    if ('stage' in decision) {
       const form = parseIntentForm(readJson(deps, 'tools/plan/intent-form.json'));
       const binding = await bindIntent(reader, found.context.name, decision.since, form);
       if (typeof binding === 'string') decision = { refusal: binding };
-      else intent = binding;
+      else
+        dispatch =
+          `stage=${decision.stage}\nstep_name=${found.context.name}\nexecution_sha=${decision.since}\n` +
+          `intent_source_sha256=${binding.source_sha256}\nintent_feature_sha256=${binding.feature_sha256}\n`;
     }
     await publisher.publish(found.context.head, decision);
     const summary = deps.env['GITHUB_STEP_SUMMARY'];
     if (summary) deps.appendText(summary, `### The loop\n\n${lineOf(found.context.head, decision)}\n`);
     const outputs = deps.env['GITHUB_OUTPUT'];
-    if (outputs && 'stage' in decision) {
-      deps.appendText(outputs, `stage=${decision.stage}\nexecution_sha=${decision.since}\n`);
-      if (intent)
-        deps.appendText(
-          outputs,
-          `intent_source_sha256=${intent.source_sha256}\nintent_feature_sha256=${intent.feature_sha256}\n`,
-        );
-    }
+    if (outputs && dispatch) deps.appendText(outputs, dispatch);
     const output: LoopOutput = { head: found.context.head, ...decision };
     deps.stdout.write(`${JSON.stringify(output)}\n`);
     return 0;
