@@ -1514,7 +1514,7 @@ const TREELESS: Record<string, string[]> = {
   'gate.yml': ['gate-linux', 'gate-macos'],
   'gate-push.yml': ['gate-linux', 'gate-macos'],
   'gate-run.yml': ['sign'],
-  'loop-stage.yml': ['spec-identity'],
+  'loop-stage.yml': ['identity-change', 'spec-identity'],
 };
 const PACKAGE_COMMAND = /(?:^|[\s;&|])(?:npm|npx|node)(?=\s)/m;
 

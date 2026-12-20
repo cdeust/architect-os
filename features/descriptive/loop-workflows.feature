@@ -8,7 +8,20 @@ Feature: the loop on GitHub is entered by a file that holds nothing and decided 
   # expected because: journal §336, the entry is the one file of the loop the branch writes, so it holds nothing a
   # branch could use; the stage believes only the head of the run, from the default branch, with the least privilege
   Scenario: only a complete Spec decision or a main integration can ask for the isolated exchange
-    Then the loop trusts only its two empty entries and isolates the Spec identity check
+    Then the loop accepts the step entry and the main gate and isolates the Spec identity check
+
+  Scenario Outline: inspect all pages of the merge judged by the main gate
+    Then the main identity filter with "<input>" reports "<result>"
+
+    Examples:
+      | input            | result  |
+      | workflow         | true    |
+      | later page       | true    |
+      | unrelated merge  | false   |
+      | another commit   | refused |
+      | incomplete page  | refused |
+      | failed call      | refused |
+      | empty response   | refused |
 
   Scenario Outline: an entry of the loop <kind> is refused
     Then a copy of the entry of the loop <kind> is refused
@@ -43,6 +56,9 @@ Feature: the loop on GitHub is entered by a file that holds nothing and decided 
       | without the guard of the push       |
       | waiting for another workflow        |
       | with a probe outside main           |
+      | with a probe from another gate      |
+      | without resolver merges             |
+      | with unchecked workflow changes     |
       | with an undecided stage             |
       | with a shared identity              |
       | with an identity output             |
@@ -59,7 +75,6 @@ Feature: the loop on GitHub is entered by a file that holds nothing and decided 
       | file           |
       | loop-entry.yml |
       | loop-stage.yml |
-      | spec-identity-request.yml |
 
   Scenario: the stage of the loop admits its own project commands
     Given the committed workflow "loop-stage.yml"
