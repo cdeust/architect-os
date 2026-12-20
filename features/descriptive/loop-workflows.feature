@@ -10,18 +10,44 @@ Feature: the loop on GitHub is entered by a file that holds nothing and decided 
   Scenario: only a complete Spec decision or a main integration can ask for the isolated exchange
     Then the loop accepts the step entry and the main gate and isolates the Spec identity check
 
-  Scenario Outline: inspect all pages of the merge judged by the main gate
+  # §358. A changed loop-stage.yml. B merged before A's dispatch and C follows a green B.
+  Scenario Outline: a successful main gate checks the running version unless its proof is visible
     Then the main identity filter with "<input>" reports "<result>"
 
     Examples:
-      | input            | result  |
-      | workflow         | true    |
-      | later page       | true    |
-      | unrelated merge  | false   |
-      | another commit   | refused |
-      | incomplete page  | refused |
-      | failed call      | refused |
-      | empty response   | refused |
+      | input                 | result  |
+      | gate B after A        | true    |
+      | B still current       | true    |
+      | C after verified B    | false   |
+      | oldest proof first    | false   |
+      | oldest proof last     | false   |
+      | expired proof         | true    |
+      | other version         | true    |
+      | step run              | true    |
+      | skipped identity      | true    |
+      | failed identity       | true    |
+      | failed blob read      | refused |
+      | failed current read   | refused |
+      | malformed blob        | refused |
+      | failed history        | refused |
+      | failed listing        | refused |
+      | empty listing         | refused |
+      | incomplete page       | refused |
+      | failed attempt read   | refused |
+      | wrong attempt         | refused |
+      | empty jobs            | refused |
+      | incomplete jobs       | refused |
+
+  # GitHub keeps one pending run per group. The workflow contract above isolates each main SHA and conclusion.
+  Scenario Outline: while A runs, a late green gate for old version B cannot displace current version C
+    Then the loop accepts the step entry and the main gate and isolates the Spec identity check
+    And the main identity filter with "<first>" reports "<one>"
+    And the main identity filter with "<second>" reports "<two>"
+
+    Examples:
+      | first        | one   | second       | two   |
+      | B superseded | false | C current    | true  |
+      | C current    | true  | B superseded | false |
 
   Scenario Outline: an entry of the loop <kind> is refused
     Then a copy of the entry of the loop <kind> is refused
@@ -68,6 +94,12 @@ Feature: the loop on GitHub is entered by a file that holds nothing and decided 
       | with a probe outside main           |
       | with a probe from another gate      |
       | without resolver merges             |
+      | with write access to Actions        |
+      | that loses the verified blob        |
+      | that groups red and green gates     |
+      | that drops a newer green gate       |
+      | that cancels a running probe        |
+      | that hides main from history        |
       | with unchecked workflow changes     |
       | with an undecided stage             |
       | with a shared identity              |

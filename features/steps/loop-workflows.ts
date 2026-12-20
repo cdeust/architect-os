@@ -13,6 +13,7 @@ import { assertSpecJob, assertSpecDelivery, type Job } from './loop-jobs.js';
 
 interface Workflow {
   name?: string;
+  'run-name'?: string;
   on?: unknown;
   permissions?: unknown;
   concurrency?: unknown;
@@ -44,10 +45,15 @@ function assertProbe(job: Job): void {
   assert.equal(gate.name, 'gate-push');
   assert.ok(gate.on.push.branches.includes('main'));
   assert.ok(gate.on.workflow_dispatch.inputs.sha.required);
-  assert.deepEqual(job.permissions, { contents: 'read' });
-  assert.deepEqual(job.outputs, { changed: '${{ steps.paths.outputs.changed }}' });
+  assert.deepEqual(job.permissions, { contents: 'read', actions: 'read' });
+  assert.deepEqual(job.outputs, {
+    changed: '${{ steps.paths.outputs.changed }}',
+    version: '${{ steps.paths.outputs.version }}',
+  });
   assert.equal(job.steps?.length, 1);
   assert.equal(job.steps?.[0]?.id, 'paths');
+  assert.equal(job.steps?.[0]?.shell, 'bash');
+  assert.equal(job.steps?.[0]?.uses, undefined);
   assert.deepEqual(job.steps?.[0]?.env, {
     GH_TOKEN: '${{ github.token }}',
     MERGE_SHA: '${{ github.event.workflow_run.head_sha }}',
@@ -68,7 +74,7 @@ function assertIdentity(job: Job): void {
   const script = job.steps?.[0]?.run;
   assert.ok(script && !script.includes('${{'));
   assert.deepEqual(job, {
-    name: 'loop / verify Spec identity',
+    name: "loop / verify Spec identity${{ needs.identity-change.outputs.version && format(' main {0}', needs.identity-change.outputs.version) || '' }}",
     needs: ['decide', 'identity-change'],
     if: job.if,
     'runs-on': 'ubuntu-24.04',
@@ -128,6 +134,15 @@ function assertStage(text: string, entry: string): void {
     'identity-change',
     'spec-identity',
   ]);
+  assert.equal(
+    doc['run-name'],
+    'Loop stage ${{ github.event.workflow_run.head_branch }} ${{ github.event.workflow_run.head_sha }}',
+  );
+  assert.deepEqual(doc.concurrency, {
+    group:
+      "loop-stage-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch == 'main' && format('main-{0}-{1}', github.event.workflow_run.head_sha, github.event.workflow_run.conclusion) || github.event.workflow_run.head_branch }}",
+    'cancel-in-progress': false,
+  });
   assertProbe(doc.jobs['identity-change']!);
   const {
     ['spec-identity']: identity,
@@ -295,6 +310,12 @@ const STAGE_BREAKS: Record<string, (yaml: string) => string> = {
     at(yaml, '.github/workflows/gate-push.yml', '.github/workflows/gate.yml'),
   'without resolver merges': (yaml) =>
     at(yaml, "github.event.workflow_run.event == 'workflow_dispatch'", 'false'),
+  'with write access to Actions': (yaml) => at(yaml, 'actions: read', 'actions: write'),
+  'that loses the verified blob': (yaml) => at(yaml, 'steps.paths.outputs.version', 'github.sha'),
+  'that groups red and green gates': (yaml) => at(yaml, 'main-{0}-{1}', 'main-{0}'),
+  'that drops a newer green gate': (yaml) => at(yaml, 'main-{0}-{1}', 'main-{1}'),
+  'that cancels a running probe': (yaml) => at(yaml, 'cancel-in-progress: false', 'cancel-in-progress: true'),
+  'that hides main from history': (yaml) => at(yaml, 'run-name: Loop stage', 'run-name: Loop'),
   'with unchecked workflow changes': (yaml) =>
     at(yaml, "needs.identity-change.outputs.changed == 'true'", 'true'),
   'with an undecided stage': (yaml) => at(yaml, "needs.decide.outputs.stage == 'spec'", 'true'),
@@ -318,25 +339,14 @@ Then('a copy of the stage of the loop {} is refused', function (kind: string) {
 Then('the main identity filter with {string} reports {string}', function (trial: string, expected: string) {
   const job = (parse(committed(STAGE)) as Workflow).jobs['identity-change']!;
   const script = job.steps![0]!.run!;
-  const sha = 'a'.repeat(40);
-  const other = { sha, files: [{ filename: 'docs/loop-stage.yml' }] };
-  const changed = { sha, files: [{ filename: '.github/workflows/loop-stage.yml' }] };
-  const pages: Record<string, unknown[]> = {
-    workflow: [changed],
-    'later page': [other, changed],
-    'unrelated merge': [other],
-    'another commit': [other, { ...changed, sha: 'b'.repeat(40) }],
-    'incomplete page': [changed, { sha }],
-    'failed call': [changed],
-    'empty response': [],
-  };
-  const stub = [
-    'gh() {',
-    '  [[ "$*" == "api --paginate repos/cdeust/architect-os/commits/$MERGE_SHA" ]] || return 1',
-    '  printf "%s" "$REPLY_PAGES"',
-    '  [[ "$CASE" != "failed call" ]]',
-    '}',
-  ].join('\n');
+  const stub = readFileSync(join(ROOT, 'features/fixtures/spec-identity-history.sh'), 'utf8');
+  // §358: A changed the workflow, B won the dispatch race and C inherits the same blob.
+  const a = 'cee2d64e8e2c83c2253193090dd8a12d5a27e518';
+  const b = 'e464f40dccae06c0a96f5c67993cf5605b94d5e4';
+  const c = 'c'.repeat(40);
+  const blob = trial === 'C current' ? 'd'.repeat(40) : 'eada26989afb4aee88f0e76a747ec5f3076889a1';
+  const head = trial === 'gate B after A' ? b : c;
+  const merge = trial === 'B still current' || trial === 'B superseded' ? b : head;
   const dir = mkdtempSync(join(tmpdir(), 'main-gate-'));
   try {
     const jq = spawnSync('/bin/sh', ['-c', 'command -v jq'], { encoding: 'utf8' });
@@ -348,18 +358,30 @@ Then('the main identity filter with {string} reports {string}', function (trial:
       env: {
         PATH: dir,
         GITHUB_REPOSITORY: 'cdeust/architect-os',
-        MERGE_SHA: sha,
+        GITHUB_WORKFLOW_SHA: head,
+        GITHUB_STEP_SUMMARY: 'summary',
+        MERGE_SHA: trial === 'failed current read' ? a : merge,
+        PREVIOUS_SHA: b,
+        VERSION: blob,
+        NEXT_VERSION: 'd'.repeat(40),
         CASE: trial,
         GITHUB_OUTPUT: 'output',
-        REPLY_PAGES: pages[trial]!.map((page) => JSON.stringify(page)).join('\n'),
       },
     });
     assert.ifError(run.error);
     assert.notEqual(run.status, null);
     const output = join(dir, 'output');
+    if (trial === 'expired proof') {
+      const queries = readFileSync(join(dir, 'queries'), 'utf8').trim().split('\n').map(Number);
+      assert.deepEqual(
+        queries,
+        Array.from({ length: 30 }, (_, index) => index + 1),
+      );
+    }
     assert.equal(run.status === 0, expected !== 'refused', run.stderr);
     if (expected === 'refused') assert.equal(existsSync(output), false);
-    else assert.equal(readFileSync(output, 'utf8'), 'changed=' + expected + '\n');
+    else if (trial === 'B superseded') assert.equal(readFileSync(output, 'utf8'), 'changed=false\n');
+    else assert.equal(readFileSync(output, 'utf8'), 'changed=' + expected + '\nversion=' + blob + '\n');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
