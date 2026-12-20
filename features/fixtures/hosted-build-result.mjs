@@ -1,0 +1,186 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { mock } from 'node:test';
+import { parseStepFile } from '@architect-os/sandbox';
+import { machineIndependentGitEnvironment } from '@architect-os/sandbox/git-closed';
+import * as admissions from '@architect-os/sandbox/step-admission';
+import { buildRecord, sha256 } from '@architect-os/sandbox/step-record';
+import { admittedFixture } from '../../packages/sandbox/features/steps/admission-fixture.ts';
+import { example, withCheck } from '../../packages/sandbox/features/steps/step-file-example.ts';
+
+// Only the location of the private authority changes. No real admission is read or issued.
+const root = process.argv[2];
+mock.module('@architect-os/sandbox/step-admission', {
+  exports: {
+    ...admissions,
+    readStepAdmission: (path, worktree) => {
+      assert.equal(path, join(root, basename(worktree) + '.json'));
+      return JSON.parse(readFileSync(path, 'utf8'));
+    },
+  },
+});
+const { verifyHostedBuildResult } = await import('../../scripts/hosted-build-result.mjs');
+async function trial(change) {
+  const step = 'change';
+  const worktree = mkdtempSync(join(root, 'repo-'));
+  const git = (...args) =>
+    execFileSync(
+      'git',
+      [
+        '-c',
+        'core.hooksPath=/dev/null',
+        '-c',
+        'user.name=Fixture',
+        '-c',
+        'user.email=test@example.invalid',
+        '-c',
+        'commit.gpgsign=false',
+        ...args,
+      ],
+      { cwd: worktree, encoding: 'utf8', env: machineIndependentGitEnvironment() },
+    ).trim();
+  git('init', '-q', '-b', 'step/' + step);
+  git('commit', '--allow-empty', '-qm', 'Reviewed Plan');
+  const parent = git('rev-parse', 'HEAD');
+  const tree = { commit: parent, tree: git('rev-parse', 'HEAD^{tree}'), clean: true };
+  const policy = example();
+  withCheck(policy);
+  policy.acceptance = ['AC-1'];
+  const inputs = {
+    'step.json': JSON.stringify(policy),
+    'brief.md': 'Build this.',
+    'plan.md': 'Approved Plan',
+  };
+  const launcher = { 'prompts/build.md': 'Build', 'prompts/review.md': 'Review' };
+  const receipt = admittedFixture({
+    name: step,
+    worktree: change === 'other worktree' ? root : worktree,
+    tree,
+    inputs,
+    launcher,
+    step: parseStepFile(policy),
+  });
+  const path = join(root, basename(worktree) + '.json');
+  if (change === 'changed receipt') receipt.payload.target.destination = 'elsewhere';
+  writeFileSync(path, JSON.stringify(receipt));
+  const approved_sha256 = receipt.approved_sha256;
+  const report = 'Reviewed and accepted.\n';
+  const record = buildRecord({
+    step,
+    startedAt: new Date(0),
+    tree,
+    inputs,
+    launcher,
+    sessions: [],
+    checks: [{ name: policy.checks[0].name, passed: true, stopped: false, durationSeconds: 1 }],
+    admission_sha256: approved_sha256,
+    report,
+    outcome: 'passed',
+    reviews: [
+      {
+        name: policy.reviews[0].name,
+        verdict: 'accept',
+        findings: 0,
+        criteria: [{ id: 'AC-1', status: 'met' }],
+      },
+    ],
+  });
+  if (change === 'other step') record.step = 'another';
+  if (change === 'other initial tree') record.tree.tree = '2'.repeat(40);
+  if (change === 'other recorded receipt') record.admission_sha256 = sha256('another receipt');
+  if (change === 'other recorded inputs') record.inputs['brief.md'] = sha256('another brief');
+  if (change === 'refused record') record.outcome = 'refused';
+  if (change === 'missing criterion') delete record.reviews[0].criteria;
+  if (change === 'other criterion') record.reviews[0].criteria[0].id = 'AC-2';
+  if (change === 'missing check') record.checks = [];
+  if (change === 'missing review') record.reviews = [];
+  if (change === 'other reviewer') record.reviews[0].name = 'another';
+  if (change === 'changes requested') record.reviews[0].verdict = 'request_changes';
+  if (change === 'changed policy') inputs['step.json'] = JSON.stringify({ ...policy, reviews: [] });
+  if (change === 'changed brief') inputs['brief.md'] = 'Build something else.';
+  const folder = join(worktree, 'steps', step);
+  mkdirSync(folder, { recursive: true });
+  for (const [file, text] of Object.entries(inputs)) writeFileSync(join(folder, file), text);
+  if (change !== 'missing record') writeFileSync(join(folder, 'record.json'), JSON.stringify(record));
+  if (change !== 'missing report')
+    writeFileSync(join(folder, 'report.md'), change === 'changed report' ? 'other' : report);
+  if (change === 'extra commit') git('commit', '--allow-empty', '-qm', 'Intervening commit');
+  git('add', 'steps');
+  git('commit', '-qm', 'Step');
+  if (change === 'second parent') {
+    const other = git('commit-tree', tree.tree, '-m', 'Second parent');
+    const merge = git('commit-tree', 'HEAD^{tree}', '-p', parent, '-p', other, '-m', 'Merge');
+    git('update-ref', 'HEAD', merge);
+  }
+  const commit = git('rev-parse', 'HEAD');
+  if (change === 'wrong branch') git('branch', '-m', 'step/another');
+  if (change === 'detached head') git('switch', '--detach', '-q');
+  if (change === 'untracked file' || change === 'staged change')
+    writeFileSync(join(worktree, 'extra'), 'dirty');
+  if (change === 'staged change') git('add', 'extra');
+  const admitted = { step, worktree, path, approved_sha256 };
+  if (change === 'other admission') admitted.approved_sha256 = sha256('different');
+  const execution = change === 'other execution' ? commit : parent;
+  const status = change === 'Step refused' ? 1 : change === 'Step failed' ? 2 : 0;
+  try {
+    const candidate = verifyHostedBuildResult(admitted, execution, status);
+    assert.deepEqual(candidate, { step, parent, commit });
+    if (change === 'reviewed child') await receive(admitted, candidate, git);
+    return 'selected';
+  } catch (error) {
+    if (error.message !== 'BUILD_RESULT_INVALID') throw error;
+    return error.message;
+  }
+}
+// On a fresh checkout the receiver starts at the accepted Plan. Only the producer's public
+// commit travels. The receiving launcher must perform its own admission before importing it.
+async function receive(admission, candidate, git) {
+  const { packBuild } = await import('../../scripts/build-bundle.mjs');
+  const { sha256 } = await packBuild(admission.worktree, join(root, 'candidate'), candidate);
+  git('branch', '-m', 'saved');
+  git('switch', '-q', '-c', 'step/' + admission.step, candidate.parent);
+  let issued = 0;
+  mock.module('../../scripts/hosted-build.mjs', {
+    exports: {
+      admitHostedBuild: async () => {
+        assert.equal(git('rev-parse', 'HEAD'), candidate.parent);
+        issued++;
+        return admission;
+      },
+    },
+  });
+  const { restoreHostedBuild } = await import('../../scripts/restore-hosted-build.mjs');
+  const outputs = {
+    RUNNER_TEMP: root,
+    STEP: candidate.step,
+    BUILD_RESULT: 'success',
+    BUILD_SHA: candidate.commit,
+    BUNDLE_SHA256: sha256,
+    EXECUTION_SHA: candidate.parent,
+  };
+  for (const invalid of [
+    { BUILD_RESULT: 'failure' },
+    { STEP: '' },
+    { BUILD_SHA: 'main' },
+    { BUNDLE_SHA256: 'bad' },
+    { EXECUTION_SHA: '' },
+  ]) {
+    Object.assign(process.env, outputs, invalid);
+    await assert.rejects(restoreHostedBuild(), { message: 'BUILD_ARTIFACT_INVALID' });
+  }
+  assert.equal(issued, 0);
+  Object.assign(process.env, outputs, { STEP: 'another' });
+  await assert.rejects(restoreHostedBuild(), { message: 'BUILD_ARTIFACT_INVALID' });
+  assert.equal(issued, 1);
+  assert.equal(git('rev-parse', 'HEAD'), candidate.parent);
+  Object.assign(process.env, outputs);
+  assert.deepEqual(await restoreHostedBuild(), { admission, result: candidate });
+  assert.equal(issued, 2);
+  assert.equal(git('rev-parse', 'HEAD'), candidate.commit);
+}
+const cases = JSON.parse(readFileSync(0, 'utf8'));
+const results = [];
+for (const name of cases) results.push({ case: name, result: await trial(name) });
+process.stdout.write(JSON.stringify(results));

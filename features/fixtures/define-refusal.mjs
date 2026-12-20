@@ -27,6 +27,8 @@ const reasons = {
   'no reason': [],
 }[trial];
 try {
+  if (trial === 'plan review') throw Error('PLAN_REVIEW_REQUIRED');
+  if (trial === 'unknown plan error') throw Error('PLAN_PRIVATE_TEXT');
   if (trial === 'private exception') throw Error(secret);
   if (trial === 'no exception text') throw null;
   if (failure)

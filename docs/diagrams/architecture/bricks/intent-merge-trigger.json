@@ -1,20 +1,27 @@
 {
   "anchor": "intent-spec",
   "slot": 4,
-  "title": "From an approved intent to a Spec PR",
+  "title": "Select a stage at the approved merge",
   "status": "ready",
-  "text": "§381: the merge started Spec. Identity passed. Generation stopped before the App could open a Spec PR.",
+  "text": "§373. The host reserves each stage at its merge SHA. Spec and Plan share a pinned bundle. Live PRs remain unverified.",
   "practice": {
     "name": "Requirements & design",
     "pages": "p. 16"
   },
   "components": ["tools/loop"],
-  "paths": [".github/workflows/loop-stage.yml", "scripts/spec-attempt.mjs", "tools/define/producer.json"],
+  "paths": [
+    ".github/workflows/loop-stage.yml",
+    "scripts/spec-attempt.mjs",
+    "tools/define/producer.json",
+    "scripts/hosted-plan.mjs"
+  ],
   "evidence": [
     "tools/loop/features/decision.feature",
     "features/descriptive/loop-workflows.feature",
     "features/repository/spec-attempt.feature",
     "features/repository/hosted-spec.feature",
-    "features/repository/spec-delivery.feature"
+    "features/repository/spec-delivery.feature",
+    "features/repository/hosted-plan-stage.feature",
+    "features/repository/plan-delivery.feature"
   ]
 }

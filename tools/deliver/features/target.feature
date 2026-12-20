@@ -16,11 +16,11 @@ Feature: The target description of this repository, tools/deliver/targets/archit
       When the committed target description is loaded
       Then the accepted target description requires no check of the step, and declares a gate and a CI
 
-    Scenario: the committed file writes the identity it is delivered under: the operator's, until the host issues the token of an application
+    Scenario: this repository requires its delivery App before any trial or delivery push
       When the committed target description is loaded
-      Then the accepted target description requires the identity '"operator"'
+      Then the accepted target description requires the identity '{"app":"aos-livraison-cdeust"}'
 
-    Scenario: a copy of the committed file that leaves its identity out is accepted as the operator's: the same target as the committed file
+    Scenario: a legacy description without an identity still selects the operator
       When the committed target description is loaded
       And the target description field "requires.identity" is removed
       And the target description is parsed

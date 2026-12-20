@@ -12,6 +12,7 @@ Feature: the host offers the originator's intent to a new step on GitHub
 
     Examples:
       | condition       | reason                                                                   |
+      | committed App   | INTENT_OPERATOR_REQUIRED                                                 |
       | relative        | usage: deliver --intent <name> <file>                                    |
       | no name         | usage: deliver --intent <name> <file>                                    |
       | moved target    | the target description of the launcher is not the one its commit records |

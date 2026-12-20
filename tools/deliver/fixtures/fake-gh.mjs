@@ -24,7 +24,20 @@ const answers = JSON.parse(readFileSync(file, 'utf8'));
 const key = args.slice(1).join(' ');
 const post = args[1] === '--method' && args[2] === 'POST' ? answers[args.slice(1, 4).join(' ')] : undefined;
 const planned = answers[key] ?? answers[key.split('?')[0]] ?? post;
-const answer = planned ?? (args.includes('POST') ? { stdout: '{}' } : { exit: 1 });
+let answer = planned ?? (args.includes('POST') ? { stdout: '{}' } : { exit: 1 });
+// Only marked fixture bodies echo the raw field, once at creation. Persist that value in the planned
+// list responses, so a later request cannot change what the first POST stored.
+const body = args.find((arg) => arg.startsWith('body='));
+if (post && body && args[3].endsWith('/pulls')) {
+  const submitted = JSON.stringify(body.slice('body='.length));
+  answer = JSON.parse(
+    JSON.stringify(answer, (name, value) =>
+      name === 'stdout' && typeof value === 'string'
+        ? value.replaceAll('"@fixture:posted-body@"', () => submitted)
+        : value,
+    ),
+  );
+}
 if (answer.signal) process.kill(process.pid, 'SIGKILL');
 process.stdout.write(answer.stdout ?? '');
 if (answer.then !== undefined) writeFileSync(file, JSON.stringify({ ...answers, ...answer.then }));

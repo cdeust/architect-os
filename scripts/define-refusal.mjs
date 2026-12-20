@@ -24,6 +24,10 @@ export function requireReviewedDefine({ status, action, activity }) {
 }
 
 const publicCodes = new Set([
+  'PLAN_DECISION_INVALID',
+  'PLAN_POLICY_INVALID',
+  'PLAN_REVIEW_REQUIRED',
+  'PLAN_SPEC_FILE_INVALID',
   'SPEC_ATTEMPT_MISMATCH',
   'SPEC_DECISION_INVALID',
   'SPEC_DEFINE_FAILED',

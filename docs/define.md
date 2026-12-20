@@ -20,7 +20,15 @@ For Architect OS, the owner starts [Intent delivery](../.github/workflows/intent
 
 [Loop stage](../.github/workflows/loop-stage.yml) runs the launcher from `main`. Its decision identifies the merge that supplied the intent and binds both the source bytes and the feature text. Before generation, the workflow checks the publication base and records a `loop / Spec attempt` check on that merge. A later push cannot spend another generation on the same recorded attempt. If publication fails, retry the publication job with the reviewed artifact. A reservation alone does not establish that generation succeeded.
 
-The [hosted producer manifest](../tools/define/producer.json) pins the revision, sizes and digests of the MCP bundle, its package manifest and the skill configuration. [Provisioning](../scripts/provision-spec.mjs) verifies all three. The [hosted driver](../scripts/hosted-spec.mjs) uses federated credentials in memory and stops after Define. A question or an unresolved review prevents publication. On success, the App proposes `spec.md`, `define.json` and `define-review.json` together under `steps/_review/<name>/`. The developer reviews that PR before the loop can select Plan. The job leaves `steps/<name>/` available for Step evidence.
+The [hosted producer manifest](../tools/define/producer.json) pins the revision, sizes and digests of the MCP bundle, its package manifest and the skill configuration. [Provisioning](../scripts/provision-spec.mjs) verifies all three. For `STAGE=spec`, the [hosted driver](../scripts/hosted-spec.mjs) uses federated credentials in memory and stops after independent Define review. A question or an unresolved review prevents publication. On success, the App proposes `spec.md`, `define.json` and `define-review.json` together under `steps/_review/<name>/`. The developer reviews that PR before the loop can select Plan. The job leaves `steps/<name>/` available for Step evidence.
+
+### What the Plan job receives
+
+The [Plan adapter](../scripts/hosted-plan.mjs) reads the three Spec files at the approved Spec merge. It checks the rendered page, the original scope review, the expected routes and the launcher’s declared practices. The [planning driver](../tools/define/src/planning.ts) rereads the intent at that same SHA and verifies both digests. It starts a fresh MCP process with `accepted_intent_v1` and `reviewed_define_v1`. The latter carries the exact handoff and review strings, including their final line feeds. A clarification request, a different Define or an incomplete review stops the run.
+
+The public result keeps the Define’s `run_id`. The host records the separate `transport_run_id` for the Plan session. If the final projection is lost after review, the caller can explicitly request `resume_projection` in the same admitted job with identical inputs. It cannot transfer that journal to a second runner or restart a paid generation. [Journal §359](design/journal/359.md) records the local recovery test.
+
+The [hosted Plan](plan.md#hosted-plan-on-github) uses the same [pinned producer](../tools/define/producer.json) as Define. [The offline replay](design/journal/388.md) verified that a fresh session can start Plan from the reviewed Define files. An end-to-end run on GitHub remains to be demonstrated.
 
 ## Pin the Spec producer
 

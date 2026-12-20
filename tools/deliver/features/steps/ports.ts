@@ -35,7 +35,7 @@ import {
   type ProgressFixture,
   type RepositoryFixture,
 } from './fixtures.js';
-import { ghForge, REPO } from './gh-fixture.js';
+import { ghForge, PORT_BODY, REPO } from './gh-fixture.js';
 import { gitFixture } from './git-fixture.js';
 import { fileLog, processGate, streamProgress, timerClock } from './process-fixtures.js';
 import { Given, Then, When, type DeliverWorld } from './support.js';
@@ -117,7 +117,7 @@ function inMemoryForge(): ForgeFixture {
     },
     hasPullBy: (author, head, hash) => {
       forge.remote.set(head, hash);
-      forge.openAs(author, head, DESTINATION);
+      forge.openAs(author, head, DESTINATION, PORT_BODY);
     },
     refusesPullRequests: () => void (forge.refusing = 'refused'),
     answersMerged: () => void (forge.refusing = 'merged'),
@@ -234,14 +234,32 @@ When('the delivery repository fetches', function () {
   repo(this).repository.fetch();
 });
 
+When('I create the delivery branch {string} at commit {string}', function (branch: string, label: string) {
+  const { repository, hashOf } = repo(this);
+  this.state['portPush'] = repository.push(hashOf(label), branch, true);
+});
+
 When('I push the commit {string} to the delivery branch {string}', function (label: string, branch: string) {
   const { repository, hashOf } = repo(this);
   this.state['portPush'] = repository.push(hashOf(label), branch);
 });
 
-When('I delete the delivery remote branch {string}', function (branch: string) {
-  repo(this).repository.deleteRemoteBranch(branch);
-});
+Then(
+  'deleting the delivery branch {string} at stale commit {string} is refused',
+  function (branch: string, label: string) {
+    const { repository, hashOf } = repo(this);
+    const message = repository instanceof InMemoryRepository ? 'trial moved' : 'git push exited with code 1';
+    assert.throws(() => repository.deleteRemoteBranch(branch, hashOf(label)), { message });
+  },
+);
+
+When(
+  'I delete the delivery remote branch {string} at commit {string}',
+  function (branch: string, label: string) {
+    const { repository, hashOf } = repo(this);
+    repository.deleteRemoteBranch(branch, hashOf(label));
+  },
+);
 
 Then('the delivery repository head is 40 lower-case hexadecimal characters', function () {
   assert.match(repo(this).repository.head(), /^[0-9a-f]{40}$/);
@@ -397,7 +415,7 @@ function askPull(world: DeliverWorld, head: string, base: string, hash: string):
       base,
       hash,
       title: 'Deliver the step step',
-      body: '@someone closes #1\n',
+      body: PORT_BODY,
     }),
   );
   world.state['portPulls'] = results;

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { foldedPath } from '@architect-os/contracts';
 import { decide, type LoopContext } from '../../src/domain/decide.js';
-import type { LoopDecision, LoopDocument } from '../../src/domain/ports.js';
+import type { ForgeReader, LoopDecision, LoopDocument } from '../../src/domain/ports.js';
 import { GitHubForge } from '../../src/infrastructure/github-forge.js';
 import { InMemoryForge } from '../../src/infrastructure/in-memory-forge.js';
 import { startGitHub } from './github-server.js';
@@ -38,14 +38,19 @@ const SHAPES: Readonly<Record<string, (paths: string[]) => Partial<PullShape>>> 
   'by an undeclared account': () => ({ by: STRANGER }),
   'with another file': (paths) => ({ paths: [...paths, 'src/other.ts'] }),
   'with a workflow': (paths) => ({ paths: [...paths, '.github/workflows/loop-stage.yml'] }),
-  'with only the page': () => ({ paths: [documentPath('spec')] }),
-  'with only the receipt': () => ({ paths: ['steps/_review/demo/define-review.json'] }),
+  'with only the page': (paths) => ({ paths: paths.slice(-1) }),
+  'with only the receipt': (paths) => ({ paths: paths.slice(0, 1) }),
+  'with only the policy': () => ({ paths: ['steps/_review/demo/policy.json'] }),
+  'without the policy': (paths) => ({
+    paths: paths.filter((path) => path !== 'steps/_review/demo/policy.json'),
+  }),
+  'without the page': (paths) => ({ paths: paths.slice(0, -1) }),
   'without the receipt': (paths) => ({ paths: paths.slice(1) }),
   'without the Define': (paths) => ({
     paths: paths.filter((path) => path !== 'steps/_review/demo/define.json'),
   }),
   'with a foreign receipt': (paths) => ({
-    paths: [...paths.slice(1), 'steps/_review/other/define-review.json'],
+    paths: [...paths.slice(1), paths[0]!.replace('/demo/', '/other/')],
   }),
   'in reverse order': (paths) => ({ paths: paths.reverse() }),
   'into another branch': () => ({ base: 'step/other' }),
@@ -103,6 +108,10 @@ function play(world: LoopWorld, action: string): void {
     'a folded receipt': () => told.push(BRANCH, ['steps/_review/demo/Define-Review.json']),
     'replace the Define': () => told.push(BRANCH, ['steps/_review/demo/define.json']),
     'replace the receipt': () => told.push(BRANCH, ['steps/_review/demo/define-review.json']),
+    'replace the Plan receipt': () => told.push(BRANCH, ['steps/_review/demo/reviewed-plan.json']),
+    'replace the policy': () => told.push(BRANCH, ['steps/_review/demo/policy.json']),
+    'a folded Plan receipt': () => told.push(BRANCH, ['steps/_review/demo/Reviewed-Plan.json']),
+    'a folded policy': () => told.push(BRANCH, ['steps/_review/demo/POLICY.json']),
     'a report in a folded folder': () => told.push(BRANCH, ['Steps/_review/demo/report.md']),
     'a folded ancestor': () => told.push(BRANCH, ['Steps']),
     'a long s in the folder': () => told.push(BRANCH, ['ſteps/_review/demo/report.md']),
@@ -253,11 +262,18 @@ Then(
 /** The decision on the forge in memory and through the API of GitHub: both the one expected. */
 async function bothDecide(world: LoopWorld, context: LoopContext, expected: string): Promise<void> {
   const told = story(world);
-  const memory = await decide(new InMemoryForge(told.history()), context);
+  async function decision(reader: ForgeReader) {
+    const result = decide(reader, context);
+    await assert.doesNotReject(
+      result,
+      'A complete history must produce a decision, including named refusals',
+    );
+    return result;
+  }
+  const memory = await decision(new InMemoryForge(told.history()));
   const github = await startGitHub(world, REPOSITORY, () => told.history());
-  const remote = await decide(
+  const remote = await decision(
     new GitHubForge({ api: github.api, repository: REPOSITORY, token: github.token }),
-    context,
   );
   assert.equal(shown(memory), expected);
   assert.deepEqual(remote, memory);

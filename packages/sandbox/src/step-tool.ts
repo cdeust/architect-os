@@ -1392,13 +1392,13 @@ export async function runStep(deps: StepDependencies): Promise<number> {
   }
 }
 
-/** Une session réelle : l'outil de code sur les flux, `dependencies(tool)` en donnant les dépendances. */
+/** Une session réelle. Le lanceur borne aussi la lecture de l’identité par la durée admise. */
 export function codeToolSession(
-  dependencies: (tool: ToolFile) => CodeToolDependencies,
+  dependencies: (tool: ToolFile, limitSeconds: number) => CodeToolDependencies,
   run: (deps: CodeToolDependencies) => Promise<number> = runCodeTool,
 ): StepSession {
   return async (tool, argv, brief, limitSeconds, onOutput) => {
-    const base = dependencies(tool);
+    const base = dependencies(tool, limitSeconds);
     let stopped = false;
     const exitCode = await run({
       ...base,
@@ -1571,7 +1571,11 @@ export function checkVariables(inputs: string | undefined): Record<string, strin
 }
 
 /** Les dépendances réelles : les fichiers du disque, les sessions sous srt, les flux du processus. */
-export function stepDependencies(proc: CodeProcess, buildSubscription = buildSbxStep): StepDependencies {
+export function stepDependencies(
+  proc: CodeProcess,
+  buildSubscription = buildSbxStep,
+  federate?: (limitSeconds: number) => CodeToolDependencies['credential'],
+): StepDependencies {
   const cwd = proc.env['INIT_CWD'] ?? proc.cwd();
   const root = (): string => rootOf(cwd);
   const readLauncher = (file: string) => readFileSync(join(PKG, file), 'utf8');
@@ -1582,7 +1586,9 @@ export function stepDependencies(proc: CodeProcess, buildSubscription = buildSbx
     if (!snapshot) throw new Refusal('STEP_ADMISSION_REQUIRED');
     return snapshot.dir;
   }
-  const launch = codeToolSession((tool) => processDependencies(proc, isatty, tool, admittedRoot()));
+  const launch = codeToolSession((tool, limitSeconds) =>
+    processDependencies(proc, isatty, tool, admittedRoot(), undefined, federate?.(limitSeconds)),
+  );
   const store = fileStepStore(proc.env);
   return {
     folderArguments: proc.argv.slice(2),

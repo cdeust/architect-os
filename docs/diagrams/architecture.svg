@@ -148,7 +148,7 @@ label = 12 mono
 <!-- brick define-reader -->
 <g id="brick-define-reader" role="group" aria-label="Define v1, from a pinned bundle · ready" data-status="ready" data-components="tools/define">
 <title>Define v1, from a pinned bundle · ready</title>
-<desc>The reader verifies the pinned bundle and the Define handoff. The Plan adapter checks the original review in a fresh session. Tested offline with Spec #497.</desc>
+<desc>The reader verifies the pinned bundle and the Define handoff. The Plan adapter checks the original review in a fresh session. Tested offline with the pinned bundle (§388).</desc>
 <path d="M568 530H1004Q1028 530 1028 554V706Q1028 716 1018 716H578Q558 716 558 696V540Q558 530 568 530Z" fill="#e2ddd6"/>
 <path d="M566 524H1002Q1026 524 1026 548V700Q1026 710 1016 710H576Q556 710 556 690V534Q556 524 566 524Z" fill="#f8f7f2" stroke="#dad5ce"/>
 <rect x="580" y="545" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
@@ -157,7 +157,7 @@ label = 12 mono
 <text x="580" y="586" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Define v1, from a pinned bundle</text>
 <text x="580" y="612" data-type-role="brick-text" font-size="15" fill="#4b4038">The reader verifies the pinned bundle and the Define handoff.</text>
 <text x="580" y="632" data-type-role="brick-text" font-size="15" fill="#4b4038">The Plan adapter checks the original review in a fresh session.</text>
-<text x="580" y="652" data-type-role="brick-text" font-size="15" fill="#4b4038">Tested offline with Spec #497.</text>
+<text x="580" y="652" data-type-role="brick-text" font-size="15" fill="#4b4038">Tested offline with the pinned bundle (§388).</text>
 <text x="580" y="692" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Requirements &amp; design, p. 15-17</text>
 </g>
 <!-- place intent-spec 2 -->
@@ -192,17 +192,17 @@ label = 12 mono
 </g>
 <!-- place intent-spec 4 -->
 <!-- brick intent-merge-trigger -->
-<g id="brick-intent-merge-trigger" role="group" aria-label="From an approved intent to a Spec PR · ready" data-status="ready" data-components="tools/loop">
-<title>From an approved intent to a Spec PR · ready</title>
-<desc>§381: the merge started Spec. Identity passed. Generation stopped before the App could open a Spec PR.</desc>
+<g id="brick-intent-merge-trigger" role="group" aria-label="Select a stage at the approved merge · ready" data-status="ready" data-components="tools/loop">
+<title>Select a stage at the approved merge · ready</title>
+<desc>§373. The host reserves each stage at its merge SHA. Spec and Plan share a pinned bundle. Live PRs remain unverified.</desc>
 <path d="M582 738H1018Q1028 738 1028 748V900Q1028 924 1004 924H568Q558 924 558 914V762Q558 738 582 738Z" fill="#e2ddd6"/>
 <path d="M580 732H1016Q1026 732 1026 742V894Q1026 918 1002 918H566Q556 918 556 908V756Q556 732 580 732Z" fill="#f8f7f2" stroke="#dad5ce"/>
 <rect x="580" y="753" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
 <text x="598" y="764" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
 <text x="1002" y="764" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">tools/loop</text>
-<text x="580" y="794" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">From an approved intent to a Spec PR</text>
-<text x="580" y="820" data-type-role="brick-text" font-size="15" fill="#4b4038">§381: the merge started Spec. Identity passed. Generation</text>
-<text x="580" y="840" data-type-role="brick-text" font-size="15" fill="#4b4038">stopped before the App could open a Spec PR.</text>
+<text x="580" y="794" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Select a stage at the approved merge</text>
+<text x="580" y="820" data-type-role="brick-text" font-size="15" fill="#4b4038">§373. The host reserves each stage at its merge SHA. Spec</text>
+<text x="580" y="840" data-type-role="brick-text" font-size="15" fill="#4b4038">and Plan share a pinned bundle. Live PRs remain unverified.</text>
 <text x="580" y="900" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Requirements &amp; design, p. 16</text>
 </g>
 <!-- place intent-spec 5 -->
@@ -224,15 +224,15 @@ label = 12 mono
 <!-- brick intent-committed -->
 <g id="brick-intent-committed" role="group" aria-label="Bind the committed intent to the Plan · gap C-2" data-status="gap">
 <title>Bind the committed intent to the Plan · gap C-2</title>
-<desc>§370: the App proposes intent.md under steps/_review/&lt;name&gt;/. Linking it through an approved Plan to the Step remains open.</desc>
+<desc>§372. The Build decision binds the intent, base and Plan merge. The hosted path to a completed Step remains unproven.</desc>
 <path d="M86 946H526Q536 946 536 956V1106Q536 1132 510 1132H76Q66 1132 66 1122V966Q66 946 86 946Z" fill="#e2ddd6"/>
 <path d="M84 940H524Q534 940 534 950V1100Q534 1126 508 1126H74Q64 1126 64 1116V960Q64 940 84 940Z" fill="#eae4d5" stroke="#dad5ce"/>
 <rect x="88" y="961" width="12" height="14" rx="3" fill="#845b00" stroke="#845b00"/>
 <text x="106" y="972" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#845b00">gap C-2</text>
 <text x="88" y="1002" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Bind the committed intent to the Plan</text>
-<text x="88" y="1028" data-type-role="brick-text" font-size="15" fill="#4b4038">§370: the App proposes intent.md under</text>
-<text x="88" y="1048" data-type-role="brick-text" font-size="15" fill="#4b4038">steps/_review/&lt;name&gt;/. Linking it through an approved Plan to</text>
-<text x="88" y="1068" data-type-role="brick-text" font-size="15" fill="#4b4038">the Step remains open.</text>
+<text x="88" y="1028" data-type-role="brick-text" font-size="15" fill="#4b4038">§372. The Build decision binds the intent, base and Plan</text>
+<text x="88" y="1048" data-type-role="brick-text" font-size="15" fill="#4b4038">merge. The hosted path to a completed Step remains</text>
+<text x="88" y="1068" data-type-role="brick-text" font-size="15" fill="#4b4038">unproven.</text>
 <text x="88" y="1108" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Capture intent, p. 11-13</text>
 </g>
 <!-- place intent-spec 7 -->
@@ -308,7 +308,7 @@ label = 12 mono
 <!-- brick plan-approval -->
 <g id="brick-plan-approval" role="group" aria-label="The Plan, approved by its hashes · ready" data-status="ready" data-components="tools/plan">
 <title>The Plan, approved by its hashes · ready</title>
-<desc>The host lays out the Plan in plain words from typed records, without a model; the operator types approve, binding the hashes of the document and the manifest, and the host commits plan.md and spec.md with the Step.</desc>
+<desc>On the workstation the operator approves the page and manifest by hash. On GitHub a developer must approve the exact head carrying the page, reviewed Plan and policy.</desc>
 <path d="M90 1598H526Q536 1598 536 1608V1760Q536 1784 512 1784H76Q66 1784 66 1774V1622Q66 1598 90 1598Z" fill="#e2ddd6"/>
 <path d="M88 1592H524Q534 1592 534 1602V1754Q534 1778 510 1778H74Q64 1778 64 1768V1616Q64 1592 88 1592Z" fill="#f8f7f2" stroke="#dad5ce"/>
 <rect x="88" y="1613" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
@@ -316,10 +316,9 @@ label = 12 mono
 <text x="159" y="1624" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#a53e00">▲ beyond</text>
 <text x="510" y="1624" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">tools/plan</text>
 <text x="88" y="1654" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The Plan, approved by its hashes</text>
-<text x="88" y="1680" data-type-role="brick-text" font-size="15" fill="#4b4038">The host lays out the Plan in plain words from typed records,</text>
-<text x="88" y="1700" data-type-role="brick-text" font-size="15" fill="#4b4038">without a model; the operator types approve, binding the</text>
-<text x="88" y="1720" data-type-role="brick-text" font-size="15" fill="#4b4038">hashes of the document and the manifest, and the host</text>
-<text x="88" y="1740" data-type-role="brick-text" font-size="15" fill="#4b4038">commits plan.md and spec.md with the Step.</text>
+<text x="88" y="1680" data-type-role="brick-text" font-size="15" fill="#4b4038">On the workstation the operator approves the page and</text>
+<text x="88" y="1700" data-type-role="brick-text" font-size="15" fill="#4b4038">manifest by hash. On GitHub a developer must approve the</text>
+<text x="88" y="1720" data-type-role="brick-text" font-size="15" fill="#4b4038">exact head carrying the page, reviewed Plan and policy.</text>
 <text x="88" y="1760" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Plan mode, p. 19-20</text>
 <path d="M90 9594H526Q536 9594 536 9604V9756Q536 9780 512 9780H76Q66 9780 66 9770V9618Q66 9594 90 9594Z" fill="#e2ddd6"/>
 <path d="M88 9588H524Q534 9588 534 9598V9750Q534 9774 510 9774H74Q64 9774 64 9764V9612Q64 9588 88 9588Z" fill="#eddccf" stroke="#dad5ce"/>
@@ -426,16 +425,15 @@ label = 12 mono
 </g>
 <!-- place approve-admit 7 -->
 <!-- brick loop-stage-jobs -->
-<g id="brick-loop-stage-jobs" role="group" aria-label="Run Plan and Build after approval · next" data-status="next">
-<title>Run Plan and Build after approval · next</title>
-<desc>The check selects the stage at the reviewed merge. GitHub still needs jobs to propose the Plan, then build from its approved revision.</desc>
+<g id="brick-loop-stage-jobs" role="group" aria-label="Verify the hosted loop through Build · next" data-status="next">
+<title>Verify the hosted loop through Build · next</title>
+<desc>§383. Verify the reviewed PRs, the isolated Gate and the App&apos;s trial push on GitHub.</desc>
 <path d="M568 2008H1004Q1026 2008 1026 2030V2182Q1026 2194 1014 2194H582Q556 2194 556 2168V2020Q556 2008 568 2008Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
 <rect x="580" y="2029" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
 <text x="598" y="2040" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
-<text x="580" y="2070" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Run Plan and Build after approval</text>
-<text x="580" y="2096" data-type-role="brick-text" font-size="15" fill="#4b4038">The check selects the stage at the reviewed merge. GitHub still</text>
-<text x="580" y="2116" data-type-role="brick-text" font-size="15" fill="#4b4038">needs jobs to propose the Plan, then build from its approved</text>
-<text x="580" y="2136" data-type-role="brick-text" font-size="15" fill="#4b4038">revision.</text>
+<text x="580" y="2070" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Verify the hosted loop through Build</text>
+<text x="580" y="2096" data-type-role="brick-text" font-size="15" fill="#4b4038">§383. Verify the reviewed PRs, the isolated Gate and the App&apos;s</text>
+<text x="580" y="2116" data-type-role="brick-text" font-size="15" fill="#4b4038">trial push on GitHub.</text>
 <text x="580" y="2176" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Requirements &amp; design, p. 16</text>
 </g>
 <!-- place approve-admit 8 -->
@@ -885,15 +883,14 @@ label = 12 mono
 <!-- brick delivery-identity -->
 <g id="brick-delivery-identity" role="group" aria-label="The delivery identity, from the target · ready" data-status="ready">
 <title>The delivery identity, from the target · ready</title>
-<desc>The target writes the identity it is delivered under, operator by default; an application is checked with the forge before any push; the pull request body says which.</desc>
+<desc>Hosted delivery requires the declared App. Deliver checks its identity before pushing the trial and delivery branches.</desc>
 <path d="M1060 4802H1496Q1520 4802 1520 4826V4978Q1520 4988 1510 4988H1070Q1050 4988 1050 4968V4812Q1050 4802 1060 4802Z" fill="#e2ddd6"/>
 <path d="M1058 4796H1494Q1518 4796 1518 4820V4972Q1518 4982 1508 4982H1068Q1048 4982 1048 4962V4806Q1048 4796 1058 4796Z" fill="#f8f7f2" stroke="#dad5ce"/>
 <rect x="1072" y="4817" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
 <text x="1090" y="4828" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
 <text x="1072" y="4858" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The delivery identity, from the target</text>
-<text x="1072" y="4884" data-type-role="brick-text" font-size="15" fill="#4b4038">The target writes the identity it is delivered under, operator by</text>
-<text x="1072" y="4904" data-type-role="brick-text" font-size="15" fill="#4b4038">default; an application is checked with the forge before any</text>
-<text x="1072" y="4924" data-type-role="brick-text" font-size="15" fill="#4b4038">push; the pull request body says which.</text>
+<text x="1072" y="4884" data-type-role="brick-text" font-size="15" fill="#4b4038">Hosted delivery requires the declared App. Deliver checks its</text>
+<text x="1072" y="4904" data-type-role="brick-text" font-size="15" fill="#4b4038">identity before pushing the trial and delivery branches.</text>
 <text x="1072" y="4964" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: CI/CD, p. 44-46</text>
 </g>
 <!-- place gate-deliver 6 -->
@@ -1431,13 +1428,13 @@ label = 12 mono
 <!-- brick delivery-token -->
 <g id="brick-delivery-token" role="group" aria-label="The host issues the delivery token · next" data-status="next">
 <title>The host issues the delivery token · next</title>
-<desc>The host signs for a one-hour installation token, bound to the target repository, from a key no session reads.</desc>
+<desc>Verify the delivery App&apos;s identity and write access for the trial push and final PR in this repository.</desc>
 <path d="M1060 8164H1496Q1518 8164 1518 8186V8338Q1518 8350 1506 8350H1074Q1048 8350 1048 8324V8176Q1048 8164 1060 8164Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
 <rect x="1072" y="8185" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
 <text x="1090" y="8196" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
 <text x="1072" y="8226" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The host issues the delivery token</text>
-<text x="1072" y="8252" data-type-role="brick-text" font-size="15" fill="#4b4038">The host signs for a one-hour installation token, bound to the</text>
-<text x="1072" y="8272" data-type-role="brick-text" font-size="15" fill="#4b4038">target repository, from a key no session reads.</text>
+<text x="1072" y="8252" data-type-role="brick-text" font-size="15" fill="#4b4038">Verify the delivery App&apos;s identity and write access for the trial</text>
+<text x="1072" y="8272" data-type-role="brick-text" font-size="15" fill="#4b4038">push and final PR in this repository.</text>
 <text x="1072" y="8332" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: CI/CD, p. 44-46</text>
 </g>
 <!-- place platform 0 -->

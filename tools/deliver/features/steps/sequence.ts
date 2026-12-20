@@ -332,10 +332,23 @@ Given('the forge of the delivery does not say whom it answers for', function () 
   scene(this).forge.acting = undefined;
 });
 
+function deliveryReport(s: Scene) {
+  return pullRequestBody(STEP_REPORT, recordFor(s.parent), {
+    repository: 'cdeust/architect-os',
+    hash: s.commit,
+    name: 'step',
+    requires: s.target.requires,
+    appendOnly: s.target.appendOnly,
+    targetDigests: { admittedSha256: DEFAULT_TARGET_SHA, appliedSha256: s.targetSha256 },
+    stepFiles: [RECORD, STEP_REPORT_PATH],
+  });
+}
+
 Given(
   'the account {string} opened a pull request from {string} to {string}',
   function (author: string, head: string, base: string) {
-    scene(this).forge.openAs(author, head, base);
+    const s = scene(this);
+    s.forge.openAs(author, head, base, deliveryReport(s));
   },
 );
 
@@ -632,6 +645,7 @@ Given(
     forge.script(hex(commit), TRIAL, [ciRun('green')]);
     gate.afterRun = { hash: hex(commit), destination: scene(this).parent };
     scene(this).commit = hex(commit);
+    scene(this).parent = hex(parent);
   },
 );
 
@@ -673,18 +687,7 @@ Then(
         { head: request.head, base: request.base, hash: request.hash, title: request.title },
         { head, base, hash: commit, title },
       );
-      assert.equal(
-        request.body,
-        pullRequestBody(STEP_REPORT, recordFor(scene(this).parent), {
-          repository: 'cdeust/architect-os',
-          hash: commit,
-          name: 'step',
-          requires: scene(this).target.requires,
-          appendOnly: scene(this).target.appendOnly,
-          targetDigests: { admittedSha256: DEFAULT_TARGET_SHA, appliedSha256: scene(this).targetSha256 },
-          stepFiles: [RECORD, STEP_REPORT_PATH],
-        }),
-      );
+      assert.equal(request.body, deliveryReport(scene(this)));
     }
   },
 );
@@ -1021,3 +1024,43 @@ Then(
     assert.equal(said, expected);
   },
 );
+
+Then('the previous report is unchanged and no delivery receipt claims the new report', function () {
+  const { forge, result } = scene(this);
+  assert.equal(forge.pulls.length, 1);
+  assert.equal(forge.pulls[0]?.body, forge.requests[0]?.body);
+  assert.notEqual(forge.pulls[0]?.body, forge.requests[1]?.body);
+  assert.ok(result && !('pullRequest' in result));
+});
+
+When('the author puts the current report on the existing delivery pull request', function () {
+  const s = scene(this);
+  const [pull] = s.forge.pulls;
+  assert.ok(pull);
+  assert.equal(deliveryReport(s), s.forge.requests[1]?.body);
+  pull.body = deliveryReport(s);
+});
+
+Then('the delivery receipt binds the current report on that same pull request', function () {
+  const s = scene(this);
+  const entry = result(this);
+  assert.ok('pullRequest' in entry && entry.pullRequest);
+  assert.equal(entry.pullRequest.created, false);
+  assert.equal(entry.pullRequest.number, s.forge.pulls[0]?.number);
+  assert.equal(s.forge.pulls[0]?.body, deliveryReport(s));
+  assert.equal(entry.pullRequest.body, createHash('sha256').update(deliveryReport(s)).digest('hex'));
+});
+
+When('the author edits the open delivery report', function () {
+  const [pull] = scene(this).forge.pulls;
+  assert.ok(pull);
+  pull.body = 'Edited by the author';
+});
+Then('the delivery keeps the edited report without recording a published pull request', function () {
+  const { forge, result } = scene(this);
+  assert.deepEqual(
+    forge.pulls.map((pull) => pull.body),
+    ['Edited by the author'],
+  );
+  assert.ok(result && !('pullRequest' in result));
+});

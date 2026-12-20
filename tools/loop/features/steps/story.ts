@@ -19,15 +19,22 @@ export const RESOLVER = 41898282;
 
 export const documentPath = (document: string): string => `steps/_review/${NAME}/${document}.md`;
 
-// The three paths produced by packSpecStage (§355). Keep the fixture independent of the classifier.
-export const artifactFiles = (document: LoopDocument): string[] =>
-  document === 'spec'
-    ? [
-        'steps/_review/demo/define-review.json',
-        'steps/_review/demo/define.json',
-        'steps/_review/demo/spec.md',
-      ]
-    : [documentPath(document)];
+// Paths published by the stage packers (§355, §362), independent of the classifier.
+export function artifactFiles(document: LoopDocument): string[] {
+  if (document === 'spec')
+    return [
+      'steps/_review/demo/define-review.json',
+      'steps/_review/demo/define.json',
+      'steps/_review/demo/spec.md',
+    ];
+  if (document === 'plan')
+    return [
+      'steps/_review/demo/reviewed-plan.json',
+      'steps/_review/demo/policy.json',
+      'steps/_review/demo/plan.md',
+    ];
+  return [documentPath(document)];
+}
 
 /** The commit before a branch exists, as the forge writes it in the record of its creation. */
 const NO_COMMIT = '0'.repeat(40);

@@ -3,7 +3,7 @@
   "slot": 5,
   "title": "The delivery identity, from the target",
   "status": "ready",
-  "text": "The target writes the identity it is delivered under, operator by default; an application is checked with the forge before any push; the pull request body says which.",
+  "text": "Hosted delivery requires the declared App. Deliver checks its identity before pushing the trial and delivery branches.",
   "practice": {
     "name": "CI/CD",
     "pages": "p. 44-46"
@@ -11,6 +11,8 @@
   "evidence": [
     "packages/sandbox/features/delivery-target.feature",
     "tools/deliver/features/identity.feature",
+    "tools/deliver/features/hosted-delivery.feature",
+    "features/repository/build-delivery.feature",
     "tools/deliver/features/body.feature",
     "features/integration/third-party-delivery.feature"
   ]

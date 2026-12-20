@@ -84,9 +84,49 @@ Feature: the job decides the stage of a push and publishes it
     Examples:
       | history                                     | stage |
       | add intent, add spec                        | plan  |
-      | add intent, add spec, add plan              | build |
       | add intent, add spec, add plan, remove plan | plan  |
       | add intent, add spec, remove spec           | spec  |
+
+  Scenario: the Build base stays at the branch point when main and the step head have moved
+    Given the job observes a report after the operator merged "add intent, add spec, add plan"
+    And main moved since the branch was cut
+    When the job runs the command
+    Then the command exits 0 and writes '{"head":"<head>","stage":"build","since":"<since>","base_sha":"<base>"}'
+    And the job exports the stage "build" at the validated merge
+    And the head is not the commit the stage starts from
+    And the head carries the check "triggers build at <since>"
+    And the summary of the run reads "<head>: triggers build at <since>"
+
+  # §372. A fresh read of the forge decides whether the selected inputs still stand.
+  Scenario Outline: the Build job rechecks the Plan after <change>
+    Given the job observes a report after the operator merged "add intent, add spec, add plan"
+    When the job runs the command
+    Then the job exports the stage "build" at the validated merge
+    And the Build reread after "<change>" returns "<result>" without publishing a check
+
+    Examples:
+      | change                  | result                                                |
+      | main advances           | verified                                              |
+      | stale Plan approval     | LOOP_DOCUMENT_UNVALIDATED: plan: APPROVAL_STALE       |
+      | revoked Plan approval   | LOOP_DOCUMENT_UNVALIDATED: plan: NO_APPROVAL          |
+      | undeclared merger       | LOOP_DOCUMENT_UNVALIDATED: plan: MERGED_BY_UNDECLARED |
+      | withdrawn Spec approval | LOOP_DOCUMENT_UNVALIDATED: spec: CHANGES_REQUESTED    |
+      | new branch head         | LOOP_HEAD_SUPERSEDED                                  |
+      | wrong event             | LOOP_EVENT_REFUSED: not a push                        |
+      | missing target accounts | LOOP_OPERATORS_UNDECLARED                             |
+      | another step            | LOOP_BUILD_DISPATCH_MISMATCH                          |
+      | another execution       | LOOP_BUILD_DISPATCH_MISMATCH                          |
+      | another base            | LOOP_BUILD_DISPATCH_MISMATCH                          |
+      | another source digest   | LOOP_BUILD_DISPATCH_MISMATCH                          |
+      | another feature digest  | LOOP_BUILD_DISPATCH_MISMATCH                          |
+      | substituted intent      | LOOP_INTENT_FILE_INVALID                              |
+      | API failure             | LOOP_FORGE_UNREADABLE: GET /pulls/1 502               |
+
+  Scenario: a Plan revert cannot be passed to the Build reader
+    Given the operator just merged "add intent, add spec, add plan, remove plan"
+    When the job runs the command
+    Then the job exports the stage "plan" at the validated merge
+    And the Build reread after "main advances" returns "LOOP_BUILD_NOT_DUE" without publishing a check
 
   Scenario Outline: the complete tree of a fresh merge binds <stage> to its original intent
     Given the operator just merged "<history>"

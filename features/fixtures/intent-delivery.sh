@@ -6,12 +6,13 @@ gh() {
     actions/artifacts/7)
       echo artifact >> calls
       jq -n '
-        {id:7,name:("spec-demo-"+env.EXECUTION_SHA),expired:false,
+        {id:7,name:(env.KIND+"-demo-"+env.EXECUTION_SHA),expired:false,
          workflow_run:{id:42,head_branch:"main",head_sha:env.GITHUB_SHA}} |
         if env.CASE=="wrong-id" then .id=9
         elif env.CASE=="wrong-run" then .workflow_run.id=3
         elif env.CASE=="wrong-main" then .workflow_run.head_sha="other"
         elif env.CASE=="wrong-branch" then .workflow_run.head_branch="other"
+        elif env.CASE=="wrong-stage" then .name=((if env.KIND=="spec" then "plan" else "spec" end)+"-demo-"+env.EXECUTION_SHA)
         elif env.CASE=="wrong-decision" then .name="spec-demo-other"
         elif env.CASE=="expired" then .expired=true
         elif env.CASE=="empty" then empty

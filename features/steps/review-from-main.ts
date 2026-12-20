@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import type { DataTable } from '@cucumber/cucumber';
 import { parse } from 'yaml';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
+import { assertBuildCaller, assertBuildDelivery } from './build-jobs.js';
 
 /**
  * The Claude reviews run from the files of the default branch (docs/design/journal/201.md). The rules here are closed
@@ -170,6 +171,7 @@ const INTENT_DELIVERY = 'intent-delivery.yml';
 const DELIVERY_KEY = 'AOS_DELIVERY_APP_PRIVATE_KEY';
 
 const STAGE_DELIVERY = 'stage-delivery.yml';
+const BUILD_DELIVERY = 'build-delivery.yml';
 const DELIVERY_CALL = './.github/workflows/stage-delivery.yml';
 const DELIVERY_SECRET = { [DELIVERY_KEY]: '${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}' };
 const MAIN = "github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/main'";
@@ -178,8 +180,9 @@ const PREPARE = [
   "&& ((github.event_name == 'workflow_dispatch'",
   "&& github.workflow_ref == 'cdeust/architect-os/.github/workflows/intent-delivery.yml@refs/heads/main'",
   '&& github.actor == github.repository_owner && github.triggering_actor == github.repository_owner',
-  "&& github.event.inputs.step == inputs.step && inputs.execution_sha == '' && inputs.artifact_id == '' && inputs.files_sha256 == '')",
+  "&& github.event.inputs.step == inputs.step && inputs.stage == '' && inputs.execution_sha == '' && inputs.artifact_id == '' && inputs.files_sha256 == '')",
   "|| (github.event_name == 'workflow_run'",
+  "&& (inputs.stage == '' || inputs.stage == 'spec' || inputs.stage == 'plan')",
   "&& github.workflow_ref == 'cdeust/architect-os/.github/workflows/loop-stage.yml@refs/heads/main'",
   "&& github.event.workflow_run.event == 'push' && github.event.workflow_run.path == '.github/workflows/loop-entry.yml'",
   "&& github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository",
@@ -212,6 +215,9 @@ function assertIntentCaller(doc: Workflow): void {
 
 // The loop may only forward this key to the local delivery workflow. Other jobs still see rule IDs alone.
 function checkSpecCaller(doc: Workflow): void {
+  const build = doc.jobs['deliver-build'];
+  assertBuildCaller(build);
+  delete build!.secrets;
   const job = doc.jobs['deliver-spec'];
   if (!job) return;
   assert.equal(job.uses, DELIVERY_CALL);
@@ -223,15 +229,15 @@ function checkSpecCaller(doc: Workflow): void {
 function preparation(job?: Job) {
   const metadata = job?.steps?.[6]?.run;
   assert.ok(metadata && !metadata.includes('${{'));
-  const spec = "github.event_name == 'workflow_run'";
+  const reviewed = "github.event_name == 'workflow_run'";
   const decision = { STEP: '${{ inputs.step }}', EXECUTION_SHA: '${{ inputs.execution_sha }}' };
   return {
     if: PREPARE,
     'runs-on': 'ubuntu-24.04',
     outputs: {
-      name: '${{ steps.intent.outputs.name || steps.spec.outputs.name }}',
-      head: '${{ steps.intent.outputs.head || steps.spec.outputs.head }}',
-      base: "${{ github.event_name == \'workflow_dispatch\' && github.sha || steps.spec.outputs.base }}",
+      name: '${{ steps.intent.outputs.name || steps.reviewed.outputs.name }}',
+      head: '${{ steps.intent.outputs.head || steps.reviewed.outputs.head }}',
+      base: "${{ github.event_name == \'workflow_dispatch\' && github.sha || steps.reviewed.outputs.base }}",
     },
     steps: [
       {
@@ -257,29 +263,35 @@ function preparation(job?: Job) {
       },
       {
         name: 'Verify the reviewed artifact belongs to this run and decision',
-        if: spec,
-        env: { GH_TOKEN: '${{ github.token }}', ARTIFACT_ID: '${{ inputs.artifact_id }}', ...decision },
+        if: reviewed,
+        env: {
+          GH_TOKEN: '${{ github.token }}',
+          ARTIFACT_ID: '${{ inputs.artifact_id }}',
+          STAGE: '${{ inputs.stage }}',
+          ...decision,
+        },
         shell: 'bash',
         run: metadata,
       },
       {
         uses: 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333',
-        if: spec,
+        if: reviewed,
         with: {
           'artifact-ids': '${{ inputs.artifact_id }}',
-          path: '${{ runner.temp }}/reviewed-spec',
+          path: '${{ runner.temp }}/reviewed-stage',
           'digest-mismatch': 'error',
         },
       },
       {
-        name: 'Verify the three blobs and push the Spec proposal',
-        if: spec,
-        id: 'spec',
+        name: 'Verify the three blobs and push the reviewed proposal',
+        if: reviewed,
+        id: 'reviewed',
         env: {
           GITHUB_TOKEN: '${{ github.token }}',
           ...decision,
           FILES_SHA256: '${{ inputs.files_sha256 }}',
-          SPEC_DIRECTORY: '${{ runner.temp }}/reviewed-spec',
+          STAGE: "${{ inputs.stage || 'spec' }}",
+          STAGE_DIRECTORY: '${{ runner.temp }}/reviewed-stage',
         },
         run: './aos -- node scripts/prepare-spec.mjs',
       },
@@ -298,6 +310,7 @@ function assertDelivery(doc: Workflow, stage: boolean): void {
           workflow_call: {
             inputs: {
               step: { required: true, type: 'string' },
+              stage: { type: 'string' },
               execution_sha: { type: 'string' },
               artifact_id: { type: 'string' },
               files_sha256: { type: 'string' },
@@ -338,6 +351,7 @@ function assertDelivery(doc: Workflow, stage: boolean): void {
               ...(stage
                 ? {
                     STEP: '${{ needs.prepare.outputs.name }}',
+                    STAGE: '${{ inputs.stage }}',
                     EXECUTION_SHA: '${{ inputs.execution_sha }}',
                     BASE_SHA: '${{ needs.prepare.outputs.base }}',
                     HEAD_SHA: '${{ needs.prepare.outputs.head }}',
@@ -375,8 +389,10 @@ function eventsOfPrivileged(files: Record<string, string>): Record<string, strin
       ...secrets.filter((name) => !RULE_IDENTIFIER.test(name)),
       ...keys(doc).filter((key) => STORED_CREDENTIAL.test(key)),
     ];
-    const delivery = file === DELIVERY || file === INTENT_DELIVERY || file === STAGE_DELIVERY;
-    if (file === INTENT_DELIVERY) assertIntentCaller(doc);
+    const delivery =
+      file === DELIVERY || file === INTENT_DELIVERY || file === STAGE_DELIVERY || file === BUILD_DELIVERY;
+    if (file === BUILD_DELIVERY) assertBuildDelivery(doc);
+    else if (file === INTENT_DELIVERY) assertIntentCaller(doc);
     else if (delivery) assertDelivery(doc, file === STAGE_DELIVERY);
     assert.deepEqual(credentials, delivery ? [DELIVERY_KEY] : [], `${file} names an unexpected credential`);
     if (secrets.some((name) => WORKFLOW_RUN_RULE.test(name))) {
@@ -464,12 +480,24 @@ const THE_JOB = '    runs-on: ubuntu-24.04\n';
 const withStep = (yaml: string, step: string): string => at(yaml, '    steps:\n', `    steps:\n${step}`);
 
 const MAIN_BREAKS: Record<string, (yaml: string) => string> = {
+  'that ignores the Build digest': (yaml) =>
+    at(yaml, 'BUNDLE_SHA256: ${{ inputs.bundle_sha256 }}', 'BUNDLE_SHA256: ignored'),
+  'that skips the Build Gate': (yaml) => at(yaml, "needs.gate.result == 'success'", 'true'),
+  'that mixes Build attempts': (yaml) => at(yaml, 'inputs.stage_attempt == github.run_attempt', 'true'),
+  'that delegates the App key to the Gate': (yaml) =>
+    at(
+      yaml,
+      'GITHUB_TOKEN: ${{ github.token }}',
+      'GITHUB_TOKEN: ${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}',
+    ),
   'that accepts a different caller': (yaml) =>
     at(yaml, 'loop-stage.yml@refs/heads/main', 'other.yml@refs/heads/main'),
   'that changes the downloaded artifact': (yaml) =>
     at(yaml, 'artifact-ids: ${{ inputs.artifact_id }}', 'artifact-ids: 5'),
   'that bypasses the file digest': (yaml) =>
     at(yaml, 'FILES_SHA256: ${{ inputs.files_sha256 }}', 'FILES_SHA256: other'),
+  'that prepares the wrong reviewed stage': (yaml) =>
+    at(yaml, "STAGE: ${{ inputs.stage || 'spec' }}", 'STAGE: plan'),
   'that grants content writes to the stage App': (yaml) =>
     at(yaml, 'permission-contents: read', 'permission-contents: write'),
   'that prepares a different commit': (yaml) => at(yaml, 'ref: ${{ github.sha }}', 'ref: main'),

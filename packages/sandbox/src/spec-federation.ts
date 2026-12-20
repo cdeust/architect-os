@@ -2,6 +2,7 @@ import { addAbortListener } from 'node:events';
 import { Readable } from 'node:stream';
 import { z } from 'zod';
 import { readCapped } from './capped.js';
+import type { CredentialSource } from './auth-proxy.js';
 
 const audience = 'https://api.anthropic.com';
 const visible = z.string().regex(/^[!-~]+$/);
@@ -58,13 +59,14 @@ interface Lease {
 }
 
 /** One exchange per provider, shared only by callers whose individual turn is still live. */
-export function specFederation(
+function federation(
   env: Readonly<Record<string, string | undefined>>,
   transport: typeof fetch = fetch,
   now: () => number = performance.now.bind(performance),
 ) {
   const { settings, endpoint } = configuration(env);
   let cached: Lease | undefined;
+  let rejectedToken: string | undefined;
   let pending: { controller: AbortController; result: Promise<Lease>; users: number } | undefined;
 
   async function exchange(signal: AbortSignal): Promise<Lease> {
@@ -95,7 +97,7 @@ export function specFederation(
     return { token: access_token, expires: start + expires_in * 1000 };
   }
 
-  return async (signal: AbortSignal): Promise<string> => {
+  const token = async (signal: AbortSignal): Promise<string> => {
     try {
       signal.throwIfAborted();
       if (cached && now() < cached.expires) return cached.token;
@@ -112,7 +114,9 @@ export function specFederation(
           void current.result.then(resolve, reject);
         });
         signal.throwIfAborted();
-        if (now() >= lease.expires) throw refused();
+        // All waiters, including a new request sharing the refresh, must reject the same refused lease.
+        if (now() >= lease.expires || lease.token === rejectedToken) throw refused();
+        rejectedToken = undefined;
         cached = lease;
         return lease.token;
       } finally {
@@ -127,4 +131,36 @@ export function specFederation(
       throw refused();
     }
   };
+  // A 401 for a previous lease must not evict the replacement another request has already obtained.
+  function invalidate(rejected?: string) {
+    if (cached && cached.token === rejected) {
+      rejectedToken = rejected;
+      cached = undefined;
+    }
+  }
+  return { token, invalidate };
+}
+
+export function specFederation(
+  env: Readonly<Record<string, string | undefined>>,
+  transport?: typeof fetch,
+  now?: () => number,
+) {
+  return federation(env, transport, now).token;
+}
+
+/** The trusted launcher supplies the session deadline, including preflight. No checkout or local login selects it. */
+export function stepFederation(
+  env: Readonly<Record<string, string | undefined>>,
+  signal: AbortSignal,
+  transport?: typeof fetch,
+  now?: () => number,
+): CredentialSource {
+  const { token, invalidate } = federation(env, transport, now);
+  const read = async (rejected?: string, request?: AbortSignal) => {
+    invalidate(rejected);
+    const accessToken = await token(request ? AbortSignal.any([signal, request]) : signal);
+    return { accessToken };
+  };
+  return Object.assign(read, { federation: { signal, invalidate } });
 }

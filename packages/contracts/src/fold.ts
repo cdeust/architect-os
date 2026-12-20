@@ -12,6 +12,12 @@ const folded = (path: string): string => path.normalize('NFD').toLowerCase().toU
 /** `a` and `b` name the same path, or one is a folder that holds the other. */
 const meets = (a: string, b: string): boolean => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
 
+/** A new folder needs both its own name and all file ancestors free, including volume aliases. */
+export function occupiedFolder(files: readonly string[], folder: string): boolean {
+  const anchor = folded(folder);
+  return files.some((path) => meets(folded(path), anchor));
+}
+
 /** The first path of the tree that, folded, meets one of the anchors without meeting it as written. */
 export function foldedPath(paths: readonly string[], anchors: readonly string[]): string | undefined {
   return paths.find((path) =>

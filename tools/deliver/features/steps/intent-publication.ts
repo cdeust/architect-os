@@ -45,6 +45,8 @@ const reply = (value: unknown) => ({ stdout: JSON.stringify(value) });
 
 function intentTarget(condition: string): Target {
   const target = JSON.parse(readFileSync(COMMITTED_TARGET, 'utf8')) as Target;
+  if (condition === 'committed App') return target;
+  target.requires.identity = 'operator';
   // A proposal authored by the operator needs a second declared reviewer in this fixture.
   if (condition !== 'only operator') target.operators = [3167767, 7];
   return target;
@@ -88,7 +90,11 @@ Given('the launcher and the forge for a {string} intent', function (condition: s
     a.deps = { ...a.deps, env: { ARCHITECT_OS_HOST_XDG_CONFIG_HOME: 'invalid' } };
   this.state['proposal'] = a;
   const prefix = 'repos/' + REPO + '/';
-  const pr = { ...pullText(7, HEAD, TIP), base: { ref: STEP } };
+  const pr = {
+    ...pullText(7, HEAD, TIP),
+    base: { ref: STEP },
+    body: 'Review steps/_review/demo/intent.md. A different declared developer must approve this revision before merge.',
+  };
   const answers = gh.prefix[1]!;
   const api = JSON.parse(readFileSync(answers, 'utf8'));
   const refs = prefix + 'git/matching-refs/heads/';

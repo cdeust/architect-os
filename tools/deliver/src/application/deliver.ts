@@ -51,6 +51,8 @@ export type Pace = Pick<DeliverConfig, 'pollSeconds' | 'pullRequestPolls'>;
 export interface DeliverOptions {
   readonly name: string;
   readonly until: 'end' | 'ci';
+  /** Separate hosted attempts after a failed Gate or a reverted Plan. */
+  readonly trialPerCommit?: true;
   /** SHA-256 of the target description bytes applied by this delivery. */
   readonly targetSha256: string;
 }
@@ -118,8 +120,10 @@ function refuse(reason: Reason): Start {
 function branchesOf(
   options: DeliverOptions,
   target: Target,
+  hash: string,
 ): { trial: string; work: string } | { reason: Reason } {
-  const trial = trialBranch(target.trialPrefix, options.name);
+  const prefix = options.trialPerCommit ? `${target.trialPrefix}${hash}-` : target.trialPrefix;
+  const trial = trialBranch(prefix, options.name);
   // The name passed the expression of the trial branch: the work branch is the other prefix and the same name.
   const work = `${target.workPrefix}${options.name}`;
   if (trial === undefined || trial === work) return { reason: "nom de branche d'essai refusé" };
@@ -179,7 +183,7 @@ function prerequisites(
   if (!repository.isClean()) return refuse('arbre non propre');
   const hash = repository.head();
   if (!/^[0-9a-f]{40}$/.test(hash)) return refuse('empreinte de commit invalide');
-  const branches = branchesOf(options, target);
+  const branches = branchesOf(options, target, hash);
   if ('reason' in branches) return refuse(branches.reason);
   const record = recordOf(hash, options.name, repository, parseRecord);
   if (typeof record === 'string') return refuse(record);
@@ -291,9 +295,15 @@ function prerequisites(
 }
 
 /** Phase 2. */
-function pushTrial(hash: string, trial: string, start: Started, repository: Repository): Stop | undefined {
+function pushTrial(
+  hash: string,
+  trial: string,
+  start: Started,
+  repository: Repository,
+  createOnly?: true,
+): Stop | undefined {
   start.intend({ kind: 'push', branch: trial });
-  if (repository.push(hash, trial) === 'refused') {
+  if (repository.push(hash, trial, createOnly) === 'refused') {
     return { phase: "branche d'essai", reason: "push de la branche d'essai refusé" };
   }
   return undefined;
@@ -471,7 +481,7 @@ async function play(
   const { gate } = target.requires;
   if (ci !== undefined) {
     progress.phase("branche d'essai");
-    const trial = pushTrial(entry.hash, ci.trial, start, repository);
+    const trial = pushTrial(entry.hash, ci.trial, start, repository, options.trialPerCommit);
     if (trial !== undefined) return trial;
   }
   if (gate === 'none') entry.gate = 'none declared';
@@ -496,7 +506,7 @@ async function play(
     progress.phase('rangement');
     // The branch deleted is the one this run recorded the push of, in phase 2: its ownership is in the log.
     start.intend({ kind: 'delete', branch: ci.trial });
-    repository.deleteRemoteBranch(ci.trial);
+    repository.deleteRemoteBranch(ci.trial, entry.hash);
   }
   return undefined;
 }

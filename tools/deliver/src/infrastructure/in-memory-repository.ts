@@ -115,11 +115,11 @@ export class InMemoryRepository implements Repository {
     return this.reaches(ancestor, descendant);
   }
 
-  push(hash: string, branch: string): 'pushed' | 'refused' {
+  push(hash: string, branch: string, createOnly?: true): 'pushed' | 'refused' {
     this.journal.record('push', hash, branch);
     this.interrupt('push', branch, 'before');
     const current = this.remotes.get(branch);
-    if (this.refusing.has(branch) || (current !== undefined && !this.reaches(current, hash)))
+    if (this.refusing.has(branch) || (current !== undefined && (createOnly || !this.reaches(current, hash))))
       return 'refused';
     this.remotes.set(branch, hash);
     this.interrupt('push', branch, 'after');
@@ -154,9 +154,10 @@ export class InMemoryRepository implements Repository {
     );
   }
 
-  deleteRemoteBranch(branch: string): void {
+  deleteRemoteBranch(branch: string, expected: string): void {
     this.journal.record('delete', branch);
     this.interrupt('delete', branch, 'before');
+    if (this.remotes.get(branch) !== expected) throw Error('trial moved');
     this.remotes.delete(branch);
     this.interrupt('delete', branch, 'after');
   }

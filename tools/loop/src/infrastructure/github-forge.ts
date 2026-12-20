@@ -188,6 +188,16 @@ export class GitHubForge implements ForgeReader {
       : tree.tree.filter((entry) => entry.type !== 'tree').map((entry) => entry.path);
   }
 
+  /** The hosted Build checks the seven review files against the same snapshot before reading them. */
+  async regularFiles(sha: string): Promise<readonly string[] | Truncated> {
+    const { truncated, tree } = await this.entries(sha);
+    if (truncated) return 'truncated';
+    if (new Set(tree.map((entry) => entry.path)).size !== tree.length) throw unreadable('tree', 'ambiguous');
+    return tree
+      .filter((entry) => entry.type === 'blob' && entry.mode === '100644')
+      .map((entry) => entry.path);
+  }
+
   async file(sha: string, path: string, limit: number): Promise<Uint8Array | undefined> {
     const { truncated, tree } = await this.entries(sha);
     const entry = tree.find((item) => item.path === path);

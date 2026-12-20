@@ -1,12 +1,18 @@
 # Prepare and approve one Step input bundle
 
-## Plan input from a reviewed Spec
+## Hosted Plan on GitHub
 
-The [Plan adapter](../scripts/hosted-plan.mjs) reads `spec.md`, `define.json` and `define-review.json` at the selected Spec merge commit. It checks the accepted intent, the original review and the launcher policy before starting a fresh producer session. A reviewed result produces `plan.md`, `policy.json` and `reviewed-plan.json` under `steps/_review/<step>/`. The [reader](design/journal/362.md) reconstructs the Plan from these files and checks the original Spec again.
+**Hosted verification pending.** The [workflow](../.github/workflows/loop-stage.yml) selects Plan after a declared developer approves and merges the complete Spec PR. The [pinned producer](../tools/define/producer.json) includes the continuation contract from [Spec #497](https://github.com/cdeust/ai-architect-mcp-spec/pull/497). [The local replay](design/journal/388.md) used the same bundle for both stages with simulated model responses. A hosted Plan PR is still unverified.
 
-This adapter is not yet connected to a GitHub job. It requires the `reviewed_define_v1` input from [Spec #497](https://github.com/cdeust/ai-architect-mcp-spec/pull/497). The [pinned producer](../tools/define/producer.json) still supports only the hosted Define stage. The [offline exercise](design/journal/369.md) used simulated model responses. A Plan package alone grants no permission to build.
+The launcher reads `intent.md`, `spec.md`, `define.json` and `define-review.json` from `steps/_review/<name>/` at the selected merge. A [fresh MCP session](define.md#what-the-plan-job-receives) drafts and independently reviews a Plan for the same Define. The [stage reader](../tools/plan/src/application/plan-stage.ts) checks the original scope review and requires the Plan to cover the acceptance criteria in Define order. It renders and rereads the three proposed files together.
 
-## Local preparation and approval
+- `plan.md` is the page for developer review. Its manifest fingerprint binds the proposal, review and policy.
+- `reviewed-plan.json` retains the producer’s reviewed Plan bytes and the original Define run ID.
+- `policy.json` retains the exact execution policy from the [trusted launcher](../scripts/planning-launcher.mjs). An edited policy fails verification even if it parses.
+
+The App proposes only those files on `plan/<name>/<execution_sha>` against `step/<name>`. Approve the exact head and merge the complete package. A reviewed revert must remove all three files together. The [Build reader](design/journal/368.md) checks all seven files and their history. [Build and delivery](design/journal/383.md) require the original base to match the trusted launcher on main. A later change to main or a revert during trial CI stops publication. The hosted proof remains pending.
+
+## Supervised preparation
 
 After installing the pinned dependencies and running `./aos -- npm run typecheck`, select a trusted installed producer bundle and a saved run whose specification has passed the readiness check at the producer's pending implementation gate. For a compatible producer, save the accepted JSON output of [Define](define.md) and the verified proposal for the same run and Step. Keep the exact file bytes, including the trailing newline.
 

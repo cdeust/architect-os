@@ -1,19 +1,27 @@
 import './require-run.mjs';
 import { appendFileSync } from 'node:fs';
+import { trialBranch } from '../tools/deliver/dist/src/domain/trial.js';
 
 const repository = 'cdeust/architect-os';
 const api = 'https://api.github.com/repos/' + repository;
-const name = 'loop / Spec attempt';
 const invalid = 'SPEC_ATTEMPT_HISTORY_INVALID';
 const occupied = 'SPEC_ATTEMPT_ALREADY_STARTED';
+const stale = 'BUILD_DESTINATION_NOT_INTEGRATED';
 
 // https://docs.github.com/en/rest/checks/runs#list-check-runs-for-a-git-reference
 // The workflow serializes decisions for this step. Checks do not enforce a unique name.
 // Never clear a reservation, including one whose create response the runner lost.
 export async function assertFreshSpecAttempt(env, transport = fetch) {
+  if (env.STAGE !== 'spec' && env.STAGE !== 'plan' && env.STAGE !== 'build') throw Error(invalid);
+  if (env.STAGE === 'build' && (!/^[0-9a-f]{40}$/.test(env.BASE_SHA) || env.GITHUB_SHA !== env.BASE_SHA))
+    throw Error(stale);
+  const label = { spec: 'Spec', plan: 'Plan', build: 'Build' }[env.STAGE];
+  const name = 'loop / ' + label + ' attempt';
   const { GITHUB_TOKEN: token, EXECUTION_SHA: sha, GITHUB_RUN_ID: run, GITHUB_RUN_ATTEMPT: attempt } = env;
   if (
     env.GITHUB_REPOSITORY !== repository ||
+    typeof env.STEP !== 'string' ||
+    !trialBranch('', env.STEP) ||
     !token ||
     !/^[0-9a-f]{40}$/.test(sha) ||
     !/^[1-9][0-9]*$/.test(run) ||
@@ -68,7 +76,7 @@ export async function assertFreshSpecAttempt(env, transport = fetch) {
   const { data: created } = await request('/check-runs', {
     ...check,
     output: {
-      title: 'Spec generation reserved',
+      title: label + ' generation reserved',
       summary:
         'Reserved by [this attempt](https://github.com/' +
         repository +
@@ -92,9 +100,10 @@ if (import.meta.main) {
   try {
     if (!process.env.GITHUB_OUTPUT) throw Error(invalid);
     const attempt = await assertFreshSpecAttempt(process.env);
-    appendFileSync(process.env.GITHUB_OUTPUT, 'spec_attempt=' + attempt + '\n');
+    appendFileSync(process.env.GITHUB_OUTPUT, 'stage_attempt=' + attempt + '\n');
   } catch (error) {
-    console.error(error?.message === occupied ? occupied : invalid);
+    const code = error?.message;
+    console.error(code === occupied || code === stale ? code : invalid);
     process.exitCode = 1;
   }
 }

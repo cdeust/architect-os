@@ -3,7 +3,7 @@
   "slot": 6,
   "title": "Bind the committed intent to the Plan",
   "status": "gap",
-  "text": "§370: the App proposes intent.md under steps/_review/<name>/. Linking it through an approved Plan to the Step remains open.",
+  "text": "§372. The Build decision binds the intent, base and Plan merge. The hosted path to a completed Step remains unproven.",
   "practice": {
     "name": "Capture intent",
     "pages": "p. 11-13"

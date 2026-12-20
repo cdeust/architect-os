@@ -1,9 +1,9 @@
 {
   "anchor": "approve-admit",
   "slot": 7,
-  "title": "Run Plan and Build after approval",
+  "title": "Verify the hosted loop through Build",
   "status": "next",
-  "text": "The check selects the stage at the reviewed merge. GitHub still needs jobs to propose the Plan, then build from its approved revision.",
+  "text": "§383. Verify the reviewed PRs, the isolated Gate and the App's trial push on GitHub.",
   "practice": {
     "name": "Requirements & design",
     "pages": "p. 16"

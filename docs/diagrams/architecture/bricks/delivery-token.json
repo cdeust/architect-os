@@ -3,7 +3,7 @@
   "slot": 11,
   "title": "The host issues the delivery token",
   "status": "next",
-  "text": "The host signs for a one-hour installation token, bound to the target repository, from a key no session reads.",
+  "text": "Verify the delivery App's identity and write access for the trial push and final PR in this repository.",
   "practice": {
     "name": "CI/CD",
     "pages": "p. 44-46"

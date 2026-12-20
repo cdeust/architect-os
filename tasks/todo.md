@@ -1,5 +1,11 @@
 # Orchestration delivery queue
 
+## Check the refusal boundaries on PR #360
+
+- [x] Inspect all 16 mutation lanes and separate the 22 surviving mutations from the expected canary results.
+- [x] Verify when Build stops reading from the forge and replay the changed boundaries locally.
+- [ ] Confirm the combined changes on the GitHub Gate before requesting review.
+
 ## Run the playbook on GitHub
 
 - [ ] Verify the Spec identity after human and resolver merges without inference.
@@ -7,6 +13,26 @@
 - [ ] Read the merged Define on another runner, review the Plan and open its PR.
 - [ ] Bind the build to the merged Plan, review its changes and open the final PR.
 - [ ] Verify a revert PR and the next decision. Keep optional impact previews outside this run.
+- [ ] After a complete hosted run, reconcile the README text and diagram sources in Architect OS, Codebase and Spec with the observed sequence and responsibilities.
+
+## Plan and Build from the reviewed branch
+
+- [x] Reuse the planning launcher and the reservation for a separate Plan attempt on the accepted Spec merge.
+- [x] Read the seven approved blobs and verify the developer's decision again before recording the approval.
+- [x] Fetch only the validated revision and prepare the Build worktree from the trusted launcher.
+- [x] Bind both Step roles to the federated proxy and verify refusal through the real Step reader.
+- [x] Verify a single passed child on both sides of the Git handoff, with a fresh admission on the receiving side.
+- [ ] Keep execution of produced code and the publication credential in separate jobs. Verify the gate where it ran.
+- [x] Verify and pin the [merged Spec producer](../docs/design/journal/388.md) for both planning jobs.
+- [ ] Confirm the full handoff on GitHub.
+
+### Review
+
+The [Plan trial](../docs/design/journal/373.md) produced six files in two processes with simulated HTTP replies. The [Build trial](../docs/design/journal/374.md) read the receipt in an isolated account and committed a refusal on the expected parent. Neither trial used the model service.
+
+The [Step handoff](../docs/design/journal/376.md) used the real local proxies and simulated the two model processes. A refusal returned status 1. Hosted execution, the candidate gate and publication remain unverified.
+
+The [transfer trial](../docs/design/journal/378.md) reproduced the admission under a second test account at the same checkout path and checked the exact commit. No private directory travelled with it.
 
 **Review.** [Journal §351](../docs/design/journal/351.md) records the missed resolver merge and the replay against the actual commits. A successful exchange on GitHub remains required.
 
@@ -317,6 +343,14 @@ The hosted gate later judged these lines (journal section 111):
 
 Le lancement réel sur macOS a vérifié onze chemins sur le volume externe et la suppression du répertoire personnel libéré à l’admission suivante. Les scénarios vérifient aussi le refus du périphérique du compte avant le nettoyage. La publication et le retrait du worktree sont attestés séparément après le push.
 
+## Read the approved Build inputs at one commit
+
+- [x] Check the trusted base and the complete first-parent delta without a checkout.
+- [x] Verify the seven approved blobs, independent intent digests and launcher policy.
+- [x] Exercise the read-only contract and record its limits in §368.
+
+**Review.** [Journal §368](../docs/design/journal/368.md) records the verified handoff and its limits. Admission and a real hosted run remain separate.
+
 ## Publish reviewed Spec files through the delivery App
 
 - [x] Bind the downloaded files to the decision, run and reviewed bytes.
@@ -373,12 +407,33 @@ Les [contrôles structurels](../docs/design/journal/367.md) et les [contrôles d
 
 Le 20 décembre, aucune branche distante `step/*` ou `intent/*` ne restait à migrer. Le test des droits trie les noms des jobs puis les joint par une espace. La cellule `generate-spec spec-identity` correspond aux deux jobs déclarés. Après régénération, les 901 scénarios ciblés passent, ainsi que le formatage, les types et le contrôle d’architecture. La preuve attendue sur GitHub reste celle du [§366](../docs/design/journal/366.md).
 
+## §372 · Décision Build relue avant la préparation de Step
+
+- [x] Transmettre la base de la chaîne validée, même après un mouvement de main.
+- [x] Relire la forge avant de remettre la décision au lecteur des sept fichiers.
+- [x] Éprouver les refus de version, de revue et de forge sans créer d’autorisation.
+
+### Revue
+
+La [relecture de la décision](../docs/design/journal/372.md) retrouve la base du Build et vérifie à nouveau les fusions et les approbations des trois PR. Les scénarios locaux couvrent le déplacement des branches et les refus. Le rejeu transversal sur l’API locale reconstitue les entrées de Step à partir des sept fichiers et refuse un Plan substitué ou une approbation retirée. L’admission attend encore une entrée de confiance reliant les deux outils.
+
+## Remise du Build à la porte de livraison
+
+- [x] Refuser une destination non intégrée avant toute dépense du Build ([§379](../docs/design/journal/379.md)).
+- [x] Reprendre le paquet du producteur dans un dépôt Git indépendant, sans transmettre les reçus privés.
+- [x] Exiger le verdict de la porte sur le commit livré et sa destination exacte ([§380](../docs/design/journal/380.md)).
+- [ ] Vérifier séparément la publication et les contrôles de la branche d’essai sur GitHub.
+
+### Revue
+
+Sur le volume, les 157 scénarios de livraison, du Build et des paquets passent avec leurs 611 étapes. Les 74 mutations ciblées des lignes TypeScript de la porte sont détectées après distinction entre cible illisible et exigence invalide. Les deux contrôles du [§379](../docs/design/journal/379.md) précèdent l’émission du reçu. Le job hébergé et son isolement restent à vérifier.
+
 ## §381 — Distinguer les arrêts du job de Spec
 
 - [x] Vérifier le run 50587819587, les deux résultats terminaux et l’absence d’artefact.
 - [x] Distinguer les arrêts de traitement des revues à reprendre avec des compteurs issus du journal de l’hôte.
 - [x] Vérifier les refus, la confidentialité et la conservation des contrôles de publication hors réseau.
-- [ ] Vérifier la CI sur la révision publiée.
+- [x] Vérifier la CI sur la révision publiée et le [Gate de la fusion](https://github.com/cdeust/architect-os/actions/runs/50592855202).
 
 ### Revue
 
@@ -389,12 +444,34 @@ Les 1 284 scénarios de Define, de publication et des diagrammes passent. Après
 - [x] Relire la version retenue de la Spec et sa revue à partir des octets Git.
 - [x] Démarrer une session indépendante et contrôler le paquet du Plan à sa sortie.
 - [x] Vérifier séparément le transport, le paquet et la compatibilité avec Define sur la version de main intégrée.
-- [ ] Après intégration de Spec #497, épingler son producteur et vérifier le parcours hébergé.
+- [x] Épingler le producteur de Spec #497 et vérifier son téléchargement.
+- [ ] Vérifier le parcours hébergé avec ce producteur.
 
 ### Revue
 
-Sur la base de la #358, les deux cas où le Plan s’arrête avant sa première invocation vérifient explicitement l’absence de réservation et de reçu. Les 1 505 scénarios de Define, Plan et de leurs adaptateurs passent. Sur 344 mutations ciblées, Stryker en a tué 333 et 11 ont provoqué une erreur à l’exécution. Aucune n’a survécu. Le pilote de production reste épinglé à la version précédente.
+Sur la base de la #358, les deux cas où le Plan s’arrête avant sa première invocation vérifient explicitement l’absence de réservation et de reçu. Les 1 505 scénarios de Define, Plan et de leurs adaptateurs passent. Sur 344 mutations ciblées, Stryker en a tué 333 et 11 ont provoqué une erreur à l’exécution. Aucune n’a survécu. Le [rejeu du §388](../docs/design/journal/388.md) vérifie la version intégrée après la fusion de Spec #497.
 
-## Après la preuve de bout en bout
+## §383 — Du Plan approuvé à la livraison sur GitHub
 
-- [ ] Relire les trois README et mettre en accord textes, sources des diagrammes et rendus avec le parcours observé sur GitHub dans Architect OS, Codebase et Spec.
+- [x] Réserver le Build pour la révision approuvée et conserver les limites du constructeur et de la revue.
+- [x] Faire vérifier le paquet dans un job sans jeton de modèle ni clé de livraison.
+- [x] Reprendre le même paquet depuis le lanceur de main et exiger la même tentative pour la publication protégée.
+- [x] Vérifier les permissions, les refus et les liaisons entre jobs sur des copies altérées, sans appel externe.
+- [ ] Valider les contrôles de la branche d’essai et la PR sur GitHub après intégration du producteur Plan.
+
+### Revue
+
+Les contrats des workflows et du paquet passent localement. Sur 1 454 scénarios de livraison et d’intégration, 1 434 ont réussi et les 20 admissions du Build ont refusé la cible App encore absente du commit du lanceur. Ces 20 scénarios passent sur le commit qui enregistre la cible. Aucune exception à la vérification des octets n’a été ajoutée.
+
+## Suite du parcours
+
+- [x] §384. Vérifier la reprise après un essai interrompu et protéger la branche d’essai contre un déplacement pendant le rangement.
+- [x] §385. Contrôler le rapport retourné par la forge à la création et à la reprise de la PR.
+- [ ] Confirmer sur GitHub le parcours complet, les décisions aux fusions et le retour arrière.
+- [ ] Une fois ce parcours démontré, confronter les trois README à ses preuves. Mettre à jour le texte, les sources des schémas et leurs rendus dans Architect OS, ai-architect-mcp-spec et ai-architect-mcp-codebase.
+
+### Revue
+
+Trois scénarios ont reproduit la collision et le retrait d’une branche déplacée. Après correction, les 33 scénarios ciblés passent avec leurs 104 étapes et le typage est vert. Le [journal](../docs/design/journal/384.md) distingue les observations sur Git et la vérification hébergée restante.
+
+Les 106 scénarios de publication et de reprise passent après les quatre refus manquants reproduits au [§385](../docs/design/journal/385.md). Les contrats de création, de retrait et de restitution du rapport détectent les 75 mutations ciblées.

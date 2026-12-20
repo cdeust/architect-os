@@ -5,15 +5,16 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { INTENT_MAX_BYTES } from '@architect-os/contracts';
-import { githubForge, runLoop, TARGET_FILE } from '../../src/main.js';
+import { githubForge, runLoop, TARGET_FILE, verifyBuildDispatch } from '../../src/main.js';
 import { loopEvent } from '../../src/infrastructure/workflow-event.js';
 import { startGitHub, type GitHubServer } from './github-server.js';
-import { artifactFiles, BRANCH, documentPath, REPOSITORY, Story } from './story.js';
+import { artifactFiles, BRANCH, documentPath, OPERATOR, REPOSITORY, Story, STRANGER } from './story.js';
 import { Given, REPOSITORY_ROOT, Then, When, type LoopWorld } from './support.js';
 
 interface Scene {
   event: Record<string, unknown>;
   story?: Story;
+  base?: string;
   target?: Record<string, unknown>;
   env: Record<string, string | undefined>;
   argv: string[];
@@ -128,6 +129,10 @@ Given('the job observes a report after the operator merged {string}', async func
   await stepBranch(this, told);
 });
 
+Given('main moved since the branch was cut', function () {
+  scene(this).story!.push('main', ['main-advanced.md']);
+});
+
 Given('the pull request of the specification is open', function () {
   const told = scene(this).story!;
   told.open(BRANCH, told.refs[BRANCH]!, { paths: artifactFiles('spec') });
@@ -226,6 +231,7 @@ async function stepBranch(world: LoopWorld, told: Story): Promise<void> {
   world.state['loopCommand'] = {
     event: { workflow_run: runOf(told.refs[BRANCH]!) },
     story: told,
+    base: told.refs['main']!,
     target,
     github: server,
     env: {
@@ -272,17 +278,23 @@ Given('the API fails every read of a pull request', function () {
   scene(this).github!.faults.set(`/repos/${REPOSITORY}/pulls/`, { status: 502, body: '{}' });
 });
 
-When('the job runs the command', async function () {
-  const found = scene(this);
-  found.code = await runLoop({
-    argv: found.argv,
+function jobInputs(found: Scene) {
+  return {
     env: found.env,
-    readText: (path) => {
+    readText: (path: string) => {
       if (path === '/run/event.json') return found.eventText ?? JSON.stringify(found.event);
       if (path === TARGET_FILE) return JSON.stringify(found.target);
       if (path === 'tools/plan/intent-form.json') return readFileSync(join(REPOSITORY_ROOT, path), 'utf8');
       throw new Error(`no file ${path}`);
     },
+  };
+}
+
+When('the job runs the command', async function () {
+  const found = scene(this);
+  found.code = await runLoop({
+    argv: found.argv,
+    ...jobInputs(found),
     appendText: (path, text) => {
       if (path === '/run/outputs') {
         found.outputs += text;
@@ -297,6 +309,82 @@ When('the job runs the command', async function () {
   });
 });
 
+Then(
+  'the Build reread after {string} returns {string} without publishing a check',
+  async function (change: string, result: string) {
+    const found = scene(this);
+    const github = found.github!;
+    const story = found.story!;
+    const plan = story.pulls[2]!;
+    const spec = story.pulls[1]!;
+    const original = {
+      step: 'demo',
+      base_sha: found.base!,
+      execution_sha: story.lastDocument!,
+      accepted_intent_v1: { source_sha256: digest(source), feature_sha256: digest(feature) },
+    };
+    const expected = structuredClone(original);
+    const changes: Record<string, () => void> = {
+      'main advances': () => story.push('main', ['main-advanced.md']),
+      'stale Plan approval': () => {
+        story.reviews[plan.number] = [{ reviewer: OPERATOR, state: 'APPROVED', commit: plan.mergeCommit! }];
+      },
+      'revoked Plan approval': () => {
+        story.reviews[plan.number] = [{ reviewer: OPERATOR, state: 'DISMISSED', commit: plan.headSha }];
+      },
+      'undeclared merger': () => {
+        story.pulls[2] = { ...plan, mergedBy: STRANGER };
+      },
+      'withdrawn Spec approval': () =>
+        story.reviews[spec.number]!.push({
+          reviewer: OPERATOR,
+          state: 'CHANGES_REQUESTED',
+          commit: spec.headSha,
+        }),
+      'new branch head': () => story.push(BRANCH, ['new.md']),
+      'wrong event': () => {
+        found.event = { workflow_run: { ...runOf(story.refs[BRANCH]!), event: 'pull_request' } };
+      },
+      'missing target accounts': () => {
+        delete found.target!['operators'];
+      },
+      'another step': () => {
+        expected.step = 'other';
+      },
+      'another execution': () => {
+        expected.execution_sha = story.refs[BRANCH]!;
+      },
+      'another base': () => {
+        expected.base_sha = plan.headSha;
+      },
+      'another source digest': () => {
+        expected.accepted_intent_v1.source_sha256 = digest(feature);
+      },
+      'another feature digest': () => {
+        expected.accepted_intent_v1.feature_sha256 = digest(source);
+      },
+      'substituted intent': () => serveIntent(github, story, 'substituted content'),
+      'API failure': () => github.faults.set(`/repos/${REPOSITORY}/pulls/`, { status: 502, body: 'private' }),
+    };
+    changes[change]!();
+    const start = github.requests.length;
+    const reread = verifyBuildDispatch(expected, jobInputs(found));
+    if (result === 'verified') {
+      const actual = await reread;
+      assert.deepEqual(actual, original);
+      assert.notEqual(actual, expected);
+      assert.notEqual(actual.accepted_intent_v1, expected.accepted_intent_v1);
+      const requests = github.requests.slice(start);
+      for (const pull of story.pulls) {
+        const prefix = '/repos/' + REPOSITORY + '/pulls/' + pull.number;
+        assert.ok(requests.some((r) => r.path === prefix));
+        assert.ok(requests.some((r) => r.path.startsWith(prefix + '/reviews?')));
+      }
+    } else await assert.rejects(reread, { message: result });
+    assert.ok(github.requests.slice(start).every((r) => r.method === 'GET'));
+  },
+);
+
 /** A forge whose every read throws an error that is no refusal of the forge. */
 function failing(message: string): ReturnType<typeof githubForge> {
   const fail = (): never => {
@@ -308,7 +396,10 @@ function failing(message: string): ReturnType<typeof githubForge> {
 
 /** The line a scenario writes, its head and the commit the stage starts from put in. */
 const filled = (found: Scene, line: string): string =>
-  line.replace('<head>', found.story!.refs[BRANCH]!).replace('<since>', found.story!.lastDocument!);
+  line
+    .replace('<head>', found.story!.refs[BRANCH]!)
+    .replace('<since>', found.story!.lastDocument!)
+    .replace('<base>', found.base!);
 
 Then('the command exits {int} and writes {string}', function (code: number, line: string) {
   const found = scene(this);
@@ -347,7 +438,8 @@ Then('the job exports the stage {string} at the validated merge', function (stag
   assert.equal(
     found.outputs,
     `stage=${stage}\nstep_name=demo\nexecution_sha=${found.story!.lastDocument}\n` +
-      `intent_source_sha256=${digest(source)}\nintent_feature_sha256=${digest(feature)}\n`,
+      `intent_source_sha256=${digest(source)}\nintent_feature_sha256=${digest(feature)}\n` +
+      (stage === 'build' ? `base_sha=${found.base}\n` : ''),
   );
 });
 

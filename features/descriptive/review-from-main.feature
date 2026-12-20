@@ -32,6 +32,7 @@ Feature: the Claude reviews run from the files of the default branch
       | gate.yml                   | pull_request                    |
       | intent-delivery.yml        | workflow_dispatch               |
       | stage-delivery.yml         | workflow_call                   |
+      | build-delivery.yml         | workflow_call                   |
       | loop-stage.yml             | workflow_run                    |
 
   Scenario: only the named jobs may ask for an identity token
@@ -48,7 +49,7 @@ Feature: the Claude reviews run from the files of the default branch
       | gate-push.yml              | gate            |
       | gate-run.yml               | sign            |
       | gate.yml                   | gate            |
-      | loop-stage.yml             | generate-spec spec-identity |
+      | loop-stage.yml             | build generate-spec spec-identity |
 
   Scenario Outline: a copy of "<file>" <kind> is refused by the list of the jobs
     Then a copy of "<file>" <kind> is refused by the list of the jobs
@@ -87,8 +88,19 @@ Feature: the Claude reviews run from the files of the default branch
       | stage-delivery.yml         | that accepts a different caller                         |
       | stage-delivery.yml         | that changes the downloaded artifact                    |
       | stage-delivery.yml         | that bypasses the file digest                           |
+      | stage-delivery.yml         | that prepares the wrong reviewed stage                  |
       | stage-delivery.yml         | started by a pull request event too                     |
       | stage-delivery.yml         | without the owner condition                             |
+      | build-delivery.yml         | without the delivery environment                        |
+      | build-delivery.yml         | that exposes the delivery key to the shell              |
+      | build-delivery.yml         | that delegates the App key to the Gate                  |
+      | build-delivery.yml         | that accepts a different caller                         |
+      | build-delivery.yml         | that prepares a different commit                        |
+      | build-delivery.yml         | that changes the downloaded artifact                    |
+      | build-delivery.yml         | that ignores the Build digest                           |
+      | build-delivery.yml         | that skips the Build Gate                               |
+      | build-delivery.yml         | that mixes Build attempts                               |
+      | build-delivery.yml         | started by a pull request event too                     |
       | watch.yml                  | that asks for the delivery key elsewhere                |
       | claude-review.yml          | started by a pull request event too                     |
       | loop-stage.yml             | started by a pull request event too                     |

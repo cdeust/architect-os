@@ -1,0 +1,50 @@
+import './require-run.mjs';
+import { StepNameSchema } from '@architect-os/contracts';
+
+// Each receiver checks the artifact before extraction. It separately verifies the bundle digest.
+// https://docs.github.com/en/rest/actions/artifacts#get-an-artifact
+export async function checkBuildArtifact(env, transport = fetch) {
+  const { ARTIFACT_ID, STEP, EXECUTION_SHA, GITHUB_TOKEN, GITHUB_RUN_ID, GITHUB_SHA } = env;
+  if (
+    !GITHUB_TOKEN ||
+    !/^[1-9][0-9]*$/.test(ARTIFACT_ID) ||
+    !/^[1-9][0-9]*$/.test(GITHUB_RUN_ID) ||
+    !StepNameSchema.safeParse(STEP).success ||
+    !/^[0-9a-f]{40}$/.test(EXECUTION_SHA) ||
+    !/^[0-9a-f]{40}$/.test(GITHUB_SHA)
+  )
+    throw Error('BUILD_ARTIFACT_INVALID');
+  const response = await transport(
+    'https://api.github.com/repos/cdeust/architect-os/actions/artifacts/' + ARTIFACT_ID,
+    {
+      headers: { authorization: 'Bearer ' + GITHUB_TOKEN },
+      redirect: 'error',
+    },
+  );
+  if (response.status !== 200) {
+    await response.body?.cancel();
+    throw Error('BUILD_ARTIFACT_UNAVAILABLE');
+  }
+  const value = await response.json();
+  const run = value?.workflow_run;
+  if (
+    value?.expired !== false ||
+    !Number.isSafeInteger(value.id) ||
+    String(value.id) !== ARTIFACT_ID ||
+    value.name !== 'build-' + STEP + '-' + EXECUTION_SHA ||
+    !Number.isSafeInteger(run?.id) ||
+    String(run.id) !== GITHUB_RUN_ID ||
+    run.head_branch !== 'main' ||
+    run.head_sha !== GITHUB_SHA
+  )
+    throw Error('BUILD_ARTIFACT_MISMATCH');
+}
+
+if (import.meta.main) {
+  try {
+    await checkBuildArtifact(process.env);
+  } catch {
+    console.error('BUILD_ARTIFACT_REFUSED');
+    process.exitCode = 1;
+  }
+}

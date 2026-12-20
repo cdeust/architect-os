@@ -1,20 +1,33 @@
-// Git plumbing shared by the two proposal jobs. Only the trusted main checkout runs code.
+// Git plumbing shared by Intent, Spec and Plan. Only the trusted main checkout runs code.
 // The accepted tree is loaded into a private index. Neither checkout nor a clean filter touches its files.
 import { mkdtempSync, rmSync, rmdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { reviewFolder } from '@architect-os/contracts';
+import { completeReviewTree, reviewFolder, PLAN_DOCUMENT, SPEC_DOCUMENT } from '@architect-os/contracts';
 import { isStepName } from '@architect-os/sandbox';
+import { trialBranch } from '../tools/deliver/dist/src/domain/trial.js';
 import { machineIndependentGitEnvironment } from '@architect-os/sandbox/git-closed';
 import { hostGit } from '../packages/sandbox/dist/src/tree-fingerprint.js';
 import { stagePathOccupied } from '../tools/deliver/dist/src/application/propose-intent.js';
 import { tokenConfiguration } from '../tools/deliver/dist/src/infrastructure/git-repository.js';
 
-const address = 'https://github.com/cdeust/architect-os';
+import { address, fetchRevision } from './stage-revision.mjs';
+
+const packages = {
+  intent: ['intent.md'],
+  spec: [SPEC_DOCUMENT, 'define.json', 'define-review.json'],
+  plan: [PLAN_DOCUMENT, 'policy.json', 'reviewed-plan.json'],
+};
+
+// The existing Spec launcher omits the stage. An explicitly supplied value must name a reviewed job.
+export function reviewedStage(kind) {
+  if (kind !== 'spec' && kind !== 'plan') throw Error('STAGE_INVALID');
+  return kind;
+}
 
 // A later unrelated change leaves the proposal's parent alone. Compare each first-parent delta,
 // including merges, so that a modification followed by a revert cannot revive a previous decision.
-function checkAdvance(git, base, tip, name) {
+function checkAdvance(git, base, tip, name, refuse) {
   if (base === tip) return;
   // A force-push may have made the expected base unavailable to this fresh checkout.
   // Ignoring a missing exclusion still requires the last first parent to be exactly base.
@@ -23,7 +36,7 @@ function checkAdvance(git, base, tip, name) {
     .trim()
     .split('\n')
     .at(-1);
-  if (oldest.split(' ')[1] !== base) throw Error('SPEC_BASE_DIVERGED');
+  if (oldest.split(' ')[1] !== base) refuse('BASE_DIVERGED');
   const changed = git([
     'log',
     '--format=',
@@ -37,27 +50,37 @@ function checkAdvance(git, base, tip, name) {
   ])
     .toString()
     .split('\0');
-  if (stagePathOccupied(changed, name)) throw Error('SPEC_BASE_DIVERGED');
+  if (stagePathOccupied(changed, name)) refuse('BASE_DIVERGED');
 }
 
-function checkPaths(git, kind, base, name) {
+function checkPaths(git, kind, base, name, refuse) {
   const dir = reviewFolder(name);
-  const entries = git(['ls-tree', '-r', '-z', base]).toString().split('\0');
-  if (kind === 'spec') {
-    const intent = entries.findIndex(
-      (entry) =>
-        entry.startsWith('100644 blob ') && entry.slice(entry.indexOf('\t') + 1) === dir + '/intent.md',
-    );
-    if (intent < 0) throw Error('SPEC_PATH_OCCUPIED');
-    entries.splice(intent, 1);
+  const required =
+    kind === 'intent' ? [] : kind === 'spec' ? packages.intent : [...packages.intent, ...packages.spec];
+  const pending = new Set(required.map((file) => dir + '/' + file));
+  const inputs = [];
+  const other = [];
+  for (const entry of git(['ls-tree', '-r', '-z', base]).toString().split('\0')) {
+    const tab = entry.indexOf('\t');
+    const path = entry.slice(tab + 1);
+    // Consume each prerequisite once. A duplicate, a case alias or any extra entry stays occupied.
+    if (!pending.delete(path)) other.push(path);
+    else {
+      const [mode, type, object] = entry.slice(0, tab).split(' ');
+      if (type !== 'blob') refuse('PATH_OCCUPIED');
+      inputs.push({ path, mode, object });
+    }
   }
-  if (
-    stagePathOccupied(
-      entries.map((entry) => entry.slice(entry.indexOf('\t') + 1)),
-      name,
-    )
-  )
-    throw Error(kind.toUpperCase() + '_PATH_OCCUPIED');
+  if (pending.size || stagePathOccupied(other, name)) refuse('PATH_OCCUPIED');
+  if (!inputs.length) return;
+  // Query only the selected object sizes. The same contract as the Step index checks modes and limits.
+  const objects = Buffer.from(inputs.map(({ object }) => object + '\n').join(''));
+  const sizes = git(['cat-file', '--batch-check=%(objectsize)'], {}, undefined, objects)
+    .toString()
+    .trim()
+    .split('\n');
+  if (!completeReviewTree(inputs.map((file, i) => ({ ...file, size: Number(sizes[i]) }))))
+    refuse('PATH_OCCUPIED');
 }
 
 function commitFiles(git, kind, base, name, files) {
@@ -127,7 +150,7 @@ function commitFiles(git, kind, base, name, files) {
 }
 
 function validateRef(kind, name, base) {
-  if (typeof name !== 'string' || !isStepName(name) || !/^[a-f0-9]{40}$/.test(base))
+  if (typeof name !== 'string' || !isStepName(name) || !trialBranch('', name) || !/^[a-f0-9]{40}$/.test(base))
     throw Error(kind.toUpperCase() + '_REF_INVALID');
 }
 
@@ -148,7 +171,7 @@ function proposalBase(kind, name, base, token) {
     try {
       return hostGit(kind, cwd, args, env, 60_000, input);
     } catch {
-      if (kind === 'spec' && args[0] === 'push') refuse('PUSH_FAILED');
+      if (kind !== 'intent' && args[0] === 'push') refuse('PUSH_FAILED');
       refuse('GIT_FAILED');
     }
   }
@@ -172,34 +195,26 @@ function proposalBase(kind, name, base, token) {
     if (refs.get(main) !== base) refuse('BASE_MOVED');
   } else {
     if (!tip) refuse('STEP_MISSING');
-    git(
-      [
-        'fetch',
-        '--no-tags',
-        '--no-recurse-submodules',
-        '--no-write-fetch-head',
-        '--no-auto-maintenance',
-        '--refmap=',
-        address,
-        tip,
-      ],
-      auth,
-    );
-    checkAdvance(git, base, tip, name);
+    git(fetchRevision(tip), auth);
+    checkAdvance(git, base, tip, name, refuse);
   }
-  checkPaths(git, kind, base, name);
+  checkPaths(git, kind, base, name, refuse);
   return { git, auth, initial, step, branch, proposal, remoteRefs, refs, tip, refuse };
 }
 
-export function checkSpecBase(name, base, token) {
-  validateRef('spec', name, base);
-  const { refs, proposal } = proposalBase('spec', name, base, token);
-  if (refs.has(proposal)) throw Error('SPEC_PROPOSAL_EXISTS');
+export function checkStageBase(kind, name, base, token) {
+  validateRef(reviewedStage(kind), name, base);
+  const { refs, proposal, refuse } = proposalBase(kind, name, base, token);
+  if (refs.has(proposal)) refuse('PROPOSAL_EXISTS');
 }
 
 export function prepareStage(kind, name, base, token, readFiles) {
+  if (kind !== 'intent') reviewedStage(kind);
   validateRef(kind, name, base);
-  const files = readFiles();
+  const expected = packages[kind];
+  const files = readFiles([...expected]);
+  if (Object.keys(files).length !== expected.length || !expected.every((file) => Object.hasOwn(files, file)))
+    throw Error(kind.toUpperCase() + '_FILE_INVALID');
   const { git, auth, initial, step, branch, proposal, remoteRefs, refs, tip, refuse } = proposalBase(
     kind,
     name,
