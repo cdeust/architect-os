@@ -24,10 +24,13 @@ The [signed Gate](https://github.com/cdeust/architect-os/actions/runs/5063487779
 - [x] Request a draft in the initial hosted POST and check the returned state on creation and reuse.
 - [x] Link the hosted attempt in the rendered body and keep the workstation and stage paths unchanged.
 - [x] Run offline checks and record the boundary of the GitHub evidence.
+- [x] Correct the delivery guides flagged by [Claude](https://github.com/cdeust/architect-os/pull/366#issuecomment-7890816986) and check both publication modes.
 
 ### Review
 
-The [three regression cases](../docs/design/journal/393.md) failed on the parent. The corrected delivery, forge, workflow and stage selections passed 862 scenarios and 2,153 steps. Lint, type checking and architecture checks passed. GitHub last stopped in Define on [#363](https://github.com/cdeust/architect-os/actions/runs/50628298571). The new draft and the full chain have no hosted result. The PR review trust policy remains unchanged.
+The [three regression cases](../docs/design/journal/393.md) failed on `3a97a765`. The corrected delivery, forge, workflow and stage selections passed 862 scenarios and 2,153 steps. Lint, type checking and architecture checks passed. GitHub last stopped in Define on [#363](https://github.com/cdeust/architect-os/actions/runs/50628298571). The new draft and the full chain have no hosted result. The PR review trust policy remains unchanged.
+
+Claude blocked `389f0f4c` on four stale passages in the technical reference and infrastructure guide. The guides now distinguish a ready workstation PR from a hosted draft and a review request from a verdict. The focused documentation and delivery checks passed 69 scenarios and 166 steps.
 
 ## Deliver test server readiness
 
