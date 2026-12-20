@@ -33,3 +33,5 @@ A provider terminal and its token counts establish inference. Before releasing i
 - Avant de solliciter l’opérateur, vérifier le journal et la compatibilité du producteur. Valider le reçu avec son schéma puis conserver les octets reçus. Rejouer le test avec l’ordre des champs du producteur et comparer le fichier complet après reprise.
 
 - Quand une PR modifie un chemin, une commande ou un job, mettre à jour ses instructions et les sources de ses schémas dans la même PR. Régénérer les vues avant la revue. Distinguer ce que le code permet des résultats observés sur GitHub.
+
+- Pour une CLI qui consulte le compte système, isoler aussi ce compte dans le processus d’essai. Un `HOME` temporaire ne déplace pas les reçus de `userInfo().homedir`. Contrôler le chemin réel et l’absence de modification du dossier d’autorité de l’opérateur.

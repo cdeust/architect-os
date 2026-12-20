@@ -1354,6 +1354,7 @@ Given(
     writeFileSync(identity, `fixture-identity-${basename(scripts).replaceAll(' ', '-')}`);
     const committed = JSON.parse(readFileSync(join(ROOT, DELIVERY_TARGET), 'utf8')) as {
       requires: {
+        identity: unknown;
         gate: { command: string[] };
         ci: {
           workflow: string;
@@ -1372,6 +1373,8 @@ Given(
     // commit records the target description of this repository with the gate of the scenario.
     const deliveryLauncher = join(repository, 'launcher');
     fixtureGit(work, 'worktree', 'add', '--quiet', '--detach', deliveryLauncher, parent);
+    // This scenario exercises the operator's gh configuration, independent of the project's own App.
+    committed.requires.identity = 'operator';
     committed.requires.gate.command = [
       process.execPath,
       join(scripts, 'gate.mjs'),
@@ -1570,10 +1573,12 @@ Then('no configuration nor identity of the forge was copied under the runtime ro
   }
 });
 
-// The launcher of a delivery is the checkout that starts it (journal, §152): the real entry, the real npm and the real
-// script, up to the first stop of the delivery, without any forge.
+// The launcher of a delivery is the checkout that starts it (journal, §152). The real CLI runs
+// through npm under the fixture account, up to the first stop of the delivery, without any forge.
 
 interface LauncherForm {
+  /** Private account of the command in the two disposable checkouts. */
+  readonly authority: string;
   /** A checkout that holds the delivery tool and commits its target description: the launcher. */
   readonly launcher: string;
   /** A linked worktree of the same repository, whose commit rewrites that description: the worktree to deliver. */
@@ -1598,24 +1603,43 @@ Given(
   function (check: string) {
     const copy = launcher(this).copy;
     for (const file of DELIVERY_FILES) cpSync(join(ROOT, file), join(copy, file), { recursive: true });
-    // The script of this repository, as it is; the packages it imports are those of this checkout, by links that the
-    // repository of the copy ignores.
+    // The CLI reads the system account, never HOME. Only the fixture process sees this temporary
+    // account. Never place synthetic approvals in the operator's real authority directory.
+    const account = scratch(this, 'delivery account');
+    const authority = join(account, '.config', 'architect-os', 'step-admission');
+    writeFileSync(
+      join(copy, 'fixture-account.mjs'),
+      [
+        "import os from 'node:os';",
+        "import { mock } from 'node:test';",
+        "import { syncBuiltinESMExports } from 'node:module';",
+        'const user = os.userInfo();',
+        `mock.method(os, 'userInfo', () => ({ ...user, homedir: ${JSON.stringify(account)} }));`,
+        'syncBuiltinESMExports();',
+      ].join('\n'),
+    );
     const { scripts } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as {
       scripts: { deliver: string };
     };
+    const deliver = scripts.deliver.replace(
+      'node --import tsx',
+      'node --import ./fixture-account.mjs --import tsx',
+    );
+    assert.notEqual(deliver, scripts.deliver);
     writeFileSync(
       join(copy, 'package.json'),
       JSON.stringify({
         name: 'launcher-copy',
         private: true,
         type: 'module',
-        scripts: { deliver: scripts.deliver },
+        scripts: { deliver },
       }),
     );
     writeFileSync(join(copy, '.gitignore'), 'node_modules\npackages\nreports/\n');
     const description = JSON.parse(readFileSync(join(ROOT, DELIVERY_TARGET), 'utf8')) as {
-      requires: { step: { checks: unknown } };
+      requires: { identity: unknown; step: { checks: unknown } };
     };
+    description.requires.identity = 'operator';
     description.requires.step.checks = [check];
     mkdirSync(dirname(join(copy, DELIVERY_TARGET)), { recursive: true });
     writeFileSync(join(copy, DELIVERY_TARGET), JSON.stringify(description));
@@ -1648,7 +1672,6 @@ Given(
     };
     const rewrittenText = JSON.stringify(rewritten);
     writeFileSync(join(worktree, DELIVERY_TARGET), rewrittenText);
-    const authority = join(realpathSync(userInfo().homedir), '.config', 'architect-os', 'step-admission');
     const launcherReceipt = writeRuntimeEntryReceipt(authority, realpathSync(worktree), parent, parentTree, {
       path: realpathSync(join(copy, DELIVERY_TARGET)),
       sha256: sha256Text(JSON.stringify(description)),
@@ -1677,7 +1700,13 @@ Given(
     launcher(this).path = `${fakeBin}:${launcher(this).path}`;
     const home = scratch(this, 'launcher form home');
     launcher(this).inherited = { HOME: home };
-    this.state['launcherForm'] = { launcher: copy, worktree, bare, witness } satisfies LauncherForm;
+    this.state['launcherForm'] = {
+      launcher: copy,
+      worktree,
+      bare,
+      witness,
+      authority,
+    } satisfies LauncherForm;
   },
 );
 
@@ -1703,7 +1732,7 @@ When(
     const parent = fixtureGit(worktree, 'rev-parse', 'HEAD^1').trim();
     const parentTree = fixtureGit(worktree, 'rev-parse', `${parent}^{tree}`).trim();
     const targetPath = realpathSync(join(worktree, DELIVERY_TARGET));
-    const authority = join(realpathSync(userInfo().homedir), '.config', 'architect-os', 'step-admission');
+    const { authority } = launcherForm(this);
     const inTreeReceipt = writeRuntimeEntryReceipt(authority, realpathSync(worktree), parent, parentTree, {
       path: targetPath,
       sha256: sha256Text(readFileSync(targetPath, 'utf8')),
