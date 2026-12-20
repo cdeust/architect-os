@@ -109,6 +109,7 @@ export function parsePlanPolicy(raw: unknown) {
   return z
     .strictObject({
       step: z.unknown(),
+      modernization_behavior_contract: z.unknown().optional(),
       // z.record ignores an own __proto__ key. Reject it before parsing the question map.
       scout_questions: z
         .unknown()

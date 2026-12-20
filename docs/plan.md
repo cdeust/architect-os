@@ -112,6 +112,12 @@ Pass `reviewed-plan.json` in place of `proposal.json` to `plan prepare`, using t
 
 When the target declares policy skills, use the [target-aware planning request](define.md#drive-spec-planning). Check its destination commit, skill names and SHA-256 digests in the Markdown preview. They are part of the approval, even when two revisions produce identical requirements and proposals. Admission refuses a missing or different binding (`ADMIT_POLICY_CHANGED`); Step checks again before any scout or Build. Prepare and approve a new Plan instead of reusing an older, unbound one. Targets without skills need no policy binding.
 
+## Plan a modernization phase
+
+Start with `plan prepare-behavior-contract <define> <proposal> <policy> <contract.json>` to inspect a separate contract without changing the Plan. For a native Plan, put the contract object under `modernization_behavior_contract` in the operator’s policy JSON. Use sourced P0 obligations for transform or reimagine, and a baseline with result references for uplift. Malformed or incomplete opted-in contracts stop the native Plan before an approval prompt; use the standalone preview to see open questions and their supplied notes.
+
+The Plan displays the supplied contract as quoted data alongside the operator’s settings. The standalone file must be regular, with no final symbolic link, and contain valid UTF-8 JSON. The limit is 64 KiB for the file or the compact JSON encoding of the policy field. Supplying both sources to the preview is refused. The manifest binds the policy bytes and the generated `brief.md`, which carries those obligations into Step without changing `step.json` or its gates. The operator’s Plan approval covers the written obligations, not the modernization outcome. No source hash is independently verified here, no validation runs, and the Spec review receipt does not attest this operator-supplied contract. Without the policy key the Plan is unchanged.
+
 ## Issue the Step admission receipt
 
 Only a reviewed Plan can be admitted. Run the issuer from the trusted launcher checkout, the one whose `aos` will start Step, with the same Plan sources, the materialized folder and the root of the clean linked worktree. The approval is read from the authority directory by the issuer, never from an argument. By default, the plugin runs the equivalent of:

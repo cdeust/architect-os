@@ -123,6 +123,22 @@ export function isApprovalConfirmation(input: string | null): boolean {
   return input?.trim().toLowerCase() === 'approve';
 }
 
+/** Show the operator's contract as quoted data, outside the words covered by the Spec reviews. */
+function modernizationSection(prepared: PreparedPlan) {
+  if (prepared.modernization === undefined) return [];
+  return [
+    ...host([
+      say``,
+      say`### Modernization behavior contract`,
+      say``,
+      say`The operator supplies these obligations for this phase. Plan approval covers the written obligations only.`,
+      say`Source references are unverified. Validation is planned, not executed. The Spec reviews do not cover this contract or establish equivalence.`,
+      say``,
+    ]),
+    ...textBlock(JSON.stringify(prepared.modernization.contract, null, 2)),
+  ];
+}
+
 /** What each part of the Plan shows; `undefined` when the producer gave nothing for it. */
 function planContent(prepared: PreparedPlan): SectionContent {
   const { data, questions } = prepared.approvalView;
@@ -142,7 +158,7 @@ function planContent(prepared: PreparedPlan): SectionContent {
     files: data.files?.length ? host(data.files.map((path) => say`- ${codeSpan(path)}`)) : undefined,
     // A risk is one line (`planRiskRefusal`): a code span shows it as written.
     risks: data.risks?.length ? host(data.risks.map((risk) => say`- ${codeSpan(risk)}`)) : undefined,
-    policy: host(policyContent(prepared)),
+    policy: [...host(policyContent(prepared)), ...modernizationSection(prepared)],
     scout_questions:
       Object.keys(questions).length > 0
         ? Object.entries(questions).flatMap(([file, text]) =>
