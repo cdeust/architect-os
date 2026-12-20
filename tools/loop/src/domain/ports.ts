@@ -2,7 +2,7 @@
 // adapters are the REST API of GitHub (infrastructure/github-forge.ts) and the memory (infrastructure/in-memory-forge.ts);
 // features/forge-contract.feature plays the same history on both.
 
-/** The three documents of a step, in their order: each is `steps/<name>/<document>.md`. */
+/** The three artifacts in order. Each has a Markdown page. Spec also carries its Define and review (§357). */
 export type LoopDocument = 'intent' | 'spec' | 'plan';
 export const DOCUMENTS: readonly LoopDocument[] = ['intent', 'spec', 'plan'];
 

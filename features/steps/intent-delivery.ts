@@ -1,0 +1,184 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { parse } from 'yaml';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { INTENT_MAX_BYTES } from '@architect-os/contracts';
+import { ROOT, Then } from './helpers.js';
+
+const ready =
+  '# Intent: Keep a verified commit\nAuthor: Fixture\nStatus: ready\n\n## Problem\nA step can be repeated.\n\n## Proposed outcome\nKeep the same SHA.\n\n## Affected users and systems\nEngineers.\n\n## Constraints\nLow.\n';
+
+Then('a hosted intent with {string} leaves {string} on the Git remote', (trial: string, result: string) => {
+  const dir = mkdtempSync(join(tmpdir(), 'intent-remote-'));
+  const origin = join(dir, 'origin.git');
+  const repo = join(dir, 'checkout');
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim();
+  try {
+    mkdirSync(repo);
+    git('init', '-q', '-b', 'main');
+    git('init', '--bare', '-q', origin);
+    git('config', 'user.name', 'Fixture');
+    git('config', 'user.email', 'fixture@example.invalid');
+    if (trial === 'folded directory' || trial === 'occupied path') {
+      const step = join(repo, 'steps', trial === 'folded directory' ? 'DEMO' : 'demo');
+      mkdirSync(step, { recursive: true });
+      writeFileSync(join(step, 'existing'), 'keep');
+      git('add', 'steps');
+    }
+    git('commit', '--allow-empty', '-qm', 'base');
+    const base = git('rev-parse', 'HEAD');
+    git('push', '-q', origin, 'HEAD:refs/heads/main');
+    if (['moved main', 'occupied step', 'occupied intent'].includes(trial)) {
+      git('commit', '--allow-empty', '-qm', 'other');
+      const branch =
+        trial === 'moved main' ? 'main' : trial === 'occupied step' ? 'step/demo' : 'intent/demo';
+      git('push', '-q', origin, 'HEAD:refs/heads/' + branch);
+      git('checkout', '-q', '--detach', base);
+    }
+    if (trial === 'rejected push')
+      writeFileSync(join(origin, 'hooks', 'update'), '#!/bin/sh\ntest "$1" != refs/heads/intent/demo\n', {
+        mode: 0o700,
+      });
+    const intent =
+      trial === 'draft'
+        ? ready.replace('ready', 'draft')
+        : trial === 'oversized'
+          ? ready + 'a'.repeat(INTENT_MAX_BYTES)
+          : ready;
+    // Exercise the job's actual entry. Only the local bare repository can be contacted.
+    git('config', 'protocol.allow', 'never');
+    git('config', 'protocol.file.allow', 'always');
+    git('config', 'url.' + origin + '.insteadOf', 'https://github.com/cdeust/architect-os');
+    const event = join(dir, 'event.json');
+    const output = join(dir, 'outputs');
+    writeFileSync(
+      event,
+      JSON.stringify({ inputs: { step: trial === 'invalid name' ? '../demo' : 'demo', intent } }),
+    );
+    const run = () => {
+      writeFileSync(output, '');
+      return spawnSync(process.execPath, [join(ROOT, 'scripts/prepare-intent.mjs')], {
+        cwd: repo,
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          GITHUB_TOKEN: 'fixture',
+          GITHUB_SHA: base,
+          GITHUB_EVENT_PATH: event,
+          GITHUB_OUTPUT: output,
+        },
+      });
+    };
+    const refs = () => git('ls-remote', '--heads', origin);
+    const before = refs();
+    const answer = run();
+    if (result === 'unchanged') {
+      assert.equal(answer.status, 1);
+      const failures: Record<string, string> = {
+        draft: 'FIELD_VALUE_NOT_ACCEPTED',
+        'invalid name': 'REF_INVALID',
+        'occupied step': 'REF_OCCUPIED',
+        'occupied intent': 'REF_OCCUPIED',
+        'moved main': 'BASE_MOVED',
+        'folded directory': 'PATH_OCCUPIED',
+        'occupied path': 'PATH_OCCUPIED',
+        oversized: 'FILE_INVALID',
+        'rejected push': 'GIT_FAILED',
+      };
+      assert.equal(answer.stderr.trim(), 'INTENT_' + failures[trial]);
+      assert.equal(readFileSync(output, 'utf8'), '');
+      assert.equal(refs(), before);
+    } else {
+      assert.equal(answer.status, 0, answer.stderr);
+      const head = git('ls-remote', '--heads', origin, 'refs/heads/intent/demo').split('\t')[0]!;
+      const expected = 'name=demo\nhead=' + head + '\n';
+      assert.equal(readFileSync(output, 'utf8'), expected);
+      assert.equal(git('rev-parse', head + '^'), base);
+      assert.equal(git('diff', '--name-status', base, head), 'A\tsteps/demo/intent.md');
+      assert.equal(
+        execFileSync('git', ['show', head + ':steps/demo/intent.md'], { cwd: repo, encoding: 'utf8' }),
+        intent,
+      );
+      assert.deepEqual(
+        refs().split('\n').sort(),
+        [
+          base + '\trefs/heads/main',
+          base + '\trefs/heads/step/demo',
+          head + '\trefs/heads/intent/demo',
+        ].sort(),
+      );
+      if (trial === 'retry') {
+        const second = run();
+        assert.equal(second.status, 0, second.stderr);
+        assert.equal(readFileSync(output, 'utf8'), expected);
+      }
+    }
+    assert.equal(git('worktree', 'list', '--porcelain').split('worktree ').length, 2);
+    assert.equal(git('status', '--porcelain'), '');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+Then(
+  'the intent publisher with {string} stops after {string} with result {string}',
+  (trial: string, last: string, result: string) => {
+    const workflow = parse(readFileSync(join(ROOT, '.github/workflows/intent-delivery.yml'), 'utf8'));
+    const stub = readFileSync(join(ROOT, 'features/fixtures/intent-delivery.sh'), 'utf8');
+    const dir = mkdtempSync(join(tmpdir(), 'intent-publication-'));
+    try {
+      const read = (name: string) =>
+        existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : '';
+      const jq = execFileSync('/bin/sh', ['-c', 'command -v jq'], { encoding: 'utf8' }).trim();
+      symlinkSync(jq, join(dir, 'jq'));
+      const run = spawnSync('/bin/bash', ['-ec', stub + '\n' + workflow.jobs.publish.steps[1].run], {
+        cwd: dir,
+        encoding: 'utf8',
+        env: {
+          PATH: dir,
+          CASE: trial,
+          GITHUB_REPOSITORY: 'cdeust/architect-os',
+          GITHUB_SERVER_URL: 'https://github.com',
+          GITHUB_SHA: 'a'.repeat(40),
+          HEAD_SHA: trial === 'sha' ? 'bad' : 'b'.repeat(40),
+          GITHUB_STEP_SUMMARY: 'summary',
+          STEP: trial === 'step' ? '../demo' : 'demo',
+          GH_TOKEN: trial === 'no-token' ? '' : 'fixture',
+          APP_SLUG: trial === 'app' ? 'other' : 'aos-livraison-cdeust',
+        },
+      });
+      assert.ifError(run.error);
+      assert.notEqual(run.status, null);
+      const success = result === 'success';
+      assert.equal(run.status === 0, success, run.stderr + run.stdout);
+      const calls = [
+        'main',
+        'step',
+        'intent',
+        'list',
+        ...(['retry', 'closed'].includes(trial) ? [] : ['post']),
+        'verify',
+      ];
+      assert.ok(last === 'none' || calls.includes(last));
+      assert.deepEqual(read('calls').split('\n').filter(Boolean), calls.slice(0, calls.indexOf(last) + 1));
+      assert.equal(
+        read('summary'),
+        success
+          ? '[Review intent #8](https://github.com/cdeust/architect-os/pull/8) at ' + 'b'.repeat(40) + '.\n'
+          : '',
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
