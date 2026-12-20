@@ -1,5 +1,16 @@
 # Orchestration delivery queue
 
+## Deliver test server readiness
+
+- [x] Reproduce a read between creation and completion of the server port file.
+- [x] Publish readiness only after the port is complete and keep both real Git header assertions.
+- [x] Check the forced interleaving and the ordinary delivery scenarios.
+- [ ] Confirm the hosted Gate on the corrected fixture.
+
+### Review
+
+The [controlled reproduction](../docs/design/journal/390.md) failed before the change and passed after it. All 419 local delivery scenarios and 1,811 steps passed. The formatter, type checker and architecture checks passed.
+
 ## Check the refusal boundaries on PR #360
 
 - [x] Inspect all 16 mutation lanes and separate the 22 surviving mutations from the expected canary results.

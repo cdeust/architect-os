@@ -88,7 +88,7 @@ Then(
 // receives, answers 404 and ends. The server is another process: the adapter runs git to its end before it returns.
 const SERVER = `
 const { createServer } = require('node:http');
-const { writeFileSync } = require('node:fs');
+const { renameSync, writeFileSync } = require('node:fs');
 const [port, received] = process.argv.slice(2);
 const server = createServer((request, response) => {
   const raw = request.rawHeaders;
@@ -96,7 +96,12 @@ const server = createServer((request, response) => {
   response.writeHead(404);
   response.end(() => process.exit(0));
 });
-server.listen(0, '127.0.0.1', () => writeFileSync(port, String(server.address().port)));
+server.listen(0, '127.0.0.1', () => {
+  // The parent uses the file's existence as the readiness signal. Publish only the complete port.
+  const pending = port + '.pending';
+  writeFileSync(pending, String(server.address().port), { flag: 'wx' });
+  renameSync(pending, port);
+});
 setTimeout(() => process.exit(1), 20000);
 `;
 
@@ -136,7 +141,9 @@ async function realRepository(world: DeliverWorld, token: string | undefined): P
   for (let waited = 0; !existsSync(port) && waited < 200; waited++) {
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
-  const address = `http://127.0.0.1:${readFileSync(port, 'utf8')}/owner/name`;
+  const boundPort = readFileSync(port, 'utf8');
+  assert.match(boundPort, /^[1-9][0-9]*$/);
+  const address = `http://127.0.0.1:${boundPort}/owner/name`;
   writeFileSync(
     join(home, '.gitconfig'),
     [
