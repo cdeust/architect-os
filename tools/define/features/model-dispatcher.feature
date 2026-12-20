@@ -1,11 +1,12 @@
 Feature: The dispatcher of Spec's model requests
 
   The port through which the planning host spends a model turn: `authorize` before a batch, `invoke` for one request.
-  Two adapters, as for the Builder port (packages/sandbox/features/builder.feature): recorded answers in memory, and
+  Two local adapters, as for the Builder port (packages/sandbox/features/builder.feature): recorded answers in memory, and
   Claude sessions through `spec.json`, here over a session that replays committed streams: those of
   packages/sandbox/fixtures, and those the real specimen replays recorded under srt behind the host auth proxy
   (packages/sandbox/specimens/evidence). No subscription. Each adapter is made for the billing of the host, the one
   its Claude mode pays (`hostBilling`), and serves only the accounts billed so (journal 283).
+  The hosted adapter has a separate account contract in anthropic-messages.feature (journal 356).
 
   Scenario Outline: The <adapter> dispatcher answers with the model and the session the session names
     Given the "<adapter>" dispatcher whose session answers "Done: two files changed." by "claude-sonnet-5-5" in session "sess-0001"
