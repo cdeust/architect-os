@@ -316,3 +316,11 @@ The hosted gate later judged these lines (journal section 111):
 ### Revue
 
 Le lancement réel sur macOS a vérifié onze chemins sur le volume externe et la suppression du répertoire personnel libéré à l’admission suivante. Les scénarios vérifient aussi le refus du périphérique du compte avant le nettoyage. La publication et le retrait du worktree sont attestés séparément après le push.
+
+## Read the approved Build inputs at one commit
+
+- [x] Check the trusted base and the complete first-parent delta without a checkout.
+- [x] Verify the seven approved blobs, independent intent digests and launcher policy.
+- [x] Exercise the read-only contract and record its limits in §368.
+
+**Review.** [Journal §368](../docs/design/journal/368.md) records the verified handoff and its limits. Admission and a real hosted run remain separate.

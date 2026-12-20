@@ -27,8 +27,8 @@ function bind({ reviewed_plan: plan }: Receipt) {
   );
 }
 
-function example(skills = false) {
-  const { expected, result } = sample('', skills);
+export function reviewedPlanExample(skills = false, binding?: Parameters<typeof sample>[2]) {
+  const { expected, result } = sample('', skills, binding);
   const form = loadPlanForm();
   const spec = { ...packSpecStage(expected, result, form) };
   const receipt = parseReviewedPlan(JSON.parse(fixture('reviewed-plan.json').toString()));
@@ -47,14 +47,14 @@ function example(skills = false) {
   return { expected: { ...expected, policy, spec, readStepInputs }, plan, receipt, form };
 }
 
-function changeSpec(expected: ReturnType<typeof example>['expected'], problem: string) {
+function changeSpec(expected: ReturnType<typeof reviewedPlanExample>['expected'], problem: string) {
   if (problem === 'changed Spec page') expected.spec[folder + 'spec.md'] = Buffer.from('other');
   if (problem === 'changed Define') expected.spec[folder + 'define.json'] = Buffer.from('{}');
   if (problem === 'changed Define review') expected.spec[folder + 'define-review.json'] = Buffer.from('{}');
 }
 
 Then('packing a Plan result refuses {string}', function (problem: string) {
-  const { expected, plan, receipt, form: original } = example(problem !== 'unexpected skills');
+  const { expected, plan, receipt, form: original } = reviewedPlanExample(problem !== 'unexpected skills');
   const form =
     problem === 'missing section'
       ? parsePlanForm({
@@ -102,7 +102,7 @@ Then('packing a Plan result refuses {string}', function (problem: string) {
 });
 
 Then('reading a Plan commit refuses {string}', function (problem: string) {
-  const { expected, plan, form, receipt } = example();
+  const { expected, plan, form, receipt } = reviewedPlanExample();
   const page = folder + 'plan.md',
     review = folder + 'reviewed-plan.json',
     policy = folder + 'policy.json';
@@ -164,7 +164,7 @@ Then('reading a Plan commit refuses {string}', function (problem: string) {
 Then(
   /^a fresh reader reconstructs the reviewed Plan (with|without) repository skills$/,
   function (mode: string) {
-    const { expected, plan, form } = example(mode === 'with');
+    const { expected, plan, form } = reviewedPlanExample(mode === 'with');
     const files = packPlanStage(expected, plan, form);
     const sources = {
       define: fixture('define.json').toString(),
@@ -178,7 +178,7 @@ Then(
       [folder + 'policy.json']: Buffer.from(sources.policy),
     };
     assert.deepEqual(files, detached);
-    const fresh = example(mode === 'with');
+    const fresh = reviewedPlanExample(mode === 'with');
     assert.deepEqual(readPlanStage(fresh.expected, structuredClone(detached), fresh.form), {
       step: plan.step,
       run_id: plan.run_id,

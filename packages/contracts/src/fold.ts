@@ -7,7 +7,8 @@
  * (`ß`, `ẞ` and `ss`, `ſ` and `s`, the Kelvin sign and `k` meet). Journal §336 records the APFS sweep and
  * the comparison of the uppercase folding key against the original key for ASCII anchors.
  */
-const folded = (path: string): string => path.normalize('NFD').toLowerCase().toUpperCase().normalize('NFD');
+export const folded = (path: string): string =>
+  path.normalize('NFD').toLowerCase().toUpperCase().normalize('NFD');
 
 /** `a` and `b` name the same path, or one is a folder that holds the other. */
 const meets = (a: string, b: string): boolean => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);

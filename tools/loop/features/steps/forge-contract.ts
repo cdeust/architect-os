@@ -119,6 +119,38 @@ Given(
 
 const UNKNOWN = 'f'.repeat(40);
 
+Then('the GitHub forge lists only ordinary non-executable blobs of the requested commit', async function () {
+  const story = new Story();
+  const head = story.write([], [], []);
+  const cut = story.write([], [], 'truncated');
+  const server = await startGitHub(this, REPOSITORY, () => story.history());
+  const treePath = '/repos/' + REPOSITORY + '/git/trees/';
+  const blob = { path: 'report', type: 'blob', mode: '100644', sha: head };
+  const tree = [
+    blob,
+    { ...blob, path: 'linked', mode: '120000' },
+    { ...blob, path: 'executable', mode: '100755' },
+    { ...blob, path: 'other type', type: 'commit' },
+  ];
+  server.faults.set(treePath + head, { status: 200, body: JSON.stringify({ truncated: false, tree }) });
+  const forge = reader(server);
+  assert.deepEqual(
+    await forge.tree(head),
+    tree.map((entry) => entry.path),
+  );
+  assert.deepEqual(await forge.regularFiles(head), ['report']);
+  assert.equal(await forge.regularFiles(cut), 'truncated');
+  assert.deepEqual(
+    server.requests.map((item) => item.path),
+    [treePath + head + '?recursive=1', treePath + cut + '?recursive=1'],
+  );
+  server.faults.set(treePath + head, {
+    status: 200,
+    body: JSON.stringify({ truncated: false, tree: [blob, blob] }),
+  });
+  await assert.rejects(forge.regularFiles(head), { message: 'LOOP_FORGE_UNREADABLE: tree ambiguous' });
+});
+
 Then('both forges read only the bytes of a regular file within the requested limit', async function () {
   const story = new Story();
   const path = documentPath('intent');
