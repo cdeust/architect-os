@@ -116,6 +116,92 @@ function assertIdentity(job: Job): void {
 }
 
 /** Only the decision may read the repository and write a check. */
+function assertSpecJob(job: Job, decision: Job, identity: Job) {
+  const steps = job.steps!;
+  assert.equal(steps.length, 9);
+  const generate = steps[6]!;
+  const seal = steps[7]!;
+  const upload = steps[8]!;
+  const name = '${{ needs.decide.outputs.step_name }}';
+  const sha = '${{ needs.decide.outputs.execution_sha }}';
+  assert.deepEqual(job, {
+    name: 'loop / generate and review Spec',
+    needs: ['decide', 'spec-identity'],
+    if: "${{ !cancelled() && needs.decide.result == 'success' && needs.spec-identity.result == 'success' && needs.decide.outputs.stage == 'spec' && needs.decide.outputs.step_name != '' }}",
+    'runs-on': 'ubuntu-24.04',
+    'timeout-minutes': 20,
+    permissions: { contents: 'read', 'id-token': 'write' },
+    outputs: {
+      artifact_id: '${{ steps.upload.outputs.artifact-id }}',
+      files_sha256: '${{ steps.seal.outputs.files_sha256 }}',
+    },
+    steps,
+  });
+  const [checkout, provision, setup, install] = decision.steps!;
+  assert.deepEqual(steps.slice(0, 5), [
+    { ...checkout, name: 'Checkout the launcher from main' },
+    provision,
+    { uses: setup!.uses, with: setup!.with },
+    { run: install!.run },
+    { run: './aos -- npm exec --no -- tsc -b tools/loop tools/plan tools/define' },
+  ]);
+  assert.deepEqual(steps[5], {
+    name: 'Read the pinned non-interactive producer',
+    run: './aos -- node --import tsx scripts/provision-spec.mjs',
+  });
+  assert.deepEqual(generate, {
+    name: 'Generate the reviewed package from the accepted merge',
+    env: {
+      ...identity.steps![0]!.env,
+      GITHUB_TOKEN: '${{ github.token }}',
+      STEP: name,
+      EXECUTION_SHA: sha,
+      INTENT_SOURCE_SHA256: '${{ needs.decide.outputs.intent_source_sha256 }}',
+      INTENT_FEATURE_SHA256: '${{ needs.decide.outputs.intent_feature_sha256 }}',
+    },
+    run: './aos -- node --import tsx scripts/hosted-spec.mjs',
+  });
+  assert.deepEqual(seal, {
+    name: 'Bind the three reviewed blobs to this job',
+    id: 'seal',
+    env: { STEP: name },
+    shell: 'bash',
+    run: [
+      'set -euo pipefail',
+      'cd "$RUNNER_TEMP/reviewed-spec/steps/$STEP"',
+      "digest=$(sha256sum define-review.json define.json spec.md | sha256sum | cut -d' ' -f1)",
+      'echo "files_sha256=$digest" >> "$GITHUB_OUTPUT"',
+      '',
+    ].join('\n'),
+  });
+  assert.match(upload.uses!, /^actions\/upload-artifact@[0-9a-f]{40}$/);
+  assert.deepEqual(upload, {
+    id: 'upload',
+    uses: upload.uses,
+    with: {
+      name: 'spec-' + name + '-' + sha,
+      path: '${{ runner.temp }}/reviewed-spec/',
+      'if-no-files-found': 'error',
+    },
+  });
+}
+
+function assertSpecDelivery(job: Job) {
+  assert.deepEqual(job, {
+    needs: ['decide', 'generate-spec'],
+    if: "${{ !cancelled() && needs.decide.result == 'success' && needs.generate-spec.result == 'success' && needs.decide.outputs.stage == 'spec' }}",
+    permissions: { contents: 'write', actions: 'read' },
+    uses: './.github/workflows/stage-delivery.yml',
+    with: {
+      step: '${{ needs.decide.outputs.step_name }}',
+      execution_sha: '${{ needs.decide.outputs.execution_sha }}',
+      artifact_id: '${{ needs.generate-spec.outputs.artifact_id }}',
+      files_sha256: '${{ needs.generate-spec.outputs.files_sha256 }}',
+    },
+    secrets: { AOS_DELIVERY_APP_PRIVATE_KEY: '${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}' },
+  });
+}
+
 function assertStage(text: string, entry: string): void {
   const doc = parse(text) as Workflow;
   const entryName = (parse(entry) as Workflow).name;
@@ -132,10 +218,23 @@ function assertStage(text: string, entry: string): void {
   );
   assert.deepEqual(doc.permissions, {}, 'the stage grants a permission to every job');
   assert.ok(!/pull_request_target|download-artifact/.test(text), 'the stage names what it must not');
-  assert.deepEqual(Object.keys(doc.jobs).sort(), ['decide', 'identity-change', 'spec-identity']);
+  assert.deepEqual(Object.keys(doc.jobs).sort(), [
+    'decide',
+    'deliver-spec',
+    'generate-spec',
+    'identity-change',
+    'spec-identity',
+  ]);
   assertProbe(doc.jobs['identity-change']!);
-  const { ['spec-identity']: identity, ...other } = doc.jobs;
+  const {
+    ['spec-identity']: identity,
+    ['generate-spec']: generate,
+    ['deliver-spec']: deliver,
+    ...other
+  } = doc.jobs;
   assertIdentity(identity!);
+  assertSpecJob(generate!, other.decide!, identity!);
+  assertSpecDelivery(deliver!);
   assert.ok(!/\bsecrets\.|id-token/.test(JSON.stringify({ ...doc, jobs: other })));
   const job = other.decide!;
   assert.deepEqual(
@@ -215,6 +314,19 @@ const ENTRY_BREAKS: Record<string, (yaml: string) => string> = {
 };
 
 const STAGE_BREAKS: Record<string, (yaml: string) => string> = {
+  'without producer verification': (yaml) => at(yaml, 'scripts/provision-spec.mjs', 'scripts/other.mjs'),
+  'without independent identity': (yaml) => at(yaml, "needs.spec-identity.result == 'success'", 'true'),
+  'with a moving generation head': (yaml) =>
+    at(yaml, 'EXECUTION_SHA: ${{ needs.decide.outputs.execution_sha }}', 'EXECUTION_SHA: ${{ github.sha }}'),
+  'with a different artifact': (yaml) => at(yaml, 'needs.generate-spec.outputs.artifact_id', 'github.run_id'),
+  'without a verified file digest': (yaml) =>
+    at(yaml, 'needs.generate-spec.outputs.files_sha256', 'github.sha'),
+  'with the app key during generation': (yaml) =>
+    at(
+      yaml,
+      '          INTENT_SOURCE_SHA256:',
+      '          KEY: ${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}\n          INTENT_SOURCE_SHA256:',
+    ),
   'without its workspace build': (yaml) =>
     at(yaml, './aos -- npm exec --no -- tsc -b tools/loop', './aos -- npm --version'),
   'that exports the reporting head': (yaml) =>

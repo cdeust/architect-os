@@ -34,7 +34,7 @@ Feature: the Claude reviews run from the files of the default branch
       | stage-delivery.yml         | workflow_call                   |
       | loop-stage.yml             | workflow_run                    |
 
-  Scenario: one job per rule asks for an identity token, by its name
+  Scenario: only the named jobs may ask for an identity token
     An identity token in a job is what a federation rule exchanges: the job of the broker, the model job of each
     review, and the model job of the @claude bot, under the second rule (journal §211). The gate asks for it to sign its
     receipt, and exchanges nothing (journal §206): the job of gate.yml and of gate-push.yml that calls gate-run.yml,
@@ -48,7 +48,7 @@ Feature: the Claude reviews run from the files of the default branch
       | gate-push.yml              | gate            |
       | gate-run.yml               | sign            |
       | gate.yml                   | gate            |
-      | loop-stage.yml             | spec-identity   |
+      | loop-stage.yml             | generate-spec spec-identity |
 
   Scenario Outline: a copy of "<file>" <kind> is refused by the list of the jobs
     Then a copy of "<file>" <kind> is refused by the list of the jobs
