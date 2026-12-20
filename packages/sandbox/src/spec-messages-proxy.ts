@@ -62,11 +62,13 @@ export function specMessagesProxy(accessToken: SpecAccessToken, transport: typeo
         },
         body,
       });
-      if (response.status !== 200 || !response.body) {
-        await response.body?.cancel();
+      const stream = response.body;
+      if (!stream) throw Error();
+      if (response.status !== 200) {
+        await stream.cancel();
         throw Error();
       }
-      const bytes = await readCapped(Readable.fromWeb(response.body), maxBodyBytes);
+      const bytes = await readCapped(Readable.fromWeb(stream), maxBodyBytes);
       const reply = message.parse(JSON.parse(bytes));
       const text = reply.content.map((block) => ('text' in block ? block.text : '')).join('');
       if (!text.trim() || reply.model !== model || reply.usage.output_tokens > maxTokens) throw Error();

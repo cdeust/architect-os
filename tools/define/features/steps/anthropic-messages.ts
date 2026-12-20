@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { Readable } from 'node:stream';
 import { mock } from 'node:test';
 import { Then } from '@cucumber/cucumber';
 import type { SpecAccount, SpecInvocation } from '@architect-os/contracts';
@@ -219,12 +220,39 @@ const overrides: Record<string, object> = {
   'empty content': { content: [] },
   'blank text': { content: [{ type: 'text', text: '  ' }] },
 };
+// With no prefetch, a pull is a read by the consumer. Even an otherwise valid Message on an
+// unsuccessful HTTP response must be cancelled unread. Both reading and cancelling set bodyUsed.
+function rejectedBody(events: string[], failCancel: boolean) {
+  return new ReadableStream(
+    {
+      pull(controller) {
+        events.push('read');
+        controller.enqueue(Buffer.from(JSON.stringify(reply)));
+        controller.close();
+      },
+      cancel() {
+        events.push('cancel');
+        if (failCancel) throw Error(token);
+      },
+    },
+    { highWaterMark: 0 },
+  );
+}
+
 Then(
   'a hosted turn with {string} is refused after {int} Messages requests',
   async (fault: string, count: number) => {
     let requests = 0;
     let issuances = 0;
-    let rejected: Response | undefined;
+    const events: string[] = [];
+    const missing = fault === 'missing body' || fault === 'missing error body';
+    const status = new Map([
+      ['unauthorized', 401],
+      ['rate limit', 429],
+      ['overloaded', 529],
+      ['cancel error', 503],
+      ['missing error body', 401],
+    ]).get(fault);
     const model = anthropicMessages(
       {
         ...settings,
@@ -242,30 +270,29 @@ Then(
       async () => {
         requests++;
         if (fault === 'transport error') throw Error(token);
-        if (fault === 'missing body') return new Response(null);
+        if (missing) return new Response(null, { status });
         if (fault === 'malformed JSON') return new Response(token);
-        const status = new Map([
-          ['unauthorized', 401],
-          ['rate limit', 429],
-          ['overloaded', 529],
-        ]).get(fault);
-        if (status) {
-          rejected = new Response(token, { status });
-          return rejected;
-        }
+        if (status) return new Response(rejectedBody(events, fault === 'cancel error'), { status });
         return Response.json({ ...reply, ...overrides[fault] });
       },
     );
-    await assert.rejects(model.invoke(turn, role), (error: unknown) => {
-      assert.ok(error instanceof Error);
-      assert.equal(error.message, 'SPEC_MESSAGE_REFUSED');
-      assert.equal(error.cause, undefined);
-      assert.deepEqual(Object.keys(error), []);
-      return true;
-    });
+    // The public refusal also sanitizes a decoder's TypeError. Observe its boundary before that catch.
+    const reader = missing ? mock.method(Readable, 'fromWeb') : undefined;
+    try {
+      await assert.rejects(model.invoke(turn, role), (error: unknown) => {
+        assert.ok(error instanceof Error);
+        assert.equal(error.message, 'SPEC_MESSAGE_REFUSED');
+        assert.equal(error.cause, undefined);
+        assert.deepEqual(Object.keys(error), []);
+        return true;
+      });
+      if (reader) assert.equal(reader.mock.callCount(), 0);
+    } finally {
+      reader?.mock.restore();
+    }
     assert.equal(requests, count);
     assert.equal(issuances, 1);
-    if (rejected) assert.equal(rejected.bodyUsed, true);
+    assert.deepEqual(events, status && !missing ? ['cancel'] : []);
   },
 );
 

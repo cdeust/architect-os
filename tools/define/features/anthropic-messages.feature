@@ -37,7 +37,9 @@ Feature: Hosted Spec dispatches a single federated Messages turn through the hos
       | unauthorized       | 1        |
       | rate limit         | 1        |
       | overloaded         | 1        |
+      | cancel error       | 1        |
       | missing body       | 1        |
+      | missing error body | 1        |
       | malformed JSON     | 1        |
       | wrong type         | 1        |
       | wrong role         | 1        |
