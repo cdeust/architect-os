@@ -390,6 +390,16 @@ La vérification initiale a refusé le deuxième checkout dans un job privilégi
 
 Les [contrôles structurels](../docs/design/journal/367.md) et les [contrôles de publication](../docs/design/journal/370.md) ont des responsabilités distinctes. Les 597 scénarios ciblés passent. Après ajout du refus d’un nom invalide à la lecture de Spec, les 269 scénarios de la boucle et du contrat Spec passent. Le rejeu du producteur avec le transport simulé conserve les trois fichiers dans le même répertoire. Les deux refus avant génération ont demandé zéro jeton.
 
+## Revue de la documentation du déclenchement de Spec
+
+- [x] Vérifier les branches encore actives et la liste des jobs autorisés à demander une identité.
+- [x] Distinguer le parcours GitHub, la livraison supervisée et les étapes encore à raccorder.
+- [x] Régénérer les vues et contrôler les références, les chemins et le rendu.
+
+### Revue
+
+Le 20 décembre, aucune branche distante `step/*` ou `intent/*` ne restait à migrer. Le test des droits trie les noms des jobs puis les joint par une espace. La cellule `generate-spec spec-identity` correspond aux deux jobs déclarés. Après régénération, les 901 scénarios ciblés passent, ainsi que le formatage, les types et le contrôle d’architecture. La preuve attendue sur GitHub reste celle du [§366](../docs/design/journal/366.md).
+
 ## §372 · Décision Build relue avant la préparation de Step
 
 - [x] Transmettre la base de la chaîne validée, même après un mouvement de main.
@@ -399,3 +409,10 @@ Les [contrôles structurels](../docs/design/journal/367.md) et les [contrôles d
 ### Revue
 
 La [relecture de la décision](../docs/design/journal/372.md) retrouve la base du Build et vérifie à nouveau les fusions et les approbations des trois PR. Les scénarios locaux couvrent le déplacement des branches et les refus. Le rejeu transversal sur l’API locale reconstitue les entrées de Step à partir des sept fichiers et refuse un Plan substitué ou une approbation retirée. L’admission attend encore une entrée de confiance reliant les deux outils.
+
+## Remise du Build à la porte de livraison
+
+- [ ] Refuser une destination non intégrée avant toute dépense du Build.
+- [ ] Reprendre le paquet du producteur dans un dépôt Git indépendant, sans transmettre les reçus privés.
+- [ ] Exiger le verdict de la porte sur le commit livré et sa destination exacte.
+- [ ] Vérifier séparément la publication et les contrôles de la branche d’essai sur GitHub.

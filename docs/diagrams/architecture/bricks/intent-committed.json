@@ -1,9 +1,9 @@
 {
   "anchor": "intent-spec",
   "slot": 6,
-  "title": "The intent file, committed by name",
+  "title": "Bind the committed intent to the Plan",
   "status": "gap",
-  "text": "spec.md, plan.md and report.md, the report after review, are laid out by the host and committed with the Step (§282, §287). Open: intent.md, which no approved Plan binds yet.",
+  "text": "§372. The Build decision binds the intent, base and Plan merge. The hosted path to a completed Step remains unproven.",
   "practice": {
     "name": "Capture intent",
     "pages": "p. 11-13"

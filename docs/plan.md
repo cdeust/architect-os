@@ -1,5 +1,19 @@
 # Prepare and approve one Step input bundle
 
+## Hosted Plan on GitHub
+
+**Dependency pending.** The [workflow](../.github/workflows/loop-stage.yml) selects Plan after a declared developer approves and merges the complete Spec PR. For this job to produce a Plan, the continuation contract from [Spec #497](https://github.com/cdeust/ai-architect-mcp-spec/pull/497) must be integrated and the [producer manifest](../tools/define/producer.json) updated. [The local replay](design/journal/373.md) used simulated model responses. A hosted Plan PR is still unverified.
+
+The launcher reads `intent.md`, `spec.md`, `define.json` and `define-review.json` from `steps/_review/<name>/` at the selected merge. A [fresh MCP session](define.md#what-the-plan-job-receives) drafts and independently reviews a Plan for the same Define. The [stage reader](../tools/plan/src/application/plan-stage.ts) checks the original scope review and requires the Plan to cover the acceptance criteria in Define order. It renders and rereads the three proposed files together.
+
+- `plan.md` is the page for developer review. Its manifest fingerprint binds the proposal, review and policy.
+- `reviewed-plan.json` retains the producer’s reviewed Plan bytes and the original Define run ID.
+- `policy.json` retains the exact execution policy from the [trusted launcher](../scripts/planning-launcher.mjs). An edited policy fails verification even if it parses.
+
+The App proposes only those files on `plan/<name>/<execution_sha>` against `step/<name>`. Approve the exact head and merge the complete package. A reviewed revert must remove all three files together. The [Build reader](design/journal/368.md) checks all seven files and their history. Selecting Build does not issue a Step receipt or establish that a pass succeeded. The hosted Build and final delivery remain in development.
+
+## Supervised preparation
+
 After installing the pinned dependencies and running `./aos -- npm run typecheck`, select a trusted installed producer bundle and a saved run whose specification has passed the readiness check at the producer's pending implementation gate. For a compatible producer, save the accepted JSON output of [Define](define.md) and the verified proposal for the same run and Step. Keep the exact file bytes, including the trailing newline.
 
 ```sh

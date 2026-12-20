@@ -3,7 +3,7 @@
   "slot": 0,
   "title": "The Plan, approved by its hashes",
   "status": "ready",
-  "text": "The host lays out the Plan in plain words from typed records, without a model; the operator types approve, binding the hashes of the document and the manifest, and the host commits plan.md and spec.md with the Step.",
+  "text": "On the workstation the operator approves the page and manifest by hash. On GitHub a developer must approve the exact head carrying the page, reviewed Plan and policy.",
   "practice": {
     "name": "Plan mode",
     "pages": "p. 19-20"
@@ -13,7 +13,8 @@
     "tools/plan/features/human-plan.feature",
     "packages/contracts/features/plan-approval.feature",
     "tools/plan/features/readable-documents.feature",
-    "packages/sandbox/features/pass-commit.feature"
+    "packages/sandbox/features/pass-commit.feature",
+    "tools/loop/features/decision.feature"
   ],
   "beyond": {
     "slot": 0,
