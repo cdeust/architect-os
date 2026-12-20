@@ -95,7 +95,23 @@ Then('publishing Spec with {string} leaves {string} on the Git remote', (trial: 
     git('add', '.');
     if (trial === 'executable intent') git('update-index', '--chmod=+x', folder + '/intent.md');
     git('commit', '-qm', 'accepted intent');
+    const files = reviewedFiles();
+    const report = () => {
+      mkdirSync(join(source, folder, 'reports'));
+      writeFileSync(join(source, folder, 'reports/pass.json'), '{}');
+      git('add', '.');
+      git('commit', '-qm', 'report');
+    };
+    if (trial.startsWith('reports ')) {
+      for (const [file, bytes] of Object.entries(files)) writeFileSync(join(source, file), bytes);
+      git('add', '.');
+      git('commit', '-qm', 'previous Spec');
+      const previous = git('rev-parse', 'HEAD');
+      if (trial === 'reports before revert') report();
+      git('revert', '--no-edit', previous);
+    }
     const execution = git('rev-parse', 'HEAD');
+    if (trial === 'reports after revert') report();
     const branch = 'spec/' + step + '/' + execution;
     const base = 'step/' + step;
     const commit = () => {
@@ -139,9 +155,19 @@ Then('publishing Spec with {string} leaves {string} on the Git remote', (trial: 
     if (trial === 'rejected push')
       writeFileSync(join(origin, 'hooks', 'update'), '#!/bin/sh\nexit 1\n', { mode: 0o700 });
     mkdirSync(join(packet, folder), { recursive: true });
-    const files = reviewedFiles();
     for (const [file, bytes] of Object.entries(files)) writeFileSync(join(packet, file), bytes);
     const page = join(packet, folder, 'spec.md');
+    const digest = () =>
+      execFileSync(
+        '/bin/bash',
+        [
+          '-ec',
+          "set -euo pipefail\nsha256sum define-review.json define.json spec.md | sha256sum | cut -d' ' -f1",
+        ],
+        { cwd: join(packet, folder), encoding: 'utf8' },
+      ).trim();
+    let expectedDigest = digest();
+    if (trial === 'stale digest') writeFileSync(page, 'different\n');
     if (trial === 'missing file') unlinkSync(page);
     if (trial === 'extra file') writeFileSync(join(packet, folder, 'notes'), 'extra');
     if (trial === 'extra directory') mkdirSync(join(packet, 'other'));
@@ -167,6 +193,7 @@ Then('publishing Spec with {string} leaves {string} on the Git remote', (trial: 
           EXECUTION_SHA: trial === 'invalid parent' ? 'HEAD' : execution,
           STEP: trial === 'invalid name' ? '../bad' : step,
           SPEC_DIRECTORY: packet,
+          FILES_SHA256: trial === 'missing digest' ? '' : expectedDigest,
         },
       });
     };
@@ -179,7 +206,10 @@ Then('publishing Spec with {string} leaves {string} on the Git remote', (trial: 
         renameSync(repo, join(dir, 'earlier-checkout'));
         checkout();
       }
-      if (trial === 'changed retry') writeFileSync(page, 'changed\n');
+      if (trial === 'changed retry') {
+        writeFileSync(page, 'changed\n');
+        expectedDigest = digest();
+      }
     }
     const before = refs();
     const answer = run();

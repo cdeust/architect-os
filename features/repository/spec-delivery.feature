@@ -7,6 +7,10 @@ Feature: publish the reviewed Spec as one proposal rooted at the accepted intent
       | case                  | result          |
       | original              | proposal        |
       | advanced outside step | proposal        |
+      | reports before revert | proposal        |
+      | reports after revert  | proposal        |
+      | stale digest          | DIGEST_MISMATCH |
+      | missing digest        | DIGEST_MISMATCH |
       | lost response         | proposal        |
       | retry                 | proposal        |
       | changed retry         | REF_OCCUPIED    |
@@ -36,3 +40,47 @@ Feature: publish the reviewed Spec as one proposal rooted at the accepted intent
       | invalid utf8          | FILE_INVALID    |
       | oversized file        | FILE_INVALID    |
       | missing LF            | FILE_INVALID    |
+
+  Scenario Outline: the artifact ID must match the run and selected decision before download
+    Then the artifact publisher with "<case>" stops after "<last>" with result "<result>"
+
+    Examples:
+      | case              | last     | result  |
+      | current           | artifact | success |
+      | wrong-id          | artifact | refusal |
+      | wrong-run         | artifact | refusal |
+      | wrong-main        | artifact | refusal |
+      | wrong-branch      | artifact | refusal |
+      | wrong-decision    | artifact | refusal |
+      | expired           | artifact | refusal |
+      | empty             | artifact | refusal |
+      | api-error         | artifact | refusal |
+      | multiple          | none     | refusal |
+      | step              | none     | refusal |
+      | invalid-execution | none     | refusal |
+
+  Scenario Outline: the App verifies the proposal parent and compatible base before opening a Spec PR
+    Then the spec publisher with "<case>" stops after "<last>" with result "<result>"
+
+    Examples:
+      | case              | last   | result  |
+      | new               | verify | success |
+      | retry             | verify | success |
+      | app               | none   | refusal |
+      | invalid-execution | none   | refusal |
+      | unexpected-parent | commit | refusal |
+      | extra-parent      | commit | refusal |
+      | other-commit      | commit | refusal |
+      | moved-step        | step   | refusal |
+      | moved-spec        | spec   | refusal |
+      | api-spec          | spec   | refusal |
+      | unavailable       | list   | refusal |
+      | duplicate         | list   | refusal |
+      | reject            | post   | refusal |
+      | closed            | verify | refusal |
+      | author            | verify | refusal |
+      | parent            | verify | refusal |
+      | base              | verify | refusal |
+      | fork              | verify | refusal |
+      | branch            | verify | refusal |
+      | head              | verify | refusal |

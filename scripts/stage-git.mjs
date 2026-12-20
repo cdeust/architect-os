@@ -11,10 +11,14 @@ import { tokenConfiguration } from '../tools/deliver/dist/src/infrastructure/git
 
 const address = 'https://github.com/cdeust/architect-os';
 
-function touches(paths, dir) {
+function touches(paths, dir, allowReports = false) {
   return (
-    paths.some((p) => p === 'steps' || p === dir || p.startsWith(dir + '/')) ||
-    foldedPath(paths, [dir]) !== undefined
+    paths.some(
+      (p) =>
+        p === 'steps' ||
+        p === dir ||
+        (p.startsWith(dir + '/') && !(allowReports && p.startsWith(dir + '/reports/'))),
+    ) || foldedPath(paths, [dir]) !== undefined
   );
 }
 
@@ -43,7 +47,7 @@ function checkAdvance(git, base, tip, dir) {
   ])
     .toString()
     .split('\0');
-  if (touches(changed, dir)) throw Error('SPEC_BASE_DIVERGED');
+  if (touches(changed, dir, true)) throw Error('SPEC_BASE_DIVERGED');
 }
 
 function commitFiles(git, kind, base, name, files) {
@@ -61,6 +65,7 @@ function commitFiles(git, kind, base, name, files) {
     touches(
       entries.map((entry) => entry.slice(entry.indexOf('\t') + 1)),
       dir,
+      kind === 'spec',
     )
   )
     throw Error(kind.toUpperCase() + '_PATH_OCCUPIED');

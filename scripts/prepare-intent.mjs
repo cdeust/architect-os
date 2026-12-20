@@ -1,4 +1,4 @@
-// The first job of intent-delivery.yml runs only the main checkout. The App runs on a separate runner.
+// The first job of stage-delivery.yml runs only the main checkout. The App runs on a separate runner.
 import './require-run.mjs';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { INTENT_MAX_BYTES, IntentRefusal, parseIntent } from '@architect-os/contracts';

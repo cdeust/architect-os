@@ -50,6 +50,7 @@ interface Step {
 }
 type Permissions = Record<string, string> | string;
 interface Job {
+  uses?: string;
   name?: string;
   if?: string;
   environment?: unknown;
@@ -168,86 +169,179 @@ const DELIVERY = 'delivery-witness.yml';
 const INTENT_DELIVERY = 'intent-delivery.yml';
 const DELIVERY_KEY = 'AOS_DELIVERY_APP_PRIVATE_KEY';
 
-/** Only the publisher enters the delivery environment. It never checks out code. */
-function assertDelivery(doc: Workflow, intent: boolean): void {
-  const script = doc.jobs['publish']?.steps?.[1]?.run;
-  assert.ok(script && !script.includes('${{'), 'the publisher must use only its fixed environment');
-  const guard = [
-    "github.repository == 'cdeust/architect-os'",
-    'github.actor == github.repository_owner',
-    ...(intent ? ['github.triggering_actor == github.repository_owner'] : []),
-    "github.ref == 'refs/heads/main'",
-    ...(intent ? [] : ['github.run_attempt == 1']),
-  ].join(' && ');
+const STAGE_DELIVERY = 'stage-delivery.yml';
+const DELIVERY_CALL = './.github/workflows/stage-delivery.yml';
+const DELIVERY_SECRET = { [DELIVERY_KEY]: '${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}' };
+const MAIN = "github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/main'";
+const PREPARE = [
+  MAIN,
+  "&& ((github.event_name == 'workflow_dispatch'",
+  "&& github.workflow_ref == 'cdeust/architect-os/.github/workflows/intent-delivery.yml@refs/heads/main'",
+  '&& github.actor == github.repository_owner && github.triggering_actor == github.repository_owner',
+  "&& github.event.inputs.step == inputs.step && inputs.execution_sha == '' && inputs.artifact_id == '' && inputs.files_sha256 == '')",
+  "|| (github.event_name == 'workflow_run'",
+  "&& github.workflow_ref == 'cdeust/architect-os/.github/workflows/loop-stage.yml@refs/heads/main'",
+  "&& github.event.workflow_run.event == 'push' && github.event.workflow_run.path == '.github/workflows/loop-entry.yml'",
+  "&& github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository",
+  "&& github.event.workflow_run.head_branch == format('step/{0}', inputs.step)))",
+].join(' ');
+
+function assertIntentCaller(doc: Workflow): void {
   assert.deepEqual(doc, {
-    name: intent ? 'Intent delivery' : 'Delivery witness',
+    name: 'Intent delivery',
     on: {
-      workflow_dispatch: intent
-        ? {
-            inputs: {
-              step: { description: 'Feature name', type: 'string', required: true },
-              intent: { description: 'Complete ready intent in Markdown', type: 'string', required: true },
-            },
-          }
-        : null,
+      workflow_dispatch: {
+        inputs: {
+          step: { description: 'Feature name', type: 'string', required: true },
+          intent: { description: 'Complete ready intent in Markdown', type: 'string', required: true },
+        },
+      },
     },
     permissions: {},
     jobs: {
-      ...(intent
-        ? {
-            prepare: {
-              if: guard,
-              'runs-on': 'ubuntu-24.04',
-              permissions: { contents: 'write' },
-              outputs: { name: '${{ steps.commit.outputs.name }}', head: '${{ steps.commit.outputs.head }}' },
-              steps: [
-                {
-                  uses: 'actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803',
-                  with: { ref: RUN, 'persist-credentials': false },
-                },
-                { run: 'sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"' },
-                {
-                  uses: 'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1',
-                  with: { 'node-version-file': '.nvmrc', 'package-manager-cache': false },
-                },
-                { run: './aos -- npm ci --ignore-scripts' },
-                { run: './aos -- npm exec --no -- tsc -b tools/deliver' },
-                {
-                  name: 'Validate the request and push both new refs atomically',
-                  id: 'commit',
-                  env: { GITHUB_TOKEN: '${{ github.token }}' },
-                  run: './aos -- node scripts/prepare-intent.mjs',
-                },
-              ],
+      'deliver-intent': {
+        if: "github.repository == 'cdeust/architect-os' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.ref == 'refs/heads/main'",
+        permissions: { contents: 'write' },
+        uses: DELIVERY_CALL,
+        with: { step: '${{ inputs.step }}' },
+        secrets: DELIVERY_SECRET,
+      },
+    },
+  });
+}
+
+// The loop may only forward this key to the local delivery workflow. Other jobs still see rule IDs alone.
+function checkSpecCaller(doc: Workflow): void {
+  const job = doc.jobs['deliver-spec'];
+  if (!job) return;
+  assert.equal(job.uses, DELIVERY_CALL);
+  assert.deepEqual(job.permissions, { contents: 'write', actions: 'read' });
+  assert.deepEqual(job.secrets, DELIVERY_SECRET);
+  delete job.secrets;
+}
+
+function preparation(job?: Job) {
+  const metadata = job?.steps?.[6]?.run;
+  assert.ok(metadata && !metadata.includes('${{'));
+  const spec = "github.event_name == 'workflow_run'";
+  const decision = { STEP: '${{ inputs.step }}', EXECUTION_SHA: '${{ inputs.execution_sha }}' };
+  return {
+    if: PREPARE,
+    'runs-on': 'ubuntu-24.04',
+    outputs: {
+      name: '${{ steps.intent.outputs.name || steps.spec.outputs.name }}',
+      head: '${{ steps.intent.outputs.head || steps.spec.outputs.head }}',
+      base: "${{ github.event_name == \'workflow_dispatch\' && github.sha || steps.spec.outputs.base }}",
+    },
+    steps: [
+      {
+        uses: 'actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803',
+        with: { ref: RUN, 'persist-credentials': false },
+      },
+      {
+        name: 'Provision the job runtime root',
+        run: 'sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"',
+      },
+      {
+        uses: 'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1',
+        with: { 'node-version-file': '.nvmrc', 'package-manager-cache': false },
+      },
+      { run: './aos -- npm ci --ignore-scripts' },
+      { run: './aos -- npm exec --no -- tsc -b tools/deliver' },
+      {
+        name: 'Validate the request and push both new refs atomically',
+        if: "github.event_name == 'workflow_dispatch'",
+        id: 'intent',
+        env: { GITHUB_TOKEN: '${{ github.token }}' },
+        run: './aos -- node scripts/prepare-intent.mjs',
+      },
+      {
+        name: 'Verify the reviewed artifact belongs to this run and decision',
+        if: spec,
+        env: { GH_TOKEN: '${{ github.token }}', ARTIFACT_ID: '${{ inputs.artifact_id }}', ...decision },
+        shell: 'bash',
+        run: metadata,
+      },
+      {
+        uses: 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333',
+        if: spec,
+        with: {
+          'artifact-ids': '${{ inputs.artifact_id }}',
+          path: '${{ runner.temp }}/reviewed-spec',
+          'digest-mismatch': 'error',
+        },
+      },
+      {
+        name: 'Verify the three blobs and push the Spec proposal',
+        if: spec,
+        id: 'spec',
+        env: {
+          GITHUB_TOKEN: '${{ github.token }}',
+          ...decision,
+          FILES_SHA256: '${{ inputs.files_sha256 }}',
+          SPEC_DIRECTORY: '${{ runner.temp }}/reviewed-spec',
+        },
+        run: './aos -- node scripts/prepare-spec.mjs',
+      },
+    ],
+  };
+}
+
+/** Only the publisher enters the delivery environment. It never checks out code. */
+function assertDelivery(doc: Workflow, stage: boolean): void {
+  const script = doc.jobs['publish']?.steps?.[1]?.run;
+  assert.ok(script && !script.includes('${{'), 'the publisher must use only its fixed environment');
+  assert.deepEqual(doc, {
+    name: stage ? 'Stage delivery' : 'Delivery witness',
+    on: stage
+      ? {
+          workflow_call: {
+            inputs: {
+              step: { required: true, type: 'string' },
+              execution_sha: { type: 'string' },
+              artifact_id: { type: 'string' },
+              files_sha256: { type: 'string' },
             },
-          }
-        : {}),
+            secrets: { [DELIVERY_KEY]: { required: true } },
+          },
+        }
+      : { workflow_dispatch: null },
+    ...(stage ? {} : { permissions: {} }),
+    jobs: {
+      ...(stage ? { prepare: preparation(doc.jobs['prepare']) } : {}),
       publish: {
-        ...(intent ? { needs: 'prepare' } : {}),
-        if: guard,
+        ...(stage ? { needs: 'prepare', permissions: {} } : {}),
+        if: stage
+          ? MAIN
+          : "github.repository == 'cdeust/architect-os' && github.actor == github.repository_owner && github.ref == 'refs/heads/main' && github.run_attempt == 1",
         environment: 'delivery',
         'runs-on': 'ubuntu-24.04',
         steps: [
           {
-            name: intent ? 'Mint a repository-scoped PR token' : 'Mint the witness installation token',
+            name: stage ? 'Mint a repository-scoped PR token' : 'Mint the witness installation token',
             id: 'app',
             uses: 'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc',
             with: {
               'client-id': '${{ vars.AOS_DELIVERY_APP_CLIENT_ID }}',
               'private-key': '${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}',
               owner: 'cdeust',
-              repositories: intent ? 'architect-os' : 'aos-witness',
-              'permission-contents': intent ? 'read' : 'write',
+              repositories: stage ? 'architect-os' : 'aos-witness',
+              'permission-contents': stage ? 'read' : 'write',
               'permission-pull-requests': 'write',
             },
           },
           {
-            name: intent
-              ? 'Open and verify the intent pull request'
+            name: stage
+              ? 'Open and verify the stage pull request'
               : 'Publish one file and verify the resulting pull request',
             env: {
-              ...(intent
-                ? { STEP: '${{ needs.prepare.outputs.name }}', HEAD_SHA: '${{ needs.prepare.outputs.head }}' }
+              ...(stage
+                ? {
+                    STEP: '${{ needs.prepare.outputs.name }}',
+                    EXECUTION_SHA: '${{ inputs.execution_sha }}',
+                    BASE_SHA: '${{ needs.prepare.outputs.base }}',
+                    HEAD_SHA: '${{ needs.prepare.outputs.head }}',
+                  }
                 : { TARGET: 'cdeust/aos-witness' }),
               GH_TOKEN: '${{ steps.app.outputs.token }}',
               APP_SLUG: '${{ steps.app.outputs.app-slug }}',
@@ -274,14 +368,16 @@ function eventsOfPrivileged(files: Record<string, string>): Record<string, strin
   for (const [file, text] of Object.entries(files)) {
     const doc = parse(text) as Workflow;
     const events = Object.keys(doc.on).sort();
+    if (file === 'loop-stage.yml') checkSpecCaller(doc);
     const secrets = secretsOf(doc);
     const fromDefault = events.every((event) => DEFAULT_BRANCH_EVENTS.includes(event));
     const credentials = [
       ...secrets.filter((name) => !RULE_IDENTIFIER.test(name)),
       ...keys(doc).filter((key) => STORED_CREDENTIAL.test(key)),
     ];
-    const delivery = file === DELIVERY || file === INTENT_DELIVERY;
-    if (delivery) assertDelivery(doc, file === INTENT_DELIVERY);
+    const delivery = file === DELIVERY || file === INTENT_DELIVERY || file === STAGE_DELIVERY;
+    if (file === INTENT_DELIVERY) assertIntentCaller(doc);
+    else if (delivery) assertDelivery(doc, file === STAGE_DELIVERY);
     assert.deepEqual(credentials, delivery ? [DELIVERY_KEY] : [], `${file} names an unexpected credential`);
     if (secrets.some((name) => WORKFLOW_RUN_RULE.test(name))) {
       assert.deepEqual(events, ['workflow_run'], `${file} requires the trusted workflow_run event`);
@@ -368,7 +464,13 @@ const THE_JOB = '    runs-on: ubuntu-24.04\n';
 const withStep = (yaml: string, step: string): string => at(yaml, '    steps:\n', `    steps:\n${step}`);
 
 const MAIN_BREAKS: Record<string, (yaml: string) => string> = {
-  'that grants content writes to the intent App': (yaml) =>
+  'that accepts a different caller': (yaml) =>
+    at(yaml, 'loop-stage.yml@refs/heads/main', 'other.yml@refs/heads/main'),
+  'that changes the downloaded artifact': (yaml) =>
+    at(yaml, 'artifact-ids: ${{ inputs.artifact_id }}', 'artifact-ids: 5'),
+  'that bypasses the file digest': (yaml) =>
+    at(yaml, 'FILES_SHA256: ${{ inputs.files_sha256 }}', 'FILES_SHA256: other'),
+  'that grants content writes to the stage App': (yaml) =>
     at(yaml, 'permission-contents: read', 'permission-contents: write'),
   'that prepares a different commit': (yaml) => at(yaml, 'ref: ${{ github.sha }}', 'ref: main'),
   'that requests every installed repository': (yaml) => at(yaml, '          repositories: aos-witness\n', ''),

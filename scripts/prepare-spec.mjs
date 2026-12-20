@@ -1,5 +1,6 @@
 // A separate job verifies the producer and its review with readSpecStage. This checkout only publishes bytes.
 import './require-run.mjs';
+import { createHash } from 'node:crypto';
 import { isUtf8 } from 'node:buffer';
 import { appendFileSync, lstatSync, readdirSync, realpathSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
@@ -13,7 +14,8 @@ function directory(path, expected) {
   if (names.length !== expected.length || !expected.every((name) => names.includes(name))) throw Error();
 }
 
-function readSpec(root, step) {
+function readSpec(root, step, expected) {
+  let files;
   try {
     if (!isAbsolute(root) || realpathSync(root) !== root) throw Error();
     directory(root, ['steps']);
@@ -21,7 +23,7 @@ function readSpec(root, step) {
     const dir = join(root, 'steps', step);
     const names = [SPEC_DOCUMENT, 'define.json', 'define-review.json'];
     directory(dir, names);
-    return Object.fromEntries(
+    files = Object.fromEntries(
       names.map((name) => {
         const bytes = readBoundedFile(
           join(dir, name),
@@ -36,13 +38,19 @@ function readSpec(root, step) {
   } catch {
     throw Error('SPEC_FILE_INVALID');
   }
+  // Match the producer's GNU sha256sum manifest, using the exact buffers handed to hash-object.
+  const hash = createHash('sha256');
+  for (const name of Object.keys(files).sort())
+    hash.update(createHash('sha256').update(files[name]).digest('hex') + '  ' + name + '\n');
+  if (hash.digest('hex') !== expected) throw Error('SPEC_DIGEST_MISMATCH');
+  return files;
 }
 
 try {
   const { STEP, EXECUTION_SHA, SPEC_DIRECTORY, GITHUB_TOKEN, GITHUB_OUTPUT } = process.env;
   if (!GITHUB_TOKEN || !GITHUB_OUTPUT || !SPEC_DIRECTORY) throw Error('SPEC_ENVIRONMENT_INVALID');
   const { head, branch, base } = prepareStage('spec', STEP, EXECUTION_SHA, GITHUB_TOKEN, () =>
-    readSpec(SPEC_DIRECTORY, STEP),
+    readSpec(SPEC_DIRECTORY, STEP, process.env.FILES_SHA256),
   );
   try {
     appendFileSync(

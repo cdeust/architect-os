@@ -31,6 +31,7 @@ Feature: the Claude reviews run from the files of the default branch
       | gate-run.yml               | workflow_call                   |
       | gate.yml                   | pull_request                    |
       | intent-delivery.yml        | workflow_dispatch               |
+      | stage-delivery.yml         | workflow_call                   |
       | loop-stage.yml             | workflow_run                    |
 
   Scenario: one job per rule asks for an identity token, by its name
@@ -77,12 +78,17 @@ Feature: the Claude reviews run from the files of the default branch
       | delivery-witness.yml       | without the owner condition                             |
       | delivery-witness.yml       | that exposes the delivery key to the shell              |
       | intent-delivery.yml        | started by a pull request event too                     |
-      | intent-delivery.yml        | without the delivery environment                        |
+      | stage-delivery.yml         | without the delivery environment                        |
       | intent-delivery.yml        | that can publish from a tag                             |
       | intent-delivery.yml        | without the owner condition                             |
-      | intent-delivery.yml        | that exposes the delivery key to the shell              |
-      | intent-delivery.yml        | that grants content writes to the intent App            |
-      | intent-delivery.yml        | that prepares a different commit                        |
+      | stage-delivery.yml         | that exposes the delivery key to the shell              |
+      | stage-delivery.yml         | that grants content writes to the stage App             |
+      | stage-delivery.yml         | that prepares a different commit                        |
+      | stage-delivery.yml         | that accepts a different caller                         |
+      | stage-delivery.yml         | that changes the downloaded artifact                    |
+      | stage-delivery.yml         | that bypasses the file digest                           |
+      | stage-delivery.yml         | started by a pull request event too                     |
+      | stage-delivery.yml         | without the owner condition                             |
       | watch.yml                  | that asks for the delivery key elsewhere                |
       | claude-review.yml          | started by a pull request event too                     |
       | loop-stage.yml             | started by a pull request event too                     |
