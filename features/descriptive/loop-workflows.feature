@@ -10,18 +10,33 @@ Feature: the loop on GitHub is entered by a file that holds nothing and decided 
   Scenario: only a complete Spec decision or a main integration can ask for the isolated exchange
     Then the loop accepts the step entry and the main gate and isolates the Spec identity check
 
-  Scenario Outline: inspect all pages of the merge judged by the main gate
+  # §358. A changed loop-stage.yml. B merged before A's dispatch and C follows a green B.
+  Scenario Outline: the first successful main gate checks the running workflow version once
     Then the main identity filter with "<input>" reports "<result>"
 
     Examples:
-      | input            | result  |
-      | workflow         | true    |
-      | later page       | true    |
-      | unrelated merge  | false   |
-      | another commit   | refused |
-      | incomplete page  | refused |
-      | failed call      | refused |
-      | empty response   | refused |
+      | input                 | result  |
+      | gate B after A        | true    |
+      | B still current       | true    |
+      | B superseded          | false   |
+      | C after verified B    | false   |
+      | proof on first page   | false   |
+      | proof on later page   | false   |
+      | other version         | true    |
+      | step run              | true    |
+      | skipped identity      | true    |
+      | failed identity       | true    |
+      | failed blob read      | refused |
+      | failed current read   | refused |
+      | malformed blob        | refused |
+      | failed history        | refused |
+      | failed listing        | refused |
+      | empty listing         | refused |
+      | incomplete page       | refused |
+      | failed attempt read   | refused |
+      | wrong attempt         | refused |
+      | empty jobs            | refused |
+      | incomplete jobs       | refused |
 
   Scenario Outline: an entry of the loop <kind> is refused
     Then a copy of the entry of the loop <kind> is refused
@@ -58,6 +73,10 @@ Feature: the loop on GitHub is entered by a file that holds nothing and decided 
       | with a probe outside main           |
       | with a probe from another gate      |
       | without resolver merges             |
+      | with write access to Actions        |
+      | that loses the verified blob        |
+      | that cancels a running probe        |
+      | that hides main from history        |
       | with unchecked workflow changes     |
       | with an undecided stage             |
       | with a shared identity              |
