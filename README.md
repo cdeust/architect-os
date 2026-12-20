@@ -103,6 +103,10 @@ Four questions, each answered step by step from the code it names. Every view is
 
 The [Codebase reader and Define driver](docs/design/journal/348.md) can bind exact symbol matches from a selected Git tree to drafting and independent review. An [isolated delivery trial](https://github.com/cdeust/aos-witness/pull/9) also confirmed publication and an independent verdict on the same commit. The trial ran without a model.
 
+#### From a reviewed Spec to a Plan package
+
+The [Plan adapter](docs/plan.md#plan-input-from-a-reviewed-spec) reads the three files at the selected Spec commit, verifies the original review and starts a fresh session. It checks the resulting Plan against the accepted criteria and launcher policy. This path has been exercised offline with [Spec #497](https://github.com/cdeust/ai-architect-mcp-spec/pull/497). The GitHub job still needs a compatible pinned producer.
+
 ### Which process holds which credential, what crosses each boundary instead, and what can a session never see?
 
 ![E2: the credentials, held by the host authority and the host processes; what each session profile reaches, a session token, a task token or nothing; and the secrets of the GitHub workflows.](docs/diagrams/explain/credentials.svg)

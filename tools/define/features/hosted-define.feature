@@ -26,6 +26,7 @@ Feature: A merged intent starts one reviewed Define independently of Plan
       | question            | SPEC_UNEXPECTED_QUESTION        |
       | other run           | SPEC_DEFINE_REVIEW_MISMATCH     |
       | other handoff run   | SPEC_DEFINE_REVIEW_MISMATCH     |
+      | other reviewed pair | SPEC_DEFINE_REVIEW_MISMATCH     |
       | other step          | SPEC_DEFINE_REVIEW_MISMATCH     |
       | other source        | SPEC_DEFINE_REVIEW_MISMATCH     |
       | other input         | SPEC_DEFINE_REVIEW_MISMATCH     |
