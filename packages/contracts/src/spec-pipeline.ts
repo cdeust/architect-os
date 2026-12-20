@@ -157,7 +157,7 @@ export type SpecPlanningConfig = z.infer<typeof specPlanningConfig>;
 export type SpecAccount = z.infer<typeof authority>;
 
 // An explicitly empty declaration binds the target in the private request only.
-export function planningProof(config: SpecPlanningConfig) {
+export function planningProof(config: Pick<SpecPlanningConfig, 'policy_source'>) {
   const proof = config.policy_source?.proof;
   return proof && 'commit' in proof ? proof : undefined;
 }
