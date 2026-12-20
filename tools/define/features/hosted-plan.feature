@@ -1,0 +1,53 @@
+Feature: A new Plan transport consumes the two exact files of the reviewed Define
+  Scenario: Only the validated intent and the two public files cross the transport boundary
+    Given a bound run for the runtime entry check
+    Then hosted Plan starts with a new run and no interactive or Define stage
+
+  Scenario: Only the transport run changes on a fresh machine
+    Then hosted Plan preserves the reviewed files and the original run through a lost projection
+
+  Scenario: A failed producer yields its reason and no Plan
+    Then hosted Plan stops at the failure of its producer
+
+  Scenario Outline: A job cannot substitute a source, an action or a verdict
+    Then hosted Plan rejects "<change>" with "<code>"
+
+    Examples:
+      | change                  | code                            |
+      | no intent               | SPEC_PLAN_INPUT_REQUIRED        |
+      | no context              | SPEC_PLAN_INPUT_REQUIRED        |
+      | changed Define          | SPEC_PLAN_SOURCE_INVALID        |
+      | wrong source run        | SPEC_PLAN_SOURCE_INVALID        |
+      | wrong step              | SPEC_PLAN_SOURCE_INVALID        |
+      | wrong intent            | SPEC_PLAN_SOURCE_INVALID        |
+      | wrong policy            | SPEC_PLAN_SOURCE_INVALID        |
+      | wrong drafter           | SPEC_PLAN_SOURCE_INVALID        |
+      | wrong reviewer          | SPEC_PLAN_SOURCE_INVALID        |
+      | unexpected grounding    | SPEC_PLAN_SOURCE_INVALID        |
+      | unresolved finding      | SPEC_PLAN_SOURCE_INVALID        |
+      | missing Define LF       | SPEC_PLAN_SOURCE_INVALID        |
+      | duplicate review key    | SPEC_PLAN_SOURCE_INVALID        |
+      | missing review LF       | SPEC_PLAN_SOURCE_INVALID        |
+      | Define ack              | SPEC_STAGE_ACK_MISMATCH         |
+      | source run reused       | SPEC_PLAN_RUN_REUSED            |
+      | question                | SPEC_UNEXPECTED_QUESTION        |
+      | write                   | SPEC_UNEXPECTED_PLAN_ACTION     |
+      | Define batch            | SPEC_UNEXPECTED_PLAN_ACTION     |
+      | Define judge            | SPEC_UNEXPECTED_PLAN_ACTION     |
+      | wrong invocation        | SPEC_UNEXPECTED_PLAN_ACTION     |
+      | second invocation       | SPEC_UNEXPECTED_PLAN_ACTION     |
+      | wrong draft route       | SPEC_UNEXPECTED_PLAN_ACTION     |
+      | wrong review route      | SPEC_UNEXPECTED_PLAN_ACTION     |
+      | no drafts               | SPEC_PLAN_TURNS_MISSING         |
+      | no turns                | SPEC_PLAN_TURNS_MISSING         |
+      | no review               | SPEC_PLAN_TURNS_MISSING         |
+      | two drafts              | SPEC_PLAN_TURNS_MISSING         |
+      | two reviews             | SPEC_PLAN_TURNS_MISSING         |
+      | refused draft           | SPEC_PLAN_TURNS_MISSING         |
+      | refused review          | SPEC_PLAN_TURNS_MISSING         |
+      | no reviewer quota       | SPEC_PLAN_TURNS_MISSING         |
+      | substituted handoff     | SPEC_PLAN_DEFINE_CHANGED        |
+      | substituted review      | SPEC_PLAN_REVIEW_CHANGED        |
+      | foreign criterion       | PLAN_COVERAGE_INVALID           |
+      | duplicate plan key      | SPEC_PLAN_FILE_INVALID          |
+      | plan bound to transport | PLAN_REVIEW_EVIDENCE_MISMATCH   |

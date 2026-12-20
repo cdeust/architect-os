@@ -1,8 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { createHash } from 'node:crypto';
 import {
-  parseDefinePlanningReply,
-  parseHostedDefineReview,
   defineGrounding,
   type DefineGrounding,
   parseReviewedPlanReply,
@@ -25,6 +23,14 @@ import {
 } from '@architect-os/contracts';
 import type { ClaudeModelDispatcher } from '../domain/dispatcher.js';
 import { reviewedProposal } from './verified-proposal.js';
+import {
+  checkedDefine,
+  checkPlanAction,
+  hostedPlanResult,
+  planInput,
+  requirePlanTurns,
+  type HostedPlanSource,
+} from './hosted-stage.js';
 
 type Tool = 'start_pipeline' | 'submit_action_result' | 'get_pipeline_state';
 type Entry = SpecHostJournal['history'][number];
@@ -392,7 +398,19 @@ function checkedPolicy(host: SpecHost, source: NonNullable<SpecPlanningConfig['p
 export async function driveHostedDefine(host: SpecHost, request: unknown, resume = false) {
   const config = specPlanningConfig.parse(request);
   if (!config.intent_source || !config.prd_context) throw Error('SPEC_DEFINE_INPUT_REQUIRED');
-  return drive(host, config, resume, 'define');
+  return drive(host, config, resume, { stage: 'define' });
+}
+
+/** A new transport for the reviewed files, never a continuation of the Define journal. */
+export async function driveHostedPlan(
+  host: SpecHost,
+  request: unknown,
+  { define, review }: HostedPlanSource,
+  resume = false,
+) {
+  const config = specPlanningConfig.parse(request);
+  if (!config.intent_source || !config.prd_context) throw Error('SPEC_PLAN_INPUT_REQUIRED');
+  return drive(host, config, resume, { stage: 'plan', source: { define, review } });
 }
 
 export async function driveSpec(
@@ -408,11 +426,12 @@ async function drive(
   host: SpecHost,
   config: SpecPlanningConfig,
   resume: boolean,
-  stage?: 'define',
+  input?: { stage: 'define' } | { stage: 'plan'; source: HostedPlanSource },
   answer?: SpecHostAnswer,
 ) {
   const authority = authorizedAccounts(config);
-  const digest = actionDigest(stage ? { stage, config } : config);
+  const stage = input?.stage;
+  const digest = actionDigest(input ? { ...input, config } : config);
   const existing = host.load();
   if (Boolean(existing) !== resume || (existing && existing.config_sha256 !== digest))
     throw Error('SPEC_RUN_JOURNAL_MISMATCH');
@@ -438,10 +457,11 @@ async function drive(
     throw Error('SPEC_INTENT_JOURNAL_MISMATCH');
   const policy_skills = config.policy_source && checkedPolicy(host, config.policy_source);
   const grounding =
-    stage && host.readGrounding
+    stage === 'define' && host.readGrounding
       ? defineGrounding.parse(await host.readGrounding(config.feature_description))
       : undefined;
   const groundingDigest = grounding && actionDigest(grounding);
+  const planSource = input?.stage === 'plan' ? planInput(input.source, config, accepted) : undefined;
   if (existing && existing.define_grounding_sha256 !== groundingDigest)
     throw Error('SPEC_GROUNDING_JOURNAL_MISMATCH');
   if (!existing) {
@@ -454,7 +474,8 @@ async function drive(
     let start: string;
     try {
       start = await host.call('start_pipeline', {
-        ...(stage && { planning_stage: stage }),
+        ...(stage === 'define' && { planning_stage: stage }),
+        ...(planSource && { reviewed_define_v1: planSource.files }),
         ...(grounding && { define_grounding_v1: grounding }),
         ...(accepted && { accepted_intent_v1: accepted }),
         ...(policy_skills && { policy_skills }),
@@ -485,6 +506,7 @@ async function drive(
   if (!state.run_id) throw Error('SPEC_START_OUTCOME_UNKNOWN');
   if (existing) existing.history.forEach(verifyRecoveredEntry);
   const run_id = state.run_id;
+  if (run_id === planSource?.handoff.run_id) throw Error('SPEC_PLAN_RUN_REUSED');
   const reviewedOutcome = { status: 'reviewed' as const, run_id, step: config.plan_step };
   if (state.terminal) {
     if (stage) throw Error('SPEC_RUN_JOURNAL_MISMATCH');
@@ -499,6 +521,7 @@ async function drive(
   for (;;) {
     const action = await pendingAction(host, run_id);
     if (stage && action.kind === 'ask_user') throw Error('SPEC_UNEXPECTED_QUESTION');
+    if (planSource) checkPlanAction(action, config);
     const sha = actionDigest(action);
     let entry = state.history.at(-1);
     if (entry?.phase === 'submitting') {
@@ -526,37 +549,22 @@ async function drive(
     if (action.kind === 'done') {
       if (action.outcome.status === 'needs_attention')
         return { status: 'needs_attention' as const, run_id, action };
+      if (planSource) requirePlanTurns(state, config);
       // Spec signs the compact JSON file with its LF, while the MCP text part omits the LF.
       const define = (await host.call('get_pipeline_state', { run_id, format: 'define_handoff_v1' })) + '\n';
-      if (stage) {
-        const { handoff } = parseDefinePlanningReply([{ type: 'text', text: define }]);
-        const reviewText = await host.call('get_pipeline_state', {
-          run_id,
-          format: 'define_review_v1',
-          plan_step: config.plan_step,
-        });
-        const receipt = parseHostedDefineReview(reviewText);
-        const review = receipt.define_review;
-        if (
-          handoff.run_id !== run_id ||
-          receipt.run_id !== run_id ||
-          receipt.step !== config.plan_step ||
-          !isDeepStrictEqual(receipt.accepted_intent_v1, accepted) ||
-          receipt.define_grounding_sha256 !== groundingDigest ||
-          !isDeepStrictEqual(receipt.policy_skills, proof) ||
-          review.define_sha256 !== fileDigest(define) ||
-          !matches(review.drafter, config.drafter.route) ||
-          !matches(review.reviewer, config.reviewer.route)
-        )
-          throw Error('SPEC_DEFINE_REVIEW_MISMATCH');
-        return {
-          status: 'define_reviewed' as const,
-          run_id,
-          step: config.plan_step,
-          define,
-          review: reviewText + '\n',
-        };
+      if (stage === 'define') {
+        const review =
+          (await host.call('get_pipeline_state', {
+            run_id,
+            format: 'define_review_v1',
+            plan_step: config.plan_step,
+          })) + '\n';
+        const { handoff } = checkedDefine({ define, review }, config, accepted, groundingDigest);
+        if (handoff.run_id !== run_id) throw Error('SPEC_DEFINE_REVIEW_MISMATCH');
+        return { status: 'define_reviewed' as const, run_id, step: config.plan_step, define, review };
       }
+      if (planSource && define !== planSource.files.define_handoff_v1)
+        throw Error('SPEC_PLAN_DEFINE_CHANGED');
       const proposal = await host.call('get_pipeline_state', {
         run_id,
         format: 'reviewed_plan_v1',
@@ -573,7 +581,9 @@ async function drive(
       ) {
         throw Error('SPEC_PROJECTION_ROUTE_MISMATCH');
       }
-      const reviewed = reviewedProposal(Buffer.from(define), run_id, config.plan_step, receipt);
+      const sourceRun = planSource?.handoff.run_id ?? run_id;
+      const reviewed = reviewedProposal(Buffer.from(define), sourceRun, config.plan_step, receipt);
+      if (planSource) return hostedPlanResult(planSource, run_id, receipt, proposal);
       host.writeArtifact('define.json', define);
       host.writeArtifact('reviewed-plan.json', reviewed);
       state.terminal = {

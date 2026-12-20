@@ -13,6 +13,7 @@ function schemaForTest() {
       properties: {
         cortex_enabled: { type: 'boolean' },
         accepted_intent_v1: { type: 'object' },
+        reviewed_define_v1: { type: 'object' },
         planning_stage: { type: 'string', const: 'define' },
       },
     },
@@ -59,7 +60,7 @@ async function serve() {
           if (args.accepted_intent_v1) {
             body.state_summary = {
               accepted_intent_v1: args.accepted_intent_v1,
-              planning_stage: args.planning_stage,
+              planning_stage: args.reviewed_define_v1 ? 'plan' : args.planning_stage,
             };
             appendFileSync('intent-accepted', 'yes');
           }

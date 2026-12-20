@@ -2,7 +2,8 @@ import { readPlanningPolicy } from '@architect-os/sandbox';
 import { hasAdmittedRun } from '@architect-os/sandbox/runtime-context';
 import { privateStateDirectory } from '@architect-os/sandbox/state-journal';
 import { specHostAnswer, specPlanningConfig, type SpecPlanningConfig } from '@architect-os/contracts';
-import { driveHostedDefine, driveSpec, type SpecHost } from './application/drive-spec.js';
+import { driveHostedDefine, driveHostedPlan, driveSpec, type SpecHost } from './application/drive-spec.js';
+import type { HostedPlanSource } from './application/hosted-stage.js';
 import {
   hostedRequest,
   type DefineDecision,
@@ -62,6 +63,33 @@ export async function runHostedDefine(
   settings: DefineSettings,
   model: ClaudeModelDispatcher,
 ) {
+  return runHosted(node, specRoot, session, decision, reader, settings, model, 'define');
+}
+
+/** Source is the pair of original texts from readSpecStage. The job establishes Git provenance. */
+export async function runHostedPlan(
+  node: string,
+  specRoot: string,
+  session: string,
+  decision: DefineDecision,
+  reader: IntentReader,
+  settings: DefineSettings,
+  model: ClaudeModelDispatcher,
+  { define, review }: HostedPlanSource,
+) {
+  return runHosted(node, specRoot, session, decision, reader, settings, model, { define, review });
+}
+
+async function runHosted(
+  node: string,
+  specRoot: string,
+  session: string,
+  decision: DefineDecision,
+  reader: IntentReader,
+  settings: DefineSettings,
+  model: ClaudeModelDispatcher,
+  input: 'define' | HostedPlanSource,
+) {
   admittedSession(session);
   const { config, accepted, source } = await hostedRequest(
     decision,
@@ -83,9 +111,12 @@ export async function runHostedDefine(
     model,
     async (host, journal) => {
       journal.storeMergedIntent(source);
-      return driveHostedDefine({ ...host, verifyIntent: async () => accepted }, config);
+      const verified = { ...host, verifyIntent: async () => accepted };
+      return input === 'define'
+        ? driveHostedDefine(verified, config)
+        : driveHostedPlan(verified, config, input);
     },
-    'define',
+    input === 'define' ? 'define' : 'plan',
   );
 }
 
@@ -96,7 +127,7 @@ async function withSession<T>(
   config: SpecPlanningConfig,
   model: ClaudeModelDispatcher,
   drive: (host: SpecHost, journal: ReturnType<typeof openPlanningJournal>) => Promise<T>,
-  stage?: 'define',
+  stage?: 'define' | 'plan',
 ) {
   const journal = openPlanningJournal(planningDirectory(session));
   try {

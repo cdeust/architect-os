@@ -173,6 +173,7 @@ Then('the Spec host verifies the {string} terminal projection', async function (
   }
   const outcome = { status: 'reviewed', run_id: run, step: 'audit' };
   assert.deepEqual(await driveSpec(host, config, false), outcome);
+  assert.equal(host.load()?.config_sha256, hash(JSON.stringify(config)));
   assert.equal(files.get('define.json'), define);
   const written = files.get('reviewed-plan.json')!;
   assert.deepEqual(JSON.parse(written), receipt);
