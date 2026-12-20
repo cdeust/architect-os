@@ -47,6 +47,15 @@ Review of the [offline transport replay](../docs/design/journal/352.md) confirme
 
 **Review.** [Journal §345](../docs/design/journal/345.md) records the protocol replay with Spec #496, simulated model replies and the remaining work on GitHub.
 
+## Open the intent for a developer to review
+
+- [x] Create the step from main and push one intent commit from a linked worktree.
+- [x] Open the PR as the delivery App with no checkout in the publisher.
+- [x] Verify the Git history and refusal paths without a live installation or model.
+- [ ] Verify a developer-approved merge on GitHub and the resulting stage decision.
+
+**Review.** [Journal §354](../docs/design/journal/354.md) separates the Git and offline publisher checks from the first live run.
+
 ## Verify the Spec identity on GitHub
 
 - [x] Confirm the repository subject and the four existing secret names against journal §345.

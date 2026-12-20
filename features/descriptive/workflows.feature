@@ -19,6 +19,7 @@ Feature: GitHub workflows
       | claude-security-review.yml |
       | claude.yml                 |
       | delivery-witness.yml       |
+      | intent-delivery.yml        |
       | gate.yml                   |
       | gate-push.yml              |
       | gate-run.yml               |
