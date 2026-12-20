@@ -45,6 +45,8 @@ const reply = (value: unknown) => ({ stdout: JSON.stringify(value) });
 
 function intentTarget(condition: string): Target {
   const target = JSON.parse(readFileSync(COMMITTED_TARGET, 'utf8')) as Target;
+  if (condition === 'committed App') return target;
+  target.requires.identity = 'operator';
   // A proposal authored by the operator needs a second declared reviewer in this fixture.
   if (condition !== 'only operator') target.operators = [3167767, 7];
   return target;
