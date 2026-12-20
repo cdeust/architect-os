@@ -645,6 +645,7 @@ Given(
     forge.script(hex(commit), TRIAL, [ciRun('green')]);
     gate.afterRun = { hash: hex(commit), destination: scene(this).parent };
     scene(this).commit = hex(commit);
+    scene(this).parent = hex(parent);
   },
 );
 
@@ -1023,6 +1024,32 @@ Then(
     assert.equal(said, expected);
   },
 );
+
+Then('the previous report is unchanged and no delivery receipt claims the new report', function () {
+  const { forge, result } = scene(this);
+  assert.equal(forge.pulls.length, 1);
+  assert.equal(forge.pulls[0]?.body, forge.requests[0]?.body);
+  assert.notEqual(forge.pulls[0]?.body, forge.requests[1]?.body);
+  assert.ok(result && !('pullRequest' in result));
+});
+
+When('the author puts the current report on the existing delivery pull request', function () {
+  const s = scene(this);
+  const [pull] = s.forge.pulls;
+  assert.ok(pull);
+  assert.equal(deliveryReport(s), s.forge.requests[1]?.body);
+  pull.body = deliveryReport(s);
+});
+
+Then('the delivery receipt binds the current report on that same pull request', function () {
+  const s = scene(this);
+  const entry = result(this);
+  assert.ok('pullRequest' in entry && entry.pullRequest);
+  assert.equal(entry.pullRequest.created, false);
+  assert.equal(entry.pullRequest.number, s.forge.pulls[0]?.number);
+  assert.equal(s.forge.pulls[0]?.body, deliveryReport(s));
+  assert.equal(entry.pullRequest.body, createHash('sha256').update(deliveryReport(s)).digest('hex'));
+});
 
 When('the author edits the open delivery report', function () {
   const [pull] = scene(this).forge.pulls;

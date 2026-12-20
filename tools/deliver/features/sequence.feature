@@ -117,7 +117,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
       And the delivery forge holds 1 pull request, none a draft
 
-    Scenario: a later commit of the same work branch: the work branch is pushed forward, and its pull request found
+    Scenario: a later commit advances the branch but the existing PR can be resumed only with its current report
       When I deliver "step" until "end"
       Given the delivery commit "h2" follows "h1", records the record of the step, and is the one to deliver
       When I deliver "step" until "end"
@@ -130,8 +130,13 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         push h2 deliver/step
         pullRequest deliver/step main h2
         """
-      And the delivery outcome is "delivered"
+      And the delivery stopped at the phase "publication" because "le corps de la pull request diffère du texte demandé"
+      And the previous report is unchanged and no delivery receipt claims the new report
+      When the author puts the current report on the existing delivery pull request
+      And I deliver "step" until "end"
+      Then the delivery outcome is "delivered"
       And the delivery forge holds 1 pull request, none a draft
+      And the delivery receipt binds the current report on that same pull request
 
     Scenario: a verdict that already names the commit: the gate is not run again
       Given the delivery gate verdict already names "h1"
