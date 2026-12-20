@@ -19,7 +19,16 @@ export class ProcessGate implements Gate {
     return read && { hash: read.sha, destination: read.destination };
   }
 
-  async run(): Promise<number> {
+  /** The hosted candidate starts without dependencies. Give npm exactly the Gate's closed environment. */
+  install(): Promise<number> {
+    return this.execute(['npm', 'ci', '--ignore-scripts']);
+  }
+
+  run(): Promise<number> {
+    return this.execute(this.command);
+  }
+
+  private async execute(command: readonly string[]): Promise<number> {
     const log = gateReportPath(this.env, this.log);
     const root = this.env.ARCHITECT_OS_RUNTIME_ROOT!,
       run = this.env.ARCHITECT_OS_RUN_DIR!;
@@ -33,7 +42,7 @@ export class ProcessGate implements Gate {
         ARCHITECT_OS_HOST_XDG_CONFIG_HOME: 'unset',
       },
     );
-    const [program, ...args] = this.command;
+    const [program, ...args] = command;
     return runToFile(program as string, args, this.worktree, log, environment);
   }
 }

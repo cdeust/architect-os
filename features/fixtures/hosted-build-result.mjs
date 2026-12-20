@@ -154,6 +154,7 @@ async function receive(admission, candidate, git) {
   const { restoreHostedBuild } = await import('../../scripts/restore-hosted-build.mjs');
   const outputs = {
     RUNNER_TEMP: root,
+    STEP: candidate.step,
     BUILD_RESULT: 'success',
     BUILD_SHA: candidate.commit,
     BUNDLE_SHA256: sha256,
@@ -161,6 +162,7 @@ async function receive(admission, candidate, git) {
   };
   for (const invalid of [
     { BUILD_RESULT: 'failure' },
+    { STEP: '' },
     { BUILD_SHA: 'main' },
     { BUNDLE_SHA256: 'bad' },
     { EXECUTION_SHA: '' },
@@ -169,9 +171,13 @@ async function receive(admission, candidate, git) {
     await assert.rejects(restoreHostedBuild(), { message: 'BUILD_ARTIFACT_INVALID' });
   }
   assert.equal(issued, 0);
+  Object.assign(process.env, outputs, { STEP: 'another' });
+  await assert.rejects(restoreHostedBuild(), { message: 'BUILD_ARTIFACT_INVALID' });
+  assert.equal(issued, 1);
+  assert.equal(git('rev-parse', 'HEAD'), candidate.parent);
   Object.assign(process.env, outputs);
   assert.deepEqual(await restoreHostedBuild(), { admission, result: candidate });
-  assert.equal(issued, 1);
+  assert.equal(issued, 2);
   assert.equal(git('rev-parse', 'HEAD'), candidate.commit);
 }
 const cases = JSON.parse(readFileSync(0, 'utf8'));

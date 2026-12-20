@@ -413,6 +413,10 @@ La [relecture de la décision](../docs/design/journal/372.md) retrouve la base d
 ## Remise du Build à la porte de livraison
 
 - [x] Refuser une destination non intégrée avant toute dépense du Build ([§379](../docs/design/journal/379.md)).
-- [ ] Reprendre le paquet du producteur dans un dépôt Git indépendant, sans transmettre les reçus privés.
-- [ ] Exiger le verdict de la porte sur le commit livré et sa destination exacte.
+- [x] Reprendre le paquet du producteur dans un dépôt Git indépendant, sans transmettre les reçus privés.
+- [x] Exiger le verdict de la porte sur le commit livré et sa destination exacte ([§380](../docs/design/journal/380.md)).
 - [ ] Vérifier séparément la publication et les contrôles de la branche d’essai sur GitHub.
+
+### Revue
+
+Sur le volume, les 157 scénarios de livraison, du Build et des paquets passent avec leurs 611 étapes. Les 74 mutations ciblées des lignes TypeScript de la porte sont détectées après distinction entre cible illisible et exigence invalide. Les deux contrôles du [§379](../docs/design/journal/379.md) précèdent l’émission du reçu. Le job hébergé et son isolement restent à vérifier.
