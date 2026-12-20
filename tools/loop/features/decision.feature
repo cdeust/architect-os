@@ -27,7 +27,7 @@ Feature: the merge of an artifact into step/<name> decides the stage it triggers
         | merge intent, then merge spec, then merge plan                              | build                                |
         | merge intent, then merge spec as a squash                                   | plan                                 |
         | merge intent, then merge spec as a rebase of one commit                     | plan                                 |
-        | merge intent, then merge spec, then merge plan as a rebase of two commits   | build                                |
+        | merge intent, then merge spec, then merge plan as a rebase of one commit    | build                                |
         | merge intent as a rebase of two commits                                     | spec                                 |
         | merge intent pushed by an App                                               | spec                                 |
         | merge intent, then merge spec, then revert spec pushed by an App            | spec                                 |
@@ -116,6 +116,55 @@ Feature: the merge of an artifact into step/<name> decides the stage it triggers
         | open the pull request of spec with a foreign receipt               | spec                                                          |
         | open the pull request of spec without the Define                   | spec                                                          |
         | open the pull request of spec without the receipt                  | spec                                                          |
+
+  Rule: one reviewed merge brings in or removes all three Plan files (§364)
+
+    # expected because: §362 publishes the exact launcher policy and the reviewed proposal alongside the
+    # developer's page. A changed companion, a partial revert or a stale approval invalidates the package.
+    Scenario Outline: the Plan package in <history>
+      Given a step branch cut from main
+      And the step branch then plays "merge intent, then merge spec, then <history>"
+      Then the loop triggers "<trigger>", in memory and through the API of GitHub
+
+      Examples:
+        | history                                                            | trigger                                                       |
+        | merge plan squashing two commits                                   | build                                                          |
+        | merge plan in reverse order                                        | build                                                          |
+        | merge plan as a rebase of two commits                              | nothing: LOOP_DOCUMENT_UNVALIDATED: plan: MULTIPLE_COMMITS     |
+        | merge plan split across two commits                                | nothing: LOOP_DOCUMENT_UNVALIDATED: plan: MULTIPLE_COMMITS     |
+        | merge plan with only the page                                      | nothing: LOOP_DOCUMENT_UNVALIDATED: plan: INCOMPLETE_PACKAGE   |
+        | merge plan with only the receipt                                   | nothing: LOOP_DOCUMENT_UNVALIDATED: plan: INCOMPLETE_PACKAGE   |
+        | merge plan with only the policy                                    | nothing: LOOP_DOCUMENT_UNVALIDATED: plan: INCOMPLETE_PACKAGE   |
+        | merge plan without the receipt                                     | nothing: LOOP_DOCUMENT_UNVALIDATED: plan: INCOMPLETE_PACKAGE   |
+        | merge plan without the policy                                      | nothing: LOOP_DOCUMENT_UNVALIDATED: plan: INCOMPLETE_PACKAGE   |
+        | merge plan without the page                                        | nothing: LOOP_DOCUMENT_UNVALIDATED: plan: INCOMPLETE_PACKAGE   |
+        | merge plan with a workflow                                         | nothing: LOOP_DOCUMENT_UNVALIDATED: plan: OTHER_FILES          |
+        | merge plan approved on an earlier commit                           | nothing: LOOP_DOCUMENT_UNVALIDATED: plan: APPROVAL_STALE       |
+        | merge plan with the approval withdrawn                             | nothing: LOOP_DOCUMENT_UNVALIDATED: plan: CHANGES_REQUESTED    |
+        | merge plan by an undeclared account                                | nothing: LOOP_DOCUMENT_UNVALIDATED: plan: MERGED_BY_UNDECLARED |
+        | merge plan, then merge plan with only the receipt                  | nothing: LOOP_DOCUMENT_UNVALIDATED: plan: OTHER_FILES          |
+        | merge plan, then merge plan with only the policy                   | nothing: LOOP_DOCUMENT_UNVALIDATED: plan: OTHER_FILES          |
+        | merge plan, then replace the Plan receipt                          | nothing: LOOP_DOCUMENT_UNVALIDATED: plan: NOT_A_PULL_REQUEST   |
+        | merge plan, then replace the policy                                | nothing: LOOP_DOCUMENT_UNVALIDATED: plan: NOT_A_PULL_REQUEST   |
+        | merge plan, then a folded Plan receipt                             | nothing: LOOP_PATH_FOLDED: steps/demo/Reviewed-Plan.json       |
+        | merge plan, then a folded policy                                   | nothing: LOOP_PATH_FOLDED: steps/demo/POLICY.json              |
+        | merge plan, then revert plan without the page                      | nothing: LOOP_DOCUMENT_UNVALIDATED: plan: INCOMPLETE_PACKAGE   |
+        | merge plan, then revert plan with only the page                    | nothing: LOOP_DOCUMENT_UNVALIDATED: plan: INCOMPLETE_PACKAGE   |
+        | merge plan, then revert plan with only the policy                  | nothing: LOOP_DOCUMENT_UNVALIDATED: plan: INCOMPLETE_PACKAGE   |
+        | merge plan, then revert plan with only the receipt                 | nothing: LOOP_DOCUMENT_UNVALIDATED: plan: INCOMPLETE_PACKAGE   |
+        | merge plan, then revert plan split across two commits              | nothing: LOOP_DOCUMENT_UNVALIDATED: plan: MULTIPLE_COMMITS     |
+        | merge plan, then revert plan approved on an earlier commit         | nothing: LOOP_DOCUMENT_UNVALIDATED: plan: APPROVAL_STALE       |
+        | merge plan, then revert plan squashing two commits                 | plan                                                           |
+        | merge plan, then revert plan, then an unrelated commit             | plan                                                           |
+        | merge plan, then revert plan, then open the pull request of plan   | nothing: LOOP_OUTPUT_EXISTS: plan                              |
+        | merge plan, then revert plan, then merge plan                      | build                                                          |
+        | merge plan, then revert plan, then push plan                       | nothing: LOOP_DOCUMENT_UNVALIDATED: plan: NOT_A_PULL_REQUEST   |
+        | open the pull request of plan in reverse order                     | nothing: LOOP_OUTPUT_EXISTS: plan                              |
+        | open the pull request of plan with only the page                   | plan                                                           |
+        | open the pull request of plan with a foreign receipt               | plan                                                           |
+        | open the pull request of plan without the policy                   | plan                                                           |
+        | open the pull request of plan without the receipt                  | plan                                                           |
+        | open the pull request of plan with a workflow                      | plan                                                           |
 
   Rule: a document whose last change is not a validated merge stops the chain, named
 

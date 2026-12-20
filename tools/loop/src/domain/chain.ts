@@ -18,12 +18,15 @@ export interface LoopContext {
 /** The page a developer reads. */
 export const documentPath = (name: string, document: LoopDocument): string => `steps/${name}/${document}.md`;
 
-/** Spec's page, structured Define and public review travel together (§355, §357). */
+/** The files that travel with each page, both on merge and on revert (§357, §364). */
+const COMPANIONS: Record<LoopDocument, readonly string[]> = {
+  intent: [],
+  spec: ['define.json', 'define-review.json'],
+  plan: ['reviewed-plan.json', 'policy.json'],
+};
+
 export function artifactPaths(name: string, document: LoopDocument): string[] {
-  const page = documentPath(name, document);
-  return document === 'spec'
-    ? [page, `steps/${name}/define.json`, `steps/${name}/define-review.json`]
-    : [page];
+  return [documentPath(name, document), ...COMPANIONS[document].map((file) => `steps/${name}/${file}`)];
 }
 
 /** The expected paths are distinct. Neither a rename's old path nor an extra or missing file can match. */
@@ -69,8 +72,8 @@ export function lastChange(chain: readonly ForgeCommit[], paths: readonly string
 const MERGE = 'pr_merge';
 
 /**
- * The approved merge must bring exactly this artifact onto the branch. A Spec merge or revert introduces one
- * first-parent commit, even if a squash combined several commits of the proposal. Intent and Plan can be rebased.
+ * The approved merge must bring exactly this artifact onto the branch. A multi-file merge or revert introduces
+ * one first-parent commit, even if a squash combined several commits of the proposal.
  * Each artifact and each revert needs approval of the merged head by a declared developer (§353).
  */
 async function changeRefusal(
@@ -78,7 +81,6 @@ async function changeRefusal(
   context: LoopContext,
   chain: readonly ForgeCommit[],
   at: number,
-  document: LoopDocument,
   paths: readonly string[],
 ): Promise<string | undefined> {
   const merges = (await forge.pullsInto(context.branch)).filter(
@@ -94,7 +96,7 @@ async function changeRefusal(
   if (pull.headRepository !== context.repository) return 'FORK';
   const brought = await broughtIn(forge, context, chain, at);
   if (typeof brought === 'string') return brought;
-  if (document === 'spec' && brought.length !== 1) return 'MULTIPLE_COMMITS';
+  if (paths.length > 1 && brought.length !== 1) return 'MULTIPLE_COMMITS';
   if (!brought.every((commit) => exactPaths(changed(commit), paths))) return 'OTHER_FILES';
   const mergedBy = await forge.mergedBy(pull.number);
   if (!context.operators.some((operator) => operator === mergedBy)) return 'MERGED_BY_UNDECLARED';
@@ -169,7 +171,7 @@ export async function validatedDocuments(
       if (present) return `LOOP_DOCUMENT_UNVALIDATED: ${document}: FROM_DESTINATION`;
       continue;
     }
-    const reason = await changeRefusal(forge, context, chain, at, document, paths);
+    const reason = await changeRefusal(forge, context, chain, at, paths);
     if (reason !== undefined) return `LOOP_DOCUMENT_UNVALIDATED: ${document}: ${reason}`;
     if (present) held.push({ document, at });
   }
