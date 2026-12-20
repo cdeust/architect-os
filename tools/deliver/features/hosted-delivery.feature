@@ -14,29 +14,31 @@ Feature: Publish a restored Build with the proof of another job in this attempt
     Then hosted delivery with "<case>" leaves "<effect>"
 
     Examples:
-      | case                 | effect    |
+      | case                  | effect    |
       | previous failed trial | published |
+      | occupied work branch  | stopped   |
+      | ready response        | stopped   |
       | occupied trial        | trial     |
-      | no admission         | refused   |
-      | broken launcher      | refused   |
-      | broken configuration | refused   |
-      | external receipt     | refused   |
-      | missing receipt      | refused   |
-      | operator target      | refused   |
-      | wrong application    | refused   |
-      | changed requirement  | refused   |
-      | no CI                | refused   |
-      | stale receipt        | refused   |
-      | other approved SHA   | refused   |
-      | other parent         | refused   |
-      | other build          | refused   |
-      | moved main           | refused   |
-      | reverted step        | refused   |
-      | moved main during CI | trial     |
-      | revert during CI     | trial     |
-      | runner unavailable   | trial     |
-      | stale run            | refused   |
-      | stale gate           | refused   |
-      | partial rerun        | trial     |
-      | changed gate         | trial     |
-      | red trial CI         | trial     |
+      | no admission          | refused   |
+      | broken launcher       | refused   |
+      | broken configuration  | refused   |
+      | external receipt      | refused   |
+      | missing receipt       | refused   |
+      | operator target       | refused   |
+      | wrong application     | refused   |
+      | changed requirement   | refused   |
+      | no CI                 | refused   |
+      | stale receipt         | refused   |
+      | other approved SHA    | refused   |
+      | other parent          | refused   |
+      | other build           | refused   |
+      | moved main            | refused   |
+      | reverted step         | refused   |
+      | moved main during CI  | trial     |
+      | revert during CI      | trial     |
+      | runner unavailable    | trial     |
+      | stale run             | refused   |
+      | stale gate            | refused   |
+      | partial rerun         | trial     |
+      | changed gate          | trial     |
+      | red trial CI          | trial     |

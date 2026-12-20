@@ -7,13 +7,30 @@
 - [x] Reproduce distinct provider and receipt failures behind the same driver refusal.
 - [x] Classify the failure at the proxy without publishing response content or replaying a request.
 - [x] Verify the driver, public launcher diagnostics, unchanged receipts and budget offline.
-- [ ] Verify the signed hosted gate and independent reviews before another generation.
+- [x] Verify the signed hosted gate and independent reviews before another generation.
 
 ### Review
 
 The [first review](https://github.com/cdeust/architect-os/actions/runs/50633757880) found that the original tests stopped at the proxy observer. The two added launcher examples run the actual generation command against simulated GitHub, identity, Messages and Spec MCP services. Both failed when the launcher callback was removed and passed when restored. They check the exact output, request sequence, empty publication directory and released journal. The 761 scenarios now cover 1,337 steps.
 
 The [hosted refusal](../docs/design/journal/391.md) cannot be attributed to a particular HTTP status or stop reason. The diagnostic assertions failed in 39 scenarios before the change. The new cancellation test reproduced a deadline masking a known status. All 759 scenarios and 1,335 steps in the Define and hosted launcher suites passed after the correction. Stryker detected all 191 mutations across both production files, with 184 killed and seven runtime errors. No hosted inference was used for these tests.
+
+The [signed Gate](https://github.com/cdeust/architect-os/actions/runs/50634877797) and [approval with receipt](https://github.com/cdeust/architect-os/actions/runs/50649549210) cover `730df607`. The integrated commit `679cd1ea` has the same tree. No further generation was needed for these checks.
+
+## Hosted Build handoff to the owner
+
+- [x] Verify main, the failed Define run and the draft filter on #364.
+- [x] Demonstrate the ready request through runHostedDelivery using local Git and a scripted forge.
+- [x] Request a draft in the initial hosted POST and check the returned state on creation and reuse.
+- [x] Link the hosted attempt in the rendered body and keep the workstation and stage paths unchanged.
+- [x] Run offline checks and record the boundary of the GitHub evidence.
+- [x] Correct the delivery guides flagged by [Claude](https://github.com/cdeust/architect-os/pull/366#issuecomment-7890816986) and check both publication modes.
+
+### Review
+
+The [three regression cases](../docs/design/journal/393.md) failed on `3a97a765`. The corrected delivery, forge, workflow and stage selections passed 862 scenarios and 2,153 steps. Lint, type checking and architecture checks passed. GitHub last stopped in Define on [#363](https://github.com/cdeust/architect-os/actions/runs/50628298571). The new draft and the full chain have no hosted result. The PR review trust policy remains unchanged.
+
+Claude blocked `389f0f4c` on four stale passages in the technical reference and infrastructure guide. The guides now distinguish a ready workstation PR from a hosted draft and a review request from a verdict. The focused documentation and delivery checks passed 69 scenarios and 166 steps.
 
 ## Deliver test server readiness
 

@@ -13,6 +13,35 @@ const request = {
 };
 const refusal = { ok: false, reason: 'le corps de la pull request diffère du texte demandé' };
 
+Then('the {word} forge keeps a requested draft and refuses a ready replacement', function (adapter: string) {
+  const { head, hash, body } = request;
+  const memory = new InMemoryForge(new Journal(), REPO, new Map([[head, hash]]));
+  memory.acting = 'cdeust';
+  const client = ghForge(this);
+  client.hasBranch(head, hash);
+  const draft = { ...pullText(1, head, hash, true), body };
+  client.answers('open', '', { stdout: JSON.stringify(draft) });
+  const forge = adapter === 'gh' ? client.forge : memory;
+  const held = { ...request, draft: true as const };
+  const opened = forge.openPullRequest(held);
+  assert.ok(opened.ok && opened.created);
+  client.answers('pulls', head, { stdout: JSON.stringify([draft]) });
+  assert.deepEqual(forge.openPullRequest(held), { ...opened, created: false });
+  assert.deepEqual(forge.openPullRequest({ ...held, body: body.trimEnd() }), refusal);
+  assert.deepEqual(forge.openPullRequest(request), {
+    ok: false,
+    reason: 'une pull request en brouillon est ouverte pour cette tête',
+  });
+  if (adapter === 'gh')
+    client.answers('pulls', head, { stdout: JSON.stringify([{ ...draft, draft: false }]) });
+  else memory.pulls[0]!.draft = false;
+  assert.deepEqual(forge.openPullRequest(held), {
+    ok: false,
+    reason: 'la forge ne confirme pas le brouillon demandé',
+  });
+  assert.equal(adapter === 'gh' ? client.created().length : memory.pulls.length, 1);
+});
+
 Then('the {word} forge resumes only an exact pull request body', function (adapter: string) {
   const { head, hash } = request;
   const memory = new InMemoryForge(new Journal(), REPO, new Map([[head, hash]]));

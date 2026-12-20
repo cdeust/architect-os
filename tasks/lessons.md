@@ -1,5 +1,7 @@
 # Engineering lessons
 
+When delivery modes diverge, check the contract, command examples, test guide and design notes for claims that still apply to only one mode. Verify creation and reuse separately. Distinguish the review request from the verdict on the delivered commit.
+
 When a job publishes a diagnostic, run the real job entry point in a child process with the external services simulated. Remove the production callback once and check that the test fails on the missing line. A proxy test with its own observer cannot prove the launcher is connected.
 
 Record a closed diagnostic code where the proxy still knows why a request failed. Keep the public receipt generic. Exercise cancellation after an observed HTTP refusal, including expiration while cancelling and a client without an observer. A generic routing failure alone cannot identify the provider response. See [§391](../docs/design/journal/391.md).

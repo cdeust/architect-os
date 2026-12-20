@@ -1,4 +1,12 @@
 Feature: A delivery receipt records only the text the forge actually returned
+  Scenario Outline: A draft is held from the first request through reuse on <adapter>
+    Then the <adapter> forge keeps a requested draft and refuses a ready replacement
+
+    Examples:
+      | adapter   |
+      | gh        |
+      | in-memory |
+
   Scenario Outline: An existing pull request keeps its original body across a retry on <adapter>
     Then the <adapter> forge resumes only an exact pull request body
 

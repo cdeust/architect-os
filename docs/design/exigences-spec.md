@@ -117,9 +117,9 @@ Décision du propriétaire, transmise le 25 novembre 2026 : architect-os ouvre u
 
 **Le contrat du port.** `Forge.openPullRequest(request): Result` dans `tools/deliver/src/domain/ports.ts`, avec un double en mémoire et l'adaptateur du client de la forge, qui passe par `host-process.ts` et son environnement fermé.
 
-- Entrée : le dépôt (`owner/name`, pris dans le `deliver.json` du dépôt cible, jamais dans un fichier du worktree), la branche de tête déjà poussée, la base, le SHA de tête attendu, un titre et un corps.
+- Entrée : le dépôt (`owner/name`, pris dans le `deliver.json` du dépôt cible, jamais dans un fichier du worktree), la branche de tête déjà poussée, la base, le SHA de tête attendu, un titre, un corps et, pour le Build hébergé, `draft: true`.
 - Sortie : l'URL et le numéro, ou une raison fermée (`branche absente`, `tête différente du commit livré`, `PR déjà ouverte pour cette tête`, `refus de la forge`).
-- La PR n'est jamais ouverte en brouillon, et n'est jamais fusionnée par ce port. Si la tête distante n'est pas le commit livré, rien n'est ouvert.
+- La commande locale demande une PR prête pour la revue. Le [Build hébergé](journal/393.md) demande un brouillon pour décision humaine. Le port vérifie cet état à la création et à la reprise. Il ne fusionne jamais la PR. Si la tête distante n'est pas le commit livré, rien n'est ouvert.
 
 **Le corps.** Il est rendu par l'hôte depuis `steps/<nom>/record.json` du commit, et seulement depuis ses champs typés :
 

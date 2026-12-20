@@ -394,7 +394,7 @@ export class GhForge implements Forge {
         '-f',
         `body=${request.body}`,
         '-F',
-        'draft=false',
+        `draft=${request.draft === true}`,
       ],
       true,
     );
@@ -413,7 +413,13 @@ export class GhForge implements Forge {
     ) {
       throw new Error(failure('pull request'));
     }
-    if (pull.draft) return { ok: false, reason: 'une pull request en brouillon est ouverte pour cette tête' };
+    if (pull.draft !== (request.draft === true))
+      return {
+        ok: false,
+        reason: pull.draft
+          ? 'une pull request en brouillon est ouverte pour cette tête'
+          : 'la forge ne confirme pas le brouillon demandé',
+      };
     if (pull.head.sha !== request.hash) {
       return { ok: false, reason: "la tête de la branche de travail n'est pas le commit livré" };
     }

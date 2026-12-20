@@ -51,8 +51,8 @@ export type Pace = Pick<DeliverConfig, 'pollSeconds' | 'pullRequestPolls'>;
 export interface DeliverOptions {
   readonly name: string;
   readonly until: 'end' | 'ci';
-  /** Separate hosted attempts after a failed Gate or a reverted Plan. */
-  readonly trialPerCommit?: true;
+  /** Verified by the protected Build job. The workstation command has no such option. */
+  readonly hosted?: { run: number; attempt: number };
   /** SHA-256 of the target description bytes applied by this delivery. */
   readonly targetSha256: string;
 }
@@ -94,6 +94,8 @@ interface Started {
   remote: string | undefined;
   /** The work branch is behind the hash, or absent, and is pushed. */
   push: boolean;
+  /** Hosted pushes create branches only and the final PR must remain a draft. */
+  hosted: true | undefined;
   /** The title and the body of the pull request, rendered once from the record, before any push. */
   title: string;
   body: string;
@@ -122,7 +124,7 @@ function branchesOf(
   target: Target,
   hash: string,
 ): { trial: string; work: string } | { reason: Reason } {
-  const prefix = options.trialPerCommit ? `${target.trialPrefix}${hash}-` : target.trialPrefix;
+  const prefix = options.hosted ? `${target.trialPrefix}${hash}-` : target.trialPrefix;
   const trial = trialBranch(prefix, options.name);
   // The name passed the expression of the trial branch: the work branch is the other prefix and the same name.
   const work = `${target.workPrefix}${options.name}`;
@@ -240,6 +242,7 @@ function prerequisites(
     targetDigests: { admittedSha256: receipt.target.sha256, appliedSha256: options.targetSha256 },
     stepFiles,
     changedFiles,
+    hosted: options.hosted,
   });
   // Refused here, before any push, rather than by the forge once the work branch is pushed.
   if (!bodyFits(body)) return refuse('le corps de la pull request dépasse la limite de la forge');
@@ -286,6 +289,7 @@ function prerequisites(
     work: branches.work,
     remote: work,
     push: plan.push,
+    hosted: options.hosted ? true : undefined,
     title: pullRequestTitle(target.pullRequestTitle, record.step),
     body,
     ci: awaited,
@@ -419,7 +423,8 @@ async function publish(
   }
   if (start.push) {
     start.intend({ kind: 'push', branch: start.work });
-    if (repository.push(entry.hash, start.work) === 'refused') {
+    // Advancing an existing branch could publish to a ready PR before the forge can check its state.
+    if (repository.push(entry.hash, start.work, start.hosted) === 'refused') {
       return { phase: 'publication', reason: 'push refusé' };
     }
     entry.published.push(start.work);
@@ -449,6 +454,7 @@ async function openPullRequest(
     hash: entry.hash,
     title: start.title,
     body: start.body,
+    ...(start.hosted ? { draft: start.hosted } : {}),
   };
   let opened = ports.forge.openPullRequest(request);
   for (let poll = 1; poll <= config.pullRequestPolls; poll++) {
@@ -481,7 +487,7 @@ async function play(
   const { gate } = target.requires;
   if (ci !== undefined) {
     progress.phase("branche d'essai");
-    const trial = pushTrial(entry.hash, ci.trial, start, repository, options.trialPerCommit);
+    const trial = pushTrial(entry.hash, ci.trial, start, repository, start.hosted);
     if (trial !== undefined) return trial;
   }
   if (gate === 'none') entry.gate = 'none declared';
