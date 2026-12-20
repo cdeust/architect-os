@@ -19,7 +19,7 @@ import { ROOT } from './helpers.js';
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 const fixture = (name: string) => readFileSync(join(ROOT, 'tools/plan/features/fixtures/clsx-set', name));
 const execution = 'a'.repeat(40);
-const folder = 'steps/clsx-set/';
+const folder = 'steps/_review/clsx-set/';
 const page = folder + 'spec.md';
 const handoff = folder + 'define.json';
 const receipt = folder + 'define-review.json';

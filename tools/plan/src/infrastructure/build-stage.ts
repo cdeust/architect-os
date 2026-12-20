@@ -3,11 +3,11 @@ import { hash } from 'node:crypto';
 import {
   acceptedIntent,
   canonicalIntent,
-  folded,
-  foldedPath,
   INTENT_MAX_BYTES,
+  occupiedFolder,
   parseIntent,
   PLAN_DOCUMENT,
+  reviewFolder,
   SPEC_DOCUMENT,
   STEP_ARTIFACT_MAX_BYTES,
   StepNameSchema,
@@ -44,39 +44,17 @@ function complete(list: Listing) {
   return list;
 }
 
-// Compare each name and its parent folders once per path. A file and a folder cannot share a folded name.
-function verifyReports(reports: readonly string[], root: string) {
-  const names = new Map<string, string>();
-  for (const path of reports) {
-    for (let part = path; part !== root; part = part.slice(0, part.lastIndexOf('/'))) {
-      const key = folded(part);
-      const name = part === path ? part : part + '/';
-      const previous = names.get(key);
-      if (previous !== undefined && previous !== name) return invalid();
-      names.set(key, name);
-    }
-  }
-}
-
 async function verifyTree(
   reader: BuildStageReader,
   { execution_sha, base_sha, step }: BuildStageExpectation,
   inputs: readonly string[],
   plan: readonly string[],
 ) {
-  const dir = 'steps/' + step;
   const before = complete(await reader.tree(base_sha));
-  if (
-    before.some((path) => path === 'steps' || path === dir || path.startsWith(dir + '/')) ||
-    foldedPath(before, [dir])
-  )
-    return invalid();
+  if (occupiedFolder(before, reviewFolder(step)) || occupiedFolder(before, 'steps/' + step)) return invalid();
   const after = complete(await reader.tree(execution_sha));
   const ordinary = new Set(complete(await reader.regularFiles(execution_sha)));
-  const reportRoot = dir + '/reports';
-  const reports = after.filter((path) => path.startsWith(reportRoot + '/'));
-  verifyReports(reports, reportRoot);
-  const added = new Set([...inputs, ...reports]);
+  const added = new Set(inputs);
   const allowed = new Set([...before, ...added]);
   if (
     allowed.size !== after.length ||
@@ -119,7 +97,7 @@ export async function readBuildStage(expected: BuildStageExpectation, reader: Bu
     )
       return invalid();
     const accepted = acceptedIntent.parse(expected.accepted_intent_v1);
-    const prefix = 'steps/' + step + '/';
+    const prefix = reviewFolder(step) + '/';
     const intent = prefix + 'intent.md';
     const spec = [SPEC_DOCUMENT, 'define.json', 'define-review.json'].map((name) => prefix + name);
     const plan = [PLAN_DOCUMENT, 'reviewed-plan.json', 'policy.json'].map((name) => prefix + name);

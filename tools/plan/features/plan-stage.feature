@@ -46,6 +46,7 @@ Feature: A fresh job can reconstruct a reviewed Plan from Git and its own launch
 
     Examples:
       | problem               |
+      | invalid step          |
       | changed page          |
       | changed document form |
       | changed receipt       |

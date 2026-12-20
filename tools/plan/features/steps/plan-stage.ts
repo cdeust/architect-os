@@ -15,7 +15,7 @@ import { sample } from './spec-stage.js';
 const json = (value: unknown) => JSON.stringify(value) + '\n';
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 const fixture = (name: string) => readFileSync(join(import.meta.dirname, '..', 'fixtures', 'clsx-set', name));
-const folder = 'steps/clsx-set/';
+const folder = 'steps/_review/clsx-set/';
 type Receipt = ReturnType<typeof parseReviewedPlan>;
 
 function bind({ reviewed_plan: plan }: Receipt) {
@@ -112,6 +112,7 @@ Then('reading a Plan commit refuses {string}', function (problem: string) {
     plan.reviewed_plan = json(receipt);
   }
   const files = { ...packPlanStage(expected, plan, form) };
+  if (problem === 'invalid step') expected.step = '../other';
   changeSpec(expected, problem);
   if (problem === 'changed page') files[page] = Buffer.concat([files[page]!, Buffer.from('\n')]);
   const trusted =
@@ -139,7 +140,7 @@ Then('reading a Plan commit refuses {string}', function (problem: string) {
     files['other'] = Buffer.from('data');
   }
   if (problem === 'another folder') {
-    files['steps/other/plan.md'] = files[page]!;
+    files['steps/_review/other/plan.md'] = files[page]!;
     delete files[page];
   }
   if (problem === 'unexpected file') files[folder + 'private.json'] = Buffer.from('private');

@@ -22,7 +22,7 @@ const previous = 'e'.repeat(40);
 const revert = 'f'.repeat(40);
 const reportCommit = '2'.repeat(40);
 const code = 'src/main.ts';
-const dir = 'steps/clsx-set/';
+const dir = 'steps/_review/clsx-set/';
 const page = dir + 'intent.md';
 const report = dir + 'reports/pass.json';
 
@@ -58,6 +58,8 @@ function fixture(trial: string) {
   const entries = Object.keys(files);
   const baseTree = [code];
   const reports = ['report', 'report alias', 'executable report'].includes(trial) ? [report] : [];
+  if (trial === 'execution report') reports.push('steps/clsx-set/reports/pass.json');
+  if (trial === 'unrelated report') reports.push('reports/clsx-set/pass.json');
   if (trial === 'report alias') reports.push(dir + 'reports/PASS.json');
   if (trial === 'shared report directory') reports.push(dir + 'reports/run/a', dir + 'reports/run/b');
   if (trial === 'ancestor alias') reports.push(dir + 'reports/Log/a', dir + 'reports/log/b');
@@ -65,15 +67,29 @@ function fixture(trial: string) {
   if (trial === 'parent file') reports.push(report, report + '/a');
   if (trial === 'parent alias') reports.push(report, dir + 'reports/PASS.json/a');
   const spec = Object.keys(expected.spec);
-  const head = [code, ...entries, ...reports];
+  // Keep the pre-existing files in both trees. Otherwise a plain deletion check could hide a missing
+  // test for occupancy of the review or execution folder.
+  const occupied: Record<string, string> = {
+    'occupied execution': 'steps/clsx-set/step.json',
+    'occupied review': dir + 'other.md',
+    'folded execution': 'steps/CLSX-set/step.json',
+    'folded review': 'steps/_REVIEW/CLSX-set/intent.md',
+    'review parent file': 'steps/_review',
+    'root file': 'steps',
+    'review path is a file': 'steps/_review/clsx-set',
+    'execution path is a file': 'steps/clsx-set',
+    'existing sibling': 'steps/_review/clsx-set-other/intent.md',
+  };
+  if (occupied[trial]) baseTree.push(occupied[trial]);
+  const head = [...baseTree, ...entries, ...reports];
   if (trial === 'base file removed') head.shift();
   if (trial === 'duplicate path') head.push(page);
   if (trial === 'unlisted change') head.push('run.sh');
   if (trial === 'occupied base') baseTree.push(page);
-  if (trial === 'alias in base') baseTree.push('Steps/CLSX-set/intent.md');
+  if (trial === 'alias in base') baseTree.push('Steps/_review/CLSX-set/intent.md');
   if (trial === 'extra step path') spec.push(dir + 'note.md');
-  if (trial === 'another step') spec.push('steps/other/intent.md');
-  if (trial === 'folded step') spec.push('steps/CLSX-SET/brief.md');
+  if (trial === 'another step') spec.push('steps/_review/other/intent.md');
+  if (trial === 'folded step') spec.push('steps/_review/CLSX-SET/brief.md');
   if (trial === 'unreported input') spec.pop();
   const modes = head.filter(
     (path) =>

@@ -1,5 +1,6 @@
 // The chain of a step branch, read from the forge (docs/design/journal/336.md): its first-parent history down to its
 // base on the destination, and for each artifact the last commit of that history that changed any of its paths.
+import { reviewFolder } from '@architect-os/contracts';
 import { DOCUMENTS, type ForgeCommit, type ForgeReader, type LoopDocument, type Truncated } from './ports.js';
 
 /** What the decision is told of the branch it judges. */
@@ -16,7 +17,8 @@ export interface LoopContext {
 }
 
 /** The page a developer reads. */
-export const documentPath = (name: string, document: LoopDocument): string => `steps/${name}/${document}.md`;
+export const documentPath = (name: string, document: LoopDocument): string =>
+  `${reviewFolder(name)}/${document}.md`;
 
 /** The files that travel with each page, both on merge and on revert (§357, §364). */
 const COMPANIONS: Record<LoopDocument, readonly string[]> = {
@@ -26,7 +28,10 @@ const COMPANIONS: Record<LoopDocument, readonly string[]> = {
 };
 
 export function artifactPaths(name: string, document: LoopDocument): string[] {
-  return [documentPath(name, document), ...COMPANIONS[document].map((file) => `steps/${name}/${file}`)];
+  return [
+    documentPath(name, document),
+    ...COMPANIONS[document].map((file) => `${reviewFolder(name)}/${file}`),
+  ];
 }
 
 /** The expected paths are distinct. Neither a rename's old path nor an extra or missing file can match. */

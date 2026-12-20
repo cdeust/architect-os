@@ -22,9 +22,17 @@ export const documentPath = (document: string): string => `steps/${NAME}/${docum
 // Paths published by the stage packers (§355, §362), independent of the classifier.
 export function artifactFiles(document: LoopDocument): string[] {
   if (document === 'spec')
-    return ['steps/demo/define-review.json', 'steps/demo/define.json', 'steps/demo/spec.md'];
+    return [
+      'steps/_review/demo/define-review.json',
+      'steps/_review/demo/define.json',
+      'steps/_review/demo/spec.md',
+    ];
   if (document === 'plan')
-    return ['steps/demo/reviewed-plan.json', 'steps/demo/policy.json', 'steps/demo/plan.md'];
+    return [
+      'steps/_review/demo/reviewed-plan.json',
+      'steps/_review/demo/policy.json',
+      'steps/_review/demo/plan.md',
+    ];
   return [documentPath(document)];
 }
 

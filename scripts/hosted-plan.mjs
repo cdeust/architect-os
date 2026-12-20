@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import {
   acceptedIntent,
   planningProof,
+  reviewFolder,
   StepNameSchema,
   STEP_ARTIFACT_MAX_BYTES,
   SPEC_DOCUMENT,
@@ -24,7 +25,7 @@ import { readStepInputs } from '../tools/plan/dist/src/infrastructure/step-input
 
 /** @param {Transport[3]} decision @param {Transport[4]} reader */
 async function specFiles({ step, execution_sha }, reader) {
-  const folder = `steps/${step}/`;
+  const folder = reviewFolder(step) + '/';
   /** @type {Record<string, Uint8Array>} */
   const spec = {};
   for (const name of [SPEC_DOCUMENT, 'define.json', 'define-review.json']) {

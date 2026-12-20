@@ -146,8 +146,8 @@ Feature: the merge of an artifact into step/<name> decides the stage it triggers
         | merge plan, then merge plan with only the policy                   | nothing: LOOP_DOCUMENT_UNVALIDATED: plan: OTHER_FILES          |
         | merge plan, then replace the Plan receipt                          | nothing: LOOP_DOCUMENT_UNVALIDATED: plan: NOT_A_PULL_REQUEST   |
         | merge plan, then replace the policy                                | nothing: LOOP_DOCUMENT_UNVALIDATED: plan: NOT_A_PULL_REQUEST   |
-        | merge plan, then a folded Plan receipt                             | nothing: LOOP_PATH_FOLDED: steps/demo/Reviewed-Plan.json       |
-        | merge plan, then a folded policy                                   | nothing: LOOP_PATH_FOLDED: steps/demo/POLICY.json              |
+        | merge plan, then a folded Plan receipt                             | nothing: LOOP_PATH_FOLDED: steps/_review/demo/Reviewed-Plan.json |
+        | merge plan, then a folded policy                                   | nothing: LOOP_PATH_FOLDED: steps/_review/demo/POLICY.json        |
         | merge plan, then revert plan without the page                      | nothing: LOOP_DOCUMENT_UNVALIDATED: plan: INCOMPLETE_PACKAGE   |
         | merge plan, then revert plan with only the page                    | nothing: LOOP_DOCUMENT_UNVALIDATED: plan: INCOMPLETE_PACKAGE   |
         | merge plan, then revert plan with only the policy                  | nothing: LOOP_DOCUMENT_UNVALIDATED: plan: INCOMPLETE_PACKAGE   |

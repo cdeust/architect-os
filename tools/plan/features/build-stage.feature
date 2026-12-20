@@ -5,7 +5,9 @@ Feature: Reconstruct Step inputs exclusively from the approved Plan merge and la
     Examples:
       | case                       | result   |
       | original                   | prepared |
-      | report                     | prepared |
+      | report                     | refused  |
+      | execution report           | refused  |
+      | unrelated report           | refused  |
       | reverted Plan              | prepared |
       | repository skills          | prepared |
       | invalid step               | refused  |
@@ -24,6 +26,15 @@ Feature: Reconstruct Step inputs exclusively from the approved Plan merge and la
       | unlisted change            | refused  |
       | base file removed          | refused  |
       | occupied base              | refused  |
+      | occupied execution         | refused  |
+      | occupied review            | refused  |
+      | folded execution           | refused  |
+      | folded review              | refused  |
+      | review parent file         | refused  |
+      | root file                  | refused  |
+      | review path is a file      | refused  |
+      | execution path is a file   | refused  |
+      | existing sibling           | prepared |
       | alias in base              | refused  |
       | truncated base             | refused  |
       | truncated tree             | refused  |
@@ -32,7 +43,7 @@ Feature: Reconstruct Step inputs exclusively from the approved Plan merge and la
       | duplicate mode             | refused  |
       | linked policy              | refused  |
       | executable report          | refused  |
-      | shared report directory    | prepared |
+      | shared report directory    | refused  |
       | ancestor alias             | refused  |
       | Unicode alias              | refused  |
       | parent file                | refused  |

@@ -1,5 +1,12 @@
 import { isDeepStrictEqual } from 'node:util';
-import { parseReviewedPlan, PLAN_DOCUMENT, specRunId, type PlanForm } from '@architect-os/contracts';
+import {
+  parseReviewedPlan,
+  PLAN_DOCUMENT,
+  reviewFolder,
+  specRunId,
+  StepNameSchema,
+  type PlanForm,
+} from '@architect-os/contracts';
 import { preparePlan, type StepInputs } from './prepare.js';
 import { readSpecStage, type SpecStageExpectation } from './spec-stage.js';
 import { missingPlanSection, renderPlanSummary } from './summary.js';
@@ -45,7 +52,7 @@ function checked(expected: PlanStageExpectation, proposal: string, form: PlanFor
       return invalid();
     const prepared = preparePlan(sources, expected.readStepInputs(policy), form);
     if (missingPlanSection(prepared, form) !== undefined) return invalid();
-    const prefix = 'steps/' + step + '/';
+    const prefix = reviewFolder(step) + '/';
     const files = {
       [prefix + PLAN_DOCUMENT]: Buffer.from(renderPlanSummary(prepared, form)),
       [prefix + 'reviewed-plan.json']: Buffer.from(proposal),
@@ -78,7 +85,8 @@ export function packPlanStage(
 
 /** Rebuild from trusted inputs. In particular, never execute a policy supplied by the Plan commit. */
 export function readPlanStage(expected: PlanStageExpectation, files: StageFiles, form: PlanForm) {
-  const bytes = files['steps/' + expected.step + '/reviewed-plan.json'];
+  if (!StepNameSchema.safeParse(expected.step).success) return invalid();
+  const bytes = files[reviewFolder(expected.step) + '/reviewed-plan.json'];
   if (!bytes) return invalid();
   const checkedPlan = checked(expected, Buffer.from(bytes).toString('utf8'), form);
   const paths = Object.keys(files);

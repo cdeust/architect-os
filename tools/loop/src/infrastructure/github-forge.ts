@@ -188,7 +188,7 @@ export class GitHubForge implements ForgeReader {
       : tree.tree.filter((entry) => entry.type !== 'tree').map((entry) => entry.path);
   }
 
-  /** The hosted Build checks report modes against the same snapshot without loading their contents. */
+  /** The hosted Build checks the seven review files against the same snapshot before reading them. */
   async regularFiles(sha: string): Promise<readonly string[] | Truncated> {
     const { truncated, tree } = await this.entries(sha);
     if (truncated) return 'truncated';

@@ -20,7 +20,7 @@ function mergedIntent() {
   const decision = { step: 'audit', execution_sha: 'a'.repeat(40), accepted };
   const reader = {
     async file(...args: [string, string, number]) {
-      assert.deepEqual(args, [decision.execution_sha, 'steps/audit/intent.md', INTENT_MAX_BYTES]);
+      assert.deepEqual(args, [decision.execution_sha, 'steps/_review/audit/intent.md', INTENT_MAX_BYTES]);
       return Buffer.from(intent);
     },
   };
