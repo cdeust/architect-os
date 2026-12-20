@@ -1,5 +1,16 @@
 # Orchestration delivery queue
 
+## Tell the hosted drafter the output limit
+
+- [x] Identify the first refused turn on the new Intent merge and keep that reservation consumed.
+- [x] Pass the actual turn limit to the model alongside the existing section guidance.
+- [x] Check the standard request, model preset, full prompt, truncation refusal and absence of replay.
+- [x] Record the remaining live check for a new approved Intent.
+
+### Review
+
+The [automatic run after #367](../docs/design/journal/394.md) stopped during drafting. Five of eight focused scenarios failed on the parent. The broader selection passed 572 scenarios and 917 steps with the correction. The tests verify the request sent to Messages and the refusal of incomplete output. A new approved Intent must still demonstrate a complete hosted generation and independent review.
+
 ## Diagnose the refused Messages turn on #363
 
 - [x] Prove the exact public stderr through the real hosted generation entry point, with only external services simulated.

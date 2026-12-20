@@ -36,6 +36,7 @@ Feature: A hosted Define starts only for a new proposal
       | fault        | code       |
       | rate limit   | http_429   |
       | private stop | other_stop |
+      | truncation   | max_tokens |
 
   Scenario Outline: Only a reviewed result can proceed and no private text enters a public log
     Then the hosted Define outcome "<case>" emits only "<code>" and "<categories>"
