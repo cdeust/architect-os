@@ -89,10 +89,17 @@ export function specMessagesProxy(
   const tool = loadTool(join(root, 'spec.json'));
   const system = readFileSync(join(root, tool.launcherPromptFile), 'utf8');
   const { maxBodyBytes } = tool.authProxy.policy;
-  return async ({ model, prompt, effort }: SpecInvocation, maxTokens: number, signal: AbortSignal) => {
+  return async (
+    { invocation_id, model, prompt, effort }: SpecInvocation,
+    maxTokens: number,
+    signal: AbortSignal,
+  ) => {
     const body = JSON.stringify({
       model,
-      system,
+      // Spec a7277de4, handlers/protocol-ids.ts. Only section drafts get a character allowance (§394).
+      system: invocation_id.startsWith('section_generate_')
+        ? `${system}\nThis section must fit within ${maxTokens} output tokens and the character allowance in the request. Both are ceilings. Keep the requested structure, sources, identifiers, acceptance links and verification details. Refer to earlier requirements by ID. State each item once. For areas outside the change, briefly explain why they are unaffected. Do not invent extra work or reproduce whole files.`
+        : system,
       messages: [{ role: 'user', content: prompt }],
       max_tokens: maxTokens,
       ...(effort && { output_config: { effort } }),

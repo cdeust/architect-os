@@ -3,12 +3,15 @@ Feature: Hosted Spec dispatches a single federated Messages turn through the hos
   The transport and credential issuer are offline doubles. The driver, its journal and the proxy are real.
 
   Scenario Outline: The native reply identifies the served model and message
-    Then a hosted turn with "<effort>" effort returns the assistant text and its receipt
+    Then a hosted turn for "<invocation>" with "<effort>" effort returns the assistant text and its receipt
 
     Examples:
-      | effort |
-      | none   |
-      | high   |
+      | invocation               | effort |
+      | section_generate_testing | none   |
+      | section_generate_testing | high   |
+      | self_check_judge_1       | none   |
+      | spec_plan_draft_1        | high   |
+      | spec_plan_review_1       | high   |
 
   Scenario: Only the named federated account and its selected route may spend a turn
     Then an unauthorized hosted turn never reaches the token issuer

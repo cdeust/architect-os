@@ -63,6 +63,11 @@ globalThis.fetch = async (url, init) => {
     return Response.json({ access_token: 'fixture-private-access', expires_in: 3600 });
   }
   if (url === 'https://api.anthropic.com/v1/messages') {
+    const sent = JSON.parse(init.body);
+    assert.equal(sent.model, 'claude-fable-5-2');
+    assert.equal(sent.max_tokens, 8192);
+    assert.match(sent.system, /within 8192 output tokens/);
+    assert.equal(sent.messages[0].content, 'fixture-draft-prompt');
     console.log('messages');
     assert.equal(init.headers.authorization, 'Bearer fixture-private-access');
     if (process.argv[2] === 'rate limit') return new Response(secret, { status: 429 });
@@ -70,10 +75,10 @@ globalThis.fetch = async (url, init) => {
       type: 'message',
       role: 'assistant',
       id: 'msg_fixture',
-      model: JSON.parse(init.body).model,
+      model: sent.model,
       content: [{ type: 'text', text: secret }],
       usage: { output_tokens: 1 },
-      stop_reason: secret,
+      stop_reason: process.argv[2] === 'truncation' ? 'max_tokens' : secret,
     });
   }
   throw Error('unexpected request');
@@ -85,7 +90,7 @@ mock.module('../../tools/define/dist/src/infrastructure/prd-gen.js', {
       const run_id = 'run_fixture_native';
       const model_route = config.drafter.route;
       const invocation = {
-        invocation_id: 'draft',
+        invocation_id: 'section_generate_requirements',
         subagent_type: 'architect',
         description: 'Draft',
         prompt: 'fixture-draft-prompt',
@@ -96,19 +101,22 @@ mock.module('../../tools/define/dist/src/infrastructure/prd-gen.js', {
       let action = {
         kind: 'spawn_subagents',
         purpose: 'draft',
-        batch_id: 'draft',
+        batch_id: 'section_generate_requirements',
         invocations: [invocation],
       };
       return use(
         async (tool, args) => {
-          if (tool === 'start_pipeline')
+          if (tool === 'start_pipeline') {
+            assert.equal(args.request_size, undefined);
+            assert.equal(config.reviewer.route.model, 'claude-opus-5-5');
             return JSON.stringify({
               run_id,
               state_summary: { planning_stage: 'define', accepted_intent_v1: args.accepted_intent_v1 },
             });
+          }
           if (tool === 'submit_action_result') {
             assert.deepEqual(args.result.responses, [
-              { invocation_id: 'draft', error: 'SPEC_NATIVE_RECEIPT_REFUSED' },
+              { invocation_id: 'section_generate_requirements', error: 'SPEC_NATIVE_RECEIPT_REFUSED' },
             ]);
             action = { kind: 'failed', step: 'draft', reason: 'route_refused (reply_error): fixture-detail' };
             return JSON.stringify({ run_id });

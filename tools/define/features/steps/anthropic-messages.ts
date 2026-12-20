@@ -42,8 +42,8 @@ const reply = {
 };
 
 Then(
-  'a hosted turn with {string} effort returns the assistant text and its receipt',
-  async (effort: string) => {
+  'a hosted turn for {string} with {string} effort returns the assistant text and its receipt',
+  async (invocation_id: string, effort: string) => {
     const calls: unknown[] = [];
     let deadline: AbortSignal | undefined;
     const model = anthropicMessages(
@@ -61,7 +61,8 @@ Then(
     );
     assert.equal(model.billing, 'federated');
     assert.equal(await model.authorize(role), true);
-    assert.deepEqual(await model.invoke(effort === 'none' ? turn : { ...turn, effort: 'high' }, role), {
+    const request = { ...turn, invocation_id };
+    assert.deepEqual(await model.invoke(effort === 'none' ? request : { ...request, effort: 'high' }, role), {
       text: ' A B\n',
       route,
       billing: role.billing,
@@ -82,10 +83,11 @@ Then(
         },
         body: {
           model: route.model,
-          system: readFileSync(
-            new URL('../../../../packages/sandbox/prompts/spec.md', import.meta.url),
-            'utf8',
-          ),
+          system:
+            readFileSync(new URL('../../../../packages/sandbox/prompts/spec.md', import.meta.url), 'utf8') +
+            (invocation_id === 'section_generate_testing'
+              ? '\nThis section must fit within 7 output tokens and the character allowance in the request. Both are ceilings. Keep the requested structure, sources, identifiers, acceptance links and verification details. Refer to earlier requirements by ID. State each item once. For areas outside the change, briefly explain why they are unaffected. Do not invent extra work or reproduce whole files.'
+              : ''),
           messages: [{ role: 'user', content: turn.prompt }],
           max_tokens: settings.maxTokens,
           ...(effort === 'none' ? {} : { output_config: { effort } }),
