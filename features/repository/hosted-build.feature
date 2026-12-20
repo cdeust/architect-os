@@ -9,6 +9,9 @@ Feature: A hosted Build requires a current review and the exact seven merged fil
       | case                       | result                                          | calls                |
       | current review             | issued                                          | approve, proof, step |
       | runner handoff             | refused by Step                                 | approve, proof, step |
+      | verified candidate         | transferred                                     | approve, proof, step |
+      | invalid record             | BUILD_RESULT_INVALID                            | approve, proof, step |
+      | lost output                | BUILD_CONTEXT_INVALID                           | none                 |
       | replayed job               | BUILD_ATTEMPT_MISMATCH                          | none                 |
       | wrong stage                | BUILD_ATTEMPT_MISMATCH                          | none                 |
       | approval withdrawn         | LOOP_DOCUMENT_UNVALIDATED: plan: NO_APPROVAL    | none                 |

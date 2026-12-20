@@ -15,6 +15,7 @@
 - [x] Read the seven approved blobs and verify the developer's decision again before recording the approval.
 - [x] Fetch only the validated revision and prepare the Build worktree from the trusted launcher.
 - [x] Bind both Step roles to the federated proxy and verify refusal through the real Step reader.
+- [x] Verify a single passed child on both sides of the Git handoff, with a fresh admission on the receiving side.
 - [ ] Keep execution of produced code and the publication credential in separate jobs. Verify the gate where it ran.
 - [ ] Verify the production Spec release before pinning the Plan producer. Confirm the full handoff on GitHub.
 
@@ -23,6 +24,8 @@
 The [Plan trial](../docs/design/journal/373.md) produced six files in two processes with simulated HTTP replies. The [Build trial](../docs/design/journal/374.md) read the receipt in an isolated account and committed a refusal on the expected parent. Neither trial used the model service.
 
 The [Step handoff](../docs/design/journal/376.md) used the real local proxies and simulated the two model processes. A refusal returned status 1. Hosted execution, the candidate gate and publication remain unverified.
+
+The [transfer trial](../docs/design/journal/378.md) reproduced the admission under a second test account at the same checkout path and checked the exact commit. No private directory travelled with it.
 
 **Review.** [Journal §351](../docs/design/journal/351.md) records the missed resolver merge and the replay against the actual commits. A successful exchange on GitHub remains required.
 

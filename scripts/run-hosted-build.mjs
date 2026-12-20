@@ -1,11 +1,13 @@
 // @ts-check
 import './require-sandbox-room.mjs';
-import { readFileSync } from 'node:fs';
+import { appendFileSync, readFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { resolveExecutable, stepFederation } from '@architect-os/sandbox';
 import { runStep, stepDependencies } from '@architect-os/sandbox/step-tool';
 import { runLocations } from '@architect-os/sandbox/runtime-context';
 import { admitHostedBuild } from './hosted-build.mjs';
+import { verifyHostedBuildResult } from './hosted-build-result.mjs';
+import { packBuild } from './build-bundle.mjs';
 
 // npm ci verifies the package archives. The SDK's native optional package has no .bin link.
 // Select it from the launcher's installation even if a different Claude is on the runner PATH.
@@ -39,6 +41,9 @@ export async function runHostedBuild() {
     STAGE,
     STAGE_ATTEMPT,
     GITHUB_RUN_ATTEMPT,
+    GITHUB_OUTPUT,
+    EXECUTION_SHA,
+    RUNNER_TEMP,
     ARCHITECT_OS_RUNTIME_ROOT: root,
     ARCHITECT_OS_RUN_DIR: run,
     ARCHITECT_OS_ADMISSION_BINDING,
@@ -66,6 +71,7 @@ export async function runHostedBuild() {
     STAGE_ATTEMPT !== GITHUB_RUN_ATTEMPT
   )
     throw Error('BUILD_ATTEMPT_MISMATCH');
+  if (!GITHUB_OUTPUT || !EXECUTION_SHA || !RUNNER_TEMP) throw Error('BUILD_CONTEXT_INVALID');
   const identity = {
     ACTIONS_ID_TOKEN_REQUEST_URL,
     ACTIONS_ID_TOKEN_REQUEST_TOKEN,
@@ -75,7 +81,8 @@ export async function runHostedBuild() {
     WORKSPACE,
   };
   const PATH = executionPath();
-  const { worktree, path, folder } = await admitHostedBuild();
+  const admission = await admitHostedBuild();
+  const { worktree, path, folder } = admission;
   const proc = {
     env: {
       HOME,
@@ -101,7 +108,7 @@ export async function runHostedBuild() {
     stdout: process.stdout,
     stderr: process.stderr,
   };
-  return runStep(
+  const status = await runStep(
     stepDependencies(
       proc,
       async () => {
@@ -110,6 +117,12 @@ export async function runHostedBuild() {
       (limitSeconds) => stepFederation(identity, AbortSignal.timeout(limitSeconds * 1000)),
     ),
   );
+  // Even a refused pass can have a commit. Never expose it to the next job.
+  if (status !== 0) return status;
+  const candidate = verifyHostedBuildResult(admission, EXECUTION_SHA, status);
+  const { commit, sha256 } = await packBuild(worktree, join(RUNNER_TEMP, 'candidate'), candidate);
+  appendFileSync(GITHUB_OUTPUT, 'build_sha=' + commit + '\nbundle_sha256=' + sha256 + '\n');
+  return 0;
 }
 
 if (import.meta.main) {

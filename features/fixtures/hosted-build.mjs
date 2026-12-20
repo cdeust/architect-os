@@ -253,12 +253,24 @@ mock.method(productionIssuers, 'step', (request) => {
   return issued;
 });
 const { admitHostedBuild } = await import('../../scripts/hosted-build.mjs');
-const runner = ['runner handoff', 'replayed job', 'wrong stage'].includes(trial);
+const runner = [
+  'runner handoff',
+  'replayed job',
+  'wrong stage',
+  'lost output',
+  'verified candidate',
+  'invalid record',
+].includes(trial);
+const output = join(process.env.RUNNER_TEMP, 'github-output');
+const commit = 'e'.repeat(40);
+const sha256 = 'f'.repeat(64);
+const transfer = [];
 if (runner) {
   const { hasAdmittedRun } = await import('@architect-os/sandbox/runtime-context');
   Object.assign(process.env, {
     STAGE: trial === 'wrong stage' ? 'plan' : 'build',
     STAGE_ATTEMPT: '1',
+    GITHUB_OUTPUT: trial === 'lost output' ? '' : output,
     GITHUB_RUN_ATTEMPT: trial === 'replayed job' ? '2' : '1',
     ACTIONS_ID_TOKEN_REQUEST_URL: 'https://pipelines.actions.githubusercontent.com/job/idtoken',
     ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'runner-only',
@@ -296,7 +308,30 @@ if (runner) {
         const reviewer = federate(600);
         assert.ok(builder.federation.signal instanceof AbortSignal);
         assert.notEqual(builder.federation.signal, reviewer.federation.signal);
-        return 1;
+        return trial === 'runner handoff' ? 1 : 0;
+      },
+    },
+  });
+  mock.module('../../scripts/hosted-build-result.mjs', {
+    exports: {
+      verifyHostedBuildResult: (admission, parent, status) => {
+        transfer.push('verified');
+        assert.deepEqual(admission, { step, worktree, folder, ...issued });
+        assert.equal(parent, execution);
+        assert.equal(status, 0);
+        if (trial === 'invalid record') throw Error('BUILD_RESULT_INVALID');
+        return { step, parent, commit };
+      },
+    },
+  });
+  mock.module('../../scripts/build-bundle.mjs', {
+    exports: {
+      packBuild: async (cwd, dir, candidate) => {
+        transfer.push('packed');
+        assert.equal(cwd, worktree);
+        assert.equal(dir, join(process.env.RUNNER_TEMP, 'candidate'));
+        assert.deepEqual(candidate, { step, parent: execution, commit });
+        return { ...candidate, sha256 };
       },
     },
   });
@@ -305,8 +340,9 @@ let result;
 try {
   if (runner) {
     const { runHostedBuild } = await import('../../scripts/run-hosted-build.mjs');
-    assert.equal(await runHostedBuild(), 1);
-    result = 'refused by Step';
+    const status = await runHostedBuild();
+    assert.equal(status, trial === 'runner handoff' ? 1 : 0);
+    result = status === 1 ? 'refused by Step' : 'transferred';
   } else {
     assert.deepEqual(await admitHostedBuild(), { step, worktree, folder, ...issued });
     result = 'issued';
@@ -314,7 +350,18 @@ try {
 } catch (error) {
   result = error.message;
 }
-if (trial === 'current review' || trial === 'approval withdrawn' || trial === 'runner handoff') {
+if (trial === 'verified candidate') {
+  assert.deepEqual(transfer, ['verified', 'packed']);
+  assert.equal(readFileSync(output, 'utf8'), 'build_sha=' + commit + '\nbundle_sha256=' + sha256 + '\n');
+} else {
+  assert.deepEqual(transfer, trial === 'invalid record' ? ['verified'] : []);
+  assert.ok(!existsSync(output));
+}
+if (
+  ['current review', 'approval withdrawn', 'runner handoff', 'verified candidate', 'invalid record'].includes(
+    trial,
+  )
+) {
   assert.deepEqual(checkout, ['fetch', 'destination', 'add']);
   assert.equal(planReviews, 2);
   assert.equal(blobs.size, 7);
