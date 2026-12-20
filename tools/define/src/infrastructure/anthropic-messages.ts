@@ -1,5 +1,5 @@
 import type { SpecAccount } from '@architect-os/contracts';
-import { specMessagesProxy, type SpecAccessToken } from '@architect-os/sandbox';
+import { specMessagesProxy, type SpecAccessToken, type SpecMessageRefusal } from '@architect-os/sandbox';
 import type { ClaudeModelDispatcher } from '../domain/dispatcher.js';
 
 export interface AnthropicMessagesOptions {
@@ -7,6 +7,7 @@ export interface AnthropicMessagesOptions {
   readonly accessToken: SpecAccessToken;
   readonly maxTokens: number;
   readonly limitSeconds: number;
+  readonly onRefusal?: (code: SpecMessageRefusal) => void;
 }
 
 /**
@@ -14,7 +15,7 @@ export interface AnthropicMessagesOptions {
  * across all routes on that account. Node timers above 2,147,483,647 ms would fire after 1 ms (§356).
  */
 export function anthropicMessages(
-  { account, accessToken, maxTokens, limitSeconds }: AnthropicMessagesOptions,
+  { account, accessToken, maxTokens, limitSeconds, onRefusal }: AnthropicMessagesOptions,
   transport?: typeof fetch,
 ): ClaudeModelDispatcher {
   if (
@@ -26,7 +27,7 @@ export function anthropicMessages(
     limitSeconds > Math.floor(2_147_483_647 / 1000)
   )
     throw Error('SPEC_MESSAGES_SETTINGS_INVALID');
-  const send = specMessagesProxy(accessToken, transport);
+  const send = specMessagesProxy(accessToken, transport, onRefusal);
   const billing = 'federated';
   const allowed = (role: SpecAccount) =>
     role.account === account && role.billing === billing && role.route.provider === 'anthropic';

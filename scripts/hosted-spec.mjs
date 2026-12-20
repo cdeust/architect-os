@@ -38,6 +38,7 @@ async function generate(env) {
     accessToken: specFederation(env),
     maxTokens: 8192,
     limitSeconds: settings.session_limit_seconds,
+    onRefusal: (code) => console.error(JSON.stringify({ message_refusal: code })),
   });
   const input = {
     node: process.execPath,

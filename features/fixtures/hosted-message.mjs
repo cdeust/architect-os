@@ -1,0 +1,129 @@
+// Only external services are simulated. Run the job, host, journal, federation and Messages proxy together.
+import assert from 'node:assert/strict';
+import { hash } from 'node:crypto';
+import { mock } from 'node:test';
+import { canonicalIntent, parseIntent } from '@architect-os/contracts';
+import { loadIntentForm } from '@architect-os/sandbox';
+
+const sha = process.argv[3];
+const source =
+  '# Intent: Extend clsx\nAuthor: Team\nStatus: ready\n\n## Problem\nSets are ignored.\n\n## Proposed outcome\nSupport Sets.\n\n## Affected users and systems\nDevelopers.\n\n## Constraints\nPreserve size.\n';
+const form = loadIntentForm();
+const issuer = 'https://fixture.actions.githubusercontent.com/oidc';
+const secret = 'fixture-private-response';
+Object.assign(process.env, {
+  GITHUB_TOKEN: 'fixture-only',
+  GITHUB_RUN_ATTEMPT: '1',
+  STAGE_ATTEMPT: '1',
+  STAGE: 'spec',
+  STEP: 'demo',
+  EXECUTION_SHA: sha,
+  INTENT_SOURCE_SHA256: hash('sha256', source),
+  INTENT_FEATURE_SHA256: hash('sha256', canonicalIntent(form, parseIntent(form, source)).trim()),
+  ACTIONS_ID_TOKEN_REQUEST_URL: issuer,
+  ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'fixture-private-request',
+  RULE: 'fixture-rule',
+  ORGANIZATION: 'fixture-organization',
+  ACCOUNT: 'fixture-account',
+  WORKSPACE: 'fixture-workspace',
+});
+
+const repo = 'https://api.github.com/repos/cdeust/architect-os/git/';
+const size = Buffer.byteLength(source);
+const blob = hash('sha1', 'blob ' + size + '\0' + source);
+globalThis.fetch = async (url, init) => {
+  if (url === repo + 'ref/heads/spec/demo/' + sha) {
+    console.log('proposal');
+    return new Response(null, { status: 404 });
+  }
+  if (url === repo + 'trees/' + sha + '?recursive=1') {
+    console.log('tree');
+    return Response.json({
+      truncated: false,
+      tree: [{ type: 'blob', mode: '100644', path: 'steps/_review/demo/intent.md', sha: blob, size }],
+    });
+  }
+  if (url === repo + 'blobs/' + blob) {
+    console.log('intent');
+    return Response.json({
+      sha: blob,
+      size,
+      encoding: 'base64',
+      content: Buffer.from(source).toString('base64'),
+    });
+  }
+  if (url === issuer + '?audience=https%3A%2F%2Fapi.anthropic.com') {
+    console.log('identity');
+    assert.equal(init.headers.authorization, 'Bearer fixture-private-request');
+    return Response.json({ value: 'fixture-private-assertion' });
+  }
+  if (url === 'https://api.anthropic.com/v1/oauth/token') {
+    console.log('exchange');
+    assert.equal(JSON.parse(init.body).assertion, 'fixture-private-assertion');
+    return Response.json({ access_token: 'fixture-private-access', expires_in: 3600 });
+  }
+  if (url === 'https://api.anthropic.com/v1/messages') {
+    console.log('messages');
+    assert.equal(init.headers.authorization, 'Bearer fixture-private-access');
+    if (process.argv[2] === 'rate limit') return new Response(secret, { status: 429 });
+    return Response.json({
+      type: 'message',
+      role: 'assistant',
+      id: 'msg_fixture',
+      model: JSON.parse(init.body).model,
+      content: [{ type: 'text', text: secret }],
+      usage: { output_tokens: 1 },
+      stop_reason: secret,
+    });
+  }
+  throw Error('unexpected request');
+};
+
+mock.module('../../tools/define/dist/src/infrastructure/prd-gen.js', {
+  exports: {
+    async withPlanningSpec(_node, _root, _home, _temp, config, use) {
+      const run_id = 'run_fixture_native';
+      const model_route = config.drafter.route;
+      const invocation = {
+        invocation_id: 'draft',
+        subagent_type: 'architect',
+        description: 'Draft',
+        prompt: 'fixture-draft-prompt',
+        model_route,
+        model: model_route.model,
+        isolation: 'none',
+      };
+      let action = {
+        kind: 'spawn_subagents',
+        purpose: 'draft',
+        batch_id: 'draft',
+        invocations: [invocation],
+      };
+      return use(
+        async (tool, args) => {
+          if (tool === 'start_pipeline')
+            return JSON.stringify({
+              run_id,
+              state_summary: { planning_stage: 'define', accepted_intent_v1: args.accepted_intent_v1 },
+            });
+          if (tool === 'submit_action_result') {
+            assert.deepEqual(args.result.responses, [
+              { invocation_id: 'draft', error: 'SPEC_NATIVE_RECEIPT_REFUSED' },
+            ]);
+            action = { kind: 'failed', step: 'draft', reason: 'route_refused (reply_error): fixture-detail' };
+            return JSON.stringify({ run_id });
+          }
+          assert.equal(tool, 'get_pipeline_state');
+          return JSON.stringify({
+            run_id,
+            action,
+            __page: { offset: 0, count: 1, total: 1, next_offset: null },
+          });
+        },
+        async () => {},
+      );
+    },
+  },
+});
+
+await import('../../scripts/hosted-spec.mjs');
