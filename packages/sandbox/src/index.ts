@@ -7,6 +7,7 @@ export * from './capped.js';
 export { specFederation } from './spec-federation.js';
 export * from './tool.js';
 export * from './auth-proxy.js';
+export * from './spec-messages-proxy.js';
 export * from './upstream-reason.js';
 export * from './account-home.js';
 export * from './host-credential.js';
