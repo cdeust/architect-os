@@ -15,6 +15,19 @@ Feature: the job decides the stage of a push and publishes it
     And the head carries the check "triggers spec at <since>"
     And the job exports the stage "spec" at the validated merge
 
+  # expected because: §353, an operator merge requires a separate approval even for an intent or a revert.
+  Scenario Outline: an unapproved <change> exports no stage
+    Given the operator merged an unapproved "<change>"
+    When the job runs the command
+    Then the command exits 0 and writes '{"head":"<head>","refusal":"LOOP_DOCUMENT_UNVALIDATED: <document>: NO_APPROVAL"}'
+    And the head carries the check "triggers nothing: LOOP_DOCUMENT_UNVALIDATED: <document>: NO_APPROVAL"
+    And the job exports no stage or commit
+
+    Examples:
+      | change      | document |
+      | intent      | intent   |
+      | spec revert | spec     |
+
   Scenario Outline: a merged intent unfit for Define cannot dispatch Spec
     Given the step branch holds the intent an operator merged, and a workflow pushed after it completed the entry
     And the intent of the execution commit has "<problem>"
