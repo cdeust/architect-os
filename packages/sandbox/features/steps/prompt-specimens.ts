@@ -12,7 +12,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir, userInfo } from 'node:os';
 import { findCredential } from '../../src/credential-shapes.js';
 import { spawnSync } from 'node:child_process';
 import { basename, dirname, join } from 'node:path';
@@ -2399,7 +2399,7 @@ Then(
       again: 'EEXIST',
       absent: undefined,
       folder: undefined,
-      hostPaths: { root: '/srv/r', home: homedir() },
+      hostPaths: { root: '/srv/r', home: realpathSync.native(userInfo().homedir) },
       run: 'RUNTIME_ENTRY_REQUIRED',
     });
   },

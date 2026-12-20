@@ -20,7 +20,7 @@ Feature: the step leaves its brief and its record in the worktree
       And the folder steps/ was prepared once, before any session
       And the step published the folder "demo" and nothing else
       And the private pass completion proof was not created
-      And the published files are exactly "brief.md record.json scout.files.md step.json"
+      And the published files are exactly "brief.md record.json report.md scout.files.md step.json"
       And the published input files are those of the step folder, byte for byte
       And the published record is accepted by the schema
       And every input hash of the published record is the sha256 of the published file beside it
@@ -42,6 +42,7 @@ Feature: the step leaves its brief and its record in the worktree
           "checks": [ { "name": "types", "passed": true, "stopped": false, "durationSeconds": 3 } ],
           "reviews": [ { "name": "quality", "verdict": "accept", "findings": 1 } ],
           "outcome": "passed",
+          "report_sha256": "the digest of report.md",
           "kept": {
             "run": "r0fixture",
             "files": {
@@ -65,8 +66,8 @@ Feature: the step leaves its brief and its record in the worktree
       And the step folder holds a step.json with a build, the scouts "files=claude-haiku-5-5" and the reviews "quality=claude-opus-5-5"
       And the step folder holds the questions of the scouts "files"
       When I run the step with the arguments "<folder>"
-      Then the published record launcher lists exactly "code.json prompts/build.md prompts/review.md prompts/scout.md profiles/builder.json profiles/reviewer.json review.json scout.json"
-      And the published record field "launcher" has its keys in the order "code.json profiles/builder.json profiles/reviewer.json prompts/build.md prompts/review.md prompts/scout.md review.json scout.json"
+      Then the published record launcher lists exactly "code.json prompts/build.md prompts/review.md prompts/scout.md profiles/builder.json profiles/reviewer.json review.json scout.json tools/plan/plan-form.json"
+      And the published record field "launcher" has its keys in the order "code.json profiles/builder.json profiles/reviewer.json prompts/build.md prompts/review.md prompts/scout.md review.json scout.json tools/plan/plan-form.json"
       And the published record launcher holds the hash of each launcher file as the step read it
 
     Scenario: a step with a build alone relies on the tool of code alone
@@ -75,54 +76,30 @@ Feature: the step leaves its brief and its record in the worktree
       And the build session writes the fixture "session.jsonl"
       And the pass repository observes reads of the commit before branch advance
       When I run the step with the arguments "<folder>"
-      Then the published record launcher lists exactly "code.json profiles/builder.json prompts/build.md"
+      Then the published record launcher lists exactly "code.json profiles/builder.json prompts/build.md tools/plan/plan-form.json"
       And the step exits with 0
       And the private pass completion proof was not created
       And the step verified blobs from the commit 0 times
       And the published record launcher holds the hash of each launcher file as the step read it
 
-    Scenario: a build without review checks the selected extracts but needs no private proof
-      Given a step folder
-      And the step folder holds a step.json with a build and "no review"
-      And the build session writes the fixture "session.jsonl"
-      And the operator selects the three fixture extracts for this step
-      And the pass repository observes reads of the commit before branch advance
-      When I run the step with the arguments "<folder>"
-      Then the step exits with 0
-      And the published files are exactly "brief.md intent.md plan.md record.json spec.md step.json"
-      And the step verified blobs from the commit 1 times
-      And the private pass completion proof was not created
-
-    Scenario: the selected extracts must match even when a build needs no private proof
-      Given a step folder
-      And the step folder holds a step.json with a build and "no review"
-      And the build session writes the fixture "session.jsonl"
-      And the operator selects the three fixture extracts for this step
-      And the final tree stores a second newline in "spec.md"
-      When I run the step with the arguments "<folder>"
-      Then the step exits with 2
-      And the step stderr is "architect-os step: PASS_PROOF_WRITE_REFUSED"
-      And the work branch of the step is still at its start commit
-      And the private pass completion proof was not created
-
     Scenario: a step with a review and no scout relies on the tool of review and not on the tool of scouts
       Given a step folder
       And the step folder holds a step.json with a build and "a review"
       When I run the step with the arguments "<folder>"
-      Then the published record launcher lists exactly "code.json profiles/builder.json profiles/reviewer.json prompts/build.md prompts/review.md review.json"
+      Then the published record launcher lists exactly "code.json profiles/builder.json profiles/reviewer.json prompts/build.md prompts/review.md review.json tools/plan/plan-form.json"
 
     Scenario: a step with a scout and no review relies on the tool of scouts and not on the tool of review
       Given a step folder
       And the step folder holds a step.json with a build and the scouts "files=claude-haiku-5-5"
       And the step folder holds the questions of the scouts "files"
       When I run the step with the arguments "<folder>"
-      Then the published record launcher lists exactly "code.json profiles/builder.json profiles/reviewer.json prompts/build.md prompts/scout.md scout.json"
+      Then the published record launcher lists exactly "code.json profiles/builder.json profiles/reviewer.json prompts/build.md prompts/scout.md scout.json tools/plan/plan-form.json"
 
     Scenario: a step with a check relies on the profile of the checks, which no tool file names
       Given a step folder
       And the step folder holds a step.json with a build, the checks "types" and the reviews "quality=claude-opus-5-5"
       When I run the step with the arguments "<folder>"
-      Then the published record launcher lists exactly "code.json profiles/builder.json profiles/checker.json profiles/reviewer.json prompts/build.md prompts/review.md review.json"
+      Then the published record launcher lists exactly "code.json profiles/builder.json profiles/checker.json profiles/reviewer.json prompts/build.md prompts/review.md review.json tools/plan/plan-form.json"
       And the published record launcher holds the hash of each launcher file as the step read it
 
     Scenario: a tree that is not clean is refused before any session: its pass would not replay from the repository alone
@@ -160,6 +137,37 @@ Feature: the step leaves its brief and its record in the worktree
       And the step stdout is empty
       And the step published the folder "demo" and nothing else
       And the work branch of the step is still at its start commit
+
+    Scenario Outline: a published file the tree does not keep byte for byte is refused before the branch advances, even for a pass that keeps no proof: <file>
+      Given a step folder
+      And the step folder holds a step.json with a build and "no review"
+      And the step folder holds the file "plan.md" with the content "# Plan: demo"
+      And the step folder holds the file "spec.md" with the content "# Specification: demo"
+      And the build session writes the fixture "build-exact.jsonl"
+      And the worktree keeps other bytes than the published ones in the file "<file>" of the folder
+      When I run the step with the arguments "<folder>"
+      Then the step exits with 2
+      And the step stderr is "architect-os step: PASS_PUBLISHED_MISMATCH: \"steps/demo/<file>\" n'a pas les octets publiés"
+      And the step stdout is empty
+      And the work branch of the step is still at its start commit
+
+      Examples:
+        | file        |
+        | brief.md    |
+        | step.json   |
+        | spec.md     |
+        | plan.md     |
+        | record.json |
+
+    Scenario: control: the same pass whose tree keeps the published bytes is committed
+      Given a step folder
+      And the step folder holds a step.json with a build and "no review"
+      And the step folder holds the file "plan.md" with the content "# Plan: demo"
+      And the step folder holds the file "spec.md" with the content "# Specification: demo"
+      And the build session writes the fixture "build-exact.jsonl"
+      When I run the step with the arguments "<folder>"
+      Then the step exits with 0
+      And the work branch of the step is at the commit of the pass, which holds the folder "demo"
 
     Scenario: a pass that is refused is committed too, the next pass starting from its commit
       Given a step folder
@@ -404,17 +412,26 @@ Feature: the step leaves its brief and its record in the worktree
       And no published file contains "evil"
       And no published file contains "../x"
 
-    Scenario: a finding, a report and the output of a check leave no trace in the published files
+    Scenario: a finding reaches only the report of the step, quoted; the session report and the output of a check leave no trace
       Given a step folder
       And the step folder holds a step.json with a build, the checks "types" and the reviews "quality=claude-opus-5-5"
       And the build session writes the fixture "build-odd-model.jsonl"
       And the check 1 prints "MARKER-7f3a on the output"
       And the review session writes the fixture "review-marker.jsonl"
+      And the worktree of the step holds the file "src/MARKER-7f3a.ts":
+        """
+        // The file the review fixture cites.
+        export const marker = 1;
+        // MARKER-7f3a quote
+        """
       When I run the step with the arguments "<folder>"
       Then the step exits with 1
       And the step published the folder "demo" and nothing else
       And the published record lists the reviews "quality=request_changes:1"
-      And no published file contains "MARKER-7f3a"
+      And no published file but the report contains "MARKER-7f3a"
+      And the published report quotes "MARKER-7f3a reason", only in its indented blocks
+      And the published report quotes "src/MARKER-7f3a.ts:3", only in its indented blocks
+      And no published file contains "MARKER-7f3a on the output"
       And the step stdout does not contain "MARKER-7f3a"
 
   Rule: the real dependencies publish into the worktree
@@ -575,6 +592,9 @@ Feature: the step leaves its brief and its record in the worktree
         | launcher.[Code.json]         | "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"    |
         | launcher.[a b]               | "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"    |
         | launcher.[code.json]         | "short"                                                               |
+        | report_sha256                | "short"                                                               |
+        | report_sha256                | "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"    |
+        | report_sha256                | null                                                                  |
         | sessions.0.role              | "judge"                                                               |
         | sessions.1.name              | "Correctness"                                                         |
         | sessions.0.model             | ""                                                                    |
@@ -677,6 +697,7 @@ Feature: the step leaves its brief and its record in the worktree
 
       Examples:
         | field                      | value                                |
+        | report_sha256              | "abababababababababababababababababababababababababababababababab" |
         | sessions.0.effort          | "low"                                |
         | sessions.0.effort          | "high"                               |
         | sessions.0.effort          | "xhigh"                              |
@@ -692,6 +713,7 @@ Feature: the step leaves its brief and its record in the worktree
         | outcome                    | "refused"                            |
         | tree.clean                 | false                                |
         | launcher.[profiles/checker.json] | "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" |
+        | launcher.[tools/plan/plan-form.json] | "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" |
         | inputs.[scout.a-1.md]      | "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" |
         | reviews.0                    | {"name":"r","verdict":"accept","findings":3,"dimension":"security","levels":{"correctness":1,"rule":1,"contradiction":0,"proposal":1},"scenarios":1} |
         | reviews.0                    | {"name":"r","verdict":"accept","findings":1,"dimension":"general","levels":{"correctness":0,"rule":0,"contradiction":1,"proposal":0},"scenarios":0} |
@@ -703,7 +725,14 @@ Feature: the step leaves its brief and its record in the worktree
     Scenario: a record whose kept files differ from its reviews and checks reports the exact issue at path kept
       Given a record of a step that the schema accepts
       When its field "kept" becomes {"run":"r0","files":{"check.types.json":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}
-      Then the schema of the record refuses it at path "kept" with "kept files differ from the reviews and checks"
+      Then the schema of the record refuses it at path "kept" with "kept files differ from the reviews, checks and claims"
+
+    Scenario: a record that keeps the departures of the build binds their kept file, which the report shows (journal, §287)
+      Given a record of a step with two claims that the schema accepts
+      When its field "kept" becomes {"run":"r0","files":{"check.types.json":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","review.correctness.verdict.json":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}
+      Then the schema of the record refuses it at path "kept" with "kept files differ from the reviews, checks and claims"
+      When its field "kept" becomes {"run":"r0","files":{"build.claims.json":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","check.types.json":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","review.correctness.verdict.json":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}
+      Then the schema of the record accepts it
 
     Scenario: kept file digests in record.json are sorted by filename regardless of check execution order
       Given a step folder

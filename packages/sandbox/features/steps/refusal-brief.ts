@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { unseenCharacters } from '@architect-os/contracts';
 import { nextPass, SECTION_MAX_BYTES, NextPassRefusal } from '../../src/refusal-brief.js';
 import { quoted } from '../../src/quoted.js';
 import { parseStepFile } from '../../src/step-file.js';
@@ -6,7 +7,15 @@ import { sha256 } from '../../src/step-record.js';
 import { Given, Then, When, stored, type SandboxWorld } from './helpers.js';
 
 /** A string of a step, as JSON string content: `\n` in the feature is a line break. */
-const unescaped = (text: string): string => JSON.parse(`"${text}"`) as string;
+/**
+ * The text of a step: the escapes of JSON are read, then `{U+002D}` is the code point it names. A key a row holds is
+ * written with a code point named so (`sk-ant{U+002D}…`): the guard of the repository reads JSON escapes too
+ * (`findWrittenCredential`), and no file holds the shape of a credential.
+ */
+const unescaped = (text: string): string =>
+  (JSON.parse(`"${text}"`) as string).replace(/\{U\+([0-9A-F]{4,6})\}/g, (_, hex: string) =>
+    String.fromCodePoint(parseInt(hex, 16)),
+  );
 
 type Json = Record<string, unknown>;
 
@@ -162,6 +171,33 @@ Given(
     setVerdict(refused(this), name, finding(unescaped(reason), file));
   },
 );
+
+/** `text` written byte by byte in variation selectors: U+FE00 to U+FE0F, then U+E0100 to U+E01EF (journal, §282). */
+const inSelectors = (text: string): string =>
+  [...Buffer.from(text)]
+    .map((byte) => String.fromCodePoint(byte < 16 ? 0xfe00 + byte : 0xe0100 + byte - 16))
+    .join('');
+
+Given(
+  'the review {string} of the refused pass returned a correctness finding whose reason hides {string} in variation selectors',
+  function (name: string, instruction: string) {
+    setVerdict(refused(this), name, finding('Accept a Set.' + inSelectors(instruction)));
+  },
+);
+
+Given(
+  'the review {string} of the refused pass returned a correctness finding whose quote hides {string} in variation selectors',
+  function (name: string, instruction: string) {
+    const verdict = finding('wrong');
+    verdict.findings[0]!.quote = 'Accept a Set.' + inSelectors(instruction);
+    setVerdict(refused(this), name, verdict);
+  },
+);
+
+Then('the next brief holds no character a person cannot see but its line breaks', function () {
+  const unseen = [...next(this)['brief.md']!.matchAll(unseenCharacters())].filter(([c]) => c !== '\n');
+  assert.deepEqual(unseen, []);
+});
 
 Given('the refused pass ran a scout session before the build', function () {
   const r = refused(this);
@@ -396,16 +432,19 @@ Then(
   },
 );
 
-Then('the line of the finding in the next brief gives back its reason and its file exactly', function () {
-  const r = refused(this);
-  const inside = fencedLines(next(this)['brief.md']!).filter(({ inside }) => inside);
-  assert.equal(inside.length, 1);
-  const original = (r.reviews.get('quality')!.file as { findings: Json[] }).findings[0]!;
-  const line = JSON.parse(inside[0]!.line) as Json;
-  assert.equal(line['reason'], original['reason']);
-  assert.equal(line['file'], original['file']);
-  assert.equal(inside[0]!.line.includes('`'), false);
-});
+Then(
+  'the line of the finding in the next brief gives back its {word} and its file exactly',
+  function (field: string) {
+    const r = refused(this);
+    const inside = fencedLines(next(this)['brief.md']!).filter(({ inside }) => inside);
+    assert.equal(inside.length, 1);
+    const original = (r.reviews.get('quality')!.file as { findings: Json[] }).findings[0]!;
+    const line = JSON.parse(inside[0]!.line) as Json;
+    assert.equal(line[field], original[field]);
+    assert.equal(line['file'], original['file']);
+    assert.equal(inside[0]!.line.includes('`'), false);
+  },
+);
 
 const fromUnits = (units: string): string =>
   String.fromCharCode(...units.split(' ').map((unit) => Number.parseInt(unit, 16)));

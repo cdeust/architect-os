@@ -1,5 +1,100 @@
 # Orchestration delivery queue
 
+## Integrate the advisory impact preview in #279
+
+- [x] Preserve the impact reader and the Markdown and statement contracts from main.
+- [x] Check the preview and refusal cases alongside hosted Define.
+- [x] Check the default Plan bytes and generated architecture diagram.
+- [x] Record local evidence and the remaining automatic transfer in the journal.
+
+**Review.** [Journal §294](../docs/design/journal/294.md) records the real Codebase replay against both Spec revisions. The hosted transfer remains a separate integration step.
+
+## Codebase observations for hosted Define
+
+- [x] Check the delivery App and the independent verdict on the same witness commit.
+- [x] Read exact matches from the pinned Codebase graph for the intent and checkout.
+- [x] Bind the projection to Spec startup, retry and independent review.
+- [x] Exercise the two endpoints, document scope and retain hosted evidence.
+
+**Review.** [Journal §348](../docs/design/journal/348.md) records the local protocol replay and the separate GitHub delivery trial. A merged intent has yet to exercise both in one run.
+
+## Read the reviewed Define after the intent merge
+
+- [x] Check Spec #496 at de701a84 and the existing Architect OS planning driver at f3d70002.
+- [x] Exercise the separate, one-shot host entry from an accepted intent. Refuse questions, missing acknowledgments and mismatched evidence.
+- [x] Bind the exact Define bytes and review to the run, intent, step, policy and model routes without issuing a Plan.
+- [x] Verify compatibility with interactive planning and record publication limits.
+
+**Review.** [Journal §345](../docs/design/journal/345.md) records the protocol replay with Spec #496, simulated model replies and the remaining work on GitHub.
+
+## Verify the Spec identity on GitHub
+
+- [x] Confirm the repository subject and the four existing secret names against journal §345.
+- [x] Isolate the exchange from the decision and request a proof on integration into main.
+- [x] Replay the exchange offline and verify the workflow contracts.
+- [ ] Check the actual GitHub run after integration.
+
+**Review.** [Journal §350](../docs/design/journal/350.md) records the offline checks and the evidence expected from GitHub.
+
+## Intent publication follow-up on #337
+
+- [x] Read the Linux gate on 2af64237. Only mutation failed, with 11 survivors.
+- [x] Exercise the exact client responses, method diagnostics, path boundaries and process output.
+- [x] Verify the commit returned on a retry before reusing its tree and parent.
+- [x] Replay the affected cases and mutations, run the project checks and record the results.
+
+**Review.** [Journal §344](../docs/design/journal/344.md) records the failed retry, its correction and 11 individual replays. The hosted verdict belongs to the new revision.
+
+## Native Gate on the volume workstation
+
+- [x] Reproduce the checkout lease and account path failures on a clean main checkout.
+- [x] Pass the command home to the admission validator and test that substitution is refused.
+- [x] Verify account paths against the OS account and replay the affected suites.
+
+**Review.** [Journal §349](../docs/design/journal/349.md) records the failures on a clean checkout and the reason the two home paths have different roles.
+
+## Delivery from Architect OS to the witness
+
+- [x] Keep publication on Architect OS main and the independent verdict on the target.
+- [x] Limit the delivery environment to main and the installation token to aos-witness.
+- [x] Check the workflow and refusal cases before opening a PR.
+- [ ] Confirm the App-authored trial PR and the verdict on its exact head on GitHub.
+
+**Review.** [Journal §346](../docs/design/journal/346.md) records the trial. The three workflow suites passed 547 scenarios and 1,104 steps offline. Actionlint, formatting, type checking and dependency rules passed. The protected environment has a single branch policy for main. The owner provisions its key outside the session.
+
+## GitHub artifact publication and hosted lifecycle
+
+- [x] Verify the playbook stages against the producer and consumer contracts, the target and the merge decision.
+- [x] Start the change on the target destination and open the ready Intent as a single-file PR. Prove a safe restart on the same input and a refusal on a conflicting one.
+- [x] Verify on the forge adapter and in memory, run type checking, lint, architecture, description and mutation checks. Record the measured limits.
+- [ ] Drive the independent Define run with the accepted Intent and Codebase evidence. Preserve the reviewed handoff and review together for the Plan job.
+- [ ] Resume Plan from the approved version, bind its independent review and its human approval to Build, then exercise Step, Test and the final PR.
+- [ ] Demonstrate merged artifact and revert triggers on GitHub, delivery, operational monitoring and rollback on a real target. Keep the owner’s merges and deployment decisions explicit.
+- [ ] After that proof, assess additional isolation against actual execution requirements.
+
+**Review.** The originator path passed 2,583 scenarios and 6,583 steps with the loop, descriptive, host-process and port suites. Type checking, formatting and the architecture check passed before the final tree lookup change. The [GitHub readback](../docs/design/journal/337.md) then distinguished a commit identifier from its tree identifier. The first hosted run then passed the scenario rules and found the eleven mutations addressed in §344. No live intent was submitted.
+
+### Input of the hosted specification
+
+- [x] Read the intent at the commit chosen by the loop, including after a revert or a later push.
+- [x] Check the regular file, byte limit, UTF-8 and ready form before exporting a Spec trigger.
+- [x] Bind the original bytes and the canonical Define input without passing document text through job outputs.
+- [x] Exercise the command, both adapters and the committed workflow before publication.
+
+**Review.** [Journal §347](../docs/design/journal/347.md) records the verified file and job outputs. The hosted Define job still needs to consume them, obtain Codebase evidence, run Spec and publish the reviewed result.
+
+## GitHub loop decision, PR #336
+
+- [x] Recover Claude’s uncommitted changes and Gate run 50488783003 on c89778a7.
+- [x] Bind the check, summary and job outputs to the validated merge. Verify intent provenance and incomplete merge observations.
+- [x] Exercise the 28 surviving and 3 uncovered mutations without changing the gate.
+- [x] Verify the local command, workflow contract, lint, types and dependency boundaries.
+- [x] Document the hosted verification required on PR #336 and the first post-merge push.
+
+- [x] Reproduce the workflow from a clean install, compile its workspace dependencies before the token-bearing command, and verify a broken workflow is refused.
+
+**Review.** The initial run passed 172 scenarios and 556 steps. Five new scenarios failed before the corrections. The loop and descriptive suites now pass 2,209 scenarios and 4,979 steps, including the 199 loop and workflow scenarios. The [journal](../docs/design/journal/336.md) records the six command invocations, their HTTP fixture and the outstanding hosted proof. The first live decision requires the workflow on the default branch.
+
 ## Spec ticket estimates through Step
 
 - [x] Trace the producer checkpoint and the Define, Plan and Step entrypoints.
@@ -181,3 +276,14 @@ The hosted gate later judged these lines (journal section 111):
 - [x] Isoler l’archive Ubuntu pour le sandbox et ajouter PGDG, signé par la clé gérée par le paquet `postgresql-common` présent sur le runner, pour les jobs PostgreSQL.
 - [x] Exécuter les tests de préparation, des trois revues et des schémas. Voir le [journal, section 119](../docs/design/journal.md#119-les-paquets-du-runner-ne-dépendent-que-de-leurs-archives-26-novembre-2026).
 - [ ] Confirmer le téléchargement et les signatures sur le prochain runner GitHub, puis obtenir la revue indépendante de ce commit.
+
+## Poste de développement sur volume externe
+
+- [x] Identifier les volumes, les caches, les données persistantes et les worktrees.
+- [x] Isoler le HOME des commandes sur le volume marqué et vérifier les deux réserves.
+- [x] Vérifier le refus du disque du compte, le nettoyage et les chemins réels.
+- [ ] Vérifier les références GitHub et retirer les ressources jetables de cette session.
+
+### Revue
+
+Le lancement réel sur macOS a vérifié onze chemins sur le volume externe et la suppression du répertoire personnel libéré à l’admission suivante. Les scénarios vérifient aussi le refus du périphérique du compte avant le nettoyage. La publication et le retrait du worktree sont attestés séparément après le push.

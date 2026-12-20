@@ -1,0 +1,141 @@
+name: Loop stage
+
+# What the push of a step branch triggers (docs/design/journal/336.md): the merge of an artifact into `step/<name>`
+# decides the next stage, read on GitHub, never on a workstation. GitHub serves a `workflow_run` workflow from the
+# default branch only: this file, the code it runs and the description of the target come from that commit. The entry
+# (loop-entry.yml) is a file of the pushed branch, so nothing of its run is believed but its head commit and its
+# branch, for a push of this repository; `npm run loop -- decide` reads everything again by the API: the branch, its
+# descent from main, every first-parent commit, the tree, the pull requests and their reviews.
+# The decision keeps only its GitHub permissions. A separate runner verifies Spec authentication (§350).
+# source: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run
+run-name: Loop stage ${{ github.event.workflow_run.head_branch }} ${{ github.event.workflow_run.head_sha }}
+
+on:
+  workflow_run:
+    workflows: [Loop entry, Spec identity request]
+    types: [completed]
+
+permissions: {}
+
+# One decision at a time per branch of the head repository; a run in progress is never cancelled, and of the runs
+# waiting behind it GitHub keeps the newest, whose head is the one the branch holds. The key holds the repository of
+# the head, which a fork cannot choose.
+# source: https://docs.github.com/en/actions/writing-workflows/choosing-what-your-workflow-does/control-the-concurrency-of-workflows-and-jobs
+concurrency:
+  group: loop-stage-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  decide:
+    name: loop / decide
+    # The validated merge supplies input data. The runner and configuration stay on the default branch.
+    outputs:
+      stage: ${{ steps.decision.outputs.stage }}
+      execution_sha: ${{ steps.decision.outputs.execution_sha }}
+      intent_source_sha256: ${{ steps.decision.outputs.intent_source_sha256 }}
+      intent_feature_sha256: ${{ steps.decision.outputs.intent_feature_sha256 }}
+    # A first sieve on what GitHub says of the run; the command decides again from the event file and the API.
+    if: >-
+      github.event.workflow_run.event == 'push'
+      && github.event.workflow_run.path == '.github/workflows/loop-entry.yml'
+      && github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+      && startsWith(github.event.workflow_run.head_branch, 'step/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # the branch, its commits, its tree and its comparison with main
+      pull-requests: read # the pull requests of the commits, their files and their reviews
+      checks: write # the one check of the decision on the head
+    steps:
+      - name: Checkout the default branch
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Provision the job runtime root
+        run: sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Install (lockfile, scripts disabled)
+        run: ./aos -- npm ci --ignore-scripts
+
+      - name: Build the loop and its workspace dependencies
+        run: ./aos -- npm exec --no -- tsc -b tools/loop
+
+      - name: Decide the stage of the head and publish it
+        id: decision
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./aos -- npm run --silent loop -- decide
+
+  spec-identity:
+    name: loop / verify Spec identity
+    needs: decide
+    # A main-only probe has no decision. Never let a skipped or failed step decision authorize an exchange.
+    if: >-
+      ${{ !cancelled()
+      && github.repository == 'cdeust/architect-os'
+      && github.ref == 'refs/heads/main'
+      && github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+      && (
+        (github.event.workflow_run.path == '.github/workflows/loop-entry.yml'
+          && github.event.workflow_run.event == 'push'
+          && startsWith(github.event.workflow_run.head_branch, 'step/')
+          && needs.decide.result == 'success'
+          && needs.decide.outputs.stage == 'spec'
+          && needs.decide.outputs.execution_sha != ''
+          && needs.decide.outputs.intent_source_sha256 != ''
+          && needs.decide.outputs.intent_feature_sha256 != '')
+        || (github.event.workflow_run.path == '.github/workflows/spec-identity-request.yml'
+          && github.event.workflow_run.head_branch == 'main'
+          && github.event.workflow_run.event == 'push'
+          && needs.decide.result == 'skipped')
+      ) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2 # Operational ceiling for the two HTTPS requests. No retries or inference.
+    permissions:
+      id-token: write
+    steps:
+      - name: Verify the Spec federation rule without invoking a model
+        shell: bash
+        env:
+          RULE: ${{ secrets.CLAUDE_SPEC_FEDERATION_RULE_ID }}
+          ORGANIZATION: ${{ secrets.ANTHROPIC_ORGANIZATION_ID }}
+          ACCOUNT: ${{ secrets.CLAUDE_SPEC_SERVICE_ACCOUNT_ID }}
+          WORKSPACE: ${{ secrets.CLAUDE_SPEC_WORKSPACE_ID }}
+        # https://platform.claude.com/docs/en/manage-claude/wif-providers/github-actions
+        run: |
+          set -euo pipefail
+          for name in RULE ORGANIZATION ACCOUNT WORKSPACE ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Missing Spec identity setting $name"
+              exit 1
+            fi
+          done
+          # Keep the request credential, assertion and response out of arguments, files and logs.
+          if ! request=$(printf 'Authorization: Bearer %s\n' "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" |
+            curl --disable --silent --fail --write-out '\n%{http_code}' --header @- "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://api.anthropic.com" |
+            jq -ces 'select(length == 2 and .[1] == 200) | .[0].value | select(type == "string" and test("^[^[:space:]]+$")) |
+              {grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: .,
+               federation_rule_id: env.RULE, organization_id: env.ORGANIZATION,
+               service_account_id: env.ACCOUNT, workspace_id: env.WORKSPACE}' 2>/dev/null); then
+            echo "::error::GitHub did not issue a usable OIDC assertion"
+            exit 1
+          fi
+          if ! printf '%s' "$request" |
+            curl --disable --silent --fail --write-out '\n%{http_code}' --header 'content-type: application/json' --data-binary @- https://api.anthropic.com/v1/oauth/token |
+            jq -es 'length == 2 and .[1] == 200 and (.[0] | (.access_token | type == "string" and test("^[^[:space:]]+$"))
+              and (.expires_in | type == "number" and . > 0))' >/dev/null 2>&1; then
+            echo "::error::Spec exchange failed. Check the federation rule authentication history in Claude Console."
+            exit 1
+          fi
+          unset request
+          echo "Anthropic issued a temporary Spec access token for the workflow at $GITHUB_SHA. No model was called." >> "$GITHUB_STEP_SUMMARY"

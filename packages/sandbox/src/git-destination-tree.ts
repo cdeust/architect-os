@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type { PolicyProof } from '@architect-os/contracts';
 import { readTargetSkills, recordedTargetSkills, TargetSkillRefusal } from './target-skills.js';
-import { readFileSync } from 'node:fs';
+import { admittedDescription } from './admitted-target.js';
 import { committedTree } from './committed-tree.js';
 import { parseTargetRefs } from './delivery-target.js';
 import { machineIndependentGitEnvironment } from './git-closed.js';
@@ -37,29 +37,24 @@ export interface TargetRefs {
  */
 export function admittedTargetRefs(target: AdmittedTarget): TargetRefs {
   const refused = new ReviewPolicyRefusal('STEP_REVIEW_POLICY_TARGET');
-  const bytes = bytesAt(target.path);
-  if (bytes === undefined || createHash('sha256').update(bytes).digest('hex') !== target.sha256)
-    throw refused;
-  // Une description qui n'est pas du JSON en UTF-8 strict se lit `undefined`, que le schéma refuse comme le reste.
-  const parsed = parseTargetRefs(jsonOf(bytes));
+  // Une description absente, changée, ou qui n'est pas du JSON en UTF-8 strict se lit `undefined`, que le schéma refuse.
+  const parsed = parseTargetRefs(admittedDescription(target));
   if (!parsed.ok || parsed.destination !== target.destination) throw refused;
   return { remote: parsed.remote, destination: parsed.destination, skills: parsed.skills };
 }
 
-function bytesAt(path: string): Buffer | undefined {
+/** Le commit de la référence de suivi de la destination, ou `undefined` quand le dépôt ne la tient pas. */
+function trackedCommit(
+  root: string,
+  { remote, destination }: TargetRefs,
+  timeoutMs: number,
+): string | undefined {
   try {
-    return readFileSync(path);
+    const ref = `refs/remotes/${remote}/${destination}^{commit}`;
+    const env = machineIndependentGitEnvironment();
+    return hostGit(WHAT, root, ['rev-parse', '--verify', '--quiet', ref], env, timeoutMs).toString().trim();
   } catch {
-    // Absente ou illisible.
-  }
-  return undefined;
-}
-
-function jsonOf(bytes: Buffer): unknown {
-  try {
-    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-  } catch {
-    // Des octets qui ne sont pas de l'UTF-8, ou un texte qui n'est pas du JSON.
+    // Le dépôt ne tient pas cette référence : l'appelant refuse l'étape par son nom.
   }
   return undefined;
 }
@@ -71,23 +66,7 @@ export function gitDestinationTree(
   timeoutMs = 60_000,
 ): DestinationTree {
   return {
-    commit() {
-      const { remote, destination } = refs();
-      try {
-        return hostGit(
-          WHAT,
-          root(),
-          ['rev-parse', '--verify', '--quiet', `refs/remotes/${remote}/${destination}^{commit}`],
-          machineIndependentGitEnvironment(),
-          timeoutMs,
-        )
-          .toString()
-          .trim();
-      } catch {
-        // Le dépôt ne tient pas cette référence : l'appelant refuse l'étape par son nom.
-      }
-      return undefined;
-    },
+    commit: () => trackedCommit(root(), refs(), timeoutMs),
     entry(commit, path) {
       const tree = committedTree(root(), [path], timeoutMs, commit);
       if (tree.entries.length === 0) return undefined;

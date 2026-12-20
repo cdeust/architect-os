@@ -28,3 +28,9 @@ docs/communication/deck
 /packages/sandbox/specimens/evidence
 # Written by `npm run reflect`: the base of errors stays in the form the host writes, which the gate requires.
 /reflection/errors.json
+# The reference renders of plan.md and spec.md (journal §282) are compared byte for byte with what the host lays out,
+# and the Plan fixture they come from is bound by the digests of its own bytes (the Define in the reviewed Plan).
+/tools/plan/features/fixtures/readable
+/tools/plan/features/fixtures/clsx-set
+# The reference renders of report.md and GitHub's renders of it (journal §287), compared byte for byte.
+/packages/sandbox/fixtures/report/*.report.*

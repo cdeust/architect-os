@@ -76,11 +76,20 @@ function planFixture(root: string) {
 
 function fixtureEnvironment(root: string): NodeJS.ProcessEnv {
   return {
-    ...admittedEnvironment(),
     HOME: root,
+    ...admittedEnvironment(),
     PATH: process.env.PATH,
     TSX_TSCONFIG_PATH: process.env.TSX_TSCONFIG_PATH,
   };
+}
+
+// The fixture CLI must live under a trusted installation directory of the command home.
+// Each scenario owns its entire temporary subtree, including when HOME is bound by the launcher.
+function draftDirectory(prefix: string): string {
+  const home = admittedEnvironment()['HOME'];
+  const parent = home === undefined ? tmpdir() : join(home, '.local');
+  mkdirSync(parent, { recursive: true, mode: 0o700 });
+  return mkdtempSync(join(parent, prefix));
 }
 
 function fakeDraftEnvironment(root: string, provider: string, refused = false): NodeJS.ProcessEnv {
@@ -132,7 +141,7 @@ function fakeDraftEnvironment(root: string, provider: string, refused = false): 
 }
 
 Then('a measured {string} draft supplies one receipt that binds the prepared Plan', (provider: string) => {
-  const root = mkdtempSync(join(tmpdir(), 'measured-draft-'));
+  const root = draftDirectory('measured-draft-');
   try {
     const { define, policy } = planFixture(root);
     const receipt = join(root, 'draft.jsonl');
@@ -184,7 +193,7 @@ Then('a measured {string} draft supplies one receipt that binds the prepared Pla
 });
 
 Then('a measured draft without a provider installation publishes only a refusal receipt', () => {
-  const root = mkdtempSync(join(tmpdir(), 'measured-draft-refusal-'));
+  const root = draftDirectory('measured-draft-refusal-');
   try {
     const { define } = planFixture(root);
     const receipt = join(root, 'draft.jsonl');
@@ -211,60 +220,74 @@ Then('a measured draft without a provider installation publishes only a refusal 
   }
 });
 
+const AGY_MODEL = 'gemini-4-neon-high';
+const AGY_STEP = 'delivery';
+
+/** The digest of the request that `agy-request` prepares for the Plan in `define`. */
+function agyDigest(define: string, env: NodeJS.ProcessEnv): string {
+  const request = spawnSync(
+    process.execPath,
+    ['--import', 'tsx', 'tools/plan/src/cli.ts', 'agy-request', AGY_MODEL, AGY_STEP, define],
+    { env, encoding: 'utf8' },
+  );
+  assert.equal(request.status, 0, request.stderr);
+  return JSON.parse(JSON.parse(request.stdout).message.content.split('\n').at(-1)).request_sha256;
+}
+
+function writeAgyResponse(response: string, digest: string): void {
+  const id = 'fixture-conversation';
+  const events = [
+    { event: 'init', conversation_id: id, init: { model: AGY_MODEL, permission_mode: 'strict' } },
+    {
+      event: 'result',
+      result: {
+        conversation_id: id,
+        status: 'SUCCESS',
+        num_turns: 1,
+        structured_output: {
+          request_sha256: digest,
+          proposal: {
+            step: AGY_STEP,
+            objective: 'Keep the receipt.',
+            verification: 'Read the receipt.',
+            acceptance_ids: ['AC-001'],
+          },
+        },
+      },
+    },
+  ];
+  writeFileSync(response, events.map((event) => JSON.stringify(event)).join('\n') + '\n');
+}
+
+function assertAgyReceipt(receipt: string, digest: string) {
+  const journal = readFileSync(receipt, 'utf8');
+  const [started, finished, ...extra] = journal
+    .trimEnd()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+  assert.deepEqual(extra, []);
+  assert.equal(started.event, 'started');
+  assert.equal(finished.event, 'finished');
+  assert.equal(finished.attempt_id, started.attempt_id);
+  assert.equal(finished.stage, 'agy-result');
+  assert.equal(finished.outcome, 'proposed');
+  assert.equal(finished.request_sha256, digest);
+  assert.equal(finished.billing_verified, false);
+  return finished;
+}
+
 Then('a measured Antigravity import supplies one receipt that binds the prepared Plan', () => {
   const root = mkdtempSync(join(tmpdir(), 'measured-agy-'));
   try {
     const { define, policy } = planFixture(root);
-    const model = 'gemini-4-neon-high';
-    const step = 'delivery';
     const response = join(root, 'response.jsonl');
     const receipt = join(root, 'agy.jsonl');
     const env = fixtureEnvironment(root);
-    const request = spawnSync(
-      process.execPath,
-      ['--import', 'tsx', 'tools/plan/src/cli.ts', 'agy-request', model, step, define],
-      { env, encoding: 'utf8' },
-    );
-    assert.equal(request.status, 0, request.stderr);
-    const digest = JSON.parse(JSON.parse(request.stdout).message.content.split('\n').at(-1)).request_sha256;
-    const id = 'fixture-conversation';
-    const events = [
-      { event: 'init', conversation_id: id, init: { model, permission_mode: 'strict' } },
-      {
-        event: 'result',
-        result: {
-          conversation_id: id,
-          status: 'SUCCESS',
-          num_turns: 1,
-          structured_output: {
-            request_sha256: digest,
-            proposal: {
-              step,
-              objective: 'Keep the receipt.',
-              verification: 'Read the receipt.',
-              acceptance_ids: ['AC-001'],
-            },
-          },
-        },
-      },
-    ];
-    writeFileSync(response, events.map((event) => JSON.stringify(event)).join('\n') + '\n');
-    const args = [receipt, 'agy-result', model, step, define, response];
-    const result = measured(args, env);
+    const digest = agyDigest(define, env);
+    writeAgyResponse(response, digest);
+    const result = measured([receipt, 'agy-result', AGY_MODEL, AGY_STEP, define, response], env);
     assert.equal(result.status, 0, result.stderr);
-    const journal = readFileSync(receipt, 'utf8');
-    const [started, finished, ...extra] = journal
-      .trimEnd()
-      .split('\n')
-      .map((line) => JSON.parse(line));
-    assert.deepEqual(extra, []);
-    assert.equal(started.event, 'started');
-    assert.equal(finished.event, 'finished');
-    assert.equal(finished.attempt_id, started.attempt_id);
-    assert.equal(finished.stage, 'agy-result');
-    assert.equal(finished.outcome, 'proposed');
-    assert.equal(finished.request_sha256, digest);
-    assert.equal(finished.billing_verified, false);
+    const finished = assertAgyReceipt(receipt, digest);
 
     const proposal = join(root, 'proposal.json');
     writeFileSync(proposal, result.stdout);
@@ -283,7 +306,7 @@ Then('a measured Antigravity import supplies one receipt that binds the prepared
 Then(
   'both Plan entrypoints return one when a successful native Gemini process supplies a refused response',
   () => {
-    const root = mkdtempSync(join(tmpdir(), 'gemini-exit-'));
+    const root = draftDirectory('gemini-exit-');
     try {
       const { define } = planFixture(root);
       const env = fakeDraftEnvironment(root, 'gemini', true);

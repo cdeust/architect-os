@@ -52,3 +52,28 @@ Feature: Preview the P0 or baseline contract before modernization
   Scenario: The operator's Plan decision binds the shown contract and the materialized brief
     When a Plan terminal fixture approves and materializes a modernization contract using an in-memory authority
     Then the stored Plan decision and materialized brief match the exact modernization preview
+
+  Scenario Outline: An unreadable or ambiguous preview never emits a partial Plan
+    Then the behavior preview with "<input>" refuses "<reason>"
+
+    Examples:
+      | input            | reason                                                                                         |
+      | no argument      | usage: plan prepare-behavior-contract <define> <proposal> <policy> <contract.json>             |
+      | extra argument   | usage: plan prepare-behavior-contract <define> <proposal> <policy> <contract.json>             |
+      | already selected | PLAN_BEHAVIOR_CONTRACT_ALREADY_IN_POLICY                                                       |
+      | missing          | PLAN_BEHAVIOR_CONTRACT_INVALID                                                                 |
+      | link             | PLAN_BEHAVIOR_CONTRACT_INVALID                                                                 |
+      | invalid UTF-8    | PLAN_BEHAVIOR_CONTRACT_INVALID                                                                 |
+      | invalid JSON     | PLAN_BEHAVIOR_CONTRACT_INVALID                                                                 |
+      | invalid contract | PLAN_BEHAVIOR_CONTRACT_INVALID                                                                 |
+
+  Scenario Outline: The same UTF-8 byte limit holds at both entry points
+    Then a behavior contract of <bytes> bytes is "<verdict>" through the file and policy
+
+    Examples:
+      | bytes | verdict |
+      | 65536 | read    |
+      | 65537 | refused |
+
+  Scenario: An incomplete policy identifies every missing obligation without echoing private notes
+    Then the Plan refusal names the open question and both affected P0 obligations

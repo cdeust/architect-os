@@ -115,6 +115,32 @@ Feature: one commit per pass, made by the host on the work branch of the worktre
       Then the pass is refused with "PASS_OUTSIDE_CHANGE"
       And the branch "step/demo" of the in-memory pass repository is at the start
 
+    Scenario Outline: a published file whose bytes in the tree are not those the host published is refused: <file>
+      Given the in-memory pass repository has "steps/p1/<file>" changed
+      When I commit the pass "p1"
+      Then the pass is refused with the code "PASS_PUBLISHED_MISMATCH" and the line: PASS_PUBLISHED_MISMATCH: "steps/p1/<file>" n'a pas les octets publiés
+      And the branch "step/demo" of the in-memory pass repository is at the start
+      And the in-memory pass repository holds its first commit alone
+
+      Examples:
+        | file        |
+        | brief.md    |
+        | step.json   |
+        | spec.md     |
+        | plan.md     |
+        | record.json |
+
+    Scenario Outline: a published file the tree keeps as <kind>, even with the published bytes, is refused
+      Given the in-memory pass repository keeps "steps/p1/plan.md" as <kind> with the bytes it published
+      When I commit the pass "p1"
+      Then the pass is refused with the code "PASS_PUBLISHED_MISMATCH" and the line: PASS_PUBLISHED_MISMATCH: "steps/p1/plan.md" n'est pas un fichier ordinaire
+      And the branch "step/demo" of the in-memory pass repository is at the start
+
+      Examples:
+        | kind          |
+        | a link        |
+        | an executable |
+
     Scenario: a change outside steps/ is the work of the pass
       Given the in-memory pass repository has "stepsx/a.txt" changed
       And the in-memory pass repository has "src/steps/a.txt" changed
@@ -134,7 +160,22 @@ Feature: one commit per pass, made by the host on the work branch of the worktre
         | the work of the pass                   | PASS_CREDENTIAL | PASS_CREDENTIAL: "src/key.ts" contient la forme anthropic-api-key     |
         | the brief of the published folder      | PASS_CREDENTIAL | PASS_CREDENTIAL: "steps/p1/brief.md" contient la forme anthropic-api-key |
         | the name of a file                     | PASS_CREDENTIAL | PASS_CREDENTIAL: un chemin de la passe porte la forme anthropic-api-key |
+        | the name of a file, with an escape     | PASS_CREDENTIAL | PASS_CREDENTIAL: un chemin de la passe porte la forme anthropic-api-key |
         | a file whose name holds a format character and a backtick | PASS_CREDENTIAL | PASS_CREDENTIAL: "a\\u200b\\u0060.txt" contient la forme anthropic-api-key |
+
+    Scenario Outline: a base of errors whose rule holds a key cut by <character>, written as an escape, is refused
+      `serializeErrorBase` writes the character as an escape of JSON (`quoted`): the blob is read as its escapes write it.
+      Given the in-memory pass repository has a base of errors whose rule holds a key cut by <character>
+      When I commit the pass "p1"
+      Then the pass is refused with the code "PASS_CREDENTIAL" and the line: PASS_CREDENTIAL: "reflection/errors.json" contient la forme anthropic-key
+      And the in-memory pass repository holds its first commit alone
+
+      Examples:
+        | character |
+        | U+0001    |
+        | U+200B    |
+        | U+202E    |
+        | U+D800    |
 
     Scenario Outline: a file of <bytes> bytes without a key is <verdict>
       Given the in-memory pass repository has "big.txt" of <bytes> bytes
@@ -216,6 +257,14 @@ Feature: one commit per pass, made by the host on the work branch of the worktre
       And the summary of each pass names its commit
       And the worktree is clean for the fingerprint and for the guard of the checkout
       And a clone of the repository alone gives the start tree and the inputs of each pass
+
+  Rule: the documents of a Plan are committed with its pass, as the receipt admitted them (journal, §282)
+
+    Scenario: the spec.md and plan.md of a Plan are committed by the host with the pass, and its record hashes them
+      Given a throwaway linked worktree on the branch "step/series" for the passes
+      When the pass "p1", from a Plan, is played, its build writing "src/one.txt"
+      Then the pass "p1" exits with 0
+      And the commit of "p1" holds its spec.md and plan.md as the folder gave them, and its record hashes them
 
   Rule: the commit is the tree the checks and the reviews judged: no ignore rule of the pass hides a file from it
 
@@ -425,19 +474,39 @@ Feature: one commit per pass, made by the host on the work branch of the worktre
       And each call of the fake git of the pass commit received the closed environment, and commit-tree alone the identity of the host at the date 1763458200
       And the fake git of the pass commit gave cat-file the bytes "cccccccccccccccccccccccccccccccccccccccc\n" on its input
 
-    Scenario: the blobs of a pass are those of the entries git writes, a removed path left out, each asked for by its whole hash
+    Scenario: the blobs of a pass are those of the entries git writes, a removed path left out, each asked for by its whole hash; the published record no entry carries refuses the pass
       Given a fake git for the pass commit that records its calls
       And the fake git of the pass commit lists the entries "A:a.txt:1 D:gone.txt:2 M:b.txt:3 T:c.txt:4"
       And the fake git of the pass commit answers the call "cat-file --batch-check" with the bytes "1111111111111111111111111111111111111111 blob 0\n3333333333333333333333333333333333333333 blob 3\n4444444444444444444444444444444444444444 blob 4194304\n"
-      When the host commits the pass "demo" through the fake git
-      Then the fake git of the pass commit gave cat-file the bytes "1111111111111111111111111111111111111111\n3333333333333333333333333333333333333333\n4444444444444444444444444444444444444444\n" on its input
+      When the host tries to commit the pass "demo" through the fake git
+      Then the pass commit is refused with "PASS_PUBLISHED_MISMATCH"
+      And the fake git of the pass commit gave cat-file the bytes "1111111111111111111111111111111111111111\n3333333333333333333333333333333333333333\n4444444444444444444444444444444444444444\n" on its input
       And the fake git of the pass commit was asked for the blobs "1111111111111111111111111111111111111111 3333333333333333333333333333333333333333 4444444444444444444444444444444444444444"
 
-    Scenario: a pass that brings no blob asks for no size, and is committed
+    Scenario: a pass that brings no blob asks for no size and for no blob, and is refused: its published record is in none
       Given a fake git for the pass commit that records its calls
       And the fake git of the pass commit lists the entries "D:gone.txt:2"
-      When the host commits the pass "demo" through the fake git
-      Then the fake git of the pass commit was asked for no size and for no blob
+      When the host tries to commit the pass "demo" through the fake git
+      Then the pass commit is refused with "PASS_PUBLISHED_MISMATCH"
+      And the fake git of the pass commit was asked for no size and for no blob
+
+    Scenario Outline: a published file git keeps as <kind>, with the bytes the host published, refuses the pass
+      Given a fake git for the pass commit that records its calls
+      And the fake git of the pass commit gives the published record the mode <mode>
+      When the host tries to commit the pass "demo" through the fake git
+      Then the pass commit is refused with the line: PASS_PUBLISHED_MISMATCH: "steps/demo/record.json" n'est pas un fichier ordinaire
+      And the fake git of the pass commit was asked for the blobs "cccccccccccccccccccccccccccccccccccccccc"
+
+      Examples:
+        | kind              | mode   |
+        | a link            | 120000 |
+        | an executable file | 100755 |
+
+    Scenario: a published blob git gives with other bytes than the host published refuses the pass
+      Given a fake git for the pass commit that records its calls
+      And the fake git of the pass commit answers the call "cat-file blob cccccccccccccccccccccccccccccccccccccccc" with the bytes "{ }\n"
+      When the host tries to commit the pass "demo" through the fake git
+      Then the pass commit is refused with "PASS_PUBLISHED_MISMATCH"
 
     Scenario: a blob git says is above the bound refuses the pass, and is never asked for
       Given a fake git for the pass commit that records its calls

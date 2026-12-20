@@ -3,7 +3,7 @@
 // l'entrée de la passe suivante : le brief approuvé tel quel, suivi de ce qui a refusé la passe, et la même politique
 // avec le numéro de passe. Ni fichier ni processus : `read`, `verdict` et `check` donnent les textes et les valeurs.
 import { z } from 'zod';
-import { findCredential } from './credential-shapes.js';
+import { findWrittenCredential } from './credential-shapes.js';
 import { quoted } from './quoted.js';
 import { blocks, parseReviewVerdict, type ReviewVerdict } from './review-verdict.js';
 import { passed } from './step-checks.js';
@@ -251,11 +251,12 @@ export function nextPass(input: RefusedPass): Record<string, string> {
   if (pass >= LAST_PASS) refuse('STEP_NEXT_PASSES_EXHAUSTED');
   if (!isStepName(input.next) || input.next === input.name) refuse('STEP_NEXT_NAME_INVALID');
 
-  // Une valeur citée : sans chemin de l'hôte, et refusée si elle porte la forme d'un secret, lue telle qu'elle se lit.
+  // Une valeur citée : sans chemin de l'hôte, et refusée si la ligne écrite porte la forme d'un secret, lue telle qu'elle
+  // se lit et telle que ses échappes l'écrivent (une clé coupée par un caractère de la classe y est en échappe).
   const quote: Quote = (value) => {
-    const kept = withoutPlaces(value, input.places);
-    if (findCredential(JSON.stringify(kept)) !== undefined) refuse('STEP_NEXT_CREDENTIAL');
-    return quoted(kept);
+    const line = quoted(withoutPlaces(value, input.places));
+    if (findWrittenCredential(line) !== undefined) refuse('STEP_NEXT_CREDENTIAL');
+    return line;
   };
   const checks = record.checks.flatMap((recorded) => {
     const report = boundCheck(recorded, step, input.check(recorded.name));
@@ -284,9 +285,10 @@ export function nextPass(input: RefusedPass): Record<string, string> {
     pass: { number: pass + 1, after: input.name, record_sha256: sha256(recordText as string) },
   };
   // `step.json` en dernier : `npm run step` refuse un dossier tant qu'il manque (`publishStepIntake`).
-  const { 'brief.md': _brief, 'step.json': _step, ...questions } = inputs;
+  // Les questions des éclaireurs et les documents du Plan (`spec.md`, `plan.md`, journal §282) gardent leurs octets.
+  const { 'brief.md': _brief, 'step.json': _step, ...kept } = inputs;
   return {
-    ...questions,
+    ...kept,
     'brief.md': `${brief}${brief.endsWith('\n') ? '\n' : '\n\n'}${section}`,
     'step.json': `${JSON.stringify(nextStep, null, 2)}\n`,
   };

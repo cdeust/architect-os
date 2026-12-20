@@ -35,8 +35,8 @@ export interface CodeGraphLeftover {
   readonly message: string;
 }
 
-export type CodeGraphResult = (
-  | { readonly status: 'ok'; readonly graph: CodeGraphFiles }
+export type CodeGraphResult<T = CodeGraphFiles> = (
+  | { readonly status: 'ok'; readonly graph: T }
   | {
       readonly status: 'failed';
       readonly error: { readonly code: CodeGraphErrorCode; readonly message: string };
@@ -51,7 +51,7 @@ export interface CodeGraph {
   files(repo: string, interruption?: AbortSignal): Promise<CodeGraphResult>;
 }
 
-export const codeGraphFailure = (code: CodeGraphErrorCode, message: string): CodeGraphResult => ({
+export const codeGraphFailure = (code: CodeGraphErrorCode, message: string): CodeGraphResult<never> => ({
   status: 'failed',
   error: { code, message },
 });
@@ -67,5 +67,5 @@ export const interruptedBy = (interruption: AbortSignal): string =>
   `interrupted by ${String(interruption.reason)}`;
 
 /** The answer to a reading whose interruption was aborted. */
-export const interrupted = (interruption: AbortSignal): CodeGraphResult =>
+export const interrupted = (interruption: AbortSignal): CodeGraphResult<never> =>
   codeGraphFailure('CODE_GRAPH_INTERRUPTED', interruptedBy(interruption));

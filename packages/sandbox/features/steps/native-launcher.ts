@@ -55,7 +55,18 @@ function folder(world: SandboxWorld): string {
   return cwd;
 }
 
-const declare = (world: SandboxWorld, name: string, command: string[], env = {}, graceMs = 1000) => {
+/** What a scenario sets beyond the command of a declared process: its environment, and the grace of the launcher. */
+interface Declared {
+  readonly env?: Record<string, string>;
+  readonly graceMs?: number;
+}
+
+const declare = (
+  world: SandboxWorld,
+  name: string,
+  command: string[],
+  { env = {}, graceMs = 1000 }: Declared = {},
+) => {
   const cwd = folder(world);
   world.state['nativeCwd'] = cwd;
   world.state['launcher'] = launcherOf(world, { [name]: { cwd, command, env } }, graceMs);
@@ -131,7 +142,7 @@ Given(
   'a native launcher whose process {string} is node printing the sorted names of its environment, declared with {string} and {string}',
   function (name: string, first: string, second: string) {
     // macOS adds __CF_USER_TEXT_ENCODING to every process at startup, whatever environment it was given.
-    declare(this, name, node(`console.log(${NAMES})`), { [first]: '1', [second]: '2' });
+    declare(this, name, node(`console.log(${NAMES})`), { env: { [first]: '1', [second]: '2' } });
   },
 );
 
@@ -166,20 +177,16 @@ Given(
 Given(
   'a native launcher of grace {int} ms whose process {string} is node reading its stdin to the end',
   function (graceMs: number, name: string) {
-    declare(this, name, node('process.stdin.resume()'), {}, graceMs);
+    declare(this, name, node('process.stdin.resume()'), { graceMs });
   },
 );
 
 Given(
   'a native launcher of grace {int} ms whose process {string} is node writing {int} characters on its stderr, then reading its stdin to the end',
   function (graceMs: number, name: string, size: number) {
-    declare(
-      this,
-      name,
-      node(`process.stderr.write('\u20ac'.repeat(${size}));process.stdin.resume()`),
-      {},
+    declare(this, name, node(`process.stderr.write('\u20ac'.repeat(${size}));process.stdin.resume()`), {
       graceMs,
-    );
+    });
   },
 );
 
@@ -199,8 +206,7 @@ Given(
           "process.stdin.on('end', () => process.exit(0)).resume();",
         ].join(''),
       ),
-      {},
-      graceMs,
+      { graceMs },
     );
   },
 );
@@ -223,8 +229,7 @@ Given(
           'setInterval(() => {}, 1000);',
         ].join(' '),
       ),
-      {},
-      graceMs,
+      { graceMs },
     );
   },
 );

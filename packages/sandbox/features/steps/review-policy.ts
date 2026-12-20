@@ -13,9 +13,8 @@ import {
   type DestinationTree,
   type ReviewPolicy,
 } from '../../src/review-policy.js';
-import { stepDependencies } from '../../src/step-tool.js';
-import { PassThrough } from 'node:stream';
 import { Given, Then, When, stored, type SandboxWorld } from './helpers.js';
+import { unadmittedHost } from './unadmitted-host.js';
 import { fixtureGit } from './pass-repository.js';
 
 // The review policy of a Step (docs/design/journal/210.md): REVIEW.md read at the destination commit of the admitted
@@ -45,6 +44,11 @@ const HELD: Record<
   'a policy one byte above its bound': { kind: 'file', bytes: Buffer.alloc(reviewPolicyMaxBytes() + 1, 'x') },
   'a policy that is not UTF-8': { kind: 'file', bytes: Buffer.from([0x23, 0x20, 0xff, 0x0a]) },
   'a policy that holds the shape of a credential': { kind: 'file', bytes: Buffer.from(KEYED) },
+  // The key as a JSON escape writes it (`\u002d` for its first hyphen): the reading of the repository guard.
+  'a policy that writes a credential with an escape': {
+    kind: 'file',
+    bytes: Buffer.from(KEYED.replace('sk-', 'sk\\u002d')),
+  },
   'a link at the name of the policy': { kind: 'link' },
   'a directory at the name of the policy': { kind: 'directory' },
   'no policy': { kind: 'absent' },
@@ -283,18 +287,7 @@ Then(
 Then(
   'the production host of a Step gives no review policy before its admission',
   function (this: SandboxWorld) {
-    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'aos-policy-host-')));
-    this.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
-    const proc = {
-      ...process,
-      env: { ...process.env, INIT_CWD: dir },
-      cwd: () => dir,
-      argv: [process.execPath, 'step', dir],
-      stdout: new PassThrough(),
-      stderr: new PassThrough(),
-      stdin: new PassThrough(),
-    };
-    assert.throws(() => stepDependencies(proc).reviewPolicy(), { message: 'STEP_ADMISSION_REQUIRED' });
+    assert.throws(() => unadmittedHost(this).reviewPolicy(), { message: 'STEP_ADMISSION_REQUIRED' });
   },
 );
 

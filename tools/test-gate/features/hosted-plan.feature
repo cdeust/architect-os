@@ -97,6 +97,18 @@ Feature: The hosted mutation plan follows the estimated cost, and the judge deri
     And a measured sample is taken before either estimate
     And an ignored mutant costs nothing wherever it is
 
+  Scenario Outline: a mutant runs at load unless a body holds it, whatever the order of its lot: <case>
+    Then the lot with <case> is estimated at <estimate>, a load-time mutant at 1000 and any other at 10
+
+    Examples:
+      | case                                                                            | estimate |
+      | a mutant before a body, given after it                                          | 1010     |
+      | two bodies given the last first and a mutant inside the first                   | 30       |
+      | a mutant inside an outer body after the body nested in it                       | 30       |
+      | a body that starts where the one before it ends and a mutant inside it          | 30       |
+      | two bodies of one start given the smaller first and a mutant after the smaller  | 30       |
+      | a mutant after every body                                                       | 1010     |
+
   Scenario: the hosted lane policy committed with the gate loads
     Given the committed hosted lane policy
     Then the hosted lane policy is accepted
@@ -229,7 +241,8 @@ Feature: The hosted mutation plan follows the estimated cost, and the judge deri
     And a later plan without a lane policy is refused and leaves no announced plan
 
   # The full pass (docs/design/journal/268.md) is a campaign of the same lots under the scope `full`: every production
-  # file of the commit, whole, under the lane policy of the full pass; no scope, or `diff`, keeps the plan of a change.
+  # file of the commit, whole, in the fewest lanes its throughput admits within the hour (journal 272); no scope, or
+  # `diff`, keeps the plan of a change.
   Scenario: the full scope plans every production file of the commit whole, and no scope keeps the plan of a change
     Given a gate repository
     And the gate repository file "zz/probe.mjs" reads:
@@ -244,7 +257,8 @@ Feature: The hosted mutation plan follows the estimated cost, and the judge deri
       """
     And the gate configuration declares the replay
     And the hosted lane policy of the gate repository opens a lane per mutant, at most 1
-    And the full lane policy of the gate repository opens a lane per mutant, at most 3
+    And the full throughput of the gate repository admits lanes of at most 7 covered mutants, on 3 free jobs
+    And the gate repository declares a mutation profile of one scenario
     And the gate repository file "src/kept.mjs" reads:
       """
       export function keep(value) {
@@ -265,7 +279,56 @@ Feature: The hosted mutation plan follows the estimated cost, and the judge deri
     Then the plan of the full scope mutates "src/kept.mjs, src/nested.mjs" whole with the canary "zz/probe.mjs", in 3 lanes
     And the plan of the gate of a change mutates "src/nested.mjs" alone with the canary "zz/probe.mjs", in 1 lanes
     And the scope "diff" plans the same lanes and manifests as no scope, byte for byte
-    And a later plan of the full scope without its lane policy is refused and leaves no announced plan
+    And a later plan of the full scope without its throughput is refused and leaves no announced plan
+    And a later plan of the full scope whose lanes cannot end within the hour is refused by name for every command
+
+  Scenario Outline: the judge of the scheduled pass of main names a pass refused by its estimate, <held> <seconds> s after what decides it changed
+    A refused pass is its own outcome: the plan announces no lane and the judge, deriving the plan again, is red with
+    the claim Maintain reads (its day, the lanes, the estimate, the hour, the lower bounds that refused it, the digest
+    of the throughput). The intent it leaves stands once per change of the throughput or of the estimate, not every
+    week: the claim says whether that change is newer than the scheduled pass seven days, 604,800 seconds, before. A
+    plan under the hour on a lower bound is refused the same way, the bound named.
+
+    Given a gate repository
+    And the gate repository file "zz/probe.mjs" reads:
+      """
+      export function probe(value) {
+        return !value;
+      }
+      """
+    And the gate configuration declares the canary "zz/probe.mjs" with:
+      """
+      {"probe":"Survived"}
+      """
+    And the gate configuration declares the replay
+    And the hosted lane policy of the gate repository opens a lane per mutant, at most 1
+    And the full throughput of the gate repository admits lanes of at most <capacity> covered mutants, on 3 free jobs
+    And the full throughput of the gate repository counts "<bounds>" as lower bounds
+    And the gate repository declares a mutation profile of one scenario
+    And the gate repository file "src/kept.mjs" reads:
+      """
+      export function keep(value) {
+        return value > 1 ? 'many' : 'one';
+      }
+      """
+    And the gate first parent is committed
+    And the gate repository file "src/nested.mjs" reads:
+      """
+      export function pick(value) {
+        return value && true;
+      }
+      """
+    And the gate head is committed
+    When the judge of the scheduled full pass of main names the refusal <seconds> seconds after the throughput was committed
+    Then the judge is red with "<reason>" and holds the dated claim of the refusal, <held> for the operator
+
+    Examples:
+      | capacity | bounds  | seconds | held | reason                                                                       |
+      | 1        |         | 0       | new  | passage complet refusé : 3 lot(s), 211 min estimées, au moins 60             |
+      | 1        |         | 604799  | new  | passage complet refusé : 3 lot(s), 211 min estimées, au moins 60             |
+      | 1        |         | 604800  | held | passage complet refusé : 3 lot(s), 211 min estimées, au moins 60             |
+      | 1        |         | 2592000 | held | passage complet refusé : 3 lot(s), 211 min estimées, au moins 60             |
+      | 7        | judgeMs | 0       | new  | passage complet refusé : 3 lot(s), 53 min estimées sur des bornes basses : judgeMs |
 
   Scenario: a scope other than none, diff or full is refused before any plan, and the full scope refuses a changed checkout
     Given a gate repository
@@ -281,6 +344,7 @@ Feature: The hosted mutation plan follows the estimated cost, and the judge deri
       """
     And the gate configuration declares the replay
     And the hosted lane policy of the gate repository opens a lane per mutant, at most 3
+    And the gate repository declares a mutation profile of one scenario
     And the gate repository file "src/kept.mjs" reads:
       """
       export function keep(value) {
@@ -320,30 +384,72 @@ Feature: The hosted mutation plan follows the estimated cost, and the judge deri
     And the gate repository replaces "mod/one" with a directory link to a disposable sibling
     Then the hosted plan of the full scope is refused with "GATE_SOURCE_LINK : mod/one" and announces nothing
 
-  Scenario: the lane policy of the full pass committed with the gate loads
-    Given the committed hosted lane policy of the full pass
-    Then the hosted lane policy is accepted
-    And it names the run that measured the full pass, keeps the measurements of the policy of the gate and opens more lanes
+  Scenario: the throughput of the full pass committed with the gate loads
+    Given the committed throughput of the full pass, as written
+    Then the throughput of the full pass is accepted
+    And it names the runs it was measured on, and its Stryker workers per runner are the concurrency of stryker.config.mjs
 
-  Scenario Outline: a lane policy of the full pass with <fault> is refused
-    Given the committed hosted lane policy of the full pass
+  Scenario Outline: a throughput of the full pass with <fault> is refused
+    Given the committed throughput of the full pass, as written
     When its field "<field>" is set to '<value>'
-    Then the hosted lane policy is refused with a reason holding "<field>"
+    Then the throughput of the full pass is refused with a reason holding "<field>"
 
     Examples:
-      | fault                         | field             | value                 |
-      | a unit that is not the gate's | unit              | "seconds"             |
-      | no description                | description       | ""                    |
-      | a load-time cost of zero      | loadTimeMutantMs  | 0                     |
-      | a lane worth nothing          | laneTargetMs      | 0                     |
-      | no lane at all                | maxLanes          | 0                     |
-      | more lanes than a matrix has  | maxLanes          | 257                   |
-      | half a lane                   | maxLanes          | 2.5                   |
-      | no measured run               | provenance.runs   | []                    |
-      | a run that is no run address  | provenance.runs   | ["49535327061"]       |
-      | no measurement                | provenance.dryRun | ""                    |
-      | no load-time measurement      | provenance.loadTime | ""                  |
-      | no rule                       | provenance.rule   | ""                    |
-      | no reason for the bound       | provenance.bound  | ""                    |
-      | an unknown key                | extra             | 1                     |
-      | an unknown provenance         | provenance.extra  | "x"                   |
+      | fault                                    | field                  | value                             |
+      | a unit that is not the gate's            | unit                   | "seconds"                         |
+      | no description                           | description            | ""                                |
+      | no worker                                | workersPerRunner       | 0                                 |
+      | half a worker                            | workersPerRunner       | 1.5                               |
+      | a run of the whole suite of no time      | suiteRun               | {"meanMs":0,"sdMs":1}             |
+      | a run of the suite of negative deviation | suiteRun               | {"meanMs":1,"sdMs":-1}            |
+      | a run of the suite without its deviation | suiteRun               | {"meanMs":1}                      |
+      | a run of the suite as one number         | suiteRun               | 893061                            |
+      | a wait with an unknown key               | lanePickup             | {"meanMs":1,"sdMs":1,"p90":1}     |
+      | a wait of half a millisecond             | replayPickup           | {"meanMs":1.5,"sdMs":1}           |
+      | a run measured on no scenario            | suiteScenarios         | 0                                 |
+      | a covered mutant of negative time        | coveredMs              | -1                                |
+      | no replay process                        | replayProcesses        | 0                                 |
+      | a share above what was observed          | staticWholeSuite       | {"count":2,"observed":1}          |
+      | a share of nothing observed              | replayStaticWholeSuite | {"count":0,"observed":0}          |
+      | a share of half a mutant                 | staticShare            | {"count":0.5,"observed":32}       |
+      | a share with an unknown key              | replayTimeout          | {"count":1,"observed":2,"of":"x"} |
+      | the dry run as a term of its own         | dryRunMs               | 1208178                           |
+      | the replay of the suite as data          | replaySuiteMs          | 1346904                           |
+      | a term missing                           | judgeMs                | null                              |
+      | no job left to the pass                  | reservedForGates       | 20                                |
+      | more lanes than a matrix holds           | concurrentJobs         | 265                               |
+      | the hour as data                         | hourMs                 | 3600000                           |
+      | the deviations of an estimate as data    | dispersion             | 3                                 |
+      | a lower bound that is no term            | lowerBounds            | ["hourMs"]                        |
+      | no measured run                          | provenance.runs        | []                                |
+      | a run that is no run address             | provenance.runs        | ["50019634828"]                   |
+      | a term without its measurement           | provenance.suiteRun    | ""                                |
+      | a term whose measurement is not written  | provenance.coveredMs   | null                              |
+      | an unknown key                           | extra                  | 1                                 |
+      | an unknown provenance                    | provenance.extra       | "x"                               |
+
+  Scenario: the lanes of the full pass weigh each mutant by the cost of its class
+    A static mutant runs the suite natively until a scenario fails, a covered one runs its own scenarios, an ignored
+    one is only replayed: each class weighs what it adds to the mean of a lane, not what every lane pays whatever it
+    holds.
+
+    Then the lanes of the full pass are balanced on what each class of mutant costs, not on how many mutants they hold
+
+  Scenario: a share above what was observed is refused by the rule it breaks
+    Given the committed throughput of the full pass, as written
+    When its field "staticWholeSuite" is set to '{"count":2,"observed":1}'
+    Then the throughput of the full pass is refused with a reason holding "une part compte au plus ce qui a été observé"
+
+  Scenario Outline: a throughput of the full pass at the edge of its schema, <edge>, is accepted
+    Given the committed throughput of the full pass, as written
+    When its field "<field>" is set to '<value>'
+    Then the throughput of the full pass is accepted
+
+    Examples:
+      | edge                                    | field                  | value                      |
+      | one job left to the pass                | reservedForGates       | 19                         |
+      | as many free jobs as a matrix holds     | concurrentJobs         | 264                        |
+      | no lower bound                          | lowerBounds            | []                         |
+      | no static mutant observed to survive    | staticWholeSuite       | {"count":0,"observed":1}   |
+      | every static mutant replaying the suite | replayStaticWholeSuite | {"count":32,"observed":32} |
+      | a wait that never varies                | lanePickup             | {"meanMs":1,"sdMs":0}      |

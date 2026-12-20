@@ -18,6 +18,11 @@ Feature: The production issuer admits a step:next refusal-brief pass from its ve
     When the host issues the next-pass admission receipt
     Then the next-pass issuer refuses with "ADMIT_APPROVAL_VERSION_REFUSED" and writes no new receipt
 
+  Scenario: A series admitted before §282, whose folders hold no plan.md, is refused by name and not carried on
+    Given a refused pass 1 Step admitted before §282, without plan.md, with its sealed receipt, retained state and step:next folder "delivery-p2"
+    When the host issues the next-pass admission receipt
+    Then the next-pass issuer refuses with "ADMIT_PLAN_DOCUMENT_MISMATCH" and writes no new receipt
+
   Scenario: A series whose approval the authority does not hold resumes once the same Plan is approved again
     Given a refused pass 1 Step with its sealed receipt, retained state and step:next folder "delivery-p2"
     And the authority directory no longer holds the approval of the Plan
@@ -49,7 +54,7 @@ Feature: The production issuer admits a step:next refusal-brief pass from its ve
   Scenario: Under a diverted HOME, step:next and the issuer both write the home of the account as <home>, and leave HOME as any other path
     A next brief that step:next wrote with one home and the issuer derived with another would differ byte for byte:
     the issuer would refuse it (ADMIT_INPUTS_MISMATCH). Both take the home of the account database (journal, §197).
-    Given HOME is set to the scenario's folder
+    Given the admitted command uses a HOME distinct from the account home
     And a refused pass 1 Step with its sealed receipt, retained state and step:next folder "delivery-p2", whose review cites a file under the home of the account and one under HOME
     When the host issues the next-pass admission receipt
     Then the brief of the next folder cites the first as "<home>/cited.ts", and the second, under HOME, by another name
@@ -80,6 +85,8 @@ Feature: The production issuer admits a step:next refusal-brief pass from its ve
       | defect                                                       | code                            |
       | a tampered brief.md in the next folder                       | ADMIT_INPUTS_MISMATCH           |
       | a tampered step.json in the next folder                      | ADMIT_INPUTS_MISMATCH           |
+      | a tampered plan.md in the next folder                        | ADMIT_INPUTS_MISMATCH           |
+      | a next folder without its plan.md                            | ADMIT_INPUTS_MISMATCH           |
       | a previous step whose outcome is passed                      | ADMIT_NEXT_NOT_REFUSED          |
       | a previous receipt from another step                         | ADMIT_PREVIOUS_RECEIPT_MISMATCH |
       | a previous receipt from another step with matching digest    | ADMIT_PREVIOUS_RECEIPT_MISMATCH |

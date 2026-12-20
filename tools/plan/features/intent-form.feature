@@ -12,8 +12,8 @@ Feature: The forms of the intent and of the Plan are descriptive files of Plan (
 
   Scenario: the committed Plan form reproduces the parts of the displayed Plan
     When I load the committed Plan form
-    Then the Plan form has the parts "Objective, Verification, Requirements, Tickets, Acceptance criteria, Files, Risks, Execution policy, Scout questions, Independent planning review" in that order
-    And the Plan form requires every part but "Tickets, Files, Risks, Scout questions, Independent planning review"
+    Then the Plan form has the parts "What will be done, How it will be checked, What is required, Work items, Acceptance criteria, Files that will change, Risks, How the work is carried out, Questions answered before building, Independent review of this plan" in that order
+    And the Plan form requires every part but "Work items, Files that will change, Risks, Questions answered before building, Independent review of this plan"
 
   Scenario Outline: a broken copy of the intent form is rejected
     Given a broken copy of the intent form "<defect>"
@@ -68,16 +68,40 @@ Feature: The forms of the intent and of the Plan are descriptive files of Plan (
     Then loading that form fails
 
     Examples:
-      | defect           |
-      | missing file     |
-      | malformed json   |
-      | wrong version    |
-      | extra field      |
-      | missing part     |
-      | duplicate part   |
-      | unknown part     |
-      | duplicate title  |
-      | part extra field |
+      | defect                         |
+      | missing file                   |
+      | malformed json                 |
+      | wrong version                  |
+      | extra field                    |
+      | missing part                   |
+      | duplicate part                 |
+      | unknown part                   |
+      | duplicate title                |
+      | part extra field               |
+      | missing lead                   |
+      | lead with a link               |
+      | lead with HTML                 |
+      | lead without a full stop       |
+      | preface on two lines           |
+      | plan without its operator sentence |
+      | operator sentence with a backtick  |
+      | missing spec                   |
+      | spec holds a part of the plan  |
+      | spec repeats a part            |
+      | empty glossary                 |
+      | duplicate glossary term        |
+      | glossary meaning with emphasis |
+      | missing report                 |
+      | report with six parts          |
+      | report part unknown            |
+      | report duplicate part          |
+      | report duplicate title         |
+      | report lead with HTML          |
+      | report without limits          |
+      | report limit with a link       |
+      | report quoted sentence on two lines |
+      | report without terms           |
+      | report term already in the glossary |
 
   Scenario: the plugin's intent template is the one the command writes from the form
     Then the committed plugin intent template equals the template rendered from the intent form

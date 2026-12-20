@@ -3,9 +3,12 @@
 // channel of a session; how long what runs leave is kept.
 import type { Retention } from '#runtime/domain/retention.js';
 
-/** The environments an installer may name in the marker of a root: exactly these, no default. */
+/** The reserve names in the policy file. A volume workstation shares the workstation reserve. */
 export const ENVIRONMENTS = ['workstation', 'hosted-runner', 'server'] as const;
 export type EnvironmentName = (typeof ENVIRONMENTS)[number];
+
+export const VOLUME_WORKSTATION = 'volume-workstation';
+export type RuntimeProfile = EnvironmentName | typeof VOLUME_WORKSTATION;
 
 /** The one policy version this code reads. */
 export const POLICY_VERSION = 2;
@@ -16,7 +19,7 @@ export type ReserveStatus = 'provisional';
 export interface Reserve {
   /** Available bytes on the filesystem of the root must be strictly above this. */
   readonly rootFloorBytes: bigint;
-  /** Available bytes on the filesystem of the actual home of the account must be strictly above this. */
+  /** Available bytes on the filesystem of the home used by the command must be strictly above this. */
   readonly homeFloorBytes: bigint;
   readonly status: ReserveStatus;
   readonly basis: string;
@@ -53,7 +56,8 @@ export interface AdmissionPolicy {
 export function reserveOf(
   policy: AdmissionPolicy,
   name: string,
-): { name: EnvironmentName; reserve: Reserve } | undefined {
+): { name: RuntimeProfile; reserve: Reserve } | undefined {
+  if (name === VOLUME_WORKSTATION) return { name, reserve: policy.environments.workstation };
   const known = ENVIRONMENTS.find((environment) => environment === name);
   return known === undefined ? undefined : { name: known, reserve: policy.environments[known] };
 }

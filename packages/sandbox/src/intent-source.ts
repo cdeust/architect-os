@@ -1,22 +1,42 @@
 import { lstatSync, readFileSync } from 'node:fs';
 import { findPackageJSON } from 'node:module';
 import { dirname, join } from 'node:path';
-import { parseIntentForm, type IntentForm } from '@architect-os/contracts';
+import {
+  INTENT_MAX_BYTES,
+  parseIntentForm,
+  parsePlanForm,
+  type IntentForm,
+  type PlanForm,
+} from '@architect-os/contracts';
 import { insideCheckout } from './step-intake.js';
 import { readBoundedFile } from './private-text.js';
 import { checkPrivateDirectory } from './state-journal.js';
 
 const strict = (bytes: Buffer) => new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
 
-export const defaultIntentFormPath = () =>
-  join(dirname(findPackageJSON(import.meta.url)!), '..', '..', 'tools', 'plan', 'intent-form.json');
+// The two forms of journal §191, read from the launcher's own checkout like `models.json`: a broken file throws, and
+// the caller refuses by name. Plan reads both; Step reads the Plan form for the words of its report (journal, §287).
+const formPath = (name: string) =>
+  join(dirname(findPackageJSON(import.meta.url)!), '..', '..', 'tools', 'plan', name);
+
+export const defaultIntentFormPath = () => formPath('intent-form.json');
 
 export function loadIntentForm(path: string = defaultIntentFormPath()): IntentForm {
   return parseIntentForm(JSON.parse(strict(readFileSync(path))));
 }
 
-/** An intent is a short document; a larger file is not one. */
-export const INTENT_MAX_BYTES = 64 * 1024;
+export const defaultPlanFormPath = () => formPath('plan-form.json');
+
+/** The text of the Plan form, strict UTF-8: the bytes Step parses and binds in its record (journal, §287). */
+export function readPlanFormText(path: string = defaultPlanFormPath()): string {
+  return strict(readFileSync(path));
+}
+
+export function loadPlanForm(path: string = defaultPlanFormPath()): PlanForm {
+  return parsePlanForm(JSON.parse(readPlanFormText(path)));
+}
+
+export { INTENT_MAX_BYTES };
 
 /** A refusal of the intent file the host can name; any other failure to read it is `INTENT_FILE_REFUSED`. */
 export class IntentFileRefusal extends Error {}

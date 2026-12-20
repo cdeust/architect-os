@@ -12,6 +12,7 @@ import {
   loadPlanForm,
   pluginIntentTemplatePath,
 } from '../../src/infrastructure/forms.js';
+import { breakReport } from './plan-form-report.js';
 
 interface FormEvidence {
   root: string;
@@ -261,8 +262,48 @@ Given('a broken copy of the Plan form {string}', function (defect: string) {
       case 'part extra field':
         first.hidden = true;
         return true;
+      // The words the host writes as they stand into plan.md and spec.md (journal, §282).
+      case 'missing lead':
+        delete first.lead;
+        return true;
+      case 'lead with a link':
+        first.lead = 'Read [this](http://e.test) first.';
+        return true;
+      case 'lead with HTML':
+        first.lead = 'Read <b>this</b> first.';
+        return true;
+      case 'lead without a full stop':
+        first.lead = 'The goal of the change';
+        return true;
+      case 'preface on two lines':
+        copy.plan.preface = 'One line.\nTwo lines.';
+        return true;
+      case 'plan without its operator sentence':
+        delete copy.plan.operator;
+        return true;
+      case 'operator sentence with a backtick':
+        copy.plan.operator = 'Set by the `operator`.';
+        return true;
+      case 'missing spec':
+        delete copy.spec;
+        return true;
+      case 'spec holds a part of the plan':
+        copy.spec.sections.push('policy');
+        return true;
+      case 'spec repeats a part':
+        copy.spec.sections.push(copy.spec.sections[0]);
+        return true;
+      case 'empty glossary':
+        copy.glossary.terms = [];
+        return true;
+      case 'duplicate glossary term':
+        copy.glossary.terms.push({ ...copy.glossary.terms[0] });
+        return true;
+      case 'glossary meaning with emphasis':
+        copy.glossary.terms[0].meaning = 'Something **bold**.';
+        return true;
     }
-    return false;
+    return breakReport(copy, defect);
   });
 });
 

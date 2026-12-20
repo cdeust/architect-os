@@ -917,7 +917,7 @@ function sessionDecision(world: ArchitectWorld): string {
     proposal: text(sources.proposal),
     policy: text(sources.policy),
   };
-  const draft = preparePlan(read, readStepInputs(read.policy));
+  const draft = preparePlan(read, readStepInputs(read.policy), loadPlanForm());
   const decision = {
     version: 2,
     decision: 'approve',

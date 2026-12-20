@@ -62,8 +62,12 @@ export function admittedFixture(
       reviewed_plan: subject.reviewed_plan_sha256 ?? hash('fixture proposal receipt'),
       policy: hash('fixture policy'),
     },
-    files_sha256: files(subject.inputs),
+    // plan.md shows the digest of the manifest: it stands outside it, bound by the approval (journal, §282).
+    files_sha256: files(
+      Object.fromEntries(Object.entries(subject.inputs).filter(([name]) => name !== 'plan.md')),
+    ),
   };
+  const document = subject.inputs['plan.md'];
   const payload = {
     step: subject.name,
     worktree: {
@@ -71,7 +75,15 @@ export function admittedFixture(
       ...subject.tree,
     },
     manifest,
-    approval: { version: 1, decision: 'approve', approval_sha256: hash(JSON.stringify(manifest)) },
+    approval:
+      document === undefined
+        ? { version: 1, decision: 'approve', approval_sha256: hash(JSON.stringify(manifest)) }
+        : {
+            version: 2,
+            decision: 'approve',
+            approval_sha256: hash(JSON.stringify(manifest)),
+            document_sha256: hash(document),
+          },
     inputs_sha256: files(subject.inputs),
     launcher_sha256: hash(JSON.stringify(files(subject.launcher))),
     define: { sha256: define_sha256, review },

@@ -4,6 +4,9 @@ import type { IntentForm } from './forms.js';
 // refuses by name what the form requires and the document lacks, and gives Spec its canonical text. The skill of the
 // plugin only helps a person fill the template; this reading is what decides.
 
+/** The same bound for the private draft and the merged Git blob (journal §191). */
+export const INTENT_MAX_BYTES = 64 * 1024;
+
 /** A named refusal; `part` is the title or the label of the form it names, never text of the document. */
 export class IntentRefusal extends Error {
   constructor(

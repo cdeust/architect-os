@@ -1,9 +1,12 @@
 import { z } from 'zod';
 import { policyProof } from './policy-skills.js';
 
+/** The form of the name of a model, of any provider: what a route names, and what a usage record keeps as it is. */
+export const MODEL_NAME = /^[a-z0-9][a-z0-9._:-]*$/;
+
 export const specRoute = z.strictObject({
   provider: z.enum(['openai', 'google', 'anthropic']),
-  model: z.string().regex(/^[a-z0-9][a-z0-9._:-]*$/),
+  model: z.string().regex(MODEL_NAME),
 });
 const id = z.string().min(1);
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
@@ -108,7 +111,7 @@ const authority = z.strictObject({
 /** Private input pointer, not evidence of acceptance. Never sent to Spec or any model. */
 const intentSource = z.strictObject({ path: z.string().startsWith('/'), source_sha256: digest });
 /** Only these two digests of the operator's decision cross the Spec boundary. */
-const acceptedIntent = z.strictObject({ source_sha256: digest, feature_sha256: digest });
+export const acceptedIntent = z.strictObject({ source_sha256: digest, feature_sha256: digest });
 export type AcceptedIntent = z.infer<typeof acceptedIntent>;
 
 export const specPlanningConfig = z
@@ -177,6 +180,7 @@ export const specHostJournal = z.strictObject({
   version: z.literal(1),
   config_sha256: digest,
   accepted_intent_v1: acceptedIntent.optional(),
+  define_grounding_sha256: digest.optional(),
   policy_skills: policyProof.optional(),
   start_refusal: refusalCode.optional(),
   run_id: specRunId.optional(),

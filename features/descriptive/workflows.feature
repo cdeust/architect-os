@@ -18,6 +18,7 @@ Feature: GitHub workflows
       | claude-review-retry.yml    |
       | claude-security-review.yml |
       | claude.yml                 |
+      | delivery-witness.yml       |
       | gate.yml                   |
       | gate-push.yml              |
       | gate-run.yml               |
@@ -190,13 +191,14 @@ Feature: GitHub workflows
   Scenario: the workflows that exchange an identity token at Anthropic, and the identifiers each names, are a closed table
     The broker has its rule; the two reviews share another, which accepts their two files on the default branch alone
     (journal §185, §5); the @claude bot has a third, which accepts claude.yml there for a comment or an issue
-    (journal §211). The organization is the same. No other workflow names an identifier of a rule, asks the
+    (journal §211). Spec verifies a fourth rule in its own job (§350). The organization is the same. No other workflow names an identifier of a rule, asks the
     runner for the token itself or calls the exchange.
     Then the workflows that exchange an identity token at Anthropic name exactly these identifiers:
       | broker-live.yml            | ANTHROPIC_FEDERATION_RULE_ID ANTHROPIC_ORGANIZATION_ID ANTHROPIC_SERVICE_ACCOUNT_ID ANTHROPIC_WORKSPACE_ID                   |
       | claude-review.yml          | ANTHROPIC_ORGANIZATION_ID CLAUDE_REVIEW_FEDERATION_RULE_ID CLAUDE_REVIEW_SERVICE_ACCOUNT_ID CLAUDE_REVIEW_WORKSPACE_ID |
       | claude-security-review.yml | ANTHROPIC_ORGANIZATION_ID CLAUDE_REVIEW_FEDERATION_RULE_ID CLAUDE_REVIEW_SERVICE_ACCOUNT_ID CLAUDE_REVIEW_WORKSPACE_ID |
       | claude.yml                 | ANTHROPIC_ORGANIZATION_ID CLAUDE_BOT_FEDERATION_RULE_ID CLAUDE_BOT_SERVICE_ACCOUNT_ID CLAUDE_BOT_WORKSPACE_ID |
+      | loop-stage.yml             | ANTHROPIC_ORGANIZATION_ID CLAUDE_SPEC_FEDERATION_RULE_ID CLAUDE_SPEC_SERVICE_ACCOUNT_ID CLAUDE_SPEC_WORKSPACE_ID |
 
   Scenario: the workflows that may ask GitHub for an identity token are a closed list
     The two reviews need the token for the model, under their rule, and the @claude bot under its own (journal §211):
@@ -213,6 +215,7 @@ Feature: GitHub workflows
       | gate.yml                   |
       | gate-push.yml              |
       | gate-run.yml               |
+      | loop-stage.yml             |
 
   Scenario Outline: a line that exchanges an identity token or names the rule is seen: <line>
     Then a line that exchanges an identity token or names the rule is seen: <line>
@@ -681,8 +684,8 @@ Feature: GitHub workflows
       | a lane under no scope                  | the lanes do not run under the scope full                                    |
       | a lane under the scope diff            | the lanes do not run under the scope full                                    |
       | lanes that are not the announced ones  | the matrix is not the announced lanes                                        |
-      | no bound on the lanes at once          | the lanes at once are not the bound the full lane policy names               |
-      | every simultaneous job of the account  | the lanes at once are not the bound the full lane policy names               |
+      | no bound on the lanes at once          | the lanes at once are not the free jobs of the throughput of the full pass   |
+      | every simultaneous job of the account  | the lanes at once are not the free jobs of the throughput of the full pass   |
       | a failed lane that cancels the others  | a failed lane cancels the others                                             |
       | lanes named apart from their download  | the name of the producers of the download                                    |
       | a plan under no scope                  | mutation-full-plan does not run under the scope full                         |
@@ -693,8 +696,15 @@ Feature: GitHub workflows
       | a judge without its admission          | the judge does not first require every producer green                        |
       | an admission that takes a failed lane  | the judge does not first require every producer green                        |
       | the announced lanes inside the command | the announced lanes reach the collect otherwise than through the environment |
-      | a judge that trusts the announced plan | the judge plans, downloads, then collects                                    |
+      | a judge that trusts the announced plan | the judge does not derive the plan again                                     |
+      | a judge that downloads before it plans | the judge does not download after it derives the plan again                  |
+      | a judge that downloads nothing         | the judge does not download after it derives the plan again                  |
+      | a judge that collects before it downloads | the judge does not collect after it downloads                             |
       | a judge that mutates                   | the judge runs a mutation or a replay of its own                             |
+      | a judge that replays with the gate     | the judge runs a mutation or a replay of its own                             |
+      | a judge that takes the inventory of a lane | the judge runs a mutation or a replay of its own                         |
+      | a judge that verifies a lane           | the judge runs a mutation or a replay of its own                             |
+      | a judge that replays a lane            | the judge runs a mutation or a replay of its own                             |
       | no concurrency group                   | the full pass declares no concurrency group at workflow level                |
       | a running pass cancelled by the next   | a running pass is not kept: cancel-in-progress is not false                  |
       | no word on cancelling in progress      | a running pass is not kept: cancel-in-progress is not false                  |
@@ -706,6 +716,13 @@ Feature: GitHub workflows
       | a group on the lanes                   | the job mutation-full-lane declares a concurrency key                        |
       | a campaign with a job of its own       | the jobs of the campaign                                                     |
       | a plan that gives the matrix no lanes  | the plan job does not give the matrix the lanes it announced                 |
+      | a plan that hides its refusal          | the plan job does not give the matrix the lanes it announced                 |
+      | lanes behind a refused plan            | the lanes start behind a plan its estimate refused                           |
+      | an admission that takes skipped lanes  | the judge does not first require every producer green                        |
+      | a judge that does not name a refusal   | the judge does not name a refusal by estimate right after it derives the plan |
+      | a judge with a shallow checkout        | the judge cannot tell whether what decides a refusal changed: its checkout is shallow |
+      | a daily schedule                       | the full pass is not scheduled once a week, the period its refusal is held by |
+      | no schedule                            | the full pass is not scheduled once a week, the period its refusal is held by |
       | a plan that does not derive the lanes  | the plan job does not derive the lanes                                       |
       | a plan that announces underived lanes  | the plan job does not announce the lanes right after deriving them           |
       | lanes that call another workflow       | the lanes do not call gate-lane.yml                                          |

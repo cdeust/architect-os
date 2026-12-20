@@ -20,6 +20,7 @@ import {
 } from 'node:fs';
 import { tmpdir, userInfo } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
+import { hasAdmittedRun } from '@architect-os/sandbox/runtime-context';
 import { admittedEnvironment } from '../support/admitted-environment.js';
 import type { ArchitectWorld } from '../support/world.js';
 import { Given, ROOT, stored, Then, When } from './helpers.js';
@@ -1289,6 +1290,9 @@ function writeRuntimeEntryReceipt(
 }
 
 /** A record of the step `step` that the schema of packages/sandbox/src/step-record.ts accepts. */
+/** The report the host lays out for the step at the end of its pass, which Deliver opens the pull request with (§287). */
+const STEP_REPORT = '# Report: `step`\n\nThe step passed.\n';
+
 function stepRecordFor(commit: string, tree: string, admission_sha256: string): string {
   return JSON.stringify({
     step: 'step',
@@ -1297,11 +1301,19 @@ function stepRecordFor(commit: string, tree: string, admission_sha256: string): 
     inputs: { 'brief.md': '1'.repeat(64) },
     launcher: {},
     admission_sha256,
+    report_sha256: sha256Text(STEP_REPORT),
     sessions: [],
     checks: [],
     reviews: [],
     outcome: 'passed',
   });
+}
+
+/** Writes the folder of the step into `worktree`: its record and the report the record binds. */
+function writeStepFolder(worktree: string, commit: string, tree: string, admission_sha256: string): void {
+  mkdirSync(join(worktree, 'steps/step'), { recursive: true });
+  writeFileSync(join(worktree, 'steps/step/record.json'), stepRecordFor(commit, tree, admission_sha256));
+  writeFileSync(join(worktree, 'steps/step/report.md'), STEP_REPORT);
 }
 
 Given(
@@ -1383,8 +1395,7 @@ Given(
 
     writeFileSync(join(work, '.gitignore'), 'reports/\n');
     // The delivery reads the record of its step from the commit it delivers.
-    mkdirSync(join(work, 'steps/step'), { recursive: true });
-    writeFileSync(join(work, 'steps/step/record.json'), stepRecordFor(parent, parentTree, digest));
+    writeStepFolder(work, parent, parentTree, digest);
     fixtureGit(work, 'add', '--all');
     fixtureGit(work, 'commit', '--quiet', '--message', 'h1');
     const hash = fixtureGit(work, 'rev-parse', 'HEAD').trim();
@@ -1645,11 +1656,7 @@ Given(
       destination: 'main',
     });
     this.cleanups.push(() => rmSync(launcherReceipt.path, { force: true }));
-    mkdirSync(join(worktree, 'steps/step'), { recursive: true });
-    writeFileSync(
-      join(worktree, 'steps/step/record.json'),
-      stepRecordFor(parent, parentTree, launcherReceipt.digest),
-    );
+    writeStepFolder(worktree, parent, parentTree, launcherReceipt.digest);
     fixtureGit(worktree, 'add', '--all');
     fixtureGit(worktree, 'commit', '--quiet', '--message', 'a step that rewrites the target description');
     for (const checkout of [copy, worktree]) {
@@ -1704,11 +1711,8 @@ When(
       destination: 'main',
     });
     this.cleanups.push(() => rmSync(inTreeReceipt.path, { force: true }));
-    writeFileSync(
-      join(worktree, 'steps/step/record.json'),
-      stepRecordFor(parent, parentTree, inTreeReceipt.digest),
-    );
-    fixtureGit(worktree, 'add', 'steps/step/record.json');
+    writeStepFolder(worktree, parent, parentTree, inTreeReceipt.digest);
+    fixtureGit(worktree, 'add', 'steps/step');
     fixtureGit(worktree, 'commit', '--quiet', '--amend', '--no-edit');
     start(this, join(worktree, 'aos'), ['--', 'npm', 'run', 'deliver', '--', name], worktree, '', 180_000);
   },
@@ -1808,3 +1812,31 @@ Then(
     assert.deepEqual(refused(stored<Map<string, string>>(this, 'admissionSources')), [[file, specifier]]);
   },
 );
+
+Then('the volume launcher refuses the account device or dispatches with a bound private home', function () {
+  const { root, result } = launcher(this);
+  assert.ok(result);
+  if (statSync(root).dev === statSync(userInfo().homedir).dev) {
+    assert.equal(result.status, 2);
+    assert.equal(result.stderr, 'aos: RUNTIME_ROOT_UNSAFE\n');
+    assert.equal(result.stdout, '');
+    assert.deepEqual(readdirSync(root), [MARKER]);
+    return;
+  }
+  assert.equal(result.status, 0, result.stderr);
+  const env = Object.fromEntries(
+    result.stdout
+      .trimEnd()
+      .split('\n')
+      .map((line) => {
+        const index = line.indexOf('=');
+        return [line.slice(0, index), line.slice(index + 1)];
+      }),
+  );
+  assert.equal(hasAdmittedRun(env), true);
+  assert.ok(env['ARCHITECT_OS_RUN_DIR']);
+  assert.equal(env['HOME'], join(env['ARCHITECT_OS_RUN_DIR'], 'home'));
+  assert.equal(statSync(env['HOME']).dev, statSync(root).dev);
+  admitted(this, PRINT_RUN);
+  assert.equal(existsSync(env['HOME']), false);
+});

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Then, When } from '@cucumber/cucumber';
@@ -72,7 +72,6 @@ function exampleContract(kind: string) {
               rule: 'Round half up',
               inputs: ['Two cents'],
               expected_outputs: ['Three cents'],
-              sources: [{ path: 'src/billing.mjs', sha256: 'b'.repeat(64) }],
               confidence: kind === 'low-confidence' ? 'low' : 'high',
               review:
                 kind.startsWith('reimagine') && kind !== 'reimagine-confirmed'
@@ -81,6 +80,7 @@ function exampleContract(kind: string) {
                     ? 'unreviewed'
                     : 'confirmed',
               ...noteFor(kind),
+              sources: [{ path: 'src/billing.mjs', sha256: 'b'.repeat(64) }],
             },
           ],
         },
@@ -117,6 +117,10 @@ Then(
     assert.ok(item);
     assert.equal(item.preview.code, code);
     const contract = JSON.parse(item.preview.out).behavior_contract;
+    assert.equal(
+      item.preview.out,
+      JSON.stringify({ plan: JSON.parse(item.ordinary.out), behavior_contract: contract }) + '\n',
+    );
     assert.equal(contract.status, status);
     assert.equal(contract.validation_status, 'not_executed');
     assert.equal(contract.approval_binding, 'none');
@@ -199,8 +203,24 @@ Then('the ordinary Plan binds {string} as supplied, unexecuted obligations', fun
   assert.notEqual(draft.manifest.files_sha256['brief.md'], plain.manifest.files_sha256['brief.md']);
   assert.notEqual(draft.approval_sha256, plain.approval_sha256);
   assert.deepEqual(draft.files['step.json'], plain.files['step.json']);
-  assert.match(summary.out, /## Modernization behavior contract/);
-  assert.match(summary.out, /Validation is planned, not executed/);
+  const expected = exampleContract(mode === 'reimagine' ? 'reimagine-confirmed' : mode);
+  assert.deepEqual(draft.modernization.contract, expected);
+  assert.equal(draft.files['spec.md'], plain.files['spec.md']);
+  const brief = JSON.parse(draft.files['brief.md'].split('```json\n')[1].split('\n```')[0]);
+  assert.deepEqual(brief.modernization, draft.modernization);
+  const section = [
+    '',
+    '',
+    '### Modernization behavior contract',
+    '',
+    'The operator supplies these obligations for this phase. Plan approval covers the written obligations only.',
+    'Source references are unverified. Validation is planned, not executed. The Spec reviews do not cover this contract or establish equivalence.',
+    '',
+    ...JSON.stringify(expected, null, 2)
+      .split('\n')
+      .map((line) => '    ' + line),
+  ].join('\n');
+  assert.ok(summary.out.includes(section), summary.out);
   const basis = draft.modernization.contract.basis;
   assert.ok(
     basis.kind === 'p0_rules' ? basis.rules[0].sources.length : basis.baseline && basis.results.length,
@@ -213,7 +233,7 @@ Then('the native Plan refuses with {string} before prompting for approval', func
   for (const result of [observed.candidate, observed.summary, observed.approval]) {
     assert.equal(result.code, 2);
     assert.equal(result.out, '');
-    assert.ok(result.err.includes(named), result.err);
+    assert.equal(result.err, `architect-os plan: ${named}\n`);
     assert.ok(!result.err.includes('Type approve'), result.err);
   }
 });
@@ -222,6 +242,9 @@ Then('removing the opt-in leaves the native Plan bytes unchanged', function () {
   const observed = native.get(this);
   assert.ok(observed);
   assert.deepEqual(observed.candidate, observed.ordinary);
+  const draft = JSON.parse(observed.candidate.out);
+  assert.ok(!Object.hasOwn(draft, 'modernization'));
+  assert.doesNotMatch(draft.files['brief.md'], /"modernization"/);
   assert.doesNotMatch(observed.summary.out, /## Modernization behavior contract/);
 });
 
@@ -310,4 +333,129 @@ Then('the stored Plan decision and materialized brief match the exact modernizat
   assert.deepEqual(JSON.parse(result.out).manifest, draft.manifest);
   assert.equal(sha256(brief), draft.manifest.files_sha256['brief.md']);
   assert.deepEqual(brief, Buffer.from(draft.files['brief.md']));
+});
+
+const previewAction = 'prepare-behavior-contract';
+const refusal = (reason: string): Outcome => ({ code: 2, out: '', err: `architect-os plan: ${reason}\n` });
+
+function withPolicy(path: string, contract: unknown) {
+  const ordinary = JSON.parse(readFileSync(base('policy'), 'utf8'));
+  writeFileSync(path, JSON.stringify({ ...ordinary, modernization_behavior_contract: contract }));
+}
+
+Then('the behavior preview with {string} refuses {string}', async function (input: string, reason: string) {
+  const root = mkdtempSync(join(tmpdir(), 'plan-behavior-refusal-'));
+  try {
+    const file = join(root, 'contract.json');
+    const contract = exampleContract('transform');
+    const valid = JSON.stringify(contract);
+    let policy = base('policy');
+    let files = [file];
+    switch (input) {
+      case 'no argument':
+        files = [];
+        break;
+      case 'extra argument':
+        files.push(file);
+        break;
+      case 'already selected':
+        policy = join(root, 'selected.json');
+        withPolicy(policy, contract);
+        writeFileSync(file, valid);
+        break;
+      case 'missing':
+        break;
+      case 'link':
+        writeFileSync(join(root, 'real'), valid);
+        symlinkSync(join(root, 'real'), file);
+        break;
+      case 'invalid UTF-8': {
+        const bytes = Buffer.from(valid);
+        bytes[bytes.indexOf('billing')] = 0xff;
+        writeFileSync(file, bytes);
+        break;
+      }
+      case 'invalid JSON':
+        writeFileSync(file, '{');
+        break;
+      case 'invalid contract':
+        writeFileSync(file, JSON.stringify({ ...contract, unexpected: 'private' }));
+        break;
+      default:
+        assert.fail(input);
+    }
+    assert.deepEqual(await plan(previewAction, policy, ...files), refusal(reason));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// Fill the three lists, each within the 32-entry and 384-character limits. A multi-byte label
+// distinguishes a byte limit from a JS string length test. The surrounding JSON is kept compact.
+function sizedContract(bytes: number) {
+  const packet = exampleContract('transform');
+  const lists = [packet.phase.modules, packet.phase.entry_conditions, packet.phase.exit_conditions];
+  for (const list of lists) list.splice(0, list.length, ...Array<string>(32).fill(''));
+  let remaining = bytes - Buffer.byteLength(JSON.stringify(packet));
+  let slots = 32 * lists.length;
+  for (const list of lists) {
+    for (const index of list.keys()) {
+      const size = Math.floor(remaining / slots);
+      list[index] = 'é'.repeat(Math.floor(size / 2)) + 'x'.repeat(size % 2);
+      remaining -= size;
+      slots--;
+    }
+  }
+  assert.equal(Buffer.byteLength(JSON.stringify(packet)), bytes);
+  return packet;
+}
+
+Then(
+  'a behavior contract of {int} bytes is {string} through the file and policy',
+  async function (bytes: number, verdict: string) {
+    const root = mkdtempSync(join(tmpdir(), 'plan-behavior-size-'));
+    try {
+      const file = join(root, 'contract.json');
+      const policy = join(root, 'policy.json');
+      const input = sizedContract(bytes);
+      writeFileSync(file, JSON.stringify(input));
+      withPolicy(policy, input);
+      const preview = await prepare(previewAction, file);
+      const selected = await plan('prepare', policy);
+      if (verdict === 'read') {
+        assert.equal(preview.code, 0, preview.err);
+        assert.equal(selected.code, 0, selected.err);
+        assert.deepEqual(JSON.parse(preview.out).behavior_contract.phase, input.phase);
+        assert.deepEqual(JSON.parse(selected.out).modernization.contract, input);
+      } else {
+        assert.equal(verdict, 'refused');
+        for (const actual of [preview, selected])
+          assert.deepEqual(actual, refusal('PLAN_BEHAVIOR_CONTRACT_INVALID'));
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
+
+Then('the Plan refusal names the open question and both affected P0 obligations', async function () {
+  const root = mkdtempSync(join(tmpdir(), 'plan-behavior-missing-'));
+  try {
+    const policy = join(root, 'policy.json');
+    const contract = exampleContract('reimagine');
+    const rule = contract.basis.rules![0]!;
+    withPolicy(policy, {
+      ...contract,
+      unresolved_questions: ['private question'],
+      basis: { ...contract.basis, rules: [rule, { ...rule, id: 'P0-TAX', review: 'wrong' }] },
+    });
+    assert.deepEqual(
+      await plan('approve', policy),
+      refusal(
+        'PLAN_BEHAVIOR_CONTRACT_INCOMPLETE: HUMAN_QUESTIONS_OPEN, P0_REVIEW_UNRESOLVED:P0-ROUND, P0_REVIEW_UNRESOLVED:P0-TAX',
+      ),
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

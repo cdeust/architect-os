@@ -4,8 +4,11 @@ import { fileURLToPath } from 'node:url';
 import type { Readable } from 'node:stream';
 import { preparePlan } from './application/prepare.js';
 import {
+  PLAN_DOCUMENT,
   planProposalRefusal,
   readModernizationBehaviorContract,
+  readSpecImpactContext,
+  unseenTextRefusal,
   type PlanForm,
 } from '@architect-os/contracts';
 import {
@@ -28,10 +31,11 @@ import { loadPlanForm } from './infrastructure/forms.js';
 import { OutputRefusal, requirePrivateOutputs, writePrivateOutput } from './infrastructure/private-output.js';
 import { BehaviorContractRefusal, readStepInputs, isStepName } from './infrastructure/step-inputs.js';
 import { publishStepInputs } from './infrastructure/publish.js';
-import { readBehaviorContract } from './infrastructure/behavior-contract.js';
+import { INVALID_BEHAVIOR_CONTRACT, readBehaviorContract } from './infrastructure/behavior-contract.js';
 import { codeGraphPreview } from './application/code-graph-preview.js';
 import type { CodeGraph, CodeGraphResult } from './domain/code-graph.js';
 import { pinFor } from './infrastructure/codebase-pin.js';
+import { readImpactJson, type ImpactJson } from './infrastructure/impact-context.js';
 import { SandboxCodeGraph } from './infrastructure/sandbox-code-graph.js';
 
 interface PlanProcess {
@@ -78,7 +82,7 @@ export async function productionCodeGraph(
   binary: string,
   pinsFile: string = join(PLATFORM_ROOT, 'tools', 'runtime', 'codebase-pins'),
   root: string = PLATFORM_ROOT,
-): Promise<CodeGraph> {
+): Promise<SandboxCodeGraph> {
   const { SrtSandboxRunner, processRunnerOptions } = await import('@architect-os/sandbox');
   let pins = '';
   try {
@@ -92,6 +96,23 @@ export async function productionCodeGraph(
     pin: pinFor(pins, `${process.platform}-${process.arch}`),
     graphParent: join(process.env['ARCHITECT_OS_RUN_DIR']!, 'tmp'),
   });
+}
+
+/**
+ * `prepare-impact` (journal §294): the Plan as `prepare` prints it and, beside it, the Spec impact projection the
+ * operator kept, if it is the one expected for this Plan; otherwise the refusal that names why nothing is shown.
+ */
+function impactPreview(
+  draft: ReturnType<typeof preparePlan>,
+  paths: readonly string[],
+): { readonly line: string } | { readonly refused: string } {
+  const [expected, projection] = paths.map(readImpactJson) as [ImpactJson, ImpactJson];
+  if (!('json' in expected)) return expected;
+  if (!('json' in projection)) return projection;
+  const read = readSpecImpactContext(expected.json, projection.json, draft.manifest);
+  if (read.status === 'refused') return { refused: read.code };
+  const { approvalView: _internal, ...plan } = draft;
+  return { line: `${JSON.stringify({ plan: { status: 'pending', ...plan }, impact: read.impact })}\n` };
 }
 
 export async function runPlan(
@@ -117,16 +138,25 @@ export async function runPlan(
     !(
       ((action === 'prepare' || action === 'summary' || action === 'approve') && extra.length === 0) ||
       ((action === 'materialize' || action === 'prepare-behavior-contract') && extra.length === 1) ||
+      (action === 'prepare-impact' && extra.length === 2) ||
       (action === 'prepare-graph' && extra.length === 2 && extra.every((path) => isAbsolute(path)))
     )
   ) {
     if (action === 'prepare-behavior-contract')
       return refuse('usage: plan prepare-behavior-contract <define> <proposal> <policy> <contract.json>');
     return refuse(
-      'usage: plan prepare <define> <proposal> <policy> | plan prepare-graph <define> <proposal> <policy> <absolute-repo> <absolute-codebase-binary> | plan summary <define> <proposal> <policy> | plan approve <define> <proposal> <policy> | plan materialize <define> <proposal> <policy> <folder>',
+      'usage: plan prepare <define> <proposal> <policy> | plan prepare-graph <define> <proposal> <policy> <absolute-repo> <absolute-codebase-binary> | plan prepare-impact <define> <proposal> <policy> <expected.json> <projection.json> | plan summary <define> <proposal> <policy> | plan approve <define> <proposal> <policy> | plan materialize <define> <proposal> <policy> <folder>',
     );
   }
 
+  // The form of the displayed Plan (journal, §191), and of the specification the bundle holds (§282): a broken form
+  // shows nothing, a required part left empty is named.
+  let form: PlanForm;
+  try {
+    form = readForm();
+  } catch {
+    return refuse('PLAN_FORM_INVALID');
+  }
   let draft: ReturnType<typeof preparePlan>;
   try {
     const sources = {
@@ -134,35 +164,33 @@ export async function runPlan(
       proposal: readText(proposal),
       policy: readText(policy),
     };
-    draft = preparePlan(sources, readStepInputs(sources.policy));
+    draft = preparePlan(sources, readStepInputs(sources.policy), form);
   } catch (error) {
     if (error instanceof BehaviorContractRefusal) return refuse(error.message);
-    // A file or a risk the proposal names is refused by the name of its rule (journal, §230).
-    const named = planProposalRefusal(error);
+    // A file or a risk the proposal names is refused by the name of its rule (journal, §230), a text that hides
+    // characters by their code point and the path of its field (§282).
+    const named = planProposalRefusal(error) ?? unseenTextRefusal(error);
     return refuse(named === undefined ? 'PLAN_INPUT_INVALID' : `PLAN_INPUT_INVALID: ${named}`);
   }
   if (!isStepName(draft.manifest.step)) return refuse('PLAN_STEP_INVALID');
-  // The form of the displayed Plan (journal, §191): a broken form shows nothing, a required part left empty is named.
-  let form: PlanForm;
-  try {
-    form = readForm();
-  } catch {
-    return refuse('PLAN_FORM_INVALID');
-  }
   const missing = missingPlanSection(draft, form);
   if (missing !== undefined) return refuse(`PLAN_SECTION_REQUIRED: ${missing}`);
   if (action === 'prepare-behavior-contract') {
     const { approvalView: _internal, ...plan } = draft;
     if (plan.modernization !== undefined) return refuse('PLAN_BEHAVIOR_CONTRACT_ALREADY_IN_POLICY');
     try {
-      const bytes = readBehaviorContract(extra[0]!);
-      const data: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-      const behavior_contract = readModernizationBehaviorContract(data);
+      const behavior_contract = readModernizationBehaviorContract(readBehaviorContract(extra[0]!));
       proc.stdout.write(`${JSON.stringify({ plan: { status: 'pending', ...plan }, behavior_contract })}\n`);
       return behavior_contract.status === 'incomplete' ? 1 : 0;
     } catch {
-      return refuse('PLAN_BEHAVIOR_CONTRACT_INVALID');
+      return refuse(INVALID_BEHAVIOR_CONTRACT);
     }
+  }
+  if (action === 'prepare-impact') {
+    const shown = impactPreview(draft, extra);
+    if ('refused' in shown) return refuse(shown.refused);
+    proc.stdout.write(shown.line);
+    return 0;
   }
   if (action === 'prepare') {
     const { approvalView: _internal, ...preview } = draft;
@@ -226,9 +254,13 @@ export async function runPlan(
     return refuse(planRefusal(error, 'PLAN_NOT_APPROVED'));
   }
   // A reviewed Plan is materialized like any other: the folder starts nothing until `npm run admit` has verified its
-  // specimens and issued the receipt Step requires (journal, §125).
+  // specimens and issued the receipt Step requires (journal, §125). `plan.md` is the document the operator approved,
+  // byte for byte (§282): outside the manifest, whose digest it shows, and bound by the approval's `document_sha256`.
   try {
-    publishStepInputs(folder!, draft.manifest.step, draft.files);
+    publishStepInputs(folder!, draft.manifest.step, {
+      ...draft.files,
+      [PLAN_DOCUMENT]: renderPlanSummary(draft, form),
+    });
   } catch {
     return refuse('PLAN_PUBLISH_REFUSED');
   }
@@ -271,18 +303,18 @@ function keepSpecimensOutput(path: string, line: string): void {
  * décision 12).
  */
 function approvedPlan(define: string, proposal: string, policy: string, readForm: () => PlanForm) {
-  let draft: ReturnType<typeof preparePlan>;
-  try {
-    const sources = { define: readText(define), proposal: readText(proposal), policy: readText(policy) };
-    draft = preparePlan(sources, readStepInputs(sources.policy));
-  } catch {
-    throw new Error('ADMIT_INPUT_INVALID');
-  }
   let form: PlanForm;
   try {
     form = readForm();
   } catch {
     throw new Error('ADMIT_PLAN_FORM_INVALID');
+  }
+  let draft: ReturnType<typeof preparePlan>;
+  try {
+    const sources = { define: readText(define), proposal: readText(proposal), policy: readText(policy) };
+    draft = preparePlan(sources, readStepInputs(sources.policy), form);
+  } catch {
+    throw new Error('ADMIT_INPUT_INVALID');
   }
   return approvedReviewedPlan(draft, form);
 }
@@ -315,9 +347,7 @@ function admitStep(args: readonly string[], issuers: AdmissionIssuers, readForm:
   const request = stepRequest(args, issuers, readForm);
   if (args[0] === 'proof') return request.specimens;
   const { plan } = request;
-  const issued = issuers.step(request);
-  if (issued instanceof Promise) throw Error('ADMIT_UNEXPECTED_ERROR');
-  return { status: 'issued', step: plan.manifest.step, ...issued };
+  return { status: 'issued', step: plan.manifest.step, ...issuers.step(request) };
 }
 
 /** Le reçu d'une passe suivante écrite par `npm run step:next` après un refus. */
@@ -401,37 +431,4 @@ function failedAdmission(proc: PlanProcess, error: unknown) {
   if (error instanceof Error && /^ADMIT_[A-Z_]+$/.test(error.message))
     return failAdmit(proc, error.message, 2, leftBehind(error));
   return failAdmit(proc, 'ADMIT_UNEXPECTED_ERROR', 3);
-}
-
-/** Admission with a separate terminal opt-in. No file or CLI flag can supply a decision. */
-export async function runAdmissionCommand(proc: PlanProcess, issuers: AdmissionIssuers = productionIssuers) {
-  const args = proc.argv.slice(2);
-  if (!args.includes('--share-documents')) return runAdmit(proc, issuers);
-  try {
-    if (
-      args.length !== 10 ||
-      !isAbsolute(args[9]!) ||
-      args[0] !== 'auto' ||
-      args[7] !== '--share-documents' ||
-      args.some((arg) => !arg)
-    )
-      throw Error('ADMIT_PUBLICATION_ARGUMENT');
-    if (!proc.stdin?.isTTY || !proc.stderr.isTTY) throw Error('ADMIT_PUBLICATION_TERMINAL');
-    const prepared = stepRequest(args, issuers, loadPlanForm);
-    const issued = await issuers.step({
-      ...prepared,
-      sharing: {
-        condition: args[8]!,
-        directory: args[9]!,
-        stdin: proc.stdin,
-        stderr: proc.stderr,
-      },
-    });
-    proc.stdout.write(
-      JSON.stringify({ status: 'issued', step: prepared.plan.manifest.step, ...issued }) + '\n',
-    );
-    return 0;
-  } catch (error) {
-    return failedAdmission(proc, error);
-  }
 }

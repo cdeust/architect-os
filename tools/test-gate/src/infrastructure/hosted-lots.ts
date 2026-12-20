@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
+import { laneCount, mutantWeights, type ShardLoad, type Throughput } from '../domain/full-pass.js';
 import { lanesForFiles, type LanePolicy } from '../domain/hosted-lanes.js';
 import type { ReadFailure } from '../domain/violation.js';
 import { parseJson } from './json.js';
@@ -10,8 +11,8 @@ import type { Lot } from './mutation-lot-proof.js';
 export const HOSTED_COSTS = 'tools/test-gate/hosted-mutation-cost.json';
 /** What a lane is worth and how many may open (domain/hosted-lanes.ts), with the runs the numbers come from. */
 export const HOSTED_LANES = 'tools/test-gate/hosted-lanes.json';
-/** The same schema for the full pass (docs/design/journal/268.md): its own bound on the lanes, its own measurement. */
-export const HOSTED_LANES_FULL = 'tools/test-gate/hosted-lanes-full.json';
+/** What the full pass was measured to cost, by which its lanes are counted and its plan admitted (journal §272). */
+export const FULL_THROUGHPUT = 'tools/test-gate/full-pass-throughput.json';
 
 export interface MutationCosts {
   readonly fallback: number;
@@ -42,7 +43,7 @@ export function parseMutationCosts(text: string): MutationCosts | ReadFailure {
   );
 }
 
-/** Schema of tools/test-gate/hosted-lanes.json and hosted-lanes-full.json. A matrix holds at most 256 jobs. */
+/** Schema of tools/test-gate/hosted-lanes.json. A matrix holds at most 256 jobs. */
 export function parseLanePolicy(text: string): LanePolicy | ReadFailure {
   const said = z.string().min(1);
   const duration = z.number().int().positive();
@@ -72,8 +73,16 @@ type Group = {
   readonly mutants: readonly Mutant[];
   readonly cost: number;
   readonly depth: number;
+  /** The smallest group of the file whose span holds this one's, if any: the chain of `parent` holds all of them. */
+  readonly parent: Group | null;
 };
 type Bucket = { groups: Group[]; cost: number; whole: Lot[] };
+
+/**
+ * A comparison of the span of a group of mutants with the span of another, the file of each: what the placement of the
+ * lanes counts its work in (features/placement.feature).
+ */
+export type RangeVisit = (file: string, other: string) => void;
 
 export interface HostedSlice {
   readonly lots: readonly Lot[];
@@ -94,6 +103,19 @@ const contains = (outer: Mutant, inner: Mutant) =>
  */
 function estimate(lot: Lot, source: string, costs: MutationCosts, policy: LanePolicy) {
   const observed = costs.files[lot.file];
+  const atLoad = loadsWithModule(lot);
+  const fingerprint = fingerprints(source);
+  return (mutant: Mutant) => {
+    if (mutant.ignored !== null) return 0;
+    const measured = observed?.samples[fingerprint(mutant)];
+    if (measured !== undefined) return measured;
+    if (atLoad(mutant)) return policy.loadTimeMutantMs;
+    return observed?.fallback ?? costs.fallback;
+  };
+}
+
+/** The key of a measured sample in a source: the mutated text, the mutator and its replacement. */
+function fingerprints(source: string): (mutant: Mutant) => string {
   const offsets = [0];
   let offset = 0;
   for (const line of source.split('\n')) {
@@ -101,25 +123,57 @@ function estimate(lot: Lot, source: string, costs: MutationCosts, policy: LanePo
     offsets.push(offset);
   }
   const index = ({ line, column }: Point) => (offsets[line - 1] as number) + column - 1;
-  // The mutants that span the body of a function: nothing inside one runs when the module loads.
-  const bodies = lot.mutants.filter(
-    ({ mutatorName }) => mutatorName === 'BlockStatement' || mutatorName === 'ArrowFunction',
-  );
-  return (mutant: Mutant) => {
-    if (mutant.ignored !== null) return 0;
-    const fragment = source.slice(index(mutant.start), index(mutant.end));
-    const key = createHash('sha256')
-      .update(JSON.stringify([fragment, mutant.mutatorName, mutant.replacement]))
+  return (mutant) =>
+    createHash('sha256')
+      .update(
+        JSON.stringify([
+          source.slice(index(mutant.start), index(mutant.end)),
+          mutant.mutatorName,
+          mutant.replacement,
+        ]),
+      )
       .digest('hex')
       .slice(0, 16);
-    const measured = observed?.samples[key];
-    if (measured !== undefined) return measured;
-    if (!bodies.some((body) => contains(body, mutant))) return policy.loadTimeMutantMs;
-    return observed?.fallback ?? costs.fallback;
-  };
 }
 
-function groupsOf(lot: Lot, costOf: (mutant: Mutant) => number): Group[] {
+/**
+ * Whether a mutant of the lot runs when its module loads: no function body of the lot encloses it. Nothing inside a
+ * body runs at load; Stryker then runs the whole suite for such a mutant (`static`), and a static mutant that survives
+ * costs a whole run of the suite. A body encloses a mutant when it starts at or before it and ends at or after it. The
+ * spans of a lot are nodes of one syntax tree, nested or apart, an end being the point after the node: in the order of
+ * their starts, the larger first at one start, a body that starts before the furthest end reached so far lies inside
+ * the body that reaches it, and one that starts at or after it is apart and reaches further. So, in the order of their
+ * starts, a mutant is enclosed when the furthest end of the bodies started at or before it reaches its own end: one
+ * pass over the lot after the sorts. That a lot is one tree is an assumption here, held by Stryker, which reports
+ * nodes of the syntax tree; `groupsOf` refuses by name two spans of a production lot that cross, so a plan never rests
+ * on a crossing this sweep would read wrongly.
+ */
+function loadsWithModule(lot: Lot): (mutant: Mutant) => boolean {
+  const byStart = (a: Mutant, b: Mutant) => compare(a.start, b.start);
+  const bodies = lot.mutants
+    .filter(({ mutatorName }) => mutatorName === 'BlockStatement' || mutatorName === 'ArrowFunction')
+    .sort((a, b) => byStart(a, b) || compare(b.end, a.end));
+  const atLoad = new Set<Mutant>();
+  let next = 0;
+  let reach: Point | null = null;
+  for (const mutant of [...lot.mutants].sort(byStart)) {
+    for (; next < bodies.length && compare((bodies[next] as Mutant).start, mutant.start) <= 0; next++) {
+      const { start, end } = bodies[next] as Mutant;
+      if (reach === null || compare(reach, start) <= 0) reach = end;
+    }
+    if (reach === null || compare(reach, mutant.end) < 0) atLoad.add(mutant);
+  }
+  return (mutant) => atLoad.has(mutant);
+}
+
+/**
+ * The groups of a lot, one per span, in the order of their starts (the larger first at one start), each with its depth
+ * and the group that holds it. The spans of mutants are those of nodes of one syntax tree: two spans are nested or
+ * apart. So the groups that hold the next one are the chain open at its start: those that end before it starts close,
+ * the one left on top holds it, and each group is opened and closed once. Two spans that cross belong to no tree; the
+ * placement could not keep each lane an antichain of them, and refuses them by name.
+ */
+function groupsOf(lot: Lot, costOf: (mutant: Mutant) => number, visit?: RangeVisit): Group[] {
   const sameSpan = new Map<string, Mutant[]>();
   for (const mutant of lot.mutants) {
     const key = span(mutant);
@@ -133,101 +187,275 @@ function groupsOf(lot: Lot, costOf: (mutant: Mutant) => number): Group[] {
     return compare(a.start, b.start) || compare(b.end, a.end);
   });
   const groups: Group[] = [];
+  const open: Group[] = [];
   for (const mutants of sorted) {
     const representative = mutants[0] as Mutant;
-    const depth = groups.reduce(
-      (level, group) =>
-        contains(group.mutants[0] as Mutant, representative) ? Math.max(level, group.depth + 1) : level,
-      0,
-    );
-    groups.push({ lot, mutants, depth, cost: mutants.reduce((sum, m) => sum + costOf(m), 0) });
+    for (let top = open.at(-1); top !== undefined; top = open.at(-1)) {
+      visit?.(lot.file, top.lot.file);
+      const outer = top.mutants[0] as Mutant;
+      if (contains(outer, representative)) break;
+      if (compare(outer.end, representative.start) > 0)
+        throw new Error(`plages croisées dans ${lot.file} : ${place(outer)} et ${place(representative)}`);
+      open.pop();
+    }
+    const parent = open.at(-1) ?? null;
+    const group = {
+      lot,
+      mutants,
+      parent,
+      depth: open.length,
+      cost: mutants.reduce((sum, m) => sum + costOf(m), 0),
+    };
+    groups.push(group);
+    open.push(group);
   }
   return groups;
 }
+
+const place = ({ start, end }: Mutant) => `${start.line}:${start.column}-${end.line}:${end.column}`;
 
 function range(file: string, { start, end }: Mutant): string {
   // Stryker's config takes one-based lines and zero-based columns.
   return `${file}:${start.line}:${start.column - 1}-${end.line}:${end.column - 1}`;
 }
 
+type Production = readonly { readonly lot: Lot; readonly own: readonly Group[] }[];
+
 /**
- * The slices of the hosted lanes, the heaviest first: as many as the estimated cost of the inventory is worth
- * (`lanesWorth`), fewer when a lane would hold no production mutant, one for an inventory that is the canary alone.
- * Every slice mutates the canary: rule 7 proves each run of the mutation tool. The same lots, sources, costs and
- * policy give the same slices: the lots come in the lexical order of their files, the sorts are stable, and nothing
- * here reads a clock or the environment.
- *
- * Each slice is an antichain of spans per file. Stryker's ranges restrict the node being mutated, while its
- * ignorer keeps ancestors traversable. If a whole selected ancestor and one of its children sat in the same
- * slice, an intermediate node could become active even though that identity belongs to another slice.
+ * What the placement of a plan works from: the canary's lot, every other lot with its groups of mutants, the root the
+ * patterns are written from, and the probe that counts the comparisons of spans, if any.
  */
-export function planHostedSlices(
-  lots: readonly Lot[],
-  canary: string,
-  read: (file: string) => string,
-  costs: MutationCosts,
-  policy: LanePolicy,
-  root = process.cwd(),
-): HostedSlice[] {
+interface Placement {
+  readonly proof: Lot;
+  readonly production: Production;
+  readonly root: string;
+  readonly visit: RangeVisit | undefined;
+}
+
+/** What the lanes of a change are planned from (`planHostedSlices`): its inventory, its costs and the lane policy. */
+export interface ChangePlan {
+  readonly lots: readonly Lot[];
+  readonly canary: string;
+  readonly read: (file: string) => string;
+  readonly costs: MutationCosts;
+  readonly policy: LanePolicy;
+  readonly root: string;
+  readonly visit?: RangeVisit;
+}
+
+/** What the lanes of the full pass are planned from (`planFullSlices`): its inventory and its measured throughput. */
+export interface FullPlan {
+  readonly lots: readonly Lot[];
+  readonly canary: string;
+  readonly throughput: Throughput;
+  /** The scenarios a run of the whole suite holds, on which a run is estimated. */
+  readonly scenarios: number;
+  readonly root: string;
+  readonly visit?: RangeVisit;
+}
+
+const costOf = (own: readonly Group[]) => own.reduce((sum, group) => sum + group.cost, 0);
+
+/** The canary's lot, and every other lot with its groups of mutants, each group costed by `costs` of its lot. */
+function split(plan: ChangePlan | FullPlan, costs: (lot: Lot) => (mutant: Mutant) => number): Placement {
+  const { lots, canary, root, visit } = plan;
   const proof = lots.find(({ file }) => file === canary);
   if (proof === undefined) throw new Error('canari absent de l’inventaire natif');
-  const costOf = (own: readonly Group[]) => own.reduce((sum, group) => sum + group.cost, 0);
-  const production = lots
+  const production: Production = lots
     .filter((lot) => lot !== proof)
-    .map((lot) => ({ lot, own: groupsOf(lot, estimate(lot, read(lot.file), costs, policy)) }));
+    .map((lot) => ({ lot, own: groupsOf(lot, costs(lot), visit) }));
+  return { proof, production, root, visit };
+}
+
+/**
+ * The slices of the hosted lanes of a change, the heaviest first: as many as the estimated cost of the inventory is
+ * worth (`lanesWorth`), fewer when a lane would hold no production mutant, one for an inventory that is the canary
+ * alone.
+ */
+export function planHostedSlices(plan: ChangePlan): HostedSlice[] {
+  const { read, costs, policy } = plan;
+  const placement = split(plan, (lot) => estimate(lot, read(lot.file), costs, policy));
   const count = lanesForFiles(
-    production.map(({ own }) => ({
+    placement.production.map(({ own }) => ({
       cost: costOf(own),
       maxDepth: own.reduce((max, { depth }) => Math.max(max, depth), 0),
     })),
     policy,
   );
+  return fill(placement, count);
+}
+
+/** The class of each mutant of the lots, by which the full pass weighs it: ignored, run at load, or covered. */
+function kindsOf(lots: readonly Lot[]): ReadonlyMap<Mutant, keyof ShardLoad> {
+  const kinds = new Map<Mutant, keyof ShardLoad>();
+  for (const lot of lots) {
+    const atLoad = loadsWithModule(lot);
+    for (const mutant of lot.mutants)
+      kinds.set(mutant, mutant.ignored !== null ? 'ignored' : atLoad(mutant) ? 'statics' : 'covered');
+  }
+  return kinds;
+}
+
+/** What `held` holds, counted by the class `kinds` gives each of its mutants. */
+function loadIn(kinds: ReadonlyMap<Mutant, keyof ShardLoad>, held: readonly Lot[]): ShardLoad {
+  const load = { covered: 0, statics: 0, ignored: 0 };
+  for (const { mutants } of held) for (const mutant of mutants) load[kinds.get(mutant) as keyof ShardLoad]++;
+  return load;
+}
+
+/**
+ * The slices of the full pass and what each holds (domain/full-pass.ts). A mutant weighs what its class adds to the
+ * mean of a lane, natively on the workers of a runner and in replay on its processes (`mutantWeights`), so that the
+ * lanes are balanced on the cost by which their plan is admitted; their count is `laneCount`. The caller admits the
+ * plan.
+ */
+export function planFullSlices(plan: FullPlan): {
+  readonly slices: HostedSlice[];
+  readonly loads: ShardLoad[];
+} {
+  const { lots, throughput, scenarios } = plan;
+  const kinds = kindsOf(lots);
+  const loadOf = (held: readonly Lot[]) => loadIn(kinds, held);
+  const weight = mutantWeights(throughput, scenarios);
+  const placement = split(plan, () => (mutant) => weight[kinds.get(mutant) as keyof ShardLoad]);
+  const groups = placement.production.reduce((sum, { own }) => sum + own.length, 0);
+  // The fill of each count laneCount tries, kept: the count it returns was most often filled already, on these inputs.
+  const filled = new Map<number, HostedSlice[]>();
+  const slicesOf = (n: number) => {
+    const known = filled.get(n);
+    if (known !== undefined) return known;
+    const slices = fill(placement, n);
+    filled.set(n, slices);
+    return slices;
+  };
+  const count = laneCount({
+    throughput,
+    scenarios,
+    total: loadOf(lots),
+    groups,
+    plan: (n) => slicesOf(n).map(({ lots: held }) => loadOf(held)),
+  });
+  const slices = slicesOf(count);
+  return { slices, loads: slices.map(({ lots: held }) => loadOf(held)) };
+}
+
+/**
+ * `count` slices, the heaviest first, fewer when a slice would hold no production mutant. Every slice mutates the
+ * canary: rule 7 proves each run of the mutation tool. The same lots, sources and costs give the same slices: the
+ * lots come in the lexical order of their files, the sorts are stable, and nothing here reads a clock or the
+ * environment.
+ *
+ * Each slice is an antichain of spans per file. Stryker's ranges restrict the node being mutated, while its
+ * ignorer keeps ancestors traversable. If a whole selected ancestor and one of its children sat in the same
+ * slice, an intermediate node could become active even though that identity belongs to another slice.
+ */
+function fill(placement: Placement, count: number): HostedSlice[] {
   const buckets: Bucket[] = Array.from({ length: count }, () => ({ groups: [], cost: 0, whole: [] }));
-  const groups: Group[] = [];
-  const lightest = (pool: readonly Bucket[]) =>
-    pool.reduce((best, item) => (item.cost < best.cost ? item : best));
-  for (const { lot, own } of production) {
-    if (own.length === 0 || own.some(({ depth }) => depth >= count)) {
-      // A file nested deeper than the lanes that open still receives its complete existing scope.
-      const bucket = lightest(buckets);
-      bucket.whole.push(lot);
-      bucket.cost += costOf(own);
-    } else groups.push(...own);
-  }
-  for (const group of groups.sort((a, b) => a.depth - b.depth || b.cost - a.cost)) {
-    const eligible = buckets.filter(({ groups: assigned }) =>
-      assigned.every(
-        (other) =>
-          other.lot !== group.lot || !contains(other.mutants[0] as Mutant, group.mutants[0] as Mutant),
-      ),
-    );
-    const bucket = lightest(eligible);
-    bucket.groups.push(group);
-    bucket.cost += group.cost;
-  }
+  placeGroups(buckets, placeWhole(buckets, placement.production, count), placement.visit);
   // A lane that received nothing would only replay the suite for the canary another lane already proves.
   const held = buckets.filter(({ groups: assigned, whole }) => assigned.length + whole.length > 0);
   // With nothing assigned there were no production lots, so their cost was zero and lanesWorth opened one bucket.
   const open = held.length === 0 ? buckets : held;
   // Number the heaviest planned lots first. GitHub controls the order in which its runners start them.
-  return open
-    .sort((a, b) => b.cost - a.cost)
-    .map(({ groups: assigned, whole }) => {
-      const scoped = new Map<Lot, Mutant[]>();
-      for (const group of assigned) {
-        const seen = scoped.get(group.lot) ?? [];
-        seen.push(...group.mutants);
-        scoped.set(group.lot, seen);
-      }
-      return {
-        lots: [...whole, proof, ...[...scoped].map(([lot, mutants]) => ({ ...lot, whole: false, mutants }))],
-        patterns: [...whole, proof]
-          .map(({ file }) => literalStrykerPattern(root, file))
-          .concat(
-            assigned.map(({ lot, mutants }) =>
-              range(literalStrykerPattern(root, lot.file), mutants[0] as Mutant),
-            ),
-          ),
-      };
-    });
+  return open.sort((a, b) => b.cost - a.cost).map((bucket) => sliceIn(bucket, placement));
+}
+
+function lightest(pool: readonly Bucket[]): Bucket {
+  return pool.reduce((best, item) => (item.cost < best.cost ? item : best));
+}
+
+/**
+ * Each file without a group, or nested deeper than the lanes that open, goes whole to the lightest lane: it still
+ * receives its complete existing scope. The groups of every other file are left to place.
+ */
+function placeWhole(buckets: readonly Bucket[], production: Production, count: number): Group[] {
+  const groups: Group[] = [];
+  for (const { lot, own } of production) {
+    if (own.length === 0 || own.some(({ depth }) => depth >= count)) {
+      const bucket = lightest(buckets);
+      bucket.whole.push(lot);
+      bucket.cost += costOf(own);
+    } else groups.push(...own);
+  }
+  return groups;
+}
+
+/**
+ * Each group to the lightest lane it may join, the shallowest first. A group may not join a lane that holds a group
+ * of its file whose span holds its own: those are its chain of parents, placed before it since they are shallower.
+ * The lanes it may not join are theirs, found along that chain, never among the groups of other files.
+ */
+function placeGroups(buckets: readonly Bucket[], groups: Group[], visit: RangeVisit | undefined): void {
+  const placed = new Map<Group, Bucket>();
+  for (const group of groups.sort((a, b) => a.depth - b.depth || b.cost - a.cost)) {
+    const taken = new Set<Bucket>();
+    for (let above = group.parent; above !== null; above = above.parent) {
+      visit?.(group.lot.file, above.lot.file);
+      taken.add(placed.get(above) as Bucket);
+    }
+    const bucket = lightest(buckets.filter((candidate) => !taken.has(candidate)));
+    bucket.groups.push(group);
+    bucket.cost += group.cost;
+    placed.set(group, bucket);
+  }
+}
+
+/** The slice of a lane: its whole files, the canary, then each file narrowed to its groups, with their patterns. */
+function sliceIn(bucket: Bucket, placement: Placement): HostedSlice {
+  const { groups: assigned, whole } = bucket;
+  const { proof, root } = placement;
+  const scoped = new Map<Lot, Mutant[]>();
+  for (const group of assigned) {
+    const seen = scoped.get(group.lot) ?? [];
+    seen.push(...group.mutants);
+    scoped.set(group.lot, seen);
+  }
+  return {
+    lots: [...whole, proof, ...[...scoped].map(([lot, mutants]) => ({ ...lot, whole: false, mutants }))],
+    patterns: [...whole, proof]
+      .map(({ file }) => literalStrykerPattern(root, file))
+      .concat(
+        assigned.map(({ lot, mutants }) =>
+          range(literalStrykerPattern(root, lot.file), mutants[0] as Mutant),
+        ),
+      ),
+  };
+}
+
+/**
+ * The slice that `patterns` select among `lots`, formed as `fill` forms it: for a whole file's pattern its lot as it
+ * is, in order, then for each range the group of mutants of that exact span, its lot narrowed to them in the order of
+ * its first range. Each mutant is indexed by its range once. Null when a pattern names no lot or a range no mutant. A
+ * lane that receives its manifest from another job inventories its own files and forms its slice again by this.
+ */
+export function sliceOf(patterns: readonly string[], lots: readonly Lot[], root: string): HostedSlice | null {
+  const files = new Map<string, Lot>();
+  const spans = new Map<string, { readonly lot: Lot; readonly mutants: Mutant[] }>();
+  for (const lot of lots) {
+    const pattern = literalStrykerPattern(root, lot.file);
+    files.set(pattern, lot);
+    for (const mutant of lot.mutants) {
+      const key = range(pattern, mutant);
+      const group = spans.get(key) ?? { lot, mutants: [] };
+      group.mutants.push(mutant);
+      spans.set(key, group);
+    }
+  }
+  const whole: Lot[] = [];
+  const scoped = new Map<Lot, Mutant[]>();
+  for (const pattern of patterns) {
+    const lot = files.get(pattern);
+    const group = spans.get(pattern);
+    if (lot !== undefined) whole.push(lot);
+    else if (group === undefined) return null;
+    else {
+      const held = scoped.get(group.lot) ?? [];
+      held.push(...group.mutants);
+      scoped.set(group.lot, held);
+    }
+  }
+  return {
+    lots: [...whole, ...[...scoped].map(([lot, mutants]) => ({ ...lot, whole: false, mutants }))],
+    patterns: [...patterns],
+  };
 }

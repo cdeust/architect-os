@@ -1,15 +1,200 @@
 {
   "version": 1,
+  "plan": {
+    "heading": "Plan",
+    "preface": "The plan the operator reads and approves before any work starts. Architect OS laid out this page without a model. Each text the plan quotes is shown as written, in an indented code block, and an invisible character shows as a code.",
+    "operator": "The questions for the scouts and the settings of how the work is carried out, the skills of the target apart, come from the operator's policy file, or the host's defaults where the file sets nothing; no review receipt binds them.",
+    "fingerprint": "Plan fingerprint"
+  },
+  "spec": {
+    "heading": "Specification",
+    "preface": "The specification the plan was built from: what the change must do and how each part will be accepted. Architect OS laid out this page without a model. Each text it quotes is shown as written, in an indented code block, and an invisible character shows as a code.",
+    "fingerprint": "Specification fingerprint",
+    "sections": ["requirements", "acceptance", "tickets"]
+  },
+  "report": {
+    "heading": "Report",
+    "preface": "What the step built, how it was checked and who reviewed it, written by the host once the last review was over. Architect OS laid out this page without a model, from the record of the step and the receipts of its reviews. Each text a model wrote is shown as written, in an indented code block.",
+    "fingerprint": "Admission receipt",
+    "quoted": "Each quoted text stands under the session that wrote it: the build for its departures from the plan, each review for its verdict. The host reworded none of them, and a reason of the host that refused a verdict may quote one.",
+    "sections": [
+      {
+        "key": "outcome",
+        "title": "Outcome",
+        "lead": "Whether the step passed and, when it did not, each reason the host recorded."
+      },
+      {
+        "key": "built",
+        "title": "What was built",
+        "lead": "Who wrote the change, the plan the operator approved for it, and each departure from that plan the build declared, in its own words."
+      },
+      {
+        "key": "acceptance",
+        "title": "Acceptance criteria and their proof",
+        "lead": "For each acceptance criterion of the step, what each review decided and the lines it cites as proof. The host found each cited line, as quoted, in the worktree the build left, or, for a line the page says so of, at the commit the build started from; judging that it proves the criterion is the review's."
+      },
+      {
+        "key": "checks",
+        "title": "Checks played",
+        "lead": "Each command the host ran on the changed code after the build, in the order of the plan, and its result."
+      },
+      {
+        "key": "reviews",
+        "title": "Reviews",
+        "lead": "Each review of the change: its model, its verdict and each of its findings. Every finding is left open: no session acted on it after the review."
+      },
+      {
+        "key": "open",
+        "title": "What is not proved or left to do",
+        "lead": "What the reviews left undecided or did not check, then what this page never establishes."
+      },
+      {
+        "key": "receipts",
+        "title": "Receipts this page is bound to",
+        "lead": "The SHA-256 of each file the host laid out this page from. The record of the step, record.json next to this page, holds the SHA-256 of this page in turn."
+      }
+    ],
+    "limits": [
+      "The host found each line a review cites, as quoted, in the worktree the build left or at the commit the build started from; it did not judge that the line proves what the review says. A line found only at that commit, a line the build removed, may be all a met criterion cites: right for a criterion that asks to remove it, and the host does not tell that case from another.",
+      "The files the host kept stay on the operator's machine: their SHA-256 is below, their text is not published. The transcripts of the sessions are not kept: the host writes them under the run, which the first admission after the run has ended removes, and no SHA-256 binds them."
+    ],
+    "terms": [
+      {
+        "term": "Verdict",
+        "meaning": "What a review returns: accept, or request changes, with a status for each acceptance criterion and each declared departure. The host refuses a verdict that cites a line it finds, as quoted, neither in the worktree the build left nor at the commit the build started from."
+      },
+      {
+        "term": "Finding",
+        "meaning": "A problem a review reports, at a file and a line. A finding of the level proposal never blocks; any other blocks the step."
+      },
+      {
+        "term": "Departure",
+        "meaning": "A point where the build says it did not follow the brief, and what it did instead. Each review verifies it, refutes it or says it did not check it."
+      },
+      {
+        "term": "Receipt",
+        "meaning": "A file the host wrote at a moment of the work, named here by its SHA-256, so anyone holding it can check it is the one this page was laid out from."
+      }
+    ]
+  },
+  "run": "Planning run",
   "sections": [
-    { "key": "objective", "title": "Objective", "required": true },
-    { "key": "verification", "title": "Verification", "required": true },
-    { "key": "requirements", "title": "Requirements", "required": true },
-    { "key": "tickets", "title": "Tickets", "required": false },
-    { "key": "acceptance", "title": "Acceptance criteria", "required": true },
-    { "key": "files", "title": "Files", "required": false },
-    { "key": "risks", "title": "Risks", "required": false },
-    { "key": "policy", "title": "Execution policy", "required": true },
-    { "key": "scout_questions", "title": "Scout questions", "required": false },
-    { "key": "independent_review", "title": "Independent planning review", "required": false }
-  ]
+    {
+      "key": "objective",
+      "title": "What will be done",
+      "lead": "The goal of the change, in the words of the plan.",
+      "required": true
+    },
+    {
+      "key": "verification",
+      "title": "How it will be checked",
+      "lead": "How the team will know that the change works.",
+      "required": true
+    },
+    {
+      "key": "requirements",
+      "title": "What is required",
+      "lead": "Each requirement the change must meet. Only what is listed here is part of the change: anything else is out of scope and will not be done.",
+      "required": true
+    },
+    {
+      "key": "tickets",
+      "title": "Work items",
+      "lead": "How the work is split: each item, its size, the items it waits for and the acceptance criteria it covers.",
+      "required": false
+    },
+    {
+      "key": "acceptance",
+      "title": "Acceptance criteria",
+      "lead": "The statements a reviewer checks one by one before the change is accepted, each with the requirements it proves.",
+      "required": true
+    },
+    {
+      "key": "files",
+      "title": "Files that will change",
+      "lead": "The files the plan expects to change. The plan names each file but not its role: the reviewers judge every change against the acceptance criteria above.",
+      "required": false
+    },
+    {
+      "key": "risks",
+      "title": "Risks",
+      "lead": "What could go wrong, in the words of the plan.",
+      "required": false
+    },
+    {
+      "key": "policy",
+      "title": "How the work is carried out",
+      "lead": "Who builds the change, which checks run on it and who reviews it, followed by the exact settings the host applies.",
+      "required": true
+    },
+    {
+      "key": "scout_questions",
+      "title": "Questions answered before building",
+      "lead": "Each question a scout answers from the code before the build starts, without changing anything.",
+      "required": false
+    },
+    {
+      "key": "independent_review",
+      "title": "Independent review of this plan",
+      "lead": "Which model drafted the specification and the plan's own text, and which other model reviewed each of them, as the receipt of their review records it.",
+      "required": false
+    }
+  ],
+  "glossary": {
+    "title": "Words used on this page",
+    "terms": [
+      {
+        "term": "Requirement",
+        "meaning": "Something the change must do. Its label starts with FR for a feature, or with NFR for a quality such as speed, safety or reliability."
+      },
+      {
+        "term": "Acceptance criteria",
+        "meaning": "Statements that are each either true or false once the work is done. Their labels start with AC."
+      },
+      {
+        "term": "Work item",
+        "meaning": "A part of the work with its own label, which starts with TICKET, its size and its acceptance criteria."
+      },
+      {
+        "term": "Story points",
+        "meaning": "The relative size of a work item, not a number of hours."
+      },
+      {
+        "term": "Scout",
+        "meaning": "A model session that reads the code and answers one question before the build. It changes nothing."
+      },
+      {
+        "term": "Build",
+        "meaning": "The model session that writes the change, inside an isolated copy of the repository."
+      },
+      {
+        "term": "Check",
+        "meaning": "A command the host runs on the changed code, such as the tests. It passes or it fails."
+      },
+      {
+        "term": "Review",
+        "meaning": "A model session, other than the one that built the change, that reads it and judges each acceptance criterion."
+      },
+      {
+        "term": "Effort",
+        "meaning": "How much reasoning a model session may spend, from low to max."
+      },
+      {
+        "term": "Host",
+        "meaning": "The Architect OS program that runs on the operator's machine, starts every session and commits the result. No model can change what it does."
+      },
+      {
+        "term": "Fingerprint",
+        "meaning": "A SHA-256 digest of the data this page was laid out from. Changing a single character of that data changes the fingerprint, so the fingerprint proves which data the page shows."
+      },
+      {
+        "term": "Planning run",
+        "meaning": "The label of the planning session that produced the specification."
+      },
+      {
+        "term": "Exact settings",
+        "meaning": "The same choices written field by field, as the host reads them. A field named limitSeconds is a time limit in seconds."
+      }
+    ]
+  }
 }

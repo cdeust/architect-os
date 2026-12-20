@@ -3,7 +3,7 @@
   "slot": 2,
   "title": "Spec to local Git: branch delivered",
   "status": "ready",
-  "text": "§244: local Git, no target gate or CI. §247: a scripted forge received ticket IDs and changed paths in the PR body. Deliver never merges.",
+  "text": "§244: local Git, no target gate or CI. §287: the PR body opens with the step's report.md, at the digest its record binds. Deliver never merges.",
   "practice": {
     "name": "CI/CD",
     "pages": "p. 44-46"

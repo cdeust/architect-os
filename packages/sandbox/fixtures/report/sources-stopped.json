@@ -1,0 +1,353 @@
+{
+  "//": "Steps the host refused before any review judged them (review-report.feature, journal §287): a build that did not complete, a check that failed, invented inputs that failed, a fresh session whose output was refused. The placeholders are those of sources.json.",
+  "unfinished": {
+    "step": {
+      "build": {
+        "model": "claude-sonnet-5-5",
+        "effort": "medium",
+        "limitSeconds": 2400
+      },
+      "scouts": [
+        {
+          "name": "correctness",
+          "model": "claude-opus-5-5",
+          "effort": "low",
+          "limitSeconds": 600
+        }
+      ],
+      "checks": [
+        {
+          "name": "types",
+          "command": ["npm", "run", "typecheck"],
+          "limitSeconds": 600
+        },
+        {
+          "name": "lint",
+          "command": ["npm", "run", "lint"],
+          "limitSeconds": 300
+        }
+      ],
+      "reviews": [
+        {
+          "name": "correctness",
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "limitSeconds": 900
+        }
+      ],
+      "tickets": [
+        {
+          "id": "TICKET-001",
+          "story_points": 3,
+          "depends_on": [],
+          "acceptance_ids": ["AC-1"]
+        }
+      ],
+      "acceptance": ["AC-1"]
+    },
+    "claims": [],
+    "verdicts": {},
+    "demands": {
+      "gate": "none",
+      "ci": "none"
+    },
+    "record": {
+      "tickets": [
+        {
+          "id": "TICKET-001",
+          "story_points": 3,
+          "depends_on": [],
+          "acceptance_ids": ["AC-1"]
+        }
+      ],
+      "sessions": [
+        {
+          "role": "scout",
+          "name": "correctness",
+          "config": {
+            "model": "claude-opus-5-5",
+            "effort": "low"
+          },
+          "completed": true,
+          "exitCode": 0,
+          "stopped": false,
+          "durationSeconds": 45,
+          "costUsd": 0.25,
+          "costByModel": {
+            "claude-opus-5-5": 0.25
+          }
+        },
+        {
+          "role": "build",
+          "config": {
+            "model": "claude-sonnet-5-5",
+            "effort": "medium"
+          },
+          "completed": false,
+          "exitCode": 0,
+          "stopped": false,
+          "durationSeconds": 2400,
+          "costUsd": 0.25,
+          "costByModel": {
+            "claude-sonnet-5-5": 0.25
+          }
+        }
+      ],
+      "checks": [],
+      "reviews": [],
+      "outcome": "refused",
+      "inputs": ["brief.md", "step.json"]
+    }
+  },
+  "checks": {
+    "step": {
+      "build": {
+        "model": "claude-sonnet-5-5",
+        "effort": "medium",
+        "limitSeconds": 2400
+      },
+      "scouts": [],
+      "checks": [
+        {
+          "name": "types",
+          "command": ["npm", "run", "typecheck"],
+          "limitSeconds": 600
+        },
+        {
+          "name": "lint",
+          "command": ["npm", "run", "lint"],
+          "limitSeconds": 300
+        },
+        {
+          "name": "unit",
+          "command": ["npm", "test"],
+          "limitSeconds": 900
+        }
+      ]
+    },
+    "claims": [],
+    "verdicts": {},
+    "demands": {
+      "gate": "declared",
+      "ci": "none"
+    },
+    "record": {
+      "claims": {
+        "valid": false,
+        "given": []
+      },
+      "sessions": [
+        {
+          "role": "build",
+          "config": {
+            "model": "claude-sonnet-5-5",
+            "effort": "medium"
+          },
+          "completed": true,
+          "exitCode": 0,
+          "stopped": false,
+          "durationSeconds": 600,
+          "costUsd": 0.25,
+          "costByModel": {
+            "claude-sonnet-5-5": 0.25
+          }
+        }
+      ],
+      "checks": [
+        {
+          "name": "types",
+          "passed": true,
+          "stopped": false,
+          "durationSeconds": 42
+        },
+        {
+          "name": "lint",
+          "passed": false,
+          "stopped": false,
+          "durationSeconds": 75
+        }
+      ],
+      "reviews": [],
+      "outcome": "refused",
+      "inputs": ["brief.md", "step.json", "spec.md"]
+    }
+  },
+  "invented": {
+    "step": {
+      "build": {
+        "model": "claude-sonnet-5-5",
+        "effort": "medium",
+        "limitSeconds": 2400
+      },
+      "scouts": [],
+      "checks": [
+        {
+          "name": "types",
+          "command": ["npm", "run", "typecheck"],
+          "limitSeconds": 600
+        }
+      ]
+    },
+    "claims": [
+      {
+        "id": "CL-1",
+        "brief_item": "{{briefItem}}",
+        "instead": "{{instead}}",
+        "evidence": [
+          {
+            "file": "src/a.ts",
+            "line": 1
+          }
+        ]
+      }
+    ],
+    "verdicts": {},
+    "demands": {
+      "gate": "none",
+      "ci": "none"
+    },
+    "record": {
+      "claims": {
+        "valid": true,
+        "given": [
+          {
+            "id": "CL-1",
+            "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        ]
+      },
+      "sessions": [
+        {
+          "role": "build",
+          "config": {
+            "model": "claude-sonnet-5-5",
+            "effort": "medium"
+          },
+          "completed": true,
+          "exitCode": 0,
+          "stopped": false,
+          "durationSeconds": 600,
+          "costUsd": 0.25,
+          "costByModel": {
+            "claude-sonnet-5-5": 0.25
+          }
+        },
+        {
+          "role": "fresh",
+          "config": {
+            "model": "claude-sonnet-5-5",
+            "effort": "low"
+          },
+          "completed": true,
+          "exitCode": 0,
+          "stopped": false,
+          "durationSeconds": 30,
+          "costUsd": 0.25,
+          "costByModel": {
+            "claude-sonnet-5-5": 0.25
+          }
+        }
+      ],
+      "checks": [
+        {
+          "name": "types",
+          "passed": true,
+          "stopped": false,
+          "durationSeconds": 42
+        }
+      ],
+      "freshInputs": {
+        "runnerChanged": false,
+        "received": true,
+        "reasons": ["FRESH_INPUT_FAILED"],
+        "inputs": [
+          {
+            "id": "fresh-1",
+            "outcome": "passed",
+            "durationSeconds": 3
+          },
+          {
+            "id": "fresh-2",
+            "outcome": "failed",
+            "durationSeconds": 4
+          }
+        ]
+      },
+      "reviews": [],
+      "outcome": "refused"
+    }
+  },
+  "uninvented": {
+    "step": {
+      "build": {
+        "model": "claude-sonnet-5-5",
+        "effort": "medium",
+        "limitSeconds": 2400
+      },
+      "scouts": [],
+      "checks": [
+        {
+          "name": "types",
+          "command": ["npm", "run", "typecheck"],
+          "limitSeconds": 600
+        }
+      ]
+    },
+    "claims": [],
+    "verdicts": {},
+    "demands": {
+      "gate": "none",
+      "ci": "none"
+    },
+    "record": {
+      "sessions": [
+        {
+          "role": "build",
+          "config": {
+            "model": "claude-sonnet-5-5",
+            "effort": "medium"
+          },
+          "completed": true,
+          "exitCode": 0,
+          "stopped": false,
+          "durationSeconds": 600,
+          "costUsd": 0.25,
+          "costByModel": {
+            "claude-sonnet-5-5": 0.25
+          }
+        },
+        {
+          "role": "fresh",
+          "config": {
+            "model": "claude-sonnet-5-5",
+            "effort": "low"
+          },
+          "completed": true,
+          "exitCode": 0,
+          "stopped": false,
+          "durationSeconds": 30,
+          "costUsd": 0.25,
+          "costByModel": {
+            "claude-sonnet-5-5": 0.25
+          }
+        }
+      ],
+      "checks": [
+        {
+          "name": "types",
+          "passed": true,
+          "stopped": false,
+          "durationSeconds": 42
+        }
+      ],
+      "freshInputs": {
+        "runnerChanged": false,
+        "received": false,
+        "reasons": ["FRESH_OUTPUT_REFUSED"],
+        "inputs": []
+      },
+      "reviews": [],
+      "outcome": "refused"
+    }
+  }
+}

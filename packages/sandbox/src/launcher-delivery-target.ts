@@ -23,78 +23,87 @@ import { skillNameSchema } from './target-skills.js';
  * `polls` questions).
  */
 function ciSchema() {
+  // Run relationship checks only on a successful parse. During validation of an
+  // invalid child, Zod can still hold its intermediate list of dictionary entries.
+  return ciDeclarationSchema().pipe(
+    z
+      .custom<CiDeclaration>()
+      .refine(aggregatesOverLeafJobs, {
+        path: ['dependencies'],
+        message: 'an aggregate must be required and its producers must be leaf jobs',
+      })
+      .refine(plannedPrefixesDisjoint, {
+        path: ['dependencies'],
+        message: 'planned family prefixes must be disjoint from other families and fixed jobs',
+      }),
+  );
+}
+
+/** The keys of `requires.ci`, each judged alone: the relationships between them are `ciSchema`'s. */
+function ciDeclarationSchema() {
   const label = labelSchema();
-  const object = z.strictObject(
+  return z.strictObject(
     {
       workflow: label,
       jobs: z.array(label).min(1).max(8).refine(different, 'the jobs are all different'),
-      // A job label is data, including the names of JavaScript object properties. Zod's
-      // record parser skips a reserved key; parse own JSON entries and restore them as data properties.
-      dependencies: z
-        .custom<Record<string, unknown>>(z.util.isPlainObject)
-        .transform(Object.entries)
-        .pipe(
-          z.array(
-            z.tuple([
-              label,
-              z.strictObject({
-                producers: z.array(label).min(1).refine(different, 'the producers are all different'),
-                plannedProducers: z
-                  .strictObject({
-                    prefix: label,
-                    suffixes: z
-                      .array(label)
-                      .min(1)
-                      .max(4)
-                      .refine(different, 'the suffixes are all different'),
-                  })
-                  .optional(),
-                admissionStep: label,
-              }),
-            ]),
-          ),
-        )
-        .transform((entries) => Object.fromEntries(entries))
-        .optional(),
+      dependencies: ciDependenciesSchema(),
       attempts: z.number().int().min(1).max(10),
       polls: z.number().int().min(1).max(600),
     },
     { error: neither },
   );
-  // Run relationship checks only on a successful parse. During validation of an
-  // invalid child, Zod can still hold its intermediate list of dictionary entries.
-  const relationships = z
-    .custom<z.output<typeof object>>()
-    .refine(
-      ({ jobs, dependencies = {} }) =>
-        Object.entries(dependencies).every(
-          ([name, group]) =>
-            jobs.includes(name) && group.producers.every((job) => !Object.hasOwn(dependencies, job)),
-        ),
-      {
-        path: ['dependencies'],
-        message: 'an aggregate must be required and its producers must be leaf jobs',
-      },
+}
+
+/** The aggregate jobs of a CI, each with the jobs that produce what it waits for. */
+function ciDependenciesSchema() {
+  const label = labelSchema();
+  // A job label is data, including the names of JavaScript object properties. Zod's
+  // record parser skips a reserved key; parse own JSON entries and restore them as data properties.
+  return z
+    .custom<Record<string, unknown>>(z.util.isPlainObject)
+    .transform(Object.entries)
+    .pipe(
+      z.array(
+        z.tuple([
+          label,
+          z.strictObject({
+            producers: z.array(label).min(1).refine(different, 'the producers are all different'),
+            plannedProducers: z
+              .strictObject({
+                prefix: label,
+                suffixes: z.array(label).min(1).max(4).refine(different, 'the suffixes are all different'),
+              })
+              .optional(),
+            admissionStep: label,
+          }),
+        ]),
+      ),
     )
-    .refine(
-      ({ jobs, dependencies = {} }) => {
-        const groups = Object.values(dependencies);
-        const prefixes = groups.flatMap(({ plannedProducers }) =>
-          plannedProducers ? [plannedProducers.prefix] : [],
-        );
-        const declarations = [...jobs, ...groups.flatMap(({ producers }) => producers), ...prefixes];
-        // Each prefix matches its own declaration. A second match exhibits an intersection
-        // with a fixed job or with another prefix. Explicit fixed dependencies may be shared.
-        return prefixes.every(
-          (prefix) => declarations.filter((name) => name.startsWith(prefix)).length === 1,
-        );
-      },
-      {
-        path: ['dependencies'],
-        message: 'planned family prefixes must be disjoint from other families and fixed jobs',
-      },
-    );
-  return object.pipe(relationships);
+    .transform((entries) => Object.fromEntries(entries))
+    .optional();
+}
+
+/** A `requires.ci` whose keys each hold. */
+type CiDeclaration = z.output<ReturnType<typeof ciDeclarationSchema>>;
+
+/** Every aggregate is a required job, and every job it waits for is a leaf: no aggregate of aggregates. */
+function aggregatesOverLeafJobs({ jobs, dependencies = {} }: CiDeclaration): boolean {
+  return Object.entries(dependencies).every(
+    ([name, group]) =>
+      jobs.includes(name) && group.producers.every((job) => !Object.hasOwn(dependencies, job)),
+  );
+}
+
+/** Each planned prefix names its own family alone: no fixed job, no producer and no other prefix starts with it. */
+function plannedPrefixesDisjoint({ jobs, dependencies = {} }: CiDeclaration): boolean {
+  const groups = Object.values(dependencies);
+  const prefixes = groups.flatMap(({ plannedProducers }) =>
+    plannedProducers ? [plannedProducers.prefix] : [],
+  );
+  const declarations = [...jobs, ...groups.flatMap(({ producers }) => producers), ...prefixes];
+  // Each prefix matches its own declaration. A second match exhibits an intersection
+  // with a fixed job or with another prefix. Explicit fixed dependencies may be shared.
+  return prefixes.every((prefix) => declarations.filter((name) => name.startsWith(prefix)).length === 1);
 }
 
 /**
@@ -121,8 +130,9 @@ function writtenRequirements(raw: unknown): {
   ci: unknown;
   identity: unknown;
   skills: unknown;
+  operators: unknown;
 } {
-  const { requires, skills } = (raw ?? {}) as {
+  const { requires, skills, operators } = (raw ?? {}) as {
     requires?: {
       step?: { checks?: unknown } | null;
       gate?: unknown;
@@ -130,6 +140,7 @@ function writtenRequirements(raw: unknown): {
       identity?: unknown;
     } | null;
     skills?: unknown;
+    operators?: unknown;
   };
   return {
     checks: requires?.step?.checks,
@@ -137,6 +148,7 @@ function writtenRequirements(raw: unknown): {
     ci: requires?.ci,
     identity: requires?.identity,
     skills,
+    operators,
   };
 }
 
@@ -224,28 +236,10 @@ type GateSchema = z.ZodType<'none' | z.output<ReturnType<typeof gateDeclaration>
  */
 function deliveryTargetSchema(raw: unknown, gate: (written: unknown) => GateSchema) {
   const written = writtenRequirements(raw);
-  const refName = z
-    .string()
-    .regex(/^[A-Za-z0-9][A-Za-z0-9._/-]*$/)
-    .refine((value) => !value.includes('..'), 'a name holds no ..');
-  const path = z
-    .string()
-    .min(1)
-    .refine(
-      (value) => !value.startsWith('/') && !value.includes('\\') && !value.includes('..'),
-      'a repository path is relative and has no .. nor backslash',
-    )
-    // A path names a file or a directory, every file under it then counting: written without a final slash.
-    .refine((value) => !value.endsWith('/'), 'a path of a file or of a directory does not end with /');
+  const refName = refNameSchema();
   const object = z.strictObject({
     description: z.string().min(1),
-    repository: z
-      .string()
-      .regex(/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/)
-      .refine(
-        (value) => value.split('/').every((segment) => segment !== '.' && segment !== '..'),
-        'a segment of the repository is neither . nor ..',
-      ),
+    repository: repositorySchema(),
     remote: refName,
     destination: refName,
     workPrefix: refName.refine((value) => /[-/]$/.test(value), 'a prefix ends with - or /'),
@@ -253,58 +247,142 @@ function deliveryTargetSchema(raw: unknown, gate: (written: unknown) => GateSche
       .refine((value) => value.split('${name}').length === 2, 'the title holds ${name} once')
       .refine((value) => !/[@#`]/.test(value), 'the title holds no @, # nor backtick'),
     trialPrefix: refName.refine((value) => /[-/]$/.test(value), 'a prefix ends with - or /'),
-    // What a delivery requires before it pushes the work branch. Each key is written: a requirement that is not
-    // made says so, `"none"`, and is never left out.
-    requires: z.strictObject({
-      // The outcome and checks of the Step record that must have held, by the names the Step file gives them (at most 8
-      // there). A check is written by its name or by its declaration (`requiredStepChecks`); the parse keeps its name.
-      step: z.strictObject({
-        outcome: z.enum(['passed', 'any']),
-        checks: requirement(
-          written.checks,
-          requiredChecksSchema().transform((checks) => checks.map(nameOf)),
-        ),
-      }),
-      // The gate: a command of the host, run in the delivered tree, outside any sandbox.
-      gate: gate(written.gate),
-      ci: requirement(written.ci, ciSchema()),
-      // The identity the delivery acts under on the forge: the operator's, or a GitHub App the forge must answer for.
-      identity: identityRequirement(written.identity),
-    }),
-    appendOnly: z.array(path).max(8),
-    // The skills of the target, given to the build as data (docs/design/journal/222.md). Like the identity above,
-    // and unlike the other requirements, the key may be left out: absent, it reads as `"none"`, so that no description written before it, and no
-    // receipt bound to one, is refused. A declaration is always written; a malformed value is refused by its path.
-    skills: requirement(
-      written.skills,
-      z
-        .array(skillNameSchema(), { error: neither })
-        .min(1)
-        .max(8)
-        .refine(different, 'the skills are all different'),
-    )
-      .optional()
-      .transform((skills) => skills ?? 'none'),
+    requires: requiresSchema(written, gate),
+    appendOnly: z.array(repositoryPathSchema()).max(8),
+    skills: skillsSchema(written.skills),
+    operators: operatorsSchema(written.operators),
   });
-  // The relationships between keys, judged only on a description whose keys each hold.
-  const relationships = z
-    .custom<z.output<typeof object>>()
+  return object.pipe(targetRelationships<z.output<typeof object>>());
+}
+
+/** The name of a remote or of a branch, or the prefix of one. */
+function refNameSchema() {
+  return z
+    .string()
+    .regex(/^[A-Za-z0-9][A-Za-z0-9._/-]*$/)
+    .refine((value) => !value.includes('..'), 'a name holds no ..');
+}
+
+/** The repository on the forge: `<owner>/<name>`. */
+function repositorySchema() {
+  return z
+    .string()
+    .regex(/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/)
     .refine(
-      ({ trialPrefix, workPrefix }) =>
-        !trialPrefix.startsWith(workPrefix) && !workPrefix.startsWith(trialPrefix),
-      { path: ['workPrefix'], message: 'a work branch is never a trial branch' },
-    )
-    .refine(
-      ({ destination, trialPrefix, workPrefix }) =>
-        !destination.startsWith(trialPrefix) && !destination.startsWith(workPrefix),
-      { path: ['destination'], message: 'the destination is never a trial branch nor a work branch' },
-    )
-    // The base of an append-only file is the destination commit the gate judged: without a gate there is none.
-    .refine(({ appendOnly, requires: { gate } }) => gate !== 'none' || appendOnly.length === 0, {
-      path: ['appendOnly'],
-      message: 'append-only paths need the base a gate names',
-    });
-  return object.pipe(relationships);
+      (value) => value.split('/').every((segment) => segment !== '.' && segment !== '..'),
+      'a segment of the repository is neither . nor ..',
+    );
+}
+
+/** A path in the repository. */
+function repositoryPathSchema() {
+  return (
+    z
+      .string()
+      .min(1)
+      .refine(
+        (value) => !value.startsWith('/') && !value.includes('\\') && !value.includes('..'),
+        'a repository path is relative and has no .. nor backslash',
+      )
+      // A path names a file or a directory, every file under it then counting: written without a final slash.
+      .refine((value) => !value.endsWith('/'), 'a path of a file or of a directory does not end with /')
+  );
+}
+
+/**
+ * What a delivery requires before it pushes the work branch. Each key is written: a requirement that is not made says
+ * so, `"none"`, and is never left out.
+ */
+function requiresSchema(
+  written: ReturnType<typeof writtenRequirements>,
+  gate: (written: unknown) => GateSchema,
+) {
+  return z.strictObject({
+    // The outcome and checks of the Step record that must have held, by the names the Step file gives them (at most 8
+    // there). A check is written by its name or by its declaration (`requiredStepChecks`); the parse keeps its name.
+    step: z.strictObject({
+      outcome: z.enum(['passed', 'any']),
+      checks: requirement(
+        written.checks,
+        requiredChecksSchema().transform((checks) => checks.map(nameOf)),
+      ),
+    }),
+    // The gate: a command of the host, run in the delivered tree, outside any sandbox.
+    gate: gate(written.gate),
+    ci: requirement(written.ci, ciSchema()),
+    // The identity the delivery acts under on the forge: the operator's, or a GitHub App the forge must answer for.
+    identity: identityRequirement(written.identity),
+  });
+}
+
+/**
+ * The skills of the target, given to the build as data (docs/design/journal/222.md). Like the identity, and unlike the
+ * other requirements, the key may be left out: absent, it reads as `"none"`, so that no description written before it,
+ * and no receipt bound to one, is refused. A declaration is always written; a malformed value is refused by its path.
+ */
+function skillsSchema(written: unknown) {
+  return requirement(
+    written,
+    z
+      .array(skillNameSchema(), { error: neither })
+      .min(1)
+      .max(8)
+      .refine(different, 'the skills are all different'),
+  )
+    .optional()
+    .transform((skills) => skills ?? 'none');
+}
+
+/**
+ * The operators of the target, by the numeric identifier of their GitHub account (docs/design/journal/336.md): the
+ * accounts whose merge of an artifact of a step, and whose approval, the loop believes. A login can be renamed and then
+ * taken by another account; an identifier never is. Like the skills, the key may be left out: absent, it reads as
+ * `"none"`, so that no description written before it, and no receipt bound to one, is refused; the loop then refuses
+ * every decision. A declaration is always written.
+ */
+function operatorsSchema(written: unknown) {
+  return requirement(
+    written,
+    z
+      .array(z.number().int().positive(), { error: neither })
+      .min(1)
+      .max(8)
+      .refine((ids) => new Set(ids).size === ids.length, 'the operators are all different'),
+  )
+    .optional()
+    .transform((operators) => operators ?? 'none');
+}
+
+/** The keys of a description that its relationships read. */
+interface TargetBranches {
+  readonly trialPrefix: string;
+  readonly workPrefix: string;
+  readonly destination: string;
+  readonly appendOnly: readonly string[];
+  readonly requires: { readonly gate: unknown };
+}
+
+/** The relationships between keys, judged only on a description whose keys each hold. */
+function targetRelationships<Target extends TargetBranches>() {
+  return (
+    z
+      .custom<Target>()
+      .refine(
+        ({ trialPrefix, workPrefix }) =>
+          !trialPrefix.startsWith(workPrefix) && !workPrefix.startsWith(trialPrefix),
+        { path: ['workPrefix'], message: 'a work branch is never a trial branch' },
+      )
+      .refine(
+        ({ destination, trialPrefix, workPrefix }) =>
+          !destination.startsWith(trialPrefix) && !destination.startsWith(workPrefix),
+        { path: ['destination'], message: 'the destination is never a trial branch nor a work branch' },
+      )
+      // The base of an append-only file is the destination commit the gate judged: without a gate there is none.
+      .refine(({ appendOnly, requires: { gate } }) => gate !== 'none' || appendOnly.length === 0, {
+        path: ['appendOnly'],
+        message: 'append-only paths need the base a gate names',
+      })
+  );
 }
 
 /** A target description the schema accepted. */

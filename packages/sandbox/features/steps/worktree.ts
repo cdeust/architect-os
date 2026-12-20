@@ -16,7 +16,8 @@ interface Layouts {
 }
 
 /** Disposition de git pour un worktree lié, écrite à la main : aucun git lancé. */
-function layout(root: string, name: string, at = join(root, 'repo', '.claude', 'worktrees', name)): Layout {
+function layout(root: string, name: string, linked?: string): Layout {
+  const at = linked ?? join(root, 'repo', '.claude', 'worktrees', name);
   const repo = join(root, 'repo');
   const gitWt = join(repo, '.git', 'worktrees', name);
   mkdirSync(gitWt, { recursive: true });

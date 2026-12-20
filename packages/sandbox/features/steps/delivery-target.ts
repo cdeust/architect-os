@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import {
   parseDeliveryTarget,
   parseLauncherTargetForAdmission,
+  parseTargetDemands,
   requiredStepChecks,
 } from '../../src/delivery-target.js';
 import { parseLauncherDeliveryTarget } from '../../src/launcher-delivery-target.js';
@@ -42,6 +43,7 @@ const base = (): Record<string, unknown> => ({
   },
   appendOnly: ['docs/design/journal.md'],
   skills: 'none',
+  operators: [3167767],
 });
 
 /** The object that holds the last key of a dotted path, and that key. */
@@ -169,6 +171,20 @@ Then(
 );
 
 Then(
+  'the parsed delivery target is the one of the same copy whose operators are written {string}',
+  function (this: SandboxWorld, written: string) {
+    const result = parsed(this);
+    assert.ok(result.ok, result.ok ? '' : result.reason);
+    const reading = scene(this).host ? parseDeliveryTarget : parseLauncherDeliveryTarget;
+    const raw = { ...structuredClone(scene(this).raw), operators: JSON.parse(written) as unknown };
+    const twin = reading(raw);
+    assert.ok(twin.ok, twin.ok ? '' : twin.reason);
+    assert.deepStrictEqual(result.target, twin.target);
+    assert.equal(result.target.operators, 'none');
+  },
+);
+
+Then(
   'the parsed delivery target is the one of the same copy whose identity is written {string} and skills {string}',
   function (this: SandboxWorld, identity: string, skills: string) {
     const result = parsed(this);
@@ -271,5 +287,22 @@ Then(
       names(declared),
     );
     assert.deepEqual(read.checks.undeclared, names(alone));
+  },
+);
+
+When('the demands of the delivery target on the delivery are read', function () {
+  this.state['deliveryDemands'] = parseTargetDemands(scene(this).raw);
+});
+
+Then('the delivery target demands {string}', function (expected: string) {
+  assert.deepEqual(this.state['deliveryDemands'], { ok: true, demands: JSON.parse(expected) });
+});
+
+Then(
+  'the demands of the delivery target are refused with a reason holding {string}',
+  function (reason: string) {
+    const read = this.state['deliveryDemands'] as ReturnType<typeof parseTargetDemands>;
+    assert.equal(read.ok, false);
+    assert.ok(!read.ok && read.reason.includes(reason), JSON.stringify(read));
   },
 );

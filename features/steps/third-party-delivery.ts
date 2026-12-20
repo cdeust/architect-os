@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
+  chmodSync,
   copyFileSync,
   cpSync,
   existsSync,
@@ -12,6 +13,7 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
@@ -36,9 +38,10 @@ import { runFeatureRequest } from '../../tools/plan/src/feature-request.js';
 import { FileStepStore } from '../../packages/sandbox/src/step-store-file.js';
 import { passCommitArtifactSchema } from '../../packages/sandbox/src/step-store.js';
 import { stepRecordSchema } from '../../packages/sandbox/src/step-record.js';
+import { inertWords } from '../../tools/deliver/src/domain/closing-words.js';
 import { runStep, stepDependencies } from '../../packages/sandbox/src/step-tool.js';
 import { runDeliver } from '../../tools/deliver/src/main.js';
-import { runAdmissionCommand, runAdmit, runPlan } from '../../tools/plan/src/main.js';
+import { runAdmit, runPlan } from '../../tools/plan/src/main.js';
 import { launcherIssuers } from '../../tools/plan/src/infrastructure/admission.js';
 import { scenarioHome } from '../../tools/plan/features/steps/authority-home.js';
 import type { ArchitectWorld } from '../support/world.js';
@@ -65,6 +68,8 @@ interface E2EState {
   reviewedPlanPath: string;
   policyPath: string;
   decisionPath: string;
+  /** The Markdown `plan approve` displayed, whose digest the decision binds (journal, §282). */
+  approvedPlan: string;
   intakeFolder: string;
   acceptanceIds: string[];
   bare: string;
@@ -282,7 +287,7 @@ When(
     ]) {
       assert.ok(displayed.stdout.includes(value), value);
     }
-    assert.match(displayed.stdout, /^\* policy_skills:\n  \* target_sha256:/m);
+    assert.match(displayed.stdout, /^- `policy_skills`:\n  - `target_sha256`: `[0-9a-f]{64}`$/m);
     assert.ok(!displayed.stdout.includes('Every endpoint validates'));
     // Equal proposal and Define bytes are not an approval for another commitment.
     const other = { ...binding, policy_skills: { ...planned.proof, commit: 'e'.repeat(40) } };
@@ -335,6 +340,7 @@ When(
       reviewedPlanPath,
       policyPath,
       decisionPath,
+      approvedPlan: approved.stdout,
       intakeFolder,
       acceptanceIds,
       launcher: '',
@@ -358,24 +364,12 @@ When(
   },
 );
 
-const excerpts = {
-  'intent.md': '# Intent\n\nAdd the missing helper.\n',
-  'spec.md': '# Specification\n\nThe helper shall expose the requested value.\n',
-  'plan.md': '# Plan\n\nImplement the helper, run its tests and review the change.\n',
-};
 const actor = 'sample-delivery[bot]';
-const audience = { full_name: TARGET_REPO, id: 457, visibility: 'private' };
-const observeReplies = (login: string) => ({
-  ['repos/' + TARGET_REPO]: { stdout: JSON.stringify(audience) },
-  'graphql -f query=query { viewer { login } }': {
-    stdout: JSON.stringify({ data: { viewer: { login } } }),
-  },
-});
 
 When(
-  'the fixture uses a private {string} destination for explicitly selected extracts',
+  'the target of the fixture requires the {string} identity',
   function (this: ArchitectWorld, identity: string) {
-    this.state['sharing'] = identity;
+    this.state['identity'] = identity;
     if (identity === 'operator') return;
     assert.equal(identity, 'App');
     const fixture = this.state['policyFixture'] as ReturnType<typeof preparedTarget>;
@@ -475,121 +469,6 @@ function commitLauncherFixture(root: string): string {
   return realpathSync(launcher);
 }
 
-When(
-  'the operator separately confirms only three excerpts on the fixture terminal',
-  async function (this: ArchitectWorld) {
-    const s = e2e(this);
-    s.launcher = commitLauncherFixture(s.root);
-    const sandbox = join(s.launcher, 'packages', 'sandbox');
-    const directory = mkdtempSync(join(process.env.ARCHITECT_OS_RUNTIME_ROOT!, 'state', 'share-'));
-    this.cleanups.push(() => rmSync(directory, { recursive: true, force: true }));
-    const files = () => {
-      for (const [name, text] of Object.entries(excerpts))
-        writeFileSync(join(directory, name.replace('.md', '.public.md')), text, { mode: 0o600 });
-    };
-    files();
-    const originalTarget = readFileSync(s.targetPath);
-    const submit = async (
-      mode:
-        'accept' | 'noninteractive' | 'decline' | 'edit' | 'edit-target' | 'grow-target' | 'wrong-condition',
-    ) => {
-      const input = Object.assign(new PassThrough(), { isTTY: mode !== 'noninteractive' });
-      let output = '',
-        diagnostic = '';
-      const code = await runAdmissionCommand(
-        {
-          argv: [
-            'node',
-            'admit',
-            'auto',
-            s.definePath,
-            s.reviewedPlanPath,
-            s.policyPath,
-            s.intakeFolder,
-            s.worktree,
-            s.targetPath,
-            '--share-documents',
-            mode === 'wrong-condition' ? 'public' : '457:private:aos/delivery:-',
-            directory,
-          ],
-          stdin: input,
-          stdout: { write: (text: string) => (output += text) },
-          stderr: {
-            isTTY: true,
-            write: (text: string) => {
-              diagnostic += text;
-              const prompt = text.match(/Type (share [a-f0-9]{16}) to consent/);
-              if (prompt) {
-                if (mode === 'edit')
-                  writeFileSync(join(directory, 'intent.public.md'), excerpts['intent.md'] + '\n');
-                if (mode === 'edit-target') {
-                  const target = originalTarget
-                    .toString('utf8')
-                    .replace(TARGET_REPO, TARGET_REPO.toUpperCase());
-                  assert.notEqual(target, originalTarget.toString('utf8'));
-                  assert.equal(Buffer.byteLength(target), originalTarget.length);
-                  writeFileSync(s.targetPath, target);
-                }
-                if (mode === 'grow-target')
-                  writeFileSync(s.targetPath, Buffer.concat([originalTarget, Buffer.from('\n')]));
-                input.end(mode === 'decline' ? 'approve\n' : prompt[1] + '\n');
-              }
-            },
-          },
-        },
-        launcherIssuers(sandbox),
-      );
-      return { code, output, diagnostic };
-    };
-    for (const [mode, reason] of [
-      ['wrong-condition', 'ARGUMENT'],
-      ['noninteractive', 'TERMINAL'],
-      ['decline', 'DECLINED'],
-      ['edit', 'CHANGED'],
-      ['edit-target', 'CHANGED'],
-      ['grow-target', 'CHANGED'],
-    ] as const) {
-      const refused = await submit(mode).finally(() => writeFileSync(s.targetPath, originalTarget));
-      assert.equal(refused.code, 2, refused.diagnostic);
-      assert.equal(refused.output, '');
-      assert.ok(refused.diagnostic.includes('ADMIT_PUBLICATION_' + reason), refused.diagnostic);
-      assert.deepEqual(readdirSync(dirname(s.decisionPath)), [s.decisionPath.split('/').at(-1)]);
-      files();
-    }
-    const issued = await submit('accept');
-    assert.equal(issued.code, 0, issued.diagnostic);
-    assert.ok(
-      issued.diagnostic.includes(
-        'Required branches (checked at delivery): aos/delivery -> main; trial: none',
-      ),
-    );
-    assert.ok(issued.diagnostic.includes('expected ID 457, private'));
-    assert.ok(issued.diagnostic.includes('operator-selected summaries'));
-    for (const [name, bytes] of Object.entries(excerpts)) {
-      assert.ok(issued.diagnostic.includes('steps/delivery/' + name));
-      assert.ok(issued.diagnostic.includes(bytes));
-      assert.ok(issued.diagnostic.includes(sha256Text(bytes)));
-    }
-    for (const label of [
-      'operator-selected',
-      'private',
-      s.targetSha256,
-      '457',
-      'aos/delivery',
-      'main',
-      TARGET_REPO,
-    ])
-      assert.ok(issued.diagnostic.includes(label));
-    assert.ok(!issued.diagnostic.includes(s.policyPath));
-    const receipt = JSON.parse(issued.output);
-    s.receiptPath = receipt.path;
-    s.approvedSha256 = receipt.approved_sha256;
-    const sealed = JSON.parse(readFileSync(s.receiptPath, 'utf8'));
-    assert.equal(sealed.payload.publication.audience.id, 457);
-    this.state['summaryFolder'] = directory;
-  },
-);
-
 When('the operator admits the materialized Plan for the third-party target', function (this: ArchitectWorld) {
   const s = e2e(this);
   s.launcher = commitLauncherFixture(s.root);
@@ -647,38 +526,44 @@ When('the operator admits the materialized Plan for the third-party target', fun
   s.approvedSha256 = issued.approved_sha256;
 });
 
-When('the operator revises one selected summary after admission', function (this: ArchitectWorld) {
-  const directory = this.state['summaryFolder'] as string;
-  writeFileSync(join(directory, 'plan.public.md'), 'A subsequent revision.\n');
-  this.state['revised'] = true;
-});
+When(
+  'the fixture supplies {string} of {string} in the final tree',
+  function (this: ArchitectWorld, how: string, artifact: string) {
+    assert.ok(['record.json', 'plan.md', 'spec.md'].includes(artifact), artifact);
+    assert.ok(how in TAMPERINGS, how);
+    this.state['tampered'] = { artifact, how } satisfies Tampered;
+  },
+);
+
+/** What the final tree keeps at the place of a published file, after the host published it and before its commit. */
+interface Tampered {
+  readonly artifact: string;
+  readonly how: string;
+}
+
+const TAMPERINGS: Readonly<Record<string, (worktree: string, file: string) => void>> = {
+  'a different serialization': (_worktree, file) => writeFileSync(file, readFileSync(file, 'utf8') + '\n'),
+  // The published bytes moved to a file of the work, and a link to it left in their place.
+  'a link to its published bytes': (worktree, file) => {
+    renameSync(file, join(worktree, 'published-copy'));
+    symlinkSync('../../published-copy', file);
+  },
+  'its published bytes, executable': (_worktree, file) => chmodSync(file, 0o755),
+};
 
 Then(
-  'Step refuses the changed selection before any session, publication or branch advance',
-  function (this: ArchitectWorld) {
+  'the pass is refused before the private receipt or the branch advance, as {string}',
+  function (this: ArchitectWorld, detail: string) {
     const s = e2e(this);
-    assert.equal(this.state['passRefusal'], 'architect-os step: STEP_ADMISSION_REQUIRED');
-    assert.equal(this.state['sessions'], 0);
+    const { artifact } = this.state['tampered'] as Tampered;
+    assert.equal(
+      this.state['passRefusal'],
+      `architect-os step: PASS_PUBLISHED_MISMATCH: "steps/delivery/${artifact}" ${detail}`,
+    );
     assert.equal(gitClean(s.worktree, ['rev-parse', 'HEAD']).trim(), s.baseCommit);
-    assert.equal(existsSync(join(s.worktree, 'steps', 'delivery')), false);
     assert.equal(existsSync(join(s.root, 'retained', 'e2e-run', 'delivery', 'pass.commit.json')), false);
   },
 );
-
-When(
-  'the fixture supplies a different serialization of {string} in the final tree',
-  function (this: ArchitectWorld, artifact: string) {
-    assert.ok(['record.json', ...Object.keys(excerpts)].includes(artifact));
-    this.state['reserialized'] = artifact;
-  },
-);
-
-Then('the pass is refused before the private receipt or the branch advance', function (this: ArchitectWorld) {
-  const s = e2e(this);
-  assert.equal(this.state['passRefusal'], 'architect-os step: PASS_PROOF_WRITE_REFUSED');
-  assert.equal(gitClean(s.worktree, ['rev-parse', 'HEAD']).trim(), s.baseCommit);
-  assert.equal(existsSync(join(s.root, 'retained', 'e2e-run', 'delivery', 'pass.commit.json')), false);
-});
 
 When(
   'the host runs the admitted Step with scripted build, check and review sessions on the third-party worktree',
@@ -774,9 +659,7 @@ When(
       }),
     ].join('\n');
 
-    let sessions = 0;
     const scriptedSession: typeof deps.session = async (tool, _argv, _brief, _limit, onOutput) => {
-      sessions++;
       if (tool === 'code.json') {
         writeFileSync(join(s.worktree, 'feature.js'), 'export const delivered = true;\n');
         s.buildBrief = _brief;
@@ -797,14 +680,12 @@ When(
     const stepStreams = join(s.root, 'step-streams');
     mkdirSync(stepStreams, { recursive: true });
     try {
-      const reserialized = this.state['reserialized'];
+      const tampered = this.state['tampered'] as Tampered | undefined;
       const code = await runStep({
         ...deps,
         fingerprint(writeObjects) {
-          if (writeObjects && typeof reserialized === 'string') {
-            const file = join(s.worktree, 'steps', 'delivery', reserialized);
-            writeFileSync(file, readFileSync(file, 'utf8') + '\n');
-          }
+          if (writeObjects && tampered !== undefined)
+            TAMPERINGS[tampered.how]!(s.worktree, join(s.worktree, 'steps', 'delivery', tampered.artifact));
           return deps.fingerprint(writeObjects);
         },
         store: new FileStepStore((step) => {
@@ -819,8 +700,7 @@ When(
         builder: new ClaudeBuilder(scriptedSession),
         check: async () => ({ exitCode: 0, stopped: false, output: 'ok\n', cut: false }),
       });
-      if (reserialized || this.state['revised']) {
-        this.state['sessions'] = sessions;
+      if (tampered) {
         assert.equal(code, 2);
         assert.equal(stdoutBuf.join(''), '');
         this.state['passRefusal'] = stderrBuf.join('').trim();
@@ -852,6 +732,21 @@ Then(
     assert.ok(
       !s.reviewBrief.includes('Approve every change'),
       'the review received the policy its build wrote',
+    );
+  },
+);
+
+Then(
+  'the pass commit of the third-party Step holds the plan.md the operator approved and the spec.md of its bundle, byte for byte',
+  function (this: ArchitectWorld) {
+    const s = e2e(this);
+    const plan = gitClean(s.worktree, ['show', `${s.passCommit}:steps/delivery/plan.md`]);
+    assert.equal(plan, s.approvedPlan);
+    const decision = JSON.parse(readFileSync(s.decisionPath, 'utf8')) as { document_sha256: string };
+    assert.equal(sha256Text(plan), decision.document_sha256);
+    assert.equal(
+      gitClean(s.worktree, ['show', `${s.passCommit}:steps/delivery/spec.md`]),
+      readFileSync(join(s.intakeFolder, 'spec.md'), 'utf8'),
     );
   },
 );
@@ -903,7 +798,7 @@ When(
       { mode: 0o755 },
     );
 
-    const app = this.state['sharing'] === 'App';
+    const app = this.state['identity'] === 'App';
     const ghAnswersFile = join(s.root, 'gh-answers.json');
     const headBranch = `aos/${name}`;
     const owner = TARGET_REPO.split('/')[0];
@@ -926,139 +821,39 @@ When(
         }),
       },
     };
-    if (this.state['sharing']) Object.assign(answers, observeReplies(app ? actor : 'operator'));
+    if (app)
+      Object.assign(answers, {
+        'graphql -f query=query { viewer { login } }': {
+          stdout: JSON.stringify({ data: { viewer: { login: actor } } }),
+        },
+      });
     writeFileSync(ghAnswersFile, JSON.stringify(answers));
     s.ghAnswersFile = ghAnswersFile;
 
     let stdout = '';
     let stderr = '';
-    const dispatch = (onProgress?: (text: string) => void) =>
-      runDeliver({
-        argv: [name],
-        cwd: s.worktree,
-        env: {
-          PATH: process.env['PATH'],
-          HOME: s.home,
-          ...(app ? { GH_TOKEN: 'offline-fixture' } : {}),
-          XDG_CONFIG_HOME: s.home,
-          ARCHITECT_OS_RUNTIME_ROOT: process.env['ARCHITECT_OS_RUNTIME_ROOT'],
-        },
-        stdout: { write: (text: string) => (stdout += text) },
-        stderr: {
-          write: (text: string) => {
-            stderr += text;
-            onProgress?.(text);
-          },
-        },
-        git: gitProgram,
-        gh: { program: process.execPath, prefix: [FAKE_GH, ghAnswersFile] },
-        setTimer: setTimeout,
-        config: DELIVER_CONFIG,
-        launcher: { root: s.launcher, target: 'tools/deliver/targets/architect-os.json' },
-        authorityRoot: join(s.home, '.config', 'architect-os', 'step-admission'),
-      });
-    // No target drift, changed actor, renamed repository or audience may carry the excerpts.
-    const verifyAudience = async () => {
-      const original = readFileSync(s.targetPath, 'utf8');
-      const snapshot = () => gitClean(s.bare, ['for-each-ref', '--format=%(refname):%(objectname)']);
-      const before = snapshot();
-      const unchanged = () => assert.equal(snapshot(), before);
-      const refuse = async (updates: Record<string, unknown>, onProgress?: (text: string) => void) => {
-        writeFileSync(ghAnswersFile, JSON.stringify({ ...answers, ...updates }));
-        stdout = stderr = '';
-        const code = await dispatch(onProgress);
-        assert.equal(code, 1, stderr);
-        const result = JSON.parse(stdout);
-        assert.equal(result.phase, 'préalables');
-        unchanged();
-        return result.reason;
-      };
-      for (const drift of [{ id: 458 }, { visibility: 'public' }, { full_name: 'example-owner/renamed' }]) {
-        await refuse({ ['repos/' + TARGET_REPO]: { stdout: JSON.stringify({ ...audience, ...drift }) } });
-      }
-      if (app)
-        await refuse({
-          'graphql -f query=query { viewer { login } }': {
-            stdout: JSON.stringify({ data: { viewer: { login: 'other-fixture[bot]' } } }),
-          },
-        });
-      // The CLI has selected the admitted target; withdraw evidence before the
-      // application reads it again. A lost selection must never fall back to ordinary delivery.
-      const missing = "reçu d'admission absent ou refusé";
-      const held = s.receiptPath + '.held';
-      try {
-        assert.equal(
-          await refuse({}, (line) => {
-            if (line === 'préalables\n') renameSync(s.receiptPath, held);
-          }),
-          missing,
-        );
-      } finally {
-        if (existsSync(held)) renameSync(held, s.receiptPath);
-      }
-      try {
-        assert.equal(
-          await refuse({}, (line) => {
-            if (line === 'préalables\n') writeFileSync(s.targetPath, '{');
-          }),
-          missing,
-        );
-        writeFileSync(s.targetPath, original + '\n');
-        assert.equal(await refuse({}), missing);
-      } finally {
-        writeFileSync(s.targetPath, original);
-      }
-    };
-    if (this.state['sharing']) {
-      await verifyAudience();
-      assert.ok(!readFileSync(ghAnswersFile + '.argv', 'utf8').includes('POST'));
-      writeFileSync(ghAnswersFile, JSON.stringify(answers));
-      stdout = stderr = '';
-    }
-    const exit = await dispatch();
+    const exit = await runDeliver({
+      argv: [name],
+      cwd: s.worktree,
+      env: {
+        PATH: process.env['PATH'],
+        HOME: s.home,
+        ...(app ? { GH_TOKEN: 'offline-fixture' } : {}),
+        XDG_CONFIG_HOME: s.home,
+        ARCHITECT_OS_RUNTIME_ROOT: process.env['ARCHITECT_OS_RUNTIME_ROOT'],
+      },
+      stdout: { write: (text: string) => (stdout += text) },
+      stderr: { write: (text: string) => (stderr += text) },
+      git: gitProgram,
+      gh: { program: process.execPath, prefix: [FAKE_GH, ghAnswersFile] },
+      setTimer: setTimeout,
+      config: DELIVER_CONFIG,
+      launcher: { root: s.launcher, target: 'tools/deliver/targets/architect-os.json' },
+      authorityRoot: join(s.home, '.config', 'architect-os', 'step-admission'),
+    });
     s.deliverExit = exit;
     s.deliverStdout = stdout;
     s.deliverStderr = stderr;
-    if (this.state['sharing'] && exit === 0) {
-      if (!app) assert.ok(!readFileSync(ghAnswersFile + '.argv', 'utf8').includes('graphql'));
-      const recorded = Object.entries(answers).find(([key]) => key.startsWith('--method POST '))![1];
-      const search = Object.keys(answers).find((key) => key.includes('/pulls?'))!;
-      const calls = () =>
-        readFileSync(ghAnswersFile + '.argv', 'utf8')
-          .split('\n')
-          .filter((line) => line.includes('POST')).length;
-      // A prior success does not exempt a resume from any of the audience checks.
-      await verifyAudience();
-      assert.equal(calls(), 1);
-      // On a resume where the old PR is gone, recheck after the search, not just before it.
-      writeFileSync(
-        ghAnswersFile,
-        JSON.stringify({
-          ...answers,
-          [search]: {
-            stdout: '[]',
-            then: {
-              ['repos/' + TARGET_REPO]: { stdout: JSON.stringify({ ...audience, visibility: 'public' }) },
-            },
-          },
-        }),
-      );
-      stdout = stderr = '';
-      assert.equal(await dispatch(), 1, stderr);
-      assert.equal(JSON.parse(stdout).reason, 'accord de publication non vérifié');
-      assert.equal(calls(), 1);
-      writeFileSync(
-        ghAnswersFile,
-        JSON.stringify({ ...answers, [search]: { stdout: '[' + recorded.stdout + ']' } }),
-      );
-      stdout = stderr = '';
-      assert.equal(await dispatch(), 0, stderr);
-      const replay = JSON.parse(stdout);
-      assert.equal(replay.pullRequest.created, false);
-      assert.equal(replay.pullRequest.number, 7);
-      assert.deepEqual(replay.published, []);
-      assert.equal(calls(), 1);
-    }
   },
 );
 
@@ -1097,7 +892,6 @@ Then(
     assert.equal(entry.pullRequest.number, 7);
     assert.equal(entry.pullRequest.created, true);
 
-    // No implicit consent from the historical Step or the Plan approval.
     const tree = gitClean(s.bare, [
       'ls-tree',
       '-r',
@@ -1107,17 +901,6 @@ Then(
       'steps/delivery/',
     ]).split('\n');
     assert.ok(tree.includes('steps/delivery/record.json'));
-    for (const [name, text] of Object.entries(excerpts)) {
-      const file = 'steps/delivery/' + name;
-      if (!this.state['sharing']) assert.ok(!tree.includes(file));
-      else {
-        const bytes = gitClean(s.bare, ['show', s.passCommit + ':' + file]);
-        assert.equal(bytes, text);
-        const receipt = JSON.parse(readFileSync(s.receiptPath, 'utf8'));
-        assert.equal(receipt.payload.publication.digests[name], sha256Text(bytes));
-        assert.ok(!s.buildBrief.includes(text) && !s.reviewBrief.includes(text));
-      }
-    }
     const argv = readFileSync(s.ghAnswersFile + '.argv', 'utf8');
     assert.ok(!argv.includes(s.policyPath) && !argv.includes(s.receiptPath));
     // Verify the bare repository refs: work branch pushed, main untouched, no trial branch.
@@ -1183,86 +966,110 @@ Then(
   },
 );
 
+/** The body of the pull request the scripted forge received. */
+function postedBody(s: E2EState): string {
+  const calls = readFileSync(`${s.ghAnswersFile}.argv`, 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line) as string[]);
+  const post = calls.find((argv) => argv.includes('POST') && argv.includes(`repos/${TARGET_REPO}/pulls`))!;
+  const bodyArg = post.find((arg) => arg.startsWith('body='));
+  assert.ok(bodyArg !== undefined, 'missing body argument in POST pulls');
+  return bodyArg.slice('body='.length);
+}
+
+/**
+ * The report the pass committed opens the body (journal, §287): its bytes at the pushed commit are those the committed
+ * record binds, and the body is that report, each word that ends an issue made inert, then the delivery part.
+ */
+function assertReportIsTheBody(s: E2EState, body: string): void {
+  const at = (file: string) => gitClean(s.bare, ['show', `${s.passCommit}:steps/delivery/${file}`]);
+  const report = at('report.md');
+  const record = stepRecordSchema().parse(JSON.parse(at('record.json')));
+  assert.equal(sha256Text(report), record.report_sha256);
+  assert.ok(body.startsWith(inertWords(report) + '\n## Delivery\n\n'), body);
+  assert.ok(report.startsWith('# Report: `delivery`\n'), report);
+  // The cited line is a code block under the list item of its review: two spaces of the item, four of the block.
+  assert.ok(report.includes('\n      feature.js:1: export const delivered = true;\n'), report);
+  assert.ok(report.includes('`review.security.verdict.json`, kept on the operator'), report);
+}
+
+/** What the delivery alone knows, after the report: who opened the pull request, what was asked, the paths it changed. */
+function assertDeliveryHead(s: E2EState, body: string): void {
+  assert.ok(body.includes('This pull request was opened by Architect OS (`npm run deliver`)'), body);
+  assert.ok(
+    body.includes('No model wrote this part: the host rendered it from typed fields of that record'),
+    body,
+  );
+  assert.ok(body.includes('and the change from its first parent.'), body);
+  assert.ok(
+    body.includes(
+      `[\`steps/delivery/brief.md\`](https://github.com/${TARGET_REPO}/blob/${s.passCommit}/steps/delivery/brief.md)`,
+    ),
+    body,
+  );
+  assert.ok(
+    body.includes(
+      '### Files changed by this pass outside `steps/delivery/`\n\n- `.claude/skills/secure-api/SKILL.md`\n- `REVIEW.md`\n- `feature.js`\n\n',
+    ),
+    body,
+  );
+  // The documents the requester validated are committed with the pass and listed with its folder (journal, §282);
+  // the intent is not committed, and no host file is named.
+  assert.doesNotMatch(body, /intent\.md|\.host\.json/);
+}
+
+/** The sessions and their costs, and the admission receipt, which the report shows. */
+function assertSessions(s: E2EState, body: string): void {
+  assert.ok(body.includes('### Sessions'), body);
+  assert.ok(body.includes('| `build` | `claude-sonnet-5-5` | `high` |'), body);
+  assert.ok(body.includes('| `review (security)` | `claude-opus-5-5` | `high` |'), body);
+  assert.ok(body.includes('| Total |  |  |'), body);
+  assert.ok(body.includes('0.3750'), body);
+  assert.ok(body.includes(`- Admission receipt (SHA-256): \`${s.approvedSha256}\``), body);
+}
+
+/** What the delivery required, from the target description it applied, and what it does not establish. */
+function assertRequirements(body: string): void {
+  for (const row of [
+    '| Outcome of the step | `passed` |',
+    '| Checks of the step, passed | `test` |',
+    '| Gate of the host, green for this commit | none declared |',
+    '| Continuous integration, green for this commit before the work branch was pushed | none declared |',
+    '| Append-only paths | none declared |',
+    '| Identity of the delivery | `operator` |',
+  ])
+    assert.ok(body.includes(row), row);
+  assert.ok(!body.includes('Requirements changed after admission'), body);
+  for (const item of [
+    '- No continuous integration run was required or waited for by this delivery.',
+    '- No host gate was required or run by this delivery.',
+    '- The delivery acted with the credential of the operator: the forge attributes the work branch and this pull request to the operator, not to an identity of the agent.',
+    '- Branch protection and repository rulesets were not read from the forge.',
+    "- Step checks ran on the operator's machine, not on hosted CI.",
+    "- The admission receipt stays on the operator's host and is not published here; the transcripts of the sessions are not kept.",
+  ])
+    assert.ok(body.includes(item), item);
+}
+
 Then(
   'the third-party pull request body presents the complete stranger dossier',
   function (this: ArchitectWorld) {
     const s = e2e(this);
-    const calls = readFileSync(`${s.ghAnswersFile}.argv`, 'utf8')
-      .trim()
-      .split('\n')
-      .map((line) => JSON.parse(line) as string[]);
-    const post = calls.find((argv) => argv.includes('POST') && argv.includes(`repos/${TARGET_REPO}/pulls`))!;
-    const bodyArg = post.find((arg) => arg.startsWith('body='));
-    assert.ok(bodyArg !== undefined, 'missing body argument in POST pulls');
-    const body = bodyArg.slice('body='.length);
-
-    assert.ok(body.includes('This pull request was opened by Architect OS (`npm run deliver`)'), body);
-    assert.ok(body.includes('No model wrote this text:'), body);
+    const body = postedBody(s);
+    assertReportIsTheBody(s, body);
+    assertDeliveryHead(s, body);
+    assertSessions(s, body);
+    assertRequirements(body);
+    const files = ['brief.md', 'plan.md', 'record.json', 'report.md', 'spec.md', 'step.json'];
     assert.ok(
-      body.includes(
-        `[\`steps/delivery/brief.md\`](https://github.com/${TARGET_REPO}/blob/${s.passCommit}/steps/delivery/brief.md)`,
+      body.endsWith(
+        '### Files added under `steps/delivery/`\n\n' +
+          files.map((f) => `- \`steps/delivery/${f}\``).join('\n') +
+          '\n',
       ),
       body,
     );
-    assert.ok(
-      body.includes('Tickets recorded by this step: `TICKET-002`, `TICKET-001`, `TICKET-003`.'),
-      body,
-    );
-    assert.ok(
-      body.includes(
-        '### Files changed by this pass outside `steps/delivery/`\n\n- `.claude/skills/secure-api/SKILL.md`\n- `REVIEW.md`\n- `feature.js`\n\n',
-      ),
-      body,
-    );
-    assert.doesNotMatch(body, /intent\.md|spec\.md|plan\.md|\.host\.json/);
-    assert.ok(body.includes('of this commit and the change from its first parent.'), body);
-    assert.ok(body.includes('### Sessions'), body);
-    assert.ok(body.includes('| `build` | `claude-sonnet-5-5` | `high` |'), body);
-    assert.ok(body.includes('| `review (security)` | `claude-opus-5-5` | `high` |'), body);
-    assert.ok(body.includes('| Total |  |  |'), body);
-    assert.ok(body.includes('0.3750'), body);
-    assert.ok(body.includes('| `test` | `node -e process.exit(0)` | `true` | `false` |'), body);
-    assert.ok(!body.includes('Check commands omitted'), body);
-    assert.ok(body.includes(`Admission receipt SHA-256: \`${s.approvedSha256}\`.`), body);
-    assert.ok(body.includes('| Outcome of the step | `passed` |'), body);
-    assert.ok(body.includes('| Checks of the step, passed | `test` |'), body);
-    assert.ok(body.includes('| Gate of the host, green for this commit | none declared |'), body);
-    assert.ok(
-      body.includes(
-        '| Continuous integration, green for this commit before the work branch was pushed | none declared |',
-      ),
-      body,
-    );
-    assert.ok(body.includes('| Append-only paths | none declared |'), body);
-    assert.ok(body.includes('| Identity of the delivery | `operator` |'), body);
-    assert.ok(
-      body.includes(
-        '- The delivery acted with the credential of the operator: the forge attributes the work branch and this pull request to the operator, not to an identity of the agent.',
-      ),
-      body,
-    );
-    assert.ok(!body.includes('Requirements changed after admission'), body);
-    assert.ok(body.includes('### What this does not establish'), body);
-    assert.ok(
-      body.includes('- No continuous integration run was required or waited for by this delivery.'),
-      body,
-    );
-    assert.ok(body.includes('- No host gate was required or run by this delivery.'), body);
-    assert.ok(
-      body.includes('- Branch protection and repository rulesets were not read from the forge.'),
-      body,
-    );
-    assert.ok(body.includes("- Step checks ran on the operator's machine, not on hosted CI."), body);
-    assert.ok(
-      body.includes(
-        "- The admission receipt and session transcripts stay on the operator's host and are not published here.",
-      ),
-      body,
-    );
-    assert.ok(body.includes('### Files added under `steps/delivery/`'), body);
-    assert.ok(body.includes('- `steps/delivery/brief.md`'), body);
-    assert.ok(body.includes('- `steps/delivery/record.json`'), body);
-    assert.ok(body.includes('- `steps/delivery/step.json`'), body);
   },
 );
 

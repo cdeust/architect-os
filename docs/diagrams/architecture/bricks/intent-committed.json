@@ -1,9 +1,9 @@
 {
   "anchor": "intent-spec",
   "slot": 6,
-  "title": "Shared intent, spec and plan files",
+  "title": "The intent file, committed by name",
   "status": "gap",
-  "text": "Separate consent for intent.md, spec.md and plan.md under steps/<name>/. Local fixture only, not the §244 run or a live publication.",
+  "text": "spec.md, plan.md and report.md, the report after review, are laid out by the host and committed with the Step (§282, §287). Open: intent.md, which no approved Plan binds yet.",
   "practice": {
     "name": "Capture intent",
     "pages": "p. 11-13"

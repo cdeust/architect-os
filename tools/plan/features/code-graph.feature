@@ -5,6 +5,20 @@ Feature: The code graph of a repository, read from a pinned Codebase the host la
   repository, and removes that folder after the reading. Here the sandbox adapter runs over a scripted server in
   process; features/sandbox/code-graph.feature runs it under srt. A failure is a value with a named code.
 
+  Scenario Outline: Define takes only verified identities from the graph of this request
+    Then the Define projection handles "<reply>" from Codebase
+    And the graph folder is removed and the sandbox stopped
+
+    Examples:
+      | reply       |
+      | answers     |
+      | wrong-count |
+      | wrong-mode  |
+      | unverified  |
+
+  Scenario: Define refuses an oversized snapshot and any failed cleanup
+    Then the Define projection stops on invalid evidence or a sandbox left behind
+
   Scenario Outline: contract: the <adapter> adapter reads the files of a repository, sorted, with their producer
     Given the "<adapter>" code graph over a repository holding "src/index.js, 😀.js, README.md, ａ.js, bin/cli.js"
     When the host reads the code graph of that repository

@@ -3,16 +3,40 @@ import { chmodSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { hostCredential } from '../../src/host-credential.js';
+import { requestSecrets } from '../../src/upstream-reason.js';
 import { commandCredential, usageOf, type Credential, type CredentialSource } from '../../src/auth-proxy.js';
-import { Given, Then, When, assertMatches, messageMatches, stored, type SandboxWorld } from './helpers.js';
+import {
+  Given,
+  Then,
+  When,
+  assertMatches,
+  messageMatches,
+  stored,
+  withComposedCredentials,
+  type SandboxWorld,
+} from './helpers.js';
 
 When('I read the usage of an {string} body {string}', function (contentType: string, body: string) {
-  this.state['usage'] = usageOf(contentType, body);
+  this.state['usage'] = usageOf(contentType, body, requestSecrets([]));
 });
 
+When(
+  'I read the usage, the credential {string} sent, of an {string} body {string}',
+  function (credential: string, contentType: string, body: string) {
+    this.state['usage'] = usageOf(contentType, withComposedCredentials(body), requestSecrets([credential]));
+  },
+);
+
 When('I read the usage of a server-sent-events body:', function (body: string) {
-  this.state['usage'] = usageOf('text/event-stream', body);
+  this.state['usage'] = usageOf('text/event-stream', body, requestSecrets([]));
 });
+
+When(
+  'I read the usage, the credential {string} sent, of a server-sent-events body:',
+  function (credential: string, body: string) {
+    this.state['usage'] = usageOf('text/event-stream', body, requestSecrets([credential]));
+  },
+);
 
 Then('the usage is {string}', function (json: string) {
   assert.deepEqual(stored(this, 'usage'), JSON.parse(json));

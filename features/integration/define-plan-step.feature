@@ -16,7 +16,7 @@ Feature: The approved Plan is read by the real Step host
     When I run the step with the arguments "<folder>"
     Then the step exits with 0
     And the sessions started were "code.json"
-    And the Step record binds the two approved input files
+    And the Step record binds the approved bundle and the plan.md beside it
     And the Step record preserves the approved tickets and builder model
 
   Scenario: One prepared delivery step links every acceptance criterion into the Step record
@@ -31,7 +31,7 @@ Feature: The approved Plan is read by the real Step host
     When I run the step with the arguments "<folder>"
     Then the step exits with 0
     And the sessions started were "code.json"
-    And the Step record binds the two approved input files
+    And the Step record binds the approved bundle and the plan.md beside it
     And the approved Step intake still matches the Plan manifest byte for byte
 
   Scenario: Operator approval of the Plan alone cannot start the Builder

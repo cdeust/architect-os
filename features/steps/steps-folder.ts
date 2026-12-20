@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
+  type Dirent,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -20,6 +21,7 @@ import {
   parseStepFile,
   stepRecordSchema,
   type StepFile,
+  type StepRecord,
 } from '@architect-os/sandbox';
 import type { ArchitectWorld } from '../support/world.js';
 import { installedWorkspace } from '../support/installed-workspace.js';
@@ -62,24 +64,49 @@ function committable(repository: string): Map<string, Set<string>> {
   return folders;
 }
 
-/** What is wrong with the folder `steps/<name>`, or null. `reason` strings are the ones the scenarios expect. */
-function folderDefect(steps: string, name: string, files: ReadonlySet<string> | undefined): string | null {
-  const folder = join(steps, name);
-  if (!lstatSync(folder, { throwIfNoEntry: false })?.isDirectory()) return `${name}: is not a directory`;
+/** A folder of `steps/` as the rule reads it: its entries, those git could commit when it lists them, and its step. */
+interface Folder {
+  readonly name: string;
+  readonly path: string;
+  /** The files git lists under it, or `undefined` outside a repository. */
+  readonly files: ReadonlySet<string> | undefined;
+  readonly entries: readonly Dirent[];
+  readonly present: ReadonlySet<string>;
+  readonly step: StepFile;
+}
+
+/** The folder with its step file, or what is wrong before it can be read. */
+function readFolder(steps: string, name: string, files: ReadonlySet<string> | undefined): Folder | string {
+  const path = join(steps, name);
+  if (!lstatSync(path, { throwIfNoEntry: false })?.isDirectory()) return `${name}: is not a directory`;
   if (!isStepName(name)) return `${name}: its name is refused by the expression of the step names`;
-  const entries = readdirSync(folder, { withFileTypes: true }).filter(
+  const entries = readdirSync(path, { withFileTypes: true }).filter(
     (entry) => files === undefined || files.has(entry.name),
   );
   const present = new Set(entries.map((entry) => entry.name));
   if (!present.has('step.json')) return `${name}: step.json is missing`;
-  let step: StepFile;
   try {
-    step = parseStepFile(JSON.parse(readFileSync(join(folder, 'step.json'), 'utf8')));
+    const step = parseStepFile(JSON.parse(readFileSync(join(path, 'step.json'), 'utf8')));
+    return { name, path, files, entries, present, step };
   } catch {
     return `${name}: step.json is refused`;
   }
-  const inputs = ['brief.md', 'step.json', ...step.scouts.map(({ name }) => `scout.${name}.md`)];
-  const expected = [...inputs, 'record.json'];
+}
+
+/**
+ * The inputs the record must hash: the brief, the step file, each scout's notes, and the specification and the plan
+ * when the step was given them (journal, §282), each one present and none absent.
+ */
+function inputsOf({ present, step }: Folder): string[] {
+  const documents = ['spec.md', 'plan.md'].filter((file) => present.has(file));
+  return ['brief.md', 'step.json', ...step.scouts.map(({ name }) => `scout.${name}.md`), ...documents];
+}
+
+/** Each file the folder must hold, and none other, each a regular file. The report is the host's (journal, §287). */
+function layoutDefect(folder: Folder): string | null {
+  const { name, present, files, entries } = folder;
+  const report = present.has('report.md') ? ['report.md'] : [];
+  const expected = [...inputsOf(folder), 'record.json', ...report];
   const missing = expected.find((file) => !present.has(file));
   if (missing !== undefined) return `${name}: ${missing} is missing`;
   const excess = [...present].sort().find((file) => !expected.includes(file));
@@ -87,40 +114,67 @@ function folderDefect(steps: string, name: string, files: ReadonlySet<string> | 
   const gone = [...(files ?? [])].sort().find((file) => !present.has(file));
   if (gone !== undefined) return `${name}: ${gone} is not a regular file`;
   const odd = entries.find((entry) => !entry.isFile());
-  if (odd !== undefined) return `${name}: ${odd.name} is not a regular file`;
-  const parsed = (() => {
-    try {
-      return stepRecordSchema().safeParse(JSON.parse(readFileSync(join(folder, 'record.json'), 'utf8')));
-    } catch {
-      return undefined;
-    }
-  })();
-  if (parsed?.success !== true) return `${name}: record.json is refused`;
-  const record = parsed.data;
-  if (record.step !== name) return `${name}: record.step is ${record.step}, not ${name}`;
+  return odd === undefined ? null : `${name}: ${odd.name} is not a regular file`;
+}
+
+/** The record of the folder, if its schema accepts it. */
+function recordOf({ path }: Folder): StepRecord | undefined {
+  try {
+    const parsed = stepRecordSchema().safeParse(JSON.parse(readFileSync(join(path, 'record.json'), 'utf8')));
+    return parsed.success ? parsed.data : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Whether the record hashes each input, and only those, at the bytes the folder holds. */
+function inputsDefect(folder: Folder, record: StepRecord): string | null {
+  const { name, path } = folder;
+  const inputs = inputsOf(folder);
   const hashed = new Map(Object.entries(record.inputs));
-  for (const file of inputs) if (!hashed.has(file)) return `${name}: record.inputs has no hash of ${file}`;
-  for (const file of hashed.keys()) {
-    if (!inputs.includes(file))
-      return `${name}: record.inputs holds the hash of ${file}, which is not an input`;
-  }
-  for (const file of inputs) {
-    if (hashed.get(file) !== sha256(readFileSync(join(folder, file)))) {
-      return `${name}: ${file} is not the file the record hashed`;
-    }
-  }
+  const unhashed = inputs.find((file) => !hashed.has(file));
+  if (unhashed !== undefined) return `${name}: record.inputs has no hash of ${unhashed}`;
+  const extra = [...hashed.keys()].find((file) => !inputs.includes(file));
+  if (extra !== undefined) return `${name}: record.inputs holds the hash of ${extra}, which is not an input`;
+  const changed = inputs.find((file) => hashed.get(file) !== sha256(readFileSync(join(path, file))));
+  return changed === undefined ? null : `${name}: ${changed} is not the file the record hashed`;
+}
+
+/** Whether the report of the folder is the one its record binds (journal, §287): both or neither, at its SHA-256. */
+function reportDefect({ name, path, present }: Folder, record: StepRecord): string | null {
+  const bound = record.report_sha256;
+  if (!present.has('report.md')) return bound === undefined ? null : `${name}: report.md is missing`;
+  if (bound === undefined) return `${name}: report.md is not bound by the record`;
+  return bound === sha256(readFileSync(join(path, 'report.md')))
+    ? null
+    : `${name}: report.md is not the report the record binds`;
+}
+
+/** Whether the record's tickets are the step's, and each valid verdict gives a status for each criterion, in order. */
+function reviewsDefect({ name, step }: Folder, record: StepRecord): string | null {
   if (!isDeepStrictEqual(record.tickets, step.tickets))
     return `${name}: record.tickets differs from step.json`;
-  // Every valid verdict gives a status for each acceptance criterion of step.json, in its order, and for no other.
   const acceptance = JSON.stringify(step.acceptance ?? []);
   const uncovered = record.reviews.find(
     (review) =>
       review.verdict !== 'invalid' &&
       JSON.stringify((review.criteria ?? []).map(({ id }) => id)) !== acceptance,
   );
-  if (uncovered !== undefined)
-    return `${name}: the review ${uncovered.name} does not give a status for each criterion of step.json`;
-  return null;
+  return uncovered === undefined
+    ? null
+    : `${name}: the review ${uncovered.name} does not give a status for each criterion of step.json`;
+}
+
+/** What is wrong with the folder `steps/<name>`, or null. `reason` strings are the ones the scenarios expect. */
+function folderDefect(steps: string, name: string, files: ReadonlySet<string> | undefined): string | null {
+  const folder = readFolder(steps, name, files);
+  if (typeof folder === 'string') return folder;
+  const layout = layoutDefect(folder);
+  if (layout !== null) return layout;
+  const record = recordOf(folder);
+  if (record === undefined) return `${name}: record.json is refused`;
+  if (record.step !== name) return `${name}: record.step is ${record.step}, not ${name}`;
+  return inputsDefect(folder, record) ?? reportDefect(folder, record) ?? reviewsDefect(folder, record);
 }
 
 /**
@@ -158,9 +212,22 @@ const INPUTS = {
   'brief.md': 'Build the thing.\n',
   'scout.files.md': 'Where is the thing?\n',
 };
+/** The specification and the plan a step is given beside its brief, when Plan laid them out (journal, §282). */
+const DOCUMENTS = {
+  'spec.md': '# Specification: `demo`\n',
+  'plan.md': '# Plan: `demo`\n',
+};
+/** The report of the step, as the host lays it out after the last review (journal, §287). */
+const REPORT = '# Report: `demo`\n';
 
 /** A folder `steps/<name>` as the host writes it. */
-function writeValid(steps: string, name: string, tickets?: StepFile['tickets'], reviewed = false): void {
+function writeValid(
+  steps: string,
+  name: string,
+  tickets?: StepFile['tickets'],
+  reviewed = false,
+  reported = false,
+): void {
   const folder = join(steps, name);
   mkdirSync(folder, { recursive: true });
   const review = { name: 'quality', model: 'claude-opus-5-5', effort: 'high', limitSeconds: 900 } as const;
@@ -171,6 +238,7 @@ function writeValid(steps: string, name: string, tickets?: StepFile['tickets'], 
       null,
       2,
     )}\n`,
+    ...(reported ? DOCUMENTS : {}),
   };
   const record = buildRecord({
     step: name,
@@ -207,10 +275,12 @@ function writeValid(steps: string, name: string, tickets?: StepFile['tickets'], 
         }
       : { reviews: [] }),
     outcome: 'passed',
+    ...(reported ? { report: REPORT } : {}),
   });
   for (const [file, text] of Object.entries({
     ...inputs,
     'record.json': `${JSON.stringify(record, null, 2)}\n`,
+    ...(reported ? { 'report.md': REPORT } : {}),
   })) {
     writeFileSync(join(folder, file), text);
   }
@@ -265,6 +335,10 @@ Given(
     writeValid(copy(this), name, undefined, true);
   },
 );
+
+Given('a copy of steps\\/ holding the reported step folder {string}', function (name: string) {
+  writeValid(copy(this), name, undefined, false, true);
+});
 
 Given('a copy of steps\\/ holding no step folder', function () {
   copy(this);
@@ -398,6 +472,15 @@ const BROKEN: Record<string, (steps: string) => void> = {
     withRecord(steps, (parsed) => delete parsed['reviews'][0]['criteria']),
   'another criterion in the review': (steps) =>
     withRecord(steps, (parsed) => (parsed['reviews'][0]['criteria'][0].id = 'AC-002')),
+  'a report edited after the run': (steps) =>
+    edit(join(steps, 'demo', 'report.md'), (text) => `${text}One more line.\n`),
+  'a missing report': (steps) => rmSync(join(steps, 'demo', 'report.md')),
+  'a record that binds no report': (steps) => withRecord(steps, (parsed) => delete parsed['report_sha256']),
+  'a plan edited after the run': (steps) =>
+    edit(join(steps, 'demo', 'plan.md'), (text) => `${text}One more line.\n`),
+  'a missing plan': (steps) => rmSync(join(steps, 'demo', 'plan.md')),
+  'a specification the record did not hash': (steps) =>
+    withRecord(steps, (parsed) => delete parsed['inputs']['spec.md']),
   'a steps/x that is a file': (steps) => writeFileSync(join(steps, 'x'), 'not a folder\n'),
   'a folder named with an upper-case letter': (steps) => renameSync(join(steps, 'demo'), join(steps, 'Demo')),
 };

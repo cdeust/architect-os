@@ -1,0 +1,27 @@
+name: Loop entry
+
+# The one file of the loop on GitHub that GitHub takes from the pushed branch (docs/design/journal/336.md). It asks
+# for nothing and holds nothing: no permission, no secret, no checkout, a job that only ends. Its completion starts
+# loop-stage.yml on `workflow_run`, which GitHub serves from the default branch with the default branch's files; it
+# believes one thing of this run, the head commit and the branch of the push GitHub gives in the event, and reads the
+# branch again by the API. A branch that changes this file changes when the loop is asked, never what it reads nor
+# the rules it runs under.
+# source: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run
+on:
+  push:
+    branches: ['step/**']
+
+permissions: {}
+
+# No concurrency group: a group keeps one run waiting and cancels the one before it, so a later push could drop the
+# entry of a merge. Every push asks the loop; the decision reads the state of the chain, not the head alone, so the
+# entry of the newest push still triggers the stage a merge before it asked for (loop-stage.yml).
+
+jobs:
+  enter:
+    name: Loop entry
+    runs-on: ubuntu-24.04
+    timeout-minutes: 1 # source: operational cap; the job runs one command that does nothing.
+    steps:
+      - name: Ask the loop of the default branch
+        run: 'true'

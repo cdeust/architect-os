@@ -1,6 +1,6 @@
 Feature: The admission policy tools/runtime/admission.json (a descriptive file: its schema, the committed copy, and every broken copy)
-  The policy names exactly three environments an installer may write in the marker of a root, each with a floor for
-  the filesystem of the root and one for the filesystem of the actual home, as canonical positive decimal strings of
+  The policy names exactly three reserves for the available runtime profiles, each with a floor for
+  the filesystem of the root and one for the filesystem of the command home, as canonical positive decimal strings of
   bytes. Every reserve is provisional until step 4 measures the peaks (docs/design/orchestration-fable-5-2.md §14).
 
   Scenario: the committed runtime admission policy loads with its three provisional reserves
@@ -9,6 +9,7 @@ Feature: The admission policy tools/runtime/admission.json (a descriptive file: 
     And the runtime reserve of "workstation" has a root floor of "34359738368" bytes and a home floor of "2147483648" bytes
     And the runtime reserve of "hosted-runner" has a root floor of "4294967296" bytes and a home floor of "2147483648" bytes
     And the runtime reserve of "server" has a root floor of "68719476736" bytes and a home floor of "17179869184" bytes
+    And the volume workstation uses the workstation reserve
     And every runtime reserve is provisional, with a basis, and a review that names step 4
     And the runtime output bound is "67108864" bytes per channel, provisional, with a basis, and a review that names step 4
     And the runtime retention keeps step states "2592000" seconds, and the caches npm "2592000", xdg "2592000" and node "604800" seconds, provisional, with a basis, and a review that names step 4

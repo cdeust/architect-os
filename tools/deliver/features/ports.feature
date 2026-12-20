@@ -1128,6 +1128,10 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
       Given a delivery gate of the process adapter
       Then a real Gate subprocess has exactly its admitted paths, PATH and PG_BIN
 
+    Scenario: Delivery keeps the private home of a volume workstation for its nested Gate
+      Given a delivery gate on a volume workstation
+      Then a real Gate subprocess has exactly its admitted paths, PATH and PG_BIN
+
     Scenario: Delivery ignores a green-looking file created in the checkout
       Given a delivery gate of the process adapter
       Then a legacy checkout verdict cannot satisfy the delivery Gate
@@ -1362,14 +1366,6 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | gh        | Cdeust/architect-os |
         | in-memory | none                |
         | gh        | none                |
-
-    Scenario: A publication requires the named repository's exact ID and visibility
-      Given a delivery forge of the gh adapter
-      Then the gh adapter distinguishes the approved internal repository from changed or malformed metadata
-
-    Scenario: A selection withdrawn between the search and the creation blocks the POST
-      Given a delivery forge of the gh adapter
-      Then the gh adapter asks for the final publication decision only when creating a pull request and respects the answer
 
     Scenario: gh canonicalName throws a repository error when the program cannot run
       Given a delivery forge over the program "/no-such-gh-binary"

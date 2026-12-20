@@ -113,6 +113,14 @@ case $run in
   *) fail ;;
 esac
 dir=$root/run/$run
+# The admission alone selects a private home. Only the physical binding reaches the host guard.
+case $ARCHITECT_OS_ADMISSION_BINDING in
+  volume:*)
+    ARCHITECT_OS_ADMISSION_BINDING=${ARCHITECT_OS_ADMISSION_BINDING#volume:}
+    HOME=$dir/home
+    export HOME
+    ;;
+esac
 
 # The owner of the run: a FIFO this shell holds open on descriptor 9, which PROGRAM inherits through the exec below. The
 # kernel keeps it held while PROGRAM, or any process that inherited the descriptor, lives, and releases it when the last

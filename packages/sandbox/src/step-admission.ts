@@ -2,13 +2,17 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { fileURLToPath } from 'node:url';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
-import { planApprovalReceiptSchema, policyProof } from '@architect-os/contracts';
+import {
+  PLAN_DOCUMENT,
+  planApprovalReceiptSchema,
+  policyProof,
+  type PlanApprovalReceipt,
+} from '@architect-os/contracts';
 import { tmpdir } from 'node:os';
 import { apartByIdentity } from './place-identity.js';
 import { authorityFloor } from './authority-floor.js';
 import { hostAuthority } from './account-home.js';
 import { readPrivateText } from './private-text.js';
-import { byDocument, readExtracts } from './publication.js';
 import { parseTool } from './tool.js';
 import { rubricDimension, rubricFile } from './review-rubric.js';
 import { sha256 as admissionDigest } from './step-record.js';
@@ -94,7 +98,6 @@ const payload = z.strictObject({
   specimens: specimenProofs,
   target: admittedTarget,
   relaunch: relaunch.optional(),
-  publication: z.lazy(consentSchema).optional(),
 });
 const authority = z.strictObject({
   version: z.literal(1),
@@ -242,62 +245,9 @@ export type AdmittedTarget = z.infer<typeof admittedTarget>;
 export type Specimens = z.infer<typeof promptProof>[];
 export type ReviewIndependence = z.infer<typeof independence>;
 
-// Do not instantiate publication schemas on the default, non-sharing path.
-export function selectedDocuments() {
-  const ref = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._/-]*$/);
-  const audienceSchema = z.strictObject({
-    target_sha256: sha,
-    repository: admittedTarget.shape.repository,
-    id: z.number().int().positive(),
-    visibility: z.enum(['private', 'public', 'internal']),
-    base: ref,
-    work: ref,
-    trial: ref.nullable(),
-  });
-  return z.strictObject({
-    version: z.literal(1),
-    directory: z.string().min(1),
-    audience: audienceSchema,
-    digests: z.strictObject(byDocument(() => sha)),
-  });
-}
-export type SelectedDocuments = z.infer<ReturnType<typeof selectedDocuments>>;
-export function consentSchema() {
-  return selectedDocuments().extend({ consent_sha256: sha });
-}
-export type Consent = z.infer<ReturnType<typeof consentSchema>>;
-
-// Admission and Step compare the same extracts, at distinct instants.
-// The owner of all file-table equality is sameFileDigests, including for public summaries.
-export function admittedExtracts(consent: Consent, uid: number | undefined) {
-  const files = readExtracts(consent.directory, uid);
-  if (!sameFileDigests(digestFiles(files), consent.digests)) throw Error('DOCUMENT_CHANGED');
-  return files;
-}
-
-/** Commit to the verified pre-consent admission, then to the selected bytes and audience. */
-export function publicationDigest(subject: AdmissionPayload, documents: SelectedDocuments): string {
-  const { publication: _excluded, ...privateSubject } = subject;
-  return admissionDigest(JSON.stringify({ subject: privateSubject, documents }));
-}
-
-export function publicationMatches(proof: AdmissionPayload): boolean {
-  if (!proof.publication) return true;
-  const { consent_sha256, ...selected } = proof.publication;
-  const { audience } = selected;
-  return (
-    proof.approval.version === 2 &&
-    !proof.relaunch &&
-    audience.target_sha256 === proof.target.sha256 &&
-    audience.repository === proof.target.repository &&
-    audience.base === proof.target.destination &&
-    consent_sha256 === publicationDigest(proof, selected)
-  );
-}
-
 // The issuer, Step and Deliver share the same receipt seal. Their refusal contracts differ.
 function sealMatches({ approved_sha256, payload }: StepAdmissionAuthority): boolean {
-  return approved_sha256 === admissionDigest(JSON.stringify(payload)) && publicationMatches(payload);
+  return approved_sha256 === admissionDigest(JSON.stringify(payload));
 }
 
 /**
@@ -331,13 +281,34 @@ function scoutDigests(hashes: Readonly<Record<string, string>>) {
   );
 }
 
+/**
+ * `plan.md` montre l'empreinte du manifeste : il se tient hors de lui (journal, §282), et c'est l'approbation qui le lie,
+ * par l'empreinte du document que l'opérateur a lu (`document_sha256`, version 2). Une approbation de version 1, scellée
+ * avant le §172, n'a lié aucun document : le dossier n'en porte pas.
+ */
+export function planDocumentApproved(
+  approval: PlanApprovalReceipt,
+  inputHashes: Readonly<Record<string, string>>,
+): boolean {
+  // Une approbation de version 1 n'a pas de `document_sha256` : le dossier ne porte alors aucun `plan.md`.
+  const bound: { readonly version: number; readonly document_sha256?: string } = approval;
+  return inputHashes[PLAN_DOCUMENT] === bound.document_sha256;
+}
+
+/** Les empreintes des fichiers que le manifeste nomme : toutes, sauf celle de `plan.md`. */
+export function manifestFileDigests(hashes: Readonly<Record<string, string>>) {
+  return Object.fromEntries(Object.entries(hashes).filter(([name]) => name !== PLAN_DOCUMENT));
+}
+
 function manifestApprovesStep(
   proof: AdmissionPayload,
   subject: StepAdmissionSubject,
-  inputHashes: Readonly<Record<string, string>>,
+  allHashes: Readonly<Record<string, string>>,
 ) {
   const { manifest, approval, define, plan, relaunch: passProof } = proof;
+  const inputHashes = manifestFileDigests(allHashes);
   const approvedOrigin =
+    planDocumentApproved(approval, allHashes) &&
     approval.approval_sha256 === admissionDigest(JSON.stringify(manifest)) &&
     (!subject.approval_sha256 || subject.approval_sha256 === approval.approval_sha256) &&
     manifest.source_sha256.define === define.sha256 &&

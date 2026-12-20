@@ -1,7 +1,10 @@
 // The composition root of `npm run deliver` (docs/design/orchestration-fable-5-2.md §14): the one place that builds
 // objects. The entry `cli.ts` only hands it the process. Every dependency of the process is injected.
 import { readFileSync, realpathSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, isAbsolute } from 'node:path';
+import { parseIntent, IntentRefusal } from '@architect-os/contracts';
+import { isStepName, readIntentFile, loadIntentForm, IntentFileRefusal } from '@architect-os/sandbox';
+import { proposeIntent } from './application/propose-intent.js';
 import { fileURLToPath } from 'node:url';
 import { deliver, type Refusal } from './application/deliver.js';
 import type { DeliverConfig } from './domain/config.js';
@@ -120,6 +123,7 @@ export async function runDeliver(deps: DeliverDependencies): Promise<number> {
     deps.stderr.write(`architect-os deliver: ${reason}\n`);
     return 2;
   };
+  if (deps.argv[0] === '--intent') return runIntent(deps, refuse);
   const options = parseArguments(deps.argv);
   if (options === undefined) return refuse(usage());
   const loaded = loadConfig(deps.config);
@@ -162,11 +166,9 @@ export async function runDeliver(deps: DeliverDependencies): Promise<number> {
       return stopEarly("reçu d'admission absent ou refusé");
     }
     // Read inside the `try`: a git that cannot be run says so like a port that throws.
-    const readTarget = () =>
-      isLauncherTargetPath(deps.launcher, receipt.target.path)
-        ? launcherTarget(deps.launcher, worktree, deps.git, host)
-        : hostTarget(receipt.target.path);
-    const described = readTarget();
+    const described = isLauncherTargetPath(deps.launcher, receipt.target.path)
+      ? launcherTarget(deps.launcher, worktree, deps.git, host)
+      : hostTarget(receipt.target.path);
     if (!described.ok) return refuse(described.reason);
     const { target, sha256 } = described;
     // A target that requires an application is delivered with the token the host gives the client of the forge, by
@@ -187,19 +189,7 @@ export async function runDeliver(deps: DeliverDependencies): Promise<number> {
       clock: new TimerClock(deps.setTimer),
       log: new FileLog(config.log, deps.env['ARCHITECT_OS_RUNTIME_ROOT']),
       progress,
-      // Preserve the historical target-drift rules without documents. Only a separate
-      // operator choice requires the original description to still match on each reread.
-      admissions: receipt.publication
-        ? {
-            receipt(step: string, digest: string) {
-              const stored = admissions.receipt(step, digest);
-              const current = readTarget();
-              if (!stored?.publication || !current.ok || current.sha256 !== stored.target.sha256)
-                return undefined;
-              return stored;
-            },
-          }
-        : admissions,
+      admissions,
       parseRecord: parseStepRecord,
     };
     const result = await deliver({ ...options, targetSha256: sha256 }, target, config, ports);
@@ -210,6 +200,47 @@ export async function runDeliver(deps: DeliverDependencies): Promise<number> {
     return 1;
   } catch (error) {
     deps.stderr.write(`architect-os deliver: ${(error as Error).message}\n`);
+    return 3;
+  }
+}
+
+/** Initial publication from the trusted launcher. No Step receipt exists before the originator's merge. */
+function runIntent(deps: DeliverDependencies, refuse: (reason: string) => number): number {
+  const [, name, file, ...other] = deps.argv;
+  if (!name || !isStepName(name) || !file || !isAbsolute(file) || other.length !== 0)
+    return refuse('usage: deliver --intent <name> <file>');
+  let text: string;
+  try {
+    text = readIntentFile(file);
+    parseIntent(loadIntentForm(), text);
+  } catch (error) {
+    return refuse(
+      error instanceof IntentRefusal || error instanceof IntentFileRefusal
+        ? error.message
+        : 'INTENT_FILE_REFUSED',
+    );
+  }
+  const loaded = loadConfig(deps.config);
+  if (!loaded.ok) return refuse(loaded.reason);
+  const env = hostEnvironment(deps.env);
+  if (!env) return refuse('INTENT_ENVIRONMENT_INVALID');
+  const host = { names: loaded.config.environment, env };
+  try {
+    const target = launcherTarget(deps.launcher, deps.launcher.root, deps.git, host);
+    if (!target.ok) return refuse(target.reason);
+    const forge = new GhForge(
+      target.target.repository,
+      deps.gh.program,
+      deps.gh.prefix,
+      deps.launcher.root,
+      host,
+    );
+    const result = proposeIntent(forge, target.target, name, text);
+    if (typeof result === 'string') return refuse(result);
+    deps.stdout.write(JSON.stringify(result) + '\n');
+    return 0;
+  } catch {
+    deps.stderr.write('architect-os deliver: INTENT_PUBLICATION_FAILED\n');
     return 3;
   }
 }

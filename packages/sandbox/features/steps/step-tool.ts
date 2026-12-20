@@ -1,6 +1,9 @@
 import { measureSession } from '../../src/measure.js';
+import { readPlanFormText } from '../../src/intent-source.js';
+import type { DeliveryDemands } from '../../src/delivery-target.js';
 import { ClaudeBuilder, type Builder } from '../../src/builder.js';
 import assert from 'node:assert/strict';
+import { unseenCharacters } from '@architect-os/contracts';
 import {
   chmodSync,
   existsSync,
@@ -37,7 +40,6 @@ import {
   stepAdmissionAuthority,
 } from '../../src/step-admission.js';
 import { admittedFixture } from './admission-fixture.js';
-import { admittedPublicationFixture } from './step-admission.js';
 import { factsJsonSchema } from '../../src/scout-facts.js';
 import { stepRecordSchema } from '../../src/step-record.js';
 import { stepsFolder } from '../../src/steps-folder.js';
@@ -122,7 +124,6 @@ interface Step {
   /** How many times the Step read the skills of the target. */
   skillReads?: number;
   acceptedAdmission?: string;
-  extracts?: string;
   folder: string;
   outputs: { retained: string; streams: string };
   calls: Call[];
@@ -142,6 +143,12 @@ interface Step {
   prepared: number[];
   /** The error the root of the worktree throws, when the step is not launched from it. */
   rootRefusal?: Error;
+  /** The error the Plan form of the launcher throws when the step reads it, when the scenario breaks it. */
+  formRefusal?: Error;
+  /** What the admitted target asks of the delivery, `{ gate: 'none', ci: 'none' }` unless a scenario says. */
+  demands?: DeliveryDemands;
+  /** The target description is no longer the one the admission bound. */
+  targetChanged?: boolean;
   /** The fingerprint of the worktree, or the error its computation throws, and how many times it was asked. */
   fingerprint: TreeFingerprint | Error;
   fingerprints: number;
@@ -149,12 +156,20 @@ interface Step {
   repository: InMemoryPassRepository;
   date: Date;
   publication?: Error;
+  /** A file of the published folder that the worktree keeps with other bytes than those the host published. */
+  altered?: string;
   /** The files of the launcher that the step cannot read. */
   missing: Set<string>;
   /** The files of the launcher that a scenario replaces, by path. */
   replaced: Map<string, string>;
   /** The files of the worktree that `locateSource` cannot name, though `readSource` reads them. */
   unlocated: Set<string>;
+  /** The files of the commit the build started from, as `readCommitted` gives them, and the commits it was asked for. */
+  committed: Map<string, string>;
+  committedAt: string[];
+  /** Whether git fails to list the commit the build started from. */
+  /** What git says when it cannot list the commit the build started from; the commit is listed when absent. */
+  committedUnreadable?: string;
   /** Where the step stages the scenarios of the fresh inputs, and what was staged when each check started. */
   stage: ReturnType<typeof inMemoryFreshStage>;
   staged: string[][];
@@ -207,6 +222,46 @@ export function playedStep(world: SandboxWorld): {
 }
 
 /**
+ * The commit the build of a step started from, as `readCommitted` reads it: its files, which a scenario sets, the
+ * commits the step asked it for, and the commit of the fingerprint the step took before any session.
+ */
+export function startingCommit(world: SandboxWorld): {
+  files: Map<string, string>;
+  asked: readonly string[];
+  fingerprint: string;
+} {
+  const s = step(world);
+  assert.ok(!(s.fingerprint instanceof Error), 'the fingerprint of the step throws');
+  return { files: s.committed, asked: s.committedAt, fingerprint: s.fingerprint.commit };
+}
+
+/** The failure of `hostGit` when git cannot list a commit: its words, and what git said in `cause`. */
+const unreadable = (said: string) =>
+  new Error('la lecture du commit a échoué : git ls-tree', { cause: Buffer.from(said) });
+
+/** Git fails to list the commit the build started from. */
+export function startingCommitUnreadable(world: SandboxWorld, said: string): void {
+  step(world).committedUnreadable = said;
+}
+
+/** What the step wrote on its error output. */
+export const stepStderr = (world: SandboxWorld): string => step(world).stderr;
+
+/** Whether the folder `steps/` of the worktree was prepared. */
+export const stepsPrepared = (world: SandboxWorld): boolean => step(world).prepared.length > 0;
+
+/** No scripted behaviour yet, for any tool a step can start. */
+const noBehaviours = (): Step['behaviours'] => ({
+  'code.json': {},
+  'review.json': {},
+  'scout.json': {},
+  'fresh.json': {},
+  'ci-review.json': {},
+  'reflect.json': {},
+  'spec.json': {},
+});
+
+/**
  * A fresh step whose folder is `folder`, written by someone else (the next pass of a refused step); its outputs go
  * under `parent`, which the caller cleans up.
  */
@@ -215,15 +270,7 @@ export function adoptStepFolder(world: SandboxWorld, folder: string, parent: str
     folder,
     outputs: { retained: join(parent, 'retained-output'), streams: join(parent, 'raw-streams') },
     calls: [],
-    behaviours: {
-      'code.json': {},
-      'review.json': {},
-      'scout.json': {},
-      'fresh.json': {},
-      'ci-review.json': {},
-      'reflect.json': {},
-      'spec.json': {},
-    },
+    behaviours: noBehaviours(),
     stage: inMemoryFreshStage('/the/run/tmp/fresh/demo'),
     staged: [],
     stageWrites: 0,
@@ -234,9 +281,12 @@ export function adoptStepFolder(world: SandboxWorld, folder: string, parent: str
     checks: newPhase(),
     checkCalls: [],
     clock: 0,
-    // The committed base of errors: empty, so that every brief is the one it was before the base.
+    // The committed base of errors: empty, so that every brief is the one it was before the base. And the line the
+    // review fixtures cite, `src/a.ts:3` quoting "x": the host finds every line a verdict cites (journal, §287). Its
+    // first two lines hold none of the quotations of the scout fixtures, which the host still rejects.
     source: new Map([
       ['reflection/errors.json', readFileSync(join(PKG, '..', '..', 'reflection', 'errors.json'), 'utf8')],
+      ['src/a.ts', '// The line the review fixtures cite is the third.\n// journal, §287\nx\n'],
     ]),
     published: new Map(),
     taken: new Set(),
@@ -253,19 +303,13 @@ export function adoptStepFolder(world: SandboxWorld, folder: string, parent: str
     missing: new Set(),
     replaced: new Map(),
     unlocated: new Set(),
+    committed: new Map(),
+    committedAt: [],
     finished: false,
     stdout: '',
     stderr: '',
   } satisfies Step;
 }
-
-Given('the operator selects the three fixture extracts for this step', function () {
-  const directory = realpathSync.native(
-    mkdtempSync(join(process.env.ARCHITECT_OS_RUNTIME_ROOT!, 'state', 'aos-step-excerpts-')),
-  );
-  this.cleanups.push(() => rmSync(directory, { recursive: true, force: true }));
-  step(this).extracts = directory;
-});
 
 Given('a step folder', function () {
   newStepFolder(this, 'demo');
@@ -526,6 +570,7 @@ Then(
     assert.deepEqual(Object.keys(files).sort(), [
       'brief.md',
       'record.json',
+      'report.md',
       `scout.${scout}.md`,
       'step.json',
     ]);
@@ -625,6 +670,12 @@ const start = (s: Step, args: string): Promise<void> => {
     folderArguments: args === '' ? [] : args.split(' ').map((arg) => arg.replace('<folder>', s.folder)),
     readFile: (path) => (existsSync(path) ? readFileSync(path, 'utf8') : undefined),
     readSource: (path) => s.source.get(path),
+    readCommitted: (commit) => {
+      // As `hostGit` fails: its words, git's error output in `cause`.
+      if (s.committedUnreadable !== undefined) throw unreadable(s.committedUnreadable);
+      s.committedAt.push(commit);
+      return (path) => s.committed.get(path);
+    },
     locateSource: (path) => (s.unlocated.has(path) ? undefined : memoryLocator(s.source)(path)),
     readRunnerFile: (path) => (s.realRunnerReader ? s.realRunnerReader(path) : s.source.get(path)),
     writeFile: (path, content) => writeFileSync(path, content),
@@ -666,6 +717,12 @@ const start = (s: Step, args: string): Promise<void> => {
       return s.fingerprints === 1 ? s.fingerprint : s.repository.snapshot();
     },
     readLauncher: launcherFile(s),
+    planForm: () => {
+      if (s.formRefusal !== undefined) throw s.formRefusal;
+      return readPlanFormText();
+    },
+    // What the admitted target asks of the delivery; `undefined` once its description is no longer the admitted one.
+    deliveryDemands: () => (s.targetChanged ? undefined : (s.demands ?? { gate: 'none', ci: 'none' })),
     admit: (subject) => {
       const evidence = admittedFixture(subject);
       if (s.refusedAdmission === 'missing') return requireStepAdmission(undefined, subject);
@@ -686,16 +743,18 @@ const start = (s: Step, args: string): Promise<void> => {
           .update(JSON.stringify(evidence.payload))
           .digest('hex');
       }
+      // A receipt sealed for the same manifest but another document than the folder's plan.md (journal, §282).
+      if (s.refusedAdmission === 'another plan document') {
+        evidence.payload.approval = { ...evidence.payload.approval, document_sha256: 'b'.repeat(64) };
+        evidence.approved_sha256 = createHash('sha256')
+          .update(JSON.stringify(evidence.payload))
+          .digest('hex');
+      }
       if (s.refusedAdmission === 'failed specimen') {
         evidence.payload.specimens[0]!.results[0]!.observed = { verdict: 'refuse', findings: [] };
         evidence.approved_sha256 = createHash('sha256')
           .update(JSON.stringify(evidence.payload))
           .digest('hex');
-      }
-      if (s.extracts) {
-        const admitted = admittedPublicationFixture(s.extracts, subject, evidence);
-        s.acceptedAdmission = admitted.digest;
-        return { digest: admitted.digest, publication: admitted.publication };
       }
       s.acceptedAdmission = requireStepAdmission(evidence, subject);
       return s.acceptedAdmission;
@@ -742,6 +801,7 @@ const start = (s: Step, args: string): Promise<void> => {
         s.published.set(name, { ...files });
         for (const [file, text] of Object.entries(files))
           s.repository.files.set(`steps/${name}/${file}`, text);
+        if (s.altered !== undefined) s.repository.files.set(`steps/${name}/${s.altered}`, 'other bytes\n');
       },
     },
     repository: s.repository,
@@ -981,7 +1041,8 @@ function stepFile(s: Step, name: string): string {
 Then('the approved Step intake still matches the Plan manifest byte for byte', function () {
   const { folder } = step(this);
   const { files_sha256: expected } = stored<{ files_sha256: Record<string, string> }>(this, 'planManifest');
-  assert.deepEqual(readdirSync(folder).sort(), Object.keys(expected).sort());
+  // plan.md stands beside the bundle the manifest binds: it shows the digest of the manifest (journal, §282).
+  assert.deepEqual(readdirSync(folder).sort(), [...Object.keys(expected), 'plan.md'].sort());
   for (const [file, digest] of Object.entries(expected)) {
     assert.equal(
       createHash('sha256')
@@ -1009,6 +1070,30 @@ Then('the step file {string} is the fixture {string}', function (name: string, f
 
 Then('the step file {string} is:', function (name: string, content: string) {
   assert.equal(readFileSync(stepFile(step(this), name), 'utf8'), `${content}\n`);
+});
+
+Then(
+  'the step file {string} holds no character a person cannot see but its line breaks',
+  function (name: string) {
+    const text = readFileSync(stepFile(step(this), name), 'utf8');
+    assert.deepEqual(
+      [...text.matchAll(unseenCharacters())].filter(([character]) => character !== '\n'),
+      [],
+    );
+  },
+);
+
+Then(
+  'the output kept in the step file {string} reads back into what the check {int} printed',
+  function (name: string, n: number) {
+    const kept = JSON.parse(readFileSync(stepFile(step(this), name), 'utf8')) as { output: string };
+    assert.equal(kept.output, checkBehaviour(step(this), n).output);
+  },
+);
+
+Then('the step file {string} names the invalid text {string}', function (name: string, code: string) {
+  const kept = JSON.parse(readFileSync(stepFile(step(this), name), 'utf8')) as { invalid?: string };
+  assert.ok(kept.invalid?.includes(code), String(kept.invalid));
 });
 
 Then('the step file {string} is exactly {string}', function (name: string, content: string) {
@@ -1384,12 +1469,18 @@ Given('the step uses the materialized Plan folder', function () {
   s.folder = stored<string>(this, 'planFolder');
 });
 
-Then('the Step record binds the two approved input files', function () {
+Then('the Step record binds the approved bundle and the plan.md beside it', function () {
   const expected = stored<{ step: string; files_sha256: Record<string, string> }>(this, 'planManifest');
   const archive = step(this).published.get(expected.step);
   assert.ok(archive);
   const record = stepRecordSchema().parse(JSON.parse(archive['record.json']!));
-  assert.deepEqual(record.inputs, expected.files_sha256);
+  // The bundle the manifest binds, and the plan.md beside it that the approval binds (journal, §282).
+  const document = readFileSync(join(step(this).folder, 'plan.md'), 'utf8');
+  assert.deepEqual(record.inputs, {
+    ...expected.files_sha256,
+    'plan.md': createHash('sha256').update(document).digest('hex'),
+  });
+  assert.equal(archive['plan.md'], document);
   assert.equal(record.admission_sha256, step(this).acceptedAdmission);
 });
 
@@ -1505,23 +1596,19 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
       launcher: launcherFiles(deps.readLauncher, step),
     };
     const witness = admittedFixture(subject);
-    // A selection refused at intake must not have materialized any launcher or
-    // installed a target. Use the same private reader and subject as the control.
-    const directory = mkdtempSync(join(process.env.ARCHITECT_OS_RUNTIME_ROOT!, 'state', 'host-extracts-'));
-    this.cleanups.push(() => rmSync(directory, { recursive: true, force: true }));
-    const { sealed, publication, digest } = admittedPublicationFixture(directory, subject, witness);
-    writeFileSync(receipt, JSON.stringify(sealed), { mode: 0o600 });
-    const sharing = stepDependencies(proc);
-    try {
-      assert.deepEqual(sharing.admit(subject), { digest, publication });
-    } finally {
-      sharing.dispose!();
-    }
-    writeFileSync(join(directory, 'plan.public.md'), 'A later revision.\n');
+    // A receipt sealed with the operator's selection retired in journal §282 is not admitted: no launcher is
+    // materialized and no target is installed. Same private reader and subject as the control below.
+    const retiredPayload = { ...witness.payload, publication: { version: 1 } };
+    const retired = {
+      ...witness,
+      payload: retiredPayload,
+      approved_sha256: createHash('sha256').update(JSON.stringify(retiredPayload)).digest('hex'),
+    };
+    writeFileSync(receipt, JSON.stringify(retired), { mode: 0o600 });
     const withdrawn = stepDependencies(proc);
     const before = new Set(readdirSync(tmpdir()));
     try {
-      assert.throws(() => withdrawn.admit(subject), { message: 'DOCUMENT_CHANGED' });
+      assert.throws(() => withdrawn.admit(subject), /publication/);
       assert.deepEqual(new Set(readdirSync(tmpdir())), before);
       assert.throws(() => withdrawn.targetSkills(), { message: 'STEP_ADMISSION_REQUIRED' });
     } finally {
@@ -2185,6 +2272,12 @@ function composed(description: string): string {
     'an Anthropic API key': () => `${['sk', 'ant', 'api03'].join('-')}-${'K'.repeat(24)}`,
     'an OAuth token of Anthropic': () => `${['sk', 'ant', 'oat01'].join('-')}-${'T'.repeat(24)}`,
     'a GitHub token': () => `${['gh', 'p'].join('')}_${'g'.repeat(36)}`,
+    // JSON.stringify writes U+0001 as an escape: in the text of a step.json, the key is cut by six visible characters.
+    // U+202E reverses what follows it; U+FE0F renders as nothing; the backtick would close a fence.
+    'a text that reverses the display and holds a backtick': () =>
+      `wrong${String.fromCharCode(0x202e, 0xfe0f)} \`x\``,
+    'an Anthropic API key cut by a control character': () =>
+      `${['sk', 'ant', 'a'].join('-')}${String.fromCharCode(1)}pi03-${'K'.repeat(24)}`,
   };
   const shape = shapes[description];
   if (shape !== undefined) return shape();

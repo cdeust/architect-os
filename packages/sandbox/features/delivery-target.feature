@@ -28,6 +28,32 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | a host description declaring "test" naming "lint" | absent | test     | lint  |
         | a host description requiring no check           | absent | none     | none  |
 
+  Rule: what a description demands of the delivery is read from its fields, never its gate command (journal, §287)
+
+    Scenario Outline: a description that requires <case> demands it of the delivery
+      The report of a step says what the admitted description asks of the delivery: a gate or none, and which jobs of
+      which workflow, or none. The command of a gate is never read.
+
+      Given a delivery target of the base form
+      And the delivery target field "requires.gate" is set to '<gate>'
+      And the delivery target field "requires.ci" is set to '<ci>'
+      And the delivery target field "appendOnly" is set to '[]'
+      When the demands of the delivery target on the delivery are read
+      Then the delivery target demands '<demands>'
+
+      Examples:
+        | case                      | gate                                 | ci                                                                    | demands                                                        |
+        | a gate and two jobs       | {"command":["npm","run","gate"]}     | {"workflow":"gate","jobs":["gate-linux","gate-macos"],"attempts":6,"polls":90} | {"gate":"declared","ci":{"workflow":"gate","jobs":["gate-linux","gate-macos"]}} |
+        | no gate and one job       | "none"                               | {"workflow":"ci","jobs":["test"],"attempts":1,"polls":1}             | {"gate":"none","ci":{"workflow":"ci","jobs":["test"]}}         |
+        | a gate and no integration | {"command":["npm","run","gate"]}     | "none"                                                                | {"gate":"declared","ci":"none"}                                |
+        | neither                   | "none"                               | "none"                                                                | {"gate":"none","ci":"none"}                                    |
+
+    Scenario: a broken description demands nothing of the delivery, it is refused with its reason
+      Given a delivery target of the base form
+      And the delivery target field "requires.gate" is set to '"sometimes"'
+      When the demands of the delivery target on the delivery are read
+      Then the demands of the delivery target are refused with a reason holding "requires.gate"
+
   Rule: the base form is accepted
 
     Scenario: the base form of these scenarios is accepted

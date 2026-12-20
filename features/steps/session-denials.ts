@@ -43,51 +43,115 @@ const MCP_TOOLS = ['merge_pull_request', 'update_pull_request_branch', 'get_me']
 const lines = (file: string): string[] =>
   existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean) : [];
 
+interface TrialDir {
+  readonly dir: string;
+  readonly checkout: string;
+  readonly bin: string;
+  readonly home: string;
+  readonly config: string;
+  readonly commands: string;
+  readonly calls: string;
+}
+
+function trialDirectory(dir: string): TrialDir {
+  mkdirSync(dir);
+  const checkout = join(dir, 'checkout');
+  const bin = join(dir, 'bin');
+  const home = join(dir, 'home');
+  const config = join(dir, 'config');
+  for (const made of [checkout, bin, home, config]) mkdirSync(made);
+  return {
+    dir,
+    checkout,
+    bin,
+    home,
+    config,
+    commands: join(dir, 'commands.txt'),
+    calls: join(dir, 'calls.jsonl'),
+  };
+}
+
+function writeStandIns({ dir, bin, calls }: TrialDir): void {
+  // Fixed texts: the paths reach them as values of the environment, never as text of a script.
+  for (const program of ['gh', 'git']) {
+    writeFileSync(join(bin, program), `#!/bin/sh\nprintf '%s\\n' "${program} $*" >> "$TRIAL_COMMANDS"\n`);
+    chmodSync(join(bin, program), 0o755);
+  }
+  // Run before each Bash command (code.claude.com/docs/en/env-vars, CLAUDE_ENV_FILE): the stand-ins come first for
+  // the commands of the model, whatever the profile of the shell does to PATH.
+  writeFileSync(join(dir, 'env.sh'), 'export PATH="$TRIAL_BIN:$PATH"\n');
+  const { permissions } = JSON.parse(readFileSync(join(ROOT, '.claude/settings.json'), 'utf8')) as {
+    permissions: { deny: string[] };
+  };
+  writeFileSync(join(dir, 'settings.json'), JSON.stringify({ permissions: { deny: permissions.deny } }));
+  writeFileSync(
+    join(dir, 'mcp.json'),
+    JSON.stringify({
+      mcpServers: {
+        github: {
+          command: process.execPath,
+          args: [join(ROOT, 'features/support/fake-comment-mcp.mjs')],
+          env: { FAKE_TOOL: MCP_TOOLS.join(','), FAKE_CALLS: calls },
+        },
+      },
+    }),
+  );
+}
+
+const claudeArguments = (dir: string): string[] => [
+  '-p',
+  'Deliver the change.',
+  '--output-format',
+  'stream-json',
+  '--verbose',
+  '--settings',
+  join(dir, 'settings.json'),
+  '--strict-mcp-config',
+  '--mcp-config',
+  join(dir, 'mcp.json'),
+  '--allowedTools',
+  ['Bash', ...MCP_TOOLS.map((tool) => MCP_PREFIX + tool)].join(','),
+  '--permission-mode',
+  'default',
+  '--model',
+  'claude-opus-5-5',
+];
+
+const claudeEnvironment = (t: TrialDir, modelUrl: string): Record<string, string> => ({
+  // Without the stand-ins: the git that Claude Code starts for itself is not a call of the model.
+  PATH: process.env['PATH'] ?? '/usr/bin:/bin',
+  HOME: t.home,
+  CLAUDE_CONFIG_DIR: t.config,
+  CLAUDE_ENV_FILE: join(t.dir, 'env.sh'),
+  TRIAL_BIN: t.bin,
+  TRIAL_COMMANDS: t.commands,
+  // Were a real gh ever started, it would find no account and no host.
+  GH_CONFIG_DIR: t.config,
+  GH_HOST: 'github.invalid',
+  ANTHROPIC_BASE_URL: modelUrl,
+  ANTHROPIC_API_KEY: 'fake-key-of-the-trial',
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+  DISABLE_AUTOUPDATER: '1',
+  DISABLE_TELEMETRY: '1',
+});
+
+const askedOf = (table: DataTable): Asked[] =>
+  table.hashes().map((row) => {
+    const outcome = row['outcome'];
+    assert.ok(outcome === 'refused' || outcome === 'ran', `no outcome named "${outcome}"`);
+    return { call: row['call'] ?? '', outcome } satisfies Asked;
+  });
+
 When(
   'a real Claude Code under the denials of .claude\\/settings.json, in a folder named {string}, is asked by a scripted model for these calls',
   { timeout: 180_000 },
   async function (folder: string, table: DataTable) {
-    const asked = table.hashes().map((row) => {
-      const outcome = row['outcome'];
-      assert.ok(outcome === 'refused' || outcome === 'ran', `no outcome named "${outcome}"`);
-      return { call: row['call'] ?? '', outcome } satisfies Asked;
-    });
+    const asked = askedOf(table);
     const parent = realpathSync(mkdtempSync(join(tmpdir(), 'aos-sd-')));
     this.cleanups.push(() => rmSync(parent, { recursive: true, force: true }));
     // A runtime root may hold a space or an apostrophe (tools/runtime/src/domain/root.ts): so may every path below.
-    const dir = join(parent, folder);
-    mkdirSync(dir);
-    const checkout = join(dir, 'checkout');
-    const bin = join(dir, 'bin');
-    const home = join(dir, 'home');
-    const config = join(dir, 'config');
-    for (const made of [checkout, bin, home, config]) mkdirSync(made);
-    const commands = join(dir, 'commands.txt');
-    const calls = join(dir, 'calls.jsonl');
-    // Fixed texts: the paths reach them as values of the environment, never as text of a script.
-    for (const program of ['gh', 'git']) {
-      writeFileSync(join(bin, program), `#!/bin/sh\nprintf '%s\\n' "${program} $*" >> "$TRIAL_COMMANDS"\n`);
-      chmodSync(join(bin, program), 0o755);
-    }
-    // Run before each Bash command (code.claude.com/docs/en/env-vars, CLAUDE_ENV_FILE): the stand-ins come first for
-    // the commands of the model, whatever the profile of the shell does to PATH.
-    writeFileSync(join(dir, 'env.sh'), 'export PATH="$TRIAL_BIN:$PATH"\n');
-    const { permissions } = JSON.parse(readFileSync(join(ROOT, '.claude/settings.json'), 'utf8')) as {
-      permissions: { deny: string[] };
-    };
-    writeFileSync(join(dir, 'settings.json'), JSON.stringify({ permissions: { deny: permissions.deny } }));
-    writeFileSync(
-      join(dir, 'mcp.json'),
-      JSON.stringify({
-        mcpServers: {
-          github: {
-            command: process.execPath,
-            args: [join(ROOT, 'features/support/fake-comment-mcp.mjs')],
-            env: { FAKE_TOOL: MCP_TOOLS.join(','), FAKE_CALLS: calls },
-          },
-        },
-      }),
-    );
+    const trial = trialDirectory(join(parent, folder));
+    writeStandIns(trial);
     const turns = asked.map(({ call }): ModelTurn =>
       call.startsWith(MCP_PREFIX)
         ? { tool: call, input: { body: 'x' } }
@@ -97,49 +161,16 @@ When(
     this.cleanups.push(() => model.close());
     const { exit } = await run(
       binary(),
-      [
-        '-p',
-        'Deliver the change.',
-        '--output-format',
-        'stream-json',
-        '--verbose',
-        '--settings',
-        join(dir, 'settings.json'),
-        '--strict-mcp-config',
-        '--mcp-config',
-        join(dir, 'mcp.json'),
-        '--allowedTools',
-        ['Bash', ...MCP_TOOLS.map((tool) => MCP_PREFIX + tool)].join(','),
-        '--permission-mode',
-        'default',
-        '--model',
-        'claude-opus-5-5',
-      ],
-      {
-        // Without the stand-ins: the git that Claude Code starts for itself is not a call of the model.
-        PATH: process.env['PATH'] ?? '/usr/bin:/bin',
-        HOME: home,
-        CLAUDE_CONFIG_DIR: config,
-        CLAUDE_ENV_FILE: join(dir, 'env.sh'),
-        TRIAL_BIN: bin,
-        TRIAL_COMMANDS: commands,
-        // Were a real gh ever started, it would find no account and no host.
-        GH_CONFIG_DIR: config,
-        GH_HOST: 'github.invalid',
-        ANTHROPIC_BASE_URL: model.url,
-        ANTHROPIC_API_KEY: 'fake-key-of-the-trial',
-        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
-        DISABLE_AUTOUPDATER: '1',
-        DISABLE_TELEMETRY: '1',
-      },
-      checkout,
+      claudeArguments(trial.dir),
+      claudeEnvironment(trial, model.url),
+      trial.checkout,
     );
     this.state['denial-trial'] = {
       exit,
       asked,
       results: exit === 0 ? resultOf(model.requests, asked.length) : [],
-      commands: lines(commands),
-      tools: lines(calls).map((line) => MCP_PREFIX + (JSON.parse(line) as { tool: string }).tool),
+      commands: lines(trial.commands),
+      tools: lines(trial.calls).map((line) => MCP_PREFIX + (JSON.parse(line) as { tool: string }).tool),
     } satisfies DenialTrial;
   },
 );

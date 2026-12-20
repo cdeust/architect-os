@@ -12,7 +12,19 @@ import {
 } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import type { AddressInfo } from 'node:net';
+import { answerBody } from './answer-body.js';
 import { admittedBody, type RequestPolicy } from './request-policy.js';
+import {
+  ERROR_BODY_BOUND,
+  POLICY_REFUSAL,
+  errorTypeOf,
+  jsonFieldsOf,
+  modelOf,
+  refusalLine,
+  requestSecrets,
+  upstreamReason,
+  type RequestSecrets,
+} from './upstream-reason.js';
 
 /**
  * Proxy d'authentification de l'outil 1a.0, natif, hors sandbox, sur 127.0.0.1. Seul détenteur de l'identifiant
@@ -20,7 +32,9 @@ import { admittedBody, type RequestPolicy } from './request-policy.js';
  * La sandbox ne connaît qu'un jeton de session aléatoire, présenté en `x-api-key`, refusé hors de la session (401) ; seules les routes
  * listées passent, en POST (403 sinon), avec un corps admis par la politique (`request-policy.ts`, 403 sinon), vers
  * l'amont fixe, avec l'`Authorization` remplacé. Une ligne d'`usage` par réponse (modèle, tokens, horodatage), sans
- * contenu ; un journal d'usage qui ne s'écrit plus arrête le proxy (503, cause nommée).
+ * contenu ; pour une réponse refusée par l'amont, sa raison : statut, `error.type`, message borné et cité, `request-id`
+ * (`upstream-reason.ts`, journal 284), que la session rapporte aussi à l'opérateur (`refusals`). Un journal d'usage
+ * qui ne s'écrit plus arrête le proxy (503, cause nommée).
  *
  * Pas de renouvellement OAuth ici : le jeton de rafraîchissement tourne à chaque usage, et le renouveler hors de
  * Claude Code sur l'hôte invaliderait la connexion de l'hôte. Le proxy relit le trousseau quand le jeton
@@ -81,6 +95,14 @@ export interface RelayOptions {
    */
   readonly bound?: (key: string, path: string, body: Readonly<Record<string, unknown>>) => string | null;
   readonly onUsage: (record: UsageRecord) => void;
+  /**
+   * Given, the relay keeps why the upstream refused: the record of each answer of the upstream of 400 or more carries
+   * its reason (`upstreamReason`: its message bounded and quoted, or withheld, and its request id), and is handed to it
+   * after `onUsage`. A refusal of the relay itself (its policy, the bound of a key) is no answer of the upstream: it is
+   * not handed. The proxy of 1a.0 gives one; the broker none, since the registry its records go to keeps no text of the
+   * upstream (journal 284).
+   */
+  readonly onRefusal?: (record: UsageRecord) => void;
   /** The port on 127.0.0.1; 0, the default, is a free one. */
   readonly port?: number;
 }
@@ -108,6 +130,8 @@ export interface AuthProxy {
   readonly port: number;
   /** Le jeton de session ne vaut plus rien : 401. */
   revoke(): void;
+  /** Les réponses refusées depuis le démarrage : combien, et ce que l'opérateur lit de la dernière (`refusalLine`). */
+  refusals(): { readonly count: number; readonly last?: string };
   close(): Promise<void>;
 }
 
@@ -119,8 +143,14 @@ export interface UsageRecord {
   parent?: string;
   /** Chemin de la route relayée, sans requête. */
   route?: string;
-  /** `error.type` d'une réponse en erreur ; jamais le message. */
+  /** `error.type` d'une réponse en erreur : un identifiant tel quel, tout autre texte borné et cité (`errorTypeOf`). */
   error_type?: string;
+  /** Le message de l'amont, borné et cité, pour le proxy de 1a.0 seulement (`UpstreamReason`, journal 284). */
+  error_message?: string;
+  /** Le nom de la forme d'identifiant qu'un message retenu portait, jamais son texte. */
+  error_message_withheld?: string;
+  /** Le `request-id` de la réponse de l'amont, s'il a la forme d'un identifiant. */
+  request_id?: string;
   model?: string;
   input_tokens?: number;
   output_tokens?: number;
@@ -227,11 +257,15 @@ function forwardHeaders(
   return out;
 }
 
-/** Le modèle d'une réponse, s'il est une chaîne. */
-const modelOf = (model: unknown): { model?: string } => (typeof model === 'string' ? { model } : {});
-
-/** Extrait modèle et tokens d'une réponse JSON ou SSE de l'API Messages ; jamais le contenu. */
-export function usageOf(contentType: string, body: string): Omit<UsageRecord, 'at' | 'status'> {
+/**
+ * Extrait modèle et tokens d'une réponse JSON ou SSE de l'API Messages ; jamais le contenu. Une réponse ou un événement
+ * qui n'est pas du JSON, ou qui n'en a pas les champs (`jsonFieldsOf`), ne donne rien ; aucune erreur n'est avalée.
+ */
+export function usageOf(
+  contentType: string,
+  body: string,
+  secrets: RequestSecrets,
+): Omit<UsageRecord, 'at' | 'status'> {
   const pick = (u: Record<string, unknown> | undefined) => {
     const out: Record<string, number> = {};
     for (const key of [
@@ -243,35 +277,30 @@ export function usageOf(contentType: string, body: string): Omit<UsageRecord, 'a
       if (typeof u?.[key] === 'number') out[key] = u[key] as number;
     return out;
   };
-  try {
-    if (contentType.includes('text/event-stream')) {
-      let record: Omit<UsageRecord, 'at' | 'status'> = {};
-      for (const line of body.split('\n')) {
-        if (!line.startsWith('data:')) continue;
-        const event = JSON.parse(line.slice(5)) as {
-          type?: string;
-          message?: { model?: unknown; usage?: Record<string, unknown> };
-          usage?: Record<string, unknown>;
-        };
-        if (event.type === 'message_start')
-          record = { ...record, ...modelOf(event.message?.model), ...pick(event.message?.usage) };
-        if (event.type === 'message_delta') record = { ...record, ...pick(event.usage) };
-      }
-      return record;
+  if (contentType.includes('text/event-stream')) {
+    let record: Omit<UsageRecord, 'at' | 'status'> = {};
+    for (const line of body.split('\n')) {
+      if (!line.startsWith('data:')) continue;
+      const event = jsonFieldsOf<{
+        type?: unknown;
+        message?: { model?: unknown; usage?: Record<string, unknown> };
+        usage?: Record<string, unknown>;
+      }>(line.slice(5));
+      if (event.type === 'message_start')
+        record = { ...record, ...modelOf(event.message?.model, secrets), ...pick(event.message?.usage) };
+      if (event.type === 'message_delta') record = { ...record, ...pick(event.usage) };
     }
-    const json = JSON.parse(body) as {
-      model?: unknown;
-      usage?: Record<string, unknown>;
-      error?: { type?: unknown };
-    };
-    return {
-      ...modelOf(json.model),
-      ...(typeof json.error?.type === 'string' ? { error_type: json.error.type } : {}),
-      ...pick(json.usage),
-    };
-  } catch {
-    return {};
+    return record;
   }
+  const json = jsonFieldsOf<{ model?: unknown; usage?: Record<string, unknown>; error?: { type?: unknown } }>(
+    body,
+  );
+  const errorType = errorTypeOf(json.error?.type, secrets);
+  return {
+    ...modelOf(json.model, secrets),
+    ...(errorType !== undefined ? { error_type: errorType } : {}),
+    ...pick(json.usage),
+  };
 }
 
 /** Ce que le relais d'une requête admise partage avec le proxy. */
@@ -281,6 +310,8 @@ interface Forward {
   readonly scheme: RelayOptions['scheme'];
   readonly credential: CredentialSource;
   readonly log: (record: UsageRecord) => void;
+  /** `RelayOptions.onRefusal`: given, the record of a refused answer of the upstream carries its reason. */
+  readonly onRefusal: ((record: UsageRecord) => void) | undefined;
 }
 
 /**
@@ -306,6 +337,8 @@ function relay(
 ): void {
   const path = String(req.url);
   const send = relay.upstream.protocol === 'https:' ? httpsRequest : httpRequest;
+  // The key the caller presented, its session or task token: a string, or `standing` would have refused it.
+  const presented = String(req.headers['x-api-key']);
   /** Sends the request with `token`, for `grant`. `renewable`: a refusal of this token may still be answered by another one. */
   const ask = (token: string, grant: Grant, renewable: boolean): void => {
     const outgoing = send(
@@ -316,21 +349,34 @@ function relay(
         // A refusal that may be answered by a renewed credential is held, not streamed: the client may never see it.
         const held = up.statusCode === 401 && renewable;
         if (!held) head();
-        let answer = '';
+        const status = up.statusCode ?? 0;
+        const body = answerBody(status);
         up.on('data', (chunk: Buffer) => {
-          answer += chunk.toString('utf8');
+          body.add(chunk);
           if (!held) res.write(chunk);
         });
         up.on('end', () => {
-          relay.log({
+          // A faithful upstream reflects the credential sent, and the key presented or a part of it: none is kept.
+          const secrets = requestSecrets([token, presented]);
+          const text = body.text();
+          const record: UsageRecord = {
             at: new Date().toISOString(),
-            status: up.statusCode ?? 0,
+            status,
             ...grant,
             route: path.split('?')[0],
-            ...usageOf(String(up.headers['content-type']), answer),
-          });
+            ...usageOf(String(up.headers['content-type']), body.bytes().toString('utf8'), secrets),
+            ...(relay.onRefusal !== undefined &&
+              status >= 400 &&
+              upstreamReason(text, up.headers['request-id'], secrets)),
+          };
+          relay.log(record);
+          if (status >= 400) relay.onRefusal?.(record);
           if (!held) return void res.end();
-          const refusal = () => void head().end(answer);
+          // A 401 not read stays a 401, named: a 502 would read as passing, and be retried.
+          const refusal = () =>
+            text === null
+              ? fail(res, 401, 'authentication_error', `upstream error body over ${ERROR_BODY_BOUND} bytes`)
+              : void head().end(body.bytes());
           relay.credential(token).then((renewed) => {
             if (renewed.accessToken === token) return refusal();
             // The turn of the second send: no await from here to `ask`. The key and the relay, as they stand now.
@@ -371,6 +417,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     scheme: options.scheme,
     credential: options.credential,
     log,
+    onRefusal: options.onRefusal,
   };
 
   const handle = async (req: IncomingMessage, res: ServerResponse) => {
@@ -400,7 +447,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
         status: 403,
         ...entry,
         route: path.split('?')[0],
-        error_type: 'refused_by_policy',
+        error_type: POLICY_REFUSAL,
       });
       return fail(res, 403, 'permission_error', `refused by the auth proxy: ${admitted.refusal}`);
     }
@@ -449,6 +496,7 @@ export async function startAuthProxy(options: AuthProxyOptions): Promise<AuthPro
   const { usageLog } = options;
   usageLog?.append('');
   let revoked = false;
+  let refused: { count: number; last?: string } = { count: 0 };
   const scheme = options.scheme ?? 'bearer';
   const betas = scheme === 'x-api-key' ? options.betas.filter((b) => !b.startsWith('oauth-')) : options.betas;
   const relay = await startRelay({
@@ -471,12 +519,16 @@ export async function startAuthProxy(options: AuthProxyOptions): Promise<AuthPro
         throw new Error('usage log unwritable: the auth proxy refuses every request until it restarts');
       }
     },
+    onRefusal: (record) => {
+      refused = { count: refused.count + 1, last: refusalLine(record, record.status) };
+    },
   });
   return {
     port: relay.port,
     revoke: () => {
       revoked = true;
     },
+    refusals: () => refused,
     close: () => relay.close(),
   };
 }
@@ -573,7 +625,9 @@ function oauthCredential(stdout: string): Credential {
   } catch {
     throw new Error('credential is not JSON');
   }
-  if (typeof oauth?.accessToken !== 'string') throw new Error('credential has no access token');
+  // An empty token is no credential: none of the sources of the host gives one (journal 284).
+  if (typeof oauth?.accessToken !== 'string' || oauth.accessToken === '')
+    throw new Error('credential has no access token');
   return {
     accessToken: oauth.accessToken,
     ...(typeof oauth.expiresAt === 'number' ? { expiresAt: oauth.expiresAt } : {}),

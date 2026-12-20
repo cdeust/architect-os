@@ -13,11 +13,12 @@ const text = z
       /\S/u.test(value) &&
       !/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]/u.test(value),
   );
-// Only reviewer notes are multiline. Validate without normalizing the supplied bytes.
+// Keep lines separate during validation so isolated surrogate halves cannot pair across a line break.
+// The parsed note retains the original LF or CRLF bytes.
 const reviewNote = z
   .string()
   .max(384)
-  .refine((value) => text.safeParse(value.replace(/\r?\n/gu, '')).success);
+  .refine((value) => text.safeParse(value.replace(/\r?\n/gu, ' ')).success);
 const names = z.array(text).max(32);
 const source = z.strictObject({
   path: text.refine(

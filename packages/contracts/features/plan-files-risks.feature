@@ -155,6 +155,54 @@ Feature: The files and the risks a plan proposal names, read as written and refu
       | punctuation only      | PLAN_RISK_WITHOUT_LETTER_OR_DIGIT |
       | combining marks only  | PLAN_RISK_WITHOUT_LETTER_OR_DIGIT |
 
+  Scenario Outline: every text a model or a person writes is refused by the same class of characters, by the path of its field: <character>
+    The class of the risks is the one class (packages/contracts/src/text.ts): the Define's run, requirements and criteria,
+    the goal and the verification of a proposal and of a reviewed Plan, and the scout questions of the policy refuse
+    it, each by the code point and the path of the field (journal, §282). An emoji with its presentation selector
+    U+FE0F is refused: the price of one rule.
+    Then each reader of written text refuses "<character>" by "<code point>" and the path of its field
+
+    Examples:
+      | character              | code point |
+      | tab                    | U+0009     |
+      | CR LF in a value       | U+000D     |
+      | carriage return        | U+000D     |
+      | ANSI escape            | U+001B     |
+      | C1 control             | U+009B     |
+      | right-to-left override | U+202E     |
+      | zero-width space       | U+200B     |
+      | lone surrogate         | U+D800     |
+      | private use            | U+E000     |
+      | noncharacter           | U+FFFF     |
+      | line separator         | U+2028     |
+      | paragraph separator    | U+2029     |
+      | letter and filler      | U+3164     |
+      | choseong filler        | U+115F     |
+      | jungseong filler       | U+1160     |
+      | halfwidth filler       | U+FFA0     |
+      | grapheme joiner        | U+034F     |
+      | Mongolian separator    | U+180E     |
+      | variation selector 1   | U+FE00     |
+      | emoji selector         | U+FE0F     |
+      | variation selector 17  | U+E0100    |
+      | blank Braille          | U+2800     |
+
+  Scenario: the class is Spec's, case by case, on the fixture both repositories pin
+    Spec's twin pull request (#488) wrote 65 cases in ASCII and pinned them by their SHA-256; this repository holds the
+    same bytes. Each case gives the first code point of the class in a text of several lines and in a text of one
+    line, or none: both repositories play them against their own rule (journal, §282).
+    Then the copy of Spec's fixture "unseen-characters.json" has the SHA-256 4eb980fa08f5a8649c1217129701c81f863a9a4d9964255cafbe620ec9af827c, which "unseen-characters.sha256" pins too
+    And each of its 65 cases gives the code point it names, in a text of several lines and in a text of one line
+
+  Scenario: a line break stays in a text of several lines, and is refused in a risk and in the name of a run
+    A tab is refused everywhere: the layout would show it as its code, not as written.
+    Then each reader of a text of several lines keeps a line break, the reader of the run refuses it by "U+000A" at "handoff.run_id", and both proposal readers refuse it in a risk
+
+  Scenario: a Define and a proposal written with CR LF line endings are read as written
+    No reader normalizes a line ending. Between the tokens of JSON, CR LF is white space and changes no value; inside a
+    value, a CR can only come from the escape a writer chose, and it is refused by its code point (the row above).
+    Then a Define and a proposal written with CR LF line endings are read with the same values as with LF
+
   Scenario Outline: a list of risks is refused by name by both readers: <list>
     Then both proposal readers refuse the risks list "<list>" with "<error>"
 

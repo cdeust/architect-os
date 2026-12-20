@@ -4,7 +4,7 @@
 // bound of each output channel of a session, and the two observations.
 import {
   POLICY_VERSION,
-  type EnvironmentName,
+  type RuntimeProfile,
   type OutputBound,
   type Reserve,
 } from '#runtime/domain/policy.js';
@@ -28,7 +28,7 @@ export interface Receipt {
   readonly run: string;
   readonly admittedAt: Date;
   readonly command: CommandKind;
-  readonly environment: EnvironmentName;
+  readonly environment: RuntimeProfile;
   readonly reserve: Reserve;
   /** The bound of each output channel of a session of this run. */
   readonly outputs: OutputBound;

@@ -95,8 +95,8 @@ label = 12 mono
 <path d="M431 474L431 484Q431 494 441 494L709 494Q719 494 719 484L719 474" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4" marker-end="url(#q)"/>
 </g>
 <!-- practice capture-intent -->
-<g id="practice-capture-intent" role="group" aria-label="Capture intent, p. 11-13: partial, 3 of 4 ready, gap C-2. A feature request in plain words (feature-request) · ready; Shared intent, spec and plan files (intent-committed) · gap C-2; Intent and plan forms, a capture-intent skill (intent-forms) · ready; The product owner reviews, at the Plan (product-owner-review) · ready" data-coverage="partial">
-<title>Capture intent, p. 11-13: partial, 3 of 4 ready, gap C-2. A feature request in plain words (feature-request) · ready; Shared intent, spec and plan files (intent-committed) · gap C-2; Intent and plan forms, a capture-intent skill (intent-forms) · ready; The product owner reviews, at the Plan (product-owner-review) · ready</title>
+<g id="practice-capture-intent" role="group" aria-label="Capture intent, p. 11-13: partial, 3 of 4 ready, gap C-2. A feature request in plain words (feature-request) · ready; The intent file, committed by name (intent-committed) · gap C-2; Intent and plan forms, a capture-intent skill (intent-forms) · ready; The product owner reviews, at the Plan (product-owner-review) · ready" data-coverage="partial">
+<title>Capture intent, p. 11-13: partial, 3 of 4 ready, gap C-2. A feature request in plain words (feature-request) · ready; The intent file, committed by name (intent-committed) · gap C-2; Intent and plan forms, a capture-intent skill (intent-forms) · ready; The product owner reviews, at the Plan (product-owner-review) · ready</title>
 <path d="M80 320H294Q304 320 304 330V466Q304 480 290 480H76Q66 480 66 470V334Q66 320 80 320Z" fill="#e2ddd6"/>
 <path d="M78 314H292Q302 314 302 324V460Q302 474 288 474H74Q64 474 64 464V328Q64 314 78 314Z" fill="#eae4d5" stroke="#dad5ce"/>
 <rect x="71" y="332" width="3" height="124" rx="1.5" fill="#cf6e39"/>
@@ -242,8 +242,8 @@ label = 12 mono
 <text x="1074" y="702" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">5 of 8 ready</text>
 </g>
 <!-- practice requirements-design -->
-<g id="practice-requirements-design" role="group" aria-label="Requirements &amp; design, p. 15-17: covered, 4 of 8 ready · 1 n/a. Define v1, from a pinned bundle (define-reader) · ready; The evidence desk, S.3 and S.4 (evidence-desk-next) · next; The evidence desk (evidence-desk) · ready; Explorations before the Plan (explorations) · next; A spec fired by the intent&apos;s merge (intent-merge-trigger) · n/a; A judge from another provider (other-judge) · next; plan:spec, Spec on read-only sessions (plan-spec) · ready; Spec to Step: one policy snapshot (policy-skills) · ready; A Spec release, sandboxed and gated (spec-release) · next" data-coverage="covered">
-<title>Requirements &amp; design, p. 15-17: covered, 4 of 8 ready · 1 n/a. Define v1, from a pinned bundle (define-reader) · ready; The evidence desk, S.3 and S.4 (evidence-desk-next) · next; The evidence desk (evidence-desk) · ready; Explorations before the Plan (explorations) · next; A spec fired by the intent&apos;s merge (intent-merge-trigger) · n/a; A judge from another provider (other-judge) · next; plan:spec, Spec on read-only sessions (plan-spec) · ready; Spec to Step: one policy snapshot (policy-skills) · ready; A Spec release, sandboxed and gated (spec-release) · next</title>
+<g id="practice-requirements-design" role="group" aria-label="Requirements &amp; design, p. 15-17: covered, 5 of 10 ready. Define v1, from a pinned bundle (define-reader) · ready; The evidence desk, S.3 and S.4 (evidence-desk-next) · next; The evidence desk (evidence-desk) · ready; Explorations before the Plan (explorations) · next; A merge in step/&lt;name&gt; picks the stage (intent-merge-trigger) · ready; The stage the merge picks, run on GitHub (loop-stage-jobs) · next; A judge from another provider (other-judge) · next; plan:spec, Spec on read-only sessions (plan-spec) · ready; Spec to Step: one policy snapshot (policy-skills) · ready; A Spec release, sandboxed and gated (spec-release) · next" data-coverage="covered">
+<title>Requirements &amp; design, p. 15-17: covered, 5 of 10 ready. Define v1, from a pinned bundle (define-reader) · ready; The evidence desk, S.3 and S.4 (evidence-desk-next) · next; The evidence desk (evidence-desk) · ready; Explorations before the Plan (explorations) · next; A merge in step/&lt;name&gt; picks the stage (intent-merge-trigger) · ready; The stage the merge picks, run on GitHub (loop-stage-jobs) · next; A judge from another provider (other-judge) · next; plan:spec, Spec on read-only sessions (plan-spec) · ready; Spec to Step: one policy snapshot (policy-skills) · ready; A Spec release, sandboxed and gated (spec-release) · next</title>
 <path d="M328 864H542Q552 864 552 874V1038Q552 1052 538 1052H324Q314 1052 314 1042V878Q314 864 328 864Z" fill="#e2ddd6"/>
 <path d="M326 858H540Q550 858 550 868V1032Q550 1046 536 1046H322Q312 1046 312 1036V872Q312 858 326 858Z" fill="#dce6dc" stroke="#dad5ce"/>
 <text x="330" y="898" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Requirements &amp;</text>
@@ -254,12 +254,13 @@ label = 12 mono
 <rect x="346" y="966" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
 <rect x="362" y="966" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
 <rect x="378" y="966" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
-<rect x="394" y="966" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<rect x="394" y="966" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
 <rect x="410" y="966" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
 <rect x="426" y="966" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
 <rect x="442" y="966" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
-<rect x="458" y="966" width="12" height="14" rx="3" fill="#84786f" stroke="#84786f"/>
-<text x="330" y="1002" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">4 of 8 ready · 1 n/a</text>
+<rect x="458" y="966" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<rect x="474" y="966" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
+<text x="330" y="1002" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">5 of 10 ready</text>
 </g>
 <!-- practice ci-cd -->
 <g id="practice-ci-cd" role="group" aria-label="CI/CD, p. 44-46: partial, 5 of 12 ready · 1 n/a, gap C-5b. Spec to local Git: branch delivered (deliver) · ready; The delivery gate (delivery-gate) · next; The delivery identity, from the target (delivery-identity) · ready; The host issues the delivery token (delivery-token) · next; Deploy and roll back (deploy-rollback) · n/a; A durable intent before the effect (durable-intent) · ready; The gate under the sandbox (gate-in-sandbox) · next; The gate signs its result from main (gate-signed) · next; The gate: changed-line mutation (gate) · ready; Sharded hosted CI (hosted-ci) · ready; The verdict, a required check (required-verdict) · gap C-5b; Delivery to any target, from a fork (target-delivery) · next; A sandboxed gate for a third-party tree (third-party-gate) · next" data-coverage="partial">
