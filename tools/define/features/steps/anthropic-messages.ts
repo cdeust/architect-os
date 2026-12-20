@@ -342,13 +342,24 @@ Then('the shared hosted account stops the reviewer after one {string} draft', as
         ? end
         : {
             kind: 'spawn_subagents',
-            purpose: 'draft',
+            purpose: results.length === 0 ? 'draft' : 'judge',
             batch_id: invocation.invocation_id,
             invocations: [invocation],
           };
     return JSON.stringify({ run_id, action, __page: { offset: 0, count: 1, total: 1, next_offset: null } });
   };
-  assert.deepEqual(await driveHostedDefine(host, config), { status: 'failed', run_id, action: end });
+  assert.deepEqual(await driveHostedDefine(host, config), {
+    status: 'failed',
+    run_id,
+    action: end,
+    activity: {
+      last_batch: 'judge',
+      reserved: 1,
+      received: outcome === 'served' ? 1 : 0,
+      account_refused: 1,
+      receipt_refused: outcome === 'served' ? 0 : 1,
+    },
+  });
   assert.equal(requests, 1);
   const draft =
     outcome === 'served'

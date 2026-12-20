@@ -194,15 +194,15 @@ label = 12 mono
 <!-- brick intent-merge-trigger -->
 <g id="brick-intent-merge-trigger" role="group" aria-label="From an approved intent to a Spec PR · ready" data-status="ready" data-components="tools/loop">
 <title>From an approved intent to a Spec PR · ready</title>
-<desc>§366: reserve the approved merge, run pinned Spec and send the reviewed files to the delivery App. Live proof pending.</desc>
+<desc>§381: the merge started Spec. Identity passed. Generation stopped before the App could open a Spec PR.</desc>
 <path d="M582 738H1018Q1028 738 1028 748V900Q1028 924 1004 924H568Q558 924 558 914V762Q558 738 582 738Z" fill="#e2ddd6"/>
 <path d="M580 732H1016Q1026 732 1026 742V894Q1026 918 1002 918H566Q556 918 556 908V756Q556 732 580 732Z" fill="#f8f7f2" stroke="#dad5ce"/>
 <rect x="580" y="753" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
 <text x="598" y="764" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
 <text x="1002" y="764" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">tools/loop</text>
 <text x="580" y="794" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">From an approved intent to a Spec PR</text>
-<text x="580" y="820" data-type-role="brick-text" font-size="15" fill="#4b4038">§366: reserve the approved merge, run pinned Spec and send</text>
-<text x="580" y="840" data-type-role="brick-text" font-size="15" fill="#4b4038">the reviewed files to the delivery App. Live proof pending.</text>
+<text x="580" y="820" data-type-role="brick-text" font-size="15" fill="#4b4038">§381: the merge started Spec. Identity passed. Generation</text>
+<text x="580" y="840" data-type-role="brick-text" font-size="15" fill="#4b4038">stopped before the App could open a Spec PR.</text>
 <text x="580" y="900" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Requirements &amp; design, p. 16</text>
 </g>
 <!-- place intent-spec 5 -->

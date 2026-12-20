@@ -1,0 +1,42 @@
+// Match only known categories from the pinned Spec producer (§381). No producer text is public.
+function category(reason) {
+  if (reason.startsWith('review_budget_exceeded:')) return 'verdict_budget';
+  if (reason.startsWith('review_share:')) return 'review_capacity';
+  if (reason.startsWith('route_refused (')) return 'model_route';
+  if (reason.startsWith('semantic_review:')) return 'scope_review';
+  if (reason === 'hard-output score is 0.00') return 'hard_output';
+  if (/^[0-9]+ section\(s\) failed validation$/.test(reason)) return 'section_validation';
+  if (/^[0-9]+ critical deterministic violation\(s\)$/.test(reason)) return 'critical_violation';
+  if (/^[0-9]+ claim\(s\) carry a blocked verdict /.test(reason)) return 'blocked_verdict';
+  if (/^[0-9]+ claim\(s\) show cross-model judge disagreement:/.test(reason)) return 'judge_disagreement';
+  if (/^Only [0-9]+% of subjective claims received a judge verdict /.test(reason)) return 'judge_coverage';
+  return 'unclassified';
+}
+
+export function requireReviewedDefine({ status, action, activity }) {
+  if (status === 'define_reviewed') return;
+  if (status !== 'failed' && status !== 'needs_attention') throw Error('SPEC_GENERATION_FAILED');
+  const reasons = status === 'failed' ? [action.reason] : action.outcome.reasons;
+  const categories = [...new Set(reasons.map(category))];
+  // The trusted driver constructs activity from its own reservations and validated receipt variants.
+  console.error(JSON.stringify({ activity, categories }));
+  throw Error(status === 'failed' ? 'SPEC_DEFINE_FAILED' : 'SPEC_DEFINE_NEEDS_ATTENTION');
+}
+
+const publicCodes = new Set([
+  'SPEC_ATTEMPT_MISMATCH',
+  'SPEC_DECISION_INVALID',
+  'SPEC_DEFINE_FAILED',
+  'SPEC_DEFINE_NEEDS_ATTENTION',
+  'SPEC_FEDERATION_REFUSED',
+  'SPEC_INTENT_CHANGED',
+  'SPEC_INTENT_FILE_INVALID',
+  'SPEC_PROPOSAL_EXISTS',
+  'SPEC_TARGET_UNSUPPORTED',
+  'SPEC_UNEXPECTED_QUESTION',
+]);
+
+export function publicGenerationError(error) {
+  const code = error?.message;
+  return publicCodes.has(code) ? code : 'SPEC_GENERATION_FAILED';
+}

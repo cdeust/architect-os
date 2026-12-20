@@ -99,7 +99,7 @@ Four questions, each answered step by step from the code it names. Every view is
 
 [Every stage PR and revert](docs/design/journal/353.md) needs approval of the exact head and a merge by a declared developer. An outstanding change request from a declared developer blocks progression. Merging a reviewed revert of the Spec selects Spec again at a new revision.
 
-**Verification pending.** The [offline scenarios](docs/design/journal/366.md) exercise generation and delivery. A live intent merge still needs to demonstrate the resulting Spec PR. Merging the Spec selects Plan. The hosted Plan and Build jobs remain [on the roadmap](docs/technical-reference.md#what-comes-next).
+**GitHub verification in progress.** [Intent #357](https://github.com/cdeust/architect-os/pull/357) triggered [Spec generation](https://github.com/cdeust/architect-os/actions/runs/50587819587). Federation succeeded. Generation stopped before publication, and the original log cannot identify the cause. The [job diagnostics](docs/design/journal/381.md) now distinguish an execution failure from a completed review that needs attention. A live Spec PR remains to be demonstrated. Merging the Spec selects Plan. The hosted Plan and Build jobs remain [on the roadmap](docs/technical-reference.md#what-comes-next).
 
 The [Codebase reader and Define driver](docs/design/journal/348.md) can bind exact symbol matches from a selected Git tree to drafting and independent review. An [isolated delivery trial](https://github.com/cdeust/aos-witness/pull/9) also confirmed publication and an independent verdict on the same commit. The trial ran without a model.
 

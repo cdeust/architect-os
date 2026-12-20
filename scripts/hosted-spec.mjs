@@ -1,4 +1,5 @@
 import './require-run.mjs';
+import { publicGenerationError, requireReviewedDefine } from './define-refusal.mjs';
 import producer from '../tools/define/producer.json' with { type: 'json' };
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -77,7 +78,7 @@ async function generate(env) {
     settings,
     model,
   );
-  if (result.status !== 'define_reviewed') throw Error('SPEC_REVIEW_REQUIRED');
+  requireReviewedDefine(result);
   const expected = {
     step,
     accepted_intent_v1: accepted,
@@ -95,6 +96,6 @@ try {
   await generate(process.env);
 } catch (error) {
   // Neither raw model content nor provider and forge errors belong to a public job log.
-  console.error(/^SPEC_[A-Z_]+$/.test(error.message) ? error.message : 'SPEC_GENERATION_FAILED');
+  console.error(publicGenerationError(error));
   process.exitCode = 1;
 }

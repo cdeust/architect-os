@@ -197,6 +197,22 @@ function servedAnotherModel(state: SpecHostJournal, { session_id, model }: SpecR
   );
 }
 
+// The host reserves the whole batch or none. Only dispatched turns can have receipts (§381).
+function batchActivity({ history }: SpecHostJournal) {
+  const activity = { last_batch: 'none', reserved: 0, received: 0, account_refused: 0, receipt_refused: 0 };
+  for (const { action, reservations, receipts } of history) {
+    if (action.kind !== 'spawn_subagents') continue;
+    activity.last_batch = action.purpose;
+    activity.reserved += reservations.length;
+    activity.account_refused += action.invocations.length - reservations.length;
+    for (const response of receipts) {
+      if ('model_receipt' in response) activity.received++;
+      else activity.receipt_refused++;
+    }
+  }
+  return activity;
+}
+
 function quotaRefusals(action: Batch) {
   return action.invocations.map(({ invocation_id }) => ({
     invocation_id,
@@ -522,10 +538,16 @@ async function drive(
       throw Error('SPEC_PENDING_ACTION_CHANGED');
     }
 
-    if (action.kind === 'failed') return { status: 'failed' as const, run_id, action };
+    if (action.kind === 'failed')
+      return { status: 'failed' as const, run_id, action, ...(stage && { activity: batchActivity(state) }) };
     if (action.kind === 'done') {
       if (action.outcome.status === 'needs_attention')
-        return { status: 'needs_attention' as const, run_id, action };
+        return {
+          status: 'needs_attention' as const,
+          run_id,
+          action,
+          ...(stage && { activity: batchActivity(state) }),
+        };
       // Spec signs the compact JSON file with its LF, while the MCP text part omits the LF.
       const define = (await host.call('get_pipeline_state', { run_id, format: 'define_handoff_v1' })) + '\n';
       if (stage) {

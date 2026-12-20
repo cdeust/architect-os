@@ -515,6 +515,7 @@ async function exerciseHosted(context: PlanningWorld, change?: string, code?: st
     const outcome = await run().catch((error: unknown) => error);
     assert.deepEqual(outcome, {
       status: 'needs_attention',
+      activity: { last_batch: 'none', reserved: 0, received: 0, account_refused: 0, receipt_refused: 0 },
       run_id: 'run_fixture_native',
       action: {
         kind: 'done',

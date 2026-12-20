@@ -23,3 +23,20 @@ Feature: A hosted Define starts only for a new proposal
       | a partial rerun        | SPEC_ATTEMPT_MISMATCH   |
       | an existing proposal   | SPEC_PROPOSAL_EXISTS    |
       | an unreadable proposal | SPEC_GENERATION_FAILED  |
+
+  Scenario Outline: Only a reviewed result can proceed and no private text enters a public log
+    Then the hosted Define outcome "<case>" emits only "<code>" and "<categories>"
+
+    Examples:
+      | case               | code                        | categories                                                     |
+      | budget             | SPEC_DEFINE_FAILED          | verdict_budget                                                 |
+      | capacity           | SPEC_DEFINE_FAILED          | review_capacity                                                |
+      | route              | SPEC_DEFINE_FAILED          | model_route                                                    |
+      | unknown failure    | SPEC_DEFINE_FAILED          | unclassified                                                   |
+      | scope and sections | SPEC_DEFINE_NEEDS_ATTENTION | scope_review,section_validation,critical_violation,hard_output |
+      | judgments          | SPEC_DEFINE_NEEDS_ATTENTION | blocked_verdict,judge_disagreement,judge_coverage,unclassified |
+      | no reason          | SPEC_DEFINE_NEEDS_ATTENTION | none                                                           |
+      | unexpected status  | SPEC_GENERATION_FAILED      | none                                                           |
+      | private exception  | SPEC_GENERATION_FAILED      | none                                                           |
+      | no exception text  | SPEC_GENERATION_FAILED      | none                                                           |
+      | reviewed           | publish                     | none                                                           |
