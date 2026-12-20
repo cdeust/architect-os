@@ -7,6 +7,7 @@ import { REPOSITORY, type DeliverWorld } from './support.js';
 
 const FAKE_GH = `${REPOSITORY}tools/deliver/fixtures/fake-gh.mjs`;
 export const REPO = 'cdeust/architect-os';
+export const PORT_BODY = '@someone closes #1\n';
 
 /** What the scripted client answers to one call (see `fixtures/fake-gh.mjs`). */
 interface Answer {
@@ -70,6 +71,7 @@ export const pullText = (number: number, head: string, sha: string, draft = fals
   number,
   html_url: `https://github.com/${REPO}/pull/${number}`,
   state: 'open',
+  body: '@fixture:posted-body@',
   draft,
   head: { ref: head, sha, repo: { full_name: REPO } },
   base: { ref: DESTINATION },
@@ -213,7 +215,10 @@ export function ghForge(world: DeliverWorld, workflow = 'gate'): GhForgeFixture 
     hasPullBy(author: string, head: string, hash: string) {
       this.hasBranch(head, hash);
       const number = [...pulls.values()].flat().length + 1;
-      pulls.set(head, [...(pulls.get(head) ?? []), pullText(number, head, hash, false, author)]);
+      pulls.set(head, [
+        ...(pulls.get(head) ?? []),
+        { ...pullText(number, head, hash, false, author), body: PORT_BODY },
+      ]);
       listPulls(head);
     },
     refusesPullRequests() {

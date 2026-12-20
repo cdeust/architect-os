@@ -20,6 +20,7 @@ interface Pull {
   head: string;
   base: string;
   draft: boolean;
+  body?: string;
   /** The account that opened it: the one the forge answered for then, empty when it did not say. */
   author: string;
 }
@@ -93,8 +94,8 @@ export class InMemoryForge implements Forge {
   }
 
   /** A pull request another account opened, not as a draft, from `head` to `base`. */
-  openAs(author: string, head: string, base: string): void {
-    this.pulls.push({ number: this.pulls.length + 1, head, base, draft: false, author });
+  openAs(author: string, head: string, base: string, body: string): void {
+    this.pulls.push({ number: this.pulls.length + 1, head, base, draft: false, author, body });
   }
 
   run(
@@ -154,12 +155,21 @@ export class InMemoryForge implements Forge {
       return { ok: false, reason: 'une pull request en brouillon est ouverte pour cette tête' };
     }
     if (open !== undefined) {
+      if (open.body !== request.body)
+        return { ok: false, reason: 'le corps de la pull request diffère du texte demandé' };
       return { ok: true, number: open.number, url: this.address(open), created: false, author: open.author };
     }
     if (this.refusing === 'refused') return { ok: false, reason: 'la forge a refusé la pull request' };
     if (this.refusing === 'merged')
       return { ok: false, reason: 'la destination contient déjà le commit livré' };
-    const pull: Pull = { number: this.pulls.length + 1, head, base, draft: false, author: this.acting ?? '' };
+    const pull: Pull = {
+      number: this.pulls.length + 1,
+      head,
+      base,
+      draft: false,
+      author: this.acting ?? '',
+      body: request.body,
+    };
     this.pulls.push(pull);
     if (this.interrupting === 'after') {
       this.interrupting = undefined;

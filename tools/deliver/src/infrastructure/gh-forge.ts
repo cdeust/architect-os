@@ -74,6 +74,7 @@ function pullSchema() {
   return z.object({
     number: idSchema(),
     html_url: z.string(),
+    body: z.string().nullish(),
     state: z.string(),
     draft: z.boolean(),
     head: z.object({
@@ -416,6 +417,9 @@ export class GhForge implements Forge {
     if (pull.head.sha !== request.hash) {
       return { ok: false, reason: "la tête de la branche de travail n'est pas le commit livré" };
     }
+    // The delivery journal commits to the complete raw Markdown. Never repair an author's edit.
+    if (pull.body !== request.body)
+      return { ok: false, reason: 'le corps de la pull request diffère du texte demandé' };
     return { ok: true, number: pull.number, url: pull.html_url, created, author: pull.user.login };
   }
 

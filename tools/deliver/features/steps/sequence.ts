@@ -332,10 +332,23 @@ Given('the forge of the delivery does not say whom it answers for', function () 
   scene(this).forge.acting = undefined;
 });
 
+function deliveryReport(s: Scene) {
+  return pullRequestBody(STEP_REPORT, recordFor(s.parent), {
+    repository: 'cdeust/architect-os',
+    hash: s.commit,
+    name: 'step',
+    requires: s.target.requires,
+    appendOnly: s.target.appendOnly,
+    targetDigests: { admittedSha256: DEFAULT_TARGET_SHA, appliedSha256: s.targetSha256 },
+    stepFiles: [RECORD, STEP_REPORT_PATH],
+  });
+}
+
 Given(
   'the account {string} opened a pull request from {string} to {string}',
   function (author: string, head: string, base: string) {
-    scene(this).forge.openAs(author, head, base);
+    const s = scene(this);
+    s.forge.openAs(author, head, base, deliveryReport(s));
   },
 );
 
@@ -673,18 +686,7 @@ Then(
         { head: request.head, base: request.base, hash: request.hash, title: request.title },
         { head, base, hash: commit, title },
       );
-      assert.equal(
-        request.body,
-        pullRequestBody(STEP_REPORT, recordFor(scene(this).parent), {
-          repository: 'cdeust/architect-os',
-          hash: commit,
-          name: 'step',
-          requires: scene(this).target.requires,
-          appendOnly: scene(this).target.appendOnly,
-          targetDigests: { admittedSha256: DEFAULT_TARGET_SHA, appliedSha256: scene(this).targetSha256 },
-          stepFiles: [RECORD, STEP_REPORT_PATH],
-        }),
-      );
+      assert.equal(request.body, deliveryReport(scene(this)));
     }
   },
 );
@@ -1021,3 +1023,17 @@ Then(
     assert.equal(said, expected);
   },
 );
+
+When('the author edits the open delivery report', function () {
+  const [pull] = scene(this).forge.pulls;
+  assert.ok(pull);
+  pull.body = 'Edited by the author';
+});
+Then('the delivery keeps the edited report without recording a published pull request', function () {
+  const { forge, result } = scene(this);
+  assert.deepEqual(
+    forge.pulls.map((pull) => pull.body),
+    ['Edited by the author'],
+  );
+  assert.ok(result && !('pullRequest' in result));
+});

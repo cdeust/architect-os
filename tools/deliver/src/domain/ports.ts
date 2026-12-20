@@ -52,6 +52,7 @@ export type PullRequestRefusal =
   | 'une pull request en brouillon est ouverte pour cette tête'
   | 'la destination contient déjà le commit livré'
   | 'la forge a refusé la pull request'
+  | 'le corps de la pull request diffère du texte demandé'
   | 'une pull request de cette tête est ouverte par un autre compte';
 
 /** What `Forge.openPullRequest` is asked: every value comes from the target description, the commit or the host. */
@@ -162,7 +163,8 @@ export interface Forge {
   /**
    * Opens a pull request from `head` to `base`, never as a draft, and never merges it. The open pull request of the same
    * head and base is given back, not doubled (`created` false), with the account that opened it (`author`). Nothing
-   * is opened when the forge does not see `head` at `hash`.
+   * is opened when the forge does not see `head` at `hash`. The raw body must match the request on creation and
+   * reuse. A divergence never authorizes editing the pull request.
    */
   openPullRequest(request: PullRequestRequest): PullRequestResult;
 }

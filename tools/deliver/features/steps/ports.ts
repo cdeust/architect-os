@@ -35,7 +35,7 @@ import {
   type ProgressFixture,
   type RepositoryFixture,
 } from './fixtures.js';
-import { ghForge, REPO } from './gh-fixture.js';
+import { ghForge, PORT_BODY, REPO } from './gh-fixture.js';
 import { gitFixture } from './git-fixture.js';
 import { fileLog, processGate, streamProgress, timerClock } from './process-fixtures.js';
 import { Given, Then, When, type DeliverWorld } from './support.js';
@@ -117,7 +117,7 @@ function inMemoryForge(): ForgeFixture {
     },
     hasPullBy: (author, head, hash) => {
       forge.remote.set(head, hash);
-      forge.openAs(author, head, DESTINATION);
+      forge.openAs(author, head, DESTINATION, PORT_BODY);
     },
     refusesPullRequests: () => void (forge.refusing = 'refused'),
     answersMerged: () => void (forge.refusing = 'merged'),
@@ -414,7 +414,7 @@ function askPull(world: DeliverWorld, head: string, base: string, hash: string):
       base,
       hash,
       title: 'Deliver the step step',
-      body: '@someone closes #1\n',
+      body: PORT_BODY,
     }),
   );
   world.state['portPulls'] = results;

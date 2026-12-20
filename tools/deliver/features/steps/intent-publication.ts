@@ -90,7 +90,11 @@ Given('the launcher and the forge for a {string} intent', function (condition: s
     a.deps = { ...a.deps, env: { ARCHITECT_OS_HOST_XDG_CONFIG_HOME: 'invalid' } };
   this.state['proposal'] = a;
   const prefix = 'repos/' + REPO + '/';
-  const pr = { ...pullText(7, HEAD, TIP), base: { ref: STEP } };
+  const pr = {
+    ...pullText(7, HEAD, TIP),
+    base: { ref: STEP },
+    body: 'Review steps/_review/demo/intent.md. A different declared developer must approve this revision before merge.',
+  };
   const answers = gh.prefix[1]!;
   const api = JSON.parse(readFileSync(answers, 'utf8'));
   const refs = prefix + 'git/matching-refs/heads/';
