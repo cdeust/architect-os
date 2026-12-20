@@ -234,14 +234,31 @@ When('the delivery repository fetches', function () {
   repo(this).repository.fetch();
 });
 
+When('I create the delivery branch {string} at commit {string}', function (branch: string, label: string) {
+  const { repository, hashOf } = repo(this);
+  this.state['portPush'] = repository.push(hashOf(label), branch, true);
+});
+
 When('I push the commit {string} to the delivery branch {string}', function (label: string, branch: string) {
   const { repository, hashOf } = repo(this);
   this.state['portPush'] = repository.push(hashOf(label), branch);
 });
 
-When('I delete the delivery remote branch {string}', function (branch: string) {
-  repo(this).repository.deleteRemoteBranch(branch);
-});
+Then(
+  'deleting the delivery branch {string} at stale commit {string} is refused',
+  function (branch: string, label: string) {
+    const { repository, hashOf } = repo(this);
+    assert.throws(() => repository.deleteRemoteBranch(branch, hashOf(label)));
+  },
+);
+
+When(
+  'I delete the delivery remote branch {string} at commit {string}',
+  function (branch: string, label: string) {
+    const { repository, hashOf } = repo(this);
+    repository.deleteRemoteBranch(branch, hashOf(label));
+  },
+);
 
 Then('the delivery repository head is 40 lower-case hexadecimal characters', function () {
   assert.match(repo(this).repository.head(), /^[0-9a-f]{40}$/);

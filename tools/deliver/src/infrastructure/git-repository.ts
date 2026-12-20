@@ -192,14 +192,26 @@ export class GitRepository implements Repository {
     return this.run(['merge-base', '--is-ancestor', ancestor, descendant], 1).status === 0;
   }
 
-  push(hash: string, branch: string): 'pushed' | 'refused' {
-    const { status } = this.start([
+  push(hash: string, branch: string, createOnly?: true): 'pushed' | 'refused' {
+    const ref = `refs/heads/${branch}`;
+    const { status, out } = this.start([
       'push',
-      '--quiet',
+      createOnly ? '--porcelain' : '--quiet',
       '--recurse-submodules=no',
+      ...(createOnly ? [`--force-with-lease=${ref}:`] : []),
       this.remote as string,
-      `${hash}:refs/heads/${branch}`,
+      `${hash}:${ref}`,
     ]);
+    // An identical existing ref may be reported as up to date even with an empty lease.
+    // Git's porcelain marks only a newly created ref with '*'. https://git-scm.com/docs/git-push#_output
+    if (
+      createOnly &&
+      !out
+        .toString()
+        .split('\n')
+        .some((line) => line.startsWith(`*\t${hash}:${ref}\t`))
+    )
+      return 'refused';
     return status === 0 ? 'pushed' : 'refused';
   }
 
@@ -221,8 +233,16 @@ export class GitRepository implements Repository {
     return treeEntries(this.run(['ls-tree', '-r', '-z', '--full-tree', hash]).out, matches);
   }
 
-  deleteRemoteBranch(branch: string): void {
-    this.run(['push', '--quiet', '--recurse-submodules=no', this.remote as string, `:refs/heads/${branch}`]);
+  deleteRemoteBranch(branch: string, expected: string): void {
+    const ref = `refs/heads/${branch}`;
+    this.run([
+      'push',
+      '--quiet',
+      '--recurse-submodules=no',
+      `--force-with-lease=${ref}:${expected}`,
+      this.remote as string,
+      `:${ref}`,
+    ]);
   }
 
   /** Runs git; an exit code other than 0 and the ones `allowed` throws. */

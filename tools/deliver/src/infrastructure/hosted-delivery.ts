@@ -50,7 +50,7 @@ export function buildAttempt(env: Readonly<Record<string, string | undefined>>, 
     attempt: context.GITHUB_RUN_ATTEMPT,
     // The trigger may include a subsequent report. It is the exact event head, checked against
     // the live branch by verifyBuildDispatch, and need not be the approved Plan commit.
-    delivery: { name: step, until: 'end' as const },
+    delivery: { name: step, until: 'end' as const, trialPerCommit: true as const },
     branch: 'step/' + step,
     head: context.STEP_HEAD_SHA,
     hash: commit,

@@ -163,7 +163,7 @@ const calls: Record<string, (repository: Repository) => unknown> = {
   remoteHead: (repository) => repository.remoteHead('main'),
   isAncestor: (repository) => repository.isAncestor('aaa', 'bbb'),
   push: (repository) => repository.push('aaa', 'main'),
-  deleteRemoteBranch: (repository) => repository.deleteRemoteBranch('main'),
+  deleteRemoteBranch: (repository) => repository.deleteRemoteBranch('main', 'a'.repeat(40)),
   committedFile: (repository) => repository.committedFile('aaa', 'steps/a/record.json'),
   committedEntries: (repository) => repository.committedEntries('aaa', 'steps'),
   changedPaths: (repository) => repository.changedPaths('aaa', 'bbb'),
@@ -216,7 +216,7 @@ Then('calling {string} on the delivery repository throws {string}', function (na
 Then(
   'deleting the delivery remote branch {string} throws {string}',
   function (branch: string, message: string) {
-    assert.throws(() => repositoryOf(this).deleteRemoteBranch(branch), { message });
+    assert.throws(() => repositoryOf(this).deleteRemoteBranch(branch, 'a'.repeat(40)), { message });
   },
 );
 

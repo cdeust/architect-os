@@ -168,9 +168,41 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
       Given a delivery repository of the <adapter> adapter
       And the delivery repository holds the commit "c1"
       And the delivery remote holds the branch "trial" at the commit "c1"
-      When I delete the delivery remote branch "trial"
+      When I delete the delivery remote branch "trial" at commit "c1"
       And the delivery repository fetches
       Then the delivery remote head of "trial" is undefined
+
+      Examples:
+        | adapter   |
+        | in-memory |
+        | git       |
+
+    Scenario Outline: only an actual creation gives ownership of a hosted trial
+      Given a delivery repository of the <adapter> adapter
+      And the delivery repository holds the commit "c1"
+      And the delivery repository holds the commit "c2" after "c1"
+      When I create the delivery branch "trial" at commit "c1"
+      Then the delivery push answered "pushed"
+      When I create the delivery branch "trial" at commit "c1"
+      Then the delivery push answered "refused"
+      When I create the delivery branch "trial" at commit "c2"
+      Then the delivery push answered "refused"
+      When the delivery repository fetches
+      Then the delivery remote head of "trial" is the commit "c1"
+
+      Examples:
+        | adapter   |
+        | in-memory |
+        | git       |
+
+    Scenario Outline: cleanup cannot delete a trial that no longer points at the published commit
+      Given a delivery repository of the <adapter> adapter
+      And the delivery repository holds the commit "c1"
+      And the delivery repository holds the commit "c2" after "c1"
+      And the delivery remote holds the branch "trial" at the commit "c2"
+      Then deleting the delivery branch "trial" at stale commit "c1" is refused
+      When the delivery repository fetches
+      Then the delivery remote head of "trial" is the commit "c2"
 
       Examples:
         | adapter   |
@@ -255,7 +287,7 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         | remoteHead         | --no-replace-objects --no-optional-locks --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.ignoreSubmodules=all -c core.attributesFile=/dev/null rev-parse --verify --quiet refs/remotes/origin/main^{commit} |
         | isAncestor         | --no-replace-objects --no-optional-locks --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.ignoreSubmodules=all -c core.attributesFile=/dev/null merge-base --is-ancestor aaa bbb |
         | push               | --no-replace-objects --no-optional-locks --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.ignoreSubmodules=all -c core.attributesFile=/dev/null push --quiet --recurse-submodules=no origin aaa:refs/heads/main |
-        | deleteRemoteBranch | --no-replace-objects --no-optional-locks --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.ignoreSubmodules=all -c core.attributesFile=/dev/null push --quiet --recurse-submodules=no origin :refs/heads/main |
+        | deleteRemoteBranch | --no-replace-objects --no-optional-locks --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.ignoreSubmodules=all -c core.attributesFile=/dev/null push --quiet --recurse-submodules=no --force-with-lease=refs/heads/main:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa origin :refs/heads/main |
         | committedFile      | --no-replace-objects --no-optional-locks --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.ignoreSubmodules=all -c core.attributesFile=/dev/null ls-tree -r -z --full-tree aaa |
         | committedEntries   | --no-replace-objects --no-optional-locks --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.ignoreSubmodules=all -c core.attributesFile=/dev/null ls-tree -r -z --full-tree aaa |
         | changedPaths       | --no-replace-objects --no-optional-locks --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 -c core.fsmonitor=false -c core.hooksPath=/dev/null -c diff.ignoreSubmodules=all -c core.attributesFile=/dev/null diff-tree -r -z --name-only --no-renames --ignore-submodules=all aaa bbb |

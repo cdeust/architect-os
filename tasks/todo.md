@@ -450,6 +450,10 @@ Les contrats des workflows et du paquet passent localement. Sur 1 454 scénarios
 
 ## Suite du parcours
 
-- [ ] §384. Vérifier la reprise après un essai interrompu et protéger la branche d’essai contre un déplacement pendant le rangement.
+- [x] §384. Vérifier la reprise après un essai interrompu et protéger la branche d’essai contre un déplacement pendant le rangement.
 - [ ] Confirmer sur GitHub le parcours complet, les décisions aux fusions et le retour arrière.
 - [ ] Une fois ce parcours démontré, confronter les trois README à ses preuves. Mettre à jour le texte, les sources des schémas et leurs rendus dans Architect OS, ai-architect-mcp-spec et ai-architect-mcp-codebase.
+
+### Revue
+
+Trois scénarios ont reproduit la collision et le retrait d’une branche déplacée. Après correction, les 33 scénarios ciblés passent avec leurs 104 étapes et le typage est vert. Le [journal](../docs/design/journal/384.md) distingue les observations sur Git et la vérification hébergée restante.

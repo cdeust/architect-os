@@ -38,6 +38,9 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
   git.commit('revert', 'report');
   const reverted = git.hashOf('revert');
   git.checkout('h1');
+  const previous = 'sentinel/gate-1a-step';
+  if (kind === 'previous failed trial')
+    git.git(git.work, 'push', '--quiet', git.bare, reverted + ':refs/heads/' + previous);
   git.git(
     git.work,
     'push',
@@ -130,6 +133,23 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
     gh.answers('attempt', '42/1', { stdout: JSON.stringify(pages) });
   }
   if (kind === 'red trial CI') gh.hasRun(commit, { id: 42, completed: true, jobs: [] });
+  const trial = 'sentinel/gate-1a-' + commit + '-step';
+  if (kind === 'occupied trial')
+    git.git(git.work, 'push', '--quiet', git.bare, commit + ':refs/heads/' + trial);
+  gh.answers('runs', commit, {
+    stdout: JSON.stringify({
+      workflow_runs: [
+        {
+          id: 42,
+          name: target.requires.ci.workflow,
+          head_sha: commit,
+          event: 'push',
+          head_branch: trial,
+          status: 'completed',
+        },
+      ],
+    }),
+  });
   const hash = kind === 'other build' ? parent : commit;
   const execution = kind === 'other parent' ? commit : parent;
   const deps = commandDependencies(c, '', 'launcher');
@@ -163,13 +183,15 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
   });
   const published = effect === 'published';
   assert.equal(code, published ? 0 : 1, kind + ': ' + c.stdout + c.stderr);
+  if (kind === 'previous failed trial')
+    assert.equal(git.git(git.bare, 'rev-parse', 'refs/heads/' + previous).trim(), reverted);
   const remote = git
     .git(git.bare, 'for-each-ref', '--format=%(refname:short)', 'refs/heads')
     .trim()
     .split('\n');
   assert.deepEqual(
-    remote.filter((name) => name !== 'step/step'),
-    published ? ['deliver/step', 'main'] : effect === 'trial' ? ['main', 'sentinel/gate-1a-step'] : ['main'],
+    remote.filter((name) => name !== 'step/step' && !(kind === 'previous failed trial' && name === previous)),
+    published ? ['deliver/step', 'main'] : effect === 'trial' ? ['main', trial] : ['main'],
   );
   assert.equal(gh.created().length, published ? 1 : 0);
   assert.equal(
@@ -232,7 +254,7 @@ Then('every hosted publication binding is required', function () {
     attempt: 2,
     hash: commit,
     destination: base,
-    delivery: { name: 'step', until: 'end' },
+    delivery: { name: 'step', until: 'end', trialPerCommit: true },
     branch: 'step/step',
     head: parent,
   });

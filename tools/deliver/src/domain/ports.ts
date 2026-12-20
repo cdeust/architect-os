@@ -120,8 +120,8 @@ export interface Repository {
   /** The hash of the branch on the remote, as last fetched. */
   remoteHead(branch: string): string | undefined;
   isAncestor(ancestor: string, descendant: string): boolean;
-  /** Never forced: `refused` when the remote branch is not an ancestor of `hash`, and then it is left as it was. */
-  push(hash: string, branch: string): 'pushed' | 'refused';
+  /** Fast-forward only. A hosted trial must create a new ref, including when a prior ref already has the same SHA. */
+  push(hash: string, branch: string, createOnly?: true): 'pushed' | 'refused';
   /**
    * The bytes of the regular file at `path` in the tree of the commit `hash`, as that commit records it, whatever the
    * checkout holds; undefined when the commit has no regular file there.
@@ -133,7 +133,8 @@ export interface Repository {
    * regular file. Empty when the commit records nothing there.
    */
   committedEntries(hash: string, path: string): readonly { path: string; regular: boolean }[];
-  deleteRemoteBranch(branch: string): void;
+  /** Refuse removal if the trial no longer points at the commit this delivery pushed. */
+  deleteRemoteBranch(branch: string, expected: string): void;
 }
 
 export interface Forge {
