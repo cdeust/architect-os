@@ -5,6 +5,7 @@
 // decision, a refusal included, published; 2: the event or the description refused, nothing read of the forge; 3: the
 // forge could not be read or written.
 import { isUtf8 } from 'node:buffer';
+import { isDeepStrictEqual } from 'node:util';
 import { createHash } from 'node:crypto';
 import { appendFileSync, readFileSync } from 'node:fs';
 import {
@@ -13,7 +14,6 @@ import {
   parseIntentForm,
   INTENT_MAX_BYTES,
   type AcceptedIntent,
-  type IntentForm,
 } from '@architect-os/contracts';
 import { documentPath } from './domain/chain.js';
 import { parseLoopTarget } from '@architect-os/sandbox/delivery-target';
@@ -60,8 +60,10 @@ export function loopDependencies(proc: {
   };
 }
 
+type LoopInputs = Pick<LoopDependencies, 'env' | 'readText'>;
+
 /** The context of the decision, from the event and the description; or why there is none. */
-function contextOf(deps: LoopDependencies): { context: LoopContext; access: GitHubAccess } | string {
+function contextOf(deps: LoopInputs): { context: LoopContext; access: GitHubAccess } | string {
   const { GITHUB_EVENT_PATH, GITHUB_REPOSITORY, GITHUB_TOKEN, GITHUB_API_URL } = deps.env;
   if (!GITHUB_EVENT_PATH || !GITHUB_REPOSITORY || !GITHUB_TOKEN || !GITHUB_API_URL)
     return 'LOOP_ENVIRONMENT_MISSING';
@@ -78,7 +80,7 @@ function contextOf(deps: LoopDependencies): { context: LoopContext; access: GitH
   };
 }
 
-function readJson(deps: LoopDependencies, path: string): unknown {
+function readJson(deps: LoopInputs, path: string): unknown {
   try {
     return JSON.parse(deps.readText(path));
   } catch {
@@ -100,8 +102,9 @@ async function bindIntent(
   reader: ForgeReader,
   name: string,
   commit: string,
-  form: IntentForm,
+  inputs: LoopInputs,
 ): Promise<AcceptedIntent | 'LOOP_INTENT_FILE_INVALID' | 'LOOP_INTENT_INVALID'> {
+  const form = parseIntentForm(readJson(inputs, 'tools/plan/intent-form.json'));
   const bytes = await reader.file(commit, documentPath(name, 'intent'), INTENT_MAX_BYTES);
   if (!bytes) return 'LOOP_INTENT_FILE_INVALID';
   if (!isUtf8(bytes)) return 'LOOP_INTENT_INVALID';
@@ -115,6 +118,41 @@ async function bindIntent(
   } catch {
     return 'LOOP_INTENT_INVALID';
   }
+}
+
+/** Job outputs are expectations only. The reader of the seven files needs these four values from the forge. */
+export interface BuildDispatch {
+  readonly step: string;
+  readonly execution_sha: string;
+  readonly base_sha: string;
+  readonly accepted_intent_v1: AcceptedIntent;
+}
+
+/**
+ * Re-read the event, launcher target, current PR reviews and merge history on GitHub (§372).
+ * This returns input coordinates only. Nothing here issues approval or writes a check.
+ */
+export async function verifyBuildDispatch(
+  expected: BuildDispatch,
+  inputs: LoopInputs,
+): Promise<BuildDispatch> {
+  const found = contextOf(inputs);
+  if (typeof found === 'string') throw Error(found);
+  const reader = new GitHubForge(found.access);
+  const decision = await decide(reader, found.context);
+  if ('refusal' in decision) throw Error(decision.refusal);
+  if (decision.stage !== 'build') throw Error('LOOP_BUILD_NOT_DUE');
+  const step = found.context.name;
+  const binding = await bindIntent(reader, step, decision.since, inputs);
+  if (typeof binding === 'string') throw Error(binding);
+  const actual = {
+    step,
+    execution_sha: decision.since,
+    base_sha: decision.base_sha,
+    accepted_intent_v1: binding,
+  };
+  if (!isDeepStrictEqual(actual, expected)) throw Error('LOOP_BUILD_DISPATCH_MISMATCH');
+  return actual;
 }
 
 export async function runLoop(deps: LoopDependencies): Promise<number> {
@@ -132,13 +170,13 @@ export async function runLoop(deps: LoopDependencies): Promise<number> {
     let decision = await decide(reader, found.context);
     let dispatch: string | undefined;
     if ('stage' in decision) {
-      const form = parseIntentForm(readJson(deps, 'tools/plan/intent-form.json'));
-      const binding = await bindIntent(reader, found.context.name, decision.since, form);
+      const binding = await bindIntent(reader, found.context.name, decision.since, deps);
       if (typeof binding === 'string') decision = { refusal: binding };
       else
         dispatch =
           `stage=${decision.stage}\nstep_name=${found.context.name}\nexecution_sha=${decision.since}\n` +
-          `intent_source_sha256=${binding.source_sha256}\nintent_feature_sha256=${binding.feature_sha256}\n`;
+          `intent_source_sha256=${binding.source_sha256}\nintent_feature_sha256=${binding.feature_sha256}\n` +
+          (decision.stage === 'build' ? `base_sha=${decision.base_sha}\n` : '');
     }
     await publisher.publish(found.context.head, decision);
     const summary = deps.env['GITHUB_STEP_SUMMARY'];

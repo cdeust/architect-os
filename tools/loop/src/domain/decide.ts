@@ -22,8 +22,9 @@ type Stage = (typeof STAGES)[number];
 /** The stage the chain at `context.head` triggers, or the named reason it triggers none. */
 export async function decide(forge: ForgeReader, context: LoopContext): Promise<LoopDecision> {
   if ((await forge.branchHead(context.branch)) !== context.head) return { refusal: 'LOOP_HEAD_SUPERSEDED' };
-  const chain = await firstParentChain(forge, context);
-  if (typeof chain === 'string') return { refusal: chain };
+  const history = await firstParentChain(forge, context);
+  if (typeof history === 'string') return { refusal: history };
+  const { chain, base } = history;
   const tree = await forge.tree(context.head);
   if (tree === 'truncated') return { refusal: 'LOOP_TREE_TRUNCATED' };
   const paths = DOCUMENTS.flatMap((document) => artifactPaths(context.name, document));
@@ -39,7 +40,7 @@ export async function decide(forge: ForgeReader, context: LoopContext): Promise<
   const stage = STAGES[held.length - 1]!;
   if (await outputExists(forge, context, stage, since.sha))
     return { refusal: `LOOP_OUTPUT_EXISTS: ${stage}` };
-  return { stage, since: since.sha };
+  return stage === 'build' ? { stage, since: since.sha, base_sha: base } : { stage, since: since.sha };
 }
 
 /**

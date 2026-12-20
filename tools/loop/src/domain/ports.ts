@@ -77,7 +77,9 @@ export interface ForgeReader {
 
 /** What a merge of an artifact triggers: a stage and the state of the chain that triggered it, or a named refusal. */
 export type LoopDecision =
-  { readonly stage: 'spec' | 'plan' | 'build'; readonly since: string } | { readonly refusal: string };
+  | { readonly stage: 'spec' | 'plan'; readonly since: string }
+  | { readonly stage: 'build'; readonly since: string; readonly base_sha: string }
+  | { readonly refusal: string };
 
 /** Where the decision is published for the operator: a check on the head commit. */
 export interface DecisionPublisher {

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { foldedPath } from '@architect-os/contracts';
 import { decide, type LoopContext } from '../../src/domain/decide.js';
-import type { LoopDecision, LoopDocument } from '../../src/domain/ports.js';
+import type { ForgeReader, LoopDecision, LoopDocument } from '../../src/domain/ports.js';
 import { GitHubForge } from '../../src/infrastructure/github-forge.js';
 import { InMemoryForge } from '../../src/infrastructure/in-memory-forge.js';
 import { startGitHub } from './github-server.js';
@@ -262,11 +262,18 @@ Then(
 /** The decision on the forge in memory and through the API of GitHub: both the one expected. */
 async function bothDecide(world: LoopWorld, context: LoopContext, expected: string): Promise<void> {
   const told = story(world);
-  const memory = await decide(new InMemoryForge(told.history()), context);
+  async function decision(reader: ForgeReader) {
+    const result = decide(reader, context);
+    await assert.doesNotReject(
+      result,
+      'A complete history must produce a decision, including named refusals',
+    );
+    return result;
+  }
+  const memory = await decision(new InMemoryForge(told.history()));
   const github = await startGitHub(world, REPOSITORY, () => told.history());
-  const remote = await decide(
+  const remote = await decision(
     new GitHubForge({ api: github.api, repository: REPOSITORY, token: github.token }),
-    context,
   );
   assert.equal(shown(memory), expected);
   assert.deepEqual(remote, memory);

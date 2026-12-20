@@ -370,3 +370,13 @@ La vérification initiale a refusé le deuxième checkout dans un job privilégi
 ### Revue
 
 Les [contrôles structurels](../docs/design/journal/367.md) et les [contrôles de publication](../docs/design/journal/370.md) ont des responsabilités distinctes. Les 597 scénarios ciblés passent. Après ajout du refus d’un nom invalide à la lecture de Spec, les 269 scénarios de la boucle et du contrat Spec passent. Le rejeu du producteur avec le transport simulé conserve les trois fichiers dans le même répertoire. Les deux refus avant génération ont demandé zéro jeton.
+
+## §372 · Décision Build relue avant la préparation de Step
+
+- [x] Transmettre la base de la chaîne validée, même après un mouvement de main.
+- [x] Relire la forge avant de remettre la décision au lecteur des sept fichiers.
+- [x] Éprouver les refus de version, de revue et de forge sans créer d’autorisation.
+
+### Revue
+
+La [relecture de la décision](../docs/design/journal/372.md) retrouve la base du Build et vérifie à nouveau les fusions et les approbations des trois PR. Les scénarios locaux couvrent le déplacement des branches et les refus. Le rejeu transversal sur l’API locale reconstitue les entrées de Step à partir des sept fichiers et refuse un Plan substitué ou une approbation retirée. L’admission attend encore une entrée de confiance reliant les deux outils.

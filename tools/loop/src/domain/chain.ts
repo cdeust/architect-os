@@ -54,7 +54,7 @@ const changed = (commit: ForgeCommit): readonly string[] => commit.paths as read
 export async function firstParentChain(
   forge: ForgeReader,
   context: LoopContext,
-): Promise<ForgeCommit[] | string> {
+): Promise<{ chain: ForgeCommit[]; base: string } | string> {
   const destination = await forge.branchHead(context.destination);
   if (destination === undefined) return 'LOOP_DESTINATION_MISSING';
   const chain: ForgeCommit[] = [];
@@ -65,7 +65,7 @@ export async function firstParentChain(
     chain.push(commit);
     at = commit.parents[0];
   }
-  return at === undefined ? 'LOOP_BRANCH_UNRELATED' : chain;
+  return at === undefined ? 'LOOP_BRANCH_UNRELATED' : { chain, base: at };
 }
 
 /** The commit of the chain that last changed one of `paths`: the state of the chain it names. */
