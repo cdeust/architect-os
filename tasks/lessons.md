@@ -1,5 +1,7 @@
 # Engineering lessons
 
+When a child process signals readiness with a file, publish the complete value by renaming a sibling in the same directory. Check that the parent cannot observe a partial value by pausing the writer between open and write. An empty port can silently direct the client to the default HTTP port. See [§390](../docs/design/journal/390.md).
+
 Exercise both human merges and resolver merges before claiming a post-merge action runs. The resolver merged #344 using the GitHub Actions token. GitHub started the explicitly dispatched main gate and skipped the push-only identity request. A successful pre-merge gate proves neither token issuance nor a completed stage.
 
 Before saying that an owner can merge a blocked PR, check the exact head, the actor and GitHub's PR-level `viewerCanMergeAsAdmin` and `mergeStateStatus`. On [witness PR #8](https://github.com/cdeust/aos-witness/pull/8), the repository reported ADMIN and the ruleset reported pull_requests_only while the PR reported false and BLOCKED.
