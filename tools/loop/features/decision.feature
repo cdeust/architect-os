@@ -23,6 +23,7 @@ Feature: the merge of an artifact into step/<name> decides the stage it triggers
       Examples:
         | history                                                                     | trigger                              |
         | merge intent                                                                | spec                                 |
+        | merge intent, then evidence for a longer name                               | spec                                 |
         | merge intent, then merge spec                                               | plan                                 |
         | merge intent, then merge spec, then merge plan                              | build                                |
         | merge intent, then merge spec as a squash                                   | plan                                 |
@@ -43,7 +44,7 @@ Feature: the merge of an artifact into step/<name> decides the stage it triggers
 
     # expected because: journal §336, a stage is triggered by the state of the chain, the commit that last changed one
     # of its documents, as long as its pull request of output does not exist: a commit after it that changes none of
-    # its documents (an empty commit, a pass report under the folder, an unrelated commit, a workflow, the document of
+    # its documents (an empty commit, a separate pass report, an unrelated commit, a workflow, the document of
     # another step, main merged in) triggers that stage again while the output is missing, never once it exists, open
     # or merged; a pull request from another repository is not the output of a stage
     Scenario Outline: the loop does not trigger again: <history>
@@ -55,7 +56,7 @@ Feature: the merge of an artifact into step/<name> decides the stage it triggers
         | history                                                                          | trigger                             |
         | merge intent, then open the pull request of spec                                 | nothing: LOOP_OUTPUT_EXISTS: spec   |
         | merge intent, then open the pull request of spec, then an empty commit           | nothing: LOOP_OUTPUT_EXISTS: spec   |
-        | merge intent, then open the pull request of spec, then a pass report under the folder | nothing: LOOP_OUTPUT_EXISTS: spec |
+        | merge intent, then open the pull request of spec, then a separate pass report | nothing: LOOP_OUTPUT_EXISTS: spec |
         | merge intent, then open the pull request of spec, then an unrelated commit       | nothing: LOOP_OUTPUT_EXISTS: spec   |
         | merge intent, then an unrelated commit                                           | spec                                |
         | merge intent, then a workflow pushed on the branch                               | spec                                |
@@ -102,8 +103,8 @@ Feature: the merge of an artifact into step/<name> decides the stage it triggers
         | merge spec, then merge spec with a foreign receipt                 | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: OTHER_FILES          |
         | merge spec, then replace the receipt                               | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: NOT_A_PULL_REQUEST   |
         | merge spec, then replace the Define                                | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: NOT_A_PULL_REQUEST   |
-        | merge spec, then a folded Define                                   | nothing: LOOP_PATH_FOLDED: steps/demo/DEFINE.json              |
-        | merge spec, then a folded receipt                                  | nothing: LOOP_PATH_FOLDED: steps/demo/Define-Review.json       |
+        | merge spec, then a folded Define                                   | nothing: LOOP_PATH_FOLDED: steps/_review/demo/DEFINE.json              |
+        | merge spec, then a folded receipt                                  | nothing: LOOP_PATH_FOLDED: steps/_review/demo/Define-Review.json       |
         | merge spec, then revert spec with only the page                    | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: INCOMPLETE_PACKAGE   |
         | merge spec, then revert spec with only the receipt                 | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: INCOMPLETE_PACKAGE   |
         | merge spec, then revert spec split across two commits              | nothing: LOOP_DOCUMENT_UNVALIDATED: spec: MULTIPLE_COMMITS     |
@@ -195,11 +196,15 @@ Feature: the merge of an artifact into step/<name> decides the stage it triggers
 
       Examples:
         | history                 | trigger                                         |
-        | a report in a folded folder | nothing: LOOP_PATH_FOLDED: Steps/demo/report.md |
+        | existing Step evidence | nothing: LOOP_STEP_OCCUPIED |
+        | a blocked Step path | nothing: LOOP_STEP_OCCUPIED |
+        | a legacy intent | nothing: LOOP_STEP_OCCUPIED |
+        | a folded execution path | nothing: LOOP_PATH_FOLDED: Steps/demo/record.json |
+        | a report in a folded folder | nothing: LOOP_PATH_FOLDED: Steps/_review/demo/report.md |
         | a folded ancestor | nothing: LOOP_PATH_FOLDED: Steps |
-        | a long s in the folder | nothing: LOOP_PATH_FOLDED: ſteps/demo/report.md |
-        | merge a folded intent   | nothing: LOOP_PATH_FOLDED: steps/demo/Intent.md |
-        | merge a folded folder   | nothing: LOOP_PATH_FOLDED: Steps/demo/intent.md |
+        | a long s in the folder | nothing: LOOP_PATH_FOLDED: ſteps/_review/demo/report.md |
+        | merge a folded intent   | nothing: LOOP_PATH_FOLDED: steps/_review/demo/Intent.md |
+        | merge a folded folder   | nothing: LOOP_PATH_FOLDED: Steps/_review/demo/intent.md |
 
     # expected because: §336 records both forms of sharp s and the long s on case-insensitive APFS
     Scenario Outline: Unicode spelling <path> collides with the ASCII step
@@ -207,9 +212,9 @@ Feature: the merge of an artifact into step/<name> decides the stage it triggers
 
       Examples:
         | path                      | anchor         |
-        | steps/groẞ/intent.md      | steps/gross    |
-        | steps/groß/plan.md        | steps/gross    |
-        | ſteps/demo                | steps/demo     |
+        | steps/_review/groẞ/intent.md      | steps/_review/gross    |
+        | steps/_review/groß/plan.md        | steps/_review/gross    |
+        | ſteps/_review/demo                | steps/_review/demo     |
 
   Rule: what the forge cannot give whole, and a branch that does not descend from main, trigger nothing
 

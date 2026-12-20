@@ -43,10 +43,17 @@ const attempt = (w: DeliverWorld) => w.state['proposal'] as Attempt;
 const ref = (name: string, sha: string) => ({ ref: 'refs/heads/' + name, object: { sha } });
 const reply = (value: unknown) => ({ stdout: JSON.stringify(value) });
 
+function intentTarget(condition: string): Target {
+  const target = JSON.parse(readFileSync(COMMITTED_TARGET, 'utf8')) as Target;
+  // A proposal authored by the operator needs a second declared reviewer in this fixture.
+  if (condition !== 'only operator') target.operators = [3167767, 7];
+  return target;
+}
+
 Given('the launcher and the forge for a {string} intent', function (condition: string) {
   const git = gitFixture(this);
   const target = 'tools/deliver/targets/architect-os.json';
-  git.commitFile('root', undefined, target, readFileSync(COMMITTED_TARGET, 'utf8'));
+  git.commitFile('root', undefined, target, JSON.stringify(intentTarget(condition)));
   git.checkout('root');
   const gh = ghForge(this);
   const file = join(realpathSync(temporaryDirectory(this)), 'intent.md');
@@ -206,7 +213,7 @@ Then('the only publication is a request to merge the exact intent into the new s
     [
       {
         base_tree: TREE,
-        tree: [{ path: 'steps/demo/intent.md', mode: '100644', type: 'blob', content: TEXT }],
+        tree: [{ path: 'steps/_review/demo/intent.md', mode: '100644', type: 'blob', content: TEXT }],
       },
       { message: 'Propose the intent for demo', parents: [BASE], tree: UPDATED },
       { ref: 'refs/heads/step/demo', sha: BASE },
@@ -226,7 +233,7 @@ Then('the only publication is a request to merge the exact intent into the new s
     '-f',
     'title=Propose the intent for demo',
     '-f',
-    'body=Review steps/demo/intent.md. Merging this pull request accepts the intent.',
+    'body=Review steps/_review/demo/intent.md. A different declared developer must approve this revision before merge.',
     '-F',
     'draft=false',
   ]);
@@ -266,7 +273,7 @@ Then(
 // A second adapter on the existing in-memory pull request implementation. Its two objects are fixed by
 // this scenario's one repository, one destination and one file. Every write is checked independently.
 function memory(condition: string) {
-  const target = JSON.parse(readFileSync(COMMITTED_TARGET, 'utf8')) as Target;
+  const target = intentTarget(condition);
   const client = new InMemoryForge(new Journal(), REPO);
   client.acting = 'cdeust';
   client.remote.set('main', BASE);
@@ -276,8 +283,12 @@ function memory(condition: string) {
   if (condition === 'no operators') target.operators = 'none';
   if (condition === 'application') target.requires.identity = { app: 'robot' };
   if (condition === 'parent') paths.push('steps');
+  if (condition === 'review root') paths.push('steps/_review');
+  if (condition === 'review folder') paths.push('steps/_review/demo');
+  if (condition === 'review alias') paths.push('steps/_REVIEW/demo/plan.md');
+  if (condition === 'execution') paths.push('steps/demo/step.json');
   if (condition === 'folder') paths.push('steps/demo');
-  if (condition === 'document') paths.push('steps/demo/intent.md');
+  if (condition === 'document') paths.push('steps/_review/demo/intent.md');
   if (condition === 'alias') paths.push('Steps/DEMO/README.md');
   if (condition === 'refused') client.refusing = 'refused';
   const forge: IntentForge = {
@@ -289,7 +300,7 @@ function memory(condition: string) {
       return { tree: TREE, paths };
     },
     addDocument: (tree, path, content) => {
-      assert.deepEqual([tree, path, content], [TREE, 'steps/demo/intent.md', TEXT]);
+      assert.deepEqual([tree, path, content], [TREE, 'steps/_review/demo/intent.md', TEXT]);
       return UPDATED;
     },
     commitDocument: (base, tree, message) => {
@@ -341,6 +352,6 @@ Then('the intent can resume across each publication boundary in memory', functio
     base: STEP,
     hash: TIP,
     title: 'Propose the intent for demo',
-    body: 'Review steps/demo/intent.md. Merging this pull request accepts the intent.',
+    body: 'Review steps/_review/demo/intent.md. A different declared developer must approve this revision before merge.',
   });
 });

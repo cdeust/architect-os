@@ -1,5 +1,6 @@
 // The chain of a step branch, read from the forge (docs/design/journal/336.md): its first-parent history down to its
 // base on the destination, and for each artifact the last commit of that history that changed any of its paths.
+import { reviewFolder } from '@architect-os/contracts';
 import { DOCUMENTS, type ForgeCommit, type ForgeReader, type LoopDocument, type Truncated } from './ports.js';
 
 /** What the decision is told of the branch it judges. */
@@ -16,13 +17,14 @@ export interface LoopContext {
 }
 
 /** The page a developer reads. */
-export const documentPath = (name: string, document: LoopDocument): string => `steps/${name}/${document}.md`;
+export const documentPath = (name: string, document: LoopDocument): string =>
+  `${reviewFolder(name)}/${document}.md`;
 
 /** Spec's page, structured Define and public review travel together (§355, §357). */
 export function artifactPaths(name: string, document: LoopDocument): string[] {
   const page = documentPath(name, document);
   return document === 'spec'
-    ? [page, `steps/${name}/define.json`, `steps/${name}/define-review.json`]
+    ? [page, `${reviewFolder(name)}/define.json`, `${reviewFolder(name)}/define-review.json`]
     : [page];
 }
 

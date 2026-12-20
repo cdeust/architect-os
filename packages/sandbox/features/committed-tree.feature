@@ -64,6 +64,12 @@ Feature: what the commit of HEAD records, read from its object store and never f
       | a record committed as a link is not read      | steps/a/step.json steps/a/record.json:link                   | a step                | steps/a/step.json                                        |
       | a record one folder deeper is not the record  | steps/a/x/record.json steps/a/step.json                      | a step                | steps/a/step.json                                        |
       | an entry outside steps/ is no step            | reflection/errors.json stepsx/a/record.json steps/a/record.json | a record            | steps/a/record.json                                      |
+      | intent beside the terminal record             | steps/_review/a/intent.md steps/a/record.json                | a record              | steps/a/record.json                                      |
+      | another folder starting with the same prefix  | steps/_review-x/a/intent.md steps/a/record.json              | _review-x; a record   | steps/a/record.json                                      |
+      | a sibling cannot hide or absorb real reviews | steps/_review/a/intent.md steps/_review-x/b/intent.md steps/a/record.json | _review-x; a record | steps/a/record.json                                    |
+      | a link in the review tree                     | steps/_review/b/intent.md:link steps/a/record.json           | _review; a record     | steps/a/record.json                                      |
+      | a file instead of the review tree             | steps/_review steps/a/record.json                            | _review; a record     | steps/a/record.json                                      |
+      | only one part of Spec                         | steps/_review/a/spec.md steps/a/record.json                  | _review; a record     | steps/a/record.json                                      |
 
   Scenario: a record that is not UTF-8 is refused, never read with replacement characters
     Given a throwaway repository whose commit holds "steps/a/step.json steps/a/record.json:ff"

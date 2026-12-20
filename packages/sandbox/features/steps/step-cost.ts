@@ -252,10 +252,10 @@ Then(
     const got = printed(this);
     // What the commit of HEAD holds, by the git of the scenario, never by the reader under test.
     const show = (path: string): string => gitInFixture(INSTALLED_ROOT, ['show', `HEAD:${path}`]);
-    const names = gitInFixture(INSTALLED_ROOT, ['ls-tree', '-d', '--name-only', 'HEAD', 'steps/'])
+    const names = gitInFixture(INSTALLED_ROOT, ['ls-tree', '-r', '--name-only', 'HEAD', 'steps/'])
       .split('\n')
-      .filter((line) => line !== '')
-      .map((path) => path.slice('steps/'.length))
+      .filter((line) => /^steps\/[^/]+\/record\.json$/.test(line))
+      .map((path) => path.split('/')[1]!)
       .sort();
     assert.deepEqual(got.series.flatMap(({ steps }) => steps).sort(), names);
     // An unknown cost (an OpenAI build, a session without a result) makes the total unknown: `null`, as the command says.
@@ -379,6 +379,17 @@ Given(
     });
   },
 );
+
+Given('that repository commits the review paths {string}', function (paths: string) {
+  const root = stored<string>(this, 'costRoot');
+  for (const path of paths.split(' ')) {
+    const [name, file] = path.split('/');
+    const folder = join(root, 'steps', '_review', name!);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, file!), path);
+  }
+  commitAllInFixture(root, 'review');
+});
 
 /** A defect, committed: what the disk then holds is the commit, except where the defect says otherwise. */
 Given('that repository is broken with {}', function (defect: string) {

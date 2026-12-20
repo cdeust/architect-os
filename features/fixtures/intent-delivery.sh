@@ -46,7 +46,7 @@ gh() {
       echo post >> calls
       [[ "$CASE" != reject && "$3 $4 $5 $6" == "-f base=step/demo -f head=$PROPOSAL" &&
          "$7" == -f && "$8" == "title=Propose the $KIND for demo" && "$9" == -f &&
-         "${10}" == body=*"steps/demo/$KIND.md at $HEAD_SHA."* && "${11} ${12}" == '--jq .number' && "$#" == 12 ]] || return 57
+         "${10}" == body=*"steps/_review/demo/$KIND.md at $HEAD_SHA."* && "${11} ${12}" == '--jq .number' && "$#" == 12 ]] || return 57
       echo 8 ;;
     pulls/8)
       echo verify >> calls

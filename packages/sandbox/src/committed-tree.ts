@@ -5,6 +5,7 @@
 // aucun processus lui-même. Lecteurs : l'admission (`committedSpecimenSources`), le registre des coûts (`step:cost`),
 // la porte de la base d'erreurs (features/steps/error-base-gate.ts) et, pour le commit de la destination d'une cible, la
 // politique de revue et les skills de la cible d'une étape (git-destination-tree.ts).
+import { completeReviewTree, REVIEW_ROOT } from '@architect-os/contracts';
 import { machineIndependentGitEnvironment } from './git-closed.js';
 import { hostGit } from './tree-fingerprint.js';
 
@@ -12,6 +13,7 @@ import { hostGit } from './tree-fingerprint.js';
 export interface CommittedEntry {
   /** Relatif à `root`, tel que git l'écrit. */
   readonly path: string;
+  readonly mode: string;
   /** Mode 100644 ou 100755 ; un lien (120000), un dépôt imbriqué (160000) n'en sont pas. */
   readonly regular: boolean;
   /** Les octets du blob d'un fichier ordinaire ; sans sens sinon. */
@@ -61,6 +63,7 @@ export function committedTree(
       const [mode, size, object] = line.slice(0, tab).split(' ');
       return {
         path: line.slice(tab + 1),
+        mode: mode!,
         regular: mode === '100644' || mode === '100755',
         size: Number(size),
         object: object!,
@@ -96,16 +99,17 @@ export interface CommittedStep {
 
 /**
  * Les dossiers de `steps/` d'un arbre lu à la racine du dépôt, dans l'ordre de git : chaque second composant d'un
- * chemin sous `steps/` est un nom, aucun n'est écarté (un fichier posé à même `steps/` est un nom sans fichier). Seuls
+ * chemin sous `steps/` est un nom, sauf la racine réservée si son contenu est conforme (§367). Seuls
  * des fichiers ordinaires exactement à `steps/<nom>/step.json` et `steps/<nom>/record.json` sont lus, en un seul lot,
  * en UTF-8 strict : lève sur un texte qui n'en est pas.
  */
 export function committedSteps(tree: CommittedTree): CommittedStep[] {
-  const names = [
-    ...new Set(
-      tree.entries.filter(({ path }) => path.startsWith('steps/')).map(({ path }) => path.split('/')[1]!),
-    ),
-  ];
+  const folders = new Set(
+    tree.entries.filter(({ path }) => path.startsWith('steps/')).map(({ path }) => path.split('/')[1]!),
+  );
+  const reviews = tree.entries.filter(({ path }) => path.startsWith(REVIEW_ROOT + '/'));
+  if (completeReviewTree(reviews)) folders.delete(REVIEW_ROOT.split('/')[1]!);
+  const names = [...folders];
   const wanted = new Set(names.flatMap((name) => [`steps/${name}/step.json`, `steps/${name}/record.json`]));
   const read = tree.entries.filter(({ path, regular }) => regular && wanted.has(path));
   const decoder = new TextDecoder('utf-8', { fatal: true });

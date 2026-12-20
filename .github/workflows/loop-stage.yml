@@ -6,7 +6,7 @@ name: Loop stage
 # (loop-entry.yml) is a file of the pushed branch, so nothing of its run is believed but its head commit and its
 # branch, for a push of this repository; `npm run loop -- decide` reads everything again by the API: the branch, its
 # descent from main, every first-parent commit, the tree, the pull requests and their reviews.
-# The decision keeps only its GitHub permissions. A separate runner verifies Spec authentication (§350).
+# The decision keeps only its GitHub permissions. Separate runners verify the identity, generate and publish (§366).
 # source: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run
 run-name: Loop stage ${{ github.event.workflow_run.head_branch }} ${{ github.event.workflow_run.head_sha }}
 
@@ -33,9 +33,11 @@ jobs:
     # The validated merge supplies input data. The runner and configuration stay on the default branch.
     outputs:
       stage: ${{ steps.decision.outputs.stage }}
+      step_name: ${{ steps.decision.outputs.step_name }}
       execution_sha: ${{ steps.decision.outputs.execution_sha }}
       intent_source_sha256: ${{ steps.decision.outputs.intent_source_sha256 }}
       intent_feature_sha256: ${{ steps.decision.outputs.intent_feature_sha256 }}
+      spec_attempt: ${{ steps.reserve.outputs.spec_attempt }}
     # A first sieve on what GitHub says of the run; the command decides again from the event file and the API.
     if: >-
       github.event.workflow_run.event == 'push'
@@ -48,7 +50,7 @@ jobs:
     permissions:
       contents: read # the branch, its commits, its tree and its comparison with main
       pull-requests: read # the pull requests of the commits, their files and their reviews
-      checks: write # the one check of the decision on the head
+      checks: write # decision on the head and a single Spec reservation on its accepted merge
     steps:
       - name: Checkout the default branch
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -69,13 +71,29 @@ jobs:
         run: ./aos -- npm ci --ignore-scripts
 
       - name: Build the loop and its workspace dependencies
-        run: ./aos -- npm exec --no -- tsc -b tools/loop
+        run: ./aos -- npm exec --no -- tsc -b tools/loop tools/deliver
 
       - name: Decide the stage of the head and publish it
         id: decision
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: ./aos -- npm run --silent loop -- decide
+
+      - name: Check that the selected merge can still receive a Spec
+        if: steps.decision.outputs.stage == 'spec'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          STEP: ${{ steps.decision.outputs.step_name }}
+          EXECUTION_SHA: ${{ steps.decision.outputs.execution_sha }}
+        run: ./aos -- node scripts/check-spec-base.mjs
+
+      - name: Reserve one generation per accepted merge
+        id: reserve
+        if: steps.decision.outputs.stage == 'spec'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          EXECUTION_SHA: ${{ steps.decision.outputs.execution_sha }}
+        run: ./aos -- node --import tsx scripts/spec-attempt.mjs
 
   # The resolver's GITHUB_TOKEN merge produces a dispatched gate instead of a push (§351).
   # Compare workflow blobs and read the metadata of earlier attempts (§358). This runner cannot request OIDC or publish anything.
@@ -215,3 +233,87 @@ jobs:
           fi
           unset request
           echo "Anthropic issued a temporary Spec access token for the workflow at $GITHUB_SHA. No model was called." >> "$GITHUB_STEP_SUMMARY"
+
+  generate-spec:
+    name: loop / generate and review Spec
+    needs: [decide, spec-identity]
+    if: >-
+      ${{ !cancelled() && needs.decide.result == 'success' && needs.spec-identity.result == 'success'
+      && needs.decide.outputs.stage == 'spec' && needs.decide.outputs.step_name != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20 # Provisioning plus the delivery client's ten-minute session (§366).
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      files_sha256: ${{ steps.seal.outputs.files_sha256 }}
+    steps:
+      - name: Checkout the launcher from main
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Provision the job runtime root
+        run: sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - run: ./aos -- npm ci --ignore-scripts
+      - run: ./aos -- npm exec --no -- tsc -b tools/loop tools/plan tools/define
+
+      - name: Read the pinned non-interactive producer
+        run: ./aos -- node --import tsx scripts/provision-spec.mjs
+
+      - name: Generate the reviewed package from the accepted merge
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          STEP: ${{ needs.decide.outputs.step_name }}
+          EXECUTION_SHA: ${{ needs.decide.outputs.execution_sha }}
+          SPEC_ATTEMPT: ${{ needs.decide.outputs.spec_attempt }}
+          INTENT_SOURCE_SHA256: ${{ needs.decide.outputs.intent_source_sha256 }}
+          INTENT_FEATURE_SHA256: ${{ needs.decide.outputs.intent_feature_sha256 }}
+          RULE: ${{ secrets.CLAUDE_SPEC_FEDERATION_RULE_ID }}
+          ORGANIZATION: ${{ secrets.ANTHROPIC_ORGANIZATION_ID }}
+          ACCOUNT: ${{ secrets.CLAUDE_SPEC_SERVICE_ACCOUNT_ID }}
+          WORKSPACE: ${{ secrets.CLAUDE_SPEC_WORKSPACE_ID }}
+        run: ./aos -- node --import tsx scripts/hosted-spec.mjs
+
+      - name: Bind the three reviewed blobs to this job
+        id: seal
+        env:
+          STEP: ${{ needs.decide.outputs.step_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/reviewed-spec/steps/_review/$STEP"
+          digest=$(sha256sum define-review.json define.json spec.md | sha256sum | cut -d' ' -f1)
+          echo "files_sha256=$digest" >> "$GITHUB_OUTPUT"
+
+      - id: upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: spec-${{ needs.decide.outputs.step_name }}-${{ needs.decide.outputs.execution_sha }}
+          path: ${{ runner.temp }}/reviewed-spec/
+          if-no-files-found: error
+
+  deliver-spec:
+    needs: [decide, generate-spec]
+    if: >-
+      ${{ !cancelled() && needs.decide.result == 'success' && needs.generate-spec.result == 'success'
+      && needs.decide.outputs.stage == 'spec' }}
+    permissions:
+      contents: write
+      actions: read
+    uses: ./.github/workflows/stage-delivery.yml
+    with:
+      step: ${{ needs.decide.outputs.step_name }}
+      execution_sha: ${{ needs.decide.outputs.execution_sha }}
+      artifact_id: ${{ needs.generate-spec.outputs.artifact_id }}
+      files_sha256: ${{ needs.generate-spec.outputs.files_sha256 }}
+    secrets:
+      AOS_DELIVERY_APP_PRIVATE_KEY: ${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}

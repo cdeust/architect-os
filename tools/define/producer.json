@@ -1,0 +1,17 @@
+{
+  "commit": "598e4c0f9768c0ff606cdc28b34044e35e771d1c",
+  "files": {
+    "mcp-server/index.js": {
+      "bytes": 3887389,
+      "sha256": "5e205bb02b71a301e14d350ba596428241e91076d5db636bc87db69e54d242a8"
+    },
+    "mcp-server/package.json": {
+      "bytes": 534,
+      "sha256": "9d01122adf1f904b41797b53a4ec1a116ec987056b81e1d65f1b2fbcfd1a5a63"
+    },
+    "packages/skill/skill-config.json": {
+      "bytes": 7420,
+      "sha256": "c8601ee110c2e95f281f856bddb78d60d5baa3dc88f867ccb6ffc334ee36c977"
+    }
+  }
+}

@@ -324,3 +324,51 @@ Le lancement réel sur macOS a vérifié onze chemins sur le volume externe et l
 - [x] Exercise the two preparation paths and the isolated publisher offline (§365).
 
 **Review.** [Journal §365](../docs/design/journal/365.md) records the local Git and Bash checks. A GitHub run must still prove delivery under the protected environment.
+
+## Entrées de la boucle hébergée (20 décembre 2026)
+
+- [x] Vérifier les contrats du lecteur de la forge, de Define et du Plan.
+- [x] Reproduire sur la forge de test l’absence des empreintes après la Spec et le Plan.
+- [x] Relire l’intent au commit de la décision pour les trois étapes et transmettre le nom vérifié.
+- [x] Vérifier les refus, le retour arrière, le déplacement de la branche et le contrat du workflow.
+- [x] Contrôler les scénarios, les types, le format et l’architecture.
+- [ ] Vérifier la publication sur GitHub puis le premier parcours réel.
+
+### Revue
+
+Avant correction, dix scénarios échouaient, dont trois où la forge substituait le contenu du blob de l’intent. Après correction, les 931 scénarios et les 2 240 étapes des suites ciblées passent. Stryker détecte les 21 mutations des lignes de décision testées. La preuve sur GitHub devra distinguer la décision, la publication de la PR et son approbation.
+
+## Génération GitHub de la Spec (20 décembre 2026)
+
+- [x] Vérifier le contrat des trois fichiers et les limites de la session sur le lanceur.
+- [x] Lier le producteur épinglé à la décision et refuser une sortie déjà poussée avant toute dépense.
+- [x] Rejouer le vrai producteur hors ligne avec un transport simulé et relire le paquet indépendamment.
+- [ ] Vérifier la séparation des jobs et le transfert des trois fichiers jusqu’à la PR de l’App.
+- [ ] Contrôler le run GitHub, les trois blobs et la revue après fusion de l’intent.
+- [ ] Après le parcours complet, aligner les textes et diagrammes des trois README sur les preuves.
+
+### Revue
+
+La vérification initiale a refusé le deuxième checkout dans un job privilégié. Le lanceur ne récupère désormais que trois fichiers dont les tailles et les empreintes sont vérifiées. La contre-revue a identifié deux causes de dépenses inutiles, une branche devenue impropre à la publication et une tentative sans PR après échec. Les contrôles de [§366](../docs/design/journal/366.md) couvrent les deux cas. La projection locale a passé 2 406 scénarios et 5 977 étapes. Le rejeu du producteur réel avec HTTP simulé a donné trois fichiers après seize tours. Il ne prouve ni le tarif ni la livraison réelle.
+
+## Séparation des entrées en revue et des preuves de Step
+
+- [x] Reproduire sur la proposition de la #354 les trois refus des contrôles de dépôt.
+- [x] Conserver les contraintes de Step et les 75 dossiers historiques.
+- [x] Appliquer le chemin de revue commun aux publications, à la décision et aux lecteurs.
+- [x] Tester les répertoires occupés, les alias, le revert et les paquets incomplets.
+- [ ] Vérifier sur GitHub une nouvelle proposition et le déclenchement de Spec après approbation et fusion.
+
+### Revue
+
+Les [contrôles structurels](../docs/design/journal/367.md) et les [contrôles de publication](../docs/design/journal/370.md) ont des responsabilités distinctes. Les 597 scénarios ciblés passent. Après ajout du refus d’un nom invalide à la lecture de Spec, les 269 scénarios de la boucle et du contrat Spec passent. Le rejeu du producteur avec le transport simulé conserve les trois fichiers dans le même répertoire. Les deux refus avant génération ont demandé zéro jeton.
+
+## Revue de la documentation du déclenchement de Spec
+
+- [x] Vérifier les branches encore actives et la liste des jobs autorisés à demander une identité.
+- [x] Distinguer le parcours GitHub, la livraison supervisée et les étapes encore à raccorder.
+- [x] Régénérer les vues et contrôler les références, les chemins et le rendu.
+
+### Revue
+
+Le 20 décembre, aucune branche distante `step/*` ou `intent/*` ne restait à migrer. Le test des droits trie les noms des jobs puis les joint par une espace. La cellule `generate-spec spec-identity` correspond aux deux jobs déclarés. Après régénération, les 901 scénarios ciblés passent, ainsi que le formatage, les types et le contrôle d’architecture. La preuve attendue sur GitHub reste celle du [§366](../docs/design/journal/366.md).

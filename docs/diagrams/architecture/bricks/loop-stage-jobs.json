@@ -1,9 +1,9 @@
 {
   "anchor": "approve-admit",
   "slot": 7,
-  "title": "The stage the merge picks, run on GitHub",
+  "title": "Run Plan and Build after approval",
   "status": "next",
-  "text": "§336, tranche 2: on an approved merge, a job writes the spec, the Plan or the build and opens its pull request; none runs yet.",
+  "text": "The check selects the stage at the reviewed merge. GitHub still needs jobs to propose the Plan, then build from its approved revision.",
   "practice": {
     "name": "Requirements & design",
     "pages": "p. 16"

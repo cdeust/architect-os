@@ -137,11 +137,31 @@ Feature: the cost of an accepted Step, from the published records
       And the printed register rounds to "40.72" accepted, "96.95" open, "1.31" per accepted Step and "4.44" over all per accepted Step
       And no series of the printed register knows its tokens
 
-    Scenario: every committed folder of steps/ is in the register, and its sums are those of the sessions
+    Scenario: every published execution is in the register, and its sums are those of the sessions
       Given the committed folders of steps/
       When I run the cost register of the repository
       Then the cost command exits with 0 and writes nothing on its error output
       And the printed register holds every committed step once, and its sums are those of their sessions and reflections
+
+    Scenario: a proposal alongside a published Step cannot change historical cost
+      Given a repository whose steps/ holds the passes "a=refused b=passed"
+      And the cost command has printed the register of that repository
+      And that repository commits the review paths "b/intent.md"
+      When I run the cost command in that repository with the arguments ""
+      Then the cost command prints the same register again, exits with 0 and writes nothing on its error output
+
+    Scenario: a proposal cannot cover a missing terminal record
+      Given a repository whose steps/ holds the passes "a=refused b=passed"
+      And that repository commits the review paths "b/intent.md"
+      And that repository is broken with steps/b/record.json removed
+      When I run the cost command in that repository with the arguments ""
+      Then the cost command exits with 2, prints nothing and writes on its error output "architect-os step:cost: STEP_COST_RECORD_REFUSED b"
+
+    Scenario: an execution proof moved under review is refused
+      Given a repository whose steps/ holds the passes "a=refused b=passed"
+      And that repository commits the review paths "a/intent.md a/record.json"
+      When I run the cost command in that repository with the arguments ""
+      Then the cost command exits with 2, prints nothing and writes on its error output "architect-os step:cost: STEP_COST_RECORD_REFUSED _review"
 
     Scenario: with no argument, the register is read from the current directory
       Given a repository whose steps/ holds the passes "a=refused b=passed"
