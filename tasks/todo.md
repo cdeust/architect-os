@@ -553,3 +553,13 @@ Les contrats des workflows et du paquet passent localement. Sur 1 454 scénarios
 Trois scénarios ont reproduit la collision et le retrait d’une branche déplacée. Après correction, les 33 scénarios ciblés passent avec leurs 104 étapes et le typage est vert. Le [journal](../docs/design/journal/384.md) distingue les observations sur Git et la vérification hébergée restante.
 
 Les 106 scénarios de publication et de reprise passent après les quatre refus manquants reproduits au [§385](../docs/design/journal/385.md). Les contrats de création, de retrait et de restitution du rapport détectent les 75 mutations ciblées.
+
+## Grounded Define handoff
+
+- [x] Select the validated Intent merge and verify the exact snapshot and pinned Codebase output.
+- [x] Require host-supplied provenance for grounded Spec publication, Plan and Build.
+- [x] Verify stage continuity, refusals, isolation and real stdio without paid calls.
+
+### Review
+
+The regression scenarios reproduced both refusals before the fix. The pinned MCPs then completed a grounded Define and a fresh Plan with scripted replies. The [journal](../docs/design/journal/396.md) records the inputs, the repeated Codebase probe and the remaining hosted verification.

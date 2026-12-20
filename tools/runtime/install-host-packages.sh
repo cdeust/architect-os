@@ -4,9 +4,10 @@
 set -eu
 
 case ${1:-} in
+  codebase) set -- ;;
   gate) set -- postgresql-17 postgresql-17-pgvector ;;
   bench) set -- postgresql-17 ;;
-  *) echo 'expected gate or bench' >&2; exit 2 ;;
+  *) echo 'expected gate, bench or codebase' >&2; exit 2 ;;
 esac
 
 dir=$(mktemp -d)
@@ -18,6 +19,10 @@ apt() {
 }
 
 apt update --error-on=any
+if [ "$#" -eq 0 ]; then
+  apt install -y --no-install-recommends bubblewrap socat ripgrep
+  exit
+fi
 apt install -y --no-install-recommends bubblewrap socat ripgrep postgresql-common
 
 # postgresql-common owns the key at this path, including on prebuilt runners. Keep the Ubuntu stanzas

@@ -55,3 +55,6 @@ Feature: A new Plan transport consumes the two exact files of the reviewed Defin
       | foreign criterion       | PLAN_COVERAGE_INVALID           |
       | duplicate plan key      | SPEC_PLAN_FILE_INVALID          |
       | plan bound to transport | PLAN_REVIEW_EVIDENCE_MISMATCH   |
+
+  Scenario: The host verifies the prior graph before opening a new Plan run
+    Then hosted Plan requires independently verified Define grounding

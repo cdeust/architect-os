@@ -377,3 +377,18 @@ Then('hosted Plan rejects {string} with {string}', async (change: string, code: 
   if (['question', 'write', 'Define batch', 'source run reused', 'Define ack'].includes(change))
     assert.deepEqual(turns, []);
 });
+
+Then('hosted Plan requires independently verified Define grounding', async function () {
+  const { host, config, source, started } = exchange('unexpected grounding');
+  const digest = sha('grounding');
+  const run = (expected: string) => driveHostedPlan(host, config, source, false, undefined, expected);
+  await assert.rejects(run(sha('other')), /SPEC_PLAN_SOURCE_INVALID/);
+  assert.equal(started(), false);
+  assert.equal((await run(digest)).status, 'plan_reviewed');
+  const missing = exchange('');
+  await assert.rejects(
+    driveHostedPlan(missing.host, missing.config, missing.source, false, undefined, digest),
+    /SPEC_PLAN_SOURCE_INVALID/,
+  );
+  assert.equal(missing.started(), false);
+});

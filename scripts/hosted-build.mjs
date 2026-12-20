@@ -52,12 +52,15 @@ function buildContext() {
     !env.EXECUTION_SHA ||
     !env.BASE_SHA ||
     !env.INTENT_SOURCE_SHA256 ||
+    (env.DEFINE_GROUNDING_SHA256 !== 'legacy' && !/^[0-9a-f]{64}$/.test(env.DEFINE_GROUNDING_SHA256 ?? '')) ||
     !env.INTENT_FEATURE_SHA256
   )
     throw Error('BUILD_CONTEXT_INVALID');
   return {
     root,
     launcher: env.GITHUB_SHA,
+    define_grounding_sha256:
+      env.DEFINE_GROUNDING_SHA256 === 'legacy' ? undefined : env.DEFINE_GROUNDING_SHA256,
     temp: realpathSync(env.RUNNER_TEMP),
     access: { repository, api, token: env.GITHUB_TOKEN },
     expected: {
@@ -78,7 +81,7 @@ function buildContext() {
  * The issuer independently checks the private intake, checkout, target and committed specimen evidence.
  */
 export async function admitHostedBuild() {
-  const { root, launcher, temp, access, expected } = buildContext();
+  const { root, launcher, temp, access, expected, define_grounding_sha256 } = buildContext();
   const decision = await verifyBuildDispatch(expected, loopDependencies(process));
   // The seven reviewed files are the only permitted delta from the original base.
   // Deliver's Gate requires the actual destination to be integrated into the candidate.
@@ -88,6 +91,7 @@ export async function admitHostedBuild() {
   const stage = await readBuildStage(
     {
       ...decision,
+      define_grounding_sha256,
       policy,
       drafter: settings.drafter.route,
       reviewer: settings.reviewer.route,

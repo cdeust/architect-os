@@ -1,7 +1,12 @@
 import { readPlanningPolicy } from '@architect-os/sandbox';
 import { hasAdmittedRun } from '@architect-os/sandbox/runtime-context';
 import { privateStateDirectory } from '@architect-os/sandbox/state-journal';
-import { specHostAnswer, specPlanningConfig, type SpecPlanningConfig } from '@architect-os/contracts';
+import {
+  defineGrounding,
+  specHostAnswer,
+  specPlanningConfig,
+  type SpecPlanningConfig,
+} from '@architect-os/contracts';
 import {
   actionDigest,
   driveHostedDefine,
@@ -109,6 +114,12 @@ async function runHosted(
   input: 'define' | { source: HostedPlanSource; binding: string; resume: boolean },
 ) {
   admittedSession(session);
+  const expected = decision.define_grounding_sha256;
+  const packet = decision.grounding && defineGrounding.parse(decision.grounding);
+  if (input === 'define') {
+    if (packet && packet.commit !== decision.execution_sha) throw Error('SPEC_GROUNDING_INVALID');
+    if ((packet && actionDigest(packet)) !== expected) throw Error('SPEC_GROUNDING_INVALID');
+  } else if (packet !== undefined) throw Error('SPEC_GROUNDING_INVALID');
   const { config, accepted, source } = await hostedRequest(
     decision,
     reader,
@@ -131,8 +142,8 @@ async function runHosted(
       journal.storeMergedIntent(source);
       const verified = { ...host, verifyIntent: async () => accepted };
       return input === 'define'
-        ? driveHostedDefine(verified, config)
-        : driveHostedPlan(verified, config, input.source, input.resume, input.binding);
+        ? driveHostedDefine({ ...verified, ...(packet && { readGrounding: async () => packet }) }, config)
+        : driveHostedPlan(verified, config, input.source, input.resume, input.binding, expected);
     },
     input === 'define' ? 'define' : 'plan',
   );

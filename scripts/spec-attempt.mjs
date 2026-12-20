@@ -23,6 +23,9 @@ export async function assertFreshSpecAttempt(env, transport = fetch) {
     typeof env.STEP !== 'string' ||
     !trialBranch('', env.STEP) ||
     !token ||
+    (!/^[0-9a-f]{64}$/.test(env.DEFINE_GROUNDING_SHA256) &&
+      (env.STAGE === 'spec' || env.DEFINE_GROUNDING_SHA256 !== 'legacy')) ||
+    !/^[0-9a-f]{64}$/.test(env.INTENT_FEATURE_SHA256) ||
     !/^[0-9a-f]{40}$/.test(sha) ||
     !/^[1-9][0-9]*$/.test(run) ||
     !/^[1-9][0-9]*$/.test(attempt)
@@ -69,7 +72,10 @@ export async function assertFreshSpecAttempt(env, transport = fetch) {
   const check = {
     name,
     head_sha: sha,
-    external_id: run + ':' + attempt,
+    external_id:
+      env.STAGE === 'spec'
+        ? [run, attempt, env.STEP, env.INTENT_FEATURE_SHA256, env.DEFINE_GROUNDING_SHA256].join(':')
+        : run + ':' + attempt,
     status: 'completed',
     conclusion: 'neutral',
   };

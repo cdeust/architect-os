@@ -73,6 +73,7 @@ export async function generateHostedPlan(input, mode = 'start') {
   const expected = {
     step,
     accepted_intent_v1: accepted,
+    define_grounding_sha256: decision.define_grounding_sha256,
     spec,
     policy,
     readStepInputs,

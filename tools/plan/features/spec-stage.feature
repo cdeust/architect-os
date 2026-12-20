@@ -65,3 +65,6 @@ Feature: Hand the reviewed specification to a fresh Plan job
       | unexpected grounding    |
       | open finding            |
       | private receipt         |
+
+  Scenario: Only an independently confirmed graph can cross jobs
+    Then the Spec writer and reader require the exact expected grounding

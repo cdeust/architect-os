@@ -424,10 +424,16 @@ export async function driveHostedPlan(
   { define, review }: HostedPlanSource,
   resume = false,
   binding?: string,
+  expectedGrounding?: string,
 ) {
   const config = specPlanningConfig.parse(request);
   if (!config.intent_source || !config.prd_context) throw Error('SPEC_PLAN_INPUT_REQUIRED');
-  return drive(host, config, resume, { stage: 'plan', source: { define, review }, binding });
+  return drive(host, config, resume, {
+    stage: 'plan',
+    source: { define, review },
+    binding,
+    expectedGrounding,
+  });
 }
 
 export async function driveSpec(
@@ -443,7 +449,14 @@ async function drive(
   host: SpecHost,
   config: SpecPlanningConfig,
   resume: boolean,
-  input?: { stage: 'define' } | { stage: 'plan'; source: HostedPlanSource; binding: string | undefined },
+  input?:
+    | { stage: 'define' }
+    | {
+        stage: 'plan';
+        source: HostedPlanSource;
+        binding: string | undefined;
+        expectedGrounding: string | undefined;
+      },
   answer?: SpecHostAnswer,
 ) {
   const authority = authorizedAccounts(config);
@@ -485,7 +498,8 @@ async function drive(
       ? defineGrounding.parse(await host.readGrounding(config.feature_description))
       : undefined;
   const groundingDigest = grounding && actionDigest(grounding);
-  const planSource = input?.stage === 'plan' ? planInput(input.source, config, accepted) : undefined;
+  const planSource =
+    input?.stage === 'plan' ? planInput(input.source, config, accepted, input.expectedGrounding) : undefined;
   if (existing && existing.define_grounding_sha256 !== groundingDigest)
     throw Error('SPEC_GROUNDING_JOURNAL_MISMATCH');
   if (!existing) {

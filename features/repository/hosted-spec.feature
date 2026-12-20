@@ -19,6 +19,9 @@ Feature: A hosted Define starts only for a new proposal
 
     Examples:
       | stage | input                  | outcome                 |
+      | spec  | altered grounding      | SPEC_GROUNDING_INVALID  |
+      | spec  | missing grounding      | SPEC_GROUNDING_INVALID  |
+      | plan  | missing grounding      | SPEC_GROUNDING_INVALID  |
       | spec  | a moving reference     | SPEC_DECISION_INVALID   |
       | spec  | a partial rerun        | SPEC_ATTEMPT_MISMATCH   |
       | spec  | an existing proposal   | SPEC_PROPOSAL_EXISTS    |

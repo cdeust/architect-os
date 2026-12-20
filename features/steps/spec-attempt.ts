@@ -21,6 +21,8 @@ const env = {
   GITHUB_RUN_ID: '177',
   GITHUB_RUN_ATTEMPT: '2',
   EXECUTION_SHA: sha,
+  DEFINE_GROUNDING_SHA256: 'c'.repeat(64),
+  INTENT_FEATURE_SHA256: 'd'.repeat(64),
 };
 
 async function guard() {
@@ -79,6 +81,8 @@ Then(
     if (trial === 'unknown stage') settings.STAGE = 'other';
     const label = trial === 'plan' ? 'Plan' : trial === 'build' ? 'Build' : 'Spec';
     if (trial === 'bad repository') settings.GITHUB_REPOSITORY = 'other/architect-os';
+    if (trial === 'legacy grounding') settings.DEFINE_GROUNDING_SHA256 = 'legacy';
+    if (trial === 'missing grounding') settings.DEFINE_GROUNDING_SHA256 = '';
     if (trial === 'missing token') settings.GITHUB_TOKEN = '';
     if (trial === 'invalid execution') settings.EXECUTION_SHA = 'main';
     if (trial === 'invalid run') settings.GITHUB_RUN_ID = '0';
@@ -141,7 +145,10 @@ Then(
         head_sha: sha,
         status: 'completed',
         conclusion: 'neutral',
-        external_id: '177:2',
+        external_id:
+          label === 'Spec'
+            ? ['177:2', env.STEP, env.INTENT_FEATURE_SHA256, env.DEFINE_GROUNDING_SHA256].join(':')
+            : '177:2',
       });
       assert.ok(output.title && output.summary);
     }

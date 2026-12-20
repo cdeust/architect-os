@@ -21,6 +21,9 @@ on:
       intent_feature_sha256:
         type: string
         required: true
+      define_grounding_sha256:
+        type: string
+        required: true
       build_result:
         type: string
         required: true
@@ -155,6 +158,7 @@ jobs:
           BUNDLE_SHA256: ${{ inputs.bundle_sha256 }}
           INTENT_SOURCE_SHA256: ${{ inputs.intent_source_sha256 }}
           INTENT_FEATURE_SHA256: ${{ inputs.intent_feature_sha256 }}
+          DEFINE_GROUNDING_SHA256: ${{ inputs.define_grounding_sha256 }}
           GITHUB_TOKEN: ${{ github.token }}
           GATE_RESULT: ${{ needs.gate.result }}
           STEP_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}

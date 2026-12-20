@@ -21,6 +21,7 @@ export interface SpecStageExpectation {
   readonly drafter: SpecRoute;
   readonly reviewer: SpecRoute;
   readonly policy_skills?: PolicyProof;
+  readonly define_grounding_sha256?: string;
 }
 
 /** The successful branch of driveHostedDefine. The two strings are the producer's files, including LF. */
@@ -55,7 +56,7 @@ function checked(expected: SpecStageExpectation, define: string, review: string,
       !isDeepStrictEqual(scope.reviewer, expected.reviewer) ||
       !isDeepStrictEqual(receipt.accepted_intent_v1, expected.accepted_intent_v1) ||
       !isDeepStrictEqual(receipt.policy_skills, expected.policy_skills) ||
-      receipt.define_grounding_sha256 !== undefined ||
+      receipt.define_grounding_sha256 !== expected.define_grounding_sha256 ||
       scope.define_sha256 !== createHash('sha256').update(define).digest('hex') ||
       ![define, review].every((text) => JSON.stringify(JSON.parse(text)) + '\n' === text)
     )

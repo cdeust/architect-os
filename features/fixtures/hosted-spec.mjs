@@ -18,6 +18,20 @@ globalThis.fetch = async (url, init) => {
   const ref = 'https://api.github.com/repos/cdeust/architect-os/git/ref/heads/' + command + '/demo/';
   if (url === ref + 'a'.repeat(40) && init.headers.authorization === 'Bearer fixture-only') {
     console.log('proposal');
+    if (trial === 'altered grounding') {
+      process.env.DEFINE_GROUNDING_SHA256 = 'b'.repeat(64);
+      process.env.DEFINE_GROUNDING = Buffer.from(
+        JSON.stringify({
+          commit: 'a'.repeat(40),
+          tree: 'b'.repeat(40),
+          producer: { version: '0.15.0', binary_sha256: 'c'.repeat(64) },
+          graph_stats: { nodes: 1, edges: 0, communities: 0, processes: 0 },
+          matched_symbols: [],
+        }),
+      ).toString('base64');
+      return new Response(null, { status: 404 });
+    }
+    if (trial === 'missing grounding') return new Response(null, { status: 404 });
     if (trial === 'an existing proposal') return Response.json({ object: { sha: 'b'.repeat(40) } });
     return new Response('private upstream content', { status: 503 });
   }

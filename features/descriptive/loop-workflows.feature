@@ -70,6 +70,8 @@ Feature: the loop on GitHub is entered by a file that holds nothing and decided 
       | without its workspace build         |
       | without the occupancy check         |
       | without the reservation             |
+      | with a substituted graph            |
+      | with an unpinned reader             |
       | with a recycled attempt             |
       | without producer verification       |
       | without independent identity        |

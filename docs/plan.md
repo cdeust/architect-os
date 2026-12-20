@@ -2,7 +2,9 @@
 
 ## Hosted Plan on GitHub
 
-**Hosted Plan verified.** The [workflow](../.github/workflows/loop-stage.yml) selects Plan after a declared developer approves and merges the complete Spec PR. The [pinned producer](../tools/define/producer.json) includes the continuation contract from [Spec #497](https://github.com/cdeust/ai-architect-mcp-spec/pull/497). [The local replay](design/journal/388.md) used the same bundle for both stages with simulated model responses. On GitHub the [Spec merge](https://github.com/cdeust/architect-os/commit/1204412f99843334915d81c2305d80509c78918a) triggered [Plan #373](https://github.com/cdeust/architect-os/pull/373).
+**Hosted Plan verified before grounding.** The [workflow](../.github/workflows/loop-stage.yml) selects Plan after a declared developer approves and merges the complete Spec PR. The [pinned producer](../tools/define/producer.json) includes the continuation contract from [Spec #497](https://github.com/cdeust/ai-architect-mcp-spec/pull/497). [The local replay](design/journal/388.md) used the same bundle for both stages with simulated model responses. On GitHub the [Spec merge](https://github.com/cdeust/architect-os/commit/1204412f99843334915d81c2305d80509c78918a) triggered [Plan #373](https://github.com/cdeust/architect-os/pull/373).
+
+The decision job recovers the [original Define grounding](define.md#grounding-the-approved-intent) before reserving Plan or Build. A changed or missing digest in a grounded review prevents Plan generation and Step admission. Build publication checks the same binding when it restores the approved inputs.
 
 The launcher reads `intent.md`, `spec.md`, `define.json` and `define-review.json` from `steps/_review/<name>/` at the selected merge. A [fresh MCP session](define.md#what-the-plan-job-receives) drafts and independently reviews a Plan for the same Define. The [stage reader](../tools/plan/src/application/plan-stage.ts) checks the original scope review and requires the Plan to cover the acceptance criteria in Define order. It renders and rereads the three proposed files together.
 

@@ -182,23 +182,55 @@ function assertStage(text: string, entry: string): void {
     'the checkout is not the default branch',
   );
   assert.deepEqual(
-    steps.slice(-5, -3).map((step) => step.run),
-    ['./aos -- npm ci --ignore-scripts', './aos -- npm exec --no -- tsc -b tools/loop tools/deliver'],
+    steps.slice(-8, -6).map((step) => step.run),
+    [
+      './aos -- npm ci --ignore-scripts',
+      './aos -- npm exec --no -- tsc -b tools/loop tools/deliver tools/define tools/plan',
+    ],
     'build the workspace dependencies after installation and before the decision',
   );
-  const last = steps.at(-3)!;
+  const last = steps.at(-6)!;
   assert.equal(last.id, 'decision');
   const attempt = {
     STAGE: '${{ steps.decision.outputs.stage }}',
     GITHUB_TOKEN: '${{ github.token }}',
     EXECUTION_SHA: '${{ steps.decision.outputs.execution_sha }}',
   };
-  assert.deepEqual(steps.slice(-2), [
+  assert.deepEqual(steps.slice(-5), [
     {
       name: 'Check that the selected merge can still receive its proposal',
       if: "(steps.decision.outputs.stage == 'spec' || steps.decision.outputs.stage == 'plan')",
       env: { ...attempt, STEP: '${{ steps.decision.outputs.step_name }}' },
       run: './aos -- node scripts/check-spec-base.mjs',
+    },
+    {
+      name: 'Provision the Codebase sandbox',
+      if: "steps.decision.outputs.stage == 'spec'",
+      run: [
+        './aos -- sh tools/runtime/install-host-packages.sh codebase',
+        'bwrap --version',
+        'sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0',
+        '',
+      ].join('\n'),
+    },
+    {
+      name: 'Provision the pinned Codebase reader for Define',
+      if: "steps.decision.outputs.stage == 'spec'",
+      env: { GH_TOKEN: '${{ github.token }}' },
+      run: './aos -- sh tools/runtime/provision-codebase.sh "$RUNNER_TEMP/codebase"',
+    },
+    {
+      name: 'Bind Define observations to the selected merge',
+      id: 'ground',
+      if: "steps.decision.outputs.stage == 'spec' || steps.decision.outputs.stage == 'plan' || steps.decision.outputs.stage == 'build'",
+      env: {
+        ...attempt,
+        GITHUB_TOKEN: "${{ steps.decision.outputs.stage != 'spec' && github.token || '' }}",
+        STEP: '${{ steps.decision.outputs.step_name }}',
+        INTENT_SOURCE_SHA256: '${{ steps.decision.outputs.intent_source_sha256 }}',
+        INTENT_FEATURE_SHA256: '${{ steps.decision.outputs.intent_feature_sha256 }}',
+      },
+      run: './aos -- node --import tsx scripts/hosted-grounding.mjs',
     },
     {
       name: 'Reserve one generation per accepted merge',
@@ -207,6 +239,8 @@ function assertStage(text: string, entry: string): void {
       env: {
         ...attempt,
         BASE_SHA: '${{ steps.decision.outputs.base_sha }}',
+        DEFINE_GROUNDING_SHA256: '${{ steps.ground.outputs.digest }}',
+        INTENT_FEATURE_SHA256: '${{ steps.decision.outputs.intent_feature_sha256 }}',
         STEP: '${{ steps.decision.outputs.step_name }}',
       },
       run: './aos -- node --import tsx scripts/spec-attempt.mjs',
@@ -220,6 +254,8 @@ function assertStage(text: string, entry: string): void {
     intent_source_sha256: '${{ steps.decision.outputs.intent_source_sha256 }}',
     intent_feature_sha256: '${{ steps.decision.outputs.intent_feature_sha256 }}',
     stage_attempt: '${{ steps.reserve.outputs.stage_attempt }}',
+    define_grounding: '${{ steps.ground.outputs.packet }}',
+    define_grounding_sha256: '${{ steps.ground.outputs.digest }}',
   });
   assert.equal(
     last.run,
@@ -274,6 +310,9 @@ const STAGE_BREAKS: Record<string, (yaml: string) => string> = {
     at(yaml, 'workflows/build-delivery.yml', 'workflows/other.yml'),
   'without the occupancy check': (yaml) => at(yaml, 'scripts/check-spec-base.mjs', 'scripts/other.mjs'),
   'without the reservation': (yaml) => at(yaml, 'scripts/spec-attempt.mjs', 'scripts/other.mjs'),
+  'with a substituted graph': (yaml) =>
+    at(yaml, 'needs.decide.outputs.define_grounding_sha256', 'needs.decide.outputs.intent_feature_sha256'),
+  'with an unpinned reader': (yaml) => at(yaml, 'tools/runtime/provision-codebase.sh', 'other.sh'),
   'with a recycled attempt': (yaml) => at(yaml, 'needs.decide.outputs.stage_attempt', 'github.run_attempt'),
   'without producer verification': (yaml) => at(yaml, 'scripts/provision-spec.mjs', 'scripts/other.mjs'),
   'without independent identity': (yaml) => at(yaml, "needs.spec-identity.result == 'success'", 'true'),
