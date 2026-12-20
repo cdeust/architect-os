@@ -2,7 +2,13 @@ import { readPlanningPolicy } from '@architect-os/sandbox';
 import { hasAdmittedRun } from '@architect-os/sandbox/runtime-context';
 import { privateStateDirectory } from '@architect-os/sandbox/state-journal';
 import { specHostAnswer, specPlanningConfig, type SpecPlanningConfig } from '@architect-os/contracts';
-import { driveHostedDefine, driveHostedPlan, driveSpec, type SpecHost } from './application/drive-spec.js';
+import {
+  actionDigest,
+  driveHostedDefine,
+  driveHostedPlan,
+  driveSpec,
+  type SpecHost,
+} from './application/drive-spec.js';
 import type { HostedPlanSource } from './application/hosted-stage.js';
 import {
   hostedRequest,
@@ -66,7 +72,7 @@ export async function runHostedDefine(
   return runHosted(node, specRoot, session, decision, reader, settings, model, 'define');
 }
 
-/** Source is the pair of original texts from readSpecStage. The job establishes Git provenance. */
+/** Only this admitted job can explicitly reread the projection after a completed Plan review. */
 export async function runHostedPlan(
   node: string,
   specRoot: string,
@@ -76,8 +82,20 @@ export async function runHostedPlan(
   settings: DefineSettings,
   model: ClaudeModelDispatcher,
   { define, review }: HostedPlanSource,
+  mode: 'start' | 'resume_projection' = 'start',
 ) {
-  return runHosted(node, specRoot, session, decision, reader, settings, model, { define, review });
+  if (mode !== 'start' && mode !== 'resume_projection') throw Error('SPEC_PLAN_MODE_INVALID');
+  const binding = actionDigest([
+    process.env.ARCHITECT_OS_ADMISSION_BINDING,
+    decision.execution_sha,
+    node,
+    specRoot,
+  ]);
+  return runHosted(node, specRoot, session, decision, reader, settings, model, {
+    source: { define, review },
+    binding,
+    resume: mode === 'resume_projection',
+  });
 }
 
 async function runHosted(
@@ -88,7 +106,7 @@ async function runHosted(
   reader: IntentReader,
   settings: DefineSettings,
   model: ClaudeModelDispatcher,
-  input: 'define' | HostedPlanSource,
+  input: 'define' | { source: HostedPlanSource; binding: string; resume: boolean },
 ) {
   admittedSession(session);
   const { config, accepted, source } = await hostedRequest(
@@ -114,7 +132,7 @@ async function runHosted(
       const verified = { ...host, verifyIntent: async () => accepted };
       return input === 'define'
         ? driveHostedDefine(verified, config)
-        : driveHostedPlan(verified, config, input);
+        : driveHostedPlan(verified, config, input.source, input.resume, input.binding);
     },
     input === 'define' ? 'define' : 'plan',
   );

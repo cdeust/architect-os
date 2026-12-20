@@ -407,10 +407,11 @@ export async function driveHostedPlan(
   request: unknown,
   { define, review }: HostedPlanSource,
   resume = false,
+  binding?: string,
 ) {
   const config = specPlanningConfig.parse(request);
   if (!config.intent_source || !config.prd_context) throw Error('SPEC_PLAN_INPUT_REQUIRED');
-  return drive(host, config, resume, { stage: 'plan', source: { define, review } });
+  return drive(host, config, resume, { stage: 'plan', source: { define, review }, binding });
 }
 
 export async function driveSpec(
@@ -426,7 +427,7 @@ async function drive(
   host: SpecHost,
   config: SpecPlanningConfig,
   resume: boolean,
-  input?: { stage: 'define' } | { stage: 'plan'; source: HostedPlanSource },
+  input?: { stage: 'define' } | { stage: 'plan'; source: HostedPlanSource; binding: string | undefined },
   answer?: SpecHostAnswer,
 ) {
   const authority = authorizedAccounts(config);
@@ -435,6 +436,13 @@ async function drive(
   const existing = host.load();
   if (Boolean(existing) !== resume || (existing && existing.config_sha256 !== digest))
     throw Error('SPEC_RUN_JOURNAL_MISMATCH');
+  if (stage === 'plan' && existing) {
+    // Only the pending terminal action can be replayed. A different producer action fails the
+    // pending digest check before authorization, model dispatch or submission.
+    const last = existing.history.at(-1);
+    if (last?.phase !== 'pending' || last.action.kind !== 'done' || last.action.outcome.status !== 'passed')
+      throw Error('SPEC_PLAN_PROJECTION_NOT_PENDING');
+  }
   const state: SpecHostJournal = existing ?? { version: 1, config_sha256: digest, history: [] };
   if (!existing) await host.checkStartup();
   const proof = planningProof(config);

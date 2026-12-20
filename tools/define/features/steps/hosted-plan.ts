@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Then } from '@cucumber/cucumber';
 import { INTENT_MAX_BYTES, type SpecHostAction } from '@architect-os/contracts';
@@ -12,21 +12,26 @@ import { driveHostedPlan, driveHostedDefine, driveSpec } from '../../src/applica
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 const json = (value: unknown) => JSON.stringify(value) + '\n';
 
+function mergedIntent() {
+  const feature =
+    '# Intent: Read a file\n\nAuthor: Team\nStatus: ready\n\n## Problem\n\nUnclear.\n\n## Proposed outcome\n\nLire été.\n\n## Affected users and systems\n\nReaders.\n\n## Constraints\n\nLow.';
+  const intent = '<!-- note -->\n' + feature + '  \n';
+  const accepted = { source_sha256: sha(intent), feature_sha256: sha(feature) };
+  const decision = { step: 'audit', execution_sha: 'a'.repeat(40), accepted };
+  const reader = {
+    async file(...args: [string, string, number]) {
+      assert.deepEqual(args, [decision.execution_sha, 'steps/audit/intent.md', INTENT_MAX_BYTES]);
+      return Buffer.from(intent);
+    },
+  };
+  return { feature, intent, accepted, decision, reader };
+}
+
 Then<PlanningWorld>(
   'hosted Plan starts with a new run and no interactive or Define stage',
   async function () {
     await withStartupFixture(this, async (p, directory, _run, model) => {
-      const feature =
-        '# Intent: Read a file\n\nAuthor: Team\nStatus: ready\n\n## Problem\n\nUnclear.\n\n## Proposed outcome\n\nLire été.\n\n## Affected users and systems\n\nReaders.\n\n## Constraints\n\nLow.';
-      const intent = '<!-- note -->\n' + feature + '  \n';
-      const accepted = { source_sha256: sha(intent), feature_sha256: sha(feature) };
-      const decision = { step: 'audit', execution_sha: 'a'.repeat(40), accepted };
-      const reader = {
-        async file(...args: [string, string, number]) {
-          assert.deepEqual(args, [decision.execution_sha, 'steps/audit/intent.md', INTENT_MAX_BYTES]);
-          return Buffer.from(intent);
-        },
-      };
+      const { feature, intent, accepted, decision, reader } = mergedIntent();
       const { define, receipt, binding } = passedProducer(p.config, '');
       p.config.drafter.route.model = receipt.define_review.drafter.model;
       p.config.reviewer.route.model = receipt.define_review.reviewer.model;
@@ -37,11 +42,21 @@ Then<PlanningWorld>(
         accepted_intent_v1: accepted,
         define_review: receipt.define_review,
       });
-      const run = () =>
-        planning.runHostedPlan(process.execPath, p.root, 'startup-check', decision, reader, p.config, model, {
-          define,
-          review,
-        });
+      const run = (mode?: 'resume_projection') =>
+        planning.runHostedPlan(
+          process.execPath,
+          p.root,
+          'startup-check',
+          decision,
+          reader,
+          p.config,
+          model,
+          {
+            define,
+            review,
+          },
+          mode,
+        );
       const server = readFileSync(p.bundle, 'utf8');
       for (const edited of [
         server.replace('reviewed_define_v1:', 'other:'),
@@ -74,6 +89,7 @@ Then<PlanningWorld>(
       assert.equal(existsSync(join(directory, 'reviewed-plan.json')), false);
       assert.ok(existsSync(join(directory, '.lease-3.done')));
       await assert.rejects(run(), { message: 'SPEC_RUN_JOURNAL_MISMATCH' });
+      await assert.rejects(run('resume_projection'), { message: 'SPEC_PLAN_PROJECTION_NOT_PENDING' });
     });
   },
 );
@@ -223,13 +239,93 @@ function exchange(change: string) {
     }
     return change === 'duplicate plan key' ? projection.replace('{', '{"reviewed_plan":null,') : projection;
   };
-  return { host, config, source, files, turns, run_id, sourceRun, projection, started: () => started };
+  return {
+    host,
+    config,
+    source,
+    files,
+    turns,
+    run_id,
+    sourceRun,
+    projection,
+    actions,
+    done,
+    started: () => started,
+  };
 }
+
+Then<PlanningWorld>(
+  'hosted Plan reconnects after losing only its final projection without another model turn',
+  async function () {
+    await withStartupFixture(this, async (p, directory) => {
+      const { decision, reader } = mergedIntent();
+      const { config, host, source, sourceRun, actions, done, projection, turns } = exchange('');
+      const model = { billing: config.drafter.billing, authorize: host.authorize, invoke: host.invoke };
+      config.bundle_sha256 = p.config.bundle_sha256;
+      delete config.intent_source;
+      source.review = json({ ...JSON.parse(source.review), accepted_intent_v1: decision.accepted });
+      writeFileSync(
+        join(p.root, 'mcp-server/projection.json'),
+        json({ actions, done, projection: JSON.parse(projection), define: JSON.parse(source.define) }),
+      );
+      const start = (
+        mode?: 'resume_projection',
+        overrides: { node?: string; root?: string; config?: typeof config; source?: typeof source } = {},
+      ) =>
+        planning.runHostedPlan(
+          overrides.node ?? process.execPath,
+          overrides.root ?? p.root,
+          'startup-check',
+          decision,
+          reader,
+          overrides.config ?? config,
+          model,
+          overrides.source ?? source,
+          mode,
+        );
+      const mismatch = { message: 'SPEC_RUN_JOURNAL_MISMATCH' };
+      await assert.rejects(start('resume_projection'), mismatch);
+      await assert.rejects(start(), /Connection closed/);
+      assert.deepEqual(turns, ['author', 'reviewer']);
+      await assert.rejects(start(), mismatch);
+      decision.execution_sha = 'b'.repeat(40);
+      await assert.rejects(start('resume_projection'), mismatch);
+      decision.execution_sha = 'a'.repeat(40);
+      for (const change of [
+        { source: { ...source, review: source.review + ' ' } },
+        { source: { ...source, define: source.define + ' ' } },
+        { config: { ...config, request_size: 'tiny' as const } },
+        { node: 'other-node' },
+        { root: '/other' },
+      ])
+        await assert.rejects(start('resume_projection', change), mismatch);
+      await assert.rejects(Reflect.apply(start, null, ['restart']), { message: 'SPEC_PLAN_MODE_INVALID' });
+      assert.deepEqual(await start('resume_projection'), {
+        status: 'plan_reviewed',
+        run_id: sourceRun,
+        transport_run_id: 'run_fixture_native',
+        step: 'audit',
+        reviewed_plan: projection + '\n',
+      });
+      assert.deepEqual(turns, ['author', 'reviewer']);
+      assert.equal(readFileSync(join(directory, 'spec-started'), 'utf8').trim().split('\n').length, 1);
+      assert.equal(readFileSync(join(directory, 'submitted.ndjson'), 'utf8').trim().split('\n').length, 2);
+    });
+  },
+);
 
 Then('hosted Plan preserves the reviewed files and the original run through a lost projection', async () => {
   const { host, config, source, turns, files, run_id, sourceRun, projection } = exchange('lost');
   await assert.rejects(driveHostedPlan(host, config, source), { message: 'lost projection' });
   assert.equal(host.load()?.run_id, run_id);
+  const saved = host.load()!;
+  for (const history of [[], [{ ...saved.history.at(-1)!, phase: 'acknowledged' as const }]]) {
+    host.save({ ...saved, history });
+    await assert.rejects(driveHostedPlan(host, config, source, true), {
+      message: 'SPEC_PLAN_PROJECTION_NOT_PENDING',
+    });
+  }
+  host.save(saved);
   await assert.rejects(driveHostedPlan(host, { ...config, request_size: 'tiny' }, source, true), {
     message: 'SPEC_RUN_JOURNAL_MISMATCH',
   });
@@ -263,6 +359,9 @@ Then('hosted Plan stops at the failure of its producer', async () => {
   });
   assert.deepEqual(turns, []);
   assert.equal(files.size, 0);
+  await assert.rejects(driveHostedPlan(host, config, source, true), {
+    message: 'SPEC_PLAN_PROJECTION_NOT_PENDING',
+  });
 });
 
 Then('hosted Plan rejects {string} with {string}', async (change: string, code: string) => {

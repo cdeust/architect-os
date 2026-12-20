@@ -9,6 +9,10 @@ Feature: A new Plan transport consumes the two exact files of the reviewed Defin
   Scenario: A failed producer yields its reason and no Plan
     Then hosted Plan stops at the failure of its producer
 
+  Scenario: The public entry can recover the final projection in the same job
+    Given a bound run for the runtime entry check
+    Then hosted Plan reconnects after losing only its final projection without another model turn
+
   Scenario Outline: A job cannot substitute a source, an action or a verdict
     Then hosted Plan rejects "<change>" with "<code>"
 

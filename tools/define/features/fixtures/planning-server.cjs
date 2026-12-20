@@ -1,4 +1,4 @@
-const { appendFileSync } = require('node:fs');
+const { appendFileSync, existsSync, readFileSync } = require('node:fs');
 const { createInterface } = require('node:readline');
 
 function capabilitiesForTest() {
@@ -21,6 +21,7 @@ function schemaForTest() {
 }
 
 async function serve() {
+  const replay = existsSync(__dirname + '/projection.json') && require('./projection.json');
   let client;
   let submission;
   for await (const line of createInterface({ input: process.stdin })) {
@@ -66,6 +67,24 @@ async function serve() {
           }
           break;
         case 'get_pipeline_state': {
+          if (replay) {
+            if (args.format === 'action') {
+              const turns = existsSync('submitted.ndjson')
+                ? readFileSync('submitted.ndjson', 'utf8').trim().split('\n').length
+                : 0;
+              const action = replay.actions[turns] ?? replay.done;
+              const count = action.invocations?.length ?? 0;
+              body = { run_id, action, __page: { offset: 0, count, total: count, next_offset: null } };
+            } else if (args.format === 'define_handoff_v1') body = replay.define;
+            else if (args.format === 'reviewed_plan_v1') {
+              if (!existsSync('projection-lost')) {
+                appendFileSync('projection-lost', 'lost');
+                process.exit(0);
+              }
+              body = replay.projection;
+            }
+            break;
+          }
           const invocation = {
             invocation_id: 'first',
             subagent_type: 'author',
