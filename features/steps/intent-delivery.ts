@@ -130,10 +130,9 @@ Then('a hosted intent with {string} leaves {string} on the Git remote', (trial: 
   }
 });
 
-Then(
-  'the {word} publisher with {string} stops after {string} with result {string}',
-  (kind: string, trial: string, last: string, result: string) => {
-    assert.ok(['artifact', 'spec', 'intent'].includes(kind));
+const publishers = ['artifact', 'spec', 'intent'] as const;
+function publisher(kind: (typeof publishers)[number]) {
+  return (trial: string, last: string, result: string) => {
     const spec = kind !== 'intent';
     const metadata = kind === 'artifact';
     const parent = 'c'.repeat(40);
@@ -198,5 +197,9 @@ Then(
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  },
-);
+  };
+}
+
+// Cucumber resolves matches before invoking a callback. Leave the witness publisher to its own definition.
+for (const kind of publishers)
+  Then(`the ${kind} publisher with {string} stops after {string} with result {string}`, publisher(kind));
