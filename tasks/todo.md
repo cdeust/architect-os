@@ -341,8 +341,12 @@ Avant correction, dix scénarios échouaient, dont trois où la forge substituai
 ## Génération GitHub de la Spec (20 décembre 2026)
 
 - [x] Vérifier le contrat des trois fichiers et les limites de la session sur le lanceur.
-- [ ] Lier le producteur épinglé à la décision et refuser une sortie déjà poussée avant toute dépense.
-- [ ] Rejouer le vrai producteur hors ligne avec un transport simulé et relire le paquet indépendamment.
+- [x] Lier le producteur épinglé à la décision et refuser une sortie déjà poussée avant toute dépense.
+- [x] Rejouer le vrai producteur hors ligne avec un transport simulé et relire le paquet indépendamment.
 - [ ] Vérifier la séparation des jobs et le transfert des trois fichiers jusqu’à la PR de l’App.
 - [ ] Contrôler le run GitHub, les trois blobs et la revue après fusion de l’intent.
 - [ ] Après le parcours complet, aligner les textes et diagrammes des trois README sur les preuves.
+
+### Revue
+
+La vérification initiale a refusé le deuxième checkout dans un job privilégié. Le lanceur ne récupère désormais que trois fichiers dont les tailles et les empreintes sont vérifiées. La contre-revue a identifié deux causes de dépenses inutiles, une branche devenue impropre à la publication et une tentative sans PR après échec. Les contrôles de [§366](../docs/design/journal/366.md) couvrent les deux cas. La projection locale a passé 2 406 scénarios et 5 977 étapes. Le rejeu du producteur réel avec HTTP simulé a donné trois fichiers après seize tours. Il ne prouve ni le tarif ni la livraison réelle.

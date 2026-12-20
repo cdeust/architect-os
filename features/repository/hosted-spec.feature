@@ -20,5 +20,6 @@ Feature: A hosted Define starts only for a new proposal
     Examples:
       | input                  | outcome                 |
       | a moving reference     | SPEC_DECISION_INVALID   |
+      | a partial rerun        | SPEC_ATTEMPT_MISMATCH   |
       | an existing proposal   | SPEC_PROPOSAL_EXISTS    |
       | an unreadable proposal | SPEC_GENERATION_FAILED  |

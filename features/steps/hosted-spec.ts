@@ -20,6 +20,8 @@ function exercise(command: string, trial: string, output: string, expected: stri
         env: {
           ...process.env,
           GITHUB_TOKEN: 'fixture-only',
+          GITHUB_RUN_ATTEMPT: '2',
+          SPEC_ATTEMPT: trial === 'a partial rerun' ? '1' : '2',
           STEP: 'demo',
           EXECUTION_SHA: trial === 'a moving reference' ? 'main' : 'a'.repeat(40),
           RUNNER_TEMP: work,
@@ -44,6 +46,11 @@ Then('the hosted producer refuses {string} without writing a bundle', (trial: st
 Then(
   'the hosted Spec job with {string} reports {string} before inference',
   (trial: string, expected: string) => {
-    exercise('generate', trial, trial === 'a moving reference' ? '' : 'proposal', expected);
+    exercise(
+      'generate',
+      trial,
+      trial === 'a moving reference' || trial === 'a partial rerun' ? '' : 'proposal',
+      expected,
+    );
   },
 );

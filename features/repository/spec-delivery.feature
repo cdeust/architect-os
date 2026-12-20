@@ -7,6 +7,7 @@ Feature: publish the reviewed Spec as one proposal rooted at the accepted intent
       | case                  | result          |
       | original              | proposal        |
       | advanced outside step | proposal        |
+      | advanced inside step  | BASE_DIVERGED   |
       | reports before revert | proposal        |
       | reports after revert  | proposal        |
       | stale digest          | DIGEST_MISMATCH |
