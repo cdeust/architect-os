@@ -26,43 +26,13 @@ import {
 import type { ArchitectWorld } from '../support/world.js';
 import { installedWorkspace } from '../support/installed-workspace.js';
 import { Given, Then, When, stored } from './helpers.js';
+import { REVIEW_ROOT } from '@architect-os/contracts';
+import { committable, reviewDefect } from './steps-index.js';
 
 // The gate reads steps/ (docs/design/orchestration-fable-5-2.md, §14): the rule of one folder is a function, which the
 // scenarios on broken copies reuse.
 
 const sha256 = (bytes: Buffer | string): string => createHash('sha256').update(bytes).digest('hex');
-
-/**
- * What git could commit under `steps/`: the first component of each path (a step folder, or an entry of `steps/`) and,
- * for each, its second components (the files of the folder). Tracked paths and untracked ones that the rules of the
- * repository do not ignore; the exclusion file of the host is not read, as the fingerprint does not read it. What git
- * ignores, and an empty directory, do not appear: they can never be committed, so the rule does not judge them.
- */
-function committable(repository: string): Map<string, Set<string>> {
-  const listed = execFileSync(
-    'git',
-    [
-      '-c',
-      'core.excludesFile=/dev/null',
-      'ls-files',
-      '--cached',
-      '--others',
-      '--exclude-standard',
-      '-z',
-      '--',
-      'steps',
-    ],
-    { cwd: repository, encoding: 'utf8' },
-  );
-  const folders = new Map<string, Set<string>>();
-  for (const path of listed.split('\0').filter((entry) => entry !== '')) {
-    const [, name, file] = path.split('/') as [string, string, string | undefined];
-    const files = folders.get(name) ?? new Set<string>();
-    if (file !== undefined) files.add(file);
-    folders.set(name, files);
-  }
-  return folders;
-}
 
 /** A folder of `steps/` as the rule reads it: its entries, those git could commit when it lists them, and its step. */
 interface Folder {
@@ -167,6 +137,7 @@ function reviewsDefect({ name, step }: Folder, record: StepRecord): string | nul
 
 /** What is wrong with the folder `steps/<name>`, or null. `reason` strings are the ones the scenarios expect. */
 function folderDefect(steps: string, name: string, files: ReadonlySet<string> | undefined): string | null {
+  if ('steps/' + name === REVIEW_ROOT) return reviewDefect(steps, files);
   const folder = readFolder(steps, name, files);
   if (typeof folder === 'string') return folder;
   const layout = layoutDefect(folder);
