@@ -409,9 +409,9 @@ Then(
   },
 );
 
-type PlanningWorld = IWorld & { state: Record<string, unknown> };
+export type PlanningWorld = IWorld & { state: Record<string, unknown> };
 
-async function withStartupFixture(
+export async function withStartupFixture(
   context: PlanningWorld,
   test: (
     fixture: ReturnType<typeof plugin>,
@@ -452,7 +452,7 @@ async function withStartupFixture(
   }
 }
 
-function replacePinnedFixture(fixture: ReturnType<typeof plugin>, source: string) {
+export function replacePinnedFixture(fixture: ReturnType<typeof plugin>, source: string) {
   writeFileSync(fixture.bundle, source);
   fixture.config.bundle_sha256 = createHash('sha256').update(source).digest('hex');
 }

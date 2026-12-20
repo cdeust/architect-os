@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { Then } from '@cucumber/cucumber';
-import { defineGrounding, specHostJournal } from '@architect-os/contracts';
+import { defineGrounding, specHostJournal, specPlanningConfig } from '@architect-os/contracts';
 import { driveHostedDefine, driveSpec } from '../../src/application/drive-spec.js';
 import { fixture, passedProducer } from './spec-host-recovery.js';
 
@@ -74,7 +74,9 @@ function exchange(change: string) {
   if (change === 'same model') config.reviewer.route = config.drafter.route;
   if (change !== 'no context') config.prd_context = 'feature';
   if (change !== 'no verifier') host.verifyIntent = async () => accepted;
-  const handoff = change === 'other handoff run' ? define.replace(run_id, 'run_new_id') : define;
+  const handoff = ['other handoff run', 'other reviewed pair'].includes(change)
+    ? define.replace(run_id, 'run_new_id')
+    : define;
   const proof = {
     target_sha256: other,
     commit: 'a'.repeat(40),
@@ -102,7 +104,7 @@ function exchange(change: string) {
     host.readPolicy = () => ({ proof, snapshot });
   }
   const review = {
-    run_id: change === 'other run' ? 'run_new_id' : run_id,
+    run_id: ['other run', 'other reviewed pair'].includes(change) ? 'run_new_id' : run_id,
     step: change === 'other step' ? 'another' : config.plan_step,
     accepted_intent_v1: {
       source_sha256: change === 'other source' ? other : accepted.source_sha256,
@@ -212,6 +214,11 @@ Then('the hosted Define returns the exact two files and cannot resume as a Plan'
     review,
   });
   assert.equal(files.size, 0);
+  // A journal written before hosted Plan must keep its exact Define resume key.
+  assert.equal(
+    host.load()?.config_sha256,
+    sha(JSON.stringify({ stage: 'define', config: specPlanningConfig.parse(config) })),
+  );
   await assert.rejects(driveSpec(host, config, true), { message: 'SPEC_RUN_JOURNAL_MISMATCH' });
   await assert.rejects(driveHostedDefine(host, config), { message: 'SPEC_RUN_JOURNAL_MISMATCH' });
   assert.equal(calls(), 4);

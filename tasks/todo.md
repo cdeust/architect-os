@@ -384,6 +384,17 @@ Le 20 décembre, aucune branche distante `step/*` ou `intent/*` ne restait à mi
 
 Les 1 284 scénarios de Define, de publication et des diagrammes passent. Après ajout du cas de capacité relevé en revue, les 21 scénarios du job passent. Sur 27 mutants ciblés, 25 sont tués par une assertion et deux par une erreur d’exécution, sans survivant. Le contrôle des dépendances porte sur 718 modules. Le run de la #357 a établi le déclenchement et l’identité. Le défaut d’observabilité de ce run reste irréversible.
 
+## Préparer le Plan depuis une Spec revue
+
+- [x] Relire la version retenue de la Spec et sa revue à partir des octets Git.
+- [x] Démarrer une session indépendante et contrôler le paquet du Plan à sa sortie.
+- [x] Vérifier séparément le transport, le paquet et la compatibilité avec Define sur la version de main intégrée.
+- [ ] Après intégration de Spec #497, épingler son producteur et vérifier le parcours hébergé.
+
+### Revue
+
+Sur la base de la #358, les deux cas où le Plan s’arrête avant sa première invocation vérifient explicitement l’absence de réservation et de reçu. Les 1 505 scénarios de Define, Plan et de leurs adaptateurs passent. Sur 344 mutations ciblées, Stryker en a tué 333 et 11 ont provoqué une erreur à l’exécution. Aucune n’a survécu. Le pilote de production reste épinglé à la version précédente.
+
 ## Après la preuve de bout en bout
 
 - [ ] Relire les trois README et mettre en accord textes, sources des diagrammes et rendus avec le parcours observé sur GitHub dans Architect OS, Codebase et Spec.

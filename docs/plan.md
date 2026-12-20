@@ -1,5 +1,13 @@
 # Prepare and approve one Step input bundle
 
+## Plan input from a reviewed Spec
+
+The [Plan adapter](../scripts/hosted-plan.mjs) reads `spec.md`, `define.json` and `define-review.json` at the selected Spec merge commit. It checks the accepted intent, the original review and the launcher policy before starting a fresh producer session. A reviewed result produces `plan.md`, `policy.json` and `reviewed-plan.json` under `steps/_review/<step>/`. The [reader](design/journal/362.md) reconstructs the Plan from these files and checks the original Spec again.
+
+This adapter is not yet connected to a GitHub job. It requires the `reviewed_define_v1` input from [Spec #497](https://github.com/cdeust/ai-architect-mcp-spec/pull/497). The [pinned producer](../tools/define/producer.json) still supports only the hosted Define stage. The [offline exercise](design/journal/369.md) used simulated model responses. A Plan package alone grants no permission to build.
+
+## Local preparation and approval
+
 After installing the pinned dependencies and running `./aos -- npm run typecheck`, select a trusted installed producer bundle and a saved run whose specification has passed the readiness check at the producer's pending implementation gate. For a compatible producer, save the accepted JSON output of [Define](define.md) and the verified proposal for the same run and Step. Keep the exact file bytes, including the trailing newline.
 
 ```sh

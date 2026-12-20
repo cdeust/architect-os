@@ -2,7 +2,14 @@ import { readPlanningPolicy } from '@architect-os/sandbox';
 import { hasAdmittedRun } from '@architect-os/sandbox/runtime-context';
 import { privateStateDirectory } from '@architect-os/sandbox/state-journal';
 import { specHostAnswer, specPlanningConfig, type SpecPlanningConfig } from '@architect-os/contracts';
-import { driveHostedDefine, driveSpec, type SpecHost } from './application/drive-spec.js';
+import {
+  actionDigest,
+  driveHostedDefine,
+  driveHostedPlan,
+  driveSpec,
+  type SpecHost,
+} from './application/drive-spec.js';
+import type { HostedPlanSource } from './application/hosted-stage.js';
 import {
   hostedRequest,
   type DefineDecision,
@@ -62,6 +69,45 @@ export async function runHostedDefine(
   settings: DefineSettings,
   model: ClaudeModelDispatcher,
 ) {
+  return runHosted(node, specRoot, session, decision, reader, settings, model, 'define');
+}
+
+/** Only this admitted job can explicitly reread the projection after a completed Plan review. */
+export async function runHostedPlan(
+  node: string,
+  specRoot: string,
+  session: string,
+  decision: DefineDecision,
+  reader: IntentReader,
+  settings: DefineSettings,
+  model: ClaudeModelDispatcher,
+  { define, review }: HostedPlanSource,
+  mode: 'start' | 'resume_projection' = 'start',
+) {
+  if (mode !== 'start' && mode !== 'resume_projection') throw Error('SPEC_PLAN_MODE_INVALID');
+  const binding = actionDigest([
+    process.env.ARCHITECT_OS_ADMISSION_BINDING,
+    decision.execution_sha,
+    node,
+    specRoot,
+  ]);
+  return runHosted(node, specRoot, session, decision, reader, settings, model, {
+    source: { define, review },
+    binding,
+    resume: mode === 'resume_projection',
+  });
+}
+
+async function runHosted(
+  node: string,
+  specRoot: string,
+  session: string,
+  decision: DefineDecision,
+  reader: IntentReader,
+  settings: DefineSettings,
+  model: ClaudeModelDispatcher,
+  input: 'define' | { source: HostedPlanSource; binding: string; resume: boolean },
+) {
   admittedSession(session);
   const { config, accepted, source } = await hostedRequest(
     decision,
@@ -83,9 +129,12 @@ export async function runHostedDefine(
     model,
     async (host, journal) => {
       journal.storeMergedIntent(source);
-      return driveHostedDefine({ ...host, verifyIntent: async () => accepted }, config);
+      const verified = { ...host, verifyIntent: async () => accepted };
+      return input === 'define'
+        ? driveHostedDefine(verified, config)
+        : driveHostedPlan(verified, config, input.source, input.resume, input.binding);
     },
-    'define',
+    input === 'define' ? 'define' : 'plan',
   );
 }
 
@@ -96,7 +145,7 @@ async function withSession<T>(
   config: SpecPlanningConfig,
   model: ClaudeModelDispatcher,
   drive: (host: SpecHost, journal: ReturnType<typeof openPlanningJournal>) => Promise<T>,
-  stage?: 'define',
+  stage?: 'define' | 'plan',
 ) {
   const journal = openPlanningJournal(planningDirectory(session));
   try {
