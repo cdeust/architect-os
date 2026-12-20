@@ -1,5 +1,6 @@
 import { isUtf8 } from 'node:buffer';
 import { hash } from 'node:crypto';
+import { z } from 'zod';
 import {
   acceptedIntent,
   canonicalIntent,
@@ -34,14 +35,20 @@ export interface BuildStageExpectation extends Omit<PlanStageExpectation, 'readS
   readonly base_sha: string;
 }
 
-const revision = /^[0-9a-f]{40}$/;
+function isRevision(value: string) {
+  return /^[0-9a-f]{40}$/.test(value);
+}
+
 function invalid(): never {
   throw Error('BUILD_STAGE_INVALID');
 }
 
+const pathList = z.array(z.string().nonempty());
+
 function complete(list: Listing) {
-  if (list === 'truncated' || new Set(list).size !== list.length) return invalid();
-  return list;
+  const paths = pathList.parse(list);
+  if (new Set(paths).size !== paths.length) return invalid();
+  return paths;
 }
 
 async function verifyTree(
@@ -72,7 +79,7 @@ async function verifyTree(
     visited.add(at);
     const commit = await reader.commit(at);
     const parent = commit.parents[0];
-    if (commit.sha !== at || !parent || !revision.test(parent)) return invalid();
+    if (commit.sha !== at || !parent || !isRevision(parent)) return invalid();
     const paths = complete(commit.paths);
     if (at === execution_sha && (paths.length !== plan.length || !plan.every((path) => paths.includes(path))))
       return invalid();
@@ -91,8 +98,8 @@ export async function readBuildStage(expected: BuildStageExpectation, reader: Bu
     const { step, execution_sha, base_sha } = expected;
     if (
       !StepNameSchema.safeParse(step).success ||
-      !revision.test(execution_sha) ||
-      !revision.test(base_sha) ||
+      !isRevision(execution_sha) ||
+      !isRevision(base_sha) ||
       execution_sha === base_sha
     )
       return invalid();

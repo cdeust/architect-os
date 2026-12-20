@@ -5,25 +5,25 @@ Feature: Reconstruct Step inputs exclusively from the approved Plan merge and la
     Examples:
       | case                       | result   |
       | original                   | prepared |
+      | intent at byte limit       | prepared |
+      | final spaces in intent     | prepared |
       | report                     | refused  |
       | execution report           | refused  |
       | unrelated report           | refused  |
       | reverted Plan              | prepared |
       | repository skills          | prepared |
-      | invalid step               | refused  |
-      | invalid execution          | refused  |
-      | invalid base               | refused  |
-      | same base                  | refused  |
       | second parent only         | refused  |
-      | cycle                      | refused  |
       | substituted commit         | refused  |
       | truncated commit           | refused  |
       | code added in merge        | refused  |
+      | intent edited in Plan      | refused  |
       | code then revert           | refused  |
       | unreported input           | refused  |
       | invalid parent             | refused  |
       | wrong merge paths          | refused  |
       | unlisted change            | refused  |
+      | replaced source path       | refused  |
+      | replacement delta          | refused  |
       | base file removed          | refused  |
       | occupied base              | refused  |
       | occupied execution         | refused  |
@@ -41,6 +41,7 @@ Feature: Reconstruct Step inputs exclusively from the approved Plan merge and la
       | truncated modes            | refused  |
       | duplicate path             | refused  |
       | duplicate mode             | refused  |
+      | empty mode path            | refused  |
       | linked policy              | refused  |
       | executable report          | refused  |
       | shared report directory    | refused  |
@@ -58,7 +59,6 @@ Feature: Reconstruct Step inputs exclusively from the approved Plan merge and la
       | other intent receipt       | refused  |
       | invalid intent UTF-8       | refused  |
       | oversized intent           | refused  |
-      | oversized document         | refused  |
       | substituted policy         | refused  |
       | changed route              | refused  |
       | forge failure              | refused  |
@@ -69,6 +69,24 @@ Feature: Reconstruct Step inputs exclusively from the approved Plan merge and la
       | changed plan.md            | refused  |
       | changed reviewed-plan.json | refused  |
       | changed policy.json        | refused  |
+
+  Scenario Outline: Check the merge coordinates before consulting the forge
+    Then Build refuses "<case>" before asking the forge for a tree
+
+    Examples:
+      | case               |
+      | invalid step       |
+      | invalid execution  |
+      | invalid base       |
+      | prefixed revision  |
+      | suffixed revision  |
+      | same base          |
+
+  Scenario: The forge returns a Define larger than the requested limit
+    Then Build refuses the oversized Define before fetching another document
+
+  Scenario: The first-parent history returns to the Plan merge
+    Then Build refuses the cycle before requesting the same commit twice
 
   Scenario Outline: Every absent document prevents the handoff
     Then reading Build inputs with "missing <document>" yields "refused"

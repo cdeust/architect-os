@@ -1,5 +1,11 @@
 # Orchestration delivery queue
 
+## Check the refusal boundaries on PR #360
+
+- [x] Inspect all 16 mutation lanes and separate the 22 surviving mutations from the expected canary results.
+- [x] Verify when Build stops reading from the forge and replay the changed boundaries locally.
+- [ ] Confirm the combined changes on the GitHub Gate before requesting review.
+
 ## Run the playbook on GitHub
 
 - [ ] Verify the Spec identity after human and resolver merges without inference.
