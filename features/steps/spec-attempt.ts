@@ -52,8 +52,9 @@ Then(
   async (trial: string, requests: string, result: string) => {
     const reserve = await guard();
     const settings = { ...env };
-    if (trial === 'plan') settings.STAGE = 'plan';
-    if (trial === 'not a document') settings.STAGE = 'build';
+    if (trial === 'plan' || trial === 'build') settings.STAGE = trial;
+    if (trial === 'unknown stage') settings.STAGE = 'other';
+    const label = trial === 'plan' ? 'Plan' : trial === 'build' ? 'Build' : 'Spec';
     if (trial === 'bad repository') settings.GITHUB_REPOSITORY = 'other/architect-os';
     if (trial === 'missing token') settings.GITHUB_TOKEN = '';
     if (trial === 'invalid execution') settings.EXECUTION_SHA = 'main';
@@ -105,7 +106,7 @@ Then(
           '/commits/' +
           sha +
           '/check-runs?check_name=loop+%2F+' +
-          (trial === 'plan' ? 'Plan' : 'Spec') +
+          label +
           '+attempt&filter=all&per_page=1 error Bearer offline-only ',
       );
     if (expected.length === 2) {
@@ -113,7 +114,7 @@ Then(
       assert.ok(seen[1]!.startsWith(prefix));
       const { output, ...check } = JSON.parse(seen[1]!.slice(prefix.length));
       assert.deepEqual(check, {
-        name: trial === 'plan' ? 'loop / Plan attempt' : name,
+        name: 'loop / ' + label + ' attempt',
         head_sha: sha,
         status: 'completed',
         conclusion: 'neutral',

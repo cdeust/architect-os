@@ -1215,7 +1215,8 @@ When(
         : {}),
     } as unknown as CodeToolDependencies;
     const session = codeToolSession(
-      (file) => {
+      (file, limitSeconds) => {
+        assert.equal(limitSeconds, seconds);
         r.tool = file;
         return base;
       },

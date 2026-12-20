@@ -253,14 +253,68 @@ mock.method(productionIssuers, 'step', (request) => {
   return issued;
 });
 const { admitHostedBuild } = await import('../../scripts/hosted-build.mjs');
+const runner = ['runner handoff', 'replayed job', 'wrong stage'].includes(trial);
+if (runner) {
+  const { hasAdmittedRun } = await import('@architect-os/sandbox/runtime-context');
+  Object.assign(process.env, {
+    STAGE: trial === 'wrong stage' ? 'plan' : 'build',
+    STAGE_ATTEMPT: '1',
+    GITHUB_RUN_ATTEMPT: trial === 'replayed job' ? '2' : '1',
+    ACTIONS_ID_TOKEN_REQUEST_URL: 'https://pipelines.actions.githubusercontent.com/job/idtoken',
+    ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'runner-only',
+    RULE: 'rule',
+    ORGANIZATION: 'org',
+    ACCOUNT: 'account',
+    WORKSPACE: 'workspace',
+    UNSAFE_EXTRA: 'no ambient authority',
+  });
+  mock.module('@architect-os/sandbox/step-tool', {
+    exports: {
+      stepDependencies: (proc, subscription, federate) => ({ proc, subscription, federate }),
+      runStep: async ({ proc, subscription, federate }) => {
+        assert.deepEqual(calls, ['approve', 'proof', 'step']);
+        assert.equal(proc.cwd(), worktree);
+        assert.deepEqual(proc.argv, [process.execPath, 'step', folder]);
+        assert.equal(proc.env.INIT_CWD, worktree);
+        const native = '@anthropic-ai/claude-agent-sdk-' + process.platform + '-' + process.arch;
+        assert.equal(proc.env.PATH.split(':')[0], join(root, 'node_modules', native));
+        assert.equal(proc.env.ARCHITECT_OS_STEP_EVIDENCE, issued.path);
+        assert.ok(hasAdmittedRun(proc.env));
+        for (const key of [
+          'GITHUB_TOKEN',
+          'ACTIONS_ID_TOKEN_REQUEST_URL',
+          'ACTIONS_ID_TOKEN_REQUEST_TOKEN',
+          'RULE',
+          'ORGANIZATION',
+          'ACCOUNT',
+          'WORKSPACE',
+          'UNSAFE_EXTRA',
+        ])
+          assert.ok(!Object.hasOwn(proc.env, key));
+        await assert.rejects(subscription(), { message: 'BUILD_SUBSCRIPTION_UNAVAILABLE' });
+        const builder = federate(900);
+        const reviewer = federate(600);
+        assert.ok(builder.federation.signal instanceof AbortSignal);
+        assert.notEqual(builder.federation.signal, reviewer.federation.signal);
+        return 1;
+      },
+    },
+  });
+}
 let result;
 try {
-  assert.deepEqual(await admitHostedBuild(), { step, worktree, folder, ...issued });
-  result = 'issued';
+  if (runner) {
+    const { runHostedBuild } = await import('../../scripts/run-hosted-build.mjs');
+    assert.equal(await runHostedBuild(), 1);
+    result = 'refused by Step';
+  } else {
+    assert.deepEqual(await admitHostedBuild(), { step, worktree, folder, ...issued });
+    result = 'issued';
+  }
 } catch (error) {
   result = error.message;
 }
-if (trial === 'current review' || trial === 'approval withdrawn') {
+if (trial === 'current review' || trial === 'approval withdrawn' || trial === 'runner handoff') {
   assert.deepEqual(checkout, ['fetch', 'destination', 'add']);
   assert.equal(planReviews, 2);
   assert.equal(blobs.size, 7);
@@ -271,6 +325,15 @@ if (trial === 'current review' || trial === 'approval withdrawn') {
 if (trial === 'missing revision') assert.deepEqual(checkout, ['fetch']);
 if (trial === 'missing destination') assert.deepEqual(checkout, ['fetch', 'destination']);
 if (trial === 'occupied branch') assert.deepEqual(checkout, ['fetch', 'destination', 'add']);
-if (['changed Plan', 'changed policy', 'approval on another commit', 'another launcher'].includes(trial))
+if (
+  [
+    'changed Plan',
+    'changed policy',
+    'approval on another commit',
+    'another launcher',
+    'replayed job',
+    'wrong stage',
+  ].includes(trial)
+)
   assert.deepEqual(checkout, []);
 console.log(JSON.stringify({ result, calls }));

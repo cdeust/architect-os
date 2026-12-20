@@ -1,4 +1,7 @@
 Feature: Only the trusted Step launcher supplies a federated Claude identity
+  Scenario: The trusted launcher selects federation for both roles
+    Then the builder and reviewer use the session credential without consulting a local login
+
   Scenario: Multiple sessions encounter the same rejected credential
     Then one Step refresh replaces the rejected token and ignores a late refusal
 

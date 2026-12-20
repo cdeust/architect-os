@@ -10,8 +10,8 @@ const occupied = 'SPEC_ATTEMPT_ALREADY_STARTED';
 // The workflow serializes decisions for this step. Checks do not enforce a unique name.
 // Never clear a reservation, including one whose create response the runner lost.
 export async function assertFreshSpecAttempt(env, transport = fetch) {
-  if (env.STAGE !== 'spec' && env.STAGE !== 'plan') throw Error(invalid);
-  const label = env.STAGE === 'plan' ? 'Plan' : 'Spec';
+  if (env.STAGE !== 'spec' && env.STAGE !== 'plan' && env.STAGE !== 'build') throw Error(invalid);
+  const label = { spec: 'Spec', plan: 'Plan', build: 'Build' }[env.STAGE];
   const name = 'loop / ' + label + ' attempt';
   const { GITHUB_TOKEN: token, EXECUTION_SHA: sha, GITHUB_RUN_ID: run, GITHUB_RUN_ATTEMPT: attempt } = env;
   if (

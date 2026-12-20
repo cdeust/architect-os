@@ -6,6 +6,7 @@ import { PassThrough } from 'node:stream';
 import { mock } from 'node:test';
 import type { IncomingMessage, OutgoingHttpHeaders } from 'node:http';
 import { startAuthProxy } from '../../src/auth-proxy.js';
+import { processDependencies, runCodeTool } from '../../src/code-tool.js';
 import { stepFederation } from '../../src/spec-federation.js';
 import { Then } from './helpers.js';
 
@@ -20,6 +21,31 @@ const settings = {
 
 const refused = { message: 'SPEC_FEDERATION_REFUSED' };
 const live = () => new AbortController().signal;
+Then('the builder and reviewer use the session credential without consulting a local login', async () => {
+  for (const role of ['code.json', 'review.json']) {
+    const proc = {
+      env: { ARCHITECT_OS_CLAUDE_AUTH: 'disallowed-test-mode' },
+      argv: [process.execPath, 'step'],
+      execPath: process.execPath,
+      cwd: () => process.cwd(),
+      stdin: new PassThrough(),
+      stdout: new PassThrough(),
+      stderr: new PassThrough(),
+    };
+    const controller = new AbortController();
+    const source = stepFederation(settings, controller.signal, async () =>
+      assert.fail('Unexpected exchange'),
+    );
+    const deps = processDependencies(proc, () => false, role, undefined, undefined, source);
+    assert.equal(deps.scheme, 'bearer');
+    assert.equal(deps.credential, source);
+    controller.abort();
+    await assert.rejects(runCodeTool({ ...deps, startProxy: async () => assert.fail('Unexpected proxy') }), {
+      message:
+        "ISOLATION_UNAVAILABLE: identifiant de l'hôte illisible (SPEC_FEDERATION_REFUSED) : vérifier l’identité fédérée du job et sa durée de validité",
+    });
+  }
+});
 const lease = (id: number) => Response.json({ access_token: 'access-' + id, expires_in: 300 });
 const actions = () => Response.json({ value: 'assertion' });
 type RequestOptions = { method: string; headers: OutgoingHttpHeaders; signal: AbortSignal };

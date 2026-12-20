@@ -87,8 +87,9 @@ export async function runCodeTool(deps: CodeToolDependencies): Promise<number> {
   const prompt = deps.systemPrompt();
   // La raison est celle que la source nomme (`commandCredential` ou `apiKeyCommandCredential` : jamais de valeur
   // secrète, au plus le chemin du fichier de l'opérateur).
-  const hint =
-    deps.scheme === 'x-api-key'
+  const hint = deps.credential.federation
+    ? 'vérifier l’identité fédérée du job et sa durée de validité'
+    : deps.scheme === 'x-api-key'
       ? "écrire la commande de la clé d'API dans ~/.config/architect-os/api-key-command.json (0600) sur l'hôte"
       : "se connecter avec claude sur l'hôte, hors d'une sandbox qui cache le trousseau";
   await deps.credential().catch((error: Error) => {
@@ -233,10 +234,13 @@ export function processDependencies(
   toolFile = 'code.json',
   launcherRoot = PKG,
   apiKeyCommand: () => string = apiKeyCommandFile,
+  federated?: CredentialSource,
 ): CodeToolDependencies {
   const tool = loadTool(join(launcherRoot, toolFile));
   const cwd = proc.env['INIT_CWD'] ?? proc.cwd();
-  const { scheme, source } = hostCredential(proc.env, tool.authProxy.credentialCommand, apiKeyCommand);
+  const { scheme, source } = federated
+    ? { scheme: 'bearer' as const, source: federated }
+    : hostCredential(proc.env, tool.authProxy.credentialCommand, apiKeyCommand);
   return {
     tool,
     runtimeRoot: proc.env['ARCHITECT_OS_RUNTIME_ROOT'],
