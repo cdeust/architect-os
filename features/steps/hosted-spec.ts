@@ -69,7 +69,7 @@ Then(
       );
       assert.ifError(run.error);
       assert.equal(run.status, 1, run.stderr);
-      assert.equal(run.stdout, 'proposal\ntree\nintent\nidentity\nexchange\nmessages\n');
+      assert.equal(run.stdout, 'proposal\ntree\nintent\nidentity\nexchange\ncapacity\nmessages\n');
       const activity = {
         last_batch: 'draft',
         reserved: 1,

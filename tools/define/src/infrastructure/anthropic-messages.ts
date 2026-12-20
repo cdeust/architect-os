@@ -5,23 +5,20 @@ import type { ClaudeModelDispatcher } from '../domain/dispatcher.js';
 export interface AnthropicMessagesOptions {
   readonly account: string;
   readonly accessToken: SpecAccessToken;
-  readonly maxTokens: number;
   readonly limitSeconds: number;
   readonly onRefusal?: (code: SpecMessageRefusal) => void;
 }
 
 /**
- * The trusted job chooses one account and the per-turn limits. The driver owns durable reservations
+ * The trusted job chooses one account and the turn deadline. The driver owns durable reservations
  * across all routes on that account. Node timers above 2,147,483,647 ms would fire after 1 ms (§356).
  */
 export function anthropicMessages(
-  { account, accessToken, maxTokens, limitSeconds, onRefusal }: AnthropicMessagesOptions,
+  { account, accessToken, limitSeconds, onRefusal }: AnthropicMessagesOptions,
   transport?: typeof fetch,
 ): ClaudeModelDispatcher {
   if (
     !account.trim() ||
-    !Number.isSafeInteger(maxTokens) ||
-    maxTokens < 1 ||
     !Number.isSafeInteger(limitSeconds) ||
     limitSeconds < 1 ||
     limitSeconds > Math.floor(2_147_483_647 / 1000)
@@ -42,11 +39,7 @@ export function anthropicMessages(
         invocation.model !== role.route.model
       )
         throw Error('SPEC_MESSAGES_ROUTE_REFUSED');
-      const { text, model, session_id } = await send(
-        invocation,
-        maxTokens,
-        AbortSignal.timeout(limitSeconds * 1000),
-      );
+      const { text, model, session_id } = await send(invocation, AbortSignal.timeout(limitSeconds * 1000));
       return { text, route: { provider: 'anthropic', model }, account, billing, session_id };
     },
   };
