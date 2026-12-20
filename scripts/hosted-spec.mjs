@@ -3,7 +3,7 @@ import producer from '../tools/define/producer.json' with { type: 'json' };
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { StepNameSchema } from '@architect-os/contracts';
+import { reviewFolder, StepNameSchema } from '@architect-os/contracts';
 import { loadPlanForm, parseStepPolicy, readPlanningTarget, specFederation } from '@architect-os/sandbox';
 import { runHostedDefine } from '../tools/define/dist/src/planning.js';
 import { anthropicMessages } from '../tools/define/dist/src/infrastructure/anthropic-messages.js';
@@ -86,7 +86,7 @@ async function generate(env) {
   };
   const files = packSpecStage(expected, result, form);
   readSpecStage(expected, files, form);
-  mkdirSync(join(output, 'steps', step), { recursive: true, mode: 0o700 });
+  mkdirSync(join(output, reviewFolder(step)), { recursive: true, mode: 0o700 });
   for (const [path, bytes] of Object.entries(files))
     writeFileSync(join(output, path), bytes, { flag: 'wx', mode: 0o600 });
 }

@@ -17,12 +17,16 @@ export const STRANGER = 4242;
 /** The account of `github-actions[bot]`, which a resolver merges under. */
 export const RESOLVER = 41898282;
 
-export const documentPath = (document: string): string => `steps/${NAME}/${document}.md`;
+export const documentPath = (document: string): string => `steps/_review/${NAME}/${document}.md`;
 
 // The three paths produced by packSpecStage (§355). Keep the fixture independent of the classifier.
 export const artifactFiles = (document: LoopDocument): string[] =>
   document === 'spec'
-    ? ['steps/demo/define-review.json', 'steps/demo/define.json', 'steps/demo/spec.md']
+    ? [
+        'steps/_review/demo/define-review.json',
+        'steps/_review/demo/define.json',
+        'steps/_review/demo/spec.md',
+      ]
     : [documentPath(document)];
 
 /** The commit before a branch exists, as the forge writes it in the record of its creation. */
@@ -100,7 +104,10 @@ export class Story {
 
   /** Notes the commit as the state of the chain when one of `paths` is a document of the step. */
   private noteDocument(branch: string, sha: string, paths: readonly string[]): void {
-    if (branch === BRANCH && paths.some((path) => /^steps\/demo\/(intent|spec|plan)\.md$/.test(path)))
+    if (
+      branch === BRANCH &&
+      paths.some((path) => ['intent', 'spec', 'plan'].some((doc) => path === documentPath(doc)))
+    )
       this.lastDocument = sha;
   }
 

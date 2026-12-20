@@ -11,7 +11,7 @@ import {
   validatedDocuments,
   type LoopContext,
 } from './chain.js';
-import { foldedPath } from '@architect-os/contracts';
+import { foldedPath, reviewFolder } from '@architect-os/contracts';
 import { DOCUMENTS, type ForgeReader, type LoopDecision } from './ports.js';
 
 export type { LoopContext } from './chain.js';
@@ -27,8 +27,11 @@ export async function decide(forge: ForgeReader, context: LoopContext): Promise<
   const tree = await forge.tree(context.head);
   if (tree === 'truncated') return { refusal: 'LOOP_TREE_TRUNCATED' };
   const paths = DOCUMENTS.flatMap((document) => artifactPaths(context.name, document));
-  const folded = foldedPath(tree, [`steps/${context.name}`, ...paths]);
+  const terminal = 'steps/' + context.name;
+  const folded = foldedPath(tree, [terminal, reviewFolder(context.name), ...paths]);
   if (folded !== undefined) return { refusal: `LOOP_PATH_FOLDED: ${folded}` };
+  if (tree.some((path) => path === terminal || path.startsWith(terminal + '/')))
+    return { refusal: 'LOOP_STEP_OCCUPIED' };
   const held = await validatedDocuments(forge, context, chain, tree);
   if (typeof held === 'string') return { refusal: held };
   if (held.length === 0) return { refusal: 'LOOP_CHAIN_MISSING: intent' };

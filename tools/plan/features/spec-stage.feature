@@ -43,6 +43,7 @@ Feature: Hand the reviewed specification to a fresh Plan job
       | missing review          |
       | unexpected file         |
       | another folder          |
+      | invalid step            |
       | changed page            |
       | changed Define          |
       | wrong digest            |

@@ -29,10 +29,19 @@ Then('a hosted intent with {string} leaves {string} on the Git remote', (trial: 
     git('init', '--bare', '-q', origin);
     git('config', 'user.name', 'Fixture');
     git('config', 'user.email', 'fixture@example.invalid');
-    if (trial === 'folded directory' || trial === 'occupied path') {
-      const step = join(repo, 'steps', trial === 'folded directory' ? 'DEMO' : 'demo');
-      mkdirSync(step, { recursive: true });
-      writeFileSync(join(step, 'existing'), 'keep');
+    if (
+      ['folded directory', 'occupied path', 'review alias', 'review occupied', 'review file'].includes(trial)
+    ) {
+      if (trial === 'review file') {
+        mkdirSync(join(repo, 'steps'));
+        writeFileSync(join(repo, 'steps', '_review'), 'keep');
+      } else {
+        const parent = trial.startsWith('review') ? 'steps/_review' : 'steps';
+        const folded = trial === 'folded directory' || trial === 'review alias';
+        const step = join(repo, parent, folded ? 'DEMO' : 'demo');
+        mkdirSync(step, { recursive: true });
+        writeFileSync(join(step, 'existing'), 'keep');
+      }
       git('add', 'steps');
     }
     git('commit', '--allow-empty', '-qm', 'base');
@@ -91,6 +100,9 @@ Then('a hosted intent with {string} leaves {string} on the Git remote', (trial: 
         'occupied intent': 'REF_OCCUPIED',
         'moved main': 'BASE_MOVED',
         'folded directory': 'PATH_OCCUPIED',
+        'review occupied': 'PATH_OCCUPIED',
+        'review file': 'PATH_OCCUPIED',
+        'review alias': 'PATH_OCCUPIED',
         'occupied path': 'PATH_OCCUPIED',
         oversized: 'FILE_INVALID',
         'rejected push': 'GIT_FAILED',
@@ -104,9 +116,12 @@ Then('a hosted intent with {string} leaves {string} on the Git remote', (trial: 
       const expected = 'name=demo\nhead=' + head + '\n';
       assert.equal(readFileSync(output, 'utf8'), expected);
       assert.equal(git('rev-parse', head + '^'), base);
-      assert.equal(git('diff', '--name-status', base, head), 'A\tsteps/demo/intent.md');
+      assert.equal(git('diff', '--name-status', base, head), 'A\tsteps/_review/demo/intent.md');
       assert.equal(
-        execFileSync('git', ['show', head + ':steps/demo/intent.md'], { cwd: repo, encoding: 'utf8' }),
+        execFileSync('git', ['show', head + ':steps/_review/demo/intent.md'], {
+          cwd: repo,
+          encoding: 'utf8',
+        }),
         intent,
       );
       assert.deepEqual(

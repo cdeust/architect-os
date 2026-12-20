@@ -10,6 +10,9 @@ Feature: publish the reviewed Spec as one proposal rooted at the accepted intent
       | advanced inside step  | BASE_DIVERGED   |
       | reports before revert | proposal        |
       | reports after revert  | proposal        |
+      | report in review      | PATH_OCCUPIED   |
+      | existing execution    | PATH_OCCUPIED   |
+      | execution after merge | BASE_DIVERGED   |
       | stale digest          | DIGEST_MISMATCH |
       | missing digest        | DIGEST_MISMATCH |
       | lost response         | proposal        |
@@ -34,6 +37,9 @@ Feature: publish the reviewed Spec as one proposal rooted at the accepted intent
       | missing file          | FILE_INVALID    |
       | extra file            | FILE_INVALID    |
       | extra directory       | FILE_INVALID    |
+      | extra review          | FILE_INVALID    |
+      | extra peer            | FILE_INVALID    |
+      | linked review         | FILE_INVALID    |
       | linked file           | FILE_INVALID    |
       | linked folder         | FILE_INVALID    |
       | linked root           | FILE_INVALID    |

@@ -10,6 +10,7 @@ import {
   type PlanForm,
   type PolicyProof,
   type SpecRoute,
+  reviewFolder,
 } from '@architect-os/contracts';
 import { renderSpecification } from './readable.js';
 
@@ -81,7 +82,7 @@ export function packSpecStage(
   if (result.status !== 'define_reviewed' || result.step !== expected.step) return invalid();
   const { page, source } = checked(expected, result.define, result.review, form);
   if (source.run_id !== result.run_id) return invalid();
-  const prefix = 'steps/' + source.step + '/';
+  const prefix = reviewFolder(source.step) + '/';
   return {
     [prefix + SPEC_DOCUMENT]: Buffer.from(page),
     [prefix + 'define.json']: Buffer.from(source.define),
@@ -91,7 +92,8 @@ export function packSpecStage(
 
 /** A different job reads only the approved commit's changed blobs and reconstructs its page independently. */
 export function readSpecStage(expected: SpecStageExpectation, files: StageFiles, form: PlanForm) {
-  const prefix = 'steps/' + expected.step + '/';
+  if (!StepNameSchema.safeParse(expected.step).success) return invalid();
+  const prefix = reviewFolder(expected.step) + '/';
   const paths = Object.keys(files);
   if (paths.length !== 3) return invalid();
   const read = (name: string) => {

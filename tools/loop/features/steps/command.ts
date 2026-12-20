@@ -124,7 +124,7 @@ Given('the operator just merged {string}', async function (history: string) {
 
 Given('the job observes a report after the operator merged {string}', async function (history: string) {
   const told = mergedHistory(history);
-  told.push(BRANCH, ['steps/demo/reports/pass.json']);
+  told.push(BRANCH, ['reports/demo/pass.json']);
   await stepBranch(this, told);
 });
 
@@ -149,7 +149,7 @@ function serveIntent(server: GitHubServer, story: Story, problem?: string): void
     .update(bytes)
     .digest('hex');
   const entry = {
-    path: problem === 'wrong path' ? 'steps/other/intent.md' : documentPath('intent'),
+    path: problem === 'wrong path' ? 'steps/_review/other/intent.md' : documentPath('intent'),
     type: problem === 'submodule' ? 'commit' : 'blob',
     mode: problem === 'symlink' ? '120000' : '100644',
     size: problem === 'over limit' ? INTENT_MAX_BYTES + 1 : bytes.length,

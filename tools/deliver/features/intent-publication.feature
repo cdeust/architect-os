@@ -79,6 +79,10 @@ Feature: the host offers the originator's intent to a new step on GitHub
       | no operators      | INTENT_OPERATOR_REQUIRED          |
       | application       | INTENT_OPERATOR_REQUIRED          |
       | parent            | INTENT_PATH_OCCUPIED              |
+      | review root       | INTENT_PATH_OCCUPIED              |
+      | review folder     | INTENT_PATH_OCCUPIED              |
+      | review alias      | INTENT_PATH_OCCUPIED              |
+      | execution         | INTENT_PATH_OCCUPIED              |
       | folder            | INTENT_PATH_OCCUPIED              |
       | document          | INTENT_PATH_OCCUPIED              |
       | alias             | INTENT_PATH_OCCUPIED              |
