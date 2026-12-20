@@ -88,6 +88,7 @@ function play(world: LoopWorld, action: string): void {
     return playDocument(told, document[1]!, document[2] as LoopDocument, document[3] ?? '');
   const fixed: Record<string, () => unknown> = {
     'existing Step evidence': () => told.push(BRANCH, ['steps/demo/record.json']),
+    'evidence for a longer name': () => told.push(BRANCH, ['steps/demo-extra/record.json']),
     'a legacy intent': () => told.merge(BRANCH, { paths: ['steps/demo/intent.md'] }),
     'a blocked Step path': () => told.push(BRANCH, ['steps/demo']),
     'a folded execution path': () => told.push(BRANCH, ['Steps/demo/record.json']),
