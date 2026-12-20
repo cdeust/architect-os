@@ -323,7 +323,13 @@ function assertDelivery(doc: Workflow, stage: boolean): void {
     jobs: {
       ...(stage ? { prepare: preparation(doc.jobs['prepare']) } : {}),
       publish: {
-        ...(stage ? { needs: 'prepare', permissions: {} } : {}),
+        ...(stage
+          ? {
+              name: "publish ${{ inputs.stage || (github.event_name == 'workflow_dispatch' && 'intent' || 'spec') }} step/${{ needs.prepare.outputs.name }}",
+              needs: 'prepare',
+              permissions: {},
+            }
+          : {}),
         if: stage
           ? MAIN
           : "github.repository == 'cdeust/architect-os' && github.actor == github.repository_owner && github.ref == 'refs/heads/main' && github.run_attempt == 1",

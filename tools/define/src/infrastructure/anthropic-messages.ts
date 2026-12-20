@@ -1,6 +1,11 @@
 import type { SpecAccount } from '@architect-os/contracts';
-import { specMessagesProxy, type SpecAccessToken, type SpecMessageRefusal } from '@architect-os/sandbox';
-import type { ClaudeModelDispatcher } from '../domain/dispatcher.js';
+import {
+  specMessagesProxy,
+  type SpecAccessToken,
+  type SpecMessageRefusal,
+  type SpecTurnObserver,
+} from '@architect-os/sandbox';
+import type { ClaudeModelDispatcher, SpecTurnContext } from '../domain/dispatcher.js';
 
 export interface AnthropicMessagesOptions {
   readonly account: string;
@@ -8,6 +13,7 @@ export interface AnthropicMessagesOptions {
   readonly maxTokens: number;
   readonly limitSeconds: number;
   readonly onRefusal?: (code: SpecMessageRefusal) => void;
+  readonly beginTurn?: (turn: SpecTurnContext & { model: string }) => SpecTurnObserver;
 }
 
 /**
@@ -15,7 +21,7 @@ export interface AnthropicMessagesOptions {
  * across all routes on that account. Node timers above 2,147,483,647 ms would fire after 1 ms (§356).
  */
 export function anthropicMessages(
-  { account, accessToken, maxTokens, limitSeconds, onRefusal }: AnthropicMessagesOptions,
+  { account, accessToken, maxTokens, limitSeconds, onRefusal, beginTurn }: AnthropicMessagesOptions,
   transport?: typeof fetch,
 ): ClaudeModelDispatcher {
   if (
@@ -34,7 +40,7 @@ export function anthropicMessages(
   return {
     billing,
     authorize: async (role) => allowed(role),
-    async invoke(invocation, role) {
+    async invoke(invocation, role, context) {
       if (
         !allowed(role) ||
         invocation.model_route.provider !== role.route.provider ||
@@ -42,10 +48,12 @@ export function anthropicMessages(
         invocation.model !== role.route.model
       )
         throw Error('SPEC_MESSAGES_ROUTE_REFUSED');
+      if (beginTurn && !context) throw Error('SPEC_TURN_CONTEXT_REQUIRED');
       const { text, model, session_id } = await send(
         invocation,
         maxTokens,
         AbortSignal.timeout(limitSeconds * 1000),
+        beginTurn?.({ ...context!, model: role.route.model }),
       );
       return { text, route: { provider: 'anthropic', model }, account, billing, session_id };
     },

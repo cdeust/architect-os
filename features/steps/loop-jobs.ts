@@ -16,9 +16,21 @@ export interface Job {
   steps?: Step[];
 }
 
+export const costUpload = {
+  name: 'Preserve the cost report independently of delivery',
+  if: 'always()',
+  uses: 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02',
+  with: {
+    name: 'cost-${{ needs.decide.outputs.stage }}-${{ needs.decide.outputs.step_name }}-${{ github.run_id }}-${{ github.run_attempt }}',
+    path: '${{ runner.temp }}/hosted-cost.json',
+    'if-no-files-found': 'error',
+  },
+};
+
 export function assertSpecJob(job: Job, decision: Job, identity: Job) {
   const steps = job.steps!;
-  assert.equal(steps.length, 9);
+  assert.equal(steps.length, 10);
+  assert.deepEqual(steps[9], costUpload);
   const generate = steps[6]!;
   const seal = steps[7]!;
   const upload = steps[8]!;

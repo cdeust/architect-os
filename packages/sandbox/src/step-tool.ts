@@ -34,6 +34,7 @@ import {
 import { buildSbxStep } from './sbx-step.js';
 import { ClaudeBuilder, type Builder, type StepSession, type ToolFile } from './builder.js';
 import { measureSession, sessionCost, totalCost, type SessionMeasure } from './measure.js';
+import { measuredSession, type StepSessionAudit } from './step-session-cost.js';
 import { claimLine, claimsBlock, parseClaims, renderClaims, type GivenClaim } from './build-claims.js';
 import {
   blocks,
@@ -172,6 +173,7 @@ export interface StepDependencies {
   readonly run: (name: string) => string;
   readonly session: StepSession;
   readonly builder: Builder;
+  readonly audit?: StepSessionAudit;
   readonly check: StepCheck;
   /** L'heure, en millisecondes : la durée d'un contrôle est mesurée par l'étape. */
   readonly now: () => number;
@@ -352,23 +354,22 @@ async function play(
   deps.writeFile(streamFile, '');
   const chunks: Buffer[] = [];
   const argv = [...SESSION_ARGUMENTS, '--model', config.model, '--effort', config.effort, ...extra];
-  const { exitCode, stopped } = await deps.session(tool, argv, brief, config.limitSeconds, (chunk) => {
-    chunks.push(Buffer.from(chunk));
-    deps.appendFile(streamFile, chunk);
+  const played = await measuredSession(deps.audit, session.role, config.model, async () => {
+    const { exitCode, stopped } = await deps.session(tool, argv, brief, config.limitSeconds, (chunk) => {
+      chunks.push(Buffer.from(chunk));
+      deps.appendFile(streamFile, chunk);
+    });
+    return { exitCode, stopped, measure: measureSession(Buffer.concat(chunks).toString()) };
   });
-  const {
-    report,
-    structuredOutput: _structured,
-    ...measure
-  } = measureSession(Buffer.concat(chunks).toString());
+  const { report: _report, structuredOutput: _structured, ...measure } = played.measure;
   retain(
     deps,
     outputs,
     `${session.role}.measure`,
     session.name,
-    json({ ...measure, costUsd: sessionCost(measure), exitCode, stopped }),
+    json({ ...measure, costUsd: sessionCost(measure), exitCode: played.exitCode, stopped: played.stopped }),
   );
-  return { measure: { ...measure, report, structuredOutput: _structured }, exitCode, stopped };
+  return played;
 }
 
 /**
@@ -1078,14 +1079,16 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     const definition = parseTool(JSON.parse(launcher['code.json']!));
     const stream = join(outputs.streams, 'build.stream.jsonl');
     deps.writeFile(stream, '');
-    const build = await deps.builder.build({
-      config: step.build,
-      systemPrompt: launcher[definition.launcherPromptFile]!,
-      worktree,
-      brief: forBuild,
-      maxBytes: definition.authProxy.policy.maxBodyBytes,
-      onOutput: (chunk) => deps.appendFile(stream, chunk),
-    });
+    const build = await measuredSession(deps.audit, 'build', step.build.model, () =>
+      deps.builder.build({
+        config: step.build,
+        systemPrompt: launcher[definition.launcherPromptFile]!,
+        worktree,
+        brief: forBuild,
+        maxBytes: definition.authProxy.policy.maxBodyBytes,
+        onOutput: (chunk) => deps.appendFile(stream, chunk),
+      }),
+    );
     if (build.provider !== (step.build.provider ?? DEFAULT_SESSION_PROVIDER)) throw Error('BUILDER_PROVIDER');
     const { report, structuredOutput: _structured, ...metrics } = build.measure;
     retain(

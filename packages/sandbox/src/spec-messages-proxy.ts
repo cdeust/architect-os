@@ -27,6 +27,13 @@ export type SpecMessageRefusal =
   | 'usage_over_limit'
   | 'empty_text';
 
+/** Per-request observer. Only the trusted host may inspect the decoded response for usage. */
+export interface SpecTurnObserver {
+  sent(): void;
+  usage(decoded: unknown): void;
+  finish(reason?: SpecMessageRefusal): void;
+}
+
 // The Messages API is stateless. Its response ID identifies this single turn. Keep only the assistant's
 // text, including exact whitespace. Reasoning blocks never enter Spec's output or its journal (§356).
 const message = z.object({
@@ -89,7 +96,12 @@ export function specMessagesProxy(
   const tool = loadTool(join(root, 'spec.json'));
   const system = readFileSync(join(root, tool.launcherPromptFile), 'utf8');
   const { maxBodyBytes } = tool.authProxy.policy;
-  return async ({ model, prompt, effort }: SpecInvocation, maxTokens: number, signal: AbortSignal) => {
+  return async (
+    { model, prompt, effort }: SpecInvocation,
+    maxTokens: number,
+    signal: AbortSignal,
+    turn?: SpecTurnObserver,
+  ) => {
     const body = JSON.stringify({
       model,
       system,
@@ -98,11 +110,13 @@ export function specMessagesProxy(
       ...(effort && { output_config: { effort } }),
     });
     if (Buffer.byteLength(body) > maxBodyBytes) {
+      turn?.finish('request_size');
       onRefusal?.('request_size');
       throw Error('SPEC_REQUEST_TOO_LARGE');
     }
     let reason: SpecMessageRefusal = 'credential';
     let http: HttpRefusal | undefined;
+    let refused: SpecMessageRefusal | undefined;
     try {
       const token = z
         .string()
@@ -110,6 +124,7 @@ export function specMessagesProxy(
         .parse(await accessToken(signal));
       signal.throwIfAborted();
       reason = 'transport';
+      turn?.sent();
       const response = await transport('https://api.anthropic.com/v1/messages', {
         method: 'POST',
         redirect: 'error',
@@ -134,6 +149,7 @@ export function specMessagesProxy(
       reason = 'response_json';
       const decoded: unknown = JSON.parse(bytes);
       reason = 'response_shape';
+      turn?.usage(decoded);
       const reply = message.parse(decoded);
       const text = reply.content.map((block) => ('text' in block ? block.text : '')).join('');
       const refusal = receiptRefusal(reply, model, maxTokens, text);
@@ -144,8 +160,11 @@ export function specMessagesProxy(
       return { text, model: reply.model, session_id: reply.id };
     } catch {
       // Upstream errors can include the request, response or headers. No raw cause crosses this boundary.
-      onRefusal?.(http ?? (signal.aborted ? 'deadline' : reason));
+      refused = http ?? (signal.aborted ? 'deadline' : reason);
+      onRefusal?.(refused);
       throw Error('SPEC_MESSAGE_REFUSED');
+    } finally {
+      turn?.finish(refused);
     }
   };
 }

@@ -8,6 +8,7 @@ import { runLocations } from '@architect-os/sandbox/runtime-context';
 import { admitHostedBuild } from './hosted-build.mjs';
 import { verifyHostedBuildResult } from './hosted-build-result.mjs';
 import { packBuild } from './build-bundle.mjs';
+import { startHostedCost } from './hosted-cost.mjs';
 
 // npm ci verifies the package archives. The SDK's native optional package has no .bin link.
 // Select it from the launcher's installation even if a different Claude is on the runner PATH.
@@ -72,57 +73,63 @@ export async function runHostedBuild() {
   )
     throw Error('BUILD_ATTEMPT_MISMATCH');
   if (!GITHUB_OUTPUT || !EXECUTION_SHA || !RUNNER_TEMP) throw Error('BUILD_CONTEXT_INVALID');
-  const identity = {
-    ACTIONS_ID_TOKEN_REQUEST_URL,
-    ACTIONS_ID_TOKEN_REQUEST_TOKEN,
-    RULE,
-    ORGANIZATION,
-    ACCOUNT,
-    WORKSPACE,
-  };
-  const PATH = executionPath();
-  const admission = await admitHostedBuild();
-  const { worktree, path, folder } = admission;
-  const proc = {
-    env: {
-      HOME,
-      USER,
-      LOGNAME,
-      PATH,
-      SHELL,
-      LANG,
-      LC_ALL,
-      LC_CTYPE,
-      ...runLocations(root, run),
-      ARCHITECT_OS_RUNTIME_ROOT: root,
-      ARCHITECT_OS_RUN_DIR: run,
-      ARCHITECT_OS_ADMISSION_BINDING,
-      ARCHITECT_OS_HOST_XDG_CONFIG_HOME,
-      ARCHITECT_OS_STEP_EVIDENCE: path,
-      INIT_CWD: worktree,
-    },
-    argv: [process.execPath, 'step', folder],
-    execPath: process.execPath,
-    cwd: () => worktree,
-    stdin: process.stdin,
-    stdout: process.stdout,
-    stderr: process.stderr,
-  };
-  const status = await runStep(
-    stepDependencies(
+  const audit = startHostedCost(process.env);
+  let transferred = false;
+  try {
+    const identity = {
+      ACTIONS_ID_TOKEN_REQUEST_URL,
+      ACTIONS_ID_TOKEN_REQUEST_TOKEN,
+      RULE,
+      ORGANIZATION,
+      ACCOUNT,
+      WORKSPACE,
+    };
+    const PATH = executionPath();
+    const admission = await admitHostedBuild();
+    const { worktree, path, folder } = admission;
+    const proc = {
+      env: {
+        HOME,
+        USER,
+        LOGNAME,
+        PATH,
+        SHELL,
+        LANG,
+        LC_ALL,
+        LC_CTYPE,
+        ...runLocations(root, run),
+        ARCHITECT_OS_RUNTIME_ROOT: root,
+        ARCHITECT_OS_RUN_DIR: run,
+        ARCHITECT_OS_ADMISSION_BINDING,
+        ARCHITECT_OS_HOST_XDG_CONFIG_HOME,
+        ARCHITECT_OS_STEP_EVIDENCE: path,
+        INIT_CWD: worktree,
+      },
+      argv: [process.execPath, 'step', folder],
+      execPath: process.execPath,
+      cwd: () => worktree,
+      stdin: process.stdin,
+      stdout: process.stdout,
+      stderr: process.stderr,
+    };
+    const deps = stepDependencies(
       proc,
       async () => {
         throw Error('BUILD_SUBSCRIPTION_UNAVAILABLE');
       },
       (limitSeconds) => stepFederation(identity, AbortSignal.timeout(limitSeconds * 1000)),
-    ),
-  );
-  // Even a refused pass can have a commit. Never expose it to the next job.
-  if (status !== 0) return status;
-  const candidate = verifyHostedBuildResult(admission, EXECUTION_SHA, status);
-  const { commit, sha256 } = await packBuild(worktree, join(RUNNER_TEMP, 'candidate'), candidate);
-  appendFileSync(GITHUB_OUTPUT, 'build_sha=' + commit + '\nbundle_sha256=' + sha256 + '\n');
-  return 0;
+    );
+    const status = await runStep({ ...deps, audit });
+    // Even a refused pass can have a commit. Never expose it to the next job.
+    if (status !== 0) return status;
+    const candidate = verifyHostedBuildResult(admission, EXECUTION_SHA, status);
+    const { commit, sha256 } = await packBuild(worktree, join(RUNNER_TEMP, 'candidate'), candidate);
+    appendFileSync(GITHUB_OUTPUT, 'build_sha=' + commit + '\nbundle_sha256=' + sha256 + '\n');
+    transferred = true;
+    return 0;
+  } finally {
+    audit.finish(transferred ? 'success' : 'failed');
+  }
 }
 
 if (import.meta.main) {

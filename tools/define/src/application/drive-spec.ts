@@ -21,7 +21,7 @@ import {
   type SpecReceipt,
   type SpecRoute,
 } from '@architect-os/contracts';
-import type { ClaudeModelDispatcher } from '../domain/dispatcher.js';
+import type { ClaudeModelDispatcher, SpecTurnContext } from '../domain/dispatcher.js';
 import { reviewedProposal } from './verified-proposal.js';
 import {
   checkedDefine,
@@ -177,18 +177,19 @@ async function pendingAction(host: SpecHost, run_id: string): Promise<SpecHostAc
 }
 
 function authorizedAccounts(config: SpecPlanningConfig) {
-  const accounts = [
-    config.drafter,
-    config.reviewer,
-    ...(config.panel_reviewer ? [config.panel_reviewer] : []),
-  ];
+  const roles = new Map<SpecAccount, SpecTurnContext['role']>([
+    [config.drafter, 'generation'],
+    [config.reviewer, 'review'],
+  ]);
+  if (config.panel_reviewer) roles.set(config.panel_reviewer, 'panel');
+  const accounts = [...roles.keys()];
   const limits = new Map<string, number>();
   for (const account of accounts) {
     const key = accountKey(account);
     if (limits.has(key) && limits.get(key) !== account.quota) throw Error('SPEC_ACCOUNT_QUOTA_CONFLICT');
     limits.set(key, account.quota);
   }
-  return { accounts, limits };
+  return { accounts, limits, roles };
 }
 
 /** Spec's `sharesSession`: a session of the run that already answered under another model cannot answer again. */
@@ -277,7 +278,7 @@ async function dispatchBatch(
   state: SpecHostJournal,
   entry: Entry,
   action: Batch,
-  { accounts, limits }: ReturnType<typeof authorizedAccounts>,
+  { accounts, limits, roles }: ReturnType<typeof authorizedAccounts>,
 ): Promise<SpecHostResult> {
   const selected = action.invocations.map((item) =>
     item.model === item.model_route.model
@@ -304,10 +305,12 @@ async function dispatchBatch(
   entry.reservations = checked.map(accountKey);
   host.save(state);
   let journalFailure: { error: unknown } | undefined;
+  const batch = state.history.length - 1;
   const turns = action.invocations.map(async (invocation, index) => {
     const account = checked[index]!;
+    const context = { role: roles.get(account)!, purpose: action.purpose, batch, index };
     const response: Entry['receipts'][number] = await Promise.resolve()
-      .then(() => host.invoke(invocation, account))
+      .then(() => host.invoke(invocation, account, context))
       .then((reply) => {
         const receipt = { ...reply.route, session_id: reply.session_id };
         if (

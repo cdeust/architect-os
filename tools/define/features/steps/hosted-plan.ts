@@ -261,7 +261,15 @@ Then<PlanningWorld>(
     await withStartupFixture(this, async (p, directory) => {
       const { decision, reader } = mergedIntent();
       const { config, host, source, sourceRun, actions, done, projection, turns } = exchange('');
-      const model = { billing: config.drafter.billing, authorize: host.authorize, invoke: host.invoke };
+      const observed: unknown[] = [];
+      const model: planning.ClaudeModelDispatcher = {
+        billing: config.drafter.billing,
+        authorize: host.authorize,
+        invoke(invocation, account, context) {
+          observed.push(context);
+          return host.invoke(invocation, account, context);
+        },
+      };
       config.bundle_sha256 = p.config.bundle_sha256;
       delete config.intent_source;
       source.review = json({ ...JSON.parse(source.review), accepted_intent_v1: decision.accepted });
@@ -310,6 +318,10 @@ Then<PlanningWorld>(
       });
       assert.deepEqual(turns, ['author', 'reviewer']);
       assert.equal(readFileSync(join(directory, 'spec-started'), 'utf8').trim().split('\n').length, 1);
+      assert.deepEqual(observed, [
+        { role: 'generation', purpose: 'draft', batch: 0, index: 0 },
+        { role: 'review', purpose: 'judge', batch: 1, index: 0 },
+      ]);
       assert.equal(readFileSync(join(directory, 'submitted.ndjson'), 'utf8').trim().split('\n').length, 2);
     });
   },

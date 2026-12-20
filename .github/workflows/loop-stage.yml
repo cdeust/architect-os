@@ -315,6 +315,13 @@ jobs:
           name: ${{ needs.decide.outputs.stage }}-${{ needs.decide.outputs.step_name }}-${{ needs.decide.outputs.execution_sha }}
           path: ${{ runner.temp }}/reviewed-${{ needs.decide.outputs.stage }}/
           if-no-files-found: error
+      - name: Preserve the cost report independently of delivery
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: cost-${{ needs.decide.outputs.stage }}-${{ needs.decide.outputs.step_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/hosted-cost.json
+          if-no-files-found: error
 
   deliver-spec:
     needs: [decide, generate-spec]
@@ -392,6 +399,13 @@ jobs:
         with:
           name: build-${{ needs.decide.outputs.step_name }}-${{ needs.decide.outputs.execution_sha }}
           path: ${{ runner.temp }}/candidate/build.bundle
+          if-no-files-found: error
+      - name: Preserve the cost report independently of delivery
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: cost-${{ needs.decide.outputs.stage }}-${{ needs.decide.outputs.step_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/hosted-cost.json
           if-no-files-found: error
 
   deliver-build:

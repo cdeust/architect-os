@@ -163,7 +163,7 @@ async function withSession<T>(
             checkStartup,
             readPolicy: readPlanningPolicy,
             authorize: (account) => model.authorize(account),
-            invoke: (invocation, account) => model.invoke(invocation, account),
+            invoke: (invocation, account, context) => model.invoke(invocation, account, context),
           },
           journal,
         ),

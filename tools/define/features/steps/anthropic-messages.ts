@@ -6,7 +6,10 @@ import { mock } from 'node:test';
 import { Then } from '@cucumber/cucumber';
 import type { SpecAccount, SpecInvocation } from '@architect-os/contracts';
 import { driveHostedDefine } from '../../src/application/drive-spec.js';
-import { anthropicMessages } from '../../src/infrastructure/anthropic-messages.js';
+import {
+  anthropicMessages,
+  type AnthropicMessagesOptions,
+} from '../../src/infrastructure/anthropic-messages.js';
 import { fixture } from './spec-host-recovery.js';
 
 const route = { provider: 'anthropic', model: 'fixture-author' } as const;
@@ -23,6 +26,29 @@ const turn: SpecInvocation = {
 const settings = { account: role.account, limitSeconds: 13, maxTokens: 7 };
 const token = '!synthetic-credential~';
 const options = { ...settings, accessToken: async () => token };
+const context = { role: 'generation', purpose: 'draft', batch: 0, index: 0 } as const;
+
+function audit(events: unknown[]): NonNullable<AnthropicMessagesOptions['beginTurn']> {
+  return (turn) => {
+    events.push(turn);
+    return {
+      sent: () => events.push('sent'),
+      usage: (decoded) => events.push({ usage: (decoded as { usage?: unknown }).usage }),
+      finish: (reason) => events.push({ finished: reason }),
+    };
+  };
+}
+
+Then('a hosted turn without audit coordinates cannot spend a token', async () => {
+  const events: unknown[] = [];
+  const model = anthropicMessages(
+    { ...options, beginTurn: audit(events), accessToken: async () => assert.fail('unexpected credential') },
+    async () => assert.fail('unexpected request'),
+  );
+  await assert.rejects(model.invoke(turn, role), { message: 'SPEC_TURN_CONTEXT_REQUIRED' });
+  assert.deepEqual(events, []);
+});
+
 function observe(codes: string[]) {
   return { ...settings, onRefusal: (reason: string) => codes.push(reason) };
 }
@@ -149,10 +175,12 @@ Then('the Messages request obeys the Spec byte limit', async () => {
   );
   const bound: number = descriptor.authProxy.policy.maxBodyBytes;
   const codes: string[] = [];
+  const events: unknown[] = [];
   let issuances = 0;
   const model = anthropicMessages(
     {
       ...observe(codes),
+      beginTurn: audit(events),
       async accessToken() {
         issuances++;
         return token;
@@ -167,11 +195,19 @@ Then('the Messages request obeys the Spec byte limit', async () => {
     typeof args[0] === 'string' && args[0].includes(turn.prompt) ? measured : byteLength(...args),
   );
   try {
-    await model.invoke(turn, role);
+    await model.invoke(turn, role, context);
     measured++;
-    await assert.rejects(model.invoke(turn, role), { message: 'SPEC_REQUEST_TOO_LARGE' });
+    await assert.rejects(model.invoke(turn, role, context), { message: 'SPEC_REQUEST_TOO_LARGE' });
     assert.equal(issuances, 1);
     assert.deepEqual(codes, ['request_size']);
+    assert.deepEqual(events, [
+      { ...context, model: route.model },
+      'sent',
+      { usage: reply.usage },
+      { finished: undefined },
+      { ...context, model: route.model },
+      { finished: 'request_size' },
+    ]);
     const silent = anthropicMessages(options, async () => Response.json(reply));
     await assert.rejects(silent.invoke(turn, role), { message: 'SPEC_REQUEST_TOO_LARGE' });
   } finally {
@@ -291,6 +327,7 @@ Then(
     let requests = 0;
     let issuances = 0;
     const events: string[] = [];
+    const observed: unknown[] = [];
     const missing = fault === 'missing body' || fault === 'missing error body';
     const status =
       new Map([
@@ -303,6 +340,7 @@ Then(
     const model = anthropicMessages(
       {
         ...observe(codes),
+        beginTurn: audit(observed),
         async accessToken() {
           issuances++;
           if (fault === 'issuer error') throw Error(token);
@@ -315,6 +353,7 @@ Then(
         },
       },
       async () => {
+        observed.push('fetch');
         requests++;
         if (fault === 'transport error') throw Error(token);
         if (fault === 'broken stream')
@@ -334,7 +373,7 @@ Then(
     // The public refusal also sanitizes a decoder's TypeError. Observe its boundary before that catch.
     const reader = missing ? mock.method(Readable, 'fromWeb') : undefined;
     try {
-      await assert.rejects(model.invoke(turn, role), (error: unknown) => {
+      await assert.rejects(model.invoke(turn, role, context), (error: unknown) => {
         assert.ok(error instanceof Error);
         assert.equal(error.message, 'SPEC_MESSAGE_REFUSED');
         assert.equal(error.cause, undefined);
@@ -349,8 +388,99 @@ Then(
     assert.equal(issuances, 1);
     assert.deepEqual(events, status && !missing ? ['cancel'] : []);
     assert.deepEqual(codes, [reason]);
+    assert.deepEqual(observed, [
+      { ...context, model: route.model },
+      ...(count ? ['sent', 'fetch'] : []),
+      ...(Object.hasOwn(overrides, fault) ? [{ usage: { ...reply, ...overrides[fault] }.usage }] : []),
+      { finished: reason },
+    ]);
   },
 );
+
+Then('hosted usage distinguishes a repeated draft ID and two concurrent judges', async () => {
+  const { config, host } = fixture();
+  const accepted = {
+    source_sha256: 'a'.repeat(64),
+    feature_sha256: createHash('sha256').update(config.feature_description).digest('hex'),
+  };
+  config.intent_source = { path: '/private/intent.md', source_sha256: accepted.source_sha256 };
+  config.prd_context = 'feature';
+  host.verifyIntent = async () => accepted;
+  config.drafter = { ...role, quota: 4 };
+  const reviewer = { ...route, model: 'reviewer' };
+  const panel = { ...route, model: 'panel' };
+  config.reviewer = { ...config.drafter, route: reviewer };
+  config.panel_reviewer = { ...config.drafter, route: panel };
+  const batches = [
+    [turn],
+    [{ ...turn, prompt: 'Correct the section.' }],
+    [reviewer, panel].map((model_route) => ({
+      ...turn,
+      model_route,
+      model: model_route.model,
+      invocation_id: model_route.model,
+    })),
+  ];
+  const run_id = 'run_host_test';
+  let submitted = 0;
+  host.call = async (tool) => {
+    if (tool === 'start_pipeline')
+      return JSON.stringify({
+        run_id,
+        state_summary: { planning_stage: 'define', accepted_intent_v1: accepted },
+      });
+    if (tool === 'submit_action_result') {
+      submitted++;
+      return JSON.stringify({ run_id });
+    }
+    const invocations = batches[submitted];
+    const count = invocations?.length ?? 0;
+    const action = invocations
+      ? {
+          kind: 'spawn_subagents',
+          purpose: count === 1 ? 'draft' : 'judge',
+          batch_id: count === 1 ? 'draft' : 'verify',
+          invocations,
+        }
+      : { kind: 'failed', step: 'verify', reason: 'end' };
+    return JSON.stringify({ run_id, action, __page: { offset: 0, count, total: count, next_offset: null } });
+  };
+  const traces: unknown[][] = [];
+  const model = anthropicMessages(
+    {
+      ...options,
+      beginTurn(input) {
+        const trace: unknown[] = [];
+        traces.push(trace);
+        return audit(trace)(input);
+      },
+    },
+    async (_, init) => {
+      const { model } = JSON.parse(String(init?.body));
+      const output_tokens = model === 'panel' ? 4 : model === 'reviewer' ? 3 : submitted + 1;
+      return Response.json({ ...reply, id: 'msg_' + output_tokens, model, usage: { output_tokens } });
+    },
+  );
+  host.authorize = model.authorize;
+  host.invoke = model.invoke;
+  await driveHostedDefine(host, config);
+  assert.equal(submitted, 3);
+  const expected = [
+    { ...context, model: route.model },
+    { ...context, model: route.model, batch: 1 },
+    { role: 'review', model: 'reviewer', purpose: 'judge', batch: 2, index: 0 },
+    { role: 'panel', model: 'panel', purpose: 'judge', batch: 2, index: 1 },
+  ];
+  assert.deepEqual(
+    traces,
+    expected.map((turn, index) => [
+      turn,
+      'sent',
+      { usage: { output_tokens: index + 1 } },
+      { finished: undefined },
+    ]),
+  );
+});
 
 Then('the shared hosted account stops the reviewer after one {string} draft', async (outcome: string) => {
   const { config, host } = fixture();
@@ -365,7 +495,8 @@ Then('the shared hosted account stops the reviewer after one {string} draft', as
   host.verifyIntent = async () => accepted;
   let requests = 0;
   const codes: string[] = [];
-  const model = anthropicMessages({ ...options, ...observe(codes) }, async () => {
+  const events: unknown[] = [];
+  const model = anthropicMessages({ ...options, ...observe(codes), beginTurn: audit(events) }, async () => {
     requests++;
     return outcome === 'served' ? Response.json(reply) : new Response(token, { status: 401 });
   });
@@ -419,6 +550,12 @@ Then('the shared hosted account stops the reviewer after one {string} draft', as
   });
   assert.equal(requests, 1);
   assert.deepEqual(codes, outcome === 'served' ? [] : ['http_401']);
+  assert.deepEqual(events, [
+    { ...context, model: route.model },
+    'sent',
+    ...(outcome === 'served' ? [{ usage: reply.usage }] : []),
+    { finished: outcome === 'served' ? undefined : 'http_401' },
+  ]);
   const draft =
     outcome === 'served'
       ? { raw_text: ' A B\n', model_receipt: { ...route, session_id: reply.id } }
