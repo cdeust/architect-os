@@ -1,6 +1,6 @@
 // The chain of a step branch, read from the forge (docs/design/journal/336.md): its first-parent history down to its
-// base on the destination, and for each document the last commit of that history that changed its path, judged.
-import { DOCUMENTS, type ForgeCommit, type ForgeReader, type LoopDocument } from './ports.js';
+// base on the destination, and for each artifact the last commit of that history that changed any of its paths.
+import { DOCUMENTS, type ForgeCommit, type ForgeReader, type LoopDocument, type Truncated } from './ports.js';
 
 /** What the decision is told of the branch it judges. */
 export interface LoopContext {
@@ -15,8 +15,21 @@ export interface LoopContext {
   readonly operators: readonly number[];
 }
 
-/** The path of a document of the step. */
+/** The page a developer reads. */
 export const documentPath = (name: string, document: LoopDocument): string => `steps/${name}/${document}.md`;
+
+/** Spec's page, structured Define and public review travel together (§355, §357). */
+export function artifactPaths(name: string, document: LoopDocument): string[] {
+  const page = documentPath(name, document);
+  return document === 'spec'
+    ? [page, `steps/${name}/define.json`, `steps/${name}/define-review.json`]
+    : [page];
+}
+
+/** The expected paths are distinct. Neither a rename's old path nor an extra or missing file can match. */
+export function exactPaths(files: readonly string[] | Truncated, expected: readonly string[]): boolean {
+  return files.length === expected.length && expected.every((path) => files.includes(path));
+}
 
 /** The states of a review that decide; a comment does not. */
 const DECISIVE = ['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'];
@@ -55,13 +68,9 @@ export function lastChange(chain: readonly ForgeCommit[], paths: readonly string
 /** The kind of change the forge records when it merges a pull request into a branch, whatever the method. */
 const MERGE = 'pr_merge';
 
-/** Whether a commit changes `path` and nothing else. */
-const changesOnly = (commit: ForgeCommit, path: string): boolean =>
-  changed(commit).length === 1 && changed(commit)[0] === path;
-
 /**
- * Why the last change of a document is not validated, or undefined when it is: the merge commit of one merged pull
- * request of this repository into this branch, which brought onto the branch that path alone, merged by an operator.
+ * The approved merge must bring exactly this artifact onto the branch. A Spec merge or revert introduces one
+ * first-parent commit, even if a squash combined several commits of the proposal. Intent and Plan can be rebased.
  * Each artifact and each revert needs approval of the merged head by a declared developer (§353).
  */
 async function changeRefusal(
@@ -69,7 +78,8 @@ async function changeRefusal(
   context: LoopContext,
   chain: readonly ForgeCommit[],
   at: number,
-  path: string,
+  document: LoopDocument,
+  paths: readonly string[],
 ): Promise<string | undefined> {
   const merges = (await forge.pullsInto(context.branch)).filter(
     (pull) => pull.mergeCommit === chain[at]!.sha,
@@ -84,7 +94,8 @@ async function changeRefusal(
   if (pull.headRepository !== context.repository) return 'FORK';
   const brought = await broughtIn(forge, context, chain, at);
   if (typeof brought === 'string') return brought;
-  if (!brought.every((commit) => changesOnly(commit, path))) return 'OTHER_FILES';
+  if (document === 'spec' && brought.length !== 1) return 'MULTIPLE_COMMITS';
+  if (!brought.every((commit) => exactPaths(changed(commit), paths))) return 'OTHER_FILES';
   const mergedBy = await forge.mergedBy(pull.number);
   if (!context.operators.some((operator) => operator === mergedBy)) return 'MERGED_BY_UNDECLARED';
   return approvalRefusal(forge, context, pull.number, pull.headSha);
@@ -149,14 +160,16 @@ export async function validatedDocuments(
 ): Promise<LoopDocument[] | string> {
   const held: { document: LoopDocument; at: number }[] = [];
   for (const document of DOCUMENTS) {
-    const path = documentPath(context.name, document);
-    const present = tree.includes(path);
-    const at = lastChange(chain, [path]);
+    const paths = artifactPaths(context.name, document);
+    const present = paths.filter((path) => tree.includes(path)).length;
+    if (present && present !== paths.length)
+      return `LOOP_DOCUMENT_UNVALIDATED: ${document}: INCOMPLETE_PACKAGE`;
+    const at = lastChange(chain, paths);
     if (at < 0) {
       if (present) return `LOOP_DOCUMENT_UNVALIDATED: ${document}: FROM_DESTINATION`;
       continue;
     }
-    const reason = await changeRefusal(forge, context, chain, at, path);
+    const reason = await changeRefusal(forge, context, chain, at, document, paths);
     if (reason !== undefined) return `LOOP_DOCUMENT_UNVALIDATED: ${document}: ${reason}`;
     if (present) held.push({ document, at });
   }

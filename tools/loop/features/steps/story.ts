@@ -19,6 +19,12 @@ export const RESOLVER = 41898282;
 
 export const documentPath = (document: string): string => `steps/${NAME}/${document}.md`;
 
+// The three paths produced by packSpecStage (§355). Keep the fixture independent of the classifier.
+export const artifactFiles = (document: LoopDocument): string[] =>
+  document === 'spec'
+    ? ['steps/demo/define-review.json', 'steps/demo/define.json', 'steps/demo/spec.md']
+    : [documentPath(document)];
+
 /** The commit before a branch exists, as the forge writes it in the record of its creation. */
 const NO_COMMIT = '0'.repeat(40);
 
@@ -34,7 +40,7 @@ export interface PullShape {
   readonly headRepository?: string | null;
   /** Merged by a squash: one commit on the branch, no second parent. */
   readonly squash?: boolean;
-  /** Merged by a rebase: the paths of each commit of the pull request, each replayed on the branch, in order. */
+  /** Paths per proposal commit, replayed in order on the branch unless squash combines them. */
   readonly rebase?: readonly (readonly string[])[];
   /** The account that supplied the branch can differ from the reviewer and merger. */
   readonly pusher?: number;
@@ -109,19 +115,21 @@ export class Story {
   }
 
   /** Commits on top of `from`, one per list of paths, in order; the last. */
-  private replay(from: string, commits: readonly (readonly string[])[]): string {
-    return commits.reduce((at, paths) => this.change(at, paths), from);
+  private replay(from: string, commits: readonly (readonly string[])[], remove?: boolean): string {
+    return commits.reduce((at, paths) => this.change(at, paths, remove), from);
   }
 
   /** A pull request into a branch, opened from a branch of `head`, merged as `shape` says; its merge commit. */
   merge(branch: string, shape: PullShape): string {
     const tip = this.refs[branch]!;
     const earlier = this.change(tip, ['draft.md']);
-    const head = shape.rebase ? this.replay(tip, shape.rebase) : this.change(tip, shape.paths, shape.remove);
-    const merged = shape.rebase
-      ? this.replay(tip, shape.rebase)
-      : shape.squash
-        ? this.change(tip, shape.paths, shape.remove)
+    const head = shape.rebase
+      ? this.replay(tip, shape.rebase, shape.remove)
+      : this.change(tip, shape.paths, shape.remove);
+    const merged = shape.squash
+      ? this.change(tip, shape.paths, shape.remove)
+      : shape.rebase
+        ? this.replay(tip, shape.rebase, shape.remove)
         : this.mergeCommit(tip, head, shape);
     this.refs[branch] = merged;
     const number = this.addPull(shape, head, { open: false, mergeCommit: merged, branch });
@@ -175,7 +183,7 @@ export class Story {
 
   /** The pull request of a document, merged by the operator, approved on its head. */
   artifact(document: LoopDocument, shape: Partial<PullShape> = {}): string {
-    return this.merge(BRANCH, { paths: [documentPath(document)], ...shape });
+    return this.merge(BRANCH, { paths: artifactFiles(document), ...shape });
   }
 }
 
