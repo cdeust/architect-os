@@ -8,8 +8,8 @@ Feature: the Claude reviews run from the files of the default branch
   is one descriptive file. Each rule has a broken copy refused.
 
   Scenario: every workflow that names a secret or asks for an identity token is started by the events written for it
-    Model workflows name only federation identifiers (journal §211). The delivery witness uses its own main-only
-    environment. Its one App key goes to the pinned token action and the token is limited to the witness repository.
+    Model workflows name only federation identifiers (journal §211). The main-only delivery environment grants
+    each publisher a token for one repository. Only the witness may request write access to contents.
     The reviews and Spec (§350) each require workflow_run under their respective rules.
     The @claude bot accepts only issue_comment and issues. GitHub serves those events
     from the default branch, and its action follows a step that refuses a pull request whose base is not the default
@@ -30,6 +30,7 @@ Feature: the Claude reviews run from the files of the default branch
       | gate-push.yml              | push workflow_dispatch          |
       | gate-run.yml               | workflow_call                   |
       | gate.yml                   | pull_request                    |
+      | intent-delivery.yml        | workflow_dispatch               |
       | loop-stage.yml             | workflow_run                    |
 
   Scenario: one job per rule asks for an identity token, by its name
@@ -75,6 +76,13 @@ Feature: the Claude reviews run from the files of the default branch
       | delivery-witness.yml       | that can publish from a tag                             |
       | delivery-witness.yml       | without the owner condition                             |
       | delivery-witness.yml       | that exposes the delivery key to the shell              |
+      | intent-delivery.yml        | started by a pull request event too                     |
+      | intent-delivery.yml        | without the delivery environment                        |
+      | intent-delivery.yml        | that can publish from a tag                             |
+      | intent-delivery.yml        | without the owner condition                             |
+      | intent-delivery.yml        | that exposes the delivery key to the shell              |
+      | intent-delivery.yml        | that grants content writes to the intent App            |
+      | intent-delivery.yml        | that prepares a different commit                        |
       | watch.yml                  | that asks for the delivery key elsewhere                |
       | claude-review.yml          | started by a pull request event too                     |
       | loop-stage.yml             | started by a pull request event too                     |

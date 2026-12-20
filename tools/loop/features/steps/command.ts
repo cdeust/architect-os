@@ -94,6 +94,19 @@ Given(
   },
 );
 
+Given('the operator merged an unapproved {string}', async function (change: string) {
+  const told = new Story();
+  if (change === 'spec revert') {
+    told.artifact('intent');
+    told.artifact('spec');
+    told.artifact('spec', { remove: true, approval: 'none' });
+  } else {
+    assert.equal(change, 'intent');
+    told.artifact('intent', { approval: 'none' });
+  }
+  await stepBranch(this, told);
+});
+
 Given('the job observes a report after the operator merged {string}', async function (history: string) {
   const told = new Story();
   for (const action of history.split(', ')) {

@@ -51,6 +51,8 @@ export const macos = withReport({ paths: ['features/sandbox/**/*.feature'] }, 'r
 // - features/repository/launcher-target: `plan feature-request` from its entry in a child process, on the committed
 //   target of this checkout, which only a git checkout holds; the copy has none, and the child executes no production
 //   line in process (journal §286).
+// - features/repository/intent-delivery: child processes run the compiled Git entry and the publisher shell. The
+//   mutation copy has no compiled entry and neither process exercises a mutant in the Cucumber process (§354).
 // - features/arch/guard: dependency-cruiser in a child process on zz-fixture-* files it writes into the tree; no
 //   production line in process. Workers that collide on those files made it fail: the configuration runs one worker
 //   (stryker.config.mjs), and the collision is what happened when it ran several and would happen again if raised.

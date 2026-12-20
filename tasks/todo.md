@@ -1,5 +1,15 @@
 # Orchestration delivery queue
 
+## Run the playbook on GitHub
+
+- [ ] Verify the Spec identity after human and resolver merges without inference.
+- [ ] Exercise an actual intent merge. Generate and independently review the specification on GitHub.
+- [ ] Read the merged Define on another runner, review the Plan and open its PR.
+- [ ] Bind the build to the merged Plan, review its changes and open the final PR.
+- [ ] Verify a revert PR and the next decision. Keep optional impact previews outside this run.
+
+**Review.** [Journal §351](../docs/design/journal/351.md) records the missed resolver merge and the replay against the actual commits. A successful exchange on GitHub remains required.
+
 ## Integrate the advisory impact preview in #279
 
 - [x] Preserve the impact reader and the Markdown and statement contracts from main.
@@ -18,6 +28,16 @@
 
 **Review.** [Journal §348](../docs/design/journal/348.md) records the local protocol replay and the separate GitHub delivery trial. A merged intent has yet to exercise both in one run.
 
+## Run Define from the intent selected on GitHub
+
+- [x] Withdraw the documentation trial and check the GitHub decision before the first merge.
+- [ ] Prove the cycle with a real feature branch, isolated worktrees and a developer-reviewed PR per stage.
+- [x] Read only the selected Git blob and verify both intent digests before starting Spec.
+- [x] Require Define and its independent review before committing a start to the job journal.
+- [x] Exercise the pinned producer without paid inference and record the boundary of the proof.
+
+Review of the [offline transport replay](../docs/design/journal/352.md) confirmed that Spec writes its own intent rendering. The host now preserves the exact Git input separately. A developer-approved GitHub run remains open.
+
 ## Read the reviewed Define after the intent merge
 
 - [x] Check Spec #496 at de701a84 and the existing Architect OS planning driver at f3d70002.
@@ -26,6 +46,15 @@
 - [x] Verify compatibility with interactive planning and record publication limits.
 
 **Review.** [Journal §345](../docs/design/journal/345.md) records the protocol replay with Spec #496, simulated model replies and the remaining work on GitHub.
+
+## Open the intent for a developer to review
+
+- [x] Create the step from main and push one intent commit from a linked worktree.
+- [x] Open the PR as the delivery App with no checkout in the publisher.
+- [x] Verify the Git history and refusal paths without a live installation or model.
+- [ ] Verify a developer-approved merge on GitHub and the resulting stage decision.
+
+**Review.** [Journal §354](../docs/design/journal/354.md) separates the Git and offline publisher checks from the first live run.
 
 ## Verify the Spec identity on GitHub
 
