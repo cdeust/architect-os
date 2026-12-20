@@ -12,6 +12,7 @@ const repository = 'cdeust/architect-os';
 const api = 'https://api.github.com/repos/' + repository;
 const name = 'loop / Spec attempt';
 const env = {
+  STAGE: 'spec',
   GITHUB_REPOSITORY: repository,
   GITHUB_TOKEN: 'offline-only',
   GITHUB_RUN_ID: '177',
@@ -51,6 +52,8 @@ Then(
   async (trial: string, requests: string, result: string) => {
     const reserve = await guard();
     const settings = { ...env };
+    if (trial === 'plan') settings.STAGE = 'plan';
+    if (trial === 'not a document') settings.STAGE = 'build';
     if (trial === 'bad repository') settings.GITHUB_REPOSITORY = 'other/architect-os';
     if (trial === 'missing token') settings.GITHUB_TOKEN = '';
     if (trial === 'invalid execution') settings.EXECUTION_SHA = 'main';
@@ -101,14 +104,16 @@ Then(
           api +
           '/commits/' +
           sha +
-          '/check-runs?check_name=loop+%2F+Spec+attempt&filter=all&per_page=1 error Bearer offline-only ',
+          '/check-runs?check_name=loop+%2F+' +
+          (trial === 'plan' ? 'Plan' : 'Spec') +
+          '+attempt&filter=all&per_page=1 error Bearer offline-only ',
       );
     if (expected.length === 2) {
       const prefix = 'POST ' + api + '/check-runs error Bearer offline-only ';
       assert.ok(seen[1]!.startsWith(prefix));
       const { output, ...check } = JSON.parse(seen[1]!.slice(prefix.length));
       assert.deepEqual(check, {
-        name,
+        name: trial === 'plan' ? 'loop / Plan attempt' : name,
         head_sha: sha,
         status: 'completed',
         conclusion: 'neutral',

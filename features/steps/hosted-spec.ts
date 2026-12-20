@@ -21,7 +21,8 @@ function exercise(command: string, trial: string, output: string, expected: stri
           ...process.env,
           GITHUB_TOKEN: 'fixture-only',
           GITHUB_RUN_ATTEMPT: '2',
-          SPEC_ATTEMPT: trial === 'a partial rerun' ? '1' : '2',
+          STAGE: command === 'provision' ? 'spec' : command,
+          STAGE_ATTEMPT: trial === 'a partial rerun' ? '1' : '2',
           STEP: 'demo',
           EXECUTION_SHA: trial === 'a moving reference' ? 'main' : 'a'.repeat(40),
           RUNNER_TEMP: work,
@@ -34,6 +35,7 @@ function exercise(command: string, trial: string, output: string, expected: stri
     assert.equal(run.stderr.trim(), expected);
     assert.ok(!existsSync(join(producer, 'mcp-server', 'index.js')));
     assert.ok(!existsSync(join(work, 'reviewed-spec')));
+    assert.ok(!existsSync(join(work, 'reviewed-plan')));
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
@@ -44,12 +46,12 @@ Then('the hosted producer refuses {string} without writing a bundle', (trial: st
 });
 
 Then(
-  'the hosted Spec job with {string} reports {string} before inference',
-  (trial: string, expected: string) => {
+  'the hosted {string} job with {string} reports {string} before inference',
+  (stage: string, trial: string, expected: string) => {
     exercise(
-      'generate',
+      stage,
       trial,
-      trial === 'a moving reference' || trial === 'a partial rerun' ? '' : 'proposal',
+      stage === 'build' || trial === 'a moving reference' || trial === 'a partial rerun' ? '' : 'proposal',
       expected,
     );
   },

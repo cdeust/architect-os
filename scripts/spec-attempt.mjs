@@ -3,7 +3,6 @@ import { appendFileSync } from 'node:fs';
 
 const repository = 'cdeust/architect-os';
 const api = 'https://api.github.com/repos/' + repository;
-const name = 'loop / Spec attempt';
 const invalid = 'SPEC_ATTEMPT_HISTORY_INVALID';
 const occupied = 'SPEC_ATTEMPT_ALREADY_STARTED';
 
@@ -11,6 +10,9 @@ const occupied = 'SPEC_ATTEMPT_ALREADY_STARTED';
 // The workflow serializes decisions for this step. Checks do not enforce a unique name.
 // Never clear a reservation, including one whose create response the runner lost.
 export async function assertFreshSpecAttempt(env, transport = fetch) {
+  if (env.STAGE !== 'spec' && env.STAGE !== 'plan') throw Error(invalid);
+  const label = env.STAGE === 'plan' ? 'Plan' : 'Spec';
+  const name = 'loop / ' + label + ' attempt';
   const { GITHUB_TOKEN: token, EXECUTION_SHA: sha, GITHUB_RUN_ID: run, GITHUB_RUN_ATTEMPT: attempt } = env;
   if (
     env.GITHUB_REPOSITORY !== repository ||
@@ -68,7 +70,7 @@ export async function assertFreshSpecAttempt(env, transport = fetch) {
   const { data: created } = await request('/check-runs', {
     ...check,
     output: {
-      title: 'Spec generation reserved',
+      title: label + ' generation reserved',
       summary:
         'Reserved by [this attempt](https://github.com/' +
         repository +
@@ -92,7 +94,7 @@ if (import.meta.main) {
   try {
     if (!process.env.GITHUB_OUTPUT) throw Error(invalid);
     const attempt = await assertFreshSpecAttempt(process.env);
-    appendFileSync(process.env.GITHUB_OUTPUT, 'spec_attempt=' + attempt + '\n');
+    appendFileSync(process.env.GITHUB_OUTPUT, 'stage_attempt=' + attempt + '\n');
   } catch (error) {
     console.error(error?.message === occupied ? occupied : invalid);
     process.exitCode = 1;

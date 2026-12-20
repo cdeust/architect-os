@@ -102,7 +102,7 @@ function assertIdentity(job: Job): void {
       "&& github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository",
       "&& ( (github.event.workflow_run.path == '.github/workflows/loop-entry.yml' && github.event.workflow_run.event == 'push'",
       "&& startsWith(github.event.workflow_run.head_branch, 'step/') && needs.decide.result == 'success'",
-      "&& needs.decide.outputs.stage == 'spec' && needs.decide.outputs.execution_sha != ''",
+      "&& (needs.decide.outputs.stage == 'spec' || needs.decide.outputs.stage == 'plan') && needs.decide.outputs.execution_sha != ''",
       "&& needs.decide.outputs.intent_source_sha256 != '' && needs.decide.outputs.intent_feature_sha256 != '')",
       "|| (needs.decide.result == 'skipped' && needs.identity-change.result == 'success'",
       "&& needs.identity-change.outputs.changed == 'true') ) }}",
@@ -181,20 +181,21 @@ function assertStage(text: string, entry: string): void {
   const last = steps.at(-3)!;
   assert.equal(last.id, 'decision');
   const attempt = {
+    STAGE: '${{ steps.decision.outputs.stage }}',
     GITHUB_TOKEN: '${{ github.token }}',
     EXECUTION_SHA: '${{ steps.decision.outputs.execution_sha }}',
   };
   assert.deepEqual(steps.slice(-2), [
     {
-      name: 'Check that the selected merge can still receive a Spec',
-      if: "steps.decision.outputs.stage == 'spec'",
+      name: 'Check that the selected merge can still receive its proposal',
+      if: "(steps.decision.outputs.stage == 'spec' || steps.decision.outputs.stage == 'plan')",
       env: { ...attempt, STEP: '${{ steps.decision.outputs.step_name }}' },
       run: './aos -- node scripts/check-spec-base.mjs',
     },
     {
       name: 'Reserve one generation per accepted merge',
       id: 'reserve',
-      if: "steps.decision.outputs.stage == 'spec'",
+      if: "(steps.decision.outputs.stage == 'spec' || steps.decision.outputs.stage == 'plan')",
       env: attempt,
       run: './aos -- node --import tsx scripts/spec-attempt.mjs',
     },
@@ -205,7 +206,7 @@ function assertStage(text: string, entry: string): void {
     execution_sha: '${{ steps.decision.outputs.execution_sha }}',
     intent_source_sha256: '${{ steps.decision.outputs.intent_source_sha256 }}',
     intent_feature_sha256: '${{ steps.decision.outputs.intent_feature_sha256 }}',
-    spec_attempt: '${{ steps.reserve.outputs.spec_attempt }}',
+    stage_attempt: '${{ steps.reserve.outputs.stage_attempt }}',
   });
   assert.equal(
     last.run,
@@ -254,7 +255,7 @@ const ENTRY_BREAKS: Record<string, (yaml: string) => string> = {
 const STAGE_BREAKS: Record<string, (yaml: string) => string> = {
   'without the occupancy check': (yaml) => at(yaml, 'scripts/check-spec-base.mjs', 'scripts/other.mjs'),
   'without the reservation': (yaml) => at(yaml, 'scripts/spec-attempt.mjs', 'scripts/other.mjs'),
-  'with a recycled attempt': (yaml) => at(yaml, 'needs.decide.outputs.spec_attempt', 'github.run_attempt'),
+  'with a recycled attempt': (yaml) => at(yaml, 'needs.decide.outputs.stage_attempt', 'github.run_attempt'),
   'without producer verification': (yaml) => at(yaml, 'scripts/provision-spec.mjs', 'scripts/other.mjs'),
   'without independent identity': (yaml) => at(yaml, "needs.spec-identity.result == 'success'", 'true'),
   'with a moving generation head': (yaml) =>
@@ -318,7 +319,8 @@ const STAGE_BREAKS: Record<string, (yaml: string) => string> = {
   'that hides main from history': (yaml) => at(yaml, 'run-name: Loop stage', 'run-name: Loop'),
   'with unchecked workflow changes': (yaml) =>
     at(yaml, "needs.identity-change.outputs.changed == 'true'", 'true'),
-  'with an undecided stage': (yaml) => at(yaml, "needs.decide.outputs.stage == 'spec'", 'true'),
+  'with an undecided stage': (yaml) =>
+    at(yaml, "(needs.decide.outputs.stage == 'spec' || needs.decide.outputs.stage == 'plan')", 'true'),
   'with a shared identity': (yaml) => at(yaml, 'CLAUDE_SPEC_WORKSPACE_ID', 'CLAUDE_REVIEW_WORKSPACE_ID'),
   'with an identity output': (yaml) =>
     at(yaml, '    needs: [decide, identity-change]', '    needs: [decide, identity-change]\n    outputs: {}'),

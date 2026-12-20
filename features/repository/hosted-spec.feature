@@ -15,11 +15,16 @@ Feature: A hosted Define starts only for a new proposal
       | occupied folder |
 
   Scenario Outline: A job with no new proposal to make never exchanges its identity
-    Then the hosted Spec job with "<input>" reports "<outcome>" before inference
+    Then the hosted "<stage>" job with "<input>" reports "<outcome>" before inference
 
     Examples:
-      | input                  | outcome                 |
-      | a moving reference     | SPEC_DECISION_INVALID   |
-      | a partial rerun        | SPEC_ATTEMPT_MISMATCH   |
-      | an existing proposal   | SPEC_PROPOSAL_EXISTS    |
-      | an unreadable proposal | SPEC_GENERATION_FAILED  |
+      | stage | input                  | outcome                 |
+      | spec  | a moving reference     | SPEC_DECISION_INVALID   |
+      | spec  | a partial rerun        | SPEC_ATTEMPT_MISMATCH   |
+      | spec  | an existing proposal   | SPEC_PROPOSAL_EXISTS    |
+      | spec  | an unreadable proposal | SPEC_GENERATION_FAILED  |
+      | plan  | an existing proposal   | SPEC_PROPOSAL_EXISTS    |
+      | plan  | a partial rerun        | SPEC_ATTEMPT_MISMATCH   |
+      | plan  | a moving reference     | SPEC_DECISION_INVALID   |
+      | plan  | an unreadable proposal | SPEC_GENERATION_FAILED  |
+      | build | an existing proposal   | SPEC_DECISION_INVALID   |

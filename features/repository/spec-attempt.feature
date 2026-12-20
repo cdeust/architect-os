@@ -11,6 +11,8 @@ Feature: Reserve one hosted Spec attempt at the selected merge (§366)
     Examples:
       | case                 | requests | result                     |
       | fresh                | GET POST | 2                          |
+      | plan                 | GET POST | 2                          |
+      | not a document       |          | ATTEMPT_HISTORY_INVALID    |
       | prior attempt        | GET      | ATTEMPT_ALREADY_STARTED    |
       | several checks       | GET      | ATTEMPT_ALREADY_STARTED    |
       | missing count        | GET      | ATTEMPT_HISTORY_INVALID    |
@@ -41,7 +43,7 @@ Feature: Reserve one hosted Spec attempt at the selected merge (§366)
 
     Examples:
       | case           | output         | result                       |
-      | fresh          | spec_attempt=2 | success                      |
+      | fresh          | stage_attempt=2 | success                      |
       | prior attempt  |                | SPEC_ATTEMPT_ALREADY_STARTED |
       | lost response  |                | SPEC_ATTEMPT_HISTORY_INVALID |
       | missing output |                | SPEC_ATTEMPT_HISTORY_INVALID |

@@ -25,9 +25,9 @@ export function assertSpecJob(job: Job, decision: Job, identity: Job) {
   const name = '${{ needs.decide.outputs.step_name }}';
   const sha = '${{ needs.decide.outputs.execution_sha }}';
   assert.deepEqual(job, {
-    name: 'loop / generate and review Spec',
+    name: 'loop / generate and review ${{ needs.decide.outputs.stage }}',
     needs: ['decide', 'spec-identity'],
-    if: "${{ !cancelled() && needs.decide.result == 'success' && needs.spec-identity.result == 'success' && needs.decide.outputs.stage == 'spec' && needs.decide.outputs.step_name != '' }}",
+    if: "${{ !cancelled() && needs.decide.result == 'success' && needs.spec-identity.result == 'success' && (needs.decide.outputs.stage == 'spec' || needs.decide.outputs.stage == 'plan') && needs.decide.outputs.step_name != '' }}",
     'runs-on': 'ubuntu-24.04',
     'timeout-minutes': 20,
     permissions: { contents: 'read', 'id-token': 'write' },
@@ -54,9 +54,10 @@ export function assertSpecJob(job: Job, decision: Job, identity: Job) {
     env: {
       ...identity.steps![0]!.env,
       GITHUB_TOKEN: '${{ github.token }}',
+      STAGE: '${{ needs.decide.outputs.stage }}',
       STEP: name,
       EXECUTION_SHA: sha,
-      SPEC_ATTEMPT: '${{ needs.decide.outputs.spec_attempt }}',
+      STAGE_ATTEMPT: '${{ needs.decide.outputs.stage_attempt }}',
       INTENT_SOURCE_SHA256: '${{ needs.decide.outputs.intent_source_sha256 }}',
       INTENT_FEATURE_SHA256: '${{ needs.decide.outputs.intent_feature_sha256 }}',
     },
@@ -65,12 +66,17 @@ export function assertSpecJob(job: Job, decision: Job, identity: Job) {
   assert.deepEqual(seal, {
     name: 'Bind the three reviewed blobs to this job',
     id: 'seal',
-    env: { STEP: name },
+    env: { STAGE: '${{ needs.decide.outputs.stage }}', STEP: name },
     shell: 'bash',
     run: [
       'set -euo pipefail',
-      'cd "$RUNNER_TEMP/reviewed-spec/steps/_review/$STEP"',
-      "digest=$(sha256sum define-review.json define.json spec.md | sha256sum | cut -d' ' -f1)",
+      'cd "$RUNNER_TEMP/reviewed-$STAGE/steps/_review/$STEP"',
+      'case "$STAGE" in',
+      '  spec) files=(define-review.json define.json spec.md) ;;',
+      '  plan) files=(plan.md policy.json reviewed-plan.json) ;;',
+      '  *) exit 1 ;;',
+      'esac',
+      'digest=$(sha256sum "${files[@]}" | sha256sum | cut -d\' \' -f1)',
       'echo "files_sha256=$digest" >> "$GITHUB_OUTPUT"',
       '',
     ].join('\n'),
@@ -80,8 +86,8 @@ export function assertSpecJob(job: Job, decision: Job, identity: Job) {
     id: 'upload',
     uses: upload.uses,
     with: {
-      name: 'spec-' + name + '-' + sha,
-      path: '${{ runner.temp }}/reviewed-spec/',
+      name: '${{ needs.decide.outputs.stage }}-' + name + '-' + sha,
+      path: '${{ runner.temp }}/reviewed-${{ needs.decide.outputs.stage }}/',
       'if-no-files-found': 'error',
     },
   });
@@ -90,10 +96,11 @@ export function assertSpecJob(job: Job, decision: Job, identity: Job) {
 export function assertSpecDelivery(job: Job) {
   assert.deepEqual(job, {
     needs: ['decide', 'generate-spec'],
-    if: "${{ !cancelled() && needs.decide.result == 'success' && needs.generate-spec.result == 'success' && needs.decide.outputs.stage == 'spec' }}",
+    if: "${{ !cancelled() && needs.decide.result == 'success' && needs.generate-spec.result == 'success' && (needs.decide.outputs.stage == 'spec' || needs.decide.outputs.stage == 'plan') }}",
     permissions: { contents: 'write', actions: 'read' },
     uses: './.github/workflows/stage-delivery.yml',
     with: {
+      stage: '${{ needs.decide.outputs.stage }}',
       step: '${{ needs.decide.outputs.step_name }}',
       execution_sha: '${{ needs.decide.outputs.execution_sha }}',
       artifact_id: '${{ needs.generate-spec.outputs.artifact_id }}',

@@ -15,7 +15,7 @@ globalThis.fetch = async (url, init) => {
     if (trial === 'redirect') return Response.redirect('https://example.invalid');
     return new Response(Buffer.alloc(bytes + (trial === 'oversized' ? 1 : trial === 'truncated' ? -1 : 0)));
   }
-  const ref = 'https://api.github.com/repos/cdeust/architect-os/git/ref/heads/spec/demo/';
+  const ref = 'https://api.github.com/repos/cdeust/architect-os/git/ref/heads/' + command + '/demo/';
   if (url === ref + 'a'.repeat(40) && init.headers.authorization === 'Bearer fixture-only') {
     console.log('proposal');
     if (trial === 'an existing proposal') return Response.json({ object: { sha: 'b'.repeat(40) } });
