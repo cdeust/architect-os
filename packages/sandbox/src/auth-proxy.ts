@@ -51,7 +51,11 @@ export interface Credential {
  * Gives the credential. `refused` is an access token the upstream has just answered 401 to: a source that keeps its
  * credential must not give that one again without reading it anew.
  */
-export type CredentialSource = (refused?: string) => Promise<Credential>;
+export type CredentialSource = {
+  (refused?: string, request?: AbortSignal): Promise<Credential>;
+  /** Supplied only by the trusted launcher. A second 401 invalidates the lease without a third send. */
+  readonly federation?: { readonly signal: AbortSignal; invalidate(rejected: string): void };
+};
 
 /** What a key presented in `x-api-key` is worth: the task it spends for and the call that granted it, if any. */
 export interface Grant {
@@ -238,19 +242,18 @@ const CREDENTIAL_HEADER: Record<RelayOptions['scheme'], (token: string) => reado
   'x-api-key': (token) => ['x-api-key', token],
 };
 
-function forwardHeaders(
-  headers: IncomingHttpHeaders,
-  token: string,
-  betas: readonly string[],
-  scheme: RelayOptions['scheme'],
-) {
+function forwardHeaders(headers: IncomingHttpHeaders, token: string, { betas, scheme, credential }: Forward) {
   const out = withoutHopByHop(headers);
   const present = String(headers['anthropic-beta'] ?? '')
     .split(',')
     .map((b) => b.trim())
     .filter(Boolean);
   const merged = [...present, ...betas.filter((b) => !present.includes(b))];
-  if (merged.length > 0) out['anthropic-beta'] = merged.join(',');
+  if (credential.federation) {
+    delete out['anthropic-beta'];
+    const selected = merged.filter((beta) => !beta.toLowerCase().startsWith('oauth-'));
+    if (selected.length > 0) out['anthropic-beta'] = selected.join(',');
+  } else if (merged.length > 0) out['anthropic-beta'] = merged.join(',');
   const [name, value] = CREDENTIAL_HEADER[scheme](token);
   out[name] = value;
   out['accept-encoding'] = 'identity';
@@ -343,11 +346,18 @@ function relay(
   const ask = (token: string, grant: Grant, renewable: boolean): void => {
     const outgoing = send(
       new URL(path, relay.upstream),
-      { method: 'POST', headers: forwardHeaders(req.headers, token, relay.betas, relay.scheme) },
+      {
+        method: 'POST',
+        headers: forwardHeaders(req.headers, token, relay),
+        signal: relay.credential.federation
+          ? AbortSignal.any([req.signal, relay.credential.federation.signal])
+          : undefined,
+      },
       (up) => {
         const head = () => res.writeHead(up.statusCode ?? 502, withoutHopByHop(up.headers));
         // A refusal that may be answered by a renewed credential is held, not streamed: the client may never see it.
         const held = up.statusCode === 401 && renewable;
+        if (up.statusCode === 401) relay.credential.federation?.invalidate(token);
         if (!held) head();
         const status = up.statusCode ?? 0;
         const body = answerBody(status);
@@ -377,7 +387,7 @@ function relay(
             text === null
               ? fail(res, 401, 'authentication_error', `upstream error body over ${ERROR_BODY_BOUND} bytes`)
               : void head().end(body.bytes());
-          relay.credential(token).then((renewed) => {
+          relay.credential(token, req.signal).then((renewed) => {
             if (renewed.accessToken === token) return refusal();
             // The turn of the second send: no await from here to `ask`. The key and the relay, as they stand now.
             const again = standing();
@@ -400,6 +410,11 @@ function sameGrant(one: Grant, other: Grant): boolean {
 }
 
 export async function startRelay(options: RelayOptions): Promise<Relay> {
+  if (
+    options.credential.federation &&
+    (options.upstream !== 'https://api.anthropic.com' || options.scheme !== 'bearer')
+  )
+    throw Error('STEP_FEDERATION_TARGET');
   const routes = options.routes.map((r) => new RegExp(r));
   // La cause qui arrête le relais, dite à chaque appelant autorisé ; null tant qu'il sert.
   let stopped: string | null = null;
@@ -438,7 +453,11 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     entry = standing();
     if (entry === null) return;
     const path = String(req.url);
-    if (req.method !== 'POST' || !routes.some((r) => r.test(path)))
+    if (
+      req.method !== 'POST' ||
+      !routes.some((r) => r.test(path)) ||
+      (options.credential.federation && !/^\/v1\/messages(\/count_tokens)?(\?[^#]*)?$/.test(path))
+    )
       return fail(res, 403, 'permission_error', 'route refused by the auth proxy');
     const admitted = await admit(req, options.policy);
     if ('refusal' in admitted) {
@@ -453,7 +472,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     }
     let credential: Credential;
     try {
-      credential = await options.credential();
+      credential = await options.credential(undefined, req.signal);
     } catch {
       return fail(res, 503, 'api_error', options.credentialUnavailable);
     }
@@ -506,8 +525,9 @@ export async function startAuthProxy(options: AuthProxyOptions): Promise<AuthPro
     policy: options.policy,
     credential: options.credential,
     scheme,
-    credentialUnavailable:
-      scheme === 'x-api-key'
+    credentialUnavailable: options.credential.federation
+      ? 'federated credential unavailable'
+      : scheme === 'x-api-key'
         ? 'host credential unavailable: check the API key command of the host'
         : 'host credential unavailable: sign in with claude on the host',
     authorize: (key) => (!revoked && sameSecret(key, options.sessionToken) ? {} : null),
