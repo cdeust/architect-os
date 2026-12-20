@@ -3,6 +3,7 @@ import {
   parseDefinePlanningReply,
   parsePlanProposal,
   parseReviewedPlan,
+  type ModernizationBehaviorContract,
   SPEC_DOCUMENT,
   type PlanForm,
 } from '@architect-os/contracts';
@@ -41,6 +42,7 @@ export interface StepPolicyView {
 export interface StepInputs {
   readonly step: StepPolicyView;
   readonly questions: Readonly<Record<string, string>>;
+  readonly behavior: ModernizationBehaviorContract | undefined;
   /** The settings as the host applies them: `step`, with the provider the host gives a session that names none. */
   readonly shown: StepPolicyView;
   /**
@@ -106,6 +108,17 @@ export function preparePlan(sources: PlanSources, inputs: StepInputs, form: Plan
       handoff.acceptance.some(({ id }, index) => id !== proposal.acceptance_ids[index]))
   )
     throw new Error('PLAN_COVERAGE_INVALID');
+  const obligations =
+    inputs.behavior === undefined
+      ? {}
+      : ({
+          modernization: {
+            contract: inputs.behavior,
+            source_status: 'supplied_not_attested',
+            validation_status: 'not_executed',
+            approval_scope: 'plan_inputs_only',
+          },
+        } as const);
   // The model sees these strings as data in one JSON block. Only Step's host policy can select commands and models.
   const data = {
     run_id: handoff.run_id,
@@ -113,6 +126,7 @@ export function preparePlan(sources: PlanSources, inputs: StepInputs, form: Plan
     requirements: handoff.requirements,
     acceptance: handoff.acceptance,
     tickets: handoff.tickets,
+    ...obligations,
   };
   const brief = [
     '# Approved plan inputs',
@@ -155,6 +169,7 @@ export function preparePlan(sources: PlanSources, inputs: StepInputs, form: Plan
     manifest,
     approval_sha256: sha256(JSON.stringify(manifest)),
     files,
+    ...obligations,
     approvalView: { data, policy: inputs.shown, questions: inputs.questions, defaults: inputs.defaults },
     ...(receipt
       ? {

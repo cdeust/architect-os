@@ -10,7 +10,7 @@ import { packSpecStage, readSpecStage } from '../../src/application/spec-stage.j
 const fixture = (name: string) => readFileSync(join(import.meta.dirname, '..', 'fixtures', name), 'utf8');
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 const step = 'clsx-set';
-const folder = 'steps/clsx-set/';
+const folder = 'steps/_review/clsx-set/';
 const policy = {
   target_sha256: sha('target'),
   commit: 'a'.repeat(40),
@@ -127,6 +127,7 @@ Then('reading a Spec commit refuses {string}', function (problem: string) {
   const { expected, result } = sample('', problem !== 'unexpected policy');
   const form = loadPlanForm();
   const files = { ...packSpecStage(expected, result, form) };
+  if (problem === 'invalid step') expected.step = '../other';
   const altered = changed(problem, result);
   files[folder + 'define.json'] = Buffer.from(altered.define);
   files[folder + 'define-review.json'] = Buffer.from(altered.review);
@@ -144,7 +145,7 @@ Then('reading a Spec commit refuses {string}', function (problem: string) {
   if (problem === 'unexpected file') files[folder + 'extra'] = Buffer.from('other');
   if (problem === 'changed page') files[folder + 'spec.md'] = Buffer.from('other');
   if (problem === 'another folder') {
-    files['steps/other/spec.md'] = files[folder + 'spec.md']!;
+    files['steps/_review/other/spec.md'] = files[folder + 'spec.md']!;
     delete files[folder + 'spec.md'];
   }
   assert.throws(() => readSpecStage(expected, files, form), { message: 'SPEC_STAGE_INVALID' });

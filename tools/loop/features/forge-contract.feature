@@ -42,9 +42,9 @@ Feature: the forge of the loop reads one history alike in memory and through the
     # expected because: journal §336, a rename changes two paths, and both count
     Scenario: a renamed file is read under both of its names
       Given a step branch whose head changes 1 files
-      And the API answers the head with a file renamed from "steps/demo/spec.md" to "steps/demo/intent.md"
+      And the API answers the head with a file renamed from "steps/_review/demo/spec.md" to "steps/_review/demo/intent.md"
       When the forge reads the head of the step branch through the API of GitHub
-      Then it reads the head as changing "steps/demo/intent.md, steps/demo/spec.md"
+      Then it reads the head as changing "steps/_review/demo/intent.md, steps/_review/demo/spec.md"
 
     # expected because: journal §336, a failed call is refused by its call and its status, never its body
     Scenario Outline: an answer of the API that is not the one documented is refused (<case>)

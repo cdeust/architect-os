@@ -13,6 +13,9 @@ Feature: submit a ready intent from a Git worktree for independent developer rev
       | occupied intent  | unchanged  |
       | moved main       | unchanged  |
       | folded directory | unchanged  |
+      | review occupied  | unchanged  |
+      | review file      | unchanged  |
+      | review alias     | unchanged  |
       | occupied path    | unchanged  |
       | oversized        | unchanged  |
       | rejected push    | unchanged  |
@@ -28,6 +31,7 @@ Feature: submit a ready intent from a Git worktree for independent developer rev
       | no-token     | none   | refusal |
       | step         | none   | refusal |
       | sha          | none   | refusal |
+      | api-main     | main   | refusal |
       | moved-main   | main   | refusal |
       | moved-step   | step   | refusal |
       | moved-intent | intent | refusal |

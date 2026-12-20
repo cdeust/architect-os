@@ -9,19 +9,8 @@ import { join } from 'node:path';
 import { parse } from 'yaml';
 import { ROOT, Then } from './helpers.js';
 
-interface Step {
-  id?: string;
-  uses?: string;
-  run?: string;
-  with?: Record<string, unknown>;
-  env?: Record<string, string>;
-}
-interface Job {
-  outputs?: Record<string, string>;
-  if?: string;
-  permissions?: unknown;
-  steps?: Step[];
-}
+import { assertSpecJob, assertSpecDelivery, type Job } from './loop-jobs.js';
+
 interface Workflow {
   name?: string;
   on?: unknown;
@@ -132,10 +121,23 @@ function assertStage(text: string, entry: string): void {
   );
   assert.deepEqual(doc.permissions, {}, 'the stage grants a permission to every job');
   assert.ok(!/pull_request_target|download-artifact/.test(text), 'the stage names what it must not');
-  assert.deepEqual(Object.keys(doc.jobs).sort(), ['decide', 'identity-change', 'spec-identity']);
+  assert.deepEqual(Object.keys(doc.jobs).sort(), [
+    'decide',
+    'deliver-spec',
+    'generate-spec',
+    'identity-change',
+    'spec-identity',
+  ]);
   assertProbe(doc.jobs['identity-change']!);
-  const { ['spec-identity']: identity, ...other } = doc.jobs;
+  const {
+    ['spec-identity']: identity,
+    ['generate-spec']: generate,
+    ['deliver-spec']: deliver,
+    ...other
+  } = doc.jobs;
   assertIdentity(identity!);
+  assertSpecJob(generate!, other.decide!, identity!);
+  assertSpecDelivery(deliver!);
   assert.ok(!/\bsecrets\.|id-token/.test(JSON.stringify({ ...doc, jobs: other })));
   const job = other.decide!;
   assert.deepEqual(
@@ -157,17 +159,38 @@ function assertStage(text: string, entry: string): void {
     'the checkout is not the default branch',
   );
   assert.deepEqual(
-    steps.slice(-3, -1).map((step) => step.run),
-    ['./aos -- npm ci --ignore-scripts', './aos -- npm exec --no -- tsc -b tools/loop'],
+    steps.slice(-5, -3).map((step) => step.run),
+    ['./aos -- npm ci --ignore-scripts', './aos -- npm exec --no -- tsc -b tools/loop tools/deliver'],
     'build the workspace dependencies after installation and before the decision',
   );
-  const last = steps.at(-1)!;
+  const last = steps.at(-3)!;
   assert.equal(last.id, 'decision');
+  const attempt = {
+    GITHUB_TOKEN: '${{ github.token }}',
+    EXECUTION_SHA: '${{ steps.decision.outputs.execution_sha }}',
+  };
+  assert.deepEqual(steps.slice(-2), [
+    {
+      name: 'Check that the selected merge can still receive a Spec',
+      if: "steps.decision.outputs.stage == 'spec'",
+      env: { ...attempt, STEP: '${{ steps.decision.outputs.step_name }}' },
+      run: './aos -- node scripts/check-spec-base.mjs',
+    },
+    {
+      name: 'Reserve one generation per accepted merge',
+      id: 'reserve',
+      if: "steps.decision.outputs.stage == 'spec'",
+      env: attempt,
+      run: './aos -- node --import tsx scripts/spec-attempt.mjs',
+    },
+  ]);
   assert.deepEqual(job.outputs, {
     stage: '${{ steps.decision.outputs.stage }}',
+    step_name: '${{ steps.decision.outputs.step_name }}',
     execution_sha: '${{ steps.decision.outputs.execution_sha }}',
     intent_source_sha256: '${{ steps.decision.outputs.intent_source_sha256 }}',
     intent_feature_sha256: '${{ steps.decision.outputs.intent_feature_sha256 }}',
+    spec_attempt: '${{ steps.reserve.outputs.spec_attempt }}',
   });
   assert.equal(
     last.run,
@@ -214,10 +237,28 @@ const ENTRY_BREAKS: Record<string, (yaml: string) => string> = {
 };
 
 const STAGE_BREAKS: Record<string, (yaml: string) => string> = {
+  'without the occupancy check': (yaml) => at(yaml, 'scripts/check-spec-base.mjs', 'scripts/other.mjs'),
+  'without the reservation': (yaml) => at(yaml, 'scripts/spec-attempt.mjs', 'scripts/other.mjs'),
+  'with a recycled attempt': (yaml) => at(yaml, 'needs.decide.outputs.spec_attempt', 'github.run_attempt'),
+  'without producer verification': (yaml) => at(yaml, 'scripts/provision-spec.mjs', 'scripts/other.mjs'),
+  'without independent identity': (yaml) => at(yaml, "needs.spec-identity.result == 'success'", 'true'),
+  'with a moving generation head': (yaml) =>
+    at(yaml, 'EXECUTION_SHA: ${{ needs.decide.outputs.execution_sha }}', 'EXECUTION_SHA: ${{ github.sha }}'),
+  'with a different artifact': (yaml) => at(yaml, 'needs.generate-spec.outputs.artifact_id', 'github.run_id'),
+  'without a verified file digest': (yaml) =>
+    at(yaml, 'needs.generate-spec.outputs.files_sha256', 'github.sha'),
+  'with the app key during generation': (yaml) =>
+    at(
+      yaml,
+      '          INTENT_SOURCE_SHA256:',
+      '          KEY: ${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}\n          INTENT_SOURCE_SHA256:',
+    ),
   'without its workspace build': (yaml) =>
     at(yaml, './aos -- npm exec --no -- tsc -b tools/loop', './aos -- npm --version'),
   'that exports the reporting head': (yaml) =>
     at(yaml, 'steps.decision.outputs.execution_sha', 'github.event.workflow_run.head_sha'),
+  'that exports the unparsed branch': (yaml) =>
+    at(yaml, 'steps.decision.outputs.step_name', 'github.event.workflow_run.head_branch'),
   'that confuses the two digests': (yaml) =>
     at(yaml, 'steps.decision.outputs.intent_feature_sha256', 'steps.decision.outputs.intent_source_sha256'),
   'that disconnects the decision': (yaml) => at(yaml, 'id: decision', 'id: other'),

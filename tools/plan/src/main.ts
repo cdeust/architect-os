@@ -6,6 +6,7 @@ import { preparePlan } from './application/prepare.js';
 import {
   PLAN_DOCUMENT,
   planProposalRefusal,
+  readModernizationBehaviorContract,
   readSpecImpactContext,
   unseenTextRefusal,
   type PlanForm,
@@ -28,8 +29,9 @@ import {
 import { readApprovalLine } from './infrastructure/decision.js';
 import { loadPlanForm } from './infrastructure/forms.js';
 import { OutputRefusal, requirePrivateOutputs, writePrivateOutput } from './infrastructure/private-output.js';
-import { readStepInputs, isStepName } from './infrastructure/step-inputs.js';
+import { BehaviorContractRefusal, readStepInputs, isStepName } from './infrastructure/step-inputs.js';
 import { publishStepInputs } from './infrastructure/publish.js';
+import { INVALID_BEHAVIOR_CONTRACT, readBehaviorContract } from './infrastructure/behavior-contract.js';
 import { codeGraphPreview } from './application/code-graph-preview.js';
 import type { CodeGraph, CodeGraphResult } from './domain/code-graph.js';
 import { pinFor } from './infrastructure/codebase-pin.js';
@@ -135,11 +137,13 @@ export async function runPlan(
     !policy ||
     !(
       ((action === 'prepare' || action === 'summary' || action === 'approve') && extra.length === 0) ||
+      ((action === 'materialize' || action === 'prepare-behavior-contract') && extra.length === 1) ||
       (action === 'prepare-impact' && extra.length === 2) ||
-      (action === 'materialize' && extra.length === 1) ||
       (action === 'prepare-graph' && extra.length === 2 && extra.every((path) => isAbsolute(path)))
     )
   ) {
+    if (action === 'prepare-behavior-contract')
+      return refuse('usage: plan prepare-behavior-contract <define> <proposal> <policy> <contract.json>');
     return refuse(
       'usage: plan prepare <define> <proposal> <policy> | plan prepare-graph <define> <proposal> <policy> <absolute-repo> <absolute-codebase-binary> | plan prepare-impact <define> <proposal> <policy> <expected.json> <projection.json> | plan summary <define> <proposal> <policy> | plan approve <define> <proposal> <policy> | plan materialize <define> <proposal> <policy> <folder>',
     );
@@ -162,6 +166,7 @@ export async function runPlan(
     };
     draft = preparePlan(sources, readStepInputs(sources.policy), form);
   } catch (error) {
+    if (error instanceof BehaviorContractRefusal) return refuse(error.message);
     // A file or a risk the proposal names is refused by the name of its rule (journal, §230), a text that hides
     // characters by their code point and the path of its field (§282).
     const named = planProposalRefusal(error) ?? unseenTextRefusal(error);
@@ -170,6 +175,17 @@ export async function runPlan(
   if (!isStepName(draft.manifest.step)) return refuse('PLAN_STEP_INVALID');
   const missing = missingPlanSection(draft, form);
   if (missing !== undefined) return refuse(`PLAN_SECTION_REQUIRED: ${missing}`);
+  if (action === 'prepare-behavior-contract') {
+    const { approvalView: _internal, ...plan } = draft;
+    if (plan.modernization !== undefined) return refuse('PLAN_BEHAVIOR_CONTRACT_ALREADY_IN_POLICY');
+    try {
+      const behavior_contract = readModernizationBehaviorContract(readBehaviorContract(extra[0]!));
+      proc.stdout.write(`${JSON.stringify({ plan: { status: 'pending', ...plan }, behavior_contract })}\n`);
+      return behavior_contract.status === 'incomplete' ? 1 : 0;
+    } catch {
+      return refuse(INVALID_BEHAVIOR_CONTRACT);
+    }
+  }
   if (action === 'prepare-impact') {
     const shown = impactPreview(draft, extra);
     if ('refused' in shown) return refuse(shown.refused);

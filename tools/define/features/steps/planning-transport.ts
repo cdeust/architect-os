@@ -522,7 +522,7 @@ async function exerciseHosted(context: PlanningWorld, change?: string, code?: st
         outcome: { status: 'needs_attention', reasons: ['fixture complete'] },
       },
     });
-    assert.deepEqual(reads, [['a'.repeat(40), 'steps/guide-reader/intent.md', INTENT_MAX_BYTES]]);
+    assert.deepEqual(reads, [['a'.repeat(40), 'steps/_review/guide-reader/intent.md', INTENT_MAX_BYTES]]);
     assert.deepEqual(JSON.parse(readFileSync(join(directory, 'spec-started'), 'utf8')), {
       accepted_intent_v1: accepted,
       feature_description: feature,

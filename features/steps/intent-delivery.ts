@@ -29,10 +29,19 @@ Then('a hosted intent with {string} leaves {string} on the Git remote', (trial: 
     git('init', '--bare', '-q', origin);
     git('config', 'user.name', 'Fixture');
     git('config', 'user.email', 'fixture@example.invalid');
-    if (trial === 'folded directory' || trial === 'occupied path') {
-      const step = join(repo, 'steps', trial === 'folded directory' ? 'DEMO' : 'demo');
-      mkdirSync(step, { recursive: true });
-      writeFileSync(join(step, 'existing'), 'keep');
+    if (
+      ['folded directory', 'occupied path', 'review alias', 'review occupied', 'review file'].includes(trial)
+    ) {
+      if (trial === 'review file') {
+        mkdirSync(join(repo, 'steps'));
+        writeFileSync(join(repo, 'steps', '_review'), 'keep');
+      } else {
+        const parent = trial.startsWith('review') ? 'steps/_review' : 'steps';
+        const folded = trial === 'folded directory' || trial === 'review alias';
+        const step = join(repo, parent, folded ? 'DEMO' : 'demo');
+        mkdirSync(step, { recursive: true });
+        writeFileSync(join(step, 'existing'), 'keep');
+      }
       git('add', 'steps');
     }
     git('commit', '--allow-empty', '-qm', 'base');
@@ -91,6 +100,9 @@ Then('a hosted intent with {string} leaves {string} on the Git remote', (trial: 
         'occupied intent': 'REF_OCCUPIED',
         'moved main': 'BASE_MOVED',
         'folded directory': 'PATH_OCCUPIED',
+        'review occupied': 'PATH_OCCUPIED',
+        'review file': 'PATH_OCCUPIED',
+        'review alias': 'PATH_OCCUPIED',
         'occupied path': 'PATH_OCCUPIED',
         oversized: 'FILE_INVALID',
         'rejected push': 'GIT_FAILED',
@@ -104,9 +116,12 @@ Then('a hosted intent with {string} leaves {string} on the Git remote', (trial: 
       const expected = 'name=demo\nhead=' + head + '\n';
       assert.equal(readFileSync(output, 'utf8'), expected);
       assert.equal(git('rev-parse', head + '^'), base);
-      assert.equal(git('diff', '--name-status', base, head), 'A\tsteps/demo/intent.md');
+      assert.equal(git('diff', '--name-status', base, head), 'A\tsteps/_review/demo/intent.md');
       assert.equal(
-        execFileSync('git', ['show', head + ':steps/demo/intent.md'], { cwd: repo, encoding: 'utf8' }),
+        execFileSync('git', ['show', head + ':steps/_review/demo/intent.md'], {
+          cwd: repo,
+          encoding: 'utf8',
+        }),
         intent,
       );
       assert.deepEqual(
@@ -131,9 +146,13 @@ Then('a hosted intent with {string} leaves {string} on the Git remote', (trial: 
 });
 
 Then(
-  'the intent publisher with {string} stops after {string} with result {string}',
-  (trial: string, last: string, result: string) => {
-    const workflow = parse(readFileSync(join(ROOT, '.github/workflows/intent-delivery.yml'), 'utf8'));
+  'the {word} publisher with {string} stops after {string} with result {string}',
+  (kind: string, trial: string, last: string, result: string) => {
+    assert.ok(['artifact', 'spec', 'intent'].includes(kind));
+    const spec = kind !== 'intent';
+    const metadata = kind === 'artifact';
+    const parent = 'c'.repeat(40);
+    const workflow = parse(readFileSync(join(ROOT, '.github/workflows/stage-delivery.yml'), 'utf8'));
     const stub = readFileSync(join(ROOT, 'features/fixtures/intent-delivery.sh'), 'utf8');
     const dir = mkdtempSync(join(tmpdir(), 'intent-publication-'));
     try {
@@ -141,12 +160,20 @@ Then(
         existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : '';
       const jq = execFileSync('/bin/sh', ['-c', 'command -v jq'], { encoding: 'utf8' }).trim();
       symlinkSync(jq, join(dir, 'jq'));
-      const run = spawnSync('/bin/bash', ['-ec', stub + '\n' + workflow.jobs.publish.steps[1].run], {
+      const script = metadata ? workflow.jobs.prepare.steps[6].run : workflow.jobs.publish.steps[1].run;
+      const run = spawnSync('/bin/bash', ['-ec', stub + '\n' + script], {
         cwd: dir,
         encoding: 'utf8',
         env: {
           PATH: dir,
           CASE: trial,
+          GITHUB_EVENT_NAME: spec ? 'workflow_run' : 'workflow_dispatch',
+          BASE_SHA: spec ? 'd'.repeat(40) : 'a'.repeat(40),
+          EXECUTION_SHA: spec ? (trial === 'invalid-execution' ? 'bad' : parent) : '',
+          GITHUB_RUN_ID: '42',
+          ARTIFACT_ID: trial === 'multiple' ? '7,9' : '7',
+          PROPOSAL: spec ? 'spec/demo/' + parent : 'intent/demo',
+          KIND: kind,
           GITHUB_REPOSITORY: 'cdeust/architect-os',
           GITHUB_SERVER_URL: 'https://github.com',
           GITHUB_SHA: 'a'.repeat(40),
@@ -161,20 +188,26 @@ Then(
       assert.notEqual(run.status, null);
       const success = result === 'success';
       assert.equal(run.status === 0, success, run.stderr + run.stdout);
-      const calls = [
-        'main',
-        'step',
-        'intent',
-        'list',
-        ...(['retry', 'closed'].includes(trial) ? [] : ['post']),
-        'verify',
-      ];
+      const calls = metadata
+        ? ['artifact']
+        : [
+            spec ? 'commit' : 'main',
+            'step',
+            kind,
+            'list',
+            ...(['retry', 'closed'].includes(trial) ? [] : ['post']),
+            'verify',
+          ];
       assert.ok(last === 'none' || calls.includes(last));
       assert.deepEqual(read('calls').split('\n').filter(Boolean), calls.slice(0, calls.indexOf(last) + 1));
       assert.equal(
         read('summary'),
-        success
-          ? '[Review intent #8](https://github.com/cdeust/architect-os/pull/8) at ' + 'b'.repeat(40) + '.\n'
+        success && !metadata
+          ? '[Review ' +
+              kind +
+              ' #8](https://github.com/cdeust/architect-os/pull/8) at ' +
+              'b'.repeat(40) +
+              '.\n'
           : '',
       );
     } finally {

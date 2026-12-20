@@ -17,7 +17,7 @@ export const STRANGER = 4242;
 /** The account of `github-actions[bot]`, which a resolver merges under. */
 export const RESOLVER = 41898282;
 
-export const documentPath = (document: string): string => `steps/${NAME}/${document}.md`;
+export const documentPath = (document: string): string => `steps/_review/${NAME}/${document}.md`;
 
 // Paths published by the stage packers (§355, §362), independent of the classifier.
 export function artifactFiles(document: LoopDocument): string[] {
@@ -111,7 +111,10 @@ export class Story {
 
   /** Notes the commit as the state of the chain when one of `paths` is a document of the step. */
   private noteDocument(branch: string, sha: string, paths: readonly string[]): void {
-    if (branch === BRANCH && paths.some((path) => /^steps\/demo\/(intent|spec|plan)\.md$/.test(path)))
+    if (
+      branch === BRANCH &&
+      paths.some((path) => ['intent', 'spec', 'plan'].some((doc) => path === documentPath(doc)))
+    )
       this.lastDocument = sha;
   }
 

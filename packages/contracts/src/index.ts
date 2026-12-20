@@ -20,6 +20,11 @@ export * from './intent.js';
 export * from './fold.js';
 export * from './spec-pipeline.js';
 export { ticketsSchema } from './tickets.js';
+export {
+  BEHAVIOR_CONTRACT_MAX_BYTES,
+  readModernizationBehaviorContract,
+  type ModernizationBehaviorContract,
+} from './modernization-behavior-contract.js';
 export { readSpecImpactContext } from './spec-impact-preview.js';
 export * from './markdown.js';
 export * from './said.js';
