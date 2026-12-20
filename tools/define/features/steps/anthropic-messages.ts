@@ -23,6 +23,9 @@ const turn: SpecInvocation = {
 const settings = { account: role.account, limitSeconds: 13, maxTokens: 7 };
 const token = '!synthetic-credential~';
 const options = { ...settings, accessToken: async () => token };
+function observe(codes: string[]) {
+  return { ...settings, onRefusal: (reason: string) => codes.push(reason) };
+}
 const reply = {
   type: 'message',
   role: 'assistant',
@@ -145,10 +148,11 @@ Then('the Messages request obeys the Spec byte limit', async () => {
     readFileSync(new URL('../../../../packages/sandbox/spec.json', import.meta.url), 'utf8'),
   );
   const bound: number = descriptor.authProxy.policy.maxBodyBytes;
+  const codes: string[] = [];
   let issuances = 0;
   const model = anthropicMessages(
     {
-      ...settings,
+      ...observe(codes),
       async accessToken() {
         issuances++;
         return token;
@@ -167,6 +171,9 @@ Then('the Messages request obeys the Spec byte limit', async () => {
     measured++;
     await assert.rejects(model.invoke(turn, role), { message: 'SPEC_REQUEST_TOO_LARGE' });
     assert.equal(issuances, 1);
+    assert.deepEqual(codes, ['request_size']);
+    const silent = anthropicMessages(options, async () => Response.json(reply));
+    await assert.rejects(silent.invoke(turn, role), { message: 'SPEC_REQUEST_TOO_LARGE' });
   } finally {
     meter.mock.restore();
   }
@@ -177,10 +184,11 @@ Then('expiry during token acquisition prevents the Messages request', async () =
   const timer = mock.method(AbortSignal, 'timeout', () => controller.signal);
   let requests = 0;
   let received: AbortSignal | undefined;
+  const codes: string[] = [];
   try {
     const model = anthropicMessages(
       {
-        ...settings,
+        ...observe(codes),
         async accessToken(signal) {
           received = signal;
           controller.abort();
@@ -199,6 +207,40 @@ Then('expiry during token acquisition prevents the Messages request', async () =
     );
     assert.equal(received, controller.signal);
     assert.equal(requests, 0);
+    assert.deepEqual(codes, ['deadline']);
+  } finally {
+    timer.mock.restore();
+  }
+});
+
+Then('an unobserved rejection exposes only the Messages refusal', async () => {
+  const silent = anthropicMessages(options, async () => new Response(token, { status: 401 }));
+  await assert.rejects(silent.invoke(turn, role), { message: 'SPEC_MESSAGE_REFUSED' });
+});
+
+Then('a rate limit is reported even if cancelling the body reaches the deadline', async () => {
+  const controller = new AbortController();
+  const timer = mock.method(AbortSignal, 'timeout', () => controller.signal);
+  const codes: string[] = [];
+  try {
+    const model = anthropicMessages({ ...options, ...observe(codes) }, async () => {
+      const stream = new ReadableStream(
+        {
+          pull(stream) {
+            stream.error(Error(token));
+          },
+          cancel() {
+            controller.abort();
+            throw Error(token);
+          },
+        },
+        { highWaterMark: 0 },
+      );
+      return new Response(stream, { status: 429 });
+    });
+    await assert.rejects(model.invoke(turn, role), { message: 'SPEC_MESSAGE_REFUSED' });
+    assert.ok(controller.signal.aborted);
+    assert.deepEqual(codes, ['http_429']);
   } finally {
     timer.mock.restore();
   }
@@ -216,6 +258,9 @@ const overrides: Record<string, object> = {
   'excess usage': { usage: { output_tokens: settings.maxTokens + 1 } },
   truncation: { stop_reason: 'max_tokens' },
   refusal: { stop_reason: 'refusal' },
+  'unknown stop': { stop_reason: token },
+  'missing stop': { stop_reason: undefined },
+  'null stop': { stop_reason: null },
   'tool block': { content: [...reply.content, { type: 'tool_use' }] },
   'empty content': { content: [] },
   'blank text': { content: [{ type: 'text', text: '  ' }] },
@@ -240,22 +285,24 @@ function rejectedBody(events: string[], failCancel: boolean) {
 }
 
 Then(
-  'a hosted turn with {string} is refused after {int} Messages requests',
-  async (fault: string, count: number) => {
+  'a hosted turn with {string} is refused after {int} Messages requests as {string}',
+  async (fault: string, count: number, reason: string) => {
+    const codes: string[] = [];
     let requests = 0;
     let issuances = 0;
     const events: string[] = [];
     const missing = fault === 'missing body' || fault === 'missing error body';
-    const status = new Map([
-      ['unauthorized', 401],
-      ['rate limit', 429],
-      ['overloaded', 529],
-      ['cancel error', 503],
-      ['missing error body', 401],
-    ]).get(fault);
+    const status =
+      new Map([
+        ['unauthorized', 401],
+        ['rate limit', 429],
+        ['overloaded', 529],
+        ['cancel error', 503],
+        ['missing error body', 401],
+      ]).get(fault) ?? (fault.startsWith('status ') ? Number(fault.slice(7)) : undefined);
     const model = anthropicMessages(
       {
-        ...settings,
+        ...observe(codes),
         async accessToken() {
           issuances++;
           if (fault === 'issuer error') throw Error(token);
@@ -270,6 +317,14 @@ Then(
       async () => {
         requests++;
         if (fault === 'transport error') throw Error(token);
+        if (fault === 'broken stream')
+          return new Response(
+            new ReadableStream({
+              start(controller) {
+                controller.error(Error(token));
+              },
+            }),
+          );
         if (missing) return new Response(null, { status });
         if (fault === 'malformed JSON') return new Response(token);
         if (status) return new Response(rejectedBody(events, fault === 'cancel error'), { status });
@@ -293,6 +348,7 @@ Then(
     assert.equal(requests, count);
     assert.equal(issuances, 1);
     assert.deepEqual(events, status && !missing ? ['cancel'] : []);
+    assert.deepEqual(codes, [reason]);
   },
 );
 
@@ -308,7 +364,8 @@ Then('the shared hosted account stops the reviewer after one {string} draft', as
   config.reviewer = { ...role, route: { ...route, model: 'fixture-reviewer' } };
   host.verifyIntent = async () => accepted;
   let requests = 0;
-  const model = anthropicMessages(options, async () => {
+  const codes: string[] = [];
+  const model = anthropicMessages({ ...options, ...observe(codes) }, async () => {
     requests++;
     return outcome === 'served' ? Response.json(reply) : new Response(token, { status: 401 });
   });
@@ -361,6 +418,7 @@ Then('the shared hosted account stops the reviewer after one {string} draft', as
     },
   });
   assert.equal(requests, 1);
+  assert.deepEqual(codes, outcome === 'served' ? [] : ['http_401']);
   const draft =
     outcome === 'served'
       ? { raw_text: ' A B\n', model_receipt: { ...route, session_id: reply.id } }

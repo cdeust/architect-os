@@ -1,15 +1,28 @@
 # Orchestration delivery queue
 
+## Diagnose the refused Messages turn on #363
+
+- [x] Reproduce distinct provider and receipt failures behind the same driver refusal.
+- [x] Classify the failure at the proxy without publishing response content or replaying a request.
+- [x] Verify the driver, public launcher diagnostics, unchanged receipts and budget offline.
+- [ ] Verify the signed hosted gate and independent reviews before another generation.
+
+### Review
+
+The [hosted refusal](../docs/design/journal/391.md) cannot be attributed to a particular HTTP status or stop reason. The diagnostic assertions failed in 39 scenarios before the change. The new cancellation test reproduced a deadline masking a known status. All 759 scenarios and 1,335 steps in the Define and hosted launcher suites passed after the correction. Stryker detected all 191 mutations across both production files, with 184 killed and seven runtime errors. No hosted inference was used for these tests.
+
 ## Deliver test server readiness
 
 - [x] Reproduce a read between creation and completion of the server port file.
 - [x] Publish readiness only after the port is complete and keep both real Git header assertions.
 - [x] Check the forced interleaving and the ordinary delivery scenarios.
-- [ ] Confirm the hosted Gate on the corrected fixture.
+- [x] Confirm the hosted Gate on the corrected fixture.
 
 ### Review
 
 The [controlled reproduction](../docs/design/journal/390.md) failed before the change and passed after it. All 419 local delivery scenarios and 1,811 steps passed. The formatter, type checker and architecture checks passed.
+
+The [corrected fixture](https://github.com/cdeust/architect-os/actions/runs/50621746724) and the [new Intent](https://github.com/cdeust/architect-os/actions/runs/50625264307) each passed all 15,250 Linux scenarios, macOS and the signed Gate.
 
 ## Check the refusal boundaries on PR #360
 
