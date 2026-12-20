@@ -23,8 +23,8 @@ permissions: {}
 # the head, which a fork cannot choose.
 # source: https://docs.github.com/en/actions/writing-workflows/choosing-what-your-workflow-does/control-the-concurrency-of-workflows-and-jobs
 concurrency:
-  # Main gates inspect distinct commits. A later one cannot replace an earlier change to this file.
-  group: loop-stage-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch == 'main' && github.run_id || github.event.workflow_run.head_branch }}
+  # A late older main gate or a failed gate must never displace a pending green SHA (§358).
+  group: loop-stage-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch == 'main' && format('main-{0}-{1}', github.event.workflow_run.head_sha, github.event.workflow_run.conclusion) || github.event.workflow_run.head_branch }}
   cancel-in-progress: false
 
 jobs:
@@ -78,7 +78,7 @@ jobs:
         run: ./aos -- npm run --silent loop -- decide
 
   # The resolver's GITHUB_TOKEN merge produces a dispatched gate instead of a push (§351).
-  # Look only at changed filenames. This runner cannot request OIDC or publish anything.
+  # Compare workflow blobs and read the metadata of earlier attempts (§358). This runner cannot request OIDC or publish anything.
   identity-change:
     name: loop / inspect main gate
     if: >-
@@ -91,10 +91,12 @@ jobs:
     timeout-minutes: 2 # Same operational limit as the identity job.
     permissions:
       contents: read
+      actions: read # workflow runs and the jobs of an exact attempt
     outputs:
       changed: ${{ steps.paths.outputs.changed }}
+      version: ${{ steps.paths.outputs.version }}
     steps:
-      - name: Check whether this merge changed the Spec workflow
+      - name: Check whether this workflow version still needs a Spec identity probe
         id: paths
         shell: bash
         env:
@@ -102,15 +104,57 @@ jobs:
           MERGE_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
-          [[ "$MERGE_SHA" =~ ^[0-9a-f]{40}$ ]]
-          changed=$(gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$MERGE_SHA" |
-            jq -sr 'if length > 0 and all(.[]; .sha == env.MERGE_SHA and (.files | type == "array"))
-              then any(.[].files[]; .filename == ".github/workflows/loop-stage.yml")
-              else error("Invalid merge metadata") end')
-          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+          repo="repos/$GITHUB_REPOSITORY"
+          workflow=".github/workflows/loop-stage.yml"
+          blob() {
+            [[ "$1" =~ ^[0-9a-f]{40}$ ]] || return 1
+            gh api "$repo/contents/$workflow?ref=$1" |
+              jq -ser --arg path "$workflow" 'select(length == 1) | .[0] |
+                select(.type == "file" and .path == $path) | .sha | select(test("^[0-9a-f]{40}$"))'
+          }
+          version=$(blob "$MERGE_SHA")
+          active=$version
+          if [[ "$MERGE_SHA" != "$GITHUB_WORKFLOW_SHA" ]]; then active=$(blob "$GITHUB_WORKFLOW_SHA"); fi
+          if [[ "$version" != "$active" ]]; then
+            echo "A newer workflow needs its own successful gate." >> "$GITHUB_STEP_SUMMARY"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # A workflow_run always runs on main, even after an Intent. Only a successful
+          # probe job for this blob in the reported attempt is proof (§358).
+          # Read one standard REST page (30 runs) even if an old proof has expired.
+          # Try the earliest candidates first regardless of the order on this page.
+          since=$(gh api "$repo/commits?sha=$MERGE_SHA&path=$workflow&per_page=1" |
+            jq -ser 'select(length == 1 and (.[0] | length) == 1) | .[0][0].commit.committer.date |
+              fromdateiso8601 | todateiso8601')
+          runs=$(gh api "$repo/actions/workflows/loop-stage.yml/runs?branch=main&event=workflow_run&status=success&created=%3E%3D$since&per_page=30" |
+            jq -sr --arg path "$workflow" '
+              if length != 1 then error("Invalid run history") end | .[0] |
+              if (.workflow_runs | type) != "array" or (.total_count | type) != "number" or
+                (.workflow_runs | length) != ([.total_count, 30] | min) then error("Incomplete run history") end |
+              [.workflow_runs[] | select(.display_title | test("^Loop stage main [0-9a-f]{40}$")) |
+                select(.path == $path and .head_repository.full_name == env.GITHUB_REPOSITORY and
+                  .head_branch == "main" and .event == "workflow_run" and .conclusion == "success")] |
+              sort_by(.created_at, .id)[] | [.id, .run_attempt, .head_sha] | @tsv')
+          changed=true
+          while read -r run attempt head; do
+            [[ -n "$run" ]] || continue
+            [[ "$run" =~ ^[0-9]+$ && "$attempt" =~ ^[0-9]+$ && "$head" =~ ^[0-9a-f]{40}$ ]]
+            verified=$(gh api "$repo/actions/runs/$run/attempts/$attempt/jobs?per_page=100" |
+              jq -sr --arg name "loop / verify Spec identity main $version" --arg head "$head" \
+                --argjson run "$run" --argjson attempt "$attempt" '
+                if length != 1 then error("Invalid attempt") end | .[0] |
+                if (.jobs | type) != "array" or .total_count == 0 or (.jobs | length) != .total_count or
+                  any(.jobs[]; .run_id != $run or .run_attempt != $attempt or .head_sha != $head)
+                then error("Incomplete attempt") end |
+                any(.jobs[]; .name == $name and .status == "completed" and .conclusion == "success")')
+            if [[ "$verified" == true ]]; then changed=false; break; fi
+          done <<< "$runs"
+          printf 'changed=%s\nversion=%s\n' "$changed" "$version" >> "$GITHUB_OUTPUT"
 
   spec-identity:
-    name: loop / verify Spec identity
+    name: loop / verify Spec identity${{ needs.identity-change.outputs.version && format(' main {0}', needs.identity-change.outputs.version) || '' }}
     needs: [decide, identity-change]
     # A main-only probe has no decision. Never let a skipped or failed step decision authorize an exchange.
     if: >-
