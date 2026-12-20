@@ -421,6 +421,21 @@ La [relecture de la décision](../docs/design/journal/372.md) retrouve la base d
 
 Sur le volume, les 157 scénarios de livraison, du Build et des paquets passent avec leurs 611 étapes. Les 74 mutations ciblées des lignes TypeScript de la porte sont détectées après distinction entre cible illisible et exigence invalide. Les deux contrôles du [§379](../docs/design/journal/379.md) précèdent l’émission du reçu. Le job hébergé et son isolement restent à vérifier.
 
+## §381 — Distinguer les arrêts du job de Spec
+
+- [x] Vérifier le run 50587819587, les deux résultats terminaux et l’absence d’artefact.
+- [x] Distinguer les arrêts de traitement des revues à reprendre avec des compteurs issus du journal de l’hôte.
+- [x] Vérifier les refus, la confidentialité et la conservation des contrôles de publication hors réseau.
+- [ ] Vérifier la CI sur la révision publiée.
+
+### Revue
+
+Les 1 284 scénarios de Define, de publication et des diagrammes passent. Après ajout du cas de capacité relevé en revue, les 21 scénarios du job passent. Sur 27 mutants ciblés, 25 sont tués par une assertion et deux par une erreur d’exécution, sans survivant. Le contrôle des dépendances porte sur 718 modules. Le run de la #357 a établi le déclenchement et l’identité. Le défaut d’observabilité de ce run reste irréversible.
+
+## Après la preuve de bout en bout
+
+- [ ] Relire les trois README et mettre en accord textes, sources des diagrammes et rendus avec le parcours observé sur GitHub dans Architect OS, Codebase et Spec.
+
 ## §383 — Du Plan approuvé à la livraison sur GitHub
 
 - [x] Réserver le Build pour la révision approuvée et conserver les limites du constructeur et de la revue.

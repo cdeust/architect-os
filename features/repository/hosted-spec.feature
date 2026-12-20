@@ -28,3 +28,22 @@ Feature: A hosted Define starts only for a new proposal
       | plan  | a moving reference     | SPEC_DECISION_INVALID   |
       | plan  | an unreadable proposal | SPEC_GENERATION_FAILED  |
       | build | an existing proposal   | SPEC_DECISION_INVALID   |
+
+  Scenario Outline: Only a reviewed result can proceed and no private text enters a public log
+    Then the hosted Define outcome "<case>" emits only "<code>" and "<categories>"
+
+    Examples:
+      | case               | code                        | categories                                                     |
+      | budget             | SPEC_DEFINE_FAILED          | verdict_budget                                                 |
+      | capacity           | SPEC_DEFINE_FAILED          | review_capacity                                                |
+      | route              | SPEC_DEFINE_FAILED          | model_route                                                    |
+      | unknown failure    | SPEC_DEFINE_FAILED          | unclassified                                                   |
+      | scope and sections | SPEC_DEFINE_NEEDS_ATTENTION | scope_review,section_validation,critical_violation,hard_output |
+      | judgments          | SPEC_DEFINE_NEEDS_ATTENTION | blocked_verdict,judge_disagreement,judge_coverage,unclassified |
+      | no reason          | SPEC_DEFINE_NEEDS_ATTENTION | none                                                           |
+      | unexpected status  | SPEC_GENERATION_FAILED      | none                                                           |
+      | private exception  | SPEC_GENERATION_FAILED      | none                                                           |
+      | plan review        | PLAN_REVIEW_REQUIRED        | none                                                           |
+      | unknown plan error | SPEC_GENERATION_FAILED      | none                                                           |
+      | no exception text  | SPEC_GENERATION_FAILED      | none                                                           |
+      | reviewed           | publish                     | none                                                           |

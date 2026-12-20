@@ -1,4 +1,5 @@
 import './require-run.mjs';
+import { publicGenerationError, requireReviewedDefine } from './define-refusal.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { reviewFolder, StepNameSchema } from '@architect-os/contracts';
@@ -58,7 +59,7 @@ async function generate(env) {
 async function generateHostedSpec({ node, specRoot, session, decision, reader, settings, model, form }) {
   const { step, accepted } = decision;
   const result = await runHostedDefine(node, specRoot, session, decision, reader, settings, model);
-  if (result.status !== 'define_reviewed') throw Error('SPEC_REVIEW_REQUIRED');
+  requireReviewedDefine(result);
   const expected = {
     step,
     accepted_intent_v1: accepted,
@@ -74,6 +75,6 @@ try {
   await generate(process.env);
 } catch (error) {
   // Neither raw model content nor provider and forge errors belong to a public job log.
-  console.error(/^(?:SPEC|PLAN)_[A-Z_]+$/.test(error.message) ? error.message : 'SPEC_GENERATION_FAILED');
+  console.error(publicGenerationError(error));
   process.exitCode = 1;
 }
