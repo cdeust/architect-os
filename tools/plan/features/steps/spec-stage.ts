@@ -16,9 +16,9 @@ const policy = {
   commit: 'a'.repeat(40),
   skills: [{ name: 'style', sha256: sha('rule') }],
 };
-const intent = { source_sha256: sha('source'), feature_sha256: sha('feature') };
+const exampleIntent = { source_sha256: sha('source'), feature_sha256: sha('feature') };
 
-export function sample(problem = '', policies = false) {
+export function sample(problem = '', policies = false, intent = exampleIntent) {
   const define = fixture('clsx-set/define.json');
   const {
     define_review,
