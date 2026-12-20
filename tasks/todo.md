@@ -28,6 +28,16 @@
 
 **Review.** [Journal §348](../docs/design/journal/348.md) records the local protocol replay and the separate GitHub delivery trial. A merged intent has yet to exercise both in one run.
 
+## Run Define from the intent selected on GitHub
+
+- [x] Withdraw the documentation trial and check the GitHub decision before the first merge.
+- [ ] Prove the cycle with a real feature branch, isolated worktrees and a developer-reviewed PR per stage.
+- [x] Read only the selected Git blob and verify both intent digests before starting Spec.
+- [x] Require Define and its independent review before committing a start to the job journal.
+- [x] Exercise the pinned producer without paid inference and record the boundary of the proof.
+
+Review of the [offline transport replay](../docs/design/journal/352.md) confirmed that Spec writes its own intent rendering. The host now preserves the exact Git input separately. A developer-approved GitHub run remains open.
+
 ## Read the reviewed Define after the intent merge
 
 - [x] Check Spec #496 at de701a84 and the existing Architect OS planning driver at f3d70002.

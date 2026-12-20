@@ -91,6 +91,7 @@ export async function withPlanningSpec<T>(
     call: (tool: string, arguments_: Record<string, unknown>) => Promise<string>,
     checkStartup: () => Promise<void>,
   ) => Promise<T>,
+  stage?: 'define',
 ): Promise<T> {
   let transport: StdioClientTransport | undefined;
   const client = new Client({ name: 'architect-os-planning', version: '0.1.0' });
@@ -131,10 +132,12 @@ export async function withPlanningSpec<T>(
     if (
       !Array.isArray(formats) ||
       !formats.includes('define_handoff_v1') ||
-      !formats.includes('reviewed_plan_v1')
+      !formats.includes(stage === 'define' ? 'define_review_v1' : 'reviewed_plan_v1')
     )
       throw Error('SPEC_REVIEWED_PROJECTION_UNAVAILABLE');
     const start = tools.find((tool) => tool.name === 'start_pipeline');
+    const planning = start?.inputSchema.properties?.['planning_stage'] as Record<string, unknown> | undefined;
+    if (stage === 'define' && planning?.['const'] !== 'define') throw Error('SPEC_DEFINE_STAGE_UNAVAILABLE');
     const cortex = start?.inputSchema.properties?.['cortex_enabled'] as Record<string, unknown> | undefined;
     if (cortex?.['type'] !== 'boolean') throw Error('SPEC_OPTIONAL_CORTEX_UNAVAILABLE');
     const intent = start?.inputSchema.properties?.['accepted_intent_v1'] as

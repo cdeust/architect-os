@@ -79,6 +79,14 @@ function processAlive(pid: number): boolean {
   }
 }
 
+/** Host-only input, outside the name grammar of all producer artifacts (including intent.md). */
+export const mergedIntentPath = (directory: string) => join(directory, '.merged-intent.md');
+
+function persistOnce(path: string, content: string) {
+  if (absent(path)) persist(path, content, true);
+  else if (!readPrivate(path).equals(Buffer.from(content))) throw Error('SPEC_ARTIFACT_CONFLICT');
+}
+
 export function openPlanningJournal(directory: string) {
   const uid = process.getuid?.();
   if (uid === undefined) throw Error('SPEC_JOURNAL_PLATFORM_UNSUPPORTED');
@@ -145,11 +153,8 @@ export function openPlanningJournal(directory: string) {
           ),
     save: (state: SpecHostJournal) => persist(journal, JSON.stringify(state), false),
     readArtifact: (name: string) => readPrivate(artifact(name)),
-    writeArtifact: (name: string, content: string) => {
-      const path = artifact(name);
-      if (absent(path)) persist(path, content, true);
-      else if (!readPrivate(path).equals(Buffer.from(content))) throw Error('SPEC_ARTIFACT_CONFLICT');
-    },
+    writeArtifact: (name: string, content: string) => persistOnce(artifact(name), content),
+    storeMergedIntent: (source: string) => persistOnce(mergedIntentPath(target), source),
     release: () => persist(`${lease}.done`, '', true),
   };
 }
