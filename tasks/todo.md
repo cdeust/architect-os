@@ -316,3 +316,11 @@ The hosted gate later judged these lines (journal section 111):
 ### Revue
 
 Le lancement réel sur macOS a vérifié onze chemins sur le volume externe et la suppression du répertoire personnel libéré à l’admission suivante. Les scénarios vérifient aussi le refus du périphérique du compte avant le nettoyage. La publication et le retrait du worktree sont attestés séparément après le push.
+
+## Publish reviewed Spec files through the delivery App
+
+- [x] Bind the downloaded files to the decision, run and reviewed bytes.
+- [x] Preserve the accepted parent across reports after a revert.
+- [x] Exercise the two preparation paths and the isolated publisher offline (§365).
+
+**Review.** [Journal §365](../docs/design/journal/365.md) records the local Git and Bash checks. A GitHub run must still prove delivery under the protected environment.

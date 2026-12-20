@@ -16,88 +16,16 @@ on:
 permissions: {}
 
 jobs:
-  prepare:
+  deliver-intent:
     if: >-
       github.repository == 'cdeust/architect-os'
       && github.actor == github.repository_owner
       && github.triggering_actor == github.repository_owner
       && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
     permissions:
       contents: write
-    outputs:
-      name: ${{ steps.commit.outputs.name }}
-      head: ${{ steps.commit.outputs.head }}
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - run: sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-          package-manager-cache: false
-      - run: ./aos -- npm ci --ignore-scripts
-      - run: ./aos -- npm exec --no -- tsc -b tools/deliver
-      # GITHUB_TOKEN pushes do not wake the loop. The developer's merge will.
-      - name: Validate the request and push both new refs atomically
-        id: commit
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: ./aos -- node scripts/prepare-intent.mjs
-
-  publish:
-    needs: prepare
-    if: >-
-      github.repository == 'cdeust/architect-os'
-      && github.actor == github.repository_owner
-      && github.triggering_actor == github.repository_owner
-      && github.ref == 'refs/heads/main'
-    environment: delivery
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Mint a repository-scoped PR token
-        id: app
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ vars.AOS_DELIVERY_APP_CLIENT_ID }}
-          private-key: ${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}
-          owner: cdeust
-          repositories: architect-os
-          permission-contents: read
-          permission-pull-requests: write
-      - name: Open and verify the intent pull request
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-          APP_SLUG: ${{ steps.app.outputs.app-slug }}
-          STEP: ${{ needs.prepare.outputs.name }}
-          HEAD_SHA: ${{ needs.prepare.outputs.head }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          [[ -n "$GH_TOKEN" && "$APP_SLUG" == aos-livraison-cdeust ]] || exit 1
-          [[ "$STEP" =~ ^[a-z][a-z0-9-]{0,31}$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
-          repo=repos/cdeust/architect-os
-          base="step/$STEP"
-          head="intent/$STEP"
-          for branch in main "$base" "$head"; do
-            expected="$GITHUB_SHA"
-            if [[ "$branch" == "$head" ]]; then expected="$HEAD_SHA"; fi
-            actual=$(gh api "$repo/git/ref/heads/$branch" --jq .object.sha)
-            [[ "$actual" == "$expected" ]] || { echo "::error::Branch moved before publication"; exit 1; }
-          done
-          # A rerun may have lost the response to the POST. Never reopen a closed decision.
-          number=$(gh api "$repo/pulls?state=all&head=cdeust:$head&base=$base" |
-            jq -er 'if type != "array" then error("invalid response") elif length == 0 then "new" elif length == 1 then .[0].number else error("multiple proposals") end')
-          if [[ "$number" == new ]]; then
-            number=$(gh api "$repo/pulls" -f base="$base" -f head="$head" -f title="Propose the intent for $STEP" \
-              -f body="Review steps/$STEP/intent.md at $HEAD_SHA. A developer must approve this revision before merging it into $base." --jq .number)
-          fi
-          [[ "$number" =~ ^[1-9][0-9]*$ ]] || exit 1
-          gh api "$repo/pulls/$number" | jq -e --arg author "${APP_SLUG}[bot]" --arg repo "$GITHUB_REPOSITORY" \
-            --arg base "$base" --arg parent "$GITHUB_SHA" --arg head "$head" --arg sha "$HEAD_SHA" '
-            .user.login == $author and .user.type == "Bot" and .state == "open" and .draft == false and
-            .base.repo.full_name == $repo and .base.ref == $base and .base.sha == $parent and
-            .head.repo.full_name == $repo and .head.ref == $head and .head.sha == $sha' >/dev/null
-          printf '[Review intent #%s](%s/%s/pull/%s) at %s.\n' "$number" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$number" "$HEAD_SHA" >> "$GITHUB_STEP_SUMMARY"
+    uses: ./.github/workflows/stage-delivery.yml
+    with:
+      step: ${{ inputs.step }}
+    secrets:
+      AOS_DELIVERY_APP_PRIVATE_KEY: ${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}

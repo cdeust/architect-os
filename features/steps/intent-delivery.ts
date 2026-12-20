@@ -130,10 +130,13 @@ Then('a hosted intent with {string} leaves {string} on the Git remote', (trial: 
   }
 });
 
-Then(
-  'the intent publisher with {string} stops after {string} with result {string}',
-  (trial: string, last: string, result: string) => {
-    const workflow = parse(readFileSync(join(ROOT, '.github/workflows/intent-delivery.yml'), 'utf8'));
+const publishers = ['artifact', 'spec', 'intent'] as const;
+function publisher(kind: (typeof publishers)[number]) {
+  return (trial: string, last: string, result: string) => {
+    const spec = kind !== 'intent';
+    const metadata = kind === 'artifact';
+    const parent = 'c'.repeat(40);
+    const workflow = parse(readFileSync(join(ROOT, '.github/workflows/stage-delivery.yml'), 'utf8'));
     const stub = readFileSync(join(ROOT, 'features/fixtures/intent-delivery.sh'), 'utf8');
     const dir = mkdtempSync(join(tmpdir(), 'intent-publication-'));
     try {
@@ -141,12 +144,20 @@ Then(
         existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : '';
       const jq = execFileSync('/bin/sh', ['-c', 'command -v jq'], { encoding: 'utf8' }).trim();
       symlinkSync(jq, join(dir, 'jq'));
-      const run = spawnSync('/bin/bash', ['-ec', stub + '\n' + workflow.jobs.publish.steps[1].run], {
+      const script = metadata ? workflow.jobs.prepare.steps[6].run : workflow.jobs.publish.steps[1].run;
+      const run = spawnSync('/bin/bash', ['-ec', stub + '\n' + script], {
         cwd: dir,
         encoding: 'utf8',
         env: {
           PATH: dir,
           CASE: trial,
+          GITHUB_EVENT_NAME: spec ? 'workflow_run' : 'workflow_dispatch',
+          BASE_SHA: spec ? 'd'.repeat(40) : 'a'.repeat(40),
+          EXECUTION_SHA: spec ? (trial === 'invalid-execution' ? 'bad' : parent) : '',
+          GITHUB_RUN_ID: '42',
+          ARTIFACT_ID: trial === 'multiple' ? '7,9' : '7',
+          PROPOSAL: spec ? 'spec/demo/' + parent : 'intent/demo',
+          KIND: kind,
           GITHUB_REPOSITORY: 'cdeust/architect-os',
           GITHUB_SERVER_URL: 'https://github.com',
           GITHUB_SHA: 'a'.repeat(40),
@@ -161,24 +172,34 @@ Then(
       assert.notEqual(run.status, null);
       const success = result === 'success';
       assert.equal(run.status === 0, success, run.stderr + run.stdout);
-      const calls = [
-        'main',
-        'step',
-        'intent',
-        'list',
-        ...(['retry', 'closed'].includes(trial) ? [] : ['post']),
-        'verify',
-      ];
+      const calls = metadata
+        ? ['artifact']
+        : [
+            spec ? 'commit' : 'main',
+            'step',
+            kind,
+            'list',
+            ...(['retry', 'closed'].includes(trial) ? [] : ['post']),
+            'verify',
+          ];
       assert.ok(last === 'none' || calls.includes(last));
       assert.deepEqual(read('calls').split('\n').filter(Boolean), calls.slice(0, calls.indexOf(last) + 1));
       assert.equal(
         read('summary'),
-        success
-          ? '[Review intent #8](https://github.com/cdeust/architect-os/pull/8) at ' + 'b'.repeat(40) + '.\n'
+        success && !metadata
+          ? '[Review ' +
+              kind +
+              ' #8](https://github.com/cdeust/architect-os/pull/8) at ' +
+              'b'.repeat(40) +
+              '.\n'
           : '',
       );
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  },
-);
+  };
+}
+
+// Cucumber resolves matches before invoking a callback. Leave the witness publisher to its own definition.
+for (const kind of publishers)
+  Then(`the ${kind} publisher with {string} stops after {string} with result {string}`, publisher(kind));

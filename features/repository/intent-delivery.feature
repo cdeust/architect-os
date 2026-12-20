@@ -28,6 +28,7 @@ Feature: submit a ready intent from a Git worktree for independent developer rev
       | no-token     | none   | refusal |
       | step         | none   | refusal |
       | sha          | none   | refusal |
+      | api-main     | main   | refusal |
       | moved-main   | main   | refusal |
       | moved-step   | step   | refusal |
       | moved-intent | intent | refusal |

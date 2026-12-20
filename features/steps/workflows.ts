@@ -89,6 +89,8 @@ export const GATE_LANE_CALL = './.github/workflows/gate-lane.yml';
  * from those jobs. A file that is not named calls no workflow.
  */
 const CALLED: Record<string, string> = {
+  'intent-delivery.yml': './.github/workflows/stage-delivery.yml',
+  'loop-stage.yml': './.github/workflows/stage-delivery.yml',
   'gate.yml': GATE_RUN_CALL,
   'gate-push.yml': GATE_RUN_CALL,
   'gate-run.yml': GATE_LANE_CALL,
@@ -1514,6 +1516,7 @@ const TREELESS: Record<string, string[]> = {
   'gate.yml': ['gate-linux', 'gate-macos'],
   'gate-push.yml': ['gate-linux', 'gate-macos'],
   'gate-run.yml': ['sign'],
+  'stage-delivery.yml': ['publish'],
   'loop-stage.yml': ['identity-change', 'spec-identity'],
 };
 const PACKAGE_COMMAND = /(?:^|[\s;&|])(?:npm|npx|node)(?=\s)/m;
