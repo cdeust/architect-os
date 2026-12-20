@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { privateStateDirectory } from '@architect-os/sandbox/state-journal';
 import { ROOT, Then } from './helpers.js';
 
 function exercise(command: string, trial: string, output: string, expected: string) {
@@ -40,6 +42,61 @@ function exercise(command: string, trial: string, output: string, expected: stri
     rmSync(work, { recursive: true, force: true });
   }
 }
+
+Then(
+  'the generation entry point reports {string} for {string} and leaves no proposal',
+  (code: string, fault: string) => {
+    const parent = privateStateDirectory(process.env.ARCHITECT_OS_RUNTIME_ROOT!, ['spec-planning']);
+    const sha = randomBytes(20).toString('hex');
+    const session = join(parent, 'define-' + sha);
+    // Reserve the directory exclusively. The parent cleans it even if the child exits early.
+    mkdirSync(session, { mode: 0o700 });
+    let work: string | undefined;
+    try {
+      work = mkdtempSync(join(tmpdir(), 'spec-refusal-'));
+      const run = spawnSync(
+        process.execPath,
+        [
+          '--experimental-test-module-mocks',
+          '--disable-warning=ExperimentalWarning',
+          '--import',
+          'tsx',
+          'features/fixtures/hosted-message.mjs',
+          fault,
+          sha,
+        ],
+        { encoding: 'utf8', cwd: ROOT, env: { ...process.env, RUNNER_TEMP: work } },
+      );
+      assert.ifError(run.error);
+      assert.equal(run.status, 1, run.stderr);
+      assert.equal(run.stdout, 'proposal\ntree\nintent\nidentity\nexchange\nmessages\n');
+      const activity = {
+        last_batch: 'draft',
+        reserved: 1,
+        received: 0,
+        account_refused: 0,
+        receipt_refused: 1,
+      };
+      assert.equal(
+        run.stderr,
+        [
+          JSON.stringify({ message_refusal: code }),
+          JSON.stringify({ activity, categories: ['model_route'] }),
+          'SPEC_DEFINE_FAILED',
+          '',
+        ].join('\n'),
+      );
+      assert.deepEqual(readdirSync(join(work, 'reviewed-spec')), []);
+      assert.ok(existsSync(join(session, '.lease-1.done')));
+      const journal = readFileSync(join(session, '.host.json'), 'utf8');
+      assert.match(journal, /SPEC_NATIVE_RECEIPT_REFUSED/);
+      assert.doesNotMatch(journal, /fixture-private-/);
+    } finally {
+      rmSync(session, { recursive: true, force: true });
+      if (work) rmSync(work, { recursive: true, force: true });
+    }
+  },
+);
 
 Then('the hosted producer refuses {string} without writing a bundle', (trial: string) => {
   exercise('provision', trial, trial === 'occupied folder' ? '' : 'bundle', 'SPEC_PROVISION_FAILED');

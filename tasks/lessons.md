@@ -1,5 +1,7 @@
 # Engineering lessons
 
+When a job publishes a diagnostic, run the real job entry point in a child process with the external services simulated. Remove the production callback once and check that the test fails on the missing line. A proxy test with its own observer cannot prove the launcher is connected.
+
 Record a closed diagnostic code where the proxy still knows why a request failed. Keep the public receipt generic. Exercise cancellation after an observed HTTP refusal, including expiration while cancelling and a client without an observer. A generic routing failure alone cannot identify the provider response. See [§391](../docs/design/journal/391.md).
 
 When a child process signals readiness with a file, publish the complete value by renaming a sibling in the same directory. Check that the parent cannot observe a partial value by pausing the writer between open and write. An empty port can silently direct the client to the default HTTP port. See [§390](../docs/design/journal/390.md).

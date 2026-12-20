@@ -10,6 +10,23 @@ import { loadTool } from './tool.js';
 /** The host supplies a current, short-lived token and observes the turn deadline during exchange. */
 export type SpecAccessToken = (signal: AbortSignal) => Promise<string>;
 
+type HttpRefusal = `http_${400 | 401 | 403 | 404 | 413 | 429 | 500 | 504 | 529 | 'other'}`;
+export type SpecMessageRefusal =
+  | HttpRefusal
+  | 'request_size'
+  | 'credential'
+  | 'transport'
+  | 'deadline'
+  | 'response_body'
+  | 'response_json'
+  | 'response_shape'
+  | 'max_tokens'
+  | 'refusal'
+  | 'other_stop'
+  | 'model_mismatch'
+  | 'usage_over_limit'
+  | 'empty_text';
+
 // The Messages API is stateless. Its response ID identifies this single turn. Keep only the assistant's
 // text, including exact whitespace. Reasoning blocks never enter Spec's output or its journal (§356).
 const message = z.object({
@@ -28,9 +45,9 @@ const message = z.object({
 });
 
 // Only constants chosen by the proxy may cross into the public job log (§391).
-function httpRefusal(status: number) {
+function httpRefusal(status: number): HttpRefusal {
   return (
-    new Map([
+    new Map<number, HttpRefusal>([
       [400, 'http_400'],
       [401, 'http_401'],
       [403, 'http_403'],
@@ -44,7 +61,12 @@ function httpRefusal(status: number) {
   );
 }
 
-function receiptRefusal(reply: z.infer<typeof message>, model: string, maxTokens: number, text: string) {
+function receiptRefusal(
+  reply: z.infer<typeof message>,
+  model: string,
+  maxTokens: number,
+  text: string,
+): SpecMessageRefusal | undefined {
   if (reply.stop_reason === 'max_tokens') return 'max_tokens';
   if (reply.stop_reason === 'refusal') return 'refusal';
   if (reply.stop_reason !== 'end_turn') return 'other_stop';
@@ -61,7 +83,7 @@ function receiptRefusal(reply: z.infer<typeof message>, model: string, maxTokens
 export function specMessagesProxy(
   accessToken: SpecAccessToken,
   transport: typeof fetch = fetch,
-  onRefusal?: (code: string) => void,
+  onRefusal?: (code: SpecMessageRefusal) => void,
 ) {
   const root = dirname(findPackageJSON(import.meta.url)!);
   const tool = loadTool(join(root, 'spec.json'));
@@ -79,8 +101,8 @@ export function specMessagesProxy(
       onRefusal?.('request_size');
       throw Error('SPEC_REQUEST_TOO_LARGE');
     }
-    let reason = 'credential';
-    let http: string | undefined;
+    let reason: SpecMessageRefusal = 'credential';
+    let http: HttpRefusal | undefined;
     try {
       const token = z
         .string()

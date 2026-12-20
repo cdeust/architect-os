@@ -29,6 +29,14 @@ Feature: A hosted Define starts only for a new proposal
       | plan  | an unreadable proposal | SPEC_GENERATION_FAILED  |
       | build | an existing proposal   | SPEC_DECISION_INVALID   |
 
+  Scenario Outline: The job publishes only the proxy code when drafting fails
+    Then the generation entry point reports "<code>" for "<fault>" and leaves no proposal
+
+    Examples:
+      | fault        | code       |
+      | rate limit   | http_429   |
+      | private stop | other_stop |
+
   Scenario Outline: Only a reviewed result can proceed and no private text enters a public log
     Then the hosted Define outcome "<case>" emits only "<code>" and "<categories>"
 

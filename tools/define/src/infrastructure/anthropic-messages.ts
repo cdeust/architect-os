@@ -1,5 +1,5 @@
 import type { SpecAccount } from '@architect-os/contracts';
-import { specMessagesProxy, type SpecAccessToken } from '@architect-os/sandbox';
+import { specMessagesProxy, type SpecAccessToken, type SpecMessageRefusal } from '@architect-os/sandbox';
 import type { ClaudeModelDispatcher } from '../domain/dispatcher.js';
 
 export interface AnthropicMessagesOptions {
@@ -7,7 +7,7 @@ export interface AnthropicMessagesOptions {
   readonly accessToken: SpecAccessToken;
   readonly maxTokens: number;
   readonly limitSeconds: number;
-  readonly onRefusal?: (code: string) => void;
+  readonly onRefusal?: (code: SpecMessageRefusal) => void;
 }
 
 /**

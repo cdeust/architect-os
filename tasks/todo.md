@@ -2,12 +2,16 @@
 
 ## Diagnose the refused Messages turn on #363
 
+- [x] Prove the exact public stderr through the real hosted generation entry point, with only external services simulated.
+- [x] Check that removing its diagnostic callback causes this scenario to fail.
 - [x] Reproduce distinct provider and receipt failures behind the same driver refusal.
 - [x] Classify the failure at the proxy without publishing response content or replaying a request.
 - [x] Verify the driver, public launcher diagnostics, unchanged receipts and budget offline.
 - [ ] Verify the signed hosted gate and independent reviews before another generation.
 
 ### Review
+
+The [first review](https://github.com/cdeust/architect-os/actions/runs/50633757880) found that the original tests stopped at the proxy observer. The two added launcher examples run the actual generation command against simulated GitHub, identity, Messages and Spec MCP services. Both failed when the launcher callback was removed and passed when restored. They check the exact output, request sequence, empty publication directory and released journal. The 761 scenarios now cover 1,337 steps.
 
 The [hosted refusal](../docs/design/journal/391.md) cannot be attributed to a particular HTTP status or stop reason. The diagnostic assertions failed in 39 scenarios before the change. The new cancellation test reproduced a deadline masking a known status. All 759 scenarios and 1,335 steps in the Define and hosted launcher suites passed after the correction. Stryker detected all 191 mutations across both production files, with 184 killed and seven runtime errors. No hosted inference was used for these tests.
 
