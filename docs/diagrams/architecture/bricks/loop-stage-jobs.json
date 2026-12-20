@@ -3,7 +3,7 @@
   "slot": 7,
   "title": "Verify the hosted loop through Build",
   "status": "next",
-  "text": "§383. Pin the Plan producer. Verify the reviewed PRs, the isolated Gate and the App's trial push on GitHub.",
+  "text": "§383. Verify the reviewed PRs, the isolated Gate and the App's trial push on GitHub.",
   "practice": {
     "name": "Requirements & design",
     "pages": "p. 16"

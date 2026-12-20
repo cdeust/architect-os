@@ -17,7 +17,8 @@
 - [x] Bind both Step roles to the federated proxy and verify refusal through the real Step reader.
 - [x] Verify a single passed child on both sides of the Git handoff, with a fresh admission on the receiving side.
 - [ ] Keep execution of produced code and the publication credential in separate jobs. Verify the gate where it ran.
-- [ ] Verify the production Spec release before pinning the Plan producer. Confirm the full handoff on GitHub.
+- [x] Verify and pin the [merged Spec producer](../docs/design/journal/388.md) for both planning jobs.
+- [ ] Confirm the full handoff on GitHub.
 
 ### Review
 
@@ -437,11 +438,12 @@ Les 1 284 scénarios de Define, de publication et des diagrammes passent. Après
 - [x] Relire la version retenue de la Spec et sa revue à partir des octets Git.
 - [x] Démarrer une session indépendante et contrôler le paquet du Plan à sa sortie.
 - [x] Vérifier séparément le transport, le paquet et la compatibilité avec Define sur la version de main intégrée.
-- [ ] Après intégration de Spec #497, épingler son producteur et vérifier le parcours hébergé.
+- [x] Épingler le producteur de Spec #497 et vérifier son téléchargement.
+- [ ] Vérifier le parcours hébergé avec ce producteur.
 
 ### Revue
 
-Sur la base de la #358, les deux cas où le Plan s’arrête avant sa première invocation vérifient explicitement l’absence de réservation et de reçu. Les 1 505 scénarios de Define, Plan et de leurs adaptateurs passent. Sur 344 mutations ciblées, Stryker en a tué 333 et 11 ont provoqué une erreur à l’exécution. Aucune n’a survécu. Le pilote de production reste épinglé à la version précédente.
+Sur la base de la #358, les deux cas où le Plan s’arrête avant sa première invocation vérifient explicitement l’absence de réservation et de reçu. Les 1 505 scénarios de Define, Plan et de leurs adaptateurs passent. Sur 344 mutations ciblées, Stryker en a tué 333 et 11 ont provoqué une erreur à l’exécution. Aucune n’a survécu. Le [rejeu du §388](../docs/design/journal/388.md) vérifie la version intégrée après la fusion de Spec #497.
 
 ## §383 — Du Plan approuvé à la livraison sur GitHub
 

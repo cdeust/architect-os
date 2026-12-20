@@ -148,7 +148,7 @@ label = 12 mono
 <!-- brick define-reader -->
 <g id="brick-define-reader" role="group" aria-label="Define v1, from a pinned bundle · ready" data-status="ready" data-components="tools/define">
 <title>Define v1, from a pinned bundle · ready</title>
-<desc>The reader verifies the pinned bundle and the Define handoff. The Plan adapter checks the original review in a fresh session. Tested offline with Spec #497.</desc>
+<desc>The reader verifies the pinned bundle and the Define handoff. The Plan adapter checks the original review in a fresh session. Tested offline with the pinned bundle (§388).</desc>
 <path d="M568 530H1004Q1028 530 1028 554V706Q1028 716 1018 716H578Q558 716 558 696V540Q558 530 568 530Z" fill="#e2ddd6"/>
 <path d="M566 524H1002Q1026 524 1026 548V700Q1026 710 1016 710H576Q556 710 556 690V534Q556 524 566 524Z" fill="#f8f7f2" stroke="#dad5ce"/>
 <rect x="580" y="545" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
@@ -157,7 +157,7 @@ label = 12 mono
 <text x="580" y="586" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Define v1, from a pinned bundle</text>
 <text x="580" y="612" data-type-role="brick-text" font-size="15" fill="#4b4038">The reader verifies the pinned bundle and the Define handoff.</text>
 <text x="580" y="632" data-type-role="brick-text" font-size="15" fill="#4b4038">The Plan adapter checks the original review in a fresh session.</text>
-<text x="580" y="652" data-type-role="brick-text" font-size="15" fill="#4b4038">Tested offline with Spec #497.</text>
+<text x="580" y="652" data-type-role="brick-text" font-size="15" fill="#4b4038">Tested offline with the pinned bundle (§388).</text>
 <text x="580" y="692" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Requirements &amp; design, p. 15-17</text>
 </g>
 <!-- place intent-spec 2 -->
@@ -194,15 +194,15 @@ label = 12 mono
 <!-- brick intent-merge-trigger -->
 <g id="brick-intent-merge-trigger" role="group" aria-label="Select a stage at the approved merge · ready" data-status="ready" data-components="tools/loop">
 <title>Select a stage at the approved merge · ready</title>
-<desc>§373. The host reserves each stage at its merge SHA. Plan needs a compatible producer pin. Live PRs remain unverified.</desc>
+<desc>§373. The host reserves each stage at its merge SHA. Spec and Plan share a pinned bundle. Live PRs remain unverified.</desc>
 <path d="M582 738H1018Q1028 738 1028 748V900Q1028 924 1004 924H568Q558 924 558 914V762Q558 738 582 738Z" fill="#e2ddd6"/>
 <path d="M580 732H1016Q1026 732 1026 742V894Q1026 918 1002 918H566Q556 918 556 908V756Q556 732 580 732Z" fill="#f8f7f2" stroke="#dad5ce"/>
 <rect x="580" y="753" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
 <text x="598" y="764" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
 <text x="1002" y="764" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">tools/loop</text>
 <text x="580" y="794" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Select a stage at the approved merge</text>
-<text x="580" y="820" data-type-role="brick-text" font-size="15" fill="#4b4038">§373. The host reserves each stage at its merge SHA. Plan</text>
-<text x="580" y="840" data-type-role="brick-text" font-size="15" fill="#4b4038">needs a compatible producer pin. Live PRs remain unverified.</text>
+<text x="580" y="820" data-type-role="brick-text" font-size="15" fill="#4b4038">§373. The host reserves each stage at its merge SHA. Spec</text>
+<text x="580" y="840" data-type-role="brick-text" font-size="15" fill="#4b4038">and Plan share a pinned bundle. Live PRs remain unverified.</text>
 <text x="580" y="900" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Requirements &amp; design, p. 16</text>
 </g>
 <!-- place intent-spec 5 -->
@@ -427,13 +427,13 @@ label = 12 mono
 <!-- brick loop-stage-jobs -->
 <g id="brick-loop-stage-jobs" role="group" aria-label="Verify the hosted loop through Build · next" data-status="next">
 <title>Verify the hosted loop through Build · next</title>
-<desc>§383. Pin the Plan producer. Verify the reviewed PRs, the isolated Gate and the App&apos;s trial push on GitHub.</desc>
+<desc>§383. Verify the reviewed PRs, the isolated Gate and the App&apos;s trial push on GitHub.</desc>
 <path d="M568 2008H1004Q1026 2008 1026 2030V2182Q1026 2194 1014 2194H582Q556 2194 556 2168V2020Q556 2008 568 2008Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
 <rect x="580" y="2029" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
 <text x="598" y="2040" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
 <text x="580" y="2070" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Verify the hosted loop through Build</text>
-<text x="580" y="2096" data-type-role="brick-text" font-size="15" fill="#4b4038">§383. Pin the Plan producer. Verify the reviewed PRs, the</text>
-<text x="580" y="2116" data-type-role="brick-text" font-size="15" fill="#4b4038">isolated Gate and the App&apos;s trial push on GitHub.</text>
+<text x="580" y="2096" data-type-role="brick-text" font-size="15" fill="#4b4038">§383. Verify the reviewed PRs, the isolated Gate and the App&apos;s</text>
+<text x="580" y="2116" data-type-role="brick-text" font-size="15" fill="#4b4038">trial push on GitHub.</text>
 <text x="580" y="2176" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Requirements &amp; design, p. 16</text>
 </g>
 <!-- place approve-admit 8 -->

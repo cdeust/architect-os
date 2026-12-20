@@ -2,7 +2,7 @@
 
 ## Hosted Plan on GitHub
 
-**Dependency pending.** The [workflow](../.github/workflows/loop-stage.yml) selects Plan after a declared developer approves and merges the complete Spec PR. For this job to produce a Plan, the continuation contract from [Spec #497](https://github.com/cdeust/ai-architect-mcp-spec/pull/497) must be integrated and the [producer manifest](../tools/define/producer.json) updated. [The local replay](design/journal/373.md) used simulated model responses. A hosted Plan PR is still unverified.
+**Hosted verification pending.** The [workflow](../.github/workflows/loop-stage.yml) selects Plan after a declared developer approves and merges the complete Spec PR. The [pinned producer](../tools/define/producer.json) includes the continuation contract from [Spec #497](https://github.com/cdeust/ai-architect-mcp-spec/pull/497). [The local replay](design/journal/388.md) used the same bundle for both stages with simulated model responses. A hosted Plan PR is still unverified.
 
 The launcher reads `intent.md`, `spec.md`, `define.json` and `define-review.json` from `steps/_review/<name>/` at the selected merge. A [fresh MCP session](define.md#what-the-plan-job-receives) drafts and independently reviews a Plan for the same Define. The [stage reader](../tools/plan/src/application/plan-stage.ts) checks the original scope review and requires the Plan to cover the acceptance criteria in Define order. It renders and rereads the three proposed files together.
 

@@ -3,7 +3,7 @@
   "slot": 1,
   "title": "Define v1, from a pinned bundle",
   "status": "ready",
-  "text": "The reader verifies the pinned bundle and the Define handoff. The Plan adapter checks the original review in a fresh session. Tested offline with Spec #497.",
+  "text": "The reader verifies the pinned bundle and the Define handoff. The Plan adapter checks the original review in a fresh session. Tested offline with the pinned bundle (§388).",
   "practice": {
     "name": "Requirements & design",
     "pages": "p. 15-17"

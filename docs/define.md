@@ -28,7 +28,7 @@ The [Plan adapter](../scripts/hosted-plan.mjs) reads the three Spec files at the
 
 The public result keeps the Define’s `run_id`. The host records the separate `transport_run_id` for the Plan session. If the final projection is lost after review, the caller can explicitly request `resume_projection` in the same admitted job with identical inputs. It cannot transfer that journal to a second runner or restart a paid generation. [Journal §359](design/journal/359.md) records the local recovery test.
 
-The [hosted Plan](plan.md#hosted-plan-on-github) requires the continuation contract from [Spec #497](https://github.com/cdeust/ai-architect-mcp-spec/pull/497). The current producer pin covers Define. An end-to-end run on GitHub remains to be demonstrated.
+The [hosted Plan](plan.md#hosted-plan-on-github) uses the same [pinned producer](../tools/define/producer.json) as Define. [The offline replay](design/journal/388.md) verified that a fresh session can start Plan from the reviewed Define files. An end-to-end run on GitHub remains to be demonstrated.
 
 ## Pin the Spec producer
 
