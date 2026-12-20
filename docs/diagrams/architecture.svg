@@ -148,16 +148,16 @@ label = 12 mono
 <!-- brick define-reader -->
 <g id="brick-define-reader" role="group" aria-label="Define v1, from a pinned bundle · ready" data-status="ready" data-components="tools/define">
 <title>Define v1, from a pinned bundle · ready</title>
-<desc>A validated prd-gen handoff read over MCP from a bundle checked by path and SHA-256; ticket estimates reach the Step record.</desc>
+<desc>The reader verifies the pinned bundle and the Define handoff. The Plan adapter checks the original review in a fresh session. Tested offline with Spec #497.</desc>
 <path d="M568 530H1004Q1028 530 1028 554V706Q1028 716 1018 716H578Q558 716 558 696V540Q558 530 568 530Z" fill="#e2ddd6"/>
 <path d="M566 524H1002Q1026 524 1026 548V700Q1026 710 1016 710H576Q556 710 556 690V534Q556 524 566 524Z" fill="#f8f7f2" stroke="#dad5ce"/>
 <rect x="580" y="545" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
 <text x="598" y="556" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
 <text x="1002" y="556" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">tools/define</text>
 <text x="580" y="586" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Define v1, from a pinned bundle</text>
-<text x="580" y="612" data-type-role="brick-text" font-size="15" fill="#4b4038">A validated prd-gen handoff read over MCP from a bundle</text>
-<text x="580" y="632" data-type-role="brick-text" font-size="15" fill="#4b4038">checked by path and SHA-256; ticket estimates reach the Step</text>
-<text x="580" y="652" data-type-role="brick-text" font-size="15" fill="#4b4038">record.</text>
+<text x="580" y="612" data-type-role="brick-text" font-size="15" fill="#4b4038">The reader verifies the pinned bundle and the Define handoff.</text>
+<text x="580" y="632" data-type-role="brick-text" font-size="15" fill="#4b4038">The Plan adapter checks the original review in a fresh session.</text>
+<text x="580" y="652" data-type-role="brick-text" font-size="15" fill="#4b4038">Tested offline with Spec #497.</text>
 <text x="580" y="692" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Requirements &amp; design, p. 15-17</text>
 </g>
 <!-- place intent-spec 2 -->

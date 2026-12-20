@@ -3,11 +3,18 @@
   "slot": 1,
   "title": "Define v1, from a pinned bundle",
   "status": "ready",
-  "text": "A validated prd-gen handoff read over MCP from a bundle checked by path and SHA-256; ticket estimates reach the Step record.",
+  "text": "The reader verifies the pinned bundle and the Define handoff. The Plan adapter checks the original review in a fresh session. Tested offline with Spec #497.",
   "practice": {
     "name": "Requirements & design",
     "pages": "p. 15-17"
   },
   "components": ["tools/define"],
-  "evidence": ["tools/define/features/reader.feature", "tools/define/features/verified-proposal.feature"]
+  "paths": ["scripts/hosted-plan.mjs", "tools/plan/src/application/plan-stage.ts"],
+  "evidence": [
+    "tools/define/features/reader.feature",
+    "tools/define/features/verified-proposal.feature",
+    "tools/define/features/hosted-plan.feature",
+    "tools/plan/features/plan-stage.feature",
+    "features/repository/hosted-plan-stage.feature"
+  ]
 }

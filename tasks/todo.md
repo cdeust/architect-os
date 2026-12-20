@@ -426,15 +426,22 @@ Sur le volume, les 157 scénarios de livraison, du Build et des paquets passent 
 - [x] Vérifier le run 50587819587, les deux résultats terminaux et l’absence d’artefact.
 - [x] Distinguer les arrêts de traitement des revues à reprendre avec des compteurs issus du journal de l’hôte.
 - [x] Vérifier les refus, la confidentialité et la conservation des contrôles de publication hors réseau.
-- [ ] Vérifier la CI sur la révision publiée.
+- [x] Vérifier la CI sur la révision publiée et le [Gate de la fusion](https://github.com/cdeust/architect-os/actions/runs/50592855202).
 
 ### Revue
 
 Les 1 284 scénarios de Define, de publication et des diagrammes passent. Après ajout du cas de capacité relevé en revue, les 21 scénarios du job passent. Sur 27 mutants ciblés, 25 sont tués par une assertion et deux par une erreur d’exécution, sans survivant. Le contrôle des dépendances porte sur 718 modules. Le run de la #357 a établi le déclenchement et l’identité. Le défaut d’observabilité de ce run reste irréversible.
 
-## Après la preuve de bout en bout
+## Préparer le Plan depuis une Spec revue
 
-- [ ] Relire les trois README et mettre en accord textes, sources des diagrammes et rendus avec le parcours observé sur GitHub dans Architect OS, Codebase et Spec.
+- [x] Relire la version retenue de la Spec et sa revue à partir des octets Git.
+- [x] Démarrer une session indépendante et contrôler le paquet du Plan à sa sortie.
+- [x] Vérifier séparément le transport, le paquet et la compatibilité avec Define sur la version de main intégrée.
+- [ ] Après intégration de Spec #497, épingler son producteur et vérifier le parcours hébergé.
+
+### Revue
+
+Sur la base de la #358, les deux cas où le Plan s’arrête avant sa première invocation vérifient explicitement l’absence de réservation et de reçu. Les 1 505 scénarios de Define, Plan et de leurs adaptateurs passent. Sur 344 mutations ciblées, Stryker en a tué 333 et 11 ont provoqué une erreur à l’exécution. Aucune n’a survécu. Le pilote de production reste épinglé à la version précédente.
 
 ## §383 — Du Plan approuvé à la livraison sur GitHub
 
@@ -451,9 +458,12 @@ Les contrats des workflows et du paquet passent localement. Sur 1 454 scénarios
 ## Suite du parcours
 
 - [x] §384. Vérifier la reprise après un essai interrompu et protéger la branche d’essai contre un déplacement pendant le rangement.
+- [x] §385. Contrôler le rapport retourné par la forge à la création et à la reprise de la PR.
 - [ ] Confirmer sur GitHub le parcours complet, les décisions aux fusions et le retour arrière.
 - [ ] Une fois ce parcours démontré, confronter les trois README à ses preuves. Mettre à jour le texte, les sources des schémas et leurs rendus dans Architect OS, ai-architect-mcp-spec et ai-architect-mcp-codebase.
 
 ### Revue
 
 Trois scénarios ont reproduit la collision et le retrait d’une branche déplacée. Après correction, les 33 scénarios ciblés passent avec leurs 104 étapes et le typage est vert. Le [journal](../docs/design/journal/384.md) distingue les observations sur Git et la vérification hébergée restante.
+
+Les 106 scénarios de publication et de reprise passent après les quatre refus manquants reproduits au [§385](../docs/design/journal/385.md). Les contrats de création, de retrait et de restitution du rapport détectent les 75 mutations ciblées.

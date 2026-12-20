@@ -248,7 +248,8 @@ Then(
   'deleting the delivery branch {string} at stale commit {string} is refused',
   function (branch: string, label: string) {
     const { repository, hashOf } = repo(this);
-    assert.throws(() => repository.deleteRemoteBranch(branch, hashOf(label)));
+    const message = repository instanceof InMemoryRepository ? 'trial moved' : 'git push exited with code 1';
+    assert.throws(() => repository.deleteRemoteBranch(branch, hashOf(label)), { message });
   },
 );
 
