@@ -23,8 +23,8 @@ permissions: {}
 # the head, which a fork cannot choose.
 # source: https://docs.github.com/en/actions/writing-workflows/choosing-what-your-workflow-does/control-the-concurrency-of-workflows-and-jobs
 concurrency:
-  # Serialize inspection through exchange. A failed gate must never displace a pending green one.
-  group: loop-stage-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.conclusion != 'success' && github.run_id || github.event.workflow_run.head_branch }}
+  # A late older main gate or a failed gate must never displace a pending green SHA (§358).
+  group: loop-stage-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch == 'main' && format('main-{0}-{1}', github.event.workflow_run.head_sha, github.event.workflow_run.conclusion) || github.event.workflow_run.head_branch }}
   cancel-in-progress: false
 
 jobs:
@@ -123,15 +123,17 @@ jobs:
 
           # A workflow_run always runs on main, even after an Intent. Only a successful
           # probe job for this blob in the reported attempt is proof (§358).
-          # Limit the search to this revision and start with its earliest successful runs.
-          # The API's page order is not a guarantee of which attempt verified the blob.
+          # Read one standard REST page (30 runs) even if an old proof has expired.
+          # Try the earliest candidates first regardless of the order on this page.
           since=$(gh api "$repo/commits?sha=$MERGE_SHA&path=$workflow&per_page=1" |
             jq -ser 'select(length == 1 and (.[0] | length) == 1) | .[0][0].commit.committer.date |
               fromdateiso8601 | todateiso8601')
-          runs=$(gh api --paginate "$repo/actions/workflows/loop-stage.yml/runs?branch=main&event=workflow_run&status=success&created=%3E%3D$since&per_page=100" |
+          runs=$(gh api "$repo/actions/workflows/loop-stage.yml/runs?branch=main&event=workflow_run&status=success&created=%3E%3D$since&per_page=30" |
             jq -sr --arg path "$workflow" '
-              if length == 0 or any(.[]; (.workflow_runs | type) != "array") then error("Invalid run history") end |
-              [.[].workflow_runs[] | select(.display_title | test("^Loop stage main [0-9a-f]{40}$")) |
+              if length != 1 then error("Invalid run history") end | .[0] |
+              if (.workflow_runs | type) != "array" or (.total_count | type) != "number" or
+                (.workflow_runs | length) != ([.total_count, 30] | min) then error("Incomplete run history") end |
+              [.workflow_runs[] | select(.display_title | test("^Loop stage main [0-9a-f]{40}$")) |
                 select(.path == $path and .head_repository.full_name == env.GITHUB_REPOSITORY and
                   .head_branch == "main" and .event == "workflow_run" and .conclusion == "success")] |
               sort_by(.created_at, .id)[] | [.id, .run_attempt, .head_sha] | @tsv')

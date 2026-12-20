@@ -146,7 +146,7 @@ function assertStage(text: string, entry: string): void {
   );
   assert.deepEqual(doc.concurrency, {
     group:
-      "loop-stage-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.conclusion != 'success' && github.run_id || github.event.workflow_run.head_branch }}",
+      "loop-stage-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch == 'main' && format('main-{0}-{1}', github.event.workflow_run.head_sha, github.event.workflow_run.conclusion) || github.event.workflow_run.head_branch }}",
     'cancel-in-progress': false,
   });
   assertProbe(doc.jobs['identity-change']!);
@@ -272,6 +272,8 @@ const STAGE_BREAKS: Record<string, (yaml: string) => string> = {
     at(yaml, "github.event.workflow_run.event == 'workflow_dispatch'", 'false'),
   'with write access to Actions': (yaml) => at(yaml, 'actions: read', 'actions: write'),
   'that loses the verified blob': (yaml) => at(yaml, 'steps.paths.outputs.version', 'github.sha'),
+  'that groups red and green gates': (yaml) => at(yaml, 'main-{0}-{1}', 'main-{0}'),
+  'that drops a newer green gate': (yaml) => at(yaml, 'main-{0}-{1}', 'main-{1}'),
   'that cancels a running probe': (yaml) => at(yaml, 'cancel-in-progress: false', 'cancel-in-progress: true'),
   'that hides main from history': (yaml) => at(yaml, 'run-name: Loop stage', 'run-name: Loop'),
   'with unchecked workflow changes': (yaml) =>
@@ -302,7 +304,7 @@ Then('the main identity filter with {string} reports {string}', function (trial:
   const a = 'cee2d64e8e2c83c2253193090dd8a12d5a27e518';
   const b = 'e464f40dccae06c0a96f5c67993cf5605b94d5e4';
   const c = 'c'.repeat(40);
-  const blob = 'eada26989afb4aee88f0e76a747ec5f3076889a1';
+  const blob = trial === 'C current' ? 'd'.repeat(40) : 'eada26989afb4aee88f0e76a747ec5f3076889a1';
   const head = trial === 'gate B after A' ? b : c;
   const merge = trial === 'B still current' || trial === 'B superseded' ? b : head;
   const dir = mkdtempSync(join(tmpdir(), 'main-gate-'));
@@ -321,6 +323,7 @@ Then('the main identity filter with {string} reports {string}', function (trial:
         MERGE_SHA: trial === 'failed current read' ? a : merge,
         PREVIOUS_SHA: b,
         VERSION: blob,
+        NEXT_VERSION: 'd'.repeat(40),
         CASE: trial,
         GITHUB_OUTPUT: 'output',
       },
@@ -328,6 +331,13 @@ Then('the main identity filter with {string} reports {string}', function (trial:
     assert.ifError(run.error);
     assert.notEqual(run.status, null);
     const output = join(dir, 'output');
+    if (trial === 'expired proof') {
+      const queries = readFileSync(join(dir, 'queries'), 'utf8').trim().split('\n').map(Number);
+      assert.deepEqual(
+        queries,
+        Array.from({ length: 30 }, (_, index) => index + 1),
+      );
+    }
     assert.equal(run.status === 0, expected !== 'refused', run.stderr);
     if (expected === 'refused') assert.equal(existsSync(output), false);
     else if (trial === 'B superseded') assert.equal(readFileSync(output, 'utf8'), 'changed=false\n');
