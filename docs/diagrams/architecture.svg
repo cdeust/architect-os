@@ -192,17 +192,17 @@ label = 12 mono
 </g>
 <!-- place intent-spec 4 -->
 <!-- brick intent-merge-trigger -->
-<g id="brick-intent-merge-trigger" role="group" aria-label="A merge in step/&lt;name&gt; picks the stage · ready" data-status="ready" data-components="tools/loop">
-<title>A merge in step/&lt;name&gt; picks the stage · ready</title>
-<desc>§336: on GitHub, an operator&apos;s merge of an artifact into step/&lt;name&gt; names the next stage on a check of the head.</desc>
+<g id="brick-intent-merge-trigger" role="group" aria-label="From an approved intent to a Spec PR · ready" data-status="ready" data-components="tools/loop">
+<title>From an approved intent to a Spec PR · ready</title>
+<desc>§366: reserve the approved merge, run pinned Spec and send the reviewed files to the delivery App. Live proof pending.</desc>
 <path d="M582 738H1018Q1028 738 1028 748V900Q1028 924 1004 924H568Q558 924 558 914V762Q558 738 582 738Z" fill="#e2ddd6"/>
 <path d="M580 732H1016Q1026 732 1026 742V894Q1026 918 1002 918H566Q556 918 556 908V756Q556 732 580 732Z" fill="#f8f7f2" stroke="#dad5ce"/>
 <rect x="580" y="753" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
 <text x="598" y="764" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
 <text x="1002" y="764" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">tools/loop</text>
-<text x="580" y="794" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">A merge in step/&lt;name&gt; picks the stage</text>
-<text x="580" y="820" data-type-role="brick-text" font-size="15" fill="#4b4038">§336: on GitHub, an operator&apos;s merge of an artifact into</text>
-<text x="580" y="840" data-type-role="brick-text" font-size="15" fill="#4b4038">step/&lt;name&gt; names the next stage on a check of the head.</text>
+<text x="580" y="794" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">From an approved intent to a Spec PR</text>
+<text x="580" y="820" data-type-role="brick-text" font-size="15" fill="#4b4038">§366: reserve the approved merge, run pinned Spec and send</text>
+<text x="580" y="840" data-type-role="brick-text" font-size="15" fill="#4b4038">the reviewed files to the delivery App. Live proof pending.</text>
 <text x="580" y="900" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Requirements &amp; design, p. 16</text>
 </g>
 <!-- place intent-spec 5 -->
@@ -222,17 +222,17 @@ label = 12 mono
 </g>
 <!-- place intent-spec 6 -->
 <!-- brick intent-committed -->
-<g id="brick-intent-committed" role="group" aria-label="The intent file, committed by name · gap C-2" data-status="gap">
-<title>The intent file, committed by name · gap C-2</title>
-<desc>spec.md, plan.md and report.md, the report after review, are laid out by the host and committed with the Step (§282, §287). Open: intent.md, which no approved Plan binds yet.</desc>
+<g id="brick-intent-committed" role="group" aria-label="Bind the committed intent to the Plan · gap C-2" data-status="gap">
+<title>Bind the committed intent to the Plan · gap C-2</title>
+<desc>§370: the App proposes intent.md under steps/_review/&lt;name&gt;/. Linking it through an approved Plan to the Step remains open.</desc>
 <path d="M86 946H526Q536 946 536 956V1106Q536 1132 510 1132H76Q66 1132 66 1122V966Q66 946 86 946Z" fill="#e2ddd6"/>
 <path d="M84 940H524Q534 940 534 950V1100Q534 1126 508 1126H74Q64 1126 64 1116V960Q64 940 84 940Z" fill="#eae4d5" stroke="#dad5ce"/>
 <rect x="88" y="961" width="12" height="14" rx="3" fill="#845b00" stroke="#845b00"/>
 <text x="106" y="972" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#845b00">gap C-2</text>
-<text x="88" y="1002" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The intent file, committed by name</text>
-<text x="88" y="1028" data-type-role="brick-text" font-size="15" fill="#4b4038">spec.md, plan.md and report.md, the report after review, are</text>
-<text x="88" y="1048" data-type-role="brick-text" font-size="15" fill="#4b4038">laid out by the host and committed with the Step (§282, §287).</text>
-<text x="88" y="1068" data-type-role="brick-text" font-size="15" fill="#4b4038">Open: intent.md, which no approved Plan binds yet.</text>
+<text x="88" y="1002" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Bind the committed intent to the Plan</text>
+<text x="88" y="1028" data-type-role="brick-text" font-size="15" fill="#4b4038">§370: the App proposes intent.md under</text>
+<text x="88" y="1048" data-type-role="brick-text" font-size="15" fill="#4b4038">steps/_review/&lt;name&gt;/. Linking it through an approved Plan to</text>
+<text x="88" y="1068" data-type-role="brick-text" font-size="15" fill="#4b4038">the Step remains open.</text>
 <text x="88" y="1108" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Capture intent, p. 11-13</text>
 </g>
 <!-- place intent-spec 7 -->
@@ -426,15 +426,16 @@ label = 12 mono
 </g>
 <!-- place approve-admit 7 -->
 <!-- brick loop-stage-jobs -->
-<g id="brick-loop-stage-jobs" role="group" aria-label="The stage the merge picks, run on GitHub · next" data-status="next">
-<title>The stage the merge picks, run on GitHub · next</title>
-<desc>§336, tranche 2: on an approved merge, a job writes the spec, the Plan or the build and opens its pull request; none runs yet.</desc>
+<g id="brick-loop-stage-jobs" role="group" aria-label="Run Plan and Build after approval · next" data-status="next">
+<title>Run Plan and Build after approval · next</title>
+<desc>The check selects the stage at the reviewed merge. GitHub still needs jobs to propose the Plan, then build from its approved revision.</desc>
 <path d="M568 2008H1004Q1026 2008 1026 2030V2182Q1026 2194 1014 2194H582Q556 2194 556 2168V2020Q556 2008 568 2008Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
 <rect x="580" y="2029" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
 <text x="598" y="2040" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
-<text x="580" y="2070" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The stage the merge picks, run on GitHub</text>
-<text x="580" y="2096" data-type-role="brick-text" font-size="15" fill="#4b4038">§336, tranche 2: on an approved merge, a job writes the spec,</text>
-<text x="580" y="2116" data-type-role="brick-text" font-size="15" fill="#4b4038">the Plan or the build and opens its pull request; none runs yet.</text>
+<text x="580" y="2070" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Run Plan and Build after approval</text>
+<text x="580" y="2096" data-type-role="brick-text" font-size="15" fill="#4b4038">The check selects the stage at the reviewed merge. GitHub still</text>
+<text x="580" y="2116" data-type-role="brick-text" font-size="15" fill="#4b4038">needs jobs to propose the Plan, then build from its approved</text>
+<text x="580" y="2136" data-type-role="brick-text" font-size="15" fill="#4b4038">revision.</text>
 <text x="580" y="2176" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Requirements &amp; design, p. 16</text>
 </g>
 <!-- place approve-admit 8 -->

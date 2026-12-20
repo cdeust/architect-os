@@ -1,9 +1,9 @@
 {
   "anchor": "intent-spec",
   "slot": 6,
-  "title": "The intent file, committed by name",
+  "title": "Bind the committed intent to the Plan",
   "status": "gap",
-  "text": "spec.md, plan.md and report.md, the report after review, are laid out by the host and committed with the Step (§282, §287). Open: intent.md, which no approved Plan binds yet.",
+  "text": "§370: the App proposes intent.md under steps/_review/<name>/. Linking it through an approved Plan to the Step remains open.",
   "practice": {
     "name": "Capture intent",
     "pages": "p. 11-13"

@@ -1,13 +1,20 @@
 {
   "anchor": "intent-spec",
   "slot": 4,
-  "title": "A merge in step/<name> picks the stage",
+  "title": "From an approved intent to a Spec PR",
   "status": "ready",
-  "text": "§336: on GitHub, an operator's merge of an artifact into step/<name> names the next stage on a check of the head.",
+  "text": "§366: reserve the approved merge, run pinned Spec and send the reviewed files to the delivery App. Live proof pending.",
   "practice": {
     "name": "Requirements & design",
     "pages": "p. 16"
   },
   "components": ["tools/loop"],
-  "evidence": ["tools/loop/features/decision.feature", "features/descriptive/loop-workflows.feature"]
+  "paths": [".github/workflows/loop-stage.yml", "scripts/spec-attempt.mjs", "tools/define/producer.json"],
+  "evidence": [
+    "tools/loop/features/decision.feature",
+    "features/descriptive/loop-workflows.feature",
+    "features/repository/spec-attempt.feature",
+    "features/repository/hosted-spec.feature",
+    "features/repository/spec-delivery.feature"
+  ]
 }
