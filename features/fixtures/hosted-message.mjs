@@ -62,24 +62,42 @@ globalThis.fetch = async (url, init) => {
     assert.equal(JSON.parse(init.body).assertion, 'fixture-private-assertion');
     return Response.json({ access_token: 'fixture-private-access', expires_in: 3600 });
   }
+  if (url === 'https://api.anthropic.com/v1/models/claude-fable-5-2') {
+    assert.equal(init.method, 'GET');
+    assert.equal(init.headers.authorization, 'Bearer fixture-private-access');
+    console.log('capacity');
+    return Response.json({ type: 'model', id: 'claude-fable-5-2', max_tokens: 128000 });
+  }
   if (url === 'https://api.anthropic.com/v1/messages') {
     const sent = JSON.parse(init.body);
     assert.equal(sent.model, 'claude-fable-5-2');
-    assert.equal(sent.max_tokens, 8192);
-    assert.match(sent.system, /within 8192 output tokens/);
+    assert.equal(sent.max_tokens, 128000);
+    assert.equal(sent.stream, true);
+    assert.match(sent.system, /character allowance/);
+    assert.doesNotMatch(sent.system, /output tokens/);
     assert.equal(sent.messages[0].content, 'fixture-draft-prompt');
     console.log('messages');
     assert.equal(init.headers.authorization, 'Bearer fixture-private-access');
     if (process.argv[2] === 'rate limit') return new Response(secret, { status: 429 });
-    return Response.json({
-      type: 'message',
-      role: 'assistant',
-      id: 'msg_fixture',
-      model: sent.model,
-      content: [{ type: 'text', text: secret }],
-      usage: { output_tokens: 1 },
-      stop_reason: process.argv[2] === 'truncation' ? 'max_tokens' : secret,
-    });
+    const events = [
+      {
+        type: 'message_start',
+        message: { type: 'message', role: 'assistant', id: 'msg_fixture', model: sent.model, content: [] },
+      },
+      { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+      { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: secret } },
+      { type: 'content_block_stop', index: 0 },
+      {
+        type: 'message_delta',
+        usage: { output_tokens: sent.max_tokens },
+        delta: { stop_reason: process.argv[2] === 'truncation' ? 'max_tokens' : secret },
+      },
+      { type: 'message_stop' },
+    ];
+    return new Response(
+      events.map((e) => 'event: ' + e.type + '\ndata: ' + JSON.stringify(e) + '\n\n').join(''),
+      { headers: { 'content-type': 'text/event-stream' } },
+    );
   }
   throw Error('unexpected request');
 };

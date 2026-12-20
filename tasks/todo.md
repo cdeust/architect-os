@@ -1,5 +1,16 @@
 # Orchestration delivery queue
 
+## Use the selected model’s output capacity in hosted planning
+
+- [x] Trace the two failed runs and the origin of the shared fixed value.
+- [x] Resolve the model capacity in the host for both Spec and Plan without a numeric fallback.
+- [x] Verify the actual launcher, model identity, complete output and refusal paths offline.
+- [x] Record the remaining proof on a fresh Intent merge.
+
+### Review
+
+The three launcher scenarios failed on the parent with the new expectations. The broader selection passed 454 scenarios and 589 steps. After the last test additions, all 83 focused scenarios passed. Targeted mutation testing detected 310 changes through failed assertions and 7 through runtime errors, with no survivors. Formatting, types and dependency checks passed. The [live proof](../docs/design/journal/395.md) still requires a fresh approved Intent and a complete reviewed Spec on GitHub.
+
 ## Tell the hosted drafter the output limit
 
 - [x] Identify the first refused turn on the new Intent merge and keep that reservation consumed.

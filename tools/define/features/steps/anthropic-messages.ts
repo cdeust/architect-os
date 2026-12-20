@@ -20,19 +20,65 @@ const turn: SpecInvocation = {
   model: route.model,
   isolation: 'none',
 };
-const settings = { account: role.account, limitSeconds: 13, maxTokens: 7 };
+const settings = { account: role.account, limitSeconds: 13 };
 const token = '!synthetic-credential~';
 const options = { ...settings, accessToken: async () => token };
 function observe(codes: string[]) {
   return { ...settings, onRefusal: (reason: string) => codes.push(reason) };
 }
+const capacity = { type: 'model', id: route.model, max_tokens: 7 };
+const catalogue = 'https://api.anthropic.com/v1/models/';
+function events({ content, usage, stop_reason, ...header }: typeof reply) {
+  return [
+    { type: 'message_start', message: { ...header, content: [] } },
+    { type: 'ping' },
+    ...content.flatMap((block, index) => [
+      {
+        type: 'content_block_start',
+        index,
+        content_block: block.type === 'text' ? { type: 'text', text: block.text!.slice(0, 1) } : block,
+      },
+      ...(block.type === 'text'
+        ? [{ type: 'content_block_delta', index, delta: { type: 'text_delta', text: block.text!.slice(1) } }]
+        : []),
+      ...(block.type === 'thinking'
+        ? [
+            { type: 'content_block_delta', index, delta: { type: 'thinking_delta', thinking: token } },
+            { type: 'content_block_delta', index, delta: { type: 'signature_delta', signature: token } },
+          ]
+        : []),
+      { type: 'content_block_stop', index },
+    ]),
+    { type: 'message_delta', delta: { stop_reason }, usage },
+    { type: 'message_stop' },
+  ];
+}
+function stream(items: { type: string }[], fault?: string) {
+  const prefix = fault === 'malformed field' ? 'invalid: field\n' : '';
+  return new Response(
+    prefix +
+      items
+        .map(
+          (item) =>
+            'event: ' +
+            item.type +
+            '\ndata: ' +
+            JSON.stringify(fault === 'mismatched event' && item.type === 'ping' ? { type: 'error' } : item) +
+            '\n\n',
+        )
+        .join(''),
+  );
+}
+const serve = async (url: Parameters<typeof fetch>[0]) =>
+  url === catalogue + route.model ? Response.json(capacity) : stream(events(reply));
+
 const reply = {
   type: 'message',
   role: 'assistant',
   id: 'msg_abc',
   model: route.model,
   stop_reason: 'end_turn',
-  usage: { output_tokens: settings.maxTokens },
+  usage: { output_tokens: capacity.max_tokens },
   content: [
     { type: 'thinking', thinking: 'private' },
     { type: 'text', text: ' A ' },
@@ -55,22 +101,45 @@ Then(
         },
       },
       async (url, init) => {
+        if (url === catalogue + route.model) {
+          calls.push({ url, ...init });
+          return Response.json(capacity);
+        }
         calls.push({ url, ...init, body: JSON.parse(String(init?.body)) });
-        return Response.json(reply);
+        return stream(events(reply));
       },
     );
     assert.equal(model.billing, 'federated');
     assert.equal(await model.authorize(role), true);
     const request = { ...turn, invocation_id };
-    assert.deepEqual(await model.invoke(effort === 'none' ? request : { ...request, effort: 'high' }, role), {
-      text: ' A B\n',
-      route,
-      billing: role.billing,
-      account: role.account,
-      session_id: reply.id,
-    });
-    assert.ok(deadline instanceof AbortSignal);
+    const reader = mock.method(Readable, 'fromWeb');
+    try {
+      assert.deepEqual(
+        await model.invoke(effort === 'none' ? request : { ...request, effort: 'high' }, role),
+        {
+          text: ' A B\n',
+          route,
+          billing: role.billing,
+          account: role.account,
+          session_id: reply.id,
+        },
+      );
+      assert.ok(deadline instanceof AbortSignal);
+      assert.deepEqual(
+        reader.mock.calls.map((c) => c.arguments[1]),
+        [{ signal: deadline }, { signal: deadline }],
+      );
+    } finally {
+      reader.mock.restore();
+    }
     assert.deepEqual(calls, [
+      {
+        url: catalogue + route.model,
+        method: 'GET',
+        redirect: 'error',
+        signal: deadline,
+        headers: { authorization: 'Bearer ' + token, 'anthropic-version': '2026-10-21' },
+      },
       {
         url: 'https://api.anthropic.com/v1/messages',
         method: 'POST',
@@ -83,13 +152,14 @@ Then(
         },
         body: {
           model: route.model,
+          stream: true,
           system:
             readFileSync(new URL('../../../../packages/sandbox/prompts/spec.md', import.meta.url), 'utf8') +
             (invocation_id === 'section_generate_testing'
-              ? '\nThis section must fit within 7 output tokens and the character allowance in the request. Both are ceilings. Keep the requested structure, sources, identifiers, acceptance links and verification details. Refer to earlier requirements by ID. State each item once. For areas outside the change, briefly explain why they are unaffected. Do not invent extra work or reproduce whole files.'
+              ? '\nKeep this section within the character allowance in the request. Keep the requested structure, sources, identifiers, acceptance links and verification details. Refer to earlier requirements by ID. State each item once. For areas outside the change, briefly explain why they are unaffected. Do not invent extra work or reproduce whole files.'
               : ''),
           messages: [{ role: 'user', content: turn.prompt }],
-          max_tokens: settings.maxTokens,
+          max_tokens: capacity.max_tokens,
           ...(effort === 'none' ? {} : { output_config: { effort } }),
         },
       },
@@ -107,7 +177,7 @@ Then('an unauthorized hosted turn never reaches the token issuer', async () => {
         return token;
       },
     },
-    async () => Response.json(reply),
+    serve,
   );
   const other = { ...route, provider: 'openai' as const };
   const error = { message: 'SPEC_MESSAGES_ROUTE_REFUSED' };
@@ -129,19 +199,16 @@ Then('an unauthorized hosted turn never reaches the token issuer', async () => {
   assert.equal(attempts, 0);
 });
 
-Then('the hosted dispatcher checks both operator limits', () => {
+Then('the hosted dispatcher checks the operator deadline', () => {
   for (const change of [
     { account: ' ' },
     { limitSeconds: 2147484 },
-    ...[0, -1, 1.5, Infinity, Number.MAX_SAFE_INTEGER + 1].flatMap((value) => [
-      { maxTokens: value },
-      { limitSeconds: value },
-    ]),
+    ...[0, -1, 1.5, Infinity, Number.MAX_SAFE_INTEGER + 1].flatMap((value) => [{ limitSeconds: value }]),
   ])
     assert.throws(() => anthropicMessages({ ...options, ...change }), {
       message: 'SPEC_MESSAGES_SETTINGS_INVALID',
     });
-  anthropicMessages({ ...options, limitSeconds: 2147483, maxTokens: 1 });
+  anthropicMessages({ ...options, limitSeconds: 2147483 });
   anthropicMessages({ ...options, limitSeconds: 1 });
 });
 
@@ -160,21 +227,26 @@ Then('the Messages request obeys the Spec byte limit', async () => {
         return token;
       },
     },
-    async () => Response.json(reply),
+    serve,
   );
   // Exercise the configured boundary without allocating a 64 MiB request for every mutation.
   let measured = bound;
+  let extra = 0;
   const byteLength = Buffer.byteLength;
   const meter = mock.method(Buffer, 'byteLength', (...args: Parameters<typeof byteLength>) =>
-    typeof args[0] === 'string' && args[0].includes(turn.prompt) ? measured : byteLength(...args),
+    typeof args[0] === 'string' && args[0].includes(turn.prompt)
+      ? measured + (args[0].includes('"max_tokens"') ? extra : 0)
+      : byteLength(...args),
   );
   try {
     await model.invoke(turn, role);
+    extra++;
+    await assert.rejects(model.invoke(turn, role), { message: 'SPEC_MESSAGE_REFUSED' });
     measured++;
     await assert.rejects(model.invoke(turn, role), { message: 'SPEC_REQUEST_TOO_LARGE' });
-    assert.equal(issuances, 1);
-    assert.deepEqual(codes, ['request_size']);
-    const silent = anthropicMessages(options, async () => Response.json(reply));
+    assert.equal(issuances, 2);
+    assert.deepEqual(codes, ['request_size', 'request_size']);
+    const silent = anthropicMessages(options, serve);
     await assert.rejects(silent.invoke(turn, role), { message: 'SPEC_REQUEST_TOO_LARGE' });
   } finally {
     meter.mock.restore();
@@ -199,7 +271,7 @@ Then('expiry during token acquisition prevents the Messages request', async () =
       },
       async () => {
         requests++;
-        return Response.json(reply);
+        return stream(events(reply));
       },
     );
     await assert.rejects(model.invoke(turn, role), { message: 'SPEC_MESSAGE_REFUSED' });
@@ -225,7 +297,8 @@ Then('a rate limit is reported even if cancelling the body reaches the deadline'
   const timer = mock.method(AbortSignal, 'timeout', () => controller.signal);
   const codes: string[] = [];
   try {
-    const model = anthropicMessages({ ...options, ...observe(codes) }, async () => {
+    const model = anthropicMessages({ ...options, ...observe(codes) }, async (url) => {
+      if (url === catalogue + route.model) return Response.json(capacity);
       const stream = new ReadableStream(
         {
           pull(stream) {
@@ -257,7 +330,7 @@ const overrides: Record<string, object> = {
   'missing usage': { usage: null },
   'negative usage': { usage: { output_tokens: -1 } },
   'fractional usage': { usage: { output_tokens: 1.2 } },
-  'excess usage': { usage: { output_tokens: settings.maxTokens + 1 } },
+  'excess usage': { usage: { output_tokens: capacity.max_tokens + 1 } },
   truncation: { stop_reason: 'max_tokens' },
   refusal: { stop_reason: 'refusal' },
   'unknown stop': { stop_reason: token },
@@ -292,7 +365,7 @@ Then(
     const codes: string[] = [];
     let requests = 0;
     let issuances = 0;
-    const events: string[] = [];
+    const bodyEvents: string[] = [];
     const missing = fault === 'missing body' || fault === 'missing error body';
     const status =
       new Map([
@@ -316,7 +389,8 @@ Then(
           return token;
         },
       },
-      async () => {
+      async (url) => {
+        if (url === catalogue + route.model) return Response.json(capacity);
         requests++;
         if (fault === 'transport error') throw Error(token);
         if (fault === 'broken stream')
@@ -328,9 +402,34 @@ Then(
             }),
           );
         if (missing) return new Response(null, { status });
-        if (fault === 'malformed JSON') return new Response(token);
-        if (status) return new Response(rejectedBody(events, fault === 'cancel error'), { status });
-        return Response.json({ ...reply, ...overrides[fault] });
+        if (fault === 'malformed JSON') return new Response('event: message_start\ndata: ' + token + '\n\n');
+        if (status) return new Response(rejectedBody(bodyEvents, fault === 'cancel error'), { status });
+        const items = events({ ...reply, ...overrides[fault] });
+        if (fault === 'no start') items.shift();
+        if (fault === 'no block start') items.splice(2, 1);
+        if (fault === 'no block stop')
+          items.splice(
+            items.findIndex((i) => i.type === 'content_block_stop'),
+            1,
+          );
+        if (fault === 'wrong index') Object.assign(items[2]!, { index: 1 });
+        if (fault === 'no final delta') items.splice(-2, 1);
+        if (fault === 'no message stop') items.pop();
+        if (fault === 'duplicate stop') items.push({ type: 'message_stop' });
+        if (fault === 'stream error') items.splice(-1, 0, { type: 'error' });
+        if (fault === 'wrong start') items[0]!.type = 'error';
+        if (fault === 'wrong block start') items[2]!.type = 'error';
+        if (fault === 'wrong delta event') items[3]!.type = 'error';
+        if (fault === 'wrong thought type') Object.assign(items[3]!, { delta: { type: 'text_delta' } });
+        if (fault === 'open final block') items.splice(-3, 1);
+        if (fault === 'late delta') items.splice(-1, 0, items.at(-2)!);
+        if (fault === 'redacted delta') {
+          const redacted = items.findIndex(
+            (i) => 'content_block' in i && i.content_block?.type === 'redacted_thinking',
+          );
+          items.splice(redacted + 1, 0, { ...items[3]!, index: 2 } as (typeof items)[number]);
+        }
+        return stream(items, fault);
       },
     );
     // The public refusal also sanitizes a decoder's TypeError. Observe its boundary before that catch.
@@ -343,13 +442,13 @@ Then(
         assert.deepEqual(Object.keys(error), []);
         return true;
       });
-      if (reader) assert.equal(reader.mock.callCount(), 0);
+      if (reader) assert.equal(reader.mock.callCount(), 1); // Only the Models response.
     } finally {
       reader?.mock.restore();
     }
     assert.equal(requests, count);
     assert.equal(issuances, 1);
-    assert.deepEqual(events, status && !missing ? ['cancel'] : []);
+    assert.deepEqual(bodyEvents, status && !missing ? ['cancel'] : []);
     assert.deepEqual(codes, [reason]);
   },
 );
@@ -367,9 +466,10 @@ Then('the shared hosted account stops the reviewer after one {string} draft', as
   host.verifyIntent = async () => accepted;
   let requests = 0;
   const codes: string[] = [];
-  const model = anthropicMessages({ ...options, ...observe(codes) }, async () => {
+  const model = anthropicMessages({ ...options, ...observe(codes) }, async (url) => {
+    if (url === catalogue + route.model) return Response.json(capacity);
     requests++;
-    return outcome === 'served' ? Response.json(reply) : new Response(token, { status: 401 });
+    return outcome === 'served' ? stream(events(reply)) : new Response(token, { status: 401 });
   });
   host.authorize = model.authorize;
   host.invoke = model.invoke;
@@ -435,3 +535,72 @@ Then('the shared hosted account stops the reviewer after one {string} draft', as
   ]);
   assert.ok(!JSON.stringify(host.load()).includes(token));
 });
+
+Then(
+  'repeated planning turns use the selected model capacity and accept complete replies above the old allowance',
+  async () => {
+    const lookups: string[] = [];
+    const turns: number[] = [];
+    const limits = new Map([
+      [route.model, 8193],
+      ['fixture-reviewer', 16385],
+    ]);
+    const model = anthropicMessages(options, async (url, init) => {
+      if (init?.method === 'GET') {
+        const id = String(url).slice(catalogue.length);
+        lookups.push(id);
+        return Response.json({ ...capacity, id, max_tokens: limits.get(id) });
+      }
+      const sent = JSON.parse(String(init?.body));
+      turns.push(sent.max_tokens);
+      const items: { type: string; delta?: object; usage?: object }[] = events({
+        ...reply,
+        model: sent.model,
+        usage: { output_tokens: limits.get(sent.model)! },
+      });
+      items.splice(-2, 0, {
+        type: 'message_delta',
+        delta: { stop_reason: null },
+        usage: { output_tokens: 1 },
+      });
+      return stream(items);
+    });
+    for (const id of [route.model, 'fixture-reviewer', route.model]) {
+      const selected = { ...route, model: id };
+      const result = await model.invoke(
+        { ...turn, model: id, model_route: selected },
+        { ...role, route: selected },
+      );
+      assert.equal(result.text, ' A B\n');
+    }
+    assert.deepEqual(lookups, [route.model, 'fixture-reviewer']);
+    assert.deepEqual(turns, [8193, 16385, 8193]);
+  },
+);
+Then(
+  'model metadata with {string} prevents generation with {string}',
+  async (fault: string, reason: string) => {
+    const changes: Record<string, object> = {
+      'wrong type': { type: 'other' },
+      'other model': { id: 'other' },
+      missing: { max_tokens: undefined },
+      null: { max_tokens: null },
+      zero: { max_tokens: 0 },
+      negative: { max_tokens: -1 },
+      fractional: { max_tokens: 1.2 },
+      unsafe: { max_tokens: Number.MAX_SAFE_INTEGER + 1 },
+    };
+    const urls: unknown[] = [];
+    const codes: string[] = [];
+    const model = anthropicMessages({ ...options, ...observe(codes) }, async (url) => {
+      urls.push(url);
+      if (fault === 'unavailable') return new Response(token, { status: 403 });
+      if (fault === 'no body') return new Response(null);
+      if (fault === 'invalid JSON') return new Response(token);
+      return Response.json({ ...capacity, ...changes[fault] });
+    });
+    await assert.rejects(model.invoke(turn, role), { message: 'SPEC_MESSAGE_REFUSED' });
+    assert.deepEqual(urls, [catalogue + route.model]);
+    assert.deepEqual(codes, [reason]);
+  },
+);

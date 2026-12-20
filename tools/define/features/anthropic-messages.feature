@@ -13,13 +13,33 @@ Feature: Hosted Spec dispatches a single federated Messages turn through the hos
       | spec_plan_draft_1        | high   |
       | spec_plan_review_1       | high   |
 
+  Scenario: Each role uses its own advertised capacity throughout a session
+    Then repeated planning turns use the selected model capacity and accept complete replies above the old allowance
+
+  Scenario Outline: Unknown model capacity stops the turn before generation
+    Then model metadata with "<fault>" prevents generation with "<reason>"
+
+    Examples:
+      | fault        | reason         |
+      | unavailable  | http_403       |
+      | no body      | model_capacity |
+      | invalid JSON | model_capacity |
+      | wrong type   | model_capacity |
+      | other model  | model_capacity |
+      | missing      | model_capacity |
+      | null         | model_capacity |
+      | zero         | model_capacity |
+      | negative     | model_capacity |
+      | fractional   | model_capacity |
+      | unsafe       | model_capacity |
+
   Scenario: Only the named federated account and its selected route may spend a turn
     Then an unauthorized hosted turn never reaches the token issuer
 
-  Scenario: The host selects positive, finite limits supported by its timer
-    Then the hosted dispatcher checks both operator limits
+  Scenario: The host selects a positive finite deadline supported by its timer
+    Then the hosted dispatcher checks the operator deadline
 
-  Scenario: The host checks the serialized request size before issuing a token
+  Scenario: The host checks size before authentication and again before generation
     Then the Messages request obeys the Spec byte limit
 
   Scenario: One timeout covers token acquisition and dispatch
@@ -73,6 +93,23 @@ Feature: Hosted Spec dispatches a single federated Messages turn through the hos
       | unknown stop       | 1        | other_stop       |
       | missing stop       | 1        | response_shape   |
       | null stop          | 1        | response_shape   |
+      | no start           | 1        | response_shape   |
+      | no block start     | 1        | response_shape   |
+      | no block stop      | 1        | response_shape   |
+      | wrong index        | 1        | response_shape   |
+      | no final delta     | 1        | response_shape   |
+      | no message stop    | 1        | response_shape   |
+      | duplicate stop     | 1        | response_shape   |
+      | stream error       | 1        | response_shape   |
+      | malformed field    | 1        | response_shape   |
+      | mismatched event   | 1        | response_shape   |
+      | wrong start        | 1        | response_shape   |
+      | wrong block start  | 1        | response_shape   |
+      | wrong delta event  | 1        | response_shape   |
+      | wrong thought type | 1        | response_shape   |
+      | late delta         | 1        | response_shape   |
+      | open final block   | 1        | response_shape   |
+      | redacted delta     | 1        | response_shape   |
       | broken stream      | 1        | response_body    |
 
   Scenario Outline: Hosted Define reserves one turn before the call, even on failure

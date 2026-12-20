@@ -1,5 +1,7 @@
 # Engineering lessons
 
+Never promote an offline token allowance to a hosted model limit. Read the selected model’s advertised output capacity, keep the document requirements separate and require a complete reply. A larger guessed number leaves the same failure mode.
+
 Keep planning quality separate from document size. Use a capable model to establish the Intent, Spec and detailed Plan, and an independent reviewer such as Opus to check them. A smaller implementation model may follow a reviewed Plan. Verify the served roles before reporting a run. A shorter section list does not bound the output of any one section.
 
 When delivery modes diverge, check the contract, command examples, test guide and design notes for claims that still apply to only one mode. Verify creation and reuse separately. Distinguish the review request from the verdict on the delivered commit.
