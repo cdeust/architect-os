@@ -12,8 +12,9 @@ run-name: Loop stage ${{ github.event.workflow_run.head_branch }} ${{ github.eve
 
 on:
   workflow_run:
-    workflows: [Loop entry, Spec identity request]
+    workflows: [Loop entry, gate-push]
     types: [completed]
+    branches: [main, 'step/**']
 
 permissions: {}
 
@@ -22,7 +23,8 @@ permissions: {}
 # the head, which a fork cannot choose.
 # source: https://docs.github.com/en/actions/writing-workflows/choosing-what-your-workflow-does/control-the-concurrency-of-workflows-and-jobs
 concurrency:
-  group: loop-stage-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
+  # Main gates inspect distinct commits. A later one cannot replace an earlier change to this file.
+  group: loop-stage-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch == 'main' && github.run_id || github.event.workflow_run.head_branch }}
   cancel-in-progress: false
 
 jobs:
@@ -75,9 +77,41 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: ./aos -- npm run --silent loop -- decide
 
+  # The resolver's GITHUB_TOKEN merge produces a dispatched gate instead of a push (§351).
+  # Look only at changed filenames. This runner cannot request OIDC or publish anything.
+  identity-change:
+    name: loop / inspect main gate
+    if: >-
+      github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/main'
+      && github.event.workflow_run.path == '.github/workflows/gate-push.yml'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+      && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.conclusion == 'success'
+      && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2 # Same operational limit as the identity job.
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.paths.outputs.changed }}
+    steps:
+      - name: Check whether this merge changed the Spec workflow
+        id: paths
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MERGE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$MERGE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          changed=$(gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$MERGE_SHA" |
+            jq -sr 'if length > 0 and all(.[]; .sha == env.MERGE_SHA and (.files | type == "array"))
+              then any(.[].files[]; .filename == ".github/workflows/loop-stage.yml")
+              else error("Invalid merge metadata") end')
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+
   spec-identity:
     name: loop / verify Spec identity
-    needs: decide
+    needs: [decide, identity-change]
     # A main-only probe has no decision. Never let a skipped or failed step decision authorize an exchange.
     if: >-
       ${{ !cancelled()
@@ -94,10 +128,8 @@ jobs:
           && needs.decide.outputs.execution_sha != ''
           && needs.decide.outputs.intent_source_sha256 != ''
           && needs.decide.outputs.intent_feature_sha256 != '')
-        || (github.event.workflow_run.path == '.github/workflows/spec-identity-request.yml'
-          && github.event.workflow_run.head_branch == 'main'
-          && github.event.workflow_run.event == 'push'
-          && needs.decide.result == 'skipped')
+        || (needs.decide.result == 'skipped' && needs.identity-change.result == 'success'
+          && needs.identity-change.outputs.changed == 'true')
       ) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2 # Operational ceiling for the two HTTPS requests. No retries or inference.
