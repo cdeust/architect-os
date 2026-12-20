@@ -1,5 +1,5 @@
 Feature: the host offers the originator's intent to a new step on GitHub
-  # expected because: journal 337. Only the operator's merge accepts the document.
+  # §353 requires a developer approval of the merged head. A sole operator must use the delivery App.
   Scenario: the intent becomes a pull request from an operator branch based on the destination
     Given the launcher and the forge for a "ready" intent
     When the host proposes the intent
@@ -38,6 +38,7 @@ Feature: the host offers the originator's intent to a new step on GitHub
       | condition          | code | reason                     | refs | pulls |
       | unknown repository | 2    | INTENT_REPOSITORY_MISMATCH | 0    | 0     |
       | different actor    | 2    | INTENT_OPERATOR_UNDECLARED | 0    | 0     |
+      | only operator      | 2    | INTENT_USE_DELIVERY_APP    | 0    | 0     |
       | prefix only        | 2    | INTENT_DESTINATION_MISSING | 0    | 0     |
       | step moved         | 2    | INTENT_STEP_OCCUPIED       | 0    | 0     |
       | changed            | 2    | INTENT_HEAD_OCCUPIED       | 0    | 0     |
@@ -77,6 +78,7 @@ Feature: the host offers the originator's intent to a new step on GitHub
       | condition         | reason                            |
       | missing operators | INTENT_OPERATOR_REQUIRED          |
       | no operators      | INTENT_OPERATOR_REQUIRED          |
+      | only operator     | INTENT_USE_DELIVERY_APP           |
       | application       | INTENT_OPERATOR_REQUIRED          |
       | parent            | INTENT_PATH_OCCUPIED              |
       | review root       | INTENT_PATH_OCCUPIED              |

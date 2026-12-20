@@ -15,7 +15,7 @@ export function stagePathOccupied(paths: readonly string[], name: string): boole
   );
 }
 
-/** The host has read the ready document in its private directory. Only a merge can accept it.
+/** The local operator authors this proposal. A different declared developer must approve its head.
  * The forge can create references, never move them. A restart can reuse the proposal only if the
  * entire tree and the sole parent match, including any files outside the intent directory. */
 export function proposeIntent(forge: IntentForge, target: Target, name: string, content: string) {
@@ -25,6 +25,7 @@ export function proposeIntent(forge: IntentForge, target: Target, name: string, 
   if (forge.canonicalName() !== repository) return 'INTENT_REPOSITORY_MISMATCH';
   const user = forge.operator();
   if (!operators.includes(user.id)) return 'INTENT_OPERATOR_UNDECLARED';
+  if (!operators.some((id) => id !== user.id)) return 'INTENT_USE_DELIVERY_APP';
   const base = forge.branchHead(destination);
   if (!base) return 'INTENT_DESTINATION_MISSING';
   const branch = 'step/' + name;
@@ -47,7 +48,7 @@ export function proposeIntent(forge: IntentForge, target: Target, name: string, 
     base: branch,
     hash,
     title,
-    body: `Review ${path}. Merging this pull request accepts the intent.`,
+    body: `Review ${path}. A different declared developer must approve this revision before merge.`,
   });
   if (!pull.ok) return pull.reason;
   if (pull.author !== user.login) return 'INTENT_AUTHOR_MISMATCH';
