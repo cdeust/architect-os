@@ -8,6 +8,8 @@ Feature: A hosted Build requires a current review and the exact seven merged fil
     Examples:
       | case                       | result                                          | calls                |
       | current review             | issued                                          | approve, proof, step |
+      | destination not integrated | BUILD_DESTINATION_NOT_INTEGRATED                | none                 |
+      | destination advanced       | BUILD_DESTINATION_MOVED                         | none                 |
       | runner handoff             | refused by Step                                 | approve, proof, step |
       | verified candidate         | transferred                                     | approve, proof, step |
       | invalid record             | BUILD_RESULT_INVALID                            | approve, proof, step |

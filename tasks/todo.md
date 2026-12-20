@@ -412,7 +412,7 @@ La [relecture de la décision](../docs/design/journal/372.md) retrouve la base d
 
 ## Remise du Build à la porte de livraison
 
-- [ ] Refuser une destination non intégrée avant toute dépense du Build.
+- [x] Refuser une destination non intégrée avant toute dépense du Build ([§379](../docs/design/journal/379.md)).
 - [ ] Reprendre le paquet du producteur dans un dépôt Git indépendant, sans transmettre les reçus privés.
 - [ ] Exiger le verdict de la porte sur le commit livré et sa destination exacte.
 - [ ] Vérifier séparément la publication et les contrôles de la branche d’essai sur GitHub.

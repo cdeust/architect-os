@@ -73,7 +73,7 @@ if (trial === 'changed policy') files[page + 'policy.json'] = Buffer.concat([pol
 
 const base = 'a'.repeat(40);
 const execution = 'd'.repeat(40);
-const main = 'e'.repeat(40);
+const main = trial === 'destination not integrated' ? 'e'.repeat(40) : base;
 const event = join(process.env.RUNNER_TEMP, 'event.json');
 writeFileSync(
   event,
@@ -141,7 +141,9 @@ for (const [index, group] of [intent, spec, plan].entries()) {
   });
 }
 for (const sha of revisions)
-  replies.set('compare/' + sha + '...' + main, { status: sha === base ? 'ahead' : 'diverged' });
+  replies.set('compare/' + sha + '...' + main, {
+    status: sha === main ? 'identical' : sha === base ? 'ahead' : 'diverged',
+  });
 replies.set('git/ref/heads/main', { object: { sha: main } });
 replies.set('git/ref/heads/' + branch, { object: { sha: execution } });
 replies.set('activity', activity);
@@ -171,6 +173,8 @@ globalThis.fetch = async (url, options) => {
       folder = join(process.env.RUNNER_TEMP, inputs()[0], step);
       assert.ok(existsSync(join(folder, 'step.json')));
       if (trial === 'approval withdrawn') return Response.json([]);
+      if (trial === 'destination advanced')
+        replies.set('git/ref/heads/main', { object: { sha: 'f'.repeat(40) } });
     }
     if (trial === 'approval on another commit')
       return Response.json([{ user: { id: operator }, state: 'APPROVED', commit_id: execution }]);
@@ -358,9 +362,14 @@ if (trial === 'verified candidate') {
   assert.ok(!existsSync(output));
 }
 if (
-  ['current review', 'approval withdrawn', 'runner handoff', 'verified candidate', 'invalid record'].includes(
-    trial,
-  )
+  [
+    'current review',
+    'approval withdrawn',
+    'destination advanced',
+    'runner handoff',
+    'verified candidate',
+    'invalid record',
+  ].includes(trial)
 ) {
   assert.deepEqual(checkout, ['fetch', 'destination', 'add']);
   assert.equal(planReviews, 2);
@@ -376,6 +385,7 @@ if (
   [
     'changed Plan',
     'changed policy',
+    'destination not integrated',
     'approval on another commit',
     'another launcher',
     'replayed job',

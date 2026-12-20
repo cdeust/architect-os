@@ -80,6 +80,10 @@ function buildContext() {
 export async function admitHostedBuild() {
   const { root, launcher, temp, access, expected } = buildContext();
   const decision = await verifyBuildDispatch(expected, loopDependencies(process));
+  // The seven reviewed files are the only permitted delta from the original base.
+  // Deliver's Gate requires the actual destination to be integrated into the candidate.
+  if (decision.base_sha !== launcher) throw Error('BUILD_DESTINATION_NOT_INTEGRATED');
+  const forge = new GitHubForge(access);
   const { settings, policy } = settingsForLauncher();
   const stage = await readBuildStage(
     {
@@ -88,7 +92,7 @@ export async function admitHostedBuild() {
       drafter: settings.drafter.route,
       reviewer: settings.reviewer.route,
     },
-    new GitHubForge(access),
+    forge,
   );
   const { step, execution_sha } = decision;
   const worktree = join(root, '.claude', 'worktrees', step);
@@ -96,8 +100,7 @@ export async function admitHostedBuild() {
   // checkout can be selected. Git receives the read credential for this fetch alone.
   try {
     git(root, fetchRevision(execution_sha), tokenConfiguration({ address, token: access.token }));
-    // The ephemeral launcher's detached SHA need not have a tracking ref. Step reviews against
-    // this trusted destination, which can be newer than the feature branch's original base.
+    // The ephemeral launcher's detached SHA need not have a tracking ref.
     git(root, ['update-ref', '--no-deref', 'refs/remotes/origin/main', launcher]);
     git(root, ['worktree', 'add', '-q', '-b', 'step/' + step, worktree, execution_sha]);
   } catch {
@@ -128,6 +131,7 @@ export async function admitHostedBuild() {
     target: settings.policy_source.path,
   };
   await verifyBuildDispatch(decision, loopDependencies(process));
+  if ((await forge.branchHead('main')) !== launcher) throw Error('BUILD_DESTINATION_MOVED');
   productionIssuers.approve(plan.approval);
   const specimens = productionIssuers.proof(request);
   return { step, worktree, folder, ...productionIssuers.step({ ...request, specimens }) };
