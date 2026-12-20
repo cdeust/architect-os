@@ -1,0 +1,18 @@
+Feature: A hosted Build requires a current review and the exact seven merged files
+  The test process uses the launcher's policy, the GitHub adapter with an in-memory HTTP transport
+  and the real intake writer. A recording issuer never touches the host's approval directory.
+
+  Scenario Outline: The Build issuer handles <case> only after verification
+    Then hosted Build admission for "<case>" yields "<result>" with "<calls>"
+
+    Examples:
+      | case                       | result                                          | calls                |
+      | current review             | issued                                          | approve, proof, step |
+      | approval withdrawn         | LOOP_DOCUMENT_UNVALIDATED: plan: NO_APPROVAL    | none                 |
+      | approval on another commit | LOOP_DOCUMENT_UNVALIDATED: plan: APPROVAL_STALE | none                 |
+      | changed Plan               | BUILD_STAGE_INVALID                             | none                 |
+      | changed policy             | BUILD_STAGE_INVALID                             | none                 |
+      | dirty worktree             | BUILD_WORKTREE_INVALID                          | none                 |
+      | another local commit       | BUILD_WORKTREE_INVALID                          | none                 |
+      | another branch             | BUILD_WORKTREE_INVALID                          | none                 |
+      | another launcher           | BUILD_CONTEXT_INVALID                           | none                 |
