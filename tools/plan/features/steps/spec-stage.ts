@@ -18,7 +18,7 @@ const policy = {
 };
 const intent = { source_sha256: sha('source'), feature_sha256: sha('feature') };
 
-function sample(problem = '', policies = false) {
+export function sample(problem = '', policies = false) {
   const define = fixture('clsx-set/define.json');
   const {
     define_review,
