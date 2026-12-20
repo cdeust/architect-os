@@ -420,3 +420,21 @@ La [relecture de la décision](../docs/design/journal/372.md) retrouve la base d
 ### Revue
 
 Sur le volume, les 157 scénarios de livraison, du Build et des paquets passent avec leurs 611 étapes. Les 74 mutations ciblées des lignes TypeScript de la porte sont détectées après distinction entre cible illisible et exigence invalide. Les deux contrôles du [§379](../docs/design/journal/379.md) précèdent l’émission du reçu. Le job hébergé et son isolement restent à vérifier.
+
+## §383 — Du Plan approuvé à la livraison sur GitHub
+
+- [x] Réserver le Build pour la révision approuvée et conserver les limites du constructeur et de la revue.
+- [x] Faire vérifier le paquet dans un job sans jeton de modèle ni clé de livraison.
+- [x] Reprendre le même paquet depuis le lanceur de main et exiger la même tentative pour la publication protégée.
+- [x] Vérifier les permissions, les refus et les liaisons entre jobs sur des copies altérées, sans appel externe.
+- [ ] Valider les contrôles de la branche d’essai et la PR sur GitHub après intégration du producteur Plan.
+
+### Revue
+
+Les contrats des workflows et du paquet passent localement. Sur 1 454 scénarios de livraison et d’intégration, 1 434 ont réussi et les 20 admissions du Build ont refusé la cible App encore absente du commit du lanceur. Ces 20 scénarios passent sur le commit qui enregistre la cible. Aucune exception à la vérification des octets n’a été ajoutée.
+
+## Suite du parcours
+
+- [ ] §384. Vérifier la reprise après un essai interrompu et protéger la branche d’essai contre un déplacement pendant le rangement.
+- [ ] Confirmer sur GitHub le parcours complet, les décisions aux fusions et le retour arrière.
+- [ ] Une fois ce parcours démontré, confronter les trois README à ses preuves. Mettre à jour le texte, les sources des schémas et leurs rendus dans Architect OS, ai-architect-mcp-spec et ai-architect-mcp-codebase.

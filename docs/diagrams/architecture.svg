@@ -192,15 +192,15 @@ label = 12 mono
 </g>
 <!-- place intent-spec 4 -->
 <!-- brick intent-merge-trigger -->
-<g id="brick-intent-merge-trigger" role="group" aria-label="Select Spec or Plan at the approved merge · ready" data-status="ready" data-components="tools/loop">
-<title>Select Spec or Plan at the approved merge · ready</title>
+<g id="brick-intent-merge-trigger" role="group" aria-label="Select a stage at the approved merge · ready" data-status="ready" data-components="tools/loop">
+<title>Select a stage at the approved merge · ready</title>
 <desc>§373. The host reserves each stage at its merge SHA. Plan needs a compatible producer pin. Live PRs remain unverified.</desc>
 <path d="M582 738H1018Q1028 738 1028 748V900Q1028 924 1004 924H568Q558 924 558 914V762Q558 738 582 738Z" fill="#e2ddd6"/>
 <path d="M580 732H1016Q1026 732 1026 742V894Q1026 918 1002 918H566Q556 918 556 908V756Q556 732 580 732Z" fill="#f8f7f2" stroke="#dad5ce"/>
 <rect x="580" y="753" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
 <text x="598" y="764" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
 <text x="1002" y="764" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">tools/loop</text>
-<text x="580" y="794" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Select Spec or Plan at the approved merge</text>
+<text x="580" y="794" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Select a stage at the approved merge</text>
 <text x="580" y="820" data-type-role="brick-text" font-size="15" fill="#4b4038">§373. The host reserves each stage at its merge SHA. Plan</text>
 <text x="580" y="840" data-type-role="brick-text" font-size="15" fill="#4b4038">needs a compatible producer pin. Live PRs remain unverified.</text>
 <text x="580" y="900" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Requirements &amp; design, p. 16</text>
@@ -425,15 +425,15 @@ label = 12 mono
 </g>
 <!-- place approve-admit 7 -->
 <!-- brick loop-stage-jobs -->
-<g id="brick-loop-stage-jobs" role="group" aria-label="Verify Plan delivery and complete Build · next" data-status="next">
-<title>Verify Plan delivery and complete Build · next</title>
-<desc>Pin the Plan producer, verify both PRs on GitHub, then run Build and deliver the accepted pass through a PR to main.</desc>
+<g id="brick-loop-stage-jobs" role="group" aria-label="Verify the hosted loop through Build · next" data-status="next">
+<title>Verify the hosted loop through Build · next</title>
+<desc>§383. Pin the Plan producer. Verify the reviewed PRs, the isolated Gate and the App&apos;s trial push on GitHub.</desc>
 <path d="M568 2008H1004Q1026 2008 1026 2030V2182Q1026 2194 1014 2194H582Q556 2194 556 2168V2020Q556 2008 568 2008Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
 <rect x="580" y="2029" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
 <text x="598" y="2040" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
-<text x="580" y="2070" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Verify Plan delivery and complete Build</text>
-<text x="580" y="2096" data-type-role="brick-text" font-size="15" fill="#4b4038">Pin the Plan producer, verify both PRs on GitHub, then run</text>
-<text x="580" y="2116" data-type-role="brick-text" font-size="15" fill="#4b4038">Build and deliver the accepted pass through a PR to main.</text>
+<text x="580" y="2070" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Verify the hosted loop through Build</text>
+<text x="580" y="2096" data-type-role="brick-text" font-size="15" fill="#4b4038">§383. Pin the Plan producer. Verify the reviewed PRs, the</text>
+<text x="580" y="2116" data-type-role="brick-text" font-size="15" fill="#4b4038">isolated Gate and the App&apos;s trial push on GitHub.</text>
 <text x="580" y="2176" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Requirements &amp; design, p. 16</text>
 </g>
 <!-- place approve-admit 8 -->
@@ -883,15 +883,14 @@ label = 12 mono
 <!-- brick delivery-identity -->
 <g id="brick-delivery-identity" role="group" aria-label="The delivery identity, from the target · ready" data-status="ready">
 <title>The delivery identity, from the target · ready</title>
-<desc>The target writes the identity it is delivered under, operator by default; an application is checked with the forge before any push; the pull request body says which.</desc>
+<desc>Hosted delivery requires the declared App. Deliver checks its identity before pushing the trial and delivery branches.</desc>
 <path d="M1060 4802H1496Q1520 4802 1520 4826V4978Q1520 4988 1510 4988H1070Q1050 4988 1050 4968V4812Q1050 4802 1060 4802Z" fill="#e2ddd6"/>
 <path d="M1058 4796H1494Q1518 4796 1518 4820V4972Q1518 4982 1508 4982H1068Q1048 4982 1048 4962V4806Q1048 4796 1058 4796Z" fill="#f8f7f2" stroke="#dad5ce"/>
 <rect x="1072" y="4817" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
 <text x="1090" y="4828" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
 <text x="1072" y="4858" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The delivery identity, from the target</text>
-<text x="1072" y="4884" data-type-role="brick-text" font-size="15" fill="#4b4038">The target writes the identity it is delivered under, operator by</text>
-<text x="1072" y="4904" data-type-role="brick-text" font-size="15" fill="#4b4038">default; an application is checked with the forge before any</text>
-<text x="1072" y="4924" data-type-role="brick-text" font-size="15" fill="#4b4038">push; the pull request body says which.</text>
+<text x="1072" y="4884" data-type-role="brick-text" font-size="15" fill="#4b4038">Hosted delivery requires the declared App. Deliver checks its</text>
+<text x="1072" y="4904" data-type-role="brick-text" font-size="15" fill="#4b4038">identity before pushing the trial and delivery branches.</text>
 <text x="1072" y="4964" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: CI/CD, p. 44-46</text>
 </g>
 <!-- place gate-deliver 6 -->
@@ -1429,13 +1428,13 @@ label = 12 mono
 <!-- brick delivery-token -->
 <g id="brick-delivery-token" role="group" aria-label="The host issues the delivery token · next" data-status="next">
 <title>The host issues the delivery token · next</title>
-<desc>The host signs for a one-hour installation token, bound to the target repository, from a key no session reads.</desc>
+<desc>Verify the delivery App&apos;s identity and write access for the trial push and final PR in this repository.</desc>
 <path d="M1060 8164H1496Q1518 8164 1518 8186V8338Q1518 8350 1506 8350H1074Q1048 8350 1048 8324V8176Q1048 8164 1060 8164Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
 <rect x="1072" y="8185" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
 <text x="1090" y="8196" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
 <text x="1072" y="8226" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The host issues the delivery token</text>
-<text x="1072" y="8252" data-type-role="brick-text" font-size="15" fill="#4b4038">The host signs for a one-hour installation token, bound to the</text>
-<text x="1072" y="8272" data-type-role="brick-text" font-size="15" fill="#4b4038">target repository, from a key no session reads.</text>
+<text x="1072" y="8252" data-type-role="brick-text" font-size="15" fill="#4b4038">Verify the delivery App&apos;s identity and write access for the trial</text>
+<text x="1072" y="8272" data-type-role="brick-text" font-size="15" fill="#4b4038">push and final PR in this repository.</text>
 <text x="1072" y="8332" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: CI/CD, p. 44-46</text>
 </g>
 <!-- place platform 0 -->

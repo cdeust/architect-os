@@ -21,6 +21,7 @@ Feature: GitHub workflows
       | delivery-witness.yml       |
       | intent-delivery.yml        |
       | stage-delivery.yml         |
+      | build-delivery.yml         |
       | gate.yml                   |
       | gate-push.yml              |
       | gate-run.yml               |
@@ -662,6 +663,7 @@ Feature: GitHub workflows
       | watch.yml         |
       | bench-sandbox.yml |
       | stage-delivery.yml |
+      | build-delivery.yml |
 
   Scenario Outline: <file> builds before each Stryker run, since the configuration of Stryker loads helpers from the build
     Given the committed workflow "<file>"

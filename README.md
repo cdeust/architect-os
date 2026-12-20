@@ -103,7 +103,11 @@ Four questions, each answered step by step from the code it names. Every view is
 
 Merging the Spec selects the [Plan job](docs/plan.md#hosted-plan-on-github). It needs the producer change in [Spec #497](https://github.com/cdeust/ai-architect-mcp-spec/pull/497) integrated and pinned before use. With that support, a fresh session reads the approved files and drafts the Plan without repeating Define. A successful independent review lets the App propose `plan.md`, `reviewed-plan.json` and `policy.json` together. Review all three before approving and merging the PR into `step/<name>`.
 
-**Verification pending.** [The local replay](docs/design/journal/373.md) used simulated model responses. The hosted proof still requires both approved merges and the resulting Spec and Plan PRs on GitHub. A merged Plan selects Build. Hosted execution and delivery to `main` are [in development](docs/technical-reference.md#what-comes-next).
+#### From an approved Plan to a delivery PR
+
+Merging the approved Plan selects Build. The [trusted launcher](docs/design/journal/383.md) verifies the seven reviewed files and their history. The builder works in a Git worktree. A separate reviewer checks the result against the Plan. After a successful pass a fresh runner checks the candidate commit against its destination. The delivery App pushes a trial branch and waits for Linux and macOS CI before opening a PR toward `main`.
+
+**Verification in progress.** [Intent #357](https://github.com/cdeust/architect-os/pull/357) triggered [Spec generation](https://github.com/cdeust/architect-os/actions/runs/50587819587). Federation succeeded. Generation stopped before publication. [The local replay](docs/design/journal/373.md) used simulated model responses. Spec and Plan publication, Build and delivery still need [live verification](docs/technical-reference.md#what-comes-next).
 
 The [Codebase reader and Define driver](docs/design/journal/348.md) can bind exact symbol matches from a selected Git tree to drafting and independent review. An [isolated delivery trial](https://github.com/cdeust/aos-witness/pull/9) also confirmed publication and an independent verdict on the same commit. The trial ran without a model.
 

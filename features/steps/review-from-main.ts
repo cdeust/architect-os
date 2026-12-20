@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import type { DataTable } from '@cucumber/cucumber';
 import { parse } from 'yaml';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
+import { assertBuildCaller, assertBuildDelivery } from './build-jobs.js';
 
 /**
  * The Claude reviews run from the files of the default branch (docs/design/journal/201.md). The rules here are closed
@@ -170,6 +171,7 @@ const INTENT_DELIVERY = 'intent-delivery.yml';
 const DELIVERY_KEY = 'AOS_DELIVERY_APP_PRIVATE_KEY';
 
 const STAGE_DELIVERY = 'stage-delivery.yml';
+const BUILD_DELIVERY = 'build-delivery.yml';
 const DELIVERY_CALL = './.github/workflows/stage-delivery.yml';
 const DELIVERY_SECRET = { [DELIVERY_KEY]: '${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}' };
 const MAIN = "github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/main'";
@@ -213,6 +215,9 @@ function assertIntentCaller(doc: Workflow): void {
 
 // The loop may only forward this key to the local delivery workflow. Other jobs still see rule IDs alone.
 function checkSpecCaller(doc: Workflow): void {
+  const build = doc.jobs['deliver-build'];
+  assertBuildCaller(build);
+  delete build!.secrets;
   const job = doc.jobs['deliver-spec'];
   if (!job) return;
   assert.equal(job.uses, DELIVERY_CALL);
@@ -384,8 +389,10 @@ function eventsOfPrivileged(files: Record<string, string>): Record<string, strin
       ...secrets.filter((name) => !RULE_IDENTIFIER.test(name)),
       ...keys(doc).filter((key) => STORED_CREDENTIAL.test(key)),
     ];
-    const delivery = file === DELIVERY || file === INTENT_DELIVERY || file === STAGE_DELIVERY;
-    if (file === INTENT_DELIVERY) assertIntentCaller(doc);
+    const delivery =
+      file === DELIVERY || file === INTENT_DELIVERY || file === STAGE_DELIVERY || file === BUILD_DELIVERY;
+    if (file === BUILD_DELIVERY) assertBuildDelivery(doc);
+    else if (file === INTENT_DELIVERY) assertIntentCaller(doc);
     else if (delivery) assertDelivery(doc, file === STAGE_DELIVERY);
     assert.deepEqual(credentials, delivery ? [DELIVERY_KEY] : [], `${file} names an unexpected credential`);
     if (secrets.some((name) => WORKFLOW_RUN_RULE.test(name))) {
@@ -473,6 +480,16 @@ const THE_JOB = '    runs-on: ubuntu-24.04\n';
 const withStep = (yaml: string, step: string): string => at(yaml, '    steps:\n', `    steps:\n${step}`);
 
 const MAIN_BREAKS: Record<string, (yaml: string) => string> = {
+  'that ignores the Build digest': (yaml) =>
+    at(yaml, 'BUNDLE_SHA256: ${{ inputs.bundle_sha256 }}', 'BUNDLE_SHA256: ignored'),
+  'that skips the Build Gate': (yaml) => at(yaml, "needs.gate.result == 'success'", 'true'),
+  'that mixes Build attempts': (yaml) => at(yaml, 'inputs.stage_attempt == github.run_attempt', 'true'),
+  'that delegates the App key to the Gate': (yaml) =>
+    at(
+      yaml,
+      'GITHUB_TOKEN: ${{ github.token }}',
+      'GITHUB_TOKEN: ${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}',
+    ),
   'that accepts a different caller': (yaml) =>
     at(yaml, 'loop-stage.yml@refs/heads/main', 'other.yml@refs/heads/main'),
   'that changes the downloaded artifact': (yaml) =>

@@ -72,7 +72,17 @@ Then('a hosted intent with {string} leaves {string} on the Git remote', (trial: 
     const output = join(dir, 'outputs');
     writeFileSync(
       event,
-      JSON.stringify({ inputs: { step: trial === 'invalid name' ? '../demo' : 'demo', intent } }),
+      JSON.stringify({
+        inputs: {
+          step:
+            trial === 'invalid name'
+              ? '../demo'
+              : trial === 'too long to deliver'
+                ? 'abcdefghijklmnopqrstuvwxyzabcdef'
+                : 'demo',
+          intent,
+        },
+      }),
     );
     const run = () => {
       writeFileSync(output, '');
@@ -96,6 +106,7 @@ Then('a hosted intent with {string} leaves {string} on the Git remote', (trial: 
       const failures: Record<string, string> = {
         draft: 'FIELD_VALUE_NOT_ACCEPTED',
         'invalid name': 'REF_INVALID',
+        'too long to deliver': 'REF_INVALID',
         'occupied step': 'REF_OCCUPIED',
         'occupied intent': 'REF_OCCUPIED',
         'moved main': 'BASE_MOVED',

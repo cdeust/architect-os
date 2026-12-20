@@ -1,7 +1,7 @@
 {
   "anchor": "intent-spec",
   "slot": 4,
-  "title": "Select Spec or Plan at the approved merge",
+  "title": "Select a stage at the approved merge",
   "status": "ready",
   "text": "§373. The host reserves each stage at its merge SHA. Plan needs a compatible producer pin. Live PRs remain unverified.",
   "practice": {

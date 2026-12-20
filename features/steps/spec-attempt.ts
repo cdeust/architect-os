@@ -13,6 +13,9 @@ const api = 'https://api.github.com/repos/' + repository;
 const name = 'loop / Spec attempt';
 const env = {
   STAGE: 'spec',
+  STEP: 'abcdefghijklmnopqrstuvwxyzabcde',
+  BASE_SHA: other,
+  GITHUB_SHA: other,
   GITHUB_REPOSITORY: repository,
   GITHUB_TOKEN: 'offline-only',
   GITHUB_RUN_ID: '177',
@@ -24,6 +27,25 @@ async function guard() {
   return (await import(new URL('../../scripts/spec-attempt.mjs', import.meta.url).href))
     .assertFreshSpecAttempt as (settings: typeof env, transport: typeof fetch) => Promise<string>;
 }
+
+Then('a Build against a different or unnamed destination stops before reservation', async () => {
+  const reserve = await guard();
+  let requests = 0;
+  for (const [BASE_SHA, GITHUB_SHA] of [
+    [other, sha],
+    ['main', 'main'],
+    ['', ''],
+  ] as const) {
+    await assert.rejects(
+      reserve({ ...env, STAGE: 'build', BASE_SHA, GITHUB_SHA }, async () => {
+        requests++;
+        throw Error();
+      }),
+      { message: 'BUILD_DESTINATION_NOT_INTEGRATED' },
+    );
+  }
+  assert.equal(requests, 0);
+});
 
 Then('only a new execution commit can reserve Spec after a lost reservation response', async () => {
   const reserve = await guard();
@@ -53,6 +75,7 @@ Then(
     const reserve = await guard();
     const settings = { ...env };
     if (trial === 'plan' || trial === 'build') settings.STAGE = trial;
+    if (trial === 'undeliverable name') settings.STEP = 'abcdefghijklmnopqrstuvwxyzabcdef';
     if (trial === 'unknown stage') settings.STAGE = 'other';
     const label = trial === 'plan' ? 'Plan' : trial === 'build' ? 'Build' : 'Spec';
     if (trial === 'bad repository') settings.GITHUB_REPOSITORY = 'other/architect-os';

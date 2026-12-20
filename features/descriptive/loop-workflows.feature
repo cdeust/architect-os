@@ -7,7 +7,7 @@ Feature: the loop on GitHub is entered by a file that holds nothing and decided 
 
   # expected because: journal §336, the entry is the one file of the loop the branch writes, so it holds nothing a
   # branch could use; the stage believes only the head of the run, from the default branch, with the least privilege
-  Scenario: only a complete Spec decision or a main integration can ask for the isolated exchange
+  Scenario: only a complete stage decision or a main integration can ask for the isolated exchange
     Then the loop accepts the step entry and the main gate and isolates the Spec identity check
 
   # §358. A changed loop-stage.yml. B merged before A's dispatch and C follows a green B.
@@ -105,6 +105,10 @@ Feature: the loop on GitHub is entered by a file that holds nothing and decided 
       | with an undecided stage             |
       | with a shared identity              |
       | with an identity output             |
+      | that publishes an unverified Build  |
+      | that reuses a Build attempt         |
+      | that uploads the whole Build workspace |
+      | that selects a different Build workflow |
 
   # expected because: the rules of every workflow of the repository (features/descriptive/workflows.feature), for the
   # two files of the loop, kept here so that the list of the gate does not grow past its file

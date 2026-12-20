@@ -90,7 +90,6 @@ export const GATE_LANE_CALL = './.github/workflows/gate-lane.yml';
  */
 const CALLED: Record<string, string> = {
   'intent-delivery.yml': './.github/workflows/stage-delivery.yml',
-  'loop-stage.yml': './.github/workflows/stage-delivery.yml',
   'gate.yml': GATE_RUN_CALL,
   'gate-push.yml': GATE_RUN_CALL,
   'gate-run.yml': GATE_LANE_CALL,
@@ -109,9 +108,14 @@ function assertPinned(text: string, file: string): void {
   for (const { uses } of steps(text)) {
     if (uses !== undefined) assert.match(uses, PINNED, `action not pinned by a 40-hex SHA: ${uses}`);
   }
-  for (const { uses } of Object.values(workflow(text).jobs)) {
+  const loop: Record<string, string> = {
+    'deliver-spec': './.github/workflows/stage-delivery.yml',
+    'deliver-build': './.github/workflows/build-delivery.yml',
+  };
+  for (const [id, { uses }] of Object.entries(workflow(text).jobs)) {
+    const allowed = file === 'loop-stage.yml' ? loop[id] : CALLED[file];
     if (uses !== undefined)
-      assert.equal(uses, CALLED[file], `a job of ${file} calls a workflow outside the closed list: ${uses}`);
+      assert.equal(uses, allowed, `a job of ${file} calls a workflow outside the closed list: ${uses}`);
   }
 }
 

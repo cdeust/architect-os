@@ -91,8 +91,12 @@ jobs:
 
       - name: Reserve one generation per accepted merge
         id: reserve
-        if: (steps.decision.outputs.stage == 'spec' || steps.decision.outputs.stage == 'plan')
+        if: >-
+          steps.decision.outputs.stage == 'spec' || steps.decision.outputs.stage == 'plan'
+          || steps.decision.outputs.stage == 'build'
         env:
+          BASE_SHA: ${{ steps.decision.outputs.base_sha }}
+          STEP: ${{ steps.decision.outputs.step_name }}
           GITHUB_TOKEN: ${{ github.token }}
           STAGE: ${{ steps.decision.outputs.stage }}
           EXECUTION_SHA: ${{ steps.decision.outputs.execution_sha }}
@@ -189,7 +193,8 @@ jobs:
           && github.event.workflow_run.event == 'push'
           && startsWith(github.event.workflow_run.head_branch, 'step/')
           && needs.decide.result == 'success'
-          && (needs.decide.outputs.stage == 'spec' || needs.decide.outputs.stage == 'plan')
+          && (needs.decide.outputs.stage == 'spec' || needs.decide.outputs.stage == 'plan'
+            || (needs.decide.outputs.stage == 'build' && needs.decide.outputs.base_sha == github.sha))
           && needs.decide.outputs.execution_sha != ''
           && needs.decide.outputs.intent_source_sha256 != ''
           && needs.decide.outputs.intent_feature_sha256 != '')
@@ -326,5 +331,91 @@ jobs:
       execution_sha: ${{ needs.decide.outputs.execution_sha }}
       artifact_id: ${{ needs.generate-spec.outputs.artifact_id }}
       files_sha256: ${{ needs.generate-spec.outputs.files_sha256 }}
+    secrets:
+      AOS_DELIVERY_APP_PRIVATE_KEY: ${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}
+
+  build:
+    name: loop / build
+    needs: [decide, spec-identity]
+    if: >-
+      ${{ !cancelled() && needs.decide.result == 'success' && needs.spec-identity.result == 'success'
+      && needs.decide.outputs.stage == 'build' && needs.decide.outputs.base_sha == github.sha
+      && needs.decide.outputs.stage_attempt == github.run_attempt }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
+      id-token: write
+    outputs:
+      build_sha: ${{ steps.pass.outputs.build_sha }}
+      bundle_sha256: ${{ steps.pass.outputs.bundle_sha256 }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Provision the job runtime root
+        run: sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: ./aos -- npm ci --ignore-scripts
+      - run: ./aos -- npm exec --no -- tsc -b tools/loop tools/plan tools/define tools/deliver
+      # Same isolated Ubuntu runner prerequisites as gate-run.yml (E-07, R-13).
+      - name: Provision sandbox and database tools
+        run: |
+          ./aos -- sh tools/runtime/install-host-packages.sh gate
+          bwrap --version
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          /usr/lib/postgresql/17/bin/postgres --version
+          echo "PG_BIN=/usr/lib/postgresql/17/bin" >> "$GITHUB_ENV"
+      - name: Recheck the Plan and run the admitted Step
+        id: pass
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          STAGE: ${{ needs.decide.outputs.stage }}
+          STAGE_ATTEMPT: ${{ needs.decide.outputs.stage_attempt }}
+          STEP: ${{ needs.decide.outputs.step_name }}
+          BASE_SHA: ${{ needs.decide.outputs.base_sha }}
+          EXECUTION_SHA: ${{ needs.decide.outputs.execution_sha }}
+          INTENT_SOURCE_SHA256: ${{ needs.decide.outputs.intent_source_sha256 }}
+          INTENT_FEATURE_SHA256: ${{ needs.decide.outputs.intent_feature_sha256 }}
+          RULE: ${{ secrets.CLAUDE_SPEC_FEDERATION_RULE_ID }}
+          ORGANIZATION: ${{ secrets.ANTHROPIC_ORGANIZATION_ID }}
+          ACCOUNT: ${{ secrets.CLAUDE_SPEC_SERVICE_ACCOUNT_ID }}
+          WORKSPACE: ${{ secrets.CLAUDE_SPEC_WORKSPACE_ID }}
+        run: ./aos -- node --import tsx scripts/run-hosted-build.mjs
+      - id: upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: build-${{ needs.decide.outputs.step_name }}-${{ needs.decide.outputs.execution_sha }}
+          path: ${{ runner.temp }}/candidate/build.bundle
+          if-no-files-found: error
+
+  deliver-build:
+    name: loop / deliver build
+    needs: [decide, build]
+    if: >-
+      ${{ !cancelled() && needs.decide.result == 'success' && needs.build.result == 'success'
+      && needs.decide.outputs.stage == 'build' && needs.decide.outputs.base_sha == github.sha
+      && needs.decide.outputs.stage_attempt == github.run_attempt }}
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    uses: ./.github/workflows/build-delivery.yml
+    with:
+      step: ${{ needs.decide.outputs.step_name }}
+      stage_attempt: ${{ needs.decide.outputs.stage_attempt }}
+      base_sha: ${{ needs.decide.outputs.base_sha }}
+      execution_sha: ${{ needs.decide.outputs.execution_sha }}
+      intent_source_sha256: ${{ needs.decide.outputs.intent_source_sha256 }}
+      intent_feature_sha256: ${{ needs.decide.outputs.intent_feature_sha256 }}
+      build_result: ${{ needs.build.result }}
+      build_sha: ${{ needs.build.outputs.build_sha }}
+      bundle_sha256: ${{ needs.build.outputs.bundle_sha256 }}
+      artifact_id: ${{ needs.build.outputs.artifact_id }}
     secrets:
       AOS_DELIVERY_APP_PRIVATE_KEY: ${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}

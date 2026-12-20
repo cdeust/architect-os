@@ -10,6 +10,7 @@ import { parse } from 'yaml';
 import { ROOT, Then } from './helpers.js';
 
 import { assertSpecJob, assertSpecDelivery, type Job } from './loop-jobs.js';
+import { assertBuildCaller, assertBuildJob } from './build-jobs.js';
 
 interface Workflow {
   name?: string;
@@ -102,7 +103,8 @@ function assertIdentity(job: Job): void {
       "&& github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository",
       "&& ( (github.event.workflow_run.path == '.github/workflows/loop-entry.yml' && github.event.workflow_run.event == 'push'",
       "&& startsWith(github.event.workflow_run.head_branch, 'step/') && needs.decide.result == 'success'",
-      "&& (needs.decide.outputs.stage == 'spec' || needs.decide.outputs.stage == 'plan') && needs.decide.outputs.execution_sha != ''",
+      "&& (needs.decide.outputs.stage == 'spec' || needs.decide.outputs.stage == 'plan'",
+      "|| (needs.decide.outputs.stage == 'build' && needs.decide.outputs.base_sha == github.sha)) && needs.decide.outputs.execution_sha != ''",
       "&& needs.decide.outputs.intent_source_sha256 != '' && needs.decide.outputs.intent_feature_sha256 != '')",
       "|| (needs.decide.result == 'skipped' && needs.identity-change.result == 'success'",
       "&& needs.identity-change.outputs.changed == 'true') ) }}",
@@ -128,7 +130,9 @@ function assertStage(text: string, entry: string): void {
   assert.deepEqual(doc.permissions, {}, 'the stage grants a permission to every job');
   assert.ok(!/pull_request_target|download-artifact/.test(text), 'the stage names what it must not');
   assert.deepEqual(Object.keys(doc.jobs).sort(), [
+    'build',
     'decide',
+    'deliver-build',
     'deliver-spec',
     'generate-spec',
     'identity-change',
@@ -148,11 +152,15 @@ function assertStage(text: string, entry: string): void {
     ['spec-identity']: identity,
     ['generate-spec']: generate,
     ['deliver-spec']: deliver,
+    build,
+    ['deliver-build']: publish,
     ...other
   } = doc.jobs;
   assertIdentity(identity!);
   assertSpecJob(generate!, other.decide!, identity!);
   assertSpecDelivery(deliver!);
+  assertBuildJob(build);
+  assertBuildCaller(publish);
   assert.ok(!/\bsecrets\.|id-token/.test(JSON.stringify({ ...doc, jobs: other })));
   const job = other.decide!;
   assert.deepEqual(
@@ -195,8 +203,12 @@ function assertStage(text: string, entry: string): void {
     {
       name: 'Reserve one generation per accepted merge',
       id: 'reserve',
-      if: "(steps.decision.outputs.stage == 'spec' || steps.decision.outputs.stage == 'plan')",
-      env: attempt,
+      if: "steps.decision.outputs.stage == 'spec' || steps.decision.outputs.stage == 'plan' || steps.decision.outputs.stage == 'build'",
+      env: {
+        ...attempt,
+        BASE_SHA: '${{ steps.decision.outputs.base_sha }}',
+        STEP: '${{ steps.decision.outputs.step_name }}',
+      },
       run: './aos -- node --import tsx scripts/spec-attempt.mjs',
     },
   ]);
@@ -254,6 +266,12 @@ const ENTRY_BREAKS: Record<string, (yaml: string) => string> = {
 };
 
 const STAGE_BREAKS: Record<string, (yaml: string) => string> = {
+  'that publishes an unverified Build': (yaml) => at(yaml, "needs.build.result == 'success'", 'true'),
+  'that reuses a Build attempt': (yaml) =>
+    at(yaml, 'needs.decide.outputs.stage_attempt == github.run_attempt', 'true'),
+  'that uploads the whole Build workspace': (yaml) => at(yaml, '/candidate/build.bundle', '/'),
+  'that selects a different Build workflow': (yaml) =>
+    at(yaml, 'workflows/build-delivery.yml', 'workflows/other.yml'),
   'without the occupancy check': (yaml) => at(yaml, 'scripts/check-spec-base.mjs', 'scripts/other.mjs'),
   'without the reservation': (yaml) => at(yaml, 'scripts/spec-attempt.mjs', 'scripts/other.mjs'),
   'with a recycled attempt': (yaml) => at(yaml, 'needs.decide.outputs.stage_attempt', 'github.run_attempt'),

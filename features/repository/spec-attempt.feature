@@ -5,6 +5,9 @@ Feature: Reserve one hosted Spec attempt at the selected merge (§366)
   Scenario: the same decision cannot spend again after the create response is lost
     Then only a new execution commit can reserve Spec after a lost reservation response
 
+  Scenario: A stale Build cannot silently skip or consume a reservation
+    Then a Build against a different or unnamed destination stops before reservation
+
   Scenario Outline: the reservation protocol fails closed for <case>
     Then a Spec reservation with "<case>" makes "<requests>" and returns "<result>"
 
@@ -14,6 +17,7 @@ Feature: Reserve one hosted Spec attempt at the selected merge (§366)
       | plan                 | GET POST | 2                          |
       | build                | GET POST | 2                          |
       | unknown stage        |          | ATTEMPT_HISTORY_INVALID    |
+      | undeliverable name   |          | ATTEMPT_HISTORY_INVALID    |
       | prior attempt        | GET      | ATTEMPT_ALREADY_STARTED    |
       | several checks       | GET      | ATTEMPT_ALREADY_STARTED    |
       | missing count        | GET      | ATTEMPT_HISTORY_INVALID    |

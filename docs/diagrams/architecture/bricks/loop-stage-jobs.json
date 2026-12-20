@@ -1,9 +1,9 @@
 {
   "anchor": "approve-admit",
   "slot": 7,
-  "title": "Verify Plan delivery and complete Build",
+  "title": "Verify the hosted loop through Build",
   "status": "next",
-  "text": "Pin the Plan producer, verify both PRs on GitHub, then run Build and deliver the accepted pass through a PR to main.",
+  "text": "§383. Pin the Plan producer. Verify the reviewed PRs, the isolated Gate and the App's trial push on GitHub.",
   "practice": {
     "name": "Requirements & design",
     "pages": "p. 16"
