@@ -337,3 +337,12 @@ Le lancement réel sur macOS a vérifié onze chemins sur le volume externe et l
 ### Revue
 
 Avant correction, dix scénarios échouaient, dont trois où la forge substituait le contenu du blob de l’intent. Après correction, les 931 scénarios et les 2 240 étapes des suites ciblées passent. Stryker détecte les 21 mutations des lignes de décision testées. La preuve sur GitHub devra distinguer la décision, la publication de la PR et son approbation.
+
+## Génération GitHub de la Spec (20 décembre 2026)
+
+- [x] Vérifier le contrat des trois fichiers et les limites de la session sur le lanceur.
+- [ ] Lier le producteur épinglé à la décision et refuser une sortie déjà poussée avant toute dépense.
+- [ ] Rejouer le vrai producteur hors ligne avec un transport simulé et relire le paquet indépendamment.
+- [ ] Vérifier la séparation des jobs et le transfert des trois fichiers jusqu’à la PR de l’App.
+- [ ] Contrôler le run GitHub, les trois blobs et la revue après fusion de l’intent.
+- [ ] Après le parcours complet, aligner les textes et diagrammes des trois README sur les preuves.
