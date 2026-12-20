@@ -7,6 +7,18 @@
 - [ ] Read the merged Define on another runner, review the Plan and open its PR.
 - [ ] Bind the build to the merged Plan, review its changes and open the final PR.
 - [ ] Verify a revert PR and the next decision. Keep optional impact previews outside this run.
+- [ ] After a complete hosted run, reconcile the README text and diagram sources in Architect OS, Codebase and Spec with the observed sequence and responsibilities.
+
+## Plan and Build from the reviewed branch
+
+- [x] Reuse the planning launcher and the reservation for a separate Plan attempt on the accepted Spec merge.
+- [x] Read the seven approved blobs and verify the developer's decision again before recording the approval.
+- [x] Fetch only the validated revision and prepare the Build worktree from the trusted launcher.
+- [ ] Verify the production Spec release before pinning the Plan producer. Confirm the full handoff on GitHub.
+
+### Review
+
+The [Plan trial](../docs/design/journal/373.md) produced six files in two processes with simulated HTTP replies. The [Build trial](../docs/design/journal/374.md) read the receipt in an isolated account and committed a refusal on the expected parent. Neither trial used the model service.
 
 **Review.** [Journal §351](../docs/design/journal/351.md) records the missed resolver merge and the replay against the actual commits. A successful exchange on GitHub remains required.
 

@@ -9,6 +9,7 @@ import { loadModelPreset } from '../tools/plan/dist/src/infrastructure/model-pre
 
 // Same limits as the delivery client. All roles reserve against one account (§366).
 const account = 'spec-ci';
+/** @param {import('@architect-os/contracts').SpecRoute} route */
 const role = (route) => ({ route, account, billing: 'federated', quota: 24 });
 
 export function settingsForLauncher() {

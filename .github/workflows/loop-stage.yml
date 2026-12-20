@@ -35,6 +35,7 @@ jobs:
       stage: ${{ steps.decision.outputs.stage }}
       step_name: ${{ steps.decision.outputs.step_name }}
       execution_sha: ${{ steps.decision.outputs.execution_sha }}
+      base_sha: ${{ steps.decision.outputs.base_sha }}
       intent_source_sha256: ${{ steps.decision.outputs.intent_source_sha256 }}
       intent_feature_sha256: ${{ steps.decision.outputs.intent_feature_sha256 }}
       stage_attempt: ${{ steps.reserve.outputs.stage_attempt }}

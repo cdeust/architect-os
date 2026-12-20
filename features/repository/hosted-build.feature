@@ -13,6 +13,9 @@ Feature: A hosted Build requires a current review and the exact seven merged fil
       | changed Plan               | BUILD_STAGE_INVALID                             | none                 |
       | changed policy             | BUILD_STAGE_INVALID                             | none                 |
       | dirty worktree             | BUILD_WORKTREE_INVALID                          | none                 |
+      | missing revision           | BUILD_CHECKOUT_FAILED                           | none                 |
+      | missing destination        | BUILD_CHECKOUT_FAILED                           | none                 |
+      | occupied branch            | BUILD_CHECKOUT_FAILED                           | none                 |
       | another local commit       | BUILD_WORKTREE_INVALID                          | none                 |
       | another branch             | BUILD_WORKTREE_INVALID                          | none                 |
       | another launcher           | BUILD_CONTEXT_INVALID                           | none                 |

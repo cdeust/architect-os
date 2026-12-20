@@ -10,7 +10,7 @@ import { hostGit } from '../packages/sandbox/dist/src/tree-fingerprint.js';
 import { stagePathOccupied } from '../tools/deliver/dist/src/application/propose-intent.js';
 import { tokenConfiguration } from '../tools/deliver/dist/src/infrastructure/git-repository.js';
 
-const address = 'https://github.com/cdeust/architect-os';
+import { address, fetchRevision } from './stage-revision.mjs';
 
 const packages = {
   intent: ['intent.md'],
@@ -194,19 +194,7 @@ function proposalBase(kind, name, base, token) {
     if (refs.get(main) !== base) refuse('BASE_MOVED');
   } else {
     if (!tip) refuse('STEP_MISSING');
-    git(
-      [
-        'fetch',
-        '--no-tags',
-        '--no-recurse-submodules',
-        '--no-write-fetch-head',
-        '--no-auto-maintenance',
-        '--refmap=',
-        address,
-        tip,
-      ],
-      auth,
-    );
+    git(fetchRevision(tip), auth);
     checkAdvance(git, base, tip, name, refuse);
   }
   checkPaths(git, kind, base, name, refuse);

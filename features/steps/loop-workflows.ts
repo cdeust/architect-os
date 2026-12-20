@@ -204,6 +204,7 @@ function assertStage(text: string, entry: string): void {
     stage: '${{ steps.decision.outputs.stage }}',
     step_name: '${{ steps.decision.outputs.step_name }}',
     execution_sha: '${{ steps.decision.outputs.execution_sha }}',
+    base_sha: '${{ steps.decision.outputs.base_sha }}',
     intent_source_sha256: '${{ steps.decision.outputs.intent_source_sha256 }}',
     intent_feature_sha256: '${{ steps.decision.outputs.intent_feature_sha256 }}',
     stage_attempt: '${{ steps.reserve.outputs.stage_attempt }}',
@@ -273,6 +274,7 @@ const STAGE_BREAKS: Record<string, (yaml: string) => string> = {
     at(yaml, './aos -- npm exec --no -- tsc -b tools/loop', './aos -- npm --version'),
   'that exports the reporting head': (yaml) =>
     at(yaml, 'steps.decision.outputs.execution_sha', 'github.event.workflow_run.head_sha'),
+  'that replaces the original base': (yaml) => at(yaml, 'steps.decision.outputs.base_sha', 'github.sha'),
   'that exports the unparsed branch': (yaml) =>
     at(yaml, 'steps.decision.outputs.step_name', 'github.event.workflow_run.head_branch'),
   'that confuses the two digests': (yaml) =>

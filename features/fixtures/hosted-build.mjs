@@ -1,7 +1,7 @@
 // A fresh child contains the mocked Git view, the transport and the recording issuer.
 import assert from 'node:assert/strict';
 import { hash } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { mock } from 'node:test';
 import { canonicalIntent, parseIntent, reviewFolder } from '@architect-os/contracts';
@@ -17,7 +17,10 @@ const step = 'clsx-set';
 const branch = 'step/' + step;
 const root = process.cwd();
 const worktree = join(root, '.claude/worktrees', step);
-const folder = join(process.env.RUNNER_TEMP, step);
+// The runtime may already have taken a top-level name matching the Step.
+mkdirSync(join(process.env.RUNNER_TEMP, step));
+const inputs = () => readdirSync(process.env.RUNNER_TEMP).filter((name) => name.startsWith('build-input-'));
+let folder;
 const repository = 'cdeust/architect-os';
 const operator = JSON.parse(readFileSync('tools/deliver/targets/architect-os.json', 'utf8')).operators[0];
 const { settings, policy } = settingsForLauncher();
@@ -164,6 +167,8 @@ globalThis.fetch = async (url, options) => {
     planReviews++;
     if (planReviews === 2) {
       assert.equal(blobs.size, 7);
+      assert.equal(inputs().length, 1);
+      folder = join(process.env.RUNNER_TEMP, inputs()[0], step);
       assert.ok(existsSync(join(folder, 'step.json')));
       if (trial === 'approval withdrawn') return Response.json([]);
     }
@@ -177,9 +182,39 @@ globalThis.fetch = async (url, options) => {
 mock.module('../../packages/sandbox/dist/src/worktree.js', {
   exports: { resolveWorktree: () => ({ repo: root, worktree }) },
 });
+const checkout = [];
 mock.module('../../packages/sandbox/dist/src/tree-fingerprint.js', {
   exports: {
-    hostGit: (_, cwd, args) => {
+    hostGit: (_, cwd, args, env) => {
+      assert.equal(env.GITHUB_TOKEN, undefined);
+      if (args[0] === 'fetch') {
+        assert.equal(cwd, root);
+        assert.equal(blobs.size, 7);
+        assert.deepEqual(args.slice(-2), ['https://github.com/' + repository, execution]);
+        assert.ok(
+          Object.values(env).includes(
+            'Authorization: Basic ' + Buffer.from('x-access-token:fixture-only').toString('base64'),
+          ),
+        );
+        checkout.push('fetch');
+        if (trial === 'missing revision') throw Error('fetch failed');
+        return Buffer.alloc(0);
+      }
+      assert.equal(env.GIT_CONFIG_COUNT, undefined);
+      if (args[0] === 'update-ref') {
+        assert.equal(cwd, root);
+        assert.deepEqual(args, ['update-ref', '--no-deref', 'refs/remotes/origin/main', main]);
+        checkout.push('destination');
+        if (trial === 'missing destination') throw Error('ref unavailable');
+        return Buffer.alloc(0);
+      }
+      if (args[0] === 'worktree') {
+        assert.equal(cwd, root);
+        assert.deepEqual(args, ['worktree', 'add', '-q', '-b', branch, worktree, execution]);
+        checkout.push('add');
+        if (trial === 'occupied branch') throw Error('occupied');
+        return Buffer.alloc(0);
+      }
       assert.deepEqual(args, cwd === root ? ['rev-parse', 'HEAD'] : ['symbolic-ref', 'HEAD']);
       if (cwd === root) return Buffer.from(main);
       assert.equal(cwd, worktree);
@@ -226,10 +261,16 @@ try {
   result = error.message;
 }
 if (trial === 'current review' || trial === 'approval withdrawn') {
+  assert.deepEqual(checkout, ['fetch', 'destination', 'add']);
   assert.equal(planReviews, 2);
   assert.equal(blobs.size, 7);
   assert.deepEqual(readdirSync(folder).sort(), ['brief.md', 'plan.md', 'spec.md', 'step.json']);
   for (const name of ['plan.md', 'spec.md'])
     assert.deepEqual(readFileSync(join(folder, name)), files[page + name]);
-} else assert.ok(!existsSync(folder));
+} else assert.deepEqual(inputs(), []);
+if (trial === 'missing revision') assert.deepEqual(checkout, ['fetch']);
+if (trial === 'missing destination') assert.deepEqual(checkout, ['fetch', 'destination']);
+if (trial === 'occupied branch') assert.deepEqual(checkout, ['fetch', 'destination', 'add']);
+if (['changed Plan', 'changed policy', 'approval on another commit', 'another launcher'].includes(trial))
+  assert.deepEqual(checkout, []);
 console.log(JSON.stringify({ result, calls }));

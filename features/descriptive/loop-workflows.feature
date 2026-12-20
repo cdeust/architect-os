@@ -78,6 +78,7 @@ Feature: the loop on GitHub is entered by a file that holds nothing and decided 
       | without a verified file digest      |
       | with the app key during generation  |
       | that exports the reporting head     |
+      | that replaces the original base     |
       | that confuses the two digests       |
       | that exports the unparsed branch    |
       | that disconnects the decision       |
