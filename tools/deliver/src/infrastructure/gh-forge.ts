@@ -138,6 +138,47 @@ export class GhForge implements Forge {
     ).data.viewer.login;
   }
 
+  /** A publication may only inherit both successful jobs from this very attempt. No earlier jobs fill gaps. */
+  verifyBuildJobs(run: number, attempt: number, destination: string): void {
+    const path = `repos/${this.repository}/actions/runs/${run}`;
+    this.read(
+      'run',
+      [path],
+      z.object({
+        id: z.literal(run),
+        run_attempt: z.literal(attempt),
+        head_sha: z.literal(destination),
+        head_branch: z.literal('main'),
+        event: z.literal('workflow_run'),
+        path: z.literal('.github/workflows/loop-stage.yml'),
+        status: z.literal('in_progress'),
+      }),
+    );
+    // Other jobs can still be running. Preserve only these extra fields until the named rows are selected.
+    const jobs = this.attemptJobs(
+      path,
+      attempt,
+      jobSchema().extend({
+        id: idSchema(),
+        run_id: z.unknown().optional(),
+        run_attempt: z.unknown().optional(),
+        head_sha: z.unknown().optional(),
+        status: z.unknown().optional(),
+      }),
+    );
+    const proof = z.object({
+      run_id: z.literal(run),
+      run_attempt: z.literal(attempt),
+      head_sha: z.literal(destination),
+      status: z.literal('completed'),
+      conclusion: z.literal('success'),
+    });
+    for (const name of ['loop / build', 'loop / deliver build / gate']) {
+      const [job, ...duplicates] = jobs.filter((row) => row.name === name);
+      if (!proof.safeParse(job).success || duplicates.length !== 0) throw new Error(failure('jobs'));
+    }
+  }
+
   run(
     hash: string,
     workflow: string,
@@ -204,13 +245,15 @@ export class GhForge implements Forge {
   }
 
   /** The jobs of one attempt, every page read; pages whose count or ids do not add up are refused. */
-  private attemptJobs(path: string, attempt: number): ForgeJob[] {
+  private attemptJobs(
+    path: string,
+    attempt: number,
+    row: z.ZodType<ForgeJob & { id: number }> = jobSchema().extend({ id: idSchema() }),
+  ): ForgeJob[] {
     const pages = this.read(
       'jobs',
       ['--paginate', '--slurp', `${path}/attempts/${attempt}/jobs?per_page=100`],
-      z
-        .array(z.object({ total_count: z.number(), jobs: z.array(jobSchema().extend({ id: idSchema() })) }))
-        .min(1),
+      z.array(z.object({ total_count: z.number(), jobs: z.array(row) })).min(1),
     );
     const rows = pages.flatMap((page) => page.jobs);
     // Every page states the total for this attempt. Repeated IDs can hide an omitted execution at the same count.

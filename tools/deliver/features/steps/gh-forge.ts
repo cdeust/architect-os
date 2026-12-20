@@ -69,7 +69,11 @@ Then('the gh run reports the first failed user step as {string}', function (name
 });
 
 /** The error of the call, when it threw. */
-const failureOf = (world: DeliverWorld): Error => world.state['portFailure'] as Error;
+function failureOf(world: DeliverWorld): Error {
+  const error = world.state['portFailure'];
+  assert.ok(error instanceof Error, 'the forge unexpectedly returned without a refusal');
+  return error;
+}
 
 function attempt(world: DeliverWorld, call: () => unknown): void {
   try {

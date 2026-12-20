@@ -85,7 +85,7 @@ interface Command {
   code?: number;
 }
 
-const commandOf = (world: DeliverWorld): Command => world.state['command'] as Command;
+export const commandOf = (world: DeliverWorld): Command => world.state['command'] as Command;
 
 const sha256Text = (text: string): string => createHash('sha256').update(text).digest('hex');
 
@@ -176,7 +176,12 @@ function planGreenRun(command: Command): void {
 }
 
 /** Re-writes the admission receipt and updates `steps/step/record.json` on a new `h1` pointing to `targetPath`. */
-function rebindReceiptTarget(command: Command, targetPath: string, targetBytes: Buffer, repo = REPO): void {
+export function rebindReceiptTarget(
+  command: Command,
+  targetPath: string,
+  targetBytes: Buffer,
+  repo = REPO,
+): void {
   const { git } = command;
   const parentHash = git.hashOf('p0');
   const parentTree = git.git(git.work, 'rev-parse', `${parentHash}^{tree}`).trim();
@@ -207,7 +212,7 @@ function rebindReceiptTarget(command: Command, targetPath: string, targetBytes: 
 }
 
 /** Commits `content` as the target description of the launcher of the command. */
-function commitTarget(command: Command, content: string | Buffer): void {
+export function commitTarget(command: Command, content: string | Buffer): void {
   const path = join(command.launcher, TARGET);
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, content);
@@ -225,6 +230,9 @@ function commitTarget(command: Command, content: string | Buffer): void {
 /** The target description of this repository, with the gate of the scenario as its gate command, and its changes. */
 function targetOf(command: Command): Record<string, unknown> {
   const target = JSON.parse(readFileSync(COMMITTED_TARGET, 'utf8')) as Record<string, unknown>;
+  // This fixture represents the operator CLI even when the real repository declares an App.
+  const [requires, identity] = holder(target, 'requires.identity');
+  requires[identity] = 'operator';
   const gateCommand = [
     process.execPath,
     join(command.home, 'run-gate.mjs'),
@@ -690,8 +698,17 @@ Given('the descriptive file of the delivery command is missing', function () {
  */
 async function run(world: DeliverWorld, argv: string, from: 'launcher' | 'worktree' | 'home'): Promise<void> {
   const command = commandOf(world);
-  const out = { stdout: '', stderr: '' };
-  const dependencies: DeliverDependencies = {
+  command.code = await runDeliver(commandDependencies(command, argv, from));
+}
+
+export function commandDependencies(
+  command: Command,
+  argv: string,
+  from: 'launcher' | 'worktree' | 'home',
+): DeliverDependencies {
+  command.stdout = '';
+  command.stderr = '';
+  return {
     argv: argv === '' ? [] : argv.split(' '),
     cwd: from === 'worktree' ? command.git.work : command.home,
     env: {
@@ -699,8 +716,8 @@ async function run(world: DeliverWorld, argv: string, from: 'launcher' | 'worktr
       ARCHITECT_OS_RUNTIME_ROOT: command.runtimeRoot,
       ...(from === 'launcher' ? { INIT_CWD: command.git.work } : {}),
     },
-    stdout: { write: (text: string) => void (out.stdout += text) },
-    stderr: { write: (text: string) => void (out.stderr += text) },
+    stdout: { write: (text: string) => void (command.stdout += text) },
+    stderr: { write: (text: string) => void (command.stderr += text) },
     git: command.gitProgram,
     gh: { program: command.gh.program, prefix: command.gh.prefix },
     // A timer that fires at once: the polls are not waited for.
@@ -709,9 +726,6 @@ async function run(world: DeliverWorld, argv: string, from: 'launcher' | 'worktr
     launcher: { root: command.launcher, target: TARGET },
     authorityRoot: command.authority,
   };
-  command.code = await runDeliver(dependencies);
-  command.stdout = out.stdout;
-  command.stderr = out.stderr;
 }
 
 Given('the delivery command is told its runtime root as a path that is not absolute', function () {

@@ -18,6 +18,13 @@ import { FileAdmissions } from './infrastructure/file-admissions.js';
 import { FileLog } from './infrastructure/file-log.js';
 import { GhForge } from './infrastructure/gh-forge.js';
 import { closedGit, forgeToken, GitRepository } from './infrastructure/git-repository.js';
+import {
+  buildAttempt,
+  requireBuildTarget,
+  HostedRepository,
+  refuseReplay,
+  type RestoredBuild,
+} from './infrastructure/hosted-delivery.js';
 import { hostTarget } from './infrastructure/host-target.js';
 import { launcherTarget, type Launcher } from './infrastructure/launcher-target.js';
 import { ProcessGate } from './infrastructure/process-gate.js';
@@ -162,6 +169,68 @@ export async function runHostedGate(
   } catch {
     // Neither exception details nor output from the candidate belong in the runner log.
     throw new Error(failure);
+  }
+}
+
+/** Internal composition for the protected job after restoreHostedBuild. No CLI switch chooses this authority. */
+export async function runHostedDelivery(deps: DeliverDependencies, restored: RestoredBuild): Promise<number> {
+  const { env, launcher, gh } = deps;
+  const refuse = (code: string) => {
+    deps.stderr.write(code + '\n');
+    return 1;
+  };
+  try {
+    const loaded = loadConfig(deps.config);
+    if (!loaded.ok || !hasAdmittedRun(env)) return refuse('BUILD_DELIVERY_CONTEXT_INVALID');
+    const build = buildAttempt(env, restored);
+    const { worktree, approved_sha256 } = restored.admission;
+    const host = { names: ['PATH'], env };
+    const described = launcherTarget(launcher, worktree, deps.git, host);
+    if (!described.ok) return refuse('BUILD_DELIVERY_TARGET_INVALID');
+    const { target, sha256 } = described;
+    requireBuildTarget(target, env['GITHUB_REPOSITORY']);
+    const admissions = new FileAdmissions(worktree, launcher.root, deps.authorityRoot);
+
+    const client = (name: string) =>
+      new GhForge(target.repository, gh.program, gh.prefix, launcher.root, { names: ['PATH', name], env });
+    const app = client('GH_TOKEN');
+    const actions = client('GITHUB_TOKEN');
+    const repository = new HostedRepository(actions, build, worktree, target.remote, deps.git, host, {
+      token: env['GH_TOKEN'] as string,
+      address: httpsAddress(target.repository),
+    });
+    const result = await deliver({ ...build.delivery, targetSha256: sha256 }, target, loaded.config, {
+      repository,
+      forge: {
+        canonicalName: app.canonicalName.bind(app),
+        identity: app.identity.bind(app),
+        openPullRequest: app.openPullRequest.bind(app),
+        run: actions.run.bind(actions),
+        rerunFailed: refuseReplay,
+      },
+      gate: repository.gate.bind(repository),
+      clock: new TimerClock(deps.setTimer),
+      log: new FileLog(loaded.config.log, env['ARCHITECT_OS_RUNTIME_ROOT']),
+      progress: new StreamProgress(deps.stderr),
+      admissions: {
+        receipt(name, digest) {
+          if (digest !== approved_sha256) return undefined;
+          const receipt = admissions.receipt(name, digest);
+          if (
+            receipt?.worktree.commit !== restored.result.parent ||
+            receipt.target.sha256 !== sha256 ||
+            !isLauncherTargetPath(launcher, receipt.target.path)
+          )
+            return undefined;
+          return receipt;
+        },
+      },
+      parseRecord: parseStepRecord,
+    });
+    deps.stdout.write(JSON.stringify(result) + '\n');
+    return result.outcome === 'delivered' ? 0 : 1;
+  } catch {
+    return refuse('BUILD_DELIVERY_REFUSED');
   }
 }
 
