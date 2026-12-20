@@ -3,7 +3,7 @@
   "slot": 4,
   "title": "From an approved intent to a Spec PR",
   "status": "ready",
-  "text": "§366: reserve the approved merge, run pinned Spec and send the reviewed files to the delivery App. Live proof pending.",
+  "text": "§381: the merge started Spec. Identity passed. Generation stopped before the App could open a Spec PR.",
   "practice": {
     "name": "Requirements & design",
     "pages": "p. 16"

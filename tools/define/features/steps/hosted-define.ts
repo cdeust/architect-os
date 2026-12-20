@@ -230,6 +230,7 @@ Then('the hosted Define reports the finding without asking for a decision', asyn
   const { host, config, run_id, files, calls } = exchange('open');
   assert.deepEqual(await driveHostedDefine(host, config), {
     status: 'needs_attention',
+    activity: { last_batch: 'none', reserved: 0, received: 0, account_refused: 0, receipt_refused: 0 },
     run_id,
     action: { kind: 'done', summary: '', outcome: { status: 'needs_attention', reasons: ['scope'] } },
   });
@@ -241,6 +242,7 @@ Then('a failed hosted Define stops before reading any document', async () => {
   const { host, config, run_id, files, calls } = exchange('failed');
   assert.deepEqual(await driveHostedDefine(host, config), {
     status: 'failed',
+    activity: { last_batch: 'none', reserved: 0, received: 0, account_refused: 0, receipt_refused: 0 },
     run_id,
     action: { kind: 'failed', step: 'verify', reason: 'failed check' },
   });

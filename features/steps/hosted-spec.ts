@@ -54,3 +54,27 @@ Then(
     );
   },
 );
+
+Then(
+  'the hosted Define outcome {string} emits only {string} and {string}',
+  (trial: string, code: string, categories: string) => {
+    const run = spawnSync(process.execPath, ['features/fixtures/define-refusal.mjs', trial], {
+      encoding: 'utf8',
+      cwd: ROOT,
+    });
+    assert.ifError(run.error);
+    const published = code === 'publish';
+    assert.equal(run.status, published ? 0 : 1, run.stderr);
+    assert.equal(run.stdout, published ? 'publish\n' : '');
+    const lines = [];
+    if (code.startsWith('SPEC_DEFINE_'))
+      lines.push(
+        JSON.stringify({
+          activity: { last_batch: 'judge', reserved: 4, received: 3, account_refused: 2, receipt_refused: 1 },
+          categories: categories === 'none' ? [] : categories.split(','),
+        }),
+      );
+    if (!published) lines.push(code);
+    assert.equal(run.stderr, lines.map((line) => line + '\n').join(''));
+  },
+);
