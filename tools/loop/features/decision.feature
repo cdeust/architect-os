@@ -23,6 +23,7 @@ Feature: the merge of an artifact into step/<name> decides the stage it triggers
       Examples:
         | history                                                                     | trigger                              |
         | merge intent                                                                | spec                                 |
+        | merge intent, then evidence for a longer name                               | spec                                 |
         | merge intent, then merge spec                                               | plan                                 |
         | merge intent, then merge spec, then merge plan                              | build                                |
         | merge intent, then merge spec as a squash                                   | plan                                 |
