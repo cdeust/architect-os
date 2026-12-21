@@ -69,6 +69,8 @@ export function stepRecordSchema() {
     // `spec.md` et `plan.md` : les documents d'un Plan, entrés au dossier de l'étape au §282.
     inputs: keyed(/^(brief\.md|step\.json|spec\.md|plan\.md|scout\.[a-z][a-z0-9-]{0,31}\.md)$/, digest()),
     tickets: ticketsSchema().optional(),
+    // Candidate Git tree before the host adds the Step folder. Bound checks only.
+    checked_tree: commit().optional(),
     // Les écarts que la construction a déclarés (`src/build-claims.ts`), absent quand son rapport n'en porte aucun
     // bloc : un bloc refusé (`valid` faux) n'en donne aucun ; sinon l'identifiant que l'hôte a donné à chacun, dans
     // l'ordre, et l'empreinte de la ligne que les revues ont reçue. Jamais leur texte.
@@ -466,6 +468,7 @@ export interface RecordParts {
   /** Le texte lu au départ de chaque fichier d'entrée, par nom de fichier. */
   inputs: Readonly<Record<string, string>>;
   tickets?: StepFile['tickets'];
+  checked_tree?: string;
   claims?: StepRecord['claims'];
   /** Le commit de la destination et l'empreinte de sa politique de revue, `"none"` sans politique. */
   reviewPolicy?: StepRecord['reviewPolicy'];
@@ -497,6 +500,7 @@ export function buildRecord(parts: RecordParts): StepRecord {
     ...(parts.report === undefined ? {} : { report_sha256: sha256(parts.report) }),
     inputs: digests(parts.inputs),
     ...(parts.tickets ? { tickets: parts.tickets } : {}),
+    ...(parts.checked_tree === undefined ? {} : { checked_tree: parts.checked_tree }),
     ...(parts.claims ? { claims: parts.claims } : {}),
     ...(parts.reviewPolicy ? { reviewPolicy: parts.reviewPolicy } : {}),
     ...(parts.targetSkills ? { targetSkills: parts.targetSkills } : {}),

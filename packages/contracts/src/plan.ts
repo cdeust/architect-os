@@ -105,6 +105,27 @@ export function parsePlanProposal(raw: unknown) {
     .parse(raw);
 }
 
+/** A host policy may bind each approved criterion to one mandatory check.
+ * Earlier checks in the Step are prerequisites. Spec never selects commands. */
+export interface AcceptanceCheck {
+  readonly id: string;
+  readonly check: string;
+}
+
+export function coversAcceptance(
+  bindings: readonly AcceptanceCheck[] | undefined,
+  acceptance: readonly string[] | undefined,
+  checks: readonly { readonly name: string }[],
+): boolean {
+  if (bindings === undefined) return true;
+  return (
+    bindings.length === acceptance?.length &&
+    bindings.every(
+      ({ id, check }, index) => id === acceptance[index] && checks.some(({ name }) => name === check),
+    )
+  );
+}
+
 export function parsePlanPolicy(raw: unknown) {
   return z
     .strictObject({

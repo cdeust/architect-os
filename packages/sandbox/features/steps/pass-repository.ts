@@ -358,3 +358,11 @@ Then(
 Then('the blobs the snapshot brings to the first commit are none', function () {
   assert.deepEqual(broughtBlobs(contract(this)), []);
 });
+
+Then('the paths changed since the saved tree are {string}', function (paths: string) {
+  const c = contract(this);
+  assert.deepEqual(
+    c.driver.repository.changedPaths(c.snapshot!.tree, c.driver.snapshot().tree),
+    paths.split(' '),
+  );
+});

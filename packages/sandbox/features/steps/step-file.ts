@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import type { ZodError } from 'zod';
+import { ZodError } from 'zod';
 import { parseStepFile, type StepFile } from '../../src/step-file.js';
 import { Then, When, stored } from './helpers.js';
 import {
@@ -173,9 +173,12 @@ When(
 Then('parsing the broken step file fails with {string}', function (message: string) {
   assert.throws(
     () => parseStepFile(stored(this, 'broken')),
-    (error: ZodError) => {
+    (error: unknown) => {
+      assert.ok(error instanceof ZodError);
       assert.deepEqual(
-        error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`),
+        error.issues.map((issue) =>
+          issue.path.length ? `${issue.path.join('.')}: ${issue.message}` : issue.message,
+        ),
         [message],
       );
       return true;

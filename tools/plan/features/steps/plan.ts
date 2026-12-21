@@ -738,14 +738,13 @@ Given('the proposal uses {string} criterion IDs', function (this: World, change:
   json(item.proposal, proposal);
 });
 
-Then('preparing the reviewed proposal refuses its coverage', function (this: World) {
+Then('Plan preparation reports {string}', function (this: World, message: string) {
   const item = scenario(this),
     define = readFileSync(item.define, 'utf8'),
     proposal = readFileSync(item.proposal, 'utf8'),
     policy = readFileSync(item.policy, 'utf8');
-  assert.throws(() => preparePlan({ define, proposal, policy }, readStepInputs(policy), loadPlanForm()), {
-    message: 'PLAN_COVERAGE_INVALID',
-  });
+  const inputs = readStepInputs(policy);
+  assert.throws(() => preparePlan({ define, proposal, policy }, inputs, loadPlanForm()), { message });
 });
 
 Then('the prepared Plan contains the normalized criteria in the supplied order', function (this: World) {
@@ -757,4 +756,36 @@ Then('the prepared Plan contains the normalized criteria in the supplied order',
     data.acceptance_ids,
     load(item.proposal).acceptance_ids.map((id: string) => id.trim()),
   );
+});
+
+Given('the host binds the Plan checks {string}', function (this: World, bindings: string) {
+  const item = scenario(this);
+  const policy = load(item.policy);
+  policy.step.checks = ['syntax', 'behavior'].map((name) => ({
+    name,
+    command: ['check', name],
+    limitSeconds: 60,
+  }));
+  policy.step.acceptanceChecks =
+    bindings === 'none'
+      ? []
+      : bindings.split(' ').map((row) => {
+          const [id, check] = row.split('=');
+          return { id, check };
+        });
+  json(item.policy, policy);
+});
+Then('the Step binds the two checks to the approved criteria', async function (this: World) {
+  const item = scenario(this);
+  const plan = item.preview!;
+  const summary = await launch(['summary', item.define, item.proposal, item.policy]);
+  assert.equal(summary.code, 0);
+  assert.match(summary.out, /AC-001.*requires.*syntax.*All earlier checks must pass first/);
+  assert.match(summary.out, /AC-002.*requires.*behavior.*All earlier checks must pass first/);
+  const step = plan.files['step.json']!;
+  assert.deepEqual(JSON.parse(step).acceptanceChecks, [
+    { id: 'AC-001', check: 'syntax' },
+    { id: 'AC-002', check: 'behavior' },
+  ]);
+  assert.equal(plan.manifest.files_sha256['step.json'], hash(step));
 });

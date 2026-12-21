@@ -19,7 +19,7 @@ export * from './text.js';
 export * from './intent.js';
 export * from './fold.js';
 export * from './spec-pipeline.js';
-export { ticketsSchema } from './tickets.js';
+export { acceptanceIdSchema, ticketsSchema } from './tickets.js';
 export {
   BEHAVIOR_CONTRACT_MAX_BYTES,
   readModernizationBehaviorContract,

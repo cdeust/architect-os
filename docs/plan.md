@@ -86,6 +86,20 @@ Step requires the separately issued host receipt `ARCHITECT_OS_STEP_EVIDENCE`, b
 
 The offline integration scenarios cover Define to Step (`features/integration/define-plan-step.feature`) and the full Define, Plan, admit-with-target, scripted Step and Deliver loop on a third-party fixture tree against a local bare repository and scripted forge client (`features/integration/third-party-delivery.feature`). See the [producer report](../SPEC-PLUG-PRODUCER.md) for the rejected projections from the named checkout. Automated exploration before approval and a live run against GitHub remain future work.
 
+### Bind acceptance criteria to checks
+
+In a supervised Plan, the operator can add `acceptanceChecks` to the host policy's `step`. For example, a target that declares `types` then `routes` can require both for the one criterion in a Plan.
+
+```json
+{
+  "acceptanceChecks": [{ "id": "AC-001", "check": "routes" }]
+}
+```
+
+Supply one entry per approved criterion in proposal order. A check may cover several criteria. Every named check must appear in `step.checks`. The external target's `requires.step.checks` must specify the same ordered commands, arguments and time limits. Choose a trusted checker with an independent expectation. The host can verify which command ran and its result. It cannot establish that the assertions are adequate.
+
+Review the bindings in the Plan summary. Changing the map requires a new approval. All checks remain mandatory. A failed prerequisite stops the sequence. A successful mapped check alone cannot authorize delivery. The host records the candidate tree in `record.json` and refuses a different tree at a check boundary or before commit, except for its own verified Step files. See [the scope and limitations](design/journal/399.md). Omit the field for the existing behavior.
+
 ### Check the files of a Plan against the code graph
 
 Codebase (ai-architect-mcp-codebase) reads the repository and builds its code graph. The host launches it, never Spec. Provision the binary once, on the host. The script downloads the archive that `tools/runtime/codebase-pins` names for this platform, checks its SHA-256, and has `gh attestation verify` check that it was built by the release workflow of Codebase at the tag of the pinned version. It then extracts the binary alone, checks its SHA-256 and installs it read-only in a folder that did not exist:

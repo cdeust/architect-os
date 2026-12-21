@@ -522,6 +522,10 @@ function verifiedTarget(targetPath: string, worktreeRoot: string, step: StepFile
     host.launcherTarget,
     refuse,
   );
+  // For a mapped criterion even the prerequisites are part of the proof.
+  // An external target must independently give the complete, ordered argv and limits.
+  if (step.acceptanceChecks && !isDeepStrictEqual(required, step.checks))
+    return refuse('ADMIT_TARGET_CHECK_CHANGED');
   if (checks !== 'none') {
     const available = new Set(step.checks.map((check) => check.name));
     if (!checks.every((name) => available.has(name))) return refuse('ADMIT_TARGET_CHECKS_MISSING');

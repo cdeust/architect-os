@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
 import {
+  coversAcceptance,
+  type AcceptanceCheck,
   parseDefinePlanningReply,
   parsePlanProposal,
   parseReviewedPlan,
@@ -30,6 +32,7 @@ export interface SessionView {
 export interface StepPolicyView {
   readonly build: SessionView;
   readonly scouts: readonly (SessionView & { readonly name: string })[];
+  readonly acceptanceChecks?: readonly AcceptanceCheck[] | undefined;
   readonly checks: readonly {
     readonly name: string;
     readonly command: readonly string[];
@@ -108,6 +111,8 @@ export function preparePlan(sources: PlanSources, inputs: StepInputs, form: Plan
       handoff.acceptance.some(({ id }, index) => id !== proposal.acceptance_ids[index]))
   )
     throw new Error('PLAN_COVERAGE_INVALID');
+  if (!coversAcceptance(inputs.step.acceptanceChecks, proposal.acceptance_ids, inputs.step.checks))
+    throw new Error('PLAN_CHECK_COVERAGE_INVALID');
   const obligations =
     inputs.behavior === undefined
       ? {}

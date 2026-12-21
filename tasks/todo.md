@@ -20,6 +20,17 @@ Review. The proxy and hosted Spec suites went from 11 failures to 128 passes. Th
 
 Seven of 59 focused scenarios failed before the change. All 59 passed after it. The broader selection passed 961 scenarios and 3,787 steps. All 12 targeted mutations of the status projection were detected. The real process adapter installed dependencies and compiled locally. The entry tests simulated the forge, preparation processes and sessions. The [GitHub run](../docs/design/journal/397.md) ended at review before this change. A fresh hosted cycle must still demonstrate the delivery draft.
 
+## Resolve the seven surviving mutations on #378
+
+- [x] Trace both Linux failures to the mutation verdict and inspect each replacement.
+- [x] Check the precise Plan and Step refusals, including a missing acceptance list.
+- [x] Pass the checked tree through the host and verify field omission at the record boundary.
+- [x] Run the scenarios and mutation checks before pushing the draft update.
+
+### Review
+
+The [Linux Gate](https://github.com/cdeust/architect-os/actions/runs/50774495624/job/156710465145) reported seven survivors. The focused run reproduced all seven among 22 mutations. Removing two redundant conditions eliminated eight mutations. Tests detected all 14 remaining mutations with no runtime errors or exclusions. All 661 focused scenarios passed. The broader selection passed 1,480 scenarios and 5,928 steps. Independent review found no blocker. The full Gate still needs to run on GitHub.
+
 ## Use the selected model’s output capacity in hosted planning
 
 - [x] Trace the two failed runs and the origin of the shared fixed value.

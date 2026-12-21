@@ -570,3 +570,50 @@ Feature: the checks of a step, played by the host between the build and the revi
       """
       {"outcome":"passed","scouts":{"alpha":{"model":"claude-haiku-5-5","completed":true,"exitCode":0,"verified":2,"rejected":0,"open":1,"costUsd":0.0625,"costByModel":{"claude-haiku-5-5":0.0625}},"beta":{"model":"claude-haiku-5-5","completed":true,"exitCode":0,"verified":0,"rejected":4,"open":1,"costUsd":0.0625,"costByModel":{"claude-haiku-5-5":0.0625}}},"build":{"completed":true,"exitCode":0,"stopped":false,"answers":1,"turns":3,"durationSeconds":12,"costUsd":0.5625,"cacheReadPerAnswer":1000,"costByModel":{"claude-haiku-4-5":0.0625,"claude-sonnet-5-5":0.5}},"checks":{"types":{"exitCode":0,"stopped":false,"durationSeconds":0,"passed":true}},"reviews":{"alpha":{"model":"claude-opus-5-5","verdict":"accept","exitCode":0,"blocks":false,"findings":0,"costUsd":0.25,"costByModel":{"claude-opus-5-5":0.25}}},"costUsd":0.9375,"costByModel":{"claude-haiku-4-5":0.0625,"claude-haiku-5-5":0.125,"claude-opus-5-5":0.25,"claude-sonnet-5-5":0.5},"record":"steps/demo/record.json","commit":"0000000000000000000000000000000000000001"}
       """
+
+  Rule: The checked candidate must reach the pass commit unchanged
+
+    Background:
+      Given a step folder
+      And the Step binds its acceptance criterion to the second of two checks
+      And the build session writes the fixture "session.jsonl"
+
+    Scenario: A successful pass keeps the candidate tree and the private commit proof
+      When I run the step with the arguments "<folder>"
+      Then the step exits with 0
+      And the checks started were "npm run types, npm run lint"
+      And the host keeps the exact completion proof of the pass "demo"
+      And the bound Step records the checked tree
+
+    Scenario: A failed prerequisite prevents the mapped check
+      Given the check 1 ends with the exit code 1
+      When I run the step with the arguments "<folder>"
+      Then the step exits with 1
+      And the checks started were "npm run types"
+      And the step folder has no file "check.lint.json"
+
+    Scenario: The candidate changes during the first check
+      Given the check 1 is held until I end it
+      When I start the step with the arguments "<folder>"
+      And I wait for the check 1 to start
+      And the candidate changes during the bound check
+      And I end the check 1
+      And I wait for the step to finish
+      Then the step exits with 2
+      And the step stderr is "architect-os step: PASS_CHECKED_TREE_CHANGED"
+      And the checks started were "npm run types"
+      And the step published nothing
+
+    Scenario: A different candidate cannot be committed alongside a genuine report
+      Given the candidate will change when the host publishes its report
+      When I run the step with the arguments "<folder>"
+      Then the step exits with 2
+      And the step stderr is "architect-os step: PASS_CHECKED_TREE_CHANGED"
+      And the work branch of the step is still at its start commit
+
+    Scenario: The host refuses drift after checks before publishing a report
+      Given the candidate changes after the checks before publication
+      When I run the step with the arguments "<folder>"
+      Then the step exits with 2
+      And the step stderr is "architect-os step: PASS_CHECKED_TREE_CHANGED"
+      And the step published nothing
