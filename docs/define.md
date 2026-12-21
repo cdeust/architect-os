@@ -28,6 +28,8 @@ Plan and Build recover that reservation from the validated first-parent history.
 
 The [hosted producer manifest](../tools/define/producer.json) pins the revision, sizes and digests of the MCP bundle, its package manifest and the skill configuration. [Provisioning](../scripts/provision-spec.mjs) verifies all three. For `STAGE=spec`, the [hosted driver](../scripts/hosted-spec.mjs) uses federated credentials in memory and stops after independent Define review. A question or an unresolved review prevents publication. On success, the App proposes `spec.md`, `define.json` and `define-review.json` together under `steps/_review/<name>/`. The developer reviews that PR before the loop can select Plan. The job leaves `steps/<name>/` available for Step evidence.
 
+The [integrated replay](design/journal/400.md) used the hosted manifest and Codebase 0.15.0 to check the original intent, the Define review and a new Plan session through Build intake. Start a new session when changing the producer. The saved session binds the original bundle digest.
+
 The [hosted preset](../tools/plan/models.json) assigns Spec and Plan drafting to Fable 5.2 and independent review to Opus 5.5. Sonnet 5.5 provides a second judgment on architecture claims. Intent delivery publishes the supplied text. It makes no drafting call. The hosted request keeps the producer’s standard feature scope. For [Spec and Plan](design/journal/395.md), the proxy uses the capacity advertised by each selected model. The section prompt keeps the producer’s character allowance. Only a complete stream ending with `end_turn` can pass the receipt checks. A `max_tokens` stop ends the attempt without publishing a partial Spec.
 
 ### What the Plan job receives

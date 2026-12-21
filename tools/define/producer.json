@@ -1,9 +1,9 @@
 {
-  "commit": "a7277de4b8d29b7f2c144cf9e0108f15bc9dc934",
+  "commit": "02a5c943a27633917973fee3af9d4dbf4aab1e67",
   "files": {
     "mcp-server/index.js": {
-      "bytes": 3952484,
-      "sha256": "3f204aeb00bb7906e77dd6b53a3df0f93a3acd3c90b909f25cf9315ce840befe"
+      "bytes": 3955447,
+      "sha256": "d0ee46c5261f76063bbde80b5d77ddaf20fdc9b9360e448a32238d0d7eae7dcd"
     },
     "mcp-server/package.json": {
       "bytes": 534,
