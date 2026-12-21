@@ -171,6 +171,7 @@ const INTENT_DELIVERY = 'intent-delivery.yml';
 const DELIVERY_KEY = 'AOS_DELIVERY_APP_PRIVATE_KEY';
 
 const STAGE_DELIVERY = 'stage-delivery.yml';
+const PULL_REQUEST_DELIVERY = 'pull-request-delivery.yml';
 const BUILD_DELIVERY = 'build-delivery.yml';
 const DELIVERY_CALL = './.github/workflows/stage-delivery.yml';
 const DELIVERY_SECRET = { [DELIVERY_KEY]: '${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}' };
@@ -208,6 +209,70 @@ function assertIntentCaller(doc: Workflow): void {
         uses: DELIVERY_CALL,
         with: { step: '${{ inputs.step }}' },
         secrets: DELIVERY_SECRET,
+      },
+    },
+  });
+}
+
+/**
+ * The session's entry to the App (docs/design/journal/404.md): the owner alone, from main, in the delivery
+ * environment, with a token that writes pull requests of this repository and nothing else. Every input reaches the
+ * script by its environment.
+ */
+function assertPullRequestDelivery(doc: Workflow): void {
+  const script = doc.jobs['publish']?.steps?.[1]?.run;
+  assert.ok(script && !script.includes('${{'), 'the publisher must use only its fixed environment');
+  const input = (description: string) => ({ description, type: 'string', required: true });
+  assert.deepEqual(doc, {
+    name: 'Pull request delivery',
+    on: {
+      workflow_dispatch: {
+        inputs: {
+          branch: input('Pushed branch of this repository'),
+          head_sha: input('Full SHA of the commit the branch is at'),
+          title: input('Title of the pull request'),
+          body: input('Body of the pull request in Markdown'),
+          draft: { description: 'Open as a draft', type: 'boolean', default: false },
+        },
+      },
+    },
+    permissions: {},
+    jobs: {
+      publish: {
+        if: "github.repository == 'cdeust/architect-os' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.ref == 'refs/heads/main'",
+        permissions: {},
+        environment: 'delivery',
+        'runs-on': 'ubuntu-24.04',
+        'timeout-minutes': 5,
+        steps: [
+          {
+            name: 'Mint a repository-scoped PR token',
+            id: 'app',
+            uses: 'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc',
+            with: {
+              'client-id': '${{ vars.AOS_DELIVERY_APP_CLIENT_ID }}',
+              'private-key': '${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}',
+              owner: 'cdeust',
+              repositories: 'architect-os',
+              'permission-contents': 'read',
+              'permission-pull-requests': 'write',
+            },
+          },
+          {
+            name: 'Open and verify the pull request',
+            env: {
+              GH_TOKEN: '${{ steps.app.outputs.token }}',
+              APP_SLUG: '${{ steps.app.outputs.app-slug }}',
+              BRANCH: '${{ inputs.branch }}',
+              HEAD_SHA: '${{ inputs.head_sha }}',
+              TITLE: '${{ inputs.title }}',
+              BODY: '${{ inputs.body }}',
+              DRAFT: '${{ inputs.draft }}',
+            },
+            shell: 'bash',
+            run: script,
+          },
+        ],
       },
     },
   });
@@ -389,9 +454,15 @@ function eventsOfPrivileged(files: Record<string, string>): Record<string, strin
       ...secrets.filter((name) => !RULE_IDENTIFIER.test(name)),
       ...keys(doc).filter((key) => STORED_CREDENTIAL.test(key)),
     ];
-    const delivery =
-      file === DELIVERY || file === INTENT_DELIVERY || file === STAGE_DELIVERY || file === BUILD_DELIVERY;
+    const delivery = [
+      DELIVERY,
+      INTENT_DELIVERY,
+      STAGE_DELIVERY,
+      BUILD_DELIVERY,
+      PULL_REQUEST_DELIVERY,
+    ].includes(file);
     if (file === BUILD_DELIVERY) assertBuildDelivery(doc);
+    else if (file === PULL_REQUEST_DELIVERY) assertPullRequestDelivery(doc);
     else if (file === INTENT_DELIVERY) assertIntentCaller(doc);
     else if (delivery) assertDelivery(doc, file === STAGE_DELIVERY);
     assert.deepEqual(credentials, delivery ? [DELIVERY_KEY] : [], `${file} names an unexpected credential`);
@@ -500,6 +571,11 @@ const MAIN_BREAKS: Record<string, (yaml: string) => string> = {
     at(yaml, "STAGE: ${{ inputs.stage || 'spec' }}", 'STAGE: plan'),
   'that grants content writes to the stage App': (yaml) =>
     at(yaml, 'permission-contents: read', 'permission-contents: write'),
+  'without the condition on who runs it again': (yaml) =>
+    at(yaml, '      && github.triggering_actor == github.repository_owner\n', ''),
+  'that writes an input into its shell': (yaml) =>
+    at(yaml, 'git/ref/heads/$BRANCH', 'git/ref/heads/${{ inputs.branch }}'),
+  'that covers every installed repository': (yaml) => at(yaml, '          repositories: architect-os\n', ''),
   'that prepares a different commit': (yaml) => at(yaml, 'ref: ${{ github.sha }}', 'ref: main'),
   'that requests every installed repository': (yaml) => at(yaml, '          repositories: aos-witness\n', ''),
   'that requests check publication': (yaml) =>

@@ -1,0 +1,28 @@
+name: Owner approval
+
+# The notice that wakes the resolver when the owner's approval comes after the gate and the review
+# (docs/design/journal/404.md). GitHub runs `pull_request_review` from the merge commit of the pull request, so this
+# file is the pull request's, like claude-review-request.yml: it asks for nothing and holds nothing. Its completion
+# starts pipeline-after-merge.yml on `workflow_run`, which GitHub serves from the default branch; that one believes
+# the head commit GitHub gives in the event, and reads the approval by the API. A pull request that changes this file
+# changes when the resolver looks, never what it needs to merge.
+# source: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request_review
+on:
+  pull_request_review:
+    types: [submitted]
+
+permissions: {}
+
+jobs:
+  notice:
+    name: Owner approval
+    # A review that approves nothing, or goes to another base, skips the job: a skipped run wakes no resolver.
+    if: >-
+      github.event.review.state == 'approved'
+      && github.event.review.user.login == github.repository_owner
+      && github.event.pull_request.base.ref == 'main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 1 # source: operational cap; the job runs one command that does nothing.
+    steps:
+      - name: Wake the resolver of the default branch
+        run: 'true'

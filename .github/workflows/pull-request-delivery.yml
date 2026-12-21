@@ -1,0 +1,121 @@
+name: Pull request delivery
+
+# A working session pushes a branch with the owner's credential, then asks the delivery App to open its pull request
+# into main: GitHub lets nobody approve a pull request they opened, and main needs the approval of its code owner
+# (.github/CODEOWNERS, docs/design/ruleset-main.json, docs/design/journal/404.md).
+#   gh workflow run pull-request-delivery.yml --ref main -f branch=<branch> -f head_sha=<sha> -f title=<title> \
+#     -f body="$(cat <file>)" -f draft=false
+# The branch must be on the remote at that commit. Nothing of it is checked out or run here. A rerun finds the pull
+# request it opened. A draft is marked ready with the owner's credential (gh pr ready): the App needs no right for it.
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Pushed branch of this repository
+        type: string
+        required: true
+      head_sha:
+        description: Full SHA of the commit the branch is at
+        type: string
+        required: true
+      title:
+        description: Title of the pull request
+        type: string
+        required: true
+      body:
+        description: Body of the pull request in Markdown
+        type: string
+        required: true
+      draft:
+        description: Open as a draft
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  publish:
+    if: >-
+      github.repository == 'cdeust/architect-os'
+      && github.actor == github.repository_owner
+      && github.triggering_actor == github.repository_owner
+      && github.ref == 'refs/heads/main'
+    permissions: {}
+    environment: delivery
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5 # source: operational cap; a few API calls.
+    steps:
+      - name: Mint a repository-scoped PR token
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.AOS_DELIVERY_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}
+          owner: cdeust
+          repositories: architect-os
+          permission-contents: read
+          permission-pull-requests: write
+      - name: Open and verify the pull request
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          BRANCH: ${{ inputs.branch }}
+          HEAD_SHA: ${{ inputs.head_sha }}
+          TITLE: ${{ inputs.title }}
+          BODY: ${{ inputs.body }}
+          DRAFT: ${{ inputs.draft }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          refuse() { echo "::error title=Pull request delivery::$1"; exit 1; }
+          [[ -n "$GH_TOKEN" && "$APP_SLUG" == aos-livraison-cdeust ]] || refuse DELIVERY_APP_INVALID
+          # A closed set of characters: the name goes into the path and the query of the calls below.
+          [[ "$BRANCH" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$ && "$BRANCH" != *..* && "$BRANCH" != main ]] ||
+            refuse DELIVERY_BRANCH_INVALID
+          [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || refuse DELIVERY_HEAD_INVALID
+          [[ "$TITLE" =~ [^[:space:]] && "$TITLE" != *$'\n'* && "$BODY" =~ [^[:space:]] ]] || refuse DELIVERY_TEXT_INVALID
+          [[ "$DRAFT" == true || "$DRAFT" == false ]] || refuse DELIVERY_DRAFT_INVALID
+          repo=repos/cdeust/architect-os
+          author="${APP_SLUG}[bot]"
+          at_head() {
+            local actual
+            actual=$(gh api "$repo/git/ref/heads/$BRANCH" --jq .object.sha) || refuse DELIVERY_BRANCH_UNREAD
+            [[ "$actual" == "$HEAD_SHA" ]] || refuse DELIVERY_BRANCH_MOVED
+          }
+          at_head
+          # A rerun may have lost the response to the POST: the open pull request of the App is taken again. One the
+          # App opened on this commit and somebody closed is a decision, never reopened here. One another account
+          # holds open must be closed first: GitHub keeps one open pull request per branch and base.
+          found=$(gh api "$repo/pulls?state=all&head=cdeust:$BRANCH&base=main&per_page=100" |
+            jq -er --arg author "$author" --arg sha "$HEAD_SHA" '
+              if type != "array" then error("invalid response") else
+                map(select(.state == "open")) as $open |
+                if ($open | length) > 1 then error("multiple pull requests")
+                elif ($open | length) == 1 then
+                  if $open[0].user.login == $author then $open[0].number else "other" end
+                elif any(.[]; .user.login == $author and .head.sha == $sha) then "closed"
+                else "new" end
+              end') || refuse DELIVERY_LIST_UNREAD
+          opened=false
+          case "$found" in
+            other) refuse DELIVERY_OPEN_BY_ANOTHER_AUTHOR ;;
+            closed) refuse DELIVERY_ALREADY_DECIDED ;;
+            new)
+              opened=true
+              # -f sends the text as it is; -F would read a file for a value that begins with an at sign.
+              found=$(gh api "$repo/pulls" -f base=main -f head="$BRANCH" -f title="$TITLE" -f body="$BODY" \
+                -F draft="$DRAFT" --jq .number) || refuse DELIVERY_NOT_OPENED ;;
+          esac
+          [[ "$found" =~ ^[1-9][0-9]*$ ]] || refuse DELIVERY_NUMBER_INVALID
+          # The draft state is compared when this run opened the pull request: later it may have been marked ready.
+          state=$(gh api "$repo/pulls/$found" | jq -er --arg author "$author" --arg repo "$GITHUB_REPOSITORY" \
+            --arg branch "$BRANCH" --arg sha "$HEAD_SHA" --argjson opened "$opened" --argjson draft "$DRAFT" '
+            if .user.login == $author and .user.type == "Bot" and .state == "open" and
+              .base.repo.full_name == $repo and .base.ref == "main" and
+              .head.repo.full_name == $repo and .head.ref == $branch and .head.sha == $sha and
+              (.draft | type) == "boolean" and (($opened | not) or .draft == $draft)
+            then (if .draft then "draft" else "ready" end) else error("another pull request") end') ||
+            refuse DELIVERY_NOT_VERIFIED
+          at_head
+          printf '[Pull request #%s](%s/%s/pull/%s) at %s, %s.\n' "$found" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" \
+            "$found" "$HEAD_SHA" "$state" >> "$GITHUB_STEP_SUMMARY"

@@ -63,6 +63,13 @@ const pull = (changed: Record<string, unknown> = {}, labels: string[] = []): Rec
   ...changed,
 });
 
+/** The delivery App as GitHub gives the author of its pull requests (#384, read on 22 December 2026). */
+const APP = {
+  user: { login: 'aos-livraison-cdeust[bot]', id: 366754102, type: 'Bot' },
+  author_association: 'NONE',
+};
+const app = (changed: object) => pull({ ...APP, user: { ...APP.user, ...changed } });
+
 type Run = Record<string, unknown>;
 type Job = Record<string, unknown>;
 
@@ -234,6 +241,20 @@ const SITUATIONS: Record<string, [string, Record<string, string>]> = {
     REVIEW,
     answers(REVIEW, [pull({ number: 8, author_association: 'NONE' }), pull()]),
   ],
+  // The delivery App, to which GitHub gives no association (journal, §404): its login, its number and its type.
+  'a pull request of the delivery App': [REVIEW, answers(REVIEW, [pull(APP)])],
+  'a security review asked by the delivery App': [SECURITY, answers(SECURITY, [pull(APP)])],
+  'a draft of the delivery App': [REVIEW, answers(REVIEW, [pull({ ...APP, draft: true })])],
+  'a pull request of the delivery App into another branch': [
+    REVIEW,
+    answers(REVIEW, [pull({ ...APP, base: { ref: 'step/demo', repo: { full_name: 'o/r' } } })]),
+  ],
+  'an account under the login of the delivery App': [REVIEW, answers(REVIEW, [app({ type: 'User' })])],
+  'another App under the login of the delivery App': [REVIEW, answers(REVIEW, [app({ id: 1 })])],
+  'another App under the number of the delivery App': [
+    REVIEW,
+    answers(REVIEW, [app({ login: 'other[bot]' })]),
+  ],
   'a pull request of a contributor': [REVIEW, answers(REVIEW, [pull({ author_association: 'CONTRIBUTOR' })])],
   'a pull request of a first-time contributor': [
     REVIEW,
@@ -344,7 +365,7 @@ Then('the budget gives the pull request and no skip, and nothing else', function
 
 /** The table of scripts/ci_review_runs.py: what one model call is spent on, and who may start one. */
 Then(
-  'the reader of the review runs spends one call per head on the review, one per pull request on the security review, and trusts the owner, members and collaborators alone',
+  'the reader of the review runs spends one call per head on the review, one per pull request on the security review, and trusts the owner, members, collaborators and the delivery App alone',
   function () {
     const ran = spawnSync(
       'python3',
@@ -354,7 +375,7 @@ Then(
           'import json, os, sys',
           'sys.path.insert(0, os.environ["SCRIPTS"])',
           'import ci_review_runs as m',
-          'print(json.dumps({"reviews": m.REVIEWS, "trusted": sorted(m.TRUSTED)}))',
+          'print(json.dumps({"reviews": m.REVIEWS, "trusted": sorted(m.TRUSTED), "app": m.DELIVERY_APP}))',
         ].join('\n'),
       ],
       {
@@ -370,8 +391,10 @@ Then(
     const table = JSON.parse(ran.stdout) as {
       reviews: Record<string, Record<string, unknown>>;
       trusted: string[];
+      app: unknown;
     };
     assert.deepEqual(table.trusted, ['COLLABORATOR', 'MEMBER', 'OWNER']);
+    assert.deepEqual(table.app, APP.user);
     assert.deepEqual(
       Object.fromEntries(
         Object.entries(table.reviews).map(([file, names]) => [file, Object.keys(names).sort()]),

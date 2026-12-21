@@ -748,7 +748,7 @@ const BOT_FEDERATION = {
 };
 /** The model of a session, read by a step `model` from .github/claude/models.json (features/descriptive/claude-models.feature). */
 const MODEL = '--model "${{ steps.model.outputs.name }}"';
-const BOTS = 'claude[bot],chatgpt-codex-connector[bot],dependabot[bot]';
+const BOTS = 'claude[bot],chatgpt-codex-connector[bot],dependabot[bot],aos-livraison-cdeust[bot]';
 /**
  * The three actions, by the name of their workflow file: the directory of their managed settings, where it is checked
  * out, the command that installs it, the names of the steps, and every input of the action to the letter, but the

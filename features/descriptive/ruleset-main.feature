@@ -1,13 +1,13 @@
 Feature: The committed description of the ruleset of main
   docs/design/ruleset-main.json is the body that recreates the ruleset GitHub applies to `main`
-  (docs/infrastructure.md, "How a pull request reaches main"): a pull request is required, both jobs of the gate are
-  required, the branch is neither deleted nor rewritten, and no actor bypasses. The scenarios read the committed
+  (docs/infrastructure.md, "How a pull request reaches main"): a pull request is required, its code owner approves the
+  commits it merges (docs/design/journal/404.md), both jobs of the gate are required, the branch is neither deleted nor rewritten, and no actor bypasses. The scenarios read the committed
   file, not the setting of the repository: a copy that weakens it is refused here, and a change of the setting
   itself is seen by whoever compares the two (same section).
 
-  Scenario: the committed ruleset of main has no bypass and requires a pull request and the gate
+  Scenario: the committed ruleset of main has no bypass and requires a pull request, the approval of the code owner and the gate
     Given the committed description of the ruleset of main
-    Then it describes a ruleset that no actor bypasses and that requires a pull request and the gate
+    Then it describes a ruleset that no actor bypasses and that requires a pull request, the approval of the code owner and the gate
 
   Scenario Outline: a ruleset of main <kind> is refused
     Given the committed description of the ruleset of main
@@ -39,9 +39,13 @@ Feature: The committed description of the ruleset of main
       | that takes a check from one app only                     | Unrecognized key: \"integration_id\"                                                                 |
       | that does not require the checks when the ref is created | the checks are not required when the ref is created                                                  |
       | that allows the merge commit alone                       | the resolver merges by squash, which the ruleset does not allow                                      |
-      | that requires one approval                               | rules.3.parameters.required_approving_review_count is not the value decided on 26 November 2026      |
-      | that requires a branch up to date                        | rules.2.parameters.strict_required_status_checks_policy is not the value decided on 26 November 2026 |
-      | under another name                                       | name is not the value decided on 26 November 2026                                                    |
-      | with its rules in another order                          | rules.0.type is not the value decided on 26 November 2026                                            |
+      | that requires no approval                                | a pull request merges without an approval                                                            |
+      | that takes the approval of any account                   | the approval of the code owner is not required                                                       |
+      | that keeps an approval after a push                      | an approval stands for commits pushed after it                                                       |
+      | that requires another account to approve the last push   | the last push needs the approval of another account, which main does not have: nothing could merge   |
+      | that requires two approvals                              | rules.3.parameters.required_approving_review_count is not the value decided on 22 December 2026      |
+      | that requires a branch up to date                        | rules.2.parameters.strict_required_status_checks_policy is not the value decided on 22 December 2026 |
+      | under another name                                       | name is not the value decided on 22 December 2026                                                    |
+      | with its rules in another order                          | rules.0.type is not the value decided on 22 December 2026                                            |
       | that says disabled, then active                          | the text is not the canonical form of what it parses to: a key written twice                         |
       | on one line                                              | the text is not the canonical form of what it parses to                                              |

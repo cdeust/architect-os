@@ -18,8 +18,8 @@
       "lane": "host",
       "to": "pr",
       "kind": "call",
-      "text": "deliver opens the pull request from the work branch; it never merges and never pushes main.",
-      "paths": ["tools/deliver/src/application/deliver.ts"]
+      "text": "The delivery App opens the pull request, from deliver or for a session, so the owner can approve it; it never merges.",
+      "paths": ["tools/deliver/src/application/deliver.ts", ".github/workflows/pull-request-delivery.yml"]
     },
     {
       "id": "gate",
@@ -85,8 +85,8 @@
       "lane": "pr-files",
       "to": "main-files",
       "kind": "call",
-      "text": "Each completed gate or review wakes the resolver, which runs from the files of main.",
-      "paths": [".github/workflows/pipeline-after-merge.yml"],
+      "text": "Each completed gate or review, and each approval of the owner, wakes the resolver, which runs from the files of main.",
+      "paths": [".github/workflows/pipeline-after-merge.yml", ".github/workflows/owner-approval.yml"],
       "job": { "workflow": ".github/workflows/pipeline-after-merge.yml", "name": "resolve" }
     },
     {
@@ -94,7 +94,7 @@
       "row": 8,
       "lane": "main-files",
       "kind": "note",
-      "text": "It needs the gate's success, signed by main's gate-run.yml, and Claude's approval of the same head; no Codex verdict.",
+      "text": "It needs the gate's success, signed by main's gate-run.yml, and the approvals of Claude and of the owner on the same head.",
       "paths": [".github/workflows/pipeline-after-merge.yml"],
       "bricks": ["delivery-gate", "required-verdict"]
     },
@@ -104,7 +104,7 @@
       "lane": "main-files",
       "to": "main",
       "kind": "call",
-      "text": "It merges with the head pinned; the ruleset of main requires a pull request and the two checks, with no bypass.",
+      "text": "It merges with the head pinned; the ruleset requires a pull request, the code owner and the two checks, with no bypass.",
       "paths": ["docs/design/ruleset-main.json", ".github/workflows/pipeline-after-merge.yml"]
     },
     {

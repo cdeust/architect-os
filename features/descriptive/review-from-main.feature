@@ -34,6 +34,7 @@ Feature: the Claude reviews run from the files of the default branch
       | stage-delivery.yml         | workflow_call                   |
       | build-delivery.yml         | workflow_call                   |
       | loop-stage.yml             | workflow_run                    |
+      | pull-request-delivery.yml  | workflow_dispatch               |
 
   Scenario: only the named jobs may ask for an identity token
     An identity token in a job is what a federation rule exchanges: the job of the broker, the model job of each
@@ -101,6 +102,16 @@ Feature: the Claude reviews run from the files of the default branch
       | build-delivery.yml         | that skips the Build Gate                               |
       | build-delivery.yml         | that mixes Build attempts                               |
       | build-delivery.yml         | started by a pull request event too                     |
+      | pull-request-delivery.yml  | started by a pull request event too                     |
+      | pull-request-delivery.yml  | without the delivery environment                        |
+      | pull-request-delivery.yml  | that can publish from a tag                             |
+      | pull-request-delivery.yml  | without the owner condition                             |
+      | pull-request-delivery.yml  | without the condition on who runs it again              |
+      | pull-request-delivery.yml  | that exposes the delivery key to the shell              |
+      | pull-request-delivery.yml  | that grants content writes to the stage App             |
+      | pull-request-delivery.yml  | that covers every installed repository                  |
+      | pull-request-delivery.yml  | that writes an input into its shell                     |
+      | owner-approval.yml         | that asks for the delivery key elsewhere                |
       | watch.yml                  | that asks for the delivery key elsewhere                |
       | claude-review.yml          | started by a pull request event too                     |
       | loop-stage.yml             | started by a pull request event too                     |

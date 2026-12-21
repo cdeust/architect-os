@@ -419,7 +419,10 @@ const FAULTS: Record<string, (root: string) => void> = {
   ),
   'the resolver is woken by the push entry too': edits(
     RESOLVER,
-    swap('workflows: [gate, PR Review]', 'workflows: [gate, gate-push, PR Review]'),
+    swap(
+      'workflows: [gate, PR Review, Owner approval]',
+      'workflows: [gate, gate-push, PR Review, Owner approval]',
+    ),
   ),
   'the resolver reads the runs of the push entry': edits(
     RESOLVER,

@@ -1358,15 +1358,15 @@ label = 12 mono
 <!-- brick approval-gates -->
 <g id="brick-approval-gates" role="group" aria-label="Gates: receipt, ruleset, resolver · ready" data-status="ready">
 <title>Gates: receipt, ruleset, resolver · ready</title>
-<desc>No builder session without a sealed receipt; main by pull request only, no bypass; gate-run.yml signs each run; the resolver merges on a green gate.</desc>
+<desc>No builder session without a sealed receipt; main by pull request its code owner approved, no bypass; gate-run.yml signs each run; the resolver merges.</desc>
 <path d="M86 7962H526Q536 7962 536 7972V8122Q536 8148 510 8148H76Q66 8148 66 8138V7982Q66 7962 86 7962Z" fill="#e2ddd6"/>
 <path d="M84 7956H524Q534 7956 534 7966V8116Q534 8142 508 8142H74Q64 8142 64 8132V7976Q64 7956 84 7956Z" fill="#f8f7f2" stroke="#dad5ce"/>
 <rect x="88" y="7977" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
 <text x="106" y="7988" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
 <text x="88" y="8018" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Gates: receipt, ruleset, resolver</text>
 <text x="88" y="8044" data-type-role="brick-text" font-size="15" fill="#4b4038">No builder session without a sealed receipt; main by pull</text>
-<text x="88" y="8064" data-type-role="brick-text" font-size="15" fill="#4b4038">request only, no bypass; gate-run.yml signs each run; the</text>
-<text x="88" y="8084" data-type-role="brick-text" font-size="15" fill="#4b4038">resolver merges on a green gate.</text>
+<text x="88" y="8064" data-type-role="brick-text" font-size="15" fill="#4b4038">request its code owner approved, no bypass; gate-run.yml</text>
+<text x="88" y="8084" data-type-role="brick-text" font-size="15" fill="#4b4038">signs each run; the resolver merges.</text>
 <text x="88" y="8124" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Hooks, p. 40-43</text>
 </g>
 <!-- place foundation 7 -->

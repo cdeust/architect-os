@@ -3,7 +3,7 @@ Feature: the Claude reviews call the model once per head of a trusted pull reque
   them is a file of the pull request, so scripts/ci_review_budget.py believes one thing of it, the head commit GitHub
   gives in the event. It reads the pull request of that commit by the API: one open pull request of this repository
   into main, by an author GitHub calls OWNER, MEMBER or COLLABORATOR (`author_association`, which no text of the pull
-  request writes), no fork, no draft, not Dependabot's. It then looks for a review already paid for: a run of the
+  request writes) or by the delivery App (its login, number and type; journal §404), no fork, no draft, not Dependabot's. It then looks for a review already paid for: a run of the
   default branch's file (its path, the event workflow_run, the branch main), bound by its title to this head, whose
   model step succeeded in any attempt. The review calls the model once per head commit, without a count of heads: a
   new push is reviewed again, so the head the resolver merges is one that was reviewed (journal §232, which lifts the
@@ -62,11 +62,13 @@ Feature: the Claude reviews call the model once per head of a trusted pull reque
       | a pull request of a member                                  |
       | a pull request of a collaborator                            |
       | a trusted pull request and one of a stranger on the same head |
+      | a pull request of the delivery App                          |
+      | a security review asked by the delivery App                 |
 
   Scenario Outline: the budget runs no review for <situation>
     Nothing of the request says which pull request it is, nor who wrote it: the trust rule is read on what the API
-    gives for the head. A maintainer reviews the change of a stranger by opening the pull request under his own account,
-    from a branch of this repository.
+    gives for the head. A maintainer has the change of a stranger reviewed by opening the pull request again, from a
+    branch of this repository.
     When the budget of the Claude review counts a pull request with "<situation>"
     Then the budget skips the review: "true"
     And the budget names the pull request ""
@@ -93,6 +95,11 @@ Feature: the Claude reviews call the model once per head of a trusted pull reque
       | a pull request whose head is another commit                |
       | two trusted open pull requests with this head              |
       | a security review asked for a draft                        |
+      | a draft of the delivery App                                |
+      | a pull request of the delivery App into another branch     |
+      | an account under the login of the delivery App             |
+      | another App under the login of the delivery App            |
+      | another App under the number of the delivery App           |
 
   Scenario: the budget tells a review the pull request and whether to run, and nothing else
     Every review reads the whole pull request (journal §201, § 4) and a head is reviewed once whatever came before it
@@ -101,7 +108,7 @@ Feature: the Claude reviews call the model once per head of a trusted pull reque
     Then the budget gives the pull request and no skip, and nothing else
 
   Scenario: what one model call is spent on, and who may start one, is the table of the reader of the review runs
-    Then the reader of the review runs spends one call per head on the review, one per pull request on the security review, and trusts the owner, members and collaborators alone
+    Then the reader of the review runs spends one call per head on the review, one per pull request on the security review, and trusts the owner, members, collaborators and the delivery App alone
     And no workflow, script or review file names the label claude-rereview
 
   Scenario: two requests of one head are admitted one after the other, in a group a fork cannot join

@@ -9,9 +9,9 @@ import { Given, ROOT, Then, stored } from './helpers.js';
  * (`gh api -X PUT repos/<owner>/<repo>/rulesets/<id> --input docs/design/ruleset-main.json`). Keys and values are
  * those of docs.github.com/en/rest/repos/rules ("Create a repository ruleset"), read on 26 November 2026; a key is
  * optional here when it is optional there. The schema is strict, so a key it does not know is refused; the rules
- * below it refuse a copy that weakens what the owner decided on that day (docs/infrastructure.md, "How a pull
- * request reaches main"): no actor bypasses, a pull request is required, both jobs of the gate are required, no
- * deletion, no rewrite.
+ * below it refuse a copy that weakens what the owner decided on that day and on 22 December 2026 (docs/infrastructure.md,
+ * "How a pull request reaches main"): no actor bypasses, a pull request is required, the code owner approves what
+ * is merged, both jobs of the gate are required, no deletion, no rewrite.
  * It reads the committed file, never the setting GitHub applies: docs/infrastructure.md says who compares them.
  */
 const RuleSchema = z.discriminatedUnion('type', [
@@ -80,10 +80,10 @@ export function requiredChecks(ruleset: MainRuleset): string[] {
 }
 
 /**
- * The policy the owner decided on 26 November 2026, value by value: what the live ruleset read that day, and what the
- * committed file must be. The named refusals of `mainRuleset` say what a weakened copy lets through; this says the
- * rest. A policy that is stricter (a required approval, strict checks) or other is refused too: it is a decision,
- * made by changing this value in the same pull request as the file.
+ * The policy the owner decided on 26 November 2026, with the approval of the code owner decided on 22 December 2026
+ * (docs/design/journal/404.md), value by value: what the committed file must be. The named refusals of `mainRuleset`
+ * say what a weakened copy lets through; this says the rest. A policy that is stricter (a second approval, strict
+ * checks) or other is refused too: it is a decision, made by changing this value in the same pull request as the file.
  */
 const DECIDED: MainRuleset = {
   name: 'main',
@@ -105,10 +105,10 @@ const DECIDED: MainRuleset = {
     {
       type: 'pull_request',
       parameters: {
-        required_approving_review_count: 0,
-        dismiss_stale_reviews_on_push: false,
+        required_approving_review_count: 1,
+        dismiss_stale_reviews_on_push: true,
         required_reviewers: [],
-        require_code_owner_review: false,
+        require_code_owner_review: true,
         require_last_push_approval: false,
         required_review_thread_resolution: false,
         require_extra_approval_for_unattributed_changes: true,
@@ -178,11 +178,20 @@ export function mainRuleset(text: string): MainRuleset {
     ruleOf(ruleset, 'pull_request')[0]!.parameters.allowed_merge_methods?.includes('squash') !== false,
     'the resolver merges by squash, which the ruleset does not allow',
   );
+  const reviews = ruleOf(ruleset, 'pull_request')[0]!.parameters;
+  assert.ok(reviews.required_approving_review_count >= 1, 'a pull request merges without an approval');
+  assert.ok(reviews.require_code_owner_review, 'the approval of the code owner is not required');
+  assert.ok(reviews.dismiss_stale_reviews_on_push, 'an approval stands for commits pushed after it');
+  // The sessions push with the credential of the only code owner: GitHub would ask for another's approval.
+  assert.ok(
+    !reviews.require_last_push_approval,
+    'the last push needs the approval of another account, which main does not have: nothing could merge',
+  );
   const at = firstDifference(ruleset, DECIDED, '');
   assert.equal(
     at,
     undefined,
-    `${at} is not the value decided on 26 November 2026: another policy, even a stricter one, changes the reader too`,
+    `${at} is not the value decided on 22 December 2026: another policy, even a stricter one, changes the reader too`,
   );
   return ruleset;
 }
@@ -199,7 +208,7 @@ Given('the committed description of the ruleset of main', function () {
 });
 
 Then(
-  'it describes a ruleset that no actor bypasses and that requires a pull request and the gate',
+  'it describes a ruleset that no actor bypasses and that requires a pull request, the approval of the code owner and the gate',
   function () {
     mainRuleset(stored<string>(this, 'ruleset-text'));
   },
@@ -283,8 +292,20 @@ const RULESET_BREAKS: Record<string, (ruleset: Json) => void> = {
   'that allows the merge commit alone': (r) => {
     pullRequestOf(r)['allowed_merge_methods'] = ['merge'];
   },
-  'that requires one approval': (r) => {
-    pullRequestOf(r)['required_approving_review_count'] = 1;
+  'that requires no approval': (r) => {
+    pullRequestOf(r)['required_approving_review_count'] = 0;
+  },
+  'that takes the approval of any account': (r) => {
+    pullRequestOf(r)['require_code_owner_review'] = false;
+  },
+  'that keeps an approval after a push': (r) => {
+    pullRequestOf(r)['dismiss_stale_reviews_on_push'] = false;
+  },
+  'that requires another account to approve the last push': (r) => {
+    pullRequestOf(r)['require_last_push_approval'] = true;
+  },
+  'that requires two approvals': (r) => {
+    pullRequestOf(r)['required_approving_review_count'] = 2;
   },
   'that requires a branch up to date': (r) => {
     checksOf(r)['strict_required_status_checks_policy'] = true;
