@@ -5,6 +5,7 @@ import { delimiter, dirname, join } from 'node:path';
 import { resolveExecutable, stepFederation } from '@architect-os/sandbox';
 import { runStep, stepDependencies } from '@architect-os/sandbox/step-tool';
 import { runLocations } from '@architect-os/sandbox/runtime-context';
+import { ProcessGate } from '../tools/deliver/dist/src/infrastructure/process-gate.js';
 import { admitHostedBuild } from './hosted-build.mjs';
 import { verifyHostedBuildResult } from './hosted-build-result.mjs';
 import { packBuild } from './build-bundle.mjs';
@@ -108,6 +109,16 @@ export async function runHostedBuild() {
     stdout: process.stdout,
     stderr: process.stderr,
   };
+  // Only the admitted parent has the launcher's manifests and scripts. Prepare it before any
+  // session edits the tree. Otherwise Node can follow the launcher's workspace links instead.
+  const preparation = new ProcessGate(
+    worktree,
+    ['npm', 'run', 'typecheck'],
+    'reports/build-prepare.log',
+    proc.env,
+  );
+  if ((await preparation.install()) !== 0) throw Error('BUILD_INSTALL_FAILED');
+  if ((await preparation.run()) !== 0) throw Error('BUILD_COMPILE_FAILED');
   const status = await runStep(
     stepDependencies(
       proc,
