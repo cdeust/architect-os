@@ -9,7 +9,22 @@ const failure = {
   route: 'route_refused (reply_error): ' + secret,
   'unknown failure': secret,
 }[trial];
+const claim = {
+  claim_type: 'acceptance_criteria_completeness',
+  claim_id: 'AC-002',
+  ordinal: 2,
+  verdict: 'FAIL',
+};
+const blocked = {
+  blocked_claims: [claim, { claim_type: 'test_coverage', claim_id: null, ordinal: 3, verdict: 'FAIL' }],
+};
+const policy = 'The current verification policy requires attention.';
+const blockedReasons = ['2 claim(s) carry a blocked verdict (FAIL): AC-002, ' + secret, policy];
 const reasons = {
+  'blocked claims': blockedReasons,
+  'unsafe reference': blockedReasons,
+  'extra details': blockedReasons,
+  'misleading policy': [policy + secret],
   'scope and sections': [
     'semantic_review: ' + secret,
     '2 section(s) failed validation',
@@ -26,17 +41,26 @@ const reasons = {
   ],
   'no reason': [],
 }[trial];
+const define_refusal_v1 = {
+  'blocked claims': blocked,
+  'unsafe reference': { blocked_claims: [claim, { ...claim, claim_id: 'AC-003\n::warning::' + secret }] },
+  'extra details': { ...blocked, rationale: secret },
+}[trial];
 try {
   if (trial === 'plan review') throw Error('PLAN_REVIEW_REQUIRED');
   if (trial === 'unknown plan error') throw Error('PLAN_PRIVATE_TEXT');
   if (trial === 'private exception') throw Error(secret);
   if (trial === 'no exception text') throw null;
   if (failure)
-    requireReviewedDefine({ status: 'failed', action: { reason: failure, step: secret }, activity });
+    requireReviewedDefine({
+      status: 'failed',
+      action: { reason: failure, step: secret, define_refusal_v1: blocked },
+      activity,
+    });
   else if (reasons)
     requireReviewedDefine({
       status: 'needs_attention',
-      action: { summary: secret, outcome: { reasons } },
+      action: { summary: secret, outcome: { reasons }, define_refusal_v1 },
       activity,
     });
   else requireReviewedDefine({ status: trial === 'reviewed' ? 'define_reviewed' : secret });

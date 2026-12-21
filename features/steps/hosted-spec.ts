@@ -131,6 +131,20 @@ Then(
         JSON.stringify({
           activity: { last_batch: 'judge', reserved: 4, received: 3, account_refused: 2, receipt_refused: 1 },
           categories: categories === 'none' ? [] : categories.split(','),
+          define_refusal_v1:
+            trial === 'blocked claims'
+              ? {
+                  blocked_claims: [
+                    {
+                      claim_type: 'acceptance_criteria_completeness',
+                      claim_id: 'AC-002',
+                      ordinal: 2,
+                      verdict: 'FAIL',
+                    },
+                    { claim_type: 'test_coverage', claim_id: null, ordinal: 3, verdict: 'FAIL' },
+                  ],
+                }
+              : undefined,
         }),
       );
     if (!published) lines.push(code);

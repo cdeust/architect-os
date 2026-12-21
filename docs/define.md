@@ -32,6 +32,12 @@ The [integrated replay](design/journal/400.md) used the hosted manifest and Code
 
 The [hosted preset](../tools/plan/models.json) assigns Spec and Plan drafting to Fable 5.2 and independent review to Opus 5.5. Sonnet 5.5 provides a second judgment on architecture claims. Intent delivery publishes the supplied text. It makes no drafting call. The hosted request keeps the producer’s standard feature scope. For [Spec and Plan](design/journal/395.md), the proxy uses the capacity advertised by each selected model. The section prompt keeps the producer’s character allowance. Only a complete stream ending with `end_turn` can pass the receipt checks. A `max_tokens` stop ends the attempt without publishing a partial Spec.
 
+### Identify a blocked claim
+
+When the job reports `SPEC_DEFINE_NEEDS_ATTENTION`, look for `define_refusal_v1.blocked_claims` beside the activity counters. Each entry gives the claim type, its one-based position among **all** extracted claims in that draft and a verdict blocked by the active policy. A numeric AC, FR or NFR reference may identify the claim directly. Other identifiers appear as `null` because they can include test or schema names. Positions can change across drafts.
+
+The [host](../scripts/define-refusal.mjs) validates these fields before logging them. The text, rationale and draft stay private. Older producers and refusals without a matching blocked claim can leave the field absent. Publication still stops and the attempt remains consumed. See the [local replay and its limits](design/journal/401.md).
+
 ### What the Plan job receives
 
 The [Plan adapter](../scripts/hosted-plan.mjs) reads the three Spec files at the approved Spec merge. It checks the rendered page, the original scope review, the expected routes and the launcher’s declared practices. The [planning driver](../tools/define/src/planning.ts) rereads the intent at that same SHA and verifies both digests. It starts a fresh MCP process with `accepted_intent_v1` and `reviewed_define_v1`. The latter carries the exact handoff and review strings, including their final line feeds. A clarification request, a different Define or an incomplete review stops the run.

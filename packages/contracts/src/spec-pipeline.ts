@@ -20,6 +20,34 @@ export const specInvocation = z.object({
   isolation: z.literal('none'),
   effort: z.enum(['low', 'medium', 'high']).optional(),
 });
+// Only this projection of a blocked verdict may reach the public job log. A test or DDL claim ID
+// can contain a private name, so Spec sends null and its position in the extracted claims instead.
+// Source: Spec ClaimSchema, VerdictSchema and Define's requirement and acceptance ID grammars.
+const blockedClaim = z.strictObject({
+  claim_type: z.enum([
+    'architecture',
+    'performance',
+    'correctness',
+    'security',
+    'data_model',
+    'test_coverage',
+    'story_point_arithmetic',
+    'fr_traceability',
+    'risk',
+    'acceptance_criteria_completeness',
+    'cross_file_consistency',
+  ]),
+  claim_id: z
+    .string()
+    .regex(/^(?:AC|FR|NFR)-[0-9]{1,9}$/)
+    .nullable(),
+  ordinal: z.int().positive(),
+  verdict: z.enum(['PASS', 'SPEC-COMPLETE', 'NEEDS-RUNTIME', 'INCONCLUSIVE', 'FAIL']),
+});
+export const specDefineRefusal = z.strictObject({
+  blocked_claims: z.array(blockedClaim).min(1),
+});
+
 export const specHostAction = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('spawn_subagents'),
@@ -42,14 +70,17 @@ export const specHostAction = z.discriminatedUnion('kind', [
     // Older pinned producers send one unpaged write without a digest.
     content_sha256: digest.optional(),
   }),
-  z.object({
-    kind: z.literal('done'),
-    summary: z.string(),
-    outcome: z.object({
-      status: z.enum(['passed', 'needs_attention']),
-      reasons: z.array(z.string()),
-    }),
-  }),
+  z
+    .object({
+      kind: z.literal('done'),
+      summary: z.string(),
+      outcome: z.object({
+        status: z.enum(['passed', 'needs_attention']),
+        reasons: z.array(z.string()),
+      }),
+      define_refusal_v1: specDefineRefusal.optional(),
+    })
+    .refine(({ define_refusal_v1, outcome }) => !define_refusal_v1 || outcome.status === 'needs_attention'),
   z.object({ kind: z.literal('failed'), reason: z.string(), step: id }),
 ]);
 export type SpecHostAction = z.infer<typeof specHostAction>;

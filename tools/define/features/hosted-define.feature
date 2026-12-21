@@ -40,6 +40,9 @@ Feature: A merged intent starts one reviewed Define independently of Plan
   Scenario: Open findings stay available for the author without a publication
     Then the hosted Define reports the finding without asking for a decision
 
+  Scenario: A blocked claim stays identifiable through the host without any publication
+    Then the hosted Define preserves a blocked claim but refuses a private field before projection
+
   Scenario: A producer failure gives no projection to publish
     Then a failed hosted Define stops before reading any document
 

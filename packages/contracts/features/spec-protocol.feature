@@ -30,6 +30,9 @@ Feature: Spec planning host wire protocol
       | {"kind":"done","summary":"complete","outcome":{"status":"passed","reasons":[]}}            |
       | {"kind":"done","summary":"review","outcome":{"status":"needs_attention","reasons":["x"]}} |
 
+  Scenario: A refused Define identifies only the blocked claims on its action page
+    Then a Spec refusal preserves public claim references and rejects private or ambiguous diagnostics
+
   Scenario Outline: Preserve operator answers and file write acknowledgments
     Then the Spec host result round-trips the wire document
       """

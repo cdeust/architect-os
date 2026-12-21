@@ -61,6 +61,55 @@ Then('the Spec host action round-trips the wire document', function (document: s
   assert.deepEqual(specHostAction.parse(input), input);
 });
 
+Then('a Spec refusal preserves public claim references and rejects private or ambiguous diagnostics', () => {
+  const page = {
+    run_id,
+    __page: { offset: 0, count: 1, total: 1, next_offset: null },
+  };
+  const outcome = { status: 'needs_attention', reasons: ['private'] };
+  const done = { kind: 'done', summary: 'private', outcome };
+  const claim = {
+    claim_type: 'acceptance_criteria_completeness',
+    claim_id: 'AC-1',
+    ordinal: 1,
+    verdict: 'FAIL',
+  };
+  const blocked_claims = [
+    claim,
+    { claim_type: 'fr_traceability', claim_id: 'FR-123456789', ordinal: 2, verdict: 'INCONCLUSIVE' },
+    { claim_type: 'performance', claim_id: 'NFR-02', ordinal: 3, verdict: 'NEEDS-RUNTIME' },
+    { claim_type: 'test_coverage', claim_id: null, ordinal: 4, verdict: 'SPEC-COMPLETE' },
+    { claim_type: 'architecture', claim_id: null, ordinal: 5, verdict: 'PASS' },
+    { claim_type: 'correctness', claim_id: null, ordinal: 6, verdict: 'FAIL' },
+    { claim_type: 'security', claim_id: null, ordinal: 7, verdict: 'FAIL' },
+    { claim_type: 'data_model', claim_id: null, ordinal: 8, verdict: 'FAIL' },
+    { claim_type: 'story_point_arithmetic', claim_id: null, ordinal: 9, verdict: 'FAIL' },
+    { claim_type: 'risk', claim_id: null, ordinal: 10, verdict: 'FAIL' },
+    { claim_type: 'cross_file_consistency', claim_id: null, ordinal: 11, verdict: 'FAIL' },
+  ];
+  const action = { ...done, define_refusal_v1: { blocked_claims } };
+  assert.deepEqual(specActionPage.parse({ ...page, action }), { ...page, action });
+  assert.equal(
+    specHostAction.safeParse({ ...action, outcome: { status: 'passed', reasons: [] } }).success,
+    false,
+  );
+  for (const change of [
+    { claim_type: 'private' },
+    { verdict: 'private' },
+    { rationale: 'private' },
+    { ordinal: 0 },
+    { ordinal: 1.5 },
+    ...['!AC-1', 'AC-1!', 'AC-1\n', 'AC-', 'AC-1234567890', 'AC-a', 'TEST-private'].map((claim_id) => ({
+      claim_id,
+    })),
+  ]) {
+    const define_refusal_v1 = { blocked_claims: [claim, { ...claim, ...change }] };
+    assert.equal(specHostAction.safeParse({ ...done, define_refusal_v1 }).success, false);
+  }
+  for (const define_refusal_v1 of [{ blocked_claims: [] }, { blocked_claims, text: 'private' }])
+    assert.equal(specHostAction.safeParse({ ...done, define_refusal_v1 }).success, false);
+});
+
 Then('the Spec host result round-trips the wire document', function (document: string) {
   const input: unknown = JSON.parse(document);
   assert.deepEqual(specHostResult.parse(input), input);
