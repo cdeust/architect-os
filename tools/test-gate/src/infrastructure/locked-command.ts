@@ -29,8 +29,7 @@ export function publishCheckedGate(config: GateConfig, workspace: Workspace): vo
 export async function runLocked(mode: 'local' | 'hosted', args: string[]): Promise<number> {
   const root = process.cwd();
   const workspace = new Workspace(root, (path) => gateReportPath(process.env, path), nativeReplacement);
-  if (mode === 'hosted')
-    return runHostedGate(args, { root, out: process.stdout, workspace, env: process.env });
+  if (mode === 'hosted') return runHostedGate(args, { root, out: process.stdout, workspace });
   return runGate([...process.argv.slice(0, 2), ...args], {
     root,
     env: process.env,

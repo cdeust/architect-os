@@ -32,8 +32,8 @@ export function mutationFiles(perimeter: Perimeter, whole: readonly string[]): s
 
 /**
  * The perimeter of rule 5 from the diff against the first parent; `retired` are the production files of the entries
- * removed from the mutation debt registry. A changed test extends nothing: what it stops killing is seen by the full
- * run (.github/workflows/mutation-full.yml), which is off the path of a change.
+ * removed from the mutation debt registry. A changed test extends nothing: when it stops killing a mutant of a line
+ * the change leaves as it was, nothing says so (docs/design/journal/403.md).
  */
 export function perimeterOf(
   layout: Layout,
@@ -48,42 +48,6 @@ export function perimeterOf(
   }
   const judged = [...changedLines.keys()].sort();
   return { changedLines, judged, files: [...new Set([...judged, ...retired])].sort(), retired };
-}
-
-/**
- * Whether a hosted campaign is the full pass (docs/design/journal/268.md), every production file of the commit, rather
- * than the gate of a change, the perimeter of rule 5 from the diff against the first parent. The signal is
- * `AOS_MUTATION_SCOPE`, the same for every job of a campaign: absent or `diff` is the gate of a change, `full` the full
- * pass, any other value is refused, so that a job cannot fall back silently on the other plan.
- */
-export function fullScopeOf(signal: string | undefined): boolean | ReadFailure {
-  if (signal === undefined || signal === 'diff') return false;
-  if (signal === 'full') return true;
-  return { failure: 'AOS_MUTATION_SCOPE inconnu : ' + JSON.stringify(signal) + ' (diff ou full)' };
-}
-
-/**
- * The perimeter of the full pass (docs/design/journal/268.md): every production file of `paths` (the files of the
- * judged commit), each mutated whole as the files of retired entries are. No line changed, so rule 5 judges none: the
- * full pass compares its survivors with the debt registry, it is no gate of a change.
- */
-export function fullPerimeter(layout: Layout, paths: readonly string[]): Perimeter {
-  return perimeterOf(
-    layout,
-    [],
-    paths.filter((path) => isProduction(layout, path)),
-  );
-}
-
-/**
- * Whether a native scope is exactly `files` (distinct, as `mutationFiles` gives them), every one mutated whole: no
- * file more, none less, none in part.
- */
-export function coversWhole(
-  scope: NonNullable<MutationReport['gateNativeScope']>,
-  files: readonly string[],
-): boolean {
-  return scope.size === files.length && files.every((file) => scope.get(file)?.whole === true);
 }
 
 /** What the gate keeps of a Stryker JSON report (mutation-testing-report-schema). */

@@ -122,13 +122,10 @@ with tempfile.TemporaryDirectory() as tmp:
                 owner.stdin.close()
                 assert owner.wait() == 0
             if mode == "candidate capability":
-                # The job of a lane of the full pass holds the scope of its campaign in its
-                # environment: the candidate keeps an ordinary variable and loses the scope.
-                os.environ["AOS_MUTATION_SCOPE"] = "full"
+                # The candidate keeps an ordinary variable of its job and loses the lease.
                 os.environ["AOS_TEST_PUBLIC_VALUE"] = "fixture"
                 code = """import os,sys,subprocess
 assert 'AOS_GATE_LEASE_FD' not in os.environ
-assert 'AOS_MUTATION_SCOPE' not in os.environ
 assert os.environ['AOS_TEST_PUBLIC_VALUE'] == 'fixture'
 p=subprocess.run([sys.executable,'-I',sys.argv[1],'exec','/usr/bin/true'],capture_output=True,text=True)
 assert p.returncode==1 and 'GATE_TREE_BUSY' in p.stderr,p

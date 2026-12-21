@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
-import { parseThroughput } from '../../src/infrastructure/full-throughput.js';
-import { planFullSlices, planHostedSlices, type HostedSlice } from '../../src/infrastructure/hosted-lots.js';
+import { planHostedSlices, type HostedSlice } from '../../src/infrastructure/hosted-lots.js';
 import { lanesForFiles } from '../../src/domain/hosted-lanes.js';
 import type { Lot } from '../../src/infrastructure/mutation-lot-proof.js';
 import { literalStrykerPattern } from '../../src/infrastructure/stryker-pattern.js';
-import { fixtureThroughput } from './full-throughput-fixture.js';
 import { fixturePolicy } from './hosted-plan.js';
 import { Then, When, type GateWorld } from './repository.js';
 
@@ -85,25 +83,6 @@ When(
   'the hosted planner places {int} groups, four to a file: an outer span of two mutants, a span inside it, a span inside that one and a span beside the second',
   function (groups: number) {
     placeHosted(this, fourToAFile(groups));
-  },
-);
-
-When(
-  'the full planner places {int} groups, four to a file, with twelve free jobs',
-  function (groups: number) {
-    const lots = fourToAFile(groups);
-    const throughput = parseThroughput(JSON.stringify(fixtureThroughput(12, 300)));
-    assert.ok(!('failure' in throughput), JSON.stringify(throughput));
-    const visits: [string, string][] = [];
-    const { slices } = planFullSlices({
-      lots,
-      canary: CANARY,
-      throughput,
-      scenarios: 1,
-      root: process.cwd(),
-      visit: (file, other) => visits.push([file, other]),
-    });
-    this.state['placement'] = { lots, visits, slices, policy: fixturePolicy(12) } satisfies Placement;
   },
 );
 

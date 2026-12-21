@@ -133,12 +133,8 @@
       "row": 11,
       "lane": "host",
       "kind": "note",
-      "text": "A failed scheduled job needs a confirmed advisory or a new replayed survivor with its report archive.",
-      "paths": [
-        ".github/workflows/watch.yml",
-        ".github/workflows/mutation-full.yml",
-        "tools/watch/src/infrastructure/scheduled-needs.ts"
-      ]
+      "text": "A failed scheduled job queues a draft only behind an advisory its own run confirmed.",
+      "paths": [".github/workflows/watch.yml", "tools/watch/src/infrastructure/scheduled-needs.ts"]
     },
     {
       "id": "triage",
@@ -146,7 +142,7 @@
       "lane": "host",
       "to": "operator",
       "kind": "return",
-      "text": "The host holds a draft. Plan refuses it before triage. No automatic PR. Hosted triage is still unproven.",
+      "text": "The host holds a draft. Plan refuses it before triage. No automatic PR. The first hosted draft was triaged (§403).",
       "paths": [
         "tools/watch/maintain.json",
         "tools/watch/src/hosted.ts",

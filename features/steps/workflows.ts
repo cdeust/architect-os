@@ -80,9 +80,8 @@ export const GATE_RUN_CALL = 'cdeust/architect-os/.github/workflows/gate-run.yml
 
 /**
  * How gate-run.yml calls the lane: the file of its own commit, which is the default branch's when it is called there.
- * mutation-full.yml calls it the same way: it runs on the default branch only (a schedule or a dispatch).
  */
-export const GATE_LANE_CALL = './.github/workflows/gate-lane.yml';
+const GATE_LANE_CALL = './.github/workflows/gate-lane.yml';
 
 /**
  * The workflow each file may call, a closed list by file name: the jobs of the gate from its two entries, the lane
@@ -93,7 +92,6 @@ const CALLED: Record<string, string> = {
   'gate.yml': GATE_RUN_CALL,
   'gate-push.yml': GATE_RUN_CALL,
   'gate-run.yml': GATE_LANE_CALL,
-  'mutation-full.yml': GATE_LANE_CALL,
 };
 
 export function workflow(text: string): Workflow {
@@ -644,28 +642,14 @@ function assertGate(text: string, file: string): void {
 
 export function assertGateLane(text: string): void {
   const doc = workflow(text);
-  // The lane, and the scope of the campaign (docs/design/journal/268.md): `diff` unless a caller says `full`.
-  assert.deepEqual(doc.on, {
-    workflow_call: {
-      inputs: {
-        lane: { type: 'number', required: true },
-        scope: { type: 'string', required: false, default: 'diff' },
-      },
-    },
-  });
-  // Every command that derives the plan, and the download that names the producers, runs under that scope.
-  const scoped = Object.values(doc.jobs).flatMap((job) =>
+  assert.deepEqual(doc.on, { workflow_call: { inputs: { lane: { type: 'number', required: true } } } });
+  // The steps that derive the plan, and the download that names the producers.
+  const planned = Object.values(doc.jobs).flatMap((job) =>
     job.steps.filter(({ run }) =>
       /tools\/test-gate\/(src\/hosted\.ts|fetch-ci-artifacts\.sh)/.test(run ?? ''),
     ),
   );
-  assert.equal(scoped.length, 3, 'the lane derives its plan or downloads in another number of steps');
-  for (const step of scoped)
-    assert.equal(
-      step.env?.['AOS_MUTATION_SCOPE'],
-      '${{ inputs.scope }}',
-      `the step ${step.name} does not run under the scope of the campaign`,
-    );
+  assert.equal(planned.length, 3, 'the lane derives its plan or downloads in another number of steps');
   assert.deepEqual(
     doc.permissions,
     { contents: 'read', actions: 'read' },
@@ -693,6 +677,51 @@ export function assertGateLane(text: string): void {
 Then('it satisfies the native lane workflow rules', function () {
   assertGateLane(text(this));
 });
+
+/** The parts of gate-lane.yml a fault below edits: the inputs of its call, and its jobs. */
+type Lane = {
+  on: { workflow_call: { inputs: Record<string, Record<string, unknown>> } };
+  jobs: Record<'mutation' | 'replay', { needs?: string; steps: { name: string }[] }>;
+};
+
+/** Each fault of a copy of gate-lane.yml, by the name the scenario gives it, and the edit that makes it. */
+const LANE_FAULTS: Record<string, (doc: Lane) => void> = {
+  'an input besides its lane': ({ on }) => {
+    on.workflow_call.inputs['scope'] = { type: 'string', required: false, default: 'diff' };
+  },
+  'a lane its caller may omit': ({ on }) => {
+    on.workflow_call.inputs['lane']!['required'] = false;
+  },
+  'a lane that is not a number': ({ on }) => {
+    on.workflow_call.inputs['lane']!['type'] = 'string';
+  },
+  'an inventory besides its producer': ({ jobs }) => {
+    const producer = jobs.mutation.steps.find(({ name }) => name === 'Run mutation producer');
+    assert.ok(producer);
+    jobs.mutation.steps.push({ ...producer });
+  },
+  'a replay without its download': ({ jobs }) => {
+    jobs.replay.steps = jobs.replay.steps.filter(({ name }) => name !== 'Fetch the mutation report');
+  },
+  'a replay that waits for no producer': ({ jobs }) => {
+    delete jobs.replay.needs;
+  },
+};
+
+Then(
+  'a copy of gate-lane.yml with {string} is refused by the rules of the native lane',
+  function (fault: string) {
+    const original = text(this);
+    assertGateLane(original);
+    const doc = parse(original) as Lane;
+    const edit = LANE_FAULTS[fault];
+    assert.ok(edit !== undefined, 'no such fault: ' + fault);
+    edit(doc);
+    const broken = stringify(doc);
+    assert.notEqual(broken, stringify(parse(original)));
+    assert.throws(() => assertGateLane(broken), assert.AssertionError);
+  },
+);
 
 /** The environment that holds the test key of T-04R, and its one secret (docs/infrastructure.md, Secrets broker). */
 /** A workflow that may ask GitHub for the identity token of a run. */
@@ -1549,7 +1578,7 @@ function assertHostedAdmission(source: string, file: string): void {
       list.every((step) => !step.uses?.startsWith('actions/cache@') && !('cache' in (step.with ?? {}))),
     );
     if (file !== 'bench-sandbox.yml') assert.equal(list[setup]?.with?.['package-manager-cache'], false, id);
-    const isGate = ['gate-run.yml', 'gate-lane.yml', 'mutation-full.yml'].includes(file);
+    const isGate = ['gate-run.yml', 'gate-lane.yml'].includes(file);
     const capture = './aos -- node tools/runtime/gate-job.mjs capture';
     const entry = isGate
       ? 'sh tools/runtime/gate-job.sh -- '
@@ -1958,7 +1987,6 @@ Then('a disabled package installer with trailing whitespace is rejected', functi
 Then('the Linux package jobs use their shared host installer', function () {
   for (const [file, jobs] of Object.entries({
     'gate-run.yml': ['gate-linux-cucumber'],
-    // The full pass runs its suite in the lanes of gate-lane.yml: its own jobs run no server (journal 268).
     'gate-lane.yml': ['mutation', 'replay'],
     'bench-sandbox.yml': ['bench'],
   })) {

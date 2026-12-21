@@ -17,7 +17,7 @@ import {
 } from '../domain/layout.js';
 import { requireLiteralMutationPath } from '../domain/mutate-pattern.js';
 import { retiredFiles } from '../domain/debt.js';
-import { fullPerimeter, mutationFiles, perimeterOf } from '../domain/mutation.js';
+import { mutationFiles, perimeterOf } from '../domain/mutation.js';
 import { baseOf, renderReport } from '../domain/report.js';
 import type { StaticSet } from '../domain/run.js';
 import { sealedViolations } from '../domain/sealed.js';
@@ -32,7 +32,7 @@ import {
   type GateConfig,
 } from './config.js';
 import { parseCucumberReport, parseCucumberShards } from './cucumber-report.js';
-import { compareDebt, generateDebt, readDebt, realignDebt } from './debt.js';
+import { generateDebt, readDebt, realignDebt } from './debt.js';
 import type { ChangeScope, GateContext, Output } from './gate-context.js';
 import { inventoryCommand, INVENTORY_PATH } from './gate-inventory.js';
 import { replayCommand } from './gate-replay.js';
@@ -120,29 +120,6 @@ export function mutationScope(
   const debt = readDebt(config.debt, workspace, repository, firstParent);
   const production = workspace.glob(config.production);
   return { debt, perimeter: perimeterOf(config, changes, retiredFiles(debt, production)) };
-}
-
-/**
- * The mutation debt registry and the perimeter of the full pass (docs/design/journal/268.md): every production file of
- * the judged commit `head`, mutated whole, whatever its diff. The checkout must be that commit on every production
- * path: a production file the working tree changed, deleted or added is refused, so that the lanes, which check out the
- * commit, and the judge mutate one perimeter, the one `debt compare` derives again from the commit.
- */
-export function fullMutationScope(
-  config: GateConfig,
-  workspace: Workspace,
-  repository: GitRepository,
-  head: string,
-  firstParent: string | null,
-) {
-  requireNoSourceLink(workspace, config);
-  const [changed] = [
-    ...parseRawDiff(repository.changedPaths(head)).map(({ path }) => path),
-    ...repository.untracked(),
-  ].filter((path) => isProduction(config, path));
-  if (changed !== undefined) throw new Error('GATE_FULL_TREE_CHANGED : ' + changed);
-  const debt = readDebt(config.debt, workspace, repository, firstParent);
-  return { debt, perimeter: fullPerimeter(config, repository.filesAt(head)) };
 }
 
 type MutationScope = ReturnType<typeof mutationScope>;
@@ -287,7 +264,8 @@ export interface GateRun {
 }
 
 /**
- * `test-gate plan|check [--job <name>]`, `test-gate debt [realign|compare]` or `test-gate replay` run in `run.root`, the process argv as given by Node.
+ * `test-gate plan|check [--job <name>]`, `test-gate debt [realign]` or `test-gate replay` run in `run.root`, the process
+ * argv as given by Node.
  * Returns the exit code: 0 green (or plan or debt registry written), 1 red or unusable input. Never throws on a bad input: it is reported and red.
  */
 export async function runGate(argv: readonly string[], run: GateRun): Promise<number> {
@@ -313,8 +291,7 @@ export async function runGate(argv: readonly string[], run: GateRun): Promise<nu
     scope: () => changeScope(root, workspace, config),
   };
   const name = command.name;
-  if (name === 'realign' || name === 'compare' || name === 'debt')
-    return refused(context, async () => debtCommand(context, name));
+  if (name === 'realign' || name === 'debt') return refused(context, async () => debtCommand(context, name));
   if (command.name === 'replay') return refused(context, () => replayCommand(context));
   const job = jobOf(config, command.job);
   if (job === null) return refuse(`job inconnu : ${command.job}`);
@@ -361,8 +338,8 @@ function changeScope(root: string, workspace: Workspace, config: GateConfig): Ch
   };
 }
 
-/** `test-gate debt`, `debt realign` or `debt compare`: the registry written, realigned or compared. */
-function debtCommand(context: GateContext, name: 'realign' | 'compare' | 'debt'): number {
+/** `test-gate debt` or `debt realign`: the registry written or realigned. */
+function debtCommand(context: GateContext, name: 'realign' | 'debt'): number {
   const { config, workspace, out } = context;
   if (name === 'realign') {
     const result = realignDebt(config, workspace);
@@ -370,14 +347,8 @@ function debtCommand(context: GateContext, name: 'realign' | 'compare' | 'debt')
     out.write(result.summary);
     return result.aligned ? 0 : 1;
   }
-  const result =
-    name === 'compare'
-      ? compareDebt(config, workspace, new GitRepository(context.root), context.env)
-      : generateDebt(config, workspace);
-  const failed = 'failure' in result;
-  if (failed) context.refuse(result.failure);
-  else out.write(result.summary);
-  if ('observationUnavailable' in result)
-    out.write('mutation-full : constat de comparaison indisponible pour Maintain\n');
-  return failed ? 1 : 0;
+  const result = generateDebt(config, workspace);
+  if ('failure' in result) return context.refuse(result.failure);
+  out.write(result.summary);
+  return 0;
 }

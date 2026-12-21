@@ -35,12 +35,7 @@ export type Detector =
   | (Job & { readonly failure: 'record' })
   | (Job & { readonly failure: 'diagnose'; readonly diagnosis: string })
   | QueueDetector;
-export type QueueDetector = Job & {
-  readonly failure: 'queue';
-  readonly intent: QueuedText;
-  /** On the full mutation pass, the kind of claim of its judge this detector holds an intent for. */
-  readonly finding?: MutationFinding;
-};
+export type QueueDetector = Job & { readonly failure: 'queue'; readonly intent: QueuedText };
 
 export interface Tiers {
   readonly detectors: readonly Detector[];
@@ -68,35 +63,7 @@ export class MaintainRefusal extends Error {
 }
 
 /** The facts of a run the writer may state: all typed, none read from what a detector printed. */
-/** The two outcomes of a red full mutation pass that hold an intent (docs/design/journal/272.md). */
-export type MutationFinding = 'new-replayed-survivors' | 'refused-by-estimate';
-interface MutationRun {
-  readonly commit: string;
-  readonly artifact: string;
-  readonly archive: string;
-}
-export type MutationEvidence =
-  | (MutationRun & {
-      readonly kind: 'new-replayed-survivors';
-      readonly report: string;
-      readonly registry: string;
-      readonly replay: string;
-      readonly added: number;
-      readonly fingerprint: string;
-    })
-  | (MutationRun & {
-      readonly kind: 'refused-by-estimate';
-      readonly lanes: number;
-      readonly estimateMs: number;
-      readonly hourMs: number;
-      /** The lower bounds that refused an estimate under the hour; none when it reached the hour. */
-      readonly lowerBounds: readonly string[];
-      readonly throughput: string;
-      /** What decides the estimate changed since the scheduled pass before: the refusal is new, not held already. */
-      readonly standing: boolean;
-    });
 export interface RunFacts {
-  readonly mutation?: MutationEvidence;
   readonly run: string;
   readonly day: string;
   /** Present for hosted attempts; older non-hosted replays carry only the run. */
@@ -108,14 +75,9 @@ export interface RunFacts {
  * An absent output includes setup, evaluator and transport errors. It cannot confirm a finding.
  */
 export type Finding = 'confirmed' | 'clear' | 'unavailable';
-/**
- * What a detector found in a run: a finding, or `held`, one an earlier run already held an intent for and unchanged
- * since (a full pass refused by the same estimate, journal 272), which holds no second one.
- */
-export type DetectorFinding = Finding | 'held';
 
 /** A failure can justify a diagnosis by itself, but never a queued intent about a product finding. */
-export function tierOf(detector: Detector, result: Result, finding?: DetectorFinding): TierName {
+export function tierOf(detector: Detector, result: Result, finding?: Finding): TierName {
   if (result !== 'failure') return 'record';
   if (detector.failure !== 'queue') return detector.failure;
   return finding === 'confirmed' ? 'queue' : 'record';
@@ -124,11 +86,6 @@ export function tierOf(detector: Detector, result: Result, finding?: DetectorFin
 /** The value of a key the record holds itself, never one it inherits (`toString`, `constructor`). */
 const own = (record: Readonly<Record<string, string>>, key: string): string | undefined =>
   Object.hasOwn(record, key) ? record[key] : undefined;
-
-/** The paragraph that names the archive of the judge's reports, in the evidence of either claim of the full pass. */
-function archiveOf(m: MutationEvidence): string {
-  return 'Report archive ' + m.artifact + ' (SHA-256): ' + m.archive;
-}
 
 type Intent = QueueDetector['intent'];
 type HeldField = FormView['fields'][number] & { readonly hold: string | undefined };
@@ -166,30 +123,10 @@ function fieldLines(fields: readonly HeldField[], text: Intent): string[] {
   return lines;
 }
 
-/** The evidence of the intent: the run that detected it, and the claim of the full pass it holds, if any. */
+/** The evidence of the intent: the run that detected it. */
 function evidenceOf(detector: QueueDetector, facts: RunFacts): string {
   const attempt = facts.attempt === undefined ? '' : `, attempt ${facts.attempt}`;
-  const source = `Detected by ${detector.workflow}, job ${detector.job}, run ${facts.run}${attempt}, on ${facts.day}.`;
-  const m = facts.mutation;
-  return m === undefined
-    ? source
-    : m.kind === 'new-replayed-survivors'
-      ? [
-          source,
-          'Commit: ' + m.commit + '. New survivors: ' + m.added + '.',
-          archiveOf(m),
-          'Mutation report SHA-256: ' + m.report,
-          'Replay SHA-256: ' + m.replay,
-          'Committed registry SHA-256: ' + m.registry,
-          'New identities SHA-256: ' + m.fingerprint,
-        ].join('\n\n')
-      : [
-          source,
-          `Commit: ${m.commit}. Refused by its estimate: ${m.lanes} lanes, ${Math.ceil(m.estimateMs / 60_000)} minutes estimated, against a target under ${m.hourMs / 60_000} minutes` +
-            (m.lowerBounds.length === 0 ? '.' : `, on the lower bounds ${m.lowerBounds.join(', ')}.`),
-          archiveOf(m),
-          'Throughput SHA-256: ' + m.throughput,
-        ].join('\n\n');
+  return `Detected by ${detector.workflow}, job ${detector.job}, run ${facts.run}${attempt}, on ${facts.day}.`;
 }
 
 /**

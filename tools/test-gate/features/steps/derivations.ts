@@ -34,8 +34,6 @@ function counted(repo: GateRepository, state: Campaign) {
       root: repo.dir,
       out: { write: (text) => (output += text) },
       workspace: repo.workspace(),
-      env: {},
-      now: new Date(),
       inventory,
     });
     return { status, output };

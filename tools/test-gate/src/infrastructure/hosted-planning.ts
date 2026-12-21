@@ -1,19 +1,14 @@
-import { admitFullPass, type Refusal } from '../domain/full-pass.js';
 import {
-  FULL_THROUGHPUT,
   HOSTED_COSTS,
   HOSTED_LANES,
   parseLanePolicy,
   parseMutationCosts,
+  planHostedSlices,
+  type HostedSlice,
 } from './hosted-lots.js';
-import { planFullSlices, planHostedSlices, type HostedSlice } from './hosted-lots.js';
-import { parseThroughput } from './full-throughput.js';
 import { ANNOUNCEMENT, MANIFEST, PLAN, type Derivation } from './hosted-job.js';
-import { leaveRefusal } from './hosted-refusal.js';
 import { jsonText } from './json.js';
 import type { Lot } from './mutation-lot-proof.js';
-import { mutationCatalog } from './mutation-catalog.js';
-import { sha256 } from './replay.js';
 
 /** The lanes of a change, from the measured costs of its mutants and the lane policy of the gate. */
 function changeSlices(derivation: Derivation, lots: readonly Lot[]): HostedSlice[] {
@@ -33,46 +28,13 @@ function changeSlices(derivation: Derivation, lots: readonly Lot[]): HostedSlice
 }
 
 /**
- * The lanes of the full pass, from its measured throughput, only when their plan is estimated to end within the hour
- * (domain/full-pass.ts); otherwise the refusal by its estimate, with the digest of the throughput that decided it. A
- * run of the whole suite is estimated on the scenarios of the mutation profile of the checkout.
- */
-async function fullSlices(
-  derivation: Derivation,
-  lots: readonly Lot[],
-): Promise<{ readonly slices: HostedSlice[] } | (Refusal & { readonly throughput: string })> {
-  const { root } = derivation.job;
-  const text = derivation.read(FULL_THROUGHPUT);
-  const throughput = parseThroughput(text);
-  if ('failure' in throughput) throw new Error(FULL_THROUGHPUT + ' : ' + throughput.failure);
-  const scenarios = (await mutationCatalog(root)).size;
-  const { slices, loads } = planFullSlices({
-    lots,
-    canary: derivation.canary.file,
-    throughput,
-    scenarios,
-    root,
-  });
-  const admitted = admitFullPass(throughput, scenarios, loads);
-  return 'failure' in admitted ? { ...admitted, throughput: sha256(text) } : { slices };
-}
-
-/**
  * `lanes` (`planning`) or `inventory` of lane `lane`: the one derivation of the whole plan in a job, the inventory of
- * the perimeter, then its lanes. Only the plan names a refusal of the full pass and leaves it for the judge; every
- * other command refuses the pass by name.
+ * the perimeter, then its lanes.
  */
 export async function planCommand(derivation: Derivation, planning: boolean, lane: number): Promise<number> {
   const { job, canary } = derivation;
   const full = await job.inventory(job.root, derivation.perimeter, canary.file, derivation.readSource);
-  const plan = derivation.fullPass
-    ? await fullSlices(derivation, full)
-    : { slices: changeSlices(derivation, full) };
-  if ('failure' in plan) {
-    if (!planning) throw new Error(plan.failure);
-    return leaveRefusal(job, plan);
-  }
-  const { slices } = plan;
+  const slices = changeSlices(derivation, full);
   if (planning) announce(derivation, full, slices);
   else writeManifest(derivation, slices, lane);
   return 0;

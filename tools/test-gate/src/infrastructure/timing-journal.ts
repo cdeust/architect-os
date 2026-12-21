@@ -3,8 +3,8 @@ import { jsonText } from './json.js';
 import type { Workspace } from './workspace.js';
 
 /**
- * The durations a replay records as it goes, for whoever measures the gate again (replay-limit.json,
- * full-pass-throughput.json): recorded, never judged. Each event is one line appended to the journal beside the receipt
+ * The durations a replay records as it goes, for whoever measures the gate again (replay-limit.json):
+ * recorded, never judged. Each event is one line appended to the journal beside the receipt
  * (`timings.ndjson` beside `timings.json`), so the bytes a replay writes grow with its events, not with their square as
  * a receipt rewritten whole at each event did (journal 272). The receipt is formed once, from the journal, when the
  * replay ends, whether it ended or threw. A replay discards the timings of an earlier one before anything it does can

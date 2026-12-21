@@ -193,23 +193,22 @@ label = 12 mono
 </g>
 <!-- row 11 -->
 <!-- step scheduled -->
-<g id="step-scheduled" role="group" aria-label="12. A failed scheduled job needs a confirmed advisory or a new replayed survivor with its report archive.">
-<desc>.github/workflows/watch.yml .github/workflows/mutation-full.yml tools/watch/src/infrastructure/scheduled-needs.ts</desc>
+<g id="step-scheduled" role="group" aria-label="12. A failed scheduled job queues a draft only behind an advisory its own run confirmed.">
+<desc>.github/workflows/watch.yml tools/watch/src/infrastructure/scheduled-needs.ts</desc>
 <circle cx="78" cy="1426" r="18" fill="#f1eee7"/>
 <text x="78" y="1435" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#4b4038">12</text>
-<text x="112" y="1434" data-type-role="brick-text" font-size="15" fill="#261d17">A failed scheduled job needs a confirmed advisory or a new replayed survivor with</text>
-<text x="112" y="1455" data-type-role="brick-text" font-size="15" fill="#261d17">its report archive.</text>
-<text x="112" y="1480" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">watch.yml · mutation-full.yml · scheduled-needs.ts</text>
+<text x="112" y="1434" data-type-role="brick-text" font-size="15" fill="#261d17">A failed scheduled job queues a draft only behind an advisory its own run confirmed.</text>
+<text x="112" y="1459" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">watch.yml · scheduled-needs.ts</text>
 <rect x="1181" y="1418" width="46" height="26" rx="9" fill="#f8f7f2" stroke="#61554e" stroke-width="1.3"/>
 </g>
 <!-- row 12 -->
 <!-- step triage -->
-<g id="step-triage" role="group" aria-label="13. The host holds a draft. Plan refuses it before triage. No automatic PR. Hosted triage is still unproven.">
+<g id="step-triage" role="group" aria-label="13. The host holds a draft. Plan refuses it before triage. No automatic PR. The first hosted draft was triaged (§403).">
 <desc>tools/watch/maintain.json tools/watch/src/hosted.ts tools/watch/src/main.ts tools/plan/intent-form.json</desc>
 <circle cx="78" cy="1518" r="18" fill="#f1eee7"/>
 <text x="78" y="1527" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#4b4038">13</text>
-<text x="112" y="1526" data-type-role="brick-text" font-size="15" fill="#261d17">The host holds a draft. Plan refuses it before triage. No automatic PR. Hosted triage</text>
-<text x="112" y="1547" data-type-role="brick-text" font-size="15" fill="#261d17">is still unproven.</text>
+<text x="112" y="1526" data-type-role="brick-text" font-size="15" fill="#261d17">The host holds a draft. Plan refuses it before triage. No automatic PR. The first</text>
+<text x="112" y="1547" data-type-role="brick-text" font-size="15" fill="#261d17">hosted draft was triaged (§403).</text>
 <text x="112" y="1572" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">maintain.json · hosted.ts · main.ts · intent-form.json</text>
 <circle cx="1204" cy="1523" r="4" fill="#4b4038"/>
 <path d="M1197 1523C1165 1500 1101 1500 1069 1523" fill="none" stroke="#4b4038" stroke-width="1.7" stroke-dasharray="5 4" stroke-linecap="round" marker-end="url(#i)"/>

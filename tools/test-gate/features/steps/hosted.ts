@@ -26,14 +26,7 @@ import {
 import { fixtureIgnorer } from './mutation-inventory.js';
 import { projectNative } from '../../src/infrastructure/mutation-shards.js';
 import { mutationCatalog } from '../../src/infrastructure/mutation-catalog.js';
-import {
-  FULL_PASS,
-  fixturePolicy,
-  hosted,
-  hostedUnder,
-  plannedLanes,
-  writeHostedPolicy,
-} from './hosted-plan.js';
+import { fixturePolicy, hosted, plannedLanes, writeHostedPolicy } from './hosted-plan.js';
 import {
   FIXTURES,
   fixtureGit,
@@ -58,14 +51,9 @@ const announced = (world: GateWorld) => JSON.stringify(lanesOf(world));
 const verified = (lanes: number, verdicts: number) =>
   `plan re-dérivé : ${lanes} producteur(s) vérifié(s), ${verdicts} verdict(s) rejoué(s)\n`;
 
-async function plan(
-  world: GateWorld,
-  repo: GateRepository,
-  env: NodeJS.ProcessEnv = {},
-  capacity = 7,
-): Promise<number[]> {
-  writeHostedPolicy(repo, MAX_LANES, capacity);
-  const lanes = await plannedLanes(repo, env);
+async function plan(world: GateWorld, repo: GateRepository): Promise<number[]> {
+  writeHostedPolicy(repo, MAX_LANES);
+  const lanes = await plannedLanes(repo);
   world.state['hosted lanes'] = lanes;
   return lanes;
 }
@@ -286,57 +274,23 @@ Then('the hosted lane independently confirms its runtime witness against the ori
   assert.equal(repo.read(file), source);
 });
 
-Given('the fixture suite fails every scenario that sees the scope of a hosted campaign', function () {
-  // What the suite of this repository did in the lanes of the full pass: a scenario that plans a lane of the gate of a
-  // change read the scope of the job it ran in (docs/design/journal/268.md). A candidate must never see it.
-  repository(this).write(
-    'specs/steps/scope.mjs',
-    "import { Before } from '@cucumber/cucumber';\n" +
-      "Before(() => { if (process.env.AOS_MUTATION_SCOPE !== undefined) throw new Error('scope ' + process.env.AOS_MUTATION_SCOPE + ' seen by the suite'); });\n",
-  );
-});
-
 When('the hosted mutation chains complete independently in {string} mode', async function (mode: string) {
-  // Every job of the full pass holds its scope in its environment, as gate-lane.yml gives it to each step
-  // (docs/design/journal/268.md): the hosted commands read it, and every candidate they start inherits that
-  // environment, less what its launcher withholds. The gate of a change runs under none.
-  const scoped = mode === 'full pass';
-  const previous = process.env;
-  if (scoped) process.env = { ...previous, ...FULL_PASS };
-  try {
-    await chains({ world: this, mode, env: scoped ? process.env : {} });
-  } finally {
-    process.env = previous;
-  }
-});
-
-/** A run of the hosted chains: its world, its mode and environment, and the lanes its plan opens. */
-interface Chains {
-  readonly world: GateWorld;
-  readonly mode: string;
-  readonly env: NodeJS.ProcessEnv;
-  readonly capacity?: number;
-  readonly expected?: number;
-}
-
-async function chains(run: Chains): Promise<void> {
-  const { world, env, capacity = 7, expected = MAX_LANES } = run;
-  const repo = repository(world);
-  const lanes = await plan(world, repo, env, capacity);
-  assert.equal(lanes.length, expected);
+  const repo = repository(this);
+  const lanes = await plan(this, repo);
+  assert.equal(lanes.length, MAX_LANES);
   const disjoint = new Set<string>();
   let split = 0;
   for (const lane of lanes) {
-    if (await inventoryLane(repo, run, lane, disjoint)) split++;
-    await verifyLane(repo, run, lane);
-    await replayLane(repo, run, lane);
+    if (await inventoryLane(repo, lane, disjoint)) split++;
+    await verifyLane(repo, mode, lane);
+    await replayLane(repo, lane);
   }
-  if (run.mode === 'changed lines') assert.ok(split > 1);
-}
+  if (mode === 'changed lines') assert.ok(split > 1);
+});
 
 /** `inventory <lane>`: its manifest, and whether it holds a part of the nested file, each mutant in one lane alone. */
-async function inventoryLane(repo: GateRepository, run: Chains, lane: number, disjoint: Set<string>) {
-  const inventory = await hostedUnder(run.env, repo, 'inventory', String(lane));
+async function inventoryLane(repo: GateRepository, lane: number, disjoint: Set<string>) {
+  const inventory = await command(repo, 'inventory', String(lane));
   assert.equal(inventory.status, 0, inventory.output);
   const manifest = JSON.parse(repo.read(MANIFEST)) as { lots: Lot[]; patterns: string[] };
   assert.equal(
@@ -353,11 +307,11 @@ async function inventoryLane(repo: GateRepository, run: Chains, lane: number, di
 }
 
 /** `verify <lane>` on its native report, leaving the aggregate and the replay of an earlier run as they were. */
-async function verifyLane(repo: GateRepository, run: Chains, lane: number) {
-  await nativeFixture(repo, NATIVE, run.mode === 'debt retirement');
+async function verifyLane(repo: GateRepository, mode: string, lane: number) {
+  await nativeFixture(repo, NATIVE, mode === 'debt retirement');
   repo.write(aggregate, 'earlier aggregate');
   repo.write('reports/mutation/replay.json', 'earlier replay');
-  const verified = await hostedUnder(run.env, repo, 'verify', String(lane));
+  const verified = await command(repo, 'verify', String(lane));
   assert.equal(verified.status, 0, verified.output);
   assert.equal(verified.output, 'lot natif ' + lane + ' vérifié\n');
   assert.equal(repo.read(aggregate), 'earlier aggregate');
@@ -365,13 +319,13 @@ async function verifyLane(repo: GateRepository, run: Chains, lane: number) {
 }
 
 /** `replay <lane>` from the uploads of its producer: its receipt, and its timings, one per verdict, bound to it. */
-async function replayLane(repo: GateRepository, run: Chains, lane: number) {
+async function replayLane(repo: GateRepository, lane: number) {
   const directory = 'reports/mutation-shards/' + lane;
   repo.write(directory + '/mutation-inventory.json', repo.read(MANIFEST));
   repo.write(directory + '/mutation/native.json', repo.read(NATIVE));
   repo.write(directory + '/producer', 'first producer attempt for lane ' + lane);
   repo.write('reports/replay/stale', 'leftover from a previous run');
-  const replayed = await hostedUnder(run.env, repo, 'replay', String(lane));
+  const replayed = await command(repo, 'replay', String(lane));
   assert.equal(replayed.status, 0, replayed.output);
   assert.equal(repo.exists('reports/replay/stale'), false);
   const output = 'reports/replay-shards/' + lane;
@@ -411,97 +365,6 @@ Then('the hosted verdict has all independently replayed mutations', async functi
   assert.ok(entries.some(({ file }) => file === 'src/nested.mjs'));
   assert.deepEqual([...new Set(entries.map(({ id }) => Number(id.split('/')[0])))].sort(), lanesOf(this));
 });
-
-Then(
-  'the full pass aggregates every production file of the commit whole with the canary, every verdict replayed',
-  async function () {
-    const repo = repository(this);
-    const accepted = await hostedUnder(FULL_PASS, repo, 'collect', announced(this));
-    assert.equal(accepted.status, 0, accepted.output);
-    const combined = JSON.parse(repo.read(aggregate));
-    // The native scope the comparison reads: every production file of the commit and the canary, each whole.
-    assert.deepEqual(combined.gateNativeScope, [
-      { file: 'src/kept.mjs', whole: true, lines: [] },
-      { file: 'src/nested.mjs', whole: true, lines: [] },
-      { file: 'zz/probe.mjs', whole: true, lines: [] },
-    ]);
-    const entries = JSON.parse(repo.read('reports/mutation/replay.json')).mutants as {
-      file: string;
-      id: string;
-      divergence: string | null;
-    }[];
-    assert.equal(accepted.output, verified(lanesOf(this).length, entries.length));
-    assert.ok(entries.every((entry) => entry.divergence === null));
-    // Every mutant of the aggregate has its replay, the unchanged file's as the changed one's, not the canary alone.
-    const mutants = Object.entries(combined.files as Record<string, { mutants: { id: string }[] }>).flatMap(
-      ([file, { mutants }]) => mutants.map(({ id }) => JSON.stringify([file, id])),
-    );
-    assert.deepEqual(entries.map(({ file, id }) => JSON.stringify([file, id])).sort(), mutants.sort());
-    assert.ok(entries.some(({ file }) => file === 'src/kept.mjs'));
-  },
-);
-
-Then(
-  'the registry of the aggregate of its lanes is that of one lane holding the whole pass, byte for byte',
-  async function () {
-    const repo = repository(this);
-    // The registry the comparison computes from an aggregate, beside the committed one it compares it with.
-    const registry = () => {
-      repo.run(['debt', 'compare']);
-      assert.equal(repo.exitCode, 1, repo.output);
-      assert.match(repo.output, /registre de dette différent du rapport complet/);
-      return repo.read('reports/mutation-debt.computed.json');
-    };
-    const lanes = registry();
-    // The judge of another run downloads the receipts of its own lanes only.
-    repo.remove('reports/mutation-shards');
-    repo.remove('reports/replay-shards');
-    const previous = process.env;
-    process.env = { ...previous, ...FULL_PASS };
-    try {
-      // A lane of a hundred covered mutants holds the pass: its throughput opens one lane, the fewest it admits.
-      await chains({ world: this, mode: 'full pass', env: process.env, capacity: 100, expected: 1 });
-    } finally {
-      process.env = previous;
-    }
-    const whole = await hostedUnder(FULL_PASS, repo, 'collect', announced(this));
-    assert.equal(whole.status, 0, whole.output);
-    assert.equal(registry(), lanes);
-    assert.ok(JSON.parse(lanes).survivors.some(({ file }: { file: string }) => file === 'src/kept.mjs'));
-  },
-);
-
-Then('the judge of the gate of a change refuses the lots of the full pass', async function () {
-  const repo = repository(this);
-  const refused = await hosted(repo, 'collect', announced(this));
-  assert.equal(refused.status, 1, refused.output);
-  assert.equal(
-    refused.output,
-    'porte de test hébergée : inventaire différent du périmètre courant pour le lot 1\n',
-  );
-  assert.equal(repo.exists(aggregate), false);
-  assert.equal(repo.exists('reports/mutation/replay.json'), false);
-});
-
-Then(
-  'the judge of the full pass refuses that lot of the gate of a change by its manifest alone',
-  async function () {
-    const repo = repository(this);
-    // Without a production file the two plans hold the same lot: only the scope its manifest names tells them apart.
-    const full = await hostedUnder(FULL_PASS, repo, 'inventory', '1');
-    assert.equal(full.status, 0, full.output);
-    const { scope, ...rest } = JSON.parse(repo.read(MANIFEST));
-    assert.equal(scope, 'full');
-    assert.deepEqual(rest, JSON.parse(repo.read('reports/mutation-shards/1/mutation-inventory.json')));
-    const refused = await hostedUnder(FULL_PASS, repo, 'collect', announced(this));
-    assert.equal(refused.status, 1, refused.output);
-    assert.equal(
-      refused.output,
-      'porte de test hébergée : inventaire différent du périmètre courant pour le lot 1\n',
-    );
-    assert.equal(repo.exists('reports/mutation/replay.json'), false);
-  },
-);
 
 Then('a replaced producer or a missing receipt cannot reuse the hosted verdict', async function () {
   const repo = repository(this);

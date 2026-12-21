@@ -532,4 +532,4 @@ Feature: Test gate, rule 7: the verdicts of the mutation tool are replayed, neve
     Then a replay without the host replacement port refuses before changing source
 
   Scenario: Replayed tests inherit normal test settings without acquiring the host lease
-    Then the actual replay subprocess keeps ordinary test variables and drops the Gate lease and the scope of the campaign
+    Then the actual replay subprocess keeps ordinary test variables and drops the Gate lease

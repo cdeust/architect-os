@@ -638,12 +638,8 @@ def main(args):
     if candidate:
         # Keep the lease here while the candidate runs. No inherited descriptor or marker
         # authorizes a candidate to issue a mutation or publication on the host's lease.
-        # The scope of a hosted campaign (AOS_MUTATION_SCOPE, docs/design/journal/268.md) is
-        # an input of the hosted commands, never of the suite: a test that plans a lane would
-        # otherwise plan the full pass inside one.
         env = dict(os.environ)
         del env["AOS_GATE_LEASE_FD"]
-        env.pop("AOS_MUTATION_SCOPE", None)
         done = subprocess.run(args[1:], env=env, close_fds=True)
         sys.exit(done.returncode if done.returncode >= 0 else 128 - done.returncode)
     if args == ["begin"]:

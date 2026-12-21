@@ -282,7 +282,7 @@ Feature: The Claude review
       | watch.yml         | with an action inside a group of parallel steps of its first job |
       | watch.yml         | with a scrubbed action added to its first job                    |
       | bench-sandbox.yml | with a command that sets the scrub without the action            |
-      | mutation-full.yml | with a command that sets the scrub without the action            |
+      | gate-lane.yml     | with a command that sets the scrub without the action            |
       | claude.yml        | without the proof of bubblewrap                                  |
 
   Scenario Outline: no change of one key of the steps the rule holds to the letter passes in "<file>"

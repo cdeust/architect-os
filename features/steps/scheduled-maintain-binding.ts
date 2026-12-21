@@ -99,7 +99,7 @@ function assertRow(r: Row, original: Committed): void {
   assert.equal(records.filter((l) => l.startsWith('queue ')).length, r.files);
   assert.deepEqual(
     records.filter((l) => l.startsWith('record ')).map((l) => l.split(' ')[1]),
-    original.tiers.detectors.filter((d) => d.workflow === 'watch.yml').map((d) => d.id),
+    original.tiers.detectors.map((d) => d.id),
   );
   if (files.length)
     assert.throws(
