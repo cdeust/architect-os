@@ -1,9 +1,12 @@
+import { specDefineRefusal } from '@architect-os/contracts';
+
 // Match only known categories from the pinned Spec producer (§381). No producer text is public.
 function category(reason) {
   if (reason.startsWith('review_budget_exceeded:')) return 'verdict_budget';
   if (reason.startsWith('review_share:')) return 'review_capacity';
   if (reason.startsWith('route_refused (')) return 'model_route';
   if (reason.startsWith('semantic_review:')) return 'scope_review';
+  if (reason === 'The current verification policy requires attention.') return 'verification_policy';
   if (reason === 'hard-output score is 0.00') return 'hard_output';
   if (/^[0-9]+ section\(s\) failed validation$/.test(reason)) return 'section_validation';
   if (/^[0-9]+ critical deterministic violation\(s\)$/.test(reason)) return 'critical_violation';
@@ -19,7 +22,10 @@ export function requireReviewedDefine({ status, action, activity }) {
   const reasons = status === 'failed' ? [action.reason] : action.outcome.reasons;
   const categories = [...new Set(reasons.map(category))];
   // The trusted driver constructs activity from its own reservations and validated receipt variants.
-  console.error(JSON.stringify({ activity, categories }));
+  // Validate again at the public sink. Never copy a producer object or a parser error into stderr.
+  const diagnostic = status === 'needs_attention' && specDefineRefusal.safeParse(action.define_refusal_v1);
+  const define_refusal_v1 = diagnostic && diagnostic.success ? diagnostic.data : undefined;
+  console.error(JSON.stringify({ activity, categories, define_refusal_v1 }));
   throw Error(status === 'failed' ? 'SPEC_DEFINE_FAILED' : 'SPEC_DEFINE_NEEDS_ATTENTION');
 }
 

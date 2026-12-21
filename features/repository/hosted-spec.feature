@@ -54,6 +54,10 @@ Feature: A hosted Define starts only for a new proposal
       | unknown failure    | SPEC_DEFINE_FAILED          | unclassified                                                   |
       | scope and sections | SPEC_DEFINE_NEEDS_ATTENTION | scope_review,section_validation,critical_violation,hard_output |
       | judgments          | SPEC_DEFINE_NEEDS_ATTENTION | blocked_verdict,judge_disagreement,judge_coverage,unclassified |
+      | blocked claims     | SPEC_DEFINE_NEEDS_ATTENTION | blocked_verdict,verification_policy                            |
+      | unsafe reference   | SPEC_DEFINE_NEEDS_ATTENTION | blocked_verdict,verification_policy                            |
+      | extra details      | SPEC_DEFINE_NEEDS_ATTENTION | blocked_verdict,verification_policy                            |
+      | misleading policy  | SPEC_DEFINE_NEEDS_ATTENTION | unclassified                                                   |
       | no reason          | SPEC_DEFINE_NEEDS_ATTENTION | none                                                           |
       | unexpected status  | SPEC_GENERATION_FAILED      | none                                                           |
       | private exception  | SPEC_GENERATION_FAILED      | none                                                           |

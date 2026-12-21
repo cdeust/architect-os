@@ -245,6 +245,39 @@ Then('the hosted Define reports the finding without asking for a decision', asyn
   assert.deepEqual([...files], [['10-verification-report.md', 'Scope finding']]);
 });
 
+Then(
+  'the hosted Define preserves a blocked claim but refuses a private field before projection',
+  async () => {
+    const claim = { claim_type: 'fr_traceability', claim_id: 'FR-003', ordinal: 3, verdict: 'FAIL' };
+    const outcome = {
+      status: 'needs_attention',
+      reasons: ['1 claim(s) carry a blocked verdict (FAIL): FR-003.'],
+    };
+    for (const blocked of [claim, { ...claim, rationale: 'private' }]) {
+      const { host, config, run_id, files, calls } = exchange('open');
+      const call = host.call;
+      const define_refusal_v1 = { blocked_claims: [blocked] };
+      const action = { kind: 'done', summary: '', outcome, define_refusal_v1 };
+      host.call = async (tool, args) => {
+        const reply = await call(tool, args);
+        if (args['format'] !== 'action') return reply;
+        const page = JSON.parse(reply);
+        return page.action.kind === 'done' ? JSON.stringify({ ...page, action }) : reply;
+      };
+      if ('rationale' in blocked) await assert.rejects(driveHostedDefine(host, config), { name: 'ZodError' });
+      else {
+        const result = await driveHostedDefine(host, config);
+        assert.equal(result.status, 'needs_attention');
+        assert.equal(result.run_id, run_id);
+        assert.deepEqual(result.action, action);
+        assert.deepEqual(specHostJournal.parse(host.load()).history.at(-1)?.action, action);
+      }
+      assert.equal(calls(), 4);
+      assert.deepEqual([...files.keys()], ['10-verification-report.md']);
+    }
+  },
+);
+
 Then('a failed hosted Define stops before reading any document', async () => {
   const { host, config, run_id, files, calls } = exchange('failed');
   assert.deepEqual(await driveHostedDefine(host, config), {
