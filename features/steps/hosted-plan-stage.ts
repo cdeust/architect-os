@@ -54,6 +54,9 @@ async function exercise(world: PlanningWorld, trial?: string, code?: string) {
     const { expected, result, receipt: proof } = sample('', trial?.includes('skills'));
     const accepted = { source_sha256: sha(text + '\n'), feature_sha256: sha(text) };
     expected.accepted_intent_v1 = proof.accepted_intent_v1 = accepted;
+    const define_grounding_sha256 = sha('observations');
+    Object.assign(expected, { define_grounding_sha256 });
+    Object.assign(proof, { define_grounding_sha256 });
     result.review = JSON.stringify(proof) + '\n';
     const spec = packSpecStage(expected, result, form);
     const blobs: Record<string, Uint8Array> = { ...spec, [intent]: Buffer.from(text + '\n') };
@@ -99,7 +102,7 @@ async function exercise(world: PlanningWorld, trial?: string, code?: string) {
       model,
       form,
       policy,
-      decision: { step, execution_sha: execution, accepted },
+      decision: { step, execution_sha: execution, accepted, define_grounding_sha256 },
       reader: {
         async file(commit: string, path: string, limit: number) {
           assert.equal(commit, execution);
@@ -117,6 +120,7 @@ async function exercise(world: PlanningWorld, trial?: string, code?: string) {
     };
     if (trial) {
       if (trial === 'branch instead of SHA') options.decision.execution_sha = 'step/clsx-set';
+      if (trial === 'changed grounding') options.decision.define_grounding_sha256 = sha('other');
       if (trial === 'invalid step') options.decision.step = '../clsx-set';
       if (trial === 'bad intent binding') options.decision.accepted.feature_sha256 = '';
       if (trial === 'invalid policy') options.policy = Buffer.from('{}');

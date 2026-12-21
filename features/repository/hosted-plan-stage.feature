@@ -28,6 +28,7 @@ Feature: Compose one hosted Plan from the approved Git snapshot (§369)
       | wrong page            | SPEC_STAGE_INVALID           |
       | wrong handoff         | SPEC_STAGE_INVALID           |
       | wrong receipt         | SPEC_STAGE_INVALID           |
+      | changed grounding     | SPEC_STAGE_INVALID           |
       | changed intent        | SPEC_INTENT_CHANGED          |
       | question              | SPEC_UNEXPECTED_QUESTION     |
       | failed                | PLAN_REVIEW_REQUIRED         |

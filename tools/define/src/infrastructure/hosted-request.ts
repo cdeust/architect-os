@@ -6,6 +6,7 @@ import {
   parseIntent,
   specPlanningConfig,
   type AcceptedIntent,
+  type DefineGrounding,
   type SpecPlanningConfig,
   reviewFolder,
 } from '@architect-os/contracts';
@@ -17,6 +18,9 @@ export interface DefineDecision {
   readonly step: string;
   readonly execution_sha: string;
   readonly accepted: AcceptedIntent;
+  /** Trusted reservation, independent of the reviewed files. Only Define receives the packet. */
+  readonly define_grounding_sha256?: string;
+  readonly grounding?: DefineGrounding;
 }
 
 export interface IntentReader {
@@ -26,11 +30,9 @@ export interface IntentReader {
 export type DefineSettings = Omit<SpecPlanningConfig, 'intent_source' | 'feature_description' | 'plan_step'>;
 
 /** Re-read the selected merge through the forge's bounded blob reader. Never execute a step checkout. */
-export async function hostedRequest(
+export async function readAcceptedIntent(
   { step, execution_sha, accepted: input }: DefineDecision,
   reader: IntentReader,
-  settings: DefineSettings,
-  directory: string,
 ) {
   if (!isStepName(step) || !/^[0-9a-f]{40}$/.test(execution_sha)) throw Error('SPEC_DECISION_INVALID');
   const accepted = acceptedIntent.parse(input);
@@ -41,6 +43,17 @@ export async function hostedRequest(
   const form = loadIntentForm();
   const feature_description = canonicalIntent(form, parseIntent(form, source)).trim();
   if (sha256(feature_description) !== accepted.feature_sha256) throw Error('SPEC_INTENT_CHANGED');
+  return { source, accepted, feature_description };
+}
+
+export async function hostedRequest(
+  decision: DefineDecision,
+  reader: IntentReader,
+  settings: DefineSettings,
+  directory: string,
+) {
+  const { step } = decision;
+  const { source, accepted, feature_description } = await readAcceptedIntent(decision, reader);
   const config = specPlanningConfig.parse({
     ...settings,
     plan_step: step,

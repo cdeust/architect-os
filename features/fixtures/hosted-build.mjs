@@ -42,7 +42,8 @@ for (const review of [define_review, reviewed_plan]) Object.assign(review, { dra
 const { run_id } = reviewed_plan;
 const json = (value) => JSON.stringify(value) + '\n';
 const form = loadPlanForm();
-const expected = { step, accepted_intent_v1, drafter, reviewer };
+const define_grounding_sha256 = trial === 'legacy review' ? undefined : hash('sha256', 'observations');
+const expected = { step, accepted_intent_v1, drafter, reviewer, define_grounding_sha256 };
 const spec = packSpecStage(
   expected,
   {
@@ -50,7 +51,7 @@ const spec = packSpecStage(
     step,
     run_id,
     define: example('define.json'),
-    review: json({ step, run_id, accepted_intent_v1, define_review }),
+    review: json({ step, run_id, accepted_intent_v1, define_review, define_grounding_sha256 }),
   },
   form,
 );
@@ -100,6 +101,14 @@ Object.assign(process.env, {
   STEP: step,
   EXECUTION_SHA: execution,
   BASE_SHA: base,
+  DEFINE_GROUNDING_SHA256:
+    trial === 'changed grounding'
+      ? hash('sha256', 'other')
+      : trial === 'missing grounding'
+        ? ''
+        : trial === 'legacy claim'
+          ? 'legacy'
+          : (define_grounding_sha256 ?? 'legacy'),
   INTENT_SOURCE_SHA256: accepted_intent_v1.source_sha256,
   INTENT_FEATURE_SHA256: accepted_intent_v1.feature_sha256,
 });
@@ -400,6 +409,7 @@ if (trial === 'verified candidate') {
 if (
   [
     'current review',
+    'legacy review',
     'approval withdrawn',
     'destination advanced',
     'runner handoff',
@@ -422,6 +432,9 @@ if (trial === 'occupied branch') assert.deepEqual(checkout, ['fetch', 'destinati
 if (
   [
     'changed Plan',
+    'changed grounding',
+    'missing grounding',
+    'legacy claim',
     'changed policy',
     'destination not integrated',
     'approval on another commit',

@@ -45,10 +45,11 @@ export function planInput(
   source: HostedPlanSource,
   config: SpecPlanningConfig,
   accepted: AcceptedIntent | undefined,
+  expectedGrounding: string | undefined,
 ) {
   const { define, review } = source;
   try {
-    const checked = checkedDefine(source, config, accepted, undefined);
+    const checked = checkedDefine(source, config, accepted, expectedGrounding);
     if ([define, review].every((text) => JSON.stringify(JSON.parse(text)) + '\n' === text))
       return { ...checked, files: { define_handoff_v1: define, define_review_v1: review } };
   } catch {

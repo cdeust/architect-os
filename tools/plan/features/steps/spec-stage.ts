@@ -150,3 +150,25 @@ Then('reading a Spec commit refuses {string}', function (problem: string) {
   }
   assert.throws(() => readSpecStage(expected, files, form), { message: 'SPEC_STAGE_INVALID' });
 });
+
+Then('the Spec writer and reader require the exact expected grounding', function () {
+  const { expected, result, receipt } = sample('', true);
+  const form = loadPlanForm();
+  const grounding = sha('approved graph');
+  const bound = { ...expected, define_grounding_sha256: grounding };
+  const reviewed = {
+    ...result,
+    review: JSON.stringify({ ...receipt, define_grounding_sha256: grounding }) + '\n',
+  };
+  const blobs = packSpecStage(bound, reviewed, form);
+  assert.equal(readSpecStage(structuredClone(bound), blobs, form).review, reviewed.review);
+  for (const other of [expected, { ...bound, define_grounding_sha256: sha('different graph') }]) {
+    assert.throws(() => packSpecStage(other, reviewed, form), /SPEC_STAGE_INVALID/);
+    assert.throws(() => readSpecStage(other, blobs, form), /SPEC_STAGE_INVALID/);
+  }
+  assert.throws(() => packSpecStage(bound, result, form), /SPEC_STAGE_INVALID/);
+  assert.throws(
+    () => readSpecStage(bound, packSpecStage(expected, result, form), form),
+    /SPEC_STAGE_INVALID/,
+  );
+});

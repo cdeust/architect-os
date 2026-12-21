@@ -60,6 +60,8 @@ export function assertSpecJob(job: Job, decision: Job, identity: Job) {
       STAGE_ATTEMPT: '${{ needs.decide.outputs.stage_attempt }}',
       INTENT_SOURCE_SHA256: '${{ needs.decide.outputs.intent_source_sha256 }}',
       INTENT_FEATURE_SHA256: '${{ needs.decide.outputs.intent_feature_sha256 }}',
+      DEFINE_GROUNDING: '${{ needs.decide.outputs.define_grounding }}',
+      DEFINE_GROUNDING_SHA256: '${{ needs.decide.outputs.define_grounding_sha256 }}',
     },
     run: './aos -- node --import tsx scripts/hosted-spec.mjs',
   });

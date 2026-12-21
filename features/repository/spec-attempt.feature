@@ -38,6 +38,8 @@ Feature: Reserve one hosted Spec attempt at the selected merge (§366)
       | wrong status         | GET POST | ATTEMPT_HISTORY_INVALID    |
       | wrong conclusion     | GET POST | ATTEMPT_HISTORY_INVALID    |
       | bad repository       |          | ATTEMPT_HISTORY_INVALID    |
+      | legacy grounding     |          | ATTEMPT_HISTORY_INVALID    |
+      | missing grounding    |          | ATTEMPT_HISTORY_INVALID    |
       | missing token        |          | ATTEMPT_HISTORY_INVALID    |
       | invalid execution    |          | ATTEMPT_HISTORY_INVALID    |
       | invalid run          |          | ATTEMPT_HISTORY_INVALID    |

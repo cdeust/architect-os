@@ -20,6 +20,10 @@ Feature: A hosted Build requires a current review and the exact seven merged fil
       | wrong stage                | BUILD_ATTEMPT_MISMATCH                          | none                 |
       | approval withdrawn         | LOOP_DOCUMENT_UNVALIDATED: plan: NO_APPROVAL    | none                 |
       | approval on another commit | LOOP_DOCUMENT_UNVALIDATED: plan: APPROVAL_STALE | none                 |
+      | legacy review              | issued                                          | approve, proof, step |
+      | legacy claim               | BUILD_STAGE_INVALID                             | none                 |
+      | missing grounding          | BUILD_CONTEXT_INVALID                           | none                 |
+      | changed grounding          | BUILD_STAGE_INVALID                             | none                 |
       | changed Plan               | BUILD_STAGE_INVALID                             | none                 |
       | changed policy             | BUILD_STAGE_INVALID                             | none                 |
       | dirty worktree             | BUILD_WORKTREE_INVALID                          | none                 |

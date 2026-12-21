@@ -39,6 +39,8 @@ jobs:
       intent_source_sha256: ${{ steps.decision.outputs.intent_source_sha256 }}
       intent_feature_sha256: ${{ steps.decision.outputs.intent_feature_sha256 }}
       stage_attempt: ${{ steps.reserve.outputs.stage_attempt }}
+      define_grounding: ${{ steps.ground.outputs.packet }}
+      define_grounding_sha256: ${{ steps.ground.outputs.digest }}
     # A first sieve on what GitHub says of the run; the command decides again from the event file and the API.
     if: >-
       github.event.workflow_run.event == 'push'
@@ -72,7 +74,7 @@ jobs:
         run: ./aos -- npm ci --ignore-scripts
 
       - name: Build the loop and its workspace dependencies
-        run: ./aos -- npm exec --no -- tsc -b tools/loop tools/deliver
+        run: ./aos -- npm exec --no -- tsc -b tools/loop tools/deliver tools/define tools/plan
 
       - name: Decide the stage of the head and publish it
         id: decision
@@ -89,6 +91,33 @@ jobs:
           EXECUTION_SHA: ${{ steps.decision.outputs.execution_sha }}
         run: ./aos -- node scripts/check-spec-base.mjs
 
+      - name: Provision the Codebase sandbox
+        if: steps.decision.outputs.stage == 'spec'
+        run: |
+          ./aos -- sh tools/runtime/install-host-packages.sh codebase
+          bwrap --version
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Provision the pinned Codebase reader for Define
+        if: steps.decision.outputs.stage == 'spec'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./aos -- sh tools/runtime/provision-codebase.sh "$RUNNER_TEMP/codebase"
+
+      - name: Bind Define observations to the selected merge
+        id: ground
+        if: >-
+          steps.decision.outputs.stage == 'spec' || steps.decision.outputs.stage == 'plan'
+          || steps.decision.outputs.stage == 'build'
+        env:
+          STEP: ${{ steps.decision.outputs.step_name }}
+          GITHUB_TOKEN: ${{ steps.decision.outputs.stage != 'spec' && github.token || '' }}
+          STAGE: ${{ steps.decision.outputs.stage }}
+          EXECUTION_SHA: ${{ steps.decision.outputs.execution_sha }}
+          INTENT_SOURCE_SHA256: ${{ steps.decision.outputs.intent_source_sha256 }}
+          INTENT_FEATURE_SHA256: ${{ steps.decision.outputs.intent_feature_sha256 }}
+        run: ./aos -- node --import tsx scripts/hosted-grounding.mjs
+
       - name: Reserve one generation per accepted merge
         id: reserve
         if: >-
@@ -96,6 +125,8 @@ jobs:
           || steps.decision.outputs.stage == 'build'
         env:
           BASE_SHA: ${{ steps.decision.outputs.base_sha }}
+          DEFINE_GROUNDING_SHA256: ${{ steps.ground.outputs.digest }}
+          INTENT_FEATURE_SHA256: ${{ steps.decision.outputs.intent_feature_sha256 }}
           STEP: ${{ steps.decision.outputs.step_name }}
           GITHUB_TOKEN: ${{ github.token }}
           STAGE: ${{ steps.decision.outputs.stage }}
@@ -290,6 +321,8 @@ jobs:
           ORGANIZATION: ${{ secrets.ANTHROPIC_ORGANIZATION_ID }}
           ACCOUNT: ${{ secrets.CLAUDE_SPEC_SERVICE_ACCOUNT_ID }}
           WORKSPACE: ${{ secrets.CLAUDE_SPEC_WORKSPACE_ID }}
+          DEFINE_GROUNDING: ${{ needs.decide.outputs.define_grounding }}
+          DEFINE_GROUNDING_SHA256: ${{ needs.decide.outputs.define_grounding_sha256 }}
         run: ./aos -- node --import tsx scripts/hosted-spec.mjs
 
       - name: Bind the three reviewed blobs to this job
@@ -386,6 +419,7 @@ jobs:
           ORGANIZATION: ${{ secrets.ANTHROPIC_ORGANIZATION_ID }}
           ACCOUNT: ${{ secrets.CLAUDE_SPEC_SERVICE_ACCOUNT_ID }}
           WORKSPACE: ${{ secrets.CLAUDE_SPEC_WORKSPACE_ID }}
+          DEFINE_GROUNDING_SHA256: ${{ needs.decide.outputs.define_grounding_sha256 }}
         run: ./aos -- node --import tsx scripts/run-hosted-build.mjs
       - id: upload
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -413,6 +447,7 @@ jobs:
       execution_sha: ${{ needs.decide.outputs.execution_sha }}
       intent_source_sha256: ${{ needs.decide.outputs.intent_source_sha256 }}
       intent_feature_sha256: ${{ needs.decide.outputs.intent_feature_sha256 }}
+      define_grounding_sha256: ${{ needs.decide.outputs.define_grounding_sha256 }}
       build_result: ${{ needs.build.result }}
       build_sha: ${{ needs.build.outputs.build_sha }}
       bundle_sha256: ${{ needs.build.outputs.bundle_sha256 }}

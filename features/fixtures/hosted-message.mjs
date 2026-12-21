@@ -9,6 +9,14 @@ const sha = process.argv[3];
 const source =
   '# Intent: Extend clsx\nAuthor: Team\nStatus: ready\n\n## Problem\nSets are ignored.\n\n## Proposed outcome\nSupport Sets.\n\n## Affected users and systems\nDevelopers.\n\n## Constraints\nPreserve size.\n';
 const form = loadIntentForm();
+const grounding = {
+  commit: sha,
+  tree: 'c'.repeat(40),
+  producer: { version: '0.15.0', binary_sha256: hash('sha256', 'fixture') },
+  graph_stats: { nodes: 1, edges: 0, communities: 0, processes: 0 },
+  matched_symbols: [],
+};
+const digest = hash('sha256', JSON.stringify(grounding));
 const issuer = 'https://fixture.actions.githubusercontent.com/oidc';
 const secret = 'fixture-private-response';
 Object.assign(process.env, {
@@ -18,6 +26,8 @@ Object.assign(process.env, {
   STAGE: 'spec',
   STEP: 'demo',
   EXECUTION_SHA: sha,
+  DEFINE_GROUNDING: Buffer.from(JSON.stringify(grounding)).toString('base64'),
+  DEFINE_GROUNDING_SHA256: digest,
   INTENT_SOURCE_SHA256: hash('sha256', source),
   INTENT_FEATURE_SHA256: hash('sha256', canonicalIntent(form, parseIntent(form, source)).trim()),
   ACTIONS_ID_TOKEN_REQUEST_URL: issuer,
@@ -125,11 +135,16 @@ mock.module('../../tools/define/dist/src/infrastructure/prd-gen.js', {
       return use(
         async (tool, args) => {
           if (tool === 'start_pipeline') {
+            assert.deepEqual(args.define_grounding_v1, grounding);
             assert.equal(args.request_size, undefined);
             assert.equal(config.reviewer.route.model, 'claude-opus-5-5');
             return JSON.stringify({
               run_id,
-              state_summary: { planning_stage: 'define', accepted_intent_v1: args.accepted_intent_v1 },
+              state_summary: {
+                define_grounding_sha256: digest,
+                planning_stage: 'define',
+                accepted_intent_v1: args.accepted_intent_v1,
+              },
             });
           }
           if (tool === 'submit_action_result') {

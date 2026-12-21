@@ -12,6 +12,17 @@ import { driveHostedPlan, driveHostedDefine, driveSpec } from '../../src/applica
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 const json = (value: unknown) => JSON.stringify(value) + '\n';
 
+function reservedGrounding(commit: string) {
+  const grounding = {
+    commit,
+    tree: 'b'.repeat(40),
+    producer: { version: '0.15.0', binary_sha256: sha('binary') },
+    graph_stats: { nodes: 1, edges: 0, communities: 1, processes: 0 },
+    matched_symbols: [{ qualified_name: 'read', file_path: 'reader.ts', match_mode: 'exact_name' as const }],
+  };
+  return { grounding, define_grounding_sha256: sha(JSON.stringify(grounding)) };
+}
+
 function mergedIntent() {
   const feature =
     '# Intent: Read a file\n\nAuthor: Team\nStatus: ready\n\n## Problem\n\nUnclear.\n\n## Proposed outcome\n\nLire été.\n\n## Affected users and systems\n\nReaders.\n\n## Constraints\n\nLow.';
@@ -27,6 +38,48 @@ function mergedIntent() {
   return { feature, intent, accepted, decision, reader };
 }
 
+Then<PlanningWorld>('the hosted entry binds the Define packet before reading the intent', async function () {
+  await withStartupFixture(this, async (p, directory, _run, model) => {
+    const { decision, reader } = mergedIntent();
+    const reserved = reservedGrounding(decision.execution_sha);
+    const { grounding, define_grounding_sha256 } = reserved;
+    p.config.prd_context = 'feature';
+    const args = [process.execPath, p.root, 'startup-check'] as const;
+    const unread = {
+      async file() {
+        return assert.fail('invalid reservation reached the intent reader');
+      },
+    };
+    for (const invalid of [
+      reservedGrounding('c'.repeat(40)),
+      { grounding, define_grounding_sha256: sha('another packet') },
+      { grounding },
+      { define_grounding_sha256 },
+    ]) {
+      await assert.rejects(
+        planning.runHostedDefine(...args, { ...decision, ...invalid }, unread, p.config, model),
+        { message: 'SPEC_GROUNDING_INVALID' },
+      );
+    }
+    assert.equal(existsSync(directory), false);
+    const result = await planning.runHostedDefine(
+      ...args,
+      { ...decision, ...reserved },
+      reader,
+      p.config,
+      model,
+    );
+    assert.equal(result.status, 'needs_attention');
+    const start = JSON.parse(readFileSync(join(directory, 'spec-started'), 'utf8'));
+    assert.equal(start.planning_stage, 'define');
+    assert.deepEqual(start.define_grounding_v1, grounding);
+    assert.equal(
+      JSON.parse(readFileSync(join(directory, '.host.json'), 'utf8')).define_grounding_sha256,
+      define_grounding_sha256,
+    );
+  });
+});
+
 Then<PlanningWorld>(
   'hosted Plan starts with a new run and no interactive or Define stage',
   async function () {
@@ -36,18 +89,20 @@ Then<PlanningWorld>(
       p.config.drafter.route.model = receipt.define_review.drafter.model;
       p.config.reviewer.route.model = receipt.define_review.reviewer.model;
       p.config.prd_context = 'feature';
+      const { grounding, define_grounding_sha256 } = reservedGrounding(decision.execution_sha);
       const review = json({
+        define_grounding_sha256,
         run_id: binding.run_id,
         step: 'audit',
         accepted_intent_v1: accepted,
         define_review: receipt.define_review,
       });
-      const run = (mode?: 'resume_projection') =>
+      const run = (mode?: 'start' | 'resume_projection', packet?: typeof grounding) =>
         planning.runHostedPlan(
           process.execPath,
           p.root,
           'startup-check',
-          decision,
+          { ...decision, define_grounding_sha256, ...(packet && { grounding: packet }) },
           reader,
           p.config,
           model,
@@ -57,6 +112,8 @@ Then<PlanningWorld>(
           },
           mode,
         );
+      await assert.rejects(run('start', grounding), { message: 'SPEC_GROUNDING_INVALID' });
+      assert.equal(existsSync(directory), false);
       const server = readFileSync(p.bundle, 'utf8');
       for (const edited of [
         server.replace('reviewed_define_v1:', 'other:'),
@@ -376,4 +433,19 @@ Then('hosted Plan rejects {string} with {string}', async (change: string, code: 
   }
   if (['question', 'write', 'Define batch', 'source run reused', 'Define ack'].includes(change))
     assert.deepEqual(turns, []);
+});
+
+Then('hosted Plan requires independently verified Define grounding', async function () {
+  const { host, config, source, started } = exchange('unexpected grounding');
+  const digest = sha('grounding');
+  const run = (expected: string) => driveHostedPlan(host, config, source, false, undefined, expected);
+  await assert.rejects(run(sha('other')), /SPEC_PLAN_SOURCE_INVALID/);
+  assert.equal(started(), false);
+  assert.equal((await run(digest)).status, 'plan_reviewed');
+  const missing = exchange('');
+  await assert.rejects(
+    driveHostedPlan(missing.host, missing.config, missing.source, false, undefined, digest),
+    /SPEC_PLAN_SOURCE_INVALID/,
+  );
+  assert.equal(missing.started(), false);
 });

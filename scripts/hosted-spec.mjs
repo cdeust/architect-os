@@ -1,8 +1,9 @@
 import './require-run.mjs';
 import { publicGenerationError, requireReviewedDefine } from './define-refusal.mjs';
+import { hash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { reviewFolder, StepNameSchema } from '@architect-os/contracts';
+import { defineGrounding, reviewFolder, StepNameSchema } from '@architect-os/contracts';
 import { loadPlanForm, specFederation } from '@architect-os/sandbox';
 import { runHostedDefine } from '../tools/define/dist/src/planning.js';
 import { anthropicMessages } from '../tools/define/dist/src/infrastructure/anthropic-messages.js';
@@ -10,6 +11,26 @@ import { GitHubForge } from '../tools/loop/dist/src/infrastructure/github-forge.
 import { packSpecStage, readSpecStage } from '../tools/plan/dist/src/application/spec-stage.js';
 import { generateHostedPlan } from './hosted-plan.mjs';
 import { settingsForLauncher } from './planning-launcher.mjs';
+
+function groundingFor(stage, execution, env) {
+  const define_grounding_sha256 = env.DEFINE_GROUNDING_SHA256;
+  try {
+    if (stage === 'plan' && define_grounding_sha256 === 'legacy') return {};
+    if (!/^[0-9a-f]{64}$/.test(define_grounding_sha256)) throw Error();
+    if (stage === 'plan') return { define_grounding_sha256 };
+    const grounding = defineGrounding.parse(
+      JSON.parse(Buffer.from(env.DEFINE_GROUNDING, 'base64').toString('utf8')),
+    );
+    if (
+      grounding.commit !== execution ||
+      hash('sha256', JSON.stringify(grounding)) !== define_grounding_sha256
+    )
+      throw Error();
+    return { grounding, define_grounding_sha256 };
+  } catch {
+    throw Error('SPEC_GROUNDING_INVALID');
+  }
+}
 
 async function generate(env) {
   // A retry of a failed publisher reuses the artifact. A retry of the paid job needs a new decision.
@@ -29,6 +50,7 @@ async function generate(env) {
   });
   // An interrupted publication may already have pushed the proposed bytes without opening the PR.
   if (await forge.branchHead(stage + '/' + step + '/' + execution_sha)) throw Error('SPEC_PROPOSAL_EXISTS');
+  const { grounding, define_grounding_sha256 } = groundingFor(stage, execution_sha, env);
   const output = join(env.RUNNER_TEMP, 'reviewed-' + stage);
   mkdirSync(output, { mode: 0o700 });
   const { account, settings, policy } = settingsForLauncher();
@@ -43,7 +65,7 @@ async function generate(env) {
     node: process.execPath,
     specRoot: resolve('.spec-producer'),
     session: (stage === 'spec' ? 'define-' : 'plan-') + execution_sha,
-    decision: { step, execution_sha, accepted },
+    decision: { step, execution_sha, accepted, define_grounding_sha256, grounding },
     reader: forge,
     settings,
     model,
@@ -63,6 +85,7 @@ async function generateHostedSpec({ node, specRoot, session, decision, reader, s
   const expected = {
     step,
     accepted_intent_v1: accepted,
+    define_grounding_sha256: decision.define_grounding_sha256,
     drafter: settings.drafter.route,
     reviewer: settings.reviewer.route,
   };

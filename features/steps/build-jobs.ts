@@ -39,6 +39,7 @@ const review = {
   STAGE_ATTEMPT: output('stage_attempt'),
   INTENT_SOURCE_SHA256: output('intent_source_sha256'),
   INTENT_FEATURE_SHA256: output('intent_feature_sha256'),
+  DEFINE_GROUNDING_SHA256: output('define_grounding_sha256'),
 };
 
 export function assertBuildJob(job: unknown) {
@@ -90,6 +91,7 @@ const parameters = {
   execution_sha: review.EXECUTION_SHA,
   intent_source_sha256: review.INTENT_SOURCE_SHA256,
   intent_feature_sha256: review.INTENT_FEATURE_SHA256,
+  define_grounding_sha256: review.DEFINE_GROUNDING_SHA256,
   build_result: '${{ needs.build.result }}',
   build_sha: '${{ needs.build.outputs.build_sha }}',
   bundle_sha256: '${{ needs.build.outputs.bundle_sha256 }}',
@@ -203,6 +205,7 @@ export function assertBuildDelivery(doc: unknown) {
               ...candidate,
               INTENT_SOURCE_SHA256: input('intent_source_sha256'),
               INTENT_FEATURE_SHA256: input('intent_feature_sha256'),
+              DEFINE_GROUNDING_SHA256: input('define_grounding_sha256'),
               GITHUB_TOKEN: token,
               GATE_RESULT: '${{ needs.gate.result }}',
               STEP_HEAD_SHA: '${{ github.event.workflow_run.head_sha }}',

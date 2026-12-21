@@ -20,6 +20,12 @@ For Architect OS, the owner starts [Intent delivery](../.github/workflows/intent
 
 [Loop stage](../.github/workflows/loop-stage.yml) runs the launcher from `main`. Its decision identifies the merge that supplied the intent and binds both the source bytes and the feature text. Before generation, the workflow checks the publication base and records a `loop / Spec attempt` check on that merge. A later push cannot spend another generation on the same recorded attempt. If publication fails, retry the publication job with the reviewed artifact. A reservation alone does not establish that generation succeeded.
 
+### Grounding the approved Intent
+
+Before reserving a new Spec attempt, [the host](../scripts/hosted-grounding.mjs) copies the selected Git blobs to a private directory. It verifies both Intent digests, then runs the [pinned Codebase binary](../tools/runtime/codebase-pins) in the network-isolated Codebase profile. The host gives Spec the bounded observations, including the commit, tree and producer identity. The Spec reservation records their digest with the step and feature digest. The graph and the source copy are discarded. The Spec PR still contains three files.
+
+Plan and Build recover that reservation from the validated first-parent history. They compare its digest with the exact Define review. Repeating the graph query could select different symbols for the same name ([local evidence](design/journal/396.md)). An absent, ambiguous or invalid check stops the job. A reservation in the earlier two-field format accepts only a review without grounding. New Spec attempts always require grounding.
+
 The [hosted producer manifest](../tools/define/producer.json) pins the revision, sizes and digests of the MCP bundle, its package manifest and the skill configuration. [Provisioning](../scripts/provision-spec.mjs) verifies all three. For `STAGE=spec`, the [hosted driver](../scripts/hosted-spec.mjs) uses federated credentials in memory and stops after independent Define review. A question or an unresolved review prevents publication. On success, the App proposes `spec.md`, `define.json` and `define-review.json` together under `steps/_review/<name>/`. The developer reviews that PR before the loop can select Plan. The job leaves `steps/<name>/` available for Step evidence.
 
 The [hosted preset](../tools/plan/models.json) assigns Spec and Plan drafting to Fable 5.2 and independent review to Opus 5.5. Sonnet 5.5 provides a second judgment on architecture claims. Intent delivery publishes the supplied text. It makes no drafting call. The hosted request keeps the producer’s standard feature scope. For [Spec and Plan](design/journal/395.md), the proxy uses the capacity advertised by each selected model. The section prompt keeps the producer’s character allowance. Only a complete stream ending with `end_turn` can pass the receipt checks. A `max_tokens` stop ends the attempt without publishing a partial Spec.
@@ -30,7 +36,7 @@ The [Plan adapter](../scripts/hosted-plan.mjs) reads the three Spec files at the
 
 The public result keeps the Define’s `run_id`. The host records the separate `transport_run_id` for the Plan session. If the final projection is lost after review, the caller can explicitly request `resume_projection` in the same admitted job with identical inputs. It cannot transfer that journal to a second runner or restart a paid generation. [Journal §359](design/journal/359.md) records the local recovery test.
 
-The [hosted Plan](plan.md#hosted-plan-on-github) uses the same [pinned producer](../tools/define/producer.json) as Define. [The offline replay](design/journal/388.md) verified that a fresh session can start Plan from the reviewed Define files. The [GitHub run](design/journal/397.md) reached the Build review after both planning PRs merged.
+The [hosted Plan](plan.md#hosted-plan-on-github) uses the same [pinned producer](../tools/define/producer.json) as Define. [The offline replay](design/journal/388.md) verified that a fresh session can start Plan from the reviewed Define files. The [GitHub run](design/journal/397.md) reached the Build review after both planning PRs merged. That run preceded [grounded admission](design/journal/396.md), which still needs a hosted replay.
 
 ## Pin the Spec producer
 
