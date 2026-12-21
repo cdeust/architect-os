@@ -33,10 +33,12 @@ Feature: A hosted Define starts only for a new proposal
     Then the generation entry point reports "<code>" for "<fault>" and leaves no proposal
 
     Examples:
-      | fault        | code       |
-      | rate limit   | http_429   |
-      | private stop | other_stop |
-      | truncation   | max_tokens |
+      | fault        | code                   |
+      | rate limit   | http_429               |
+      | private stop | other_stop             |
+      | truncation   | max_tokens             |
+      | long prompt  | http_400_prompt_length |
+      | account      | http_400_account       |
 
   Scenario Outline: Only a reviewed result can proceed and no private text enters a public log
     Then the hosted Define outcome "<case>" emits only "<code>" and "<categories>"

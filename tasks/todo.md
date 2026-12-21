@@ -1,5 +1,14 @@
 # Orchestration delivery queue
 
+## Diagnose the hosted Spec refusal after Intent #375
+
+- [x] Verify the approved merge, automatic dispatch, identity and failed draft on GitHub.
+- [x] Distinguish documented HTTP 400 responses without publishing upstream values or retrying.
+- [x] Exercise the proxy and hosted entry point, including unknown and unreadable responses.
+- [x] Record what the checks establish and what still requires a fresh hosted cycle.
+
+Review. The proxy and hosted Spec suites went from 11 failures to 128 passes. The independent review found no blocker. The provider was simulated. The [GitHub failure and remaining proof](../docs/design/journal/398.md) require a fresh cycle after integration.
+
 ## Prepare the admitted Build checkout and retain review statuses
 
 - [x] Trace the refused GitHub run and check which checkout resolves the workspace packages.

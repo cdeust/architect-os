@@ -22,6 +22,7 @@ Feature: Hosted Spec dispatches a single federated Messages turn through the hos
     Examples:
       | fault        | reason         |
       | unavailable  | http_403       |
+      | bad lookup   | http_400_models |
       | no body      | model_capacity |
       | invalid JSON | model_capacity |
       | wrong type   | model_capacity |
@@ -44,6 +45,26 @@ Feature: Hosted Spec dispatches a single federated Messages turn through the hos
 
   Scenario: One timeout covers token acquisition and dispatch
     Then expiry during token acquisition prevents the Messages request
+
+  Scenario Outline: Only fixed codes distinguish bad requests during generation
+    Then a Messages bad request with "<detail>" reports only "<code>"
+
+    Examples:
+      | detail         | code                     |
+      | organization   | http_400_account         |
+      | workspace      | http_400_account         |
+      | credit         | http_400_account         |
+      | long prompt    | http_400_prompt_length   |
+      | other          | http_400_invalid_request |
+      | quoted reason  | http_400_invalid_request |
+      | wrong envelope | http_400                 |
+      | wrong type     | http_400                 |
+      | missing text   | http_400                 |
+      | oversized      | http_400                 |
+      | invalid JSON   | http_400                 |
+      | broken stream  | http_400                 |
+      | missing body   | http_400                 |
+      | deadline       | http_400                 |
 
   Scenario: A deadline while cancelling a denied request preserves the observed status
     Then a rate limit is reported even if cancelling the body reaches the deadline
