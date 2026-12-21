@@ -222,3 +222,30 @@ Feature: Prepare and explicitly approve one step from Define v1
       | change    |
       | padded    |
       | reordered |
+
+  Scenario: The host binds a check to every criterion before approval
+    Given a recorded delivery Plan input
+    And the host binds the Plan checks "AC-001=syntax AC-002=behavior"
+    When I prepare the Plan twice
+    Then the Plan digest is stable and no Step folder exists
+    And the Step binds the two checks to the approved criteria
+    When the operator records an approval of the preview
+    And the host binds the Plan checks "AC-001=behavior AC-002=syntax"
+    And I materialize the Plan
+    Then Plan refuses with "PLAN_NOT_APPROVED" and publishes nothing
+
+  Scenario Outline: An incomplete or ambiguous check map cannot enter a Plan
+    Given a recorded delivery Plan input
+    And the host binds the Plan checks "<bindings>"
+    When I prepare the Plan once
+    Then Plan refuses with "PLAN_INPUT_INVALID" and publishes nothing
+
+    Examples:
+      | bindings                                      |
+      | none                                          |
+      | AC-001=syntax                                 |
+      | AC-001=syntax AC-001=behavior                 |
+      | AC-002=syntax AC-001=behavior                 |
+      | AC-001=syntax AC-003=behavior                 |
+      | AC-001=syntax AC-002=missing                  |
+      | AC-001=syntax AC-002=behavior AC-003=syntax    |

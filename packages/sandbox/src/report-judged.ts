@@ -105,6 +105,9 @@ export function checks(source: ReportSource): PageLine[] {
   const fresh = record.freshInputs;
   return host([
     ...lines,
+    ...(step.acceptanceChecks ?? []).map(
+      ({ id, check }) => say`- ${codeSpan(id)} requires ${codeSpan(check)}.`,
+    ),
     ...(fresh === undefined
       ? []
       : [

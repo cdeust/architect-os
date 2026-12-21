@@ -158,6 +158,7 @@ interface Step {
   publication?: Error;
   /** A file of the published folder that the worktree keeps with other bytes than those the host published. */
   altered?: string;
+  drift?: 'before' | 'during';
   /** The files of the launcher that the step cannot read. */
   missing: Set<string>;
   /** The files of the launcher that a scenario replaces, by path. */
@@ -710,7 +711,8 @@ const start = (s: Step, args: string): Promise<void> => {
       if (s.rootRefusal !== undefined) throw s.rootRefusal;
       return '/the/worktree';
     },
-    fingerprint: () => {
+    fingerprint: (writeObjects) => {
+      if (writeObjects && s.drift === 'before') s.repository.files.set('review.ts', 'changed');
       s.fingerprints++;
       if (s.fingerprint instanceof Error) throw s.fingerprint;
       // The first is the one the scenario gives; the one after the publication is the tree the folder made.
@@ -801,6 +803,7 @@ const start = (s: Step, args: string): Promise<void> => {
         s.published.set(name, { ...files });
         for (const [file, text] of Object.entries(files))
           s.repository.files.set(`steps/${name}/${file}`, text);
+        if (s.drift === 'during') s.repository.files.set('after.ts', 'changed');
         if (s.altered !== undefined) s.repository.files.set(`steps/${name}/${s.altered}`, 'other bytes\n');
       },
     },
@@ -2372,4 +2375,29 @@ Given('the retained folder of the step already holds the file {string}', functio
 
 Then('the step stderr contains {string}', function (text: string) {
   assert.ok(step(this).stderr.includes(text), step(this).stderr);
+});
+
+Given('the Step binds its acceptance criterion to the second of two checks', function () {
+  const s = step(this);
+  writeStep(s, [], undefined, [], ['types', 'lint'], ['AC-001']);
+  const path = join(s.folder, 'step.json');
+  const config = JSON.parse(readFileSync(path, 'utf8'));
+  config.acceptanceChecks = [{ id: 'AC-001', check: 'lint' }];
+  writeFileSync(path, JSON.stringify(config));
+  s.repository.files.set('src.ts', 'candidate');
+  this.state['boundTree'] = s.repository.snapshot().tree;
+});
+When('the candidate changes during the bound check', function () {
+  step(this).repository.files.set('src.ts', 'other bytes');
+});
+Given('the candidate will change when the host publishes its report', function () {
+  step(this).drift = 'during';
+});
+Given('the candidate changes after the checks before publication', function () {
+  step(this).drift = 'before';
+});
+Then('the bound Step records the checked tree', function () {
+  assert.match(step(this).published.get('demo')!['report.md']!, /AC-001.*requires.*lint/);
+  const record = step(this).published.get('demo')!['record.json']!;
+  assert.equal(JSON.parse(record).checked_tree, this.state['boundTree']);
 });

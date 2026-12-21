@@ -108,6 +108,23 @@ export const DEFECTS: Record<string, (s: Record<string, any>) => unknown> = {
     (s['replay'] = { command: ['npx'], limitSeconds: 60, maxPerReview: 2, runs: ['features'] }),
   'a check that declares what it runs': (s) => (withCheck(s), (s['checks'][0]['runs'] = ['features'])),
   'a review dimension that has no rubric': (s) => (s['reviews'][0]['dimension'] = 'style'),
+  'mapped check without acceptance': (s) => {
+    withCheck(s);
+    s['acceptanceChecks'] = [{ id: 'AC-001', check: 'types' }];
+  },
+  'mapped check with a different criterion': (s) => {
+    withCheck(s);
+    s['acceptance'] = ['AC-002'];
+    s['acceptanceChecks'] = [{ id: 'AC-001', check: 'types' }];
+  },
+  'mapped check missing from the Step': (s) => {
+    withCheck(s);
+    s['acceptance'] = ['AC-001'];
+    s['acceptanceChecks'] = [{ id: 'AC-001', check: 'other' }];
+  },
+  'empty acceptance check list': (s) => {
+    s['acceptanceChecks'] = [];
+  },
   'nine checks': (s) => (s['checks'] = Array.from({ length: 9 }, (_, i) => checkNamed(`c${i}`))),
   'checks that is not a list': (s) => (s['checks'] = checkNamed('types')),
   'the singular check key': (s) => (s['check'] = checkNamed('types')),

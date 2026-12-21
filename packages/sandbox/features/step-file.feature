@@ -229,6 +229,10 @@ Feature: step.json, the descriptive file of a step
       | a parallel of 9                        |
       | a non-integer parallel                 |
       | a parallel that is a string            |
+      | mapped check without acceptance |
+      | mapped check with a different criterion |
+      | mapped check missing from the Step |
+      | empty acceptance check list |
       | nine checks |
       | checks that is not a list |
       | the singular check key |

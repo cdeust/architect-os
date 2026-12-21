@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ticketsSchema } from '@architect-os/contracts';
+import { acceptanceIdSchema, coversAcceptance, ticketsSchema } from '@architect-os/contracts';
 import { reviewDimensionSchema } from './review-rubric.js';
 import { freshInputsMax } from './fresh-inputs.js';
 import { refusedPath } from './scout-facts.js';
@@ -128,6 +128,10 @@ const stepPolicySchema = () =>
     ]),
     scouts: namedSessions('scout', namedSession()),
     checks: checksSchema(),
+    acceptanceChecks: z
+      .array(z.strictObject({ id: acceptanceIdSchema(), check: nameSchema() }))
+      .min(1)
+      .optional(),
     // Le rejeu des scénarios que citent les constats de correction (O.3d) : l'argv du lanceur, auquel l'hôte ajoute le
     // seul argument `fichier:ligne`, la limite d'un rejeu et le nombre de rejeux qu'une revue peut demander.
     replay: z
@@ -162,23 +166,27 @@ const stepPolicySchema = () =>
  * docs/design/exigences-spec.md). Absents dans les dossiers d'avant Plan, qui restent rejouables.
  */
 export const stepFileSchema = () =>
-  stepPolicySchema().extend({
-    tickets: ticketsSchema().optional(),
-    acceptance: z
-      .array(z.string().regex(/^AC-\d{1,9}$/))
-      .min(1)
-      .refine((ids) => new Set(ids).size === ids.length, { error: 'duplicate acceptance id' })
-      .optional(),
-    // La passe que `npm run step:next` a écrite après un refus (§4 : deux relances au plus, donc les passes 2 et 3),
-    // l'étape refusée qu'elle suit et l'empreinte de son `record.json`. Absente : la première passe.
-    pass: z
-      .strictObject({
-        number: z.number().int().min(2).max(3),
-        after: nameSchema(),
-        record_sha256: z.string().regex(/^[0-9a-f]{64}$/),
-      })
-      .optional(),
-  });
+  stepPolicySchema()
+    .extend({
+      tickets: ticketsSchema().optional(),
+      acceptance: z
+        .array(acceptanceIdSchema())
+        .min(1)
+        .refine((ids) => new Set(ids).size === ids.length, { error: 'duplicate acceptance id' })
+        .optional(),
+      // La passe que `npm run step:next` a écrite après un refus (§4 : deux relances au plus, donc les passes 2 et 3),
+      // l'étape refusée qu'elle suit et l'empreinte de son `record.json`. Absente : la première passe.
+      pass: z
+        .strictObject({
+          number: z.number().int().min(2).max(3),
+          after: nameSchema(),
+          record_sha256: z.string().regex(/^[0-9a-f]{64}$/),
+        })
+        .optional(),
+    })
+    .refine((step) => coversAcceptance(step.acceptanceChecks, step.acceptance, step.checks), {
+      error: 'STEP_CHECK_COVERAGE_INVALID',
+    });
 export type StepFile = z.infer<ReturnType<typeof stepFileSchema>>;
 
 export const parseStepPolicy = (raw: unknown) => stepPolicySchema().parse(raw);

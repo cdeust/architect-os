@@ -50,8 +50,8 @@ export interface PassBlob {
 export interface PassRepository {
   /** La branche que `HEAD` nomme et le commit où elle est. */
   head(): PassHead;
-  /** Les chemins qui diffèrent entre l'arbre du commit `commit` et l'arbre `tree`, dans l'ordre de git. */
-  changedPaths(commit: string, tree: string): string[];
+  /** Paths differing between a commit or tree and the final tree, in Git order. */
+  changedPaths(commitOrTree: string, tree: string): string[];
   /** Les blobs des chemins que l'arbre `tree` ajoute ou change depuis le commit `commit` ; aucun chemin retiré. */
   blobs(commit: string, tree: string): PassBlob[];
   /** Écrit le commit, sous l'identité fixe de l'hôte (`PASS_IDENTITY`), sans signature ; rend son empreinte. */
@@ -75,6 +75,7 @@ export type PassRefusalCode =
   | 'PASS_BRANCH_REFUSED'
   | 'PASS_START_DIRTY'
   | 'PASS_BRANCH_MOVED'
+  | 'PASS_CHECKED_TREE_CHANGED'
   | 'PASS_PROOF_WRITE_REFUSED'
   | 'PASS_OUTSIDE_CHANGE'
   | 'PASS_UNRECORDED_IGNORE'
@@ -193,6 +194,8 @@ export interface PassToCommit {
   /** L'empreinte prise avant toute session, et celle prise après la publication du dossier. */
   readonly start: TreeFingerprint;
   readonly end: TreeFingerprint;
+  /** Tree witnessed by the acceptance checks, before publication. */
+  readonly checkedTree?: string;
   /** Les fichiers publiés sous `steps/<nom>/`, chacun avec le texte que l'hôte a écrit ; et celui de `record.json`. */
   readonly published: Readonly<Record<string, string>>;
   readonly record: string;
@@ -222,6 +225,12 @@ export function commitPass(repository: PassRepository, pass: PassToCommit): stri
   // d'exclusion écrit par la session écarterait), est hors du changement de la passe.
   if (changed.length !== expected.length || !expected.every((path) => changed.includes(path)))
     throw new PassRefusal('PASS_OUTSIDE_CHANGE');
+  // Only the exact host-published files verified below may differ from the checked tree.
+  if (
+    pass.checkedTree !== undefined &&
+    repository.changedPaths(pass.checkedTree, end.tree).some((path) => !published.has(path))
+  )
+    throw new PassRefusal('PASS_CHECKED_TREE_CHANGED');
   if (unrecordedIgnore(repository, start.commit, all)) throw new PassRefusal('PASS_UNRECORDED_IGNORE');
   // Le travail de la session et le dossier de la passe : tout ce que le commit apporterait à l'histoire.
   refuseBlobs(repository.blobs(start.commit, end.tree), published);

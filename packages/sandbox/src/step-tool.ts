@@ -1126,9 +1126,13 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     const unreviewed = given.length > 0 && step.reviews.length === 0;
     // Les contrôles, l'un après l'autre ; le premier qui ne passe pas met fin à la phase.
     const played: CheckReport[] = [];
+    // Until publication, take observations in a throwaway object store.
+    const checkedTree = built && step.acceptanceChecks ? deps.fingerprint().tree : undefined;
     if (built) {
       for (const config of step.checks) {
         const report = await playCheck(deps, outputs, config);
+        if (checkedTree !== undefined && deps.fingerprint().tree !== checkedTree)
+          throw new PassRefusal('PASS_CHECKED_TREE_CHANGED');
         played.push(report);
         if (!passed(report)) break;
       }
@@ -1217,6 +1221,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       tree,
       inputs,
       tickets: step.tickets,
+      ...(checkedTree === undefined ? {} : { checked_tree: checkedTree }),
       // Ni le texte ni la raison d'un refus : l'identifiant de chaque revendication et l'empreinte de la ligne citée.
       ...(claims.state === 'absent'
         ? {}
@@ -1318,6 +1323,10 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     // Relu par son propre schéma : ce que la porte refuserait n'entre pas dans le worktree.
     const recordText = json(stepRecordSchema().parse(record));
     const published = { ...inputs, 'record.json': recordText, [REPORT_DOCUMENT]: reportText };
+    // Save the witnessed tree for comparison with the final Git object. Reviews
+    // and fresh-input sessions cannot substitute a different candidate either.
+    if (checkedTree !== undefined && deps.fingerprint(true).tree !== checkedTree)
+      throw new PassRefusal('PASS_CHECKED_TREE_CHANGED');
     deps.steps.publish(name, published);
     // L'empreinte de fin met le travail de la passe et son dossier dans le magasin d'objets ; l'hôte en fait le commit.
     const commit = commitPass(deps.repository, {
@@ -1325,6 +1334,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       branch,
       start: tree,
       end: deps.fingerprint(true),
+      ...(checkedTree === undefined ? {} : { checkedTree }),
       published,
       record: recordText,
       seconds: Math.floor(startedAt.getTime() / 1000),
@@ -1333,7 +1343,9 @@ export async function runStep(deps: StepDependencies): Promise<number> {
         // `commitPass` a relu dans l'objet Git avant cet appel, quelle que soit l'issue de la passe. Elle n'autorise ni
         // une relance après succès (§163), ni une livraison à la place du journal de Deliver.
         const keepProof =
-          record.outcome === 'refused' || record.reviews.some(({ criteria }) => criteria !== undefined);
+          checkedTree !== undefined ||
+          record.outcome === 'refused' ||
+          record.reviews.some(({ criteria }) => criteria !== undefined);
         if (!keepProof) return;
         outputs.state.record('pass.commit', undefined, json({ commit, record_sha256: sha256(recordText) }));
       },

@@ -256,11 +256,16 @@ function reapprove(item: Issuance, files: Record<string, string>, order?: readon
 }
 
 /** The Step plays one `lint` check; the target requires it by its declaration, changed by `change`. */
-function declareTargetCheck(item: Issuance, change: Partial<{ command: string[]; limitSeconds: number }>) {
+function declareTargetCheck(
+  item: Issuance,
+  change: Partial<{ command: string[]; limitSeconds: number }>,
+  mapped = false,
+) {
   const lint = { name: 'lint', command: ['npm', 'run', 'lint'], limitSeconds: 60 };
   const stepPath = join(item.request.folder, 'step.json');
   const step = JSON.parse(readFileSync(stepPath, 'utf8'));
   step.checks = [lint];
+  if (mapped) step.acceptanceChecks = [{ id: 'AC-001', check: 'lint' }];
   const text = JSON.stringify(step, null, 2) + '\n';
   writeFileSync(stepPath, text);
   reapprove(item, { 'step.json': hash(text) });
@@ -269,6 +274,14 @@ function declareTargetCheck(item: Issuance, change: Partial<{ command: string[];
   writeFileSync(item.request.target, JSON.stringify(raw));
 }
 
+function mappedCheck(item: Issuance, nameOnly: boolean) {
+  declareTargetCheck(item, {}, true);
+  if (nameOnly) {
+    const target = JSON.parse(readFileSync(item.request.target, 'utf8'));
+    target.requires.step.checks = ['lint'];
+    writeFileSync(item.request.target, JSON.stringify(target));
+  }
+}
 const variants: Record<string, (item: Issuance) => void> = {
   "reviews by their drafters' provider": (item) => {
     for (const { review } of [item.request.plan.define, item.request.plan.plan])
@@ -781,6 +794,8 @@ const changes: Record<string, (item: Issuance) => void> = {
     writeFileSync(item.request.target, JSON.stringify(raw));
   },
   // The target declares the command of its check (journal §280): the Step must play that very command and limit.
+  'a mapped check with its command': (item) => mappedCheck(item, false),
+  'a mapped check with its name only': (item) => mappedCheck(item, true),
   'a target declaring the command and limit the Step plays': (item) => declareTargetCheck(item, {}),
   'a target declaring another command for a check of the Step': (item) =>
     declareTargetCheck(item, { command: ['npm', 'run', 'lint', '--', '--fix'] }),

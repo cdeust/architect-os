@@ -104,6 +104,10 @@ function policyContent(prepared: PreparedPlan): Said[] {
     ...named(say`Scouts before the build`, policy.scouts),
     say``,
     ...checks,
+    ...(policy.acceptanceChecks ?? []).map(
+      ({ id, check }) =>
+        say`- ${codeSpan(id)} requires ${codeSpan(check)}. All earlier checks must pass first.`,
+    ),
     say``,
     ...named(say`Reviews after the checks`, policy.reviews),
     say``,

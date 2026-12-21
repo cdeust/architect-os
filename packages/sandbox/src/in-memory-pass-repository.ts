@@ -109,7 +109,7 @@ export class InMemoryPassRepository implements PassRepository {
   }
 
   changedPaths(commit: string, tree: string): string[] {
-    const start = (this.commits.get(commit) as InMemoryCommit).tree;
+    const start = this.commits.get(commit)?.tree ?? commit;
     const before = this.trees.get(start) as Files;
     const after = this.trees.get(tree) as Files;
     const [modesBefore, modesAfter] = [start, tree].map(

@@ -758,3 +758,35 @@ Then('the prepared Plan contains the normalized criteria in the supplied order',
     load(item.proposal).acceptance_ids.map((id: string) => id.trim()),
   );
 });
+
+Given('the host binds the Plan checks {string}', function (this: World, bindings: string) {
+  const item = scenario(this);
+  const policy = load(item.policy);
+  policy.step.checks = ['syntax', 'behavior'].map((name) => ({
+    name,
+    command: ['check', name],
+    limitSeconds: 60,
+  }));
+  policy.step.acceptanceChecks =
+    bindings === 'none'
+      ? []
+      : bindings.split(' ').map((row) => {
+          const [id, check] = row.split('=');
+          return { id, check };
+        });
+  json(item.policy, policy);
+});
+Then('the Step binds the two checks to the approved criteria', async function (this: World) {
+  const item = scenario(this);
+  const plan = item.preview!;
+  const summary = await launch(['summary', item.define, item.proposal, item.policy]);
+  assert.equal(summary.code, 0);
+  assert.match(summary.out, /AC-001.*requires.*syntax.*All earlier checks must pass first/);
+  assert.match(summary.out, /AC-002.*requires.*behavior.*All earlier checks must pass first/);
+  const step = plan.files['step.json']!;
+  assert.deepEqual(JSON.parse(step).acceptanceChecks, [
+    { id: 'AC-001', check: 'syntax' },
+    { id: 'AC-002', check: 'behavior' },
+  ]);
+  assert.equal(plan.manifest.files_sha256['step.json'], hash(step));
+});

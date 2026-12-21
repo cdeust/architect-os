@@ -240,3 +240,16 @@ Feature: the repository of a pass, one contract for its two adapters
       | adapter   |
       | in memory |
       | git       |
+
+  Scenario Outline: Compare two unpublished trees without a commit (<adapter>)
+    Given a pass repository "<adapter>" on the branch "step/demo" whose first commit holds "a.txt" and "b.txt"
+    And the file "a.txt" of the pass repository holds "candidate\n"
+    When I take the snapshot of the pass repository
+    And the file "b.txt" of the pass repository is removed
+    And the file "steps/demo/report.md" of the pass repository holds "report\n"
+    Then the paths changed since the saved tree are "b.txt steps/demo/report.md"
+
+    Examples:
+      | adapter   |
+      | in memory |
+      | git       |

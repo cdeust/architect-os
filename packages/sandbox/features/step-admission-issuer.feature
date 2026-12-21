@@ -452,3 +452,15 @@ Feature: The production issuer writes a Step admission receipt only for what it 
       | new revision       |
       | reformatted target |
       | undeclared         |
+
+  Scenario: The independent target specifies the exact commands for mapped checks
+    Given an approved Step folder for a clean linked worktree with measured specimens
+    And the issuance is changed by "a mapped check with its command"
+    When the host issues the Step admission receipt
+    Then the Step authority reads the issued receipt and admits the exact subject
+
+  Scenario: A name alone cannot authorize an acceptance check
+    Given an approved Step folder for a clean linked worktree with measured specimens
+    And the issuance is changed by "a mapped check with its name only"
+    When the host issues the Step admission receipt
+    Then the issuer refuses with "ADMIT_TARGET_CHECK_CHANGED" and writes no receipt
