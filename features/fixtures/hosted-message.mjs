@@ -89,6 +89,20 @@ globalThis.fetch = async (url, init) => {
     console.log('messages');
     assert.equal(init.headers.authorization, 'Bearer fixture-private-access');
     if (process.argv[2] === 'rate limit') return new Response(secret, { status: 429 });
+    if (['account', 'long prompt'].includes(process.argv[2])) {
+      const prefix =
+        process.argv[2] === 'account'
+          ? 'You have reached your specified workspace API usage limits.'
+          : 'prompt is too long: ';
+      return Response.json(
+        {
+          type: 'error',
+          error: { type: 'invalid_request_error', message: prefix + secret },
+          request_id: secret,
+        },
+        { status: 400 },
+      );
+    }
     const events = [
       {
         type: 'message_start',

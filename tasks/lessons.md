@@ -1,5 +1,7 @@
 # Engineering lessons
 
+When a provider returns HTTP 400, separate model lookup from generation. Keep the status when the error body cannot be classified. Require an explicit signal before attributing a failure to input length, output truncation or account limits.
+
 Verify workspace package resolution from the checkout the builder edits. A successful install in its parent can hide missing local dependencies and select the parent’s source. A review with zero findings may still block on an acceptance criterion or a claim. Keep the validated statuses in the summary when the runner discards the refused commit.
 
 Never promote an offline token allowance to a hosted model limit. Read the selected model’s advertised output capacity, keep the document requirements separate and require a complete reply. A larger guessed number leaves the same failure mode.

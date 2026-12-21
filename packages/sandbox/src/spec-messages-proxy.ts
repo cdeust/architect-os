@@ -7,11 +7,17 @@ import type { SpecInvocation } from '@architect-os/contracts';
 import { readCapped } from './capped.js';
 import { planningReply } from './spec-message-stream.js';
 import { loadTool } from './tool.js';
+import { ERROR_BODY_BOUND } from './upstream-reason.js';
 
 /** The host supplies a current, short-lived token and observes the turn deadline during exchange. */
 export type SpecAccessToken = (signal: AbortSignal) => Promise<string>;
 
-type HttpRefusal = `http_${400 | 401 | 403 | 404 | 413 | 429 | 500 | 504 | 529 | 'other'}`;
+type HttpRefusal =
+  | `http_${400 | 401 | 403 | 404 | 413 | 429 | 500 | 504 | 529 | 'other'}`
+  | 'http_400_models'
+  | 'http_400_account'
+  | 'http_400_prompt_length'
+  | 'http_400_invalid_request';
 export type SpecMessageRefusal =
   | HttpRefusal
   | 'request_size'
@@ -51,6 +57,24 @@ function httpRefusal(status: number): HttpRefusal {
       [529, 'http_529'],
     ]).get(status) ?? 'http_other'
   );
+}
+
+// Match only provider prefixes (§398). No text, error type or request id leaves the proxy.
+function badRequest(raw: string): HttpRefusal {
+  const { error } = z
+    .object({
+      type: z.literal('error'),
+      error: z.object({ type: z.literal('invalid_request_error'), message: z.string() }),
+    })
+    .parse(JSON.parse(raw));
+  if (
+    error.message.startsWith('You have reached your specified API usage limits') ||
+    error.message.startsWith('You have reached your specified workspace API usage limits') ||
+    error.message.startsWith('Your credit balance is too low to access the Anthropic API.')
+  )
+    return 'http_400_account';
+  if (error.message.startsWith('prompt is too long')) return 'http_400_prompt_length';
+  return 'http_400_invalid_request';
 }
 
 function receiptRefusal(
@@ -112,10 +136,16 @@ export function specMessagesProxy(
           signal,
         });
         if (response.status !== 200) http = httpRefusal(response.status);
+        if (http === 'http_400' && init.method === 'GET') http = 'http_400_models';
         if (init.method === 'POST') reason = 'response_body';
         if (!response.body) throw Error();
         if (http) {
-          await response.body.cancel();
+          // Keep the observed status if the bounded read, deadline or validation fails.
+          if (http === 'http_400' && onRefusal) {
+            http = badRequest(
+              await readCapped(Readable.fromWeb(response.body, { signal }), ERROR_BODY_BOUND),
+            );
+          } else await response.body.cancel();
           throw Error();
         }
         return readCapped(Readable.fromWeb(response.body, { signal }), maxBodyBytes);

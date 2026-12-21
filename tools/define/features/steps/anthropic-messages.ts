@@ -288,8 +288,16 @@ Then('expiry during token acquisition prevents the Messages request', async () =
 });
 
 Then('an unobserved rejection exposes only the Messages refusal', async () => {
-  const silent = anthropicMessages(options, async () => new Response(token, { status: 401 }));
+  const denied = anthropicMessages(options, async () => new Response(token, { status: 401 }));
+  await assert.rejects(denied.invoke(turn, role), { message: 'SPEC_MESSAGE_REFUSED' });
+  const events: string[] = [];
+  const silent = anthropicMessages(options, async (url) =>
+    url === catalogue + route.model
+      ? Response.json(capacity)
+      : new Response(rejectedBody(events, false), { status: 400 }),
+  );
   await assert.rejects(silent.invoke(turn, role), { message: 'SPEC_MESSAGE_REFUSED' });
+  assert.deepEqual(events, ['cancel']);
 });
 
 Then('a rate limit is reported even if cancelling the body reaches the deadline', async () => {
@@ -340,8 +348,70 @@ const overrides: Record<string, object> = {
   'empty content': { content: [] },
   'blank text': { content: [{ type: 'text', text: '  ' }] },
 };
-// With no prefetch, a pull is a read by the consumer. Even an otherwise valid Message on an
-// unsuccessful HTTP response must be cancelled unread. Both reading and cancelling set bodyUsed.
+Then('a Messages bad request with {string} reports only {string}', async (detail: string, code: string) => {
+  const codes: string[] = [];
+  const calls: unknown[] = [];
+  const controller = new AbortController();
+  const timer = mock.method(AbortSignal, 'timeout', () => controller.signal);
+  const prefixes: Record<string, string> = {
+    organization: 'You have reached your specified API usage limits.',
+    workspace: 'You have reached your specified workspace API usage limits.',
+    credit: 'Your credit balance is too low to access the Anthropic API.',
+    'long prompt': 'prompt is too long: ',
+    'quoted reason': 'unknown value: prompt is too long',
+    oversized: 'prompt is too long: ' + 'x'.repeat(65536),
+  };
+  try {
+    const model = anthropicMessages({ ...options, ...observe(codes) }, async (url) => {
+      calls.push(url);
+      if (url === catalogue + route.model) return Response.json(capacity);
+      const init = { status: 400 };
+      if (detail === 'missing body') return new Response(null, init);
+      if (detail === 'invalid JSON') return new Response(token, init);
+      if (detail === 'deadline' || detail === 'broken stream') {
+        return new Response(
+          new ReadableStream(
+            {
+              pull(stream) {
+                if (detail === 'broken stream') return stream.error(Error(token));
+                const late = { type: 'error', error: { type: 'invalid_request_error', message: token } };
+                stream.enqueue(Buffer.from(JSON.stringify(late)));
+                controller.abort();
+                stream.close();
+              },
+            },
+            { highWaterMark: 0 },
+          ),
+          init,
+        );
+      }
+      return Response.json(
+        {
+          type: detail === 'wrong envelope' ? token : 'error',
+          error: {
+            type: detail === 'wrong type' ? token : 'invalid_request_error',
+            message: detail === 'missing text' ? undefined : (prefixes[detail] ?? '') + token,
+          },
+          request_id: token,
+        },
+        init,
+      );
+    });
+    await assert.rejects(model.invoke(turn, role), (error: unknown) => {
+      assert.ok(error instanceof Error);
+      assert.equal(error.message, 'SPEC_MESSAGE_REFUSED');
+      assert.equal(error.cause, undefined);
+      return true;
+    });
+    assert.deepEqual(calls, [catalogue + route.model, 'https://api.anthropic.com/v1/messages']);
+    assert.deepEqual(codes, [code]);
+    assert.equal(controller.signal.aborted, detail === 'deadline');
+  } finally {
+    timer.mock.restore();
+  }
+});
+
+// With no prefetch, a pull is a read by the consumer. Both reading and cancelling set bodyUsed.
 function rejectedBody(events: string[], failCancel: boolean) {
   return new ReadableStream(
     {
@@ -448,7 +518,7 @@ Then(
     }
     assert.equal(requests, count);
     assert.equal(issuances, 1);
-    assert.deepEqual(bodyEvents, status && !missing ? ['cancel'] : []);
+    assert.deepEqual(bodyEvents, status && !missing ? [status === 400 ? 'read' : 'cancel'] : []);
     assert.deepEqual(codes, [reason]);
   },
 );
@@ -595,6 +665,7 @@ Then(
     const model = anthropicMessages({ ...options, ...observe(codes) }, async (url) => {
       urls.push(url);
       if (fault === 'unavailable') return new Response(token, { status: 403 });
+      if (fault === 'bad lookup') return new Response(token, { status: 400 });
       if (fault === 'no body') return new Response(null);
       if (fault === 'invalid JSON') return new Response(token);
       return Response.json({ ...capacity, ...changes[fault] });
