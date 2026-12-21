@@ -259,6 +259,8 @@ mock.method(productionIssuers, 'step', (request) => {
 const { admitHostedBuild } = await import('../../scripts/hosted-build.mjs');
 const runner = [
   'runner handoff',
+  'install failed',
+  'compilation failed',
   'replayed job',
   'wrong stage',
   'lost output',
@@ -269,6 +271,7 @@ const output = join(process.env.RUNNER_TEMP, 'github-output');
 const commit = 'e'.repeat(40);
 const sha256 = 'f'.repeat(64);
 const transfer = [];
+const preparation = [];
 if (runner) {
   const { hasAdmittedRun } = await import('@architect-os/sandbox/runtime-context');
   Object.assign(process.env, {
@@ -284,10 +287,37 @@ if (runner) {
     WORKSPACE: 'workspace',
     UNSAFE_EXTRA: 'no ambient authority',
   });
+  const host = '../../tools/deliver/dist/src/infrastructure/host-process.js';
+  mock.module(host, {
+    exports: {
+      ...(await import(host)),
+      runToFile: async (program, args, cwd, log, env) => {
+        assert.deepEqual(calls, ['approve', 'proof', 'step']);
+        assert.equal(cwd, worktree);
+        assert.equal(program, 'npm');
+        assert.ok(hasAdmittedRun(env));
+        for (const key of [
+          'GITHUB_TOKEN',
+          'ACTIONS_ID_TOKEN_REQUEST_TOKEN',
+          'RULE',
+          'UNSAFE_EXTRA',
+          'ARCHITECT_OS_STEP_EVIDENCE',
+        ])
+          assert.ok(!Object.hasOwn(env, key));
+        preparation.push(args);
+        return trial === (args[0] === 'ci' ? 'install failed' : 'compilation failed') ? 1 : 0;
+      },
+    },
+  });
   mock.module('@architect-os/sandbox/step-tool', {
     exports: {
       stepDependencies: (proc, subscription, federate) => ({ proc, subscription, federate }),
       runStep: async ({ proc, subscription, federate }) => {
+        assert.deepEqual(preparation, [
+          ['ci', '--ignore-scripts'],
+          ['run', 'typecheck'],
+        ]);
+        preparation.push('step');
         assert.deepEqual(calls, ['approve', 'proof', 'step']);
         assert.equal(proc.cwd(), worktree);
         assert.deepEqual(proc.argv, [process.execPath, 'step', folder]);
@@ -354,6 +384,12 @@ try {
 } catch (error) {
   result = error.message;
 }
+if (trial === 'install failed') assert.deepEqual(preparation, [['ci', '--ignore-scripts']]);
+if (trial === 'compilation failed')
+  assert.deepEqual(preparation, [
+    ['ci', '--ignore-scripts'],
+    ['run', 'typecheck'],
+  ]);
 if (trial === 'verified candidate') {
   assert.deepEqual(transfer, ['verified', 'packed']);
   assert.equal(readFileSync(output, 'utf8'), 'build_sha=' + commit + '\nbundle_sha256=' + sha256 + '\n');
@@ -367,6 +403,8 @@ if (
     'approval withdrawn',
     'destination advanced',
     'runner handoff',
+    'install failed',
+    'compilation failed',
     'verified candidate',
     'invalid record',
   ].includes(trial)

@@ -11,6 +11,8 @@ Feature: A hosted Build requires a current review and the exact seven merged fil
       | destination not integrated | BUILD_DESTINATION_NOT_INTEGRATED                | none                 |
       | destination advanced       | BUILD_DESTINATION_MOVED                         | none                 |
       | runner handoff             | refused by Step                                 | approve, proof, step |
+      | install failed             | BUILD_INSTALL_FAILED                            | approve, proof, step |
+      | compilation failed         | BUILD_COMPILE_FAILED                            | approve, proof, step |
       | verified candidate         | transferred                                     | approve, proof, step |
       | invalid record             | BUILD_RESULT_INVALID                            | approve, proof, step |
       | lost output                | BUILD_CONTEXT_INVALID                           | none                 |

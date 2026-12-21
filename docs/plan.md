@@ -2,7 +2,7 @@
 
 ## Hosted Plan on GitHub
 
-**Hosted verification pending.** The [workflow](../.github/workflows/loop-stage.yml) selects Plan after a declared developer approves and merges the complete Spec PR. The [pinned producer](../tools/define/producer.json) includes the continuation contract from [Spec #497](https://github.com/cdeust/ai-architect-mcp-spec/pull/497). [The local replay](design/journal/388.md) used the same bundle for both stages with simulated model responses. A hosted Plan PR is still unverified.
+**Hosted Plan verified.** The [workflow](../.github/workflows/loop-stage.yml) selects Plan after a declared developer approves and merges the complete Spec PR. The [pinned producer](../tools/define/producer.json) includes the continuation contract from [Spec #497](https://github.com/cdeust/ai-architect-mcp-spec/pull/497). [The local replay](design/journal/388.md) used the same bundle for both stages with simulated model responses. On GitHub the [Spec merge](https://github.com/cdeust/architect-os/commit/1204412f99843334915d81c2305d80509c78918a) triggered [Plan #373](https://github.com/cdeust/architect-os/pull/373).
 
 The launcher reads `intent.md`, `spec.md`, `define.json` and `define-review.json` from `steps/_review/<name>/` at the selected merge. A [fresh MCP session](define.md#what-the-plan-job-receives) drafts and independently reviews a Plan for the same Define. The [stage reader](../tools/plan/src/application/plan-stage.ts) checks the original scope review and requires the Plan to cover the acceptance criteria in Define order. It renders and rereads the three proposed files together.
 
@@ -10,7 +10,7 @@ The launcher reads `intent.md`, `spec.md`, `define.json` and `define-review.json
 - `reviewed-plan.json` retains the producer’s reviewed Plan bytes and the original Define run ID.
 - `policy.json` retains the exact execution policy from the [trusted launcher](../scripts/planning-launcher.mjs). An edited policy fails verification even if it parses.
 
-The App proposes only those files on `plan/<name>/<execution_sha>` against `step/<name>`. Approve the exact head and merge the complete package. A reviewed revert must remove all three files together. The [Build reader](design/journal/368.md) checks all seven files and their history. [Build and delivery](design/journal/383.md) require the original base to match the trusted launcher on main. A later change to main or a revert during trial CI stops publication. The hosted proof remains pending.
+The App proposes only those files on `plan/<name>/<execution_sha>` against `step/<name>`. Approve the exact head and merge the complete package. A reviewed revert must remove all three files together. The [Build reader](design/journal/368.md) checks all seven files and their history. [Build and delivery](design/journal/383.md) require the original base to match the trusted launcher on main. A later change to main or a revert during trial CI stops publication. The [first hosted Build review](design/journal/397.md) requested changes. Delivery remains unverified.
 
 ## Supervised preparation
 

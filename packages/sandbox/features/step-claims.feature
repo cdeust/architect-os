@@ -94,6 +94,10 @@ Feature: the departures a build declares reach the reviews as claims to verify, 
         """
       When I run the step with the arguments "<folder>"
       Then the step exits with 1
+      And the step summary lists outcome "refused" and the session "reviews.quality" includes:
+        """
+        {"claims":[{"id":"CL-1","status":"refuted"},{"id":"CL-2","status":"verified"}]}
+        """
       And the step file "review.quality.verdict.json" contains "one file, one kind"
       And the published record of the step "demo" gives the claims "CL-1 CL-2", each with the sha256 of its line in the review brief
       And the published record of the step "demo" has the reviews:

@@ -1,5 +1,7 @@
 # Engineering lessons
 
+Verify workspace package resolution from the checkout the builder edits. A successful install in its parent can hide missing local dependencies and select the parent’s source. A review with zero findings may still block on an acceptance criterion or a claim. Keep the validated statuses in the summary when the runner discards the refused commit.
+
 Never promote an offline token allowance to a hosted model limit. Read the selected model’s advertised output capacity, keep the document requirements separate and require a complete reply. A larger guessed number leaves the same failure mode.
 
 Keep planning quality separate from document size. Use a capable model to establish the Intent, Spec and detailed Plan, and an independent reviewer such as Opus to check them. A smaller implementation model may follow a reviewed Plan. Verify the served roles before reporting a run. A shorter section list does not bound the output of any one section.

@@ -1,5 +1,16 @@
 # Orchestration delivery queue
 
+## Prepare the admitted Build checkout and retain review statuses
+
+- [x] Trace the refused GitHub run and check which checkout resolves the workspace packages.
+- [x] Install and compile inside the verified worktree before Step with the closed process environment.
+- [x] Check that the summary retains criterion and claim statuses without review text.
+- [x] Verify refusal paths, workspace resolution and the hosted entry point. Keep the consumed SHA closed.
+
+### Review
+
+Seven of 59 focused scenarios failed before the change. All 59 passed after it. The broader selection passed 961 scenarios and 3,787 steps. All 12 targeted mutations of the status projection were detected. The real process adapter installed dependencies and compiled locally. The entry tests simulated the forge, preparation processes and sessions. The [GitHub run](../docs/design/journal/397.md) ended at review before this change. A fresh hosted cycle must still demonstrate the delivery draft.
+
 ## Use the selected model’s output capacity in hosted planning
 
 - [x] Trace the two failed runs and the origin of the shared fixed value.

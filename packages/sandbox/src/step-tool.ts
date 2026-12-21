@@ -804,6 +804,14 @@ function invalid(why: string) {
   };
 }
 
+// Le résumé et l’enregistrement ne reprennent que les identifiants et statuts validés par verdictOf.
+function reviewStatuses({ criteria, claims }: Awaited<ReturnType<typeof verdictOf>>) {
+  return {
+    ...(criteria.length > 0 ? { criteria } : {}),
+    ...(claims.length > 0 ? { claims } : {}),
+  };
+}
+
 /** Les écarts déclarés dans le rapport de la construction : aucun bloc, un bloc refusé, ou les revendications validées. */
 type Claims =
   { state: 'absent' } | { state: 'invalid'; reason: string } | { state: 'valid'; claims: GivenClaim[] };
@@ -1190,6 +1198,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
           exitCode,
           blocks: verdict.blocks,
           findings: verdict.findings,
+          ...reviewStatuses(verdict),
           costUsd: sessionCost(measure),
           costByModel: measure.costByModel,
         },
@@ -1267,8 +1276,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
         verdict: verdict.verdict,
         findings: verdict.findings,
         ...(config.dimension === undefined ? {} : { levels: verdict.levels, scenarios: verdict.scenarios }),
-        ...(verdict.criteria.length > 0 ? { criteria: verdict.criteria } : {}),
-        ...(verdict.claims.length > 0 ? { claims: verdict.claims } : {}),
+        ...reviewStatuses(verdict),
       })),
       outcome:
         verified && !unreviewed && !outcomes.some(({ verdict }) => verdict.blocks) ? 'passed' : 'refused',
