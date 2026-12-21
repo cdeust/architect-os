@@ -563,3 +563,15 @@ Les 106 scénarios de publication et de reprise passent après les quatre refus 
 ### Review
 
 The regression scenarios reproduced both refusals before the fix. The pinned MCPs then completed a grounded Define and a fresh Plan with scripted replies. The [journal](../docs/design/journal/396.md) records the inputs, the repeated Codebase probe and the remaining hosted verification.
+
+## PR 376 Linux Gate
+
+- [x] Trace both failed jobs to the hosted adapter in rule 5.
+- [x] Exercise the reservation and stage boundary at the public entry points.
+- [x] Replay mutations and verify the hosted scenarios before pushing.
+
+### Review
+
+[Linux Gate](https://github.com/cdeust/architect-os/actions/runs/50755155353/job/156635523678) reported 10 surviving and 7 uncovered mutations in the hosted adapter. The [transport scenarios](../tools/define/features/hosted-plan.feature) now exercise both public entries in process. Define checks the selected commit and reservation before reading the intent. Plan accepts the digest with the reviewed files and refuses the packet.
+
+Local lint and 262 scenarios passed. A focused Stryker run on `tools/define/src/planning.ts` lines 117–122 and 145–146 with the hosted Plan and planning transport features killed 30 mutants. Removing the host object caused one runtime error. None survived or lacked coverage. The complete Linux Gate runs on GitHub.

@@ -1,4 +1,5 @@
 const { appendFileSync, existsSync, readFileSync } = require('node:fs');
+const { createHash } = require('node:crypto');
 const { createInterface } = require('node:readline');
 
 function capabilitiesForTest() {
@@ -13,6 +14,7 @@ function schemaForTest() {
       properties: {
         cortex_enabled: { type: 'boolean' },
         accepted_intent_v1: { type: 'object' },
+        define_grounding_v1: { type: 'object' },
         reviewed_define_v1: { type: 'object' },
         planning_stage: { type: 'string', const: 'define' },
       },
@@ -61,6 +63,9 @@ async function serve() {
           if (args.accepted_intent_v1) {
             body.state_summary = {
               accepted_intent_v1: args.accepted_intent_v1,
+              define_grounding_sha256:
+                args.define_grounding_v1 &&
+                createHash('sha256').update(JSON.stringify(args.define_grounding_v1)).digest('hex'),
               planning_stage: args.reviewed_define_v1 ? 'plan' : args.planning_stage,
             };
             appendFileSync('intent-accepted', 'yes');

@@ -1,4 +1,8 @@
 Feature: A new Plan transport consumes the two exact files of the reviewed Define
+  Scenario: Only Define can receive observations and they must match the selected commit and reservation
+    Given a bound run for the runtime entry check
+    Then the hosted entry binds the Define packet before reading the intent
+
   Scenario: Only the validated intent and the two public files cross the transport boundary
     Given a bound run for the runtime entry check
     Then hosted Plan starts with a new run and no interactive or Define stage
