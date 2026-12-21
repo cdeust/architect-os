@@ -184,6 +184,16 @@ Feature: step.json, the descriptive file of a step
       | xhigh  |
       | max    |
 
+  Scenario Outline: Step reports which contract refused a broken acceptance check map
+    When I break a copy of the step file example with <defect>
+    Then parsing the broken step file fails with "STEP_CHECK_COVERAGE_INVALID"
+
+    Examples:
+      | defect                                  |
+      | mapped check without acceptance         |
+      | mapped check with a different criterion |
+      | mapped check missing from the Step      |
+
   Scenario Outline: a broken copy of the step file is refused: <defect>
     When I break a copy of the step file example with <defect>
     Then parsing the broken step file fails
@@ -229,9 +239,6 @@ Feature: step.json, the descriptive file of a step
       | a parallel of 9                        |
       | a non-integer parallel                 |
       | a parallel that is a string            |
-      | mapped check without acceptance |
-      | mapped check with a different criterion |
-      | mapped check missing from the Step |
       | empty acceptance check list |
       | nine checks |
       | checks that is not a list |

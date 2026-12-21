@@ -204,7 +204,7 @@ Feature: Prepare and explicitly approve one step from Define v1
     Given a recorded delivery Plan input
     And the proposal uses "<change>" criterion IDs
     And the recorded proposal carries independent Define and Plan reviews
-    Then preparing the reviewed proposal refuses its coverage
+    Then Plan preparation reports "PLAN_COVERAGE_INVALID"
 
     Examples:
       | change          |
@@ -234,15 +234,21 @@ Feature: Prepare and explicitly approve one step from Define v1
     And I materialize the Plan
     Then Plan refuses with "PLAN_NOT_APPROVED" and publishes nothing
 
+  Scenario: An empty list of acceptance checks fails policy validation
+    Given a recorded delivery Plan input
+    And the host binds the Plan checks "none"
+    When I prepare the Plan once
+    Then Plan refuses with "PLAN_INPUT_INVALID" and publishes nothing
+
   Scenario Outline: An incomplete or ambiguous check map cannot enter a Plan
     Given a recorded delivery Plan input
     And the host binds the Plan checks "<bindings>"
     When I prepare the Plan once
     Then Plan refuses with "PLAN_INPUT_INVALID" and publishes nothing
+    And Plan preparation reports "PLAN_CHECK_COVERAGE_INVALID"
 
     Examples:
       | bindings                                      |
-      | none                                          |
       | AC-001=syntax                                 |
       | AC-001=syntax AC-001=behavior                 |
       | AC-002=syntax AC-001=behavior                 |

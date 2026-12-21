@@ -738,14 +738,13 @@ Given('the proposal uses {string} criterion IDs', function (this: World, change:
   json(item.proposal, proposal);
 });
 
-Then('preparing the reviewed proposal refuses its coverage', function (this: World) {
+Then('Plan preparation reports {string}', function (this: World, message: string) {
   const item = scenario(this),
     define = readFileSync(item.define, 'utf8'),
     proposal = readFileSync(item.proposal, 'utf8'),
     policy = readFileSync(item.policy, 'utf8');
-  assert.throws(() => preparePlan({ define, proposal, policy }, readStepInputs(policy), loadPlanForm()), {
-    message: 'PLAN_COVERAGE_INVALID',
-  });
+  const inputs = readStepInputs(policy);
+  assert.throws(() => preparePlan({ define, proposal, policy }, inputs, loadPlanForm()), { message });
 });
 
 Then('the prepared Plan contains the normalized criteria in the supplied order', function (this: World) {

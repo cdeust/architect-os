@@ -1221,7 +1221,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       tree,
       inputs,
       tickets: step.tickets,
-      ...(checkedTree === undefined ? {} : { checked_tree: checkedTree }),
+      checked_tree: checkedTree,
       // Ni le texte ni la raison d'un refus : l'identifiant de chaque revendication et l'empreinte de la ligne citée.
       ...(claims.state === 'absent'
         ? {}
@@ -1334,7 +1334,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       branch,
       start: tree,
       end: deps.fingerprint(true),
-      ...(checkedTree === undefined ? {} : { checkedTree }),
+      checkedTree,
       published,
       record: recordText,
       seconds: Math.floor(startedAt.getTime() / 1000),
