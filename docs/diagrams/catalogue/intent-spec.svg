@@ -87,15 +87,16 @@ label = 19 mono
 <rect x="32" y="1436" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-intent-merge-trigger" role="group" aria-label="Select a stage at the approved merge · ready" data-status="ready" data-components="tools/loop">
 <title>Select a stage at the approved merge · ready</title>
-<desc>§373. The host reserves each stage at its merge SHA. Spec and Plan share a pinned bundle. Seen on live PRs (§397).</desc>
+<desc>§373, §411. The host reserves each stage at its merge SHA. Spec and Plan share a pinned bundle. A refusal keeps its texts and its reasons. Seen on live PRs (§397).</desc>
 <rect x="35" y="1442" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="1436" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <rect x="56" y="1459" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 <text x="88" y="1476" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
 <text x="664" y="1476" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" text-anchor="end" fill="#61554e">tools/loop</text>
 <text x="56" y="1514" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Select a stage at the approved merge</text>
-<text x="56" y="1546" data-type-role="brick-text" font-size="20" fill="#4b4038">§373. The host reserves each stage at its merge SHA. Spec and</text>
-<text x="56" y="1574" data-type-role="brick-text" font-size="20" fill="#4b4038">Plan share a pinned bundle. Seen on live PRs (§397).</text>
+<text x="56" y="1546" data-type-role="brick-text" font-size="20" fill="#4b4038">§373, §411. The host reserves each stage at its merge SHA. Spec</text>
+<text x="56" y="1574" data-type-role="brick-text" font-size="20" fill="#4b4038">and Plan share a pinned bundle. A refusal keeps its texts and its</text>
+<text x="56" y="1602" data-type-role="brick-text" font-size="20" fill="#4b4038">reasons. Seen on live PRs (§397).</text>
 <text x="56" y="1692" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Requirements &amp; design, p. 16</text>
 </g>
 <!-- place intent-spec 5 -->

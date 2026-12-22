@@ -105,7 +105,7 @@ Four more questions, each answered by a few cards read from top to bottom, drawn
 2. Review and merge the intent. [Loop stage](.github/workflows/loop-stage.yml) runs from `main`. It selects the approved merge (`execution_sha`) even if another commit follows. Architect OS runs [pinned Codebase](tools/runtime/codebase-pins) against the committed files. The [Spec attempt check](scripts/spec-attempt.mjs) reserves that revision and binds the digest of the observations before any model call. Plan and Build check the reviewed receipt against that reservation. A failed attempt can leave the revision reserved without producing a PR.
 3. After the identity check, `generate-spec` reads the accepted intent at that commit. It uses [short-lived credentials](docs/design/journal/363.md) and a [pinned Spec producer](tools/define/producer.json) to draft and independently review the specification. Only a reviewed result reaches `deliver-spec`. The App opens a PR against the same feature branch with `spec.md`, `define.json` and `define-review.json` in the intent directory. Review the text together with the structured result and its review.
 
-If Define stops with a blocked verdict, [read the claim coordinates in the job log](docs/define.md#identify-a-blocked-claim) before proposing a new attempt.
+If a Spec or a Plan is refused, [open the artifact of its run](docs/define.md#read-why-a-stage-was-refused): it holds the refused texts and the reviewers’ reasons. Read them before you propose a new attempt.
 
 [Every stage PR and revert](docs/design/journal/353.md) needs approval of the exact head and a merge by a declared developer. An outstanding change request from a declared developer blocks progression. A revert removes the complete Spec or Plan package together. Merging it selects that stage again at the new revision.
 
@@ -133,7 +133,7 @@ The [owner mention](docs/design/journal/248.md) splits proposal and publication.
 
 ### Once deliver opens a pull request, what runs on GitHub, from whose files, and what merges it?
 
-![E3: the entry of the gate runs from the pull request's files and calls the jobs of the gate as main holds them, the Claude review and the resolver run from main's files; it merges on the receipt main's gate-run.yml signed and the owner's approval, with the head pinned under the ruleset of main, then the gate judges the merge commit.](docs/diagrams/explain/pr-to-main.svg)
+![E3: the entry of the gate runs from the pull request's files and calls the jobs of the gate as main holds them, the Claude review and the resolver run from main's files; the resolver posts the check aos-verdict, then merges on the receipt main's gate-run.yml signed and the owner's approval, with the head pinned under the ruleset of main, then the gate judges the merge commit.](docs/diagrams/explain/pr-to-main.svg)
 
 ### When a check fails or a review blocks, what does the host keep, how does the next pass start, and how does a lesson reach the passes after it?
 

@@ -160,11 +160,41 @@
         },
         {
           "kind": "text",
-          "text": "They come in any order. Each one wakes the resolver, which runs from the files of main."
+          "text": "They come in any order. Each one wakes resolve, from the files of main. The next two start only if it allows them."
+        },
+        {
+          "kind": "rows",
+          "rows": [
+            {
+              "job": {
+                "workflow": ".github/workflows/pipeline-after-merge.yml",
+                "name": "resolve"
+              },
+              "to": "reads the three and decides; it can write nothing"
+            },
+            {
+              "job": {
+                "workflow": ".github/workflows/pipeline-after-merge.yml",
+                "name": "verdict"
+              },
+              "to": "posts the check aos-verdict: the gate and Claude, without waiting for you"
+            },
+            {
+              "job": {
+                "workflow": ".github/workflows/pipeline-after-merge.yml",
+                "name": "merge"
+              },
+              "to": "merges that commit, and no other"
+            }
+          ]
         }
       ],
       "stop": "one is missing, or the commit has moved",
-      "paths": [".github/workflows/pipeline-after-merge.yml", ".github/workflows/owner-approval.yml"]
+      "paths": [
+        ".github/workflows/pipeline-after-merge.yml",
+        ".github/workflows/owner-approval.yml",
+        "tools/workflow-programs/src/cli.ts"
+      ]
     },
     {
       "id": "again",

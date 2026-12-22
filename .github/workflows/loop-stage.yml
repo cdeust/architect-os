@@ -349,6 +349,14 @@ jobs:
           path: ${{ runner.temp }}/reviewed-${{ needs.decide.outputs.stage }}/
           if-no-files-found: error
 
+      - name: Keep the refused text and the reasons of its reviews
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: refused-${{ needs.decide.outputs.stage }}-${{ needs.decide.outputs.step_name }}-${{ needs.decide.outputs.execution_sha }}
+          path: ${{ runner.temp }}/refused-${{ needs.decide.outputs.stage }}/
+          if-no-files-found: ignore
+
   deliver-spec:
     needs: [decide, generate-spec]
     if: >-

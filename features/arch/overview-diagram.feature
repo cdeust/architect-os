@@ -7,14 +7,14 @@ Feature: the overview says where each station of the loop stands, and every mark
   It is generated from docs/diagrams/architecture/overview.json, frame.json (the number, the name and the places of each
   card) and the brick files, by the function of features/arch/architecture-diagram.feature.
 
-  Status has one source. overview.json holds no mark, no name and no brick: a status typed in it is an unknown key. Each
-  brick of a card draws one square, at the place its slot gives: filled green when ready, amber for a gap, a dashed
-  outline when next, grey when n/a. A free place draws nothing: a mark there would be read as a brick (journal §414). The picture says what is built as well as what is missing.
-  Each square is one block of the image and no block carries a count, and a card with no gap keeps the room of one,
-  which is why two pull requests that change two bricks merge (architecture-diagram.feature plays it); the gaps of a card
-  are named on one line of its group, which two pull requests that change two gaps of one card change together.
-  The card of the station that seals a receipt says who reads it: each file named calls the reader, and each file of
-  packages/ and tools/ that calls it is named.
+  Status has one source. overview.json holds no mark, no name and no brick: a status typed in it is an unknown key.
+  Each brick of a card draws one square, at the place its slot gives: filled green when ready, amber for a gap, a
+  dashed outline when next, grey when n/a. A free place draws nothing: a mark there would be read as a brick (journal
+  §414). The picture says what is built as well as what is missing. Each square is one block of the image and no block
+  carries a count, and a card with no gap keeps the room of one, which is why two pull requests that change two bricks
+  merge (architecture-diagram.feature plays it); the gaps of a card are named on one line of its group, which two pull
+  requests that change two gaps of one card change together. The card of the station that seals a receipt says who
+  reads it: each file named calls the reader, and each file of packages/ and tools/ that calls it is named.
 
   The first rule, and the cards and the squares of the committed overview, read the committed files of architect-os,
   whatever they hold. Every scenario that changes a brick or breaks a copy starts from the synthetic model of

@@ -1,8 +1,9 @@
 Feature: the image of the profiles is produced from the profile files, the image of the architecture has a tripwire
   A diagram of the isolation is read as a statement of security: one that says less than a profile opens is a false
   statement. Two files, and each says exactly what it guarantees: the generated image lists, for each profile, the
-  paths it opens and closes, for writing and for reading, its network list and its token variables, and the gate holds it equal to the files; the image of the architecture shows who starts what and what holds the
-  credential, and the reviewer of each change reads it.
+  paths it opens and closes, for writing and for reading, its network list and its token variables, and the gate holds
+  it equal to the files; the image of the architecture shows who starts what and what holds the credential, and the
+  reviewer of each change reads it.
 
   docs/diagrams/isolation-profiles.svg is produced whole: one function (features/support/isolation-image.ts) writes it
   from the six files of packages/sandbox/profiles and from docs/diagrams/architecture/isolation.json, which holds the
@@ -207,9 +208,9 @@ Feature: the image of the profiles is produced from the profile files, the image
       Then the command exits with 2, says "<reason>" and shows no trace of the code
 
       Examples:
-        | command              | defect                            | reason                                       |
-        | diagram:isolation    | a last card without its title     | isolation.json: common.title is not a one-line text |
-        | diagram:architecture | a frame without its kicker        | frame.json: the frame has no key "kicker"    |
+        | command              | defect                        | reason                                              |
+        | diagram:isolation    | a last card without its title | isolation.json: common.title is not a one-line text |
+        | diagram:architecture | a frame without its kicker    | frame.json: the frame has no key "kicker"           |
 
     Scenario: an error that is no refusal keeps its trace
       Given a temporary copy of the files of "diagram:isolation", with no words of the view

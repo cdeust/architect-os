@@ -73,6 +73,9 @@ export const macos = withReport({ paths: ['features/sandbox/**/*.feature'] }, 'r
 //   sources would be the instrumented ones on the copy; a child process executes no production line in process. The
 //   decisions of the admission are judged in process by tools/runtime/features. It also reads the import specifiers of
 //   tools/runtime/src as text, which on the copy would be another text.
+// - features/arch/workflow-programs-entry: starts the programs of the merge chain with plain Node, as the workflow does,
+//   from a copy of the files their jobs check out; a child process executes no production line in process. The decisions
+//   are judged in process by tools/workflow-programs/features. It also reads the sources of that tool as text (§407).
 // - features/arch/host-words: the type checker of TypeScript reads the production sources of every component and the
 //   fixtures that import the contracts; on the copy those sources are instrumented (`any` from the counters of the tool),
 //   so it would judge another text, and it executes no production line in process (journal §287).
