@@ -1,6 +1,6 @@
 import './require-run.mjs';
 import { publicGenerationError, requireReviewedDefine } from './define-refusal.mjs';
-import { keepRefusal } from './refused-stage.mjs';
+import { explained, keepRefusal } from './refused-stage.mjs';
 import { hash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -74,7 +74,7 @@ async function generate(env) {
     policy,
     onRefusal(session, result) {
       const evidence = keepRefusal(
-        planningDirectory(session),
+        () => planningDirectory(session),
         result,
         join(env.RUNNER_TEMP, 'refused-' + stage),
       );
@@ -90,8 +90,12 @@ async function generate(env) {
 async function generateHostedSpec(input) {
   const { node, specRoot, session, decision, reader, settings, model, form, onRefusal } = input;
   const { step, accepted } = decision;
-  const result = await runHostedDefine(node, specRoot, session, decision, reader, settings, model);
-  if (result.status !== 'define_reviewed') onRefusal(session, result);
+  const result = await explained(
+    session,
+    onRefusal,
+    () => runHostedDefine(node, specRoot, session, decision, reader, settings, model),
+    'define_reviewed',
+  );
   requireReviewedDefine(result);
   const expected = {
     step,

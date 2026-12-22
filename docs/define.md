@@ -40,11 +40,14 @@ The [host](../scripts/define-refusal.mjs) validates these fields before logging 
 
 ### Read why a stage was refused
 
-A refused Spec or Plan uploads the artifact `refused-<stage>-<name>-<execution_sha>`, kept with its run. [The host](../scripts/refused-stage.mjs) puts three things in it:
+A refused Spec or Plan uploads the artifact `refused-<stage>-<name>-<execution_sha>`, kept with its run. [The host](../scripts/refused-stage.mjs) puts in it `refusal.json`, with the reasons of the last review, the blocked claims and the counters of the model turns, and the texts under review:
 
-- the documents Spec exported for each review, `01-prd.md` then `01-prd.rev1.md` for the first revision;
-- the report of each review, `10-verification-report.md` then `.rev1.md`, with each claim, its verdict and the reviewer's reason;
-- `refusal.json`: the reasons of the last review, the blocked claims and the counters of the model turns.
+| Stage | Texts                                                                                                                                                                                                       |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Spec  | The documents of each review, `01-prd.md` then `01-prd.rev1.md` for the first revision, and its report, `10-verification-report.md` then `.rev1.md`, with each claim, its verdict and the reviewer's reason |
+| Plan  | Each draft and each review as the model wrote it, numbered in order: `plan-1-draft.txt`, `plan-2-review.txt`                                                                                                |
+
+A session that an error stops keeps the same texts, and `refusal.json` says `stopped` with the code of the host, or `UNNAMED_ERROR` when the message is not one of its codes. A job that GitHub cancels or that reaches its time limit is killed before it can write: it leaves no artifact.
 
 These texts come from the accepted intent and from this repository, so the readers of the run can already read their sources. The journal of the session, its prompts and its accounts stay in the runner. One text with the shape of a credential withholds the whole artifact. The publisher asks for the reviewed package by another name, so a refused text cannot be published as a Spec ([journal §411](design/journal/411.md)).
 

@@ -1,5 +1,6 @@
 // @ts-check
 import './require-run.mjs';
+import { explained } from './refused-stage.mjs';
 import { createHash } from 'node:crypto';
 import {
   acceptedIntent,
@@ -85,21 +86,14 @@ export async function generateHostedPlan(input, mode = 'start') {
   const { define, review } = readSpecStage(expected, spec, form);
   // The transport already binds configuration and both reviewed texts. Bind the launcher policy too.
   const journal = session + '-' + createHash('sha256').update(policy).digest('hex');
-  const result = await runHostedPlan(
-    node,
-    specRoot,
+  const source = { define, review };
+  const result = await explained(
     journal,
-    decision,
-    reader,
-    settings,
-    model,
-    { define, review },
-    mode,
+    onRefusal,
+    () => runHostedPlan(node, specRoot, journal, decision, reader, settings, model, source, mode),
+    'plan_reviewed',
   );
-  if (result.status !== 'plan_reviewed') {
-    onRefusal(journal, result);
-    throw Error('PLAN_REVIEW_REQUIRED');
-  }
+  if (result.status !== 'plan_reviewed') throw Error('PLAN_REVIEW_REQUIRED');
   const files = packPlanStage(expected, result, form);
   const { run_id } = readPlanStage(expected, files, form);
   return { files, run_id, transport_run_id: result.transport_run_id, step };

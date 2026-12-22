@@ -1,11 +1,34 @@
 Feature: A refused Spec or Plan leaves what explains it
   A hosted job reported only the category of its refusal, and its texts went with the runner (§411). The job now keeps
-  what Spec wrote for each review, beside the reasons, and nothing else of the planning session.
+  the texts under review, beside the reasons, and nothing else of the planning session.
 
   Scenario: Every reviewed text is kept with the reasons of the last review
     When a review refuses a session after two revisions
     Then the job keeps the exported documents of the three reviews and the reasons, byte for byte
     And it keeps neither the journal, the prompts, the intent nor the handoff of the session
+
+  # expected because: Spec asks its host to write no file in a Plan run, so the drafts and their reviews are
+  # only in the replies the host received.
+  Scenario: A refused Plan keeps each draft and each review in order
+    When a review refuses a Plan after one revision
+    Then the job keeps the two drafts and the two reviews as the models wrote them, and the reasons
+
+  Scenario: Only the regular files of the session are read
+    When a refused session holds a link and a folder under the names of documents
+    Then the job keeps neither the link nor the folder
+
+  Scenario Outline: A session stopped by an error keeps its texts and names the cause
+    When a session throws "<message>" after Spec wrote a document
+    Then the job keeps the document with the reason "<reason>" and the error goes on to the job
+
+    Examples:
+      | message                       | reason                        |
+      | SPEC_PENDING_ACTION_CHANGED   | SPEC_PENDING_ACTION_CHANGED   |
+      | the provider quoted a request | UNNAMED_ERROR                 |
+
+  Scenario: A reviewed text leaves no refusal
+    When a session ends on a reviewed text
+    Then nothing is handed over as a refusal
 
   Scenario: A run that stopped before any document keeps its reason
     When a session fails before Spec writes a document
@@ -19,6 +42,7 @@ Feature: A refused Spec or Plan leaves what explains it
       | place                 |
       | the reviewed text     |
       | a report of a review  |
+      | a reply of the Plan   |
       | a reason              |
 
   Scenario Outline: A refusal that cannot be kept is named and hides no cause
@@ -29,3 +53,9 @@ Feature: A refused Spec or Plan leaves what explains it
       | fault                      |
       | the session folder is lost |
       | the output already exists  |
+      | the journal is unreadable  |
+
+  # expected because: 24 turns drafted and reviewed one Define (§366), and Spec drafts a refused one again twice at most.
+  Scenario: The roles of a hosted stage share one pool of three drafts
+    When the launcher reads its planning settings
+    Then the drafter, the reviewer and the panel reviewer reserve 72 turns against one account
