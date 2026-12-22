@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import type { DataTable } from '@cucumber/cucumber';
 import { parse } from 'yaml';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
+import { BANDS_BREAKS, checkBandsCaller } from './bands-caller.js';
 import { assertBuildCaller, assertBuildDelivery } from './build-jobs.js';
 
 /**
@@ -175,7 +176,6 @@ const PULL_REQUEST_DELIVERY = 'pull-request-delivery.yml';
 const BUILD_DELIVERY = 'build-delivery.yml';
 /** The control bands (docs/design/journal/406.md): the one caller of the session's entry to the App. */
 const BANDS = 'bands.yml';
-const PULL_REQUEST_CALL = './.github/workflows/pull-request-delivery.yml';
 const DELIVERY_CALL = './.github/workflows/stage-delivery.yml';
 const DELIVERY_SECRET = { [DELIVERY_KEY]: '${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}' };
 const MAIN = "github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/main'";
@@ -299,48 +299,6 @@ const PULL_REQUEST_PUBLISHER = [
   "|| (github.workflow_ref == 'cdeust/architect-os/.github/workflows/bands.yml@refs/heads/main'",
   '&& inputs.draft == true))',
 ].join(' ');
-
-/**
- * The control bands: from main alone, by its schedule or by hand, and every job after the detection, whose condition
- * holds the repository and the branch. One job hands the delivery key to the local delivery workflow, for a draft whose branch, commit and
- * title come from the script that reverted, and whose body is the intent the queue holds.
- */
-function checkBandsCaller(doc: Workflow): void {
-  const events = doc.on as { schedule?: unknown; workflow_dispatch?: unknown };
-  assert.deepEqual(Object.keys(events).sort(), ['schedule', 'workflow_dispatch']);
-  assert.equal(events.workflow_dispatch, null, 'a run by hand takes no input');
-  const { detect, ...others } = doc.jobs as Record<string, Job & { needs?: string | string[] }>;
-  const { propose } = doc.jobs;
-  assert.equal(detect?.if, MAIN, 'the detection runs elsewhere than on main');
-  assert.deepEqual(
-    Object.entries(others).map(([id, job]) => [id, [job.needs].flat(), job.if]),
-    [
-      ['diagnose', ['detect'], "needs.detect.outputs.breach != ''"],
-      ['hold', ['detect', 'diagnose'], "needs.diagnose.result == 'success'"],
-      ['revert', ['detect', 'hold'], "needs.hold.outputs.revert != ''"],
-      ['propose', ['hold', 'revert'], "needs.revert.result == 'success'"],
-    ],
-  );
-  assert.deepEqual(
-    { ...propose },
-    {
-      name: 'Propose the revert as a draft',
-      needs: ['hold', 'revert'],
-      if: "needs.revert.result == 'success'",
-      permissions: {},
-      uses: PULL_REQUEST_CALL,
-      with: {
-        branch: '${{ needs.revert.outputs.branch }}',
-        head_sha: '${{ needs.revert.outputs.head }}',
-        title: '${{ needs.revert.outputs.title }}',
-        body: '${{ needs.hold.outputs.intent }}',
-        draft: true,
-      },
-      secrets: DELIVERY_SECRET,
-    },
-  );
-  delete propose!.secrets;
-}
 
 // The loop may only forward this key to the local delivery workflow. Other jobs still see rule IDs alone.
 function checkSpecCaller(doc: Workflow): void {
@@ -512,7 +470,7 @@ function eventsOfPrivileged(files: Record<string, string>): Record<string, strin
     const doc = parse(text) as Workflow;
     const events = Object.keys(doc.on).sort();
     if (file === 'loop-stage.yml') checkSpecCaller(doc);
-    if (file === BANDS) checkBandsCaller(doc);
+    if (file === BANDS) checkBandsCaller(doc.on, doc.jobs, MAIN, DELIVERY_SECRET);
     const secrets = secretsOf(doc);
     // A run by hand names its branch: checkBandsCaller holds the control bands to main, so they follow the same rules.
     const fromDefault = file === BANDS || events.every((event) => DEFAULT_BRANCH_EVENTS.includes(event));
@@ -652,21 +610,7 @@ const MAIN_BREAKS: Record<string, (yaml: string) => string> = {
     ),
   'that a called workflow may use for a request ready to merge': (yaml) =>
     at(yaml, '      && inputs.draft == true))', '      ))'),
-  'that proposes a request ready to merge': (yaml) => at(yaml, '      draft: true\n', '      draft: false\n'),
-  'that proposes a title of the model': (yaml) =>
-    at(yaml, 'title: ${{ needs.revert.outputs.title }}', 'title: ${{ needs.diagnose.outputs.diagnosis }}'),
-  'that hands the delivery key to a job of its own': (yaml) =>
-    at(
-      yaml,
-      'BREACH: ${{ needs.detect.outputs.breach }}',
-      'KEY: ${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}',
-    ),
-  'that runs on another branch': (yaml) => at(yaml, " && github.ref == 'refs/heads/main'", ''),
-  'that diagnoses without a breach': (yaml) =>
-    at(yaml, "    if: needs.detect.outputs.breach != ''\n", '    if: always()\n'),
-  'whose diagnosis names an environment': (yaml) =>
-    at(yaml, '    timeout-minutes: 20\n', '    timeout-minutes: 20\n    environment: delivery\n'),
-  'started by a push too': (yaml) => at(yaml, '\non:\n', '\non:\n  push:\n'),
+  ...BANDS_BREAKS,
   'that writes an input into its shell': (yaml) =>
     at(yaml, 'git/ref/heads/$BRANCH', 'git/ref/heads/${{ inputs.branch }}'),
   'that covers every installed repository': (yaml) => at(yaml, '          repositories: architect-os\n', ''),

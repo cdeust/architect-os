@@ -23,9 +23,11 @@ export interface Bands {
 /** What the metric counts, and the fixed words of its intent. */
 export interface Metric {
   readonly metric: string;
-  /** The workflow file and the branch whose runs are judged. */
+  /** The workflow file whose runs are judged, and what a run must come from to be believed. */
   readonly workflow: string;
+  readonly repository: string;
   readonly branch: string;
+  readonly events: readonly string[];
   /** Steps that fail because the run was asked for another commit: it judged nothing. */
   readonly refusals: readonly string[];
   /** Steps that repeat the result of another job: they are no evidence of their own. */
@@ -33,7 +35,12 @@ export interface Metric {
   readonly minimumPoints: number;
   /** The complete days each run looks back on, so that a missed schedule or a refused diagnosis is taken up. */
   readonly lookBackDays: number;
-  readonly diagnoses: { readonly workflow: string; readonly perBreach: number; readonly perLookBack: number };
+  readonly diagnoses: {
+    readonly workflow: string;
+    readonly events: readonly string[];
+    readonly perBreach: number;
+    readonly perLookBack: number;
+  };
   readonly intent: BandIntent;
 }
 

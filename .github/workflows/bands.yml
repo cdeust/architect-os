@@ -34,6 +34,7 @@ jobs:
     # Empty unless one breach is due a diagnosis.
     outputs:
       breach: ${{ steps.detect.outputs.breach }}
+      attempt: ${{ github.run_attempt }}
       tools: ${{ steps.detect.outputs.tools }}
       alert: ${{ steps.detect.outputs.alert }}
     steps:
@@ -79,7 +80,8 @@ jobs:
   diagnose:
     name: Diagnose ${{ needs.detect.outputs.breach }}
     needs: detect
-    if: needs.detect.outputs.breach != ''
+    # A rerun of the failed jobs alone keeps the old outputs of `detect`: it would call the model without a new count.
+    if: needs.detect.outputs.breach != '' && needs.detect.outputs.attempt == github.run_attempt
     runs-on: ubuntu-24.04
     # source: operational cap; it also bounds the cost of one call.
     timeout-minutes: 20

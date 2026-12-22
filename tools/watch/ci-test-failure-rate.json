@@ -1,7 +1,9 @@
 {
   "metric": "ci_test_failure_rate",
   "workflow": "gate-push.yml",
+  "repository": "cdeust/architect-os",
   "branch": "main",
+  "events": ["push", "workflow_dispatch"],
   "refusals": ["Refuse a dispatch for another commit"],
   "derived": [
     "Require all producers",
@@ -10,7 +12,12 @@
   ],
   "minimumPoints": 20,
   "lookBackDays": 7,
-  "diagnoses": { "workflow": "bands.yml", "perBreach": 2, "perLookBack": 3 },
+  "diagnoses": {
+    "workflow": "bands.yml",
+    "events": ["schedule", "workflow_dispatch"],
+    "perBreach": 2,
+    "perLookBack": 3
+  },
   "intent": {
     "title": "Bring the failure rate of the gate on main back inside its bands",
     "fields": { "Author": "Control bands of architect-os, for the owner to triage" },

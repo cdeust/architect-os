@@ -9,6 +9,7 @@ import { intentFormPath } from '../../src/application/maintain.js';
 import { dayAfter } from '../../src/domain/bands.js';
 import type { GateJob } from '../../src/domain/gate-runs.js';
 import { BANDS, BANDS_USAGE, LEDGER } from '../../src/infrastructure/bands-command.js';
+import type { HeldRun } from '../../src/infrastructure/in-memory-ci.js';
 import { parseAlert } from '../../src/infrastructure/bands-schema.js';
 import { runWatch } from '../../src/main.js';
 import { heldRun, shaOf } from './ci-runs.js';
@@ -50,13 +51,17 @@ Given('on {string} the gate also had these runs:', function (day: string, table:
   table.hashes().forEach(({ commit, conclusions, what }, hour) => {
     const ended = conclusions!.split(' ').map((word) => (word === 'null' ? null : word));
     const id = String(scene.runs.length + 1);
-    const made = heldRun(id, 'gate-push.yml', `${day}T0${hour}:00:00Z`, ended, { sha: shaOf(commit!) });
+    const made = heldRun(id, 'gate-push.yml', `${day}T${String(hour).padStart(2, '0')}:00:00Z`, ended, {
+      sha: shaOf(commit!),
+    });
     const [first, ...others] = made.jobs as [GateJob, ...GateJob[]];
     const refusal = [{ name: 'Refuse a dispatch for another commit', conclusion: 'failure' }];
     scene.runs.push({
       ...made,
       status: what === 'in progress' ? 'in_progress' : 'completed',
       branch: what === 'of another branch' ? 'other' : 'main',
+      repository: what!.startsWith('of a fork') ? 'other/architect-os' : made.repository,
+      event: what!.startsWith('of a pull request') ? 'pull_request' : made.event,
       jobs: what!.includes('no runner took')
         ? [{ ...first, ...UNTAKEN }, ...others]
         : what === 'a dispatch for another commit'
@@ -163,30 +168,48 @@ Then('it outputs nothing', function () {
   assert.deepEqual(outputsOf(sceneOf(this)), {});
 });
 
-Given('the workflow of the bands already made these calls: {string}', function (calls: string) {
-  const scene = sceneOf(this);
-  for (const call of calls.split(' ').filter((entry) => entry !== '')) {
-    const [breach, outcome, day] = call.split(':') as [string, string, string];
-    const step = { name: MODEL_STEP, conclusion: outcome === 'held' ? 'success' : 'failure' };
-    const job = { attempt: 1, runner: 7, completedAt: `2026-03-${day}T06:00:00Z` };
-    const steps = { held: [step], failed: [step], skipped: [{ ...step, conclusion: 'skipped' }], absent: [] };
-    const holds = outcome === 'held' ? 'success' : 'skipped';
-    scene.runs.push(
-      heldRun(String(scene.runs.length + 1), 'bands.yml', `2026-03-${day}T05:43:00Z`, ['success'], {
-        jobs: [
-          { ...job, name: 'Detect', conclusion: 'success', steps: [{ ...step, conclusion: 'success' }] },
-          {
-            ...job,
-            name: `Diagnose ${PREFIX}${breach}`,
-            conclusion: step.conclusion,
-            steps: steps[outcome as keyof typeof steps],
-          },
-          { ...job, name: `Hold ${PREFIX}${breach}`, conclusion: holds, steps: [] },
-        ],
-      }),
-    );
-  }
-});
+/** What a run nobody should believe says of itself, by its origin. */
+const ORIGINS: Record<string, Partial<HeldRun>> = {
+  '': {},
+  ' from a fork': { repository: 'other/architect-os' },
+  ' from another branch': { branch: 'other' },
+  ' from a pull request': { event: 'pull_request' },
+};
+Given(
+  /^the workflow of the bands already made these calls(.*): "(.*)"$/,
+  function (from: string, calls: string) {
+    const scene = sceneOf(this);
+    const origin = ORIGINS[from];
+    assert.ok(origin !== undefined, from);
+    for (const call of calls.split(' ').filter((entry) => entry !== '')) {
+      const [breach, outcome, day] = call.split(':') as [string, string, string];
+      const step = { name: MODEL_STEP, conclusion: outcome === 'held' ? 'success' : 'failure' };
+      const job = { attempt: 1, runner: 7, completedAt: `2026-03-${day}T06:00:00Z` };
+      const steps = {
+        held: [step],
+        failed: [step],
+        skipped: [{ ...step, conclusion: 'skipped' }],
+        absent: [],
+      };
+      const holds = outcome === 'held' ? 'success' : 'skipped';
+      scene.runs.push(
+        heldRun(String(scene.runs.length + 1), 'bands.yml', `2026-03-${day}T05:43:00Z`, ['success'], {
+          ...origin,
+          jobs: [
+            { ...job, name: 'Detect', conclusion: 'success', steps: [{ ...step, conclusion: 'success' }] },
+            {
+              ...job,
+              name: `Diagnose ${PREFIX}${breach}`,
+              conclusion: step.conclusion,
+              steps: steps[outcome as keyof typeof steps],
+            },
+            { ...job, name: `Hold ${PREFIX}${breach}`, conclusion: holds, steps: [] },
+          ],
+        }),
+      );
+    }
+  },
+);
 
 Then('it exits {int} and chose {string} after counting {int} calls', function (code, choice, calls: number) {
   const scene = sceneOf(this);

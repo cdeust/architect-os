@@ -22,6 +22,8 @@ const runSchema = () =>
       id: id(),
       head_sha: z.string().regex(/^[0-9a-f]{40}$/),
       head_branch: nullable(),
+      head_repository: z.object({ full_name: z.string() }).nullable(),
+      event: z.string(),
       created_at: z.iso.datetime(),
       status: z.string(),
       conclusion: nullable(),
@@ -30,7 +32,9 @@ const runSchema = () =>
     .transform((run): GateRun => ({
       id: run.id,
       sha: run.head_sha,
+      repository: run.head_repository?.full_name ?? '',
       branch: run.head_branch ?? '',
+      event: run.event,
       createdAt: run.created_at,
       status: run.status,
       conclusion: run.conclusion,

@@ -6,7 +6,10 @@ import { BandsRefusal, type Metric } from './bands.js';
 export interface GateRun {
   readonly id: string;
   readonly sha: string;
+  /** Where the commit of the run lives, as `owner/name`; empty when GitHub no longer has that repository. */
+  readonly repository: string;
   readonly branch: string;
+  readonly event: string;
   readonly createdAt: string;
   readonly status: string;
   /** The conclusion of the latest attempt; null while it runs. */
@@ -23,6 +26,14 @@ export interface GateJob {
   readonly completedAt: string | null;
   readonly steps: readonly { readonly name: string; readonly conclusion: string | null }[];
 }
+
+/**
+ * Whether a run was started from the workflow file of the branch itself. A pull request may rewrite that file, and one
+ * of a fork may come from a branch of the same name: GitHub lists such a run under the same workflow, and its author
+ * chose what it says.
+ */
+export const madeBy = (run: GateRun, { repository, branch }: Metric, events: readonly string[]): boolean =>
+  run.repository === repository && run.branch === branch && events.includes(run.event);
 
 export type Unjudged = 'cancelled' | 'no-runner' | 'other-commit';
 export type Judgement =

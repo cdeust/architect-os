@@ -5,6 +5,7 @@ import { breachesOf, choose, type Breach, type Choice, type Invocation } from '.
 import { readChart, type Reading } from '../domain/control-chart.js';
 import {
   judgeAttempt,
+  madeBy,
   needsJobs,
   pointsOf,
   rateOf,
@@ -43,7 +44,7 @@ async function judge(ci: CiRuns, run: GateRun, metric: Metric): Promise<Judgemen
 
 /** The commits the gate judged from one day to another. A commit is counted once, by the first run that judged it. */
 async function judgedCommits({ ci, metric, log }: DetectRun, from: string, to: string): Promise<Judged[]> {
-  const runs = (await ci.runs(metric.workflow, from, to)).filter(({ branch }) => branch === metric.branch);
+  const runs = (await ci.runs(metric.workflow, from, to)).filter((run) => madeBy(run, metric, metric.events));
   const judged = new Map<string, Judged>();
   const aside: Record<string, number> = {
     pending: 0,
@@ -140,7 +141,10 @@ export const MODEL_STEP = 'Ask Claude for a read-only diagnosis';
 
 /** The calls the workflow made since the look-back began. A read that fails throws: no count, no call. */
 async function invocationsOf({ ci, metric, today }: DetectRun): Promise<Invocation[]> {
-  const runs = await ci.runs(metric.diagnoses.workflow, dayAfter(today, 1 - metric.lookBackDays), today);
+  const { workflow, events } = metric.diagnoses;
+  const runs = (await ci.runs(workflow, dayAfter(today, 1 - metric.lookBackDays), today)).filter((run) =>
+    madeBy(run, metric, events),
+  );
   const calls: Invocation[] = [];
   for (const run of runs) {
     const jobs = await ci.jobs(run.id);

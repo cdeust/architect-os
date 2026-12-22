@@ -47,6 +47,9 @@ Feature: The files of the control bands are read strictly, and a faulty copy is 
       | fault                                | path                      | value              | refusal                                    |
       | another workflow                     | workflow                  | "gate.yml"         | METRIC_REFUSED: workflow                   |
       | another branch                       | branch                    | "other"            | METRIC_REFUSED: branch                     |
+      | another repository                   | repository                | "other/fork"       | METRIC_REFUSED: repository                 |
+      | another event of the gate            | events.0                  | "pull_request"     | METRIC_REFUSED: events.0                   |
+      | another event of the bands           | diagnoses.events.0        | "pull_request"     | METRIC_REFUSED: diagnoses.events.0         |
       | no step that refuses                 | refusals                  | []                 | METRIC_REFUSED: refusals                   |
       | no derived step                      | derived                   | []                 | METRIC_REFUSED: derived                    |
       | no minimum of points                 | minimumPoints             | 0                  | METRIC_REFUSED: minimumPoints              |

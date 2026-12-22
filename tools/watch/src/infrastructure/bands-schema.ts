@@ -83,13 +83,16 @@ const metricSchema = (): z.ZodType<Metric> =>
     .strictObject({
       metric: z.literal('ci_test_failure_rate'),
       workflow: z.literal('gate-push.yml'),
+      repository: z.literal('cdeust/architect-os'),
       branch: z.literal('main'),
+      events: z.tuple([z.literal('push'), z.literal('workflow_dispatch')]),
       refusals: z.array(words()).min(1),
       derived: z.array(words()).min(1),
       minimumPoints: count(),
       lookBackDays: count(),
       diagnoses: z.strictObject({
         workflow: z.literal('bands.yml'),
+        events: z.tuple([z.literal('schedule'), z.literal('workflow_dispatch')]),
         perBreach: count(),
         perLookBack: count(),
       }),

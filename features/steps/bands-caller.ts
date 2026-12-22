@@ -1,0 +1,84 @@
+import assert from 'node:assert/strict';
+
+/** What bands.yml may do with the delivery key and with the model (docs/design/journal/406.md), and its broken copies. */
+
+interface Job {
+  if?: string;
+  needs?: string | string[];
+  outputs?: Record<string, string>;
+  secrets?: unknown;
+}
+const PULL_REQUEST_CALL = './.github/workflows/pull-request-delivery.yml';
+/** A breach due a diagnosis, chosen by a count made in this very attempt of the run. */
+const DUE = "needs.detect.outputs.breach != '' && needs.detect.outputs.attempt == github.run_attempt";
+
+/**
+ * The control bands: from main alone, by its schedule or by hand, and every job after the detection, whose condition
+ * holds the repository and the branch. One job hands the delivery key to the local delivery workflow, for a draft whose branch, commit and
+ * title come from the script that reverted, and whose body is the intent the queue holds.
+ */
+export function checkBandsCaller(
+  events: Record<string, unknown>,
+  jobs: Record<string, Job>,
+  main: string,
+  secret: Record<string, string>,
+): void {
+  assert.deepEqual(Object.keys(events).sort(), ['schedule', 'workflow_dispatch']);
+  assert.equal(events['workflow_dispatch'], null, 'a run by hand takes no input');
+  const { detect, ...others } = jobs;
+  const { propose } = jobs;
+  assert.deepEqual(detect?.outputs?.['attempt'], '${{ github.run_attempt }}');
+  assert.equal(detect?.if, main, 'the detection runs elsewhere than on main');
+  assert.deepEqual(
+    Object.entries(others).map(([id, job]) => [id, [job.needs].flat(), job.if]),
+    [
+      ['diagnose', ['detect'], DUE],
+      ['hold', ['detect', 'diagnose'], "needs.diagnose.result == 'success'"],
+      ['revert', ['detect', 'hold'], "needs.hold.outputs.revert != ''"],
+      ['propose', ['hold', 'revert'], "needs.revert.result == 'success'"],
+    ],
+  );
+  assert.deepEqual(
+    { ...propose },
+    {
+      name: 'Propose the revert as a draft',
+      needs: ['hold', 'revert'],
+      if: "needs.revert.result == 'success'",
+      permissions: {},
+      uses: PULL_REQUEST_CALL,
+      with: {
+        branch: '${{ needs.revert.outputs.branch }}',
+        head_sha: '${{ needs.revert.outputs.head }}',
+        title: '${{ needs.revert.outputs.title }}',
+        body: '${{ needs.hold.outputs.intent }}',
+        draft: true,
+      },
+      secrets: secret,
+    },
+  );
+  delete propose!.secrets;
+}
+
+const at = (yaml: string, find: string, replace: string): string => {
+  assert.ok(yaml.includes(find), `the committed file no longer has: ${find}`);
+  return yaml.replace(find, () => replace);
+};
+
+export const BANDS_BREAKS: Record<string, (yaml: string) => string> = {
+  'that proposes a request ready to merge': (yaml) => at(yaml, '      draft: true\n', '      draft: false\n'),
+  'that proposes a title of the model': (yaml) =>
+    at(yaml, 'title: ${{ needs.revert.outputs.title }}', 'title: ${{ needs.diagnose.outputs.diagnosis }}'),
+  'that hands the delivery key to a job of its own': (yaml) =>
+    at(
+      yaml,
+      'BREACH: ${{ needs.detect.outputs.breach }}',
+      'KEY: ${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}',
+    ),
+  'that runs on another branch': (yaml) => at(yaml, " && github.ref == 'refs/heads/main'", ''),
+  'that asks the model again when its failed jobs alone are run again': (yaml) =>
+    at(yaml, ' && needs.detect.outputs.attempt == github.run_attempt', ''),
+  'that diagnoses without a breach': (yaml) => at(yaml, `    if: ${DUE}\n`, '    if: always()\n'),
+  'whose diagnosis names an environment': (yaml) =>
+    at(yaml, '    timeout-minutes: 20\n', '    timeout-minutes: 20\n    environment: delivery\n'),
+  'started by a push too': (yaml) => at(yaml, '\non:\n', '\non:\n  push:\n'),
+};

@@ -117,6 +117,7 @@ Feature: the Claude reviews run from the files of the default branch
       | bands.yml                  | started by a push too                                   |
       | bands.yml                  | that runs on another branch                             |
       | bands.yml                  | that diagnoses without a breach                         |
+      | bands.yml                  | that asks the model again when its failed jobs alone are run again |
       | bands.yml                  | whose diagnosis names an environment                    |
       | bands.yml                  | that checks out the default branch by its name          |
       | bands.yml                  | that proposes a request ready to merge                  |

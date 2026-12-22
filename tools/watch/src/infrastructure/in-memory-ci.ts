@@ -17,10 +17,12 @@ export class InMemoryCi implements CiRuns {
     return this.held
       .filter((run) => run.workflow === workflow)
       .filter(({ createdAt }) => createdAt.slice(0, 10) >= from && createdAt.slice(0, 10) <= to)
-      .map(({ id, sha, branch, createdAt, status, conclusion, attempts }) => ({
+      .map(({ id, sha, repository, branch, event, createdAt, status, conclusion, attempts }) => ({
         id,
         sha,
+        repository,
         branch,
+        event,
         createdAt,
         status,
         conclusion,

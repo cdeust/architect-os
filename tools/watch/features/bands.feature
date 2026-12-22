@@ -36,10 +36,25 @@ Feature: The detection of the bands, from the runs GitHub kept to the queue of M
       | c1     | success           | the first commit, asked again                     |
       | c6     | null              | in progress                                       |
       | c7     | success           | of another branch                                 |
+      | c8     | failure           | of a fork, from its own main                      |
+      | c9     | failure           | of a pull request that rewrote the workflow       |
       | c4     | success           | the stopped commit, asked again                   |
     When "watch bands" runs
     Then its first line is {"event":"runs","workflow":"gate-push.yml","from":"2026-01-30","to":"2026-03-30","read":153,"judged":148,"pending":1,"repeated":1,"cancelled":1,"no-runner":1,"other-commit":1}
     And the reading of "2026-03-30" says 1 refused of 3 judged
+
+  Scenario Outline: calls <origin> spend nothing of the budget and answer no breach
+    A pull request may rewrite bands.yml and name its jobs as it likes: such a run must not silence a breach.
+    Given on "2026-03-30" the gate refused 5 of 5 commits
+    And the workflow of the bands already made these calls <origin>: "2026-03-30-3sigma:held:31 2026-03-30-3sigma:failed:31 2026-03-30-3sigma:failed:31"
+    When the job "detect" runs
+    Then it exits 0 and chose "diagnose 2026-03-30-3sigma" after counting 0 calls
+
+    Examples:
+      | origin                 |
+      | from a fork            |
+      | from another branch    |
+      | from a pull request    |
 
   Scenario Outline: the detection says when it cannot judge: <case>
     Given a gate that <history>
