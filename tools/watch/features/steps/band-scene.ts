@@ -1,0 +1,118 @@
+import assert from 'node:assert/strict';
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { intentFormPath } from '../../src/application/maintain.js';
+import { BANDS, LEDGER, METRIC, SPECIMENS } from '../../src/infrastructure/bands-command.js';
+import type { HeldRun } from '../../src/infrastructure/in-memory-ci.js';
+import { runBandsJob, watchDependencies, type WatchDependencies } from '../../src/main.js';
+import { fakeGithub, heldRun } from './ci-runs.js';
+import { REPOSITORY, throwawayRoot, type WatchWorld } from './support.js';
+
+/** A throwaway repository, its fake GitHub and its clock, for the scenarios of the control bands. */
+
+export const NOW = '2026-03-31T05:43:00.000Z';
+export const PREFIX = 'ci_test_failure_rate-';
+export const HOSTED = {
+  GITHUB_REPOSITORY: 'cdeust/architect-os',
+  GITHUB_WORKFLOW_REF: 'cdeust/architect-os/.github/workflows/bands.yml@refs/heads/main',
+  GITHUB_RUN_ID: '900',
+  GITHUB_RUN_ATTEMPT: '2',
+};
+
+export interface BandScene {
+  root: string;
+  runs: HeldRun[];
+  token: string | undefined;
+  /** The part of an address GitHub answers with 404. */
+  missing: string | undefined;
+  code: number;
+  out: string;
+  err: string;
+}
+export const sceneOf = (world: WatchWorld): BandScene => world.state['bands'] as BandScene;
+export const queueOf = ({ root }: BandScene): string => join(root, 'run/state/watch-intents');
+export const logOf = ({ out }: BandScene): Record<string, unknown>[] =>
+  out
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line) => {
+      const { at, ...facts } = JSON.parse(line) as Record<string, unknown>;
+      assert.equal(at, NOW);
+      return facts;
+    });
+
+/** The outputs of the job, read as GitHub reads the form of several lines. */
+export function outputsOf({ root }: BandScene): Record<string, string> {
+  const file = join(root, 'outputs');
+  const text = existsSync(file) ? readFileSync(file, 'utf8') : '';
+  return Object.fromEntries(
+    [...text.matchAll(/^(\w+)<<(.+)\n([\s\S]*?)\n\2\n/gm)].map(([, name, , value]) => [name, value]),
+  );
+}
+
+export function newScene(world: WatchWorld): BandScene {
+  const root = throwawayRoot(world);
+  for (const path of [BANDS, METRIC, LEDGER, SPECIMENS, intentFormPath()]) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    cpSync(join(REPOSITORY, path), join(root, path));
+  }
+  mkdirSync(join(root, 'run/state'), { recursive: true });
+  const scene = { root, runs: [], token: 'fixture', missing: undefined, code: -1, out: '', err: '' };
+  world.state['bands'] = scene;
+  return scene;
+}
+
+/** Adds the runs of one day: one commit an hour, the first ones refused, and the first of these the last to end. */
+export function judge(scene: BandScene, day: string, refused: number, judged: number): void {
+  for (let hour = 0; hour < judged; hour++) {
+    const id = String(scene.runs.length + 1);
+    const conclusion = hour < refused ? 'failure' : 'success';
+    const made = heldRun(id, 'gate-push.yml', `${day}T0${hour}:00:00Z`, [conclusion]);
+    const completedAt = `${day}T${hour === 0 ? '10' : '09'}:00:00Z`;
+    scene.runs.push({ ...made, jobs: made.jobs.map((job) => ({ ...job, completedAt })) });
+  }
+}
+
+export function replaceDay(scene: BandScene, day: string, refused: number, judged: number): void {
+  scene.runs = scene.runs.filter(({ createdAt }) => !createdAt.startsWith(day));
+  judge(scene, day, refused, judged);
+}
+
+export const edit = ({ root }: BandScene, path: string, change: (text: string) => string): void => {
+  const before = readFileSync(join(root, path), 'utf8');
+  const after = change(before);
+  assert.notEqual(after, before, path);
+  writeFileSync(join(root, path), after);
+};
+
+export async function run(
+  scene: BandScene,
+  argv: readonly string[],
+  start: (proc: Parameters<typeof runBandsJob>[0], deps: WatchDependencies) => Promise<number>,
+  env: NodeJS.ProcessEnv = {},
+): Promise<void> {
+  scene.out = '';
+  scene.err = '';
+  const proc = {
+    argv: ['node', 'watch', ...argv],
+    env: { GH_TOKEN: scene.token, ...env },
+    cwd: () => scene.root,
+    stdout: { write: (text: string) => (scene.out += text) },
+    stderr: { write: (text: string) => (scene.err += text) },
+  };
+  const github = fakeGithub(scene.runs);
+  const answer = ((input: string, init: RequestInit) =>
+    scene.missing !== undefined && input.includes(scene.missing)
+      ? Promise.resolve(new Response('{}', { status: 404 }))
+      : github(input, init)) as typeof fetch;
+  const deps = { ...watchDependencies(proc), root: scene.root, fetch: answer, clock: () => new Date(NOW) };
+  scene.code = await start(proc, deps);
+}
+
+export const hostedEnv = ({ root }: BandScene): NodeJS.ProcessEnv => ({
+  ...HOSTED,
+  GITHUB_OUTPUT: join(root, 'outputs'),
+  ARCHITECT_OS_RUN_DIR: join(root, 'run'),
+});
+export const runJob = (scene: BandScene, argv: readonly string[], env: NodeJS.ProcessEnv): Promise<void> =>
+  run(scene, argv, runBandsJob, env);

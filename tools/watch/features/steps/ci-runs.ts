@@ -1,0 +1,272 @@
+import assert from 'node:assert/strict';
+import type { DataTable } from '@cucumber/cucumber';
+import { BandsRefusal } from '../../src/domain/bands.js';
+import type { GateJob, GateRun } from '../../src/domain/gate-runs.js';
+import type { CiRuns } from '../../src/domain/ports.js';
+import { GithubCi } from '../../src/infrastructure/github-ci.js';
+import { InMemoryCi, type HeldRun } from '../../src/infrastructure/in-memory-ci.js';
+import { Given, Then, When, type Request } from './support.js';
+
+const ACTIONS = 'https://api.github.com/repos/cdeust/architect-os/actions';
+
+/** A commit of a fixture, from any short name. */
+export const shaOf = (name: string): string => Buffer.from(name).toString('hex').padEnd(40, '0');
+
+/** A run of one attempt per conclusion, each with one job that ended the same way at one hour past the run. */
+export function heldRun(
+  id: string,
+  workflow: string,
+  createdAt: string,
+  conclusions: readonly (string | null)[],
+  over: Partial<HeldRun> = {},
+): HeldRun {
+  const completedAt = new Date(Date.parse(createdAt) + 3_600_000).toISOString().replace('.000Z', 'Z');
+  return {
+    id,
+    workflow,
+    createdAt,
+    sha: shaOf(id),
+    branch: 'main',
+    status: 'completed',
+    conclusion: conclusions.at(-1)!,
+    attempts: conclusions.length,
+    earlier: conclusions.slice(0, -1),
+    jobs: conclusions.map((conclusion, index) => ({
+      name: 'gate-linux',
+      attempt: index + 1,
+      conclusion,
+      runner: 7,
+      completedAt,
+      steps: [{ name: 'Gate', conclusion }],
+    })),
+    ...over,
+  };
+}
+
+const wireRun = (run: GateRun) => ({
+  id: Number(run.id),
+  head_sha: run.sha,
+  head_branch: run.branch === '' ? null : run.branch,
+  created_at: run.createdAt,
+  status: run.status,
+  conclusion: run.conclusion,
+  run_attempt: run.attempts,
+  name: 'a field the adapter does not read',
+});
+const wireJob = (job: GateJob) => ({
+  name: job.name,
+  run_attempt: job.attempt,
+  conclusion: job.conclusion,
+  runner_id: job.runner === 0 ? null : job.runner,
+  completed_at: job.completedAt,
+  steps: job.steps.map((step) => ({ ...step, number: 1 })),
+});
+
+/** GitHub as the REST reference writes it: filters by day, the newest first, at most 100 entries a page, and the
+ * whole count. */
+export function fakeGithub(runs: readonly HeldRun[], requests: Request[] = []): typeof fetch {
+  const json = (body: unknown, status = 200) =>
+    Promise.resolve(new Response(JSON.stringify(body), { status }));
+  return ((input: string, init: RequestInit = {}) => {
+    requests.push({ url: input, init });
+    const url = new URL(input);
+    const path = url.href.slice(ACTIONS.length).split('?')[0]!;
+    const page = <T>(key: string, all: readonly T[]) => {
+      const size = Number(url.searchParams.get('per_page'));
+      const start = (Number(url.searchParams.get('page')) - 1) * size;
+      return json({ total_count: all.length, [key]: all.slice(start, start + size) });
+    };
+    const list = /^\/workflows\/([a-z-]+\.yml)\/runs$/.exec(path);
+    if (list !== null) {
+      const [from, to] = url.searchParams.get('created')!.split('..') as [string, string];
+      const day = (run: HeldRun) => run.createdAt.slice(0, 10);
+      const kept = runs.filter((run) => run.workflow === list[1] && day(run) >= from && day(run) <= to);
+      return page('workflow_runs', kept.map(wireRun).reverse());
+    }
+    const one = /^\/runs\/(\d+)\/(?:attempts\/(\d+)|jobs)$/.exec(path);
+    const run = runs.find(({ id }) => id === one?.[1]);
+    if (run === undefined) return json({ message: 'Not Found' }, 404);
+    if (one![2] !== undefined)
+      return json({ conclusion: [...run.earlier, run.conclusion][Number(one![2]) - 1] });
+    assert.equal(url.searchParams.get('filter'), 'all');
+    return page('jobs', run.jobs.map(wireJob));
+  }) as typeof fetch;
+}
+
+interface CiScene {
+  ci: CiRuns;
+  held: readonly HeldRun[];
+  requests: Request[];
+}
+const sceneOf = (world: { state: Record<string, unknown> }): CiScene => world.state['ci'] as CiScene;
+
+function build(adapter: string, held: readonly HeldRun[]): CiScene {
+  const requests: Request[] = [];
+  const ci =
+    adapter === 'GitHub'
+      ? new GithubCi(fakeGithub(held, requests), 'fixture-token', 1000)
+      : new InMemoryCi(held);
+  return { ci, held, requests };
+}
+
+Given('a CI of the {word} adapter that kept these runs:', function (adapter: string, table: DataTable) {
+  const held = table.hashes().map((row) =>
+    heldRun(
+      row['id']!,
+      row['workflow']!,
+      row['created']!,
+      row['conclusions']!.split(' ').map((word) => (word === 'null' ? null : word)),
+      { branch: row['branch']!, status: row['status']! },
+    ),
+  );
+  // A job no runner took, on the second attempt of the run that has two.
+  const untaken: GateJob = {
+    name: 'gate-macos',
+    attempt: 2,
+    conclusion: 'cancelled',
+    runner: 0,
+    completedAt: null,
+    steps: [],
+  };
+  this.state['ci'] = build(
+    adapter,
+    held.map((run) => (run.attempts === 2 ? { ...run, jobs: [...run.jobs, untaken] } : run)),
+  );
+});
+
+Given('a CI of the {word} adapter that kept {int} runs on {string}', function (adapter, count: number, day) {
+  const held = Array.from({ length: count }, (_, index) =>
+    heldRun(String(index + 1), 'gate-push.yml', `${day}T10:00:00Z`, ['success']),
+  );
+  this.state['ci'] = build(adapter as string, held);
+});
+
+Then(
+  'the runs of {string} from {string} to {string} are:',
+  async function (workflow: string, from: string, to: string, table: DataTable) {
+    const runs = await sceneOf(this).ci.runs(workflow, from, to);
+    // The port promises no order.
+    const inOrder = [...runs].sort((a, b) => Number(a.id) - Number(b.id));
+    assert.deepEqual(
+      inOrder.map((run) => [
+        run.id,
+        run.createdAt,
+        run.branch,
+        String(run.conclusion),
+        run.status,
+        String(run.attempts),
+      ]),
+      table.raw(),
+    );
+    assert.deepEqual(
+      runs.map(({ sha }) => sha),
+      runs.map(({ id }) => shaOf(id)),
+    );
+  },
+);
+
+Then(
+  'attempt 1 of the run {int} ended in {string} and attempt 2 in {string}',
+  async function (run: number, first: string, second: string) {
+    const { ci } = sceneOf(this);
+    assert.deepEqual(
+      [await ci.conclusion(String(run), 1), await ci.conclusion(String(run), 2)],
+      [first, second],
+    );
+  },
+);
+
+Then(
+  'the jobs of the run {int} are those of its two attempts, with their steps and their runners',
+  async function (run: number) {
+    const { ci } = sceneOf(this);
+    const completedAt = '2026-03-01T01:00:00Z';
+    assert.deepEqual(await ci.jobs(String(run)), [
+      {
+        name: 'gate-linux',
+        attempt: 1,
+        conclusion: 'failure',
+        runner: 7,
+        completedAt,
+        steps: [{ name: 'Gate', conclusion: 'failure' }],
+      },
+      {
+        name: 'gate-linux',
+        attempt: 2,
+        conclusion: 'success',
+        runner: 7,
+        completedAt,
+        steps: [{ name: 'Gate', conclusion: 'success' }],
+      },
+      { name: 'gate-macos', attempt: 2, conclusion: 'cancelled', runner: 0, completedAt: null, steps: [] },
+    ]);
+  },
+);
+
+Then(
+  'it gives {int} different runs of {string} from {string} to {string}',
+  async function (count: number, workflow: string, from: string, to: string) {
+    const runs = await sceneOf(this).ci.runs(workflow, from, to);
+    assert.equal(runs.length, count);
+    assert.equal(new Set(runs.map(({ id }) => id)).size, count);
+  },
+);
+
+When(
+  'it is asked for the runs of {string} from {string} to {string}',
+  async function (workflow: string, from: string, to: string) {
+    await sceneOf(this).ci.runs(workflow, from, to);
+  },
+);
+
+Then(
+  'it sent only these GET requests, each with the token and no redirect followed:',
+  function (table: DataTable) {
+    const { requests } = sceneOf(this);
+    assert.deepEqual(
+      requests.map(({ url }) => url),
+      table.raw().map(([path]) => ACTIONS + path!),
+    );
+    for (const { init } of requests) {
+      const { signal, ...rest } = init;
+      assert.ok(signal instanceof AbortSignal);
+      assert.deepEqual(rest, {
+        redirect: 'error',
+        headers: {
+          accept: 'application/vnd.github+json',
+          authorization: 'Bearer fixture-token',
+          'x-github-api-version': '2022-11-28',
+        },
+      });
+    }
+  },
+);
+
+const list = (total: unknown, runs: readonly unknown[]) => () =>
+  Promise.resolve(new Response(JSON.stringify({ total_count: total, workflow_runs: runs })));
+const RUN = wireRun(heldRun('1', 'gate-push.yml', '2026-03-01T00:00:00Z', ['success']));
+const ANSWERS: Record<string, (init: RequestInit) => Promise<Response>> = {
+  'with status 403': () => Promise.resolve(new Response('{}', { status: 403 })),
+  'with status 404': () => Promise.resolve(new Response('{}', { status: 404 })),
+  'with a network error': () => Promise.reject(new TypeError('getaddrinfo private.invalid')),
+  'nothing in time': ({ signal }) =>
+    new Promise((_, reject) => signal!.addEventListener('abort', () => reject(signal!.reason))),
+  'with a body that is not JSON': () => Promise.resolve(new Response('<html>')),
+  'without a count': list(undefined, [RUN]),
+  'with a run without a commit': list(1, [{ ...RUN, head_sha: '' }]),
+  'with a commit of 41 characters': list(1, [{ ...RUN, head_sha: `${RUN.head_sha}a` }]),
+  'with a letter before the commit': list(1, [{ ...RUN, head_sha: `x${RUN.head_sha}` }]),
+  'with fewer runs than announced': list(2, [RUN]),
+  'with more runs than announced': list(1, [RUN, RUN]),
+  'with 1001 results': list(1001, [RUN]),
+};
+
+Then(/^GitHub answering (.+) is refused as "([^"]+)"$/, async (answer: string, refusal: string) => {
+  const answers = ANSWERS[answer];
+  assert.ok(answers !== undefined, answer);
+  const ci = new GithubCi(((_: string, init: RequestInit) => answers(init)) as typeof fetch, 'fixture', 20);
+  await assert.rejects(ci.runs('gate-push.yml', '2026-03-01', '2026-03-01'), {
+    constructor: BandsRefusal,
+    message: refusal,
+  });
+});

@@ -1,15 +1,28 @@
 // The composition root of `npm run watch` (docs/design/anthropic-watch.md §3): the one place that builds objects. The
 // entry `cli.ts` only hands it the process.
-import { existsSync, mkdirSync, realpathSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { appendFileSync, existsSync, mkdirSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { check } from './application/check.js';
 import { loadRegister } from './application/load.js';
 import { loadTiers } from './application/maintain.js';
 import { readSources } from './application/read.js';
+import { BandsRefusal } from './domain/bands.js';
 import type { Files } from './domain/ports.js';
 import { defaultLimits, FetchSources, type Limits } from './infrastructure/fetch-sources.js';
 import { FsFiles } from './infrastructure/fs-files.js';
+import {
+  bandsCommand,
+  detectJob,
+  holdJob,
+  refusing,
+  shippedCommand,
+  triageCommand,
+  type BandsHost,
+  type Outputs,
+} from './infrastructure/bands-command.js';
+import { GithubCi } from './infrastructure/github-ci.js';
 import { maintainCommand, type ScheduledWatchHost } from './infrastructure/maintain-command.js';
 import { watchNeeds } from './infrastructure/github-needs.js';
 import { parseTiers } from './infrastructure/maintain-schema.js';
@@ -33,6 +46,8 @@ export interface WatchDependencies {
   /** The time and size limits per source; a scenario gives small ones. */
   readonly limits: Limits;
   readonly maintainHost?: ScheduledWatchHost;
+  /** The token `watch bands` reads the runs of GitHub Actions with; no other command uses it. */
+  readonly ciToken?: string;
 }
 
 /** The path made absolute, its deepest existing ancestor canonical (`/tmp` is a link on macOS). */
@@ -68,6 +83,7 @@ async function command(deps: WatchDependencies): Promise<number> {
   const [name, ...operands] = deps.argv;
   if (name === 'maintain')
     return maintainCommand(operands, deps.maintainHost, (line) => deps.stdout.write(line + '\n'), refuse);
+  if (name === 'bands' || name === 'triage' || name === 'shipped') return bands(deps, name, operands);
   if (name !== 'check' && name !== 'read') return refuse(USAGE);
 
   const ids: string[] = [];
@@ -113,8 +129,88 @@ async function command(deps: WatchDependencies): Promise<number> {
   return outcome.code;
 }
 
+const bandsHost = (deps: WatchDependencies): BandsHost => ({
+  repository: new FsFiles(deps.root),
+  clock: deps.clock,
+  write: (line) => deps.stdout.write(line),
+  warn: (line) => deps.stderr.write(line),
+});
+
+const ciOf = ({ fetch: fetchFn, ciToken, limits }: WatchDependencies): GithubCi => {
+  if (!ciToken) throw new BandsRefusal('METRIC_UNREAD', 'GH_TOKEN is not set');
+  return new GithubCi(fetchFn, ciToken, limits.timeoutMs);
+};
+
+/** The commands of the control bands (journal, §406) a person runs. None of them asks a model. */
+function bands(
+  deps: WatchDependencies,
+  name: 'bands' | 'triage' | 'shipped',
+  operands: readonly string[],
+): Promise<number> {
+  const host = bandsHost(deps);
+  return refusing(host, () => {
+    switch (name) {
+      case 'bands':
+        return bandsCommand(operands, host, ciOf(deps));
+      case 'triage':
+        return triageCommand(operands, host, new FsFiles(deps.cwd));
+      case 'shipped':
+        return shippedCommand(operands, host);
+    }
+  });
+}
+
+/** Writes outputs in the form of several lines: the delimiter is new, so no value can close it. */
+const githubOutputs =
+  (file: string): Outputs =>
+  (outputs) => {
+    for (const [name, value] of Object.entries(outputs)) {
+      const end = randomUUID();
+      appendFileSync(file, `${name}<<${end}\n${value}\n${end}\n`);
+    }
+  };
+
+/** The two jobs of `bands.yml` that run this tool, on the default branch of this repository only. */
+export async function runBandsJob(
+  proc: WatchProcess & { readonly env: NodeJS.ProcessEnv },
+  deps: WatchDependencies = watchDependencies(proc),
+): Promise<number> {
+  const { env } = proc;
+  const [job, ...rest] = deps.argv;
+  const { GITHUB_OUTPUT, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, ARCHITECT_OS_RUN_DIR } = env;
+  const hosted =
+    env.GITHUB_REPOSITORY === 'cdeust/architect-os' &&
+    env.GITHUB_WORKFLOW_REF === 'cdeust/architect-os/.github/workflows/bands.yml@refs/heads/main';
+  if (!hosted || !GITHUB_OUTPUT || rest.length > 0 || (job !== 'detect' && job !== 'hold')) {
+    deps.stderr.write('architect-os watch: BANDS_HOST_UNAVAILABLE\n');
+    return 2;
+  }
+  const host = bandsHost(deps);
+  const output = githubOutputs(GITHUB_OUTPUT);
+  try {
+    if (job === 'detect') return await refusing(host, () => detectJob(host, ciOf(deps), output));
+    const { findCredential } = await import('@architect-os/sandbox');
+    // The admitted run owns this folder: a second use of it is refused by the system.
+    const folder = join(ARCHITECT_OS_RUN_DIR!, 'state', 'watch-intents');
+    mkdirSync(folder, 0o700);
+    const input = {
+      alert: env.ALERT!,
+      diagnosis: env.DIAGNOSIS!,
+      run: GITHUB_RUN_ID!,
+      attempt: GITHUB_RUN_ATTEMPT!,
+      credential: (text: string) => findCredential(text),
+    };
+    return await refusing(host, () => holdJob(host, new FsFiles(folder), input, output));
+  } catch {
+    // An error nobody foresaw must not expose host paths or contents in the job log.
+    deps.stderr.write('architect-os watch: BANDS_HOST_ERROR\n');
+    return 3;
+  }
+}
+
 /** The process, as far as the command reads it. */
 export interface WatchProcess {
+  readonly env?: NodeJS.ProcessEnv;
   readonly argv: readonly string[];
   readonly stdout: { write(text: string): unknown };
   readonly stderr: { write(text: string): unknown };
@@ -132,6 +228,7 @@ export function watchDependencies(proc: WatchProcess): WatchDependencies {
     fetch,
     clock: () => new Date(),
     limits: defaultLimits(),
+    ciToken: proc.env?.GH_TOKEN,
   };
 }
 

@@ -92,6 +92,8 @@ const CALLED: Record<string, string> = {
   'gate.yml': GATE_RUN_CALL,
   'gate-push.yml': GATE_RUN_CALL,
   'gate-run.yml': GATE_LANE_CALL,
+  // The draft that reverts a commit (docs/design/journal/406.md).
+  'bands.yml': './.github/workflows/pull-request-delivery.yml',
 };
 
 export function workflow(text: string): Workflow {
@@ -1552,6 +1554,8 @@ const TREELESS: Record<string, string[]> = {
   'stage-delivery.yml': ['publish'],
   'loop-stage.yml': ['identity-change', 'spec-identity'],
 };
+/** The jobs of a model that check out a tree for it to read, and run no command of a package: a closed list too. */
+const READ_ONLY: Record<string, string[]> = { 'bands.yml': ['diagnose'] };
 const PACKAGE_COMMAND = /(?:^|[\s;&|])(?:npm|npx|node)(?=\s)/m;
 
 function assertHostedAdmission(source: string, file: string): void {
@@ -1566,6 +1570,13 @@ function assertHostedAdmission(source: string, file: string): void {
       assert.ok(
         list.every((step) => !PACKAGE_COMMAND.test(step.run ?? '')),
         id + ': a job without a tree runs a package command',
+      );
+      continue;
+    }
+    if (READ_ONLY[file]?.includes(id) === true) {
+      assert.ok(
+        list.every((step) => !PACKAGE_COMMAND.test(step.run ?? '')),
+        id + ': the job of a model runs a package command',
       );
       continue;
     }

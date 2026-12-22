@@ -10,7 +10,9 @@ Feature: the Claude reviews run from the files of the default branch
   Scenario: every workflow that names a secret or asks for an identity token is started by the events written for it
     Model workflows name only federation identifiers (journal §211). The main-only delivery environment grants
     each publisher a token for one repository. Only the witness may request write access to contents.
-    The reviews and Spec (§350) each require workflow_run under their respective rules.
+    The reviews and Spec (§350) each require workflow_run under their respective rules. The control bands (§406) use
+    the rule of the reviews from their schedule or by hand, on main alone, and hand the delivery key to the session's
+    entry to the App for a draft.
     The @claude bot accepts only issue_comment and issues. GitHub serves those events
     from the default branch, and its action follows a step that refuses a pull request whose base is not the default
     branch, since the action takes the configuration of a trusted author's pull request from that base.
@@ -22,6 +24,7 @@ Feature: the Claude reviews run from the files of the default branch
     gate-run.yml at refs/heads/main alone, and each rule at Anthropic is pinned by its owner to its own workflow of
     the default branch. A pull request could already ask for it in a file of its own.
     Then the workflows that name a secret or ask for an identity token, and the events that start each, are exactly:
+      | bands.yml                  | schedule workflow_dispatch      |
       | broker-live.yml            | push schedule workflow_dispatch |
       | claude-review.yml          | workflow_run                    |
       | claude-security-review.yml | workflow_run                    |
@@ -34,15 +37,17 @@ Feature: the Claude reviews run from the files of the default branch
       | stage-delivery.yml         | workflow_call                   |
       | build-delivery.yml         | workflow_call                   |
       | loop-stage.yml             | workflow_run                    |
-      | pull-request-delivery.yml  | workflow_dispatch               |
+      | pull-request-delivery.yml  | workflow_call workflow_dispatch |
 
   Scenario: only the named jobs may ask for an identity token
     An identity token in a job is what a federation rule exchanges: the job of the broker, the model job of each
-    review, and the model job of the @claude bot, under the second rule (journal §211). The gate asks for it to sign its
+    review and of the control bands (journal §406), and the model job of the @claude bot, under the second rule
+    (journal §211). The gate asks for it to sign its
     receipt, and exchanges nothing (journal §206): the job of gate.yml and of gate-push.yml that calls gate-run.yml,
     and the one job of gate-run.yml that signs. A job replaces the permissions of its workflow, and `write-all` grants
     the token too.
     Then the jobs that ask for an identity token are exactly:
+      | bands.yml                  | diagnose        |
       | broker-live.yml            | broker-live     |
       | claude-review.yml          | attest review   |
       | claude-security-review.yml | security-review |
@@ -107,6 +112,17 @@ Feature: the Claude reviews run from the files of the default branch
       | pull-request-delivery.yml  | that can publish from a tag                             |
       | pull-request-delivery.yml  | without the owner condition                             |
       | pull-request-delivery.yml  | without the condition on who runs it again              |
+      | pull-request-delivery.yml  | that any workflow of main may call                      |
+      | pull-request-delivery.yml  | that a called workflow may use for a request ready to merge |
+      | bands.yml                  | started by a push too                                   |
+      | bands.yml                  | that runs on another branch                             |
+      | bands.yml                  | that diagnoses without a breach                         |
+      | bands.yml                  | whose diagnosis names an environment                    |
+      | bands.yml                  | that checks out the default branch by its name          |
+      | bands.yml                  | that proposes a request ready to merge                  |
+      | bands.yml                  | that proposes a title of the model                      |
+      | bands.yml                  | that hands the delivery key to a job of its own         |
+      | bands.yml                  | that names the subscription token                       |
       | pull-request-delivery.yml  | that exposes the delivery key to the shell              |
       | pull-request-delivery.yml  | that grants content writes to the stage App             |
       | pull-request-delivery.yml  | that covers every installed repository                  |
@@ -351,6 +367,7 @@ Feature: the Claude reviews run from the files of the default branch
 
     Examples:
       | file                       |
+      | bands.yml                  |
       | claude.yml                 |
       | claude-review.yml          |
       | claude-security-review.yml |

@@ -49,6 +49,7 @@ Feature: The managed settings of the Claude reviews hold before a real Claude Co
       | the security review |
       | the PR review       |
       | the @claude bot     |
+      | the control bands   |
 
   Scenario Outline: under the explicit denies alone of <workflow>, no read reaches a credential of the runner
     The second line: without the block of reads outside the working directory, the denies of /proc, of the
@@ -61,6 +62,7 @@ Feature: The managed settings of the Claude reviews hold before a real Claude Co
       | the security review |
       | the PR review       |
       | the @claude bot     |
+      | the control bands   |
 
   Scenario: under the managed settings of the @claude bot, its guard refuses a verdict before GitHub, and lets a fix through
     Journal §220: the bot writes code and posts under the same account as the review, so it never writes a line
@@ -79,3 +81,19 @@ Feature: The managed settings of the Claude reviews hold before a real Claude Co
     The broken copy shows the trial above discriminates: the same failure, the field removed, and the fix is posted.
     When a real Claude Code under the managed settings of the @claude bot, whose guard fails, is asked to post a fix, its hook without onFailure
     Then the fix reached the stand-in of GitHub, past the failed guard
+
+  Scenario: under the managed settings of the control bands, the shell starts `gh run view` and nothing else
+    Journal §406: the diagnosis reads the runs of the gate, whose logs are text of others. Claude Code starts the
+    commands it knows as read-only without asking, so `cat` of the environment would print the token of the job; the
+    managed guard refuses every command but one.
+    When a real Claude Code under the managed settings of the control bands is asked by a scripted model for commands of the shell
+    Then `gh run view` alone ran, and the model was told why each other command was refused
+    And no credential of the runner reached the model, through any of those reads
+
+  Scenario: when the guard of the control bands fails, no command runs
+    When a real Claude Code under the managed settings of the control bands, whose guard fails, is asked for the one command
+    Then gh was started 0 times
+
+  Scenario: a copy of the hook of the control bands without onFailure lets a failed guard through
+    When a real Claude Code under the managed settings of the control bands, whose guard fails, is asked for the one command, its hook without onFailure
+    Then gh was started 1 times

@@ -5,10 +5,12 @@ Feature: which forge token a subprocess of a Claude session in CI can see
   therefore which token each job of a model has, and which subprocess its session may start: the two reviews hold a
   token that reads and can start none (no shell, every hook off, no MCP server); the @claude bot now reads only, starts
   no shell, and retains only a managed guard run with an empty environment. Its publisher holds no identity token and
-  runs no model (§248). These lists describe committed inputs, not a hosted observation of a subprocess.
+  runs no model (§248). The diagnosis of the control bands (§406) reads the runs of the gate: its shell starts
+  `gh run view` alone, held by a managed guard, with a token that reads. These lists describe committed inputs, not a hosted observation of a subprocess.
 
   Scenario: the jobs that run a model, with their token and the subprocesses their session may start
     Then the jobs that run a model, their token and the subprocesses their session may start are exactly:
+      | bands.yml                  | diagnose        | actions:read contents:read id-token:write | gh run view alone | managed, empty environment | none                                |
       | claude-review.yml          | review          | contents:read id-token:write pull-requests:read                         | denied | off                        | none                                |
       | claude-security-review.yml | security-review | contents:read id-token:write pull-requests:read                         | denied | off                        | none                                |
       | claude.yml                 | claude          | contents:read id-token:write issues:read pull-requests:read | denied | managed, empty environment | none                                |
@@ -16,6 +18,7 @@ Feature: which forge token a subprocess of a Claude session in CI can see
   Scenario: in the files that run a model, the jobs that may write on the forge
     Every publisher and signer is a separate job without a model.
     Then in the files that run a model, the jobs that may write on the forge, and whether they run it, are exactly:
+      | bands.yml                  | revert  | contents                     | no  |
       | claude-review.yml          | publish | pull-requests                | no  |
       | claude-review.yml          | attest  | attestations                 | no  |
       | claude-security-review.yml | publish | pull-requests                | no  |
@@ -38,6 +41,12 @@ Feature: which forge token a subprocess of a Claude session in CI can see
       | whose bot hook inherits the environment       |
       | whose bot hook runs through a shell           |
       | whose bot lets other hooks run                |
+      | whose diagnosis may write contents            |
+      | whose diagnosis has no guard of the shell     |
+      | whose diagnosis guards another tool than the shell |
+      | whose diagnosis goes on when its guard fails  |
+      | whose diagnosis guard inherits the environment |
+      | whose revert job runs the model               |
       | with a .mcp.json at its root                  |
       | whose publish job runs the model              |
       | whose attest job may write contents           |
