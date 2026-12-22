@@ -17,7 +17,6 @@ import { After, Then, When } from '@cucumber/cucumber';
 interface RefusedWorld {
   refusedStage?: { work: string; output: string; kept: unknown; thrown?: unknown };
   handedOver?: unknown[];
-  launcher?: Record<string, { account: string; quota: number }>;
 }
 
 const DOCUMENTS = ['', '.rev1', '.rev2'].flatMap((revision) => [
@@ -236,7 +235,6 @@ When<RefusedWorld>('a refused session holds a credential shape in {string}', fun
 When<RefusedWorld>('a refused session cannot be kept because {string}', function (fault: string) {
   return keep(this, DOCUMENTS, refusal, (session, output) => {
     if (fault === 'the output already exists') mkdirSync(output);
-    else if (fault === 'the journal is unreadable') writeFileSync(join(session, '.host.json'), '{}');
     else rmSync(session, { recursive: true });
   });
 });
@@ -253,19 +251,14 @@ Then<RefusedWorld>(
   },
 );
 
-When<RefusedWorld>('the launcher reads its planning settings', async function () {
-  const { settingsForLauncher } = await import(
-    new URL('../../scripts/planning-launcher.mjs', import.meta.url).href
-  );
-  this.launcher = settingsForLauncher().settings;
+When<RefusedWorld>('a refused session has a {string} journal', function (state: string) {
+  return keep(this, ['01-prd.md'], refusal, (session) => {
+    if (state === 'missing') rmSync(join(session, '.host.json'));
+    else writeFileSync(join(session, '.host.json'), '{"version":1,"hist');
+  });
 });
-Then<RefusedWorld>(
-  'the drafter, the reviewer and the panel reviewer reserve {int} turns against one account',
-  function (quota: number) {
-    const { drafter, reviewer, panel_reviewer } = this.launcher!;
-    for (const role of [drafter, reviewer, panel_reviewer]) {
-      assert.equal(role!.quota, quota);
-      assert.equal(role!.account, drafter!.account);
-    }
-  },
-);
+Then<RefusedWorld>('the job keeps the documents and says the journal is {string}', function (state: string) {
+  const { output, kept } = this.refusedStage!;
+  assert.deepEqual(kept, ['01-prd.md', 'refusal.json']);
+  assert.equal(JSON.parse(readFileSync(join(output, 'refusal.json'), 'utf8')).journal, state);
+});

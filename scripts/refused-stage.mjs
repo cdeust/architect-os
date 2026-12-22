@@ -19,15 +19,23 @@ const documents = (directory) =>
     .map(({ name }) => ({ name, bytes: readFileSync(join(directory, name)) }))
     .sort((a, b) => (a.name < b.name ? -1 : 1));
 
+/** The journal of the host, `missing` when the session stopped before its first line. @param {string} directory */
+function hostJournal(directory) {
+  const path = join(directory, '.host.json');
+  if (!existsSync(path)) return 'missing';
+  try {
+    return specHostJournal.parse(JSON.parse(readFileSync(path, 'utf8')));
+  } catch {
+    return 'unreadable';
+  }
+}
+
 /**
  * Spec writes no document for a Plan. Its drafts and their reviews are the replies the host received, so they are read
  * from its journal, in order: `plan-1-draft.txt`, `plan-2-review.txt`. The batch names are Spec's (`plan-actions.ts`).
- * @param {string} directory
+ * @param {import('@architect-os/contracts').SpecHostJournal} journal
  */
-function planReplies(directory) {
-  const journal = join(directory, '.host.json');
-  if (!existsSync(journal)) return [];
-  const { history } = specHostJournal.parse(JSON.parse(readFileSync(journal, 'utf8')));
+function planReplies({ history }) {
   return history
     .flatMap(({ action, receipts }) => {
       const role =
@@ -56,8 +64,11 @@ export function keepRefusal(session, { status, action, activity }, output) {
     const directory = session();
     const { reason, step, outcome, define_refusal_v1 } = action;
     const reasons = outcome ? outcome.reasons : [reason];
-    const summary = { status, step, reasons, define_refusal_v1, activity };
-    const files = [...documents(directory), ...planReplies(directory)];
+    // A journal that cannot be read takes only the replies with it, and the summary says so.
+    const read = hostJournal(directory);
+    const [replies, journal] = typeof read === 'string' ? [[], read] : [planReplies(read)];
+    const summary = { status, step, reasons, define_refusal_v1, activity, journal };
+    const files = [...documents(directory), ...replies];
     files.push({ name: 'refusal.json', bytes: Buffer.from(JSON.stringify(summary, null, 2) + '\n') });
     if (files.some(({ bytes }) => findCredentialInBytes(bytes))) return 'withheld';
     mkdirSync(output, { mode: 0o700 });
@@ -71,8 +82,8 @@ export function keepRefusal(session, { status, action, activity }, output) {
 
 /**
  * Run one stage and hand over any end that is not a reviewed text, with the session that explains it. An error thrown
- * on the way (a lost connection, a refused turn) is kept as `stopped` with its code, then thrown again. Only a code of
- * the host is copied: another message can quote a provider or a model.
+ * on the way (a lost connection, a refused turn) is kept as `stopped` with its code, then thrown again. Only the code
+ * that opens a message of the host is copied: what follows it, or another message, can quote a provider or a model.
  *
  * @template {{ status: string }} T
  * @param {string} session
@@ -86,7 +97,7 @@ export async function explained(session, onRefusal, run, reviewed) {
     result = await run();
   } catch (error) {
     const message = error instanceof Error ? error.message : '';
-    const reason = /^[A-Z]+(_[A-Z0-9]+)+$/.test(message) ? message : 'UNNAMED_ERROR';
+    const reason = /^[A-Z]+(?:_[A-Z0-9]+)+(?=: |$)/.exec(message)?.[0] ?? 'UNNAMED_ERROR';
     onRefusal(session, { status: 'stopped', action: { reason } });
     throw error;
   }

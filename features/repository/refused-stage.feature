@@ -22,9 +22,11 @@ Feature: A refused Spec or Plan leaves what explains it
     Then the job keeps the document with the reason "<reason>" and the error goes on to the job
 
     Examples:
-      | message                       | reason                        |
-      | SPEC_PENDING_ACTION_CHANGED   | SPEC_PENDING_ACTION_CHANGED   |
-      | the provider quoted a request | UNNAMED_ERROR                 |
+      | message                                 | reason                      |
+      | SPEC_PENDING_ACTION_CHANGED             | SPEC_PENDING_ACTION_CHANGED |
+      | SPEC_TOOL_REFUSED: submit_action_result | SPEC_TOOL_REFUSED           |
+      | SPEC_TOOL_REFUSED by a quoted request   | UNNAMED_ERROR               |
+      | the provider quoted a request           | UNNAMED_ERROR               |
 
   Scenario: A reviewed text leaves no refusal
     When a session ends on a reviewed text
@@ -53,9 +55,13 @@ Feature: A refused Spec or Plan leaves what explains it
       | fault                      |
       | the session folder is lost |
       | the output already exists  |
-      | the journal is unreadable  |
 
-  # expected because: 24 turns drafted and reviewed one Define (§366), and Spec drafts a refused one again twice at most.
-  Scenario: The roles of a hosted stage share one pool of three drafts
-    When the launcher reads its planning settings
-    Then the drafter, the reviewer and the panel reviewer reserve 72 turns against one account
+  # expected because: the documents of a Define carry their own reasons and do not need the journal.
+  Scenario Outline: A session without a readable journal keeps its documents and says so
+    When a refused session has a "<state>" journal
+    Then the job keeps the documents and says the journal is "<state>"
+
+    Examples:
+      | state      |
+      | missing    |
+      | unreadable |

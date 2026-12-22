@@ -30,7 +30,7 @@ export function assertSpecJob(job: Job, decision: Job, identity: Job) {
     needs: ['decide', 'spec-identity'],
     if: "${{ !cancelled() && needs.decide.result == 'success' && needs.spec-identity.result == 'success' && (needs.decide.outputs.stage == 'spec' || needs.decide.outputs.stage == 'plan') && needs.decide.outputs.step_name != '' }}",
     'runs-on': 'ubuntu-24.04',
-    'timeout-minutes': 60,
+    'timeout-minutes': 20,
     permissions: { contents: 'read', 'id-token': 'write' },
     outputs: {
       artifact_id: '${{ steps.upload.outputs.artifact-id }}',
