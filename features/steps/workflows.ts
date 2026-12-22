@@ -341,7 +341,7 @@ const REPORT = {
  * Required, the form the tree holds since the third time, the step that attests has no id, no time limit and no
  * isolation of its own, and nothing follows it: a run without a receipt is red at this job. Isolated, the form of the
  * first two times (`isolatedAttestation`), the step may fail without failing the job, within its own time limit, and
- * one more step reports it on the run. Which form the tree must hold is said by the resolver (RECEIPT_ENFORCED), and
+ * one more step reports it on the run. Which form the tree must hold is said by the resolver (RECEIPT_POLICY), and
  * features/descriptive/gate-receipt.feature holds the two together.
  */
 export function attestationIsolated(text: string): boolean {

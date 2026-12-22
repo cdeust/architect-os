@@ -12,12 +12,12 @@ Feature: the gate signs the receipt of its run, and the resolver reads who signe
   run judges: a receipt signed by a pull request's copy was seen refused on every run that signed one. In the second
   (journal 218), the entries call the file of the default branch, so the receipt of a pull-request run is signed in its
   name, and the resolver reported what it verified without requiring it. The third, which this tree holds (journal
-  259), sets RECEIPT_ENFORCED: a gate run without the receipt of the file of main is never merged on, and the job sign
-  no longer keeps a failed attestation from the verdict of the gate, so such a run is red where it failed. The
-  scenarios play both values of that word on the committed resolver: as committed, and observing only.
+  259), requires it (RECEIPT_POLICY of tools/workflow-programs): a gate run without the receipt of the file of main is
+  never merged on, and the job sign no longer keeps a failed attestation from the verdict of the gate, so such a run is
+  red where it failed. The scenarios play both values of that policy: as committed, and observing only.
 
-  No scenario reaches GitHub or Sigstore: `gh attestation verify` is replaced by an answer of the scenario, or by a
-  program of the scenario named gh. What the real command does was read on real runs, on a workstation (journal 218:
+  No scenario reaches GitHub or Sigstore: `gh attestation verify` is replaced by an answer of the scenario. The one call
+  of gh, its arguments and its endings are played by tools/workflow-programs/features/ports.feature. What the real command does was read on real runs, on a workstation (journal 218:
   it refuses the receipt a pull request's copy signed, and accepts the one the file of the default branch signed).
 
   Rule: the job sign writes what GitHub records of the run, and nothing a pull request writes but the results of the jobs
@@ -54,22 +54,18 @@ Feature: the gate signs the receipt of its run, and the resolver reads who signe
         | a base with a character the form refuses      | pull_request        | merge  | head              | main;x            |
         | a base that ends in a slash                   | pull_request        | merge  | head              | main/             |
 
-    Scenario Outline: the bytes the resolver searches for are those the job sign writes for a green <event> run
+    Scenario: the bytes the resolver searches for are those the job sign writes for a green run of a pull request into main
       Given the committed workflow "gate-run.yml"
-      When its job sign writes the receipt of the "<event>" run 51, attempt 2, of the commit "merge" for the pull request head "<pull request head>" on the base "<pull request base>" with the verdicts "success" and "success"
-      Then the resolver of pipeline-after-merge.yml rebuilds the same bytes for that run
-
-      Examples:
-        | event             | pull request head | pull request base |
-        | pull_request      | head              | main              |
-        | push              |                   |                   |
-        | workflow_dispatch |                   |                   |
+      When its job sign writes the receipt of the "pull_request" run 51, attempt 2, of the commit "merge" for the pull request head "head" on the base "main" with the verdicts "success" and "success"
+      Then the resolver of the merge chain rebuilds the same bytes for that run
 
   Rule: the resolver accepts the receipt of the default branch's file for this run and this attempt, and no other
 
     The resolver reads the source run and its jobs as GitHub gives them, then asks for the receipt. "as committed" is
-    the resolver of this tree, which requires it; "observing only" is the same resolver with RECEIPT_ENFORCED set back
-    to the value of the first two times, which reports and requires nothing.
+    the resolver of this tree, tools/workflow-programs, which requires it; "observing only" is the same resolver with
+    RECEIPT_POLICY.gateRequired set back to the value of the first two times, which reports and requires nothing. That a
+    refusal posts and merges nothing is played by verdict-check.feature; the form of the answer it reads, field by
+    field, by tools/workflow-programs/features/domain.feature.
 
     Scenario Outline: the resolver, <mode>, meets a gate run whose receipt is <receipt>
       Given the committed workflow "pipeline-after-merge.yml"
@@ -107,31 +103,6 @@ Feature: the gate signs the receipt of its run, and the resolver reads who signe
         | observing only | a verification that breaks                       | accepted | refused (the verification broke); observed, not required                                                                                                     |
         | as committed   | a verification that breaks                       | refused  | the gate run 51 attempt 2 has no receipt signed by .github/workflows/gate-run.yml of the default branch: the verification broke                              |
 
-    Scenario: as committed, a run without the receipt merges nothing and fails the resolver; observing only, the resolver would go on to the pull request
-      Given the committed workflow "pipeline-after-merge.yml"
-      Then its resolver, as committed, ends in failure on a gate run without a receipt, having read the run and its jobs and nothing else
-      And its resolver, observing only, goes on to read the pull request of a gate run without a receipt
-
-    Scenario Outline: a copy of the resolver <kind> is rejected
-      Given the committed workflow "pipeline-after-merge.yml"
-      Then a copy of the resolver <kind> does not keep the rule of the receipt
-
-      Examples:
-        | kind                                                           |
-        | that never asks for the receipt                                |
-        | that asks for the receipt of the pull request's reference      |
-        | that asks for a receipt signed by the entry of the gate        |
-        | that does not compare who signed                               |
-        | that does not compare the run and the attempt                  |
-        | that does not compare what the receipt says                    |
-        | that does not compare the type of the receipt                  |
-        | that searches the receipt of one verdict job only              |
-        | that takes an empty answer for a receipt                       |
-        | that reports a refused receipt when it is required             |
-        | that only observes the receipt                                 |
-        | that asks for the receipt of a run judged against another base |
-        | that does not bind the base                                    |
-
   Rule: a failed attestation is kept from the verdict of the gate exactly while the resolver does not require the receipt
 
     Required, as this tree holds it, a run without a receipt must be red where it failed, so that rerunning its failed
@@ -140,7 +111,7 @@ Feature: the gate signs the receipt of its run, and the resolver reads who signe
     were the job sign red when Sigstore or the record of attestations does not answer, the run would have concluded in
     failure with both verdict jobs green, and the resolver, which wakes on a successful gate run only, would have
     merged nothing; the step that attests was therefore isolated, and reported its failure on the run. The pull request
-    of the third time set RECEIPT_ENFORCED and removed the isolation together, and neither changes without the other.
+    of the third time required the receipt and removed the isolation together, and neither changes without the other.
 
     Scenario Outline: gate-run.yml <jobs>, with the resolver <resolver>, is <held>
       Given the committed workflow "gate-run.yml"
@@ -152,48 +123,13 @@ Feature: the gate signs the receipt of its run, and the resolver reads who signe
         | whose attestation is isolated | that only observes the receipt | accepted                                                                                                          |
         | whose attestation is isolated | as committed                   | refused: a failed attestation must be kept from the verdict of the gate exactly while the receipt is not required |
         | as committed                  | that only observes the receipt | refused: a failed attestation must be kept from the verdict of the gate exactly while the receipt is not required |
-        | whose attestation is isolated | that names no time             | refused: the resolver does not say once whether it requires the receipt                                           |
-        | as committed                  | that names no time             | refused: the resolver does not say once whether it requires the receipt                                           |
 
-  Rule: the verification is one call of gh attestation verify, with the signer, its issuer and the type written
+  Rule: the resolver may read attestations, and writes nothing
 
-    Scenario: the resolver calls gh attestation verify with the exact identity, the issuer of GitHub Actions, the type of the receipt, and no self-hosted runner
-      Given the committed workflow "pipeline-after-merge.yml"
-      Then its verification of a receipt runs exactly:
-        | gh                                                                  |
-        | attestation                                                         |
-        | verify                                                              |
-        | <receipt>                                                           |
-        | --repo                                                              |
-        | o/r                                                                 |
-        | --cert-identity                                                     |
-        | https://github.com/o/r/.github/workflows/gate-run.yml@refs/heads/main |
-        | --cert-oidc-issuer                                                  |
-        | https://token.actions.githubusercontent.com                        |
-        | --predicate-type                                                    |
-        | https://github.com/cdeust/architect-os/gate-receipt/v1              |
-        | --deny-self-hosted-runners                                          |
-        | --format                                                            |
-        | json                                                                |
-
-    Scenario Outline: a gh attestation verify that <ending> is a refusal: "<refusal>"
-      Given the committed workflow "pipeline-after-merge.yml"
-      Then its verification of a receipt, when gh "<ending>", is refused: "<refusal>"
-
-      Examples:
-        | ending                       | refusal                                        |
-        | exits 1                      | gh attestation verify refused the receipt      |
-        | prints what is not JSON      | gh attestation verify returned unreadable JSON |
-        | is not installed             | gh attestation verify did not complete         |
-        | is killed by a signal        | gh attestation verify did not complete         |
-        | does not end before the cap  | gh attestation verify did not complete         |
-
-  Rule: the resolver may read attestations, and gains no other right
-
-    Scenario: the job resolve of pipeline-after-merge.yml holds the rights of a merge, the read of the runs and the read of attestations
+    Scenario: the job resolve of pipeline-after-merge.yml holds the reads of its decision, and no write
       Given the committed workflow "pipeline-after-merge.yml"
       Then its job resolve holds exactly the permissions:
-        | contents      | write |
-        | pull-requests | write |
-        | actions       | read  |
-        | attestations  | read  |
+        | contents      | read |
+        | pull-requests | read |
+        | actions       | read |
+        | attestations  | read |

@@ -17,6 +17,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { parse } from 'yaml';
+import { gateRun } from '../../tools/workflow-programs/features/steps/fixtures.js';
+import { validateRun } from '../../tools/workflow-programs/src/domain/gate-run.js';
+import { PostMergeError } from '../../tools/workflow-programs/src/domain/refusal.js';
 import { pushEntry, writePushEntry } from '../support/gate-push-entry.js';
 import { Given, ROOT, Then, stored } from './helpers.js';
 import { GATE_ENTRIES } from './workflows.js';
@@ -50,7 +53,21 @@ interface Gate {
   workflows: Record<string, string>;
   /** The workflow the target description of this repository requires (`requires.ci.workflow`). */
   delivered: unknown;
+  /** Whether the resolver that `pipeline-after-merge.yml` starts takes a green run of this file, under this name. */
+  takes: Takes;
 }
+type Takes = (file: string, name: unknown) => boolean;
+
+/** The rule of the resolver itself, called: its text would be another text on the copy the mutation tool makes. */
+const takes: Takes = (file, name) => {
+  try {
+    validateRun(gateRun({ path: `${WORKFLOWS}/${file}`, name }), 'o/r');
+    return true;
+  } catch (error) {
+    if (error instanceof PostMergeError) return false;
+    throw error;
+  }
+};
 
 function load(root: string): Gate {
   const dir = join(root, WORKFLOWS);
@@ -61,7 +78,11 @@ function load(root: string): Gate {
   const target = JSON.parse(readFileSync(join(root, DELIVER), 'utf8')) as {
     requires?: { ci?: { workflow?: unknown } };
   };
-  return { workflows, delivered: target.requires?.ci?.workflow };
+  return {
+    workflows,
+    delivered: target.requires?.ci?.workflow,
+    takes,
+  };
 }
 
 function document(gate: Gate, file: string): Mapping {
@@ -172,8 +193,10 @@ function assertGateEntries(gate: Gate): void {
     `${RESOLVER} is not woken by the pull-request entry alone`,
   );
   assert.ok(
-    (gate.workflows[RESOLVER] ?? '').includes(`run.get("path") == "${WORKFLOWS}/${PULL_REQUEST_ENTRY}"`),
-    `${RESOLVER} does not read the pull-request entry`,
+    gate.takes(PULL_REQUEST_ENTRY, entry['name']) &&
+      !gate.takes(PUSH_ENTRY, entry['name']) &&
+      !gate.takes(PULL_REQUEST_ENTRY, push['name']),
+    `${RESOLVER} does not read the pull-request entry alone, by its file and by its name`,
   );
 
   // Both entries call the same jobs and report gate-linux and gate-macos as jobs of their own run (each repeats the
@@ -424,13 +447,14 @@ const FAULTS: Record<string, (root: string) => void> = {
       'workflows: [gate, gate-push, PR Review, Owner approval]',
     ),
   ),
-  'the resolver reads the runs of the push entry': edits(
-    RESOLVER,
-    swap(
-      'run.get("path") == ".github/workflows/gate.yml"',
-      'run.get("path") == ".github/workflows/gate-push.yml"',
-    ),
-  ),
+};
+
+/** Each resolver that takes other runs than those of the pull-request entry. */
+const OTHER_RESOLVERS: Record<string, Takes> = {
+  'the resolver reads the runs of the push entry': (file, name) =>
+    file === PUSH_ENTRY && name === 'gate-push',
+  'the resolver reads the runs of both entries': (_file, name) => name === 'gate',
+  'the resolver reads the pull-request entry under any name': (file) => file === PULL_REQUEST_ENTRY,
 };
 
 /** What a copy may add without being refused: groups of other names, in both forms, at both levels, in both extensions. */
@@ -473,6 +497,11 @@ function copyWith(change: (root: string) => void): Gate {
 }
 
 Given('a copy of the committed workflows of the gate where {}', function (fault: string) {
+  const other = OTHER_RESOLVERS[fault];
+  if (other !== undefined) {
+    this.state['gateEntries'] = { ...load(ROOT), takes: other };
+    return;
+  }
   const change = FAULTS[fault] ?? ADDITIONS[fault];
   assert.ok(change !== undefined, `no copy of the workflows of the gate named "${fault}"`);
   this.state['gateEntries'] = copyWith(change);

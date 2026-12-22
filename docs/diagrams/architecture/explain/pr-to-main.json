@@ -10,7 +10,7 @@
     { "id": "main-files", "label": "Runs main's files", "zone": "github" },
     { "id": "main", "label": "main", "zone": "repository" }
   ],
-  "rows": 11,
+  "rows": 12,
   "steps": [
     {
       "id": "open",
@@ -85,7 +85,7 @@
       "lane": "pr-files",
       "to": "main-files",
       "kind": "call",
-      "text": "Each completed gate or review, and each approval of the owner, wakes the resolver, which runs from the files of main.",
+      "text": "Each completed review, each gate that succeeded and each approval of the owner wakes the resolver, which runs from the files of main.",
       "paths": [".github/workflows/pipeline-after-merge.yml", ".github/workflows/owner-approval.yml"],
       "job": { "workflow": ".github/workflows/pipeline-after-merge.yml", "name": "resolve" }
     },
@@ -94,22 +94,34 @@
       "row": 8,
       "lane": "main-files",
       "kind": "note",
-      "text": "It needs the gate's success, signed by main's gate-run.yml, and the approvals of Claude and of the owner on the same head.",
+      "text": "Claude's block is enough to refuse; an approval also needs the gate's success on the same head, signed by main's gate-run.yml.",
+      "paths": ["tools/workflow-programs/src/application/resolve.ts"],
+      "bricks": ["delivery-gate"]
+    },
+    {
+      "id": "verdict",
+      "row": 9,
+      "lane": "main-files",
+      "to": "pr",
+      "kind": "call",
+      "text": "The App posts aos-verdict on the head, success or failure, even while the merge waits for the owner; nothing requires it yet.",
       "paths": [".github/workflows/pipeline-after-merge.yml"],
-      "bricks": ["delivery-gate", "required-verdict"]
+      "job": { "workflow": ".github/workflows/pipeline-after-merge.yml", "name": "verdict" },
+      "bricks": ["required-verdict"]
     },
     {
       "id": "merge",
-      "row": 9,
+      "row": 10,
       "lane": "main-files",
       "to": "main",
       "kind": "call",
-      "text": "It merges with the head pinned; the ruleset requires a pull request, the code owner and the two checks, with no bypass.",
-      "paths": ["docs/design/ruleset-main.json", ".github/workflows/pipeline-after-merge.yml"]
+      "text": "Once the owner approved that head, it merges with the head pinned; the ruleset requires the code owner and the two checks, no bypass.",
+      "paths": ["docs/design/ruleset-main.json", ".github/workflows/pipeline-after-merge.yml"],
+      "job": { "workflow": ".github/workflows/pipeline-after-merge.yml", "name": "merge" }
     },
     {
       "id": "gate-push",
-      "row": 10,
+      "row": 11,
       "lane": "main-files",
       "to": "main",
       "kind": "call",

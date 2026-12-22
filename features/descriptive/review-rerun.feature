@@ -1,7 +1,7 @@
 Feature: a review stopped by the rate limit is run again, a bounded number of times
   From 28 to 29 November 2026, 22 of 42 runs of the Claude review failed on the rate limit of their credential, and
   nothing ran them again: claude-review.yml runs when a review is requested only, and the resolver of
-  pipeline-after-merge.yml is woken by a successful review alone. scripts/ci_review_retry.py, on the schedule of
+  pipeline-after-merge.yml finds no verdict in a review that failed. scripts/ci_review_retry.py, on the schedule of
   claude-review-retry.yml, runs again a review whose failed job wrote the category RATE_LIMIT, until GitHub's
   run_attempt reaches 4, and writes the wait on the head as the commit status "Claude review wait", visible on the pull request. It runs here against a table
   that stands for gh.

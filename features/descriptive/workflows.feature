@@ -432,108 +432,42 @@ Feature: GitHub workflows
       | push              | refs/heads/main       |       | HEAD  | green   |
       | pull_request      | refs/pull/7/merge     |       | HEAD  | green   |
 
-  Scenario Outline: a merge that waits ends the resolver of pipeline-after-merge.yml green: <refusal>
+  # What the programs of the merge chain decide on each answer of GitHub, and every wait and failure they can raise, is
+  # judged by tools/workflow-programs/features; when each job runs, by verdict-check.feature (journal §407).
+  Scenario: the jobs test and close-issues of pipeline-after-merge.yml follow the merge, on what it wrote
     Given the committed workflow "pipeline-after-merge.yml"
-    When its resolver is refused "<refusal>"
-    Then the resolver ends green with the notice of the refusal, and writes no output
-
-    Examples:
-      | refusal                                                  |
-      | merge held: Pipeline has not succeeded on this head      |
-      | merge held: no Claude review ran on this head            |
-      | merge held: Claude has given no verdict on this head     |
-      | merge held: the review that woke the resolver is not a completed run of the default branch's file |
-      | merge held: Claude review verdict is block               |
-      | PR head advanced after testing                           |
-
-  Scenario Outline: a refusal that is not a wait still fails the resolver of pipeline-after-merge.yml: <refusal>
-    Given the committed workflow "pipeline-after-merge.yml"
-    When its resolver is refused "<refusal>"
-    Then the resolver fails with the refusal on its error stream, and writes no output
-
-    Examples:
-      | refusal                                  |
-      | PR label holds merge                     |
-      | GitHub did not confirm a completed merge |
-      | PR is closed                             |
-
-  # A draft waits: marking it ready runs its review (claude-review.yml, ready_for_review), whose completion wakes the
-  # resolver again. A closed pull request that is not merged has nothing that would wake it to merge: it fails.
-  Scenario Outline: the resolver of pipeline-after-merge.yml waits for a draft to be marked ready: <pull request>
-    Given the committed workflow "pipeline-after-merge.yml"
-    When its resolver meets the pull request '<pull request>'
-    Then the resolver of that pull request waits with the notice "merge held: PR is a draft"
-
-    Examples:
-      | pull request                                                   |
-      | {"state": "open", "draft": true}                               |
-      | {"state": "open", "draft": true, "labels": [{"name": "hold"}]} |
-
-  Scenario Outline: the resolver of pipeline-after-merge.yml fails on a pull request it cannot wait for: <pull request>
-    Given the committed workflow "pipeline-after-merge.yml"
-    When its resolver meets the pull request '<pull request>'
-    Then the resolver of that pull request fails with "<refusal>"
-
-    Examples:
-      | pull request                                                    | refusal                                |
-      | {"state": "closed", "draft": false}                             | PR is closed                           |
-      | {"state": "closed", "draft": true}                              | PR is closed                           |
-      | {"state": "open"}                                               | PR draft state is not a boolean        |
-      | {"state": "open", "draft": null}                                | PR draft state is not a boolean        |
-      | {"state": "open", "draft": "true"}                              | PR draft state is not a boolean        |
-      | {"state": "open", "draft": false, "created_at": "2026-12-01T09:00:00Z"} | the scenario answers no call of GitHub |
-      | {"state": "open", "draft": false}                               | invalid PR creation date               |
-      | {"state": "open", "draft": false, "created_at": "2026&x=1"}     | invalid PR creation date               |
-      | {"state": "open", "draft": false, "labels": [{"name": "hold"}]} | PR label holds merge                   |
-
-  Scenario: the waits proven are every held merge the resolver of pipeline-after-merge.yml can raise
-    Given the committed workflow "pipeline-after-merge.yml"
-    Then the held merges its resolver can raise are:
-      | merge held: Pipeline has not succeeded on this head      |
-      | merge held: no Claude review ran on this head            |
-      | merge held: Claude has given no verdict on this head     |
-      | merge held: the review that woke the resolver is not a completed run of the default branch's file |
-      | merge held: Claude review verdict is block               |
-      | merge held: PR is a draft                                |
-      | merge held: the owner has not approved this head         |
-      | merge held: the owner cannot approve their own pull request, open it with pull-request-delivery.yml |
-      | merge held: the run that woke the resolver is not a completed notice of an approval |
-      | merge held: the pull request goes to another branch than main |
-      | merge held: the head is a branch of another repository, which the owner merges by hand |
-
-  Scenario: no job of pipeline-after-merge.yml runs after a resolver that waits
-    Given the committed workflow "pipeline-after-merge.yml"
-    Then its jobs after the resolver run on what the resolver wrote, and on nothing else
+    Then its jobs after the merge run on what the merge wrote, and on nothing else
 
   # The merge rule of main: the gate green and the Claude verdict of the exact head. The verdict is read from the review
   # run of the default branch's file (its path, the event workflow_run, the branch main, a title that names the head),
   # in the step its publisher ended in success: no comment, whoever writes it, is a verdict (journal §201). No Codex
   # verdict is read: Codex binds no approval to a commit (docs/infrastructure.md, "The Codex verdict").
-  Scenario Outline: the resolver of pipeline-after-merge.yml holds the merge when <situation>
+  Scenario Outline: the chain of pipeline-after-merge.yml holds the merge, and posts <posts>, when <situation>
     Given the committed workflow "pipeline-after-merge.yml"
-    When its resolver meets a pull request where "<situation>"
-    Then the resolver of that pull request waits with the notice "<notice>"
-    And the resolver merges nothing
+    When its chain meets a pull request where "<situation>"
+    Then the resolver waits with the notice "<notice>"
+    And the chain posts "<posts>" and merges nothing
 
     Examples:
-      | situation                                                                       | notice                                               |
-      | Claude blocks this head                                                         | merge held: Claude review verdict is block           |
-      | Claude approved this head, then blocks it in a later review                     | merge held: Claude review verdict is block           |
-      | Claude approves in a run of an older head                                       | merge held: no Claude review ran on this head        |
-      | a run of the review file started by a pull request event approves this head     | merge held: no Claude review ran on this head        |
-      | a run of the review file on another branch approves this head                   | merge held: no Claude review ran on this head        |
-      | a run of another workflow file with the title of a review approves this head    | merge held: no Claude review ran on this head        |
-      | a review run of this head ends both steps of the verdict in success             | merge held: Claude has given no verdict on this head |
-      | the review of this head published no verdict                                    | merge held: Claude has given no verdict on this head |
-      | another job of the review run of this head ends the step of approval in success | merge held: Claude has given no verdict on this head |
+      | situation                                                                       | notice                                               | posts   |
+      | Claude blocks this head                                                         | merge held: Claude review verdict is block           | failure |
+      | Claude approved this head, then blocks it in a later review                     | merge held: Claude review verdict is block           | failure |
+      | Claude approves in a run of an older head                                       | merge held: no Claude review ran on this head        | nothing |
+      | a run of the review file started by a pull request event approves this head     | merge held: no Claude review ran on this head        | nothing |
+      | a run of the review file on another branch approves this head                   | merge held: no Claude review ran on this head        | nothing |
+      | a run of another workflow file with the title of a review approves this head    | merge held: no Claude review ran on this head        | nothing |
+      | a review run of this head ends both steps of the verdict in success             | merge held: Claude has given no verdict on this head | nothing |
+      | the review of this head published no verdict                                    | merge held: Claude has given no verdict on this head | nothing |
+      | another job of the review run of this head ends the step of approval in success | merge held: Claude has given no verdict on this head | nothing |
 
-  # The approval of the code owner, which the ruleset of main requires (docs/design/journal/404.md). The resolver reads
-  # it before it asks for the merge, so that a missing one is a wait, and the notice of a later one wakes it again.
-  Scenario Outline: the resolver of pipeline-after-merge.yml waits for the approval of the owner when <situation>
+  # The approval of the code owner, which the ruleset of main requires (docs/design/journal/404.md). The chain reads it
+  # before it asks for the merge, so that a missing one is a wait, and the notice of a later one wakes it again. The
+  # check of the verdict states the gate and the review: its success is posted while the merge waits (journal §407).
+  Scenario Outline: the chain of pipeline-after-merge.yml waits for the approval of the owner when <situation>
     Given the committed workflow "pipeline-after-merge.yml"
-    When its resolver meets a pull request where "<situation>"
-    Then the resolver of that pull request waits with the notice "<notice>"
-    And the resolver merges nothing
+    When its chain meets a pull request where "<situation>"
+    Then the resolver waits with the notice "<notice>"
+    And the chain posts "success" and merges nothing
 
     Examples:
       | situation                                            | notice                                           |
@@ -548,10 +482,10 @@ Feature: GitHub workflows
       | a deleted account approved this head                 | merge held: the owner has not approved this head |
       | the owner opened it                                  | merge held: the owner cannot approve their own pull request, open it with pull-request-delivery.yml |
 
-  Scenario Outline: the resolver of pipeline-after-merge.yml merges with the head pinned when <situation>, and asks for the test of the merge commit
+  Scenario Outline: the chain of pipeline-after-merge.yml merges with the head pinned when <situation>, and asks for the test of the merge commit
     Given the committed workflow "pipeline-after-merge.yml"
-    When its resolver meets a pull request where "<situation>"
-    Then the resolver merges with the head it checked pinned, and asks for the test of the merge commit
+    When its chain meets a pull request where "<situation>"
+    Then the chain merges with the head it checked pinned, and asks for the test of the merge commit
 
     Examples:
       | situation                                                       |
@@ -559,45 +493,24 @@ Feature: GitHub workflows
       | the owner approved an older head, then this one, then commented |
       | the delivery App opened it, and the owner approved this head    |
 
-  Scenario: a copy of pipeline-after-merge.yml whose merge does not pin the head is rejected
-    Given the committed workflow "pipeline-after-merge.yml"
-    Then a copy of its resolver whose merge does not pin the head is rejected
-
-  Scenario Outline: a copy of the resolver of pipeline-after-merge.yml <kind> is rejected
-    Given the committed workflow "pipeline-after-merge.yml"
-    Then a copy of its resolver "<kind>" does not end as the committed one does
-
-    Examples:
-      | kind                                               |
-      | that reads a review run whatever its event         |
-      | that reads a review run whatever its branch        |
-      | that reads a review run whatever its file          |
-      | that reads the step of approval in any job         |
-      | that takes the first verdict instead of the latest |
-      | that asks for no approval of the owner's           |
-      | that takes an approval of any head                 |
-      | that takes the approval of any account             |
-      | that takes a bot for the owner                     |
-      | that reads the first page of a list alone          |
-      | that takes the first decision of the owner instead of the last |
-      | that takes a comment for the last decision of the owner |
-
   # What wakes the resolver (docs/design/journal/209.md). GitHub gives a run of a file that has a `run-name` that
   # text as its name: a review run is named by its title, never `PR Review`. The condition of the job and the reader
   # of the source run tell a review run by the event that started it; its file, its branch and its title are then
-  # checked on the run read again by its number.
+  # checked on the run read again by its number. Every completed review run wakes it, whatever it ended in: a block counts
+  # once its step is marked, so a review that blocks and then fails must wake the run that posts it (journal §407).
   Scenario Outline: the job resolve of pipeline-after-merge.yml, on <run>, runs: <runs>
     Given the committed workflow "pipeline-after-merge.yml"
     Then its job resolve, on <run>, runs: "<runs>"
 
     Examples:
-      | run                                                | runs  |
-      | a successful run of the gate on a pull request     | true  |
-      | a successful run of the review, named by its title | true  |
-      | a failed run of the gate on a pull request         | false |
-      | a failed run of the review, named by its title     | false |
-      | a successful run started by a push                 | false |
-      | a notice of the owner's approval                   | true  |
+      | run                                                 | runs  |
+      | a successful run of the gate on a pull request      | true  |
+      | a successful run of the review, named by its title  | true  |
+      | a failed run of the gate on a pull request          | false |
+      | a failed run of the review, named by its title      | true  |
+      | a cancelled run of the review, named by its title   | true  |
+      | a successful run started by a push                  | false |
+      | a notice of the owner's approval                    | true  |
       | a notice skipped, of a review that approves nothing | false |
 
   Scenario: no condition of pipeline-after-merge.yml reads the name or the title of a run
@@ -617,43 +530,12 @@ Feature: GitHub workflows
     Given the committed workflow "pipeline-after-merge.yml"
     Then a copy of pipeline-after-merge.yml whose job resolve tells a review run by its name skips it
 
-  Scenario Outline: the resolver of pipeline-after-merge.yml woken by <woken> reads its source
-    Given the committed workflow "pipeline-after-merge.yml"
-    When its resolver is woken by "<woken>"
-    Then the resolver reads as its source: "<source>"
-
-    Examples:
-      | woken                                         | source                                                                                            |
-      | the gate run of a pull request                | [31, false]                                                                                       |
-      | a review run named by its title               | [31, true]                                                                                        |
-      | a review run whose event carries no title     | [31, true]                                                                                        |
-      | a run of another file started by workflow_run | merge held: the review that woke the resolver is not a completed run of the default branch's file |
-      | a notice of the owner's approval              | [31, true]                                                                                        |
-      | a notice of an approval, before the gate succeeded | merge held: Pipeline has not succeeded on this head                                          |
-      | a run of another file started by a review     | merge held: the run that woke the resolver is not a completed notice of an approval               |
-      | a notice that did not succeed                 | merge held: the run that woke the resolver is not a completed notice of an approval               |
-      | a notice from another repository's branch     | merge held: the head is a branch of another repository, which the owner merges by hand |
-      | the gate run of a pull request from a fork    | merge held: the head is a branch of another repository, which the owner merges by hand |
-      | the gate run of a pull request into main      | [31, false]                                                                                       |
-      | the gate run of a pull request into a branch of the loop | merge held: the pull request goes to another branch than main                          |
-      | the gate run of two pull requests, one into main | [31, false]                                                                                    |
-
-  Scenario Outline: a copy of the resolver of pipeline-after-merge.yml <kind> reads another source
-    Given the committed workflow "pipeline-after-merge.yml"
-    Then a copy of its resolver "<kind>" does not read the source the committed one reads
-
-    Examples:
-      | kind                                          |
-      | that tells a review run by its name           |
-      | that reads the title of a review in the event |
-      | that takes an approval for a gate run         |
-
   # A merge made with GITHUB_TOKEN starts no push run: the resolver asks for the test of the merge commit unless a run
   # of the push entry, pushed or dispatched, already judges it; the job test dispatches gate-push.yml on main.
-  Scenario Outline: the resolver of pipeline-after-merge.yml meets <situation>, and asks for its test: <wanted>
+  Scenario Outline: the chain of pipeline-after-merge.yml meets <situation>, and asks for its test: <wanted>
     Given the committed workflow "pipeline-after-merge.yml"
-    When its resolver meets a pull request where "<situation>"
-    Then the resolver of the merged pull request asks for the test of its commit: "<wanted>"
+    When its chain meets a pull request where "<situation>"
+    Then the chain of the merged pull request asks for the test of its commit: "<wanted>"
 
     Examples:
       | situation                                                           | wanted |
@@ -681,11 +563,6 @@ Feature: GitHub workflows
       | whose test dispatches another branch        |
       | whose test can write the contents           |
       | whose test takes the commit unchecked       |
-      | that looks up pipeline.yml                  |
-
-  Scenario: a copy of pipeline-after-merge.yml where a held merge is a failure is rejected
-    Given the committed workflow "pipeline-after-merge.yml"
-    Then a copy whose resolver waits for nothing fails when refused "merge held: Pipeline has not succeeded on this head"
 
   Scenario: the reviewer of claude-review.yml returns its verdict, and the job that publishes ends with the steps of the verdict
     Given the committed workflow "claude-review.yml"
