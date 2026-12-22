@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { getDefaultWritePaths } from '@anthropic-ai/sandbox-runtime';
+import { generateProxyEnvVars } from '@anthropic-ai/sandbox-runtime/dist/sandbox/sandbox-utils.js';
 import type { DataTable } from '@cucumber/cucumber';
 import {
   closedEnv,
@@ -85,6 +88,93 @@ When('I break a copy of the committed {word} profile with {}', function (name: s
   breakIt(broken);
   this.state['broken'] = broken;
 });
+
+When(
+  'I load a copy of the committed {word} profile that no longer closes {string}',
+  function (name: string, folder: string) {
+    const copy = structuredClone(loadTemplate(PROFILES, name));
+    const { filesystem } = copy.srt;
+    assert.ok(filesystem.denyWrite.includes(folder));
+    filesystem.denyWrite = filesystem.denyWrite.filter((path) => path !== folder);
+    this.state['broken'] = copy;
+  },
+);
+
+/** Every committed profile, by its name: a seventh file is checked too. */
+function committedNames(): string[] {
+  const names = readdirSync(PROFILES).map((file) => file.replace(/\.json$/, ''));
+  assert.ok(names.includes('codebase'));
+  return names;
+}
+
+/** What srt opens to every process and that keeps nothing: the standard streams and three macOS devices. */
+const DEVICES = [
+  '/dev/stdout',
+  '/dev/stderr',
+  '/dev/null',
+  '/dev/tty',
+  '/dev/dtracehelper',
+  '/dev/autofs_nowait',
+];
+
+/** The TMPDIR the pinned srt gives a process it starts with this CLAUDE_CODE_TMPDIR in its own environment. */
+function tmpdirFromSrt(folder: string | undefined): string | undefined {
+  const before = process.env['CLAUDE_CODE_TMPDIR'];
+  const set = (value: string | undefined) => {
+    if (value === undefined) delete process.env['CLAUDE_CODE_TMPDIR'];
+    else process.env['CLAUDE_CODE_TMPDIR'] = value;
+  };
+  set(folder);
+  try {
+    const line = generateProxyEnvVars().find((entry) => entry.startsWith('TMPDIR='));
+    return line?.slice('TMPDIR='.length);
+  } finally {
+    set(before);
+  }
+}
+
+Then('the pinned srt gives each committed profile {string} as its TMPDIR', function (folder: string) {
+  for (const name of committedNames()) {
+    const { env } = resolveProfile(loadTemplate(PROFILES, name), PLATFORM_VARS);
+    assert.equal(tmpdirFromSrt(env.set['CLAUDE_CODE_TMPDIR']), folder, name);
+  }
+});
+
+Then('the pinned srt gives {string} to a profile that does not name its folder', function (folder: string) {
+  assert.equal(tmpdirFromSrt(undefined), folder);
+});
+
+When(
+  'I load a copy of the committed codebase profile whose CLAUDE_CODE_TMPDIR is {}',
+  function (value: string) {
+    const copy = structuredClone(loadTemplate(PROFILES, 'codebase'));
+    if (value === 'absent') delete copy.env.set['CLAUDE_CODE_TMPDIR'];
+    else copy.env.set['CLAUDE_CODE_TMPDIR'] = value;
+    this.state['broken'] = copy;
+  },
+);
+
+Then(
+  'each committed profile leaves writable none of the folders the pinned srt opens by itself',
+  function () {
+    for (const name of committedNames()) {
+      const { filesystem } = resolveProfile(loadTemplate(PROFILES, name), {
+        ...PLATFORM_VARS,
+        home: homedir(),
+      }).settings;
+      const { denyRead, allowRead, denyWrite } = filesystem;
+      const opened = getDefaultWritePaths({ denyRead, ...(allowRead ? { allowRead } : {}) }).filter(
+        (path) => !DEVICES.includes(path),
+      );
+      assert.ok(opened.length > 0, 'the engine names no folder it opens by itself');
+      assert.deepEqual(
+        opened.filter((path) => !denyWrite.some((root) => path === root || path.startsWith(`${root}/`))),
+        [],
+        name,
+      );
+    }
+  },
+);
 
 Then('the profile grants at least one write path', function () {
   assert.ok(template(this).srt.filesystem.allowWrite.length > 0);

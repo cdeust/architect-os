@@ -48,12 +48,26 @@ const Json: z.ZodType<unknown> = z.lazy(() =>
   z.union([z.string(), z.number(), z.boolean(), z.null(), z.array(Json), z.record(z.string(), Json)]),
 );
 
+/**
+ * Dossiers que srt ouvre en écriture à toute sandbox, quoi que dise le profil : le TMPDIR qu'il donne par défaut
+ * (`SANDBOX_OWN_WRITE_PATHS` de node_modules/@anthropic-ai/sandbox-runtime/dist/sandbox/sandbox-utils.js). Toutes les
+ * sandboxes de l'hôte le partagent : un profil qui ne le referme pas est refusé (journal §415).
+ */
+const SHARED_BY_SRT = ['/tmp/claude', '/private/tmp/claude'] as const;
+
 export const ProfileTemplateSchema = z.strictObject({
   description: z.string().min(1),
-  srt: SrtSettingsSchema,
+  srt: SrtSettingsSchema.superRefine(({ filesystem }, ctx) => {
+    for (const path of SHARED_BY_SRT)
+      if (!filesystem.denyWrite.includes(path))
+        ctx.addIssue(`denyWrite : ${path}, ouvert par srt, n'est pas refermé`);
+  }),
   env: z.strictObject({
     pass: z.array(PassName),
     set: z.record(z.string(), z.string()).superRefine((set, ctx) => {
+      // srt remplace le TMPDIR de l'enfant par cette variable, sinon par le dossier partagé (`generateProxyEnvVars`).
+      if (set['CLAUDE_CODE_TMPDIR'] !== '${tmp}')
+        ctx.addIssue('CLAUDE_CODE_TMPDIR : ${tmp} attendu, sinon srt donne /tmp/claude');
       for (const [name, value] of Object.entries(set)) {
         if (!NAME.test(name) || /^(NO_PROXY|HTTPS?_PROXY|ALL_PROXY|NODE_OPTIONS)$/i.test(name))
           ctx.addIssue({ code: 'custom', message: `variable ${name}` });

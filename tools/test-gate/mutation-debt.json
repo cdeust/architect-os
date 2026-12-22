@@ -2075,11 +2075,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 58,
+        "line": 72,
         "column": 13
       },
       "end": {
-        "line": 58,
+        "line": 72,
         "column": 95
       },
       "mutator": "ConditionalExpression",
@@ -2089,11 +2089,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 58,
+        "line": 72,
         "column": 13
       },
       "end": {
-        "line": 58,
+        "line": 72,
         "column": 95
       },
       "mutator": "LogicalOperator",
@@ -2103,11 +2103,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 58,
+        "line": 72,
         "column": 33
       },
       "end": {
-        "line": 58,
+        "line": 72,
         "column": 84
       },
       "mutator": "Regex",
@@ -2117,11 +2117,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 58,
+        "line": 72,
         "column": 33
       },
       "end": {
-        "line": 58,
+        "line": 72,
         "column": 84
       },
       "mutator": "Regex",
@@ -2131,11 +2131,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 58,
+        "line": 72,
         "column": 33
       },
       "end": {
-        "line": 58,
+        "line": 72,
         "column": 84
       },
       "mutator": "Regex",
@@ -2145,11 +2145,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 59,
+        "line": 73,
         "column": 24
       },
       "end": {
-        "line": 59,
+        "line": 73,
         "column": 71
       },
       "mutator": "ObjectLiteral",
@@ -2159,11 +2159,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 59,
+        "line": 73,
         "column": 32
       },
       "end": {
-        "line": 59,
+        "line": 73,
         "column": 40
       },
       "mutator": "StringLiteral",
@@ -2173,11 +2173,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 59,
+        "line": 73,
         "column": 51
       },
       "end": {
-        "line": 59,
+        "line": 73,
         "column": 69
       },
       "mutator": "StringLiteral",
@@ -2187,11 +2187,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 61,
+        "line": 75,
         "column": 58
       },
       "end": {
-        "line": 61,
+        "line": 75,
         "column": 62
       },
       "mutator": "StringLiteral",
@@ -2201,11 +2201,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 62,
+        "line": 76,
         "column": 24
       },
       "end": {
-        "line": 62,
+        "line": 76,
         "column": 104
       },
       "mutator": "ObjectLiteral",
@@ -2215,11 +2215,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 62,
+        "line": 76,
         "column": 32
       },
       "end": {
-        "line": 62,
+        "line": 76,
         "column": 40
       },
       "mutator": "StringLiteral",
@@ -2229,11 +2229,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 62,
+        "line": 76,
         "column": 51
       },
       "end": {
-        "line": 62,
+        "line": 76,
         "column": 102
       },
       "mutator": "StringLiteral",
@@ -2243,11 +2243,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 103,
+        "line": 117,
         "column": 22
       },
       "end": {
-        "line": 103,
+        "line": 117,
         "column": 41
       },
       "mutator": "Regex",
@@ -2257,11 +2257,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 103,
+        "line": 117,
         "column": 22
       },
       "end": {
-        "line": 103,
+        "line": 117,
         "column": 41
       },
       "mutator": "Regex",
@@ -2271,11 +2271,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 106,
+        "line": 120,
         "column": 7
       },
       "end": {
-        "line": 106,
+        "line": 120,
         "column": 31
       },
       "mutator": "ConditionalExpression",
@@ -2285,11 +2285,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 106,
+        "line": 120,
         "column": 75
       },
       "end": {
-        "line": 106,
+        "line": 120,
         "column": 107
       },
       "mutator": "StringLiteral",
@@ -2299,11 +2299,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 108,
+        "line": 122,
         "column": 7
       },
       "end": {
-        "line": 108,
+        "line": 122,
         "column": 24
       },
       "mutator": "ConditionalExpression",
@@ -2313,11 +2313,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 108,
+        "line": 122,
         "column": 68
       },
       "end": {
-        "line": 108,
+        "line": 122,
         "column": 94
       },
       "mutator": "StringLiteral",
@@ -2327,11 +2327,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 111,
+        "line": 125,
         "column": 41
       },
       "end": {
-        "line": 111,
+        "line": 125,
         "column": 47
       },
       "mutator": "StringLiteral",
@@ -2341,11 +2341,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 112,
+        "line": 126,
         "column": 11
       },
       "end": {
-        "line": 114,
+        "line": 128,
         "column": 4
       },
       "mutator": "BlockStatement",
@@ -2355,11 +2355,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 113,
+        "line": 127,
         "column": 28
       },
       "end": {
-        "line": 113,
+        "line": 127,
         "column": 45
       },
       "mutator": "StringLiteral",
@@ -2369,11 +2369,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 113,
+        "line": 127,
         "column": 47
       },
       "end": {
-        "line": 113,
+        "line": 127,
         "column": 79
       },
       "mutator": "StringLiteral",
@@ -2383,11 +2383,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 118,
+        "line": 132,
         "column": 52
       },
       "end": {
-        "line": 118,
+        "line": 132,
         "column": 61
       },
       "mutator": "StringLiteral",
@@ -2397,11 +2397,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 120,
+        "line": 134,
         "column": 66
       },
       "end": {
-        "line": 120,
+        "line": 134,
         "column": 101
       },
       "mutator": "StringLiteral",
@@ -2411,11 +2411,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 128,
+        "line": 142,
         "column": 56
       },
       "end": {
-        "line": 128,
+        "line": 142,
         "column": 73
       },
       "mutator": "StringLiteral",
@@ -2425,11 +2425,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 134,
+        "line": 148,
         "column": 7
       },
       "end": {
-        "line": 134,
+        "line": 148,
         "column": 32
       },
       "mutator": "ConditionalExpression",
@@ -2439,11 +2439,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 134,
+        "line": 148,
         "column": 24
       },
       "end": {
-        "line": 134,
+        "line": 148,
         "column": 32
       },
       "mutator": "StringLiteral",
@@ -2453,11 +2453,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 135,
+        "line": 149,
         "column": 7
       },
       "end": {
-        "line": 135,
+        "line": 149,
         "column": 27
       },
       "mutator": "ConditionalExpression",
@@ -2467,11 +2467,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 135,
+        "line": 149,
         "column": 46
       },
       "end": {
-        "line": 135,
+        "line": 149,
         "column": 76
       },
       "mutator": "ArrowFunction",
@@ -2481,11 +2481,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 136,
+        "line": 150,
         "column": 7
       },
       "end": {
-        "line": 136,
+        "line": 150,
         "column": 21
       },
       "mutator": "ConditionalExpression",
@@ -2495,11 +2495,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 147,
+        "line": 161,
         "column": 55
       },
       "end": {
-        "line": 147,
+        "line": 161,
         "column": 72
       },
       "mutator": "StringLiteral",
@@ -2509,11 +2509,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 156,
+        "line": 170,
         "column": 61
       },
       "end": {
-        "line": 156,
+        "line": 170,
         "column": 87
       },
       "mutator": "ArrowFunction",
@@ -2523,11 +2523,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 160,
+        "line": 174,
         "column": 26
       },
       "end": {
-        "line": 160,
+        "line": 174,
         "column": 60
       },
       "mutator": "ObjectLiteral",
@@ -2537,11 +2537,11 @@
     {
       "file": "packages/sandbox/src/profile.ts",
       "start": {
-        "line": 170,
+        "line": 184,
         "column": 32
       },
       "end": {
-        "line": 170,
+        "line": 184,
         "column": 49
       },
       "mutator": "StringLiteral",
