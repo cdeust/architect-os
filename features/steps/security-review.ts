@@ -308,7 +308,7 @@ function assertPublish(job: z.infer<typeof ReviewSchema>['jobs']['publish']): vo
 /**
  * The engine `anthropics/claude-code-action`, at the pin of claude-review.yml. Agent mode (a prompt, no
  * `track_progress`): it keeps the checkout of main and fetches nothing of the PR (src/modes/agent/index.ts at
- * 4411a9e9, v1.0.290); `track_progress` switches to tag mode, which checks out the PR head (src/modes/tag/index.ts). The job's
+ * 92108e37); `track_progress` switches to tag mode, which checks out the PR head (src/modes/tag/index.ts). The job's
  * own token replaces the OIDC exchange (src/github/token.ts, `OVERRIDE_GITHUB_TOKEN`).
  */
 function assertClaudeCodeAction(engine: Step): void {
@@ -394,7 +394,7 @@ const REVIEW_BREAKS: Record<string, (yaml: string) => string> = {
     at(yaml, '    runs-on: ubuntu-24.04\n', '    runs-on: ubuntu-24.04\n    environment: review\n'),
   'without a timeout': (yaml) => without(yaml, '    timeout-minutes: 30\n'),
   'with an action on a branch': (yaml) =>
-    at(yaml, 'claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c', 'claude-code-action@main'),
+    at(yaml, 'claude-code-action@92108e372b32161ccd627db3f850fe4b36e58a10', 'claude-code-action@main'),
   'that checks out the head of the PR': (yaml) =>
     inModelJob(yaml, `          ref: ${RUN}\n`, `          ref: ${EVENT_HEAD}\n`),
   'that checks out a branch by its name': (yaml) =>

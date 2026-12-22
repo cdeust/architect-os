@@ -573,7 +573,7 @@ Then('Claude Code loaded no REVIEW.md by its name, of the working directory or o
 
 /**
  * The guard of the @claude bot (.github/claude/bot-guard.py, journal §220) before a real Claude Code: the session is
- * allowed the tools the action adds in its tag mode with commit signing (src/modes/tag/index.ts at 4411a9e9), served
+ * allowed the tools the action adds in its tag mode with commit signing (src/modes/tag/index.ts at 92108e37), served
  * by stand-ins, so that what is refused is refused by the guard and not by a permission. The model asks to post the
  * verdict of the review and to commit one, then a fix and its comment without one.
  */

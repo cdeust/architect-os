@@ -283,10 +283,10 @@
         ".github/workflows/claude-review.yml",
         ".github/workflows/claude-security-review.yml"
       ],
-      "relies": "The inputs of `anthropics/claude-code-action` the three workflows give, among them `anthropic_federation_rule_id`, `anthropic_organization_id`, `anthropic_service_account_id` and `anthropic_workspace_id`, and the step that installs bubblewrap only when `allowed_non_write_users` is set. The pin is `4411a9e9` (v1.0.290), where a URL never changes: the address is `main`, so that the file moving is seen. Read at the pin and at `main` on 9 December 2026, the text was the same. On 15 December `main` differs from the pin by three changes, none of an input the workflows give: a bare `path_to_bun_executable` no longer puts the checkout on `PATH`; five variables, among them `OVERRIDE_GITHUB_TOKEN` and `ACTIONS_ID_TOKEN_REQUEST_TOKEN`, reach the run step through a pipe instead of its environment (#2170); a final step removes the session's git credentials (#2171). Neither is in a release yet (journal, §254).",
+      "relies": "The inputs of `anthropics/claude-code-action` the three workflows give, among them `anthropic_federation_rule_id`, `anthropic_organization_id`, `anthropic_service_account_id` and `anthropic_workspace_id`, and the step that installs bubblewrap only when `allowed_non_write_users` is set. The pin is `92108e37` (`main` of 21 December 2026), where a URL never changes: the address is `main`, so that the file moving is seen. Read at the pin on 22 December 2026: the script starts Bun in the directory of the action (#2186) and passes five variables, among them `OVERRIDE_GITHUB_TOKEN` and `ACTIONS_ID_TOKEN_REQUEST_TOKEN`, through a pipe (#2170); a final step removes the git credentials of the session (#2171).",
       "read": {
-        "sha256": "9d7e0f79a1f244103e12a04e9f93c4b818a76f958d115cee22d0bd2f9ec06342",
-        "on": "2026-12-15"
+        "sha256": "0fd8ba826d3d143640e2045d2cf401475355e222c95aca6d77d1b741ee5f3f1a",
+        "on": "2026-12-22"
       }
     },
     {
@@ -297,10 +297,10 @@
         ".github/workflows/claude.yml",
         "CLAUDE.md"
       ],
-      "relies": "The list `SENSITIVE_PATHS` of the paths the action puts back from the base branch after it checks out the head of a pull request: `.claude`, `.mcp.json`, `.claude.json`, `.gitmodules`, `.ripgreprc`, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `.husky`. `REVIEW.md` is not among them, so a review bar moved there would be read from the head. Only `claude.yml` (`@claude` on a pull request) goes through it: the function runs for an entity context that is a pull request, and `workflow_run`, the trigger of the two reviews, which are served from `main` and check out `github.sha`, is an automation context (`src/github/context.ts`). The pin is `4411a9e9`; the address is `main`. At `main` the list is the same and the file differs from the pin by the restore with the base branch's `.gitattributes` (#2132, 5 December 2026), read on 9 December 2026 (docs/claude-code-watch.md). On 15 December 2026 the list is the same; `main` also stops the run when a path cannot be restored from the base branch (#2139, in v1.0.298), refuses a filter that `git add` could drop with a `.gitattributes` (#2163) and checks the programs that git's configuration names on an untrusted pull request (#2174), the last two in no release yet (journal, §254).",
+      "relies": "The list `SENSITIVE_PATHS` of the paths the action puts back from the base branch after it checks out the head of a pull request: `.claude`, `.mcp.json`, `.claude.json`, `.gitmodules`, `.ripgreprc`, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `.husky`. `REVIEW.md` is not among them, so a review bar moved there would be read from the head. Only `claude.yml` (`@claude` on a pull request) goes through it: the function runs for an entity context that is a pull request, and `workflow_run`, the trigger of the two reviews, which are served from `main` and check out `github.sha`, is an automation context (`src/github/context.ts`). The pin is `92108e37`; the address is `main`. At the pin the action restores with the `.gitattributes` of the base branch (#2132), stops the run when a path cannot be restored from it (#2139), refuses a filter that `git add` could drop with a `.gitattributes` (#2163) and checks the programs that the git configuration of an untrusted pull request names (#2174).",
       "read": {
         "sha256": "b1d57251c844373935dd95e2b3f454641bfc44a1e56322240b9239049a4068ba",
-        "on": "2026-12-15"
+        "on": "2026-12-22"
       }
     },
     {

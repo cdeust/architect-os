@@ -10,7 +10,7 @@ import { ROOT, Then } from './helpers.js';
 /**
  * Which forge token a subprocess of a Claude session in CI can see (docs/design/journal/220.md, § 5; the brick
  * `subprocess-token`, gap C-6). The action puts the token it is given in GITHUB_TOKEN and GH_TOKEN of Claude Code
- * (src/entrypoints/run.ts l. 280-281 at 4411a9e9) and gives it by name to its own MCP servers
+ * (src/entrypoints/run.ts l. 299-300 at 92108e37) and gives it by name to its own MCP servers
  * (src/mcp/install-mcp-server.ts); CLAUDE_CODE_SUBPROCESS_ENV_SCRUB leaves both names. So what holds is which token a
  * job of a model has, and which subprocess its session may start at all. The table is derived from the committed
  * workflows, the managed settings each installs and the root of the repository; a broken copy changes it.
@@ -218,7 +218,7 @@ const BREAKS: Record<string, (tree: Tree) => void> = {
     const publish = job(tree, 'claude-review.yml', 'publish');
     publish.steps = [
       ...stepsOf(publish),
-      { uses: 'anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c' },
+      { uses: 'anthropics/claude-code-action@92108e372b32161ccd627db3f850fe4b36e58a10' },
     ];
   },
   'whose attest job may write contents': (tree) => {

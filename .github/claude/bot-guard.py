@@ -37,7 +37,7 @@ VERDICT = (
 UNKNOWN = "The guard of the bot does not know this tool."
 UNREADABLE = "The guard of the bot could not read this call."
 
-# The tools the action gives the bot (src/modes/tag/index.ts and src/mcp/install-mcp-server.ts at 4411a9e9), and the
+# The tools the action gives the bot (src/modes/tag/index.ts and src/mcp/install-mcp-server.ts at 92108e37), and the
 # inline comments of a pull request. The guard reads every string of their input; any other tool of the action's
 # servers is refused.
 KNOWN = frozenset(
