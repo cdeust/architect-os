@@ -145,7 +145,7 @@ label = 19 mono
 </g>
 <g transform="translate(0 1646)">
 <desc>packages/sandbox/src/reflect-tool.ts packages/sandbox/src/reflection-ports.ts packages/sandbox/src/reflection.ts</desc>
-<g id="card-reflect" role="group" aria-label="4. A second session looks for why. Host. checks each. lesson. Reviewer. reads, never. writes. one token. refused step. lessons. You start it on the refused step: npm run reflect. The session reads, and writes no file.. Stops if the answer does not fit its schema.">
+<g id="card-reflect" role="group" aria-label="4. A second session looks for why. Host. checks each. lesson. Reviewer. reads, never. writes. one token. refused step. lessons. You start it with npm run reflect -- &lt;step&gt;. The session reads that refused step, and writes no file.. Stops if the answer does not fit its schema.">
 <rect x="125" y="7" width="574" height="420" rx="22" fill="#e2ddd6"/>
 <rect x="122" y="0" width="574" height="420" rx="22" fill="#e4ebe7" stroke="#dad5ce" stroke-width="1.5"/>
 <circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#006a66" stroke-width="3.5"/>
@@ -171,8 +171,8 @@ label = 19 mono
 <path d="M516 207L304 207" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M313 198L302 207L313 216" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="409" y="237" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#006a66">lessons</text>
-<text x="146" y="307" data-type-role="brick-text" font-size="20" fill="#4b4038">You start it on the refused step: npm run reflect. The</text>
-<text x="146" y="333" data-type-role="brick-text" font-size="20" fill="#4b4038">session reads, and writes no file.</text>
+<text x="146" y="307" data-type-role="brick-text" font-size="20" fill="#4b4038">You start it with npm run reflect -- &lt;step&gt;. The session</text>
+<text x="146" y="333" data-type-role="brick-text" font-size="20" fill="#4b4038">reads that refused step, and writes no file.</text>
 <rect x="146" y="362" width="526" height="44" rx="10" fill="#eae4d5"/>
 <path d="M165 372L175 372L182 379L182 389L175 396L165 396L158 389L158 379Z" fill="#845b00"/>
 <path d="M165 384L175 384" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>

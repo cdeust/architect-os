@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { findCredential } from '@architect-os/sandbox';
 import {
@@ -24,6 +24,7 @@ import {
   type Body,
 } from './card-kit.js';
 import { ArchitectureRefused, credentialShapes, loadSources, type Sources } from './architecture-files.js';
+import { writeIfChanged } from './card-view.js';
 import { figureDefects } from './figure-check.js';
 import { PAPER, PORTRAIT, paperHead, round, say, type PaperRole, type Point } from './paper-kit.js';
 import { escapeXml } from './svg-kit.js';
@@ -326,7 +327,7 @@ export function togetherImage(t: Together): string {
   const end = tops.at(-1)! + 30;
   const height = foot + 92;
   return [
-    ...paperHead(WIDTH, height, t.title.join(' '), t.desc, {}, PORTRAIT),
+    ...paperHead(WIDTH, height, t.title.join(' '), t.desc, PORTRAIT),
     text(LEFT, 52, 'label', t.kicker, PAPER.quiet),
     ...t.title.map((l, i) => text(LEFT, 112 + 56 * i, 'diagram-title', l, PAPER.title)),
     line(`M${LEFT} 194H170`, PAPER.accent),
@@ -380,14 +381,5 @@ export const loadTogether = (root: string) => ({
 export function writeTogetherImage(root: string): string[] {
   const { file, models } = loadTogether(root);
   const next = togetherView(loadSources(root), file, models);
-  const path = join(root, TOGETHER_IMAGE);
-  let current: string | undefined;
-  try {
-    current = readFileSync(path, 'utf8');
-  } catch {
-    current = undefined;
-  }
-  if (next === current) return [];
-  writeFileSync(path, next);
-  return [TOGETHER_IMAGE];
+  return writeIfChanged(root, TOGETHER_IMAGE, next) ? [TOGETHER_IMAGE] : [];
 }

@@ -424,5 +424,5 @@ label = 19 mono
 </g>
 <text x="32" y="5224" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Beyond the playbook</text>
 <text x="32" y="5258" data-type-role="brick-text" font-size="20" fill="#4b4038">15 bricks cite no practice of the playbook: they are beyond it, and the</text>
-<text x="32" y="5286" data-type-role="brick-text" font-size="20" fill="#4b4038">catalogue, architecture.svg, draws them.</text>
+<text x="32" y="5286" data-type-role="brick-text" font-size="20" fill="#4b4038">catalogue, docs/catalogue.md, draws them.</text>
 </svg>

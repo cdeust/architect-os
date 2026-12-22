@@ -144,22 +144,15 @@ const ADVANCES: Record<'serif' | 'sans', [number[], number[]]> = {
   sans: [numbers(ARIAL), numbers(ARIAL_BOLD)],
 };
 
-/** The scale: each role has one family, one size and one weight; five sizes in all. */
-export const TYPE = {
-  'diagram-title': { family: 'serif', size: 40, bold: true },
-  'section-title': { family: 'serif', size: 24, bold: true },
-  'brick-name': { family: 'sans', size: 17, bold: true },
-  'brick-text': { family: 'sans', size: 15, bold: false },
-  badge: { family: 'mono', size: 12, bold: true },
-  legend: { family: 'sans', size: 12, bold: false },
-  label: { family: 'mono', size: 12, bold: false },
-} as const satisfies Record<string, { family: Family; size: number; bold: boolean }>;
-export type PaperRole = keyof typeof TYPE;
+/** The roles of a text, by their size. */
+export type PaperRole =
+  'diagram-title' | 'section-title' | 'brick-name' | 'brick-text' | 'badge' | 'legend' | 'label';
 export type Scale = Readonly<Record<PaperRole, { family: Family; size: number; bold: boolean }>>;
 
 /**
- * The scale of a view drawn for a phone: 720 units wide, so one unit is 390 / 720 px on a screen of 390 px and the
- * smallest role, 19 units, is read at 10.29 px. The views of TYPE are 1400 to 1600 wide: their 12 units are 3 px there.
+ * The scale of every view: each role has one family, one size and one weight, five sizes in all. A view is drawn for a
+ * phone, 720 units wide, so one unit is 390 / 720 px on a screen of 390 px and the smallest role, 19 units, is read at
+ * 10.29 px (journal §410; the wide views and their scale of 12 units are gone since §414).
  */
 export const PORTRAIT: Scale = {
   'diagram-title': { family: 'serif', size: 50, bold: true },
@@ -172,7 +165,7 @@ export const PORTRAIT: Scale = {
 };
 
 /** The width of `content` drawn in the role's family, size and weight; undefined when it holds a character the measure lacks. */
-export function measure(content: string, role: PaperRole, scale: Scale = TYPE): number | undefined {
+export function measure(content: string, role: PaperRole, scale: Scale = PORTRAIT): number | undefined {
   const { family, size, bold } = scale[role];
   let total = 0;
   for (const ch of content) {
@@ -194,7 +187,7 @@ export function wrapRole(
   content: string,
   room: number,
   role: PaperRole,
-  scale: Scale = TYPE,
+  scale: Scale = PORTRAIT,
 ): string[] | undefined {
   const lines: string[] = [];
   let line = '';
@@ -212,38 +205,6 @@ export function wrapRole(
   return lines;
 }
 
-/**
- * The check of a text against its room, for the file that holds it: a text the measure cannot hold is refused by name,
- * never dropped, and a text wider than its room is refused with its width. Each reason goes to `reasons`.
- */
-export function fitter(reasons: string[], file: string) {
-  return (content: string, role: PaperRole, room: number, where: string): void => {
-    const width = measure(content, role);
-    if (width === undefined)
-      reasons.push(`${file}: ${where} holds a character the measure of its font does not hold`);
-    else if (width > room)
-      reasons.push(`${file}: ${where} does not fit its room (${Math.ceil(width)} units, ${room} at most)`);
-  };
-}
-
-/** The length of the accent rule under the title of a lockup, from the left edge of its view, and its dot past its end. */
-const ACCENT_RULE = 116;
-const ACCENT_DOT = 6;
-
-/**
- * The lockup that opens each paper view, as the maquettes draw it: the kicker in quiet labels, the title, then the
- * accent rule and its dot. Its texts are checked against their room by the view, which knows the file that holds them.
- */
-export function lockup(left: number, kicker: string, title: string): string[] {
-  const end = left + ACCENT_RULE;
-  return [
-    say(left, 70, 'label', kicker, { fill: PAPER.quiet }),
-    say(left, 124, 'diagram-title', title),
-    `<path d="M${left} 146H${end}" fill="none" stroke="${PAPER.accent}" stroke-width="2"/>`,
-    `<circle cx="${end + ACCENT_DOT}" cy="146" r="3" fill="${PAPER.accent}"/>`,
-  ];
-}
-
 /** A text in its role: the family is written only where it is not the root's (sans). */
 export function say(
   x: number,
@@ -251,7 +212,7 @@ export function say(
   role: PaperRole,
   content: string,
   extra: { fill?: string; anchor?: 'middle' | 'end'; id?: string; upward?: boolean } = {},
-  scale: Scale = TYPE,
+  scale: Scale = PORTRAIT,
 ): string {
   const { family, size, bold } = scale[role];
   const attributes = [
@@ -277,23 +238,16 @@ export function round(n: number): string {
 /** The one style sheet an image may hold: it hides the motion from a reader who asks for less. */
 export const MOTION_STYLE = '@media (prefers-reduced-motion:reduce){.motion{display:none}}';
 
-/** The arrowheads of the paper look, open and round, by id: in the accent (`p`) and in the rule (`q`) by default. */
-export const PAPER_INKS: Readonly<Record<string, string>> = { p: PAPER.accent, q: PAPER.quiet };
-
-const paperMarker = (id: string, ink: string) =>
-  `<marker id="${id}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M1 1L9 5L1 9" fill="none" stroke="${ink}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></marker>`;
-
 /**
- * The head of a paper image: its root, the typography comment the checks read first, title, desc, style, the
- * arrowheads of `inks`, desk.
+ * The head of a paper image: its root, the typography comment the checks read first, with the roles of `scale` the image
+ * draws, title, desc, style and desk.
  */
 export function paperHead(
   width: number,
   height: number,
   title: string,
   desc: string,
-  inks: Readonly<Record<string, string>> = PAPER_INKS,
-  scale: Scale = TYPE,
+  scale: Partial<Scale>,
 ): string[] {
   const families = (['serif', 'mono'] as const).map((f) => `family ${f} = ${FAMILY[f]}`);
   const roles = Object.entries(scale).map(
@@ -311,133 +265,9 @@ export function paperHead(
     `<desc id="d">${escapeXml(desc)}</desc>`,
     `<style>${MOTION_STYLE}</style>`,
     '<defs>',
-    ...Object.entries(inks).map(([id, ink]) => paperMarker(id, ink)),
     '</defs>',
     `<rect x="0" y="0" width="${width}" height="${height}" fill="${PAPER.desk}"/>`,
   ];
 }
 
-/** A path for a rectangle whose four corners each have their own radius (top left, top right, bottom right, bottom left). */
-export function sheetPath(
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  [tl, tr, br, bl]: readonly [number, number, number, number],
-): string {
-  const n = round;
-  return (
-    `M${n(x + tl)} ${n(y)}H${n(x + w - tr)}Q${n(x + w)} ${n(y)} ${n(x + w)} ${n(y + tr)}V${n(y + h - br)}` +
-    `Q${n(x + w)} ${n(y + h)} ${n(x + w - br)} ${n(y + h)}H${n(x + bl)}Q${n(x)} ${n(y + h)} ${n(x)} ${n(y + h - bl)}` +
-    `V${n(y + tl)}Q${n(x)} ${n(y)} ${n(x + tl)} ${n(y)}Z`
-  );
-}
-
-/** A sheet of paper: its shadow, a hand's breadth under it, then the sheet in its colour with a hairline. */
-export function sheet(
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  radii: readonly [number, number, number, number],
-  fill: string = PAPER.sheet,
-): string[] {
-  return [
-    `<path d="${sheetPath(x + 2, y + 6, w, h, radii)}" fill="${PAPER.shadow}"/>`,
-    `<path d="${sheetPath(x, y, w, h, radii)}" fill="${fill}" stroke="${PAPER.hair}"/>`,
-  ];
-}
-
 export type Point = readonly [number, number];
-export type Cubic = readonly [Point, Point, Point, Point];
-
-/** The cubics of a closed Catmull-Rom spline through `points`: the soft outline of a terrain. */
-export function closedCubics(points: readonly Point[], k = 0.5): Cubic[] {
-  const n = points.length;
-  const cubics: Cubic[] = [];
-  for (let i = 0; i < n; i += 1) {
-    const p0 = points[(i - 1 + n) % n]!;
-    const p1 = points[i]!;
-    const p2 = points[(i + 1) % n]!;
-    const p3 = points[(i + 2) % n]!;
-    const c1: Point = [p1[0] + ((p2[0] - p0[0]) * k) / 3, p1[1] + ((p2[1] - p0[1]) * k) / 3];
-    const c2: Point = [p2[0] - ((p3[0] - p1[0]) * k) / 3, p2[1] - ((p3[1] - p1[1]) * k) / 3];
-    cubics.push([p1, c1, c2, p2]);
-  }
-  return cubics;
-}
-
-/** A closed Catmull-Rom spline through `points`, as cubic Béziers: the soft outline of a terrain. */
-export function smoothClosed(points: readonly Point[], k = 0.5): string {
-  const d = closedCubics(points, k)
-    .map(
-      ([, c1, c2, p2]) =>
-        `C${round(c1[0])} ${round(c1[1])} ${round(c2[0])} ${round(c2[1])} ${round(p2[0])} ${round(p2[1])}`,
-    )
-    .join('');
-  return `M${round(points[0]![0])} ${round(points[0]![1])}${d}Z`;
-}
-
-/** The point of a cubic at `u`, from 0 to 1. */
-export function bezier([p0, c1, c2, p3]: Cubic, u: number): Point {
-  const a = [(1 - u) ** 3, 3 * (1 - u) ** 2 * u, 3 * (1 - u) * u * u, u ** 3] as const;
-  return [
-    a[0] * p0[0] + a[1] * c1[0] + a[2] * c2[0] + a[3] * p3[0],
-    a[0] * p0[1] + a[1] * c1[1] + a[2] * c2[1] + a[3] * p3[1],
-  ];
-}
-
-/**
- * The length of a cubic by its chords at 400 steps, as features/scripts/architecture-loop.py measures a lit path: a
- * length the cubic is never shorter than.
- */
-export function cubicLength(cubic: Cubic): number {
-  let total = 0;
-  let last = cubic[0];
-  for (let i = 1; i <= 400; i += 1) {
-    const p = bezier(cubic, i / 400);
-    total += Math.hypot(p[0] - last[0], p[1] - last[1]);
-    last = p;
-  }
-  return total;
-}
-
-/** Points along cubics, `per` to each, the first point of each included: what a check of where a curve runs reads. */
-export function along(cubics: readonly Cubic[], per = 48): Point[] {
-  return cubics.flatMap((c) => Array.from({ length: per }, (_, i) => bezier(c, i / per)));
-}
-
-/** Whether `p` lies inside the polygon `ring` (even-odd rule). */
-export function inside(p: Point, ring: readonly Point[]): boolean {
-  let within = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
-    const [xi, yi] = ring[i]!;
-    const [xj, yj] = ring[j]!;
-    if (yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) within = !within;
-  }
-  return within;
-}
-
-/** The square of a brick: filled green when ready, amber for a gap, a dashed outline when next. */
-export function square(x: number, y: number, status: Status): string {
-  const look = PAPER_LOOK[status];
-  const fill = status === 'next' ? 'none' : look.stroke;
-  return `<rect x="${round(x)}" y="${round(y)}" width="12" height="14" rx="3" fill="${fill}" stroke="${look.stroke}"${look.dash ? ` stroke-dasharray="${look.dash}"` : ''}/>`;
-}
-
-/** The marks of the legend: ready, next and gap, each its square and its words; returns the lines and the width. */
-export function paperLegend(x: number, y: number): { lines: string[]; width: number } {
-  const words: [Status, string][] = [
-    ['ready', 'ready, on main with its scenarios'],
-    ['next', 'next, on the roadmap'],
-    ['gap', 'gap, a practice we lack'],
-  ];
-  const lines: string[] = [];
-  let at = x;
-  for (const [status, word] of words) {
-    lines.push(square(at, y - 11, status));
-    lines.push(say(at + 18, y, 'legend', word, { fill: PAPER.quiet }));
-    at += 18 + measure(word, 'legend')! + 28;
-  }
-  return { lines, width: at - x };
-}

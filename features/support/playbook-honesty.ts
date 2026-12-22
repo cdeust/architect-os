@@ -1,6 +1,7 @@
 import type { Brick } from './architecture-files.js';
 import { CARD_W } from './card-kit.js';
-import { PLAYBOOK_IMAGE, brickSquare } from './playbook-image.js';
+import { brickSquare } from './brick-square.js';
+import { PLAYBOOK_IMAGE } from './playbook-image.js';
 import {
   COVERAGE_LOOK,
   LINK_WORD,

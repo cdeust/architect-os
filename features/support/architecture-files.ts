@@ -12,6 +12,7 @@ import {
   type Sources,
 } from './architecture-reader.js';
 import { readExplanation, wordsOf, type Explanation } from './explanation-file.js';
+import { overviewTexts, readOverview, type Overview } from './overview-file.js';
 import { STATUSES, type Status } from './svg-kit.js';
 
 // The descriptive files of the three views of docs/diagrams/ (journal §205), read and checked whole before any image is
@@ -61,6 +62,8 @@ export interface Frame {
   desc: string;
   anchors: Anchor[];
   legend: Record<Status | 'beyond', string>;
+  /** The sentence that opens the image of the bricks of a part, that of the ledger, and the index of the images. */
+  leads: { bricks: string; ledger: string; index: string };
   footer: string;
 }
 export interface Beyond {
@@ -86,52 +89,8 @@ export interface Brick {
 }
 
 /** An anchor of frame.json holds at most four rows of three slots: the most bricks any card of any view must place. */
-export const ANCHOR_ROWS_MAX = 4;
+const ANCHOR_ROWS_MAX = 4;
 export const SLOTS_PER_ROW = 3;
-export const ANCHOR_SLOTS_MAX = ANCHOR_ROWS_MAX * SLOTS_PER_ROW;
-
-export const OVERVIEW_ZONES = ['host', 'sandbox', 'github'] as const;
-export type OverviewZone = (typeof OVERVIEW_ZONES)[number];
-export interface OverviewStation {
-  anchor: string;
-  core: string;
-  zone: OverviewZone;
-  operator: string;
-  carries: string;
-  lines: string[];
-}
-export type Point = [number, number];
-/** Where the overview draws each thing (journal §258): data, checked by the generator for overlap and room. */
-export interface OverviewLayout {
-  width: number;
-  ground: number;
-  nodes: Point[];
-  tangents: Point[];
-  end: Point;
-  cards: { x: number; y: number; w: number; radii: [number, number, number, number] }[];
-  via: Point;
-  reflect: Point;
-  host: Point;
-  terrain: { zone: 'sandbox' | 'github'; word: Point; points: Point[] }[];
-}
-export interface OverviewItem {
-  brick: string;
-  label: string;
-}
-export interface Overview {
-  kicker: string;
-  title: string;
-  lead: string[];
-  desc: string;
-  zones: Record<OverviewZone, string>;
-  layout: OverviewLayout;
-  stations: OverviewStation[];
-  readers: { station: string; call: string; files: { path: string; station: string; label: string }[] };
-  reflect: { anchor: string; core: string; from: string; to: string; merged: string; lines: string[] };
-  foundation: { anchor: string; items: OverviewItem[] };
-  platform: { anchor: string; items: OverviewItem[]; note: string };
-  legend: string;
-}
 
 export interface Model {
   frame: Frame;
@@ -169,12 +128,13 @@ export function roadmapRows(markdown: string): RoadmapRow[] {
 function readFrame(value: unknown, reasons: string[], packageScripts: Set<string>, sources: Sources): Frame {
   const r = new Reader('frame.json', reasons);
   const root = r.object(value, 'the frame', {
-    required: ['kicker', 'title', 'subtitle', 'desc', 'anchors', 'legend', 'footer'],
+    required: ['kicker', 'title', 'subtitle', 'desc', 'anchors', 'legend', 'leads', 'footer'],
   });
   const legendRecord = r.object(root['legend'] ?? {}, 'legend', { required: [...STATUSES, 'beyond'] });
   const legend = Object.fromEntries(
     [...STATUSES, 'beyond'].map((key) => [key, r.string(legendRecord[key] ?? '', `legend.${key}`)]),
   ) as Record<Status | 'beyond', string>;
+  const leads = r.object(root['leads'] ?? {}, 'leads', { required: ['bricks', 'ledger', 'index'] });
   const anchors = r.list(root['anchors'], 'anchors').map((a, i): Anchor => {
     const where = `anchors[${i}]`;
     const o = r.object(a, where, {
@@ -220,6 +180,11 @@ function readFrame(value: unknown, reasons: string[], packageScripts: Set<string
     desc: r.string(root['desc'], 'desc'),
     anchors,
     legend,
+    leads: {
+      bricks: r.string(leads['bricks'], 'leads.bricks'),
+      ledger: r.string(leads['ledger'], 'leads.ledger'),
+      index: r.string(leads['index'], 'leads.index'),
+    },
     footer: r.string(root['footer'], 'footer'),
   };
 }
@@ -318,225 +283,6 @@ function readBrick(
   return brick;
 }
 
-/** A point of the layout: two numbers, each at least 0. */
-function point(r: Reader, value: unknown, where: string): Point {
-  const list = r.list(value, where);
-  if (list.length !== 2 || !list.every((v) => typeof v === 'number' && Number.isFinite(v))) {
-    r.fail(`${where} is not a point of two numbers`);
-    return [0, 0];
-  }
-  return [list[0] as number, list[1] as number];
-}
-
-function readLayout(r: Reader, value: unknown, stations: number): OverviewLayout {
-  const o = r.object(value, 'layout', {
-    required: ['width', 'ground', 'nodes', 'tangents', 'end', 'cards', 'via', 'reflect', 'host', 'terrain'],
-  });
-  const points = (v: unknown, where: string, count?: number) => {
-    const list = r.list(v, where).map((p, i) => point(r, p, `${where}[${i}]`));
-    if (count !== undefined && list.length !== count)
-      r.fail(`${where} holds ${list.length} points, one per station: ${count}`);
-    return list;
-  };
-  const cards = r.list(o['cards'], 'layout.cards').map((c, i) => {
-    const where = `layout.cards[${i}]`;
-    const co = r.object(c, where, { required: ['x', 'y', 'w', 'radii'] });
-    const radii = r
-      .list(co['radii'], `${where}.radii`)
-      .map((v, j) => r.integer(v, `${where}.radii[${j}]`, 0));
-    if (radii.length !== 4) r.fail(`${where}.radii holds the four radii of a sheet`);
-    return {
-      x: r.integer(co['x'], `${where}.x`, 0),
-      y: r.integer(co['y'], `${where}.y`, 0),
-      w: r.integer(co['w'], `${where}.w`, 1),
-      radii: [radii[0] ?? 0, radii[1] ?? 0, radii[2] ?? 0, radii[3] ?? 0] as [number, number, number, number],
-    };
-  });
-  if (cards.length !== stations)
-    r.fail(`layout.cards holds ${cards.length} sheets, one per station: ${stations}`);
-  return {
-    width: r.integer(o['width'], 'layout.width', 1),
-    ground: r.integer(o['ground'], 'layout.ground', 1),
-    nodes: points(o['nodes'], 'layout.nodes', stations),
-    tangents: points(o['tangents'], 'layout.tangents', stations),
-    end: point(r, o['end'], 'layout.end'),
-    cards,
-    via: point(r, o['via'], 'layout.via'),
-    reflect: point(r, o['reflect'], 'layout.reflect'),
-    host: point(r, o['host'], 'layout.host'),
-    terrain: r.list(o['terrain'], 'layout.terrain').map((t, i) => {
-      const where = `layout.terrain[${i}]`;
-      const to = r.object(t, where, { required: ['zone', 'word', 'points'] });
-      const pts = points(to['points'], `${where}.points`);
-      if (pts.length < 4) r.fail(`${where}.points holds fewer than four points`);
-      return {
-        zone: r.oneOf(to['zone'], `${where}.zone`, ['sandbox', 'github'] as const),
-        word: point(r, to['word'], `${where}.word`),
-        points: pts,
-      };
-    }),
-  };
-}
-
-function readOverview(
-  value: unknown,
-  frame: Frame,
-  bricks: Map<string, Brick>,
-  sources: Sources,
-  reasons: string[],
-): Overview {
-  const r = new Reader('overview.json', reasons);
-  const root = r.object(value, 'the overview', {
-    required: [
-      'kicker',
-      'title',
-      'lead',
-      'desc',
-      'zones',
-      'layout',
-      'stations',
-      'readers',
-      'reflect',
-      'foundation',
-      'platform',
-      'legend',
-    ],
-  });
-  const brickId = (v: unknown, where: string): string => {
-    const id = r.string(v, where);
-    if (id !== '' && !bricks.has(id)) r.fail(`${where} names the brick ${id}, which no brick file holds`);
-    return id;
-  };
-  const stationAnchors = frame.anchors.filter((a) => a.kind === 'station');
-  const stations = r.list(root['stations'], 'stations').map((s, i): OverviewStation => {
-    const where = `stations[${i}]`;
-    const o = r.object(s, where, { required: ['anchor', 'core', 'zone', 'operator', 'carries', 'lines'] });
-    const anchor = r.string(o['anchor'], `${where}.anchor`);
-    if (stationAnchors[i]?.id !== anchor)
-      r.fail(
-        `${where}.anchor is ${anchor}, and station ${i + 1} of the frame is ${stationAnchors[i]?.id ?? 'none'}`,
-      );
-    const core = brickId(o['core'], `${where}.core`);
-    if (bricks.get(core) && bricks.get(core)!.anchor !== anchor)
-      r.fail(`${where}.core is the brick ${core}, which is not a brick of ${anchor}`);
-    const lines = r.strings(o['lines'], `${where}.lines`);
-    if (lines.length > 3) r.fail(`${where}.lines holds more than 3 lines`);
-    return {
-      anchor,
-      core,
-      zone: r.oneOf(o['zone'], `${where}.zone`, OVERVIEW_ZONES),
-      operator: r.string(o['operator'], `${where}.operator`),
-      carries: r.string(o['carries'], `${where}.carries`),
-      lines,
-    };
-  });
-  if (stations.length !== 6) r.fail('stations holds the six stations of the band, no more, no fewer');
-  const readersRecord = r.object(root['readers'], 'readers', { required: ['station', 'call', 'files'] });
-  const stationIds = stations.map((s) => s.anchor);
-  const readers = {
-    station: r.oneOf(readersRecord['station'], 'readers.station', stationIds),
-    call: r.string(readersRecord['call'], 'readers.call'),
-    files: r.list(readersRecord['files'], 'readers.files').map((f, i) => {
-      const o = r.object(f, `readers.files[${i}]`, { required: ['path', 'station', 'label'] });
-      return {
-        path: r.string(o['path'], `readers.files[${i}].path`),
-        station: r.oneOf(o['station'], `readers.files[${i}].station`, stationIds),
-        label: r.string(o['label'], `readers.files[${i}].label`),
-      };
-    }),
-  };
-  // The rings of the readers are a literal check: each file drawn calls the reader of a sealed receipt, and each file of the
-  // sources of packages/ and tools/ that calls it is drawn, but for its own module and the issuer.
-  const calls = (path: string) => (sources.readText(path) ?? '').includes(readers.call);
-  for (const f of readers.files)
-    if (!calls(f.path)) r.fail(`readers.files names ${f.path}, which does not call ${readers.call}`);
-  const drawn = new Set(readers.files.map((f) => f.path));
-  const exempt = new Set([
-    'packages/sandbox/src/step-admission.ts',
-    'packages/sandbox/src/step-admission-issuer.ts',
-  ]);
-  for (const dir of ['packages', 'tools'])
-    for (const path of sources.listFiles(dir))
-      if (/\/src\/.*\.ts$/.test(path) && !exempt.has(path) && !drawn.has(path) && calls(path))
-        r.fail(`${path} calls ${readers.call}, and readers.files does not draw it`);
-  const ref = r.object(root['reflect'], 'reflect', {
-    required: ['anchor', 'core', 'from', 'to', 'merged', 'lines'],
-  });
-  const reflectAnchor = r.string(ref['anchor'], 'reflect.anchor');
-  if (stationAnchors[6]?.id !== reflectAnchor)
-    r.fail(
-      `reflect.anchor is ${reflectAnchor}, and station 7 of the frame is ${stationAnchors[6]?.id ?? 'none'}`,
-    );
-  const reflectLines = r.strings(ref['lines'], 'reflect.lines');
-  if (reflectLines.length > 3) r.fail('reflect.lines holds more than 3 lines');
-  const reflect = {
-    anchor: reflectAnchor,
-    core: brickId(ref['core'], 'reflect.core'),
-    from: r.oneOf(ref['from'], 'reflect.from', stationIds),
-    to: r.oneOf(ref['to'], 'reflect.to', stationIds),
-    merged: r.oneOf(ref['merged'], 'reflect.merged', stationIds),
-    lines: reflectLines,
-  };
-  const band = (key: 'foundation' | 'platform', extra: string[]) => {
-    const o = r.object(root[key], key, { required: ['anchor', 'items', ...extra] });
-    const anchor = r.string(o['anchor'], `${key}.anchor`);
-    const frameAnchor = frame.anchors.find((a) => a.id === anchor);
-    if (!frameAnchor || frameAnchor.kind !== 'band')
-      r.fail(`${key}.anchor is ${anchor}, which is no band of the frame`);
-    const items = r.list(o['items'], `${key}.items`).map((item, i): OverviewItem => {
-      const io = r.object(item, `${key}.items[${i}]`, { required: ['brick', 'label'] });
-      const id = brickId(io['brick'], `${key}.items[${i}].brick`);
-      if (bricks.get(id) && bricks.get(id)!.anchor !== anchor)
-        r.fail(`${key}.items[${i}] is the brick ${id}, which is not a brick of ${anchor}`);
-      return { brick: id, label: r.string(io['label'], `${key}.items[${i}].label`) };
-    });
-    const ids = items.map((i) => i.brick);
-    if (new Set(ids).size !== ids.length) r.fail(`${key}.items names a brick twice`);
-    return { anchor, items, o };
-  };
-  const foundation = band('foundation', []);
-  const platform = band('platform', ['note']);
-  const lead = r.strings(root['lead'], 'lead');
-  if (lead.length < 1 || lead.length > 2) r.fail('lead holds one or two lines');
-  const zonesRecord = r.object(root['zones'], 'zones', { required: [...OVERVIEW_ZONES] });
-  const overview: Overview = {
-    kicker: r.string(root['kicker'], 'kicker'),
-    title: r.string(root['title'], 'title'),
-    lead,
-    desc: r.string(root['desc'], 'desc'),
-    zones: {
-      host: r.string(zonesRecord['host'], 'zones.host'),
-      sandbox: r.string(zonesRecord['sandbox'], 'zones.sandbox'),
-      github: r.string(zonesRecord['github'], 'zones.github'),
-    },
-    layout: readLayout(r, root['layout'], stations.length),
-    stations,
-    readers,
-    reflect,
-    foundation: { anchor: foundation.anchor, items: foundation.items },
-    platform: {
-      anchor: platform.anchor,
-      items: platform.items,
-      note: r.string(platform.o['note'], 'platform.note'),
-    },
-    legend: r.string(root['legend'], 'legend'),
-  };
-  for (const content of [
-    overview.kicker,
-    overview.title,
-    ...overview.lead,
-    ...Object.values(overview.zones),
-    ...stations.flatMap((s) => [s.operator, s.carries, ...s.lines]),
-    ...reflect.lines,
-    overview.platform.note,
-  ]) {
-    movingFacts(r, 'a text', content);
-    if (PAGE.test(content))
-      r.fail(`a text cites a page of the playbook; a page belongs to the frame: "${content}"`);
-  }
-  return overview;
-}
-
 /**
  * The shapes of a credential no text of a view may hold: the one descriptive file that writes them, read by the reader
  * of packages/sandbox (its schema, its normalisation), never by a second reader here.
@@ -555,19 +301,7 @@ function textsOf(model: Model): [string, string][] {
   const out: [string, string][] = [];
   for (const b of model.bricks)
     for (const t of [b.title, b.text, b.reason, b.beyond?.ours ?? '']) out.push([`bricks/${b.id}.json`, t]);
-  const o = model.overview;
-  for (const t of [
-    o.kicker,
-    o.title,
-    ...o.lead,
-    o.desc,
-    ...Object.values(o.zones),
-    o.legend,
-    o.platform.note,
-    ...o.reflect.lines,
-    ...o.stations.flatMap((s) => [s.operator, s.carries, ...s.lines]),
-  ])
-    out.push(['overview.json', t]);
+  for (const t of overviewTexts(model.overview)) out.push(['overview.json', t]);
   for (const e of model.explanations) for (const t of wordsOf(e)) out.push([`explain/${e.id}.json`, t]);
   for (const t of [
     model.frame.kicker,
@@ -575,6 +309,8 @@ function textsOf(model: Model): [string, string][] {
     model.frame.subtitle,
     model.frame.desc,
     model.frame.footer,
+    ...Object.values(model.frame.legend),
+    ...Object.values(model.frame.leads),
   ])
     out.push(['frame.json', t]);
   return out;
@@ -601,7 +337,6 @@ export function readModel(sources: Sources): Model {
     const brick = readBrick(name, value, frame, sources, reasons);
     if (brick) bricks.push(brick);
   }
-  const index = new Map(bricks.map((b) => [b.id, b]));
   // Each slot holds one brick, inside the capacity of its anchor; each component is held by one brick.
   const taken = new Map<string, string>();
   const ledger = frame.anchors.find((a) => a.kind === 'ledger');
@@ -646,7 +381,8 @@ export function readModel(sources: Sources): Model {
     if (row.mark === 'gap' && !bricks.some((b) => b.status === 'gap' && b.gap.includes(row.id)))
       reasons.push(`What comes next holds the gap row ${row.id}, which no brick names`);
   }
-  const overview = readOverview(sources.overview, frame, index, sources, reasons);
+  const stations = frame.anchors.filter((a) => a.kind !== 'ledger').map((a) => a.id);
+  const overview = readOverview(sources.overview, stations, sources, reasons);
   const explanations: Explanation[] = [];
   for (const [name, value] of [...sources.explanations.entries()].sort(byName)) {
     const e = readExplanation(name, value, scripts, sources, reasons);

@@ -313,7 +313,7 @@ export function explanationImage(e: Explanation, reasons: string[]): string {
   const footer = wrap(e.footer, WIDTH - 2 * LEFT, 'brick-text');
   const height = foot + 24 + LEAD * footer.length + 18;
   const svg = [
-    ...paperHead(WIDTH, height, `E${e.number} · ${e.title.join(' ')}`, e.question, {}, PORTRAIT),
+    ...paperHead(WIDTH, height, `E${e.number} · ${e.title.join(' ')}`, e.question, PORTRAIT),
     text(LEFT, 52, 'label', `ARCHITECT-OS · EXPLAINER E${e.number}`, PAPER.quiet),
     ...e.title.map((l, i) => text(LEFT, 112 + 56 * i, 'diagram-title', l, PAPER.title)),
     line(`M${LEFT} ${ruled}H170`, PAPER.accent),

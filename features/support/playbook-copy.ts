@@ -4,7 +4,7 @@ import { ArchitectureRefused } from './architecture-files.js';
 import { MODEL_EVIDENCE } from './diagram-model.js';
 import { playbookView } from './playbook-image.js';
 import type { ArchitectWorld } from './world.js';
-import { stored } from '../steps/helpers.js';
+import { stored } from './stored.js';
 
 // The copy of the files of the playbook view that the scenarios of features/arch/playbook-diagram.feature change: what a
 // step file reads of it, and what a pull request does to a brick of it.
