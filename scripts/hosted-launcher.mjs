@@ -97,17 +97,23 @@ export function planningWorktree(launcher, name) {
 }
 
 /**
- * The stderr of the planning sessions in a public log: the status and the type of the last answer the subscription
- * refused, as the host proxy names them (journal 284). Neither a message of the upstream nor a word of a session passes.
- * @param {(refusal: { status: number, type: string | null }) => void} report
+ * The stderr of the hosted sessions and of Step in a public log. Two facts pass: the status and the type of the last
+ * answer the subscription refused, as the host proxy names them (journal 284), and the code of a refusal Step names.
+ * No message of the upstream, no detail of a refusal and no word of a session passes: `runCodeTool` pipes the stderr
+ * of a session into this same stream.
+ * @param {(entry: { message_refusal: { status: number, type: string | null } } | { step_refusal: string }) => void} report
  */
-export function refusedAnswers(report) {
-  const line =
+export function publicErrors(report) {
+  const answer =
     /^architect-os auth proxy: [1-9]\d* answers? of this session refused; the last: (\d{3}) (?:no error type |([a-z_]{1,64}) )/;
+  const step = /^architect-os step: ([A-Z][A-Z_]{1,63})(?::|\n|$)/;
   return new Writable({
     write(chunk, _encoding, done) {
-      const [, status, type] = line.exec(String(chunk)) ?? [];
-      if (status) report({ status: Number(status), type: type ?? null });
+      const line = String(chunk);
+      const [, status, type] = answer.exec(line) ?? [];
+      if (status) report({ message_refusal: { status: Number(status), type: type ?? null } });
+      const [, code] = step.exec(line) ?? [];
+      if (code) report({ step_refusal: code });
       done();
     },
   });

@@ -14,7 +14,7 @@ interface Launcher {
     cwd(): string;
   };
   planningWorktree(launcher: string, name: string): string;
-  refusedAnswers(report: (refusal: unknown) => void): Writable;
+  publicErrors(report: (entry: unknown) => void): Writable;
 }
 const launcher = async (): Promise<Launcher> =>
   import(pathToFileURL(join(ROOT, 'scripts/hosted-launcher.mjs')).href);
@@ -93,9 +93,9 @@ Then('a second planning worktree of the same name is refused with {string}', asy
 });
 
 Then(/^the line "(.*)" gives the public log (.+)$/, async (line: string, report: string) => {
-  const { refusedAnswers } = await launcher();
+  const { publicErrors } = await launcher();
   const said: unknown[] = [];
-  const log = refusedAnswers((refusal) => said.push(refusal));
+  const log = publicErrors((entry) => said.push(entry));
   await new Promise<void>((done) => log.end(line + '\n', done));
   assert.deepEqual(said, report === 'nothing' ? [] : [JSON.parse(report)]);
 });

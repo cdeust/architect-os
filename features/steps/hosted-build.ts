@@ -12,7 +12,14 @@ Then(
     try {
       const run = spawnSync(
         process.execPath,
-        ['--experimental-test-module-mocks', '--import', 'tsx', 'features/fixtures/hosted-build.mjs', trial],
+        [
+          '--experimental-test-module-mocks',
+          '--disable-warning=ExperimentalWarning',
+          '--import',
+          'tsx',
+          'features/fixtures/hosted-build.mjs',
+          trial,
+        ],
         {
           cwd: ROOT,
           env: { ...process.env, RUNNER_TEMP: temp, GITHUB_TOKEN: 'fixture-only' },

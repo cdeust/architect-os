@@ -142,6 +142,11 @@ mock.module(stepTool, {
             start: async ({ command, profile }) => {
               assert.equal(profile, 'reviewer');
               assert.equal(command[command.indexOf('--model') + 1], model);
+              // The request is all the session reads: no native tool, no MCP server, and no later flag gives one back.
+              assert.deepEqual(
+                command.filter((word) => /^--(tools|allowed|mcp|strict-mcp|plugin|add-dir)/i.test(word)),
+                ['--strict-mcp-config', '--tools='],
+              );
               const [stdin, stdout, stderr] = [new PassThrough(), new PassThrough(), new PassThrough()];
               const session = async () => {
                 assert.equal(await text(stdin), 'fixture-draft-prompt');

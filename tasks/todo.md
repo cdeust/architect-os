@@ -600,7 +600,7 @@ Local lint and 262 scenarios passed. A focused Stryker run on `tools/define/src/
 
 - [x] Move the six model jobs to the token of the subscription, in the environment `claude-bot`.
 - [x] Run hosted Spec and Plan as Claude Code sessions behind the host proxy, and remove the federation of the sessions.
-- [ ] Owner: limit `claude-bot` to `main`, store the token there, and check that no repository secret has its name.
+- [ ] Owner: limit `claude-bot` to `main`, turn usage credits off on the Claude account, store the token in the environment, and check that no repository secret has its name.
 - [ ] Observe one review, one Spec, one Plan and one Build paid by the subscription.
 - [ ] Owner: delete the federation secrets and rules that nothing uses any more.
 

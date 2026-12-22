@@ -134,10 +134,10 @@ When('I break a copy of the committed spec.json with {}', function (defect: stri
   this.state['broken'] = broken;
 });
 
-Then('the spec.json auth proxy and command are those of review.json', function () {
+Then('spec.json is review.json without a tool, but for its description and its prompt', function () {
   const { description: _spec, launcherPromptFile: _specPrompt, ...spec } = committed('spec.json');
   const { description: _review, launcherPromptFile: _reviewPrompt, ...review } = committed('review.json');
-  assert.deepEqual(spec, review);
+  assert.deepEqual(spec, { ...review, command: [...(review['command'] as string[]), '--tools='] });
 });
 
 Then('the reflect.json auth proxy and command are those of review.json', function () {

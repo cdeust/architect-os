@@ -14,7 +14,7 @@ import { packSpecStage, readSpecStage } from '../tools/plan/dist/src/application
 import {
   executionPath,
   planningWorktree,
-  refusedAnswers,
+  publicErrors,
   sessionProcess,
   takeSubscription,
 } from './hosted-launcher.mjs';
@@ -49,7 +49,7 @@ function planningSessions(env, session, limitSeconds) {
   const worktree = planningWorktree(dirname(import.meta.dirname), session);
   const proc = {
     ...sessionProcess({ root, run, PATH, worktree }),
-    stderr: refusedAnswers((message_refusal) => console.error(JSON.stringify({ message_refusal }))),
+    stderr: publicErrors((entry) => console.error(JSON.stringify(entry))),
   };
   return claudeSessions(codeToolSession(toolDependencies(proc, subscription)), 'subscription')(limitSeconds);
 }

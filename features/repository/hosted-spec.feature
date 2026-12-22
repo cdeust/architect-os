@@ -46,6 +46,16 @@ Feature: A hosted Define starts only for a new proposal
       | another model        | none                      |
       | cut session          | none                      |
 
+  # The flag is read by Claude Code, so the pinned program answers: the one the launcher selects, before a local server
+  # that refuses its request, with the settings of the reviewer profile and no credential.
+  Scenario Outline: The pinned Claude Code offers the model of <tool> the tools "<tools>"
+    Then the first request of "<tool>" offers the tools "<tools>" to the model
+
+    Examples:
+      | tool        | tools            |
+      | spec.json   | none             |
+      | review.json | Bash, Edit, Read |
+
   Scenario Outline: Only a reviewed result can proceed and no private text enters a public log
     Then the hosted Define outcome "<case>" emits only "<code>" and "<categories>"
 

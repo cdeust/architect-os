@@ -353,16 +353,35 @@ Where the secret is stored matters. A repository secret can be read by any workf
 The owner sets it up in this order, before the workflows that need it reach `main`:
 
 1. In Settings, Environments, `claude-bot`: under deployment branches, keep the single rule `main`.
-2. Run `claude setup-token` on a workstation, signed in to the subscription. It prints a token valid for one year.
-3. Store it with `gh secret set CLAUDE_CODE_OAUTH_TOKEN --env claude-bot --repo cdeust/architect-os`, which reads the value from its standard input. Never put it on a command line.
-4. Run `gh secret list --repo cdeust/architect-os`: it must not list `CLAUDE_CODE_OAUTH_TOKEN`.
-5. Once a review and a hosted Spec have passed, delete the secrets that begin with `CLAUDE_REVIEW_`, `CLAUDE_BOT_` and `CLAUDE_SPEC_`, and their rules at Anthropic. Keep the four `ANTHROPIC_*` of `broker-live.yml`.
+2. On claude.ai, in Settings, Usage: check that usage credits are off for the account that signs the token. No file and no job can check it. The next paragraph says what it changes.
+3. Run `claude setup-token` on a workstation, signed in to the subscription. It prints a token valid for one year.
+4. Store it with `gh secret set CLAUDE_CODE_OAUTH_TOKEN --env claude-bot --repo cdeust/architect-os`, which reads the value from its standard input. Never put it on a command line.
+5. Run `gh secret list --repo cdeust/architect-os`: it must not list `CLAUDE_CODE_OAUTH_TOKEN`.
+6. Once a review and a hosted Spec have passed, delete the secrets that begin with `CLAUDE_REVIEW_`, `CLAUDE_BOT_` and `CLAUDE_SPEC_`, and their rules at Anthropic. Keep the four `ANTHROPIC_*` of `broker-live.yml`.
 
-If the token leaks or expires, revoke it in the settings of the Claude account and repeat steps 2 and 3. An absent token stops each job before its first model call. An expired one gives `401 authentication_error`. A subscription at its limit gives `429 rate_limit_error`: the job fails, and a rerun works once the limit has passed. No path falls back to API credits.
+**What a model call costs.** There are three cases:
+
+| Case                                          | Who pays                                                                                                                                                                                                                                                        | What bounds it                                                   |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| A call within the usage the plan includes     | The subscription, at no added cost                                                                                                                                                                                                                              | The limits of the plan, which the CI shares with the workstation |
+| A call past that usage, with usage credits on | Usage credits, at standard API rates: "Your requests switch to pay-as-you-go pricing on usage credits and keep working" ([usage credits](https://support.claude.com/en/articles/12429409-manage-usage-credits-for-paid-claude-plans), read on 22 December 2026) | The monthly spend limit of the account, or its balance           |
+| A trial of `broker-live.yml`                  | API credits, through its own federation                                                                                                                                                                                                                         | Four small requests a trial                                      |
+
+The six jobs name no API credential, so none of them can choose the third case. The second depends on the account alone: with usage credits on, a job past the limit does not fail, it spends. That is why step 2 is a condition of the merge. With them off, "you'll only have access to your plan's included usage" (same page), and the call is refused.
+
+**When the model jobs stop.** First read the status and the type the log gives. They separate three cases, and the remedy of one does not help another:
+
+- **The token is absent, expired or revoked.** An absent token stops the job before its first call; an expired or revoked one gives `401 authentication_error`. Revoke the old one in the settings of the Claude account if it leaked, then repeat steps 3 to 5. The token goes in the environment `claude-bot`, never in the repository secrets.
+- **The included usage is spent.** The API refuses the call. The reviews met this on 28 and 29 November 2026 (`RATE_LIMIT`, "A review stopped by the rate limit" above); a hosted Spec, Plan or Build has not yet, and should show `429 rate_limit_error`. Wait for the window to reset. A new token changes nothing, since it draws on the same plan, and usage credits stay off.
+- **The stage was already reserved.** Once `loop / Spec attempt`, `loop / Plan attempt` or `loop / Build attempt` is on the selected merge, no rerun generates again (`SPEC_ATTEMPT_ALREADY_STARTED`, "The loop on GitHub" below), even if the cause of the failure is gone. Restore the token or wait first. Then supply a new revision: a corrected document, or an approved revert followed by a new approval. Never delete the reservation.
+
+A failed review reserves nothing: once its cause is gone, its failed jobs can be run again. `claude-review-retry.yml` does it alone, within a bound, for a rate limit only.
+
+**Repairing the jobs themselves.** `main` accepts a head only with `aos-verdict`, which needs a review of that exact head ([journal §419](design/journal/419.md)). If the reviewer or the job that posts the verdict is what broke, the pull request that repairs it gets no verdict, and neither does a revert: opening one is not a recovery. Restore the token or wait first, and rerun the review on the current head. If the files of `main` are the cause, the owner follows "The check of the verdict" above: remove `aos-verdict` from the live ruleset, merge on the gate and their own approval, apply the committed file again. Nothing else is relaxed, and no paid path replaces the review.
 
 `features/descriptive/review-from-main.feature` holds the closed list of the six jobs. It refuses a model job outside `claude-bot`, a second credential beside the subscription, a federation identifier outside `broker-live.yml`, and a secret read whole or inherited. `pull_request_target` is not the way for a review ("Why the review runs on `workflow_run`" above).
 
-**The control bands use the rule of the reviews ([journal §406](design/journal/406.md)).** `bands.yml` names the same four identifiers. Before the merge, the owner adds it to `architect-os-ci-review-main`: `bands.yml` of `refs/heads/main`, for the events `schedule` and `workflow_dispatch`. Without it a breach fails at the exchange, reaches no model and spends one of its two attempts. A day without a breach needs no identity. The job of the model has no write permission. Its shell starts `gh run view` alone, held by `.github/claude-bands/run-view-guard.py`.
+**The control bands use the same environment ([journal §406](design/journal/406.md), amended by [§420](design/journal/420.md)).** The diagnosis of `bands.yml` reads the subscription in `claude-bot`, which admits its runs because `schedule` and `workflow_dispatch` run on `main`. It needs no rule at Anthropic: only `broker-live.yml` keeps one. Without the token a breach reaches no model and spends one of its two attempts. A day without a breach needs no token. The job of the model has no write permission. Its shell starts `gh run view` alone, held by `.github/claude-bands/run-view-guard.py`.
 
 ### Delivery witness
 

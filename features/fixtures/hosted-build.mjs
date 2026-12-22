@@ -1,11 +1,15 @@
 // A fresh child contains the mocked Git view, the transport and the recording issuer.
 import assert from 'node:assert/strict';
 import { hash } from 'node:crypto';
+import { once } from 'node:events';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
 import { mock } from 'node:test';
 import { canonicalIntent, parseIntent, reviewFolder } from '@architect-os/contracts';
 import { loadIntentForm, loadPlanForm } from '@architect-os/sandbox';
+import { startAuthProxy } from '../../packages/sandbox/dist/src/auth-proxy.js';
 import { packSpecStage } from '../../tools/plan/dist/src/application/spec-stage.js';
 import { packPlanStage } from '../../tools/plan/dist/src/application/plan-stage.js';
 import { readStepInputs } from '../../tools/plan/dist/src/infrastructure/step-inputs.js';
@@ -166,6 +170,7 @@ const tree = Object.entries(files).map(([path, bytes]) => {
 replies.set('git/trees/' + execution, { truncated: false, tree });
 const blobs = new Set();
 let planReviews = 0;
+const network = globalThis.fetch;
 globalThis.fetch = async (url, options) => {
   const prefix = 'https://api.github.com/repos/' + repository + '/';
   assert.ok(url.startsWith(prefix));
@@ -312,6 +317,51 @@ if (runner) {
       },
     },
   });
+  const real = await import('@architect-os/sandbox/step-tool');
+  // A provider that refuses for lack of quota and quotes private data. The real session tool and proxy read it.
+  const refuse = async (proc, credential) => {
+    const upstream = createServer((request, response) => {
+      assert.equal(request.headers.authorization, 'Bearer fixture-subscription');
+      request.resume();
+      response.writeHead(429, { 'content-type': 'application/json' });
+      response.end(
+        JSON.stringify({
+          type: 'error',
+          error: { type: 'rate_limit_error', message: 'fixture-private-message' },
+          request_id: 'req_fixture-private-id',
+        }),
+      );
+    });
+    upstream.listen(0, '127.0.0.1');
+    await once(upstream, 'listening');
+    const runtimeRoot = join(process.env.RUNNER_TEMP, 'session-runtime');
+    mkdirSync(join(runtimeRoot, 'state'), { recursive: true, mode: 0o700 });
+    const session = real.codeToolSession((tool) => ({
+      ...real.toolDependencies(proc, credential)(tool),
+      runtimeRoot,
+      startProxy: (options) =>
+        startAuthProxy({ ...options, upstream: 'http://127.0.0.1:' + upstream.address().port }),
+      runner: ({ authProxyPort, sessionToken }) => ({
+        start: async () => {
+          const [stdin, stdout, stderr] = [new PassThrough(), new PassThrough(), new PassThrough()];
+          const exited = (async () => {
+            const answer = await network('http://127.0.0.1:' + authProxyPort + '/v1/messages', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json', 'x-api-key': sessionToken },
+              body: JSON.stringify({ model: 'claude-opus-5-5', max_tokens: 4, messages: [] }),
+            });
+            assert.equal(answer.status, 429);
+            stdout.end();
+            stderr.end('fixture-private-words of the session\n');
+            return { code: 1, signal: null };
+          })();
+          return { stdin, stdout, stderr, exited, stop: () => exited };
+        },
+      }),
+    }));
+    assert.equal((await session('code.json', [], 'fixture-brief', 60, () => {})).exitCode, 1);
+    upstream.close();
+  };
   mock.module('@architect-os/sandbox/step-tool', {
     exports: {
       stepDependencies: (proc, subscription, credential) => ({ proc, subscription, credential }),
@@ -335,7 +385,12 @@ if (runner) {
         assert.deepEqual(await credential(), { accessToken: 'fixture-subscription' });
         // The launcher gave it to the proxy alone: a program it starts next cannot inherit it.
         assert.ok(!Object.hasOwn(process.env, 'CLAUDE_CODE_OAUTH_TOKEN'));
-        return trial === 'runner handoff' ? 1 : 0;
+        if (trial !== 'runner handoff') return 0;
+        await refuse(proc, credential);
+        proc.stderr.write(
+          'architect-os step: PASS_CREDENTIAL: fixture-private.txt contient la forme fixture\n',
+        );
+        return 1;
       },
     },
   });
@@ -363,6 +418,7 @@ if (runner) {
     },
   });
 }
+const publicLog = mock.method(console, 'error', () => {});
 let result;
 try {
   if (runner) {
@@ -377,6 +433,14 @@ try {
 } catch (error) {
   result = error.message;
 }
+// What a public log keeps of a refused Build: no message, request, file name or word of the session.
+assert.deepEqual(
+  publicLog.mock.calls.map(({ arguments: [line] }) => JSON.parse(line)),
+  trial === 'runner handoff'
+    ? [{ message_refusal: { status: 429, type: 'rate_limit_error' } }, { step_refusal: 'PASS_CREDENTIAL' }]
+    : [],
+);
+publicLog.mock.restore();
 if (trial === 'install failed') assert.deepEqual(preparation, [['ci', '--ignore-scripts']]);
 if (trial === 'compilation failed')
   assert.deepEqual(preparation, [

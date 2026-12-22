@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { runStep, stepDependencies } from '@architect-os/sandbox/step-tool';
 import { ProcessGate } from '../tools/deliver/dist/src/infrastructure/process-gate.js';
 import { admitHostedBuild } from './hosted-build.mjs';
-import { executionPath, sessionProcess, takeSubscription } from './hosted-launcher.mjs';
+import { executionPath, publicErrors, sessionProcess, takeSubscription } from './hosted-launcher.mjs';
 import { verifyHostedBuildResult } from './hosted-build-result.mjs';
 import { packBuild } from './build-bundle.mjs';
 
@@ -41,6 +41,7 @@ export async function runHostedBuild() {
     ...base,
     env: { ...base.env, ARCHITECT_OS_STEP_EVIDENCE: path },
     argv: [process.execPath, 'step', folder],
+    stderr: publicErrors((entry) => console.error(JSON.stringify(entry))),
   };
   // Only the admitted parent has the launcher's manifests and scripts. Prepare it before any
   // session edits the tree. Otherwise Node can follow the launcher's workspace links instead.
