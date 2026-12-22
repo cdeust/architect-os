@@ -5,20 +5,22 @@ name: Pipeline after merge
 # names (gate-linux, gate-macos); where its messages say Pipeline, read gate. It merges a pull
 # request into main, its head pinned, when its gate succeeded (and that run holds the receipt
 # gate-run.yml of main signs, docs/infrastructure.md) and the Claude review of the same
-# head approves (Cortex ADR-1121); then the job test dispatches the gate on the merge commit. The verdict is read
+# head approves (Cortex ADR-1121) and the repository owner, its code owner, approved that head on GitHub
+# (docs/design/journal/404.md); then the job test dispatches the gate on the merge commit. The verdict is read
 # from the review run itself, never from a comment: a run of the default branch's claude-review.yml (its path, the
 # event workflow_run, the branch main), bound to the head by its title, whose job `Claude review verdict` ended the
 # step of the verdict in success (docs/design/journal/201.md). It also verifies the receipt that run signed (its
 # verdict, its tally by severity and its count of Codex reviews of the head) and says what it found; in this first
 # time the step still decides (VERDICT_ENFORCED, docs/design/journal/219.md). No Codex verdict decides anything.
-# The review and the gate finish in either order: each completion wakes it (ADR-1127). GitHub runs a workflow_run
+# The review, the gate and the owner's approval come in any order: each completion wakes it (ADR-1127), the approval by
+# the notice of owner-approval.yml, a file of the pull request that is believed for its head commit alone. GitHub runs a workflow_run
 # workflow from the default branch only. No branch filter: a review run carries the branch main, since it runs
 # from the default branch's files; the job condition says which runs wake the resolver. It reads the event that
 # started the completed run and its conclusion, never its `name`: GitHub gives a run of a file with a `run-name`
 # that text as its name, so the name of a review run is its title, not `PR Review` (docs/design/journal/209.md).
 on:
   workflow_run:
-    workflows: [gate, PR Review]
+    workflows: [gate, PR Review, Owner approval]
     types: [completed]
 
 permissions:
@@ -34,7 +36,8 @@ jobs:
       github.event_name == 'workflow_run'
       && github.event.workflow_run.conclusion == 'success'
       && (github.event.workflow_run.event == 'pull_request'
-        || github.event.workflow_run.event == 'workflow_run')
+        || github.event.workflow_run.event == 'workflow_run'
+        || github.event.workflow_run.event == 'pull_request_review')
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -146,7 +149,7 @@ jobs:
               )
               require(
                   run.get("head_repository", {}).get("full_name") == repository,
-                  "source head repository differs",
+                  "merge held: the head is a branch of another repository, which the owner merges by hand",
               )
               require(
                   run.get("path") == ".github/workflows/gate.yml"
@@ -380,6 +383,11 @@ jobs:
                   review.get("head_repository", {}).get("full_name") == repository,
                   "source head repository differs",
               )
+              return _pipeline_of_head(head, repository, api)
+
+
+          def _pipeline_of_head(head, repository, api):
+              """The newest successful Pipeline run of a head whose review or approval came last."""
               path = f"/repos/{repository}/actions/workflows/gate.yml/runs"
               runs = [
                   run
@@ -391,6 +399,35 @@ jobs:
               ]
               require(runs, "merge held: Pipeline has not succeeded on this head")
               return max(runs, key=lambda run: run["id"])
+
+
+          # The notice of the owner's approval. GitHub serves the event pull_request_review from the merge commit of the
+          # pull request, so the run is one of the pull request's own file: it says when to look, and nothing else. Its
+          # head commit is GitHub's; the gate, the review and the approval of that head are read by the API.
+          APPROVAL_PATH = ".github/workflows/owner-approval.yml"
+          APPROVAL_EVENT = "pull_request_review"
+
+
+          def _pipeline_of_approval(notice, repository, api):
+              """The successful Pipeline run of the head an approval was given on, or a merge held."""
+              require(
+                  notice.get("path") == APPROVAL_PATH
+                  and notice.get("event") == APPROVAL_EVENT
+                  and notice.get("status") == "completed"
+                  and notice.get("conclusion") == "success",
+                  "merge held: the run that woke the resolver is not a completed notice of an approval",
+              )
+              require(
+                  notice.get("head_repository", {}).get("full_name") == repository,
+                  "merge held: the head is a branch of another repository, which the owner merges by hand",
+              )
+              return _pipeline_of_head(full_sha(notice.get("head_sha")), repository, api)
+
+
+          def _goes_to_main(run):
+              """False when GitHub binds the run to open pull requests into other branches alone (a stage of the loop)."""
+              bases = [pr.get("base", {}).get("ref") for pr in run.get("pull_requests") or []]
+              return not bases or "main" in bases
 
 
           def _source_run(event, repository, api):
@@ -405,17 +442,19 @@ jobs:
               source = event.get("workflow_run")
               require(isinstance(source, dict), "missing workflow_run")
               prefix = f"/repos/{repository}"
-              # A run started by workflow_run is a review's: of the two workflows that wake the resolver, the gate
-              # runs on pull_request. Never by the `name` of the run, which is the `run-name` of its file where it
-              # has one. The run is read again by its number: the event is not required to carry its title.
+              # A run started by workflow_run is a review's, one started by pull_request_review the notice of an
+              # approval, and the gate runs on pull_request. Never by the `name` of the run, which is the `run-name` of
+              # its file where it has one. The run is read again by its number: the event is not required to carry its title.
               # source: https://docs.github.com/en/webhooks/webhook-events-and-payloads#workflow_run
               woken_by_review = source.get("event") == REVIEW_EVENT
-              if woken_by_review:
+              woken_late = woken_by_review or source.get("event") == APPROVAL_EVENT
+              if woken_late:
                   require(type(source.get("id")) is int and source["id"] > 0, "invalid source run ID")
-                  review = api.request("GET", f"{prefix}/actions/runs/{source['id']}")
-                  require(isinstance(review, dict) and review.get("id") == source["id"],
+                  waker = api.request("GET", f"{prefix}/actions/runs/{source['id']}")
+                  require(isinstance(waker, dict) and waker.get("id") == source["id"],
                           "source run identity changed")
-                  source = _pipeline_of_review(review, repository, api)
+                  pipeline_of = _pipeline_of_review if woken_by_review else _pipeline_of_approval
+                  source = pipeline_of(waker, repository, api)
               _validate_run(source, repository)
               run = api.request("GET", f"{prefix}/actions/runs/{source['id']}")
               _validate_run(run, repository)
@@ -427,7 +466,10 @@ jobs:
                   run.get("run_attempt") == source.get("run_attempt"),
                   "source run has a newer attempt",
               )
-              run["woken_by_review"] = woken_by_review
+              # Before the receipt, which names the base the run was judged against: a pull request into another
+              # branch is merged by a person, and asks nothing of this resolver.
+              require(_goes_to_main(run), "merge held: the pull request goes to another branch than main")
+              run["woken_late"] = woken_late
               jobs = _effective_jobs(
                   api.records(f"{prefix}/actions/runs/{run['id']}/jobs?filter=all", "jobs"), run
               )
@@ -664,6 +706,40 @@ jobs:
               require(verdict == "approve", "merge held: Claude review verdict is block")
 
 
+          # The states of a review that decide; a COMMENTED or PENDING one leaves the decision before it standing.
+          # source: https://docs.github.com/en/rest/pulls/reviews#list-reviews-for-a-pull-request
+          DECISIONS = ("APPROVED", "CHANGES_REQUESTED", "DISMISSED")
+
+
+          def _owner_approves(pr, head, repository, api):
+              """The approval of the code owner, the repository owner (.github/CODEOWNERS), on this exact head.
+
+              The ruleset of main requires it too (docs/design/ruleset-main.json) and refuses the merge without it: read
+              here first, a missing approval is a wait and not a refused call. GitHub gives the account, the state and
+              the commit of a review; their list is chronological, so the last decision of the owner stands. GitHub lets
+              no author approve their own pull request, so one the owner opened waits until it is opened by the
+              delivery App.
+              """
+              owner = repository.split("/")[0]
+              require(
+                  (pr.get("user") or {}).get("login") != owner,
+                  "merge held: the owner cannot approve their own pull request, open it with pull-request-delivery.yml",
+              )
+              decisions = [
+                  review
+                  for review in api.records(f"/repos/{repository}/pulls/{pr.get('number')}/reviews")
+                  if (review.get("user") or {}).get("login") == owner
+                  and (review.get("user") or {}).get("type") == "User"
+                  and review.get("state") in DECISIONS
+              ]
+              require(
+                  decisions
+                  and decisions[-1]["state"] == "APPROVED"
+                  and decisions[-1].get("commit_id") == head,
+                  "merge held: the owner has not approved this head",
+              )
+
+
           def _merge_open_pr(pr, merge_path, head, api, repository):
               # Closed and not merged (a merged PR never reaches here): nothing will wake
               # the resolver to merge it, so this is a failure, not a wait.
@@ -682,6 +758,7 @@ jobs:
               )
               # Every pull request merges on the review of its head: no path without one (docs/design/journal/219.md).
               _review_approves(pr, head, repository, api)
+              _owner_approves(pr, head, repository, api)
               # `sha` pins the head: GitHub refuses the merge when the head is no longer this commit, so a push
               # between the checks above and this call merges nothing (the REST form of --match-head-commit).
               # source: https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request
@@ -724,13 +801,13 @@ jobs:
                       "pr_number": str(number),
                       "reason": "An exact-SHA main push Pipeline already exists",
                   }
-              if already_merged and run.get("woken_by_review"):
+              if already_merged and run.get("woken_late"):
                   # The Pipeline's completion merged this PR and tests the merge commit.
                   return {
                       "tested_sha": sha,
                       "run_tests": "false",
                       "pr_number": str(number),
-                      "reason": "Already merged when the review completed",
+                      "reason": "Already merged when the review or the approval came",
                   }
               return {
                   "tested_sha": sha,
@@ -740,10 +817,11 @@ jobs:
               }
 
 
-          # A merge that waits is not a failure of main: the review or the Pipeline of
-          # this head is not there yet, the PR is still a draft, or a newer head has its
-          # own run. The run that brings the missing part (for a draft, the review that
-          # marking it ready starts) wakes the resolver again (ADR-1127), so these end
+          # A merge that waits is not a failure of main: the review, the Pipeline or the
+          # owner's approval of this head is not there yet, the PR is still a draft, or a
+          # newer head has its own run. The run that brings the missing part (for a draft,
+          # the review that marking it ready starts; for the approval, its notice) wakes
+          # the resolver again (ADR-1127), so these end
           # green with a notice instead of a red run on the default branch (ADR-1128).
           WAITING = ("merge held:", "PR head advanced after testing")
 

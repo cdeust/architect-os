@@ -192,7 +192,7 @@ jobs:
           # The job's own token, not the OIDC exchange of the Claude app: the reviewer publishes nothing, and the
           # job `publish` comments as github-actions[bot]. The merge resolver reads no comment.
           github_token: ${{ github.token }}
-          allowed_bots: 'claude[bot],chatgpt-codex-connector[bot],dependabot[bot]'
+          allowed_bots: 'claude[bot],chatgpt-codex-connector[bot],dependabot[bot],aos-livraison-cdeust[bot]'
           prompt: |
             You are the security reviewer of pull request #${{ needs.budget.outputs.pr }} of ${{ github.repository }}.
             With the Read tool, read in this order:

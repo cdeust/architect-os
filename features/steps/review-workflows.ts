@@ -242,13 +242,16 @@ When('its resolver meets the pull request {string}', function (pullRequest: stri
 
 /**
  * What the resolver says of the receipt of the review run that decides, when the scenario answers no verification
- * (journal, §219): it reads that run only once a verdict was given, so only a held merge on a block says it.
+ * (journal, §219): it reads that run only once a verdict was given, so a merge held on a block, or after an approving
+ * review for want of the owner's approval (journal, §404), says it.
  */
 const RECEIPT_UNANSWERED =
   '::notice title=Review receipt::refused (the scenario answers no gh attestation verify); observed, not required\n';
 
 Then('the resolver of that pull request waits with the notice {string}', function (notice: string) {
-  const read = notice === 'merge held: Claude review verdict is block' ? RECEIPT_UNANSWERED : '';
+  const read = /^merge held: (?:Claude review verdict is block|the owner )/.test(notice)
+    ? RECEIPT_UNANSWERED
+    : '';
   assert.deepEqual(ended(this).ended, {
     code: 0,
     out: `${read}::notice title=Merge not made::${notice}\n`,
@@ -437,9 +440,25 @@ const verdictJobs = (steps: string[], job = 'Claude review verdict') => ({
   ],
 });
 
-/** The answers of GitHub for a pull request with the review runs given, each with the jobs given, and no comment read. */
-function reviewed(runs: [object & { id: number }, object][]): Record<string, unknown> {
+/** A review of a pull request as GitHub lists it: by default the owner of `o/r` approving this head. */
+const decision = (changed: object = {}): object => ({
+  id: 70,
+  user: { login: 'o', type: 'User' },
+  state: 'APPROVED',
+  commit_id: HEAD,
+  ...changed,
+});
+
+/**
+ * The answers of GitHub for a pull request with the review runs given, each with the jobs given, and no comment read;
+ * the owner approved its head unless other reviews are given.
+ */
+function reviewed(
+  runs: [object & { id: number }, object][],
+  decisions: object[] = [decision()],
+): Record<string, unknown> {
   return {
+    [page('/pulls/7/reviews')]: decisions,
     [page(
       `/actions/workflows/claude-review.yml/runs?event=workflow_run&branch=main&created=%3E%3D${CREATED}`,
     )]: {
@@ -463,7 +482,49 @@ const mainRun = (
   conclusion: string | null = 'success',
 ) => ({ event, path, head_sha: MERGED, head_branch: 'main', status, conclusion });
 
+/** Claude approves this head, and GitHub lists these reviews of the pull request. */
+const decided = (decisions: object[], pr: object = OPEN_PR) => ({
+  pr,
+  answers: reviewed([[reviewRun(11), verdictJobs(['Verdict approve'])]], decisions),
+});
+
 const SITUATIONS: Record<string, { pr: object; answers: Record<string, unknown> }> = {
+  // The approval of the owner (journal, §404): the last decision of that account, on this head.
+  'nobody reviewed on GitHub': decided([]),
+  'the owner approved an older head': decided([decision({ commit_id: OLDER })]),
+  'the approval of the owner was dismissed': decided([decision({ state: 'DISMISSED' })]),
+  'the owner approved this head, then asked for changes': decided([
+    decision(),
+    decision({ id: 71, state: 'CHANGES_REQUESTED' }),
+  ]),
+  'the owner asked for changes after a hundred reviews': {
+    pr: OPEN_PR,
+    answers: {
+      ...reviewed(
+        [[reviewRun(11), verdictJobs(['Verdict approve'])]],
+        Array.from({ length: 100 }, (_, at) => decision({ id: 100 + at })),
+      ),
+      [page('/pulls/7/reviews').replace(/page=1$/, 'page=2')]: [
+        decision({ id: 200, state: 'CHANGES_REQUESTED' }),
+      ],
+    },
+  },
+  'the owner only commented on this head': decided([decision({ state: 'COMMENTED' })]),
+  'another account approved this head': decided([decision({ user: { login: 'a-writer', type: 'User' } })]),
+  'a bot under the name of the owner approved this head': decided([
+    decision({ user: { login: 'o', type: 'Bot' } }),
+  ]),
+  'a deleted account approved this head': decided([decision({ user: null })]),
+  'the owner approved an older head, then this one, then commented': decided([
+    decision({ commit_id: OLDER, state: 'DISMISSED' }),
+    decision({ id: 71 }),
+    decision({ id: 72, state: 'COMMENTED' }),
+  ]),
+  'the delivery App opened it, and the owner approved this head': decided([decision()], {
+    ...OPEN_PR,
+    user: { login: 'aos-livraison-cdeust[bot]', type: 'Bot' },
+  }),
+  'the owner opened it': decided([], { ...OPEN_PR, user: { login: 'o', type: 'User' } }),
   'Claude approves this head': {
     pr: OPEN_PR,
     answers: reviewed([[reviewRun(11), verdictJobs(['Verdict approve'])]]),
@@ -637,6 +698,16 @@ const WAKING_RUNS: Record<string, Record<string, unknown>> = {
     conclusion: 'failure',
   },
   'a successful run started by a push': { name: 'gate', event: 'push', conclusion: 'success' },
+  "a notice of the owner's approval": {
+    name: 'Owner approval',
+    event: 'pull_request_review',
+    conclusion: 'success',
+  },
+  'a notice skipped, of a review that approves nothing': {
+    name: 'Owner approval',
+    event: 'pull_request_review',
+    conclusion: 'skipped',
+  },
 };
 
 interface Jobs {
@@ -707,13 +778,13 @@ const NAME_TEST = " && github.event.workflow_run.name == 'PR Review'";
 const WAKE_BREAKS: Record<string, (yaml: string) => string> = {
   'tells a review run by its name': (yaml) =>
     yaml.replace(
-      "        || github.event.workflow_run.event == 'workflow_run')\n",
-      `        || (github.event.workflow_run.event == 'workflow_run'${NAME_TEST}))\n`,
+      "        || github.event.workflow_run.event == 'workflow_run'\n",
+      `        || (github.event.workflow_run.event == 'workflow_run'${NAME_TEST})\n`,
     ),
   'tells a review run by its title': (yaml) =>
     yaml.replace(
-      "        || github.event.workflow_run.event == 'workflow_run')\n",
-      "        || startsWith(github.event.workflow_run.display_title, 'PR Review '))\n",
+      "        || github.event.workflow_run.event == 'workflow_run'\n",
+      "        || startsWith(github.event.workflow_run.display_title, 'PR Review ')\n",
     ),
 };
 
@@ -769,7 +840,7 @@ const SOURCE_DRIVER = [
   'try:',
   '    with contextlib.redirect_stdout(said):',
   '        run = ns["_source_run"](event, "o/r", Scripted())',
-  '    source = json.dumps([run["id"], run["woken_by_review"]])',
+  '    source = json.dumps([run["id"], run["woken_late"]])',
   'except ns["PostMergeError"] as refusal:',
   '    source = str(refusal)',
   'print(json.dumps({"source": source, "said": said.getvalue()}))',
@@ -793,6 +864,19 @@ const REVIEW_RUN = {
   name: REVIEW_RUN_NAME,
   run_attempt: 1,
   status: 'completed',
+  head_repository: { full_name: 'o/r' },
+};
+/** The notice of the owner's approval as the API answers it: a run of the pull request's file, on its head. */
+const APPROVAL_RUN = {
+  id: 41,
+  name: 'Owner approval',
+  path: '.github/workflows/owner-approval.yml',
+  event: 'pull_request_review',
+  status: 'completed',
+  conclusion: 'success',
+  run_attempt: 1,
+  head_branch: 'feature',
+  head_sha: HEAD,
   head_repository: { full_name: 'o/r' },
 };
 const gateJob = (id: number, name: string) => ({
@@ -840,16 +924,51 @@ const SOURCE_ANSWERS: Record<string, unknown> = {
   [VERIFY]: [GATE_RECEIPT],
   'GET /repos/o/r/actions/runs/21': REVIEW_RUN,
   'GET /repos/o/r/actions/runs/31': GATE_RUN,
+  'GET /repos/o/r/actions/runs/41': APPROVAL_RUN,
   [page(`/actions/workflows/gate.yml/runs?head_sha=${HEAD}&event=pull_request&status=success`)]: {
     workflow_runs: [GATE_RUN],
   },
   [page('/actions/runs/31/jobs?filter=all')]: { jobs: [gateJob(1, 'gate-linux'), gateJob(2, 'gate-macos')] },
 };
 const { display_title: _title, ...REVIEW_EVENT_WITHOUT_TITLE } = REVIEW_RUN;
+/** The notice read again by its number with a change, or a gate run bound to pull requests into the bases given. */
+const noticed = (changed: object) => ({
+  run: APPROVAL_RUN,
+  answers: { ...SOURCE_ANSWERS, 'GET /repos/o/r/actions/runs/41': { ...APPROVAL_RUN, ...changed } },
+});
+const boundTo = (...bases: string[]) => ({
+  run: GATE_RUN,
+  answers: {
+    ...SOURCE_ANSWERS,
+    'GET /repos/o/r/actions/runs/31': {
+      ...GATE_RUN,
+      pull_requests: bases.map((ref, at) => ({ number: at + 7, base: { ref } })),
+    },
+  },
+});
 const WAKING_EVENTS: Record<string, { run: object; answers?: Record<string, unknown> }> = {
   'the gate run of a pull request': { run: GATE_RUN },
   'a review run named by its title': { run: REVIEW_RUN },
   'a review run whose event carries no title': { run: REVIEW_EVENT_WITHOUT_TITLE },
+  "a notice of the owner's approval": { run: APPROVAL_RUN },
+  'a notice of an approval, before the gate succeeded': {
+    run: APPROVAL_RUN,
+    answers: {
+      ...SOURCE_ANSWERS,
+      [page(`/actions/workflows/gate.yml/runs?head_sha=${HEAD}&event=pull_request&status=success`)]: {
+        workflow_runs: [],
+      },
+    },
+  },
+  'a run of another file started by a review': noticed({ path: '.github/workflows/other.yml' }),
+  'a notice that did not succeed': noticed({ conclusion: 'skipped' }),
+  "a notice from another repository's branch": noticed({ head_repository: { full_name: 'fork/r' } }),
+  'the gate run of a pull request into main': boundTo('main'),
+  'the gate run of a pull request from a fork': {
+    run: { ...GATE_RUN, head_repository: { full_name: 'fork/r' } },
+  },
+  'the gate run of a pull request into a branch of the loop': boundTo('step/demo'),
+  'the gate run of two pull requests, one into main': boundTo('step/demo', 'main'),
   'a run of another file started by workflow_run': {
     run: REVIEW_RUN,
     answers: {
@@ -900,10 +1019,14 @@ const SOURCE_BREAKS: Record<string, [(yaml: string) => string, string]> = {
   'that reads the title of a review in the event': [
     (yaml) =>
       yaml.replace(
-        'source = _pipeline_of_review(review, repository, api)',
-        'source = _pipeline_of_review(source, repository, api)',
+        'source = pipeline_of(waker, repository, api)',
+        'source = pipeline_of(source, repository, api)',
       ),
     'a review run whose event carries no title',
+  ],
+  'that takes an approval for a gate run': [
+    (yaml) => yaml.replace(' or source.get("event") == APPROVAL_EVENT\n', '\n'),
+    "a notice of the owner's approval",
   ],
 };
 
@@ -940,6 +1063,42 @@ const RESOLVER_BREAKS: Record<string, [(yaml: string) => string, string]> = {
   'that reads the step of approval in any job': [
     (yaml) => yaml.replace('                  if job.get("name") == VERDICT_JOB\n', ''),
     'another job of the review run of this head ends the step of approval in success',
+  ],
+  "that asks for no approval of the owner's": [
+    (yaml) =>
+      yaml.replace(
+        '              _owner_approves(pr, head, repository, api)\n              # `sha`',
+        '              # `sha`',
+      ),
+    'nobody reviewed on GitHub',
+  ],
+  'that takes an approval of any head': [
+    (yaml) =>
+      yaml.replace(
+        '                  and decisions[-1].get("commit_id") == head,\n',
+        '                  ,\n',
+      ),
+    'the owner approved an older head',
+  ],
+  'that takes the approval of any account': [
+    (yaml) => yaml.replace('if (review.get("user") or {}).get("login") == owner\n', 'if True\n'),
+    'another account approved this head',
+  ],
+  'that takes a bot for the owner': [
+    (yaml) => yaml.replace('                  and (review.get("user") or {}).get("type") == "User"\n', ''),
+    'a bot under the name of the owner approved this head',
+  ],
+  'that reads the first page of a list alone': [
+    (yaml) => yaml.replace('if len(rows) < 100:', 'if True:'),
+    'the owner asked for changes after a hundred reviews',
+  ],
+  'that takes the first decision of the owner instead of the last': [
+    (yaml) => yaml.replace('and decisions[-1]["state"]', 'and decisions[0]["state"]'),
+    'the owner approved this head, then asked for changes',
+  ],
+  'that takes a comment for the last decision of the owner': [
+    (yaml) => yaml.replace('                  and review.get("state") in DECISIONS\n', ''),
+    'the owner approved an older head, then this one, then commented',
   ],
   'that takes the first verdict instead of the latest': [
     (yaml) => yaml.replace('latest, verdict = max(verdicts)', 'latest, verdict = min(verdicts)'),

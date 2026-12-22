@@ -855,6 +855,10 @@ function answersFor(step: string, attempt: number | null): Record<string, unknow
     )]: { workflow_runs: [reviewRun(60, 1), reviewRun(RUN_ID, attempt)] },
     [page('/actions/runs/60/jobs')]: verdictJobs('Verdict approve'),
     [page(`/actions/runs/${RUN_ID}/jobs`)]: verdictJobs(name),
+    // The approval of the owner, which the merge needs beside the verdict (journal, §404).
+    [page('/pulls/7/reviews')]: [
+      { id: 70, user: { login: 'o', type: 'User' }, state: 'APPROVED', commit_id: HEAD },
+    ],
     'PUT /repos/o/r/pulls/7/merge': { merged: true, sha: MERGED },
     'GET /repos/o/r/pulls/7': { ...OPEN_PR, merged: true, merge_commit_sha: MERGED },
   };
@@ -970,6 +974,7 @@ const ASKED = [
   ['verify', SUBJECT_BYTES, SIGNER, VERDICT_PREDICATE],
 ];
 const MERGE = [
+  ['github', 'GET', page('/pulls/7/reviews').slice(4)],
   ['github', 'PUT', '/repos/o/r/pulls/7/merge'],
   ['github', 'GET', '/repos/o/r/pulls/7'],
 ];

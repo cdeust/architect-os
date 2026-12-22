@@ -422,7 +422,11 @@ const STEP_SAYS: Record<string, [string, string, string]> = {
 };
 
 function withComments(base: Case, word: string): Case {
-  return { ...base, answers: { ...base.answers, ...commented(word) } };
+  // The reviews are read for the owner's approval (journal, §404): the writer's comes after it, as GitHub lists them.
+  const reviews = page('/pulls/7/reviews');
+  const said = commented(word);
+  const listed = [...(base.answers[reviews] as unknown[]), ...(said[reviews] as unknown[])];
+  return { ...base, answers: { ...base.answers, ...said, [reviews]: listed } };
 }
 
 /** The resolver's ending on the case without comments and with them. */
@@ -453,7 +457,7 @@ function assertUnmoved(resolver: string, situation: string, ends: string): void 
   );
   assert.deepEqual(withThem, without, `a comment moved the resolver when ${situation}`);
   for (const [, , path] of withThem.calls as string[][]) {
-    assert.ok(!/\/(comments|reviews)\b/.test(path ?? ''), `the resolver asked for ${path}`);
+    assert.ok(!/\/comments\b/.test(path ?? ''), `the resolver asked for ${path}`);
   }
 }
 

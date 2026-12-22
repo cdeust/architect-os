@@ -56,10 +56,16 @@ REVIEWS: dict[str, Record] = {
 # author and the repository (`author_association` of the pull request), which no text of the pull request writes.
 # Anyone who can read a public repository can open a pull request from one of its branches; only these three are
 # granted by the owner. Every other value (CONTRIBUTOR, FIRST_TIME_CONTRIBUTOR, FIRST_TIMER, MANNEQUIN, NONE, or a
-# value GitHub adds later) starts no review: a maintainer opens the pull request under his own account instead.
+# value GitHub adds later) starts no review: a maintainer opens the pull request from his own branch instead.
 # source: https://docs.github.com/en/graphql/reference/enums#commentauthorassociation
 # source: https://docs.github.com/en/rest/commits/commits#list-pull-requests-associated-with-a-commit
 TRUSTED = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
+# The delivery App of this repository, to whose pull requests GitHub gives the association NONE. Its key sits in the
+# environment `delivery`, which jobs of the default branch alone enter: the App opens a pull request into main for the
+# owner's dispatch (pull-request-delivery.yml) or for a hosted Build (build-delivery.yml). Three values GitHub gives of
+# the author, so that neither an account nor another App under this name is taken for it (docs/design/journal/404.md).
+# source: https://api.github.com/users/aos-livraison-cdeust%5Bbot%5D
+DELIVERY_APP = {"login": "aos-livraison-cdeust[bot]", "id": 366754102, "type": "Bot"}
 # The job of claude-review.yml that publishes, and the step of it that GitHub marks in success for each verdict.
 VERDICT_JOB = "Claude review verdict"
 VERDICT_STEPS = {"Verdict approve": "approve", "Verdict block": "block"}
@@ -146,11 +152,17 @@ def review_runs(gh: Gh, repo: str, file: str, since: str) -> list[Record]:
     return found
 
 
+def trusted(pull: Record) -> bool:
+    """True for an author the repository trusts: an association it granted, or its delivery App."""
+    author = {"login": pull.get("author"), "id": pull.get("author_id"), "type": pull.get("author_type")}
+    return pull.get("association") in TRUSTED or author == DELIVERY_APP
+
+
 def pull_of(gh: Gh, repo: str, head: str) -> Record | None:
     """The open pull request of this repository into the default branch whose head is this commit, or None.
 
     The trust rule of the reviews, in one place: a head in this repository, never a fork; an author the repository
-    trusts (`TRUSTED`, as GitHub computes it); no draft; not Dependabot's. A pull request of another author on the same
+    trusts (`trusted`, as GitHub computes it); no draft; not Dependabot's. A pull request of another author on the same
     head is not counted, so it can neither get a review nor take one from a trusted pull request. None too when two
     trusted pull requests share the head: the review would not know which one it speaks of.
     """
@@ -159,7 +171,7 @@ def pull_of(gh: Gh, repo: str, head: str) -> Record | None:
     jq = (
         ".[] | {number, state, draft, created_at, head: .head.sha, branch: .head.ref, "
         "repo: .head.repo.full_name, base: .base.ref, base_repo: .base.repo.full_name, "
-        "author: .user.login, association: .author_association}"
+        "author: .user.login, author_id: .user.id, author_type: .user.type, association: .author_association}"
     )
     text = gh([f"repos/{repo}/commits/{head}/pulls?per_page={PER_PAGE}", "--paginate", "--jq", jq])
     pulls = [
@@ -170,7 +182,7 @@ def pull_of(gh: Gh, repo: str, head: str) -> Record | None:
         and pull.get("repo") == repo
         and pull.get("base") == MAIN
         and pull.get("base_repo") == repo
-        and pull.get("association") in TRUSTED
+        and trusted(pull)
     ]
     if len(pulls) != 1:
         return None

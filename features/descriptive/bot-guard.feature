@@ -120,8 +120,8 @@ Feature: the @claude bot cannot weigh on the verdict of the review
 
   Scenario Outline: the resolver reads no verdict from a comment: <situation>
     A comment and a review comment of github-actions[bot] and a comment and a review of a writer, each with the link
-    of the run that decides and a line Verdict, after that run: the resolver ends as it ends without them, and asks
-    GitHub for no comment and no review.
+    of the run that decides and a line Verdict, after that run: the resolver ends as it ends without them. It asks
+    GitHub for no comment, and takes of the reviews the approval of the owner alone (journal §404).
     When <situation>, by github-actions[bot] and by a writer, after the run that decides
     Then the resolver <ends>, as it does without those comments, and asks for none of them
 

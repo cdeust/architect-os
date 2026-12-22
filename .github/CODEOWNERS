@@ -1,0 +1,4 @@
+# The code owner of the whole tree, whose approval the ruleset of main requires (docs/design/ruleset-main.json).
+# GitHub reads this file on the base branch of a pull request, and the last matching line wins: this is the only one
+# (features/descriptive/owner-approval.feature).
+* @cdeust

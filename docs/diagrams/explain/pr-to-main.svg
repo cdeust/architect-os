@@ -74,13 +74,13 @@ label = 12 mono
 <text x="461.5" y="1523" data-type-role="legend" font-size="12" fill="#61554e">gap, a practice we lack</text>
 <!-- row 0 -->
 <!-- step open -->
-<g id="step-open" role="group" aria-label="1. deliver opens the pull request from the work branch; it never merges and never pushes main.">
-<desc>tools/deliver/src/application/deliver.ts</desc>
+<g id="step-open" role="group" aria-label="1. The delivery App opens the pull request, from deliver or for a session, so the owner can approve it; it never merges.">
+<desc>tools/deliver/src/application/deliver.ts .github/workflows/pull-request-delivery.yml</desc>
 <circle cx="78" cy="414" r="18" fill="#f1eee7"/>
 <text x="78" y="423" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#4b4038">1</text>
-<text x="112" y="422" data-type-role="brick-text" font-size="15" fill="#261d17">deliver opens the pull request from the work branch; it never merges and never</text>
-<text x="112" y="443" data-type-role="brick-text" font-size="15" fill="#261d17">pushes main.</text>
-<text x="112" y="468" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">deliver.ts</text>
+<text x="112" y="422" data-type-role="brick-text" font-size="15" fill="#261d17">The delivery App opens the pull request, from deliver or for a session, so the owner</text>
+<text x="112" y="443" data-type-role="brick-text" font-size="15" fill="#261d17">can approve it; it never merges.</text>
+<text x="112" y="468" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">deliver.ts · pull-request-delivery.yml</text>
 <circle cx="1045.6" cy="419" r="4" fill="#4b4038"/>
 <path d="M1052.6 419C1077.4 401.1 1127 401.1 1151.8 419" fill="none" stroke="#4b4038" stroke-width="1.7" stroke-linecap="round" marker-end="url(#i)"/>
 </g>
@@ -157,36 +157,36 @@ label = 12 mono
 </g>
 <!-- row 7 -->
 <!-- step wake -->
-<g id="step-wake" role="group" aria-label="8. Each completed gate or review wakes the resolver, which runs from the files of main.">
-<desc>.github/workflows/pipeline-after-merge.yml</desc>
+<g id="step-wake" role="group" aria-label="8. Each completed gate or review, and each approval of the owner, wakes the resolver, which runs from the files of main.">
+<desc>.github/workflows/pipeline-after-merge.yml .github/workflows/owner-approval.yml</desc>
 <circle cx="78" cy="1058" r="18" fill="#f1eee7"/>
 <text x="78" y="1067" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#4b4038">8</text>
-<text x="112" y="1066" data-type-role="brick-text" font-size="15" fill="#261d17">Each completed gate or review wakes the resolver, which runs from the files of</text>
-<text x="112" y="1087" data-type-role="brick-text" font-size="15" fill="#261d17">main.</text>
-<text x="112" y="1112" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">pipeline-after-merge.yml</text>
+<text x="112" y="1066" data-type-role="brick-text" font-size="15" fill="#261d17">Each completed gate or review, and each approval of the owner, wakes the</text>
+<text x="112" y="1087" data-type-role="brick-text" font-size="15" fill="#261d17">resolver, which runs from the files of main.</text>
+<text x="112" y="1112" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">pipeline-after-merge.yml · owner-approval.yml</text>
 <circle cx="1276" cy="1063" r="4" fill="#4b4038"/>
 <path d="M1283 1063C1307.8 1045.1 1357.4 1045.1 1382.2 1063" fill="none" stroke="#4b4038" stroke-width="1.7" stroke-linecap="round" marker-end="url(#i)"/>
 <text x="1332.6" y="1036.6" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="middle" fill="#61554e">job resolve</text>
 </g>
 <!-- row 8 -->
 <!-- step decide -->
-<g id="step-decide" role="group" aria-label="9. It needs the gate&apos;s success, signed by main&apos;s gate-run.yml, and Claude&apos;s approval of the same head; no Codex verdict.">
+<g id="step-decide" role="group" aria-label="9. It needs the gate&apos;s success, signed by main&apos;s gate-run.yml, and the approvals of Claude and of the owner on the same head.">
 <desc>.github/workflows/pipeline-after-merge.yml</desc>
 <circle cx="78" cy="1150" r="18" fill="#f1eee7"/>
 <text x="78" y="1159" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#4b4038">9</text>
-<text x="112" y="1158" data-type-role="brick-text" font-size="15" fill="#261d17">It needs the gate&apos;s success, signed by main&apos;s gate-run.yml, and Claude&apos;s approval</text>
-<text x="112" y="1179" data-type-role="brick-text" font-size="15" fill="#261d17">of the same head; no Codex verdict.</text>
+<text x="112" y="1158" data-type-role="brick-text" font-size="15" fill="#261d17">It needs the gate&apos;s success, signed by main&apos;s gate-run.yml, and the approvals of</text>
+<text x="112" y="1179" data-type-role="brick-text" font-size="15" fill="#261d17">Claude and of the owner on the same head.</text>
 <text x="112" y="1204" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">pipeline-after-merge.yml</text>
 <rect x="1368.2" y="1142" width="46" height="26" rx="9" fill="#f8f7f2" stroke="#006894" stroke-width="1.3"/>
 </g>
 <!-- row 9 -->
 <!-- step merge -->
-<g id="step-merge" role="group" aria-label="10. It merges with the head pinned; the ruleset of main requires a pull request and the two checks, with no bypass.">
+<g id="step-merge" role="group" aria-label="10. It merges with the head pinned; the ruleset requires a pull request, the code owner and the two checks, with no bypass.">
 <desc>docs/design/ruleset-main.json .github/workflows/pipeline-after-merge.yml</desc>
 <circle cx="78" cy="1242" r="18" fill="#f1eee7"/>
 <text x="78" y="1251" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#4b4038">10</text>
-<text x="112" y="1250" data-type-role="brick-text" font-size="15" fill="#261d17">It merges with the head pinned; the ruleset of main requires a pull request and the</text>
-<text x="112" y="1271" data-type-role="brick-text" font-size="15" fill="#261d17">two checks, with no bypass.</text>
+<text x="112" y="1250" data-type-role="brick-text" font-size="15" fill="#261d17">It merges with the head pinned; the ruleset requires a pull request, the code owner</text>
+<text x="112" y="1271" data-type-role="brick-text" font-size="15" fill="#261d17">and the two checks, with no bypass.</text>
 <text x="112" y="1296" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">ruleset-main.json · pipeline-after-merge.yml</text>
 <circle cx="1391.2" cy="1247" r="4" fill="#4b4038"/>
 <path d="M1398.2 1247C1423 1229.1 1472.6 1229.1 1497.4 1247" fill="none" stroke="#4b4038" stroke-width="1.7" stroke-linecap="round" marker-end="url(#i)"/>
