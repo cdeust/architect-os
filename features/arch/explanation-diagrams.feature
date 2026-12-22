@@ -1,7 +1,7 @@
 Feature: each explanation answers one question about how architect-os works, drawn from our code
-  docs/diagrams/explain/<id>.svg holds four explanations (journal §205): E1, one feature end to end through our
+  docs/diagrams/explain/<id>.svg holds five explanations (journal §205): E1, one feature end to end through our
   commands; E2, where each credential lives and what each session can reach; E3, how a pull request goes from review
-  to main; E4, a refused pass and how the next one learns from it. Each is generated from one file of
+  to main; E4, a refused pass and how the next one learns from it; E5, from the install to a first Plan. Each is generated from one file of
   docs/diagrams/architecture/explain/ by the function of features/arch/architecture-diagram.feature, on the portrait
   model of the view the three repositories share (journal §410): 720 units wide for a phone, two to eight cards read
   from top to bottom, one claim per card and its mechanism under it, in parts of a closed list (a flow from one holder

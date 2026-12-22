@@ -76,6 +76,7 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | docs/diagrams/overview.svg                |
         | docs/diagrams/explain/credentials.svg     |
         | docs/diagrams/explain/e2e-feature.svg     |
+        | docs/diagrams/explain/first-plan.svg      |
         | docs/diagrams/explain/pr-to-main.svg      |
         | docs/diagrams/explain/refused-pass.svg    |
       And the second run wrote nothing and changed nothing
@@ -106,6 +107,7 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | docs/diagrams/architecture.svg         |
         | docs/diagrams/overview.svg             |
         | docs/diagrams/explain/e2e-feature.svg  |
+        | docs/diagrams/explain/first-plan.svg   |
         | docs/diagrams/explain/credentials.svg  |
         | docs/diagrams/explain/pr-to-main.svg   |
         | docs/diagrams/explain/refused-pass.svg |
@@ -196,7 +198,7 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | docs/diagrams/explain/pr-to-main.svg   |
         | docs/diagrams/explain/refused-pass.svg |
         | docs/diagrams/playbook.svg             |
-        | docs/diagrams/setup-overview.svg       |
+        | docs/diagrams/explain/first-plan.svg   |
 
     Scenario Outline: a view whose text does not read is refused: <defect>
       Given the files of the synthetic model of the views
@@ -212,7 +214,7 @@ Feature: the catalogue of the architecture is generated from one file per brick,
   Rule: every paper view opens with the lockup of its maquette, at its left edge
     The kicker, the title and the accent rule under it start at the left edge of the view. The rule of a wide view runs
     116 units and its dot stands 6 units past its end, on its line; that of a portrait view, 138 and 8. Read from each committed file, so a generator that moves the
-    rule is seen once the views are regenerated; the setup overview, drawn by hand, is held the same way.
+    rule is seen once the views are regenerated.
 
     Scenario Outline: the committed view <view> opens with its lockup at its left edge
       Then the lockup of the committed file "<view>" starts at <left>, its accent rule <rule> long and its dot <dot> past its end
@@ -226,7 +228,7 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | docs/diagrams/explain/pr-to-main.svg   | 32   | 138  | 8   |
         | docs/diagrams/explain/refused-pass.svg | 32   | 138  | 8   |
         | docs/diagrams/playbook.svg             | 64   | 116  | 6   |
-        | docs/diagrams/setup-overview.svg       | 64   | 116  | 6   |
+        | docs/diagrams/explain/first-plan.svg   | 32   | 138  | 8   |
 
   Rule: a broken copy of the frame or of a brick is refused, by its name
 

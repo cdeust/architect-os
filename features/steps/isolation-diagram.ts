@@ -44,18 +44,20 @@ type ListName = 'writes' | 'closes' | 'reaches';
 const REGENERATE = 'npm run diagram:isolation';
 
 // The views of docs/diagrams/ the static reading checks, as features/scripts/architecture-loop.py takes them: the
-// views that mark their bricks by position; the views that say how the loop works, which mark none, the setup overview
-// and the explanation of one feature by the flag that names their role.
+// views that mark their bricks by position; the views that say how the loop works, which mark none, the
+// explanation of one feature by the flag that names its role.
 const CATALOGUE = 'docs/diagrams/architecture.svg';
 const OVERVIEW = 'docs/diagrams/overview.svg';
 const FEATURE = 'docs/diagrams/explain/e2e-feature.svg';
+const FIRST_PLAN = 'docs/diagrams/explain/first-plan.svg';
+// The explanations, in the order the README shows them: the first under its quick start.
 const EXPLANATIONS = [
+  FIRST_PLAN,
   FEATURE,
   'docs/diagrams/explain/credentials.svg',
   'docs/diagrams/explain/pr-to-main.svg',
   'docs/diagrams/explain/refused-pass.svg',
 ];
-const SETUP = 'docs/diagrams/setup-overview.svg';
 // The view of the playbook, embedded after the explanations; its static reading is features/arch/playbook-diagram.feature.
 const PLAYBOOK = 'docs/diagrams/playbook.svg';
 // The view the three repositories share, held equal to its files by features/arch/three-repositories-diagram.feature.
@@ -70,19 +72,17 @@ function loopArguments(replace: Record<string, string> = {}): string[] {
     'features/scripts/architecture-loop.py',
     ...MARKED.map(at),
     ...UNMARKED.flatMap((path) => ['--unmarked', at(path)]),
-    '--setup',
-    at(SETUP),
     '--feature',
     at(FEATURE),
   ];
 }
 
 Then(
-  'the README embeds the setup, the view the three repositories share, the overview, the four explanations and the view of the playbook, and links to the catalogue',
+  'the README embeds the view the three repositories share, the overview, the five explanations and the view of the playbook, and links to the catalogue',
   function (this: ArchitectWorld) {
     const readme = stored<string>(this, 'sourceText');
     const images = [...readme.matchAll(/!\[[^\]\n]*\]\(([^)\n]+)\)/g)].map((match) => match[1]);
-    assert.deepEqual(images, [SETUP, TOGETHER, OVERVIEW, ...EXPLANATIONS, PLAYBOOK]);
+    assert.deepEqual(images, [FIRST_PLAN, TOGETHER, OVERVIEW, ...EXPLANATIONS.slice(1), PLAYBOOK]);
     assert.doesNotMatch(readme, /<\s*(?:img|picture|svg|object|iframe|embed)\b|!\[[^\]\n]*\](?:[ \t]*\[|:)/i);
     assert.match(readme, /(?<!!)\[[^\]\n]+\]\(docs\/diagrams\/isolation-profiles\.svg\?raw=true\)/);
     assert.match(readme, /(?<!!)\[[^\]\n]+\]\(docs\/diagrams\/architecture\.svg\?raw=true\)/);
@@ -94,8 +94,7 @@ Then(
       assert.ok(heading >= 0, `the README holds no heading "${question}"`);
       assert.ok(readme.indexOf(`](${path})`, heading) > heading, `${path} is not under its question`);
     }
-    for (const diagram of [SETUP, ...MARKED, ...UNMARKED, PLAYBOOK])
-      assert(statSync(join(ROOT, diagram)).isFile());
+    for (const diagram of [...MARKED, ...UNMARKED, PLAYBOOK]) assert(statSync(join(ROOT, diagram)).isFile());
     assert(statSync(join(ROOT, IMAGE_FILE)).isFile());
     execFileSync('python3', loopArguments(), { cwd: ROOT });
   },
@@ -720,7 +719,7 @@ function refuseBrokenOverview(
   reason: string,
   mutate: (source: string) => string,
 ): void {
-  assert.ok([SETUP, ...MARKED, ...UNMARKED].includes(overview), `not a view of the README: ${overview}`);
+  assert.ok([...MARKED, ...UNMARKED].includes(overview), `not a view of the README: ${overview}`);
   execFileSync('python3', loopArguments(), { cwd: ROOT });
   const dir = mkdtempSync(join(tmpdir(), 'architecture-overview-'));
   world.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));

@@ -8,7 +8,9 @@
 
 **Try a real Plan preview before connecting a model or your project.** Start with a local workstation install. You don't need a model account, API key, database or Docker for this path.
 
-![Three setup stages, each ready on main, on one rising track to a first Plan: get a trusted copy and the pinned Node, run the workstation installer, and try a local Plan preview that needs no model account, API key or database.](docs/diagrams/setup-overview.svg)
+### What do you need to see a first Plan on your machine?
+
+![E5: four cards. You take a trusted copy and the exact Node it names; one command makes a private folder and builds it; the host checks sample files and shows you a Plan, without a key; then nothing has started, and you choose GitHub or Claude Code. Each card says what stops it.](docs/diagrams/explain/first-plan.svg)
 
 ### 1. Get a trusted copy
 
@@ -91,7 +93,7 @@ For a supervised Plan, you can [bind each acceptance criterion to a required che
 
 After you approve the Markdown Plan, the plugin asks the host to [admit the Step](docs/plan.md#issue-the-step-admission-receipt) in one call. The host checks the proof from committed specimen replays twice, in memory, before sealing a receipt. A separate proof file is optional. The Plan you approve is written for a reader without technical knowledge: the host lays it out from the validated contract, without a model, and commits it with the Step as `steps/<name>/plan.md`, beside `steps/<name>/spec.md`, the specification alone. Each shows the fingerprint of the contract it was laid out from, and admission refuses a `plan.md` that is not the one approved ([journal §282](docs/design/journal/282.md)). After the last review, the host lays out `steps/<name>/report.md` the same way: what was built, the proof for each acceptance criterion, the checks, who reviewed with which model and verdict, the findings left open and what is not proved; the record binds it, and the pull request opens with it ([journal §287](docs/design/journal/287.md)). This supervised command keeps the original intent private. The GitHub workflow below commits it before planning.
 
-Four questions, each answered by a few cards read from top to bottom, drawn for a phone. Every view is generated from [`docs/diagrams/architecture/`](docs/diagrams/architecture/) (`./aos -- npm run diagram:architecture`); what a sandbox profile, the ruleset of `main` or the plugin's commands say is read from their files.
+Four more questions, each answered by a few cards read from top to bottom, drawn for a phone. Every view is generated from [`docs/diagrams/architecture/`](docs/diagrams/architecture/) (`./aos -- npm run diagram:architecture`); what a sandbox profile, the ruleset of `main` or the plugin's commands say is read from their files.
 
 ### How does a feature reach GitHub?
 
