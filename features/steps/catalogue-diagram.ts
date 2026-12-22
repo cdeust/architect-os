@@ -205,8 +205,8 @@ function gridOf(table: { rowsHash(): Record<string, string> }): Grid {
     height: number('height of a sheet'),
     gap: number('gap between two sheets'),
     below: number('from the last place to the foot of the image'),
-    desk: row['fill of a free place'] ?? '',
-    hairline: row['outline of a free place'] ?? '',
+    desk: row['fill under a sheet'] ?? '',
+    hairline: row['outline under a sheet'] ?? '',
     ledger: row['wash of a sheet of the ledger'] ?? '',
   };
 }
@@ -322,23 +322,30 @@ Then(
         [ledgerWhole(b, ledger, grid)],
         `${id}, in the ledger`,
       );
-    // Every place of a part is drawn, taken or free, outside the group of its brick.
+    // Every place of a part has its comment; outside the group of its brick a taken one draws its frame, a free one nothing.
     for (const [part, svg] of parts) {
       const count = grid.places * Number(anchors.find((a) => a['id'] === part)?.['rows']);
-      const free = svg.replace(/<g [\s\S]*?<\/g>/g, '');
+      const slots = Array.from({ length: count }, (_, slot) => slot);
       assert.deepEqual(
-        outlinesOf(free).map((o) => ({
+        [...svg.matchAll(/<!-- place (.+) -->/g)].map((m) => m[1]),
+        slots.map((slot) => `${part} ${slot}`),
+        `the comments of ${part}`,
+      );
+      const taken = new Set(
+        part === ledger
+          ? held.map(([, b]) => (b['beyond'] as Json)['slot'])
+          : brickFiles(c).flatMap(([, b]) => (b['anchor'] === part ? [b['slot']] : [])),
+      );
+      assert.deepEqual(
+        outlinesOf(svg.replace(/<g [\s\S]*?<\/g>/g, '')).map((o) => ({
           slot: slotOf(svg, count, o.box, grid),
           box: `${o.box.x}, ${o.box.w} × ${o.box.h}`,
           fill: o.fill,
           stroke: o.stroke,
         })),
-        Array.from({ length: count }, (_, slot) => ({
-          slot,
-          box: SHAPE(grid),
-          fill: grid.desk,
-          stroke: grid.hairline,
-        })),
+        slots
+          .filter((slot) => taken.has(slot))
+          .map((slot) => ({ slot, box: SHAPE(grid), fill: grid.desk, stroke: grid.hairline })),
         `the places of ${part}`,
       );
     }

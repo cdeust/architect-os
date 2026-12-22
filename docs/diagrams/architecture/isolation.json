@@ -11,8 +11,8 @@
     },
     {
       "id": "reviewer",
-      "title": "Reviews the code",
-      "role": "A session that reads the change and reports. It can edit nothing it reviews."
+      "title": "Reads, never edits",
+      "role": "A session that reads and reports: Spec's drafts and reviews, a scout's search, the review of a change, the reflection."
     },
     {
       "id": "checker",
@@ -69,6 +69,8 @@
     "${home}/.config/gh": "your GitHub login",
     "${home}/.npmrc": "your saved npm and network logins",
     "${home}/.netrc": "your saved npm and network logins",
+    "${home}/.local/share/keyrings": "the password stores of your system",
+    "${home}/.local/share/kwalletd": "the password stores of your system",
     "${home}/.claude": "your own Claude Code",
     "${home}/.claude.json": "your own Claude Code"
   }

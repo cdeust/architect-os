@@ -16,7 +16,7 @@ import {
 import type { ArchitectWorld } from '../support/world.js';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 
-// What features/arch/isolation-diagram.feature asks of the documents that show the views: which ones the README embeds
+// What features/arch/view-links.feature asks of the documents that show the views: which ones the README embeds
 // and links, at what size a link opens a view, and where the technical reference puts what is proven.
 
 Then(

@@ -165,8 +165,8 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | height of a sheet                           | 280     |
         | gap between two sheets                      | 20      |
         | from the last place to the foot of the image | 40      |
-        | fill of a free place                        | #f1eee7 |
-        | outline of a free place                     | #dad5ce |
+        | fill under a sheet                          | #f1eee7 |
+        | outline under a sheet                       | #dad5ce |
         | wash of a sheet of the ledger               | #eddccf |
 
     Scenario: every brick of the synthetic model, one of each status at least, draws its sheet in the look of its status
@@ -188,8 +188,8 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | height of a sheet                           | 280     |
         | gap between two sheets                      | 20      |
         | from the last place to the foot of the image | 40      |
-        | fill of a free place                        | #f1eee7 |
-        | outline of a free place                     | #dad5ce |
+        | fill under a sheet                          | #f1eee7 |
+        | outline under a sheet                       | #dad5ce |
         | wash of a sheet of the ledger               | #eddccf |
       And the copy holds a brick with components, one beyond the playbook, one n/a and a text drawn on two lines
 
@@ -214,8 +214,8 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | height of a sheet                           | 280     |
         | gap between two sheets                      | 20      |
         | from the last place to the foot of the image | 40      |
-        | fill of a free place                        | #f1eee7 |
-        | outline of a free place                     | #dad5ce |
+        | fill under a sheet                          | #f1eee7 |
+        | outline under a sheet                       | #dad5ce |
         | wash of a sheet of the ledger               | #eddccf |
 
   Rule: every text of a paper view reads at 4.5:1 on each ground it lays

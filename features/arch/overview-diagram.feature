@@ -9,8 +9,7 @@ Feature: the overview says where each station of the loop stands, and every mark
 
   Status has one source. overview.json holds no mark, no name and no brick: a status typed in it is an unknown key. Each
   brick of a card draws one square, at the place its slot gives: filled green when ready, amber for a gap, a dashed
-  outline when next; a brick marked n/a draws none, since it says nothing of what is built (journal §225), and its place
-  keeps the dot of a free one. The picture says what is built as well as what is missing.
+  outline when next, grey when n/a. A free place draws nothing: a mark there would be read as a brick (journal §414). The picture says what is built as well as what is missing.
   Each square is one block of the image and no block carries a count, and a card with no gap keeps the room of one,
   which is why two pull requests that change two bricks merge (architecture-diagram.feature plays it); the gaps of a card
   are named on one line of its group, which two pull requests that change two gaps of one card change together.
@@ -67,22 +66,24 @@ Feature: the overview says where each station of the loop stands, and every mark
       And the card of "build" in the overview the copy gives lists "gap Z-11 | A gap of build | gap Z-2 | A second gap of build"
       And the card of "ship" in the overview the copy gives lists "No gap"
 
-    Scenario: every brick of a card of the committed files but an n/a one draws its square, at its slot
+    Scenario: every brick of a card of the committed files draws its square, at its slot
       Given the files of the views of the architecture, as committed
-      Then each card of the overview draws one square per brick of its own but an n/a one, 149 from the left edge at slot 0 and 29 further for each slot, in the look of its status:
+      Then each card of the overview draws one square per brick of its own and nothing on a free place, 149 from the left edge at slot 0 and 29 further for each slot, in the look of its status:
         | status | fill    | stroke  | dash  |
         | ready  | #0a693c | #0a693c |       |
         | gap    | #845b00 | #845b00 |       |
         | next   | #ffffff | #61554e | 3 2.5 |
+        | n/a    | #84786f | #84786f |       |
 
     Scenario Outline: <change>, and its square and the gaps of its card follow, with no edit to overview.json
       Given the files of the synthetic model of the views
       When the brick "<brick>" <becomes> in the copy
-      Then each card of the overview draws one square per brick of its own but an n/a one, 149 from the left edge at slot 0 and 29 further for each slot, in the look of its status:
+      Then each card of the overview draws one square per brick of its own and nothing on a free place, 149 from the left edge at slot 0 and 29 further for each slot, in the look of its status:
         | status | fill    | stroke  | dash  |
         | ready  | #0a693c | #0a693c |       |
         | gap    | #845b00 | #845b00 |       |
         | next   | #ffffff | #61554e | 3 2.5 |
+        | n/a    | #84786f | #84786f |       |
       And the card of "<card>" in the overview the copy gives lists "<gaps>"
       And the copy of overview.json is as committed
 
@@ -92,14 +93,9 @@ Feature: the overview says where each station of the loop stands, and every mark
         | a gap turns ready                         | fx-ask-gap        | is marked ready       | ask   | No gap                            |
         | one of the two gaps of a card turns ready | fx-build-gap      | is marked ready       | build | gap Z-2 \| A second gap of build  |
         | a ready brick turns into a gap            | fx-ship-core      | is marked gap "Z-1"   | ship  | gap Z-1 \| The core of ship       |
+        | a gap turns n/a                           | fx-ask-gap        | is marked n/a         | ask   | No gap                            |
         | a brick goes to the last slot of its card | fx-learn-spare    | takes the slot 11     | learn | gap Z-1 \| A gap of learn         |
         | a gap goes before another                 | fx-build-second   | takes the slot 0      | build | gap Z-2 \| A second gap of build \| gap Z-11 \| A gap of build |
-
-    Scenario: a brick turned n/a draws no square, and its card no gap
-      Given the files of the synthetic model of the views
-      When the brick "fx-ask-gap" is marked n/a in the copy
-      Then the overview the copy gives draws no square for the brick "fx-ask-gap"
-      And the card of "ask" in the overview the copy gives lists "No gap"
 
   Rule: a broken copy of overview.json is refused, by its name
 

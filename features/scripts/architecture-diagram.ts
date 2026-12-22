@@ -1,7 +1,6 @@
 import '../../scripts/require-run.mjs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { ArchitectureRefused, writeArchitectureImages } from '../support/architecture-image.js';
+import { writeArchitectureImages } from '../support/architecture-image.js';
+import { diagramCommand } from '../support/diagram-command.js';
 import { writePlaybookImage } from '../support/playbook-image.js';
 import { writeTogetherImage } from '../support/three-repositories-image.js';
 
@@ -12,16 +11,8 @@ import { writeTogetherImage } from '../support/three-repositories-image.js';
 // same bricks (features/arch/playbook-diagram.feature runs writePlaybookImage on a copy); then the view the three
 // repositories share, three-repositories.svg (features/arch/three-repositories-diagram.feature).
 
-try {
-  const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-  for (const path of [
-    ...writeArchitectureImages(root),
-    ...writePlaybookImage(root),
-    ...writeTogetherImage(root),
-  ])
-    process.stdout.write(`${path}\n`);
-} catch (error) {
-  if (!(error instanceof ArchitectureRefused)) throw error;
-  process.stderr.write(`${error.message}\n`);
-  process.exitCode = 2;
-}
+diagramCommand((root) => [
+  ...writeArchitectureImages(root),
+  ...writePlaybookImage(root),
+  ...writeTogetherImage(root),
+]);

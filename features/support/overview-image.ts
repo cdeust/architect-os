@@ -1,6 +1,6 @@
 import { SLOTS_PER_ROW, type Anchor, type Brick, type Model } from './architecture-files.js';
-import { SQUARE, brickSquare, legendRow, legendWords } from './brick-square.js';
-import { IN, IN_W, LEFT, box, cardLines, disc, text, width } from './card-kit.js';
+import { SQUARE, brickSquare, legendRow } from './brick-square.js';
+import { IN, IN_W, box, cardLines, text, width } from './card-kit.js';
 import {
   BODY,
   LEAD,
@@ -24,8 +24,8 @@ import { badgeLabel, escapeXml } from './svg-kit.js';
 // frame.json but its ledger, drawn for a phone. A card says what happens there, draws one square per brick at the place
 // its slot gives, in the look of its status, and names each gap with the title of its brick.
 //
-// Two pull requests that change two bricks merge: a place of a row has a mark of its own that no brick changes, each
-// square is a block between two of them, and a card with no gap keeps the room of one, so that a first gap that comes
+// Two pull requests that change two bricks merge: a place of a row is a group of its own that no brick changes, each
+// square is a block inside one, and a card with no gap keeps the room of one, so that a first gap that comes
 // or goes moves no other card.
 
 /** What a card is drawn in, by the place it stands in: the rooms of the loop in the colours every view gives them. */
@@ -41,15 +41,15 @@ const GAP_STEP = GAP_ROOM + 8;
 
 const describe = (b: Brick) => escapeXml(`${b.title} · ${badgeLabel(b)}`);
 
-/** A line of the row per place, then the square of the brick that holds it; a brick marked n/a draws none (§225). */
-function squares(bricks: readonly Brick[], places: number): Piece {
+/** A group per place, empty when the place is free: the static reading of a view admits no comment inside a card. */
+function squares(anchor: string, bricks: readonly Brick[], places: number): Piece {
   return {
     height: SQUARE.h + 24,
     draw(y, pen) {
       for (let slot = 0; slot < places; slot += 1) {
         const x = IN + 3 + slot * SQUARE.step;
-        pen(disc(x + SQUARE.w / 2, y + SQUARE.h / 2, 3, PAPER.rule));
-        const brick = bricks.find((b) => b.slot === slot && b.status !== 'n/a');
+        pen(`<g id="place-${anchor}-${slot}">`);
+        const brick = bricks.find((b) => b.slot === slot);
         if (brick)
           pen(
             `<g id="chip-${brick.id}" role="group" aria-label="${describe(brick)}">`,
@@ -57,6 +57,7 @@ function squares(bricks: readonly Brick[], places: number): Piece {
             brickSquare(x, y, brick.status),
             '</g>',
           );
+        pen('</g>');
       }
     },
   };
@@ -115,7 +116,7 @@ function card(model: Model, anchor: Anchor, c: OverviewCard, reasons: string[], 
   const pieces: Piece[] = [
     title.rest,
     prose(says, IN_W - 2, wrap),
-    squares(bricks, anchor.rows * SLOTS_PER_ROW),
+    squares(anchor.id, bricks, anchor.rows * SLOTS_PER_ROW),
     gaps(anchor.id, bricks, reasons, wrap),
   ];
   const height = BODY + heightOf(pieces);
@@ -147,8 +148,7 @@ const legend: Piece = {
     marked(0, 'ready');
     pen(...legendRow(at(1), 'gap'));
     marked(2, 'next');
-    pen(disc(LEFT + 1 + SQUARE.w / 2, at(3) + SQUARE.h / 2, 3, PAPER.rule));
-    pen(legendWords(at(3), 'a free place, or a brick that does not apply'));
+    pen(...legendRow(at(3), 'n/a', 'does not apply, with its reason in the catalogue'));
   },
 };
 

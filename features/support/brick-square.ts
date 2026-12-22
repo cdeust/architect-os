@@ -27,8 +27,7 @@ export function brickSquare(x: number, y: number, status: Status): string {
 
 /** Where the words of a legend start, after the square and the word of the mark. */
 const WORDS_X = LEFT + 104;
-export const legendWords = (y: number, words: string) =>
-  text(WORDS_X, y + 17, 'brick-text', words, PAPER.text);
+const legendWords = (y: number, words: string) => text(WORDS_X, y + 17, 'brick-text', words, PAPER.text);
 
 /** The square of a mark at the left edge, its word and what it means. */
 export const legendRow = (y: number, status: Status, words = SQUARE_WORDS[status]): string[] => [

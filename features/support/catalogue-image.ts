@@ -139,9 +139,9 @@ function ledgerSheet(brick: Brick, y: number, { reasons }: Sheets): string[] {
 }
 
 /**
- * The places of an anchor, one under the other from `top`. Each is opened by lines no brick changes, its comment and the
- * outline of its room: a brick that comes or goes changes the lines of its own place alone, so two pull requests that
- * add or remove two neighbouring bricks still merge.
+ * The places of an anchor, one under the other from `top`. Each is opened by a comment no brick changes: a brick that
+ * comes or goes changes the lines under its own comment alone, so two pull requests that add or remove two neighbouring
+ * bricks still merge. A free place keeps its comment and its height and draws nothing.
  */
 function places(model: Model, anchor: Anchor, top: number, sheets: Sheets): string[] {
   const ledger = anchor.kind === 'ledger';
@@ -152,8 +152,10 @@ function places(model: Model, anchor: Anchor, top: number, sheets: Sheets): stri
       : model.bricks.filter((b) => b.anchor === anchor.id && b.slot === slot);
     return [
       `<!-- place ${anchor.id} ${slot} -->`,
-      box(LEFT, y, SHEET_W, SHEET_H, 18, PAPER.desk, { stroke: PAPER.hair }),
-      ...here.flatMap((b) => (ledger ? ledgerSheet(b, y, sheets) : brickSheet(b, y, sheets))),
+      ...here.flatMap((b) => [
+        box(LEFT, y, SHEET_W, SHEET_H, 18, PAPER.desk, { stroke: PAPER.hair }),
+        ...(ledger ? ledgerSheet(b, y, sheets) : brickSheet(b, y, sheets)),
+      ]),
     ];
   }).flat();
 }

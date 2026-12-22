@@ -64,10 +64,13 @@ function squaresOf(piece: string): Map<string, Square> {
   );
 }
 
+/** The places one row of an anchor of frame.json holds. */
+const SLOTS_OF_A_ROW = 3;
+
 // Every square of every card, whole: a brick drawn twice, on another card, at another place or in another look, and a
 // square of no brick, each make the two maps differ.
 Then(
-  'each card of the overview draws one square per brick of its own but an n\\/a one, {int} from the left edge at slot 0 and {int} further for each slot, in the look of its status:',
+  'each card of the overview draws one square per brick of its own and nothing on a free place, {int} from the left edge at slot 0 and {int} further for each slot, in the look of its status:',
   function (left: number, step: number, table: { hashes(): Record<string, string>[] }) {
     const looks = new Map(table.hashes().map((row) => [row['status']!, row]));
     const files = brickFiles(copy(this));
@@ -77,7 +80,7 @@ Then(
       anchor,
       squares: Object.fromEntries(
         files
-          .filter(([, b]) => b['anchor'] === anchor && b['status'] !== 'n/a')
+          .filter(([, b]) => b['anchor'] === anchor)
           .map(([id, b]) => {
             const look = looks.get(String(b['status']))!;
             const x = left + step * Number(b['slot']);
@@ -91,14 +94,21 @@ Then(
       expected,
     );
     const drawn = expected.reduce((sum, c) => sum + Object.keys(c.squares).length, 0);
-    assert.equal(drawn, files.filter(([, b]) => b['status'] !== 'n/a').length, 'a brick on no card');
+    assert.equal(drawn, files.length, 'a brick on no card');
     assert.equal(overviewOf(this).split('id="chip-').length - 1, drawn, 'a square no card holds');
+    // Each place of a card but those its bricks take, by the rows of the frame: a group that holds nothing.
+    const free = [...overviewOf(this).matchAll(/<g id="(place-[^"]+)">\n<\/g>/g)].map((m) => m[1]);
+    const places = (copy(this).frame['anchors'] as Json[])
+      .filter((a) => a['kind'] !== 'ledger')
+      .flatMap((a) =>
+        Array.from({ length: SLOTS_OF_A_ROW * Number(a['rows']) }, (_, slot) => ({ anchor: a['id'], slot })),
+      )
+      .filter(({ anchor, slot }) => !files.some(([, b]) => b['anchor'] === anchor && b['slot'] === slot))
+      .map(({ anchor, slot }) => `place-${String(anchor)}-${slot}`);
+    assert.ok(places.length > 0, 'the files leave no place free');
+    assert.deepEqual(free, places, 'the free places');
   },
 );
-
-Then('the overview the copy gives draws no square for the brick {string}', function (id: string) {
-  assert.ok(!overviewOf(this).includes(`id="chip-${id}"`));
-});
 
 /** What the files say of a card, as a reader reads it: its number, its zone, its name, what happens there, its gaps. */
 function saidOf(c: Copy, anchor: Json): string[] {

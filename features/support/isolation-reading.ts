@@ -1,4 +1,5 @@
 import type { ProfileTemplate } from '@architect-os/sandbox';
+import { unescaped } from './drawn-image.js';
 
 // docs/diagrams/isolation-profiles.svg read back against the profile files, apart from the code that draws it: what each
 // card says is held to lists this file works out by itself, so a generator that dropped or moved a value is seen even
@@ -6,11 +7,6 @@ import type { ProfileTemplate } from '@architect-os/sandbox';
 
 /** The label of each section, and the exact values that must stand under it. */
 type Said = Map<string, string[]>;
-
-const unescape = (text: string) =>
-  text.replace(/&(lt|gt|quot|apos|amp);/g, (_, n: string) => {
-    return { lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' }[n]!;
-  });
 
 /** What the cards of a view say, by the id of their group: the exact values under the label of each section. */
 export function cardsOf(svg: string): Map<string, Said> {
@@ -21,8 +17,8 @@ export function cardsOf(svg: string): Map<string, Said> {
     for (const [, role, content] of body!.matchAll(
       /<text [^>]*data-type-role="([\w-]+)"[^>]*>([^<]*)<\/text>/g,
     ))
-      if (role === 'legend') said.set((label = unescape(content!)), []);
-      else if (role === 'label') said.get(label)?.push(unescape(content!));
+      if (role === 'legend') said.set((label = unescaped(content!)), []);
+      else if (role === 'label') said.get(label)?.push(unescaped(content!));
     cards.set(id!, said);
   }
   return cards;
