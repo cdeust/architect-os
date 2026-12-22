@@ -60,17 +60,14 @@ export const ProfileTemplateSchema = z.strictObject({
   srt: SrtSettingsSchema.superRefine(({ filesystem }, ctx) => {
     for (const path of SHARED_BY_SRT)
       if (!filesystem.denyWrite.includes(path))
-        ctx.addIssue({ code: 'custom', message: `denyWrite : ${path}, ouvert par srt, n'est pas refermé` });
+        ctx.addIssue(`denyWrite : ${path}, ouvert par srt, n'est pas refermé`);
   }),
   env: z.strictObject({
     pass: z.array(PassName),
     set: z.record(z.string(), z.string()).superRefine((set, ctx) => {
       // srt remplace le TMPDIR de l'enfant par cette variable, sinon par le dossier partagé (`generateProxyEnvVars`).
       if (set['CLAUDE_CODE_TMPDIR'] !== '${tmp}')
-        ctx.addIssue({
-          code: 'custom',
-          message: 'CLAUDE_CODE_TMPDIR : ${tmp} attendu, sinon srt donne /tmp/claude',
-        });
+        ctx.addIssue('CLAUDE_CODE_TMPDIR : ${tmp} attendu, sinon srt donne /tmp/claude');
       for (const [name, value] of Object.entries(set)) {
         if (!NAME.test(name) || /^(NO_PROXY|HTTPS?_PROXY|ALL_PROXY|NODE_OPTIONS)$/i.test(name))
           ctx.addIssue({ code: 'custom', message: `variable ${name}` });
