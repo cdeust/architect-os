@@ -10,8 +10,8 @@ Feature: one picture shows a request cross architect-os, Spec and Codebase, and 
   text, a shape over a text, a text out of the image, a text too small on a phone of 390 px), and the generator refuses
   a view with one of them, or with anything the check does not read.
 
-  Not shown by a scenario: that the example happened as drawn (journal §405 records the replay of Intent 384, §404 and
-  the runs of the loop the furthest hosted one), that two shapes with no text do not touch, and what a font outside the
+  Not shown by a scenario: that the example happened as drawn (journal §405 records the replay of Intent 384, §401 its
+  refusal on GitHub and §397 the furthest hosted run), that two shapes with no text do not touch, and what a font outside the
   stacks of features/support/paper-kit.ts would draw. It is under features/arch, which the mutation profile leaves out;
   why is written in cucumber.mjs.
 
@@ -66,6 +66,8 @@ Feature: one picture shows a request cross architect-os, Spec and Codebase, and 
         | a text in its frame, clear of a line | <rect x="20" y="20" width="300" height="60" fill="#ffffff" stroke="#000000" stroke-width="1"/><text x="40" y="56" data-type-role="legend">clear</text><path d="M20 120H300" stroke="#000000" stroke-width="1" fill="none"/> |
         | a line four units under a descender | <path d="M20 69H200" stroke="#000000" stroke-width="1" fill="none"/><text x="40" y="60" data-type-role="legend">page</text> |
         | a text in its disc | <circle cx="60" cy="60" r="25" fill="#ffffff"/><text x="60" y="66" text-anchor="middle" data-type-role="legend">6</text> |
+        | an outline with no colour drawn around a text | <text x="40" y="60" data-type-role="legend">framed</text><rect x="20" y="20" width="300" height="60" fill="none" stroke="#000000" stroke-width="1"/> |
+        | a shape that starts before the image | <rect x="-5" y="20" width="20" height="9" fill="#ffffff"/> |
         | a shape of the motion that crosses a text | <text x="40" y="60" data-type-role="legend">still</text><g class="motion">\n<circle cx="50" cy="55" r="9" fill="#ffffff"/>\n</g> |
 
     Scenario Outline: <case>
@@ -80,6 +82,7 @@ Feature: one picture shows a request cross architect-os, Spec and Codebase, and 
         | the closing side of a path on a text | <path d="M20 20H200V100Z" stroke="#000000" stroke-width="1" fill="none"/><text x="100" y="66" data-type-role="legend">side</text> | an edge of a path runs on "side" |
         | a ring on a text | <circle cx="60" cy="60" r="20" fill="none" stroke="#000000" stroke-width="1"/><text x="60" y="66" text-anchor="middle" data-type-role="legend">wide</text> | an edge of a circle runs on "wide" |
         | a line two units under a descender | <path d="M20 67H200" stroke="#000000" stroke-width="1" fill="none"/><text x="40" y="60" data-type-role="legend">page</text> | an edge of a path runs on "page" |
+        | a line not quite three units under a descender | <path d="M20 67.6H200" stroke="#000000" stroke-width="1" fill="none"/><text x="40" y="60" data-type-role="legend">page</text> | an edge of a path runs on "page" |
         | a line two units over a capital | <path d="M20 43H200" stroke="#000000" stroke-width="1" fill="none"/><text x="40" y="60" data-type-role="legend">Page</text> | an edge of a path runs on "Page" |
         | a line two units before a text | <path d="M38 20V100" stroke="#000000" stroke-width="1" fill="none"/><text x="40" y="60" data-type-role="legend">page</text> | an edge of a path runs on "page" |
         | a line two units after a text | <path d="M42 20V100" stroke="#000000" stroke-width="1" fill="none"/><text x="40" y="60" text-anchor="end" data-type-role="legend">pa</text> | an edge of a path runs on "pa" |
@@ -99,9 +102,12 @@ Feature: one picture shows a request cross architect-os, Spec and Codebase, and 
         | a text past the top of the image | <text x="40" y="10" data-type-role="legend">outside</text> | "outside" leaves the image |
         | a text past the foot of the image | <text x="40" y="398" data-type-role="legend">outside</text> | "outside" leaves the image |
         | a text turned upward, on a line | <path d="M20 200H200" stroke="#000000" stroke-width="1" fill="none"/><text x="60" y="260" data-type-role="badge" transform="rotate(-90 60 260)">upward text</text> | an edge of a path runs on "upward text" |
+        | the capitals of a text turned upward, on a line | <path d="M44 200V300" stroke="#000000" stroke-width="1" fill="none"/><text x="60" y="260" data-type-role="badge" transform="rotate(-90 60 260)">up</text> | an edge of a path runs on "up" |
         | a text turned another way | <text x="60" y="260" transform="rotate(-45 60 260)" data-type-role="legend">slanted</text> | "slanted" is turned in a way this check does not read |
         | a text with no place | <text y="60" data-type-role="legend">nowhere</text> | "nowhere" has no plain number for "x" |
         | a text anchored by another word | <text x="60" y="60" text-anchor="centre" data-type-role="legend">where</text> | "where" is anchored in a way this check does not read |
+        | a text anchored by a word of the language | <text x="60" y="60" text-anchor="constructor" data-type-role="legend">where</text> | "where" is anchored in a way this check does not read |
+        | a text in the motion | <g class="motion">\n<text x="60" y="60" data-type-role="legend">passing</text>\n</g> | the motion holds a text |
         | a text in another size than its role | <text x="60" y="60" font-size="60" data-type-role="legend">big</text> | "big" is not in the size of its role |
         | a text in parts | <text x="40" y="60" data-type-role="legend"><tspan>part</tspan></text> | the figure holds "tspan", which this check does not read |
         | an ellipse | <ellipse cx="60" cy="60" rx="9" ry="9"/> | the figure holds "ellipse", which this check does not read |
@@ -113,12 +119,18 @@ Feature: one picture shows a request cross architect-os, Spec and Codebase, and 
         | an outline with no thickness | <path d="M20 20H30" stroke="#000000" fill="none"/> | a path has no plain number for "stroke-width" |
         | a path the check does not read | <path d="M20 20A5 5 0 0 1 30 30" stroke="#000000" stroke-width="1" fill="none"/> | a path is drawn in a way this check does not read |
         | a relative path | <path d="M20 20h30" stroke="#000000" stroke-width="1" fill="none"/> | a path is drawn in a way this check does not read |
+        | a path with two points for one | <path d="M20 20 30 40" stroke="#000000" stroke-width="1" fill="none"/> | a path is drawn in a way this check does not read |
         | a shape that is moved | <rect x="0" y="0" width="9" height="9" transform="translate(9 9)"/> | a rect holds "transform", which this check does not read |
         | a group that is moved | <g transform="translate(9 9)"></g> | a g holds "transform", which this check does not read |
         | a tag this check cannot part | <g id=a></g> | this check does not read "<g id=a></g></svg>" |
 
-    Scenario: a figure as wide as the older views is refused for a phone
-      Then a figure 1600 units wide is refused, because "the smallest text is 4.6 px on a phone, 10 px at least"
+    Scenario Outline: a figure too wide for a phone is refused
+      Then a figure <width> units wide is refused, because "the smallest text is <seen> px on a phone, 10 px at least"
+
+      Examples:
+        | width | seen |
+        | 1600  | 4.6  |
+        | 770   | 9.6  |
 
     Scenario: a figure that does not say its size is refused
       Then a figure with no viewBox is refused, because "the figure has no viewBox from 0 0"

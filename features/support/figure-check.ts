@@ -6,9 +6,9 @@ import { MOTION_STYLE, measure, type PaperRole, type Scale } from './paper-kit.j
 // in a mockup that every other check accepted (journal §409); this reads the figure the way that eye did.
 //
 // It reads the elements and the attributes that READ names, their numbers written plainly, and the paths in absolute M,
-// L, H, V, Q, C and Z. Anything else is refused by name, never skipped. Two parts are left out, both held by
-// features/scripts/architecture-loop.py: the defs, and the group of class motion, which comes and goes and holds no
-// text; and the one style sheet, which only hides that group. The width of a text is the widest of the fonts of its stack, so what holds here holds in each of them;
+// L, H, V, Q, C and Z. Anything else is refused by name, never skipped. Three parts are left out: the defs and the one style
+// sheet, held by features/scripts/architecture-loop.py, and the group of class motion, which comes and goes: a text in
+// it is refused. The width of a text is the widest of the fonts of its stack, so what holds here holds in each of them;
 // its height takes the capital and the descender of those fonts. A round corner is read as a square one.
 
 /** The screen of the phone the founder reads the README on, in px, and the smallest text it must show. */
@@ -53,6 +53,7 @@ const READ: Readonly<Record<string, readonly string[]>> = {
   path: ['d', ...SHAPE],
 };
 const TAG = /<(\/?)([\w:-]+)((?:\s+[\w:-]+="[^"]*")*)\s*\/?>([^<]*)/g;
+const MOTION = /<g class="motion">[\s\S]*?\n<\/g>/;
 const NUMBER = /^-?\d+(\.\d+)?$/;
 
 const touch = (a: Box, b: Box, gap: number) =>
@@ -143,7 +144,8 @@ export function figureDefects(svg: string, scale: Scale): string[] {
     .replace(/<!--[\s\S]*?-->/, '')
     .replace(`<style>${MOTION_STYLE}</style>`, '')
     .replace(/<defs>[\s\S]*?<\/defs>/, '')
-    .replace(/<g class="motion">[\s\S]*?\n<\/g>/, '');
+    .replace(MOTION, '');
+  if (MOTION.exec(svg)?.[0].includes('<text')) defects.push('the motion holds a text');
   const texts: Text[] = [];
   const shapes: Shape[] = [];
   let end = 0;
@@ -180,6 +182,13 @@ export function figureDefects(svg: string, scale: Scale): string[] {
 const notNumber = (read: ReadonlyMap<string, string>, keys: readonly string[]) =>
   keys.find((key) => !NUMBER.test(read.get(key) ?? ''));
 
+/** The part of a text that stands before its x, by its anchor. */
+const SHARE = new Map([
+  ['start', 0],
+  ['middle', 0.5],
+  ['end', 1],
+]);
+
 function readText(read: ReadonlyMap<string, string>, said: string, at: number, scale: Scale): Text | string {
   const role = read.get('data-type-role') as PaperRole;
   const width = role in scale ? measure(said, role, scale) : undefined;
@@ -190,7 +199,7 @@ function readText(read: ReadonlyMap<string, string>, said: string, at: number, s
   if (read.get('font-size') !== String(size)) return `"${said}" is not in the size of its role`;
   const [x, y] = [Number(read.get('x')), Number(read.get('y'))];
   const anchor = read.get('text-anchor') ?? 'start';
-  const share = { start: 0, middle: 0.5, end: 1 }[anchor];
+  const share = SHARE.get(anchor);
   if (share === undefined) return `"${said}" is anchored in a way this check does not read`;
   const before = share * width;
   const [up, down] = [ASCENT * size, DESCENT * size];

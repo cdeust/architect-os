@@ -96,7 +96,7 @@ Then(/^a figure that holds '([^']*)' has no defect$/, function (held: string) {
   assert.deepEqual(figureDefects(figure(held), PORTRAIT), []);
 });
 
-Then(/^a figure that holds '(.*)' is refused, because '(.*)'$/, function (held: string, defect: string) {
+Then(/^a figure that holds '([^']*)' is refused, because '(.*)'$/, function (held: string, defect: string) {
   assert.ok(
     figureDefects(figure(held), PORTRAIT).includes(defect),
     figureDefects(figure(held), PORTRAIT).join('\n'),
