@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
-- A synchronous launch of Node could wait for ever on macOS for a program given an input longer than 65536 bytes ([journal 417](docs/design/journal/417.md)). `withInput` now gives every input as a private file, and a rule refuses the option `input` in the whole repository. The guard of the checkout, the git calls of the host, the state journal, the specimens, the delivery and the lease of the gate were exposed.
+- A synchronous launch of Node could wait for ever on macOS for a program given an input longer than 65536 bytes ([journal 417](docs/design/journal/417.md)). `withInput` now gives the input of every synchronous launch as a private file without a name, and a rule refuses the option `input` in every TypeScript and JavaScript file but `bench/child-input/measure.mjs`, which measures the wait. The guard of the checkout, the git calls of the host, the state journal, the specimens, the delivery and the lease of the gate were exposed.
 
 - Hosted Ubuntu jobs restrict APT to the Ubuntu archive for sandbox tools and add the signed PostgreSQL archive only for database packages. An unrelated runner repository had returned HTTP 403 before the first functional shard started.
 

@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { withInput } from '../src/child-input.js';
 
@@ -9,8 +9,8 @@ export function gitInFixture(directory: string, args: readonly string[]): string
 
 /** The same Git, its output as the bytes Git wrote: a path that is not UTF-8 is not rewritten. */
 export function gitBytesInFixture(directory: string, args: readonly string[], input?: Buffer): Buffer {
-  return withInput(input, (stdin) =>
-    execFileSync('/usr/bin/git', args, {
+  const ran = withInput(input, (stdin) =>
+    spawnSync('/usr/bin/git', args, {
       cwd: directory,
       stdio: [stdin],
       env: {
@@ -23,6 +23,8 @@ export function gitBytesInFixture(directory: string, args: readonly string[], in
       },
     }),
   );
+  if (ran.status !== 0) throw new Error(`git ${args.join(' ')}: ${String(ran.error ?? ran.stderr)}`);
+  return ran.stdout;
 }
 
 /** Two independent ignore files. On Linux, lossy UTF-8 would give both parent directories the same name. */

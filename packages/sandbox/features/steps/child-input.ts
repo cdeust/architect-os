@@ -1,37 +1,64 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { fstatSync, mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs';
+import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
+import crypto from 'node:crypto';
+import fs, {
+  fstatSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { mock } from 'node:test';
 import { withInput } from '../../src/child-input.js';
 import { Given, Then, When, stored, type SandboxWorld } from './helpers.js';
 
 // The scenarios of child-input.feature. The temporary directory of each is its own: what a launch leaves is seen there.
 
-/** What the program finds on its standard input: the file (type, names, access), then its bytes in hexadecimal. */
+/** What the program finds on its standard input: the file (type, names, mode), then its bytes in hexadecimal. */
 const READER = [
-  'import fcntl, json, os, stat, sys',
+  'import json, os, stat, sys',
   'seen = os.fstat(0)',
   'print(json.dumps({"regular": stat.S_ISREG(seen.st_mode), "names": seen.st_nlink,',
-  '  "access": fcntl.fcntl(0, fcntl.F_GETFL) & os.O_ACCMODE,',
-  '  "bytes": sys.stdin.buffer.read().hex()}))',
+  '  "mode": oct(stat.S_IMODE(seen.st_mode)), "bytes": sys.stdin.buffer.read().hex()}))',
 ].join('\n');
 
 interface Seen {
   regular: boolean;
   names: number;
-  access: number;
+  mode: string;
   bytes: string;
 }
 
 interface Launch {
   input: string | Buffer | undefined;
   given: (number | 'ignore')[];
-  seen?: Seen;
+  /** The names the file of the input still had when each of its writes began. */
+  namesAtWrite: number[];
+  descriptors: { before: number; after: number };
+  ran?: SpawnSyncReturns<string>;
   error?: unknown;
 }
 
+type Write = (fd: number, bytes: Buffer, from: number, length: number, at: number) => number;
+
 const launchOf = (world: SandboxWorld) => stored<Launch>(world, 'launch given an input');
+
+const seenBy = (world: SandboxWorld): Seen => {
+  const { ran, error } = launchOf(world);
+  assert.ifError(error);
+  assert.ok(ran);
+  assert.equal(ran.status, 0, ran.stderr);
+  return JSON.parse(ran.stdout) as Seen;
+};
+
+/** How many descriptors this process holds open (`/dev/fd` lists them on Linux and macOS). */
+const openDescriptors = (): number => readdirSync('/dev/fd').length;
 
 function inputNamed(name: string): string | Buffer | undefined {
   if (name === 'no input') return undefined;
@@ -48,6 +75,8 @@ function inputNamed(name: string): string | Buffer | undefined {
 
 /** The temporary directory of this process, the scenario's own until it ends. */
 function ownTemporaryDirectory(world: SandboxWorld): string {
+  const known = world.state['temporary directory of the input'];
+  if (known !== undefined) return known as string;
   const before = process.env['TMPDIR'];
   const directory = realpathSync(mkdtempSync(join(tmpdir(), 'aos-child-input-')));
   process.env['TMPDIR'] = directory;
@@ -60,35 +89,86 @@ function ownTemporaryDirectory(world: SandboxWorld): string {
   return directory;
 }
 
-function launch(world: SandboxWorld, name: string, start: (stdin: number | 'ignore') => Seen): void {
-  if (world.state['temporary directory of the input'] === undefined) ownTemporaryDirectory(world);
-  const run: Launch = { input: inputNamed(name), given: [] };
+/** Runs `start` through withInput under a mask that hides no mode, each write of the file watched, then as `write` does. */
+function launch(
+  world: SandboxWorld,
+  name: string,
+  start: (stdin: number | 'ignore') => SpawnSyncReturns<string>,
+): void {
+  ownTemporaryDirectory(world);
+  const real = fs.writeSync as Write;
+  const write = (world.state['write of the input'] as ((real: Write) => Write) | undefined)?.(real) ?? real;
+  const before = openDescriptors();
+  const run: Launch = {
+    input: inputNamed(name),
+    given: [],
+    namesAtWrite: [],
+    descriptors: { before, after: before },
+  };
   world.state['launch given an input'] = run;
+  const watched = mock.method(fs, 'writeSync', ((fd, bytes, from, length, at) => {
+    run.namesAtWrite.push(fstatSync(fd).nlink);
+    return write(fd, bytes, from, length, at);
+  }) as Write as typeof fs.writeSync);
+  syncBuiltinESMExports();
+  const mask = process.umask(0);
   try {
-    run.seen = withInput(run.input, (stdin) => {
+    run.ran = withInput(run.input, (stdin) => {
       run.given.push(stdin);
       return start(stdin);
     });
   } catch (error) {
     run.error = error;
+  } finally {
+    process.umask(mask);
+    watched.mock.restore();
+    syncBuiltinESMExports();
   }
+  run.descriptors.after = openDescriptors();
 }
 
 Given('the temporary directory of the input does not exist', function (this: SandboxWorld) {
   rmSync(ownTemporaryDirectory(this), { recursive: true });
 });
 
+Given(
+  'the file of the input takes at most {int} bytes at a time',
+  function (this: SandboxWorld, most: number) {
+    this.state['write of the input'] =
+      (real: Write): Write =>
+      (fd, bytes, from, length, at) =>
+        real(fd, bytes, from, Math.min(length, most), at);
+  },
+);
+
+Given('the file of the input takes no byte, for the volume is full', function (this: SandboxWorld) {
+  this.state['write of the input'] = (): Write => () => {
+    throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
+  };
+});
+
+Given('a link to another file waits under the name of the input', function (this: SandboxWorld) {
+  const directory = ownTemporaryDirectory(this);
+  const name = '00000000-0000-4000-8000-000000000000';
+  const drawn = mock.method(crypto, 'randomUUID', () => name);
+  syncBuiltinESMExports();
+  this.cleanups.push(() => {
+    drawn.mock.restore();
+    syncBuiltinESMExports();
+  });
+  writeFileSync(join(directory, 'other'), 'as it was');
+  symlinkSync(join(directory, 'other'), join(directory, `aos-input-${name}`));
+});
+
 When(/^a program is given (.+) as its input$/, function (this: SandboxWorld, name: string) {
-  launch(this, name, (stdin) => {
-    const ran = spawnSync('/usr/bin/python3', ['-I', '-c', READER], {
+  launch(this, name, (stdin) =>
+    spawnSync('/usr/bin/python3', ['-I', '-c', READER], {
       stdio: [stdin],
       env: {},
       encoding: 'utf8',
       maxBuffer: 1 << 24,
-    });
-    assert.equal(ran.status, 0, ran.stderr);
-    return JSON.parse(ran.stdout) as Seen;
-  });
+    }),
+  );
 });
 
 When(/^a launch given (.+) throws "([^"]+)"$/, function (this: SandboxWorld, name: string, message: string) {
@@ -98,18 +178,20 @@ When(/^a launch given (.+) throws "([^"]+)"$/, function (this: SandboxWorld, nam
 });
 
 Then('the program read exactly these bytes', function (this: SandboxWorld) {
-  const { input, seen, error } = launchOf(this);
-  assert.ifError(error);
-  assert.equal(seen?.bytes, Buffer.from(input ?? '').toString('hex'));
+  assert.equal(seenBy(this).bytes, Buffer.from((launchOf(this).input ?? '') as string).toString('hex'));
 });
 
-Then('its input was a regular file without a name, opened to be read', function (this: SandboxWorld) {
-  const { regular, names, access } = launchOf(this).seen!;
-  assert.deepEqual({ regular, names, access }, { regular: true, names: 0, access: 0 });
+Then('its input was a regular file of mode 600 without a name', function (this: SandboxWorld) {
+  const { regular, names, mode } = seenBy(this);
+  assert.deepEqual({ regular, names, mode }, { regular: true, names: 0, mode: '0o600' });
+});
+
+Then('no byte of the input was written while the file had a name', function (this: SandboxWorld) {
+  assert.deepEqual(launchOf(this).namesAtWrite, [0]);
 });
 
 Then('no file is left in the temporary directory', function (this: SandboxWorld) {
-  assert.deepEqual(readdirSync(stored<string>(this, 'temporary directory of the input')), []);
+  assert.deepEqual(readdirSync(ownTemporaryDirectory(this)), []);
 });
 
 Then('the launch was given {string}', function (this: SandboxWorld, given: string) {
@@ -126,12 +208,23 @@ Then('the descriptor of the input is closed', function (this: SandboxWorld) {
   assert.throws(() => fstatSync(descriptor as number), { code: 'EBADF' });
 });
 
+Then('the descriptors of this process are as many as before', function (this: SandboxWorld) {
+  const { before, after } = launchOf(this).descriptors;
+  assert.equal(after, before);
+});
+
+Then('the other file is as it was', function (this: SandboxWorld) {
+  assert.equal(readFileSync(join(ownTemporaryDirectory(this), 'other'), 'utf8'), 'as it was');
+});
+
 Then(
-  'no program was started, for the call {string} failed with {string}',
-  function (this: SandboxWorld, syscall: string, code: string) {
-    const { given, error } = launchOf(this);
+  'no program was started: no status, no output, and the error {string}',
+  function (this: SandboxWorld, code: string) {
+    const { given, ran, error } = launchOf(this);
+    assert.ifError(error);
     assert.deepEqual(given, []);
-    const { syscall: failed, code: reason } = error as NodeJS.ErrnoException;
-    assert.deepEqual({ syscall: failed, code: reason }, { syscall, code });
+    const { status, stdout, stderr, error: reason } = ran!;
+    assert.deepEqual({ status, stdout, stderr }, { status: null, stdout: null, stderr: null });
+    assert.equal((reason as NodeJS.ErrnoException).code, code);
   },
 );
