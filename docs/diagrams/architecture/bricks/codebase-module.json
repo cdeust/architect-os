@@ -3,7 +3,7 @@
   "slot": 11,
   "title": "Codebase as a sandboxed module",
   "status": "next",
-  "text": "Built for the files of a Plan (§276). Left: the tree read only and the state under the runtime once a release carries the flags, its brief passed to Spec as data, then review and scouts.",
+  "text": "Built for the files of a Plan (§276) and the declarations an Intent points to, passed to Define as data (§405). Left: the read-only and state flags of 0.16.0, then review and scouts.",
   "practice": {
     "name": "Plan mode",
     "pages": "p. 19-20"
