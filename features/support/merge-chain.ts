@@ -25,6 +25,7 @@ export interface Step {
 export interface Job {
   needs?: string | string[];
   if?: string;
+  'timeout-minutes'?: number;
   environment?: unknown;
   permissions?: unknown;
   outputs?: Record<string, string>;

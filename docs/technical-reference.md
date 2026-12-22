@@ -372,7 +372,7 @@ client --> gateway --> module (srt, MCP on stdio)      a data tool
 | `baseline/`, `bench/` | Measurements and trials, outside production.                                                                                                                  |
 | `docs/`               | Architecture, design notes, the experiment log, testing.                                                                                                      |
 
-The architecture is enforced, not just described: `./aos -- npm run arch` fails on a wrong layer import, a cross-component import, `pg` outside `data/src/infrastructure`, an import of `node:child_process` outside `packages/sandbox` and three files named in the rule, the agent SDK outside a worker, the MCP SDK outside presentation and infrastructure, or a cycle.
+The architecture is enforced, not just described: `./aos -- npm run arch` fails on a wrong layer import, a cross-component import, `pg` outside `data/src/infrastructure`, an import of `node:child_process` outside `packages/sandbox` and the files the rule names, the agent SDK outside a worker, the MCP SDK outside presentation and infrastructure, or a cycle.
 
 ## The first realisation, removed
 

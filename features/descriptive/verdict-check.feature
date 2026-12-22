@@ -41,6 +41,9 @@ Feature: the merge chain posts the verdict as a check of the GitHub App, then me
         | merge   | checks out the whole repository                |
         | verdict | restores a cache of packages                   |
         | merge   | installs the packages                          |
+        | resolve | has no time limit                              |
+        | verdict | has no time limit                              |
+        | merge   | has no time limit                              |
         | resolve | may write the contents                         |
         | resolve | may write the pull requests                    |
         | verdict | names no environment                           |
@@ -62,12 +65,14 @@ Feature: the merge chain posts the verdict as a check of the GitHub App, then me
         | merge   | passes on the head as the tested commit        |
         | merge   | reads no review                                |
 
-  Rule: the jobs after the resolver run on what it decided, and post or merge on a first attempt only
+  Rule: the jobs after the resolver run on what it decided, and only a first attempt posts or merges
 
     A re-run replays the file of its first attempt with the key, so only a first attempt posts. A re-run of failed jobs
     runs them and the jobs that need them, and the jobs it does not run keep their outputs ("Re-running workflows and
-    jobs", docs.github.com): a merge needs a first attempt too. A pull request already merged is passed on at any
-    attempt, which merges nothing. GitHub adds success() to a condition with no function of status over the whole chain
+    jobs", docs.github.com). The job merge runs on such a re-run, where its program merges nothing: it passes on the
+    commit an attempt merged before it failed, or is red (tools/workflow-programs/features/programs.feature). Skipped,
+    it would leave that commit without a test under a green run. A pull request already merged is passed on at any
+    attempt. GitHub adds success() to a condition with no function of status over the whole chain
     of needs: verdict, skipped for a pull request already merged, would skip test and close-issues, which name only
     merge (actions/runner#2205). The job verdict says it posted only once its check is posted: a stale decision ends in
     success and posts nothing, and a job that fails or is cancelled after its post says it posted; the merge needs both.
@@ -86,7 +91,7 @@ Feature: the merge chain posts the verdict as a check of the GitHub App, then me
         | success      | block          |       | 1       |                                                    | success                  |       | verdict                         |
         | success      | approve        | true  | 2       |                                                    | success                  | true  | none                            |
         | success      | block          |       | 2       |                                                    | success                  |       | none                            |
-        | success      | approve        | true  | 2       | verdict:success                                    |                          | true  | none                            |
+        | success      | approve        | true  | 2       | verdict:success                                    |                          | true  | merge test close-issues         |
         | success      | approve        | true  | 2       | verdict:success merge:success close-issues:success |                          | true  | test                            |
         | success      | already-merged |       | 1       |                                                    |                          | true  | merge test close-issues         |
         | success      | already-merged |       | 1       |                                                    |                          | false | merge close-issues              |
@@ -109,7 +114,7 @@ Feature: the merge chain posts the verdict as a check of the GitHub App, then me
         | success      | approve        | true  | 1       |                              | cancelled, after posting | true  | verdict                         |
         | success      | block          |       | 1       |                              | success                  |       | verdict                         |
         | success      | approve        | true  | 2       |                              | success                  | true  | none                            |
-        | success      | approve        | true  | 2       | verdict:success              |                          | true  | none                            |
+        | success      | approve        | true  | 2       | verdict:success              |                          | true  | merge test close-issues         |
         | success      | already-merged |       | 1       |                              |                          | true  | merge test close-issues         |
         | success      | none (a wait)  |       | 1       |                              |                          |       | none                            |
         | failure      | approve        | true  | 1       |                              | success                  | true  | none                            |
@@ -124,7 +129,7 @@ Feature: the merge chain posts the verdict as a check of the GitHub App, then me
         | whose merge does not wait for the verdict         |
         | whose merge runs on a block                       |
         | whose merge runs while the merge waits            |
-        | whose merge merges on a re-run                    |
+        | whose merge is skipped on a re-run of failed jobs |
         | whose merge runs unless the verdict failed        |
         | whose merge runs though nothing was posted        |
         | whose merge runs whatever the verdict ended       |

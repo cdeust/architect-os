@@ -366,6 +366,19 @@ Feature: The programs of the merge chain (application and composition root, over
       Then the program ends with 0, its last line "PR #7: Already merged, confirmed by the resolver; SHA 3333333333333333333333333333333333333333", its error "(none)" and its outputs "tested_sha=3333333333333333333333333333333333333333\nrun_tests=false\npr_number=7\nreason=Already merged, confirmed by the resolver\n"
       And the forge was asked 0 times
 
+    Scenario: a re-run merges nothing, and passes on the commit an earlier attempt merged before it failed
+      An attempt can fail after GitHub merged: the answer of the PUT is lost, or the read that confirms it fails. The
+      commit is on main and no push run judges it, so the re-run hands it to its test.
+      When the program "merge" runs on "a re-run after a merge that was not confirmed"
+      Then the program ends with 0, its last line "PR #7: Test the commit an earlier attempt merged; SHA 3333333333333333333333333333333333333333", its error "(none)" and its outputs "tested_sha=3333333333333333333333333333333333333333\nrun_tests=true\npr_number=7\nreason=Test the commit an earlier attempt merged\n"
+      And the forge was asked, with the token of each call, in this order:
+        | job-token | GET | /repos/o/r/pulls/7 |
+
+    Scenario: a re-run on a pull request still open asks for no merge
+      When the program "merge" runs on "a re-run on a pull request still open"
+      Then the forge was asked, with the token of each call, in this order:
+        | job-token | GET | /repos/o/r/pulls/7 |
+
     Scenario: the job merge reads the approval of the owner, then the review, right before the PUT
       When the program "merge" runs on "no approval"
       Then the forge was asked, with the token of each call, in this order:
@@ -424,5 +437,9 @@ Feature: The programs of the merge chain (application and composition root, over
         | labels that are not a list                      | an answer that is not a list                                                                                                                                   |
         | the approvals refused                           | GitHub GET /repos/o/r/pulls/7/reviews?per_page=100&page=1: HTTP 403                                                                                            |
         | a review list refused                           | GitHub GET /repos/o/r/actions/workflows/claude-review.yml/runs?event=workflow_run&branch=main&created=%3E%3D2026-12-01T09:00:00Z&per_page=100&page=1: HTTP 500 |
+        | a re-run on a pull request still open | a re-run merges nothing: approve the head again, or complete its gate or its review again |
+        | a re-run after a merge into another branch | PR base is not this main |
+        | a re-run after a merge whose commit is short | GitHub did not return a full commit SHA |
+        | no run attempt | the step sets no GITHUB_RUN_ATTEMPT |
         | no token                                        | GH_TOKEN is required                                                                                                                                           |
         | a repository that is not a name                 | invalid repository                                                                                                                                             |

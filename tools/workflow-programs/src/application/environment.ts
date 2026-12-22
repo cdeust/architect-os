@@ -6,6 +6,7 @@ export type Environment = Readonly<Record<string, string | undefined>>;
 export const REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const NUMBER = /^[1-9][0-9]{0,9}$/;
 const SHA = /^[0-9a-f]{40}$/;
+const ATTEMPT = /^[1-9][0-9]{0,4}$/;
 
 /** A variable the step must set; without it the program fails, it never waits. */
 export function needed(environment: Environment, name: string): string {
@@ -32,3 +33,7 @@ export const headOf = (environment: Environment): string =>
 
 export const testedOf = (environment: Environment): string =>
   checked(environment, 'TESTED_SHA', SHA, 'invalid tested SHA');
+
+/** Whether this is a re-run: the runner numbers the attempts of a run from 1. */
+export const isRerun = (environment: Environment): boolean =>
+  checked(environment, 'GITHUB_RUN_ATTEMPT', ATTEMPT, 'invalid run attempt') !== '1';

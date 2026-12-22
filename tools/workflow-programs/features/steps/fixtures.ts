@@ -199,6 +199,7 @@ export function baseScenario(): Scenario {
       GITHUB_OUTPUT: '/runner/output',
       GITHUB_SERVER_URL: 'https://github.com',
       GITHUB_RUN_ID: '77',
+      GITHUB_RUN_ATTEMPT: '1',
       GH_TOKEN: 'job-token',
       CHECKS_TOKEN: 'app-token',
       PR_NUMBER: '7',

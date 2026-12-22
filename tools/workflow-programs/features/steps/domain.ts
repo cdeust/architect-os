@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { headOf, pullRequestOf, repositoryOf } from '../../src/application/environment.js';
+import { headOf, isRerun, pullRequestOf, repositoryOf } from '../../src/application/environment.js';
 import { EffectiveJobs, pushCoversCommit, validateRun } from '../../src/domain/gate-run.js';
 import { type Fields, canonical, get, isEmpty, same, show } from '../../src/domain/json.js';
 import {
@@ -58,6 +58,7 @@ const READERS: Readonly<Record<string, (input: never) => unknown>> = {
   'the repository of the step': (value: string) => repositoryOf({ GITHUB_REPOSITORY: value }),
   'the pull request of the step': (value: string) => pullRequestOf({ PR_NUMBER: value }),
   'the head of the step': (value: string) => headOf({ HEAD_SHA: value }),
+  'whether this attempt is a re-run': (value: string) => isRerun({ GITHUB_RUN_ATTEMPT: value }),
   'whether this names a review': (value: string) => isReview(value),
   'whether this value is empty': (value: unknown) => isEmpty(value),
 };

@@ -69,9 +69,13 @@ const DECIDED = {
 const written = (step: string, names: string[]): Record<string, string> =>
   Object.fromEntries(names.map((name) => [name, `\${{ steps.${step}.outputs.${name} }}`]));
 
-/** Each job as decided, without its condition, its runner and its time limit, which the rules below play. */
+/**
+ * Each job as decided, its time limit included: without one, a call that never answers holds a job for the six hours
+ * GitHub gives it. Its condition is played below, and features/descriptive/workflows.feature holds its runner.
+ */
 const SHAPES: Record<string, Job> = {
   resolve: {
+    'timeout-minutes': 5,
     permissions: { contents: 'read', 'pull-requests': 'read', actions: 'read', attestations: 'read' },
     outputs: written('resolve', [
       'decision',
@@ -94,6 +98,7 @@ const SHAPES: Record<string, Job> = {
   },
   verdict: {
     needs: 'resolve',
+    'timeout-minutes': 5,
     environment: 'verdict',
     permissions: { contents: 'read', 'pull-requests': 'read', actions: 'read' },
     outputs: written('post', ['posted']),
@@ -123,6 +128,7 @@ const SHAPES: Record<string, Job> = {
   },
   merge: {
     needs: ['resolve', 'verdict'],
+    'timeout-minutes': 5,
     permissions: { contents: 'write', 'pull-requests': 'read', actions: 'read' },
     outputs: written('merge', ['tested_sha', 'run_tests', 'pr_number']),
     steps: [
@@ -145,12 +151,7 @@ const SHAPES: Record<string, Job> = {
 function assertShapes(workflow: string): void {
   const jobs = jobsOf(workflow);
   for (const [name, shape] of Object.entries(SHAPES)) {
-    const {
-      if: _condition,
-      'runs-on': _runner,
-      'timeout-minutes': _limit,
-      ...job
-    } = jobs[name] as Job & Record<string, unknown>;
+    const { if: _condition, 'runs-on': _runner, ...job } = jobs[name] as Job & Record<string, unknown>;
     assert.deepEqual(job, shape, `the job ${name} is not as journal 407 decided it`);
   }
 }
@@ -194,6 +195,10 @@ const SHAPE_BREAKS: Record<string, (yaml: string, job: string) => string> = {
     '          package-manager-cache: false\n',
     '          package-manager-cache: false\n      - run: npm ci\n',
   ),
+  'has no time limit': (yaml, job) => {
+    const at = yaml.indexOf('    timeout-minutes: 5', yaml.indexOf(`\n  ${job}:\n`));
+    return yaml.slice(0, at) + yaml.slice(yaml.indexOf('\n', at) + 1);
+  },
   'may write the contents': once('contents: read # the checkout', 'contents: write # the checkout'),
   'may write the pull requests': (yaml, job) =>
     job === 'resolve'
@@ -342,7 +347,10 @@ const CHAIN_BREAKS: Record<string, (yaml: string) => string> = {
     '(',
   ),
   'whose merge runs while the merge waits': once(" && needs.resolve.outputs.merge == 'true'\n", '\n'),
-  'whose merge merges on a re-run': once('          && github.run_attempt == 1\n', ''),
+  'whose merge is skipped on a re-run of failed jobs': once(
+    POSTED,
+    `\n          && github.run_attempt == 1${POSTED}`,
+  ),
   'whose merge runs unless the verdict failed': once(
     "needs.verdict.result == 'success'",
     "needs.verdict.result != 'failure'",

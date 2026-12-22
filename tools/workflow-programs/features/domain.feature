@@ -193,6 +193,13 @@ Feature: What the programs of the merge chain read (domain)
       | the head of the step         | "1111111111111111111111111111111111111111"  | 1111111111111111111111111111111111111111 |
       | the head of the step         | "11111111111111111111111111111111111111111" | refused: invalid head SHA                |
       | the head of the step         | "x1111111111111111111111111111111111111111" | refused: invalid head SHA                |
+      | whether this attempt is a re-run | "1" | false |
+      | whether this attempt is a re-run | "2" | true |
+      | whether this attempt is a re-run | "10" | true |
+      | whether this attempt is a re-run | "0" | refused: invalid run attempt |
+      | whether this attempt is a re-run | "x1" | refused: invalid run attempt |
+      | whether this attempt is a re-run | "1x" | refused: invalid run attempt |
+      | whether this attempt is a re-run | "" | refused: invalid run attempt |
       | whether this names a review  | "9/1"                                       | true                                     |
       | whether this names a review  | "50939826858/12"                            | true                                     |
       | whether this names a review  | "12/1x"                                     | false                                    |

@@ -5,13 +5,14 @@
 // Sources: https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request,
 // https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request
 import { fullSha, prIdentity } from '#workflow-programs/domain/gate-run.js';
-import { get, isRecord } from '#workflow-programs/domain/json.js';
+import { type Fields, get, isRecord } from '#workflow-programs/domain/json.js';
 import type { Forge } from '#workflow-programs/domain/ports.js';
 import { demand } from '#workflow-programs/domain/refusal.js';
 import { reviewOf } from '#workflow-programs/domain/review.js';
 import {
   type Environment,
   headOf,
+  isRerun,
   pullRequestOf,
   repositoryOf,
   testedOf,
@@ -36,6 +37,29 @@ function confirmed(environment: Environment, number: string): Readonly<Record<st
   };
 }
 
+/**
+ * A re-run merges nothing. It is started when an earlier attempt failed, and that one may have merged before it did (its
+ * answer lost, or the read that confirms it): the commit on main is then passed on to its test. Anything else is red.
+ */
+function mergedBefore(
+  pr: Fields,
+  repository: string,
+  head: string,
+  number: string,
+): Readonly<Record<string, string>> {
+  demand(
+    get(pr, 'merged') === true,
+    'a re-run merges nothing: approve the head again, or complete its gate or its review again',
+  );
+  prIdentity(pr, repository, head);
+  return {
+    tested_sha: fullSha(get(pr, 'merge_commit_sha')),
+    run_tests: 'true',
+    pr_number: number,
+    reason: 'Test the commit an earlier attempt merged',
+  };
+}
+
 export async function merge(
   environment: Environment,
   forge: Forge,
@@ -49,6 +73,7 @@ export async function merge(
   const path = `/repos/${repository}/pulls/${number}`;
   const pr = await forge.request('GET', path);
   demand(isRecord(pr), 'GitHub returned no pull request');
+  if (isRerun(environment)) return mergedBefore(pr, repository, head, number);
   // A person merged it meanwhile: the push of that merge starts the gate on main; nothing is left to this run.
   demand(get(pr, 'merged') !== true, MERGED_MEANWHILE);
   prIdentity(pr, repository, head);
