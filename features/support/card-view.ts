@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { AXIS, LEFT, WIDTH, box, disc, line, text, type Pen } from './card-kit.js';
+import { AXIS, IN, LEFT, WIDTH, box, disc, line, text, type Pen } from './card-kit.js';
 import { figureDefects } from './figure-check.js';
 import { PAPER, PORTRAIT, paperHead, round, wrapRole, type PaperRole } from './paper-kit.js';
 
@@ -71,9 +71,37 @@ export const placed = (y: number, block: Block): string[] => [
   '</g>',
 ];
 
+/** What a card says in plain words, in lines of running text, with the room under them. */
+export function prose(content: string, room: number, wrap: Wrap): Piece {
+  const lines = wrap(content, room, 'brick-text');
+  return {
+    height: LEAD * lines.length + 14,
+    draw: (y, pen) => lines.forEach((l, i) => pen(text(IN + 2, y + LEAD * i, 'brick-text', l, PAPER.text))),
+  };
+}
+
 /** The axis of the host behind the numbers of the cards, from the tops of the first and of the last. */
 export const axis = (first: number, last: number): string =>
   box(AXIS - 19, first - 14, 38, last + 30 - (first - 14), 19, PAPER.groundDeep);
+
+/** The cards of a view one under the other from `top`, behind them their axis, and where the last one ends. */
+export function column(top: number, cards: readonly Block[]): { lines: string[]; end: number } {
+  const tops: number[] = [];
+  let y = top;
+  for (const card of cards) {
+    tops.push(y);
+    y += card.height + GAP;
+  }
+  return {
+    lines: [
+      // Every measure the places come from, on one line, so that two changes of a height conflict (journal §410).
+      `<!-- the first card stands at ${top}, the cards are ${cards.map((c) => c.height).join(', ')} tall -->`,
+      axis(top, tops.at(-1)!),
+      ...cards.flatMap((card, i) => placed(tops[i]!, card)),
+    ],
+    end: y,
+  };
+}
 
 /** The whole view of `file` from its `lines`; what a reader would see go wrong in it goes to `reasons`. */
 export function viewOf(

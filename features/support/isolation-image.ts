@@ -5,12 +5,10 @@ import { ArchitectureRefused } from './architecture-files.js';
 import { Reader } from './architecture-reader.js';
 import { IN, IN_W, cardLines, disc, line, text, through, tick, type Pen } from './card-kit.js';
 import {
-  GAP,
-  LEAD,
-  axis,
+  column,
   heightOf,
   opening,
-  placed,
+  prose,
   stack,
   viewOf,
   wrapper,
@@ -267,14 +265,7 @@ function heard(s: Section): string {
 }
 
 function card(number: number, said: Said, sections: readonly Section[], wrap: Wrap): Block {
-  const role = wrap(said.role, IN_W - 2, 'brick-text');
-  const pieces: Piece[] = [
-    {
-      height: LEAD * role.length + 14,
-      draw: (y, pen) => role.forEach((l, i) => pen(text(IN + 2, y + LEAD * i, 'brick-text', l, PAPER.text))),
-    },
-    ...sections.map((s) => sectionPiece(s, wrap)),
-  ];
+  const pieces: Piece[] = [prose(said.role, IN_W - 2, wrap), ...sections.map((s) => sectionPiece(s, wrap))];
   const height = BODY + heightOf(pieces);
   const lines = cardLines(
     0,
@@ -301,18 +292,9 @@ function drawn(words: Words, made: Made, reasons: string[]): string {
   const lines: string[] = [];
   const pen: Pen = (...more) => lines.push(...more);
   top.draw(0, pen);
-  const tops: number[] = [];
-  let y = top.height + 20;
-  for (const c of cards) {
-    tops.push(y);
-    y += c.height + GAP;
-  }
-  // Every measure the places come from, on one line, so that two changes of a height conflict (journal §410).
-  pen(
-    `<!-- the first card stands at ${tops[0]}, the cards are ${cards.map((c) => c.height).join(', ')} tall -->`,
-  );
-  pen(axis(tops[0]!, tops.at(-1)!), ...cards.flatMap((c, i) => placed(tops[i]!, c)));
-  return viewOf(ISOLATION_IMAGE, words, y + 10, lines, reasons);
+  const { lines: drawnCards, end } = column(top.height + 20, cards);
+  pen(...drawnCards);
+  return viewOf(ISOLATION_IMAGE, words, end + 10, lines, reasons);
 }
 
 /** The whole view, from the six profiles and the words; refused, with every reason, when one of them is broken. */

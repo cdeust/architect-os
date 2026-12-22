@@ -8,6 +8,7 @@ import {
   type Brick,
   type Sources,
 } from './architecture-files.js';
+import { SQUARE, brickSquare, legendRow } from './brick-square.js';
 import {
   CARD,
   IN,
@@ -79,28 +80,13 @@ const RANK = 54;
 const BODY = 104;
 const LINK = 28;
 const LINK_X = IN + 116;
-const SQUARE = { w: 20, h: 22, step: 29, row: 32 };
 const PER_ROW = Math.floor((IN_W + SQUARE.step - SQUARE.w) / SQUARE.step);
 
-/** The order of the squares of a card, and what the legend says of each. */
-const SQUARES: readonly [Status, string][] = [
-  ['ready', 'on main, with its scenarios'],
-  ['gap', 'the practice asks for it, we lack it'],
-  ['next', 'decided, on the roadmap'],
-  ['n/a', 'does not apply, left out of the ready count'],
-];
-
-export function brickSquare(x: number, y: number, status: Status): string {
-  const { stroke, dash } = PAPER_LOOK[status];
-  return box(x, y, SQUARE.w, SQUARE.h, 5, status === 'next' ? WHITE : stroke, {
-    stroke,
-    width: 2,
-    ...(dash ? { dash } : {}),
-  });
-}
+/** The order of the squares of a card, and of the legend that says what each means. */
+const ORDER = ['ready', 'gap', 'next', 'n/a'] as const;
 
 function squares(own: readonly Brick[], c: PracticeCoverage): Piece {
-  const ordered = SQUARES.flatMap(([status]) =>
+  const ordered = ORDER.flatMap((status) =>
     own.filter((b) => b.status === status).sort((a, b) => a.id.localeCompare(b.id)),
   );
   const rows = Math.ceil(ordered.length / PER_ROW) * SQUARE.row;
@@ -233,15 +219,10 @@ function head(playbook: Playbook, wrap: Wrap): Piece {
   const top = opening(kicker, title, subtitle, wrap);
   const legend = top.height + 10;
   return {
-    height: legend + SQUARES.length * SQUARE.row + 14,
+    height: legend + ORDER.length * SQUARE.row + 14,
     draw(_, pen) {
       top.draw(0, pen);
-      SQUARES.forEach(([status, words], i) => {
-        const y = legend + i * SQUARE.row;
-        pen(brickSquare(LEFT + 1, y, status));
-        pen(text(LEFT + 34, y + 17, 'badge', status, PAPER_LOOK[status].word));
-        pen(text(LEFT + 104, y + 17, 'brick-text', words, PAPER.text));
-      });
+      ORDER.forEach((status, i) => pen(...legendRow(legend + i * SQUARE.row, status)));
     },
   };
 }

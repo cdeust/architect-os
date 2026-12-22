@@ -223,7 +223,7 @@ Feature: the catalogue of the architecture is generated from one file per brick,
       Examples:
         | view                                   | left | rule | dot |
         | docs/diagrams/architecture.svg         | 64   | 116  | 6   |
-        | docs/diagrams/overview.svg             | 64   | 116  | 6   |
+        | docs/diagrams/overview.svg             | 32   | 138  | 8   |
         | docs/diagrams/explain/e2e-feature.svg  | 32   | 138  | 8   |
         | docs/diagrams/explain/credentials.svg  | 32   | 138  | 8   |
         | docs/diagrams/explain/pr-to-main.svg   | 32   | 138  | 8   |
@@ -301,6 +301,7 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | a frame without its kicker                             | frame.json: the frame has no key "kicker" |
         | a kicker past its room                                 | frame.json: the kicker does not fit its room (1477 units, 1472 at most) |
         | a kicker with a character its font has no measure for  | frame.json: the kicker holds a character the measure of its font does not hold |
+        | a card name that holds the shape of a GitHub token     | docs/diagrams/architecture.svg: a text holds the shape of a credential, github-token |
         | a kicker that holds the shape of a GitHub token        | frame.json: a text holds the shape of a credential, github-token |
 
   Rule: two pull requests that change two different bricks, or two cards of an explanation, merge, and the merge is what the files give

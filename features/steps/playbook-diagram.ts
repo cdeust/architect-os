@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { brickSquare } from '../support/brick-square.js';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -34,7 +35,6 @@ import { EDGE_KINDS, loadPlaybook, readPlaybook, type Playbook } from '../suppor
 import { namesDrawn, playbookHonesty } from '../support/playbook-honesty.js';
 import {
   PLAYBOOK_IMAGE,
-  brickSquare,
   playbookImage,
   playbookView,
   writePlaybookImage,
