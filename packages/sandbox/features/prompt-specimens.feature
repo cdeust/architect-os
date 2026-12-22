@@ -1300,7 +1300,7 @@ Feature: the prompts of the launcher, replayed on specimens
 
     Scenario: the CI review specimens say what the workflow runs, whatever model models.json gives it
       The replays hold the prompt, the policy, the settings and the shape of the answer. A newer model of the review is
-      adopted by a decision of the owner, without a replay (journal §407): the ledger names the model it measured.
+      adopted by a decision of the owner, without a replay (journal §408): the ledger names the model it measured.
       Then the brief of the CI review specimens is the prompt of its workflow, for pull request 1
       And the session options of the CI review are the claude_args of its workflow
       And each CI review specimen binds the policy it is given, REVIEW.md, and nothing of the review agents
