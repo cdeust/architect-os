@@ -16,7 +16,10 @@ export class InMemoryCi implements CiRuns {
   async runs(workflow: string, from: string, to: string): Promise<readonly GateRun[]> {
     return this.held
       .filter((run) => run.workflow === workflow)
-      .filter(({ createdAt }) => createdAt.slice(0, 10) >= from && createdAt.slice(0, 10) <= to)
+      .filter(({ createdAt }) => {
+        const day = createdAt.slice(0, 10);
+        return day >= from && day <= to;
+      })
       .map(({ id, sha, repository, branch, event, createdAt, status, conclusion, attempts }) => ({
         id,
         sha,

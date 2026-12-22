@@ -4,15 +4,21 @@
 /** The tiers of `bands.yaml`, lowest first, named by how far the metric is from its baseline. */
 export const SIGMA_TIERS = ['1sigma', '2sigma', '3sigma'] as const;
 export type SigmaTier = (typeof SIGMA_TIERS)[number];
-export type BandAction = 'log' | 'diagnose' | 'propose';
 
-export interface Band {
-  readonly action: BandAction;
-  /** The tools of a diagnosis, as Claude Code reads them. Absent when the tier only logs. */
-  readonly tools?: string;
-  /** Where a proposal goes: the review gate, by a pull request. Only a tier that proposes has one. */
-  readonly routes?: readonly ['pull_request'];
+interface DiagnosingBand {
+  readonly action: 'diagnose';
+  /** The tools of the diagnosis, as Claude Code reads them. */
+  readonly tools: string;
 }
+interface ProposingBand {
+  readonly action: 'propose';
+  readonly tools: string;
+  /** Where a proposal goes: the review gate, by a pull request. */
+  readonly routes: readonly ['pull_request'];
+}
+/** What a tier does when it asks the model. A tier that only logs has no tools to give. */
+export type AskingBand = DiagnosingBand | ProposingBand;
+export type Band = { readonly action: 'log' } | AskingBand;
 
 export interface Bands {
   readonly metric: string;

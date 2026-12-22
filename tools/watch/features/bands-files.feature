@@ -18,6 +18,15 @@ Feature: The files of the control bands are read strictly, and a faulty copy is 
       | 3 sigma only logs               | { action: propose, tools: 'Read,Grep,Bash(gh run view *)', routes: [pull_request] }              | { action: log } |
       | 3 sigma diagnoses, and proposes nothing | propose, tools: 'Read,Grep,Bash(gh run view *)', routes: [pull_request]                  | diagnose, tools: 'Read,Grep,Bash(gh run view *)' |
 
+  Scenario Outline: a baseline of <days> days is one a dismissal may choose
+    Then a copy of the bands over <days> days loads with that baseline
+
+    Examples:
+      | days |
+      | 31   |
+      | 45   |
+      | 89   |
+
   Scenario Outline: a copy with <fault> is refused
     Then a copy of the bands with "<text>" replaced by "<other>" is refused as "<refusal>"
 
@@ -98,6 +107,7 @@ Feature: The files of the control bands are read strictly, and a faulty copy is 
       | a decision without a reason       | a ledger    | triage.0.reason    | ""                                      | TRIAGE_LEDGER_REFUSED: triage.0.reason  |
       | a fix without a pull request      | a ledger    | triage.0.shipped.pullRequest | 0                             | TRIAGE_LEDGER_REFUSED: triage.0.shipped.pullRequest |
       | a dismissal that shipped          | a ledger    | triage.0.decision  | "dismiss"                               | TRIAGE_LEDGER_REFUSED: triage.shipped   |
+      | a specimen without a name         | the eval suite | specimens.0.id  | null                                    | TRIAGE_SPECIMENS_REFUSED: specimens.0.id |
 
   Scenario: the longest answer is accepted, one character more is refused, and the shape given to the model says the same
     Then a diagnosis whose cause has 4000 characters loads and one of 4001 is refused as "DIAGNOSIS_REFUSED: cause"

@@ -271,6 +271,7 @@ const ANSWERS: Record<string, (init: RequestInit) => Promise<Response>> = {
   'with a run without an event': list(1, [{ ...RUN, event: undefined }]),
   'with fewer runs than announced': list(2, [RUN]),
   'with more runs than announced': list(1, [RUN, RUN]),
+  'with a full page, 50 announced': list(50, Array<unknown>(100).fill(RUN)),
   'with 1001 results': list(1001, [RUN]),
 };
 

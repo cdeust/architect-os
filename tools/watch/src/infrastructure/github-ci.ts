@@ -70,9 +70,9 @@ export class GithubCi implements CiRuns {
   async runs(workflow: string, from: string, to: string): Promise<readonly GateRun[]> {
     const found: GateRun[] = [];
     for (let start = from; start <= to; start = dayAfter(start, SEARCH_DAYS)) {
-      const last = dayAfter(start, SEARCH_DAYS - 1);
-      const window = `${start}..${last < to ? last : to}`;
-      const path = `/workflows/${workflow}/runs?created=${window}`;
+      // The earlier of the two days.
+      const [last] = [dayAfter(start, SEARCH_DAYS - 1), to].sort();
+      const path = `/workflows/${workflow}/runs?created=${start}..${last}`;
       found.push(...(await this.all(path, 'workflow_runs', runSchema())));
     }
     return found;
@@ -96,9 +96,9 @@ export class GithubCi implements CiRuns {
       if (total > SEARCH_MAX) throw new BandsRefusal('METRIC_UNREAD', 'too many results');
       const read = this.read(z.object({ [key]: z.array(schema) }), answer)[key] as T[];
       entries.push(...read);
-      if (entries.length === total) return entries;
-      if (read.length < PAGE || entries.length > total)
-        throw new BandsRefusal('METRIC_UNREAD', 'incomplete list');
+      if (read.length === PAGE && entries.length < total) continue;
+      if (entries.length !== total) throw new BandsRefusal('METRIC_UNREAD', 'incomplete list');
+      return entries;
     }
   }
 

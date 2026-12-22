@@ -39,9 +39,10 @@ Feature: The detection of the bands, from the runs GitHub kept to the queue of M
       | c8     | failure           | of a fork, from its own main                      |
       | c9     | failure           | of a pull request that rewrote the workflow       |
       | c4     | success           | the stopped commit, asked again                   |
+      | c10    | failure failure   | refused, then run again once main had moved       |
     When "watch bands" runs
-    Then its first line is {"event":"runs","workflow":"gate-push.yml","from":"2026-01-30","to":"2026-03-30","read":153,"judged":148,"pending":1,"repeated":1,"cancelled":1,"no-runner":1,"other-commit":1}
-    And the reading of "2026-03-30" says 1 refused of 3 judged
+    Then its first line is {"event":"runs","workflow":"gate-push.yml","from":"2026-01-30","to":"2026-03-30","read":154,"judged":149,"pending":1,"repeated":1,"cancelled":1,"no-runner":1,"other-commit":1}
+    And the reading of "2026-03-30" says 2 refused of 4 judged
 
   Scenario Outline: calls <origin> spend nothing of the budget and answer no breach
     A pull request may rewrite bands.yml and name its jobs as it likes: such a run must not silence a breach.
@@ -70,6 +71,16 @@ Feature: The detection of the bands, from the runs GitHub kept to the queue of M
       | no token                           | is asked without a token                                     | 2    | architect-os watch: METRIC_UNREAD: GH_TOKEN is not set                                                    |
       | no bands                           | has no file of bands                                         | 2    | architect-os watch: BANDS_FILE_MISSING: tools/watch/bands.yaml                                            |
 
+  Scenario Outline: a reading without a distance says what was measured: <case>
+    Given a gate that <history>
+    When "watch bands" runs
+    Then its last line is <line>
+
+    Examples:
+      | case                               | history                                                      | line |
+      | 19 days are not a baseline         | judged one commit a day since "2026-03-11"                   | {"event":"reading","day":"2026-03-30","kind":"insufficient-history","failed":0,"judged":1,"rate":0,"baselinePoints":19} |
+      | a rate that leaves a flat baseline | judged one commit a day since "2026-03-10", the last refused | {"event":"reading","day":"2026-03-30","kind":"flat-baseline","failed":1,"judged":1,"rate":1,"baselinePoints":20,"mean":0,"departed":true} |
+
   Scenario Outline: "<command>" is refused
     When "<command>" runs
     Then it exits 2 with its usage
@@ -78,6 +89,7 @@ Feature: The detection of the bands, from the runs GitHub kept to the queue of M
       | command                                     |
       | watch bands now                             |
       | watch bands --as-of                         |
+      | watch bands --until 2026-03-01              |
       | watch bands --as-of 2026-02-30              |
       | watch bands --as-of tomorrow                |
       | watch bands --as-of 2026-3-1                |
@@ -107,7 +119,9 @@ Feature: The detection of the bands, from the runs GitHub kept to the queue of M
     And it outputs nothing
 
   Scenario Outline: the budget: <case>
-    Each call is a run of bands.yml, `breach:outcome:day`: the diagnosis was held, failed, or was never asked.
+    Each call is a run of bands.yml, `breach:outcome:day`: the diagnosis was held, failed, or was never asked. A run
+    `resumed` failed to hold the answer, then held it by "Re-run failed jobs", which lists the diagnosis a second time.
+    A run `repeated` asked again whole; the second call of a run `running` has not ended.
     Given on "<day>" the gate refused <refused> of 5 commits
     And on "2026-03-30" the gate refused 4 of 5 commits
     And the workflow of the bands already made these calls: "<calls>"
@@ -124,6 +138,9 @@ Feature: The detection of the bands, from the runs GitHub kept to the queue of M
       | another breach is still due                     | 2026-03-28 | 2       | 2026-03-30-3sigma:failed:31 2026-03-30-3sigma:failed:31               | 0    | diagnose 2026-03-28-2sigma    | 2       |
       | three calls close the seven days                | 2026-03-28 | 0       | 2026-03-20-3sigma:held:25 2026-03-21-3sigma:held:26 2026-03-22-3sigma:held:27 | 1 | budget-spent 2026-03-30-3sigma | 3   |
       | a call of the eighth day before is out of count | 2026-03-28 | 0       | 2026-03-20-3sigma:held:24 2026-03-21-3sigma:held:26 2026-03-22-3sigma:held:27 | 0 | diagnose 2026-03-30-3sigma | 2       |
+      | a diagnosis listed twice was asked once         | 2026-03-28 | 0       | 2026-03-21-3sigma:resumed:26 2026-03-22-3sigma:held:27                | 0    | diagnose 2026-03-30-3sigma    | 2       |
+      | a run asked again whole calls twice             | 2026-03-28 | 0       | 2026-03-30-3sigma:repeated:31                                         | 1    | budget-spent 2026-03-30-3sigma | 2      |
+      | a call that has not ended counts                | 2026-03-28 | 0       | 2026-03-30-3sigma:running:31                                          | 1    | budget-spent 2026-03-30-3sigma | 2      |
       | a job that never reached the model is no call   | 2026-03-28 | 0       | 2026-03-30-3sigma:skipped:31 2026-03-30-3sigma:absent:31              | 0    | diagnose 2026-03-30-3sigma    | 0       |
 
   Scenario Outline: a tier lowered to <action> by a dismissal: <result>
@@ -232,6 +249,13 @@ Feature: The detection of the bands, from the runs GitHub kept to the queue of M
       | an empty diagnosis                   | DIAGNOSIS_REFUSED: not JSON |
       | a diagnosis that quotes a credential | DIAGNOSIS_CREDENTIAL: cause |
 
+  Scenario: an answer without the intent form of the Plan holds nothing
+    Given on "2026-03-30" the gate refused 4 of 5 commits
+    And the repository has no intent form
+    When the job "detect" runs, then "hold" with a diagnosis that names no commit
+    Then it exits 2 and warns "architect-os watch: MAINTAIN_FORM_MISSING"
+    And the queue is empty and it outputs nothing
+
   Scenario Outline: the jobs run nowhere but in bands.yml of main: <case>
     When the job "<job>" runs with <case>
     Then it exits 2 and warns "architect-os watch: BANDS_HOST_UNAVAILABLE"
@@ -247,6 +271,9 @@ Feature: The detection of the bands, from the runs GitHub kept to the queue of M
 
   Scenario: an error nobody foresaw is said without its text
     When the job "hold" runs with a queue that already exists
+    Then it exits 3 and warns "architect-os watch: BANDS_HOST_ERROR"
+    Given on "2026-03-30" the gate refused 4 of 5 commits
+    When the job "detect" runs with a folder as its file of outputs
     Then it exits 3 and warns "architect-os watch: BANDS_HOST_ERROR"
 
   Scenario: the triage of the owner is recorded with its time, and its fix with the specimen that replays the incident
@@ -265,6 +292,13 @@ Feature: The detection of the bands, from the runs GitHub kept to the queue of M
     Then it exits 2 and warns "architect-os watch: TRIAGE_NO_FIX_OWED: ci_test_failure_rate-2026-03-30-3sigma"
     When "watch shipped other 413 review-anchor" runs
     Then it exits 2 and warns "architect-os watch: TRIAGE_UNKNOWN_BREACH: other"
+
+  Scenario: a triage and a fix that shipped leave the other decisions as they are
+    Given a finding of the queue "ci_test_failure_rate-2026-03-30-3sigma"
+    And the ledger holds the decisions "2026-02-01-3sigma:fix"
+    When "watch triage finding.json fix Main_is_blocked" runs
+    And "watch shipped ci_test_failure_rate-2026-03-30-3sigma 412 review-anchor" runs
+    Then it exits 0 and the ledger now reads "2026-02-01-3sigma:fix 2026-03-30-3sigma:shipped"
 
   Scenario: a dismissed finding owes no fix, and a finding that is not there is refused
     Given a finding of the queue "ci_test_failure_rate-2026-03-30-3sigma"

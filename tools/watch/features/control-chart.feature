@@ -38,6 +38,12 @@ Feature: The control chart of the bands (journal §406): a rolling baseline and 
       | seven days above the centre                       | 14/100 14/100 14/100 14/100 14/100 14/100 14/100               | distance 0.3378, none:                                                                       |
       | a day below breaks the eight                      | 14/100 14/100 14/100 14/100 5/100 14/100 14/100 14/100 14/100  | distance 0.3589, none:                                                                       |
 
+  Scenario: a point without a distance keeps its place among the last three
+    The fourth point is 8.08 deviations above its baseline. The fifth has too few days behind it: no distance. The last,
+    at 2.89, comes three points after the fourth: they are not two of three.
+    When the chart reads the series "0/10 1/10 - 0/10 5/10 - 1/10 1/10 9/10" against 4 days of at least 3 points
+    Then its last reading is "distance 2.8868, 2sigma: latest-beyond-2-sigma latest-beyond-1-sigma"
+
   Scenario: a day is not in its own baseline, and the thirtieth day before it is the last one in
     When the chart reads the series "4/4 0/4 1/4 2/4 1/4" against 4 days of at least 3 points
     Then its last reading is "distance -0.4392, none:"

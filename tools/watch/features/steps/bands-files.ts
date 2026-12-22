@@ -55,6 +55,7 @@ const DOCUMENTS: Record<string, { value: unknown; parse: (text: string) => unkno
     parse: (text) => parseDiagnosis(text, () => undefined),
   },
   'a finding': { value: FINDING, parse: parseFinding },
+  'the eval suite': { value: { specimens: [{ id: 'review-anchor' }] }, parse: parseSpecimens },
   'a ledger': {
     value: {
       version: 1,
@@ -92,8 +93,9 @@ Then(
     const bands = parseBands(committed(BANDS));
     assert.deepEqual([bands.metric, bands.baselineDays], [metric, days]);
     const rows = SIGMA_TIERS.map((name) => {
-      const { action, tools, routes } = bands.tiers[name];
-      return [name, action, tools ?? '', (routes ?? []).join(' ')];
+      const band = bands.tiers[name];
+      const tools = 'tools' in band ? band.tools : '';
+      return [name, band.action, tools, 'routes' in band ? band.routes.join(' ') : ''];
     });
     assert.deepEqual(rows, table.raw());
   },
@@ -124,6 +126,10 @@ Then('a copy of the bands with {string} replaced by {string} loads', (text: stri
   if (other === 'rolling_90d') assert.equal(copy.baselineDays, 90);
 });
 
+Then('a copy of the bands over {int} days loads with that baseline', (days: number) =>
+  assert.equal(parseBands(bandsWith('rolling_30d', `rolling_${days}d`)).baselineDays, days),
+);
+
 Then(
   'a copy of the bands with {string} replaced by {string} is refused as {string}',
   (text: string, other: string, refusal: string) =>
@@ -139,7 +145,7 @@ Then(
 );
 
 Then(
-  /^(an alert|a diagnosis|a finding|a ledger) with "([^"]+)" set to (.+) is refused as "([^"]+)"$/,
+  /^(an alert|a diagnosis|a finding|a ledger|the eval suite) with "([^"]+)" set to (.+) is refused as "([^"]+)"$/,
   (name: string, path: string, value: string, refusal: string) => {
     const { value: document, parse } = DOCUMENTS[name]!;
     assert.deepEqual(typeof parse(JSON.stringify(document)), 'object');

@@ -121,9 +121,8 @@ export async function detectJob(host: BandsHost, ci: CiRuns, output: Outputs): P
     return 1;
   }
   if (choice.kind === 'diagnose') {
-    const alert = alertOf(run.metric, run.bands, choice.breach);
-    const { tools } = run.bands.tiers[choice.breach.tier];
-    output({ breach: alert.breach, tools: tools!, alert: JSON.stringify(alert) });
+    const alert = alertOf(run.metric, choice.band, choice.breach);
+    output({ breach: alert.breach, tools: choice.band.tools, alert: JSON.stringify(alert) });
   }
   return code;
 }
@@ -151,12 +150,20 @@ export function holdJob(host: BandsHost, queue: Files, input: HoldInput, output:
   return 0;
 }
 
+const areThree = (operands: readonly string[]): operands is readonly [string, string, string] =>
+  operands.length === 3;
+
+/** The operands of a command that takes three, no fewer and no more. */
+function three(operands: readonly string[]): readonly [string, string, string] {
+  if (!areThree(operands)) throw new BandsRefusal(BANDS_USAGE);
+  return operands;
+}
+
 /** `watch triage`: records the owner's decision on a finding, at the time it is recorded. */
 export function triageCommand(operands: readonly string[], host: BandsHost, files: Files): number {
-  const [path, name, reason, ...rest] = operands;
+  const [path, name, reason] = three(operands);
   const decision = DECISIONS.find((candidate) => candidate === name);
-  if (path === undefined || decision === undefined || reason === undefined || rest.length > 0)
-    throw new BandsRefusal(BANDS_USAGE);
+  if (decision === undefined) throw new BandsRefusal(BANDS_USAGE);
   const finding = parseFinding(required(files, path));
   const decidedAt = host.clock().toISOString();
   const ledger = decided(loadLedger(host.repository), finding, { decision, reason, decidedAt });
@@ -167,9 +174,7 @@ export function triageCommand(operands: readonly string[], host: BandsHost, file
 
 /** `watch shipped`: links a merged fix to the specimen that replays its incident. */
 export function shippedCommand(operands: readonly string[], host: BandsHost): number {
-  const [breach, pullRequest, specimen, ...rest] = operands;
-  if (breach === undefined || pullRequest === undefined || specimen === undefined || rest.length > 0)
-    throw new BandsRefusal(BANDS_USAGE);
+  const [breach, pullRequest, specimen] = three(operands);
   const shipped = { pullRequest: Number(pullRequest), specimen, recordedAt: host.clock().toISOString() };
   const specimens = parseSpecimens(required(host.repository, SPECIMENS));
   const ledger = shippedFix(loadLedger(host.repository), breach, shipped, specimens);

@@ -1,14 +1,7 @@
 // The alert handed to the diagnosis, and the intent its answer becomes (journal, §406). The answer is data: it is
 // checked, quoted in blocks GitHub reads as nothing, and left in the queue of Maintain for the owner's triage.
 import { textBlock } from '@architect-os/contracts';
-import {
-  ANSWERS,
-  BandsRefusal,
-  type Answer,
-  type BandIntent,
-  type Bands,
-  type Metric,
-} from '../domain/bands.js';
+import { ANSWERS, type Answer, type AskingBand, type BandIntent, type Metric } from '../domain/bands.js';
 import type { Breach } from '../domain/breach.js';
 import type { Commit, Failure } from '../domain/gate-runs.js';
 import { queuedIntent, type FormView, type QueuedText } from '../domain/maintain.js';
@@ -21,7 +14,7 @@ export interface Alert {
   readonly breach: string;
   readonly metric: string;
   readonly tier: '2sigma' | '3sigma';
-  readonly action: 'diagnose' | 'propose';
+  readonly action: AskingBand['action'];
   readonly breachedAt: string;
   readonly reading: Readonly<Record<string, unknown>>;
   readonly failures: readonly Omit<Failure, 'completedAt'>[];
@@ -29,9 +22,7 @@ export interface Alert {
   readonly commits: readonly Commit[];
 }
 
-export function alertOf({ metric }: Metric, bands: Bands, breach: Breach): Alert {
-  const { action } = bands.tiers[breach.tier];
-  if (action === 'log') throw new BandsRefusal('BANDS_TIER_ONLY_LOGS', breach.tier);
+export function alertOf({ metric }: Metric, { action }: AskingBand, breach: Breach): Alert {
   const { point } = breach.reading;
   return {
     breach: breach.id,

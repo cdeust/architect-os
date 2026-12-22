@@ -43,15 +43,19 @@ export type Judgement =
 
 const BROKEN: readonly (string | null)[] = ['failure', 'cancelled', 'timed_out'];
 
-/** Whether the conclusion of an attempt needs its jobs read: a red attempt has more than one meaning. */
-export function needsJobs(conclusion: string | null): boolean {
+/**
+ * What the conclusion of an attempt says by itself. Undefined for a red one: it has more than one meaning, and its
+ * jobs tell them apart (`judgeJobs`).
+ */
+export function judgeConclusion(conclusion: string | null): Judgement | undefined {
   switch (conclusion) {
+    case 'success':
+      return { kind: 'passed' };
+    case 'cancelled':
+      return { kind: 'unjudged', reason: 'cancelled' };
     case 'failure':
     case 'timed_out':
-      return true;
-    case 'success':
-    case 'cancelled':
-      return false;
+      return undefined;
     default:
       // A conclusion this rule was not written for (`startup_failure`, `stale`, a new one) is decided by a person.
       throw new BandsRefusal('BANDS_CONCLUSION_UNKNOWN', String(conclusion));
@@ -65,14 +69,11 @@ const lastCompletion = (jobs: readonly GateJob[]): string => {
   return last;
 };
 
-/** One attempt, from its conclusion and, for a red one, its jobs. */
-export function judgeAttempt(
-  conclusion: string | null,
+/** One red attempt, by its own jobs. */
+export function judgeJobs(
   jobs: readonly GateJob[],
   { refusals, derived }: Pick<Metric, 'refusals' | 'derived'>,
 ): Judgement {
-  if (!needsJobs(conclusion))
-    return conclusion === 'success' ? { kind: 'passed' } : { kind: 'unjudged', reason: 'cancelled' };
   const broken = (job: GateJob) => job.steps.filter((step) => BROKEN.includes(step.conclusion));
   if (jobs.some((job) => broken(job).some(({ name }) => refusals.includes(name))))
     return { kind: 'unjudged', reason: 'other-commit' };

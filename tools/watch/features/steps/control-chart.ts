@@ -3,7 +3,13 @@ import type { DataTable } from '@cucumber/cucumber';
 import { BandsRefusal, dayAfter, type SigmaTier } from '../../src/domain/bands.js';
 import { breachesOf } from '../../src/domain/breach.js';
 import { readChart, type Reading } from '../../src/domain/control-chart.js';
-import { judgeAttempt, pointsOf, type GateJob, type Point } from '../../src/domain/gate-runs.js';
+import {
+  judgeConclusion,
+  judgeJobs,
+  pointsOf,
+  type GateJob,
+  type Point,
+} from '../../src/domain/gate-runs.js';
 import { FsFiles } from '../../src/infrastructure/fs-files.js';
 import { parseMetric } from '../../src/infrastructure/bands-schema.js';
 import { METRIC } from '../../src/infrastructure/bands-command.js';
@@ -61,7 +67,7 @@ Then('readings of these tiers open these breaches from {string} on:', (from: str
   for (const [tiers, breaches] of table.raw().slice(1)) {
     const readings = tiers!.split(' ').map((tier, index): Reading => {
       const point = { day: dayAfter(FIRST, index), commits: [], failures: [] };
-      if (tier === 'unread') return { point, baselinePoints: 0, kind: 'insufficient-history' };
+      if (tier === 'unread') return { point, baselinePoints: 0, kind: 'insufficient-history', signals: [] };
       return {
         point,
         baselinePoints: 20,
@@ -99,10 +105,13 @@ const jobsOf = (text: string): GateJob[] =>
         };
       });
 
+const judged = (conclusion: string | null, jobs: readonly GateJob[]) =>
+  judgeConclusion(conclusion) ?? judgeJobs(jobs, committedMetric());
+
 Then(
   'an attempt that ended in {string} with the jobs {string} is {string}',
   (conclusion: string, jobs: string, expected: string) => {
-    const judgement = judgeAttempt(conclusion, jobsOf(jobs), committedMetric());
+    const judgement = judged(conclusion, jobsOf(jobs));
     const words = {
       passed: () => 'passed',
       failed: () => `failed at ${judgement.kind === 'failed' ? judgement.completedAt : ''}`,
@@ -114,7 +123,7 @@ Then(
 
 Then('an attempt that ended in {string} is refused as {string}', (conclusion: string, refusal: string) => {
   const undated = jobsOf('linux:failure:7[Gate=failure]').map((job) => ({ ...job, completedAt: null }));
-  assert.throws(() => judgeAttempt(conclusion === 'none' ? null : conclusion, undated, committedMetric()), {
+  assert.throws(() => judged(conclusion === 'none' ? null : conclusion, undated), {
     constructor: BandsRefusal,
     message: refusal,
   });

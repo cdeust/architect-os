@@ -21,19 +21,26 @@ const SIGNALS = [
 ] as const;
 export type Signal = (typeof SIGNALS)[number]['name'];
 
-export type Reading = { readonly point: Point; readonly baselinePoints: number } & (
-  | { readonly kind: 'insufficient-history' }
+/** A point against its own baseline, before the zones are read. */
+type Measure = { readonly point: Point; readonly baselinePoints: number } & (
+  | { readonly kind: 'insufficient-history'; readonly distance?: undefined }
   /** Every point of the baseline is equal: no distance can be measured. `departed` says the rate is above it. */
-  | { readonly kind: 'flat-baseline'; readonly mean: number; readonly departed: boolean }
+  | {
+      readonly kind: 'flat-baseline';
+      readonly mean: number;
+      readonly departed: boolean;
+      readonly distance?: undefined;
+    }
   | {
       readonly kind: 'measured';
       readonly mean: number;
       readonly deviation: number;
       readonly distance: number;
-      readonly signals: readonly Signal[];
-      readonly tier?: SigmaTier;
     }
 );
+
+/** A measure and its zones. A point without a distance has no signal, so it has no tier. */
+export type Reading = Measure & { readonly signals: readonly Signal[]; readonly tier?: SigmaTier };
 
 function baselineOf(rates: readonly number[]): { mean: number; deviation: number } {
   const mean = rates.reduce((sum, rate) => sum + rate, 0) / rates.length;
@@ -42,41 +49,40 @@ function baselineOf(rates: readonly number[]): { mean: number; deviation: number
   return { mean, deviation: Math.sqrt(squares / (rates.length - 1)) };
 }
 
+/** The point against the rates of the days before it. */
+function measure(point: Point, rates: readonly number[], minimumPoints: number): Measure {
+  const common = { point, baselinePoints: rates.length };
+  if (rates.length < minimumPoints) return { ...common, kind: 'insufficient-history' };
+  const rate = rateOf(point);
+  if (rates.every((other) => other === rates[0])) {
+    const mean = rates[0]!;
+    return { ...common, kind: 'flat-baseline', mean, departed: rate > mean };
+  }
+  const { mean, deviation } = baselineOf(rates);
+  return { ...common, kind: 'measured', mean, deviation, distance: (rate - mean) / deviation };
+}
+
+/** The zones of the last of these distances, in units of the deviation. */
+function zonesOf(distances: readonly number[]): Pick<Reading, 'signals' | 'tier'> {
+  const above = (among: number, sigma: number) =>
+    distances.slice(-among).filter((distance) => distance > sigma).length;
+  const signals = SIGNALS.filter(
+    ({ sigma, count, among }) => above(1, sigma) === 1 && above(among, sigma) >= count,
+  );
+  return {
+    signals: signals.map(({ name }) => name),
+    tier: SIGMA_TIERS.findLast((name) => signals.some((signal) => signal.tier === name)),
+  };
+}
+
 /** Each point against the days before it: the point is never part of its own baseline. */
 export function readChart(points: readonly Point[], baselineDays: number, minimumPoints: number): Reading[] {
-  const distances: (number | undefined)[] = [];
-  return points.map((point): Reading => {
+  const measures = points.map((point) => {
     const from = dayAfter(point.day, -baselineDays);
     const rates = points.filter(({ day }) => day >= from && day < point.day).map(rateOf);
-    const common = { point, baselinePoints: rates.length };
-    const rate = rateOf(point);
-    if (rates.length < minimumPoints) {
-      distances.push(undefined);
-      return { ...common, kind: 'insufficient-history' };
-    }
-    if (rates.every((other) => other === rates[0])) {
-      distances.push(undefined);
-      const mean = rates[0]!;
-      return { ...common, kind: 'flat-baseline', mean, departed: rate > mean };
-    }
-    const { mean, deviation } = baselineOf(rates);
-    const distance = (rate - mean) / deviation;
-    distances.push(distance);
-    const above = (value: number | undefined, sigma: number) => value !== undefined && value > sigma;
-    const signals = SIGNALS.filter(
-      ({ sigma, count, among }) =>
-        above(distance, sigma) &&
-        distances.slice(-among).filter((value) => above(value, sigma)).length >= count,
-    );
-    const tier = SIGMA_TIERS.findLast((name) => signals.some((signal) => signal.tier === name));
-    return {
-      ...common,
-      kind: 'measured',
-      mean,
-      deviation,
-      distance,
-      signals: signals.map(({ name }) => name),
-      tier,
-    };
+    return measure(point, rates, minimumPoints);
   });
+  // A point without a distance is above no limit, and it keeps its place among the last ones.
+  const distances = measures.map(({ distance = Number.NEGATIVE_INFINITY }) => distance);
+  return measures.map((measured, index) => ({ ...measured, ...zonesOf(distances.slice(0, index + 1)) }));
 }

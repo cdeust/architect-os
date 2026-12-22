@@ -4,9 +4,9 @@ import { dayAfter, type Bands, type Metric } from '../domain/bands.js';
 import { breachesOf, choose, type Breach, type Choice, type Invocation } from '../domain/breach.js';
 import { readChart, type Reading } from '../domain/control-chart.js';
 import {
-  judgeAttempt,
+  judgeConclusion,
+  judgeJobs,
   madeBy,
-  needsJobs,
   pointsOf,
   rateOf,
   type GateJob,
@@ -35,9 +35,12 @@ async function judge(ci: CiRuns, run: GateRun, metric: Metric): Promise<Judgemen
   for (let attempt = 1; ; attempt++) {
     const latest = attempt === run.attempts;
     const conclusion = latest ? run.conclusion : await ci.conclusion(run.id, attempt);
-    if (needsJobs(conclusion)) jobs ??= await ci.jobs(run.id);
-    const own = (jobs ?? []).filter((job) => job.attempt === attempt);
-    const judgement = judgeAttempt(conclusion, own, metric);
+    let judgement = judgeConclusion(conclusion);
+    if (judgement === undefined) {
+      jobs ??= await ci.jobs(run.id);
+      const own = jobs.filter((job) => job.attempt === attempt);
+      judgement = judgeJobs(own, metric);
+    }
     if (judgement.kind !== 'unjudged' || latest) return { ...judgement, attempt };
   }
 }
@@ -148,13 +151,19 @@ async function invocationsOf({ ci, metric, today }: DetectRun): Promise<Invocati
   const calls: Invocation[] = [];
   for (const run of runs) {
     const jobs = await ci.jobs(run.id);
-    for (const { name, attempt, steps } of jobs) {
+    // "Re-run failed jobs" lists again, under the new attempt, the jobs it did not run: a copy ended when a job of an
+    // earlier attempt did, and it called nobody. A job that has not ended is no copy.
+    const isCopy = ({ attempt, completedAt }: GateJob) =>
+      completedAt !== null && jobs.some((job) => job.attempt < attempt && job.completedAt === completedAt);
+    for (const job of jobs) {
+      if (isCopy(job)) continue;
+      const { name, attempt, steps } = job;
       // A step that never started, or that a failed one before it skipped, called nobody.
       const step = steps.find((candidate) => candidate.name === MODEL_STEP);
       if (!name.startsWith(DIAGNOSE) || step === undefined || step.conclusion === 'skipped') continue;
       const breach = name.slice(DIAGNOSE.length);
       // In any attempt of the run: a rerun of the failed job holds the answer an earlier attempt paid for.
-      const held = jobs.some((job) => job.name === HOLD + breach && job.conclusion === 'success');
+      const held = jobs.some((other) => other.name === HOLD + breach && other.conclusion === 'success');
       calls.push({ breach, run: run.id, attempt, held });
     }
   }

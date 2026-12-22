@@ -8,7 +8,7 @@ import { MODEL_STEP } from '../../src/application/detect.js';
 import { intentFormPath } from '../../src/application/maintain.js';
 import { dayAfter } from '../../src/domain/bands.js';
 import type { GateJob } from '../../src/domain/gate-runs.js';
-import { BANDS, BANDS_USAGE, LEDGER } from '../../src/infrastructure/bands-command.js';
+import { BANDS, LEDGER } from '../../src/infrastructure/bands-command.js';
 import type { HeldRun } from '../../src/infrastructure/in-memory-ci.js';
 import { parseAlert } from '../../src/infrastructure/bands-schema.js';
 import { runWatch } from '../../src/main.js';
@@ -66,7 +66,9 @@ Given('on {string} the gate also had these runs:', function (day: string, table:
         ? [{ ...first, ...UNTAKEN }, ...others]
         : what === 'a dispatch for another commit'
           ? [{ ...first, steps: refusal }]
-          : made.jobs,
+          : what!.endsWith('main had moved')
+            ? [first, ...others.map((job) => ({ ...job, steps: refusal }))]
+            : made.jobs,
     });
   });
 });
@@ -112,6 +114,10 @@ Then(/^its first line is (.+)$/, function (line: string) {
   assert.deepEqual(logOf(sceneOf(this))[0], JSON.parse(line));
 });
 
+Then(/^its last line is (.+)$/, function (line: string) {
+  assert.deepEqual(logOf(sceneOf(this)).at(-1), JSON.parse(line));
+});
+
 Then('the reading of {string} says {int} refused of {int} judged', function (day, failed: number, judged) {
   const reading = logOf(sceneOf(this)).find((line) => line['event'] === 'reading' && line['day'] === day);
   assert.deepEqual([reading?.['failed'], reading?.['judged']], [failed, judged]);
@@ -128,10 +134,12 @@ Then('it exits {int} and warns {string}', function (code: number, warning: strin
   assert.deepEqual([scene.code, scene.err], [code, warning === '' ? '' : `${warning}\n`]);
 });
 
+const USAGE =
+  'usage: watch bands [--as-of <day>] | watch triage <finding.json> fix|schedule|dismiss <reason> | watch shipped <breach> <pull request> <specimen>';
 Then('it exits {int} with its usage', function (code: number) {
   const scene = sceneOf(this);
   assert.deepEqual([scene.code, scene.out], [code, '']);
-  assert.equal(scene.err, `architect-os watch: ${BANDS_USAGE}\n`);
+  assert.equal(scene.err, `architect-os watch: ${USAGE}\n`);
 });
 
 Then('it outputs the breach {string} with the tools {string}', function (breach: string, tools: string) {
@@ -168,6 +176,47 @@ Then('it outputs nothing', function () {
   assert.deepEqual(outputsOf(sceneOf(this)), {});
 });
 
+type Ended = 'success' | 'failure' | 'skipped' | null;
+const CHECKOUT = { name: 'Checkout', conclusion: 'success' };
+/** The three jobs of one attempt of bands.yml, an hour after the attempt before it. */
+function attemptOf(breach: string, day: string, attempt: number, model: Ended, hold: Ended): GateJob[] {
+  const job = (name: string, conclusion: Ended, minute: number, steps: GateJob['steps']): GateJob => ({
+    name,
+    attempt,
+    conclusion,
+    runner: 7,
+    completedAt: conclusion === null ? null : `${day}T0${5 + attempt}:${minute}:00Z`,
+    steps,
+  });
+  return [
+    job('Detect', 'success', 10, [CHECKOUT, { name: MODEL_STEP, conclusion: 'success' }]),
+    job(`Diagnose ${breach}`, model, 20, [CHECKOUT, { name: MODEL_STEP, conclusion: model }]),
+    job(`Hold ${breach}`, hold, 30, [CHECKOUT]),
+  ];
+}
+/** The jobs GitHub lists for a run of bands.yml, by what became of its call. */
+const CALLS: Record<string, (breach: string, day: string) => GateJob[]> = {
+  held: (breach, day) => attemptOf(breach, day, 1, 'success', 'success'),
+  failed: (breach, day) => attemptOf(breach, day, 1, 'failure', 'skipped'),
+  skipped: (breach, day) => attemptOf(breach, day, 1, 'skipped', 'skipped'),
+  absent: (breach, day) =>
+    attemptOf(breach, day, 1, 'failure', 'skipped').map((job) => ({ ...job, steps: [] })),
+  // As listed for run 49900773196: a job that did not run again is there twice, with the time it ended.
+  resumed: (breach, day) => {
+    const first = attemptOf(breach, day, 1, 'success', 'failure');
+    const again = attemptOf(breach, day, 2, 'success', 'success');
+    return [...first, ...first.slice(0, 2).map((job) => ({ ...job, attempt: 2 })), again[2]!];
+  },
+  repeated: (breach, day) => [
+    ...attemptOf(breach, day, 1, 'failure', 'skipped'),
+    ...attemptOf(breach, day, 2, 'failure', 'skipped'),
+  ],
+  running: (breach, day) => [
+    ...attemptOf(breach, day, 1, 'failure', null),
+    ...attemptOf(breach, day, 2, null, null),
+  ],
+};
+
 /** What a run nobody should believe says of itself, by its origin. */
 const ORIGINS: Record<string, Partial<HeldRun>> = {
   '': {},
@@ -183,28 +232,10 @@ Given(
     assert.ok(origin !== undefined, from);
     for (const call of calls.split(' ').filter((entry) => entry !== '')) {
       const [breach, outcome, day] = call.split(':') as [string, string, string];
-      const step = { name: MODEL_STEP, conclusion: outcome === 'held' ? 'success' : 'failure' };
-      const job = { attempt: 1, runner: 7, completedAt: `2026-03-${day}T06:00:00Z` };
-      const steps = {
-        held: [step],
-        failed: [step],
-        skipped: [{ ...step, conclusion: 'skipped' }],
-        absent: [],
-      };
-      const holds = outcome === 'held' ? 'success' : 'skipped';
       scene.runs.push(
         heldRun(String(scene.runs.length + 1), 'bands.yml', `2026-03-${day}T05:43:00Z`, ['success'], {
           ...origin,
-          jobs: [
-            { ...job, name: 'Detect', conclusion: 'success', steps: [{ ...step, conclusion: 'success' }] },
-            {
-              ...job,
-              name: `Diagnose ${PREFIX}${breach}`,
-              conclusion: step.conclusion,
-              steps: steps[outcome as keyof typeof steps],
-            },
-            { ...job, name: `Hold ${PREFIX}${breach}`, conclusion: holds, steps: [] },
-          ],
+          jobs: CALLS[outcome]!(PREFIX + breach, `2026-03-${day}`),
         }),
       );
     }
@@ -223,9 +254,13 @@ Then('it exits {int} and chose {string} after counting {int} calls', function (c
   const invocations = logOf(scene).filter(({ event }) => event === 'invocation');
   assert.equal(invocations.length, calls);
   for (const { run: id, attempt, held, breach: of } of invocations) {
-    const [, diagnose, hold] = scene.runs.find((candidate) => candidate.id === id)!.jobs;
-    assert.deepEqual([`Diagnose ${of}`, attempt], [diagnose!.name, 1]);
-    assert.equal(held, hold!.conclusion === 'success');
+    const { jobs } = scene.runs.find((candidate) => candidate.id === id)!;
+    const asked = jobs.filter((job) => job.name === `Diagnose ${of}` && job.attempt === attempt);
+    assert.equal(asked.length, 1);
+    assert.equal(
+      held,
+      jobs.some((job) => job.name === `Hold ${of}` && job.conclusion === 'success'),
+    );
   }
   const spent = `::error title=Control bands::budget spent, no diagnosis of ${line['breach']}\n`;
   assert.equal(scene.err, code === 1 ? spent : '');
@@ -395,6 +430,15 @@ When(
   },
 );
 
+Given('the repository has no intent form', function () {
+  rmSync(join(sceneOf(this).root, intentFormPath()));
+});
+
+When('the job "detect" runs with a folder as its file of outputs', async function () {
+  const scene = sceneOf(this);
+  await runJob(scene, ['detect'], { ...hostedEnv(scene), GITHUB_OUTPUT: scene.root });
+});
+
 When('the job "hold" runs with a queue that already exists', async function () {
   const scene = sceneOf(this);
   mkdirSync(queueOf(scene));
@@ -421,6 +465,17 @@ Then(
     assert.deepEqual(logOf(scene), [{ event: 'triage', breach, decision }]);
   },
 );
+
+Then('it exits {int} and the ledger now reads {string}', function (code: number, decisions: string) {
+  const scene = sceneOf(this);
+  assert.equal(scene.code, code, scene.err);
+  const triage = ledgerOf(scene).triage as Record<string, unknown>[];
+  const read = triage.map(({ breach, decision, shipped }) => [
+    String(breach).replace(PREFIX, ''),
+    shipped === undefined ? decision : 'shipped',
+  ]);
+  assert.equal(read.map((entry) => entry.join(':')).join(' '), decisions);
+});
 
 Then(
   'it exits {int} and the ledger links the pull request {int} to {string} at {string}',
