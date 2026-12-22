@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { laneCount, mutantWeights, type ShardLoad, type Throughput } from '../domain/full-pass.js';
 import { lanesForFiles, type LanePolicy } from '../domain/hosted-lanes.js';
 import type { ReadFailure } from '../domain/violation.js';
 import { parseJson } from './json.js';
@@ -11,8 +10,6 @@ import type { Lot } from './mutation-lot-proof.js';
 export const HOSTED_COSTS = 'tools/test-gate/hosted-mutation-cost.json';
 /** What a lane is worth and how many may open (domain/hosted-lanes.ts), with the runs the numbers come from. */
 export const HOSTED_LANES = 'tools/test-gate/hosted-lanes.json';
-/** What the full pass was measured to cost, by which its lanes are counted and its plan admitted (journal §272). */
-export const FULL_THROUGHPUT = 'tools/test-gate/full-pass-throughput.json';
 
 export interface MutationCosts {
   readonly fallback: number;
@@ -243,21 +240,10 @@ export interface ChangePlan {
   readonly visit?: RangeVisit;
 }
 
-/** What the lanes of the full pass are planned from (`planFullSlices`): its inventory and its measured throughput. */
-export interface FullPlan {
-  readonly lots: readonly Lot[];
-  readonly canary: string;
-  readonly throughput: Throughput;
-  /** The scenarios a run of the whole suite holds, on which a run is estimated. */
-  readonly scenarios: number;
-  readonly root: string;
-  readonly visit?: RangeVisit;
-}
-
 const costOf = (own: readonly Group[]) => own.reduce((sum, group) => sum + group.cost, 0);
 
 /** The canary's lot, and every other lot with its groups of mutants, each group costed by `costs` of its lot. */
-function split(plan: ChangePlan | FullPlan, costs: (lot: Lot) => (mutant: Mutant) => number): Placement {
+function split(plan: ChangePlan, costs: (lot: Lot) => (mutant: Mutant) => number): Placement {
   const { lots, canary, root, visit } = plan;
   const proof = lots.find(({ file }) => file === canary);
   if (proof === undefined) throw new Error('canari absent de l’inventaire natif');
@@ -283,60 +269,6 @@ export function planHostedSlices(plan: ChangePlan): HostedSlice[] {
     policy,
   );
   return fill(placement, count);
-}
-
-/** The class of each mutant of the lots, by which the full pass weighs it: ignored, run at load, or covered. */
-function kindsOf(lots: readonly Lot[]): ReadonlyMap<Mutant, keyof ShardLoad> {
-  const kinds = new Map<Mutant, keyof ShardLoad>();
-  for (const lot of lots) {
-    const atLoad = loadsWithModule(lot);
-    for (const mutant of lot.mutants)
-      kinds.set(mutant, mutant.ignored !== null ? 'ignored' : atLoad(mutant) ? 'statics' : 'covered');
-  }
-  return kinds;
-}
-
-/** What `held` holds, counted by the class `kinds` gives each of its mutants. */
-function loadIn(kinds: ReadonlyMap<Mutant, keyof ShardLoad>, held: readonly Lot[]): ShardLoad {
-  const load = { covered: 0, statics: 0, ignored: 0 };
-  for (const { mutants } of held) for (const mutant of mutants) load[kinds.get(mutant) as keyof ShardLoad]++;
-  return load;
-}
-
-/**
- * The slices of the full pass and what each holds (domain/full-pass.ts). A mutant weighs what its class adds to the
- * mean of a lane, natively on the workers of a runner and in replay on its processes (`mutantWeights`), so that the
- * lanes are balanced on the cost by which their plan is admitted; their count is `laneCount`. The caller admits the
- * plan.
- */
-export function planFullSlices(plan: FullPlan): {
-  readonly slices: HostedSlice[];
-  readonly loads: ShardLoad[];
-} {
-  const { lots, throughput, scenarios } = plan;
-  const kinds = kindsOf(lots);
-  const loadOf = (held: readonly Lot[]) => loadIn(kinds, held);
-  const weight = mutantWeights(throughput, scenarios);
-  const placement = split(plan, () => (mutant) => weight[kinds.get(mutant) as keyof ShardLoad]);
-  const groups = placement.production.reduce((sum, { own }) => sum + own.length, 0);
-  // The fill of each count laneCount tries, kept: the count it returns was most often filled already, on these inputs.
-  const filled = new Map<number, HostedSlice[]>();
-  const slicesOf = (n: number) => {
-    const known = filled.get(n);
-    if (known !== undefined) return known;
-    const slices = fill(placement, n);
-    filled.set(n, slices);
-    return slices;
-  };
-  const count = laneCount({
-    throughput,
-    scenarios,
-    total: loadOf(lots),
-    groups,
-    plan: (n) => slicesOf(n).map(({ lots: held }) => loadOf(held)),
-  });
-  const slices = slicesOf(count);
-  return { slices, loads: slices.map(({ lots: held }) => loadOf(held)) };
 }
 
 /**

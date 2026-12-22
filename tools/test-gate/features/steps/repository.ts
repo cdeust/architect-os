@@ -277,14 +277,6 @@ Given('the gate configuration seals {string}', function (list: string) {
 });
 
 /** The configuration of the repository without its key `sealed`: rule 8 judges nothing. */
-/** The configuration of the repository, with `path` added to the exclusions of its production files. */
-Given('the gate configuration keeps {string} out of production', function (path: string) {
-  const repo = repository(this);
-  const config = JSON.parse(repo.read(CONFIG_PATH));
-  config.production.exclude.push(path);
-  repo.write(CONFIG_PATH, JSON.stringify(config));
-});
-
 Given('the gate configuration seals no path', function () {
   const repo = repository(this);
   const { sealed: _, ...config } = JSON.parse(repo.read(CONFIG_PATH)) as Record<string, unknown>;

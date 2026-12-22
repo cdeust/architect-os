@@ -1,6 +1,6 @@
 Feature: Test gate, rule 5: no surviving mutant in the perimeter
   The perimeter holds the mutants of production files whose location meets a line changed since the first parent.
-  A changed test extends nothing: the full run off the path of a change sees what it stops killing.
+  A changed test extends nothing: what it stops killing in an unchanged line is seen by nothing (journal 403).
   Survived, NoCoverage and Pending are red; Killed, Timeout and RuntimeError pass (rule 7 replays them);
   CompileError has no verdict and is red; Ignored passes only under a justified next-line directive. The mutation fixtures derive from a real
   Stryker 10.1.1 report of tools/test-gate/fixtures/suite/src/math.mjs (fixtures/README.md).

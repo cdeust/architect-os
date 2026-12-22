@@ -1,8 +1,8 @@
-import { fullScopeOf, inPerimeter, type MutantRecord, type Perimeter } from '../domain/mutation.js';
+import { inPerimeter, type MutantRecord, type Perimeter } from '../domain/mutation.js';
 import type { ReplayLimit } from '../domain/replay-limit.js';
 import { CONFIG_PATH, jobOf, parseGateConfig, type GateConfig } from './config.js';
 import type { Output } from './gate-context.js';
-import { changedFiles, fullMutationScope, mutationScope } from './gate.js';
+import { changedFiles, mutationScope } from './gate.js';
 import { GitRepository } from './git.js';
 import type { HostedSlice } from './hosted-lots.js';
 import { jsonText } from './json.js';
@@ -25,26 +25,23 @@ export const timingReceipt = (lane: number) => `reports/replay-shards/${lane}/ti
 export type Inventory = typeof mutationLots;
 
 /**
- * The job a command of the hosted gate runs in: its checkout, its output, its files and its environment, which every
- * caller gives (hosted-gate.ts); the clock of the claim of a refused pass and the inventory when a scenario gives them.
+ * The job a command of the hosted gate runs in: its checkout, its output and its files, which every caller gives
+ * (hosted-gate.ts), and the inventory when a scenario gives it.
  */
 export interface HostedJob {
   readonly root: string;
   readonly out: Output;
   readonly workspace: Workspace;
-  readonly env: Readonly<NodeJS.ProcessEnv>;
-  /** The day of the claim of a refused pass, and whether what decided it changed within the week. */
-  readonly now?: Date;
   /** The inventory of a perimeter, given by a scenario that counts what each command inventories. */
   readonly inventory?: Inventory;
 }
 
 export type Job = Required<HostedJob>;
 
-/** The job with the clock and the inventory of a run when the caller gives none. */
+/** The job with the inventory of a run when the caller gives none. */
 export function settled(job: HostedJob): Job {
-  const { now = new Date(), inventory = mutationLots } = job;
-  return { ...job, now, inventory };
+  const { inventory = mutationLots } = job;
+  return { ...job, inventory };
 }
 
 /** A reader of the checkout that refuses a file absent or not UTF-8. */
@@ -71,12 +68,11 @@ export interface Derivation {
   readonly config: GateConfig;
   readonly canary: NonNullable<GateConfig['canary']>;
   readonly replay: NonNullable<GateConfig['replay']>;
-  readonly fullPass: boolean;
   readonly perimeter: Perimeter;
   readonly limit: ReplayLimit;
-  /** What every manifest and the persisted plan are bound to: the judged commit and its parents, and the scope. */
+  /** What every manifest and the persisted plan are bound to: the judged commit and its parents. */
   readonly binding: Readonly<Record<string, unknown>>;
-  /** Whether a verdict is replayed: the gate of a change replays the canary and its perimeter, the full pass all. */
+  /** Whether a verdict is replayed: the gate of a change replays the canary and its perimeter. */
   readonly replayed: (file: string, mutant: MutantRecord) => boolean;
   readonly readSource: (file: string) => string | null;
   /** The bytes of the manifest of lane `number` for its slice. */
@@ -84,51 +80,44 @@ export interface Derivation {
 }
 
 /**
- * The derivation of the checkout, after every removal of the command: a refused scope leaves no plan, manifest,
+ * The derivation of the checkout, after every removal of the command: a refused derivation leaves no plan, manifest,
  * receipt or verdict of an earlier command.
  */
 export function derive(job: Job, read: (path: string) => string, config: GateConfig): Derivation {
   const { canary, replay } = config;
-  const fullPass = fullScopeOf(job.env['AOS_MUTATION_SCOPE']);
-  if (typeof fullPass !== 'boolean') throw new Error(fullPass.failure);
   if (canary === undefined || replay === undefined || jobOf(config, 'linux')?.mutation !== true)
     throw new Error('configuration Linux sans canari, mutation ou rejeu');
-  const { judged, perimeter } = scopeOf(job, config, fullPass);
+  const { binding, perimeter } = scopeOf(job, config);
   const limit = parseReplayLimit(read(REPLAY_LIMIT), replay.limitMs);
   if ('failure' in limit) throw new Error(REPLAY_LIMIT + ' : ' + limit.failure);
-  // The manifest of the gate of a change keeps its bytes; that of the full pass names its scope.
-  const binding = { ...judged, ...(fullPass ? { scope: 'full' } : {}) };
   return {
     job,
     read,
     config,
     canary,
     replay,
-    fullPass,
     perimeter,
     limit,
     binding,
-    replayed: (file, mutant) => fullPass || file === canary.file || inPerimeter(perimeter, file, mutant),
+    replayed: (file, mutant) => file === canary.file || inPerimeter(perimeter, file, mutant),
     readSource: (file) => job.workspace.readSource(file),
     manifestText: (number, { lots, patterns }) => jsonText({ ...binding, lane: number, lots, patterns }),
   };
 }
 
-/** The judged commit, its first parent and destination, and the perimeter of the scope with a readable debt. */
-function scopeOf(job: Job, config: GateConfig, fullPass: boolean) {
+/** The judged commit, its first parent and destination, and the perimeter of its change with a readable debt. */
+function scopeOf(job: Job, config: GateConfig) {
   const { workspace } = job;
   const repository = new GitRepository(job.root);
   const { head, firstParent, destination } = repository.judged(config.destination);
-  const { debt, perimeter } = fullPass
-    ? fullMutationScope(config, workspace, repository, head, firstParent)
-    : mutationScope(
-        config,
-        changedFiles(repository, workspace, firstParent, config),
-        workspace,
-        repository,
-        firstParent,
-      );
+  const { debt, perimeter } = mutationScope(
+    config,
+    changedFiles(repository, workspace, firstParent, config),
+    workspace,
+    repository,
+    firstParent,
+  );
   if ('failure' in debt.current || (debt.parent !== null && 'failure' in debt.parent))
     throw new Error('registre de dette illisible');
-  return { judged: { head, firstParent, destination }, perimeter };
+  return { binding: { head, firstParent, destination }, perimeter };
 }

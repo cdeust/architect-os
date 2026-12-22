@@ -823,16 +823,14 @@ label = 12 mono
 <!-- brick hosted-ci -->
 <g id="brick-hosted-ci" role="group" aria-label="Sharded hosted CI · ready" data-status="ready">
 <title>Sharded hosted CI · ready</title>
-<desc>Lanes planned from the commit, derived again by the judge; a new commit cancels the run it supersedes. The weekly full pass, planned from its throughput, is refused past the hour by name.</desc>
+<desc>Lanes planned from the commit, derived again by the judge; a new commit cancels the run it supersedes.</desc>
 <path d="M568 4594H1004Q1028 4594 1028 4618V4770Q1028 4780 1018 4780H578Q558 4780 558 4760V4604Q558 4594 568 4594Z" fill="#e2ddd6"/>
 <path d="M566 4588H1002Q1026 4588 1026 4612V4764Q1026 4774 1016 4774H576Q556 4774 556 4754V4598Q556 4588 566 4588Z" fill="#f8f7f2" stroke="#dad5ce"/>
 <rect x="580" y="4609" width="12" height="14" rx="3" fill="#0a693c" stroke="#0a693c"/>
 <text x="598" y="4620" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#0a693c">ready</text>
 <text x="580" y="4650" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Sharded hosted CI</text>
 <text x="580" y="4676" data-type-role="brick-text" font-size="15" fill="#4b4038">Lanes planned from the commit, derived again by the judge; a</text>
-<text x="580" y="4696" data-type-role="brick-text" font-size="15" fill="#4b4038">new commit cancels the run it supersedes. The weekly full</text>
-<text x="580" y="4716" data-type-role="brick-text" font-size="15" fill="#4b4038">pass, planned from its throughput, is refused past the hour by</text>
-<text x="580" y="4736" data-type-role="brick-text" font-size="15" fill="#4b4038">name.</text>
+<text x="580" y="4696" data-type-role="brick-text" font-size="15" fill="#4b4038">new commit cancels the run it supersedes.</text>
 <text x="580" y="4756" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: CI/CD, p. 44-46</text>
 </g>
 <!-- place gate-deliver 2 -->
@@ -1186,14 +1184,15 @@ label = 12 mono
 <!-- brick run-to-intent -->
 <g id="brick-run-to-intent" role="group" aria-label="A red scheduled run becomes an intent · gap C-3" data-status="gap">
 <title>A red scheduled run becomes an intent · gap C-3</title>
-<desc>Advisory or replayed survivor: one draft. Hosted triage still unproven (§245, §249).</desc>
+<desc>Advisories: held and triaged (§403). Still to build: a metric on a rolling baseline, its versioned bands, the diagnosis and the intent.</desc>
 <path d="M86 6916H526Q536 6916 536 6926V7076Q536 7102 510 7102H76Q66 7102 66 7092V6936Q66 6916 86 6916Z" fill="#e2ddd6"/>
 <path d="M84 6910H524Q534 6910 534 6920V7070Q534 7096 508 7096H74Q64 7096 64 7086V6930Q64 6910 84 6910Z" fill="#eae4d5" stroke="#dad5ce"/>
 <rect x="88" y="6931" width="12" height="14" rx="3" fill="#845b00" stroke="#845b00"/>
 <text x="106" y="6942" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#845b00">gap C-3</text>
 <text x="88" y="6972" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">A red scheduled run becomes an intent</text>
-<text x="88" y="6998" data-type-role="brick-text" font-size="15" fill="#4b4038">Advisory or replayed survivor: one draft. Hosted triage still</text>
-<text x="88" y="7018" data-type-role="brick-text" font-size="15" fill="#4b4038">unproven (§245, §249).</text>
+<text x="88" y="6998" data-type-role="brick-text" font-size="15" fill="#4b4038">Advisories: held and triaged (§403). Still to build: a metric on a</text>
+<text x="88" y="7018" data-type-role="brick-text" font-size="15" fill="#4b4038">rolling baseline, its versioned bands, the diagnosis and the</text>
+<text x="88" y="7038" data-type-role="brick-text" font-size="15" fill="#4b4038">intent.</text>
 <text x="88" y="7078" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Closing the loop, p. 48-50</text>
 </g>
 <!-- place reflect 7 -->

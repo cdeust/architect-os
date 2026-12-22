@@ -13,6 +13,3 @@ Feature: Preserve the provenance of a scheduled Maintain observation
 
   Scenario: Queue eligibility is specific to the advisory job
     Then scheduling records known results and reads findings only for the configured advisory queue
-
-  Scenario: A scheduled detector never receives another workflow's evidence
-    Then only the full mutation queue receives the full finding and its evidence

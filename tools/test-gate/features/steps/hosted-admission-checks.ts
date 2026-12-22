@@ -9,7 +9,7 @@ const MANIFEST = 'reports/mutation-inventory.json';
 const SELECTED = 'reports/replay-shards/1/replay.json';
 const OTHER = 'reports/replay-shards/2/replay.json';
 const USAGE =
-  'porte de test hébergée : usage : hosted-gate lanes | inventory|verify|replay <lot> | collect <plan annoncé> | refused\n';
+  'porte de test hébergée : usage : hosted-gate lanes | inventory|verify|replay <lot> | collect <plan annoncé>\n';
 /** Every malformed command line of the hosted gate: each is refused by its usage. */
 const MALFORMED = [
   [],
@@ -26,6 +26,7 @@ const MALFORMED = [
   ['collect'],
   ['collect', '[1]', 'extra'],
   ['lanes', '1'],
+  ['refused'],
   ['refused', '1'],
   ['unknown', '1'],
 ];

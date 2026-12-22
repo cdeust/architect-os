@@ -110,7 +110,7 @@ Then('the replay commands keep their explicit argument contracts', function () {
   // `--shard` and no collector of two local lots is left (docs/design/journal/272.md).
   assert.ok('failure' in parseArguments(['replay', '--shard', '1']));
   assert.ok('failure' in parseArguments(['replay-collect']));
-  // The weekly replay of every mutant is the full pass in lots (docs/design/journal/268.md): no `--all` mode is left.
+  // No pass over the whole tree is left (docs/design/journal/403.md): no `--all` mode.
   assert.ok('failure' in parseArguments(['replay', '--all']));
 });
 

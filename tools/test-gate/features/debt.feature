@@ -1120,130 +1120,6 @@ Feature: Test gate, rule 6: the mutation debt registry only shrinks
       - total : 1
       """
 
-  Scenario: full mutation compares the generated registry without changing the tracked file
-    The head holds no production file: the full perimeter is empty, and so is the native scope of its aggregate.
-    Given the gate debt registry is absent
-    And the gate mutation report is the fixture "unsorted" with the native scope ""
-    When the gate runs with the arguments "debt"
-    Then the gate exits with 0
-    Given the gate head is committed
-    When the gate runs with the arguments "debt compare"
-    Then the gate exits with 0
-    Given a different debt registry is staged without touching the working copy
-    When the gate runs with the arguments "debt compare"
-    Then the gate exits with 0
-    And the gate output includes "registre de dette écrit : reports/mutation-debt.computed.json"
-    And both comparison reports match the tracked debt registry
-    Given the gate mutation report is the fixture "no-mutant" with the native scope ""
-    When the gate runs with the arguments "debt compare"
-    Then the gate exits with 1
-    And the gate output is:
-      """
-      porte de test : registre de dette différent du rapport complet
-      """
-    And the committed comparison report matches the untouched tracked debt registry
-    Given the gate repository file "reports/mutation/mutation.json" is removed
-    When the gate runs with the arguments "debt compare"
-    Then the gate exits with 1
-    And the gate output includes "rapport de mutation illisible : reports/mutation/mutation.json absent"
-    And the gate repository holds no file "reports/mutation-debt.computed.json"
-    And the committed comparison report matches the untouched tracked debt registry
-
-  # The full pass is a campaign of the hosted lots (docs/design/journal/268.md): its judge writes the native scope of
-  # the aggregate, and the comparison reads it against every production file of the commit, mutated whole.
-  Scenario: full mutation compares only the aggregate whose native scope is the whole production of the head
-    Given the gate repository holds "src/math.mjs" of the mutation fixture "survivor"
-    And the gate debt registry is the fixture "survivor"
-    And the gate head is committed
-    And the gate mutation report is the fixture "survivor" with the native scope "src/math.mjs whole"
-    When the gate runs with the arguments "debt compare"
-    Then the gate exits with 0
-    And both comparison reports match the tracked debt registry
-    Given the gate mutation report is the fixture "survivor"
-    When the gate runs with the arguments "debt compare"
-    Then the gate exits with 1
-    And the gate output is:
-      """
-      porte de test : rapport de mutation hors du périmètre complet : sa portée native ne couvre pas en entier chaque fichier de production du commit et le canari
-      """
-    And the committed comparison report matches the untouched tracked debt registry
-    Given the gate mutation report is the fixture "survivor" with the native scope "src/math.mjs in part"
-    When the gate runs with the arguments "debt compare"
-    Then the gate exits with 1
-    And the gate output includes "rapport de mutation hors du périmètre complet"
-    Given the gate mutation report is the fixture "survivor" with the native scope ""
-    When the gate runs with the arguments "debt compare"
-    Then the gate exits with 1
-    And the gate output includes "rapport de mutation hors du périmètre complet"
-    Given the gate mutation report is the fixture "survivor" with the native scope "src/math.mjs whole, src/other.mjs whole"
-    When the gate runs with the arguments "debt compare"
-    Then the gate exits with 1
-    And the gate output includes "rapport de mutation hors du périmètre complet"
-    # As many files as the head holds, but another one: the count alone does not make the perimeter.
-    Given the gate mutation report is the fixture "survivor" with the native scope "src/other.mjs whole"
-    When the gate runs with the arguments "debt compare"
-    Then the gate exits with 1
-    And the gate output is:
-      """
-      porte de test : rapport de mutation hors du périmètre complet : sa portée native ne couvre pas en entier chaque fichier de production du commit et le canari
-      """
-    Given the gate mutation report is the fixture "no-mutant" with the native scope "src/math.mjs whole"
-    When the gate runs with the arguments "debt compare"
-    Then the gate exits with 1
-    And the gate output is:
-      """
-      porte de test : registre de dette différent du rapport complet
-      """
-
-  Scenario: full mutation compares only the aggregate whose native scope holds the canary whole
-    The canary is mutated whole in every lot of the full pass: an aggregate that misses it, or holds it in part, is not
-    the full pass, even when every production file is in it.
-    Given the gate repository holds "src/math.mjs" of the mutation fixture "survivor"
-    And the gate repository file "zz/probe.mjs" reads:
-      """
-      export function probe(value) {
-        return !value;
-      }
-      """
-    And the gate configuration declares the canary "zz/probe.mjs" with:
-      """
-      {"probe":"Survived"}
-      """
-    And the gate debt registry is the fixture "survivor"
-    And the gate head is committed
-    And the gate mutation report is the fixture "survivor" with the native scope "src/math.mjs whole, zz/probe.mjs whole"
-    When the gate runs with the arguments "debt compare"
-    Then the gate exits with 0
-    And both comparison reports match the tracked debt registry
-    Given the gate mutation report is the fixture "survivor" with the native scope "src/math.mjs whole"
-    When the gate runs with the arguments "debt compare"
-    Then the gate exits with 1
-    And the gate output is:
-      """
-      porte de test : rapport de mutation hors du périmètre complet : sa portée native ne couvre pas en entier chaque fichier de production du commit et le canari
-      """
-    Given the gate mutation report is the fixture "survivor" with the native scope "src/math.mjs whole, zz/probe.mjs in part"
-    When the gate runs with the arguments "debt compare"
-    Then the gate exits with 1
-    And the gate output includes "rapport de mutation hors du périmètre complet"
-
-  Scenario: a missing committed registry cannot reuse either prior comparison file
-    Given the gate debt registry is absent
-    And the gate head is committed
-    And the gate repository file "reports/mutation-debt.committed.json" reads:
-      """
-      stale
-      """
-    And the gate repository file "reports/mutation-debt.computed.json" reads:
-      """
-      stale
-      """
-    When the gate runs with the arguments "debt compare"
-    Then the gate exits with 1
-    And the gate output includes "HEAD:mutation-debt.json"
-    And the gate repository holds no file "reports/mutation-debt.committed.json"
-    And the gate repository holds no file "reports/mutation-debt.computed.json"
-
   Scenario: debt does not regenerate an existing registry
     Given the gate debt registry is the fixture "survivor"
     And the gate mutation report is the fixture "unsorted"
@@ -1279,21 +1155,21 @@ Feature: Test gate, rule 6: the mutation debt registry only shrinks
       """
     And the gate repository holds no file "mutation-debt.json"
 
-  Scenario Outline: debt accepts only realign or compare, alone: <arguments>
+  Scenario Outline: debt accepts only realign, alone: <arguments>
     Given the gate debt registry is absent
     And the gate mutation report is the fixture "unsorted"
     When the gate runs with the arguments "<arguments>"
     Then the gate exits with 1
     And the gate output is:
       """
-      porte de test : usage : test-gate plan|check|inventory|inventory-check|inventory-project [--job <nom>] | debt [realign|compare] | replay
+      porte de test : usage : test-gate plan|check|inventory|inventory-check|inventory-project [--job <nom>] | debt [realign] | replay
       """
     And the gate repository holds no file "mutation-debt.json"
 
     Examples:
       | arguments       |
       | debt now        |
-      | debt compare now |
+      | debt compare     |
       | debt --job macos |
       | debt realign now |
 

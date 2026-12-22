@@ -17,20 +17,6 @@ Feature: The placement of the hosted lanes visits only the spans of its own file
       | 1000   | 2250   |
       | 2000   | 4500   |
 
-  Scenario Outline: the full pass of <groups> groups fills the count of lanes it keeps once, by visiting <visits> spans
-    The count of lanes the full pass keeps was filled when it was tried: filled again, its parents would be walked
-    twice, 1000 more visits for 1000 groups.
-
-    When the full planner places <groups> groups, four to a file, with twelve free jobs
-    Then no span of another file is visited
-    And the spans are visited <visits> times
-    And every mutant is placed once and every lane mutates the canary
-
-    Examples:
-      | groups | visits |
-      | 1000   | 2250   |
-      | 2000   | 4500   |
-
   Scenario: two spans of one file that cross are refused by name
     When the hosted planner places a file whose spans 2:1-6:2 and 4:1-8:2 cross
     Then the planner refuses the crossing spans of that file

@@ -3,12 +3,10 @@ import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fixtureThroughput } from './full-throughput-fixture.js';
 import { lanesForFiles, lanesWorth, type LanePolicy } from '../../src/domain/hosted-lanes.js';
 import { runHostedGate } from '../../src/infrastructure/hosted-gate.js';
 import {
   HOSTED_COSTS,
-  FULL_THROUGHPUT,
   HOSTED_LANES,
   parseLanePolicy,
   parseMutationCosts,
@@ -23,6 +21,7 @@ import {
   Then,
   When,
   fixtureGit,
+  names,
   repository,
   type GateRepository,
   type GateWorld,
@@ -40,30 +39,19 @@ const ANNOUNCED = 'reports/mutation-lanes.json';
 const MANIFEST = 'reports/mutation-inventory.json';
 export const CANARY = 'zz/canary.mjs';
 
-/**
- * One hosted command in a checkout, as `tools/test-gate/src/hosted.ts` would run it under its lease, with `env` as the
- * environment of the job (none by default: the gate of a change, whatever the environment of the test run).
- */
-export async function hostedUnder(env: NodeJS.ProcessEnv, checkout: Checkout, ...args: string[]) {
-  // The judge is a job: it derives its plan with `lanes`, then collects on that plan (gate-run.yml, mutation-full.yml).
+/** One hosted command in a checkout, as `tools/test-gate/src/hosted.ts` would run it under its lease. */
+export async function hosted(checkout: Checkout, ...args: string[]) {
+  // The judge is a job: it derives its plan with `lanes`, then collects on that plan (gate-run.yml).
   // A `lanes` that fails leaves no plan, and the collection that follows refuses before it reads one.
-  if (args[0] === 'collect') await hostedUnder(env, checkout, 'lanes');
+  if (args[0] === 'collect') await hosted(checkout, 'lanes');
   let output = '';
   const status = await runHostedGate(args, {
     root: checkout.dir,
     out: { write: (text) => (output += text) },
     workspace: checkout.workspace(),
-    env,
   });
   return { status, output };
 }
-
-export async function hosted(checkout: Checkout, ...args: string[]) {
-  return hostedUnder({}, checkout, ...args);
-}
-
-/** The environment of every job of a full pass (docs/design/journal/268.md). */
-export const FULL_PASS: NodeJS.ProcessEnv = { AOS_MUTATION_SCOPE: 'full' };
 
 /** A lane policy of a fixture: every plain mutant costs 1 and is worth a lane, up to `maxLanes`. */
 export function fixturePolicy(maxLanes: number, laneTargetMs = 1, loadTimeMutantMs = 1) {
@@ -83,19 +71,15 @@ export function fixturePolicy(maxLanes: number, laneTargetMs = 1, loadTimeMutant
   };
 }
 
-/**
- * The lane policy of the gate of a change, and the throughput of the full pass: at most `maxLanes` lanes, each of
- * the full pass holding at most `capacity` covered mutants (seven: the canary's and a fixture's two files in three).
- */
-export function writeHostedPolicy(repo: GateRepository, maxLanes: number, capacity = 7): void {
+/** The lane policy of the gate of a change: at most `maxLanes` lanes. */
+export function writeHostedPolicy(repo: GateRepository, maxLanes: number): void {
   repo.write(HOSTED_COSTS, JSON.stringify({ files: {}, fallback: 1 }));
   repo.write(HOSTED_LANES, JSON.stringify(fixturePolicy(maxLanes)));
-  repo.write(FULL_THROUGHPUT, JSON.stringify(fixtureThroughput(maxLanes, capacity)));
 }
 
-/** The lanes the checkout plans, as its `lanes` command announces them under `env`. */
-export async function plannedLanes(checkout: Checkout, env: NodeJS.ProcessEnv = {}): Promise<number[]> {
-  const planned = await hostedUnder(env, checkout, 'lanes');
+/** The lanes the checkout plans, as its `lanes` command announces them. */
+export async function plannedLanes(checkout: Checkout): Promise<number[]> {
+  const planned = await hosted(checkout, 'lanes');
   assert.equal(planned.status, 0, planned.output);
   const text = readFileSync(checkout.workspace().path(ANNOUNCED), 'utf8');
   const lanes = JSON.parse(text) as number[];
@@ -498,6 +482,31 @@ Then('a lane outside the plan is refused by name in either checkout', async func
 When('the hosted plan is derived in the gate repository', async function () {
   this.state['lanes'] = [await plannedLanes(repository(this))];
 });
+
+Then(
+  'the plan of the gate of a change mutates {string} alone with the canary {string}, in {int} lanes',
+  async function (files: string, canary: string, count: number) {
+    const repo = repository(this);
+    const [lanes] = this.state['lanes'] as [number[]];
+    assert.equal(lanes.length, count);
+    const seen = new Set<string>();
+    for (const lane of lanes) {
+      const inventory = await hosted(repo, 'inventory', String(lane));
+      assert.equal(inventory.status, 0, inventory.output);
+      const manifest = JSON.parse(repo.read(MANIFEST)) as { lots: Lot[] };
+      assert.deepEqual(Object.keys(manifest), [
+        'head',
+        'firstParent',
+        'destination',
+        'lane',
+        'lots',
+        'patterns',
+      ]);
+      for (const { file } of manifest.lots) seen.add(file);
+    }
+    assert.deepEqual([...seen].sort(), [...names(files), canary].sort());
+  },
+);
 
 Then('the hosted plan announces the lanes {string}', function (text: string) {
   assert.equal(repository(this).read(ANNOUNCED), text + '\n');

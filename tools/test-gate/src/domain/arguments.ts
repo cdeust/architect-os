@@ -9,22 +9,19 @@ export type Command =
   | { readonly name: 'debt' }
   /** `debt realign`: puts the entries of the registry back on their text. */
   | { readonly name: 'realign' }
-  | { readonly name: 'compare' }
   /** Replays the verdicts of the mutation report in the perimeter and the canary. */
   | { readonly name: 'replay' };
 
 const USAGE =
-  'usage : test-gate plan|check|inventory|inventory-check|inventory-project [--job <nom>] | debt [realign|compare] | replay';
+  'usage : test-gate plan|check|inventory|inventory-check|inventory-project [--job <nom>] | debt [realign] | replay';
 
-/** `plan|check|inventory… [--job <name>]` (the job defaults to linux), `debt [realign|compare]`, or `replay`. */
+/** `plan|check|inventory… [--job <name>]` (the job defaults to linux), `debt [realign]`, or `replay`. */
 export function parseArguments(args: readonly string[]): Command | ReadFailure {
   const [name, ...options] = args;
   if (name === 'debt') {
     if (options.length === 0) return { name };
     const [action] = options;
-    return options.length === 1 && (action === 'realign' || action === 'compare')
-      ? { name: action }
-      : { failure: USAGE };
+    return options.length === 1 && action === 'realign' ? { name: action } : { failure: USAGE };
   }
   if (name === 'replay') return options.length === 0 ? { name } : { failure: USAGE };
   switch (name) {

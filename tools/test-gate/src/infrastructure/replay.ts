@@ -128,12 +128,9 @@ export class CucumberRunner implements Runner {
     // child_process.spawn options detached, stdio, timeout and killSignal: node_modules/@types/node/child_process.d.ts.
     // Standard output is ignored, never piped: an unread pipe that fills blocks the run. At `timeout`, Node kills the
     // child with `killSignal`; the group is killed once the child is gone, its own children with it.
-    // Candidate tests receive no lease capability. The host alone owns and restores a mutated source. Nor do they
-    // receive the scope of the campaign (AOS_MUTATION_SCOPE, docs/design/journal/268.md): it is an input of the hosted
-    // commands, and a test of the suite that plans a lane would otherwise plan the full pass inside one.
+    // Candidate tests receive no lease capability. The host alone owns and restores a mutated source.
     const candidateEnv = { ...process.env };
     delete candidateEnv.AOS_GATE_LEASE_FD;
-    delete candidateEnv.AOS_MUTATION_SCOPE;
     const child = spawn(process.execPath, args, {
       cwd: this.root,
       env: candidateEnv,

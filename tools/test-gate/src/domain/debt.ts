@@ -186,37 +186,6 @@ function surplus(from: readonly DebtEntry[], against: readonly DebtEntry[]): Deb
   });
 }
 
-/**
- * A conservative observation, not a Gate verdict. Require a strict addition to the aligned
- * register. Never credit a change of position, a disappearing entry, duplicate evidence or
- * new NoCoverage as a replayed survivor. The canary is not part of the production registry.
- */
-export function newSurvivors(
-  report: DebtReport,
-  before: DebtRegistry,
-  computed: readonly DebtEntry[],
-): DebtEntry[] {
-  const sources = new Map([...report.files].map(([path, result]) => [path, result.source]));
-  const aligned = realign(before.survivors, sources);
-  const known = new Set(aligned.survivors.map(debtIdentity));
-  const now = new Set(computed.map(debtIdentity));
-  if (
-    aligned.stuck.length ||
-    known.size !== before.survivors.length ||
-    now.size !== computed.length ||
-    [...known].some((id) => !now.has(id))
-  )
-    return [];
-  const added = surplus(computed, aligned.survivors);
-  const survived = new Set<string>();
-  for (const [file, { source, mutants }] of report.files) {
-    for (const m of mutants) {
-      if (m.status === 'Survived') survived.add(debtIdentity(entryOf(file, m, source)));
-    }
-  }
-  return added.every((entry) => survived.has(debtIdentity(entry))) ? added : [];
-}
-
 /** Entries of the first parent's registry that the current one no longer holds; none when either is unreadable. */
 function removedEntries(input: DebtInput): DebtEntry[] {
   const { current, parent } = input;

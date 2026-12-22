@@ -932,7 +932,7 @@ La mutation, jouée par l'hôte, a dit la même chose que la session pour la por
 
 Critère : la décision se prend sur ces mesures. Si la forme à liens casse un outil de la chaîne et que la forme à plat ne partage plus rien, le résultat est dit tel quel et la décision revient au propriétaire.
 
-**Ce que le changement touche, à ne pas oublier.** Le fichier de verrouillage et sa mention dans les documents ; les cinq workflows qui installent (`gate`, `mutation-full`, `broker-live`, `bench-sandbox`, `watch`), et le scénario qui exige que chaque installation désactive les scripts ; le job hebdomadaire des avis ; le registre de la veille, qui épingle deux paquets ; les commandes du dépôt et celle du lanceur ; les profils des sandboxes ; le banc, qui a son propre fichier de verrouillage.
+**Ce que le changement touche, à ne pas oublier.** Le fichier de verrouillage et sa mention dans les documents ; les workflows qui installent (`gate`, `broker-live`, `bench-sandbox`, `watch`), et le scénario qui exige que chaque installation désactive les scripts ; le job hebdomadaire des avis ; le registre de la veille, qui épingle deux paquets ; les commandes du dépôt et celle du lanceur ; les profils des sandboxes ; le banc, qui a son propre fichier de verrouillage.
 
 **Après la revue adverse d'un autre fournisseur** (18 novembre 2026). À la demande du propriétaire, cette conception a été donnée en lecture seule à un modèle d'un autre fournisseur, avec le dépôt public pour seul contexte, pour qu'il la conteste. Son verdict : bloquante en l'état comme décision d'implémentation. Ses constats sont des affirmations à vérifier ; ce que le mainteneur en retient :
 

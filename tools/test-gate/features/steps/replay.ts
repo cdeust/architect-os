@@ -1478,7 +1478,7 @@ Then('a replay without the host replacement port refuses before changing source'
   assert.equal(repo.read('src/math.mjs'), original);
 });
 Then(
-  'the actual replay subprocess keeps ordinary test variables and drops the Gate lease and the scope of the campaign',
+  'the actual replay subprocess keeps ordinary test variables and drops the Gate lease',
   async function () {
     const repo = repository(this),
       file = 'specs/probe.mts',
@@ -1487,14 +1487,12 @@ Then(
       file,
       "import {writeFileSync} from 'node:fs';export async function runReplayCucumber(){writeFileSync(" +
         JSON.stringify(observed) +
-        ',JSON.stringify({marker:process.env.AOS_GATE_LEASE_FD,scope:process.env.AOS_MUTATION_SCOPE,ordinary:process.env.AOS_TEST_PUBLIC_VALUE}));return 0;}',
+        ',JSON.stringify({marker:process.env.AOS_GATE_LEASE_FD,ordinary:process.env.AOS_TEST_PUBLIC_VALUE}));return 0;}',
     );
     const previous = process.env;
-    // As in the replay job of a lane of the full pass, whose environment holds the scope of its campaign.
     process.env = {
       ...previous,
       AOS_GATE_LEASE_FD: '9',
-      AOS_MUTATION_SCOPE: 'full',
       AOS_TEST_PUBLIC_VALUE: 'fixture',
     };
     try {

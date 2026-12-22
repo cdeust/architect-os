@@ -12,29 +12,10 @@ const noCredential = () => undefined;
 Then('the committed Maintain tiers load with operator triage as their ceiling', () => {
   const tiers = loadTiers(committed, parseTiers, noCredential);
   assert.deepEqual(
-    tiers.detectors.map((detector) => {
-      const { id, workflow, job, failure } = detector;
-      return 'finding' in detector
-        ? { id, workflow, job, failure, finding: detector.finding }
-        : { id, workflow, job, failure };
-    }),
+    tiers.detectors.map(({ id, workflow, job, failure }) => ({ id, workflow, job, failure })),
     [
       { id: 'watch-sources', workflow: 'watch.yml', job: 'watch', failure: 'diagnose' },
       { id: 'advisories', workflow: 'watch.yml', job: 'advisories', failure: 'queue' },
-      {
-        id: 'mutation-full',
-        workflow: 'mutation-full.yml',
-        job: 'mutation-full',
-        failure: 'queue',
-        finding: 'new-replayed-survivors',
-      },
-      {
-        id: 'mutation-full-refused',
-        workflow: 'mutation-full.yml',
-        job: 'mutation-full',
-        failure: 'queue',
-        finding: 'refused-by-estimate',
-      },
     ],
   );
 });
@@ -84,8 +65,6 @@ type Parts = {
   queue: Entry;
   watch: Entry;
   advisories: Entry & { intent: Record<string, unknown> };
-  full: Entry;
-  refused: Entry;
 };
 
 /** Each fault of a copy of the Maintain tiers, by the name the scenario gives it, and the edit that makes it. */
@@ -114,57 +93,12 @@ const FAULTS: Record<string, (p: Parts) => void> = {
   'a duplicate producer job': (p) => {
     p.advisories['job'] = p.watch['job'];
   },
-  'an alias of the full detector': (p) => {
-    p.full['id'] = 'other';
+  // The name of another workflow of the repository, well formed: Maintain reads the jobs of Watch alone.
+  'a detector of another workflow': (p) => {
+    p.watch['workflow'] = 'gate.yml';
   },
-  'another full job': (p) => {
-    p.full['job'] = 'other';
-  },
-  'record-only full mutation': (p) => {
-    p.copy.detectors[2] = {
-      id: 'mutation-full',
-      workflow: 'mutation-full.yml',
-      job: 'mutation-full',
-      failure: 'record',
-    };
-  },
-  'a finding on a Watch detector that does not queue': (p) => {
-    p.watch['finding'] = 'refused-by-estimate';
-  },
-  // Omit the full detectors: uniqueness must not be the reason for the refusal.
-  'a reserved ID on Watch': (p) => {
-    p.copy.detectors.splice(2);
-    p.advisories['id'] = 'mutation-full';
-  },
-  // Omit the full detectors: uniqueness must not be the reason for the refusal.
-  'a reserved job on Watch': (p) => {
-    p.copy.detectors.splice(2);
-    p.advisories['job'] = 'mutation-full';
-  },
-  'the reserved ID of a refusal on Watch': (p) => {
-    p.copy.detectors.splice(2);
-    p.advisories['id'] = 'mutation-full-refused';
-  },
-  'an alias of the full detector without a finding': (p) => {
-    p.full['id'] = 'other';
-    delete p.full['finding'];
-  },
-  'a full detector without its finding': (p) => {
-    delete p.full['finding'];
-  },
-  'the findings of the full detectors swapped': (p) => {
-    p.full['finding'] = p.refused['finding'];
-    p.refused['finding'] = 'new-replayed-survivors';
-  },
-  'two full detectors of one finding': (p) => {
-    p.refused['id'] = 'mutation-full-other';
-    p.refused['finding'] = p.full['finding'];
-  },
-  'an unknown finding': (p) => {
-    p.refused['finding'] = 'refused';
-  },
-  'a finding on Watch': (p) => {
-    p.advisories['finding'] = 'refused-by-estimate';
+  'a detector field outside the schema': (p) => {
+    p.advisories['unexpected'] = 'value';
   },
   'an invalid detector ID': (p) => {
     p.watch['id'] = '../watch';
@@ -215,8 +149,8 @@ Then('a copy of the Maintain tiers with {} is refused', (fault: string) => {
   assert.ok(text);
   const copy = JSON.parse(text) as Copy;
   const [record, diagnose, queue] = copy.tiers;
-  const [watch, advisories, full, refused] = copy.detectors;
-  assert.ok(record && diagnose && queue && watch && advisories?.intent && full && refused);
+  const [watch, advisories] = copy.detectors;
+  assert.ok(record && diagnose && queue && watch && advisories?.intent);
   const edit = FAULTS[fault] ?? (() => assert.fail(fault));
   edit({
     copy,
@@ -225,8 +159,6 @@ Then('a copy of the Maintain tiers with {} is refused', (fault: string) => {
     queue,
     watch,
     advisories: advisories as Parts['advisories'],
-    full,
-    refused,
   });
   const repository = new InMemoryFiles();
   repository.write(tiersPath(), JSON.stringify(copy));
