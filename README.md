@@ -143,11 +143,11 @@ A scheduled Watch run can leave a draft for human triage. A failed job alone is 
 
 ## Which of the playbook's practices does architect-os cover, and where are its gaps?
 
-The standard we align to, in its own structure: the practices of Anthropic's AI-native SDLC playbook, linked as its figure 3 (p. 9) links them, each with what our bricks give it. Each block is computed from the brick files that cite the practice. The local replay verified the link between Spec and delivery. It did not commit the planning documents (C-2) or show a breach of the control bands diagnosed and triaged on GitHub (C-3).
+The standard we align to, in its own structure: the practices of Anthropic's AI-native SDLC playbook, one card each, entry points first. A card says what figure 3 of the playbook (p. 9) requires before its practice and what only helps it, then what our bricks give it: each word of coverage is computed from the brick files that cite the practice. The local replay verified the link between Spec and delivery. It did not commit the planning documents (C-2) or show a breach of the control bands diagnosed and triaged on GitHub (C-3).
 
 For contributors: [the one-page project instructions](CLAUDE.md) keep the build, test and review rules in view. Look up individual commands and boundary details in the [engineering reference](docs/engineering.md).
 
-![The practices of Anthropic's AI-native SDLC playbook as its figure 3 links them, entry points at the top: each practice a sheet washed in its coverage, covered when none of its bricks is a gap, partial with the gap ids when one is, or not applicable, with a square per brick and how many are ready; Auto mode and Claude on call, which no dependency graph draws, on the ground below.](docs/diagrams/playbook.svg)
+![One card per practice of Anthropic's AI-native SDLC playbook, entry points first, then by how many required steps come before it, then Auto mode and Claude on call, which no dependency graph draws. Each card names the practices the playbook requires before it and those that only help it, with the number of their cards. It then says whether the practice is covered, partial or not applicable, draws a square per brick, counts the ready ones, and names each gap with the title of its brick.](docs/diagrams/playbook.svg)
 
 ## Full architecture
 

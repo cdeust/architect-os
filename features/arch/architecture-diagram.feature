@@ -227,7 +227,7 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | docs/diagrams/explain/credentials.svg  | 32   | 138  | 8   |
         | docs/diagrams/explain/pr-to-main.svg   | 32   | 138  | 8   |
         | docs/diagrams/explain/refused-pass.svg | 32   | 138  | 8   |
-        | docs/diagrams/playbook.svg             | 64   | 116  | 6   |
+        | docs/diagrams/playbook.svg             | 32   | 138  | 8   |
         | docs/diagrams/explain/first-plan.svg   | 32   | 138  | 8   |
 
   Rule: a broken copy of the frame or of a brick is refused, by its name
