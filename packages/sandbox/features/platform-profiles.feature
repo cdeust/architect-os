@@ -107,6 +107,8 @@ Feature: module and worker profiles of the platform (docs/design/platform-v3-srt
     When I load the committed codebase profile
     Then the profile denies reading exactly what the committed module profile denies
     And the profile denies writing to exactly:
+      | /tmp/claude |
+      | /private/tmp/claude |
       | ${runtime}/cache |
       | ${runtime}/state |
     And the profile allows no network domain and denies none
@@ -154,3 +156,19 @@ Feature: module and worker profiles of the platform (docs/design/platform-v3-srt
       | codebase | an API key passed through           |
       | codebase | NO_PROXY passed through             |
       | codebase | a literal token written in the file |
+
+  Scenario: every committed profile closes the folders srt opens for writing by itself
+    srt gives every sandbox its default TMPDIR, `/tmp/claude`, whatever the profile says (`getDefaultWritePaths`), so all the
+    sandboxes of the host would share it. The list is read from the pinned engine: a version that opens another folder is
+    refused here.
+    Then each committed profile leaves writable none of the folders the pinned srt opens by itself
+
+  Scenario Outline: a <name> profile that leaves <folder> open is refused when it is loaded
+    When I load a copy of the committed <name> profile that no longer closes "<folder>"
+    Then parsing the broken profile fails with "denyWrite : <folder>, ouvert par srt"
+
+    Examples:
+      | name     | folder              |
+      | codebase | /tmp/claude         |
+      | codebase | /private/tmp/claude |
+      | builder  | /tmp/claude         |
