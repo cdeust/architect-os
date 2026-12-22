@@ -36,7 +36,20 @@ The [hosted preset](../tools/plan/models.json) assigns Spec and Plan drafting to
 
 When the job reports `SPEC_DEFINE_NEEDS_ATTENTION`, look for `define_refusal_v1.blocked_claims` beside the activity counters. Each entry gives the claim type, its one-based position among **all** extracted claims in that draft and a verdict blocked by the active policy. A numeric AC, FR or NFR reference may identify the claim directly. Other identifiers appear as `null` because they can include test or schema names. Positions can change across drafts.
 
-The [host](../scripts/define-refusal.mjs) validates these fields before logging them. The text, rationale and draft stay private. Older producers and refusals without a matching blocked claim can leave the field absent. Publication still stops and the attempt remains consumed. See the [local replay and its limits](design/journal/401.md).
+The [host](../scripts/define-refusal.mjs) validates these fields before logging them. The log never shows the text, the rationale or the draft: they are in the artifact of the refused run ([where to read a refusal](#read-why-a-stage-was-refused)). Older producers and refusals without a matching blocked claim can leave the field absent. Publication still stops and the attempt remains consumed. See the [local replay and its limits](design/journal/401.md).
+
+### Read why a stage was refused
+
+A refused Spec or Plan uploads the artifact `refused-<stage>-<name>-<execution_sha>`, kept with its run. [The host](../scripts/refused-stage.mjs) puts in it `refusal.json`, with the reasons of the last review, the blocked claims and the counters of the model turns, and the texts under review:
+
+| Stage | Texts                                                                                                                                                 |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Spec  | The documents of the review, such as `01-prd.md`, and its report, `10-verification-report.md`, with each claim, its verdict and the reviewer's reason |
+| Plan  | Each draft and each review as the model wrote it, numbered in order: `plan-1-draft.txt`, `plan-2-review.txt`                                          |
+
+A session that an error stops keeps the same texts, and `refusal.json` says `stopped` with the code of the host, or `UNNAMED_ERROR` when the message does not open with one of its codes. `journal` appears in the file when the session journal was `missing` or `unreadable`: the replies of a Plan are then absent. A job that GitHub cancels or that reaches its time limit is killed before it can write: it leaves no artifact.
+
+These texts come from the accepted intent and from this repository, so the readers of the run can already read their sources. The journal of the session, its prompts and its accounts stay in the runner. One text with the shape of a credential withholds the whole artifact. The publisher asks for the reviewed package by another name, so a refused text cannot be published as a Spec ([journal §411](design/journal/411.md)).
 
 ### What the Plan job receives
 
