@@ -4,7 +4,7 @@
 Runs from the checkout of the default branch's commit, in claude-review-retry.yml,
 on a schedule. Before it, a review that failed on the rate limit of its credential
 was never run again: claude-review.yml runs when a review is requested only, and the
-resolver of pipeline-after-merge.yml is woken by a successful review alone. From
+resolver of pipeline-after-merge.yml finds no verdict in a review that failed. From
 28 to 29 November 2026, 22 of 42 review runs failed so, and each PR waited for a
 person or a new push.
 

@@ -66,11 +66,6 @@ Feature: The Claude security review
     The resolver merges on the gate and the Claude review alone, and the ruleset requires the two gate jobs alone.
     Then neither the merge resolver nor the ruleset of main names the security review
 
-  Scenario: a comment of the security review is never read as a verdict
-    The review comments as github-actions[bot] (the job's own token); the resolver reads the verdict in the review run
-    of the default branch's file, and no comment at all.
-    Then the merge resolver reads no comment
-
   Scenario: the managed settings of the security review restrict Claude Code to reading the checkout
     Given the committed managed settings of the security review
     Then they deny every tool that runs a command, writes or reaches a host

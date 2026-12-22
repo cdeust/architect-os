@@ -527,20 +527,6 @@ Then('neither the merge resolver nor the ruleset of main names the security revi
   assert.deepEqual(requiredChecks(committedMainRuleset()), ['gate-linux', 'gate-macos']);
 });
 
-Then('the merge resolver reads no comment', function () {
-  const resolver = readFileSync(join(ROOT, '.github/workflows/pipeline-after-merge.yml'), 'utf8');
-  // The verdict is the step of a review run of the default branch's file (features/descriptive/workflows.feature runs
-  // the resolver on runs that resemble one): a comment, of the security review or of anyone, is never read.
-  const calls = [...resolver.matchAll(/\{prefix\}\/[^"]*/g)].map((match) => match[0]);
-  assert.ok(calls.length > 0, 'no call of the resolver was found');
-  assert.deepEqual(
-    calls.filter((call) => /comments|reviews/.test(call)),
-    [],
-    'the resolver reads comments or reviews',
-  );
-  assert.ok(!resolver.includes('Verdict:'), 'the resolver reads a verdict line');
-});
-
 /**
  * The managed settings Claude Code reads above every other source on Linux (code.claude.com/docs/en/managed-settings,
  * "/etc/claude-code/managed-settings.json"): the keys and their values are those of code.claude.com/docs/en/settings

@@ -1,0 +1,317 @@
+import assert from 'node:assert/strict';
+import { parse } from 'yaml';
+import { type Scenario, HEAD, MERGED } from '../../tools/workflow-programs/features/steps/fixtures.js';
+import { type ReceiptPolicy, RECEIPT_POLICY } from '../../tools/workflow-programs/src/domain/receipt.js';
+import { PostMergeError } from '../../tools/workflow-programs/src/domain/refusal.js';
+import { MemoryAttestation } from '../../tools/workflow-programs/src/infrastructure/memory-attestation.js';
+import { MemoryForge } from '../../tools/workflow-programs/src/infrastructure/memory-forge.js';
+import { runProgram } from '../../tools/workflow-programs/src/main.js';
+
+/**
+ * The merge chain of pipeline-after-merge.yml, played on the host (docs/design/journal/407.md): the conditions of its
+ * jobs are decided as GitHub decides them, each job hands the next what its YAML names, and the program a job starts
+ * runs in process through the entry of tools/workflow-programs, over a GitHub and a verifier in memory. The jobs that
+ * start no program (`test`, `close-issues`) are played as ending in success. Nothing reaches GitHub.
+ */
+export interface Step {
+  id?: string;
+  name?: string;
+  if?: string;
+  uses?: string;
+  run?: string;
+  with?: Record<string, unknown>;
+  env?: Record<string, string>;
+}
+export interface Job {
+  needs?: string | string[];
+  if?: string;
+  'timeout-minutes'?: number;
+  environment?: unknown;
+  permissions?: unknown;
+  outputs?: Record<string, string>;
+  steps?: Step[];
+}
+export interface Ended {
+  result: string;
+  outputs: Record<string, string>;
+}
+export type Results = Record<string, Ended>;
+
+export const jobsOf = (workflow: string): Record<string, Job> =>
+  (parse(workflow) as { jobs: Record<string, Job> }).jobs;
+
+/** A copy of the workflow with one text replaced; the text must be in it, and `occurrence` counts from the first. */
+export function copyWith(yaml: string, find: string, replace: string, occurrence = 1): string {
+  let at = -1;
+  for (let seen = 0; seen < occurrence; seen += 1) {
+    at = yaml.indexOf(find, at + 1);
+    assert.notEqual(at, -1, `the committed workflow no longer has, ${occurrence} time(s): ${find}`);
+  }
+  return yaml.slice(0, at) + replace + yaml.slice(at + find.length);
+}
+
+/**
+ * The words a condition of these jobs may hold: `!cancelled()`, a path of `github`, the result or an output of a job
+ * it needs, a quoted text, a number, `==`, `!=`, `&&`, `||` and brackets. Any other word is refused, not guessed.
+ */
+const WORD =
+  /\s+|!cancelled\(\)|github(?:\.[a-z_]+)+|needs\.[a-z-]+\.(?:result|outputs\.[a-z_]+)|'[^']*'|\d+|==|!=|&&|\|\||[()]/y;
+
+const needsOf = (job: Job | undefined): string[] =>
+  typeof job?.needs === 'string' ? [job.needs] : (job?.needs ?? []);
+
+/** Every job before this one in the chain of `needs`. */
+function ancestors(jobs: Record<string, Job>, name: string): string[] {
+  const seen = new Set<string>();
+  const walk = (of: string): void => {
+    for (const need of needsOf(jobs[of])) if (!seen.has(need)) (seen.add(need), walk(need));
+  };
+  walk(name);
+  return [...seen];
+}
+
+const atPath = (from: unknown, path: string[]): unknown =>
+  path.reduce<unknown>((at, key) => (at as Record<string, unknown> | undefined)?.[key], from);
+
+/**
+ * Whether a job runs. Without a function of status in its condition, GitHub adds `success()`, which it decides over
+ * every job before it in the chain of `needs`, not over the jobs it names alone: a job skipped two links up skips a
+ * job with no function of status, even when the job it needs succeeded (actions/runner#2205; "Using conditions to
+ * control job execution", docs.github.com). `!cancelled()` holds: no run here is cancelled. A job reads only the jobs
+ * it needs. `==` compares two texts as they are, and a number with a text as numbers ("Operators", docs.github.com);
+ * an output a job did not write is the empty text.
+ */
+export function runs(jobs: Record<string, Job>, name: string, github: unknown, done: Results): boolean {
+  const job = jobs[name] as Job;
+  const needs = needsOf(job);
+  const condition = (job.if ?? '').trim();
+  let js = '';
+  WORD.lastIndex = 0;
+  while (WORD.lastIndex < condition.length) {
+    const start = WORD.lastIndex;
+    const word = WORD.exec(condition)?.[0];
+    assert.ok(
+      word !== undefined,
+      `the condition holds a word this scenario cannot decide: ${condition.slice(start)}`,
+    );
+    if (/^\s+$/.test(word)) js += ' ';
+    else if (word === '!cancelled()') js += 'true';
+    else if (word.startsWith('github.')) {
+      js += JSON.stringify(atPath(github, word.split('.').slice(1)) ?? '');
+    } else if (word.startsWith('needs.')) {
+      const [, needed, kind, output] = word.split('.') as [string, string, string, string?];
+      assert.ok(needs.includes(needed), `the condition reads the job ${needed}, which the job does not need`);
+      const need = done[needed] as Ended;
+      js += JSON.stringify(kind === 'result' ? need.result : (need.outputs[output as string] ?? ''));
+    } else js += word === '==' || word === '!=' ? ` ${word} ` : word;
+  }
+  const implicit = !/\b(?:success|failure|always|cancelled)\(\)/.test(condition);
+  if (implicit && !ancestors(jobs, name).every((before) => done[before]?.result === 'success')) return false;
+  // Loose equality is GitHub's: a text and a number compare as numbers; two texts compare as they are.
+  return condition === '' || new Function(`return (${js});`)() === true;
+}
+
+/** How a job ends, given what the jobs before it wrote. */
+export type Ends = (name: string, job: Job, done: Results) => Ended | Promise<Ended>;
+
+/** The jobs that run, in the order of the file; `kept` holds the jobs a re-run of failed jobs does not run again. */
+export async function chain(
+  workflow: string,
+  github: unknown,
+  kept: Results,
+  ends: Ends,
+): Promise<{ ran: string[]; done: Results }> {
+  const jobs = jobsOf(workflow);
+  const done: Results = { ...kept };
+  const ran: string[] = [];
+  for (const [name, job] of Object.entries(jobs)) {
+    if (name in kept) continue;
+    if (runs(jobs, name, github, done)) {
+      ran.push(name);
+      done[name] = await ends(name, job, done);
+    } else {
+      done[name] = { result: 'skipped', outputs: {} };
+    }
+  }
+  return { ran, done };
+}
+
+/** What the program of a job did. */
+export interface Ran {
+  code: number;
+  stdout: string[];
+  stderr: string[];
+  outputs: string;
+  /** `token METHOD path`, in order. */
+  calls: string[];
+  /** Each write, with the token that asked for it. */
+  writes: { token: string; call: string; body: unknown }[];
+  /** `[subject, identity, predicate type]` of each verification. */
+  verified: [string, string, string][];
+}
+
+export interface Given {
+  policy?: Partial<ReceiptPolicy>;
+  /** What the verifier answers for the scenario; by default its receipts, by predicate type. */
+  verify?: (subject: string, identity: string, type: string) => Promise<unknown>;
+}
+
+/** GitHub answers a check run with the conclusion it was posted with. */
+const pickConclusion = (body: unknown): { conclusion: unknown } => ({
+  conclusion: (body as { conclusion: unknown }).conclusion,
+});
+
+const COMMAND = /^node tools\/workflow-programs\/src\/cli\.ts ([a-z]+)$/;
+
+/** Runs the program a job names, in process, with the variables of its step. */
+export async function runNamed(
+  program: string,
+  scenario: Scenario,
+  environment: Record<string, string | undefined>,
+  given: Given = {},
+): Promise<Ran> {
+  const ran: Ran = { code: -1, stdout: [], stderr: [], outputs: '', calls: [], writes: [], verified: [] };
+  const forge = new MemoryForge(scenario.answers);
+  const attestation = new MemoryAttestation(scenario.receipts);
+  // GitHub gives the pull request as merged once it answered the merge.
+  let merged = false;
+  ran.code = await runProgram({
+    operands: [program],
+    environment,
+    forge: (token) => ({
+      request: async (method, path, body) => {
+        ran.calls.push(`${token} ${method} ${path}`);
+        if (method !== 'GET') ran.writes.push({ token, call: `${method} ${path}`, body });
+        const answer = await forge.request(method, path, body);
+        if (method === 'PUT') merged = true;
+        if (method === 'POST') return { ...(answer as object), ...pickConclusion(body) };
+        return merged && method === 'GET' && path === '/repos/o/r/pulls/7'
+          ? { ...(answer as object), merged: true, merge_commit_sha: MERGED }
+          : answer;
+      },
+    }),
+    verifier: {
+      verify: (subject, identity, type) => {
+        ran.verified.push([subject, identity, type]);
+        return (given.verify ?? attestation.verify.bind(attestation))(subject, identity, type);
+      },
+    },
+    read: () => JSON.stringify(scenario.event),
+    append: (_path, text) => (ran.outputs += text),
+    stdout: (line) => ran.stdout.push(line),
+    stderr: (line) => ran.stderr.push(line),
+    policy: { ...RECEIPT_POLICY, ...given.policy },
+  });
+  return ran;
+}
+
+const outputsOf = (text: string): Record<string, string> =>
+  Object.fromEntries(
+    text
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]),
+  );
+
+/** The value of `${{ path }}`, for the paths these jobs read; the text itself when it holds no expression. */
+function expression(text: string, read: (path: string) => string | undefined): string {
+  const path = /^\$\{\{ ([a-z_.-]+) \}\}$/i.exec(text)?.[1];
+  if (path === undefined) {
+    assert.ok(!text.includes('${{'), `an expression this scenario cannot read: ${text}`);
+    return text;
+  }
+  const value = read(path);
+  assert.notEqual(value, undefined, `an expression this scenario cannot read: ${text}`);
+  return value as string;
+}
+
+/** What a run of the chain did: the jobs that ran, what each program did, and how each job ended. */
+export interface Played {
+  ran: string[];
+  done: Results;
+  programs: Record<string, Ran>;
+}
+
+const STEP_OUTPUT = /^steps\.([a-z]+)\.outputs\.([a-z_]+)$/;
+const NEED_OUTPUT = /^needs\.([a-z-]+)\.outputs\.([a-z_]+)$/;
+
+/**
+ * Plays one run of the chain on a scenario. `before` changes what GitHub answers just before a job runs: the races
+ * between the decision and the jobs that act on it.
+ */
+export async function play(
+  workflow: string,
+  scenario: Scenario,
+  given: Given = {},
+  before: Readonly<Record<string, (scenario: Scenario) => void>> = {},
+): Promise<Played> {
+  const programs: Record<string, Ran> = {};
+  const runner = Object.fromEntries(
+    Object.entries(scenario.environment).filter(([name]) => name.startsWith('GITHUB_')),
+  );
+  const github = { run_attempt: '1', event: scenario.event };
+  const { ran, done } = await chain(workflow, github, {}, async (name, job, results) => {
+    before[name]?.(scenario);
+    const started = (job.steps ?? []).find((step) => COMMAND.test(step.run ?? ''));
+    if (started === undefined) return { result: 'success', outputs: {} };
+    const stepOutputs: Record<string, Record<string, string>> = { token: { token: 'app-token' } };
+    const read = (path: string): string | undefined => {
+      if (path === 'github.token') return 'job-token';
+      const [, step, output] = STEP_OUTPUT.exec(path) ?? [];
+      if (step !== undefined)
+        return step in stepOutputs ? (stepOutputs[step]?.[output as string] ?? '') : undefined;
+      const [, needed, written] = NEED_OUTPUT.exec(path) ?? [];
+      return needed === undefined ? undefined : (results[needed]?.outputs[written as string] ?? '');
+    };
+    const step = Object.fromEntries(
+      Object.entries(started.env ?? {}).map(([key, value]) => [key, expression(value, read)]),
+    );
+    const program = COMMAND.exec(started.run as string)?.[1] as string;
+    const did = await runNamed(program, scenario, { ...runner, ...step }, given);
+    programs[name] = did;
+    stepOutputs[started.id ?? ''] = outputsOf(did.outputs);
+    return {
+      result: did.code === 0 ? 'success' : 'failure',
+      outputs: Object.fromEntries(
+        Object.entries(job.outputs ?? {}).map(([key, value]) => [key, expression(value, read)]),
+      ),
+    };
+  });
+  return { ran, done, programs };
+}
+
+/** The conclusions the chain posted on the head, with the token of the App alone, or `nothing`. */
+export function postedBy({ programs }: Played): string {
+  const writes = Object.values(programs).flatMap((ran) => ran.writes);
+  const posts = writes.filter(({ call }) => call.startsWith('POST '));
+  for (const post of posts) {
+    assert.equal(`${post.token} ${post.call}`, 'app-token POST /repos/o/r/check-runs');
+    assert.equal((post.body as { head_sha: string }).head_sha, HEAD);
+  }
+  return posts.map(({ body }) => (body as { conclusion: string }).conclusion).join(' ') || 'nothing';
+}
+
+/** Whether the chain merged: one merge at most, asked with the token of the job, its head pinned. */
+export function mergedBy({ programs }: Played): boolean {
+  const merges = Object.values(programs)
+    .flatMap((ran) => ran.writes)
+    .filter(({ call }) => call.startsWith('PUT '));
+  if (merges.length === 0) return false;
+  assert.deepEqual(merges, [
+    {
+      token: 'job-token',
+      call: 'PUT /repos/o/r/pulls/7/merge',
+      body: { sha: HEAD, merge_method: 'squash' },
+    },
+  ]);
+  return true;
+}
+
+/** What a verification of a receipt answers in a scenario; `raw` is the JSON gh printed, `crash` a failure of its own. */
+export type Verification = { results: unknown } | { raw: string } | { refuse: string } | { crash: string };
+
+export async function answered(verification: Verification): Promise<unknown> {
+  if ('refuse' in verification) throw new PostMergeError(verification.refuse);
+  if ('crash' in verification) throw new Error(verification.crash);
+  return 'raw' in verification ? (JSON.parse(verification.raw) as unknown) : verification.results;
+}

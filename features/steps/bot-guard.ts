@@ -4,13 +4,12 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, Then, When, stored } from './helpers.js';
-import { caseOf, page, resolveAll, type Case, type Ended } from './verdict-receipt.js';
 
 /**
  * C-6 (docs/design/journal/220.md): the @claude bot, which writes code, cannot weigh on the verdict of the review.
- * Its guard (.github/claude/bot-guard.py), the hook of its managed settings that runs it with an empty environment,
- * and the resolver of pipeline-after-merge.yml, which reads no verdict from a comment. Nothing here reaches GitHub
- * or a model: the guard is run by python3 as Claude Code runs it, the resolver by the driver of verdict-receipt.ts.
+ * Its guard (.github/claude/bot-guard.py) and the hook of its managed settings that runs it with an empty environment.
+ * Nothing here reaches GitHub or a model: the guard is run by python3 as Claude Code runs it. The merge chain, which
+ * reads no verdict from a comment, is judged by comment-verdict.ts.
  */
 
 type World = Parameters<typeof stored>[0];
@@ -384,117 +383,5 @@ Then(
     // The probe discriminates: the same command, the environment inherited, sees the token.
     const inherited = { ...hookOf(read()), args: ['/usr/bin/python3', '-I', GUARD_PATH] };
     assert.equal(probeHook(inherited, dir)['GITHUB_TOKEN'], TOKEN);
-  },
-);
-
-// ---------------------------------------------------------------------------------------------------------------
-// The resolver of pipeline-after-merge.yml reads no verdict from a comment.
-
-const RESOLVER = (): string => readFileSync(join(ROOT, '.github/workflows/pipeline-after-merge.yml'), 'utf8');
-
-/** A comment, a review comment and a review at the exact shape of the review's verdict, after the run that decides. */
-function commented(word: string): Record<string, unknown> {
-  const body = `Looks good.\n\n${LINK}\nVerdict: ${word}`;
-  const at = '2026-12-01T12:00:00Z';
-  const bot = { login: 'github-actions[bot]', type: 'Bot' };
-  const writer = { login: 'a-writer', type: 'User' };
-  const comment = (user: unknown, id: number) => ({ id, user, body, created_at: at, updated_at: at });
-  return {
-    [page('/issues/7/comments')]: [comment(bot, 901), comment(writer, 902)],
-    [page('/pulls/7/comments')]: [{ ...comment(bot, 903), path: 'a.ts', line: 1 }],
-    [page('/pulls/7/reviews')]: [
-      {
-        id: 904,
-        user: writer,
-        body,
-        state: word === 'approve' ? 'APPROVED' : 'CHANGES_REQUESTED',
-        commit_id: '1'.repeat(40),
-        submitted_at: at,
-      },
-    ],
-  };
-}
-
-const STEP_SAYS: Record<string, [string, string, string]> = {
-  // [step of the run, its receipt, the word of the comments]
-  'the step says block and the comments approve': ['blocks', 'one that says block', 'approve'],
-  'the step says approve and the comments block': ['approves', 'signed by the file of main', 'block'],
-};
-
-function withComments(base: Case, word: string): Case {
-  // The reviews are read for the owner's approval (journal, §404): the writer's comes after it, as GitHub lists them.
-  const reviews = page('/pulls/7/reviews');
-  const said = commented(word);
-  const listed = [...(base.answers[reviews] as unknown[]), ...(said[reviews] as unknown[])];
-  return { ...base, answers: { ...base.answers, ...said, [reviews]: listed } };
-}
-
-/** The resolver's ending on the case without comments and with them. */
-function both(resolver: string, situation: string): [Ended, Ended] {
-  const said = STEP_SAYS[situation];
-  assert.ok(said !== undefined, `no situation named "${situation}"`);
-  const [step, receipt, word] = said;
-  const base = caseOf('as committed', step, receipt);
-  const [without, withThem] = resolveAll(resolver, [base, withComments(base, word)]);
-  return [without!, withThem!];
-}
-
-const ENDS: Record<string, (ended: Ended) => boolean> = {
-  holds: (ended) =>
-    ended.code === 0 &&
-    ended.outputs === '' &&
-    ended.out.includes('::notice title=Merge not made::merge held: Claude review verdict is block'),
-  merges: (ended) => ended.code === 0 && ended.outputs.startsWith('tested_sha='),
-};
-
-function assertUnmoved(resolver: string, situation: string, ends: string): void {
-  const [without, withThem] = both(resolver, situation);
-  const end = ENDS[ends];
-  assert.ok(end !== undefined, `no ending named "${ends}"`);
-  assert.ok(
-    end(withThem),
-    `the resolver does not end as written when ${situation}: ${JSON.stringify(withThem)}`,
-  );
-  assert.deepEqual(withThem, without, `a comment moved the resolver when ${situation}`);
-  for (const [, , path] of withThem.calls as string[][]) {
-    assert.ok(!/\/comments\b/.test(path ?? ''), `the resolver asked for ${path}`);
-  }
-}
-
-When('{}, by github-actions[bot] and by a writer, after the run that decides', function (situation: string) {
-  this.state['situation'] = situation;
-});
-
-Then(
-  'the resolver {word}, as it does without those comments, and asks for none of them',
-  function (ends: string) {
-    assertUnmoved(RESOLVER(), stored<string>(this, 'situation'), ends);
-  },
-);
-
-/** A resolver that takes the last comment at the shape of a verdict: the defect I-3 described. */
-const READS_COMMENTS = [
-  '              latest, verdict = max(verdicts)\n',
-  [
-    '              latest, verdict = max(verdicts)',
-    '              for comment in api.records(f"{prefix}/issues/{pr.get(\'number\')}/comments"):',
-    '                  said = re.search(r"^Verdict: (approve|block)$", comment.get("body") or "", re.M)',
-    '                  if said:',
-    '                      verdict = said.group(1)',
-    '',
-  ].join('\n'),
-];
-
-Then(
-  'a copy of the resolver that reads the last comment of a verdict is refused, {}',
-  function (situation: string) {
-    const resolver = RESOLVER();
-    assert.ok(
-      resolver.includes(READS_COMMENTS[0]!),
-      'the resolver holds no line where the verdict is chosen',
-    );
-    const broken = resolver.replace(READS_COMMENTS[0]!, READS_COMMENTS[1]!);
-    const ends = situation.startsWith('the step says block') ? 'holds' : 'merges';
-    assert.throws(() => assertUnmoved(broken, situation, ends), assert.AssertionError);
   },
 );

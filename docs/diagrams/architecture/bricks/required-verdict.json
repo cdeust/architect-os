@@ -3,10 +3,11 @@
   "slot": 1,
   "title": "The verdict, a required check",
   "status": "gap",
-  "text": "Posted by the owner's GitHub App in a run from main, so a merge by hand is bounded too.",
+  "text": "§407. The owner's App posts aos-verdict from a run of main before the resolver merges. The ruleset does not require it yet, so a merge by hand is not bounded.",
   "practice": {
     "name": "CI/CD",
     "pages": "p. 44-46"
   },
-  "gap": ["C-5b"]
+  "gap": ["C-5b"],
+  "components": ["tools/workflow-programs"]
 }
