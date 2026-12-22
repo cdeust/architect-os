@@ -2813,7 +2813,8 @@ Then('the brief of the CI review specimens is the prompt of its workflow, for pu
 });
 
 Then('the session options of the CI review are the claude_args of its workflow', function () {
-  const blocks = [...WORKFLOW().matchAll(/^( +)claude_args: \|\n((?:\1 .*\n)+)/gm)];
+  // A YAML block goes on after a blank line, so an option written below one is still given to the session.
+  const blocks = [...WORKFLOW().matchAll(/^( +)claude_args: \|\n((?:\1 .*\n| *\n)+)/gm)];
   assert.equal(blocks.length, 1);
   // The model and the schema reach the replay by other ways, each checked apart; any other option is one of a replay.
   const given = blocks[0]![2]!
