@@ -39,3 +39,8 @@ Feature: The programs of the merge chain, started as pipeline-after-merge.yml st
   Scenario: every workflow file the programs name is a file of this repository
     A look-up of a file that does not exist answers 404 on the one path that reads it.
     Then each workflow file tools/workflow-programs/src names is a file of .github/workflows
+
+  Scenario: a comment of a review, the security review's or anyone's, is never read as a verdict
+    The verdict is the step of a review run of the default branch's file. That the chain asks for no comment while
+    GitHub holds some is played in features/descriptive/bot-guard.feature; here, that no source names one.
+    Then no source of tools/workflow-programs/src names a comment or a verdict line, and one alone reads the reviews people give

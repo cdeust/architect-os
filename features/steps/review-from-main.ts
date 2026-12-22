@@ -20,6 +20,13 @@ import { parse } from 'yaml';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 import { BANDS_BREAKS, checkBandsCaller } from './bands-caller.js';
 import { assertBuildCaller, assertBuildDelivery } from './build-jobs.js';
+import {
+  type ReviewResolver,
+  RESOLVER,
+  RESOLVER_BREAKS,
+  TITLES,
+  assertResolverOfTheReader,
+} from '../support/review-resolver.js';
 
 /**
  * The Claude reviews run from the files of the default branch (docs/design/journal/201.md). The rules here are closed
@@ -971,38 +978,30 @@ Then(
   },
 );
 
-/** What a review run is for the merge chain: one source of tools/workflow-programs, which imports no Python. */
-const RESOLVER_WORDS = 'tools/workflow-programs/src/domain/review.ts';
-const resolverWords = (): string => readFileSync(join(ROOT, RESOLVER_WORDS), 'utf8');
-
-/** The words of the resolver, read in its text and held equal to the table of the reader. */
-function assertResolverOfTheReader(resolver: string, table: Reader): void {
-  const names = table.reviews['claude-review.yml']!;
-  const constant = (name: string): string => {
-    const found = new RegExp(`^(?:export )?const ${name}(?:: [^=]+)? = ([\\s\\S]+?);$`, 'm').exec(
-      resolver,
-    )?.[1];
-    assert.ok(found !== undefined, `the resolver holds no ${name}`);
-    return found;
-  };
-  assert.equal(constant('REVIEW_PATH'), `'${WORKFLOWS}/claude-review.yml'`);
-  assert.equal(constant('REVIEW_EVENT'), `'${table.event}'`);
-  assert.equal(constant('REVIEW_BRANCH'), `'${table.main}'`);
-  // The whole title, as Python's fullmatch reads it: the branch is not kept, the head is the one group.
-  const bound = table.bound.replace('(?P<branch>\\S+)', '\\S+').replace('(?P<head>', '(');
-  assert.equal(constant('REVIEW_TITLE'), `/^${names.title} ${bound}$/`);
-  assert.equal(constant('VERDICT_JOB'), `'${table.verdictJob}'`);
-  assert.deepEqual(
-    [...constant('VERDICT_STEPS').matchAll(/\['([^']+)', '([^']+)'\]/g)].map(([, step, verdict]) => [
-      step,
-      verdict,
-    ]),
-    Object.entries(table.verdictSteps),
-  );
+/** What Python's reader makes of each title: the head it names, or nothing. */
+const HEADS = [
+  'import json, os, sys',
+  'sys.path.insert(0, os.environ["SCRIPTS"])',
+  'import ci_review_runs as m',
+  'bound = [m.bound_to("claude-review.yml", title) for title in json.load(sys.stdin)]',
+  'print(json.dumps([None if found is None else found[1] for found in bound]))',
+].join('\n');
+function headsOfTheReader(titles: readonly string[]): (string | null)[] {
+  const ran = python(HEADS, {}, JSON.stringify(titles));
+  assert.equal(ran.status, 0, ran.stderr);
+  return JSON.parse(ran.stdout) as (string | null)[];
 }
 
+const assertResolver = (resolver: ReviewResolver): void =>
+  assertResolverOfTheReader(
+    resolver,
+    reader(),
+    headsOfTheReader(TITLES),
+    Object.values((parse(workflowFiles()['claude-review.yml'] as string) as Workflow).jobs),
+  );
+
 Then('the resolver of the merge chain reads a review run by the words of that reader', function () {
-  assertResolverOfTheReader(resolverWords(), reader());
+  assertResolver(RESOLVER);
 });
 
 const READER_BREAKS: Record<string, [string, (yaml: string) => string]> = {
@@ -1035,42 +1034,23 @@ const READER_BREAKS: Record<string, [string, (yaml: string) => string]> = {
     'claude-review.yml',
     (yaml) => at(yaml, '      - name: Verdict approve\n', '      - name: Approved\n'),
   ],
-  'of the resolver that reads another title': [
-    RESOLVER_WORDS,
-    (source) => at(source, '/^PR Review ', '/^Review '),
-  ],
-  'of the resolver that reads a part of the title': [
-    RESOLVER_WORDS,
-    (source) => at(source, '/^PR Review ', '/PR Review '),
-  ],
-  'of the resolver that reads the verdict in another job': [
-    RESOLVER_WORDS,
-    (source) => at(source, "VERDICT_JOB = 'Claude review verdict'", "VERDICT_JOB = 'Claude review'"),
-  ],
-  'of the resolver that reads a third step as an approval': [
-    RESOLVER_WORDS,
-    (source) =>
-      at(
-        source,
-        "  ['Verdict block', 'block'],\n",
-        "  ['Verdict block', 'block'],\n  ['PR Review', 'approve'],\n",
-      ),
-  ],
 };
 
 Then('a copy {} is refused by the rule of the one reader', function (kind: string) {
   const entry = READER_BREAKS[kind];
   assert.ok(entry !== undefined, `no broken copy named "${kind}"`);
   const [file, breakIt] = entry;
-  const files: Record<string, string> = { ...workflowFiles(), [RESOLVER_WORDS]: resolverWords() };
+  const files = workflowFiles();
   const broken = breakIt(files[file] as string);
   assert.notEqual(broken, files[file]);
   const table = reader();
-  const read = { ...files, [file]: broken };
-  assert.throws(() => {
-    assertWorkflowsOfTheReader(read, table);
-    assertResolverOfTheReader(read[RESOLVER_WORDS] as string, table);
-  }, assert.AssertionError);
+  assert.throws(() => assertWorkflowsOfTheReader({ ...files, [file]: broken }, table), assert.AssertionError);
+});
+
+Then('a resolver {} is refused by the rule of the one reader', function (kind: string) {
+  const broken = RESOLVER_BREAKS[kind];
+  assert.ok(broken !== undefined, `no broken resolver named "${kind}"`);
+  assert.throws(() => assertResolver(broken), assert.AssertionError);
 });
 
 /** One run, as the list of the runs of claude-review.yml gives it after the reader's own filter. */

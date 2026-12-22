@@ -229,10 +229,20 @@ Feature: the Claude reviews run from the files of the default branch
       | of claude-security-review.yml whose model step has another name |
       | of claude-review.yml whose verdict job has another name       |
       | of claude-review.yml whose step of approval has another name  |
-      | of the resolver that reads another title                      |
-      | of the resolver that reads a part of the title                |
-      | of the resolver that reads the verdict in another job         |
-      | of the resolver that reads a third step as an approval        |
+
+  Scenario Outline: a resolver that <kind> is refused by the rule of the one reader
+    Then a resolver that <kind> is refused by the rule of the one reader
+
+    Examples:
+      | kind                                              |
+      | reads another title                               |
+      | reads a part of the title                         |
+      | reads a run of another file                       |
+      | reads a run another event started                 |
+      | reads a run on another branch                     |
+      | reads the verdict in another job                  |
+      | reads a third step as an approval                 |
+      | reads a block as an approval                      |
 
   Scenario Outline: the reader of the review runs keeps a run <run>: <kept>
     When the reader of the review runs is given a run "<run>"

@@ -255,11 +255,12 @@ Then('gh was asked to verify the receipt of the review, then the receipt of the 
   );
 });
 
-/** The text of every source file under a directory. */
-const sourcesOf = (sources: string): string[] =>
+/** The path and the text of every source file under a directory. */
+const filesOf = (sources: string): [string, string][] =>
   readdirSync(join(ROOT, sources), { recursive: true, encoding: 'utf8' })
     .filter((file) => file.endsWith('.ts'))
-    .map((file) => readFileSync(join(ROOT, sources, file), 'utf8'));
+    .map((file) => [file, readFileSync(join(ROOT, sources, file), 'utf8')]);
+const sourcesOf = (sources: string): string[] => filesOf(sources).map(([, text]) => text);
 
 Then('each text "merge held: …" of {} is written in {}', function (sources: string, feature: string) {
   const raised = sourcesOf(sources)
@@ -281,3 +282,17 @@ Then('each workflow file {} names is a file of {}', function (sources: string, w
     [],
   );
 });
+
+Then(
+  'no source of {} names a comment or a verdict line, and one alone reads the reviews people give',
+  function (sources: string) {
+    const naming = (words: RegExp): string[] =>
+      filesOf(sources)
+        .filter(([, text]) => words.test(text))
+        .map(([file]) => file);
+    // The reviews people give are read in one place, for the approval of the owner (journal, §404).
+    assert.deepEqual(naming(/\/reviews`/), ['application/reading.ts']);
+    assert.deepEqual(naming(/\/comments\b/), [], 'the resolver reads comments');
+    assert.deepEqual(naming(/Verdict:/), [], 'the resolver reads a verdict line');
+  },
+);
