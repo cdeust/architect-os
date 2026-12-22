@@ -125,7 +125,8 @@ Feature: module and worker profiles of the platform (docs/design/platform-v3-srt
       | LC_ALL   |
       | LC_CTYPE |
     And the profile sets exactly the variables:
-      | TMPDIR | ${tmp} |
+      | TMPDIR             | ${tmp} |
+      | CLAUDE_CODE_TMPDIR | ${tmp} |
     And the profile unsets exactly the variables:
       | NO_PROXY |
       | no_proxy |
@@ -162,6 +163,21 @@ Feature: module and worker profiles of the platform (docs/design/platform-v3-srt
     sandboxes of the host would share it. The list is read from the pinned engine: a version that opens another folder is
     refused here.
     Then each committed profile leaves writable none of the folders the pinned srt opens by itself
+
+  Scenario: the pinned srt gives each committed profile the private temporary folder of its run
+    srt replaces the TMPDIR of the process by CLAUDE_CODE_TMPDIR, or by `/tmp/claude` when no profile sets it. The TMPDIR a
+    profile sets does not count.
+    Then the pinned srt gives each committed profile "/t/aos/tmp" as its TMPDIR
+    And the pinned srt gives "/tmp/claude" to a profile that does not name its folder
+
+  Scenario Outline: a codebase profile whose CLAUDE_CODE_TMPDIR is <value> is refused when it is loaded
+    When I load a copy of the committed codebase profile whose CLAUDE_CODE_TMPDIR is <value>
+    Then parsing the broken profile fails with "CLAUDE_CODE_TMPDIR : "
+
+    Examples:
+      | value       |
+      | absent      |
+      | /tmp/claude |
 
   Scenario Outline: a <name> profile that leaves <folder> open is refused when it is loaded
     When I load a copy of the committed <name> profile that no longer closes "<folder>"

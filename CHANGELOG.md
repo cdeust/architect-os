@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
-- The sandbox profile of Codebase closes `/tmp/claude`, the folder srt opens for writing to every sandbox ([journal 415](docs/design/journal/415.md)). The five other profiles already did, so Codebase alone could write outside its private folders. The loader now refuses a profile that leaves it open, and a scenario checks each profile against the list of the pinned srt.
+- The sandbox profile of Codebase closes `/tmp/claude` and `/private/tmp/claude`, the folder srt opens for writing to every sandbox ([journal 415](docs/design/journal/415.md)). Codebase also received that folder as its `TMPDIR`; it now receives the private folder of its run. The five other profiles already did both. The loader refuses a profile that misses either, and scenarios check each profile against the pinned srt.
 
 - Hosted Ubuntu jobs restrict APT to the Ubuntu archive for sandbox tools and add the signed PostgreSQL archive only for database packages. An unrelated runner repository had returned HTTP 403 before the first functional shard started.
 

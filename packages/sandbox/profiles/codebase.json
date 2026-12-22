@@ -32,7 +32,8 @@
   "env": {
     "pass": ["HOME", "PATH", "LANG", "LC_ALL", "LC_CTYPE"],
     "set": {
-      "TMPDIR": "${tmp}"
+      "TMPDIR": "${tmp}",
+      "CLAUDE_CODE_TMPDIR": "${tmp}"
     },
     "unset": ["NO_PROXY", "no_proxy"]
   },
