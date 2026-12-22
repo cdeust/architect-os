@@ -42,10 +42,10 @@ The [host](../scripts/define-refusal.mjs) validates these fields before logging 
 
 A refused Spec or Plan uploads the artifact `refused-<stage>-<name>-<execution_sha>`, kept with its run. [The host](../scripts/refused-stage.mjs) puts in it `refusal.json`, with the reasons of the last review, the blocked claims and the counters of the model turns, and the texts under review:
 
-| Stage | Texts                                                                                                                                                                                                       |
-| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Spec  | The documents of each review, `01-prd.md` then `01-prd.rev1.md` for the first revision, and its report, `10-verification-report.md` then `.rev1.md`, with each claim, its verdict and the reviewer's reason |
-| Plan  | Each draft and each review as the model wrote it, numbered in order: `plan-1-draft.txt`, `plan-2-review.txt`                                                                                                |
+| Stage | Texts                                                                                                                                                 |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Spec  | The documents of the review, such as `01-prd.md`, and its report, `10-verification-report.md`, with each claim, its verdict and the reviewer's reason |
+| Plan  | Each draft and each review as the model wrote it, numbered in order: `plan-1-draft.txt`, `plan-2-review.txt`                                          |
 
 A session that an error stops keeps the same texts, and `refusal.json` says `stopped` with the code of the host, or `UNNAMED_ERROR` when the message does not open with one of its codes. `journal` appears in the file when the session journal was `missing` or `unreadable`: the replies of a Plan are then absent. A job that GitHub cancels or that reaches its time limit is killed before it can write: it leaves no artifact.
 
