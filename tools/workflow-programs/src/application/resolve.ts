@@ -16,7 +16,15 @@ import {
   validateJobs,
   validateRun,
 } from '#workflow-programs/domain/gate-run.js';
-import { type Fields, get, isInteger, isPositive, isRecord, item } from '#workflow-programs/domain/json.js';
+import {
+  type Fields,
+  get,
+  isInteger,
+  isPositive,
+  isRecord,
+  item,
+  repositoryName,
+} from '#workflow-programs/domain/json.js';
 import type { AttestationVerifier, Forge, Log } from '#workflow-programs/domain/ports.js';
 import {
   RECEIPT_PREDICATE,
@@ -75,7 +83,7 @@ export const RESOLVE_WAITING = ['merge held:', ADVANCED] as const;
  */
 async function wokenHead(event: unknown, context: Resolver): Promise<Woken> {
   const { forge, repository } = context;
-  demand(get(get(event, 'repository', {}), 'full_name') === repository, 'event repository differs');
+  demand(repositoryName(event, 'repository') === repository, 'event repository differs');
   const source = get(event, 'workflow_run');
   demand(isRecord(source), 'missing workflow_run');
   // By the event that started the run, never by its `name`, which is the `run-name` of its file where it has one.
@@ -178,9 +186,9 @@ async function pullRequestsOf(head: string, context: Resolver): Promise<readonly
     const from = get(pr, 'head', {});
     const base = get(pr, 'base', {});
     if (
-      get(get(from, 'repo', {}), 'full_name') === repository &&
+      repositoryName(from, 'repo') === repository &&
       get(base, 'ref') === 'main' &&
-      get(get(base, 'repo', {}), 'full_name') === repository
+      repositoryName(base, 'repo') === repository
     ) {
       if (get(from, 'sha') === head) found.push(pr);
       else superseded = true;

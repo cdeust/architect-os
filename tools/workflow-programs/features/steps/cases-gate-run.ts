@@ -100,6 +100,16 @@ export const GATE_RUN_CASES: Readonly<Record<string, (s: Scenario) => void>> = {
     gateIs(s, { pull_requests: null });
     s.answers[PULLS_OF_HEAD] = [advanced()];
   },
+  'a superseded head also held by a pull request whose fork is deleted': (s) => {
+    byReview(s);
+    s.answers[PULLS_OF_HEAD] = [
+      { ...advanced(), number: 8, head: { sha: '2'.repeat(40), repo: null } },
+      advanced(),
+    ];
+  },
+  'a gate run of a fork deleted since': (s) => {
+    sourceOf(s)['head_repository'] = null;
+  },
   'a review woken on a commit only pull requests elsewhere hold': (s) => {
     byReview(s);
     s.answers[PULLS_OF_HEAD] = [

@@ -81,6 +81,8 @@ Feature: The programs of the merge chain (application and composition root, over
         | a head that moved                                              | PR head advanced after testing                                                                    |
         | a review woken on a superseded head | PR head advanced after testing |
         | a gate run bound to no pull request, on a superseded head | PR head advanced after testing |
+        | a superseded head also held by a pull request whose fork is deleted | PR head advanced after testing |
+        | a gate run of a fork deleted since | merge held: the head is a branch of another repository, which the owner merges by hand |
         | an approval that came before the gate succeeded                | merge held: Pipeline has not succeeded on this head                                               |
         | an approval that came before the review                        | merge held: no Claude review ran on this head                                                     |
         | a gate run of a fork                                           | merge held: the head is a branch of another repository, which the owner merges by hand            |

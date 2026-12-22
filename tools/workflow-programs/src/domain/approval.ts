@@ -1,6 +1,6 @@
 // The approval of the code owner, the repository owner (.github/CODEOWNERS), and the notice that says one was given
 // (docs/design/journal/404.md). It holds a merge, never a check: the check states the gate and the review.
-import { type Fields, get, isEmpty } from '#workflow-programs/domain/json.js';
+import { type Fields, get, isEmpty, repositoryName } from '#workflow-programs/domain/json.js';
 import { FORK, fullSha } from '#workflow-programs/domain/gate-run.js';
 import { demand } from '#workflow-programs/domain/refusal.js';
 
@@ -20,7 +20,7 @@ export function headOfNotice(notice: Fields, repository: string): string {
       get(notice, 'conclusion') === 'success',
     'merge held: the run that woke the resolver is not a completed notice of an approval',
   );
-  demand(get(get(notice, 'head_repository', {}), 'full_name') === repository, FORK);
+  demand(repositoryName(notice, 'head_repository') === repository, FORK);
   return fullSha(get(notice, 'head_sha'));
 }
 
