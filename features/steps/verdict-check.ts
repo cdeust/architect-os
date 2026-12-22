@@ -324,6 +324,7 @@ Then('after the resolver, the jobs that run are:', async function (table: DataTa
 });
 
 const POSTED = "\n          && needs.verdict.result == 'success' && needs.verdict.outputs.posted == 'true')";
+const ON_A_RERUN = "\n        || (github.run_attempt != 1 && needs.resolve.outputs.decision != '')";
 const CHAIN_BREAKS: Record<string, (yaml: string) => string> = {
   'whose verdict posts on a re-run': once(
     '    if: >-\n      github.run_attempt == 1\n      && (',
@@ -347,9 +348,11 @@ const CHAIN_BREAKS: Record<string, (yaml: string) => string> = {
     '(',
   ),
   'whose merge runs while the merge waits': once(" && needs.resolve.outputs.merge == 'true'\n", '\n'),
-  'whose merge is skipped on a re-run of failed jobs': once(
-    POSTED,
-    `\n          && github.run_attempt == 1${POSTED}`,
+  'whose merge is skipped on a re-run': once(ON_A_RERUN, ''),
+  'whose merge runs on a re-run of a wait': once(ON_A_RERUN, '\n        || github.run_attempt != 1'),
+  'whose merge runs on a re-run of an approval alone': once(
+    ON_A_RERUN,
+    ON_A_RERUN.replace("decision != ''", "decision == 'approve'"),
   ),
   'whose merge runs unless the verdict failed': once(
     "needs.verdict.result == 'success'",

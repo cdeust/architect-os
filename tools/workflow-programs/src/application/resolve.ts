@@ -7,6 +7,7 @@
 // https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request
 import { APPROVAL_EVENT, headOfNotice } from '#workflow-programs/domain/approval.js';
 import {
+  ADVANCED,
   EffectiveJobs,
   boundToMain,
   fullSha,
@@ -62,7 +63,7 @@ const LATE: ReadonlyMap<unknown, (run: Fields, repository: string) => string> = 
 export const BLOCKED = 'merge held: Claude review verdict is block';
 
 /** What waits: the review, the gate or the approval of this head is not there yet, or a newer head has its own run. */
-export const RESOLVE_WAITING = ['merge held:', 'PR head advanced after testing'] as const;
+export const RESOLVE_WAITING = ['merge held:', ADVANCED] as const;
 
 /**
  * The head of the completed run that woke the resolver, read without the gate run of that head. A gate run of a pull
@@ -164,22 +165,28 @@ async function sourceRun(woken: Woken, context: Resolver): Promise<Fields> {
   return run;
 }
 
-/** The pull requests of this repository's main whose head is this commit. */
+/**
+ * The pull requests of this repository's main whose head is this commit. When there is none but one holds the commit
+ * under a newer head, the commit was superseded, and the runs of the newer head decide: a wait. GitHub lists a pull
+ * request for each of its commits, not for its head alone (read on #390, #392, #393 and #394, docs/design/journal/416.md).
+ */
 async function pullRequestsOf(head: string, context: Resolver): Promise<readonly unknown[]> {
   const { forge, repository } = context;
   const found: unknown[] = [];
+  let superseded = false;
   for await (const pr of records(forge, `/repos/${repository}/commits/${head}/pulls`)) {
     const from = get(pr, 'head', {});
     const base = get(pr, 'base', {});
     if (
-      get(from, 'sha') === head &&
       get(get(from, 'repo', {}), 'full_name') === repository &&
       get(base, 'ref') === 'main' &&
       get(get(base, 'repo', {}), 'full_name') === repository
     ) {
-      found.push(pr);
+      if (get(from, 'sha') === head) found.push(pr);
+      else superseded = true;
     }
   }
+  demand(found.length > 0 || !superseded, ADVANCED);
   return found;
 }
 

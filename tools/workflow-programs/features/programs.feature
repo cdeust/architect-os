@@ -79,6 +79,8 @@ Feature: The programs of the merge chain (application and composition root, over
       Examples:
         | case                                                           | wait                                                                                              |
         | a head that moved                                              | PR head advanced after testing                                                                    |
+        | a review woken on a superseded head | PR head advanced after testing |
+        | a gate run bound to no pull request, on a superseded head | PR head advanced after testing |
         | an approval that came before the gate succeeded                | merge held: Pipeline has not succeeded on this head                                               |
         | an approval that came before the review                        | merge held: no Claude review ran on this head                                                     |
         | a gate run of a fork                                           | merge held: the head is a branch of another repository, which the owner merges by hand            |
@@ -142,6 +144,7 @@ Feature: The programs of the merge chain (application and composition root, over
         | a gate run read again that is not an object                | missing workflow_run                                                                                                                                                          |
         | a gate run bound to no pull request, on a head without one | source run must identify exactly one PR                                                                                                                                       |
         | a review woken on a head no pull request holds             | source run must identify exactly one PR                                                                                                                                       |
+        | a review woken on a commit only pull requests elsewhere hold | source run must identify exactly one PR |
         | a notice whose head is short                               | GitHub did not return a full commit SHA                                                                                                                                       |
         | a merged pull request whose gate run is refused            | GitHub GET /repos/o/r/actions/runs/50: HTTP 403                                                                                                                               |
         | a merged pull request whose gate run has no receipt        | the gate run 50 attempt 1 has no receipt signed by .github/workflows/gate-run.yml of the default branch: no verified receipt                                                  |
@@ -374,6 +377,18 @@ Feature: The programs of the merge chain (application and composition root, over
       And the forge was asked, with the token of each call, in this order:
         | job-token | GET | /repos/o/r/pulls/7 |
 
+    Scenario: a re-run passes on the commit merged on a head its own attempt had blocked
+      The attempt failed to post its failure; a later approval of the head merged it. A test asked twice is harmless,
+      a commit of main without one is not.
+      When the program "merge" runs on "a re-run of a block after a merge"
+      Then the program ends with 0, its last line "PR #7: Test the commit an earlier attempt merged; SHA 3333333333333333333333333333333333333333", its error "(none)" and its outputs "tested_sha=3333333333333333333333333333333333333333\nrun_tests=true\npr_number=7\nreason=Test the commit an earlier attempt merged\n"
+
+    Scenario: a superseded head costs the read of its run and of its pull requests, never its gate
+      When the program "resolve" runs on "a review woken on a superseded head"
+      Then the forge was asked, with the token of each call, in this order:
+        | job-token | GET | /repos/o/r/actions/runs/12 |
+        | job-token | GET | /repos/o/r/commits/1111111111111111111111111111111111111111/pulls?per_page=100&page=1 |
+
     Scenario: a re-run on a pull request still open asks for no merge
       When the program "merge" runs on "a re-run on a pull request still open"
       Then the forge was asked, with the token of each call, in this order:
@@ -437,7 +452,9 @@ Feature: The programs of the merge chain (application and composition root, over
         | labels that are not a list                      | an answer that is not a list                                                                                                                                   |
         | the approvals refused                           | GitHub GET /repos/o/r/pulls/7/reviews?per_page=100&page=1: HTTP 403                                                                                            |
         | a review list refused                           | GitHub GET /repos/o/r/actions/workflows/claude-review.yml/runs?event=workflow_run&branch=main&created=%3E%3D2026-12-01T09:00:00Z&per_page=100&page=1: HTTP 500 |
-        | a re-run on a pull request still open | a re-run merges nothing: approve the head again, or complete its gate or its review again |
+        | a re-run on a pull request still open | a re-run posts no check and merges nothing: approve the head again, or complete its gate or its review again |
+        | a re-run of a block on a pull request still open | a re-run posts no check and merges nothing: approve the head again, or complete its gate or its review again |
+        | a re-run without a decision | the decision is neither approve nor already-merged |
         | a re-run after a merge into another branch | PR base is not this main |
         | a re-run after a merge whose commit is short | GitHub did not return a full commit SHA |
         | no run attempt | the step sets no GITHUB_RUN_ATTEMPT |

@@ -117,6 +117,9 @@ export class EffectiveJobs {
   }
 }
 
+/** A newer commit is the head: its own runs decide, and this one waits for nothing. */
+export const ADVANCED = 'PR head advanced after testing';
+
 /** The pull request of this repository's main whose head is still the commit decided on. */
 export function prIdentity(pr: unknown, repository: string, head: string): void {
   demand(get(get(get(pr, 'head', {}), 'repo', {}), 'full_name') === repository, 'PR head repository differs');
@@ -125,7 +128,7 @@ export function prIdentity(pr: unknown, repository: string, head: string): void 
     get(get(base, 'repo', {}), 'full_name') === repository && get(base, 'ref') === 'main',
     'PR base is not this main',
   );
-  demand(get(get(pr, 'head', {}), 'sha') === head, 'PR head advanced after testing');
+  demand(get(get(pr, 'head', {}), 'sha') === head, ADVANCED);
 }
 
 // The title of a pull request without one, and the name of a label without one: they hold nothing.
