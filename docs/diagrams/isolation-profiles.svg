@@ -78,7 +78,7 @@ label = 19 mono
 </g>
 </g>
 <g transform="translate(0 1433)">
-<g id="profile-reviewer" role="group" aria-label="REVIEWER. Reads, never edits. A session that reads and reports: Spec&apos;s drafts and reviews, a scout&apos;s search, the review of a change, the reflection. May write: its own settings folder (${config}); its own temporary folder (${tmp}). May read, not change: its working folder (${worktree}). Cannot write: its own permission rules (${config}/settings.json). Reaches: the host proxy, on this machine (127.0.0.1:${authProxyPort}). Receives a token as: a session token, not the key of the provider (ANTHROPIC_API_KEY).">
+<g id="profile-reviewer" role="group" aria-label="REVIEWER. Reads, never edits. A session that reads and reports, such as Spec&apos;s drafts and reviews, a scout, the review of a change or the reflection. May write: its own settings folder (${config}); its own temporary folder (${tmp}). May read, not change: its working folder (${worktree}). Cannot write: its own permission rules (${config}/settings.json). Reaches: the host proxy, on this machine (127.0.0.1:${authProxyPort}). Receives a token as: a session token, not the key of the provider (ANTHROPIC_API_KEY).">
 <rect x="125" y="7" width="574" height="790" rx="22" fill="#e2ddd6"/>
 <rect x="122" y="0" width="574" height="790" rx="22" fill="#e4ebe7" stroke="#dad5ce" stroke-width="1.5"/>
 <circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#006a66" stroke-width="3.5"/>
@@ -87,8 +87,8 @@ label = 19 mono
 <path d="M106 35L117 44L106 53" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="148" y="42" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006a66">REVIEWER</text>
 <text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Reads, never edits</text>
-<text x="148" y="118" data-type-role="brick-text" font-size="20" fill="#4b4038">A session that reads and reports: Spec&apos;s drafts and</text>
-<text x="148" y="146" data-type-role="brick-text" font-size="20" fill="#4b4038">reviews, a scout&apos;s search, the review of a change, the</text>
+<text x="148" y="118" data-type-role="brick-text" font-size="20" fill="#4b4038">A session that reads and reports, such as Spec&apos;s drafts</text>
+<text x="148" y="146" data-type-role="brick-text" font-size="20" fill="#4b4038">and reviews, a scout, the review of a change or the</text>
 <text x="148" y="174" data-type-role="brick-text" font-size="20" fill="#4b4038">reflection.</text>
 <path d="M151 225L155 230L163 220" fill="none" stroke="#0a693c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="180" y="232" data-type-role="legend" font-size="20" font-weight="600" fill="#0a693c">May write</text>

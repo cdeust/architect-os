@@ -12,7 +12,7 @@
     {
       "id": "reviewer",
       "title": "Reads, never edits",
-      "role": "A session that reads and reports: Spec's drafts and reviews, a scout's search, the review of a change, the reflection."
+      "role": "A session that reads and reports, such as Spec's drafts and reviews, a scout, the review of a change or the reflection."
     },
     {
       "id": "checker",

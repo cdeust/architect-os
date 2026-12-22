@@ -1,8 +1,7 @@
 Feature: the image of the profiles is produced from the profile files, the image of the architecture has a tripwire
   A diagram of the isolation is read as a statement of security: one that says less than a profile opens is a false
   statement. Two files, and each says exactly what it guarantees: the generated image lists, for each profile, the
-  paths it opens and closes for writing, its network list and its token variables, then counts the paths denied for
-  reading, and the gate holds it equal to the files; the image of the architecture shows who starts what and what holds the
+  paths it opens and closes, for writing and for reading, its network list and its token variables, and the gate holds it equal to the files; the image of the architecture shows who starts what and what holds the
   credential, and the reviewer of each change reads it.
 
   docs/diagrams/isolation-profiles.svg is produced whole: one function (features/support/isolation-image.ts) writes it
@@ -24,7 +23,8 @@ Feature: the image of the profiles is produced from the profile files, the image
   copy of the profiles and of the folder of diagrams, lists the whole copy, directories as well as files, with what
   identifies a write (size, inode, times of modification and of change, content), and shows that the first run writes
   one file, no new directory and no other entry changed, and that the second run changes nothing: a new empty directory
-  would be seen, and so would a file rewritten with the same bytes, by its times.
+  would be seen, and so would a file rewritten with the same bytes, by its times. Three more scenarios start the two
+  commands that write views as package.json does, each on a copy with a broken or a missing file.
 
   docs/diagrams/architecture.svg and catalogue/<part>.svg are the catalogue of the architecture, generated too (journals
   §204 and §414) from the files of docs/diagrams/architecture/ (features/arch/architecture-diagram.feature holds it equal to them), but the
