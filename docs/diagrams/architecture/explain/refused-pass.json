@@ -1,156 +1,247 @@
 {
   "number": 4,
-  "title": "A refused pass, and how the next one learns from it",
-  "question": "When a check fails or a review blocks, what does the host keep, who writes the lesson, and how does the next pass get it without trusting the session that failed?",
-  "lanes": [
+  "title": ["What a refused", "pass leaves"],
+  "question": "When a check fails or a review blocks, what does the host keep, how does the next pass start, and how does a lesson reach the passes after it?",
+  "cards": [
     {
-      "id": "operator",
-      "label": "Operator",
-      "zone": "operator"
+      "id": "kept",
+      "zone": "host",
+      "tag": "THE PASS IS REFUSED",
+      "title": "Nothing is thrown away",
+      "parts": [
+        {
+          "kind": "flow",
+          "nodes": [
+            {
+              "name": "Builder",
+              "lines": ["writes code,", "never Git"],
+              "profile": "builder"
+            },
+            {
+              "name": "Host",
+              "lines": ["commits what", "was refused"]
+            },
+            {
+              "name": "Branch",
+              "lines": ["one commit", "per pass"]
+            }
+          ]
+        },
+        {
+          "kind": "sheets",
+          "sheets": [
+            {
+              "name": "record.json",
+              "lines": [
+                "the outcome, passed or refused",
+                "each check, passed or not",
+                "each review and its verdict",
+                "each session and its cost"
+              ]
+            }
+          ]
+        }
+      ],
+      "stop": "a file holds the shape of a key",
+      "paths": [
+        "packages/sandbox/src/pass-commit.ts",
+        "packages/sandbox/src/pass-repository.ts",
+        "packages/sandbox/src/step-record.ts"
+      ]
     },
     {
-      "id": "host",
-      "label": "Host",
-      "zone": "host"
+      "id": "relaunch",
+      "zone": "host",
+      "tag": "RUN-STEP RELAUNCHES",
+      "title": "The next pass starts by itself",
+      "parts": [
+        {
+          "kind": "rows",
+          "rows": [
+            {
+              "script": "step:next",
+              "to": "writes the next brief"
+            },
+            {
+              "script": "admit",
+              "to": "seals its receipt"
+            },
+            {
+              "script": "step",
+              "to": "builds and checks again"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "The next brief is the one you approved, byte for byte, then what refused it, as data."
+        }
+      ],
+      "stop": "the brief holds the shape of a key",
+      "paths": [
+        "plugins/architect-os/lib/deliver.mjs",
+        "packages/sandbox/src/step-next-tool.ts",
+        "packages/sandbox/src/refusal-brief.ts",
+        "tools/plan/src/admit-cli.ts",
+        "packages/sandbox/src/step-tool.ts"
+      ]
     },
     {
-      "id": "sandbox",
-      "label": "Read-only session",
-      "zone": "sandbox"
-    },
-    {
-      "id": "repository",
-      "label": "Step branch",
-      "zone": "repository"
-    }
-  ],
-  "rows": 13,
-  "steps": [
-    {
-      "id": "refused",
-      "row": 0,
-      "lane": "host",
-      "kind": "note",
-      "text": "A check fails, or a review blocks: the step ends refused, with the reason it names.",
-      "paths": ["packages/sandbox/src/step-tool.ts", "packages/sandbox/src/review-verdict.ts"]
-    },
-    {
-      "id": "commit",
-      "row": 1,
-      "lane": "host",
-      "to": "repository",
-      "kind": "call",
-      "text": "The host commits the refused pass too, with steps/<name>/record.json, on the step branch.",
-      "paths": ["packages/sandbox/src/pass-commit.ts", "packages/sandbox/src/pass-repository.ts"]
+      "id": "limit",
+      "zone": "operator",
+      "tag": "TWO RELAUNCHES AT MOST",
+      "title": "Then it comes back to you",
+      "parts": [
+        {
+          "kind": "track",
+          "points": [
+            {
+              "name": "pass 1",
+              "under": "refused"
+            },
+            {
+              "name": "pass 2",
+              "under": "refused"
+            },
+            {
+              "name": "pass 3",
+              "under": "refused"
+            },
+            {
+              "name": "you",
+              "under": "decide",
+              "person": true
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "On GitHub, a refused build ends the run. Nothing relaunches it."
+        }
+      ],
+      "paths": [
+        "packages/sandbox/src/refusal-brief.ts",
+        "packages/sandbox/src/step-file.ts",
+        ".github/workflows/loop-stage.yml"
+      ]
     },
     {
       "id": "reflect",
-      "row": 2,
-      "lane": "operator",
-      "to": "host",
-      "kind": "human",
-      "text": "The operator runs reflect on the refused step.",
-      "paths": ["packages/sandbox/src/reflect.ts"]
+      "zone": "sandbox",
+      "tag": "REFLECT · READ ONLY",
+      "title": "A second session looks for why",
+      "parts": [
+        {
+          "kind": "flow",
+          "nodes": [
+            {
+              "name": "Host",
+              "lines": ["checks each", "lesson"]
+            },
+            {
+              "name": "Reviewer",
+              "lines": ["reads, never", "writes"],
+              "profile": "reviewer"
+            }
+          ],
+          "go": "refused step",
+          "back": "lessons"
+        },
+        {
+          "kind": "text",
+          "text": "You start it on the refused step: npm run reflect. The session reads, and writes no file."
+        }
+      ],
+      "stop": "the answer does not fit its schema",
+      "paths": [
+        "packages/sandbox/src/reflect-tool.ts",
+        "packages/sandbox/src/reflection-ports.ts",
+        "packages/sandbox/src/reflection.ts"
+      ]
     },
     {
-      "id": "session",
-      "row": 3,
-      "lane": "host",
-      "to": "sandbox",
-      "kind": "call",
-      "text": "A read-only session, under the reviewer profile, reads the refused step and proposes lessons.",
-      "paths": ["packages/sandbox/src/reflect-tool.ts"],
-      "profile": {
-        "name": "reviewer",
-        "hop": "auth proxy"
-      }
+      "id": "lesson",
+      "zone": "host",
+      "tag": "THE HOST WRITES",
+      "title": "The lesson joins the repository",
+      "parts": [
+        {
+          "kind": "sheets",
+          "sheets": [
+            {
+              "name": "reflection/errors.json",
+              "lines": [
+                "the defect, and the rule against it",
+                "its cause, or what was misunderstood",
+                "the phases and tags it concerns"
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "You commit it. A builder cannot write this file, and each later pass reads it before any session starts."
+        }
+      ],
+      "paths": [
+        "packages/sandbox/src/error-base.ts",
+        "reflection/errors.json",
+        "packages/sandbox/profiles/builder.json"
+      ]
     },
     {
-      "id": "answer",
-      "row": 4,
-      "lane": "sandbox",
-      "to": "host",
-      "kind": "return",
-      "text": "Its answer is checked against its schema; the host keeps what it can check, bound to the kept attempts.",
-      "paths": ["packages/sandbox/src/reflect-tool.ts", "packages/sandbox/src/reflection-ports.ts"]
-    },
-    {
-      "id": "append",
-      "row": 5,
-      "lane": "host",
-      "to": "repository",
-      "kind": "call",
-      "text": "The host alone appends to reflection/errors.json; no builder can write it.",
-      "paths": ["packages/sandbox/src/error-base.ts", "reflection/errors.json"]
-    },
-    {
-      "id": "step-next",
-      "row": 6,
-      "lane": "operator",
-      "to": "host",
-      "kind": "human",
-      "text": "step:next writes the next brief: the brief byte for byte, the findings as data, refused whole on a credential shape.",
-      "paths": ["packages/sandbox/src/step-next-tool.ts", "packages/sandbox/src/refusal-brief.ts"]
-    },
-    {
-      "id": "admit-next",
-      "row": 7,
-      "lane": "operator",
-      "to": "host",
-      "kind": "human",
-      "text": "admit next seals the receipt of the next pass, with the refused commit at HEAD.",
-      "paths": ["tools/plan/src/admit-cli.ts"]
-    },
-    {
-      "id": "step",
-      "row": 8,
-      "lane": "operator",
-      "to": "host",
-      "kind": "human",
-      "text": "step reads the errors base before any session, and the pass runs again as in E1.",
-      "paths": ["packages/sandbox/src/step-tool.ts"],
-      "bricks": ["reflection-effect"]
-    },
-    {
-      "id": "stop",
-      "row": 9,
-      "lane": "host",
-      "to": "operator",
-      "kind": "refusal",
-      "text": "After two relaunches the series stops and goes back to the operator, with its reason.",
-      "paths": ["packages/sandbox/src/refusal-brief.ts", "packages/sandbox/src/step-series.ts"]
-    },
-    {
-      "id": "gate",
-      "row": 10,
-      "lane": "repository",
-      "kind": "note",
-      "text": "The gate turns red when one defect is seen in two steps with no committed check that holds it.",
+      "id": "twice",
+      "zone": "github",
+      "tag": "THE GATE",
+      "title": "Seen twice, it needs a check",
+      "parts": [
+        {
+          "kind": "rows",
+          "rows": [
+            {
+              "from": "one step",
+              "to": "the lesson is enough"
+            },
+            {
+              "from": "two steps",
+              "to": "a check must hold it, or the gate is red"
+            }
+          ]
+        }
+      ],
+      "stop": "a defect came back with no check",
       "paths": ["features/descriptive/errors.feature"]
     },
     {
-      "id": "scheduled",
-      "row": 11,
-      "lane": "host",
-      "kind": "note",
-      "text": "A failed scheduled job queues a draft only behind an advisory its own run confirmed.",
-      "paths": [".github/workflows/watch.yml", "tools/watch/src/infrastructure/scheduled-needs.ts"]
-    },
-    {
-      "id": "triage",
-      "row": 12,
-      "lane": "host",
-      "to": "operator",
-      "kind": "return",
-      "text": "The host holds a draft. Plan refuses it before triage. No automatic PR. The first hosted draft was triaged (§403).",
-      "paths": [
-        "tools/watch/maintain.json",
-        "tools/watch/src/hosted.ts",
-        "tools/watch/src/main.ts",
-        "tools/plan/intent-form.json"
+      "id": "schedule",
+      "zone": "github",
+      "tag": "SCHEDULED RUNS",
+      "title": "A red run waits for you",
+      "parts": [
+        {
+          "kind": "rows",
+          "rows": [
+            {
+              "from": "known advisory",
+              "to": "one draft, kept with its run"
+            },
+            {
+              "from": "any other failure",
+              "to": "no draft, a diagnosis first"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "A draft is never planned before you have sorted it."
+        }
       ],
-      "bricks": ["run-to-intent"]
+      "paths": [
+        ".github/workflows/watch.yml",
+        "tools/watch/src/infrastructure/scheduled-needs.ts",
+        "tools/watch/maintain.json"
+      ]
     }
   ],
-  "footer": "Source drift calls for diagnosis. A job failure alone never queues a draft."
+  "footer": "A change of the sources calls for a diagnosis. A job that fails is never enough for a draft."
 }

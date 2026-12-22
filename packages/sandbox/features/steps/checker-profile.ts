@@ -33,10 +33,6 @@ When('I resolve the profile with the variables of the adapter only', function ()
   this.state['resolved'] = resolveProfile(template(this), ADAPTER_VARS());
 });
 
-Then('the profile denies writing to nothing', function () {
-  assert.deepEqual(template(this).srt.filesystem.denyWrite, []);
-});
-
 Then('the profile allows no network domain and denies none', function () {
   assert.deepEqual(template(this).srt.network, { allowedDomains: [], deniedDomains: [] });
 });

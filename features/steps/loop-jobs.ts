@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 interface Step {
   shell?: string;
   id?: string;
+  if?: string;
   uses?: string;
   run?: string;
   with?: Record<string, unknown>;
@@ -18,7 +19,7 @@ export interface Job {
 
 export function assertSpecJob(job: Job, decision: Job, identity: Job) {
   const steps = job.steps!;
-  assert.equal(steps.length, 9);
+  assert.equal(steps.length, 10);
   const generate = steps[6]!;
   const seal = steps[7]!;
   const upload = steps[8]!;
@@ -91,6 +92,17 @@ export function assertSpecJob(job: Job, decision: Job, identity: Job) {
       name: '${{ needs.decide.outputs.stage }}-' + name + '-' + sha,
       path: '${{ runner.temp }}/reviewed-${{ needs.decide.outputs.stage }}/',
       'if-no-files-found': 'error',
+    },
+  });
+  // A separate name: the publisher asks for the reviewed package by its own, so a refused text cannot be published.
+  assert.deepEqual(steps[9], {
+    name: 'Keep the refused text and the reasons of its reviews',
+    if: 'failure()',
+    uses: upload.uses,
+    with: {
+      name: 'refused-${{ needs.decide.outputs.stage }}-' + name + '-' + sha,
+      path: '${{ runner.temp }}/refused-${{ needs.decide.outputs.stage }}/',
+      'if-no-files-found': 'ignore',
     },
   });
 }

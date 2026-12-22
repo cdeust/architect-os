@@ -49,8 +49,8 @@ Feature: the image of the profiles is produced from the profile files, the image
   regard to case. It is not a guarantee: a path or a host written in another form, or prose that contradicts the
   profiles without naming one, passes it. The static reading of the image (its elements, attributes, colours and
   references) and its typography stay with features/scripts/architecture-loop.py and architecture_typography.py,
-  played below on every view generated from docs/diagrams/architecture/ (the catalogue, the overview and the four
-  explanations, journal §205) and on the setup overview of the README.
+  played below on every view generated from docs/diagrams/architecture/ (the catalogue, the overview and the five
+  explanations, journal §205) and on the view the three repositories share (journal §409).
 
   The rule of the README also holds how the documents open the views (journal §270): every link of a Markdown document
   git tracks to a view of docs/diagrams/ opens the file with ?raw=true, at the width it declares, never GitHub's file
@@ -203,11 +203,11 @@ Feature: the image of the profiles is produced from the profile files, the image
       And the first run wrote exactly one file, "docs/diagrams/isolation-profiles.svg"
       And the second run changed nothing in the copy
 
-  Rule: the README embeds the overview, the explanations and the view of the playbook, and links to the catalogue and the profile details
+  Rule: the README embeds the view the three repositories share, the overview, the explanations and the view of the playbook, and links to the catalogue and the profile details
 
-    Scenario: the README shows the setup, the overview, each explanation under its question and the view of the playbook
+    Scenario: the README shows the view the three repositories share, the overview, each explanation under its question and the view of the playbook
       Given the text of the committed file "README.md"
-      Then the README embeds the setup, the overview, the four explanations and the view of the playbook, and links to the catalogue
+      Then the README embeds the view the three repositories share, the overview, the five explanations and the view of the playbook, and links to the catalogue
 
     Scenario: every view a document links opens at its size, where its smallest text reads at the floor of the README
       GitHub's file view draws an SVG at 600 px wide at most (measured in Chrome on 17 December 2026, at viewports of
@@ -268,18 +268,20 @@ Feature: the image of the profiles is produced from the profile files, the image
       | <text data-type-role="brick-text" font-size="15">next</text>                                                                          | badge role              |
 
   Scenario Outline: each README view holds the declared typography: <overview>, <defect>
-    The README shows the setup overview, the generated overview and the explanations, and links to the catalogue;
-    the gate holds them to the same scale, declared in the comment that opens each file, and each dashed note of the
-    setup overview to the next badge it carries. The catalogue is drawn in the paper look since journal §270: a
+    The README shows the overview and the explanations, and links to the catalogue;
+    the gate holds them to the same scale, declared in the comment that opens each file, and each dashed note of an
+    explanation and of the view the three repositories share to the next badge it carries. The catalogue is drawn in the paper look since journal §270: a
     fragment at the scale of its Arial past would be refused for its size before the rule it names.
     Then the architecture diagram validator refuses the overview "<overview>" broken with '<fragment>', because "<reason>"
 
     Examples:
       | overview                            | defect                   | fragment                                                    | reason                  |
-      | docs/diagrams/setup-overview.svg    | a second family          | <g font-family="serif"/>                                    | belongs on the SVG root |
-      | docs/diagrams/setup-overview.svg    | a status outside a badge | <text data-type-role="brick-text" font-size="15">next</text> | badge role              |
-      | docs/diagrams/setup-overview.svg    | a size off the scale     | <text data-type-role="legend" font-size="17">a</text>       | legend requires 12      |
-      | docs/diagrams/setup-overview.svg    | a dashed note without its next badge | <g><rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/></g> | dashed note without its next badge |
+      | docs/diagrams/explain/first-plan.svg| a second family          | <g font-family="serif"/>                                    | belongs on the SVG root |
+      | docs/diagrams/explain/first-plan.svg| a status outside a badge | <text data-type-role="brick-text" font-size="20">next</text> | badge role              |
+      | docs/diagrams/explain/first-plan.svg| a size off the scale     | <text data-type-role="legend" font-size="19">a</text>       | legend requires 20      |
+      | docs/diagrams/explain/first-plan.svg| a dashed note without its next badge | <g><rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/></g> | dashed note without its next badge |
+      | docs/diagrams/three-repositories.svg | a dashed note without its next badge | <g><rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/></g> | dashed note without its next badge |
+      | docs/diagrams/three-repositories.svg | a size off the scale    | <text data-type-role="brick-text" font-size="19">a</text>   | brick-text requires 20  |
       | docs/diagrams/overview.svg          | a second family          | <g font-family="serif"/>                                    | belongs on the SVG root |
       | docs/diagrams/overview.svg          | a status outside a badge | <text data-type-role="brick-text" font-size="15">next</text> | badge role              |
       | docs/diagrams/overview.svg          | a size off the scale     | <text data-type-role="legend" font-size="15">a</text>       | legend requires 12      |
@@ -292,9 +294,9 @@ Feature: the image of the profiles is produced from the profile files, the image
       | docs/diagrams/overview.svg          | a class on an element that is no group | <rect class="motion" x="0" y="0" width="1" height="1" fill="#000000"/> | only a group holds the motion |
       | docs/diagrams/overview.svg          | an opacity outside the group of motion | <g opacity="0"/>                                | opacity outside the group of class motion |
       | docs/diagrams/overview.svg          | a second style sheet, the same as the first | <style>@media (prefers-reduced-motion:reduce){.motion{display:none}}</style> | 2 style sheets |
-      | docs/diagrams/setup-overview.svg    | a second style sheet in the setup overview | <style>text{fill:none}</style>              | 2 style sheets |
-      | docs/diagrams/setup-overview.svg    | a badge drawn with no fill | <text data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="none">next</text> | a text with no fill |
-      | docs/diagrams/setup-overview.svg    | a badge in a group with no fill | <g fill="none"><text data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600">next</text></g> | a text with no fill |
+      | docs/diagrams/explain/first-plan.svg| a second style sheet in an explanation | <style>text{fill:none}</style>              | 2 style sheets |
+      | docs/diagrams/explain/first-plan.svg| a badge drawn with no fill | <text data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="none">next</text> | a text with no fill |
+      | docs/diagrams/explain/first-plan.svg| a badge in a group with no fill | <g fill="none"><text data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600">next</text></g> | a text with no fill |
       | docs/diagrams/overview.svg          | an animation outside the group of motion | <circle cx="1" cy="1" r="2" fill="#000000"><animate attributeName="r" values="1;2" keyTimes="0;1" dur="1s" repeatCount="indefinite" calcMode="linear"/></circle> | outside the group of class motion |
       | docs/diagrams/overview.svg          | a timing attribute on a drawn element | <rect x="0" y="0" width="1" height="1" fill="#000000" dur="1s"/> | dur |
       | docs/diagrams/explain/pr-to-main.svg | a second family         | <g font-family="serif"/>                                    | belongs on the SVG root |
@@ -306,9 +308,9 @@ Feature: the image of the profiles is produced from the profile files, the image
       | docs/diagrams/architecture.svg      | a text resized by a transform | <text data-type-role="legend" font-size="12" transform="scale(0.5)">Small</text> | a transform resizes or distorts text |
       | docs/diagrams/architecture.svg      | a role of a keyed family in the root's | <text data-type-role="badge" font-size="12" font-weight="600">ready</text> | badge requires the family Menlo |
       | docs/diagrams/architecture.svg      | a mark that says another status | <g data-status="ready"><text data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600">next</text></g> | does not say ready |
-      | docs/diagrams/setup-overview.svg    | a status in capitals outside a badge | <text data-type-role="brick-text" font-size="15">Next</text> | status 'next' must use the badge role |
-      | docs/diagrams/setup-overview.svg    | a status held behind a title in a text | <text data-type-role="brick-text" font-size="15"><title>x</title>next</text> | title inside text |
-      | docs/diagrams/setup-overview.svg    | a dashed path without its next badge | <g><path d="M24 400H64" stroke="#000000" stroke-dasharray="5 4"/></g> | dashed note without its next badge |
+      | docs/diagrams/explain/first-plan.svg| a status in capitals outside a badge | <text data-type-role="brick-text" font-size="20">Next</text> | status 'next' must use the badge role |
+      | docs/diagrams/explain/first-plan.svg| a status held behind a title in a text | <text data-type-role="brick-text" font-size="20"><title>x</title>next</text> | title inside text |
+      | docs/diagrams/explain/first-plan.svg| a dashed path without its next badge | <g><path d="M24 400H64" stroke="#000000" stroke-dasharray="5 4"/></g> | dashed note without its next badge |
       | docs/diagrams/overview.svg          | an image inside the image | <svg width="1" height="1"/>                                | svg inside svg |
       | docs/diagrams/overview.svg          | definitions inside a group | <g><defs><marker id="q"><path d="M0 0L1 1"/></marker></defs></g> | defs inside g |
       | docs/diagrams/overview.svg          | a text among the definitions | <defs><text data-type-role="legend" font-size="12">a</text></defs> | text inside defs |
@@ -318,32 +320,34 @@ Feature: the image of the profiles is produced from the profile files, the image
       | docs/diagrams/overview.svg          | a dash on the path of a marker | <defs><marker id="z"><path d="M0 5L100 5" stroke="#0969da" stroke-dasharray="5 4"/></marker></defs> | a dash on path, which a marker draws on every shape that names it |
       | docs/diagrams/overview.svg          | a dash on a marker | <defs><marker id="z" stroke-dasharray="5 4"><path d="M0 5L100 5"/></marker></defs> | a dash on marker, which a marker draws on every shape that names it |
       | docs/diagrams/overview.svg          | a dash on the definitions | <defs stroke-dasharray="5 4"><marker id="z"><path d="M0 5L100 5"/></marker></defs> | a dash on defs, which a marker draws on every shape that names it |
-      | docs/diagrams/explain/pr-to-main.svg | a gap mark without its id | <g data-status="gap"><text data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600">gap</text></g> | gap badge |
-      | docs/diagrams/setup-overview.svg    | a status drawn with a character of no width | <text data-type-role="brick-text" font-size="15">re&#8203;ady</text> | U+200B |
-      | docs/diagrams/setup-overview.svg    | a status drawn with a joiner | <text data-type-role="brick-text" font-size="15">rea&#8205;dy</text> | U+200D |
-      | docs/diagrams/setup-overview.svg    | a status drawn with a word joiner | <text data-type-role="brick-text" font-size="15">n&#8288;ext</text> | U+2060 |
-      | docs/diagrams/setup-overview.svg    | a status drawn with a byte order mark | <text data-type-role="brick-text" font-size="15">&#65279;ready</text> | U+FEFF |
-      | docs/diagrams/setup-overview.svg    | a status drawn with a soft hyphen | <text data-type-role="brick-text" font-size="15">rea&#173;dy</text> | U+00AD |
-      | docs/diagrams/setup-overview.svg    | a status drawn with a variation selector | <text data-type-role="brick-text" font-size="15">ready&#65039;</text> | U+FE0F |
-      | docs/diagrams/setup-overview.svg    | a status drawn with a mark of direction | <text data-type-role="brick-text" font-size="15">&#8238;txen</text> | U+202E |
-      | docs/diagrams/setup-overview.svg    | a status drawn with letters of full width | <text data-type-role="brick-text" font-size="15">&#65358;&#65349;&#65368;&#65364;</text> | U+FF45 |
-      | docs/diagrams/setup-overview.svg    | a status drawn with a letter of another script that looks the same | <text data-type-role="brick-text" font-size="15">n&#1077;xt</text> | U+0435 |
-      | docs/diagrams/setup-overview.svg    | a status drawn with letters of mathematics | <text data-type-role="brick-text" font-size="15">&#119847;&#119838;&#119857;&#119853;</text> | U+1D41E |
-      | docs/diagrams/setup-overview.svg    | a status drawn with a fraction slash | <text data-type-role="brick-text" font-size="15">n&#8260;a</text> | U+2044 |
-      | docs/diagrams/setup-overview.svg    | a status drawn with a filler of Hangul | <text data-type-role="brick-text" font-size="15">gap&#12644;Z-1</text> | U+3164 |
-      | docs/diagrams/setup-overview.svg    | a status drawn with a blank of Braille | <text data-type-role="brick-text" font-size="15">gap&#10240;Z-1</text> | U+2800 |
-      | docs/diagrams/setup-overview.svg    | a status drawn with a no-break space | <text data-type-role="brick-text" font-size="15">gap&#160;Z-1</text> | U+00A0 |
+      | docs/diagrams/overview.svg          | a gap mark without its id | <g data-status="gap"><text data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600">gap</text></g> | gap badge |
+      | docs/diagrams/explain/pr-to-main.svg | the mark of a brick in an explanation | <g id="m" data-status="ready"/> | holds the mark of a brick |
+      | docs/diagrams/three-repositories.svg | the mark of a brick in the shared view | <g id="m" data-status="next"/> | holds the mark of a brick |
+      | docs/diagrams/explain/first-plan.svg| a status drawn with a character of no width | <text data-type-role="brick-text" font-size="20">re&#8203;ady</text> | U+200B |
+      | docs/diagrams/explain/first-plan.svg| a status drawn with a joiner | <text data-type-role="brick-text" font-size="20">rea&#8205;dy</text> | U+200D |
+      | docs/diagrams/explain/first-plan.svg| a status drawn with a word joiner | <text data-type-role="brick-text" font-size="20">n&#8288;ext</text> | U+2060 |
+      | docs/diagrams/explain/first-plan.svg| a status drawn with a byte order mark | <text data-type-role="brick-text" font-size="20">&#65279;ready</text> | U+FEFF |
+      | docs/diagrams/explain/first-plan.svg| a status drawn with a soft hyphen | <text data-type-role="brick-text" font-size="20">rea&#173;dy</text> | U+00AD |
+      | docs/diagrams/explain/first-plan.svg| a status drawn with a variation selector | <text data-type-role="brick-text" font-size="20">ready&#65039;</text> | U+FE0F |
+      | docs/diagrams/explain/first-plan.svg| a status drawn with a mark of direction | <text data-type-role="brick-text" font-size="20">&#8238;txen</text> | U+202E |
+      | docs/diagrams/explain/first-plan.svg| a status drawn with letters of full width | <text data-type-role="brick-text" font-size="20">&#65358;&#65349;&#65368;&#65364;</text> | U+FF45 |
+      | docs/diagrams/explain/first-plan.svg| a status drawn with a letter of another script that looks the same | <text data-type-role="brick-text" font-size="20">n&#1077;xt</text> | U+0435 |
+      | docs/diagrams/explain/first-plan.svg| a status drawn with letters of mathematics | <text data-type-role="brick-text" font-size="20">&#119847;&#119838;&#119857;&#119853;</text> | U+1D41E |
+      | docs/diagrams/explain/first-plan.svg| a status drawn with a fraction slash | <text data-type-role="brick-text" font-size="20">n&#8260;a</text> | U+2044 |
+      | docs/diagrams/explain/first-plan.svg| a status drawn with a filler of Hangul | <text data-type-role="brick-text" font-size="20">gap&#12644;Z-1</text> | U+3164 |
+      | docs/diagrams/explain/first-plan.svg| a status drawn with a blank of Braille | <text data-type-role="brick-text" font-size="20">gap&#10240;Z-1</text> | U+2800 |
+      | docs/diagrams/explain/first-plan.svg| a status drawn with a no-break space | <text data-type-role="brick-text" font-size="20">gap&#160;Z-1</text> | U+00A0 |
       | docs/diagrams/overview.svg          | a label read aloud with a character of no width | <g aria-label="re&#8203;ady"/> | U+200B |
       | docs/diagrams/overview.svg          | a character after a group | <g/>&#8238;txen | U+202E |
-      | docs/diagrams/setup-overview.svg    | a dashed note under the root | <rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/> | dashed note without its next badge |
-      | docs/diagrams/setup-overview.svg    | a dashed note under the root beside a next badge | <rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/><text data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600">next</text> | dashed note without its next badge |
-      | docs/diagrams/setup-overview.svg    | a dash on a group | <g stroke-dasharray="5 4"><rect x="24" y="400" width="40" height="10"/></g> | a dash on g is inherited by every shape it holds |
-      | docs/diagrams/setup-overview.svg    | a dashed note in a group inside the group of its badge | <g><text data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600">next</text><g><rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/></g></g> | dashed note without its next badge |
-      | docs/diagrams/setup-overview.svg    | a dashed note whose badge is in a group beside it | <g><rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/><g><text data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600">next</text></g></g> | dashed note without its next badge |
-      | docs/diagrams/setup-overview.svg    | a dashed note beside another badge | <g><rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/><text data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600">gap Z-1</text></g> | dashed note without its next badge |
+      | docs/diagrams/explain/first-plan.svg| a dashed note under the root | <rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/> | dashed note without its next badge |
+      | docs/diagrams/explain/first-plan.svg| a dashed note under the root beside a next badge | <rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/><text data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600">next</text> | dashed note without its next badge |
+      | docs/diagrams/explain/first-plan.svg| a dash on a group | <g stroke-dasharray="5 4"><rect x="24" y="400" width="40" height="10"/></g> | a dash on g is inherited by every shape it holds |
+      | docs/diagrams/explain/first-plan.svg| a dashed note in a group inside the group of its badge | <g><text data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600">next</text><g><rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/></g></g> | dashed note without its next badge |
+      | docs/diagrams/explain/first-plan.svg| a dashed note whose badge is in a group beside it | <g><rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/><g><text data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600">next</text></g></g> | dashed note without its next badge |
+      | docs/diagrams/explain/first-plan.svg| a dashed note beside another badge | <g><rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/><text data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600">gap Z-1</text></g> | dashed note without its next badge |
       | docs/diagrams/overview.svg          | a mark inside a description | <desc><g data-status="ready"><text data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600">ready</text></g></desc> | g inside desc; desc holds no element |
-      | docs/diagrams/setup-overview.svg    | a text inside a title | <title><text data-type-role="legend" font-size="12">x</text></title> | text inside title; title holds no element |
-      | docs/diagrams/setup-overview.svg    | a text inside a shape | <rect x="1" y="1" width="2" height="2" fill="#ffffff"><text data-type-role="legend" font-size="12">x</text></rect> | text inside rect; rect holds animate |
+      | docs/diagrams/explain/first-plan.svg| a text inside a title | <title><text data-type-role="legend" font-size="20">x</text></title> | text inside title; title holds no element |
+      | docs/diagrams/explain/first-plan.svg| a text inside a shape | <rect x="1" y="1" width="2" height="2" fill="#ffffff"><text data-type-role="legend" font-size="20">x</text></rect> | text inside rect; rect holds animate |
       | docs/diagrams/overview.svg          | a comment inside a group | <g><!--x--></g> | comment inside g |
 
   Scenario Outline: the motion of the paper look animates numbers only, inside its group: <defect>
@@ -410,10 +414,10 @@ Feature: the image of the profiles is produced from the profile files, the image
   Scenario: a dash on the root, which every shape of the image inherits, is refused
     Then the architecture diagram validator refuses the overview "docs/diagrams/overview.svg" with 'font-family="Arial, Liberation Sans, sans-serif">' replaced by 'font-family="Arial, Liberation Sans, sans-serif" stroke-dasharray="5 4">', because "a dash on svg is inherited by every shape it holds"
 
-  Scenario: the one style sheet of the setup overview is the one that hides its motion
-    The setup overview moves a dot along its track in the one group of motion (journal §265), so it holds the style
+  Scenario: the one style sheet of an explanation is the one that hides its motion
+    An explanation moves a dot down its cards in the one group of motion (journal §410), so it holds the style
     sheet that hides that group; the same sheet written with another rule is refused.
-    Then the architecture diagram validator refuses the overview "docs/diagrams/setup-overview.svg" with '<style>@media (prefers-reduced-motion:reduce){.motion{display:none}}</style>' replaced by '<style>text{fill:none}</style>', because "a style sheet can set a second family or size"
+    Then the architecture diagram validator refuses the overview "docs/diagrams/explain/first-plan.svg" with '<style>@media (prefers-reduced-motion:reduce){.motion{display:none}}</style>' replaced by '<style>text{fill:none}</style>', because "a style sheet can set a second family or size"
 
   Scenario: the one style sheet of the catalogue is the one that hides the motion
     The catalogue has no motion, but it opens with the head of every paper view (journal §270), whose one style sheet

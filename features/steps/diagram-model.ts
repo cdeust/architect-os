@@ -12,7 +12,8 @@ import {
   modelOf,
   realNamesIn,
 } from '../support/diagram-model.js';
-import { loadPlaybook, playbookView } from '../support/playbook-image.js';
+import { loadPlaybook } from '../support/playbook-file.js';
+import { playbookView } from '../support/playbook-image.js';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 
 // The scenarios of features/arch/diagram-model.feature: the synthetic model of the views (journal §227) loads through
@@ -181,7 +182,10 @@ const SCENARIO_FILES = [
   'features/arch/diagram-model.feature',
   'features/steps/architecture-diagram.ts',
   'features/steps/playbook-diagram.ts',
+  'features/steps/playbook-merge.ts',
+  'features/steps/playbook-broken.ts',
   'features/support/diagram-model.ts',
+  'features/support/playbook-copy.ts',
 ];
 
 function committedNames(): { bricks: string[]; gaps: string[] } {

@@ -1,5 +1,5 @@
 {
-  "description": "Profil codebase (journal §274, étape 5 ; §276) : le binaire épinglé de Codebase, lancé par l’hôte, son serveur MCP sur son stdio, lit le dépôt cible (${repo}, en lecture seule : aucune règle n’y autorise l’écriture) et écrit son graphe dans ${graph}, un dossier privé que l’hôte crée hors du dépôt, sous le tmp de l’exécution, et retire après la lecture. Réseau : aucun domaine ; Codebase n’a aucune dépendance réseau. Écriture : ${graph} et ${tmp}, rien d’autre, pas même le cwd jetable. Aucun secret ni jeton dans l’environnement. Les secrets de l’hôte et les dossiers des autres sandboxes (${sandboxes}) sont refusés en lecture ; le reste du home reste lisible tant que l’étape 1 de §274 (lecture par liste d’autorisation) n’est pas faite. Variables : ${home}, ${repo}, ${tmp}, ${sandboxes}, ${runtime} (adaptateur), ${graph} (lanceur).",
+  "description": "Profil codebase (journal §274, étape 5 ; §276) : le binaire épinglé de Codebase, lancé par l’hôte, son serveur MCP sur son stdio, lit le dépôt cible (${repo}, en lecture seule : aucune règle n’y autorise l’écriture) et écrit son graphe dans ${graph}, un dossier privé que l’hôte crée hors du dépôt, sous le tmp de l’exécution, et retire après la lecture. Réseau : aucun domaine ; Codebase n’a aucune dépendance réseau. Écriture : ${graph} et ${tmp}, rien d’autre, pas même le cwd jetable ; le dossier que srt ouvre de lui-même à toutes les sandboxes (/tmp/claude) est refermé, comme dans les autres profils (journal §415). Aucun secret ni jeton dans l’environnement. Les secrets de l’hôte et les dossiers des autres sandboxes (${sandboxes}) sont refusés en lecture ; le reste du home reste lisible tant que l’étape 1 de §274 (lecture par liste d’autorisation) n’est pas faite. Variables : ${home}, ${repo}, ${tmp}, ${sandboxes}, ${runtime} (adaptateur), ${graph} (lanceur).",
   "srt": {
     "network": {
       "allowedDomains": [],
@@ -26,13 +26,14 @@
       ],
       "allowRead": ["${graph}", "${tmp}"],
       "allowWrite": ["${graph}", "${tmp}"],
-      "denyWrite": ["${runtime}/cache", "${runtime}/state"]
+      "denyWrite": ["/tmp/claude", "/private/tmp/claude", "${runtime}/cache", "${runtime}/state"]
     }
   },
   "env": {
     "pass": ["HOME", "PATH", "LANG", "LC_ALL", "LC_CTYPE"],
     "set": {
-      "TMPDIR": "${tmp}"
+      "TMPDIR": "${tmp}",
+      "CLAUDE_CODE_TMPDIR": "${tmp}"
     },
     "unset": ["NO_PROXY", "no_proxy"]
   },

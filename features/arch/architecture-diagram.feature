@@ -35,13 +35,14 @@ Feature: the catalogue of the architecture is generated from one file per brick,
 
   The sixth rule is why the views are generated: before §204 every pull request edited one hand-drawn image, and two
   open pull requests conflicted on it at each merge. Each brick is now placed from its own file alone, as one block of
-  each view between lines no brick changes; a mark of a station, a square of the overview and a mark on a step of an explanation are
-  blocks of their own too. Two pull requests that change two different bricks, or two steps, merge, and the merge is
-  what the function gives from the merged files. Two that change one brick conflict, as they should: they state one
-  fact twice. Shown with `git merge-file` on views the function produced; not shown: the merge of GitHub's server.
+  each view between lines no brick changes; a mark of a station, a square of the overview and a card of an explanation
+  are blocks of their own too. Two pull requests that change two different bricks, or two cards of an
+  explanation, merge, and the merge is what the function gives from the merged files. Two that change one brick
+  conflict, as they should: they state one fact twice. Two that each make an explanation taller conflict too, on the line
+  that holds its measures: what follows moves by both, which git cannot add (journal §410). Shown with `git merge-file` on views the function produced; not shown: the merge of GitHub's server.
 
   The first rule reads the committed files of architect-os, whatever they hold. Every scenario that breaks a copy, or
-  changes a brick or a step and reads what the views give, starts from the synthetic model of
+  changes a brick or a card and reads what the views give, starts from the synthetic model of
   features/fixtures/diagram-model/ (journal §227): a few bricks of each status on a frame of its own, loaded by
   features/support/diagram-model.ts and drawn by the same generators. No scenario names a brick, a gap or a count of
   architect-os, so a gap that closes or a brick that moves on main turns none of them red.
@@ -75,6 +76,7 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | docs/diagrams/overview.svg                |
         | docs/diagrams/explain/credentials.svg     |
         | docs/diagrams/explain/e2e-feature.svg     |
+        | docs/diagrams/explain/first-plan.svg      |
         | docs/diagrams/explain/pr-to-main.svg      |
         | docs/diagrams/explain/refused-pass.svg    |
       And the second run wrote nothing and changed nothing
@@ -105,6 +107,7 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | docs/diagrams/architecture.svg         |
         | docs/diagrams/overview.svg             |
         | docs/diagrams/explain/e2e-feature.svg  |
+        | docs/diagrams/explain/first-plan.svg   |
         | docs/diagrams/explain/credentials.svg  |
         | docs/diagrams/explain/pr-to-main.svg   |
         | docs/diagrams/explain/refused-pass.svg |
@@ -195,7 +198,7 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | docs/diagrams/explain/pr-to-main.svg   |
         | docs/diagrams/explain/refused-pass.svg |
         | docs/diagrams/playbook.svg             |
-        | docs/diagrams/setup-overview.svg       |
+        | docs/diagrams/explain/first-plan.svg   |
 
     Scenario Outline: a view whose text does not read is refused: <defect>
       Given the files of the synthetic model of the views
@@ -209,23 +212,23 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | a text without its fill                  | " fill="#61554e">A SYNTHETIC MODEL   | ">A SYNTHETIC MODEL                  | a text has no fill of its own                        |
 
   Rule: every paper view opens with the lockup of its maquette, at its left edge
-    The kicker, the title and the accent rule under it start at the left edge of the view; the rule runs 116 units,
-    and its dot stands 6 units past its end, on its line. Read from each committed file, so a generator that moves the
-    rule is seen once the views are regenerated; the setup overview, drawn by hand, is held the same way.
+    The kicker, the title and the accent rule under it start at the left edge of the view. The rule of a wide view runs
+    116 units and its dot stands 6 units past its end, on its line; that of a portrait view, 138 and 8. Read from each committed file, so a generator that moves the
+    rule is seen once the views are regenerated.
 
     Scenario Outline: the committed view <view> opens with its lockup at its left edge
-      Then the lockup of the committed file "<view>" starts at 64, its accent rule 116 long and its dot 6 past its end
+      Then the lockup of the committed file "<view>" starts at <left>, its accent rule <rule> long and its dot <dot> past its end
 
       Examples:
-        | view                                   |
-        | docs/diagrams/architecture.svg         |
-        | docs/diagrams/overview.svg             |
-        | docs/diagrams/explain/e2e-feature.svg  |
-        | docs/diagrams/explain/credentials.svg  |
-        | docs/diagrams/explain/pr-to-main.svg   |
-        | docs/diagrams/explain/refused-pass.svg |
-        | docs/diagrams/playbook.svg             |
-        | docs/diagrams/setup-overview.svg       |
+        | view                                   | left | rule | dot |
+        | docs/diagrams/architecture.svg         | 64   | 116  | 6   |
+        | docs/diagrams/overview.svg             | 64   | 116  | 6   |
+        | docs/diagrams/explain/e2e-feature.svg  | 32   | 138  | 8   |
+        | docs/diagrams/explain/credentials.svg  | 32   | 138  | 8   |
+        | docs/diagrams/explain/pr-to-main.svg   | 32   | 138  | 8   |
+        | docs/diagrams/explain/refused-pass.svg | 32   | 138  | 8   |
+        | docs/diagrams/playbook.svg             | 32   | 138  | 8   |
+        | docs/diagrams/explain/first-plan.svg   | 32   | 138  | 8   |
 
   Rule: a broken copy of the frame or of a brick is refused, by its name
 
@@ -298,7 +301,7 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | a kicker with a character its font has no measure for  | frame.json: the kicker holds a character the measure of its font does not hold |
         | a kicker that holds the shape of a GitHub token        | frame.json: a text holds the shape of a credential, github-token |
 
-  Rule: two pull requests that change two different bricks, or two steps, merge, and the merge is what the files give
+  Rule: two pull requests that change two different bricks, or two cards of an explanation, merge, and the merge is what the files give
 
     Scenario Outline: <first> and <second> merge with no conflict, into what the merged files give
       Given the files of the synthetic model of the views
@@ -314,9 +317,10 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | the brick fx-ask-gap marked ready             | the brick fx-build-second marked ready                     |
         | the brick fx-ship-core marked gap Z-1         | the brick fx-merge-next marked ready                       |
         | the brick fx-learn-gap marked ready           | the brick fx-approve-next marked ready                     |
-        | a new text for the step gate of E2            | a new text for the step review of E2                       |
-        | a new text for the step deliver of E1         | a new step in a new last row of E1                         |
-        | the brick fx-merge-next marked ready          | a new text for the step review of E2                       |
+        | a new text for the card answer of E2          | a new text for the card review of E2                       |
+        | a new row in the card answer of E2            | a new text for the card review of E2                       |
+        | a new text for the card ask of E1             | a new card at the end of E1                                |
+        | the brick fx-merge-next marked ready          | a new text for the card review of E2                       |
         | a new brick in a free slot of a card          | a new brick in the next free slot of that card             |
         | the brick fx-learn-spare removed              | the brick fx-learn-core removed, its neighbour             |
         | a ready brick in slot 5 of the card of ship   | a ready brick in slot 9 of that card, two rows below       |
@@ -336,12 +340,16 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | learn  | 6    | a ready brick in slot 7 of the card of learn  |
         | ground | 6    | a ready brick in slot 7 of the card of ground |
 
-    Scenario: two steps added in two neighbouring free rows of an explanation merge
+    Scenario Outline: <first> and <second> conflict on that view, never merge into a wrong one
       Given the files of the synthetic model of the views
-      And the explanation "merge" has two free rows at its end
-      When one branch makes a new step in the first free row of E2 and another makes another new step in the free row after it in E2, each regenerating the views
-      Then git merges each view with no conflict
-      And each merged view is what the merged files give
+      When one branch makes <first> and another makes <second>, each regenerating the views
+      Then git does not merge the view "docs/diagrams/explain/merge.svg", and merges every other into what the merged files give
+
+      Examples:
+        | first                                       | second                                                 |
+        | a new row in the card answer of E2          | a new line of text at the foot of the card land of E2  |
+        | a longer question for E2, of one more line  | a new line of text at the foot of the card land of E2  |
+        | a longer footer for E2, of one more line    | a new line of text at the foot of the card land of E2  |
 
     Scenario: two changes to one brick conflict, as one fact stated twice
       Given the files of the synthetic model of the views

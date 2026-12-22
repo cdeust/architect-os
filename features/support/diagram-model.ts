@@ -8,7 +8,7 @@ import {
   type PathKind,
   type Sources,
 } from './architecture-files.js';
-import { loadPlaybook, readPlaybook } from './playbook-image.js';
+import { loadPlaybook, readPlaybook } from './playbook-file.js';
 import { STATUSES } from './svg-kit.js';
 
 // The synthetic model of the views of docs/diagrams/ (journal §227): a few bricks of each status on the stations of a

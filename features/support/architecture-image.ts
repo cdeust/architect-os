@@ -42,7 +42,7 @@ export function architectureImages(sources: Sources): Map<string, string> {
   images.set(ARCHITECTURE_IMAGE, catalogueImage(model, reasons));
   images.set(OVERVIEW_IMAGE, overviewImage(model, reasons));
   for (const e of model.explanations)
-    images.set(join(EXPLAIN_DIR, `${e.id}.svg`), explanationImage(e, model, reasons));
+    images.set(join(EXPLAIN_DIR, `${e.id}.svg`), explanationImage(e, reasons));
   // Every text each view draws, whatever field it came from, against the shapes of a credential.
   const shapes = credentialShapes(sources, reasons);
   for (const [path, svg] of images)
