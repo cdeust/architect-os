@@ -27,6 +27,7 @@ import {
   TITLES,
   assertResolverOfTheReader,
 } from '../support/review-resolver.js';
+import { withInput } from '@architect-os/sandbox/child-input';
 
 /**
  * The Claude reviews run from the files of the default branch (docs/design/journal/201.md). The rules here are closed
@@ -921,16 +922,18 @@ const READER = [
   '                  "bound": m.BOUND.pattern, "main": m.MAIN, "event": m.EVENT}))',
 ].join('\n');
 const python = (code: string, env: Record<string, string> = {}, input?: string) =>
-  spawnSync('python3', ['-c', code], {
-    encoding: 'utf8',
-    input,
-    env: {
-      PATH: process.env['PATH'] ?? '',
-      SCRIPTS: join(ROOT, 'scripts'),
-      PYTHONDONTWRITEBYTECODE: '1',
-      ...env,
-    },
-  });
+  withInput(input, (stdin) =>
+    spawnSync('python3', ['-c', code], {
+      encoding: 'utf8',
+      stdio: [stdin],
+      env: {
+        PATH: process.env['PATH'] ?? '',
+        SCRIPTS: join(ROOT, 'scripts'),
+        PYTHONDONTWRITEBYTECODE: '1',
+        ...env,
+      },
+    }),
+  );
 
 function reader(): Reader {
   const ran = python(READER);
@@ -1863,11 +1866,13 @@ const ANSWERS: Record<string, string> = {
 };
 
 const publisher = (args: string[], env: Record<string, string>, input?: string) =>
-  spawnSync('python3', ['-I', join(ROOT, PUBLISHER), ...args], {
-    encoding: 'utf8',
-    input,
-    env: { PATH: process.env['PATH'] ?? '', ...env },
-  });
+  withInput(input, (stdin) =>
+    spawnSync('python3', ['-I', join(ROOT, PUBLISHER), ...args], {
+      encoding: 'utf8',
+      stdio: [stdin],
+      env: { PATH: process.env['PATH'] ?? '', ...env },
+    }),
+  );
 
 When('the publisher of the review renders an answer {string}', function (name: string) {
   const given = ANSWERS[name];
@@ -1921,11 +1926,13 @@ function renderFor(
 ): void {
   const given = ANSWERS[name];
   assert.ok(given !== undefined, `no answer named "${name}"`);
-  const ran = spawnSync('python3', ['-I', file, 'render'], {
-    encoding: 'utf8',
-    input: given,
-    env: { PATH: process.env['PATH'] ?? '', ...inputEnv(input) },
-  });
+  const ran = withInput(given, (stdin) =>
+    spawnSync('python3', ['-I', file, 'render'], {
+      encoding: 'utf8',
+      stdio: [stdin],
+      env: { PATH: process.env['PATH'] ?? '', ...inputEnv(input) },
+    }),
+  );
   world.state['rendered'] = { code: ran.status, out: ran.stdout, answer: given };
 }
 

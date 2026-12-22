@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { unseenCharacters } from '@architect-os/contracts';
 import { findCredential, visible } from '../../packages/sandbox/src/credential-shapes.js';
 import { ROOT, Then } from './helpers.js';
+import { withInput } from '@architect-os/sandbox/child-input';
 
 /** The three Python readers, each read by Python as CI runs it: isolated, no environment but the path. */
 const COMMENT_GUARD = join(ROOT, '.github/claude-review/comment-guard.py');
@@ -14,11 +15,13 @@ const READERS = { 'comment-guard.py': COMMENT_GUARD, 'bot-guard.py': BOT_GUARD, 
 const FIXTURES = join(ROOT, 'packages/contracts/features/fixtures');
 
 function python(args: readonly string[], input: string): string {
-  const run = spawnSync('python3', ['-I', ...args], {
-    input,
-    encoding: 'utf8',
-    env: { PATH: process.env['PATH'] ?? '/usr/bin:/bin' },
-  });
+  const run = withInput(input, (stdin) =>
+    spawnSync('python3', ['-I', ...args], {
+      stdio: [stdin],
+      encoding: 'utf8',
+      env: { PATH: process.env['PATH'] ?? '/usr/bin:/bin' },
+    }),
+  );
   assert.equal(run.status, 0, run.stderr);
   return run.stdout;
 }
@@ -131,11 +134,13 @@ Then(
       recommendation: 'Mask it.',
       confidence: 0.9,
     };
-    const run = spawnSync('python3', ['-I', PUBLISHER, 'render'], {
-      input: JSON.stringify({ findings: [finding] }),
-      encoding: 'utf8',
-      env: { PATH: process.env['PATH'] ?? '/usr/bin:/bin' },
-    });
+    const run = withInput(JSON.stringify({ findings: [finding] }), (stdin) =>
+      spawnSync('python3', ['-I', PUBLISHER, 'render'], {
+        stdio: [stdin],
+        encoding: 'utf8',
+        env: { PATH: process.env['PATH'] ?? '/usr/bin:/bin' },
+      }),
+    );
     assert.equal(run.status, found ? 2 : 0, `publish.py: ${run.stderr}`);
   },
 );

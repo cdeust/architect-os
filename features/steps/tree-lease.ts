@@ -52,7 +52,9 @@ const adapters: Record<string, () => unknown> = {
 type Call = {
   program: string;
   args: string[];
-  options: { env: NodeJS.ProcessEnv; stdio: unknown[]; input?: string };
+  options: { env: NodeJS.ProcessEnv; stdio: unknown[] };
+  /** What the program would have read from the file it was given as its input. */
+  input: string | undefined;
 };
 function withNative(result: unknown, action: (calls: Call[]) => void) {
   const calls: Call[] = [];
@@ -60,7 +62,13 @@ function withNative(result: unknown, action: (calls: Call[]) => void) {
     childProcess,
     'spawnSync',
     (program: string, args: string[], options: Call['options']) => {
-      calls.push({ program, args, options });
+      const [stdin] = options.stdio;
+      calls.push({
+        program,
+        args,
+        options,
+        input: typeof stdin === 'number' ? readFileSync(stdin, 'utf8') : undefined,
+      });
       return result;
     },
   );
@@ -96,21 +104,19 @@ Then('the native Gate adapter performs {string} through the fixed interpreter', 
             result = adapters[kind]!();
           }, 'the installed lease helper resolves and accepts the command');
           assert.equal(calls.length, 1);
-          const { program, args, options } = calls[0]!;
+          const { program, args, options, input } = calls[0]!;
           assert.equal(program, '/usr/bin/python3');
           assert.equal(args[0], '-I');
           assert.ok(args[1]!.endsWith('/tools/test-gate/with-tree-lock.py'));
           assert.ok(options.env, 'the native lease command receives an explicit environment');
           assert.equal(options.env.AOS_GATE_LEASE_FD, inherited ? '3' : undefined);
           assert.equal(options.env.PATH, process.env.PATH);
-          assert.deepEqual(options.stdio, [
-            kind === 'begin' ? 'pipe' : 'inherit',
-            'inherit',
-            'inherit',
-            ...(inherited ? [fd] : []),
-          ]);
+          const [stdin, ...others] = options.stdio;
+          assert.equal(typeof stdin, kind === 'begin' ? 'number' : 'string');
+          if (kind !== 'begin') assert.equal(stdin, 'inherit');
+          assert.deepEqual(others, ['inherit', 'inherit', ...(inherited ? [fd] : [])]);
           assert.equal(
-            options.input,
+            input,
             kind === 'begin'
               ? JSON.stringify({ file: 'src/file', source: 'before', mutated: 'after' })
               : undefined,

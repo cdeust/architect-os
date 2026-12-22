@@ -8,6 +8,7 @@ import { DIAGNOSE, HOLD, MODEL_STEP } from '../../tools/watch/src/application/de
 import { ANSWERS } from '../../tools/watch/src/domain/bands.js';
 import { ANSWER_MAX, DIAGNOSIS_TOOLS } from '../../tools/watch/src/infrastructure/bands-schema.js';
 import { ROOT, Then, When, stored } from './helpers.js';
+import { withInput } from '@architect-os/sandbox/child-input';
 
 /** The hosted part of the control bands (docs/design/journal/406.md): .github/workflows/bands.yml and its two scripts. */
 
@@ -114,10 +115,12 @@ Then('every step the metric names is in the workflows of the gate', function () 
 
 /** The guard as Claude Code runs it: python3 alone, an empty environment, the call on stdin. */
 function guard(input: string): { status: number | null; stdout: string; stderr: string } {
-  const { status, stdout, stderr } = spawnSync(
-    'python3',
-    ['-I', join(ROOT, '.github/claude-bands/run-view-guard.py')],
-    { input, env: {}, encoding: 'utf8' },
+  const { status, stdout, stderr } = withInput(input, (stdin) =>
+    spawnSync('python3', ['-I', join(ROOT, '.github/claude-bands/run-view-guard.py')], {
+      stdio: [stdin],
+      env: {},
+      encoding: 'utf8',
+    }),
   );
   return { status, stdout, stderr };
 }

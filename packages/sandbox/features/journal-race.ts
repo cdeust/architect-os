@@ -5,6 +5,7 @@
 // append at once, and B's cut would erase A's line, already flushed.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { withInput } from '../src/child-input.js';
 
 /** The line writer B appends. */
 export const OTHER_WRITER_LINE = '{"outcome":"stopped","hash":"h","step":"y"}';
@@ -124,13 +125,11 @@ export function observeJournalLock(
   input: string,
   readOnly = false,
 ): { status: number | null; out: string; held: [string, boolean][]; flush: string[] } {
-  const run = spawnSync(
-    '/usr/bin/python3',
-    ['-I', '-c', OBSERVER, helper, path, mode, readOnly ? 'ro' : 'rw'],
-    {
-      input,
+  const run = withInput(input, (stdin) =>
+    spawnSync('/usr/bin/python3', ['-I', '-c', OBSERVER, helper, path, mode, readOnly ? 'ro' : 'rw'], {
+      stdio: [stdin],
       env: {},
-    },
+    }),
   );
   const seen = JSON.parse(run.stderr.toString()) as { held: [string, boolean][]; flush: string[] };
   return { status: run.status, out: run.stdout.toString(), ...seen };

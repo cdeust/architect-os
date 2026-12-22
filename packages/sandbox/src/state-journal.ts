@@ -12,6 +12,7 @@ import {
 } from 'node:fs';
 import { findPackageJSON } from 'node:module';
 import { dirname, isAbsolute, join } from 'node:path';
+import { withInput } from '@architect-os/sandbox/child-input';
 
 const statePrefix = '${state}/';
 
@@ -221,12 +222,13 @@ export class StateJournal {
   /** Runs journal-lock.py `mode` on the checked descriptor, given as its fd 3; its standard output. */
   private underLock(mode: 'read' | 'append', descriptor: number, input: string): Buffer {
     const helper = join(dirname(findPackageJSON(import.meta.url) as string), 'journal-lock.py');
-    const run = spawnSync(this.python, ['-I', helper, mode], {
-      input,
-      stdio: ['pipe', 'pipe', 'pipe', descriptor],
-      env: {},
-      maxBuffer: Number.MAX_SAFE_INTEGER,
-    });
+    const run = withInput(input, (stdin) =>
+      spawnSync(this.python, ['-I', helper, mode], {
+        stdio: [stdin, 'pipe', 'pipe', descriptor],
+        env: {},
+        maxBuffer: Number.MAX_SAFE_INTEGER,
+      }),
+    );
     if (run.status !== 0)
       throw new Error('runtime state log not ' + (mode === 'read' ? 'read' : 'written') + ' under its lock');
     return run.stdout;

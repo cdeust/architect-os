@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { fstatSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, extname, join } from 'node:path';
+import { withInput } from '@architect-os/sandbox/child-input';
 
 function native(args: string[], input?: string): number {
   const fd = Number(process.env.AOS_GATE_LEASE_FD);
@@ -9,15 +10,11 @@ function native(args: string[], input?: string): number {
   if (inherited && (!Number.isSafeInteger(fd) || fd <= 2)) throw new Error('GATE_ACTIVE_LEASE_REQUIRED');
   const env = { ...process.env };
   delete env.AOS_GATE_LEASE_FD;
-  const stdio: ('inherit' | 'pipe' | number)[] = [
-    input === undefined ? 'inherit' : 'pipe',
-    'inherit',
-    'inherit',
-  ];
+  const inheritedStreams: ('inherit' | number)[] = ['inherit', 'inherit'];
   if (inherited) {
     // Never pass an unrelated stream or credential descriptor to the helper.
     if (!fstatSync(fd).isDirectory()) throw new Error('GATE_ACTIVE_LEASE_REQUIRED');
-    stdio.push(fd);
+    inheritedStreams.push(fd);
     env.AOS_GATE_LEASE_FD = '3';
   }
   // Resolve inside the operation. Importing the Gate's test support must not start or locate a native process.
@@ -25,7 +22,9 @@ function native(args: string[], input?: string): number {
     dirname(createRequire(import.meta.url).resolve('@architect-os/test-gate/package.json')),
     'with-tree-lock.py',
   );
-  const child = spawnSync('/usr/bin/python3', ['-I', helper, ...args], { env, stdio, input });
+  const launch = (stdin: 'inherit' | 'ignore' | number) =>
+    spawnSync('/usr/bin/python3', ['-I', helper, ...args], { env, stdio: [stdin, ...inheritedStreams] });
+  const child = input === undefined ? launch('inherit') : withInput(input, launch);
   if (child.error) throw child.error;
   return child.status ?? 1;
 }

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { ROOT, Then } from './helpers.js';
+import { withInput } from '@architect-os/sandbox/child-input';
 
 /**
  * The PreToolUse hook of the Claude review, run as Claude Code runs a command hook: the JSON of the call on stdin
@@ -24,16 +25,18 @@ interface Decision {
 }
 
 function guard(input: string): Decision {
-  const run = spawnSync('python3', ['-I', join(ROOT, GUARD)], {
-    input,
-    encoding: 'utf8',
-    env: {
-      PATH: process.env['PATH'] ?? '/usr/bin:/bin',
-      GITHUB_SERVER_URL: 'https://github.com',
-      GITHUB_REPOSITORY: 'owner/repo',
-      GITHUB_RUN_ID: '42',
-    },
-  });
+  const run = withInput(input, (stdin) =>
+    spawnSync('python3', ['-I', join(ROOT, GUARD)], {
+      stdio: [stdin],
+      encoding: 'utf8',
+      env: {
+        PATH: process.env['PATH'] ?? '/usr/bin:/bin',
+        GITHUB_SERVER_URL: 'https://github.com',
+        GITHUB_REPOSITORY: 'owner/repo',
+        GITHUB_RUN_ID: '42',
+      },
+    }),
+  );
   const out = run.stdout.trim();
   if (out === '') return { status: run.status, denied: false, reason: '' };
   const parsed = JSON.parse(out) as {
@@ -113,14 +116,15 @@ Then(
 );
 
 Then('the comment guard, outside a run, refuses a tracking comment that ends with a verdict', function () {
-  const run = spawnSync('python3', ['-I', join(ROOT, GUARD)], {
-    input: call(
-      'mcp__github_comment__update_claude_comment',
-      PASSED['ends with the link of the run and a verdict'],
-    ),
-    encoding: 'utf8',
-    env: { PATH: process.env['PATH'] ?? '/usr/bin:/bin' },
-  });
+  const run = withInput(
+    call('mcp__github_comment__update_claude_comment', PASSED['ends with the link of the run and a verdict']),
+    (stdin) =>
+      spawnSync('python3', ['-I', join(ROOT, GUARD)], {
+        stdio: [stdin],
+        encoding: 'utf8',
+        env: { PATH: process.env['PATH'] ?? '/usr/bin:/bin' },
+      }),
+  );
   assert.equal(run.status, 0);
   assert.match(run.stdout, /"permissionDecision": "deny"/);
 });

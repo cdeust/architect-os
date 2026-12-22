@@ -58,6 +58,7 @@ import {
 } from './step-tool.js';
 import { sha256 } from './step-record.js';
 import { parseTool } from './tool.js';
+import { withInput } from '@architect-os/sandbox/child-input';
 
 // Les schémas sont construits dans des fonctions : un littéral au niveau du module ferait rejouer toute la suite pour
 // chacun de ses mutants (Stryker).
@@ -1357,13 +1358,15 @@ function gitBytes(
   own: Readonly<Record<string, string>> = {},
   input?: string,
 ): Buffer {
-  const result = spawnSync('git', [...closedGitOptions(), ...call], {
-    cwd,
-    env: machineIndependentGitEnvironment(own),
-    input,
-    timeout: 300_000,
-    maxBuffer: 1 << 30,
-  });
+  const result = withInput(input, (stdin) =>
+    spawnSync('git', [...closedGitOptions(), ...call], {
+      cwd,
+      env: machineIndependentGitEnvironment(own),
+      stdio: [stdin],
+      timeout: 300_000,
+      maxBuffer: 1 << 30,
+    }),
+  );
   if (result.status !== 0) throw new Error(`git ${call.join(' ')}`);
   return result.stdout;
 }

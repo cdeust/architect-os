@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { withInput } from '@architect-os/sandbox/child-input';
 
 // Resolve from the launcher package, never from the checkout under inspection.
 const guard = fileURLToPath(
@@ -17,15 +18,17 @@ function inspect(
   input?: Buffer,
   timeout = 60_000,
 ) {
-  const result = spawnSync('/usr/bin/python3', ['-I', guard, mode], {
-    cwd: root,
-    // The guard gives its git calls their own closed environment (`closed_git` of with-tree-lock.py): none of the host's.
-    env: {},
-    input,
-    encoding: 'utf8',
-    timeout,
-    maxBuffer: 1 << 30,
-  });
+  const result = withInput(input, (stdin) =>
+    spawnSync('/usr/bin/python3', ['-I', guard, mode], {
+      cwd: root,
+      // The guard gives its git calls their own closed environment (`closed_git` of with-tree-lock.py): none of the host's.
+      env: {},
+      stdio: [stdin],
+      encoding: 'utf8',
+      timeout,
+      maxBuffer: 1 << 30,
+    }),
+  );
   if (!accepted.includes(result.status)) throw new Error('GATE_CHECKOUT_UNREADABLE');
   return result;
 }

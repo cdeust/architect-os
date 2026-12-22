@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { closeSync, constants, fstatSync, ftruncateSync, openSync } from 'node:fs';
+import { withInput } from '@architect-os/sandbox/child-input';
 
 /**
  * The only file of tools/deliver that starts processes: named exception of the rule child-process-only-in-sandbox in
@@ -37,9 +38,10 @@ export function closedEnvironment(
 
 /**
  * Runs `program` in `cwd` and waits for its end, with `environment` as its whole environment: nothing of this process
- * is added to it. Its three streams are pipes of this call (the default of `spawnSync`): input is optional, its standard
- * error is captured and dropped, neither returned nor shown. `undefined`: the program did not run to its end (it could
- * not be started, or a signal ended it); a program that exited with a non-zero code is a `Finished` like another.
+ * is added to it. Its input is optional and given by `withInput`, never through a pipe; both outputs are pipes of this
+ * call, and its standard error is captured and dropped, neither returned nor shown. `undefined`: the program did not run
+ * to its end (it could not be started, or a signal ended it); a program that exited with a non-zero code is a `Finished`
+ * like another.
  */
 export function runToEndBytes(
   program: string,
@@ -48,13 +50,15 @@ export function runToEndBytes(
   environment: Readonly<Record<string, string>>,
   input?: string,
 ): Finished<Buffer> | undefined {
-  const result = spawnSync(program, args, {
-    cwd,
-    env: environment,
-    input,
-    // The lists of a whole tree pass here: the default bound (1 MiB) would end git before its end.
-    maxBuffer: 1 << 30,
-  });
+  const result = withInput(input, (stdin) =>
+    spawnSync(program, args, {
+      cwd,
+      env: environment,
+      stdio: [stdin],
+      // The lists of a whole tree pass here: the default bound (1 MiB) would end git before its end.
+      maxBuffer: 1 << 30,
+    }),
+  );
   return result.status === null ? undefined : { status: result.status, out: result.stdout };
 }
 

@@ -24,6 +24,7 @@ import { hasAdmittedRun } from '@architect-os/sandbox/runtime-context';
 import { admittedEnvironment } from '../support/admitted-environment.js';
 import type { ArchitectWorld } from '../support/world.js';
 import { Given, ROOT, stored, Then, When } from './helpers.js';
+import { withInput } from '@architect-os/sandbox/child-input';
 
 const MARKER = '.architect-os-runtime-root';
 const REPORT = 'reports/gate-report.md';
@@ -372,13 +373,15 @@ function start(
   input = '',
   timeout = 20_000,
 ): void {
-  launcher(world).result = spawnSync(entry, args, {
-    cwd,
-    env: environment(world),
-    input,
-    encoding: 'utf8',
-    timeout,
-  });
+  launcher(world).result = withInput(input, (stdin) =>
+    spawnSync(entry, args, {
+      cwd,
+      env: environment(world),
+      stdio: [stdin],
+      encoding: 'utf8',
+      timeout,
+    }),
+  );
 }
 
 When('the launcher copy runs {string} from the working directory', function (command: string) {

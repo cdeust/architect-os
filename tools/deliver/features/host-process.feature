@@ -19,6 +19,10 @@ Feature: The one file of the delivery command that starts processes (programs ev
       When I run the script "process.stdin.resume(); process.stdin.on('end', () => process.stdout.write('end of input'))" to its end
       Then the program ended with 0 and printed "end of input"
 
+    Scenario: a program that is given an input reads it whole
+      When I run a script that prints what it reads to its end, with an input of 65537 bytes
+      Then the program ended with 0 and printed its input
+
     Scenario: a program that does not exist did not run to its end
       When I run a program that does not exist to its end
       Then the program did not run to its end

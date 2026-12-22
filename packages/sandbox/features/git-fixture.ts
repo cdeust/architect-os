@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { withInput } from '../src/child-input.js';
 
 /** Git for setting up disposable scenario repositories, independent of the adapters being mutated. */
 export function gitInFixture(directory: string, args: readonly string[]): string {
@@ -8,19 +9,20 @@ export function gitInFixture(directory: string, args: readonly string[]): string
 
 /** The same Git, its output as the bytes Git wrote: a path that is not UTF-8 is not rewritten. */
 export function gitBytesInFixture(directory: string, args: readonly string[], input?: Buffer): Buffer {
-  return execFileSync('/usr/bin/git', args, {
-    cwd: directory,
-    ...(input === undefined ? {} : { input }),
-    stdio: 'pipe',
-    env: {
-      PATH: process.env['PATH'] ?? '',
-      GIT_CONFIG_GLOBAL: '/dev/null',
-      GIT_CONFIG_SYSTEM: '/dev/null',
-      GIT_CONFIG_NOSYSTEM: '1',
-      GIT_ATTR_NOSYSTEM: '1',
-      LC_ALL: 'C',
-    },
-  });
+  return withInput(input, (stdin) =>
+    execFileSync('/usr/bin/git', args, {
+      cwd: directory,
+      stdio: [stdin],
+      env: {
+        PATH: process.env['PATH'] ?? '',
+        GIT_CONFIG_GLOBAL: '/dev/null',
+        GIT_CONFIG_SYSTEM: '/dev/null',
+        GIT_CONFIG_NOSYSTEM: '1',
+        GIT_ATTR_NOSYSTEM: '1',
+        LC_ALL: 'C',
+      },
+    }),
+  );
 }
 
 /** Two independent ignore files. On Linux, lossy UTF-8 would give both parent directories the same name. */

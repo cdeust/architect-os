@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { closedGitOptions, machineIndependentGitEnvironment } from './git-closed.js';
 import { containsGitlink, visibleNestedMarker } from './git-worktree.js';
+import { withInput } from '@architect-os/sandbox/child-input';
 
 export interface TreeFingerprint {
   /** `git rev-parse HEAD`. */
@@ -44,14 +45,16 @@ export function hostGit(
 ): Buffer {
   // Les options et l'environnement de chaque git que l'hôte lance viennent d'un seul module (git-closed.ts) : aucune
   // variable de l'hôte hors de sa liste, aucune configuration de la machine.
-  const result = spawnSync('git', [...closedGitOptions(), ...call], {
-    cwd: worktree,
-    env: environment,
-    timeout: timeoutMs,
-    input,
-    // Les deux listes d'un arbre entier passent ici : la borne par défaut (1 Mio) arrêterait git avant sa fin.
-    maxBuffer: 1 << 30,
-  });
+  const result = withInput(input, (stdin) =>
+    spawnSync('git', [...closedGitOptions(), ...call], {
+      cwd: worktree,
+      env: environment,
+      timeout: timeoutMs,
+      stdio: [stdin],
+      // Les deux listes d'un arbre entier passent ici : la borne par défaut (1 Mio) arrêterait git avant sa fin.
+      maxBuffer: 1 << 30,
+    }),
+  );
   // Ce que git a écrit sur sa sortie d'erreur voyage dans `cause`, brut : celui qui le montre le borne et l'échappe.
   if (result.status !== 0)
     throw new Error(`${what} a échoué : git ${call.join(' ')}`, { cause: result.stderr });

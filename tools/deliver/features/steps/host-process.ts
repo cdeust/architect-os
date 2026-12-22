@@ -66,6 +66,22 @@ When(
   },
 );
 
+const inputOf = (size: number): string => Array.from({ length: size }, (_, at) => String(at % 10)).join('');
+
+When(
+  'I run a script that prints what it reads to its end, with an input of {int} bytes',
+  function (size: number) {
+    const run = runOf(this);
+    const script = "process.stdout.write(require('node:fs').readFileSync(0))";
+    run.finished = runToEnd(process.execPath, ['-e', script], run.directory, {}, inputOf(size));
+    this.state['input of the program'] = inputOf(size);
+  },
+);
+
+Then('the program ended with 0 and printed its input', function () {
+  assert.deepEqual(runOf(this).finished, { status: 0, out: this.state['input of the program'] });
+});
+
 When('I run a program that does not exist to its end', function () {
   toEnd(this, MISSING, [], {});
 });
