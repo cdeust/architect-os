@@ -8,7 +8,9 @@
 
 **Try a real Plan preview before connecting a model or your project.** Start with a local workstation install. You don't need a model account, API key, database or Docker for this path.
 
-![Three setup stages, each ready on main, on one rising track to a first Plan: get a trusted copy and the pinned Node, run the workstation installer, and try a local Plan preview that needs no model account, API key or database.](docs/diagrams/setup-overview.svg)
+### What do you need to see a first Plan on your machine?
+
+![E5: four cards. You take a trusted copy and the exact Node it names; one command makes a private folder and builds it; the host checks sample files and shows you a Plan, without a key; then nothing has started, and you choose GitHub or Claude Code. The first three cards say what stops them.](docs/diagrams/explain/first-plan.svg)
 
 ### 1. Get a trusted copy
 
@@ -69,9 +71,13 @@ Running the repository's sandbox tests? See [Testing](docs/testing.md) for prere
 
 ## How it works
 
+**One request, three repositories.** Architect OS runs [Codebase](https://github.com/cdeust/ai-architect-mcp-codebase) and [Spec](https://github.com/cdeust/ai-architect-mcp-spec) one after the other; they never call each other. The names in the picture come from Intent 384, and each station says what stops it. It shows how the loop works; [the catalogue](docs/diagrams/architecture.svg?raw=true) says how far each brick is built.
+
+![One request, from a sentence to main, in six stations. You write an intent and approve it on GitHub. Codebase, without network, finds the declarations it names, and the host seals the answer. Spec asks, without an API key, and the host calls the models. You approve three merges, seven files, and each merge opens the next stage. Isolated sessions build, test and review; the API key stays with the host. GitHub proves it again, a person approves, then it is merged. Each station says what stops it, and a green seal marks where the host checks Codebase's digest again.](docs/diagrams/three-repositories.svg)
+
 **Spec to local Git: verified.** In [the paired run (§244)](docs/design/journal/244.md), the UTC date rule in the reviewed Plan reached the delivered Step unchanged. The same test failed before the build and passed all three cases after it. The host pushed the work branch to a local Git repository and left `main` untouched.
 
-The plugin ZIP, Spec over MCP stdio, admission and SRT were real. The model replies, approval and forge were scripted. The target required the Step and its test but declared no gate or CI. The diagram shows the full workflow, including the GitHub stages this run did not exercise.
+The plugin ZIP, Spec over MCP stdio, admission and SRT were real. The model replies, approval and forge were scripted. The target required the Step and its test but declared no gate or CI. The next diagram shows the full workflow, including the GitHub stages this run did not exercise.
 
 ![architect-os on one page: one request meanders through six stations from a sentence to a merged commit, down into the isolated basin where the builder and the checks hold no key, back up through the host and over to GitHub; the local replay reached a work branch, not a merge (intent and Spec, approve and admit, build, check and review, gate and deliver, review and merge); each sheet says what the operator types there; a refused pass loops back through reflect, above the basin; what every station runs inside and the MCP platform are the ground under the path; each brick of a card draws one coloured square at the place of its slot: green ready, amber a gap, dashed next, and a brick marked n/a draws none; under the row, the mark of the station's core brick and the ids of the card's other gaps. A quiet motion follows the request; it is hidden when the reader asks for reduced motion.](docs/diagrams/overview.svg)
 
@@ -87,11 +93,11 @@ For a supervised Plan, you can [bind each acceptance criterion to a required che
 
 After you approve the Markdown Plan, the plugin asks the host to [admit the Step](docs/plan.md#issue-the-step-admission-receipt) in one call. The host checks the proof from committed specimen replays twice, in memory, before sealing a receipt. A separate proof file is optional. The Plan you approve is written for a reader without technical knowledge: the host lays it out from the validated contract, without a model, and commits it with the Step as `steps/<name>/plan.md`, beside `steps/<name>/spec.md`, the specification alone. Each shows the fingerprint of the contract it was laid out from, and admission refuses a `plan.md` that is not the one approved ([journal §282](docs/design/journal/282.md)). After the last review, the host lays out `steps/<name>/report.md` the same way: what was built, the proof for each acceptance criterion, the checks, who reviewed with which model and verdict, the findings left open and what is not proved; the record binds it, and the pull request opens with it ([journal §287](docs/design/journal/287.md)). This supervised command keeps the original intent private. The GitHub workflow below commits it before planning.
 
-Four questions, each answered step by step from the code it names. Every view is generated from [`docs/diagrams/architecture/`](docs/diagrams/architecture/) (`./aos -- npm run diagram:architecture`); every mark on it is read from a brick file, and each station cites the practice of Anthropic's AI-native SDLC playbook it realises, by name and page.
+Four more questions, each answered by a few cards read from top to bottom, drawn for a phone. Every view is generated from [`docs/diagrams/architecture/`](docs/diagrams/architecture/) (`./aos -- npm run diagram:architecture`); what a sandbox profile, the ruleset of `main` or the plugin's commands say is read from their files.
 
-### How does a feature reach GitHub, and where did the local replay stop?
+### How does a feature reach GitHub?
 
-![E1: the commands of one feature, from the request to delivery. The host applies the target’s declared gate and CI. The live path opens a GitHub pull request; the local replay sent its body to a scripted forge.](docs/diagrams/explain/e2e-feature.svg)
+![E1: one feature, nine commands. You ask and Spec writes; you read a Plan in plain words and approve it; the host admits the Step; isolated sessions build, test and review it; the host proves it again and opens a pull request you read. Each card says what stops it.](docs/diagrams/explain/e2e-feature.svg)
 
 #### From an intent to a Spec pull request on GitHub
 
@@ -125,13 +131,13 @@ The [Codebase reader and Define driver](docs/design/journal/348.md) can bind exa
 
 The [owner mention](docs/design/journal/248.md) splits proposal and publication. The model can only read the forge. A separate job checks the exact request, branch and head before writing. A hosted run still needs to confirm what subprocesses see.
 
-### Once deliver opens a pull request, what runs on GitHub, from whose files, what merges it, and what a pull request could still bend?
+### Once deliver opens a pull request, what runs on GitHub, from whose files, and what merges it?
 
 ![E3: the entry of the gate runs from the pull request's files and calls the jobs of the gate as main holds them, the Claude review and the resolver run from main's files; the resolver posts the check aos-verdict, then merges on the receipt main's gate-run.yml signed and the owner's approval, with the head pinned under the ruleset of main, then the gate judges the merge commit.](docs/diagrams/explain/pr-to-main.svg)
 
-### When a check fails or a review blocks, what does the host keep, who writes the lesson, and how does the next pass get it without trusting the session that failed?
+### When a check fails or a review blocks, what does the host keep, how does the next pass start, and how does a lesson reach the passes after it?
 
-![E4: a refused pass committed by the host, a read-only reflection, the errors base the host alone writes, the next brief and its receipt, and the stop after two relaunches.](docs/diagrams/explain/refused-pass.svg)
+![E4: a refused pass committed by the host, the next brief and its receipt, the stop after two relaunches, then a read-only reflection and the errors base that later passes read.](docs/diagrams/explain/refused-pass.svg)
 
 A scheduled Watch run can leave a draft for human triage. A failed job alone is never enough. It never opens a pull request. [How to check the run and triage the draft](docs/design/anthropic-watch.md#portée-de-maintain-c-3).
 

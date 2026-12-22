@@ -1,67 +1,111 @@
 {
   "number": 2,
-  "title": "From a pull request of the model to main",
+  "title": ["From a pull request", "of the model to main"],
   "question": "What runs on the forge of the synthetic model?",
-  "requiredChecks": {
-    "ruleset": "ci/fx-ruleset.json",
-    "checks": ["gate-linux", "gate-macos"]
-  },
-  "lanes": [
-    {
-      "id": "host",
-      "label": "Host",
-      "zone": "host"
-    },
-    {
-      "id": "pr",
-      "label": "Pull request",
-      "zone": "github"
-    },
-    {
-      "id": "main",
-      "label": "main",
-      "zone": "repository"
-    }
-  ],
-  "rows": 6,
-  "steps": [
+  "cards": [
     {
       "id": "open",
-      "row": 0,
-      "lane": "host",
-      "to": "pr",
-      "kind": "call",
-      "text": "The host opens the pull request.",
+      "zone": "host",
+      "tag": "HOST",
+      "title": "A pull request opens",
+      "parts": [
+        {
+          "kind": "flow",
+          "nodes": [
+            {
+              "name": "Host",
+              "lines": ["pushes"]
+            },
+            {
+              "name": "Forge",
+              "lines": ["opens"]
+            },
+            {
+              "name": "Gate",
+              "lines": ["starts"]
+            }
+          ]
+        }
+      ],
       "paths": ["tools/fx-ship/src/ship.ts"]
     },
     {
-      "id": "gate",
-      "row": 1,
-      "lane": "pr",
-      "kind": "note",
-      "text": "The gate runs.",
-      "paths": ["ci/fx-gate.yml"],
-      "job": {
-        "workflow": "ci/fx-gate.yml",
-        "name": "gate-linux"
-      },
-      "bricks": ["fx-ship-core"]
-    },
-    {
-      "id": "review",
-      "row": 2,
-      "lane": "pr",
-      "kind": "note",
-      "text": "The review runs.",
+      "id": "answer",
+      "zone": "github",
+      "tag": "FORGE",
+      "title": "The gate answers",
+      "parts": [
+        {
+          "kind": "rows",
+          "rows": [
+            {
+              "job": {
+                "workflow": "ci/fx-gate.yml",
+                "name": "gate-linux"
+              },
+              "to": "The gate runs."
+            },
+            {
+              "from": "a receipt",
+              "to": "signed",
+              "holds": "no secret"
+            }
+          ]
+        },
+        {
+          "kind": "required",
+          "ruleset": "ci/fx-ruleset.json"
+        }
+      ],
+      "stop": "a check is red",
       "paths": ["ci/fx-gate.yml"]
     },
     {
-      "id": "scheduled",
-      "row": 3,
-      "lane": "pr",
-      "to": "main",
-      "kind": "call",
-      "text": "The merge lands on main.",
+      "id": "review",
+      "zone": "provider",
+      "tag": "REVIEW",
+      "title": "A model reads it",
+      "parts": [
+        {
+          "kind": "text",
+          "text": "The review runs."
+        }
+      ],
+      "paths": ["ci/fx-gate.yml"]
+    },
+    {
+      "id": "land",
+      "zone": "repository",
+      "tag": "MAIN",
+      "title": "The merge lands",
+      "parts": [
+        {
+          "kind": "track",
+          "points": [
+            {
+              "name": "green",
+              "under": "passed"
+            },
+            {
+              "name": "owner",
+              "under": "approves",
+              "person": true
+            },
+            {
+              "name": "main"
+            }
+          ]
+        },
+        {
+          "kind": "rows",
+          "rows": [
+            {
+              "script": "fx-deliver",
+              "to": "The merge lands on main."
+            }
+          ]
+        }
+      ],
       "paths": ["ci/fx-ruleset.json"]
     }
   ],
