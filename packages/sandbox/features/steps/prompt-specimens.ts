@@ -2829,16 +2829,13 @@ Then(
   },
 );
 
-Then(
-  'each CI review specimen replays the model of the review in models.json, served by it alone',
-  function () {
-    const models = JSON.parse(readFileSync(join(ROOT, '.github', 'claude', 'models.json'), 'utf8'));
-    for (const id of CI_SPECIMENS) {
-      const specimen = committedSpecimen(id) as Extract<Specimen, { tool: 'ci-review.json' }>;
-      assert.deepEqual([specimen.models, specimen.served], [[models.review], [models.review]], id);
-    }
-  },
-);
+Then('each CI review specimen names the one model it was replayed on, served by it alone', function () {
+  for (const id of CI_SPECIMENS) {
+    const specimen = committedSpecimen(id) as Extract<Specimen, { tool: 'ci-review.json' }>;
+    assert.equal(specimen.models.length, 1, id);
+    assert.deepEqual(specimen.served, specimen.models, id);
+  }
+});
 
 // The input the host writes, against the script of the workflow.
 

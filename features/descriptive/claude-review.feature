@@ -6,7 +6,7 @@ Feature: The Claude review
   files of the head written as data by a trusted script; a reviewer that publishes nothing, whose answer a job
   without a model checks, guards and posts; one session that applies the passes of the policy itself and reads the
   whole diff before it answers, never the review agents of /review-pr (journal §223); one pin of the action for the
-  three workflows that use it. Each guard has
+  four workflows that use it. Each guard has
   a broken copy refused.
 
   Scenario: the review job holds the guards of the Claude review
@@ -32,7 +32,7 @@ Feature: The Claude review
     Then the completeness of the input reaches the publisher from the writer of the input alone
 
   Scenario: one pin of the action for every workflow that uses it
-    Then the three workflows that use the action pin it to one commit
+    Then the four workflows that use the action pin it to one commit
 
   Scenario Outline: a review workflow <kind> is rejected
     Given the committed review workflow
@@ -111,6 +111,7 @@ Feature: The Claude review
     managed settings that forbid auto and bypass, block reads outside the checkout and deny by name what a credential
     of the runner sits behind, from a sparse checkout of the commit of the run, before the action.
     Then every workflow that runs the action fixes its mode and forbids auto and bypass:
+      | bands.yml                  |
       | claude.yml                 |
       | claude-review.yml          |
       | claude-security-review.yml |
@@ -121,6 +122,14 @@ Feature: The Claude review
     Examples:
       | file                       | kind                                          |
       | claude.yml                 | in auto mode                                  |
+      | bands.yml                  | in auto mode                                  |
+      | bands.yml                  | without the scrub of its subprocesses         |
+      | bands.yml                  | without a mode                                |
+      | bands.yml                  | with two modes                                |
+      | bands.yml                  | without its managed settings                  |
+      | bands.yml                  | with managed settings from the default branch |
+      | bands.yml                  | with its settings checked out in cone mode    |
+      | bands.yml                  | without the guard of its one command          |
       | claude.yml                 | without the scrub of its subprocesses         |
       | claude-review.yml          | without the scrub of its subprocesses         |
       | claude-security-review.yml | without the scrub of its subprocesses         |
@@ -200,6 +209,7 @@ Feature: The Claude review
     installer of the managed settings, to the letter. The workflow files are found in their directory, not listed.
     It is a net for an honest edit, not a boundary (docs/infrastructure.md, "Bubblewrap before the scrub").
     Then every action of every workflow file waits for the proof of bubblewrap and for its managed settings, and the files that run one are exactly:
+      | bands.yml                  |
       | claude-review.yml          |
       | claude-security-review.yml |
       | claude.yml                 |
@@ -210,6 +220,8 @@ Feature: The Claude review
     Examples:
       | file                       | kind                                                                                                   |
       | claude.yml                 | without the proof of bubblewrap                                                                        |
+      | bands.yml                  | without the proof of bubblewrap                                                                        |
+      | bands.yml                  | with an action that does not wait for the proof of bubblewrap                                          |
       | claude-review.yml          | without the proof of bubblewrap                                                                        |
       | claude-security-review.yml | without the proof of bubblewrap                                                                        |
       | claude.yml                 | with the proof of bubblewrap after the action                                                          |
@@ -274,7 +286,7 @@ Feature: The Claude review
       | pipeline-after-merge.yml   | with a command that sets the scrub without the action                                                  |
 
   Scenario Outline: a copy of "<file>" <kind> is found in the directory and refused
-    A file outside the table is judged like the three: the rule reads the directory.
+    A file outside the table is judged like the four: the rule reads the directory.
     Then a copy of "<file>" <kind> is refused among the workflow files, by its name
 
     Examples:
@@ -296,6 +308,7 @@ Feature: The Claude review
 
     Examples:
       | file                       | changes | prompts |
+      | bands.yml                  | 146     | 2       |
       | claude.yml                 | 146     | 2       |
       | claude-review.yml          | 151     | 2       |
       | claude-security-review.yml | 161     | 2       |

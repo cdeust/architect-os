@@ -1,5 +1,6 @@
 {
   "review": "claude-sonnet-5-6",
   "security-review": "claude-opus-5-6",
-  "bot": "claude-sonnet-5-6"
+  "bot": "claude-sonnet-5-6",
+  "bands": "claude-sonnet-5-6"
 }

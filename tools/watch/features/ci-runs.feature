@@ -1,0 +1,73 @@
+Feature: The runs the CI system kept (the CiRuns port, journal §406)
+
+  Scenario Outline: the <adapter> adapter gives the runs of a workflow between two days, both included
+    Given a CI of the <adapter> adapter that kept these runs:
+      | id | workflow      | created              | repository          | branch | event             | conclusions     | status      |
+      | 11 | gate-push.yml | 2026-02-28T23:59:59Z | cdeust/architect-os | main   | push              | success         | completed   |
+      | 12 | gate-push.yml | 2026-03-01T00:00:00Z | cdeust/architect-os | main   | push              | failure success | completed   |
+      | 13 | gate-push.yml | 2026-03-20T23:59:59Z | other/architect-os  | other  | pull_request      | failure         | completed   |
+      | 14 | gate-push.yml | 2026-03-20T10:00:00Z |                     | main   | workflow_dispatch | null            | in_progress |
+      | 15 | gate-push.yml | 2026-03-21T00:00:00Z | cdeust/architect-os | main   | push              | success         | completed   |
+      | 16 | bands.yml     | 2026-03-05T00:00:00Z | cdeust/architect-os | main   | schedule          | success         | completed   |
+      | 17 | gate-push.yml | 2026-03-06T00:00:00Z | cdeust/architect-os |        | push              | success         | completed   |
+    Then the runs of "gate-push.yml" from "2026-03-01" to "2026-03-20" are:
+      | 12 | 2026-03-01T00:00:00Z | cdeust/architect-os | main  | push              | success | completed   | 2 |
+      | 13 | 2026-03-20T23:59:59Z | other/architect-os  | other | pull_request      | failure | completed   | 1 |
+      | 14 | 2026-03-20T10:00:00Z |                     | main  | workflow_dispatch | null    | in_progress | 1 |
+      | 17 | 2026-03-06T00:00:00Z | cdeust/architect-os |       | push              | success | completed   | 1 |
+    And attempt 1 of the run 12 ended in "failure" and attempt 2 in "success"
+    And the jobs of the run 12 are those of its two attempts, with their steps and their runners
+
+    Examples:
+      | adapter   |
+      | in-memory |
+      | GitHub    |
+
+  Scenario Outline: the <adapter> adapter gives 230 runs of one day whole
+    Given a CI of the <adapter> adapter that kept 230 runs on "2026-03-02"
+    Then it gives 230 different runs of "gate-push.yml" from "2026-03-01" to "2026-03-20"
+
+    Examples:
+      | adapter   |
+      | in-memory |
+      | GitHub    |
+
+  Scenario: 1000 results, the most GitHub gives to one search, are read whole
+    Given a CI of the GitHub adapter that kept 1000 runs on "2026-03-02"
+    Then it gives 1000 different runs of "gate-push.yml" from "2026-03-01" to "2026-03-20"
+
+  Scenario: what the GitHub adapter asks
+    Given a CI of the GitHub adapter that kept 230 runs on "2026-03-02"
+    When it is asked for the runs of "gate-push.yml" from "2026-03-01" to "2026-03-20"
+    Then it sent only these GET requests, each with the token and no redirect followed:
+      | /workflows/gate-push.yml/runs?created=2026-03-01..2026-03-15&per_page=100&page=1 |
+      | /workflows/gate-push.yml/runs?created=2026-03-01..2026-03-15&per_page=100&page=2 |
+      | /workflows/gate-push.yml/runs?created=2026-03-01..2026-03-15&per_page=100&page=3 |
+      | /workflows/gate-push.yml/runs?created=2026-03-16..2026-03-20&per_page=100&page=1 |
+
+  Scenario: a last page that is full is known to be the last
+    Given a CI of the GitHub adapter that kept 100 runs on "2026-03-02"
+    When it is asked for the runs of "gate-push.yml" from "2026-03-01" to "2026-03-15"
+    Then it sent only these GET requests, each with the token and no redirect followed:
+      | /workflows/gate-push.yml/runs?created=2026-03-01..2026-03-15&per_page=100&page=1 |
+
+  Scenario Outline: an answer that is <answer> is refused by name, never read as fewer failures
+    Then GitHub answering <answer> is refused as "<refusal>"
+
+    Examples:
+      | answer                         | refusal                             |
+      | with status 403                | METRIC_UNREAD: status 403           |
+      | with status 404                | METRIC_UNREAD: status 404           |
+      | with a network error           | METRIC_UNREAD: network              |
+      | nothing in time                | METRIC_UNREAD: network              |
+      | with a body that is not JSON   | METRIC_UNREAD: network              |
+      | without a count                | METRIC_UNREAD: unexpected shape     |
+      | with a run without a commit    | METRIC_UNREAD: unexpected shape     |
+      | with a commit of 41 characters | METRIC_UNREAD: unexpected shape     |
+      | with a letter before the commit | METRIC_UNREAD: unexpected shape    |
+      | with a run without a repository | METRIC_UNREAD: unexpected shape    |
+      | with a run without an event    | METRIC_UNREAD: unexpected shape     |
+      | with fewer runs than announced | METRIC_UNREAD: incomplete list      |
+      | with more runs than announced  | METRIC_UNREAD: incomplete list      |
+      | with a full page, 50 announced | METRIC_UNREAD: incomplete list      |
+      | with 1001 results              | METRIC_UNREAD: too many results     |

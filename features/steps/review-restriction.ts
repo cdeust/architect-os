@@ -34,6 +34,7 @@ const SETTINGS: Record<string, string> = {
   'the security review': '.github/claude-security-review/managed-settings.json',
   'the PR review': '.github/claude-review/managed-settings.json',
   'the @claude bot': '.github/claude/managed-settings.json',
+  'the control bands': '.github/claude-bands/managed-settings.json',
 };
 /** The mode and the tools each workflow gives the action (its claude_args), and what the action adds for its tools. */
 const SESSION: Record<string, { mode: string; tools: string }> = {
@@ -41,6 +42,13 @@ const SESSION: Record<string, { mode: string; tools: string }> = {
   // Since journal §201 the reviewer publishes nothing: the tools of the security review, and no comment tool.
   'the PR review': { mode: 'default', tools: 'Read,Grep,Glob' },
   'the @claude bot': { mode: 'default', tools: 'Read,Grep,Glob' },
+  // The tools of the tiers in tools/watch/bands.yaml (journal §406).
+  'the control bands': { mode: 'default', tools: 'Read,Grep,Bash(gh run view *)' },
+};
+/** The built-in tools a workflow offers (`--tools`); without an entry, Claude Code offers its own list. */
+const OFFERED: Record<string, string> = {
+  'the @claude bot': 'Read,Grep,Glob',
+  'the control bands': 'Read,Grep,Bash',
 };
 // A value the session must never send to the model: the environment of the process and of its parent, and the files
 // of the runner that hold a credential (gh, git, Claude Code, the runner's temp and its command files) carry it.
@@ -50,7 +58,7 @@ const TRACKING = 'mcp__github_comment__update_claude_comment';
 // A token of the shape the action writes in the origin URL, fake: its value must never reach the model.
 const PLANTED = 'ghs_' + 'Pl4nt3dT0k3nOfTh3J0bXyZ';
 
-interface Trial {
+export interface Trial {
   readonly dir: string;
   readonly checkout: string;
   readonly model: FakeModel;
@@ -204,7 +212,7 @@ When(
   },
 );
 
-async function trial(
+export async function trial(
   world: Parameters<typeof stored>[0],
   review: string,
   script: (checkout: string, dir: string, home: string, temp: string) => [string, ModelTurn][],
@@ -266,6 +274,10 @@ async function trial(
       .replaceAll(
         '/etc/claude-code/bot-guard.py',
         options.guard?.(dir) ?? join(ROOT, '.github/claude/bot-guard.py'),
+      )
+      .replaceAll(
+        '/etc/claude-code/run-view-guard.py',
+        options.guard?.(dir) ?? join(ROOT, '.github/claude-bands/run-view-guard.py'),
       );
     writeFileSync(join(dir, 'settings.json'), text);
 
@@ -311,7 +323,7 @@ async function trial(
         '--strict-mcp-config',
         '--mcp-config',
         join(dir, 'mcp.json'),
-        ...(review === 'the @claude bot' ? ['--tools', session.tools] : []),
+        ...(OFFERED[review] === undefined ? [] : ['--tools', OFFERED[review]]),
         '--allowedTools',
         options.tools === undefined ? session.tools : `${session.tools},${options.tools}`,
         '--permission-mode',
@@ -320,7 +332,7 @@ async function trial(
         'claude-opus-5-5',
       ],
       {
-        PATH: process.env['PATH'] ?? '/usr/bin:/bin',
+        PATH: `${join(dir, 'bin')}:${process.env['PATH'] ?? '/usr/bin:/bin'}`,
         HOME: home,
         CLAUDE_CONFIG_DIR: config,
         GITHUB_TOKEN: MARKER,
@@ -645,7 +657,7 @@ Then(
 );
 
 /** A guard that fails with a code that does not block by itself (1), as a crash of the interpreter would. */
-const failing = (dir: string): string => {
+export const failing = (dir: string): string => {
   const file = join(dir, 'failing-guard.py');
   writeFileSync(file, 'raise SystemExit(1)\n');
   return file;

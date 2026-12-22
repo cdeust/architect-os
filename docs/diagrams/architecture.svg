@@ -759,13 +759,13 @@ label = 12 mono
 <!-- brick specimens-owed -->
 <g id="brick-specimens-owed" role="group" aria-label="Specimens still owed · next" data-status="next">
 <title>Specimens still owed · next</title>
-<desc>A specimen for a review by dimension and for a Codex build, and a second review specimen.</desc>
+<desc>A specimen for the diagnosis of the bands, a review by dimension and a Codex build, and a second review specimen.</desc>
 <path d="M74 4144H510Q534 4144 534 4168V4320Q534 4330 524 4330H84Q64 4330 64 4310V4154Q64 4144 74 4144Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
 <rect x="88" y="4165" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
 <text x="106" y="4176" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
 <text x="88" y="4206" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Specimens still owed</text>
-<text x="88" y="4232" data-type-role="brick-text" font-size="15" fill="#4b4038">A specimen for a review by dimension and for a Codex build,</text>
-<text x="88" y="4252" data-type-role="brick-text" font-size="15" fill="#4b4038">and a second review specimen.</text>
+<text x="88" y="4232" data-type-role="brick-text" font-size="15" fill="#4b4038">A specimen for the diagnosis of the bands, a review by</text>
+<text x="88" y="4252" data-type-role="brick-text" font-size="15" fill="#4b4038">dimension and a Codex build, and a second review specimen.</text>
 <text x="88" y="4312" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Evals, p. 34-35</text>
 </g>
 <!-- place check-review 10 -->
@@ -1184,15 +1184,15 @@ label = 12 mono
 <!-- brick run-to-intent -->
 <g id="brick-run-to-intent" role="group" aria-label="A red scheduled run becomes an intent · gap C-3" data-status="gap">
 <title>A red scheduled run becomes an intent · gap C-3</title>
-<desc>Advisories: held and triaged (§403). Still to build: a metric on a rolling baseline, its versioned bands, the diagnosis and the intent.</desc>
+<desc>Built: rolling bands on the gate of main, a read-only diagnosis, one queue (§406). Owed: a real breach diagnosed on GitHub, then triaged.</desc>
 <path d="M86 6916H526Q536 6916 536 6926V7076Q536 7102 510 7102H76Q66 7102 66 7092V6936Q66 6916 86 6916Z" fill="#e2ddd6"/>
 <path d="M84 6910H524Q534 6910 534 6920V7070Q534 7096 508 7096H74Q64 7096 64 7086V6930Q64 6910 84 6910Z" fill="#eae4d5" stroke="#dad5ce"/>
 <rect x="88" y="6931" width="12" height="14" rx="3" fill="#845b00" stroke="#845b00"/>
 <text x="106" y="6942" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#845b00">gap C-3</text>
 <text x="88" y="6972" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">A red scheduled run becomes an intent</text>
-<text x="88" y="6998" data-type-role="brick-text" font-size="15" fill="#4b4038">Advisories: held and triaged (§403). Still to build: a metric on a</text>
-<text x="88" y="7018" data-type-role="brick-text" font-size="15" fill="#4b4038">rolling baseline, its versioned bands, the diagnosis and the</text>
-<text x="88" y="7038" data-type-role="brick-text" font-size="15" fill="#4b4038">intent.</text>
+<text x="88" y="6998" data-type-role="brick-text" font-size="15" fill="#4b4038">Built: rolling bands on the gate of main, a read-only diagnosis,</text>
+<text x="88" y="7018" data-type-role="brick-text" font-size="15" fill="#4b4038">one queue (§406). Owed: a real breach diagnosed on GitHub,</text>
+<text x="88" y="7038" data-type-role="brick-text" font-size="15" fill="#4b4038">then triaged.</text>
 <text x="88" y="7078" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Closing the loop, p. 48-50</text>
 </g>
 <!-- place reflect 7 -->

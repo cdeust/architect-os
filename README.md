@@ -137,7 +137,7 @@ A scheduled Watch run can leave a draft for human triage. A failed job alone is 
 
 ## Which of the playbook's practices does architect-os cover, and where are its gaps?
 
-The standard we align to, in its own structure: the practices of Anthropic's AI-native SDLC playbook, linked as its figure 3 (p. 9) links them, each with what our bricks give it. Each block is computed from the brick files that cite the practice. The local replay verified the link between Spec and delivery. It did not commit the planning documents (C-2) or turn a failed scheduled run into an intent for triage (C-3).
+The standard we align to, in its own structure: the practices of Anthropic's AI-native SDLC playbook, linked as its figure 3 (p. 9) links them, each with what our bricks give it. Each block is computed from the brick files that cite the practice. The local replay verified the link between Spec and delivery. It did not commit the planning documents (C-2) or show a breach of the control bands diagnosed and triaged on GitHub (C-3).
 
 For contributors: [the one-page project instructions](CLAUDE.md) keep the build, test and review rules in view. Look up individual commands and boundary details in the [engineering reference](docs/engineering.md).
 

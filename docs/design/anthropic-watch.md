@@ -100,13 +100,32 @@ Le noyau testé classe les résultats des détecteurs et consigne leurs diagnost
 
 Le [journal §238](journal/238.md) décrit le constat typé livré par le job d’audit. Le [§245](journal/245.md) raccorde son consommateur dans `watch.yml`. Le job `maintain` ne s’exécute qu’en cas d’échec sur le passage planifié de la branche principale, hors annulation. Il reçoit les résultats des deux jobs par [dépendances directes](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#needs-context). Si seule une source change, le diagnostic reste à lire, sans brouillon. Une reprise partielle ne vaut pas réexécution des deux jobs. Si l’un des résultats appartient à une autre tentative, il manque pour la tentative courante (`not-reported`) et rien n’entre dans la file.
 
-Les deux détecteurs du passage de mutation complet ([§249](journal/249.md), [§268](journal/268.md), [§272](journal/272.md)) sont retirés avec lui ([§403](journal/403.md)) : `watch.yml` est le seul workflow que Maintain lit.
+Les deux détecteurs du passage de mutation complet ([§249](journal/249.md), [§268](journal/268.md), [§272](journal/272.md)) sont retirés avec lui ([§403](journal/403.md)) : Maintain lit le résultat de `watch.yml`. Les bandes de contrôle ajoutent leurs intentions à la même file.
 
 **Tri manuel.** Ouvrir le run planifié de `cdeust/architect-os` sur `main`. Vérifier le workflow, le commit, le numéro du run et sa tentative avant de lire l’artefact `watch-intent-<run>-<tentative>`. Comparer ces identifiants au constat de `advisories.intent.md`. Aucune provenance ne se déduit du seul nom du fichier. Ne rien transmettre en cas de doute ou si le besoin est écarté.
 
-Si le besoin est retenu, relire et corriger le texte dans un nouveau fichier privé hors dépôt, passer son statut à `ready`, puis préparer [la requête d’intention](../define.md#drive-spec-planning). L’acceptation au terminal reste distincte. Ne pas modifier le reçu ni le brouillon d’origine. Le premier brouillon hébergé a été trié et accepté le 22 décembre 2026 ([§403](journal/403.md)). C-3 reste un écart : le playbook (p. 49-50) demande une métrique lue contre une référence glissante, un fichier de bandes versionné avec ses paliers à un, deux et trois sigmas, un diagnostic de Claude en lecture seule et l’`intent.md` qu’il laisse au tri. Rien de cela n’est construit.
+Si le besoin est retenu, relire et corriger le texte dans un nouveau fichier privé hors dépôt, passer son statut à `ready`, puis préparer [la requête d’intention](../define.md#drive-spec-planning). L’acceptation au terminal reste distincte. Ne pas modifier le reçu ni le brouillon d’origine. Le premier brouillon hébergé a été trié et accepté le 22 décembre 2026 ([§403](journal/403.md)). C-3 reste un écart jusqu’aux observations hébergées nommées au [§406](journal/406.md).
+
+**Bandes de contrôle ([§406](journal/406.md)).** `bands.yml` mesure chaque jour le taux d’échec de la porte sur `main` et le compare à `tools/watch/bands.yaml`. Le script de détection n’appelle aucun modèle. Au-delà de 2 sigmas ou sur une dérive, Claude diagnostique en lecture seule et son `intent.md` rejoint la file. Au-delà de 3 sigmas, il peut nommer un commit du jour : un script l’annule et l’App ouvre un brouillon.
+
+```
+npm run watch -- bands
+npm run watch -- triage <alerte>.finding.json fix|schedule|dismiss <raison>
+npm run watch -- shipped <alerte> <numéro de PR> <spécimen>
+```
+
+`bands` lit GitHub avec `GH_TOKEN` et n’écrit rien. Les deux autres commandes écrivent dans `tools/watch/triage.json`, livré par pull request. Une décision ne se remplace pas. `shipped` refuse un spécimen absent de la suite d’évaluation.
+
+| Sortie de `bands` | Sens |
+|---|---|
+| 0 | Mesuré : aucune alerte, ou une alerte à diagnostiquer |
+| 1 | À lire : référence plate quittée, ou budget de diagnostic épuisé |
+| 2 | Refus nommé : bandes, définition, registre ou lecture de GitHub |
+| 3 | Erreur inattendue |
 
 ## 5. Menaces (STRIDE)
+
+Celles des bandes de contrôle sont au [§406](journal/406.md). Le tableau suivant couvre la veille des sources.
 
 L'outil lit du texte distant sur un runner et sur le poste du mainteneur. Ce texte n'est pas de confiance.
 
@@ -122,7 +141,7 @@ L'outil lit du texte distant sur un runner et sur le poste du mainteneur. Ce tex
 | **D** | Une source lente, énorme ou absente | Délai et taille bornés par source ; « illisible », sortie 3, distincte de « en retard » ; une lecture par source et par run, pas de reprise |
 | **E** | Le texte lu est exécuté ou interprété | Jamais : il est haché, ou parcouru par deux expressions (titres de version, adresses). `--keep` l'écrit dans un dossier nommé par l'appelant, hors du dépôt, sous un nom dérivé de l'identifiant du registre |
 
-Le workflow n'a aucun secret, `contents: read`, installe sans scripts et ne pousse rien.
+`watch.yml` n'a aucun secret, `contents: read`, installe sans scripts et ne pousse rien.
 
 ## 6. Étapes
 

@@ -1,0 +1,39 @@
+{
+  "metric": "ci_test_failure_rate",
+  "workflow": "gate-push.yml",
+  "repository": "cdeust/architect-os",
+  "branch": "main",
+  "events": ["push", "workflow_dispatch"],
+  "refusals": ["Refuse a dispatch for another commit"],
+  "derived": [
+    "Require all producers",
+    "Repeat the Linux verdict of the called gate",
+    "Repeat the macOS verdict of the called gate"
+  ],
+  "minimumPoints": 20,
+  "lookBackDays": 7,
+  "diagnoses": {
+    "workflow": "bands.yml",
+    "events": ["schedule", "workflow_dispatch"],
+    "perBreach": 2,
+    "perLookBack": 3
+  },
+  "intent": {
+    "title": "Bring the failure rate of the gate on main back inside its bands",
+    "fields": { "Author": "Control bands of architect-os, for the owner to triage" },
+    "sections": {
+      "Problem": "The gate refused more commits of main than its baseline explains. Every change waits while main is red.",
+      "Proposed outcome": "The cause is corrected, the rate returns inside its bands, and a specimen of the eval suite replays the incident. The diagnosis proposes:",
+      "Affected users and systems": "The owner, the sessions that deliver to main, and the systems the diagnosis names:",
+      "Constraints": "No test is weakened, skipped or put in quarantine. No limit of the gate is raised. Any change goes through a pull request, the gate, the review and the approval of the owner.",
+      "Open questions": "Fix now, schedule or dismiss: the owner decides, and records it in tools/watch/triage.json. The diagnosis leaves open:"
+    },
+    "evidence": "Problem",
+    "answers": {
+      "cause": "Problem",
+      "outcome": "Proposed outcome",
+      "affected": "Affected users and systems",
+      "questions": "Open questions"
+    }
+  }
+}

@@ -12,7 +12,7 @@ import { GATE_ENTRIES, GATE_RUN_CALL } from './workflows.js';
  * (examples/pr-review-comprehensive.yml at 92108e37: `track_progress`, the comment tools of the action), and
  * this repository keeps it stricter: Claude Code restricted by managed settings and a hook that guards each comment,
  * installed by a trusted step from the commit of the run; no shell; a diff written by a trusted step; the action
- * pinned once for the three workflows that use it. The budget job and the step names stay, since the resolver and
+ * pinned once for the four workflows that use it. The budget job and the step names stay, since the resolver and
  * scripts/ci_review_budget.py read them.
  */
 const WORKFLOW = '.github/workflows/claude-review.yml';
@@ -328,11 +328,11 @@ Then(
   },
 );
 
-Then('the three workflows that use the action pin it to one commit', function () {
+Then('the four workflows that use the action pin it to one commit', function () {
   const pins = workflowTexts().flatMap(({ file, text }) =>
     actionsOf(parse(text) as RawWorkflow).map(({ steps, at }) => ({ file, uses: steps[at]?.['uses'] })),
   );
-  assert.equal(new Set(pins.map(({ file }) => file)).size, 3, 'the workflow files that run the action');
+  assert.equal(new Set(pins.map(({ file }) => file)).size, 4, 'the workflow files that run the action');
   for (const { file, uses } of pins) assert.equal(uses, ACTION_PIN, `${file} pins another commit`);
 });
 
@@ -750,7 +750,7 @@ const BOT_FEDERATION = {
 const MODEL = '--model "${{ steps.model.outputs.name }}"';
 const BOTS = 'claude[bot],chatgpt-codex-connector[bot],dependabot[bot],aos-livraison-cdeust[bot]';
 /**
- * The three actions, by the name of their workflow file: the directory of their managed settings, where it is checked
+ * The four actions, by the name of their workflow file: the directory of their managed settings, where it is checked
  * out, the command that installs it, the names of the steps, and every input of the action to the letter, but the
  * text of its prompt: whether the action has a prompt is written, and a prompt is a text that is not empty. The name selects
  * the entry, never the contents: a file cannot choose what it is compared with. The action keeps the last permission
@@ -771,6 +771,36 @@ export const ACTIONS: Record<
     inputs: Record<string, unknown>;
   }
 > = {
+  // The diagnosis of the control bands (journal §406): its tools are those of the tier in tools/watch/bands.yaml.
+  'bands.yml': {
+    names: [
+      'Checkout the settings of this run',
+      'Restrict Claude Code to reading the runs',
+      'diagnosis',
+      'Ask Claude for a read-only diagnosis',
+    ],
+    directory: '.github/claude-bands',
+    path: 'bands-config',
+    run: script(
+      install('bands-config/.github/claude-bands', 'managed-settings.json', '0644'),
+      install('bands-config/.github/claude-bands', 'run-view-guard.py', '0644'),
+      'rm -rf bands-config',
+    ),
+    prompt: true,
+    waits: WAITS,
+    inputs: {
+      ...FEDERATION,
+      github_token: '${{ github.token }}',
+      claude_args: lines(
+        '--strict-mcp-config',
+        '--permission-mode default',
+        '--tools "Read,Grep,Bash"',
+        '--allowedTools "${{ needs.detect.outputs.tools }}"',
+        MODEL,
+        "--json-schema '${{ steps.schema.outputs.json }}'",
+      ),
+    },
+  },
   'claude.yml': {
     names: [
       'Checkout the settings of this run',
@@ -1094,8 +1124,20 @@ const MODE_BREAKS: Record<string, [(yaml: string) => string, RegExp]> = {
       ),
     /^the step settings is not the installer written for this file$/,
   ],
+  'without the guard of its one command': [
+    (yaml) =>
+      yaml.replace(
+        /\n *sudo install -D -m 0644 -o root -g root \S+\/run-view-guard\.py \/etc\/claude-code\/run-view-guard\.py/,
+        '',
+      ),
+    /^the step settings is not the installer written for this file$/,
+  ],
   'with managed settings from the default branch': [
-    (yaml) => yaml.replace(/ (review-config|claude-config)\/(\.github\/\S+\/managed-settings\.json)/, ' $2'),
+    (yaml) =>
+      yaml.replace(
+        / (review-config|claude-config|bands-config)\/(\.github\/\S+\/managed-settings\.json)/,
+        ' $2',
+      ),
     /^the step settings is not the installer written for this file$/,
   ],
 };
@@ -1485,11 +1527,7 @@ Then('{string} {} is rejected by the rule of the permission mode', function (fil
 Then(
   'managed settings that do not forbid {} are rejected by the rule of the permission mode',
   function (what: string) {
-    for (const path of [
-      '.github/claude/managed-settings.json',
-      '.github/claude-review/managed-settings.json',
-      '.github/claude-security-review/managed-settings.json',
-    ]) {
+    for (const path of Object.values(ACTIONS).map((entry) => `${entry.directory}/managed-settings.json`)) {
       const settings = JSON.parse(readFileSync(join(ROOT, path), 'utf8')) as {
         permissions: Record<string, unknown> & { deny: string[] };
       };
