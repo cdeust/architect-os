@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { getDefaultWritePaths } from '@anthropic-ai/sandbox-runtime';
 import type { DataTable } from '@cucumber/cucumber';
 import {
   closedEnv,
@@ -85,6 +87,41 @@ When('I break a copy of the committed {word} profile with {}', function (name: s
   breakIt(broken);
   this.state['broken'] = broken;
 });
+
+When(
+  'I load a copy of the committed {word} profile that no longer closes {string}',
+  function (name: string, folder: string) {
+    const copy = structuredClone(loadTemplate(PROFILES, name));
+    const { filesystem } = copy.srt;
+    assert.ok(filesystem.denyWrite.includes(folder));
+    filesystem.denyWrite = filesystem.denyWrite.filter((path) => path !== folder);
+    this.state['broken'] = copy;
+  },
+);
+
+Then(
+  'each committed profile leaves writable none of the folders the pinned srt opens by itself',
+  function () {
+    const names = readdirSync(PROFILES).map((file) => file.replace(/\.json$/, ''));
+    assert.ok(names.includes('codebase'));
+    for (const name of names) {
+      const { filesystem } = resolveProfile(loadTemplate(PROFILES, name), {
+        ...PLATFORM_VARS,
+        home: homedir(),
+      }).settings;
+      const { denyRead, allowRead, denyWrite } = filesystem;
+      const opened = getDefaultWritePaths({ denyRead, ...(allowRead ? { allowRead } : {}) }).filter(
+        (path) => !path.startsWith('/dev/'),
+      );
+      assert.ok(opened.length > 0, 'the engine names no folder it opens by itself');
+      assert.deepEqual(
+        opened.filter((path) => !denyWrite.some((root) => path === root || path.startsWith(`${root}/`))),
+        [],
+        name,
+      );
+    }
+  },
+);
 
 Then('the profile grants at least one write path', function () {
   assert.ok(template(this).srt.filesystem.allowWrite.length > 0);

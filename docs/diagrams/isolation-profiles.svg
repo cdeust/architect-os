@@ -73,7 +73,7 @@
       <text x="132" y="606" font-size="11" fill="#57606a">writes</text>
       <text font-size="11" fill="#1f2328"><tspan x="190" y="606">${graph} · ${tmp}</tspan></text>
       <text x="132" y="620" font-size="11" fill="#57606a">closes</text>
-      <text font-size="11" fill="#1f2328"><tspan x="190" y="620">${runtime}/cache · ${runtime}/state</tspan></text>
+      <text font-size="11" fill="#1f2328"><tspan x="190" y="620">/tmp/claude · /private/tmp/claude · ${runtime}/cache · ${runtime}/state</tspan></text>
       <text x="132" y="634" font-size="11" fill="#57606a">reaches</text>
       <text font-size="11" fill="#1f2328"><tspan x="190" y="634">none</tspan></text>
       <text x="132" y="648" font-size="11" fill="#57606a">token in</text>
