@@ -133,7 +133,7 @@ The [owner mention](docs/design/journal/248.md) splits proposal and publication.
 
 ### Once deliver opens a pull request, what runs on GitHub, from whose files, and what merges it?
 
-![E3: the entry of the gate runs from the pull request's files and calls the jobs of the gate as main holds them, the Claude review and the resolver run from main's files; it merges on the receipt main's gate-run.yml signed and the owner's approval, with the head pinned under the ruleset of main, then the gate judges the merge commit.](docs/diagrams/explain/pr-to-main.svg)
+![E3: the entry of the gate runs from the pull request's files and calls the jobs of the gate as main holds them, the Claude review and the resolver run from main's files; the resolver posts the check aos-verdict, then merges on the receipt main's gate-run.yml signed and the owner's approval, with the head pinned under the ruleset of main, then the gate judges the merge commit.](docs/diagrams/explain/pr-to-main.svg)
 
 ### When a check fails or a review blocks, what does the host keep, how does the next pass start, and how does a lesson reach the passes after it?
 

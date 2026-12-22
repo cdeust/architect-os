@@ -1,0 +1,21 @@
+// A stand-in for GitHub, preloaded by the scenarios that start the programs as the workflow does (NODE_OPTIONS
+// `--import`): it replaces Node's fetch, answers `METHOD path` from the JSON file FORGE_ANSWERS names, and appends the
+// token, the method, the path and the body of each call to the file FORGE_CALLS names. Once a merge was asked for, an
+// answer named `(merged) METHOD path` comes first. A call without an answer is a 404.
+import { appendFileSync, readFileSync } from 'node:fs';
+
+globalThis.fetch = (url, init) => {
+  const path = String(url).replace('https://api.github.com', '');
+  const answers = JSON.parse(readFileSync(process.env.FORGE_ANSWERS, 'utf8'));
+  const token = init.headers.Authorization.replace('Bearer ', '');
+  const call = [token, init.method, path, ...(init.body === undefined ? [] : [init.body])];
+  appendFileSync(process.env.FORGE_CALLS, `${call.join(' ')}\n`);
+  const key = `${init.method} ${path}`;
+  const merged = / PUT /.test(readFileSync(process.env.FORGE_CALLS, 'utf8'));
+  const answer = (merged ? answers[`(merged) ${key}`] : undefined) ?? answers[key];
+  return Promise.resolve(
+    new Response(JSON.stringify(answer ?? { message: 'Not Found' }), {
+      status: answer === undefined ? 404 : 200,
+    }),
+  );
+};

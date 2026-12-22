@@ -15,7 +15,8 @@ name: PR Review
 # The job `attest` signs the receipt of the verdict, which the resolver verifies (docs/design/journal/219.md). First
 # time of two: the receipt is observed and decides nothing, so no step on its path may change the conclusion of a run,
 # which the resolver reads; the second time removes the three `continue-on-error` with the word
-# VERDICT_ENFORCED of pipeline-after-merge.yml (features/descriptive/verdict-receipt.feature holds them together).
+# RECEIPT_POLICY.reviewRequired of tools/workflow-programs (features/descriptive/verdict-receipt.feature holds them
+# together).
 # source: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run
 run-name: PR Review ${{ github.event.workflow_run.head_branch }} ${{ github.event.workflow_run.head_sha }}
 

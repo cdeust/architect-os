@@ -16,6 +16,7 @@
     { "path": "../tools/test-gate" },
     { "path": "../tools/define" },
     { "path": "../tools/plan" },
-    { "path": "../tools/deliver" }
+    { "path": "../tools/deliver" },
+    { "path": "../tools/workflow-programs" }
   ]
 }

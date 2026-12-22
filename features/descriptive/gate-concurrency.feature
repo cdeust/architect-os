@@ -156,4 +156,6 @@ Feature: the gate has two entries, and only the runs of a pull request are in a 
         | the push entry takes the name of the pull-request entry   | gate-push.yml is not named gate-push                                       |
         | the pull-request entry takes another name                 | gate.yml is not named gate                                                 |
         | the resolver is woken by the push entry too               | pipeline-after-merge.yml is not woken by the pull-request entry alone      |
-        | the resolver reads the runs of the push entry             | pipeline-after-merge.yml does not read the pull-request entry              |
+        | the resolver reads the runs of the push entry | pipeline-after-merge.yml does not read the pull-request entry alone, by its file and by its name |
+        | the resolver reads the runs of both entries | pipeline-after-merge.yml does not read the pull-request entry alone, by its file and by its name |
+        | the resolver reads the pull-request entry under any name | pipeline-after-merge.yml does not read the pull-request entry alone, by its file and by its name |

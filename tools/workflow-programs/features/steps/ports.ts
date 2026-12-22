@@ -1,0 +1,163 @@
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { DataTable } from '@cucumber/cucumber';
+import type { AttestationVerifier, Forge } from '../../src/domain/ports.js';
+import { GhAttestation } from '../../src/infrastructure/gh-attestation.js';
+import { MemoryAttestation } from '../../src/infrastructure/memory-attestation.js';
+import { MemoryForge } from '../../src/infrastructure/memory-forge.js';
+import { RestForge } from '../../src/infrastructure/rest-forge.js';
+import { Given, Then, When, cell, kept, scratchDirectory, type ProgramsWorld } from './support.js';
+
+const FAKE_GH = fileURLToPath(new URL('../../fixtures/fake-gh.mjs', import.meta.url));
+
+/** What a fetch was asked: the URL, the method, the headers and the body, as the REST adapter built them. */
+interface Asked {
+  url: string;
+  method: string | undefined;
+  headers: Record<string, string>;
+  body?: string;
+}
+
+/** The answer of one call of a contract scenario: what the call returned, or the words it was refused with. */
+async function settle(call: () => Promise<unknown>): Promise<string> {
+  try {
+    return JSON.stringify(await call());
+  } catch (error) {
+    return `refused: ${(error as Error).message}`;
+  }
+}
+
+Given(
+  'the forge {string} answers {string} with {int} and {string}',
+  function (this: ProgramsWorld, adapter: string, key: string, status: number, body: string) {
+    const asked: Asked[] = [];
+    this.state['asked'] = asked;
+    if (adapter === 'memory') {
+      this.state['forge'] = new MemoryForge({
+        [key]: status < 300 ? (JSON.parse(body) as unknown) : { '(http status)': status },
+      });
+      return;
+    }
+    assert.equal(adapter, 'rest');
+    this.state['forge'] = new RestForge('t0ken', (url, init) => {
+      asked.push({
+        url,
+        method: init.method,
+        headers: init.headers as Record<string, string>,
+        ...(init.body === undefined ? {} : { body: init.body as string }),
+      });
+      return Promise.resolve(new Response(cell(body), { status }));
+    });
+  },
+);
+
+Given('the REST forge whose fetch rejects', function (this: ProgramsWorld) {
+  this.state['forge'] = new RestForge('t0ken', () => Promise.reject(new TypeError('fetch failed t0ken')));
+});
+
+Given(
+  'the memory forge answers {string} in turn with {string}',
+  function (this: ProgramsWorld, key: string, turns: string) {
+    this.state['forge'] = new MemoryForge({ [key]: { '(in turn)': JSON.parse(turns) as unknown } });
+  },
+);
+
+When(
+  'the forge is asked {string} {string}',
+  async function (this: ProgramsWorld, method: string, path: string) {
+    const forge = kept<Forge>(this, 'forge');
+    this.state['answer'] = await settle(() => forge.request(method as 'GET', path));
+  },
+);
+
+When(
+  'the forge is asked {string} {string} with the body {string}',
+  async function (this: ProgramsWorld, method: string, path: string, body: string) {
+    const forge = kept<Forge>(this, 'forge');
+    this.state['answer'] = await settle(() => forge.request(method as 'POST', path, JSON.parse(body)));
+  },
+);
+
+When(
+  'the forge is asked {string} {string} {int} times',
+  async function (this: ProgramsWorld, method: string, path: string, times: number) {
+    const forge = kept<Forge>(this, 'forge');
+    const answers: string[] = [];
+    for (let turn = 0; turn < times; turn += 1)
+      answers.push(await settle(() => forge.request(method as 'GET', path)));
+    this.state['answer'] = answers.join(' ');
+  },
+);
+
+Then('the forge answers {string}', function (this: ProgramsWorld, expected: string) {
+  assert.equal(kept<string>(this, 'answer'), expected);
+});
+
+Then('the fetch was asked:', function (this: ProgramsWorld, expected: string) {
+  assert.deepEqual(kept<Asked[]>(this, 'asked'), JSON.parse(expected));
+});
+
+Then('the memory forge recorded:', function (this: ProgramsWorld, table: DataTable) {
+  assert.deepEqual(
+    kept<MemoryForge>(this, 'forge').calls.map((call) => JSON.stringify(call)),
+    table.raw().map((row) => row[0]),
+  );
+});
+
+Given(
+  'the verifier {string} answers {string}',
+  function (this: ProgramsWorld, adapter: string, mode: string) {
+    const directory = scratchDirectory(this);
+    const record = join(directory, 'record.json');
+    this.state['record'] = record;
+    if (adapter === 'memory') {
+      const answers: Record<string, unknown> =
+        mode === 'exit'
+          ? {}
+          : { 'the type': mode === '(refusal)' ? { '(refusal)': 'the words' } : JSON.parse(mode.slice(5)) };
+      this.state['verifier'] = new MemoryAttestation(answers);
+      return;
+    }
+    const command: [string, ...string[]] =
+      adapter === 'gh' ? [process.execPath, FAKE_GH, record, mode] : [join(directory, 'no such program')];
+    this.state['verifier'] = new GhAttestation(command, 'o/r', mode === 'sleep' ? 300 : 30_000);
+  },
+);
+
+When('the verifier is asked for the subject {string}', async function (this: ProgramsWorld, subject: string) {
+  const verifier = kept<AttestationVerifier>(this, 'verifier');
+  this.state['answer'] = await settle(() => verifier.verify(subject, 'the identity', 'the type'));
+});
+
+Then('the verifier answers {string}', function (this: ProgramsWorld, expected: string) {
+  assert.equal(kept<string>(this, 'answer'), expected);
+});
+
+Then(
+  'gh was given the subject {string} in a file removed after it, with the arguments:',
+  function (this: ProgramsWorld, subject: string, table: DataTable) {
+    const given = JSON.parse(readFileSync(kept<string>(this, 'record'), 'utf8')) as {
+      argv: string[];
+      subject: string;
+      path: string;
+    };
+    assert.equal(given.subject, subject);
+    assert.equal(
+      dirname(dirname(given.path)),
+      tmpdir(),
+      'the subject file is outside the temporary directory',
+    );
+    assert.equal(existsSync(given.path), false, 'the subject file is left on the runner');
+    assert.deepEqual(
+      given.argv.map((argument) => (argument === given.path ? '<subject file>' : argument)),
+      table.raw().map((row) => row[0]),
+    );
+  },
+);
+
+Then('the memory verifier recorded the subject {string}', function (this: ProgramsWorld, subject: string) {
+  assert.deepEqual(kept<MemoryAttestation>(this, 'verifier').calls, [[subject, 'the identity', 'the type']]);
+});
