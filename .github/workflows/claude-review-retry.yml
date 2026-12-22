@@ -3,7 +3,7 @@ name: Claude review retry
 # A Claude review that failed on the rate limit of its credential is run again, a bounded number of times, and the
 # wait is written on the head of the pull request as a commit status (scripts/ci_review_retry.py). Nothing else ran
 # such a review again: claude-review.yml runs when a review is requested only, and the resolver of
-# pipeline-after-merge.yml is woken by a successful review alone (docs/infrastructure.md, "The Claude review").
+# pipeline-after-merge.yml finds no verdict in a review that failed (docs/infrastructure.md, "The Claude review").
 # The bound is GitHub's `run_attempt` of the review run, which no pull request writes. A schedule runs from the
 # default branch only, with this file and the script as they are there.
 on:

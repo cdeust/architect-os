@@ -173,7 +173,7 @@ export function mainRuleset(text: string): MainRuleset {
     true,
     'the checks are not required when the ref is created',
   );
-  // source: .github/workflows/pipeline-after-merge.yml, `"merge_method": "squash"`.
+  // source: tools/workflow-programs/src/application/merge.ts, `merge_method: 'squash'`.
   assert.ok(
     ruleOf(ruleset, 'pull_request')[0]!.parameters.allowed_merge_methods?.includes('squash') !== false,
     'the resolver merges by squash, which the ruleset does not allow',

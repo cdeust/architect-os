@@ -419,8 +419,8 @@ jobs:
   # the judged tree and reads no artifact: what it signs is built from what GitHub itself records of this run (the
   # results of the two verdict jobs, the event, the commit, the run and its attempt). A job that runs the judged tree
   # has no identity token and cannot sign.
-  # The resolver requires the receipt (RECEIPT_ENFORCED, the third time of three: docs/design/journal/206.md, 218.md
-  # and 259.md), so a failed attestation fails this job, the calling job and the run, within the time limit of the
+  # The resolver requires the receipt (RECEIPT_POLICY.gateRequired, the third time of three: docs/design/journal/206.md,
+  # 218.md and 259.md), so a failed attestation fails this job, the calling job and the run, within the time limit of the
   # job: the run is red where it failed, and rerunning its failed jobs signs the next attempt. While the receipt was
   # only observed the attestation was isolated from the verdict of the gate; features/descriptive/gate-receipt.feature
   # holds the two forms against the word of the resolver, so neither changes without the other.
