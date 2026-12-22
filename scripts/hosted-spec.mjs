@@ -1,11 +1,12 @@
 import './require-run.mjs';
 import { publicGenerationError, requireReviewedDefine } from './define-refusal.mjs';
+import { keepRefusal } from './refused-stage.mjs';
 import { hash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { defineGrounding, reviewFolder, StepNameSchema } from '@architect-os/contracts';
 import { loadPlanForm, specFederation } from '@architect-os/sandbox';
-import { runHostedDefine } from '../tools/define/dist/src/planning.js';
+import { planningDirectory, runHostedDefine } from '../tools/define/dist/src/planning.js';
 import { anthropicMessages } from '../tools/define/dist/src/infrastructure/anthropic-messages.js';
 import { GitHubForge } from '../tools/loop/dist/src/infrastructure/github-forge.js';
 import { packSpecStage, readSpecStage } from '../tools/plan/dist/src/application/spec-stage.js';
@@ -71,6 +72,14 @@ async function generate(env) {
     model,
     form,
     policy,
+    onRefusal(session, result) {
+      const evidence = keepRefusal(
+        planningDirectory(session),
+        result,
+        join(env.RUNNER_TEMP, 'refused-' + stage),
+      );
+      console.error(JSON.stringify({ evidence }));
+    },
   };
   const files = stage === 'plan' ? (await generateHostedPlan(input)).files : await generateHostedSpec(input);
   mkdirSync(join(output, reviewFolder(step)), { recursive: true, mode: 0o700 });
@@ -78,9 +87,11 @@ async function generate(env) {
     writeFileSync(join(output, path), bytes, { flag: 'wx', mode: 0o600 });
 }
 
-async function generateHostedSpec({ node, specRoot, session, decision, reader, settings, model, form }) {
+async function generateHostedSpec(input) {
+  const { node, specRoot, session, decision, reader, settings, model, form, onRefusal } = input;
   const { step, accepted } = decision;
   const result = await runHostedDefine(node, specRoot, session, decision, reader, settings, model);
+  if (result.status !== 'define_reviewed') onRefusal(session, result);
   requireReviewedDefine(result);
   const expected = {
     step,

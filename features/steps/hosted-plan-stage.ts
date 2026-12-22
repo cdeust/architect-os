@@ -95,6 +95,7 @@ async function exercise(world: PlanningWorld, trial?: string, code?: string) {
       },
     };
     const reads: string[] = [];
+    const refusals: { session: string; status: string }[] = [];
     const options = {
       node: process.execPath,
       specRoot: plugin.root,
@@ -102,6 +103,7 @@ async function exercise(world: PlanningWorld, trial?: string, code?: string) {
       model,
       form,
       policy,
+      onRefusal: (session: string, { status }: { status: string }) => refusals.push({ session, status }),
       decision: { step, execution_sha: execution, accepted, define_grounding_sha256 },
       reader: {
         async file(commit: string, path: string, limit: number) {
@@ -144,6 +146,10 @@ async function exercise(world: PlanningWorld, trial?: string, code?: string) {
         if (trial === 'wrong ' + part) blobs[path] = Buffer.concat([blobs[path]!, Buffer.from(' ')]);
       }
       await assert.rejects(generateHostedPlan(options), { message: code });
+      // A refused review is handed over with the session that holds its documents, any other refusal is not one.
+      const session = options.session + '-' + sha(options.policy.toString());
+      const status = trial === 'failed' ? 'failed' : 'needs_attention';
+      assert.deepEqual(refusals, code === 'PLAN_REVIEW_REQUIRED' ? [{ session, status }] : []);
       if (code?.startsWith('PLAN_DECISION') || code === 'PLAN_POLICY_INVALID') assert.deepEqual(reads, []);
       assert.deepEqual(turns, []);
       return;

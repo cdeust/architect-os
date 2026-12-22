@@ -19,7 +19,8 @@ import { readStepInputs } from '../tools/plan/dist/src/infrastructure/step-input
  * @typedef {{
  *   node: Transport[0], specRoot: Transport[1], session: Transport[2],
  *   decision: Transport[3], reader: Transport[4], settings: Transport[5], model: Transport[6],
- *   form: import('@architect-os/contracts').PlanForm, policy: Uint8Array
+ *   form: import('@architect-os/contracts').PlanForm, policy: Uint8Array,
+ *   onRefusal: (session: string, refusal: import('./refused-stage.mjs').RefusedStage) => void
  * }} HostedPlanInput
  */
 
@@ -59,7 +60,7 @@ function launcherPolicy(bytes) {
  * @param {Transport[8]} [mode]
  */
 export async function generateHostedPlan(input, mode = 'start') {
-  const { node, specRoot, session, reader, model, form } = input;
+  const { node, specRoot, session, reader, model, form, onRefusal } = input;
   const { decision, settings } = structuredClone({ decision: input.decision, settings: input.settings });
   const { step, execution_sha, accepted } = decision;
   if (
@@ -95,7 +96,10 @@ export async function generateHostedPlan(input, mode = 'start') {
     { define, review },
     mode,
   );
-  if (result.status !== 'plan_reviewed') throw Error('PLAN_REVIEW_REQUIRED');
+  if (result.status !== 'plan_reviewed') {
+    onRefusal(journal, result);
+    throw Error('PLAN_REVIEW_REQUIRED');
+  }
   const files = packPlanStage(expected, result, form);
   const { run_id } = readPlanStage(expected, files, form);
   return { files, run_id, transport_run_id: result.transport_run_id, step };

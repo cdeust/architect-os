@@ -7,10 +7,12 @@ import { parseStepPolicy, readPlanningTarget } from '@architect-os/sandbox';
 import { preflightStepPolicy } from '../tools/plan/dist/src/infrastructure/admission.js';
 import { loadModelPreset } from '../tools/plan/dist/src/infrastructure/model-preset.js';
 
-// Same limits as the delivery client. All roles reserve against one account (§366).
+// The delivery client's 24 turns for each draft and its review (§366). A refused Define is drafted again from its
+// review, twice at most (`HOSTED_REVISIONS` of the pinned producer, §411). All roles reserve against one account.
 const account = 'spec-ci';
+const quota = 24 * 3;
 /** @param {import('@architect-os/contracts').SpecRoute} route */
-const role = (route) => ({ route, account, billing: 'federated', quota: 24 });
+const role = (route) => ({ route, account, billing: 'federated', quota });
 
 export function settingsForLauncher() {
   const path = resolve('tools/deliver/targets/architect-os.json');

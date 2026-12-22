@@ -26,7 +26,7 @@ Before reserving a new Spec attempt, [the host](../scripts/hosted-grounding.mjs)
 
 Plan and Build recover that reservation from the validated first-parent history. They compare its digest with the exact Define review. Repeating the graph query could select different symbols for the same name ([local evidence](design/journal/396.md)). An absent, ambiguous or invalid check stops the job. A reservation in the earlier two-field format accepts only a review without grounding. New Spec attempts always require grounding.
 
-The [hosted producer manifest](../tools/define/producer.json) pins the revision, sizes and digests of the MCP bundle, its package manifest and the skill configuration. [Provisioning](../scripts/provision-spec.mjs) verifies all three. For `STAGE=spec`, the [hosted driver](../scripts/hosted-spec.mjs) uses federated credentials in memory and stops after independent Define review. A question or an unresolved review prevents publication. On success, the App proposes `spec.md`, `define.json` and `define-review.json` together under `steps/_review/<name>/`. The developer reviews that PR before the loop can select Plan. The job leaves `steps/<name>/` available for Step evidence.
+The [hosted producer manifest](../tools/define/producer.json) pins the revision, sizes and digests of the MCP bundle, its package manifest and the skill configuration. [Provisioning](../scripts/provision-spec.mjs) verifies all three. For `STAGE=spec`, the [hosted driver](../scripts/hosted-spec.mjs) uses federated credentials in memory and stops after independent Define review. A refused review goes back to the drafter with the reviewer's reason, twice at most. A question, or a finding the last review keeps, prevents publication. On success, the App proposes `spec.md`, `define.json` and `define-review.json` together under `steps/_review/<name>/`. The developer reviews that PR before the loop can select Plan. The job leaves `steps/<name>/` available for Step evidence.
 
 The [integrated replay](design/journal/400.md) used the hosted manifest and Codebase 0.15.0 to check the original intent, the Define review and a new Plan session through Build intake. A [second replay](design/journal/405.md) checked the published Codebase 0.16.0, now pinned. Start a new session when changing the producer. The saved session binds the original bundle digest.
 
@@ -36,7 +36,17 @@ The [hosted preset](../tools/plan/models.json) assigns Spec and Plan drafting to
 
 When the job reports `SPEC_DEFINE_NEEDS_ATTENTION`, look for `define_refusal_v1.blocked_claims` beside the activity counters. Each entry gives the claim type, its one-based position among **all** extracted claims in that draft and a verdict blocked by the active policy. A numeric AC, FR or NFR reference may identify the claim directly. Other identifiers appear as `null` because they can include test or schema names. Positions can change across drafts.
 
-The [host](../scripts/define-refusal.mjs) validates these fields before logging them. The text, rationale and draft stay private. Older producers and refusals without a matching blocked claim can leave the field absent. Publication still stops and the attempt remains consumed. See the [local replay and its limits](design/journal/401.md).
+The [host](../scripts/define-refusal.mjs) validates these fields before logging them. The log never shows the text, the rationale or the draft: they are in the artifact of the refused run ([where to read a refusal](#read-why-a-stage-was-refused)). Older producers and refusals without a matching blocked claim can leave the field absent. Publication still stops and the attempt remains consumed. See the [local replay and its limits](design/journal/401.md).
+
+### Read why a stage was refused
+
+A refused Spec or Plan uploads the artifact `refused-<stage>-<name>-<execution_sha>`, kept with its run. [The host](../scripts/refused-stage.mjs) puts three things in it:
+
+- the documents Spec exported for each review, `01-prd.md` then `01-prd.rev1.md` for the first revision;
+- the report of each review, `10-verification-report.md` then `.rev1.md`, with each claim, its verdict and the reviewer's reason;
+- `refusal.json`: the reasons of the last review, the blocked claims and the counters of the model turns.
+
+These texts come from the accepted intent and from this repository, so the readers of the run can already read their sources. The journal of the session, its prompts and its accounts stay in the runner. One text with the shape of a credential withholds the whole artifact. The publisher asks for the reviewed package by another name, so a refused text cannot be published as a Spec ([journal §411](design/journal/411.md)).
 
 ### What the Plan job receives
 
