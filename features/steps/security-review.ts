@@ -525,7 +525,7 @@ Then('neither the merge resolver nor the ruleset of main names the security revi
     'the resolver wakes on the review',
   );
   assert.ok(!/claude-security-review|Claude security review/.test(resolver), 'the resolver reads the review');
-  assert.deepEqual(requiredChecks(committedMainRuleset()), ['gate-linux', 'gate-macos']);
+  assert.deepEqual(requiredChecks(committedMainRuleset()), ['gate-linux', 'gate-macos', 'aos-verdict']);
 });
 
 /**

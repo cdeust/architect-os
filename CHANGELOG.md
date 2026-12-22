@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- The ruleset of `main` requires `aos-verdict`, the check the App `aos-verdict-cdeust` posts from the files of `main` once the gate is green with its receipt and the Claude review approves ([journal 419](docs/design/journal/419.md)). A merge by hand waits for it like the resolver. A pull request without a review, from a fork for example, no longer merges.
+
 ### Fixed
 
 - A synchronous launch of Node could wait for ever on macOS for a program given an input longer than 65536 bytes ([journal 417](docs/design/journal/417.md)). `withInput` now gives the input of every synchronous launch as a private file without a name, and a rule refuses the option `input` in every TypeScript and JavaScript file but `bench/child-input/measure.mjs`, which measures the wait. The guard of the checkout, the git calls of the host, the state journal, the specimens, the delivery and the lease of the gate were exposed.

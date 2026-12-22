@@ -218,7 +218,7 @@
         },
         {
           "kind": "text",
-          "text": "Before the merge, the ruleset asks everyone for a pull request, your approval and the two checks."
+          "text": "Before the merge, the ruleset asks everyone for a pull request, your approval and these three checks: the two of the gate and aos-verdict."
         }
       ],
       "paths": [
@@ -228,5 +228,5 @@
       ]
     }
   ],
-  "footer": "Each job is a job of its workflow file. The two checks are those docs/design/ruleset-main.json requires."
+  "footer": "Each job is a job of its workflow file. The checks are those docs/design/ruleset-main.json requires."
 }

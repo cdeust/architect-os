@@ -476,7 +476,7 @@ label = 19 mono
 </g>
 </g>
 <g transform="translate(0 2224)">
-<g id="card-review-merge" role="group" aria-label="ON GITHUB. Review, merge. Two required checks, the review by Claude and an approval, then the merge.">
+<g id="card-review-merge" role="group" aria-label="ON GITHUB. Review, merge. The gate, the review by Claude and an approval, all required, then the merge.">
 <rect x="125" y="7" width="574" height="326" rx="22" fill="#e2ddd6"/>
 <rect x="122" y="0" width="574" height="326" rx="22" fill="#e4ebeb" stroke="#dad5ce" stroke-width="1.5"/>
 <circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#006894" stroke-width="3.5"/>
@@ -485,8 +485,8 @@ label = 19 mono
 <path d="M106 35L117 44L106 53" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="148" y="42" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">ON GITHUB</text>
 <text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Review, merge</text>
-<text x="148" y="118" data-type-role="brick-text" font-size="20" fill="#4b4038">Two required checks, the review by Claude and an</text>
-<text x="148" y="146" data-type-role="brick-text" font-size="20" fill="#4b4038">approval, then the merge.</text>
+<text x="148" y="118" data-type-role="brick-text" font-size="20" fill="#4b4038">The gate, the review by Claude and an approval, all</text>
+<text x="148" y="146" data-type-role="brick-text" font-size="20" fill="#4b4038">required, then the merge.</text>
 <g id="place-review-merge-0">
 <g id="chip-ci-review" role="group" aria-label="The CI Claude review, security review · ready">
 <title>The CI Claude review, security review · ready</title>
@@ -494,9 +494,9 @@ label = 19 mono
 </g>
 </g>
 <g id="place-review-merge-1">
-<g id="chip-required-verdict" role="group" aria-label="The verdict, a required check · gap C-5b">
-<title>The verdict, a required check · gap C-5b</title>
-<rect x="178" y="188" width="20" height="22" rx="5" fill="#845b00" stroke="#845b00" stroke-width="2"/>
+<g id="chip-required-verdict" role="group" aria-label="The verdict, a required check · ready">
+<title>The verdict, a required check · ready</title>
+<rect x="178" y="188" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 </g>
 </g>
 <g id="place-review-merge-2">
@@ -537,12 +537,9 @@ label = 19 mono
 </g>
 <g id="place-review-merge-8">
 </g>
-<g id="gaps-review-merge" role="group" aria-label="The verdict, a required check · gap C-5b">
-<g id="gap-required-verdict" role="group" aria-label="The verdict, a required check · gap C-5b" data-status="gap">
-<rect x="146" y="234" width="526" height="72" rx="10" fill="#eae4d5"/>
-<text x="162" y="277" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#845b00">gap C-5b</text>
-<text x="270" y="277" data-type-role="brick-text" font-size="20" fill="#4b4038">The verdict, a required check</text>
-</g>
+<g id="gaps-review-merge" role="group" aria-label="No gap">
+<rect x="146" y="234" width="526" height="72" rx="10" fill="#dce6dc"/>
+<text x="162" y="277" data-type-role="legend" font-size="20" font-weight="600" fill="#0a693c">No gap</text>
 </g>
 </g>
 </g>

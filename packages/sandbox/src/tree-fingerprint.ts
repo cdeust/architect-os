@@ -55,9 +55,10 @@ export function hostGit(
       maxBuffer: 1 << 30,
     }),
   );
-  // Ce que git a écrit sur sa sortie d'erreur voyage dans `cause`, brut : celui qui le montre le borne et l'échappe.
+  // La raison voyage dans `cause`, brute : celui qui la montre la borne et l'échappe. Un git qui n'a pas démarré, ou que
+  // sa limite a arrêté, n'a rien écrit de sûr : sa raison est l'erreur du lancement. Sinon, ce que git a écrit.
   if (result.status !== 0)
-    throw new Error(`${what} a échoué : git ${call.join(' ')}`, { cause: result.stderr });
+    throw new Error(`${what} a échoué : git ${call.join(' ')}`, { cause: result.error ?? result.stderr });
   return result.stdout;
 }
 

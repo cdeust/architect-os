@@ -8,7 +8,7 @@ Feature: no synchronous launch is given the option input (docs/design/journal/41
   the wait and so must cause it.
 
   Options that the call does not spell out are refused as well, for the text does not say what they give: a name, a
-  spread of a name, a computed key, a launch imported under another name or called through `call`. What the rule cannot
+  spread of a name, arguments spread in the call, a computed key, a launch imported under another name or called through `call`. What the rule cannot
   see: a second argument given by its name, read as the arguments of the program; a launch kept in a variable; code held
   in a string.
 
@@ -39,6 +39,10 @@ Feature: no synchronous launch is given the option input (docs/design/journal/41
       | spawnSync('cat', [], Object.assign({}, { input: text }));        |
       | child['spawnSync']('cat', [], { input: text });                  |
       | (0, spawnSync)('cat', [], { input: text });                      |
+      | spawnSync(...call);                                              |
+      | spawnSync('cat', ...rest);                                       |
+      | execFileSync('cat', given ? { input: text } : {});               |
+      | execFileSync('cat', given && { input: text });                   |
       | spawnSync!('cat', [], { input: text });                          |
       | spawnSync.call(null, 'cat', [], { input: text });                |
       | import { spawnSync as run } from 'node:child_process';           |
@@ -53,6 +57,8 @@ Feature: no synchronous launch is given the option input (docs/design/journal/41
       | spawnSync('cat', [], { env: { ...input } });                           |
       | spawnSync('cat', [], { ...(root && { cwd: root }) });                  |
       | spawnSync('cat', args);                                                |
+      | spawnSync('cat', ['-n', ...args]);                                     |
+      | spawnSync('cat', given ? args : []);                                   |
       | spawnSync('cat', args, undefined);                                     |
       | execSync('cat');                                                       |
       | render({ input: text });                                               |

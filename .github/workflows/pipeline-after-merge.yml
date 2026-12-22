@@ -11,7 +11,7 @@ name: Pipeline after merge
 # already merged, or a wait, which writes no output. `verdict` posts the check run `aos-verdict` on the head with the
 # token of the GitHub App aos-verdict-cdeust, whose key only the environment `verdict` holds: success for an approval,
 # failure for a block, nothing for a wait. `merge` merges, its head pinned, only after that check is posted. `test` and
-# `close-issues` follow `merge`. The check is posted, not yet required by the ruleset of main (first time of three).
+# `close-issues` follow `merge`. The ruleset of main requires the check, from that App (docs/design/journal/419.md).
 #
 # The check states the gate and the review, nothing else. A block is posted from the review alone, whatever the gate,
 # its receipt, the approval of the owner, a draft, a title or a label say; a success is posted while the merge still
@@ -106,7 +106,7 @@ jobs:
   # environment `verdict`, whose one deployment branch is `main`: a job of any other ref gets no key. The program and
   # Node are in place before the key is used, no step stands between the token and the post, and the program reads with
   # the token of the job: the App's writes the check alone. Only a first attempt posts. That GitHub reads the latest
-  # check run of the App on a head, so that a failure posted after a success wins, is observed in the second time.
+  # check run of the App on a head, so that a failure posted after a success wins, was observed (journal 419).
   verdict:
     needs: resolve
     if: >-
