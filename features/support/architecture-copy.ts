@@ -7,7 +7,7 @@ import {
 } from './architecture-image.js';
 import { MODEL_EVIDENCE } from './diagram-model.js';
 import type { ArchitectWorld } from './world.js';
-import { stored } from '../steps/helpers.js';
+import { stored } from './stored.js';
 
 // The copy of the files of the views that the scenarios of features/arch/architecture-diagram.feature,
 // overview-diagram.feature and explanation-diagrams.feature change: what a step file reads of it, the views it gives,
