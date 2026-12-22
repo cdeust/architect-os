@@ -67,7 +67,7 @@ Feature: The code graph of a repository, read from a pinned Codebase the host la
       | binary differs from its pin                | CODE_GRAPH_UNPINNED    | binary SHA-256                                    |
       | platform has no pin                        | CODE_GRAPH_UNPINNED    | no pin for this platform                          |
       | binary is absent                           | CODE_GRAPH_UNPINNED    | no binary at                                      |
-      | server reports another version             | CODE_GRAPH_UNPINNED    | server version \"0.14.0\", pinned 0.15.0          |
+      | server reports another version             | CODE_GRAPH_UNPINNED    | server version \"0.14.0\", pinned 0.16.0          |
       | server answers initialize with no version  | CODE_GRAPH_INVALID     | initialize: no server version                     |
       | server answers with a JSON-RPC error       | CODE_GRAPH_INVALID     | initialize: \"refused\"                           |
       | server reports a tool error                | CODE_GRAPH_INVALID     | analyze_codebase: \"analysis failed\"             |
@@ -149,7 +149,7 @@ Feature: The code graph of a repository, read from a pinned Codebase the host la
 
   Scenario: the committed pin names one archive and one binary for each platform the launcher runs on
     When I read the committed Codebase pin for "darwin-arm64" and "linux-x64"
-    Then each names version "0.15.0", its release archive and two SHA-256
+    Then each names version "0.16.0", its release archive and two SHA-256
 
   Scenario Outline: a broken copy of the committed pin names no pin: <change>
     Given the committed Codebase pin with <change>

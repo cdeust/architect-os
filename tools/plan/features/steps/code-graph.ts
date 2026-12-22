@@ -39,7 +39,7 @@ interface World {
   cleanups: (() => Promise<void> | void)[];
 }
 
-const VERSION = '0.15.0';
+const VERSION = '0.16.0';
 const PINS = join('tools', 'runtime', 'codebase-pins');
 
 /** What the scripted server does instead of answering as Codebase does. */
@@ -90,7 +90,7 @@ interface Launch {
 }
 
 /**
- * A SandboxRunner that holds, in process, a scripted MCP server shaped like Codebase 0.15.0 on the stdio of the sandbox:
+ * A SandboxRunner that holds, in process, a scripted MCP server shaped like Codebase 0.16.0 on the stdio of the sandbox:
  * initialize, analyze_codebase (it writes a marker in `output_dir`), query_graph by pages of `File` ids.
  */
 class ScriptedCodebase {
@@ -325,7 +325,7 @@ class ScriptedCodebase {
       this.script === 'other-version'
         ? '0.14.0'
         : this.script === 'escape-version'
-          ? '\u001b[2J0.15.0\u009b'
+          ? `\u001b[2J${VERSION}\u009b`
           : VERSION;
     return reply(
       this.script === 'no-version' ? { serverInfo: {} } : { serverInfo: { name: 'codebase', version } },
@@ -672,17 +672,17 @@ Then(
 );
 
 const BROKEN: Record<string, (text: string) => string> = {
-  'a line that is not a pin': (text) => text.replace('0.15.0 linux-x64', '0.15.0  linux-x64'),
+  'a line that is not a pin': (text) => text.replace(`${VERSION} linux-x64`, `${VERSION}  linux-x64`),
   'the target darwin-arm64 twice': (text) =>
     text + text.split('\n').find((l) => l.includes('darwin-arm64'))! + '\n',
-  'a second version for linux-x64': (text) => text.replace('0.15.0 linux-x64', '0.15.1 linux-x64'),
+  'a second version for linux-x64': (text) => text.replace(`${VERSION} linux-x64`, `${VERSION}1 linux-x64`),
   'no line for darwin-arm64': (text) =>
     text
       .split('\n')
       .filter((line) => !line.includes(' darwin-arm64 '))
       .join('\n'),
   'a sixth field after a pin': (text) => text.replace(/(darwin-arm64 .*)$/m, '$1 extra'),
-  'a character before a pin': (text) => text.replace('0.15.0 darwin-arm64', 'v0.15.0 darwin-arm64'),
+  'a character before a pin': (text) => text.replace(`${VERSION} darwin-arm64`, `v${VERSION} darwin-arm64`),
   'an upper-case digest for darwin-arm64': (text) =>
     text
       .split('\n')
@@ -990,7 +990,7 @@ Then('the refusal names the version as data, with no control character', functio
   assert.equal(read.status, 'failed');
   if (read.status !== 'failed') return;
   assert.equal(read.error.code, 'CODE_GRAPH_UNPINNED');
-  assert.equal(read.error.message, 'server version "\\u001b[2J0.15.0\\u009b", pinned 0.15.0');
+  assert.equal(read.error.message, `server version "\\u001b[2J${VERSION}\\u009b", pinned ${VERSION}`);
   assert.doesNotMatch(read.error.message, /[\u0000-\u001f\u007f-\u009f]/);
 });
 

@@ -1596,14 +1596,14 @@ label = 12 mono
 <!-- brick codebase-module -->
 <g id="brick-codebase-module" role="group" aria-label="Codebase as a sandboxed module · next" data-status="next">
 <title>Codebase as a sandboxed module · next</title>
-<desc>Built for the files of a Plan (§276). Left: the tree read only and the state under the runtime once a release carries the flags, its brief passed to Spec as data, then review and scouts.</desc>
+<desc>Built for the files of a Plan (§276) and the declarations an Intent points to, passed to Define as data (§405). Left: the read-only and state flags of 0.16.0, then review and scouts.</desc>
 <path d="M1060 9210H1496Q1518 9210 1518 9232V9384Q1518 9396 1506 9396H1074Q1048 9396 1048 9370V9222Q1048 9210 1060 9210Z" fill="none" stroke="#61554e" stroke-width="1.3" stroke-dasharray="4 4"/>
 <rect x="1072" y="9231" width="12" height="14" rx="3" fill="none" stroke="#61554e" stroke-dasharray="3 2.5"/>
 <text x="1090" y="9242" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#61554e">next</text>
 <text x="1072" y="9272" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">Codebase as a sandboxed module</text>
-<text x="1072" y="9298" data-type-role="brick-text" font-size="15" fill="#4b4038">Built for the files of a Plan (§276). Left: the tree read only and</text>
-<text x="1072" y="9318" data-type-role="brick-text" font-size="15" fill="#4b4038">the state under the runtime once a release carries the flags, its</text>
-<text x="1072" y="9338" data-type-role="brick-text" font-size="15" fill="#4b4038">brief passed to Spec as data, then review and scouts.</text>
+<text x="1072" y="9298" data-type-role="brick-text" font-size="15" fill="#4b4038">Built for the files of a Plan (§276) and the declarations an Intent</text>
+<text x="1072" y="9318" data-type-role="brick-text" font-size="15" fill="#4b4038">points to, passed to Define as data (§405). Left: the read-only</text>
+<text x="1072" y="9338" data-type-role="brick-text" font-size="15" fill="#4b4038">and state flags of 0.16.0, then review and scouts.</text>
 <text x="1072" y="9378" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: Plan mode, p. 19-20</text>
 </g>
 </svg>

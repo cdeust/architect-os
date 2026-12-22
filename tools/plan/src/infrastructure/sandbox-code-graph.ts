@@ -44,7 +44,8 @@ const FILES_QUERY = 'MATCH (f:File) RETURN f.id ORDER BY f.id';
 /**
  * The number of `File` nodes, asked once before the pages. The `total_count` of a page cannot bound the reading: under
  * the row window Codebase puts on a query without LIMIT, it counts only the rows up to that window, a lower bound that
- * grows from page to page (Codebase 0.15.0, `src/query_handlers.rs:219-222`).
+ * grows from page to page (Codebase 0.16.0, `src/query_handlers.rs:238-242`). It refuses an offset past 100 000, so the
+ * reading of a larger repository ends in a named refusal, never in a part of its files.
  */
 const COUNT_QUERY = 'MATCH (f:File) RETURN count(f)';
 
@@ -72,7 +73,7 @@ const invalid = (message: string) => new Refusal('CODE_GRAPH_INVALID', message);
 
 type Projection<T> = (client: LineClient, graph: string, producer: CodeGraphProducer) => Promise<T>;
 
-// Codebase v0.15.0 src/prd_handlers.rs, feature mode. Strip candidates, incidental
+// Codebase v0.16.0 src/prd_handlers.rs, feature mode. Strip candidates, incidental
 // symbol details and machine-local paths before crossing the Spec boundary.
 const Prepared = z.object({
   stage: z.literal(4),
