@@ -160,7 +160,7 @@
         },
         {
           "kind": "text",
-          "text": "They come in any order. Each one wakes three jobs, which run from the files of main."
+          "text": "They come in any order. Each one wakes resolve, from the files of main. The next two start only if it allows them."
         },
         {
           "kind": "rows",
@@ -177,7 +177,7 @@
                 "workflow": ".github/workflows/pipeline-after-merge.yml",
                 "name": "verdict"
               },
-              "to": "posts the decision on the commit, as the check aos-verdict"
+              "to": "posts the check aos-verdict: the gate and Claude, without waiting for you"
             },
             {
               "job": {
