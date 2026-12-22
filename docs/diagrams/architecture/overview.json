@@ -39,7 +39,7 @@
     {
       "anchor": "review-merge",
       "zone": "github",
-      "says": "Two required checks, the review by Claude and an approval, then the merge."
+      "says": "The gate, the review by Claude and an approval, all required, then the merge."
     },
     {
       "anchor": "reflect",

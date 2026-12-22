@@ -476,7 +476,7 @@ label = 19 mono
 </g>
 </g>
 <g transform="translate(0 2224)">
-<g id="card-review-merge" role="group" aria-label="ON GITHUB. Review, merge. Two required checks, the review by Claude and an approval, then the merge.">
+<g id="card-review-merge" role="group" aria-label="ON GITHUB. Review, merge. The gate, the review by Claude and an approval, all required, then the merge.">
 <rect x="125" y="7" width="574" height="326" rx="22" fill="#e2ddd6"/>
 <rect x="122" y="0" width="574" height="326" rx="22" fill="#e4ebeb" stroke="#dad5ce" stroke-width="1.5"/>
 <circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#006894" stroke-width="3.5"/>
@@ -485,8 +485,8 @@ label = 19 mono
 <path d="M106 35L117 44L106 53" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="148" y="42" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">ON GITHUB</text>
 <text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Review, merge</text>
-<text x="148" y="118" data-type-role="brick-text" font-size="20" fill="#4b4038">Two required checks, the review by Claude and an</text>
-<text x="148" y="146" data-type-role="brick-text" font-size="20" fill="#4b4038">approval, then the merge.</text>
+<text x="148" y="118" data-type-role="brick-text" font-size="20" fill="#4b4038">The gate, the review by Claude and an approval, all</text>
+<text x="148" y="146" data-type-role="brick-text" font-size="20" fill="#4b4038">required, then the merge.</text>
 <g id="place-review-merge-0">
 <g id="chip-ci-review" role="group" aria-label="The CI Claude review, security review · ready">
 <title>The CI Claude review, security review · ready</title>
