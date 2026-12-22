@@ -429,6 +429,7 @@ calls_allowed: [code-index, memory-recall]
 
 <h2>7. CI avec claude-code-action</h2>
 <p>Principe : le runner est un client MCP de la gateway, rien d'autre. Il n'exécute pas de code produit par un agent, il ne porte aucune clé Anthropic statique, et il ne voit que trois tools. Tout ce qui demande un conteneur a lieu dans la plateforme.</p>
+<p><strong>Révisé le 22 décembre 2026 (journal §420).</strong> Les jobs qui appellent un modèle utilisent l'abonnement Claude du propriétaire, par un jeton rangé dans un environnement réservé à <code>main</code>. La fédération décrite dans cette section ne sert plus qu'à l'essai réel du broker.</p>
 
 <figure>
 <svg viewBox="0 0 1180 250" role="img" aria-label="Flux CI : un événement GitHub déclenche claude-code-action sur un runner auto-hébergé, qui s'authentifie par federation OIDC et appelle la gateway avec les trois méta-tools ; l'executor exécute, verify valide, le résultat revient en commentaire ou commit. En dessous, platform-build construit l'image suivante avec le stage 0 et applique la porte de tests." xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, Segoe UI, Inter, sans-serif" font-size="11" fill="currentColor">

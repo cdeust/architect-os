@@ -10,10 +10,10 @@ Feature: which forge token a subprocess of a Claude session in CI can see
 
   Scenario: the jobs that run a model, with their token and the subprocesses their session may start
     Then the jobs that run a model, their token and the subprocesses their session may start are exactly:
-      | bands.yml                  | diagnose        | actions:read contents:read id-token:write | gh run view alone | managed, empty environment | none                                |
-      | claude-review.yml          | review          | contents:read id-token:write pull-requests:read                         | denied | off                        | none                                |
-      | claude-security-review.yml | security-review | contents:read id-token:write pull-requests:read                         | denied | off                        | none                                |
-      | claude.yml                 | claude          | contents:read id-token:write issues:read pull-requests:read | denied | managed, empty environment | none                                |
+      | bands.yml                  | diagnose        | actions:read contents:read | gh run view alone | managed, empty environment | none                                |
+      | claude-review.yml          | review          | contents:read pull-requests:read                         | denied | off                        | none                                |
+      | claude-security-review.yml | security-review | contents:read pull-requests:read                         | denied | off                        | none                                |
+      | claude.yml                 | claude          | contents:read issues:read pull-requests:read | denied | managed, empty environment | none                                |
 
   Scenario: in the files that run a model, the jobs that may write on the forge
     Every publisher and signer is a separate job without a model.

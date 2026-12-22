@@ -11,27 +11,29 @@ interface Step {
   env?: Record<string, string>;
 }
 export interface Job {
+  environment?: unknown;
   outputs?: Record<string, string>;
   if?: string;
   permissions?: unknown;
   steps?: Step[];
 }
 
-export function assertSpecJob(job: Job, decision: Job, identity: Job) {
+export function assertSpecJob(job: Job, decision: Job) {
   const steps = job.steps!;
-  assert.equal(steps.length, 10);
-  const generate = steps[6]!;
-  const seal = steps[7]!;
-  const upload = steps[8]!;
+  assert.equal(steps.length, 11);
+  const generate = steps[7]!;
+  const seal = steps[8]!;
+  const upload = steps[9]!;
   const name = '${{ needs.decide.outputs.step_name }}';
   const sha = '${{ needs.decide.outputs.execution_sha }}';
   assert.deepEqual(job, {
     name: 'loop / generate and review ${{ needs.decide.outputs.stage }}',
-    needs: ['decide', 'spec-identity'],
-    if: "${{ !cancelled() && needs.decide.result == 'success' && needs.spec-identity.result == 'success' && (needs.decide.outputs.stage == 'spec' || needs.decide.outputs.stage == 'plan') && needs.decide.outputs.step_name != '' }}",
+    needs: 'decide',
+    if: "${{ !cancelled() && needs.decide.result == 'success' && (needs.decide.outputs.stage == 'spec' || needs.decide.outputs.stage == 'plan') && needs.decide.outputs.step_name != '' }}",
     'runs-on': 'ubuntu-24.04',
-    'timeout-minutes': 20,
-    permissions: { contents: 'read', 'id-token': 'write' },
+    environment: 'claude-bot',
+    'timeout-minutes': 45,
+    permissions: { contents: 'read' },
     outputs: {
       artifact_id: '${{ steps.upload.outputs.artifact-id }}',
       files_sha256: '${{ steps.seal.outputs.files_sha256 }}',
@@ -46,14 +48,24 @@ export function assertSpecJob(job: Job, decision: Job, identity: Job) {
     { run: install!.run },
     { run: './aos -- npm exec --no -- tsc -b tools/loop tools/plan tools/define' },
   ]);
+  // The three packages the sessions need, and the user namespaces bubblewrap creates (journal 420).
   assert.deepEqual(steps[5], {
+    name: 'Provision the sandbox of the sessions',
+    run: [
+      './aos -- sh tools/runtime/install-host-packages.sh codebase',
+      'bwrap --version',
+      'sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0',
+      '',
+    ].join('\n'),
+  });
+  assert.deepEqual(steps[6], {
     name: 'Read the pinned non-interactive producer',
     run: './aos -- node --import tsx scripts/provision-spec.mjs',
   });
   assert.deepEqual(generate, {
     name: 'Generate the reviewed package from the accepted merge',
     env: {
-      ...identity.steps![0]!.env,
+      CLAUDE_CODE_OAUTH_TOKEN: '${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}',
       GITHUB_TOKEN: '${{ github.token }}',
       STAGE: '${{ needs.decide.outputs.stage }}',
       STEP: name,
@@ -95,7 +107,7 @@ export function assertSpecJob(job: Job, decision: Job, identity: Job) {
     },
   });
   // A separate name: the publisher asks for the reviewed package by its own, so a refused text cannot be published.
-  assert.deepEqual(steps[9], {
+  assert.deepEqual(steps[10], {
     name: 'Keep the refused text and the reasons of its reviews',
     if: 'failure()',
     uses: upload.uses,

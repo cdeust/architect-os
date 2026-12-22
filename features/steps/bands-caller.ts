@@ -78,7 +78,7 @@ export const BANDS_BREAKS: Record<string, (yaml: string) => string> = {
   'that asks the model again when its failed jobs alone are run again': (yaml) =>
     at(yaml, ' && needs.detect.outputs.attempt == github.run_attempt', ''),
   'that diagnoses without a breach': (yaml) => at(yaml, `    if: ${DUE}\n`, '    if: always()\n'),
-  'whose diagnosis names an environment': (yaml) =>
-    at(yaml, '    timeout-minutes: 20\n', '    timeout-minutes: 20\n    environment: delivery\n'),
+  'whose diagnosis names another environment': (yaml) =>
+    at(yaml, '    environment: claude-bot\n', '    environment: delivery\n'),
   'started by a push too': (yaml) => at(yaml, '\non:\n', '\non:\n  push:\n'),
 };

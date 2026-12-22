@@ -1412,13 +1412,13 @@ export async function runStep(deps: StepDependencies): Promise<number> {
   }
 }
 
-/** Une session réelle. Le lanceur borne aussi la lecture de l’identité par la durée admise. */
+/** Une session réelle : l'outil de code sur les flux, `dependencies(tool)` en donnant les dépendances. */
 export function codeToolSession(
-  dependencies: (tool: ToolFile, limitSeconds: number) => CodeToolDependencies,
+  dependencies: (tool: ToolFile) => CodeToolDependencies,
   run: (deps: CodeToolDependencies) => Promise<number> = runCodeTool,
 ): StepSession {
   return async (tool, argv, brief, limitSeconds, onOutput) => {
-    const base = dependencies(tool, limitSeconds);
+    const base = dependencies(tool);
     let stopped = false;
     const exitCode = await run({
       ...base,
@@ -1478,11 +1478,14 @@ export function sandboxCheck(
   };
 }
 
-/** Les dépendances de l'outil de code d'un fichier de description, pour le processus. */
+/**
+ * Les dépendances de l'outil de code d'un fichier de description, pour le processus ; `launcherCredential` est
+ * l'abonnement d'un job hébergé, que son lanceur donne.
+ */
 export const toolDependencies =
-  (proc: CodeProcess) =>
+  (proc: CodeProcess, launcherCredential?: CodeToolDependencies['credential']) =>
   (tool: ToolFile): CodeToolDependencies =>
-    processDependencies(proc, isatty, tool);
+    processDependencies(proc, isatty, tool, undefined, undefined, launcherCredential);
 
 /**
  * La lecture d'un fichier du worktree où l'étape tourne : le chemin est résolu depuis `cwd`, et rien n'est lu si le
@@ -1594,7 +1597,7 @@ export function checkVariables(inputs: string | undefined): Record<string, strin
 export function stepDependencies(
   proc: CodeProcess,
   buildSubscription = buildSbxStep,
-  federate?: (limitSeconds: number) => CodeToolDependencies['credential'],
+  launcherCredential?: CodeToolDependencies['credential'],
 ): StepDependencies {
   const cwd = proc.env['INIT_CWD'] ?? proc.cwd();
   const root = (): string => rootOf(cwd);
@@ -1606,8 +1609,8 @@ export function stepDependencies(
     if (!snapshot) throw new Refusal('STEP_ADMISSION_REQUIRED');
     return snapshot.dir;
   }
-  const launch = codeToolSession((tool, limitSeconds) =>
-    processDependencies(proc, isatty, tool, admittedRoot(), undefined, federate?.(limitSeconds)),
+  const launch = codeToolSession((tool) =>
+    processDependencies(proc, isatty, tool, admittedRoot(), undefined, launcherCredential),
   );
   const store = fileStepStore(proc.env);
   return {

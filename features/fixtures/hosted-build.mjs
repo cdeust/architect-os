@@ -288,12 +288,7 @@ if (runner) {
     STAGE_ATTEMPT: '1',
     GITHUB_OUTPUT: trial === 'lost output' ? '' : output,
     GITHUB_RUN_ATTEMPT: trial === 'replayed job' ? '2' : '1',
-    ACTIONS_ID_TOKEN_REQUEST_URL: 'https://pipelines.actions.githubusercontent.com/job/idtoken',
-    ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'runner-only',
-    RULE: 'rule',
-    ORGANIZATION: 'org',
-    ACCOUNT: 'account',
-    WORKSPACE: 'workspace',
+    CLAUDE_CODE_OAUTH_TOKEN: 'fixture-subscription',
     UNSAFE_EXTRA: 'no ambient authority',
   });
   const host = '../../tools/deliver/dist/src/infrastructure/host-process.js';
@@ -307,8 +302,7 @@ if (runner) {
         assert.ok(hasAdmittedRun(env));
         for (const key of [
           'GITHUB_TOKEN',
-          'ACTIONS_ID_TOKEN_REQUEST_TOKEN',
-          'RULE',
+          'CLAUDE_CODE_OAUTH_TOKEN',
           'UNSAFE_EXTRA',
           'ARCHITECT_OS_STEP_EVIDENCE',
         ])
@@ -320,8 +314,8 @@ if (runner) {
   });
   mock.module('@architect-os/sandbox/step-tool', {
     exports: {
-      stepDependencies: (proc, subscription, federate) => ({ proc, subscription, federate }),
-      runStep: async ({ proc, subscription, federate }) => {
+      stepDependencies: (proc, subscription, credential) => ({ proc, subscription, credential }),
+      runStep: async ({ proc, subscription, credential }) => {
         assert.deepEqual(preparation, [
           ['ci', '--ignore-scripts'],
           ['run', 'typecheck'],
@@ -335,22 +329,12 @@ if (runner) {
         assert.equal(proc.env.PATH.split(':')[0], join(root, 'node_modules', native));
         assert.equal(proc.env.ARCHITECT_OS_STEP_EVIDENCE, issued.path);
         assert.ok(hasAdmittedRun(proc.env));
-        for (const key of [
-          'GITHUB_TOKEN',
-          'ACTIONS_ID_TOKEN_REQUEST_URL',
-          'ACTIONS_ID_TOKEN_REQUEST_TOKEN',
-          'RULE',
-          'ORGANIZATION',
-          'ACCOUNT',
-          'WORKSPACE',
-          'UNSAFE_EXTRA',
-        ])
+        for (const key of ['GITHUB_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'UNSAFE_EXTRA'])
           assert.ok(!Object.hasOwn(proc.env, key));
         await assert.rejects(subscription(), { message: 'BUILD_SUBSCRIPTION_UNAVAILABLE' });
-        const builder = federate(900);
-        const reviewer = federate(600);
-        assert.ok(builder.federation.signal instanceof AbortSignal);
-        assert.notEqual(builder.federation.signal, reviewer.federation.signal);
+        assert.deepEqual(await credential(), { accessToken: 'fixture-subscription' });
+        // The launcher gave it to the proxy alone: a program it starts next cannot inherit it.
+        assert.ok(!Object.hasOwn(process.env, 'CLAUDE_CODE_OAUTH_TOKEN'));
         return trial === 'runner handoff' ? 1 : 0;
       },
     },

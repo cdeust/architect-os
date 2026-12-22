@@ -729,7 +729,7 @@ Then(
 /** A workflow that may ask GitHub for the identity token of a run. */
 const ASKS_IDENTITY = /\bid-token\b/;
 
-/** An identifier of a federation rule of the owner, whatever its prefix: the broker's (ANTHROPIC_) or the reviews'. */
+/** An identifier of a federation rule of the owner, whatever its prefix: the broker's is ANTHROPIC_. */
 const RULE_IDENTIFIER = /\b[A-Z][A-Z_]*(?:FEDERATION_RULE|ORGANIZATION|SERVICE_ACCOUNT|WORKSPACE)_ID\b/g;
 
 /** What exchanges an identity token at Anthropic, or names an identifier of a federation rule. */
@@ -1544,7 +1544,7 @@ const provision = 'sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"';
 
 /**
  * The jobs that check out nothing, a closed list: the two jobs of each entry of the gate that repeat a verdict, and the
- * job that signs the receipt and the Spec identity check. Without a tree there is no project command to admit. They hold no checkout and
+ * job that signs the receipt. Without a tree there is no project command to admit. They hold no checkout and
  * no npm, npx or node command.
  */
 const TREELESS: Record<string, string[]> = {
@@ -1552,7 +1552,6 @@ const TREELESS: Record<string, string[]> = {
   'gate-push.yml': ['gate-linux', 'gate-macos'],
   'gate-run.yml': ['sign'],
   'stage-delivery.yml': ['publish'],
-  'loop-stage.yml': ['identity-change', 'spec-identity'],
 };
 /** The jobs of a model that check out a tree for it to read, and run no command of a package: a closed list too. */
 const READ_ONLY: Record<string, string[]> = { 'bands.yml': ['diagnose'] };

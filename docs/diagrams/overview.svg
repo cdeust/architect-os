@@ -530,8 +530,8 @@ label = 19 mono
 </g>
 </g>
 <g id="place-review-merge-7">
-<g id="chip-bot-token" role="group" aria-label="The bot&apos;s token out of the secrets · next">
-<title>The bot&apos;s token out of the secrets · next</title>
+<g id="chip-bot-token" role="group" aria-label="The subscription token on main only · next">
+<title>The subscription token on main only · next</title>
 <rect x="352" y="188" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 </g>
 </g>

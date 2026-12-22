@@ -1,6 +1,6 @@
 Feature: The Claude review
   claude-review.yml runs anthropics/claude-code-action from the files of the default branch (`workflow_run`, journal
-  §201), with the identity token of its run for the model and no stored credential, and keeps this repository's
+  §201), with its model paid by the token of the owner's subscription, and keeps this repository's
   stricter rules (docs/infrastructure.md, "The Claude review"): managed settings that deny the shell, the web, writes,
   reads of .git and outside the checkout, installed by a trusted step from the commit of the run; a diff and the
   files of the head written as data by a trusted script; a reviewer that publishes nothing, whose answer a job
@@ -58,7 +58,9 @@ Feature: The Claude review
       | with the older pin                                          |
       | that prints the full output                                 |
       | that asks for the token of the Claude app                   |
-      | on the subscription token                                   |
+      | on the federation of the runs                               |
+      | on a token of a variable                                    |
+      | outside the environment of the subscription                 |
       | that asks for gh pr comment                                 |
       | with an event expression in a command                       |
       | with broader contents                                       |
@@ -308,14 +310,14 @@ Feature: The Claude review
 
     Examples:
       | file                       | changes | prompts |
-      | bands.yml                  | 146     | 2       |
-      | claude.yml                 | 146     | 2       |
-      | claude-review.yml          | 151     | 2       |
-      | claude-security-review.yml | 161     | 2       |
+      | bands.yml                  | 131     | 2       |
+      | claude.yml                 | 131     | 2       |
+      | claude-review.yml          | 136     | 2       |
+      | claude-security-review.yml | 146     | 2       |
 
   Scenario: the bot reads the forge while a separate job publishes the validated data
     Journal §248. The bot keeps only the existing exchange for the model. The publisher reads a bound proposal
     from the preceding job and runs only control files of the default branch, never any proposed file.
-    Then only the publisher of the bot may write and only its reader asks for an identity token
+    Then only the publisher of the bot may write and no job of it asks for an identity token
     And the job of the @claude bot runs for a comment or an issue of the owner alone
     And the managed settings of the @claude bot deny the shell and the web and block writes outside the checkout

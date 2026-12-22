@@ -1,6 +1,6 @@
 Feature: A hosted Define starts only for a new proposal
   The runner knows the selected merge independently of the step branch. It provisions the released
-  producer as three bounded files, before granting the generation command its federation settings.
+  producer as three bounded files, before granting the generation command the subscription that pays its sessions.
 
   Scenario Outline: An unusable response cannot install producer code
     Then the hosted producer refuses "<response>" without writing a bundle
@@ -14,7 +14,7 @@ Feature: A hosted Define starts only for a new proposal
       | truncated       |
       | occupied folder |
 
-  Scenario Outline: A job with no new proposal to make never exchanges its identity
+  Scenario Outline: A job with no new proposal to make never starts a session
     Then the hosted "<stage>" job with "<input>" reports "<outcome>" before inference
 
     Examples:
@@ -32,16 +32,19 @@ Feature: A hosted Define starts only for a new proposal
       | plan  | an unreadable proposal | SPEC_GENERATION_FAILED  |
       | build | an existing proposal   | SPEC_DECISION_INVALID   |
 
-  Scenario Outline: The job publishes only the proxy code when drafting fails
-    Then the generation entry point reports "<code>" for "<fault>" and leaves no proposal
+  # journal 420: each request is one Claude Code session of a worktree, behind the auth proxy of the host, which alone
+  # holds the token of the subscription; an answer refused is told by its status and its type, never by its message
+  Scenario Outline: The job publishes only the refusal the proxy names when drafting fails
+    Then the generation entry point reports "<refusal>" for "<fault>" and leaves no proposal
 
     Examples:
-      | fault        | code                   |
-      | rate limit   | http_429               |
-      | private stop | other_stop             |
-      | truncation   | max_tokens             |
-      | long prompt  | http_400_prompt_length |
-      | account      | http_400_account       |
+      | fault                | refusal                   |
+      | rate limit           | 429 rate_limit_error      |
+      | account              | 400 invalid_request_error |
+      | expired subscription | 401 authentication_error  |
+      | overload             | 529 overloaded_error      |
+      | another model        | none                      |
+      | cut session          | none                      |
 
   Scenario Outline: Only a reviewed result can proceed and no private text enters a public log
     Then the hosted Define outcome "<case>" emits only "<code>" and "<categories>"

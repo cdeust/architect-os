@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- The jobs that call a model run on the owner's Claude subscription instead of API credits ([journal 420](docs/design/journal/420.md)): both reviews, the bot, the diagnosis of the bands, and the hosted Spec, Plan and Build. They read `CLAUDE_CODE_OAUTH_TOKEN` in the environment `claude-bot`, which must admit `main` alone. Store the token there before you merge this change (`docs/infrastructure.md`, "The subscription of the CI"). Hosted Spec and Plan now run Claude Code sessions, as a workstation does; the direct Messages adapter, the federation of the sessions and the job `spec-identity` are removed. `broker-live.yml` keeps its API credential.
 - The ruleset of `main` requires `aos-verdict`, the check the App `aos-verdict-cdeust` posts from the files of `main` once the gate is green with its receipt and the Claude review approves ([journal 419](docs/design/journal/419.md)). A merge by hand waits for it like the resolver. A pull request without a review, from a fork for example, no longer merges.
 
 ### Fixed

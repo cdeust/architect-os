@@ -45,7 +45,7 @@ function exercise(command: string, trial: string, output: string, expected: stri
 
 Then(
   'the generation entry point reports {string} for {string} and leaves no proposal',
-  (code: string, fault: string) => {
+  (refusal: string, fault: string) => {
     const parent = privateStateDirectory(process.env.ARCHITECT_OS_RUNTIME_ROOT!, ['spec-planning']);
     const sha = randomBytes(20).toString('hex');
     const session = join(parent, 'define-' + sha);
@@ -69,7 +69,10 @@ Then(
       );
       assert.ifError(run.error);
       assert.equal(run.status, 1, run.stderr);
-      assert.equal(run.stdout, 'proposal\ntree\nintent\nidentity\nexchange\ncapacity\nmessages\n');
+      const answered = refusal !== 'none';
+      // One send, even after a 401: the subscription has no refresh, so a second would repeat the first.
+      assert.equal(run.stdout, 'proposal\nworktree\ntree\nintent\n' + (answered ? 'messages\n' : ''));
+      const [status, type] = refusal.split(' ');
       const activity = {
         last_batch: 'draft',
         reserved: 1,
@@ -80,7 +83,7 @@ Then(
       assert.equal(
         run.stderr,
         [
-          JSON.stringify({ message_refusal: code }),
+          ...(answered ? [JSON.stringify({ message_refusal: { status: Number(status), type } })] : []),
           JSON.stringify({ evidence: ['refusal.json'] }),
           JSON.stringify({ activity, categories: ['model_route'] }),
           'SPEC_DEFINE_FAILED',

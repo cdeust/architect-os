@@ -45,10 +45,11 @@ const review = {
 export function assertBuildJob(job: unknown) {
   assert.deepEqual(job, {
     name: 'loop / build',
-    needs: ['decide', 'spec-identity'],
-    if: "${{ !cancelled() && needs.decide.result == 'success' && needs.spec-identity.result == 'success' && needs.decide.outputs.stage == 'build' && needs.decide.outputs.base_sha == github.sha && needs.decide.outputs.stage_attempt == github.run_attempt }}",
+    needs: 'decide',
+    if: "${{ !cancelled() && needs.decide.result == 'success' && needs.decide.outputs.stage == 'build' && needs.decide.outputs.base_sha == github.sha && needs.decide.outputs.stage_attempt == github.run_attempt }}",
     'runs-on': 'ubuntu-24.04',
-    permissions: { contents: 'read', 'pull-requests': 'read', 'id-token': 'write' },
+    environment: 'claude-bot',
+    permissions: { contents: 'read', 'pull-requests': 'read' },
     outputs: {
       build_sha: '${{ steps.pass.outputs.build_sha }}',
       bundle_sha256: '${{ steps.pass.outputs.bundle_sha256 }}',
@@ -64,10 +65,7 @@ export function assertBuildJob(job: unknown) {
           ...review,
           GITHUB_TOKEN: token,
           STAGE: output('stage'),
-          RULE: '${{ secrets.CLAUDE_SPEC_FEDERATION_RULE_ID }}',
-          ORGANIZATION: '${{ secrets.ANTHROPIC_ORGANIZATION_ID }}',
-          ACCOUNT: '${{ secrets.CLAUDE_SPEC_SERVICE_ACCOUNT_ID }}',
-          WORKSPACE: '${{ secrets.CLAUDE_SPEC_WORKSPACE_ID }}',
+          CLAUDE_CODE_OAUTH_TOKEN: '${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}',
         },
         run: './aos -- node --import tsx scripts/run-hosted-build.mjs',
       },

@@ -6,7 +6,7 @@ Feature: The dispatcher of Spec's model requests
   packages/sandbox/fixtures, and those the real specimen replays recorded under srt behind the host auth proxy
   (packages/sandbox/specimens/evidence). No subscription. Each adapter is made for the billing of the host, the one
   its Claude mode pays (`hostBilling`), and serves only the accounts billed so (journal 283).
-  The hosted adapter has a separate account contract in anthropic-messages.feature (journal 356).
+  A hosted job uses the Claude adapter too, billed on the subscription (journal 420).
 
   Scenario Outline: The <adapter> dispatcher answers with the model and the session the session names
     Given the "<adapter>" dispatcher whose session answers "Done: two files changed." by "claude-sonnet-5-5" in session "sess-0001"

@@ -33,20 +33,35 @@ import { withInput } from '@architect-os/sandbox/child-input';
  * The Claude reviews run from the files of the default branch (docs/design/journal/201.md). The rules here are closed
  * lists: which events may start a workflow that holds a credential, which commit it may check out, which names a file
  * of the head may take on disk. They are a net for an honest edit of a workflow; the boundary is that GitHub serves a
- * `workflow_run` workflow from the default branch, and that Anthropic's rule accepts those two files there alone.
+ * `workflow_run` workflow from the default branch, and gives the secret of the environment `claude-bot` there alone.
  */
 const WORKFLOWS = '.github/workflows';
 const RUN = '${{ github.sha }}';
 /** The events GitHub serves from the default branch, with its last commit as the commit of the run. */
 const DEFAULT_BRANCH_EVENTS = ['issue_comment', 'issues', 'schedule', 'workflow_run'];
-const WORKFLOW_RUN_RULE = /\bCLAUDE_(?:REVIEW|SPEC)_[A-Z_]+_ID\b/;
-/** The second rule, of the @claude bot (docs/design/journal/211.md): it accepts claude.yml on these two events alone. */
-const BOT_RULE = /\bCLAUDE_BOT_[A-Z_]+_ID\b/;
-const BOT_EVENTS = ['issue_comment', 'issues'];
+/**
+ * The token of the owner's Claude subscription (docs/design/journal/420.md): a secret of the environment `claude-bot`,
+ * which GitHub gives only to a job of the default branch. A closed list: the jobs that start a model and the events
+ * that start their file. Each names the token once, under the name the action or the launcher reads, and holds no
+ * identity token; the guard of the security review asks once more whether it is set.
+ */
+const SUBSCRIPTION = 'CLAUDE_CODE_OAUTH_TOKEN';
+const MODEL_ENVIRONMENT = 'claude-bot';
+const MODEL_JOBS: Record<string, { on: string[]; jobs: string[] }> = {
+  'bands.yml': { on: ['schedule', 'workflow_dispatch'], jobs: ['diagnose'] },
+  'claude-review.yml': { on: ['workflow_run'], jobs: ['review'] },
+  'claude-security-review.yml': { on: ['workflow_run'], jobs: ['security-review'] },
+  'claude.yml': { on: ['issue_comment', 'issues'], jobs: ['claude'] },
+  'loop-stage.yml': { on: ['workflow_run'], jobs: ['build', 'generate-spec'] },
+};
 /** The names under which the action, or Claude Code, is given a credential of the model that is stored. */
 const STORED_CREDENTIAL = /^(?:anthropic_api_key|anthropic_auth_token|claude_code_oauth_token)$/i;
 /** An identifier of a federation rule: it gives no access, and sits in the secret store so that a public log masks it. */
 const RULE_IDENTIFIER = /^[A-Z][A-Z_]*(?:FEDERATION_RULE|ORGANIZATION|SERVICE_ACCOUNT|WORKSPACE)_ID$/;
+/** The one file whose federation rule the repository keeps: a live test of the broker (docs/design/journal/420.md). */
+const BROKER = 'broker-live.yml';
+/** The @claude bot: its action follows the guard of the base of the pull request (docs/design/journal/211.md). */
+const BOT = 'claude.yml';
 const ACTION = /^anthropics\/claude-code-(base-)?action[/@]/i;
 
 interface Step {
@@ -174,6 +189,49 @@ const identityJobs = (doc: Workflow): string[] =>
     .map(([id]) => id)
     .sort();
 const asksIdentity = (doc: Workflow): boolean => identityJobs(doc).length > 0;
+
+/** The token of the subscription, in each model job of a file and nowhere else; the environment those jobs name. */
+function assertSubscription(file: string, doc: Workflow): void {
+  const { on, jobs } = MODEL_JOBS[file] ?? { on: [], jobs: [] };
+  if (jobs.length > 0) {
+    assert.deepEqual(Object.keys(doc.on).sort(), on, `${file} gives the subscription to another event`);
+  }
+  for (const [id, job] of Object.entries(doc.jobs)) {
+    const model = jobs.includes(id);
+    assert.equal(
+      job.environment === MODEL_ENVIRONMENT,
+      model,
+      `${file}: job ${id} ${model ? 'is outside' : 'names'} the environment of the subscription`,
+    );
+    const given = (job.steps ?? []).flatMap((step) =>
+      [step.with?.[SUBSCRIPTION.toLowerCase()], step.env?.[SUBSCRIPTION]].filter(
+        (held) => held !== undefined,
+      ),
+    );
+    assert.deepEqual(
+      given,
+      model ? [`\${{ secrets.${SUBSCRIPTION} }}`] : [],
+      `${file}: job ${id} does not take the subscription once, from its secret`,
+    );
+    assert.ok(
+      !model || !asksIdentityAs(job.permissions ?? doc.permissions),
+      `${file}: the model job ${id} asks for an identity token`,
+    );
+  }
+  const guard = (doc.jobs['security-review']?.steps ?? []).filter(
+    (step) => step.env?.['PRESENT'] === `\${{ secrets.${SUBSCRIPTION} != '' }}`,
+  );
+  assert.equal(
+    expressions(doc).filter((held) => new RegExp(`\\b${SUBSCRIPTION}\\b`, 'i').test(held)).length,
+    jobs.length + guard.length,
+    `${file} names the subscription where no rule reads it`,
+  );
+  assert.equal(
+    keys(doc).filter((key) => STORED_CREDENTIAL.test(key)).length,
+    jobs.length,
+    `${file} gives a model another stored credential`,
+  );
+}
 
 const DELIVERY = 'delivery-witness.yml';
 const INTENT_DELIVERY = 'intent-delivery.yml';
@@ -513,10 +571,11 @@ function assertDelivery(doc: Workflow, stage: boolean): void {
 /**
  * The rule of the default branch for the workflow files given: the events of each file that names a secret or asks
  * for an identity token. Only the closed delivery contract above can name the delivery App key.
- * No file takes a stored model credential. The rule of the reviews is named only by a file that
- * workflow_run starts, or by the control bands; the rule of the bot, only by one that a comment or an issue starts. Such a file, and every
- * file that default-branch events alone start, checks out nothing but the commit of its run and names no
- * environment, but for the one job that holds the key of the check of the verdict; its action is given the token of its job, so the identity token is exchanged for the model alone.
+ * The subscription token is named by the model jobs of assertSubscription alone, and an identifier of a federation rule
+ * by the live test of the broker alone. A file that holds either, and every file that default-branch events alone
+ * start, checks out nothing but the commit of its run. Its jobs name no environment, but for the model jobs and the one
+ * job that holds the key of the check of the verdict. The action is given the token of its job, so it asks for none of
+ * the Claude app.
  */
 function eventsOfPrivileged(files: Record<string, string>): Record<string, string> {
   const found: Record<string, string> = {};
@@ -525,12 +584,16 @@ function eventsOfPrivileged(files: Record<string, string>): Record<string, strin
     const events = Object.keys(doc.on).sort();
     if (file === 'loop-stage.yml') checkSpecCaller(doc);
     if (file === BANDS) checkBandsCaller(doc.on, doc.jobs, MAIN, DELIVERY_SECRET);
+    assertSubscription(file, doc);
     const secrets = secretsOf(doc);
     // A run by hand names its branch: checkBandsCaller holds the control bands to main, so they follow the same rules.
     const fromDefault = file === BANDS || events.every((event) => DEFAULT_BRANCH_EVENTS.includes(event));
     const credentials = [
-      ...secrets.filter((name) => !RULE_IDENTIFIER.test(name)),
-      ...keys(doc).filter((key) => STORED_CREDENTIAL.test(key)),
+      ...secrets.filter(
+        (name) =>
+          !(file === BROKER && RULE_IDENTIFIER.test(name)) &&
+          !(MODEL_JOBS[file] !== undefined && name === SUBSCRIPTION),
+      ),
     ];
     const delivery = [
       DELIVERY,
@@ -546,19 +609,15 @@ function eventsOfPrivileged(files: Record<string, string>): Record<string, strin
     const stored = delivery ? [DELIVERY_KEY] : file === MERGE_CHAIN ? [VERDICT_KEY] : [];
     assert.deepEqual(credentials, stored, `${file} names an unexpected credential`);
     if (file === MERGE_CHAIN) assertVerdictKey(file, doc);
-    if (secrets.some((name) => WORKFLOW_RUN_RULE.test(name))) {
-      const trusted = file === BANDS ? ['schedule', 'workflow_dispatch'] : ['workflow_run'];
-      assert.deepEqual(events, trusted, `${file} requires the events its rule accepts`);
-    }
-    if (secrets.some((name) => BOT_RULE.test(name))) {
-      assert.deepEqual(events, BOT_EVENTS, `${file} exchanges under the rule of the bot`);
+    if (file === BOT) {
       for (const [id, job] of Object.entries(doc.jobs)) assertBaseGuard(file, id, job.steps ?? []);
     }
     const privileged = secrets.length > 0 || asksIdentity(doc);
     if (privileged || fromDefault) {
       for (const [id, job] of Object.entries(doc.jobs)) {
         if (privileged && fromDefault && !(file === MERGE_CHAIN && id === VERDICT_JOB)) {
-          assert.equal(job.environment, undefined, `${file}: job ${id} names an environment`);
+          const named = MODEL_JOBS[file]?.jobs.includes(id) === true ? MODEL_ENVIRONMENT : undefined;
+          assert.equal(job.environment, named, `${file}: job ${id} names an environment`);
         }
         for (const step of job.steps ?? []) {
           if (!fromDefault) continue;
@@ -594,7 +653,7 @@ Then(
   },
 );
 
-/** The jobs that ask for an identity token, by name: one per rule that exchanges it, and no other job of any file. */
+/** The jobs that ask for an identity token, by name: the job that exchanges it and those that sign, and no other job of any file. */
 const identityJobsOf = (files: Record<string, string>): Record<string, string> =>
   Object.fromEntries(
     Object.entries(files)
@@ -708,13 +767,28 @@ const MAIN_BREAKS: Record<string, (yaml: string) => string> = {
     at(yaml, `          ref: ${RUN}\n`, '          ref: ${{ github.event.workflow_run.head_sha }}\n'),
   'that checks out the head branch of the request': (yaml) =>
     at(yaml, `          ref: ${RUN}\n`, '          ref: ${{ github.event.workflow_run.head_branch }}\n'),
-  'whose model job names an environment': (yaml) =>
+  'whose model job names another environment': (yaml) =>
+    at(yaml, '    environment: claude-bot\n', '    environment: review\n'),
+  'whose model job names no environment': (yaml) => at(yaml, '    environment: claude-bot\n', ''),
+  'whose job without a model names the environment of the subscription': (yaml) =>
+    at(yaml, THE_JOB, `${THE_JOB}    environment: claude-bot\n`),
+  'whose job names an environment': (yaml) => at(yaml, THE_JOB, `${THE_JOB}    environment: bot\n`),
+  'whose model job asks for an identity token': (yaml) => {
+    const model = yaml.indexOf('    environment: claude-bot\n');
+    assert.notEqual(model, -1, 'the committed file no longer has a model job');
+    return (
+      yaml.slice(0, model) +
+      at(yaml.slice(model), '    permissions:\n', '    permissions:\n      id-token: write\n')
+    );
+  },
+  'whose model is paid by a token of a variable': (yaml) =>
+    at(yaml, '${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}', '${{ vars.CLAUDE_CODE_OAUTH_TOKEN }}'),
+  'that exchanges under a federation rule beside the subscription': (yaml) =>
     at(
       yaml,
-      "    if: needs.budget.outputs.skip == 'false'\n",
-      "    if: needs.budget.outputs.skip == 'false'\n    environment: review\n",
+      '          claude_code_oauth_token:',
+      '          anthropic_federation_rule_id: ${{ secrets.CLAUDE_REVIEW_FEDERATION_RULE_ID }}\n          claude_code_oauth_token:',
     ),
-  'whose job names an environment': (yaml) => at(yaml, THE_JOB, `${THE_JOB}    environment: bot\n`),
   'whose action asks for the token of the Claude app': (yaml) =>
     at(yaml, '          github_token: ${{ github.token }}\n', ''),
   'that names the subscription token': (yaml) => withStep(yaml, TOKEN_STEP),

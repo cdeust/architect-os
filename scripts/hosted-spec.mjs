@@ -1,15 +1,23 @@
-import './require-run.mjs';
+import './require-sandbox-room.mjs';
 import { publicGenerationError, requireReviewedDefine } from './define-refusal.mjs';
 import { explained, keepRefusal } from './refused-stage.mjs';
 import { hash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { defineGrounding, reviewFolder, StepNameSchema } from '@architect-os/contracts';
-import { loadPlanForm, specFederation } from '@architect-os/sandbox';
+import { loadPlanForm } from '@architect-os/sandbox';
+import { codeToolSession, toolDependencies } from '@architect-os/sandbox/step-tool';
 import { planningDirectory, runHostedDefine } from '../tools/define/dist/src/planning.js';
-import { anthropicMessages } from '../tools/define/dist/src/infrastructure/anthropic-messages.js';
+import { claudeSessions } from '../tools/define/dist/src/infrastructure/claude-sessions.js';
 import { GitHubForge } from '../tools/loop/dist/src/infrastructure/github-forge.js';
 import { packSpecStage, readSpecStage } from '../tools/plan/dist/src/application/spec-stage.js';
+import {
+  executionPath,
+  planningWorktree,
+  refusedAnswers,
+  sessionProcess,
+  takeSubscription,
+} from './hosted-launcher.mjs';
 import { generateHostedPlan } from './hosted-plan.mjs';
 import { settingsForLauncher } from './planning-launcher.mjs';
 
@@ -33,6 +41,19 @@ function groundingFor(stage, execution, env) {
   }
 }
 
+// One Claude Code session per model request, as on a workstation (`plan-spec-cli.ts`), on the subscription of the job.
+function planningSessions(env, session, limitSeconds) {
+  const { ARCHITECT_OS_RUNTIME_ROOT: root, ARCHITECT_OS_RUN_DIR: run } = env;
+  const subscription = takeSubscription(env);
+  const PATH = executionPath();
+  const worktree = planningWorktree(dirname(import.meta.dirname), session);
+  const proc = {
+    ...sessionProcess({ root, run, PATH, worktree }),
+    stderr: refusedAnswers((message_refusal) => console.error(JSON.stringify({ message_refusal }))),
+  };
+  return claudeSessions(codeToolSession(toolDependencies(proc, subscription)), 'subscription')(limitSeconds);
+}
+
 async function generate(env) {
   // A retry of a failed publisher reuses the artifact. A retry of the paid job needs a new decision.
   const stage = env.STAGE;
@@ -54,18 +75,14 @@ async function generate(env) {
   const { grounding, define_grounding_sha256 } = groundingFor(stage, execution_sha, env);
   const output = join(env.RUNNER_TEMP, 'reviewed-' + stage);
   mkdirSync(output, { mode: 0o700 });
-  const { account, settings, policy } = settingsForLauncher();
+  const { settings, policy } = settingsForLauncher();
   const form = loadPlanForm();
-  const model = anthropicMessages({
-    account,
-    accessToken: specFederation(env),
-    limitSeconds: settings.session_limit_seconds,
-    onRefusal: (code) => console.error(JSON.stringify({ message_refusal: code })),
-  });
+  const session = (stage === 'spec' ? 'define-' : 'plan-') + execution_sha;
+  const model = planningSessions(env, session, settings.session_limit_seconds);
   const input = {
     node: process.execPath,
     specRoot: resolve('.spec-producer'),
-    session: (stage === 'spec' ? 'define-' : 'plan-') + execution_sha,
+    session,
     decision: { step, execution_sha, accepted, define_grounding_sha256, grounding },
     reader: forge,
     settings,

@@ -4,7 +4,8 @@
 #   2 sigma, or a drift rule: Claude diagnoses, read-only, and its intent waits in the queue of Maintain.
 #   3 sigma: the same, and the diagnosis may name one commit of that day. A script reverts it, and the delivery App
 #            opens a draft pull request into the review gate.
-# The job of the model holds no write permission and no stored secret. No other job runs a model. The budget is counted
+# The job of the model holds no write permission and one secret, the token of the subscription (journal 420). No other
+# job runs a model. The budget is counted
 # from the runs of this file, by the names of the jobs `Diagnose` and `Hold`: rename them in detect.ts too.
 name: bands
 
@@ -85,12 +86,12 @@ jobs:
     runs-on: ubuntu-24.04
     # source: operational cap; it also bounds the cost of one call.
     timeout-minutes: 20
-    # The model reads. The identity token is exchanged under the rule of the reviews, which the owner widens to this
-    # file on main for the events schedule and workflow_dispatch: until then the exchange is refused.
+    # The token of the subscription, given by GitHub to a job of main alone (journal 420).
+    environment: claude-bot
+    # The model reads.
     permissions:
       contents: read
       actions: read
-      id-token: write
     outputs:
       diagnosis: ${{ steps.diagnosis.outputs.structured_output }}
     steps:
@@ -144,10 +145,7 @@ jobs:
         env:
           CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1'
         with:
-          anthropic_federation_rule_id: ${{ secrets.CLAUDE_REVIEW_FEDERATION_RULE_ID }}
-          anthropic_organization_id: ${{ secrets.ANTHROPIC_ORGANIZATION_ID }}
-          anthropic_service_account_id: ${{ secrets.CLAUDE_REVIEW_SERVICE_ACCOUNT_ID }}
-          anthropic_workspace_id: ${{ secrets.CLAUDE_REVIEW_WORKSPACE_ID }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # The job's own token, which only reads, not the OIDC exchange of the Claude app.
           github_token: ${{ github.token }}
           # Every value of the alert was computed by the job `detect` or typed by GitHub. No log is in it.

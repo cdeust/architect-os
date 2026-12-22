@@ -1,11 +1,18 @@
-// Only external services are simulated. Run the job, host, journal, federation and Messages proxy together.
+// Only external services are simulated: the forge, the API behind the proxy, and in place of srt a session that posts
+// one request. Run the job, the host, the journal, the session tool and its auth proxy together.
 import assert from 'node:assert/strict';
 import { hash } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
+import { text } from 'node:stream/consumers';
 import { mock } from 'node:test';
 import { canonicalIntent, parseIntent } from '@architect-os/contracts';
 import { loadIntentForm } from '@architect-os/sandbox';
 
-const sha = process.argv[3];
+const [, , fault, sha] = process.argv;
 const source =
   '# Intent: Extend clsx\nAuthor: Team\nStatus: ready\n\n## Problem\nSets are ignored.\n\n## Proposed outcome\nSupport Sets.\n\n## Affected users and systems\nDevelopers.\n\n## Constraints\nPreserve size.\n';
 const form = loadIntentForm();
@@ -17,8 +24,9 @@ const grounding = {
   matched_symbols: [],
 };
 const digest = hash('sha256', JSON.stringify(grounding));
-const issuer = 'https://fixture.actions.githubusercontent.com/oidc';
 const secret = 'fixture-private-response';
+const subscription = 'fixture-private-subscription';
+const model = 'claude-fable-5-2';
 Object.assign(process.env, {
   GITHUB_TOKEN: 'fixture-only',
   GITHUB_RUN_ATTEMPT: '1',
@@ -30,18 +38,15 @@ Object.assign(process.env, {
   DEFINE_GROUNDING_SHA256: digest,
   INTENT_SOURCE_SHA256: hash('sha256', source),
   INTENT_FEATURE_SHA256: hash('sha256', canonicalIntent(form, parseIntent(form, source)).trim()),
-  ACTIONS_ID_TOKEN_REQUEST_URL: issuer,
-  ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'fixture-private-request',
-  RULE: 'fixture-rule',
-  ORGANIZATION: 'fixture-organization',
-  ACCOUNT: 'fixture-account',
-  WORKSPACE: 'fixture-workspace',
+  CLAUDE_CODE_OAUTH_TOKEN: subscription,
 });
 
 const repo = 'https://api.github.com/repos/cdeust/architect-os/git/';
 const size = Buffer.byteLength(source);
 const blob = hash('sha1', 'blob ' + size + '\0' + source);
+const network = globalThis.fetch;
 globalThis.fetch = async (url, init) => {
+  if (url.startsWith('http://127.0.0.1:')) return network(url, init);
   if (url === repo + 'ref/heads/spec/demo/' + sha) {
     console.log('proposal');
     return new Response(null, { status: 404 });
@@ -62,69 +67,105 @@ globalThis.fetch = async (url, init) => {
       content: Buffer.from(source).toString('base64'),
     });
   }
-  if (url === issuer + '?audience=https%3A%2F%2Fapi.anthropic.com') {
-    console.log('identity');
-    assert.equal(init.headers.authorization, 'Bearer fixture-private-request');
-    return Response.json({ value: 'fixture-private-assertion' });
-  }
-  if (url === 'https://api.anthropic.com/v1/oauth/token') {
-    console.log('exchange');
-    assert.equal(JSON.parse(init.body).assertion, 'fixture-private-assertion');
-    return Response.json({ access_token: 'fixture-private-access', expires_in: 3600 });
-  }
-  if (url === 'https://api.anthropic.com/v1/models/claude-fable-5-2') {
-    assert.equal(init.method, 'GET');
-    assert.equal(init.headers.authorization, 'Bearer fixture-private-access');
-    console.log('capacity');
-    return Response.json({ type: 'model', id: 'claude-fable-5-2', max_tokens: 128000 });
-  }
-  if (url === 'https://api.anthropic.com/v1/messages') {
-    const sent = JSON.parse(init.body);
-    assert.equal(sent.model, 'claude-fable-5-2');
-    assert.equal(sent.max_tokens, 128000);
-    assert.equal(sent.stream, true);
-    assert.match(sent.system, /character allowance/);
-    assert.doesNotMatch(sent.system, /output tokens/);
-    assert.equal(sent.messages[0].content, 'fixture-draft-prompt');
-    console.log('messages');
-    assert.equal(init.headers.authorization, 'Bearer fixture-private-access');
-    if (process.argv[2] === 'rate limit') return new Response(secret, { status: 429 });
-    if (['account', 'long prompt'].includes(process.argv[2])) {
-      const prefix =
-        process.argv[2] === 'account'
-          ? 'You have reached your specified workspace API usage limits.'
-          : 'prompt is too long: ';
-      return Response.json(
-        {
-          type: 'error',
-          error: { type: 'invalid_request_error', message: prefix + secret },
-          request_id: secret,
-        },
-        { status: 400 },
-      );
-    }
-    const events = [
-      {
-        type: 'message_start',
-        message: { type: 'message', role: 'assistant', id: 'msg_fixture', model: sent.model, content: [] },
-      },
-      { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
-      { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: secret } },
-      { type: 'content_block_stop', index: 0 },
-      {
-        type: 'message_delta',
-        usage: { output_tokens: sent.max_tokens },
-        delta: { stop_reason: process.argv[2] === 'truncation' ? 'max_tokens' : secret },
-      },
-      { type: 'message_stop' },
-    ];
-    return new Response(
-      events.map((e) => 'event: ' + e.type + '\ndata: ' + JSON.stringify(e) + '\n\n').join(''),
-      { headers: { 'content-type': 'text/event-stream' } },
-    );
-  }
   throw Error('unexpected request');
 };
+
+// The worktree of the sessions is another scenario's: here only the one command is seen.
+const fingerprint = '../../packages/sandbox/dist/src/tree-fingerprint.js';
+const worktree = join(process.cwd(), '.claude/worktrees', 'define-' + sha);
+mock.module(fingerprint, {
+  exports: {
+    ...(await import(fingerprint)),
+    hostGit: (_name, cwd, args, env) => {
+      console.log('worktree');
+      assert.equal(cwd, process.cwd());
+      assert.deepEqual(args, ['worktree', 'add', '-q', '--detach', worktree, 'HEAD']);
+      assert.ok(!Object.values(env).includes(subscription));
+      return Buffer.alloc(0);
+    },
+  },
+});
+
+/** What the API answers to the one request of the session, by fault; a session that ends well is refused no answer. */
+const refused = {
+  'rate limit': [429, 'rate_limit_error'],
+  account: [400, 'invalid_request_error'],
+  'expired subscription': [401, 'authentication_error'],
+  overload: [529, 'overloaded_error'],
+}[fault];
+const upstream = createServer((request, response) => {
+  console.log('messages');
+  assert.equal(request.headers.authorization, 'Bearer ' + subscription);
+  assert.equal(request.headers['x-api-key'], undefined);
+  request.resume();
+  const [status, type] = refused;
+  response.writeHead(status, { 'content-type': 'application/json' });
+  response.end(JSON.stringify({ type: 'error', error: { type, message: secret }, request_id: secret }));
+});
+upstream.listen(0, '127.0.0.1');
+await once(upstream, 'listening');
+upstream.unref();
+
+// The usage journal of the proxy stays out of the one of the workstation.
+const runtimeRoot = join(process.env.RUNNER_TEMP, 'session-runtime');
+mkdirSync(join(runtimeRoot, 'state'), { recursive: true, mode: 0o700 });
+
+/** The stream of a session served by `served`, or of one that ends before its result. */
+const stream = (served) =>
+  [
+    { type: 'assistant', session_id: 'session', message: { model: served, content: [] } },
+    ...(fault === 'cut session'
+      ? []
+      : [{ type: 'result', subtype: 'success', session_id: 'session', result: secret }]),
+  ]
+    .map((event) => JSON.stringify(event) + '\n')
+    .join('');
+
+const stepTool = '@architect-os/sandbox/step-tool';
+const real = await import(stepTool);
+const { startAuthProxy } = await import('../../packages/sandbox/dist/src/auth-proxy.js');
+mock.module(stepTool, {
+  exports: {
+    ...real,
+    codeToolSession: (dependencies) =>
+      real.codeToolSession((tool) => {
+        assert.equal(tool, 'spec.json');
+        const given = dependencies(tool);
+        assert.equal(given.cwd, worktree);
+        assert.match(readFileSync(given.systemPrompt(), 'utf8'), /character allowance/);
+        return {
+          ...given,
+          runtimeRoot,
+          startProxy: (options) =>
+            startAuthProxy({ ...options, upstream: 'http://127.0.0.1:' + upstream.address().port }),
+          runner: ({ authProxyPort, sessionToken }) => ({
+            start: async ({ command, profile }) => {
+              assert.equal(profile, 'reviewer');
+              assert.equal(command[command.indexOf('--model') + 1], model);
+              const [stdin, stdout, stderr] = [new PassThrough(), new PassThrough(), new PassThrough()];
+              const session = async () => {
+                assert.equal(await text(stdin), 'fixture-draft-prompt');
+                if (refused) {
+                  const answer = await fetch('http://127.0.0.1:' + authProxyPort + '/v1/messages', {
+                    method: 'POST',
+                    headers: { 'content-type': 'application/json', 'x-api-key': sessionToken },
+                    body: JSON.stringify({ model, max_tokens: 4, messages: [] }),
+                  });
+                  assert.equal(answer.status, refused[0]);
+                  await answer.text();
+                } else stdout.write(stream(fault === 'another model' ? 'claude-other' : model));
+                stdout.end();
+                stderr.end(secret);
+                return { code: refused ? 1 : 0, signal: null };
+              };
+              const exited = session();
+              return { stdin, stdout, stderr, exited, stop: () => exited };
+            },
+          }),
+        };
+      }),
+  },
+});
 
 mock.module('../../tools/define/dist/src/infrastructure/prd-gen.js', {
   exports: {

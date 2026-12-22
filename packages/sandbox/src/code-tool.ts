@@ -87,9 +87,8 @@ export async function runCodeTool(deps: CodeToolDependencies): Promise<number> {
   const prompt = deps.systemPrompt();
   // La raison est celle que la source nomme (`commandCredential` ou `apiKeyCommandCredential` : jamais de valeur
   // secrète, au plus le chemin du fichier de l'opérateur).
-  const hint = deps.credential.federation
-    ? 'vérifier l’identité fédérée du job et sa durée de validité'
-    : deps.scheme === 'x-api-key'
+  const hint =
+    deps.scheme === 'x-api-key'
       ? "écrire la commande de la clé d'API dans ~/.config/architect-os/api-key-command.json (0600) sur l'hôte"
       : "se connecter avec claude sur l'hôte, hors d'une sandbox qui cache le trousseau";
   await deps.credential().catch((error: Error) => {
@@ -226,6 +225,8 @@ export function srtOptions(
 /**
  * Les dépendances réelles : `code.json`, l'identifiant de l'hôte (`host-credential.ts` : le trousseau, ou la commande
  * de la clé d'API du fichier de l'opérateur `apiKeyCommand`), le proxy d'`auth-proxy.ts`, l'adaptateur srt.
+ * `launcherCredential` est l'abonnement d'un job hébergé (`subscription-credential.ts`) : seul son lanceur de confiance le
+ * donne, et aucun mode de l'hôte n'est alors lu.
  * Le worktree visé est INIT_CWD, fixé par npm, sinon le répertoire courant ; son prompt système vient du lanceur.
  */
 export function processDependencies(
@@ -234,12 +235,12 @@ export function processDependencies(
   toolFile = 'code.json',
   launcherRoot = PKG,
   apiKeyCommand: () => string = apiKeyCommandFile,
-  federated?: CredentialSource,
+  launcherCredential?: CredentialSource,
 ): CodeToolDependencies {
   const tool = loadTool(join(launcherRoot, toolFile));
   const cwd = proc.env['INIT_CWD'] ?? proc.cwd();
-  const { scheme, source } = federated
-    ? { scheme: 'bearer' as const, source: federated }
+  const { scheme, source } = launcherCredential
+    ? { scheme: 'bearer' as const, source: launcherCredential }
     : hostCredential(proc.env, tool.authProxy.credentialCommand, apiKeyCommand);
   return {
     tool,
