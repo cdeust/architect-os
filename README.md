@@ -10,7 +10,7 @@
 
 ### What do you need to see a first Plan on your machine?
 
-![E5: four cards. You take a trusted copy and the exact Node it names; one command makes a private folder and builds it; the host checks sample files and shows you a Plan, without a key; then nothing has started, and you choose GitHub or Claude Code. Each card says what stops it.](docs/diagrams/explain/first-plan.svg)
+![E5: four cards. You take a trusted copy and the exact Node it names; one command makes a private folder and builds it; the host checks sample files and shows you a Plan, without a key; then nothing has started, and you choose GitHub or Claude Code. The first three cards say what stops them.](docs/diagrams/explain/first-plan.svg)
 
 ### 1. Get a trusted copy
 
