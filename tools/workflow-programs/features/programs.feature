@@ -77,33 +77,33 @@ Feature: The programs of the merge chain (application and composition root, over
       Then the program ends with 0, its last line "::notice title=Merge not made::<wait>", its error "(none)" and its outputs "(none)"
 
       Examples:
-        | case                                                           | wait                                                                                              |
-        | a head that moved                                              | PR head advanced after testing                                                                    |
-        | a review woken on a superseded head | PR head advanced after testing |
-        | a gate run bound to no pull request, on a superseded head | PR head advanced after testing |
-        | a superseded head also held by a pull request whose fork is deleted | PR head advanced after testing |
-        | a gate run of a fork deleted since | merge held: the head is a branch of another repository, which the owner merges by hand |
-        | an approval that came before the gate succeeded                | merge held: Pipeline has not succeeded on this head                                               |
-        | an approval that came before the review                        | merge held: no Claude review ran on this head                                                     |
-        | a gate run of a fork                                           | merge held: the head is a branch of another repository, which the owner merges by hand            |
-        | a gate run read again of a fork                                | merge held: the head is a branch of another repository, which the owner merges by hand            |
-        | a review woken on a head of a fork                             | merge held: the head is a branch of another repository, which the owner merges by hand            |
-        | a notice on a head of a fork                                   | merge held: the head is a branch of another repository, which the owner merges by hand            |
-        | a gate run of a pull request into another branch               | merge held: the pull request goes to another branch than main                                     |
-        | a gate run read again into another branch                      | merge held: the pull request goes to another branch than main                                     |
-        | a review woken on a head of a pull request into another branch | merge held: the pull request goes to another branch than main                                     |
-        | a notice of another file                                       | merge held: the run that woke the resolver is not a completed notice of an approval               |
-        | a notice of another event                                      | merge held: the run that woke the resolver is not a completed notice of an approval               |
-        | a notice that has not completed                                | merge held: the run that woke the resolver is not a completed notice of an approval               |
-        | a notice that was skipped                                      | merge held: the run that woke the resolver is not a completed notice of an approval               |
-        | no review run                                                  | merge held: no Claude review ran on this head                                                     |
-        | a review run without a verdict                                 | merge held: Claude has given no verdict on this head                                              |
-        | an approval of a run that failed                               | merge held: Claude has given no verdict on this head                                              |
-        | a newer review running                                         | merge held: a newer review of this head is running, or ran again without a verdict                |
-        | a newer review run again without a verdict                     | merge held: a newer review of this head is running, or ran again without a verdict                |
-        | a review woken on a review not completed                       | merge held: the review that woke the resolver is not a completed run of the default branch's file |
-        | a review woken on a run of another file                        | merge held: the review that woke the resolver is not a completed run of the default branch's file |
-        | a review woken before the gate succeeded                       | merge held: Pipeline has not succeeded on this head                                               |
+        | case                                                                | wait                                                                                                             |
+        | a head that moved                                                   | PR head advanced after testing                                                                                   |
+        | a review woken on a superseded head                                 | PR head advanced after testing                                                                                   |
+        | a gate run bound to no pull request, on a superseded head           | PR head advanced after testing                                                                                   |
+        | a superseded head also held by a pull request whose fork is deleted | PR head advanced after testing                                                                                   |
+        | a gate run of a fork deleted since                                  | merge held: the head is a branch of another repository, whose commits a maintainer takes on a branch of this one |
+        | an approval that came before the gate succeeded                     | merge held: Pipeline has not succeeded on this head                                                              |
+        | an approval that came before the review                             | merge held: no Claude review ran on this head                                                                    |
+        | a gate run of a fork                                                | merge held: the head is a branch of another repository, whose commits a maintainer takes on a branch of this one |
+        | a gate run read again of a fork                                     | merge held: the head is a branch of another repository, whose commits a maintainer takes on a branch of this one |
+        | a review woken on a head of a fork                                  | merge held: the head is a branch of another repository, whose commits a maintainer takes on a branch of this one |
+        | a notice on a head of a fork                                        | merge held: the head is a branch of another repository, whose commits a maintainer takes on a branch of this one |
+        | a gate run of a pull request into another branch                    | merge held: the pull request goes to another branch than main                                                    |
+        | a gate run read again into another branch                           | merge held: the pull request goes to another branch than main                                                    |
+        | a review woken on a head of a pull request into another branch      | merge held: the pull request goes to another branch than main                                                    |
+        | a notice of another file                                            | merge held: the run that woke the resolver is not a completed notice of an approval                              |
+        | a notice of another event                                           | merge held: the run that woke the resolver is not a completed notice of an approval                              |
+        | a notice that has not completed                                     | merge held: the run that woke the resolver is not a completed notice of an approval                              |
+        | a notice that was skipped                                           | merge held: the run that woke the resolver is not a completed notice of an approval                              |
+        | no review run                                                       | merge held: no Claude review ran on this head                                                                    |
+        | a review run without a verdict                                      | merge held: Claude has given no verdict on this head                                                             |
+        | an approval of a run that failed                                    | merge held: Claude has given no verdict on this head                                                             |
+        | a newer review running                                              | merge held: a newer review of this head is running, or ran again without a verdict                               |
+        | a newer review run again without a verdict                          | merge held: a newer review of this head is running, or ran again without a verdict                               |
+        | a review woken on a review not completed                            | merge held: the review that woke the resolver is not a completed run of the default branch's file                |
+        | a review woken on a run of another file                             | merge held: the review that woke the resolver is not a completed run of the default branch's file                |
+        | a review woken before the gate succeeded                            | merge held: Pipeline has not succeeded on this head                                                              |
 
     Scenario Outline: the resolver fails on <case>
       When the program "resolve" runs on "<case>"

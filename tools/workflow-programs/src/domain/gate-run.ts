@@ -15,8 +15,9 @@ import { ShapeError, demand } from '#workflow-programs/domain/refusal.js';
 
 const SHA = /^[0-9a-f]{40}$/;
 
-/** A head the resolver leaves to the owner: its code comes from another repository. */
-export const FORK = 'merge held: the head is a branch of another repository, which the owner merges by hand';
+/** A head nothing merges: its code comes from another repository, so no review and no verdict (journal 419). */
+export const FORK =
+  'merge held: the head is a branch of another repository, whose commits a maintainer takes on a branch of this one';
 
 export function fullSha(value: unknown): string {
   demand(typeof value === 'string' && SHA.test(value), 'GitHub did not return a full commit SHA');
