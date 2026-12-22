@@ -1,0 +1,90 @@
+{
+  "kicker": "ARCHITECT-OS + SPEC + CODEBASE",
+  "title": ["One request,", "three repositories"],
+  "lead": [
+    "The host runs Codebase and Spec one after the other.",
+    "They never call each other. Every hand-over is checked."
+  ],
+  "desc": "One request, from a sentence to main, in six stations. 1: you write an intent and approve it on GitHub. 2: Codebase, without network, finds the exact lines the intent names and seals its answer. 3: Spec, without network, asks and the host calls the models; the host lays out a Spec and a Plan. 4: you approve three merges, seven files. 5: isolated sessions build, test and review; a refused build goes back at most twice, and the API key stays with the host. 6: GitHub proves it again, a person approves, then it is merged. Each station says what stops it. The example is Intent 384, replayed on a Mac on 22 December 2026, up to the start of station 5, with simulated model replies; no hosted run had reached station 6 at that date.",
+  "rail": "architect-os, the host",
+  "intent": {
+    "tag": "YOU WRITE",
+    "title": "An intent, approved on GitHub",
+    "stop": "the text is not the approved one",
+    "lines": [
+      { "text": "Resolve", "cited": "LAUNCHER_CHECKOUT" },
+      { "text": "using", "cited": "findPackageJSON(import.meta.url)" },
+      { "text": "in code-tool.ts" }
+    ]
+  },
+  "codebase": {
+    "tag": "CODEBASE · NO NETWORK",
+    "title": "Finds the exact lines",
+    "stop": "it is not the attested release",
+    "graph": { "seed": 5, "dots": 120, "caption": "68,809 nodes, 97,877 links, read in 29 s" },
+    "finds": [
+      { "from": "a name you wrote", "name": "LAUNCHER_CHECKOUT", "file": "step-admission.ts" },
+      { "from": "a call you cited", "name": "PKG", "file": "code-tool.ts" }
+    ],
+    "unclear": { "from": "an unclear name", "answer": "left out, not guessed" },
+    "seal": { "text": "Its answer is sealed:", "digest": "85668af70a3a" }
+  },
+  "spec": {
+    "tag": "SPEC · NO NETWORK",
+    "title": "Asks. The host calls models.",
+    "stop": "the review fails one criterion",
+    "ask": "asks",
+    "reply": "reply",
+    "calls": 17,
+    "roles": { "drafter": "drafts", "reviewer": "reviews", "panel_reviewer": "judges" },
+    "pages": [
+      { "name": "Spec", "lines": ["16 requirements", "17 criteria", "5 tasks"] },
+      { "name": "Plan", "lines": ["files to change", "checks to run", "covers each criterion"] }
+    ],
+    "note": "The host lays out both pages without a model."
+  },
+  "approve": {
+    "tag": "YOU APPROVE",
+    "title": "Three merges, seven files",
+    "stop": "one byte differs from what you read",
+    "merges": [
+      { "name": "Intent", "files": ["intent.md"] },
+      { "name": "Spec", "files": ["spec.md", "define.json", "define-review.json"] },
+      { "name": "Plan", "files": ["plan.md", "reviewed-plan.json", "policy.json"] }
+    ]
+  },
+  "build": {
+    "tag": "ISOLATED SESSIONS",
+    "title": "Builds in sealed rooms",
+    "stop": "two relaunches were not enough",
+    "rooms": [
+      { "name": "Builder", "lines": ["writes code,", "never Git"], "holds": "one token" },
+      { "name": "Tests", "lines": ["no model,", "no network"], "holds": "no token" },
+      { "name": "Reviewer", "lines": ["reads,", "never writes"], "holds": "one token" }
+    ],
+    "back": "refused: lesson kept",
+    "key": "The API key stays with the host, on the left.",
+    "commits": "The host commits each result, even a refused one."
+  },
+  "github": {
+    "tag": "GITHUB",
+    "title": "Proven again, then merged",
+    "stop": "the gate, a review or you refuse",
+    "steps": [
+      { "name": "gate" },
+      { "name": "CI", "under": "2 systems" },
+      { "name": "draft", "under": "PR" },
+      { "name": "Claude", "under": "review" },
+      { "name": "you", "under": "approve", "person": true },
+      { "name": "main" }
+    ],
+    "limit": "No hosted run had come this far on 22 December 2026."
+  },
+  "seal": "The host checks that Codebase's seal is unchanged.",
+  "example": [
+    "Example: Intent 384, replayed on a Mac on 22 December 2026",
+    "up to the start of step 5, with simulated model replies.",
+    "On GitHub, the furthest run at that date is Intent 371:",
+    "the review refused its build in step 5."
+  ]
+}

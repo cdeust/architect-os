@@ -155,10 +155,25 @@ export const TYPE = {
   label: { family: 'mono', size: 12, bold: false },
 } as const satisfies Record<string, { family: Family; size: number; bold: boolean }>;
 export type PaperRole = keyof typeof TYPE;
+export type Scale = Readonly<Record<PaperRole, { family: Family; size: number; bold: boolean }>>;
+
+/**
+ * The scale of a view drawn for a phone: 720 units wide, so one unit is 390 / 720 px on a screen of 390 px and the
+ * smallest role, 19 units, is read at 10.29 px. The views of TYPE are 1400 to 1600 wide: their 12 units are 3 px there.
+ */
+export const PORTRAIT: Scale = {
+  'diagram-title': { family: 'serif', size: 50, bold: true },
+  'section-title': { family: 'serif', size: 32, bold: true },
+  'brick-name': { family: 'serif', size: 24, bold: true },
+  'brick-text': { family: 'sans', size: 20, bold: false },
+  badge: { family: 'mono', size: 19, bold: true },
+  legend: { family: 'sans', size: 20, bold: true },
+  label: { family: 'mono', size: 19, bold: false },
+};
 
 /** The width of `content` drawn in the role's family, size and weight; undefined when it holds a character the measure lacks. */
-export function measure(content: string, role: PaperRole): number | undefined {
-  const { family, size, bold } = TYPE[role];
+export function measure(content: string, role: PaperRole, scale: Scale = TYPE): number | undefined {
+  const { family, size, bold } = scale[role];
   let total = 0;
   for (const ch of content) {
     const code = ch.codePointAt(0)!;
@@ -230,9 +245,10 @@ export function say(
   y: number,
   role: PaperRole,
   content: string,
-  extra: { fill?: string; anchor?: 'middle' | 'end'; id?: string } = {},
+  extra: { fill?: string; anchor?: 'middle' | 'end'; id?: string; upward?: boolean } = {},
+  scale: Scale = TYPE,
 ): string {
-  const { family, size, bold } = TYPE[role];
+  const { family, size, bold } = scale[role];
   const attributes = [
     extra.id ? `id="${extra.id}"` : '',
     `x="${round(x)}"`,
@@ -242,6 +258,7 @@ export function say(
     `font-size="${size}"`,
     bold ? 'font-weight="600"' : '',
     extra.anchor ? `text-anchor="${extra.anchor}"` : '',
+    extra.upward ? `transform="rotate(-90 ${round(x)} ${round(y)})"` : '',
     `fill="${extra.fill ?? PAPER.title}"`,
   ].filter((a) => a !== '');
   return `<text ${attributes.join(' ')}>${escapeXml(content)}</text>`;
@@ -271,9 +288,10 @@ export function paperHead(
   title: string,
   desc: string,
   inks: Readonly<Record<string, string>> = PAPER_INKS,
+  scale: Scale = TYPE,
 ): string[] {
   const families = (['serif', 'mono'] as const).map((f) => `family ${f} = ${FAMILY[f]}`);
-  const roles = Object.entries(TYPE).map(
+  const roles = Object.entries(scale).map(
     ([role, t]) => `${role} = ${t.size}${t.family === 'sans' ? '' : ` ${t.family}`}`,
   );
   return [

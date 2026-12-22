@@ -50,7 +50,8 @@ Feature: the image of the profiles is produced from the profile files, the image
   profiles without naming one, passes it. The static reading of the image (its elements, attributes, colours and
   references) and its typography stay with features/scripts/architecture-loop.py and architecture_typography.py,
   played below on every view generated from docs/diagrams/architecture/ (the catalogue, the overview and the four
-  explanations, journal §205) and on the setup overview of the README.
+  explanations, journal §205), on the setup overview of the README and on the view the three repositories share
+  (journal §409).
 
   The rule of the README also holds how the documents open the views (journal §270): every link of a Markdown document
   git tracks to a view of docs/diagrams/ opens the file with ?raw=true, at the width it declares, never GitHub's file
@@ -203,11 +204,11 @@ Feature: the image of the profiles is produced from the profile files, the image
       And the first run wrote exactly one file, "docs/diagrams/isolation-profiles.svg"
       And the second run changed nothing in the copy
 
-  Rule: the README embeds the overview, the explanations and the view of the playbook, and links to the catalogue and the profile details
+  Rule: the README embeds the view the three repositories share, the overview, the explanations and the view of the playbook, and links to the catalogue and the profile details
 
-    Scenario: the README shows the setup, the overview, each explanation under its question and the view of the playbook
+    Scenario: the README shows the setup, the view the three repositories share, the overview, each explanation under its question and the view of the playbook
       Given the text of the committed file "README.md"
-      Then the README embeds the setup, the overview, the four explanations and the view of the playbook, and links to the catalogue
+      Then the README embeds the setup, the view the three repositories share, the overview, the four explanations and the view of the playbook, and links to the catalogue
 
     Scenario: every view a document links opens at its size, where its smallest text reads at the floor of the README
       GitHub's file view draws an SVG at 600 px wide at most (measured in Chrome on 17 December 2026, at viewports of
@@ -270,7 +271,7 @@ Feature: the image of the profiles is produced from the profile files, the image
   Scenario Outline: each README view holds the declared typography: <overview>, <defect>
     The README shows the setup overview, the generated overview and the explanations, and links to the catalogue;
     the gate holds them to the same scale, declared in the comment that opens each file, and each dashed note of the
-    setup overview to the next badge it carries. The catalogue is drawn in the paper look since journal §270: a
+    setup overview and of the view the three repositories share to the next badge it carries. The catalogue is drawn in the paper look since journal §270: a
     fragment at the scale of its Arial past would be refused for its size before the rule it names.
     Then the architecture diagram validator refuses the overview "<overview>" broken with '<fragment>', because "<reason>"
 
@@ -280,6 +281,8 @@ Feature: the image of the profiles is produced from the profile files, the image
       | docs/diagrams/setup-overview.svg    | a status outside a badge | <text data-type-role="brick-text" font-size="15">next</text> | badge role              |
       | docs/diagrams/setup-overview.svg    | a size off the scale     | <text data-type-role="legend" font-size="17">a</text>       | legend requires 12      |
       | docs/diagrams/setup-overview.svg    | a dashed note without its next badge | <g><rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/></g> | dashed note without its next badge |
+      | docs/diagrams/three-repositories.svg | a dashed note without its next badge | <g><rect x="24" y="400" width="40" height="10" stroke-dasharray="5 4"/></g> | dashed note without its next badge |
+      | docs/diagrams/three-repositories.svg | a size off the scale    | <text data-type-role="brick-text" font-size="19">a</text>   | brick-text requires 20  |
       | docs/diagrams/overview.svg          | a second family          | <g font-family="serif"/>                                    | belongs on the SVG root |
       | docs/diagrams/overview.svg          | a status outside a badge | <text data-type-role="brick-text" font-size="15">next</text> | badge role              |
       | docs/diagrams/overview.svg          | a size off the scale     | <text data-type-role="legend" font-size="15">a</text>       | legend requires 12      |

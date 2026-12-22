@@ -10,8 +10,9 @@ the dash offset, and motion along a path, each with numbers only, inside the one
 style sheet that hides that group from a reader who asks for less motion (architecture_typography.py holds its text).
 Nothing an image holds can name another resource: no href, no url() but a marker of the image, no script, no font.
 
-Usage: architecture-loop.py VIEW.svg [VIEW.svg ...] [--setup SETUP.svg] [--feature E1.svg]
-The role of a file comes from the flag that names it, never from its title: --setup adds the check of its dashed notes,
+Usage: architecture-loop.py VIEW.svg [VIEW.svg ...] [--setup SETUP.svg] [--together THREE.svg] [--feature E1.svg]
+The role of a file comes from the flag that names it, never from its title: --setup and --together name a view that
+holds no mark of a brick and add the check of its dashed notes,
 --feature the obligation of the explanation of one feature to show that the host verifies each paged Spec write.
 """
 import re
@@ -284,7 +285,7 @@ def check_dashed_notes(setup, name):
 
 
 arguments = sys.argv[1:]
-roles = {"--setup": None, "--feature": None}
+roles = {"--setup": None, "--together": None, "--feature": None}
 views = []
 while arguments:
     argument = arguments.pop(0)
@@ -302,9 +303,11 @@ if roles["--feature"] is not None:
     feature = read_static_diagram(Path(roles["--feature"]))
     labels = " ".join(group.get("aria-label", "") for group in feature.iter(f"{{{ns['s']}}}g"))
     assert "verifies each paged Spec write" in labels, "the feature explanation must show that the host verifies each paged Spec write"
-if roles["--setup"] is not None:
-    setup = read_static_diagram(Path(roles["--setup"]))
-    check_typography(setup)
+for role in ("--setup", "--together"):
+    if roles[role] is None:
+        continue
+    drawing = read_static_diagram(Path(roles[role]))
+    check_typography(drawing)
     # A dashed note says what is still to prove: the group it sits in, directly, carries the next badge beside it,
     # whatever the shape and wherever the group (no group carries a dash, read_static_diagram holds it).
-    check_dashed_notes(setup, roles["--setup"])
+    check_dashed_notes(drawing, roles[role])
