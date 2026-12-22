@@ -1,7 +1,15 @@
 // What a run of the Claude review is, what binds it to a head, and what verdict it gave (docs/design/journal/201.md,
 // 407.md). The title is written by the default branch's claude-review.yml (`run-name`) from the head branch and the
 // head commit of the request. One text for the three programs.
-import { type Fields, get, isEmpty, isPositive, item, list } from '#workflow-programs/domain/json.js';
+import {
+  type Fields,
+  get,
+  isEmpty,
+  isPositive,
+  item,
+  list,
+  repositoryName,
+} from '#workflow-programs/domain/json.js';
 import { demand } from '#workflow-programs/domain/refusal.js';
 
 export const REVIEW_PATH = '.github/workflows/claude-review.yml';
@@ -39,10 +47,7 @@ export function headOfReview(review: Fields, repository: string): string {
     head !== undefined && get(review, 'status') === 'completed',
     "merge held: the review that woke the resolver is not a completed run of the default branch's file",
   );
-  demand(
-    get(get(review, 'head_repository', {}), 'full_name') === repository,
-    'source head repository differs',
-  );
+  demand(repositoryName(review, 'head_repository') === repository, 'source head repository differs');
   return head;
 }
 

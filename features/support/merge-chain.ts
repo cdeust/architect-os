@@ -249,7 +249,7 @@ export async function play(
   const runner = Object.fromEntries(
     Object.entries(scenario.environment).filter(([name]) => name.startsWith('GITHUB_')),
   );
-  const github = { run_attempt: '1', event: scenario.event };
+  const github = { run_attempt: runner['GITHUB_RUN_ATTEMPT'], event: scenario.event };
   const { ran, done } = await chain(workflow, github, {}, async (name, job, results) => {
     before[name]?.(scenario);
     const started = (job.steps ?? []).find((step) => COMMAND.test(step.run ?? ''));

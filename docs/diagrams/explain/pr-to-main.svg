@@ -142,7 +142,7 @@ label = 19 mono
 </g>
 <g transform="translate(0 1651)">
 <desc>.github/workflows/pipeline-after-merge.yml .github/workflows/owner-approval.yml tools/workflow-programs/src/cli.ts</desc>
-<g id="card-resolver" role="group" aria-label="4. Three yeses on one commit. gate. signed. Claude. approves. you. approve. main. merged. They come in any order. Each one wakes resolve, from the files of main. The next two start only if it allows them.. resolve. reads the three and decides; it can write nothing. verdict. posts the check aos-verdict: the gate and Claude, without waiting for you. merge. merges that commit, and no other. Stops if one is missing, or the commit has moved.">
+<g id="card-resolver" role="group" aria-label="4. Three yeses on one commit. gate. signed. Claude. approves. you. approve. main. merged. They come in any order. Each one wakes resolve, from the files of main. The next two act only if it allows them.. resolve. reads the three and decides; it can write nothing. verdict. posts the check aos-verdict: the gate and Claude, without waiting for you. merge. merges that commit, and no other. Stops if one is missing, or the commit has moved.">
 <rect x="125" y="7" width="574" height="530" rx="22" fill="#e2ddd6"/>
 <rect x="122" y="0" width="574" height="530" rx="22" fill="#e4ebeb" stroke="#dad5ce" stroke-width="1.5"/>
 <circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#006894" stroke-width="3.5"/>
@@ -172,7 +172,7 @@ label = 19 mono
 <text x="622" y="168" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#261d17">main</text>
 <text x="622" y="192" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">merged</text>
 <text x="146" y="235" data-type-role="brick-text" font-size="20" fill="#4b4038">They come in any order. Each one wakes resolve, from the</text>
-<text x="146" y="261" data-type-role="brick-text" font-size="20" fill="#4b4038">files of main. The next two start only if it allows them.</text>
+<text x="146" y="261" data-type-role="brick-text" font-size="20" fill="#4b4038">files of main. The next two act only if it allows them.</text>
 <text x="146" y="305" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">resolve</text>
 <path d="M239 298L275 298" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M266 289L277 298L266 307" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>

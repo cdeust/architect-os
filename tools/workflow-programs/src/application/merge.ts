@@ -4,7 +4,7 @@
 // (docs/design/journal/407.md).
 // Sources: https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request,
 // https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request
-import { fullSha, prIdentity } from '#workflow-programs/domain/gate-run.js';
+import { ADVANCED, fullSha, prIdentity } from '#workflow-programs/domain/gate-run.js';
 import { type Fields, get, isRecord } from '#workflow-programs/domain/json.js';
 import type { Forge } from '#workflow-programs/domain/ports.js';
 import { demand } from '#workflow-programs/domain/refusal.js';
@@ -22,7 +22,7 @@ import { STALE, UNSETTLED, admitMerge, latestReview } from '#workflow-programs/a
 const MERGED_MEANWHILE = 'PR merged since the decision';
 
 /** What waits: a draft, an approval withdrawn, a moved head, a merge made meanwhile; another run brings what is missing. */
-export const MERGE_WAITING = ['merge held:', 'PR head advanced after testing', MERGED_MEANWHILE] as const;
+export const MERGE_WAITING = ['merge held:', ADVANCED, MERGED_MEANWHILE] as const;
 
 /** What the resolver confirmed of a pull request already merged: its commit, and whether to test it. */
 function confirmed(environment: Environment, number: string): Readonly<Record<string, string>> {
@@ -38,8 +38,9 @@ function confirmed(environment: Environment, number: string): Readonly<Record<st
 }
 
 /**
- * A re-run merges nothing. It is started when an earlier attempt failed, and that one may have merged before it did (its
- * answer lost, or the read that confirms it): the commit on main is then passed on to its test. Anything else is red.
+ * A re-run posts no check and merges nothing. It is started when an earlier attempt failed, and that one may have merged
+ * before it did (its answer lost, or the read that confirms it): the commit on main is then passed on to its test.
+ * Anything else is red, a decision to block too: a job that failed before it, re-run, left the head without its check.
  */
 function mergedBefore(
   pr: Fields,
@@ -49,7 +50,7 @@ function mergedBefore(
 ): Readonly<Record<string, string>> {
   demand(
     get(pr, 'merged') === true,
-    'a re-run merges nothing: approve the head again, or complete its gate or its review again',
+    'a re-run posts no check and merges nothing: approve the head again, or complete its gate or its review again',
   );
   prIdentity(pr, repository, head);
   return {
@@ -68,12 +69,16 @@ export async function merge(
   const number = pullRequestOf(environment);
   const decision = environment['DECISION'];
   if (decision === 'already-merged') return confirmed(environment, number);
-  demand(decision === 'approve', 'the decision is neither approve nor already-merged');
+  const rerun = isRerun(environment);
+  demand(
+    decision === 'approve' || (rerun && decision === 'block'),
+    'the decision is neither approve nor already-merged',
+  );
   const head = headOf(environment);
   const path = `/repos/${repository}/pulls/${number}`;
   const pr = await forge.request('GET', path);
   demand(isRecord(pr), 'GitHub returned no pull request');
-  if (isRerun(environment)) return mergedBefore(pr, repository, head, number);
+  if (rerun) return mergedBefore(pr, repository, head, number);
   // A person merged it meanwhile: the push of that merge starts the gate on main; nothing is left to this run.
   demand(get(pr, 'merged') !== true, MERGED_MEANWHILE);
   prIdentity(pr, repository, head);

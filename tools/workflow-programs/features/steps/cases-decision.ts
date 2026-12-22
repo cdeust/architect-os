@@ -84,6 +84,19 @@ export const DECISION_CASES: Readonly<Record<string, (s: Scenario) => void>> = {
   'a re-run on a pull request still open': (s) => {
     s.environment['GITHUB_RUN_ATTEMPT'] = '2';
   },
+  'a re-run of a block on a pull request still open': (s) => {
+    s.environment['GITHUB_RUN_ATTEMPT'] = '2';
+    s.environment['DECISION'] = 'block';
+  },
+  'a re-run of a block after a merge': (s) => {
+    s.environment['GITHUB_RUN_ATTEMPT'] = '2';
+    s.environment['DECISION'] = 'block';
+    s.answers['GET /repos/o/r/pulls/7'] = merged();
+  },
+  'a re-run without a decision': (s) => {
+    s.environment['GITHUB_RUN_ATTEMPT'] = '2';
+    s.environment['DECISION'] = undefined;
+  },
   'a re-run after a merge into another branch': (s) => {
     s.environment['GITHUB_RUN_ATTEMPT'] = '2';
     s.answers['GET /repos/o/r/pulls/7'] = {
