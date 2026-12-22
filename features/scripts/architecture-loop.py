@@ -3,16 +3,17 @@
 
 Each generated view is held equal to its generator by the scenarios of features/arch (architecture-diagram,
 overview-diagram, explanation-diagrams); what is read here is what any image may hold (elements, attributes, colours,
-references, ids), its typography, and, in a generated view, that each group with a mark shows that mark first.
+references, ids), its typography, that each group with a mark in the catalogue and the overview shows that mark first,
+and that the views which say how the loop works hold no mark (journal §410).
 
 The paper look (journal §258) adds a quiet motion, closed here: circles; SMIL animations of the opacity, the radius or
 the dash offset, and motion along a path, each with numbers only, inside the one group of class `motion`; and the one
 style sheet that hides that group from a reader who asks for less motion (architecture_typography.py holds its text).
 Nothing an image holds can name another resource: no href, no url() but a marker of the image, no script, no font.
 
-Usage: architecture-loop.py VIEW.svg [VIEW.svg ...] [--setup SETUP.svg] [--together THREE.svg] [--feature E1.svg]
-The role of a file comes from the flag that names it, never from its title: --setup and --together name a view that
-holds no mark of a brick and add the check of its dashed notes,
+Usage: architecture-loop.py VIEW.svg [VIEW.svg ...] [--unmarked VIEW.svg ...] [--setup SETUP.svg] [--feature E1.svg]
+The role of a file comes from the flag that names it, never from its title: --unmarked, once
+per view, names one that holds no mark of a brick, --setup the setup overview; both add the check of the dashed notes,
 --feature the obligation of the explanation of one feature to show that the host verifies each paged Spec write.
 """
 import re
@@ -285,11 +286,14 @@ def check_dashed_notes(setup, name):
 
 
 arguments = sys.argv[1:]
-roles = {"--setup": None, "--together": None, "--feature": None}
-views = []
+roles = {"--setup": None, "--feature": None}
+views, unmarked = [], []
 while arguments:
     argument = arguments.pop(0)
-    if argument in roles:
+    if argument == "--unmarked":
+        assert arguments, "--unmarked names a file"
+        unmarked.append(arguments.pop(0))
+    elif argument in roles:
         assert arguments and roles[argument] is None, f"{argument} names one file"
         roles[argument] = arguments.pop(0)
     else:
@@ -303,11 +307,12 @@ if roles["--feature"] is not None:
     feature = read_static_diagram(Path(roles["--feature"]))
     labels = " ".join(group.get("aria-label", "") for group in feature.iter(f"{{{ns['s']}}}g"))
     assert "verifies each paged Spec write" in labels, "the feature explanation must show that the host verifies each paged Spec write"
-for role in ("--setup", "--together"):
-    if roles[role] is None:
-        continue
-    drawing = read_static_diagram(Path(roles[role]))
+for view in unmarked:
+    marked = [group.get("id") for group in read_static_diagram(Path(view)).iter() if "data-status" in group.attrib]
+    assert marked == [], f"{view} holds the mark of a brick, which the catalogue and the overview alone show: {marked}"
+for view in [*unmarked, *([roles["--setup"]] if roles["--setup"] else [])]:
+    drawing = read_static_diagram(Path(view))
     check_typography(drawing)
     # A dashed note says what is still to prove: the group it sits in, directly, carries the next badge beside it,
     # whatever the shape and wherever the group (no group carries a dash, read_static_diagram holds it).
-    check_dashed_notes(drawing, roles[role])
+    check_dashed_notes(drawing, view)

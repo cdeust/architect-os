@@ -69,9 +69,9 @@ Running the repository's sandbox tests? See [Testing](docs/testing.md) for prere
 
 ## How it works
 
-**One request, three repositories.** Architect OS runs [Codebase](https://github.com/cdeust/ai-architect-mcp-codebase) and [Spec](https://github.com/cdeust/ai-architect-mcp-spec) one after the other; they never call each other. The picture follows one real request, Intent 384, and says what stops it at each station. It was replayed on a Mac on 22 December 2026 with Codebase 0.16.0 and simulated model replies, up to the start of station 5. On GitHub, its Spec had been refused in station 3 ([§401](docs/design/journal/401.md)), for a cause not yet known. No hosted run had reached station 6 at that date.
+**One request, three repositories.** Architect OS runs [Codebase](https://github.com/cdeust/ai-architect-mcp-codebase) and [Spec](https://github.com/cdeust/ai-architect-mcp-spec) one after the other; they never call each other. The picture follows one real request, Intent 384, and says what stops it at each station. It says how the loop works; [the catalogue](docs/diagrams/architecture.svg?raw=true) says how far each brick is built.
 
-![One request, from a sentence to main, in six stations. You write an intent and approve it on GitHub. Codebase, without network, finds the declarations it names, and the host seals the answer. Spec asks, without an API key, and the host calls the models. You approve three merges, seven files, and each merge opens the next stage. Isolated sessions build, test and review; the API key stays with the host. GitHub proves it again, a person approves, then it is merged: this last station is dashed, no hosted run had reached it on 22 December 2026. Each station says what stops it, and a green seal marks where the host checks Codebase's digest again.](docs/diagrams/three-repositories.svg)
+![One request, from a sentence to main, in six stations. You write an intent and approve it on GitHub. Codebase, without network, finds the declarations it names, and the host seals the answer. Spec asks, without an API key, and the host calls the models. You approve three merges, seven files, and each merge opens the next stage. Isolated sessions build, test and review; the API key stays with the host. GitHub proves it again, a person approves, then it is merged. Each station says what stops it, and a green seal marks where the host checks Codebase's digest again.](docs/diagrams/three-repositories.svg)
 
 **Spec to local Git: verified.** In [the paired run (§244)](docs/design/journal/244.md), the UTC date rule in the reviewed Plan reached the delivered Step unchanged. The same test failed before the build and passed all three cases after it. The host pushed the work branch to a local Git repository and left `main` untouched.
 
@@ -91,11 +91,11 @@ For a supervised Plan, you can [bind each acceptance criterion to a required che
 
 After you approve the Markdown Plan, the plugin asks the host to [admit the Step](docs/plan.md#issue-the-step-admission-receipt) in one call. The host checks the proof from committed specimen replays twice, in memory, before sealing a receipt. A separate proof file is optional. The Plan you approve is written for a reader without technical knowledge: the host lays it out from the validated contract, without a model, and commits it with the Step as `steps/<name>/plan.md`, beside `steps/<name>/spec.md`, the specification alone. Each shows the fingerprint of the contract it was laid out from, and admission refuses a `plan.md` that is not the one approved ([journal §282](docs/design/journal/282.md)). After the last review, the host lays out `steps/<name>/report.md` the same way: what was built, the proof for each acceptance criterion, the checks, who reviewed with which model and verdict, the findings left open and what is not proved; the record binds it, and the pull request opens with it ([journal §287](docs/design/journal/287.md)). This supervised command keeps the original intent private. The GitHub workflow below commits it before planning.
 
-Four questions, each answered step by step from the code it names. Every view is generated from [`docs/diagrams/architecture/`](docs/diagrams/architecture/) (`./aos -- npm run diagram:architecture`); every mark on it is read from a brick file, and each station cites the practice of Anthropic's AI-native SDLC playbook it realises, by name and page.
+Four questions, each answered by a few cards read from top to bottom, drawn for a phone. Every view is generated from [`docs/diagrams/architecture/`](docs/diagrams/architecture/) (`./aos -- npm run diagram:architecture`); what a sandbox profile, the ruleset of `main` or the plugin's commands say is read from their files.
 
-### How does a feature reach GitHub, and where did the local replay stop?
+### How does a feature reach GitHub?
 
-![E1: the commands of one feature, from the request to delivery. The host applies the target’s declared gate and CI. The live path opens a GitHub pull request; the local replay sent its body to a scripted forge.](docs/diagrams/explain/e2e-feature.svg)
+![E1: one feature, nine commands. You ask and Spec writes; you read a Plan in plain words and approve it; the host admits the Step; isolated sessions build, test and review it; the host proves it again and opens a pull request you read. Each card says what stops it.](docs/diagrams/explain/e2e-feature.svg)
 
 #### From an intent to a Spec pull request on GitHub
 
@@ -129,7 +129,7 @@ The [Codebase reader and Define driver](docs/design/journal/348.md) can bind exa
 
 The [owner mention](docs/design/journal/248.md) splits proposal and publication. The model can only read the forge. A separate job checks the exact request, branch and head before writing. A hosted run still needs to confirm what subprocesses see.
 
-### Once deliver opens a pull request, what runs on GitHub, from whose files, what merges it, and what a pull request could still bend?
+### Once deliver opens a pull request, what runs on GitHub, from whose files, and what merges it?
 
 ![E3: the entry of the gate runs from the pull request's files and calls the jobs of the gate as main holds them, the Claude review and the resolver run from main's files; it merges on the receipt main's gate-run.yml signed and the owner's approval, with the head pinned under the ruleset of main, then the gate judges the merge commit.](docs/diagrams/explain/pr-to-main.svg)
 

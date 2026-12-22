@@ -1,9 +1,31 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { findCredential } from '@architect-os/sandbox';
+import {
+  AXIS,
+  CARD,
+  IN,
+  IN_W,
+  LEFT,
+  RIGHT,
+  WHITE,
+  WIDTH,
+  arrow,
+  box,
+  cardLines,
+  disc,
+  line,
+  person,
+  seal,
+  text,
+  through,
+  tick,
+  width,
+  type Body,
+} from './card-kit.js';
 import { ArchitectureRefused, credentialShapes, loadSources, type Sources } from './architecture-files.js';
 import { figureDefects } from './figure-check.js';
-import { PAPER, PORTRAIT, measure, paperHead, round, say, type PaperRole, type Point } from './paper-kit.js';
+import { PAPER, PORTRAIT, paperHead, round, say, type PaperRole, type Point } from './paper-kit.js';
 import { escapeXml } from './svg-kit.js';
 import {
   MODELS_FILE,
@@ -18,133 +40,22 @@ import {
 // byte, checked by its digest, and draw none of their own. It is drawn for a phone: 720 units wide, in the scale
 // PORTRAIT, one claim per station, one real example, what stops each station under it.
 //
-// Two signs have one meaning each. A dashed outline is what no run has proved yet, as in every view of this repository;
-// a doubled one is a room nothing gets out of. A green seal is where the host checks the digest of Codebase again.
+// It says how the loop works, never how far a run went: that is the catalogue's to say (journal §410). A doubled outline
+// is a room nothing gets out of. A green seal is where the host checks the digest of Codebase again.
 // The words come from three-repositories.json; figure-check.ts refuses the drawing when one of them touches another,
 // meets a line or leaves its frame, so a longer word is refused by name instead of being drawn over its neighbour.
 
 export const TOGETHER_IMAGE = join('docs', 'diagrams', 'three-repositories.svg');
 
-const WIDTH = 720;
-const LEFT = 32;
-/** The axis of the host, on the left, and the cards of the stations at its right. */
-const AXIS = 58;
-const CARD = 122;
-const CARD_W = 574;
-const IN = CARD + 24;
-const IN_W = CARD_W - 48;
-const RIGHT = IN + IN_W;
 const FIRST = 318;
 const GAP = 30;
-const WHITE = '#ffffff';
 const MESH = { link: '#bdbba9', dot: '#9c9f86' };
 
-type Pen = (...lines: string[]) => void;
-
-const text = (
-  x: number,
-  y: number,
-  role: PaperRole,
-  content: string,
-  fill: string,
-  anchor?: 'middle' | 'end',
-) => say(x, y, role, content, { fill, ...(anchor ? { anchor } : {}) }, PORTRAIT);
-const width = (content: string, role: PaperRole) => measure(content, role, PORTRAIT) ?? 0;
-
-interface Outline {
-  stroke?: string;
-  width?: number;
-  dash?: string;
-}
-const box = (x: number, y: number, w: number, h: number, r: number, fill: string, o: Outline = {}) =>
-  `<rect x="${round(x)}" y="${round(y)}" width="${round(w)}" height="${round(h)}" rx="${r}" fill="${fill}"` +
-  (o.stroke ? ` stroke="${o.stroke}" stroke-width="${o.width ?? 1.5}"` : '') +
-  (o.dash ? ` stroke-dasharray="${o.dash}"` : '') +
-  '/>';
-const disc = (x: number, y: number, r: number, fill: string, stroke?: string, w = 3) =>
-  `<circle cx="${round(x)}" cy="${round(y)}" r="${r}" fill="${fill}"${stroke ? ` stroke="${stroke}" stroke-width="${w}"` : ''}/>`;
-const line = (d: string, stroke: string, w = 3) =>
-  `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
-const shape = (d: string, fill: string) => `<path d="${d}" fill="${fill}"/>`;
-
-/** The path of straight segments through `points`. */
-const through = (...points: Point[]) =>
-  points.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${round(x)} ${round(y)}`).join('');
-
-/** An arrow across, from `x1` to `x2`. */
-const arrow = (x1: number, x2: number, y: number, ink: string): string[] => {
-  const d = x2 > x1 ? 1 : -1;
-  return [
-    line(through([x1, y], [x2 - 2 * d, y]), ink),
-    line(through([x2 - 11 * d, y - 9], [x2, y], [x2 - 11 * d, y + 9]), ink),
-  ];
-};
-const tick = (x: number, y: number, ink: string, w = 3) =>
-  line(through([x - 6, y], [x - 2, y + 5], [x + 6, y - 5]), ink, w);
-const seal = (x: number, y: number) => [disc(x, y, 15, PAPER.ready, PAPER.sheet), tick(x, y, WHITE)];
-const person = (x: number, y: number, s: number, ink: string) => [
-  disc(x, y - 8 * s, 8 * s, ink),
-  shape(
-    `M${round(x - 14 * s)} ${round(y + 15 * s)}C${round(x - 14 * s)} ${round(y - 2 * s)} ${round(x + 14 * s)} ${round(y - 2 * s)} ${round(x + 14 * s)} ${round(y + 15 * s)}Z`,
-    ink,
-  ),
+const card = (y: number, number: number, id: string, s: Station, b: Body): string[] => [
+  `<g id="${id}" role="img" aria-label="${escapeXml(`${number}. ${s.title}. Stops if ${s.stop}.`)}">`,
+  ...cardLines(y, number, s, b),
+  '</g>',
 ];
-
-/** The strip under a station: what stops it. */
-function stops(y: number, what: string): string[] {
-  const [x, m] = [IN + 24, y + 22];
-  return [
-    box(IN, y, IN_W, 44, 10, PAPER.gapWash),
-    shape(
-      `${through([x - 5, m - 12], [x + 5, m - 12], [x + 12, m - 5], [x + 12, m + 5], [x + 5, m + 12], [x - 5, m + 12], [x - 12, m + 5], [x - 12, m - 5])}Z`,
-      PAPER.gap,
-    ),
-    line(through([x - 5, m], [x + 5, m]), WHITE),
-    text(IN + 48, y + 29, 'legend', 'Stops if', PAPER.gap),
-    text(IN + 56 + width('Stops if', 'legend'), y + 29, 'brick-text', what, PAPER.text),
-  ];
-}
-
-/** What a card shows between its title and its strip, from `y`, the top of the card. */
-interface Body {
-  height: number;
-  ink: string;
-  sheet: string;
-  /** The station answers the host: a second arrow goes back to the axis. */
-  answers?: true;
-  /** The host checks the digest of Codebase before this station. */
-  sealed?: true;
-  /** No run has proved this station: its outline is dashed, and a badge says so. */
-  unproved?: true;
-  draw(y: number, pen: Pen): void;
-}
-
-function card(y: number, number: number, id: string, s: Station, b: Body): string[] {
-  const foot = y + b.height;
-  const lines = [
-    `<g id="${id}" role="img" aria-label="${escapeXml(`${number}. ${s.title}. Stops if ${s.stop}.`)}">`,
-    box(CARD + 3, y + 7, CARD_W, b.height, 22, PAPER.shadow),
-    box(
-      CARD,
-      y,
-      CARD_W,
-      b.height,
-      22,
-      b.sheet,
-      b.unproved ? { stroke: b.ink, width: 2, dash: '10 8' } : { stroke: PAPER.hair },
-    ),
-    disc(AXIS, y + 44, 25, PAPER.sheet, b.ink, 3.5),
-    text(AXIS, y + 52, 'brick-name', String(number), b.ink, 'middle'),
-    ...arrow(AXIS + 30, CARD - 5, y + 44, b.ink),
-    ...(b.answers ? arrow(CARD - 5, AXIS + 20, foot - 40, b.ink) : []),
-    ...(b.sealed ? seal(AXIS, y + 92) : []),
-    text(IN + 2, y + 42, 'badge', s.tag, b.ink),
-    ...(b.unproved ? [text(RIGHT, y + 42, 'badge', 'next', PAPER.next, 'end')] : []),
-    text(IN + 2, y + 84, 'section-title', s.title, PAPER.title),
-  ];
-  b.draw(y, (...more) => lines.push(...more));
-  return [...lines, ...stops(foot - 58, s.stop), '</g>'];
-}
 
 const intentBody = (s: Together['intent']): Body => ({
   height: 272,
@@ -347,11 +258,10 @@ const buildBody = (s: Together['build']): Body => ({
 });
 
 const githubBody = (s: Together['github']): Body => ({
-  height: 316,
+  height: 288,
   ink: PAPER.github,
   sheet: PAPER.githubSheet,
   sealed: true,
-  unproved: true,
   draw(y, pen) {
     const m = y + 134;
     const last = s.steps.length - 1;
@@ -366,7 +276,6 @@ const githubBody = (s: Together['github']): Body => ({
       pen(text(x, m + 46, 'legend', step.name, PAPER.title, 'middle'));
       if (step.under !== undefined) pen(text(x, m + 69, 'brick-text', step.under, PAPER.text, 'middle'));
     });
-    pen(text(IN, y + 238, 'legend', s.limit, PAPER.github));
   },
 });
 
@@ -415,7 +324,7 @@ export function togetherImage(t: Together): string {
     );
   // The rail stops under the number of the last station, whose disc hides its end.
   const end = tops.at(-1)! + 30;
-  const height = foot + 176;
+  const height = foot + 92;
   return [
     ...paperHead(WIDTH, height, t.title.join(' '), t.desc, {}, PORTRAIT),
     text(LEFT, 52, 'label', t.kicker, PAPER.quiet),

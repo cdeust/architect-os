@@ -46,13 +46,15 @@ const READ: Readonly<Record<string, readonly string[]>> = {
   svg: ['xmlns', 'viewBox', 'width', 'height', 'role', 'aria-labelledby', 'font-family'],
   title: ['id'],
   desc: ['id'],
-  g: ['id', 'role', 'aria-label'],
+  g: ['id', 'role', 'aria-label', 'data-status', 'transform'],
   text: ['id', 'x', 'y', 'fill', 'text-anchor', 'transform', ...FONT],
   rect: ['x', 'y', 'width', 'height', 'rx', ...SHAPE],
   circle: ['cx', 'cy', 'r', ...SHAPE],
   path: ['d', ...SHAPE],
 };
-const TAG = /<(\/?)([\w:-]+)((?:\s+[\w:-]+="[^"]*")*)\s*\/?>([^<]*)/g;
+const TAG = /<(\/?)([\w:-]+)((?:\s+[\w:-]+="[^"]*")*)\s*(\/?)>([^<]*)/g;
+/** The one way a group may be placed: down the image, whole. */
+const DOWN = /^translate\(0 (\d+(?:\.\d+)?)\)$/;
 const MOTION = /<g class="motion">[\s\S]*?\n<\/g>/;
 const NUMBER = /^-?\d+(\.\d+)?$/;
 
@@ -141,7 +143,7 @@ export function figureDefects(svg: string, scale: Scale): string[] {
   const image: Box = { x1: 0, y1: 0, x2: Number(view[1]), y2: Number(view[2]) };
   const defects: string[] = [];
   const still = svg
-    .replace(/<!--[\s\S]*?-->/, '')
+    .replace(/<!--[\s\S]*?-->/g, '')
     .replace(`<style>${MOTION_STYLE}</style>`, '')
     .replace(/<defs>[\s\S]*?<\/defs>/, '')
     .replace(MOTION, '');
@@ -149,11 +151,23 @@ export function figureDefects(svg: string, scale: Scale): string[] {
   const texts: Text[] = [];
   const shapes: Shape[] = [];
   let end = 0;
+  /** How far down each open group stands, the innermost last. */
+  const down: number[] = [];
   for (const m of still.matchAll(TAG)) {
-    const [whole, closing, tag, written, content] = m as unknown as [string, string, string, string, string];
+    const [whole, closing, tag, written, alone, content] = m as unknown as string[] as [
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+    ];
     if (m.index !== end) break;
     end += whole.length;
-    if (closing) continue;
+    if (closing) {
+      if (tag === 'g') down.pop();
+      continue;
+    }
     const read = new Map([...written.matchAll(/([\w:-]+)="([^"]*)"/g)].map((a) => [a[1]!, a[2]!]));
     const known = tag === 'svg' && m.index > 0 ? undefined : READ[tag];
     const unread = known && [...read.keys()].find((key) => !known.includes(key));
@@ -162,11 +176,16 @@ export function figureDefects(svg: string, scale: Scale): string[] {
     else if (tag === 'text') {
       const text = readText(read, unescape(content), m.index, scale);
       if (typeof text === 'string') defects.push(text);
-      else texts.push(text);
+      else texts.push({ ...text, ...lowered(text, down.at(-1) ?? 0) });
     } else if (tag in PLACE) {
       const shape = readShape(tag, read, m.index);
       if (typeof shape === 'string') defects.push(shape);
-      else shapes.push(...shape);
+      else shapes.push(...shape.map((s) => loweredShape(s, down.at(-1) ?? 0)));
+    } else if (tag === 'g') {
+      const placed = read.get('transform');
+      const by = placed === undefined ? 0 : Number(DOWN.exec(placed)?.[1]);
+      if (Number.isNaN(by)) defects.push('a g is placed in a way this check does not read');
+      if (alone === '') down.push((down.at(-1) ?? 0) + (Number.isNaN(by) ? 0 : by));
     }
   }
   if (end !== still.length) defects.push(`this check does not read "${still.slice(end, end + 40)}"`);
@@ -177,6 +196,13 @@ export function figureDefects(svg: string, scale: Scale): string[] {
   texts.forEach((t, i) => defects.push(...textDefects(t, texts.slice(i + 1), shapes, image)));
   return defects;
 }
+
+const lowered = (b: Box, by: number): Box => ({ x1: b.x1, y1: b.y1 + by, x2: b.x2, y2: b.y2 + by });
+const loweredShape = (s: Shape, by: number): Shape => ({
+  ...s,
+  box: lowered(s.box, by),
+  points: s.points.map(([x, y]) => [x, y + by] as const),
+});
 
 /** The first of `keys` that `read` does not give as a plain number, or undefined. */
 const notNumber = (read: ReadonlyMap<string, string>, keys: readonly string[]) =>

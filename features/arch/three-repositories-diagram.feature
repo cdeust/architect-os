@@ -10,8 +10,8 @@ Feature: one picture shows a request cross architect-os, Spec and Codebase, and 
   text, a shape over a text, a text out of the image, a text too small on a phone of 390 px), and the generator refuses
   a view with one of them, or with anything the check does not read.
 
-  Not shown by a scenario: that the example happened as drawn (journal §405 records the replay of Intent 384, §401 its
-  refusal on GitHub and §397 the furthest hosted run), that two shapes with no text do not touch, and what a font outside the
+  The picture says how the loop works. How far a run went is the catalogue's and the roadmap's to say, never the
+  picture's (journal §410). Not shown by a scenario: that each sentence is true, which a reviewer reads, that two shapes with no text do not touch, and what a font outside the
   stacks of features/support/paper-kit.ts would draw. It is under features/arch, which the mutation profile leaves out;
   why is written in cucumber.mjs.
 
@@ -68,6 +68,8 @@ Feature: one picture shows a request cross architect-os, Spec and Codebase, and 
         | a text in its disc | <circle cx="60" cy="60" r="25" fill="#ffffff"/><text x="60" y="66" text-anchor="middle" data-type-role="legend">6</text> |
         | an outline with no colour drawn around a text | <text x="40" y="60" data-type-role="legend">framed</text><rect x="20" y="20" width="300" height="60" fill="none" stroke="#000000" stroke-width="1"/> |
         | a shape that starts before the image | <rect x="-5" y="20" width="20" height="9" fill="#ffffff"/> |
+        | a group moved down, its text clear of a line above it | <path d="M20 60H200" stroke="#000000" stroke-width="1" fill="none"/><g transform="translate(0 100)"><text x="40" y="60" data-type-role="legend">lowered</text></g> |
+        | a group closed before a text, which stays in place | <path d="M20 160H200" stroke="#000000" stroke-width="1" fill="none"/><g transform="translate(0 100)"></g><text x="40" y="60" data-type-role="legend">still</text> |
         | a shape of the motion that crosses a text | <text x="40" y="60" data-type-role="legend">still</text><g class="motion">\n<circle cx="50" cy="55" r="9" fill="#ffffff"/>\n</g> |
 
     Scenario Outline: <case>
@@ -121,7 +123,16 @@ Feature: one picture shows a request cross architect-os, Spec and Codebase, and 
         | a relative path | <path d="M20 20h30" stroke="#000000" stroke-width="1" fill="none"/> | a path is drawn in a way this check does not read |
         | a path with two points for one | <path d="M20 20 30 40" stroke="#000000" stroke-width="1" fill="none"/> | a path is drawn in a way this check does not read |
         | a shape that is moved | <rect x="0" y="0" width="9" height="9" transform="translate(9 9)"/> | a rect holds "transform", which this check does not read |
-        | a group that is moved | <g transform="translate(9 9)"></g> | a g holds "transform", which this check does not read |
+        | a group moved down onto a line | <path d="M20 155H200" stroke="#000000" stroke-width="1" fill="none"/><g transform="translate(0 100)"><text x="40" y="60" data-type-role="legend">lowered</text></g> | an edge of a path runs on "lowered" |
+        | a line moved down onto a text | <text x="40" y="160" data-type-role="legend">under</text><g transform="translate(0 100)"><path d="M20 55H200" stroke="#000000" stroke-width="1" fill="none"/></g> | an edge of a path runs on "under" |
+        | a sheet moved down over a text | <text x="40" y="160" data-type-role="legend">under</text><g transform="translate(0 100)"><rect x="20" y="20" width="200" height="80" fill="#ffffff"/></g> | a rect is drawn over "under" |
+        | a group moved down in a group moved down | <path d="M20 155H200" stroke="#000000" stroke-width="1" fill="none"/><g transform="translate(0 60)"><g transform="translate(0 40)"><text x="40" y="60" data-type-role="legend">twice</text></g></g> | an edge of a path runs on "twice" |
+        | a group in a group moved down | <path d="M20 155H200" stroke="#000000" stroke-width="1" fill="none"/><g transform="translate(0 100)"><g id="in"></g><g><text x="40" y="60" data-type-role="legend">inside</text></g></g> | an edge of a path runs on "inside" |
+        | a group moved past the foot of the image | <g transform="translate(0 380)"><text x="40" y="60" data-type-role="legend">outside</text></g> | "outside" leaves the image |
+        | a group that is moved aside | <g transform="translate(9 9)"></g> | a g is placed in a way this check does not read |
+        | a group that is moved up | <g transform="translate(0 -9)"></g> | a g is placed in a way this check does not read |
+        | a group that is made smaller | <g transform="scale(0.5)"></g> | a g is placed in a way this check does not read |
+        | two texts parted by a comment | <text x="40" y="60" data-type-role="legend">one</text><!-- a --><!-- b --><text x="60" y="64" data-type-role="legend">two</text> | "one" touches "two" |
         | a tag this check cannot part | <g id=a></g> | this check does not read "<g id=a></g></svg>" |
 
     Scenario Outline: a figure too wide for a phone is refused

@@ -92,22 +92,29 @@ function explanation(c: Copy, id: string): Json {
   return value as Json;
 }
 
-function step(c: Copy, e: string, id: string): Json {
-  const found = (explanation(c, e)['steps'] as Json[]).find((s) => s['id'] === id);
-  assert.ok(found, `no step ${id} in ${e}`);
+function card(c: Copy, e: string, id: string): Json {
+  const found = (explanation(c, e)['cards'] as Json[]).find((s) => s['id'] === id);
+  assert.ok(found, `no card ${id} in ${e}`);
   return found;
 }
 
-/**
- * A job of the gate of the synthetic model whose name, 651 units in labels, is wider than the three lanes of merge (576)
- * and narrower than four: the copy's workflow holds it.
- */
-function withLongJob(c: Copy): string {
-  const name = `gate-${'linux-'.repeat(14)}x`;
+/** The part of a card of an explanation, by its place in the card. */
+const part = (c: Copy, e: string, id: string, at = 0) => (card(c, e, id)['parts'] as Json[])[at]!;
+const rowsOf = (p: Json) => p['rows'] as Json[];
+const nodesOf = (p: Json) => p['nodes'] as Json[];
+
+/** The copy, whose file `path` reads as `change` makes it. */
+function rewrite(c: Copy, path: string, change: (text: string) => string): void {
   const read = c.readText;
-  c.readText = (path) => (path === 'ci/fx-gate.yml' ? `${read(path) ?? ''}  ${name}:\n` : read(path));
-  return name;
+  c.readText = (p) => (p === path ? change(read(p) ?? '') : read(p));
 }
+const FX_CHECKER = 'packages/sandbox/profiles/fx-checker.json';
+const FX_RULESET = 'ci/fx-ruleset.json';
+const profileOf = (domains: string[], key?: string) =>
+  JSON.stringify({
+    srt: { network: { allowedDomains: domains } },
+    ...(key === undefined ? {} : { env: { set: { ANTHROPIC_API_KEY: key } } }),
+  });
 
 function station(c: Copy, i: number): Json {
   return (c.overview['stations'] as Json[])[i]!;
@@ -804,7 +811,7 @@ Given('a temporary copy of the files of the views of the architecture', function
       placeholder(path);
   }
   for (const value of sources.explanations.values())
-    for (const s of (value as { steps: { paths: string[] }[] }).steps)
+    for (const s of (value as { cards: { paths: string[] }[] }).cards)
       for (const path of s.paths) placeholder(path);
   for (const a of (sources.frame as { anchors: { owners: string[] }[] }).anchors)
     for (const path of a.owners) placeholder(path);
@@ -1266,77 +1273,85 @@ const BREAKS: Record<string, (c: Copy) => void> = {
   'an explanation file whose name is no identifier': (c) =>
     void c.explanations.set('Walk again.json', structuredClone(explanation(c, 'walk'))),
   'an explanation that is not JSON': (c) => void c.explanations.set('walk.json', '{ not json'),
-  'a mark typed into a step': (c) => void (step(c, 'merge', 'gate')['status'] = 'gap'),
-  'a step in a lane the explanation does not hold': (c) => void (step(c, 'walk', 'build')['lane'] = 'cloud'),
-  'two steps in one row': (c) => void (step(c, 'walk', 'checks')['row'] = step(c, 'walk', 'build')['row']),
-  'a step that goes from its lane to itself': (c) => void (step(c, 'walk', 'build')['to'] = 'host'),
-  'a step past the rows of its frame': (c) =>
-    void (step(c, 'merge', 'scheduled')['row'] = explanation(c, 'merge')['rows']),
-  'a step whose path the tree does not hold': (c) =>
-    void (step(c, 'walk', 'build')['paths'] = ['packages/fx-kit/src/absent.ts']),
-  'a step that names no path': (c) => void (step(c, 'walk', 'build')['paths'] = []),
-  'a step marking a brick no file holds': (c) => void (step(c, 'merge', 'gate')['bricks'] = ['absent']),
-  'a step text past its two lines': (c) => void (step(c, 'walk', 'build')['text'] = LONG.repeat(2).trim()),
-  'a step that holds the shape of a GitHub token': (c) =>
-    void (step(c, 'walk', 'build')['text'] = `The builder never sees ${TOKEN}.`),
+  'an explanation of one card': (c) => void (explanation(c, 'walk')['cards'] as Json[]).splice(1),
+  'an explanation of nine cards': (c) => {
+    const cards = explanation(c, 'merge')['cards'] as Json[];
+    for (let i = 0; i < 5; i += 1)
+      cards.push({ ...structuredClone(card(c, 'merge', 'review')), id: `more-${i}` });
+  },
+  'a card named twice': (c) => void (card(c, 'walk', 'rooms')['id'] = 'build'),
+  'a card whose id is no identifier': (c) => void (card(c, 'walk', 'build')['id'] = 'Build it'),
+  'a card in a zone outside the list': (c) => void (card(c, 'walk', 'build')['zone'] = 'cloud'),
+  'a mark typed into a card': (c) => void (card(c, 'merge', 'answer')['status'] = 'gap'),
+  'a card whose path the tree does not hold': (c) =>
+    void (card(c, 'walk', 'build')['paths'] = ['packages/fx-kit/src/absent.ts']),
+  'a card that names no path': (c) => void (card(c, 'walk', 'build')['paths'] = []),
+  'a card of six parts': (c) => {
+    const parts = card(c, 'merge', 'review')['parts'] as Json[];
+    for (let i = 0; i < 5; i += 1) parts.push(structuredClone(parts[0]!));
+  },
+  'a part of a kind outside the list': (c) => void (part(c, 'merge', 'review')['kind'] = 'photo'),
+  'a text with the rows of another part': (c) => void (part(c, 'merge', 'review')['rows'] = []),
+  'a text strong by another word': (c) => void (part(c, 'merge', 'review')['strong'] = false),
+  'a card that holds the shape of a GitHub token': (c) =>
+    void (part(c, 'merge', 'review')['text'] = `The review never sees ${TOKEN}.`),
+  'a card text that cites a page': (c) =>
+    void (part(c, 'merge', 'review')['text'] = 'The review runs (p. 27).'),
+  'a card text that counts scenarios': (c) =>
+    void (part(c, 'merge', 'review')['text'] = 'The review reads 436 scenarios.'),
+  'a card text with a character its font has no measure for': (c) =>
+    void (part(c, 'merge', 'review')['text'] = 'A caf\u00e9.'),
+  'a word of a card wider than its room': (c) =>
+    void (part(c, 'merge', 'review')['text'] = 'architecture'.repeat(6)),
   'a command of E1 out of the order of its cases': (c) => {
-    step(c, 'walk', 'scouts')['command'] = 'deliver';
-    step(c, 'walk', 'deliver')['command'] = 'run-step';
+    rowsOf(part(c, 'walk', 'build', 1))[0]!['command'] = 'deliver';
+    rowsOf(part(c, 'walk', 'deliver'))[0]!['command'] = 'run-step';
   },
-  'a command of E1 that its cases do not hold': (c) => void (step(c, 'walk', 'admit')['command'] = 'seal'),
-  'a job that its workflow does not hold': (c) =>
-    void ((step(c, 'merge', 'gate')['job'] as Json)['name'] = 'gate-windows'),
-  'required checks that the ruleset does not require': (c) =>
-    void ((explanation(c, 'merge')['requiredChecks'] as Json)['checks'] = ['gate-linux']),
-  'a profile drawn through another hop than its file': (c) =>
-    void ((step(c, 'walk', 'checker')['profile'] as Json)['hop'] = 'auth proxy'),
-  'an explanation taller than its cap': (c) => void (explanation(c, 'merge')['rows'] = 22),
-  'an explanation of more rows than its motion lights': (c) => void (explanation(c, 'merge')['rows'] = 23),
-  // The long job, in the pill of a note (676 units) at the first or the last lane of merge, or as the label of a hop
-  // (680) from the first lane or to the last: the lanes are 192 wide, so the pill runs past both sides only past 960
-  // and the label only past 768. Each copy runs past one side alone, and each side is refused by its own check.
-  'a word of a step past the left of the lanes': (c) => {
-    step(c, 'merge', 'gate')['lane'] = 'host';
-    (step(c, 'merge', 'gate')['job'] as Json)['name'] = withLongJob(c);
-  },
-  'a word of a step past the right of the lanes': (c) => {
-    step(c, 'merge', 'gate')['lane'] = 'main';
-    (step(c, 'merge', 'gate')['job'] as Json)['name'] = withLongJob(c);
-  },
-  'a hop of a step past the left of the lanes': (c) =>
-    void (step(c, 'merge', 'open')['job'] = { workflow: 'ci/fx-gate.yml', name: withLongJob(c) }),
-  'a hop of a step past the right of the lanes': (c) =>
-    void (step(c, 'merge', 'scheduled')['job'] = { workflow: 'ci/fx-gate.yml', name: withLongJob(c) }),
-  'explanations numbered with a gap': (c) => void (explanation(c, 'merge')['number'] = 6),
-  'an explanation of one lane': (c) =>
-    void (explanation(c, 'walk')['lanes'] = [(explanation(c, 'walk')['lanes'] as Json[])[0]]),
-  'a lane named twice': (c) =>
-    void (explanation(c, 'merge')['lanes'] as Json[]).push(
-      structuredClone((explanation(c, 'merge')['lanes'] as Json[])[0]!),
-    ),
-  'a step whose id is no identifier': (c) => void (step(c, 'walk', 'build')['id'] = 'Build it'),
-  'a step to a lane the explanation does not hold': (c) => void (step(c, 'walk', 'build')['to'] = 'cloud'),
-  'a note with a lane to go to': (c) => void (step(c, 'merge', 'gate')['to'] = 'main'),
-  'a step that marks three bricks': (c) =>
-    void (step(c, 'merge', 'gate')['bricks'] = ['fx-ship-core', 'fx-merge-core', 'fx-learn-core']),
-  'a step named twice': (c) => void (step(c, 'walk', 'checks')['id'] = 'build'),
+  'a command of E1 that its cases do not hold': (c) =>
+    void (rowsOf(part(c, 'walk', 'ask'))[1]!['command'] = 'seal'),
   'a command in an explanation that names no file of cases': (c) =>
-    void (step(c, 'merge', 'gate')['command'] = 'deliver'),
-  'a step text that cites a page': (c) =>
-    void (step(c, 'walk', 'build')['text'] = 'The builder runs (p. 27).'),
-  'an explanation title past its room': (c) => void (explanation(c, 'walk')['title'] = LONG.repeat(2).trim()),
-  'a question past its two lines': (c) => void (explanation(c, 'walk')['question'] = LONG.repeat(4).trim()),
-  'a lane label past its two lines': (c) =>
-    void ((explanation(c, 'walk')['lanes'] as Json[])[0]!['label'] = LONG.trim()),
-  'a mark of a step past its room': (c) => {
-    // Five gaps on the roadmap, so the brick is valid and its mark alone is too wide.
-    c.roadmap.push(
-      { mark: 'gap', id: 'Z-12', label: 'A third gap' },
-      { mark: 'gap', id: 'Z-13', label: 'A fourth gap' },
-    );
-    brick(c, 'fx-learn-gap')['gap'] = ['Z-1', 'Z-2', 'Z-11', 'Z-12', 'Z-13'];
-    step(c, 'merge', 'gate')['bricks'] = ['fx-learn-gap'];
+    void rowsOf(part(c, 'merge', 'answer')).push({ command: 'deliver', to: 'delivers' }),
+  'a job that its workflow does not hold': (c) =>
+    void ((rowsOf(part(c, 'merge', 'answer'))[0]!['job'] as Json)['name'] = 'gate-windows'),
+  'a script that package.json does not hold': (c) =>
+    void (rowsOf(part(c, 'merge', 'land', 1))[0]!['script'] = 'fx-fly'),
+  'a row that names two things': (c) => void (rowsOf(part(c, 'merge', 'land', 1))[0]!['command'] = 'deliver'),
+  'a row that names nothing': (c) => void delete rowsOf(part(c, 'merge', 'land', 1))[0]!['script'],
+  'a hop typed on the row of a profile': (c) =>
+    void (rowsOf(part(c, 'walk', 'rooms'))[0]!['to'] = 'host proxy'),
+  'a token typed on the row of a profile': (c) =>
+    void (rowsOf(part(c, 'walk', 'rooms'))[0]!['holds'] = 'no token'),
+  'a profile no file holds': (c) => void (nodesOf(part(c, 'walk', 'build'))[1]!['profile'] = 'fx-absent'),
+  'a profile that reaches a port the reader does not know': (c) =>
+    rewrite(c, FX_CHECKER, () => profileOf(['127.0.0.1:${otherPort}'])),
+  'a profile that reaches two ports of the host': (c) =>
+    rewrite(c, FX_CHECKER, () => profileOf(['127.0.0.1:${brokerPort}', '127.0.0.1:${callbackPort}'])),
+  'a profile that holds a token the reader does not know': (c) =>
+    rewrite(c, FX_CHECKER, () => profileOf([], '${otherToken}')),
+  'a ruleset that requires no check': (c) => rewrite(c, FX_RULESET, () => '{"rules": []}'),
+  'a ruleset that requires a check longer than the card': (c) =>
+    rewrite(c, FX_RULESET, (text) => text.replace('gate-macos', `gate-${'macos-'.repeat(9)}x`)),
+  'a flow of four holders': (c) =>
+    void nodesOf(part(c, 'merge', 'open')).push({ name: 'Main', lines: ['waits'] }),
+  'a flow of three holders with a word on its way': (c) => void (part(c, 'merge', 'open')['go'] = 'a push'),
+  'a holder of three lines': (c) =>
+    void (nodesOf(part(c, 'walk', 'build'))[0]!['lines'] = ['one', 'two', 'three']),
+  'a holder whose name is wider than its frame': (c) =>
+    void (nodesOf(part(c, 'walk', 'build'))[0]!['name'] = 'The whole host'),
+  'a track of one point': (c) => void (part(c, 'merge', 'land')['points'] as Json[]).splice(1),
+  'a point of a track where a person is not true': (c) =>
+    void ((part(c, 'merge', 'land')['points'] as Json[])[1]!['person'] = 'owner'),
+  'two points of a track whose words touch': (c) => {
+    const points = part(c, 'merge', 'land')['points'] as Json[];
+    points[1]!['under'] = 'approves the whole change and then merges';
   },
+  'a sheet of seven lines': (c) =>
+    void ((part(c, 'walk', 'deliver', 1)['sheets'] as Json[])[0]!['lines'] = [...'abcdefg']),
+  'a stop past its line': (c) => void (card(c, 'merge', 'answer')['stop'] = LONG.trim()),
+  'explanations numbered with a gap': (c) => void (explanation(c, 'merge')['number'] = 6),
+  'an explanation title past its room': (c) => void (explanation(c, 'walk')['title'] = [LONG.trim()]),
+  'an explanation title of three lines': (c) =>
+    void (explanation(c, 'walk')['title'] = ['one', 'two', 'three']),
   // The files of the tree the views read, and the room of the drawing.
   'the shapes of a credential unreadable': (c) => {
     const read = c.readText;
@@ -1429,10 +1444,44 @@ const BREAKS: Record<string, (c: Copy) => void> = {
     ]),
 };
 
-When('the explanation {string} has two free rows at its end', function (id: string) {
-  const e = explanation(copy(this), id);
-  e['rows'] = (e['rows'] as number) + 2;
+When(
+  'the profile "fx-checker" of the copy reaches {string} and holds {string}',
+  function (domains: string, key: string) {
+    const list = domains === '' ? [] : domains.split(' ');
+    rewrite(copy(this), FX_CHECKER, () => profileOf(list, key === '' ? undefined : key));
+  },
+);
+
+When('the ruleset of the copy requires {string} and {string}', function (one: string, two: string) {
+  const checks = [{ context: one }, { context: two }];
+  const rule = { type: 'required_status_checks', parameters: { required_status_checks: checks } };
+  rewrite(copy(this), FX_RULESET, () => JSON.stringify({ rules: [{ type: 'deletion' }, rule] }));
 });
+
+/** The texts of a card of a view the copy gives, in the order the image draws them. */
+function textsOfCard(c: Copy, path: string, id: string): string[] {
+  const svg = views(c).get(path);
+  assert.ok(svg, `the copy gives no view ${path}`);
+  const from = svg.indexOf(`<g id="card-${id}"`);
+  assert.ok(from > 0, `no card ${id} in ${path}`);
+  return drawnTexts(svg.slice(from, svg.indexOf('\n</g>\n</g>\n', from))).map((t) => t.words);
+}
+
+Then(
+  'the card {string} of the view {string} the copy gives draws one row: {}',
+  function (id: string, path: string, row: string) {
+    // The number, the tag and the title of the card, then its one row.
+    assert.equal(textsOfCard(copy(this), path, id).slice(3).join(', '), row);
+  },
+);
+
+Then(
+  'the card {string} of the view {string} the copy gives ends with the texts:',
+  function (id: string, path: string, table: { raw(): string[][] }) {
+    const words = table.raw().map(([word]) => word!);
+    assert.deepEqual(textsOfCard(copy(this), path, id).slice(-words.length), words);
+  },
+);
 
 When('the copy of the files is broken with {}', function (defect: string) {
   const change = BREAKS[defect];
@@ -1478,30 +1527,6 @@ const CHANGES: Record<string, (c: Copy) => void> = {
     c.bricks.delete('fx-learn-core.json');
     (c.overview['reflect'] as Json)['core'] = 'fx-learn-gap';
   },
-  'a new step in the first free row of E2': (c) => {
-    const e = explanation(c, 'merge');
-    const row = (e['rows'] as number) - 2;
-    (e['steps'] as Json[]).push({
-      id: 'added-one',
-      row,
-      lane: 'host',
-      kind: 'note',
-      text: 'One more step.',
-      paths: ['tools/fx-ship/src/ship.ts'],
-    });
-  },
-  'another new step in the free row after it in E2': (c) => {
-    const e = explanation(c, 'merge');
-    const row = (e['rows'] as number) - 1;
-    (e['steps'] as Json[]).push({
-      id: 'added-two',
-      row,
-      lane: 'host',
-      kind: 'note',
-      text: 'Another step.',
-      paths: ['tools/fx-ship/src/ship.ts'],
-    });
-  },
   'a new sentence for the brick fx-merge-core': (c) =>
     void (brick(c, 'fx-merge-core')['text'] = 'The operator approves the Plan.'),
   'the brick fx-check-na removed': (c) => void c.bricks.delete('fx-check-na.json'),
@@ -1525,25 +1550,31 @@ const CHANGES: Record<string, (c: Copy) => void> = {
     delete b['evidence'];
     delete b['beyond'];
   },
-  'a new text for the step gate of E2': (c) =>
-    void (step(c, 'merge', 'gate')['text'] = 'The gate runs from the pull request.'),
-  'a new text for the step review of E2': (c) =>
-    void (step(c, 'merge', 'review')['text'] = 'The Claude review runs from the pull request.'),
-  'a new text for the step deliver of E1': (c) =>
-    void (step(c, 'walk', 'deliver')['text'] = 'The operator reads the pull request.'),
-  'a new step in a new last row of E1': (c) => {
-    const e = explanation(c, 'walk');
-    const row = e['rows'] as number;
-    e['rows'] = row + 1;
-    (e['steps'] as Json[]).push({
-      id: 'added-step',
-      row,
-      lane: 'operator',
-      kind: 'note',
-      text: 'A step added by a pull request.',
+  'a new text for the card answer of E2': (c) =>
+    void (rowsOf(part(c, 'merge', 'answer'))[0]!['to'] = 'The gate runs from main.'),
+  'a new text for the card review of E2': (c) =>
+    void (part(c, 'merge', 'review')['text'] = 'The review runs from the files of main.'),
+  'a new row in the card answer of E2': (c) =>
+    void rowsOf(part(c, 'merge', 'answer')).push({ from: 'a lane', to: 'one more' }),
+  'a new line of text at the foot of the card land of E2': (c) =>
+    void rowsOf(part(c, 'merge', 'land', 1)).push({ from: 'a tag', to: 'one more' }),
+  'a longer question for E2, of one more line': (c) =>
+    void (explanation(c, 'merge')['question'] =
+      'What runs on the forge of the synthetic model, and what stops it on its way?'),
+  'a longer footer for E2, of one more line': (c) =>
+    void (explanation(c, 'merge')['footer'] =
+      'Drawn from explain/merge.json of the synthetic model, for the scenarios alone.'),
+  'a new card at the end of E1': (c) =>
+    void (explanation(c, 'walk')['cards'] as Json[]).push({
+      id: 'added-card',
+      zone: 'operator',
+      tag: 'ADDED',
+      title: 'One more card',
+      parts: [{ kind: 'text', text: 'A card added by a pull request.' }],
       paths: ['plugins/fx/lib/commands.mjs'],
-    });
-  },
+    }),
+  'a new text for the card ask of E1': (c) =>
+    void (rowsOf(part(c, 'walk', 'ask'))[0]!['to'] = 'The operator writes.'),
 };
 
 interface Merge {

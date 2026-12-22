@@ -190,14 +190,19 @@ export function measure(content: string, role: PaperRole, scale: Scale = TYPE): 
 }
 
 /** Wrap `content` in lines no wider than `room`, words kept whole; undefined when a word alone does not fit or cannot be measured. */
-export function wrapRole(content: string, room: number, role: PaperRole): string[] | undefined {
+export function wrapRole(
+  content: string,
+  room: number,
+  role: PaperRole,
+  scale: Scale = TYPE,
+): string[] | undefined {
   const lines: string[] = [];
   let line = '';
   for (const word of content.split(/\s+/).filter((w) => w !== '')) {
-    const alone = measure(word, role);
+    const alone = measure(word, role, scale);
     if (alone === undefined || alone > room) return undefined;
     const candidate = line === '' ? word : `${line} ${word}`;
-    if (measure(candidate, role)! <= room) line = candidate;
+    if (measure(candidate, role, scale)! <= room) line = candidate;
     else {
       lines.push(line);
       line = word;

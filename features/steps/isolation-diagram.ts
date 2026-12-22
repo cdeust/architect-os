@@ -44,8 +44,8 @@ type ListName = 'writes' | 'closes' | 'reaches';
 const REGENERATE = 'npm run diagram:isolation';
 
 // The views of docs/diagrams/ the static reading checks, as features/scripts/architecture-loop.py takes them: the
-// generated views by position, the setup overview, the view the three repositories share and the explanation of one
-// feature by the flag that names their role.
+// views that mark their bricks by position; the views that say how the loop works, which mark none, the setup overview
+// and the explanation of one feature by the flag that names their role.
 const CATALOGUE = 'docs/diagrams/architecture.svg';
 const OVERVIEW = 'docs/diagrams/overview.svg';
 const FEATURE = 'docs/diagrams/explain/e2e-feature.svg';
@@ -60,18 +60,18 @@ const SETUP = 'docs/diagrams/setup-overview.svg';
 const PLAYBOOK = 'docs/diagrams/playbook.svg';
 // The view the three repositories share, held equal to its files by features/arch/three-repositories-diagram.feature.
 const TOGETHER = 'docs/diagrams/three-repositories.svg';
-const GENERATED = [OVERVIEW, ...EXPLANATIONS, CATALOGUE];
+const MARKED = [OVERVIEW, CATALOGUE];
+const UNMARKED = [TOGETHER, ...EXPLANATIONS];
 
 function loopArguments(replace: Record<string, string> = {}): string[] {
   const at = (path: string) => replace[path] ?? path;
   return [
     '-B',
     'features/scripts/architecture-loop.py',
-    ...GENERATED.map(at),
+    ...MARKED.map(at),
+    ...UNMARKED.flatMap((path) => ['--unmarked', at(path)]),
     '--setup',
     at(SETUP),
-    '--together',
-    at(TOGETHER),
     '--feature',
     at(FEATURE),
   ];
@@ -94,7 +94,7 @@ Then(
       assert.ok(heading >= 0, `the README holds no heading "${question}"`);
       assert.ok(readme.indexOf(`](${path})`, heading) > heading, `${path} is not under its question`);
     }
-    for (const diagram of [SETUP, TOGETHER, ...GENERATED, PLAYBOOK])
+    for (const diagram of [SETUP, ...MARKED, ...UNMARKED, PLAYBOOK])
       assert(statSync(join(ROOT, diagram)).isFile());
     assert(statSync(join(ROOT, IMAGE_FILE)).isFile());
     execFileSync('python3', loopArguments(), { cwd: ROOT });
@@ -720,7 +720,7 @@ function refuseBrokenOverview(
   reason: string,
   mutate: (source: string) => string,
 ): void {
-  assert.ok([SETUP, TOGETHER, ...GENERATED].includes(overview), `not a view of the README: ${overview}`);
+  assert.ok([SETUP, ...MARKED, ...UNMARKED].includes(overview), `not a view of the README: ${overview}`);
   execFileSync('python3', loopArguments(), { cwd: ROOT });
   const dir = mkdtempSync(join(tmpdir(), 'architecture-overview-'));
   world.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));

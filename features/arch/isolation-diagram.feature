@@ -321,7 +321,9 @@ Feature: the image of the profiles is produced from the profile files, the image
       | docs/diagrams/overview.svg          | a dash on the path of a marker | <defs><marker id="z"><path d="M0 5L100 5" stroke="#0969da" stroke-dasharray="5 4"/></marker></defs> | a dash on path, which a marker draws on every shape that names it |
       | docs/diagrams/overview.svg          | a dash on a marker | <defs><marker id="z" stroke-dasharray="5 4"><path d="M0 5L100 5"/></marker></defs> | a dash on marker, which a marker draws on every shape that names it |
       | docs/diagrams/overview.svg          | a dash on the definitions | <defs stroke-dasharray="5 4"><marker id="z"><path d="M0 5L100 5"/></marker></defs> | a dash on defs, which a marker draws on every shape that names it |
-      | docs/diagrams/explain/pr-to-main.svg | a gap mark without its id | <g data-status="gap"><text data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600">gap</text></g> | gap badge |
+      | docs/diagrams/overview.svg          | a gap mark without its id | <g data-status="gap"><text data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600">gap</text></g> | gap badge |
+      | docs/diagrams/explain/pr-to-main.svg | the mark of a brick in an explanation | <g id="m" data-status="ready"/> | holds the mark of a brick |
+      | docs/diagrams/three-repositories.svg | the mark of a brick in the shared view | <g id="m" data-status="next"/> | holds the mark of a brick |
       | docs/diagrams/setup-overview.svg    | a status drawn with a character of no width | <text data-type-role="brick-text" font-size="15">re&#8203;ady</text> | U+200B |
       | docs/diagrams/setup-overview.svg    | a status drawn with a joiner | <text data-type-role="brick-text" font-size="15">rea&#8205;dy</text> | U+200D |
       | docs/diagrams/setup-overview.svg    | a status drawn with a word joiner | <text data-type-role="brick-text" font-size="15">n&#8288;ext</text> | U+2060 |

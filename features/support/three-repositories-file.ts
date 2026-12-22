@@ -2,8 +2,8 @@ import { join } from 'node:path';
 import { ARCHITECTURE_DIR, Reader } from './architecture-files.js';
 
 // docs/diagrams/architecture/three-repositories.json read against its schema (journal §409): the words of the view that
-// shows one request crossing architect-os, Spec and Codebase, station by station. The example it draws is one dated
-// replay, so its numbers are frozen with its date; the models that plan are not in the file, they are read from
+// shows one request crossing architect-os, Spec and Codebase, station by station. The names it draws come from one
+// accepted intent; the models that plan are not in the file, they are read from
 // tools/plan/models.json, and a bump there makes the committed view stale until it is drawn again.
 
 export const TOGETHER_FILE = join(ARCHITECTURE_DIR, 'three-repositories.json');
@@ -50,7 +50,6 @@ export interface Together {
   };
   github: Station & {
     steps: { name: string; under: string | undefined; person: boolean }[];
-    limit: string;
   };
   seal: string;
   example: string[];
@@ -118,7 +117,7 @@ export function readTogether(value: unknown, models: unknown, reasons: string[])
   if (approveHead.title.toLowerCase() !== counted)
     r.fail(`approve.title is not "${counted}", what its merges hold`);
   const [build, buildHead] = station('build', ['rooms', 'back', 'key', 'hosted']);
-  const [github, githubHead] = station('github', ['steps', 'limit']);
+  const [github, githubHead] = station('github', ['steps']);
 
   return {
     kicker: text(root, 'kicker', 'the view'),
@@ -186,10 +185,9 @@ export function readTogether(value: unknown, models: unknown, reasons: string[])
         person:
           o['person'] !== undefined && r.oneOf(o['person'], `github.steps[${i}].person`, ['yes']) === 'yes',
       })),
-      limit: text(github, 'limit', 'github'),
     },
     seal: text(root, 'seal', 'the view'),
-    example: texts(root, 'example', 'the view', 4),
+    example: texts(root, 'example', 'the view', 1),
   };
 }
 
