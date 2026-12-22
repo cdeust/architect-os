@@ -210,7 +210,7 @@ label = 19 mono
 <text x="194" y="1151" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Stops if</text>
 <text x="275.3" y="1151" data-type-role="brick-text" font-size="20" fill="#4b4038">it is not the attested release</text>
 </g>
-<g id="spec" role="img" aria-label="3. Asks. The host calls models.. Stops if a verdict or the review refuses it.">
+<g id="spec" role="img" aria-label="3. Asks. The host calls models.. Stops if the last review refuses it.">
 <rect x="125" y="1217" width="574" height="552" rx="22" fill="#e2ddd6"/>
 <rect x="122" y="1210" width="574" height="552" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <circle cx="58" cy="1254" r="25" fill="#f8f7f2" stroke="#674f8d" stroke-width="3.5"/>
@@ -268,7 +268,7 @@ label = 19 mono
 <path d="M165 1714L175 1714L182 1721L182 1731L175 1738L165 1738L158 1731L158 1721Z" fill="#845b00"/>
 <path d="M165 1726L175 1726" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="194" y="1733" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Stops if</text>
-<text x="275.3" y="1733" data-type-role="brick-text" font-size="20" fill="#4b4038">a verdict or the review refuses it</text>
+<text x="275.3" y="1733" data-type-role="brick-text" font-size="20" fill="#4b4038">the last review refuses it</text>
 </g>
 <g id="approve" role="img" aria-label="4. Three merges, seven files. Stops if one byte differs from what you read.">
 <rect x="125" y="1799" width="574" height="306" rx="22" fill="#e2ddd6"/>

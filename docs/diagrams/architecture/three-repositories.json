@@ -32,7 +32,7 @@
   "spec": {
     "tag": "SPEC · NO API KEY",
     "title": "Asks. The host calls models.",
-    "stop": "a verdict or the review refuses it",
+    "stop": "the last review refuses it",
     "ask": "asks",
     "reply": "reply",
     "calls": "calls",
