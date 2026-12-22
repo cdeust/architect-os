@@ -1,4 +1,5 @@
 // The ports of the watch (docs/design/anthropic-watch.md §3 and §5).
+import type { GateJob, GateRun } from './gate-runs.js';
 
 /** Why a source cannot be read: a closed list of fixed strings, never an error text nor anything read from a source. */
 export type Reason =
@@ -25,4 +26,14 @@ export interface Files {
   exists(path: string): boolean;
   /** Writes the file, creating the folders above it. */
   write(path: string, text: string): void;
+}
+
+/** The runs the CI system kept of this repository. A read it refuses, or cannot read whole, throws a `BandsRefusal`. */
+export interface CiRuns {
+  /** The runs of a workflow file created from one UTC day to another, both included. */
+  runs(workflow: string, from: string, to: string): Promise<readonly GateRun[]>;
+  /** The conclusion of one attempt of a run. */
+  conclusion(run: string, attempt: number): Promise<string | null>;
+  /** The jobs of every attempt of a run. */
+  jobs(run: string): Promise<readonly GateJob[]>;
 }

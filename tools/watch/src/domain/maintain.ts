@@ -1,6 +1,7 @@
 // Maintain (journal, §238): what a scheduled run found becomes, by the tiers of `tools/watch/maintain.json`, a line of
 // its log, a read-only diagnosis the operator owes, or an intent left in a queue the operator triages. Never more: the
-// tiers hold no route to a pull request and no session the operator did not start.
+// tiers of that file hold no route to a pull request and no session the operator did not start. The control bands
+// (`bands.yaml`, §406) have tiers of their own, and leave their intent in the same queue through the same writer.
 
 /** What a schema makes of a parsed file: the value, or a refusal. */
 export type Parsed<T> = { ok: true; value: T } | { ok: false };
@@ -13,7 +14,7 @@ export type TierName = (typeof TIERS)[number];
 export const RESULTS = ['success', 'failure', 'cancelled', 'skipped'] as const;
 export type Result = (typeof RESULTS)[number];
 
-/** The text of the queued intent for one detector: fixed text from the committed file, by title of the form. */
+/** The text of a queued intent, by title of the form: fixed text from a committed file, or a quoted answer (§406). */
 export interface QueuedText {
   readonly title: string;
   /** Free fields of the form (those without a closed list), by label. */
@@ -87,7 +88,6 @@ export function tierOf(detector: Detector, result: Result, finding?: Finding): T
 const own = (record: Readonly<Record<string, string>>, key: string): string | undefined =>
   Object.hasOwn(record, key) ? record[key] : undefined;
 
-type Intent = QueueDetector['intent'];
 type HeldField = FormView['fields'][number] & { readonly hold: string | undefined };
 
 /**
@@ -95,7 +95,7 @@ type HeldField = FormView['fields'][number] & { readonly hold: string | undefine
  * title the intent names is the form's own. A form with no value it refuses to plan would let the queue hand over an
  * intent the host plans as it is.
  */
-function heldFields(form: FormView, text: Intent): HeldField[] {
+function heldFields(form: FormView, text: QueuedText): HeldField[] {
   const labels = new Set(form.fields.map(({ label }) => label));
   for (const label of Object.keys(text.fields))
     if (!labels.has(label)) throw new MaintainRefusal('MAINTAIN_FIELD_UNKNOWN', label);
@@ -111,7 +111,7 @@ function heldFields(form: FormView, text: Intent): HeldField[] {
 }
 
 /** The line of each field: the intent's own text, or the held value of a closed list, which the intent may not set. */
-function fieldLines(fields: readonly HeldField[], text: Intent): string[] {
+function fieldLines(fields: readonly HeldField[], text: QueuedText): string[] {
   const lines: string[] = [];
   for (const { label, required, values, hold } of fields) {
     if (values !== undefined && Object.hasOwn(text.fields, label))
@@ -123,21 +123,19 @@ function fieldLines(fields: readonly HeldField[], text: Intent): string[] {
   return lines;
 }
 
-/** The evidence of the intent: the run that detected it. */
-function evidenceOf(detector: QueueDetector, facts: RunFacts): string {
+/** The evidence of the intent of a detector: the run that detected it. */
+export function evidenceOf(detector: QueueDetector, facts: RunFacts): string {
   const attempt = facts.attempt === undefined ? '' : `, attempt ${facts.attempt}`;
   return `Detected by ${detector.workflow}, job ${detector.job}, run ${facts.run}${attempt}, on ${facts.day}.`;
 }
 
 /**
- * The queued intent of a detector, in the form's order: `# <heading>: <title>`, the field lines, then each part. A
+ * A queued intent, in the form's order: `# <heading>: <title>`, the field lines, then each part. A
  * field with a closed list takes the first value the form does not accept, so the host will not plan the intent until
  * the operator moves it to an accepted one.
  */
-export function queuedIntent(form: FormView, detector: QueueDetector, facts: RunFacts): string {
-  const text = detector.intent;
+export function queuedIntent(form: FormView, text: QueuedText, evidence: string): string {
   const lines = [`# ${form.heading}: ${text.title}`, '', ...fieldLines(heldFields(form, text), text)];
-  const evidence = evidenceOf(detector, facts);
   for (const { title, required } of form.sections) {
     const paragraphs = [own(text.sections, title), title === text.evidence ? evidence : undefined].filter(
       (paragraph) => paragraph !== undefined,

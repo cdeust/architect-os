@@ -54,10 +54,25 @@ function token(job: RawJob): string {
     .join(' ');
 }
 
+/** Denied; or each call of the shell held by the managed guard that lets one command through; else allowed. */
 function shell(settings: Record<string, unknown>): string {
   const deny = ((settings['permissions'] as Record<string, unknown> | undefined)?.['deny'] ??
     []) as unknown[];
-  return deny.includes('Bash') ? 'denied' : 'allowed';
+  if (deny.includes('Bash')) return 'denied';
+  const before = (
+    settings['hooks'] as Record<string, { matcher?: string; hooks?: Record<string, unknown>[] }[]> | undefined
+  )?.['PreToolUse'];
+  const guarded = before?.some(
+    ({ matcher, hooks: each }) =>
+      matcher === '^Bash$' &&
+      each?.some(
+        (hook) =>
+          hook['onFailure'] === 'block' &&
+          Array.isArray(hook['args']) &&
+          hook['args'].at(-1) === '/etc/claude-code/run-view-guard.py',
+      ),
+  );
+  return guarded === true ? 'gh run view alone' : 'allowed';
 }
 
 /** No hook; or managed hooks alone, each started by `/usr/bin/env -i` without a shell; else hooks that inherit. */
@@ -161,10 +176,11 @@ const permissionsOf = (tree: Tree, file: string, id: string) =>
   (job(tree, file, id) as Record<string, unknown>)['permissions'] as Record<string, string>;
 const denyOf = (tree: Tree, file: string) =>
   (tree.settings[file]!['permissions'] as Record<string, unknown>)['deny'] as string[];
-const botHook = (tree: Tree) =>
-  (tree.settings['claude.yml']!['hooks'] as Record<string, { hooks: Record<string, unknown>[] }[]>)[
+const managedHook = (tree: Tree, file: string) =>
+  (tree.settings[file]!['hooks'] as Record<string, { matcher: string; hooks: Record<string, unknown>[] }[]>)[
     'PreToolUse'
-  ]![0]!.hooks[0]!;
+  ]![0]!;
+const botHook = (tree: Tree) => managedHook(tree, 'claude.yml').hooks[0]!;
 
 const BREAKS: Record<string, (tree: Tree) => void> = {
   'whose review job may write a comment': (tree) => {
@@ -210,6 +226,32 @@ const BREAKS: Record<string, (tree: Tree) => void> = {
   },
   'whose bot lets other hooks run': (tree) => {
     delete tree.settings['claude.yml']!['allowManagedHooksOnly'];
+  },
+  'whose diagnosis may write contents': (tree) => {
+    permissionsOf(tree, 'bands.yml', 'diagnose')['contents'] = 'write';
+  },
+  'whose diagnosis has no guard of the shell': (tree) => {
+    delete tree.settings['bands.yml']!['hooks'];
+  },
+  'whose diagnosis guards another tool than the shell': (tree) => {
+    managedHook(tree, 'bands.yml').matcher = '^Read$';
+  },
+  'whose diagnosis goes on when its guard fails': (tree) => {
+    delete managedHook(tree, 'bands.yml').hooks[0]!['onFailure'];
+  },
+  'whose diagnosis guard inherits the environment': (tree) => {
+    managedHook(tree, 'bands.yml').hooks[0]!['args'] = [
+      '/usr/bin/python3',
+      '-I',
+      '/etc/claude-code/run-view-guard.py',
+    ];
+  },
+  'whose revert job runs the model': (tree) => {
+    const revert = job(tree, 'bands.yml', 'revert');
+    revert.steps = [
+      ...stepsOf(revert),
+      { uses: 'anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c' },
+    ];
   },
   'with a .mcp.json at its root': (tree) => {
     tree.projectServers = true;

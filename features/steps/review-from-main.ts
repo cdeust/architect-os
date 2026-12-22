@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import type { DataTable } from '@cucumber/cucumber';
 import { parse } from 'yaml';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
+import { BANDS_BREAKS, checkBandsCaller } from './bands-caller.js';
 import { assertBuildCaller, assertBuildDelivery } from './build-jobs.js';
 
 /**
@@ -173,6 +174,8 @@ const DELIVERY_KEY = 'AOS_DELIVERY_APP_PRIVATE_KEY';
 const STAGE_DELIVERY = 'stage-delivery.yml';
 const PULL_REQUEST_DELIVERY = 'pull-request-delivery.yml';
 const BUILD_DELIVERY = 'build-delivery.yml';
+/** The control bands (docs/design/journal/406.md): the one caller of the session's entry to the App. */
+const BANDS = 'bands.yml';
 const DELIVERY_CALL = './.github/workflows/stage-delivery.yml';
 const DELIVERY_SECRET = { [DELIVERY_KEY]: '${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}' };
 const MAIN = "github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/main'";
@@ -215,8 +218,8 @@ function assertIntentCaller(doc: Workflow): void {
 }
 
 /**
- * The session's entry to the App (docs/design/journal/404.md): the owner alone, from main, in the delivery
- * environment, with a token that writes pull requests of this repository and nothing else. Every input reaches the
+ * The session's entry to the App (docs/design/journal/404.md): the owner alone, or bands.yml for a draft (406.md),
+ * from main, in the delivery environment, with a token that writes pull requests of this repository and nothing else. Every input reaches the
  * script by its environment.
  */
 function assertPullRequestDelivery(doc: Workflow): void {
@@ -235,11 +238,21 @@ function assertPullRequestDelivery(doc: Workflow): void {
           draft: { description: 'Open as a draft', type: 'boolean', default: false },
         },
       },
+      workflow_call: {
+        inputs: {
+          branch: { type: 'string', required: true },
+          head_sha: { type: 'string', required: true },
+          title: { type: 'string', required: true },
+          body: { type: 'string', required: true },
+          draft: { type: 'boolean', required: true },
+        },
+        secrets: { [DELIVERY_KEY]: { required: true } },
+      },
     },
     permissions: {},
     jobs: {
       publish: {
-        if: "github.repository == 'cdeust/architect-os' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.ref == 'refs/heads/main'",
+        if: PULL_REQUEST_PUBLISHER,
         permissions: {},
         environment: 'delivery',
         'runs-on': 'ubuntu-24.04',
@@ -277,6 +290,15 @@ function assertPullRequestDelivery(doc: Workflow): void {
     },
   });
 }
+
+const PULL_REQUEST_PUBLISHER = [
+  MAIN,
+  "&& ((github.workflow_ref == 'cdeust/architect-os/.github/workflows/pull-request-delivery.yml@refs/heads/main'",
+  '&& github.actor == github.repository_owner',
+  '&& github.triggering_actor == github.repository_owner)',
+  "|| (github.workflow_ref == 'cdeust/architect-os/.github/workflows/bands.yml@refs/heads/main'",
+  '&& inputs.draft == true))',
+].join(' ');
 
 // The loop may only forward this key to the local delivery workflow. Other jobs still see rule IDs alone.
 function checkSpecCaller(doc: Workflow): void {
@@ -438,7 +460,7 @@ function assertDelivery(doc: Workflow, stage: boolean): void {
  * The rule of the default branch for the workflow files given: the events of each file that names a secret or asks
  * for an identity token. Only the closed delivery contract above can name the delivery App key.
  * No file takes a stored model credential. The rule of the reviews is named only by a file that
- * workflow_run starts; the rule of the bot, only by one that a comment or an issue starts. Such a file, and every
+ * workflow_run starts, or by the control bands; the rule of the bot, only by one that a comment or an issue starts. Such a file, and every
  * file that default-branch events alone start, checks out nothing but the commit of its run and names no
  * environment; its action is given the token of its job, so the identity token is exchanged for the model alone.
  */
@@ -448,8 +470,10 @@ function eventsOfPrivileged(files: Record<string, string>): Record<string, strin
     const doc = parse(text) as Workflow;
     const events = Object.keys(doc.on).sort();
     if (file === 'loop-stage.yml') checkSpecCaller(doc);
+    if (file === BANDS) checkBandsCaller(doc.on, doc.jobs, MAIN, DELIVERY_SECRET);
     const secrets = secretsOf(doc);
-    const fromDefault = events.every((event) => DEFAULT_BRANCH_EVENTS.includes(event));
+    // A run by hand names its branch: checkBandsCaller holds the control bands to main, so they follow the same rules.
+    const fromDefault = file === BANDS || events.every((event) => DEFAULT_BRANCH_EVENTS.includes(event));
     const credentials = [
       ...secrets.filter((name) => !RULE_IDENTIFIER.test(name)),
       ...keys(doc).filter((key) => STORED_CREDENTIAL.test(key)),
@@ -467,7 +491,8 @@ function eventsOfPrivileged(files: Record<string, string>): Record<string, strin
     else if (delivery) assertDelivery(doc, file === STAGE_DELIVERY);
     assert.deepEqual(credentials, delivery ? [DELIVERY_KEY] : [], `${file} names an unexpected credential`);
     if (secrets.some((name) => WORKFLOW_RUN_RULE.test(name))) {
-      assert.deepEqual(events, ['workflow_run'], `${file} requires the trusted workflow_run event`);
+      const trusted = file === BANDS ? ['schedule', 'workflow_dispatch'] : ['workflow_run'];
+      assert.deepEqual(events, trusted, `${file} requires the events its rule accepts`);
     }
     if (secrets.some((name) => BOT_RULE.test(name))) {
       assert.deepEqual(events, BOT_EVENTS, `${file} exchanges under the rule of the bot`);
@@ -572,7 +597,20 @@ const MAIN_BREAKS: Record<string, (yaml: string) => string> = {
   'that grants content writes to the stage App': (yaml) =>
     at(yaml, 'permission-contents: read', 'permission-contents: write'),
   'without the condition on who runs it again': (yaml) =>
-    at(yaml, '      && github.triggering_actor == github.repository_owner\n', ''),
+    at(
+      yaml,
+      '      && github.actor == github.repository_owner\n      && github.triggering_actor == github.repository_owner)',
+      '      && github.actor == github.repository_owner)',
+    ),
+  'that any workflow of main may call': (yaml) =>
+    at(
+      yaml,
+      "(github.workflow_ref == 'cdeust/architect-os/.github/workflows/bands.yml@refs/heads/main'\n      && ",
+      '(',
+    ),
+  'that a called workflow may use for a request ready to merge': (yaml) =>
+    at(yaml, '      && inputs.draft == true))', '      ))'),
+  ...BANDS_BREAKS,
   'that writes an input into its shell': (yaml) =>
     at(yaml, 'git/ref/heads/$BRANCH', 'git/ref/heads/${{ inputs.branch }}'),
   'that covers every installed repository': (yaml) => at(yaml, '          repositories: architect-os\n', ''),
@@ -1592,6 +1630,7 @@ Then('the writer stops with one named line and no traceback', function () {
 /** .github/claude/models.json and its reader. */
 const MODELS = '.github/claude/models.json';
 const SESSIONS: Record<string, string> = {
+  'bands.yml': 'bands',
   'claude.yml': 'bot',
   'claude-review.yml': 'review',
   'claude-security-review.yml': 'security-review',

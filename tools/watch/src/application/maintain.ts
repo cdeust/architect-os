@@ -2,6 +2,7 @@
 // `tools/watch/maintain.json`. Every detector gets its dated line (record); a failure climbs to the tier the file
 // names: a diagnosis the operator owes, or an intent held in the queue for the operator's triage.
 import {
+  evidenceOf,
   MaintainRefusal,
   queuedIntent,
   tierOf,
@@ -83,16 +84,21 @@ export function maintain(run: MaintainRun): void {
   if (unknownFinding !== undefined) throw new MaintainRefusal('MAINTAIN_FINDING_UNKNOWN', unknownFinding);
   if (missing !== undefined) throw new MaintainRefusal('MAINTAIN_DETECTOR_MISSING', missing.id);
   if (scheduled.length === 0) return;
-  const form = readJson(run.repository, intentFormPath(), run.parseForm, 'MAINTAIN_FORM_MISSING');
+  const form = loadForm(run.repository, run.parseForm);
   const prepared = scheduled.map((detector) => ({
     id: detector.id,
     path: `${detector.id}.intent.md`,
-    text: queuedIntent(form, detector, run.facts),
+    text: queuedIntent(form, detector.intent, evidenceOf(detector, run.facts)),
   }));
   for (const { id, path, text } of prepared) {
     run.queue.write(path, text);
     run.record(`queue ${id} held for the operator's triage: ${path}`);
   }
+}
+
+/** The intent form of the Plan, refused by name when it is absent or not in its shape. */
+export function loadForm(repository: Files, parse: (raw: unknown) => Parsed<FormView>): FormView {
+  return readJson(repository, intentFormPath(), parse, 'MAINTAIN_FORM_MISSING');
 }
 
 /** Records the outcome of every detector, in configuration order, and returns those whose intent is queued. */

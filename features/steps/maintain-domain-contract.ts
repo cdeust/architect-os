@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { loadTiers, maintain, type MaintainRun } from '../../tools/watch/src/application/maintain.js';
 import {
+  evidenceOf,
   MaintainRefusal,
   queuedIntent,
   type Detector,
@@ -235,7 +236,7 @@ Then(
 
 Then('the held intent includes the prescribed fields and paragraphs in form order', () => {
   assert.equal(
-    queuedIntent(form, audit, facts),
+    queuedIntent(form, audit.intent, evidenceOf(audit, facts)),
     [
       '# Intent: Review advisories',
       '',
@@ -310,7 +311,7 @@ Then('a queued intent with {} is refused as {string}', (condition: string, reaso
     default:
       assert.fail(condition);
   }
-  assert.throws(() => queuedIntent(chosenForm, detector, facts), {
+  assert.throws(() => queuedIntent(chosenForm, detector.intent, evidenceOf(detector, facts)), {
     constructor: MaintainRefusal,
     message: reason,
   });
