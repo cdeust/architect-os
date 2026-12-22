@@ -15,7 +15,6 @@
             {
               "name": "Builder",
               "lines": ["writes code,", "never Git"],
-              "holds": "one token",
               "profile": "builder"
             },
             {
@@ -66,7 +65,6 @@
             {
               "name": "Reviewer",
               "lines": ["reads, never", "writes"],
-              "holds": "one token",
               "profile": "reviewer"
             }
           ],
@@ -75,7 +73,7 @@
         },
         {
           "kind": "text",
-          "text": "It proposes a defect and a rule. It names no step and writes no file."
+          "text": "You start it with npm run reflect. It names no step and writes no file."
         }
       ],
       "stop": "the answer does not fit its schema",
@@ -98,7 +96,7 @@
               "name": "reflection/errors.json",
               "lines": [
                 "the defect, and the rule against it",
-                "how it was found, and its cause",
+                "its cause, or what was misunderstood",
                 "the phases and tags it concerns"
               ]
             }
@@ -106,7 +104,7 @@
         },
         {
           "kind": "text",
-          "text": "A builder cannot write this file. Each new pass reads it before any session starts."
+          "text": "You commit it. A builder cannot write this file, and each new pass reads it before any session starts."
         }
       ],
       "paths": [
@@ -117,17 +115,13 @@
     },
     {
       "id": "relaunch",
-      "zone": "operator",
-      "tag": "YOU RELAUNCH",
-      "title": "Four commands, one new pass",
+      "zone": "host",
+      "tag": "RUN-STEP RELAUNCHES",
+      "title": "The next pass starts by itself",
       "parts": [
         {
           "kind": "rows",
           "rows": [
-            {
-              "script": "reflect",
-              "to": "adds the lessons"
-            },
             {
               "script": "step:next",
               "to": "writes the next brief"
@@ -149,6 +143,7 @@
       ],
       "stop": "the brief holds the shape of a key",
       "paths": [
+        "plugins/architect-os/lib/deliver.mjs",
         "packages/sandbox/src/step-next-tool.ts",
         "packages/sandbox/src/refusal-brief.ts",
         "tools/plan/src/admit-cli.ts",

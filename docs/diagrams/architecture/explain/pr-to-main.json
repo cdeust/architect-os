@@ -35,7 +35,7 @@
       "paths": [
         ".github/workflows/pull-request-delivery.yml",
         ".github/workflows/build-delivery.yml",
-        "tools/deliver/deliver.json"
+        "tools/deliver/targets/architect-os.json"
       ]
     },
     {
@@ -59,14 +59,14 @@
                 "workflow": ".github/workflows/gate-lane.yml",
                 "name": "mutation"
               },
-              "to": "breaks each changed line, to see a scenario fail"
+              "to": "breaks each changed production line, to see a scenario fail"
             },
             {
               "job": {
                 "workflow": ".github/workflows/gate-lane.yml",
                 "name": "replay"
               },
-              "to": "plays each verdict again"
+              "to": "replays the mutation verdicts it can check"
             },
             {
               "job": {
@@ -188,7 +188,7 @@
         },
         {
           "kind": "text",
-          "text": "The ruleset lets no one skip it: a pull request, your approval and the two checks."
+          "text": "Before the merge, the ruleset asks everyone for a pull request, your approval and the two checks."
         }
       ],
       "paths": [

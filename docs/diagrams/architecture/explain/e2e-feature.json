@@ -129,7 +129,7 @@
           "rows": [
             {
               "command": "run-step",
-              "to": "starts the three rooms in order"
+              "to": "starts the three rooms, three times at most"
             }
           ]
         },
@@ -139,19 +139,16 @@
             {
               "name": "Builder",
               "lines": ["writes code,", "never Git"],
-              "holds": "one token",
               "profile": "builder"
             },
             {
               "name": "Checks",
               "lines": ["no model,", "no network"],
-              "holds": "no token",
               "profile": "checker"
             },
             {
               "name": "Reviewer",
               "lines": ["reads, never", "writes"],
-              "holds": "one token",
               "profile": "reviewer"
             }
           ]
@@ -161,7 +158,7 @@
           "text": "The host replays each scenario a review cites, then commits the pass."
         }
       ],
-      "stop": "a check fails or a review blocks",
+      "stop": "the third pass is refused too",
       "paths": [
         "packages/sandbox/src/step-tool.ts",
         "packages/sandbox/src/pass-commit.ts",

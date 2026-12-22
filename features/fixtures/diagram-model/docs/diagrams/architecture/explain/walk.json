@@ -43,7 +43,6 @@
             {
               "name": "Builder",
               "lines": ["writes files"],
-              "holds": "one token",
               "profile": "fx-checker"
             }
           ],

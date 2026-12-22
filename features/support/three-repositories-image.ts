@@ -348,7 +348,7 @@ export function togetherImage(t: Together): string {
 /** The view from the sources of the views and the two files, parsed; refused, with every reason, when one is broken. */
 export function togetherView(sources: Sources, file: unknown, models: unknown): string {
   const reasons: string[] = [];
-  const together = readTogether(file, models, reasons);
+  const together = readTogether(file, models, sources, reasons);
   const svg = reasons.length > 0 ? '' : togetherImage(together);
   if (svg !== '') reasons.push(...figureDefects(svg, PORTRAIT).map((d) => `${TOGETHER_IMAGE}: ${d}`));
   const shapes = credentialShapes(sources, reasons);

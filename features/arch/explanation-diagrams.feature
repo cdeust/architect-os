@@ -109,6 +109,7 @@ Feature: each explanation answers one question about how architect-os works, dra
         | a row that names nothing                                 | explain/merge.json: cards[3].parts[1].rows[0] names one of from, command, job, script, profile, and only one                              |
         | a hop typed on the row of a profile                      | explain/walk.json: cards[2].parts[0].rows[0] types to, which the file of its profile says                                                 |
         | a token typed on the row of a profile                    | explain/walk.json: cards[2].parts[0].rows[0] types holds, which the file of its profile says                                              |
+        | a token typed on a holder that names a profile           | explain/walk.json: cards[1].parts[0].nodes[1] types holds, which the file of its profile says                                             |
         | a profile no file holds                                  | explain/walk.json: card build names the profile fx-absent, whose file this reader cannot read                                             |
         | a profile that reaches a port the reader does not know   | explain/walk.json: card rooms names the profile fx-checker, whose file this reader cannot read                                            |
         | a profile that reaches two ports of the host             | explain/walk.json: card rooms names the profile fx-checker, whose file this reader cannot read                                            |

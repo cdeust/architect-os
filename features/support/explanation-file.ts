@@ -86,6 +86,7 @@ const TOKENS = new Map([
   ['${taskToken}', 'task token'],
 ]);
 const LOOPBACK = '127.0.0.1:';
+const NO_TOKEN = 'no token';
 
 export interface Reach {
   /** What the session reaches on the loopback of the host; `nothing` when its network list is empty. */
@@ -116,9 +117,15 @@ export function profileReach(text: string | undefined): Reach | undefined {
   const ports = all.filter((d) => d.startsWith(LOOPBACK)).map((d) => HOPS.get(d.slice(LOOPBACK.length)));
   const hosts = all.filter((d) => !d.startsWith(LOOPBACK));
   const key = profile.env?.set?.['ANTHROPIC_API_KEY'];
-  const token = key === undefined ? 'no token' : TOKENS.get(String(key));
+  const token = key === undefined ? NO_TOKEN : TOKENS.get(String(key));
   if (ports.length > 1 || ports.includes(undefined) || token === undefined) return undefined;
   return { hop: ports[0] ?? (hosts.length === 0 ? 'nothing' : 'no host process'), hosts, token };
+}
+
+/** What a sealed room holds, in the words of its pill; undefined when its profile cannot be read. */
+export function heldToken(profile: string | undefined): string | undefined {
+  const reach = profileReach(profile);
+  return reach && (reach.token === NO_TOKEN ? NO_TOKEN : 'one token');
 }
 
 /** The hosts of the internet a session reaches, counted: their names stay in the view of the profiles, which lists them. */
@@ -137,7 +144,7 @@ export function requiredContexts(text: string | undefined): string[] | undefined
   }
 }
 
-const profileFile = (name: string) => `packages/sandbox/profiles/${name}.json`;
+export const profileFile = (name: string) => `packages/sandbox/profiles/${name}.json`;
 
 /** The reader of one explanation file: its refusals, and the files of the tree its names are held to. */
 class ExplanationReader {
@@ -166,14 +173,22 @@ class ExplanationReader {
     return reach ?? { hop: '', hosts: [], token: '' };
   }
 
+  private held(name: string, card: string): string {
+    this.reach(name, card);
+    return heldToken(this.sources.readText(profileFile(name))) ?? '';
+  }
+
   private node(value: unknown, where: string, card: string): FlowNode {
     const o = this.r.object(value, where, { required: ['name'], optional: ['lines', 'holds', 'profile'] });
-    if (o['profile'] !== undefined) this.reach(this.r.string(o['profile'], `${where}.profile`), card);
+    const sealed = o['profile'] !== undefined;
+    if (sealed && o['holds'] !== undefined)
+      this.r.fail(`${where} types holds, which the file of its profile says`);
+    const held = sealed ? this.held(this.r.string(o['profile'], `${where}.profile`), card) : undefined;
     return {
       name: this.r.string(o['name'], `${where}.name`),
       lines: this.lines(o['lines'], `${where}.lines`, 2),
-      holds: this.optional(o['holds'], `${where}.holds`),
-      sealed: o['profile'] !== undefined,
+      holds: held ?? this.optional(o['holds'], `${where}.holds`),
+      sealed,
     };
   }
 

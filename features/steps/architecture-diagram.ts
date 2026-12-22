@@ -1321,6 +1321,8 @@ const BREAKS: Record<string, (c: Copy) => void> = {
     void (rowsOf(part(c, 'walk', 'rooms'))[0]!['to'] = 'host proxy'),
   'a token typed on the row of a profile': (c) =>
     void (rowsOf(part(c, 'walk', 'rooms'))[0]!['holds'] = 'no token'),
+  'a token typed on a holder that names a profile': (c) =>
+    void (nodesOf(part(c, 'walk', 'build'))[1]!['holds'] = 'one token'),
   'a profile no file holds': (c) => void (nodesOf(part(c, 'walk', 'build'))[1]!['profile'] = 'fx-absent'),
   'a profile that reaches a port the reader does not know': (c) =>
     rewrite(c, FX_CHECKER, () => profileOf(['127.0.0.1:${otherPort}'])),

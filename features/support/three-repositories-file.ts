@@ -1,5 +1,6 @@
 import { join } from 'node:path';
-import { ARCHITECTURE_DIR, Reader } from './architecture-files.js';
+import { ARCHITECTURE_DIR, Reader, type Sources } from './architecture-files.js';
+import { heldToken, profileFile } from './explanation-file.js';
 
 // docs/diagrams/architecture/three-repositories.json read against its schema (journal §409): the words of the view that
 // shows one request crossing architect-os, Spec and Codebase, station by station. The names it draws come from one
@@ -63,8 +64,11 @@ export function modelName(id: string): string | undefined {
   return m ? `${m[1]![0]!.toUpperCase()}${m[1]!.slice(1)} ${m[2]}.${m[3]}` : undefined;
 }
 
-/** The file and tools/plan/models.json, both parsed; every refusal goes to `reasons`, prefixed with the file. */
-export function readTogether(value: unknown, models: unknown, reasons: string[]): Together {
+/**
+ * The file and tools/plan/models.json, both parsed, and the sandbox profiles its rooms name, read from `sources`;
+ * every refusal goes to `reasons`, prefixed with the file.
+ */
+export function readTogether(value: unknown, models: unknown, sources: Sources, reasons: string[]): Together {
   const r = new Reader(NAME, reasons);
   const text = (o: Json, key: string, where: string) => r.string(o[key], `${where}.${key}`);
   /** The list `key` of `o`: `count` items when the drawing has that many places. */
@@ -87,6 +91,13 @@ export function readTogether(value: unknown, models: unknown, reasons: string[])
     items(o, key, where, count).map((item, i) =>
       r.object(item, `${where}.${key}[${i}]`, { required: keys, optional }),
     );
+
+  /** The token of a room, read from its profile: what a session holds is never typed. */
+  const held = (profile: string) => {
+    const token = heldToken(sources.readText(profileFile(profile)));
+    if (token === undefined) r.fail(`build names the profile ${profile}, whose file this reader cannot read`);
+    return token ?? '';
+  };
 
   const stations = ['intent', 'codebase', 'spec', 'approve', 'build', 'github'];
   const root = r.object(value, 'the view', {
@@ -168,10 +179,10 @@ export function readTogether(value: unknown, models: unknown, reasons: string[])
     approve: { ...approveHead, merges, next: text(approve, 'next', 'approve') },
     build: {
       ...buildHead,
-      rooms: objects(build, 'rooms', 'build', 3, ['name', 'lines', 'holds']).map((o, i) => ({
+      rooms: objects(build, 'rooms', 'build', 3, ['name', 'lines', 'profile']).map((o, i) => ({
         name: text(o, 'name', `build.rooms[${i}]`),
         lines: texts(o, 'lines', `build.rooms[${i}]`, 2),
-        holds: text(o, 'holds', `build.rooms[${i}]`),
+        holds: held(text(o, 'profile', `build.rooms[${i}]`)),
       })),
       back: text(build, 'back', 'build'),
       key: text(build, 'key', 'build'),
