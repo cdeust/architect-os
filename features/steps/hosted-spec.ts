@@ -81,12 +81,19 @@ Then(
         run.stderr,
         [
           JSON.stringify({ message_refusal: code }),
+          JSON.stringify({ evidence: ['refusal.json'] }),
           JSON.stringify({ activity, categories: ['model_route'] }),
           'SPEC_DEFINE_FAILED',
           '',
         ].join('\n'),
       );
       assert.deepEqual(readdirSync(join(work, 'reviewed-spec')), []);
+      assert.deepEqual(JSON.parse(readFileSync(join(work, 'refused-spec', 'refusal.json'), 'utf8')), {
+        status: 'failed',
+        step: 'draft',
+        reasons: ['route_refused (reply_error): fixture-detail'],
+        activity,
+      });
       assert.ok(existsSync(join(session, '.lease-1.done')));
       const journal = readFileSync(join(session, '.host.json'), 'utf8');
       assert.match(journal, /SPEC_NATIVE_RECEIPT_REFUSED/);

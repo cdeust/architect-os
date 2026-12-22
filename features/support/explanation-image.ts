@@ -1,357 +1,346 @@
-import type { Brick, Explanation, Model, Step, Zone } from './architecture-files.js';
 import {
-  PAPER,
-  PAPER_INKS,
-  PAPER_LOOK,
-  ZONE,
-  cubicLength,
-  fitter,
-  lockup,
-  measure,
-  paperHead,
-  paperLegend,
-  round,
-  say,
-  smoothClosed,
-  square,
-  wrapRole,
-  type Cubic,
-  type PaperRole,
-} from './paper-kit.js';
-import { badgeLabel, escapeXml } from './svg-kit.js';
+  AXIS,
+  CARD,
+  IN,
+  IN_W,
+  LEFT,
+  RIGHT,
+  WHITE,
+  WIDTH,
+  arrow,
+  box,
+  cardLines,
+  disc,
+  line,
+  person,
+  text,
+  through,
+  tick,
+  width,
+  type Pen,
+} from './card-kit.js';
+import {
+  wordsOfPart,
+  type Card,
+  type Explanation,
+  type Part,
+  type Row,
+  type Zone,
+} from './explanation-file.js';
+import { figureDefects } from './figure-check.js';
+import { PAPER, PORTRAIT, paperHead, round, wrapRole, type PaperRole } from './paper-kit.js';
+import { escapeXml } from './svg-kit.js';
 
-// docs/diagrams/explain/<id>.svg: one question about how architect-os works, answered in numbered steps over lanes
-// (journal §205), drawn in the paper look of the maquettes E1 to E4 the owner chose (journals §258 and §263). The left
-// column says each step in our words, the command the operator types there when it has one, and the code it draws;
-// beside it, the mark of each brick the step shows, with the number of its station on the overview; the lanes on the
-// right show who acts and where the step crosses a boundary. A step is one block of the image, placed from its own
-// row; a mark of a brick on a step is one more block, placed from the step's row and the brick's place in its list, its
-// word read from the brick file; the motion of a step is one group of its own, opened from its row, inside the one
-// group of class motion. No place depends on another step: two pull requests that change two steps, or a step and a
-// brick, merge.
+// docs/diagrams/explain/<id>.svg: one question about how architect-os works, answered by a few cards on the model the
+// founder approved (journals §409 and §410): 720 units wide for a phone, one claim per card, its mechanism drawn under
+// it, and what stops it at its foot. It says how the loop works, never how far it is built or a run went: the catalogue
+// and the roadmap say that. Every place inside a card is written from the top of that card, and only its group says where the card stands: a pull request that adds a row to
+// one card and another that changes a word of a second one merge, and two that each make a card taller conflict.
 
-export const EXPLANATION_CAP = 2500;
-/** The motion lights one row after another within one cycle of a fixed length: an explanation holds at most these rows. */
-export const EXPLANATION_ROWS_MAX = 22;
-const W = 1600;
-const LEFT = 64;
-const RAIL_X = 78;
-const TEXT_X = 112;
-const TEXT_ROOM = 560;
-const MARK_X = 781;
-const MARK_ROOM = 150;
-const LANES_X0 = 988;
-const LANES_X1 = 1564;
-/** A row of an explanation whose steps name commands says the command above its text, so its rows are taller. */
-const ROW_TALL = 114;
-const ROW = 92;
-const CYCLE = 30;
-const STEP_TIME = 1.2;
-const LIT_TIME = 0.8;
-
-/** The ink and the wash of each zone a lane runs in. */
-const LANE: Record<Zone, { ink: string; wash: string }> = {
-  operator: { ink: PAPER.accent, wash: PAPER.operatorWash },
-  host: { ink: PAPER.host, wash: PAPER.ground },
-  sandbox: { ink: PAPER.isolated, wash: PAPER.isolatedWash },
-  github: { ink: PAPER.github, wash: PAPER.githubWash },
-  provider: { ink: PAPER.provider, wash: PAPER.providerWash },
-  repository: { ink: PAPER.repository, wash: PAPER.repositoryWash },
+/** The ink and the sheet of each zone a card speaks of. */
+const LOOK: Record<Zone, { ink: string; sheet: string; wash: string }> = {
+  operator: { ink: PAPER.accentInk, sheet: PAPER.sheet, wash: PAPER.accentWash },
+  host: { ink: PAPER.host, sheet: PAPER.sheet, wash: PAPER.groundDeep },
+  sandbox: { ink: PAPER.isolated, sheet: PAPER.isolatedSheet, wash: PAPER.isolatedWash },
+  github: { ink: PAPER.github, sheet: PAPER.githubSheet, wash: PAPER.githubWash },
+  provider: { ink: PAPER.provider, sheet: PAPER.sheet, wash: PAPER.providerWash },
+  repository: { ink: PAPER.repository, sheet: PAPER.sheet, wash: PAPER.repositoryWash },
 };
 
-/** The arrowheads of an explanation: those of the paper look, in the ink of the text (`i`) and of a gap (`g`). */
-const INKS = { ...PAPER_INKS, i: PAPER.text, g: PAPER.gap };
+const HEAD = 104;
+const BETWEEN = 20;
+const GAP = 30;
+const LEAD = 28;
 
-type Hop = Exclude<Step['kind'], 'note'>;
-const KIND: Record<Hop, { stroke: string; width: string; dash: string; marker: string }> = {
-  call: { stroke: PAPER.text, width: '1.7', dash: '', marker: 'i' },
-  return: { stroke: PAPER.text, width: '1.7', dash: '5 4', marker: 'i' },
-  human: { stroke: PAPER.accent, width: '2', dash: '', marker: 'p' },
-  refusal: { stroke: PAPER.gap, width: '1.7', dash: '2 3', marker: 'g' },
+/** A part laid out: how much room it takes, and its lines from the top it is given. */
+interface Laid {
+  height: number;
+  draw(y: number, pen: Pen): void;
+  /** The way a pulse follows along the part, from the top it is given. */
+  pulse?: (y: number) => string;
+}
+
+/** Wraps a text for its room, or says by name that one of its words does not fit. */
+type Wrap = (content: string, room: number, role: PaperRole) => string[];
+
+/** The width of a holder; its height, and that of one in a flow where none holds anything. */
+const NODE = { w: 148, h: 166, bare: 112 };
+
+function flow(p: Extract<Part, { kind: 'flow' }>, look: (typeof LOOK)[Zone]): Laid {
+  const between = (IN_W - p.nodes.length * NODE.w) / (p.nodes.length - 1);
+  const left = (i: number) => IN + i * (NODE.w + between);
+  const h = p.nodes.some((n) => n.holds !== '') ? NODE.h : NODE.bare;
+  const [out, back] = p.back === '' ? [h / 2, 0] : [h / 2 - 20, h / 2 + 20];
+  return {
+    height: h,
+    draw(y, pen) {
+      p.nodes.forEach((n, i) => {
+        const x = left(i);
+        const mid = x + NODE.w / 2;
+        const ink = n.sealed ? PAPER.isolated : look.ink;
+        const wash = n.sealed ? PAPER.isolatedWash : WHITE;
+        pen(box(x, y, NODE.w, h, 16, wash, { stroke: ink, width: n.sealed ? 3 : 2 }));
+        if (n.sealed) pen(box(x + 6, y + 6, NODE.w - 12, h - 12, 11, wash, { stroke: ink }));
+        // A holder with nothing to hold keeps its words in the middle of a taller flow.
+        const at = y + (h - (n.holds === '' ? NODE.bare : NODE.h)) / 2;
+        pen(text(mid, at + 40, 'brick-name', n.name, PAPER.title, 'middle'));
+        n.lines.forEach((l, k) => pen(text(mid, at + 70 + 24 * k, 'brick-text', l, PAPER.text, 'middle')));
+        if (n.holds !== '') {
+          pen(box(x + 13, y + 113, NODE.w - 26, 36, 18, n.sealed ? WHITE : look.wash));
+          pen(text(mid, y + 138, 'legend', n.holds, ink, 'middle'));
+        }
+        if (i === 0) return;
+        const [from, to] = [x - between + 8, x - 8];
+        pen(...arrow(from, to, y + out, look.ink));
+        if (p.go !== '') pen(text((from + to) / 2, y + out - 14, 'legend', p.go, look.ink, 'middle'));
+        if (p.back !== '')
+          pen(
+            ...arrow(to, from, y + back, look.ink),
+            text((from + to) / 2, y + back + 30, 'legend', p.back, look.ink, 'middle'),
+          );
+      });
+    },
+    pulse: (y) => through([left(0) + NODE.w, y + out], [left(p.nodes.length - 1), y + out]),
+  };
+}
+
+const FROM_ROLE: Record<Row['kind'], PaperRole> = {
+  words: 'brick-text',
+  command: 'badge',
+  job: 'badge',
+  script: 'badge',
+  profile: 'badge',
 };
+/** A command is typed at the plugin, a script at npm: the row shows what the operator writes. */
+const written = (r: Row) =>
+  r.kind === 'command' ? `> ${r.from}` : r.kind === 'script' ? `npm run ${r.from}` : r.from;
 
-/** The small shifts of the edges of a lane, so its column reads as a soft terrain and not as a box. */
-const WOBBLE = [0, 3, -2, 4, -3, 1, -4, 2];
+function rows(p: Extract<Part, { kind: 'rows' }>, look: (typeof LOOK)[Zone], wrap: Wrap): Laid {
+  const column = Math.ceil(Math.max(...p.rows.map((r) => width(written(r), FROM_ROLE[r.kind]))));
+  const to = IN + column + 62;
+  const laid = p.rows.map((r) => {
+    const holds = r.holds === '' ? 0 : width(r.holds, 'legend') + 28;
+    // The pill of what a row holds comes down to its second line, so both keep clear of it.
+    const room = RIGHT - to - (holds === 0 ? 0 : holds + 12);
+    const lines = wrap(r.to, room, 'brick-text');
+    const under = r.under === '' ? [] : wrap(r.under, room, 'label');
+    return { r, holds, lines, under, height: 25 * (lines.length + under.length) + 15 };
+  });
+  return {
+    height: laid.reduce((sum, l) => sum + l.height, 0) - 8,
+    draw(y, pen) {
+      let at = y + 19;
+      for (const { r, holds, lines, under, height } of laid) {
+        pen(text(IN, at, FROM_ROLE[r.kind], written(r), r.kind === 'words' ? PAPER.text : look.ink));
+        pen(...arrow(to - 50, to - 12, at - 7, look.ink));
+        lines.forEach((l, i) => pen(text(to, at + 25 * i, 'brick-text', l, PAPER.title)));
+        under.forEach((l, i) => pen(text(to, at + 25 * (lines.length + i), 'label', l, PAPER.quiet)));
+        if (holds > 0) {
+          pen(box(RIGHT - holds, at - 22, holds, 31, 15, WHITE, { stroke: PAPER.hair }));
+          pen(text(RIGHT - holds / 2, at, 'legend', r.holds, look.ink, 'middle'));
+        }
+        at += height;
+      }
+    },
+  };
+}
 
-/** A hop from one lane to another, as one cubic that bows above its row. */
-function hopCubic(from: number, to: number, y: number): Cubic {
-  const right = to > from;
-  const x0 = Number(round(from + (right ? 7 : -7)));
-  const x3 = Number(round(to + (right ? -9 : 9)));
-  const dx = x3 - x0;
-  const bow = Number(round(Math.min(30, Math.abs(dx) * 0.18)));
+function track(p: Extract<Part, { kind: 'track' }>, look: (typeof LOOK)[Zone]): Laid {
+  const last = p.points.length - 1;
+  const at = (i: number) => IN + 50 + (i * (IN_W - 100)) / last;
+  return {
+    height: p.points.some((x) => x.under !== '') ? 94 : 70,
+    draw(y, pen) {
+      const m = y + 21;
+      p.points.forEach((x, i) => {
+        if (i > 0) pen(line(through([at(i - 1) + 23, m], [at(i) - 23, m]), look.ink));
+        pen(disc(at(i), m, 19, i === last && !x.person ? look.ink : PAPER.sheet, look.ink));
+        if (x.person) pen(...person(at(i), m, 0.65, PAPER.accentInk));
+        else if (i === last) pen(tick(at(i), m, WHITE, 3.5));
+        else pen(disc(at(i), m, 5, look.ink));
+        pen(text(at(i), y + 64, 'legend', x.name, PAPER.title, 'middle'));
+        if (x.under !== '') pen(text(at(i), y + 88, 'brick-text', x.under, PAPER.text, 'middle'));
+      });
+    },
+    pulse: (y) => through([at(0), y + 21], [at(last), y + 21]),
+  };
+}
+
+function sheets(p: Extract<Part, { kind: 'sheets' }>, look: (typeof LOOK)[Zone]): Laid {
+  const w = (IN_W - 22 * (p.sheets.length - 1)) / p.sheets.length;
+  const height = 53 + 31 * Math.max(...p.sheets.map((s) => s.lines.length));
+  return {
+    height: height + 5,
+    draw(y, pen) {
+      p.sheets.forEach((s, i) => {
+        const x = IN + i * (w + 22);
+        pen(box(x + 3, y + 5, w, height, 10, PAPER.shadow));
+        pen(box(x, y, w, height, 10, WHITE, { stroke: PAPER.hair }));
+        pen(text(x + 18, y + 34, 'brick-name', s.name, PAPER.title));
+        s.lines.forEach((l, k) => {
+          pen(disc(x + 23, y + 57 + 31 * k, 4.5, look.ink));
+          pen(text(x + 38, y + 64 + 31 * k, 'brick-text', l, PAPER.text));
+        });
+      });
+    },
+  };
+}
+
+function words(content: string, strong: boolean, wrap: Wrap): Laid {
+  const role = strong ? 'legend' : 'brick-text';
+  const lines = wrap(content, IN_W, role);
+  return {
+    height: 26 * lines.length - 4,
+    draw: (y, pen) =>
+      lines.forEach((l, i) => pen(text(IN, y + 17 + 26 * i, role, l, strong ? PAPER.title : PAPER.text))),
+  };
+}
+
+/** The checks a ruleset requires, each in its pill, with the tick each of them must show. */
+function required(checks: readonly string[], look: (typeof LOOK)[Zone]): Laid {
+  return {
+    height: 40,
+    draw(y, pen) {
+      let x = IN;
+      for (const check of checks) {
+        const w = width(check, 'badge') + 54;
+        pen(box(x, y, w, 38, 19, WHITE, { stroke: look.ink, width: 2 }), tick(x + 22, y + 19, look.ink));
+        pen(text(x + 38, y + 25, 'badge', check, look.ink));
+        x += w + 12;
+      }
+    },
+  };
+}
+
+function laidOut(p: Part, look: (typeof LOOK)[Zone], wrap: Wrap): Laid {
+  switch (p.kind) {
+    case 'flow':
+      return flow(p, look);
+    case 'rows':
+      return rows(p, look, wrap);
+    case 'track':
+      return track(p, look);
+    case 'sheets':
+      return sheets(p, look);
+    case 'text':
+      return words(p.text, p.strong, wrap);
+    case 'required':
+      return required(p.checks, look);
+  }
+}
+
+/** One card, drawn from its own top: its lines, its height and its motion. */
+function drawn(c: Card, number: number, wrap: Wrap) {
+  const look = LOOK[c.zone];
+  const parts = c.parts.map((p) => laidOut(p, look, wrap));
+  const inner = parts.reduce((sum, p) => sum + p.height + BETWEEN, 0);
+  const height = HEAD + inner + (c.stop === '' ? 6 : 62);
+  const pulses: string[] = [];
+  const lines = cardLines(0, number, c, {
+    height,
+    ...look,
+    draw(_, pen) {
+      let y = HEAD;
+      for (const p of parts) {
+        p.draw(y, pen);
+        if (p.pulse) pulses.push(p.pulse(y));
+        y += p.height + BETWEEN;
+      }
+    },
+  });
+  const said = [c.title, ...c.parts.flatMap(wordsOfPart).filter((w) => w !== '')].join('. ');
+  const label = `${number}. ${said}.${c.stop === '' ? '' : ` Stops if ${c.stop}.`}`;
+  return { height, lines, pulses, label };
+}
+
+const loop = (attributes: string, dur: number) =>
+  `<animate ${attributes} calcMode="linear" dur="${dur}s" repeatCount="indefinite"/>`;
+
+/** The dot that goes down the axis and into each card, and one more along each flow and each track. */
+function motion(tops: readonly number[], pulses: readonly (readonly string[])[]): string[] {
+  const way = `M${AXIS} ${tops[0]! + 44}${tops.map((y) => `V${y + 44}H${CARD}H${AXIS}`).join('')}`;
+  const dot = (r: number, path: string, dur: number, times: string) =>
+    `<g><circle cx="0" cy="0" r="${r}" fill="${PAPER.accent}" stroke="${PAPER.sheet}" stroke-width="3" opacity="0">${loop(`attributeName="opacity" values="0;1;1;0" keyTimes="${times}"`, dur)}</circle><animateMotion path="${path}" calcMode="linear" dur="${dur}s" repeatCount="indefinite"/></g>`;
   return [
-    [x0, y],
-    [Number(round(x0 + dx * 0.25)), y - bow],
-    [Number(round(x0 + dx * 0.75)), y - bow],
-    [x3, y],
+    '<g class="motion">',
+    ...pulses.flatMap((ways, i) =>
+      ways.length === 0
+        ? []
+        : [
+            `<g transform="translate(0 ${tops[i]})">${ways.map((w) => dot(7, w, 4, '0;0.15;0.85;1')).join('')}</g>`,
+          ],
+    ),
+    dot(9, way, 4 * tops.length, '0;0.03;0.97;1'),
+    '</g>',
   ];
 }
 
-const written = ([p0, c1, c2, p3]: Cubic) =>
-  `M${round(p0[0])} ${round(p0[1])}C${round(c1[0])} ${round(c1[1])} ${round(c2[0])} ${round(c2[1])} ${round(p3[0])} ${round(p3[1])}`;
-
-/** A fraction of the cycle, as a key time is written: at most four decimals. */
-const t = (f: number) => String(Math.round(f * 10000) / 10000);
-
-/** One explanation, from the model; the reasons a text does not fit, or a thing drawn does not sit, go to `reasons`. */
-export function explanationImage(e: Explanation, model: Model, reasons: string[]): string {
+/** One explanation, from its file; the reasons it is refused for go to `reasons`. */
+export function explanationImage(e: Explanation, reasons: string[]): string {
   const file = `explain/${e.id}.json`;
-  const bricks = new Map<string, Brick>(model.bricks.map((b) => [b.id, b]));
-  const width = (content: string, role: PaperRole) => measure(content, role) ?? 0;
-  const fit = fitter(reasons, file);
-  const lines: string[] = [];
-
-  // The lockup: the kicker, the title, the accent rule, the question.
-  fit(e.title, 'diagram-title', W - 2 * LEFT, 'the title');
-  // The kicker is not checked against its room, since nothing in it can outgrow it: the number is an integer, which
-  // JavaScript writes in 23 characters at most (1.7976931348623157e+308), so the kicker holds 49 at most, 355 units
-  // in labels of the 1472 its line gives.
-  lines.push(...lockup(LEFT, `ARCHITECT-OS · EXPLAINER E${e.number}`, e.title));
-  const question = wrapRole(e.question, 800, 'brick-text');
-  if (!question || question.length > 2) reasons.push(`${file}: the question does not fit its two lines`);
-  const asked = (question ?? []).slice(0, 2);
-  asked.forEach((q, i) => lines.push(say(LEFT, 180 + i * 24, 'brick-text', q, { fill: PAPER.text })));
-
-  // The legend: the hops, a step inside one lane, the station of the overview.
-  const legendY = 180 + Math.max(asked.length - 1, 0) * 24 + 90;
-  let x = LEFT;
-  const legendWord = (word: string) => {
-    lines.push(say(x, legendY, 'legend', word, { fill: PAPER.quiet }));
-    x += Math.ceil(width(word, 'legend')) + 36;
+  const wrap: Wrap = (content, room, role) => {
+    const lines = wrapRole(content, room, role, PORTRAIT);
+    if (!lines) reasons.push(`${file}: a word of "${content}" does not fit its room`);
+    return lines ?? [];
   };
-  for (const [kind, word] of [
-    ['call', 'a call'],
-    ['return', 'an answer'],
-    ['human', 'the operator acts'],
-    ['refusal', 'a refusal'],
-  ] as const) {
-    const k = KIND[kind];
-    lines.push(
-      `<path d="M${x} ${legendY - 3}C${x + 8} ${legendY - 9} ${x + 20} ${legendY - 9} ${x + 28} ${legendY - 3}" fill="none" stroke="${k.stroke}" stroke-width="${k.width}"${k.dash ? ` stroke-dasharray="${k.dash}"` : ''} stroke-linecap="round" marker-end="url(#${k.marker})"/>`,
-    );
-    x += 38;
-    legendWord(word);
+  const cards = e.cards.map((c, i) => drawn(c, i + 1, wrap));
+  const ruled = 138 + 56 * (e.title.length - 1);
+  const lead = wrap(e.question, WIDTH - 2 * LEFT, 'brick-text');
+  const tops: number[] = [];
+  let foot = ruled + 42 + LEAD * lead.length + 24;
+  for (const c of cards) {
+    tops.push(foot);
+    foot += c.height + GAP;
   }
-  lines.push(
-    `<rect x="${x}" y="${legendY - 14}" width="28" height="18" rx="7" fill="${PAPER.sheet}" stroke="${PAPER.rule}"/>`,
-  );
-  x += 38;
-  legendWord('a step inside one lane');
-  lines.push(
-    `<circle cx="${x + 10}" cy="${legendY - 4}" r="10" fill="${PAPER.desk}" stroke="${PAPER.quiet}" stroke-width="1.3"/>`,
-    say(x + 10, legendY, 'label', 'n', { fill: PAPER.quiet, anchor: 'middle' }),
-  );
-  x += 30;
-  // The legend is the same in every explanation: no file can push it past the lanes, so no file is refused for it; the
-  // committed views, equal byte for byte to what this function gives, show where it sits.
-  legendWord("the overview's station");
-
-  // The lanes, each a soft column of the wash of its zone, its dot and its name at the top.
-  const rowH = e.commandsFrom === '' ? ROW : ROW_TALL;
-  const laneTop = legendY + 18;
-  const rowsTop = laneTop + 110;
-  const lastY = rowsTop + (e.rows - 1) * rowH;
-  const laneBottom = lastY + rowH + 23;
-  const laneW = (LANES_X1 - LANES_X0) / Math.max(e.lanes.length, 1);
-  const centre = new Map(e.lanes.map((l, i) => [l.id, LANES_X0 + i * laneW + laneW / 2]));
-  const zoneOf = new Map(e.lanes.map((l) => [l.id, l.zone]));
-  e.lanes.forEach((l, i) => {
-    const lx = LANES_X0 + i * laneW;
-    const cx = lx + laneW / 2;
-    const seg = Math.max(1, Math.ceil((laneBottom - laneTop - 60) / 220));
-    const edge = (k: number, side: number) => WOBBLE[(i * 3 + k * 2 + side) % WOBBLE.length]!;
-    const right = Array.from({ length: seg + 1 }, (_, k): [number, number] => [
-      lx + laneW - 7 + edge(k, 0),
-      laneTop + 30 + (k * (laneBottom - laneTop - 60)) / seg,
-    ]);
-    const left = right.map(([, y], k): [number, number] => [lx + 7 + edge(k, 1), y]).reverse();
-    const ring: [number, number][] = [[cx, laneTop], ...right, [cx, laneBottom], ...left];
-    lines.push(`<path d="${smoothClosed(ring)}" fill="${LANE[l.zone].wash}"/>`);
-    lines.push(`<circle cx="${round(cx)}" cy="${laneTop + 10}" r="3.5" fill="${LANE[l.zone].ink}"/>`);
-    const label = wrapRole(l.label, laneW - 12, 'brick-name');
-    if (!label || label.length > 2)
-      reasons.push(`${file}: the label of the lane ${l.id} does not fit its two lines`);
-    (label ?? [])
-      .slice(0, 2)
-      .forEach((part, j) =>
-        lines.push(say(cx, laneTop + 46 + j * 20, 'brick-name', part, { anchor: 'middle' })),
-      );
-    lines.push(
-      `<path d="M${round(cx)} ${laneTop + 84}V${laneBottom - 24}" fill="none" stroke="${PAPER.rule}" stroke-width="1" stroke-dasharray="2 5"/>`,
-    );
-  });
-
-  // The rail that ties the numbers of the steps.
-  lines.push(
-    `<path d="M${RAIL_X} ${rowsTop - 8}V${lastY + rowH - 30}" fill="none" stroke="${PAPER.rule}" stroke-width="1.4"/>`,
-  );
-
-  // The steps, each a block placed from its own row; then the marks of their bricks; then the motion of each row.
-  const blocks: string[] = [];
-  const marks: string[] = [];
-  const motion: string[] = [];
-  const byRow = new Map(e.steps.map((s) => [s.row, s]));
-  if (e.rows > EXPLANATION_ROWS_MAX)
-    reasons.push(
-      `${file}: the explanation holds ${e.rows} rows, ${EXPLANATION_ROWS_MAX} at most, the rows its motion lights`,
-    );
-  for (let row = 0; row < e.rows; row += 1) {
-    // Each row is opened by a line no step changes, so two steps added or removed in neighbouring rows still merge.
-    blocks.push(`<!-- row ${row} -->`);
-    motion.push(`<g id="motion-${row}">`);
-    const step = byRow.get(row);
-    if (!step) {
-      // The two places of marks of a row are opened the same way, whether a step holds the row or not.
-      marks.push(`<!-- marks ${row} 0 -->`, `<!-- marks ${row} 1 -->`);
-      motion.push('</g>');
-      continue;
-    }
-    const y0 = rowsTop + row * rowH;
-    const t0 = (0.5 + row * STEP_TIME) / CYCLE;
-    const t1 = t0 + LIT_TIME / CYCLE;
-    const fade = `<animate attributeName="opacity" dur="${CYCLE}s" repeatCount="indefinite" values="1;1;0;0" keyTimes="0;0.9;0.95;1" calcMode="linear"/>`;
-    const lit = (d: string, length: number, stroke: string) => {
-      const dash = Math.ceil(length) + 1;
-      motion.push(
-        `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="${dash} ${dash}" stroke-dashoffset="${dash}">`,
-        `<animate attributeName="stroke-dashoffset" dur="${CYCLE}s" repeatCount="indefinite" values="${dash};${dash};0;0" keyTimes="0;${t(t0)};${t(t1)};1" calcMode="linear"/>`,
-        fade,
-        '</path>',
-      );
-    };
-    const out = [
-      `<!-- step ${step.id} -->`,
-      `<g id="step-${step.id}" role="group" aria-label="${escapeXml(`${step.row + 1}. ${step.text}`)}">`,
-      // The line names each file by its base name; the group's description holds every path whole.
-      `<desc>${escapeXml(step.paths.join(' '))}</desc>`,
-      `<circle cx="${RAIL_X}" cy="${y0 - 8}" r="18" fill="${PAPER.desk}"/>`,
-      say(RAIL_X, y0 + 1, 'section-title', String(step.row + 1), { fill: PAPER.text, anchor: 'middle' }),
-    ];
-    let textY = y0;
-    if (step.command !== '') {
-      const command = `> ${step.command}`;
-      fit(command, 'badge', TEXT_ROOM, `the command of the step ${step.id}`);
-      out.push(say(TEXT_X, y0, 'badge', command, { fill: PAPER.accentInk }));
-      textY += 21;
-    }
-    const words = wrapRole(step.text, TEXT_ROOM, 'brick-text');
-    if (!words || words.length > 2)
-      reasons.push(`${file}: the text of the step ${step.id} does not fit its two lines`);
-    const said = (words ?? []).slice(0, 2);
-    said.forEach((w, j) => out.push(say(TEXT_X, textY + j * 21, 'brick-text', w, { fill: PAPER.title })));
-    const where = step.paths.map((p) => p.replace(/\/$/, '').split('/').pop()!).join(' · ');
-    fit(where, 'label', TEXT_ROOM, `the paths of the step ${step.id}`);
-    out.push(
-      say(TEXT_X, textY + Math.max(said.length - 1, 0) * 21 + 25, 'label', where, { fill: PAPER.quiet }),
-    );
-    // The rail between this number and the next lights when the step does.
-    lit(`M${RAIL_X} ${y0 + 14}L${RAIL_X} ${y0 + rowH - 30}`, rowH - 44, PAPER.accent);
-
-    const from = centre.get(step.lane)!;
-    const ay = y0 - 3;
-    const ink = LANE[zoneOf.get(step.lane)!].ink;
-    if (step.kind === 'note') {
-      const word = step.command || step.profile?.name || step.job?.name || '';
-      const w = Math.max(46, Math.ceil(width(word, 'label')) + 24);
-      const px = from - w / 2;
-      if (px < LANES_X0 || px + w > LANES_X1)
-        reasons.push(`${file}: the word of the step ${step.id} runs past the lanes`);
-      const pill = `x="${round(px)}" y="${ay - 13}" width="${w}" height="26" rx="9"`;
-      out.push(`<rect ${pill} fill="${PAPER.sheet}" stroke="${ink}" stroke-width="1.3"/>`);
-      if (word !== '') out.push(say(from, ay + 4, 'label', word, { fill: PAPER.text, anchor: 'middle' }));
-      motion.push(
-        `<rect ${pill} fill="none" stroke="${PAPER.accent}" stroke-width="2" opacity="0">`,
-        `<animate attributeName="opacity" dur="${CYCLE}s" repeatCount="indefinite" values="0;0;0.9;0;0" keyTimes="0;${t(t0)};${t(t0 + 0.1 / CYCLE)};${t(t1 + 0.4 / CYCLE)};1" calcMode="linear"/>`,
-        '</rect>',
-      );
-    } else {
-      const k = KIND[step.kind];
-      const cubic = hopCubic(from, centre.get(step.to)!, ay);
-      const d = written(cubic);
-      out.push(
-        `<circle cx="${round(from)}" cy="${ay}" r="4" fill="${k.stroke}"/>`,
-        `<path d="${d}" fill="none" stroke="${k.stroke}" stroke-width="${k.width}"${k.dash ? ` stroke-dasharray="${k.dash}"` : ''} stroke-linecap="round" marker-end="url(#${k.marker})"/>`,
-      );
-      const hop = step.profile
-        ? `${step.profile.name} · ${step.profile.hop}`
-        : step.job
-          ? `job ${step.job.name}`
-          : '';
-      if (hop !== '') {
-        const hx = (cubic[0][0] + cubic[3][0]) / 2;
-        const hw = width(hop, 'label');
-        if (hx - hw / 2 < LANES_X0 || hx + hw / 2 > LANES_X1)
-          reasons.push(`${file}: the hop of the step ${step.id} runs past the lanes`);
-        out.push(
-          say(hx, ay - (ay - cubic[1][1]) * 0.75 - 13, 'label', hop, { fill: PAPER.quiet, anchor: 'middle' }),
-        );
-      }
-      lit(d, cubicLength(cubic), PAPER.accent);
-      motion.push(
-        '<g opacity="0">',
-        `<animate attributeName="opacity" dur="${CYCLE}s" repeatCount="indefinite" values="0;1;0;0" keyTimes="0;${t(t0)};${t(t1)};1" calcMode="discrete"/>`,
-        `<animateMotion dur="${CYCLE}s" repeatCount="indefinite" path="${d}" keyPoints="0;0;1;1" keyTimes="0;${t(t0)};${t(t1)};1" calcMode="linear"/>`,
-        `<circle cx="0" cy="0" r="4.5" fill="${PAPER.accent}"/>`,
-        '</g>',
-      );
-    }
-    out.push('</g>');
-    blocks.push(...out);
-    motion.push('</g>');
-
-    // Two places of marks a row, each opened by a line no brick changes, so a mark that comes or goes merges.
-    [0, 1].forEach((place) => {
-      marks.push(`<!-- marks ${row} ${place} -->`);
-      const id = step.bricks[place];
-      const brick = id === undefined ? undefined : bricks.get(id);
-      if (!id || !brick) return;
-      const label = badgeLabel(brick);
-      if (width(label, 'badge') > MARK_ROOM)
-        reasons.push(`${file}: the mark of ${id} on the step ${step.id} does not fit its room`);
-      const anchor = model.frame.anchors.find((a) => a.id === brick.anchor);
-      const station = model.overview.stations.find((s) => s.anchor === brick.anchor);
-      const stationInk = station ? ZONE[station.zone].ink : PAPER.host;
-      const my = y0 + place * 28;
-      const look = PAPER_LOOK[brick.status];
-      const told = escapeXml(`${brick.title} · ${label}`);
-      marks.push(
-        `<!-- marker ${step.id} ${id} -->`,
-        `<g id="marker-${step.id}-${id}" role="group" aria-label="${told}" data-status="${brick.status === 'n/a' ? 'na' : brick.status}">`,
-        `<title>${told}</title>`,
-        `<circle cx="${MARK_X}" cy="${my - 4}" r="10.5" fill="${PAPER.desk}" stroke="${stationInk}" stroke-width="1.3"/>`,
-        say(MARK_X, my, 'label', String(anchor?.number ?? ''), { fill: stationInk, anchor: 'middle' }),
-        square(MARK_X + 15, my - 11, brick.status),
-        say(MARK_X + 35, my, 'badge', label, { fill: look.word }),
-        '</g>',
-      );
-    });
-  }
-
-  let foot = laneBottom + 8;
-  if (e.requiredChecks) {
-    const required = `Required by ${e.requiredChecks.ruleset}: ${e.requiredChecks.checks.join(', ')}.`;
-    fit(required, 'legend', W - 2 * LEFT, 'the required checks');
-    lines.push(say(LEFT, foot, 'legend', required, { fill: PAPER.quiet }));
-    foot += 18;
-  }
-  fit(e.footer, 'legend', W - 2 * LEFT, 'the footer');
-  lines.push(say(LEFT, foot, 'legend', e.footer, { fill: PAPER.quiet }));
-  const legend = paperLegend(LEFT, foot + 40);
-  lines.push(...legend.lines);
-  const height = foot + 62;
-  if (height > EXPLANATION_CAP)
-    reasons.push(`${file}: the explanation is ${height} units tall, ${EXPLANATION_CAP} at most`);
-  // The description is the question alone: each step says itself in its own group, so no line gathers two steps.
-  return [
-    ...paperHead(W, height, `E${e.number} · ${e.title}`, e.question, INKS),
-    ...lines,
-    ...blocks,
-    ...marks,
-    '<g class="motion">',
-    ...motion,
-    '</g>',
+  const last = tops.at(-1) ?? foot;
+  const sealed = e.cards.some((c) => c.parts.some((p) => p.kind === 'flow' && p.nodes.some((n) => n.sealed)));
+  // The one sign of the figure that its words do not say.
+  const signs = !sealed
+    ? []
+    : [
+        box(LEFT, foot + 1, 26, 21, 5, PAPER.isolatedWash, { stroke: PAPER.isolated, width: 2 }),
+        box(LEFT + 4, foot + 5, 18, 13, 2, PAPER.isolatedWash, { stroke: PAPER.isolated, width: 1 }),
+        text(LEFT + 36, foot + 18, 'legend', 'sealed room', PAPER.isolated),
+        text(
+          LEFT + 50 + width('sealed room', 'legend'),
+          foot + 18,
+          'brick-text',
+          'a session under a sandbox profile',
+          PAPER.quiet,
+        ),
+      ];
+  if (sealed) foot += 32;
+  const footer = wrap(e.footer, WIDTH - 2 * LEFT, 'brick-text');
+  const height = foot + 24 + LEAD * footer.length + 18;
+  const svg = [
+    ...paperHead(WIDTH, height, `E${e.number} · ${e.title.join(' ')}`, e.question, {}, PORTRAIT),
+    text(LEFT, 52, 'label', `ARCHITECT-OS · EXPLAINER E${e.number}`, PAPER.quiet),
+    ...e.title.map((l, i) => text(LEFT, 112 + 56 * i, 'diagram-title', l, PAPER.title)),
+    line(`M${LEFT} ${ruled}H170`, PAPER.accent),
+    disc(178, ruled, 4.5, PAPER.accent),
+    ...lead.map((l, i) => text(LEFT, ruled + 42 + LEAD * i, 'brick-text', l, PAPER.text)),
+    box(AXIS - 19, tops[0]! - 14, 38, last + 30 - tops[0]! + 14, 19, PAPER.groundDeep),
+    // Every measure the places come from, on one line: two pull requests that each make another part of the view taller
+    // move what follows by amounts git could merge into a wrong place; both change this line, so they conflict instead.
+    `<!-- the first card stands at ${round(tops[0]!)}, the cards are ${cards.map((c) => round(c.height)).join(', ')} tall, the view ${height} -->`,
+    // The place of a card and its words are on two lines, so one pull request may move a card and another reword it.
+    ...e.cards.flatMap((c, i) => [
+      `<g transform="translate(0 ${round(tops[i]!)})">`,
+      `<desc>${escapeXml(c.paths.join(' '))}</desc>`,
+      `<g id="card-${c.id}" role="group" aria-label="${escapeXml(cards[i]!.label)}">`,
+      ...cards[i]!.lines,
+      '</g>',
+      '</g>',
+    ]),
+    ...signs,
+    ...footer.map((l, i) => text(LEFT, foot + 24 + LEAD * i, 'brick-text', l, PAPER.quiet)),
+    ...motion(
+      tops,
+      cards.map((c) => c.pulses),
+    ),
     '</svg>',
     '',
   ].join('\n');
+  reasons.push(...figureDefects(svg, PORTRAIT).map((d) => `${file}: ${d}`));
+  return svg;
 }

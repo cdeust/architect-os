@@ -1,7 +1,18 @@
 import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { findCredential, parseCredentialShapes, type CredentialShape } from '@architect-os/sandbox';
-import { COMMIT_HASH, MOVING_COUNT, STATUSES, type Status } from './svg-kit.js';
+import {
+  ID,
+  PAGE,
+  Reader,
+  movingFacts,
+  type PathKind,
+  type Practice,
+  type RoadmapRow,
+  type Sources,
+} from './architecture-reader.js';
+import { readExplanation, wordsOf, type Explanation } from './explanation-file.js';
+import { STATUSES, type Status } from './svg-kit.js';
 
 // The descriptive files of the three views of docs/diagrams/ (journal §205), read and checked whole before any image is
 // drawn: docs/diagrams/architecture/frame.json (our loop, its stations and bands), one file per brick under bricks/,
@@ -14,44 +25,23 @@ import { COMMIT_HASH, MOVING_COUNT, STATUSES, type Status } from './svg-kit.js';
 // from the brick it names. The playbook enters a file only as a practice of a closed list with its pages, never as a
 // sentence: a title or a text that cites a page is refused.
 
+export {
+  ID,
+  PRACTICES,
+  Reader,
+  practiceWords,
+  type PathKind,
+  type Practice,
+  type PracticeName,
+  type RoadmapRow,
+  type Sources,
+} from './architecture-reader.js';
+
 export const ARCHITECTURE_DIR = join('docs', 'diagrams', 'architecture');
 export const ROADMAP_FILE = join('docs', 'technical-reference.md');
 export const CREDENTIAL_SHAPES = '.github/claude-review/credential-shapes.json';
 export const PACKAGE_FILE = 'package.json';
 export const REGENERATE = 'npm run diagram:architecture';
-
-/** The practices of the playbook a brick, a station or a ledger entry may cite: their names and nothing else. */
-export const PRACTICES = [
-  'Capture intent',
-  'Requirements & design',
-  'Plan mode',
-  'Auto mode',
-  'CLAUDE.md',
-  'Skills',
-  'Subagents',
-  'Feedback loop',
-  'Evals',
-  'PR review',
-  'Hooks',
-  'CI/CD',
-  'Closing the loop',
-  'Claude on call',
-  'none',
-] as const;
-export type PracticeName = (typeof PRACTICES)[number];
-const PAGES = /^p\. \d+(-\d+)?$/;
-const PAGE = /\bp\. \d+/;
-
-export interface Practice {
-  name: PracticeName;
-  pages: string;
-  reason: string;
-}
-
-/** The words a practice is drawn with: its name and pages, or « none » with its reason. */
-export function practiceWords(p: Practice): string {
-  return p.name === 'none' ? `none, ${p.reason}` : `${p.name}, ${p.pages}`;
-}
 
 export interface Anchor {
   id: string;
@@ -93,11 +83,6 @@ export interface Brick {
   gap: string[];
   reason: string;
   beyond: Beyond | undefined;
-}
-export interface RoadmapRow {
-  mark: 'next' | 'gap';
-  id: string;
-  label: string;
 }
 
 /** An anchor of frame.json holds at most four rows of three slots: the most bricks any card of any view must place. */
@@ -148,57 +133,6 @@ export interface Overview {
   legend: string;
 }
 
-export const STEP_KINDS = ['call', 'return', 'human', 'refusal', 'note'] as const;
-export type StepKind = (typeof STEP_KINDS)[number];
-export const ZONES = ['operator', 'host', 'sandbox', 'github', 'provider', 'repository'] as const;
-export type Zone = (typeof ZONES)[number];
-export const HOPS = ['auth proxy', 'broker', 'gateway', 'none'] as const;
-export type Hop = (typeof HOPS)[number];
-
-export interface Step {
-  id: string;
-  row: number;
-  lane: string;
-  to: string;
-  kind: StepKind;
-  text: string;
-  paths: string[];
-  command: string;
-  job: { workflow: string; name: string } | undefined;
-  profile: { name: string; hop: Hop } | undefined;
-  bricks: string[];
-}
-export interface Explanation {
-  id: string;
-  number: number;
-  title: string;
-  question: string;
-  lanes: { id: string; label: string; zone: Zone }[];
-  commandsFrom: string;
-  requiredChecks: { ruleset: string; checks: string[] } | undefined;
-  rows: number;
-  steps: Step[];
-  footer: string;
-}
-
-/** What the generator reads, apart from the files themselves: what the tree holds at a path. */
-export type PathKind = 'file' | 'directory' | undefined;
-
-export interface Sources {
-  frame: unknown;
-  /** The brick files, by name (`<id>.json`), with their parsed JSON, or the text that failed to parse. */
-  bricks: ReadonlyMap<string, unknown>;
-  overview: unknown;
-  /** The explanation files, by name (`<id>.json`), as the bricks. */
-  explanations: ReadonlyMap<string, unknown>;
-  roadmap: readonly RoadmapRow[];
-  kindOf: (path: string) => PathKind;
-  /** The text of a file of the tree, undefined when it holds none at that path. */
-  readText: (path: string) => string | undefined;
-  /** The regular files under a directory of the tree, recursively, as paths from the root, in order. */
-  listFiles: (dir: string) => string[];
-}
-
 export interface Model {
   frame: Frame;
   bricks: Brick[];
@@ -231,94 +165,6 @@ export function roadmapRows(markdown: string): RoadmapRow[] {
   }
   return rows;
 }
-
-// A small reader: each object is checked against its closed list of keys, each refusal names its file and key.
-export class Reader {
-  constructor(
-    private readonly file: string,
-    private readonly reasons: string[],
-  ) {}
-  fail(message: string): void {
-    this.reasons.push(`${this.file}: ${message}`);
-  }
-  object(
-    value: unknown,
-    where: string,
-    keys: { required: string[]; optional?: string[] },
-  ): Record<string, unknown> {
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-      this.fail(`${where} is not an object`);
-      return {};
-    }
-    const record = value as Record<string, unknown>;
-    const allowed = new Set([...keys.required, ...(keys.optional ?? [])]);
-    for (const key of Object.keys(record))
-      if (!allowed.has(key)) this.fail(`${where} has an unknown key "${key}"`);
-    for (const key of keys.required) if (!(key in record)) this.fail(`${where} has no key "${key}"`);
-    return record;
-  }
-  string(value: unknown, where: string): string {
-    if (
-      typeof value !== 'string' ||
-      value.trim() === '' ||
-      value !== value.trim() ||
-      /[\n\r\t]/.test(value)
-    ) {
-      this.fail(`${where} is not a one-line text`);
-      return '';
-    }
-    return value;
-  }
-  integer(value: unknown, where: string, min: number): number {
-    if (typeof value !== 'number' || !Number.isInteger(value) || value < min) {
-      this.fail(`${where} is not an integer of at least ${min}`);
-      return min;
-    }
-    return value;
-  }
-  oneOf<T extends string>(value: unknown, where: string, allowed: readonly T[]): T {
-    if (typeof value !== 'string' || !allowed.includes(value as T)) {
-      this.fail(`${where} is not one of ${allowed.join(', ')}`);
-      return allowed[0]!;
-    }
-    return value as T;
-  }
-  list(value: unknown, where: string): unknown[] {
-    if (!Array.isArray(value)) {
-      this.fail(`${where} is not a list`);
-      return [];
-    }
-    return value;
-  }
-  strings(value: unknown, where: string): string[] {
-    const items = this.list(value, where).map((item, i) => this.string(item, `${where}[${i}]`));
-    if (new Set(items).size !== items.length) this.fail(`${where} names an item twice`);
-    return items;
-  }
-  practice(value: unknown, where: string, allowNone: boolean): Practice {
-    const o = this.object(value, where, { required: ['name'], optional: ['pages', 'reason'] });
-    const name = this.oneOf(
-      o['name'],
-      `${where}.name`,
-      allowNone ? PRACTICES : PRACTICES.filter((p) => p !== 'none'),
-    );
-    if (name === 'none') {
-      if (o['pages'] !== undefined) this.fail(`${where} is none and gives pages`);
-      if (o['reason'] === undefined) this.fail(`${where} is none and gives no reason`);
-      return {
-        name,
-        pages: '',
-        reason: o['reason'] === undefined ? '' : this.string(o['reason'], `${where}.reason`),
-      };
-    }
-    if (o['reason'] !== undefined) this.fail(`${where} gives a reason, which belongs to none`);
-    const pages = o['pages'] === undefined ? '' : this.string(o['pages'], `${where}.pages`);
-    if (!PAGES.test(pages)) this.fail(`${where}.pages is not p. N or p. N-M`);
-    return { name, pages, reason: '' };
-  }
-}
-
-export const ID = /^[a-z0-9][a-z0-9-]*$/;
 
 function readFrame(value: unknown, reasons: string[], packageScripts: Set<string>, sources: Sources): Frame {
   const r = new Reader('frame.json', reasons);
@@ -380,12 +226,6 @@ function readFrame(value: unknown, reasons: string[], packageScripts: Set<string
 
 /** A component is a top-level directory of the shape COMPONENT of .dependency-cruiser.cjs names, or one of packages/*. */
 const COMPONENT = /^(gateway|data|(services|modules|tools|packages)\/[a-z][a-z0-9-]*)$/;
-
-function movingFacts(r: Reader, key: string, content: string): void {
-  if (MOVING_COUNT.test(content))
-    r.fail(`${key} states a count that moves: "${MOVING_COUNT.exec(content)![0]}"`);
-  if (COMMIT_HASH.test(content)) r.fail(`${key} names a commit: ${COMMIT_HASH.exec(content)![0]}`);
-}
 
 function readBrick(
   name: string,
@@ -697,224 +537,6 @@ function readOverview(
   return overview;
 }
 
-/** The labels of the `case '<label>':` of a file, in their order. */
-export function caseLabels(text: string): string[] {
-  return [...text.matchAll(/^\s*case '([a-z][a-z0-9-]*)':/gm)].map((m) => m[1]!);
-}
-
-/** The keys of the jobs of a workflow file: the keys two spaces in under `jobs:`, read without a YAML parser. */
-export function jobKeys(text: string): string[] {
-  const keys: string[] = [];
-  let inJobs = false;
-  for (const line of text.split('\n')) {
-    if (/^jobs:\s*$/.test(line)) inJobs = true;
-    else if (/^\S/.test(line)) inJobs = false;
-    else if (inJobs) {
-      const key = /^ {2}([A-Za-z0-9_-]+):\s*(#.*)?$/.exec(line);
-      if (key) keys.push(key[1]!);
-    }
-  }
-  return keys;
-}
-
-/** The hop a profile of packages/sandbox/profiles gives a session: from the loopback port of its network list. */
-export function profileHop(text: string | undefined): Hop | undefined {
-  if (text === undefined) return undefined;
-  let profile: { srt?: { network?: { allowedDomains?: unknown } } };
-  try {
-    profile = JSON.parse(text) as typeof profile;
-  } catch {
-    return undefined;
-  }
-  const domains = profile.srt?.network?.allowedDomains;
-  if (!Array.isArray(domains)) return undefined;
-  const loopback = domains.filter((d): d is string => typeof d === 'string' && d.startsWith('127.0.0.1:'));
-  if (loopback.length === 0) return 'none';
-  if (loopback.length > 1) return undefined;
-  const port = loopback[0]!.slice('127.0.0.1:'.length);
-  return (
-    { '${authProxyPort}': 'auth proxy', '${brokerPort}': 'broker', '${callbackPort}': 'gateway' } as Record<
-      string,
-      Hop
-    >
-  )[port];
-}
-
-/** The contexts a ruleset of GitHub requires, in its order. */
-export function requiredContexts(text: string | undefined): string[] | undefined {
-  if (text === undefined) return undefined;
-  try {
-    const ruleset = JSON.parse(text) as {
-      rules?: { type?: string; parameters?: { required_status_checks?: { context?: string }[] } }[];
-    };
-    const rule = ruleset.rules?.find((r) => r.type === 'required_status_checks');
-    return rule?.parameters?.required_status_checks?.map((c) => String(c.context));
-  } catch {
-    return undefined;
-  }
-}
-
-function readExplanation(
-  name: string,
-  value: unknown,
-  bricks: Map<string, Brick>,
-  sources: Sources,
-  reasons: string[],
-): Explanation | undefined {
-  const file = `explain/${name}`;
-  const r = new Reader(file, reasons);
-  const id = name.replace(/\.json$/, '');
-  if (!name.endsWith('.json') || !ID.test(id)) {
-    reasons.push(`${file}: the name of an explanation file is <identifier>.json`);
-    return undefined;
-  }
-  if (typeof value === 'string') {
-    r.fail('is not JSON');
-    return undefined;
-  }
-  const o = r.object(value, 'the explanation', {
-    required: ['number', 'title', 'question', 'lanes', 'rows', 'steps', 'footer'],
-    optional: ['commandsFrom', 'requiredChecks'],
-  });
-  const lanes = r.list(o['lanes'], 'lanes').map((l, i) => {
-    const lo = r.object(l, `lanes[${i}]`, { required: ['id', 'label', 'zone'] });
-    return {
-      id: r.string(lo['id'], `lanes[${i}].id`),
-      label: r.string(lo['label'], `lanes[${i}].label`),
-      zone: r.oneOf(lo['zone'], `lanes[${i}].zone`, ZONES),
-    };
-  });
-  if (lanes.length < 2 || lanes.length > 5) r.fail('lanes holds two to five lanes');
-  const laneIds = lanes.map((l) => l.id);
-  if (new Set(laneIds).size !== laneIds.length) r.fail('lanes names a lane twice');
-  const rows = r.integer(o['rows'], 'rows', 1);
-  const steps = r.list(o['steps'], 'steps').map((s, i): Step => {
-    const where = `steps[${i}]`;
-    const so = r.object(s, where, {
-      required: ['id', 'row', 'lane', 'kind', 'text', 'paths'],
-      optional: ['to', 'command', 'job', 'profile', 'bricks'],
-    });
-    const stepId = r.string(so['id'], `${where}.id`);
-    if (!ID.test(stepId)) r.fail(`${where}.id "${stepId}" is not an identifier`);
-    const lane = r.string(so['lane'], `${where}.lane`);
-    if (!laneIds.includes(lane)) r.fail(`step ${stepId} is in the lane ${lane}, which lanes does not hold`);
-    const kind = r.oneOf(so['kind'], `${where}.kind`, STEP_KINDS);
-    const to = so['to'] === undefined ? '' : r.string(so['to'], `${where}.to`);
-    if (to !== '' && !laneIds.includes(to))
-      r.fail(`step ${stepId} goes to the lane ${to}, which lanes does not hold`);
-    if (to === lane) r.fail(`step ${stepId} goes from its lane to itself`);
-    if ((kind === 'note') !== (to === ''))
-      r.fail(`step ${stepId} has a lane to go to exactly when it is no note`);
-    const paths = r.strings(so['paths'], `${where}.paths`);
-    if (paths.length === 0) r.fail(`step ${stepId} names no path of the code it draws`);
-    for (const path of paths)
-      if (sources.kindOf(path.replace(/\/$/, '')) === undefined)
-        r.fail(`step ${stepId} names ${path}, which the tree does not hold`);
-    let job: Step['job'];
-    if (so['job'] !== undefined) {
-      const jo = r.object(so['job'], `${where}.job`, { required: ['workflow', 'name'] });
-      job = {
-        workflow: r.string(jo['workflow'], `${where}.job.workflow`),
-        name: r.string(jo['name'], `${where}.job.name`),
-      };
-      const keys = jobKeys(sources.readText(job.workflow) ?? '');
-      if (!keys.includes(job.name))
-        r.fail(`step ${stepId} names the job ${job.name}, which is no job of ${job.workflow}`);
-    }
-    let profile: Step['profile'];
-    if (so['profile'] !== undefined) {
-      const po = r.object(so['profile'], `${where}.profile`, { required: ['name', 'hop'] });
-      profile = {
-        name: r.string(po['name'], `${where}.profile.name`),
-        hop: r.oneOf(po['hop'], `${where}.profile.hop`, HOPS),
-      };
-      const actual = profileHop(sources.readText(`packages/sandbox/profiles/${profile.name}.json`));
-      if (actual !== profile.hop)
-        r.fail(
-          `step ${stepId} draws the profile ${profile.name} through ${profile.hop}, and its file through ${actual ?? 'nothing it can read'}`,
-        );
-    }
-    const stepBricks = so['bricks'] === undefined ? [] : r.strings(so['bricks'], `${where}.bricks`);
-    if (stepBricks.length > 2) r.fail(`step ${stepId} marks more than two bricks`);
-    for (const b of stepBricks)
-      if (!bricks.has(b)) r.fail(`step ${stepId} marks the brick ${b}, which no brick file holds`);
-    const row = r.integer(so['row'], `${where}.row`, 0);
-    if (row >= rows) r.fail(`step ${stepId} is in the row ${row}, past the ${rows} rows of the frame`);
-    return {
-      id: stepId,
-      row,
-      lane,
-      to,
-      kind,
-      text: r.string(so['text'], `${where}.text`),
-      paths,
-      command: so['command'] === undefined ? '' : r.string(so['command'], `${where}.command`),
-      job,
-      profile,
-      bricks: stepBricks,
-    };
-  });
-  const stepIds = steps.map((s) => s.id);
-  for (const sid of new Set(stepIds))
-    if (stepIds.filter((x) => x === sid).length > 1) r.fail(`the step ${sid} is named twice`);
-  const taken = new Map<number, string>();
-  for (const step of steps) {
-    const other = taken.get(step.row);
-    if (other !== undefined) r.fail(`the steps ${other} and ${step.id} are in one row, ${step.row}`);
-    else taken.set(step.row, step.id);
-  }
-  const commandsFrom = o['commandsFrom'] === undefined ? '' : r.string(o['commandsFrom'], 'commandsFrom');
-  const ordered = [...steps].sort((a, b) => a.row - b.row).filter((s) => s.command !== '');
-  if (commandsFrom !== '') {
-    const cases = caseLabels(sources.readText(commandsFrom) ?? '');
-    let at = -1;
-    for (const step of ordered) {
-      const index = cases.indexOf(step.command, at + 1);
-      if (!cases.includes(step.command))
-        r.fail(`step ${step.id} runs ${step.command}, which is no case of ${commandsFrom}`);
-      else if (index === -1)
-        r.fail(`step ${step.id} runs ${step.command}, out of the order of the cases of ${commandsFrom}`);
-      else at = index;
-    }
-  } else if (ordered.length > 0)
-    r.fail('a step names a command, and commandsFrom names no file whose cases order them');
-  let requiredChecks: Explanation['requiredChecks'];
-  if (o['requiredChecks'] !== undefined) {
-    const ro = r.object(o['requiredChecks'], 'requiredChecks', { required: ['ruleset', 'checks'] });
-    requiredChecks = {
-      ruleset: r.string(ro['ruleset'], 'requiredChecks.ruleset'),
-      checks: r.strings(ro['checks'], 'requiredChecks.checks'),
-    };
-    const actual = requiredContexts(sources.readText(requiredChecks.ruleset));
-    if (actual === undefined || actual.join(', ') !== requiredChecks.checks.join(', '))
-      r.fail(
-        `the required checks drawn (${requiredChecks.checks.join(', ')}) differ from ${requiredChecks.ruleset} (${actual?.join(', ') ?? 'unreadable'})`,
-      );
-  }
-  const explanation: Explanation = {
-    id,
-    number: r.integer(o['number'], 'number', 1),
-    title: r.string(o['title'], 'title'),
-    question: r.string(o['question'], 'question'),
-    lanes,
-    commandsFrom,
-    requiredChecks,
-    rows,
-    steps,
-    footer: r.string(o['footer'], 'footer'),
-  };
-  for (const content of [
-    explanation.title,
-    explanation.question,
-    ...steps.map((s) => s.text),
-    ...lanes.map((l) => l.label),
-  ]) {
-    movingFacts(r, 'a text', content);
-    if (PAGE.test(content)) r.fail(`a text cites a page of the playbook: "${content}"`);
-  }
-  return explanation;
-}
-
 /**
  * The shapes of a credential no text of a view may hold: the one descriptive file that writes them, read by the reader
  * of packages/sandbox (its schema, its normalisation), never by a second reader here.
@@ -946,15 +568,7 @@ function textsOf(model: Model): [string, string][] {
     ...o.stations.flatMap((s) => [s.operator, s.carries, ...s.lines]),
   ])
     out.push(['overview.json', t]);
-  for (const e of model.explanations)
-    for (const t of [
-      e.title,
-      e.question,
-      e.footer,
-      ...e.steps.map((s) => s.text),
-      ...e.lanes.map((l) => l.label),
-    ])
-      out.push([`explain/${e.id}.json`, t]);
+  for (const e of model.explanations) for (const t of wordsOf(e)) out.push([`explain/${e.id}.json`, t]);
   for (const t of [
     model.frame.kicker,
     model.frame.title,
@@ -1035,7 +649,7 @@ export function readModel(sources: Sources): Model {
   const overview = readOverview(sources.overview, frame, index, sources, reasons);
   const explanations: Explanation[] = [];
   for (const [name, value] of [...sources.explanations.entries()].sort(byName)) {
-    const e = readExplanation(name, value, index, sources, reasons);
+    const e = readExplanation(name, value, scripts, sources, reasons);
     if (e) explanations.push(e);
   }
   const numbers = explanations.map((e) => e.number).sort((a, b) => a - b);

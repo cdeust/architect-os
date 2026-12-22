@@ -1,28 +1,31 @@
 Feature: each explanation answers one question about how architect-os works, drawn from our code
-  docs/diagrams/explain/<id>.svg holds four explanations (journal §205): E1, one feature end to end through our
+  docs/diagrams/explain/<id>.svg holds five explanations (journal §205): E1, one feature end to end through our
   commands; E2, where each credential lives and what each session can reach; E3, how a pull request goes from review
-  to main; E4, a refused pass and how the next one learns from it. Each is generated from one file of
-  docs/diagrams/architecture/explain/ by the function of features/arch/architecture-diagram.feature: numbered steps over
-  lanes, each step said in our words with the code it draws, each step one block of the image placed from its own row.
-  A step may mark a brick; the mark is read from the brick file, never typed in the explanation. They are drawn in the
-  paper look of the maquettes E1 to E4 (journal §263): the command the operator types above the step that runs it, the
-  mark of a brick as the number of its station on the overview, its coloured square and its word, the hops as arcs over
-  soft lanes, and a motion of its own for each row, opened from its row, that lights the step. A note whose word, or a
-  hop whose label, runs past the lanes on either side, each side by a copy that runs past it alone, an explanation of
-  more rows than its motion lights (22) and one taller than its cap (2500) are refused.
+  to main; E4, a refused pass and how the next one learns from it; E5, from the install to a first Plan. Each is generated from one file of
+  docs/diagrams/architecture/explain/ by the function of features/arch/architecture-diagram.feature, on the portrait
+  model of the view the three repositories share (journal §410): 720 units wide for a phone, two to eight cards read
+  from top to bottom, one claim per card and its mechanism under it, in parts of a closed list (a flow from one holder
+  to the next, rows, a track, sheets, a text, the checks a ruleset requires), and what stops it at its foot. An
+  explanation says how the loop works; how far it is built is the catalogue's and the roadmap's to say, so it holds no
+  mark of a brick. The motion is a dot that goes down the cards, and one along each flow and each track.
 
-  Where the code can say it, a literal check holds the drawing to the code: the commands of E1 follow the order of the
-  cases of the plugin's deliver.mjs; a job a step names is a job of its workflow file; the checks E3 draws are those the
-  ruleset of main requires; the hop of a profile E2 draws (the auth proxy, the broker, the gateway or none) is the one
-  its file gives, read from the loopback port of its network list, whose values the image never prints.
+  Where the code can say it, the drawing is read from the code or held to it. Read, never typed: what a session
+  reaches and the token it holds, from its profile (its network list and its environment); the checks of E3, from the
+  ruleset of main. The image names no port and no host of a network list: it counts the hosts, and the view of the
+  profiles lists them. Held by name: the commands of E1 are cases of the plugin's deliver.mjs, in their order; a job is
+  a job of its workflow file; a script is one of package.json; a path is a path of the tree. A profile that says
+  something the reader does not know is refused, so a new port is never drawn as nothing.
+
+  Each view passes the reading of a figure of three-repositories-diagram.feature: two texts that touch, an edge on a
+  text, a text out of the image or too small on a phone refuse the view that holds them.
 
   The first rule reads the committed explanations of architect-os, whatever they hold. The scenarios that edit a view
   or break a copy start from the two explanations of the synthetic model of features/fixtures/diagram-model/ (journal
   §227), whose literal checks read the files its manifest gives (a file of cases, a workflow, a ruleset, a profile):
-  no scenario names a step, a brick or a job of architect-os.
+  no scenario names a card or a job of architect-os.
 
-  Not shown by a scenario: that each sentence of a step is true, and that the order of the steps of E2 and E4 is the
-  order at runtime; a reviewer reads them against the paths each step names.
+  Not shown by a scenario: that each sentence of a card is true, and that the order of the cards of E2 and E4 is the
+  order at runtime; a reviewer reads them against the paths each card names.
 
   It is under features/arch, which the mutation profile leaves out; why is written in cucumber.mjs.
 
@@ -44,14 +47,30 @@ Feature: each explanation answers one question about how architect-os works, dra
       When the committed view "docs/diagrams/explain/merge.svg" has "The review runs." replaced by "The review never runs."
       Then the committed view "docs/diagrams/explain/merge.svg" is refused, because "the file is not what docs/diagrams/architecture/ gives; regenerate with: npm run diagram:architecture"
 
-  Rule: the mark of a brick on a step says its word in an ink that reads
+  Rule: what a file of the tree says is drawn from that file
 
-    Scenario: a brick of a step turned n/a says its word in an ink that reads at 4.5:1 on each ground
-      The square of n/a keeps the grey of its mark; its word is in the quiet ink of the kit (PAPER_LOOK.word), since
-      the grey reads at 3.70:1 on the desk (journal §270).
+    Scenario Outline: a session that reaches <domains> with <key> is drawn as <row>
       Given the files of the synthetic model of the views
-      When the brick "fx-ask-gap" is marked n/a in the copy
-      Then every text of the view "docs/diagrams/explain/walk.svg" the copy gives reads at 4.5:1 on each ground it lays
+      When the profile "fx-checker" of the copy reaches <domains> and holds <key>
+      Then the card "rooms" of the view "docs/diagrams/explain/walk.svg" the copy gives draws one row: <row>
+
+      Examples:
+        | domains                                     | key               | row                                                     |
+        | ""                                          | ""                | fx-checker, nothing, no token                           |
+        | "127.0.0.1:${authProxyPort}"                | "${sessionToken}" | fx-checker, host proxy, session token                   |
+        | "127.0.0.1:${brokerPort}"                   | "${taskToken}"    | fx-checker, broker, task token                          |
+        | "127.0.0.1:${callbackPort}"                 | ""                | fx-checker, gateway, no token                           |
+        | "127.0.0.1:${authProxyPort} fx.example.org" | "${sessionToken}" | fx-checker, host proxy, 1 internet host, session token  |
+        | "fx.example.org fx.example.net"             | ""                | fx-checker, no host process, 2 internet hosts, no token |
+
+    Scenario: a check the ruleset starts to require is drawn
+      Given the files of the synthetic model of the views
+      When the ruleset of the copy requires "gate-linux" and "review"
+      Then the card "answer" of the view "docs/diagrams/explain/merge.svg" the copy gives ends with the texts:
+        | gate-linux     |
+        | review         |
+        | Stops if       |
+        | a check is red |
 
   Rule: a broken copy of an explanation is refused, by its name
 
@@ -61,41 +80,51 @@ Feature: each explanation answers one question about how architect-os works, dra
       Then the views are refused, including: <reason>
 
       Examples:
-        | defect                                              | reason                                                                                                             |
-        | an explanation file whose name is no identifier     | explain/Walk again.json: the name of an explanation file is <identifier>.json                                      |
-        | an explanation of one lane                          | explain/walk.json: lanes holds two to five lanes                                                                   |
-        | a lane named twice                                  | explain/merge.json: lanes names a lane twice                                                                       |
-        | a step whose id is no identifier                    | explain/walk.json: steps[3].id "Build it" is not an identifier                                                     |
-        | a step to a lane the explanation does not hold      | explain/walk.json: step build goes to the lane cloud, which lanes does not hold                                    |
-        | a note with a lane to go to                         | explain/merge.json: step gate has a lane to go to exactly when it is no note                                       |
-        | a step that marks three bricks                      | explain/merge.json: step gate marks more than two bricks                                                           |
-        | a step named twice                                  | explain/walk.json: the step build is named twice                                                                   |
-        | a command in an explanation that names no file of cases | explain/merge.json: a step names a command, and commandsFrom names no file whose cases order them              |
-        | a step text that cites a page                       | explain/walk.json: a text cites a page of the playbook: "The builder runs (p. 27)."                                |
-        | an explanation title past its room                  | explain/walk.json: the title does not fit its room (3589 units, 1472 at most)                                      |
-        | a question past its two lines                       | explain/walk.json: the question does not fit its two lines                                                         |
-        | a lane label past its two lines                     | explain/walk.json: the label of the lane operator does not fit its two lines                                       |
-        | a mark of a step past its room                      | explain/merge.json: the mark of fx-learn-gap on the step gate does not fit its room                                |
-        | an explanation that is not JSON                     | explain/walk.json: is not JSON                                                                                     |
-        | a mark typed into a step                            | explain/merge.json: steps[1] has an unknown key "status"                                                           |
-        | a step in a lane the explanation does not hold      | explain/walk.json: step build is in the lane cloud, which lanes does not hold                                      |
-        | two steps in one row                                | explain/walk.json: the steps build and checks are in one row, 3                                                    |
-        | a step that goes from its lane to itself            | explain/walk.json: step build goes from its lane to itself                                                         |
-        | a step past the rows of its frame                   | explain/merge.json: step scheduled is in the row 6, past the 6 rows of the frame                                   |
-        | a step whose path the tree does not hold            | explain/walk.json: step build names packages/fx-kit/src/absent.ts, which the tree does not hold                    |
-        | a step that names no path                           | explain/walk.json: step build names no path of the code it draws                                                   |
-        | a step marking a brick no file holds                | explain/merge.json: step gate marks the brick absent, which no brick file holds                                    |
-        | a step text past its two lines                      | explain/walk.json: the text of the step build does not fit its two lines                                           |
-        | a step that holds the shape of a GitHub token       | explain/walk.json: a text holds the shape of a credential, github-token                                            |
-        | a command of E1 out of the order of its cases       | explain/walk.json: step deliver runs run-step, out of the order of the cases of plugins/fx/lib/commands.mjs        |
-        | a command of E1 that its cases do not hold          | explain/walk.json: step admit runs seal, which is no case of plugins/fx/lib/commands.mjs                           |
-        | a job that its workflow does not hold               | explain/merge.json: step gate names the job gate-windows, which is no job of ci/fx-gate.yml                        |
-        | required checks that the ruleset does not require   | explain/merge.json: the required checks drawn (gate-linux) differ from ci/fx-ruleset.json (gate-linux, gate-macos) |
-        | a profile drawn through another hop than its file   | explain/walk.json: step checker draws the profile fx-checker through auth proxy, and its file through none         |
-        | an explanation taller than its cap                  | explain/merge.json: the explanation is 2533 units tall, 2500 at most                                               |
-        | an explanation of more rows than its motion lights  | explain/merge.json: the explanation holds 23 rows, 22 at most, the rows its motion lights                         |
-        | a word of a step past the left of the lanes         | explain/merge.json: the word of the step gate runs past the lanes                                                 |
-        | a word of a step past the right of the lanes        | explain/merge.json: the word of the step gate runs past the lanes                                                 |
-        | a hop of a step past the left of the lanes          | explain/merge.json: the hop of the step open runs past the lanes                                                  |
-        | a hop of a step past the right of the lanes         | explain/merge.json: the hop of the step scheduled runs past the lanes                                             |
-        | explanations numbered with a gap                    | explain/: the explanations are numbered from 1 without a gap                                                       |
+        | defect                                                   | reason                                                                                                                                    |
+        | an explanation file whose name is no identifier          | explain/Walk again.json: the name of an explanation file is <identifier>.json                                                             |
+        | an explanation that is not JSON                          | explain/walk.json: is not JSON                                                                                                            |
+        | an explanation of one card                               | explain/walk.json: cards holds 2 to 8 cards                                                                                               |
+        | an explanation of nine cards                             | explain/merge.json: cards holds 2 to 8 cards                                                                                              |
+        | a card named twice                                       | explain/walk.json: the card build is named twice                                                                                          |
+        | a card whose id is no identifier                         | explain/walk.json: cards[1].id "Build it" is not an identifier                                                                            |
+        | a card in a zone outside the list                        | explain/walk.json: cards[1].zone is not one of operator, host, sandbox, github, provider, repository                                      |
+        | a mark typed into a card                                 | explain/merge.json: cards[1] has an unknown key "status"                                                                                  |
+        | a card whose path the tree does not hold                 | explain/walk.json: card build names packages/fx-kit/src/absent.ts, which the tree does not hold                                           |
+        | a card that names no path                                | explain/walk.json: card build names no path of the code it draws                                                                          |
+        | a card of six parts                                      | explain/merge.json: cards[2].parts holds 1 to 5 items                                                                                     |
+        | a part of a kind outside the list                        | explain/merge.json: cards[2].parts[0].kind is not one of flow, rows, track, sheets, text, required                                        |
+        | a text with the rows of another part                     | explain/merge.json: cards[2].parts[0] has an unknown key "rows"                                                                           |
+        | a text strong by another word                            | explain/merge.json: cards[2].parts[0].strong is not true                                                                                  |
+        | a card that holds the shape of a GitHub token            | explain/merge.json: a text holds the shape of a credential, github-token                                                                  |
+        | a card text that cites a page                            | explain/merge.json: a text cites a page of the playbook: "The review runs (p. 27)."                                                       |
+        | a card text that counts scenarios                        | explain/merge.json: a text states a count that moves: "436 scenarios"                                                                     |
+        | a card text with a character its font has no measure for | explain/merge.json: a word of "A café." does not fit its room                                                                             |
+        | a word of a card wider than its room                     | explain/merge.json: a word of "architecturearchitecturearchitecturearchitecturearchitecturearchitecture" does not fit its room            |
+        | a command of E1 out of the order of its cases            | explain/walk.json: card deliver runs run-step, out of the order of the cases of plugins/fx/lib/commands.mjs                               |
+        | a command of E1 that its cases do not hold               | explain/walk.json: card ask runs seal, which is no case of plugins/fx/lib/commands.mjs                                                    |
+        | a command in an explanation that names no file of cases  | explain/merge.json: a card names a command, and commandsFrom names no file whose cases order them                                         |
+        | a job that its workflow does not hold                    | explain/merge.json: card answer names the job gate-windows, which is no job of ci/fx-gate.yml                                             |
+        | a script that package.json does not hold                 | explain/merge.json: card land names the script fx-fly, which is no script of package.json                                                 |
+        | a row that names two things                              | explain/merge.json: cards[3].parts[1].rows[0] names one of from, command, job, script, profile, and only one                              |
+        | a row that names nothing                                 | explain/merge.json: cards[3].parts[1].rows[0] names one of from, command, job, script, profile, and only one                              |
+        | a hop typed on the row of a profile                      | explain/walk.json: cards[2].parts[0].rows[0] types to, which the file of its profile says                                                 |
+        | a token typed on the row of a profile                    | explain/walk.json: cards[2].parts[0].rows[0] types holds, which the file of its profile says                                              |
+        | a token typed on a holder that names a profile           | explain/walk.json: cards[1].parts[0].nodes[1] types holds, which the file of its profile says                                             |
+        | a profile no file holds                                  | explain/walk.json: card build names the profile fx-absent, whose file this reader cannot read                                             |
+        | a profile that reaches a port the reader does not know   | explain/walk.json: card rooms names the profile fx-checker, whose file this reader cannot read                                            |
+        | a profile that reaches two ports of the host             | explain/walk.json: card rooms names the profile fx-checker, whose file this reader cannot read                                            |
+        | a profile that holds a token the reader does not know    | explain/walk.json: card rooms names the profile fx-checker, whose file this reader cannot read                                            |
+        | a ruleset that requires no check                         | explain/merge.json: card answer reads no required check from ci/fx-ruleset.json                                                           |
+        | a ruleset that requires a check longer than the card     | explain/merge.json: an edge of a rect runs on "gate-macos-macos-macos-macos-macos-macos-macos-macos-macos-x"                              |
+        | a flow of four holders                                   | explain/merge.json: cards[0].parts[0].nodes holds 2 to 3 items                                                                            |
+        | a flow of three holders with a word on its way           | explain/merge.json: cards[0].parts[0] labels a flow of three holders                                                                      |
+        | a holder of three lines                                  | explain/walk.json: cards[1].parts[0].nodes[0].lines holds more than 2 lines                                                               |
+        | a holder whose name is wider than its frame              | explain/walk.json: an edge of a rect runs on "The whole host"                                                                             |
+        | a track of one point                                     | explain/merge.json: cards[3].parts[0].points holds 2 to 6 items                                                                           |
+        | a point of a track where a person is not true            | explain/merge.json: cards[3].parts[0].points[1].person is not true                                                                        |
+        | two points of a track whose words touch                  | explain/merge.json: "passed" touches "approves the whole change and then merges"                                                          |
+        | a sheet of seven lines                                   | explain/walk.json: cards[3].parts[1].sheets[0].lines holds more than 6 lines                                                              |
+        | a stop past its line                                     | explain/merge.json: an edge of a rect runs on "A sentence long enough to pass the room of four lines of a slot, written again and again." |
+        | explanations numbered with a gap                         | explain/: the explanations are numbered from 1 without a gap                                                                              |
+        | an explanation title past its room                       | explain/walk.json: "A sentence long enough to pass the room of four lines of a slot, written again and again." leaves the image           |
+        | an explanation title of three lines                      | explain/walk.json: title holds one or two lines                                                                                           |

@@ -1,196 +1,219 @@
 {
   "number": 1,
-  "title": "One feature: the live path and the local replay",
-  "question": "How does a feature reach GitHub, and where did the local replay stop?",
+  "title": ["One feature,", "nine commands"],
+  "question": "How does a feature reach GitHub?",
   "commandsFrom": "plugins/architect-os/lib/deliver.mjs",
-  "lanes": [
-    { "id": "operator", "label": "Operator", "zone": "operator" },
-    { "id": "host", "label": "Host", "zone": "host" },
-    { "id": "sandbox", "label": "Sessions in srt or SBX", "zone": "sandbox" },
-    { "id": "github", "label": "Forge", "zone": "github" },
-    { "id": "provider", "label": "Model provider", "zone": "provider" }
-  ],
-  "rows": 17,
-  "steps": [
+  "cards": [
     {
-      "id": "request",
-      "row": 0,
-      "lane": "operator",
-      "to": "host",
-      "kind": "human",
-      "command": "request",
-      "text": "Pin Spec by revision or digest. Name target and worktree for policies. Private intent needs acceptance before Define.",
-      "paths": ["plugins/architect-os/lib/deliver.mjs", "tools/plan/src/feature-request.ts"],
-      "bricks": ["intent-forms", "intent-committed"]
-    },
-    {
-      "id": "plan-spec",
-      "row": 1,
-      "lane": "host",
-      "to": "sandbox",
-      "kind": "call",
-      "command": "plan-start",
-      "text": "The host verifies each paged Spec write. Define, Plan and both reviews share the target policy over MCP stdio.",
-      "paths": [
-        "tools/define/src/plan-spec.ts",
-        "tools/define/src/infrastructure/prd-gen.ts",
-        "tools/define/src/application/drive-spec.ts"
+      "id": "ask",
+      "zone": "operator",
+      "tag": "YOU ASK",
+      "title": "Spec writes, you answer",
+      "parts": [
+        {
+          "kind": "rows",
+          "rows": [
+            {
+              "command": "request",
+              "to": "fixes the target, its rules and the Spec version"
+            },
+            {
+              "command": "plan-start",
+              "to": "Spec drafts, then asks you"
+            },
+            {
+              "command": "plan-resume",
+              "to": "takes your answers back"
+            }
+          ]
+        },
+        {
+          "kind": "flow",
+          "nodes": [
+            {
+              "name": "Spec",
+              "lines": ["drafts, then", "hands over"]
+            },
+            {
+              "name": "Host",
+              "lines": ["writes files,", "keeps the key"]
+            }
+          ],
+          "go": "pages",
+          "back": "receipts"
+        },
+        {
+          "kind": "text",
+          "text": "The host verifies each paged Spec write, whole, by its digest.",
+          "strong": true
+        }
       ],
-      "bricks": ["policy-skills"]
+      "stop": "the target or a skill changed meanwhile",
+      "paths": ["plugins/architect-os/lib/deliver.mjs"]
     },
     {
-      "id": "model",
-      "row": 2,
-      "lane": "sandbox",
-      "to": "provider",
-      "kind": "call",
-      "text": "One read-only session per model request uses only the host's auth proxy. The host revokes its token at session end.",
-      "paths": ["packages/sandbox/src/auth-proxy.ts"]
-    },
-    {
-      "id": "question",
-      "row": 3,
-      "lane": "host",
-      "to": "operator",
-      "kind": "return",
-      "command": "plan-resume",
-      "text": "The operator answers Spec. On resume, a changed target or skill revision requires a new request.",
-      "paths": ["tools/define/src/plan-spec.ts"]
-    },
-    {
-      "id": "summary",
-      "row": 4,
-      "lane": "host",
-      "to": "operator",
-      "kind": "return",
-      "command": "plan-summary",
-      "text": "plan summary lays out the Plan in plain words from typed records, without a model: what the operator approves.",
-      "paths": ["tools/plan/src/application/summary.ts"],
-      "bricks": ["plan-approval"]
-    },
-    {
-      "id": "approve",
-      "row": 5,
-      "lane": "operator",
-      "to": "host",
-      "kind": "human",
-      "command": "plan-approve",
-      "text": "The operator types approve in a terminal; the decision binds the hashes of the document and of its manifest, and the host records it.",
-      "paths": ["tools/plan/src/infrastructure/decision.ts"],
-      "bricks": ["approval-authority"]
-    },
-    {
-      "id": "materialize",
-      "row": 6,
-      "lane": "host",
-      "kind": "note",
-      "command": "plan-materialize",
-      "text": "plan materialize writes the Step folder the approval covers; it starts nothing.",
-      "paths": ["tools/plan/src/main.ts", "tools/plan/src/application/prepare.ts"]
+      "id": "read",
+      "zone": "operator",
+      "tag": "YOU READ",
+      "title": "A Plan in plain words",
+      "parts": [
+        {
+          "kind": "rows",
+          "rows": [
+            {
+              "command": "plan-summary",
+              "to": "lays out the Plan, without a model"
+            },
+            {
+              "command": "plan-approve",
+              "to": "you type approve in a terminal"
+            },
+            {
+              "command": "plan-materialize",
+              "to": "writes the Step, starts nothing"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "Your approval holds the digest of the page you read and of its manifest."
+        }
+      ],
+      "stop": "one byte differs from what you read",
+      "paths": ["tools/plan/src"]
     },
     {
       "id": "admit",
-      "row": 7,
-      "lane": "host",
-      "kind": "note",
-      "command": "admit",
-      "text": "admit checks proof before preview, and that plan.md is the document the approval binds.",
-      "paths": [
-        "packages/sandbox/src/step-admission-issuer.ts",
-        "tools/plan/src/infrastructure/admission.ts",
-        "tools/plan/src/main.ts"
+      "zone": "host",
+      "tag": "ONE RECEIPT",
+      "title": "The host lets the Step in",
+      "parts": [
+        {
+          "kind": "rows",
+          "rows": [
+            {
+              "command": "admit",
+              "to": "checks the approval, then the proof, then seals"
+            }
+          ]
+        },
+        {
+          "kind": "flow",
+          "nodes": [
+            {
+              "name": "Plan",
+              "lines": ["the page you", "approved"]
+            },
+            {
+              "name": "admit",
+              "lines": ["the only", "issuer"]
+            },
+            {
+              "name": "Receipt",
+              "lines": ["one Step,", "one pass"]
+            }
+          ]
+        }
       ],
-      "bricks": ["one-issuer"]
-    },
-    {
-      "id": "scouts",
-      "row": 8,
-      "lane": "host",
-      "to": "sandbox",
-      "kind": "call",
-      "command": "run-step",
-      "text": "step checks receipt, spec.md and plan.md before launch. Scouts read past errors; the host checks citations.",
-      "paths": ["packages/sandbox/src/step-tool.ts", "packages/sandbox/profiles/reviewer.json"]
+      "stop": "plan.md is not the approved page",
+      "paths": ["tools/plan/src/admit-cli.ts"]
     },
     {
       "id": "build",
-      "row": 9,
-      "lane": "host",
-      "to": "sandbox",
-      "kind": "call",
-      "text": "The builder writes the worktree, not Git metadata. The replay used the SRT profile. An SBX VM is the other option.",
-      "paths": ["packages/sandbox/profiles/builder.json", "packages/sandbox/src/sbx-step.ts"]
-    },
-    {
-      "id": "checks",
-      "row": 10,
-      "lane": "host",
-      "to": "sandbox",
-      "kind": "call",
-      "text": "Checks run under the checker profile without a model or network. If configured, fresh inputs follow.",
-      "paths": ["packages/sandbox/profiles/checker.json", "packages/sandbox/src/step-tool.ts"],
-      "bricks": ["checks"]
-    },
-    {
-      "id": "reviews",
-      "row": 11,
-      "lane": "host",
-      "to": "sandbox",
-      "kind": "call",
-      "text": "Read-only reviews return typed verdicts; the host replays each scenario a review cites.",
-      "paths": ["packages/sandbox/src/review-verdict.ts", "packages/sandbox/src/step-tool.ts"],
-      "bricks": ["step-reviews"]
-    },
-    {
-      "id": "pass-commit",
-      "row": 12,
-      "lane": "host",
-      "kind": "note",
-      "text": "The host commits the pass with spec.md and plan.md and privately binds criteria to it. Refusals go to E4, not Deliver.",
-      "paths": ["packages/sandbox/src/pass-commit.ts", "packages/sandbox/src/step-tool.ts"],
-      "bricks": ["pass-credential-shapes"]
-    },
-    {
-      "id": "delivery-policy",
-      "row": 13,
-      "lane": "host",
-      "kind": "note",
-      "command": "deliver",
-      "text": "Deliver rechecks the committed pass. Only CI needs a trial branch. A failed gate or CI stops publication.",
-      "paths": ["tools/deliver/src/application/deliver.ts"]
+      "zone": "sandbox",
+      "tag": "ISOLATED SESSIONS",
+      "title": "Built, tested, then reviewed",
+      "parts": [
+        {
+          "kind": "rows",
+          "rows": [
+            {
+              "command": "run-step",
+              "to": "starts the three rooms, three times at most"
+            }
+          ]
+        },
+        {
+          "kind": "flow",
+          "nodes": [
+            {
+              "name": "Builder",
+              "lines": ["writes code,", "never Git"],
+              "profile": "builder"
+            },
+            {
+              "name": "Checks",
+              "lines": ["no model,", "no network"],
+              "profile": "checker"
+            },
+            {
+              "name": "Reviewer",
+              "lines": ["reads, never", "writes"],
+              "profile": "reviewer"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "The host replays each scenario a review cites, then commits the pass."
+        }
+      ],
+      "stop": "the third pass is refused too",
+      "paths": [
+        "packages/sandbox/src/step-tool.ts",
+        "packages/sandbox/src/pass-commit.ts",
+        "packages/sandbox/profiles"
+      ]
     },
     {
       "id": "deliver",
-      "row": 14,
-      "lane": "host",
-      "to": "github",
-      "kind": "call",
-      "text": "The host pushes the work branch, never the destination. The PR names recorded tickets and files changed in the pass.",
-      "paths": ["tools/deliver/src/application/deliver.ts"],
-      "bricks": ["delivery-identity", "durable-intent"]
-    },
-    {
-      "id": "pull-request",
-      "row": 15,
-      "lane": "github",
-      "to": "operator",
-      "kind": "return",
-      "text": "A. On GitHub the operator reads the pull request. Deliver does not merge it. E3 follows the review and merge.",
-      "paths": ["tools/deliver/src/application/deliver.ts"]
-    },
-    {
-      "id": "local-delivery",
-      "row": 16,
-      "lane": "github",
-      "kind": "note",
-      "text": "B. Local replay (§244): a bare Git repo received the branch, a test forge the PR body. No GitHub PR, target gate or CI.",
-      "paths": [
-        "tools/deliver/src/application/deliver.ts",
-        "features/integration/third-party-delivery.feature",
-        "docs/design/journal/244.md"
+      "zone": "github",
+      "tag": "DELIVER",
+      "title": "Proven again, then proposed",
+      "parts": [
+        {
+          "kind": "rows",
+          "rows": [
+            {
+              "command": "deliver",
+              "to": "opens the pull request, never merges it"
+            }
+          ]
+        },
+        {
+          "kind": "track",
+          "points": [
+            {
+              "name": "recheck",
+              "under": "the pass"
+            },
+            {
+              "name": "gate",
+              "under": "and CI"
+            },
+            {
+              "name": "push",
+              "under": "the branch"
+            },
+            {
+              "name": "PR",
+              "under": "open"
+            },
+            {
+              "name": "you",
+              "under": "read it",
+              "person": true
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "Each remote write is recorded before it is made, so a cut run resumes or refuses."
+        }
       ],
-      "bricks": ["deliver"]
+      "stop": "the pass, the gate or the CI refuses",
+      "paths": ["tools/deliver/src"]
     }
   ],
-  "footer": "Local replay: real Spec over MCP stdio, admission and SRT. The models, approval and forge were scripted. No live model or human decision (§244)."
+  "footer": "Each command is a case of the plugin's deliver.mjs, in this order."
 }

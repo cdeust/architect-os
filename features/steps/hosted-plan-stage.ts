@@ -95,6 +95,7 @@ async function exercise(world: PlanningWorld, trial?: string, code?: string) {
       },
     };
     const reads: string[] = [];
+    const refusals: { session: string; status: string }[] = [];
     const options = {
       node: process.execPath,
       specRoot: plugin.root,
@@ -102,6 +103,7 @@ async function exercise(world: PlanningWorld, trial?: string, code?: string) {
       model,
       form,
       policy,
+      onRefusal: (session: string, { status }: { status: string }) => refusals.push({ session, status }),
       decision: { step, execution_sha: execution, accepted, define_grounding_sha256 },
       reader: {
         async file(commit: string, path: string, limit: number) {
@@ -144,11 +146,27 @@ async function exercise(world: PlanningWorld, trial?: string, code?: string) {
         if (trial === 'wrong ' + part) blobs[path] = Buffer.concat([blobs[path]!, Buffer.from(' ')]);
       }
       await assert.rejects(generateHostedPlan(options), { message: code });
+      // Once the session runs, every end but a reviewed Plan is handed over with the session that explains it.
+      const session = options.session + '-' + sha(options.policy.toString());
+      const ends: Record<string, string> = { failed: 'failed', 'needs attention': 'needs_attention' };
+      const ran = ['changed intent', 'question', 'matching skills', ...Object.keys(ends)].includes(trial);
+      assert.deepEqual(refusals, ran ? [{ session, status: ends[trial] ?? 'stopped' }] : []);
       if (code?.startsWith('PLAN_DECISION') || code === 'PLAN_POLICY_INVALID') assert.deepEqual(reads, []);
       assert.deepEqual(turns, []);
       return;
     }
     await assert.rejects(generateHostedPlan(options), /Connection closed/);
+    // The two replies of this session are what its refusal would keep.
+    const [stopped] = refusals;
+    assert.equal(stopped!.status, 'stopped');
+    const { keepRefusal } = await import(new URL('../../scripts/refused-stage.mjs', import.meta.url).href);
+    const { planningDirectory } = await import('../../tools/define/src/planning.js');
+    const refused = join(plugin.root, 'refused-plan');
+    assert.deepEqual(
+      keepRefusal(() => planningDirectory(stopped!.session), { status: 'stopped', action: {} }, refused),
+      ['plan-1-draft.txt', 'plan-2-review.txt', 'refusal.json'],
+    );
+    assert.equal(readFileSync(join(refused, 'plan-1-draft.txt'), 'utf8'), 'reply');
     assert.deepEqual(reads.slice().sort(), [page, handoff, receipt, intent].sort());
     assert.deepEqual(turns, [drafter.model, reviewer.model]);
     await assert.rejects(
