@@ -63,6 +63,14 @@ function mayGiveInput(node: ts.Expression): boolean {
   return !(ts.isIdentifier(options) && options.text === 'undefined');
 }
 
+/** Whether an expression is an object written in the text, or may be one of those it chooses between. */
+function mayBeObject(node: ts.Expression): boolean {
+  const value = bare(node);
+  if (ts.isConditionalExpression(value)) return mayBeObject(value.whenTrue) || mayBeObject(value.whenFalse);
+  if (ts.isBinaryExpression(value)) return mayBeObject(value.left) || mayBeObject(value.right);
+  return ts.isObjectLiteralExpression(value);
+}
+
 /** Whether a call starts a program synchronously with options that give, or may give, `input`. */
 function launchMayGiveInput(call: ts.CallExpression): boolean {
   const { name, from } = called(call.expression);
@@ -71,9 +79,12 @@ function launchMayGiveInput(call: ts.CallExpression): boolean {
     return LAUNCHES.has(String(called(from).name));
   if (!LAUNCHES.has(String(name))) return false;
   return call.arguments.some((argument, at) => {
-    // The program or the command, then the arguments of the program: a list, or a name read as one.
-    if (at === 0 || (at === 1 && name !== 'execSync' && !ts.isObjectLiteralExpression(bare(argument))))
-      return false;
+    // `spawnSync(...call)`: which argument holds the options is not said.
+    if (ts.isSpreadElement(argument)) return true;
+    // The program or the command.
+    if (at === 0) return false;
+    // The arguments of the program: a list, or a name read as one. An object there is the options.
+    if (at === 1 && name !== 'execSync' && !mayBeObject(argument)) return false;
     return mayGiveInput(argument);
   });
 }

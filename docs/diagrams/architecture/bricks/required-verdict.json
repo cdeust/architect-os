@@ -2,12 +2,16 @@
   "anchor": "review-merge",
   "slot": 1,
   "title": "The verdict, a required check",
-  "status": "gap",
-  "text": "§407. The owner's App posts aos-verdict from a run of main before the resolver merges. The ruleset does not require it yet, so a merge by hand is not bounded.",
+  "status": "ready",
+  "text": "§407, §419. The owner's App posts aos-verdict from a run of main: the gate and the Claude review. The ruleset requires it from that App alone, for a merge by hand too.",
   "practice": {
     "name": "CI/CD",
     "pages": "p. 44-46"
   },
-  "gap": ["C-5b"],
-  "components": ["tools/workflow-programs"]
+  "components": ["tools/workflow-programs"],
+  "evidence": [
+    "tools/workflow-programs/features/programs.feature",
+    "features/descriptive/verdict-check.feature",
+    "features/descriptive/ruleset-main.feature"
+  ]
 }

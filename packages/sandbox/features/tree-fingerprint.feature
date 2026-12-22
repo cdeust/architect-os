@@ -72,6 +72,17 @@ Feature: the fingerprint of the tree of a worktree
     When I try to take the fingerprint of it
     Then the fingerprint throws "l'empreinte de l'arbre a échoué : git rev-parse HEAD"
 
+  Scenario Outline: the failure of a git call carries its reason: <case>
+    Given a throwaway repository with one commit
+    When the host asks git for a hash <case>
+    Then the call fails with the fixed message, and its cause holds "<reason>"
+
+    Examples:
+      | case                                              | reason    |
+      | with an input the temporary directory cannot take | ENOENT    |
+      | with a limit of one millisecond                   | ETIMEDOUT |
+      | of an object it does not hold                     | fatal:    |
+
   Scenario Outline: a git call that never answers is stopped at the bound: <call>
     A shell fixture answers each preceding command without a Node startup. Its silent call replaces the shell
     with sleep, so the real timeout can stop it directly. The call log verifies which invocation reached the bound.

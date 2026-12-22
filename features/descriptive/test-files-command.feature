@@ -49,7 +49,7 @@ Feature: The command that runs exactly the named features
     Then it passes and ran exactly the scenarios of that feature file
 
   Scenario: a named line runs one scenario
-    When test:files is started with "features/descriptive/ruleset-main.feature:8"
+    When test:files is started with "features/descriptive/ruleset-main.feature:9"
     Then it passes and ran exactly 1 scenarios
 
   Scenario Outline: a selector selects its own scenarios, literally, and selectors combine by union

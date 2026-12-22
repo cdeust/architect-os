@@ -11,7 +11,7 @@ import { Given, ROOT, Then, stored } from './helpers.js';
  * optional here when it is optional there. The schema is strict, so a key it does not know is refused; the rules
  * below it refuse a copy that weakens what the owner decided on that day and on 22 December 2026 (docs/infrastructure.md,
  * "How a pull request reaches main"): no actor bypasses, a pull request is required, the code owner approves what
- * is merged, both jobs of the gate are required, no deletion, no rewrite.
+ * is merged, both jobs of the gate and the verdict of the App are required, no deletion, no rewrite.
  * It reads the committed file, never the setting GitHub applies: docs/infrastructure.md says who compares them.
  */
 const RuleSchema = z.discriminatedUnion('type', [
@@ -22,7 +22,9 @@ const RuleSchema = z.discriminatedUnion('type', [
     parameters: z.strictObject({
       strict_required_status_checks_policy: z.boolean(),
       do_not_enforce_on_create: z.boolean().optional(),
-      required_status_checks: z.array(z.strictObject({ context: z.string().min(1) })),
+      required_status_checks: z.array(
+        z.strictObject({ context: z.string().min(1), integration_id: z.number().int().optional() }),
+      ),
     }),
   }),
   z.strictObject({
@@ -67,6 +69,11 @@ export type MainRuleset = z.infer<typeof RulesetSchema>;
 const MAIN = 'refs/heads/main';
 const RULES = ['deletion', 'non_fast_forward', 'required_status_checks', 'pull_request'] as const;
 const GATE_JOBS = ['gate-linux', 'gate-macos'];
+/**
+ * The check the job `verdict` of pipeline-after-merge.yml posts, and the App that posts it, aos-verdict-cdeust: a check
+ * of this name from any other source, a job of GitHub Actions included, does not count.
+ */
+const VERDICT = { context: 'aos-verdict', integration_id: 6125816 };
 
 type Rule = MainRuleset['rules'][number];
 const ruleOf = <T extends Rule['type']>(ruleset: MainRuleset, type: T): Extract<Rule, { type: T }>[] =>
@@ -80,8 +87,8 @@ export function requiredChecks(ruleset: MainRuleset): string[] {
 }
 
 /**
- * The policy the owner decided on 26 November 2026, with the approval of the code owner decided on 22 December 2026
- * (docs/design/journal/404.md), value by value: what the committed file must be. The named refusals of `mainRuleset`
+ * The policy the owner decided on 26 November 2026, with the approval of the code owner and the verdict decided on 22 December
+ * 2026 (docs/design/journal/404.md, 419.md), value by value: what the committed file must be. The named refusals of `mainRuleset`
  * say what a weakened copy lets through; this says the rest. A policy that is stricter (a second approval, strict
  * checks) or other is refused too: it is a decision, made by changing this value in the same pull request as the file.
  */
@@ -99,7 +106,7 @@ const DECIDED: MainRuleset = {
       parameters: {
         strict_required_status_checks_policy: false,
         do_not_enforce_on_create: false,
-        required_status_checks: [{ context: 'gate-linux' }, { context: 'gate-macos' }],
+        required_status_checks: [{ context: 'gate-linux' }, { context: 'gate-macos' }, VERDICT],
       },
     },
     {
@@ -167,7 +174,20 @@ export function mainRuleset(text: string): MainRuleset {
   }
   const checks = requiredChecks(ruleset);
   for (const job of GATE_JOBS) assert.ok(checks.includes(job), `${job} is not a required check`);
-  assert.equal(checks.length, GATE_JOBS.length, 'a check other than the two jobs of the gate is required');
+  const verdict = ruleOf(ruleset, 'required_status_checks')[0]!.parameters.required_status_checks.find(
+    ({ context }) => context === VERDICT.context,
+  );
+  assert.ok(verdict, 'the verdict of the App is not a required check');
+  assert.equal(
+    verdict.integration_id,
+    VERDICT.integration_id,
+    'the verdict is taken from another source than its App',
+  );
+  assert.equal(
+    checks.length,
+    GATE_JOBS.length + 1,
+    'a check other than the two jobs of the gate and the verdict is required',
+  );
   assert.notEqual(
     ruleOf(ruleset, 'required_status_checks')[0]!.parameters.do_not_enforce_on_create,
     true,
@@ -208,7 +228,7 @@ Given('the committed description of the ruleset of main', function () {
 });
 
 Then(
-  'it describes a ruleset that no actor bypasses and that requires a pull request, the approval of the code owner and the gate',
+  'it describes a ruleset that no actor bypasses and that requires a pull request, the approval of the code owner, the gate and the verdict of the App',
   function () {
     mainRuleset(stored<string>(this, 'ruleset-text'));
   },
@@ -239,6 +259,13 @@ const RULESET_BREAKS: Record<string, (ruleset: Json) => void> = {
   'without the required checks': withoutRule('required_status_checks'),
   'that does not require gate-linux': withoutCheck('gate-linux'),
   'that does not require gate-macos': withoutCheck('gate-macos'),
+  'that does not require the verdict': withoutCheck('aos-verdict'),
+  'that takes the verdict from any source': (r) => {
+    delete checksOf(r)['required_status_checks'][2]['integration_id'];
+  },
+  'that takes the verdict from GitHub Actions': (r) => {
+    checksOf(r)['required_status_checks'][2]['integration_id'] = 15368;
+  },
   'that is disabled': (r) => {
     r['enforcement'] = 'disabled';
   },
@@ -266,10 +293,10 @@ const RULESET_BREAKS: Record<string, (ruleset: Json) => void> = {
   'with the deletion rule twice': (r) => {
     r['rules'].push({ type: 'deletion' });
   },
-  'that requires a third check': (r) => {
+  'that requires a fourth check': (r) => {
     checksOf(r)['required_status_checks'].push({ context: 'gate-windows' });
   },
-  'that takes a check from one app only': (r) => {
+  'that takes a job of the gate from one app only': (r) => {
     checksOf(r)['required_status_checks'][0]['integration_id'] = 15368;
   },
   'that does not require the checks when the ref is created': (r) => {

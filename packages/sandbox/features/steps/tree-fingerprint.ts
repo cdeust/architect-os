@@ -14,8 +14,14 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
+import { machineIndependentGitEnvironment } from '../../src/git-closed.js';
 import { checkoutIsClean, firstGitlinkPath, visibleNestedMarker } from '../../src/git-worktree.js';
-import { fingerprintTree, writeTreeFingerprint, type TreeFingerprint } from '../../src/tree-fingerprint.js';
+import {
+  fingerprintTree,
+  hostGit,
+  writeTreeFingerprint,
+  type TreeFingerprint,
+} from '../../src/tree-fingerprint.js';
 import { commitDistinctIgnorePaths, gitBytesInFixture, gitInFixture } from '../git-fixture.js';
 import { Given, ROOT, Then, When } from './helpers.js';
 import { withInput } from '../../src/child-input.js';
@@ -254,6 +260,39 @@ Given('a temporary directory that the fingerprint must leave empty', function ()
     rmSync(tmp, { recursive: true, force: true });
   });
   fp(this).tmp = tmp;
+});
+
+/** What the host asks git for in each case of a failed call: its arguments, its limit and its input. */
+const FAILED_CALLS: Record<string, [call: string[], timeoutMs: number, input?: Buffer]> = {
+  'with an input the temporary directory cannot take': [
+    ['hash-object', '--stdin'],
+    60_000,
+    Buffer.from('text'),
+  ],
+  // An alias git runs as a program: it outlives any limit of a millisecond.
+  'with a limit of one millisecond': [['-c', 'alias.wait=!sleep 5', 'wait'], 1],
+  'of an object it does not hold': [['cat-file', '-t', '0'.repeat(39) + '1'], 60_000],
+};
+
+When(/^the host asks git for a hash (.+)$/, function (name: string) {
+  const state = fp(this);
+  const [call, timeoutMs, input] = FAILED_CALLS[name]!;
+  const before = process.env['TMPDIR'];
+  if (input !== undefined) process.env['TMPDIR'] = join(state.directory, 'absent');
+  try {
+    hostGit('la lecture', state.directory, call, machineIndependentGitEnvironment(), timeoutMs, input);
+  } catch (error) {
+    state.error = error;
+  } finally {
+    if (before === undefined) delete process.env['TMPDIR'];
+    else process.env['TMPDIR'] = before;
+  }
+});
+
+Then('the call fails with the fixed message, and its cause holds {string}', function (reason: string) {
+  const { message, cause } = fp(this).error as Error;
+  assert.match(message, /^la lecture a échoué : git /);
+  assert.ok(String(cause).includes(reason), String(cause));
 });
 
 const take = (state: Fingerprinting, timeoutMs?: number): void => {

@@ -29,6 +29,10 @@
           },
           {
             "context": "gate-macos"
+          },
+          {
+            "context": "aos-verdict",
+            "integration_id": 6125816
           }
         ]
       }

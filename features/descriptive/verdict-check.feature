@@ -1,11 +1,11 @@
 Feature: the merge chain posts the verdict as a check of the GitHub App, then merges
-  The first time of three (docs/design/journal/407.md). The job resolve of pipeline-after-merge.yml decides and writes
+  Built in three times (docs/design/journal/407.md). The job resolve of pipeline-after-merge.yml decides and writes
   nothing to GitHub: approve, block, already merged, or a wait, which writes no output. The job verdict posts the check
   run aos-verdict on the head with the token of the GitHub App aos-verdict-cdeust, whose key only the environment
   verdict holds: success for an approval, failure for a block. The job merge merges, its head pinned, after that check
   is posted; test and close-issues follow it. The check states the gate and the review: a draft, a title, a label or an
-  approval of the owner that is missing hold the merge alone. It is posted, not yet required: the ruleset of main
-  (docs/design/ruleset-main.json) does not name it. Nothing here reaches GitHub: the conditions of the jobs are decided
+  approval of the owner that is missing hold the merge alone. The ruleset of main (docs/design/ruleset-main.json)
+  requires it from that App alone (journal/419.md). Nothing here reaches GitHub: the conditions of the jobs are decided
   as GitHub decides them, and the programs the jobs start run in process, each with what its YAML hands it, over a
   GitHub in memory that records the token of each call (features/support/merge-chain.ts).
 
