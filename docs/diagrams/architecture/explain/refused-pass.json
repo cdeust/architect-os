@@ -149,7 +149,7 @@
         },
         {
           "kind": "text",
-          "text": "You start it on the refused step: npm run reflect. The session reads, and writes no file."
+          "text": "You start it with npm run reflect -- <step>. The session reads that refused step, and writes no file."
         }
       ],
       "stop": "the answer does not fit its schema",

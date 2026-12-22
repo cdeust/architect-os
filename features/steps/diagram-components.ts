@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 
 // The decidable form of « a change of code that leaves its diagram as it was » (journal, §129): every component of
-// the tree is named by one group of the image of the architecture, and every name is a component.
+// the tree is named by one group of the images of the catalogue, one per part, and every name is a component.
 
 /** Parse the COMPONENT pattern of .dependency-cruiser.cjs into single components and parent folders (plus packages/*). */
 function componentRoots(root: string): { single: string[]; folders: string[] } {
@@ -101,14 +101,22 @@ export function diagramDefects(components: readonly string[], svg: string): stri
 
 interface Copy {
   components: string[];
+  /** The images of the parts of the catalogue, one after the other under one root. */
   svg: string;
 }
 const copyOf = (world: Parameters<typeof stored>[0]) => stored<Copy>(world, 'diagramCopy');
 
-Given('the components of the tree and the committed image of the architecture', function () {
+/** What each image of a folder draws, one after the other: the reading below is of all of them together. */
+const partsOf = (folder: string) =>
+  readdirSync(folder)
+    .sort()
+    .map((name) => readFileSync(join(folder, name), 'utf8'))
+    .join('\n');
+
+Given('the components of the tree and the committed images of the catalogue', function () {
   this.state['diagramCopy'] = {
     components: componentsOf(ROOT),
-    svg: readFileSync(join(ROOT, 'docs', 'diagrams', 'architecture.svg'), 'utf8'),
+    svg: `<svg xmlns="http://www.w3.org/2000/svg">${partsOf(join(ROOT, 'docs', 'diagrams', 'catalogue'))}</svg>`,
   } satisfies Copy;
 });
 
@@ -120,13 +128,13 @@ const BREAKS: Record<string, (copy: Copy) => void> = {
     void (copy.svg = copy.svg
       .replace(' data-components="data"', '')
       .replace(
-        '</svg>',
+        /<\/svg>$/,
         '<!-- <g data-components="data"><rect x="0" y="0" width="1" height="1"/></g> --></svg>',
       )),
   'an empty group naming data': (copy) =>
     void (copy.svg = copy.svg
       .replace(' data-components="data"', '')
-      .replace('</svg>', '<g data-components="data"><title>empty</title></g></svg>')),
+      .replace(/<\/svg>$/, '<g data-components="data"><title>empty</title></g></svg>')),
   'a group that names a component the tree has not': (copy) =>
     void (copy.svg = copy.svg.replace('data-components="data"', 'data-components="data modules/gone"')),
   'a component named by two groups': (copy) =>

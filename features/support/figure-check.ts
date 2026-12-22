@@ -6,9 +6,9 @@ import { MOTION_STYLE, measure, type PaperRole, type Scale } from './paper-kit.j
 // in a mockup that every other check accepted (journal §409); this reads the figure the way that eye did.
 //
 // It reads the elements and the attributes that READ names, their numbers written plainly, and the paths in absolute M,
-// L, H, V, Q, C and Z. Anything else is refused by name, never skipped. Three parts are left out: the defs and the one style
-// sheet, held by features/scripts/architecture-loop.py, and the group of class motion, which comes and goes: a text in
-// it is refused. The width of a text is the widest of the fonts of its stack, so what holds here holds in each of them;
+// L, H, V, Q, C and Z. Anything else is refused by name, never skipped. Three parts are left out, once each and where they
+// stand: the defs and the one style sheet, held by features/scripts/architecture-loop.py, and the group of class motion,
+// which comes and goes: a text in it is refused. The width of a text is the widest of the fonts of its stack, so what holds here holds in each of them;
 // its height takes the capital and the descender of those fonts. A round corner is read as a square one.
 
 /** The screen of the phone the founder reads the README on, in px, and the smallest text it must show. */
@@ -46,16 +46,26 @@ const READ: Readonly<Record<string, readonly string[]>> = {
   svg: ['xmlns', 'viewBox', 'width', 'height', 'role', 'aria-labelledby', 'font-family'],
   title: ['id'],
   desc: ['id'],
-  g: ['id', 'role', 'aria-label', 'data-status', 'transform'],
+  g: ['id', 'role', 'aria-label', 'data-status', 'data-components', 'transform'],
   text: ['id', 'x', 'y', 'fill', 'text-anchor', 'transform', ...FONT],
   rect: ['x', 'y', 'width', 'height', 'rx', ...SHAPE],
   circle: ['cx', 'cy', 'r', ...SHAPE],
   path: ['d', ...SHAPE],
 };
-const TAG = /<(\/?)([\w:-]+)((?:\s+[\w:-]+="[^"]*")*)\s*(\/?)>([^<]*)/g;
+/** What is left out: a comment, or one of the three parts, by its opening. */
+const ASIDE = [
+  /<!--[\s\S]*?-->/,
+  new RegExp(`<style>${MOTION_STYLE.replace(/[^\w:-]/g, '\\$&')}</style>`),
+  /<defs>[\s\S]*?<\/defs>/,
+  /<g class="motion">[\s\S]*?\n<\/g>/,
+].map((part) => part.source);
+/** What is left out, or a tag and the text after it, each read where the one before it ends. */
+const TOKEN = new RegExp(
+  `(${ASIDE.join('|')})\\s*|<(/?)([\\w:-]+)((?:\\s+[\\w:-]+="[^"]*")*)\\s*(/?)>([^<]*)`,
+  'gy',
+);
 /** The one way a group may be placed: down the image, whole. */
 const DOWN = /^translate\(0 (\d+(?:\.\d+)?)\)$/;
-const MOTION = /<g class="motion">[\s\S]*?\n<\/g>/;
 const NUMBER = /^-?\d+(\.\d+)?$/;
 
 const touch = (a: Box, b: Box, gap: number) =>
@@ -142,28 +152,27 @@ export function figureDefects(svg: string, scale: Scale): string[] {
   if (!view) return ['the figure has no viewBox from 0 0'];
   const image: Box = { x1: 0, y1: 0, x2: Number(view[1]), y2: Number(view[2]) };
   const defects: string[] = [];
-  const still = svg
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(`<style>${MOTION_STYLE}</style>`, '')
-    .replace(/<defs>[\s\S]*?<\/defs>/, '')
-    .replace(MOTION, '');
-  if (MOTION.exec(svg)?.[0].includes('<text')) defects.push('the motion holds a text');
   const texts: Text[] = [];
   const shapes: Shape[] = [];
   let end = 0;
   /** How far down each open group stands, the innermost last. */
   const down: number[] = [];
-  for (const m of still.matchAll(TAG)) {
-    const [whole, closing, tag, written, alone, content] = m as unknown as string[] as [
+  const asides: string[] = [];
+  for (const m of svg.matchAll(TOKEN)) {
+    const [whole, aside, closing, tag, written, alone, content] = m as unknown as [
       string,
+      string | undefined,
       string,
       string,
       string,
       string,
       string,
     ];
-    if (m.index !== end) break;
     end += whole.length;
+    if (aside !== undefined) {
+      asides.push(aside);
+      continue;
+    }
     if (closing) {
       if (tag === 'g') down.pop();
       continue;
@@ -188,13 +197,25 @@ export function figureDefects(svg: string, scale: Scale): string[] {
       if (alone === '') down.push((down.at(-1) ?? 0) + (Number.isNaN(by) ? 0 : by));
     }
   }
-  if (end !== still.length) defects.push(`this check does not read "${still.slice(end, end + 40)}"`);
+  if (end !== svg.length) defects.push(`this check does not read "${svg.slice(end, end + 40)}"`);
+  defects.push(...asideDefects(asides));
   const smallest = Math.min(...Object.values(scale).map((t) => t.size));
   const seen = (smallest * PHONE.width) / image.x2;
   if (seen < PHONE.floor)
     defects.push(`the smallest text is ${seen.toFixed(1)} px on a phone, ${PHONE.floor} px at least`);
   texts.forEach((t, i) => defects.push(...textDefects(t, texts.slice(i + 1), shapes, image)));
   return defects;
+}
+
+/** The parts left out that hold what a reader could see: one of the three written twice, or a motion with a text. */
+function asideDefects(asides: readonly string[]): string[] {
+  const parts = asides.filter((aside) => !aside.startsWith('<!--'));
+  const openings = parts.map((part) => part.slice(0, part.indexOf('>') + 1));
+  const twice = openings.filter((opening, i) => openings.indexOf(opening) !== i);
+  return [
+    ...twice.map((opening) => `the figure holds ${opening} twice`),
+    ...parts.filter((part) => /^<g .*<text/s.test(part)).map(() => 'the motion holds a text'),
+  ];
 }
 
 const lowered = (b: Box, by: number): Box => ({ x1: b.x1, y1: b.y1 + by, x2: b.x2, y2: b.y2 + by });

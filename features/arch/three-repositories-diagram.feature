@@ -136,6 +136,16 @@ Feature: one picture shows a request cross architect-os, Spec and Codebase, and 
         | a group that is moved up | <g transform="translate(0 -9)"></g> | a g is placed in a way this check does not read |
         | a group that is made smaller | <g transform="scale(0.5)"></g> | a g is placed in a way this check does not read |
         | two texts parted by a comment | <text x="40" y="60" data-type-role="legend">one</text><!-- a --><!-- b --><text x="60" y="64" data-type-role="legend">two</text> | "one" touches "two" |
+        | words after a comment | <!-- a --> words | this check does not read "words</svg>" |
+        | a comment cut by a comment | <!<!-- a -->-- b --> | this check does not read "<!<!-- a -->-- b --></svg>" |
+        | a drawing between two comments that name the defs | <!-- <defs> --><image/><defs></defs><!-- --> | the figure holds "image", which this check does not read |
+        | a drawing between two comments that name the motion | <!-- <g class="motion"> --><image/>\n<g>\n</g><!-- --> | the figure holds "image", which this check does not read |
+        | a comment cut by the style sheet | <!<style>@media (prefers-reduced-motion:reduce){.motion{display:none}}</style>-- a --> | this check does not read "<!<style>@media (prefers-reduced-motion:" |
+        | a comment cut by the defs | <!<defs></defs>-- a --> | this check does not read "<!<defs></defs>-- a --></svg>" |
+        | another style sheet | <style>.motion{display:none}</style> | the figure holds "style", which this check does not read |
+        | the style sheet twice | <style>@media (prefers-reduced-motion:reduce){.motion{display:none}}</style><style>@media (prefers-reduced-motion:reduce){.motion{display:none}}</style> | the figure holds <style> twice |
+        | two groups of defs | <defs></defs><defs></defs> | the figure holds <defs> twice |
+        | two groups of motion | <g class="motion">\n</g><g class="motion">\n</g> | the figure holds <g class="motion"> twice |
         | a tag this check cannot part | <g id=a></g> | this check does not read "<g id=a></g></svg>" |
 
     Scenario Outline: a figure too wide for a phone is refused

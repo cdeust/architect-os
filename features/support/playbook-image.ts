@@ -1,4 +1,3 @@
-import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { findCredential } from '@architect-os/sandbox';
 import {
@@ -9,8 +8,8 @@ import {
   type Brick,
   type Sources,
 } from './architecture-files.js';
+import { SQUARE, brickSquare, legendRow } from './brick-square.js';
 import {
-  AXIS,
   CARD,
   IN,
   IN_W,
@@ -20,14 +19,26 @@ import {
   WIDTH,
   box,
   cardLines,
-  disc,
-  line,
   text,
   width,
   type Pen,
 } from './card-kit.js';
-import { figureDefects } from './figure-check.js';
-import { PAPER, PAPER_LOOK, PORTRAIT, paperHead, round, wrapRole, type PaperRole } from './paper-kit.js';
+import {
+  GAP,
+  LEAD,
+  axis,
+  heightOf,
+  opening,
+  placed,
+  stack,
+  viewOf,
+  wrapper,
+  writeIfChanged,
+  type Block,
+  type Piece,
+  type Wrap,
+} from './card-view.js';
+import { PAPER, PAPER_LOOK } from './paper-kit.js';
 import {
   COVERAGE_LOOK,
   LINK_WORD,
@@ -63,45 +74,19 @@ import { badgeLabel, escapeXml, type Status } from './svg-kit.js';
 
 export const PLAYBOOK_IMAGE = join('docs', 'diagrams', 'playbook.svg');
 
-const GAP = 30;
-const LEAD = 28;
 /** The room of the title of a rank, over its cards. */
 const RANK = 54;
 /** The first line under the title of a card. */
 const BODY = 104;
 const LINK = 28;
 const LINK_X = IN + 116;
-const SQUARE = { w: 20, h: 22, step: 29, row: 32 };
 const PER_ROW = Math.floor((IN_W + SQUARE.step - SQUARE.w) / SQUARE.step);
 
-/** The order of the squares of a card, and what the legend says of each. */
-const SQUARES: readonly [Status, string][] = [
-  ['ready', 'on main, with its scenarios'],
-  ['gap', 'the practice asks for it, we lack it'],
-  ['next', 'decided, on the roadmap'],
-  ['n/a', 'does not apply, left out of the ready count'],
-];
-
-/** Wraps a text for its room, or says by name that one of its words does not fit. */
-type Wrap = (content: string, room: number, role: PaperRole) => string[];
-
-/** A piece of a card: how much room it takes, and its lines from the top it is given. */
-interface Piece {
-  height: number;
-  draw(y: number, pen: Pen): void;
-}
-
-export function brickSquare(x: number, y: number, status: Status): string {
-  const { stroke, dash } = PAPER_LOOK[status];
-  return box(x, y, SQUARE.w, SQUARE.h, 5, status === 'next' ? WHITE : stroke, {
-    stroke,
-    width: 2,
-    ...(dash ? { dash } : {}),
-  });
-}
+/** The order of the squares of a card, and of the legend that says what each means. */
+const ORDER = ['ready', 'gap', 'next', 'n/a'] as const;
 
 function squares(own: readonly Brick[], c: PracticeCoverage): Piece {
-  const ordered = SQUARES.flatMap(([status]) =>
+  const ordered = ORDER.flatMap((status) =>
     own.filter((b) => b.status === status).sort((a, b) => a.id.localeCompare(b.id)),
   );
   const rows = Math.ceil(ordered.length / PER_ROW) * SQUARE.row;
@@ -173,10 +158,10 @@ function practiceBlock(
   own: readonly Brick[],
   c: PracticeCoverage,
   wrap: Wrap,
-) {
+): Block {
   const look = COVERAGE_LOOK[c.coverage];
   const pieces = [links(playbook, p), squares(own, c), gaps(own, c, wrap)];
-  const height = BODY + pieces.reduce((sum, piece) => sum + piece.height, 0) + 18;
+  const height = BODY + heightOf(pieces) + 18;
   const said = { tag: look.word, title: p.name, stop: '' };
   const card = cardLines(0, cardNumbers(playbook).get(p.id)!, said, {
     height,
@@ -184,11 +169,7 @@ function practiceBlock(
     sheet: look.wash,
     draw(_, pen) {
       pen(text(RIGHT, 42, 'label', p.pages, PAPER.quiet, 'end'));
-      let y = BODY;
-      for (const piece of pieces) {
-        piece.draw(y, pen);
-        y += piece.height;
-      }
+      stack(BODY, pieces, pen);
     },
   });
   // The label names each brick by its id with its status, in the order of the model (journals §266, §267). Every other
@@ -234,24 +215,14 @@ function coverages(playbook: Playbook, bricks: readonly Brick[], reasons: string
 /** The kicker, the title, the accent rule, what the view says, and its squares; nothing here reads a brick. */
 function head(playbook: Playbook, wrap: Wrap): Piece {
   const { title, subtitle, figure } = playbook;
-  const titles = wrap(title, WIDTH - 2 * LEFT, 'diagram-title');
-  const lead = wrap(subtitle, WIDTH - 2 * LEFT, 'brick-text');
-  const ruled = 82 + 56 * titles.length;
-  const legend = ruled + 42 + LEAD * lead.length + 10;
   const kicker = `ARCHITECT-OS · FIGURE ${figure.number} OF THE PLAYBOOK, ${figure.page.toUpperCase()}`;
+  const top = opening(kicker, title, subtitle, wrap);
+  const legend = top.height + 10;
   return {
-    height: legend + SQUARES.length * SQUARE.row + 14,
+    height: legend + ORDER.length * SQUARE.row + 14,
     draw(_, pen) {
-      pen(text(LEFT, 52, 'label', kicker, PAPER.quiet));
-      titles.forEach((l, i) => pen(text(LEFT, 112 + 56 * i, 'diagram-title', l, PAPER.title)));
-      pen(line(`M${LEFT} ${ruled}H170`, PAPER.accent), disc(178, ruled, 4.5, PAPER.accent));
-      lead.forEach((l, i) => pen(text(LEFT, ruled + 42 + LEAD * i, 'brick-text', l, PAPER.text)));
-      SQUARES.forEach(([status, words], i) => {
-        const y = legend + i * SQUARE.row;
-        pen(brickSquare(LEFT + 1, y, status));
-        pen(text(LEFT + 34, y + 17, 'badge', status, PAPER_LOOK[status].word));
-        pen(text(LEFT + 104, y + 17, 'brick-text', words, PAPER.text));
-      });
+      top.draw(0, pen);
+      ORDER.forEach((status, i) => pen(...legendRow(legend + i * SQUARE.row, status)));
     },
   };
 }
@@ -295,24 +266,18 @@ function body(
       const card = practiceBlock(playbook, p, bricksOf(p, bricks), covered.get(p.id)!, wrap);
       // The comment of the block keeps this line apart from its label: a pull request that moves a card and another that
       // changes a brick on it merge.
-      pen(`<g transform="translate(0 ${round(y)})">`, ...card.lines, '</g>');
+      pen(...placed(y, card));
       heights.push(card.height);
       tops.push(y);
       y += card.height + GAP;
     }
   }
-  const from = tops[0]! - 14;
-  const axis = box(AXIS - 19, from, 38, tops.at(-1)! + 30 - from, 19, PAPER.groundDeep);
-  return { lines: [axis, ...lines], heights, end: y };
+  return { lines: [axis(tops[0]!, tops.at(-1)!), ...lines], heights, end: y };
 }
 
 /** The view, from the playbook and the bricks of the model; the reasons it is refused go to `reasons`. */
 export function playbookImage(playbook: Playbook, bricks: readonly Brick[], reasons: string[]): string {
-  const wrap: Wrap = (content, room, role) => {
-    const lines = wrapRole(content, room, role, PORTRAIT);
-    if (!lines) reasons.push(`playbook.json: a word of "${content}" does not fit its room`);
-    return lines ?? [];
-  };
+  const wrap = wrapper('playbook.json', reasons);
   const covered = coverages(playbook, bricks, reasons);
   if (reasons.length > 0) return '';
   const lines: string[] = [];
@@ -328,14 +293,7 @@ export function playbookImage(playbook: Playbook, bricks: readonly Brick[], reas
   );
   const closing = foot(playbook, bricks, wrap);
   closing.draw(cards.end, pen);
-  const svg = [
-    ...paperHead(WIDTH, cards.end + closing.height, playbook.title, playbook.desc, {}, PORTRAIT),
-    ...lines,
-    '</svg>',
-    '',
-  ].join('\n');
-  reasons.push(...figureDefects(svg, PORTRAIT).map((d) => `${PLAYBOOK_IMAGE}: ${d}`));
-  return svg;
+  return viewOf(PLAYBOOK_IMAGE, playbook, cards.end + closing.height, lines, reasons);
 }
 
 /** The view under its path, from the sources of the views and playbook.json; refused, with every reason, when broken. */
@@ -360,14 +318,5 @@ export function playbookView(sources: Sources, playbookValue: unknown): string {
  */
 export function writePlaybookImage(root: string): string[] {
   const next = playbookView(loadSources(root), loadPlaybook(root));
-  const file = join(root, PLAYBOOK_IMAGE);
-  let current: string | undefined;
-  try {
-    current = readFileSync(file, 'utf8');
-  } catch {
-    current = undefined;
-  }
-  if (next === current) return [];
-  writeFileSync(file, next);
-  return [PLAYBOOK_IMAGE];
+  return writeIfChanged(root, PLAYBOOK_IMAGE, next) ? [PLAYBOOK_IMAGE] : [];
 }

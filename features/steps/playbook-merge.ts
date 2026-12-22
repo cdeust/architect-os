@@ -1,9 +1,6 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { MODEL_EVIDENCE } from '../support/diagram-model.js';
+import { gitMerge } from '../support/git-merge.js';
 import {
   blocks,
   branchOf,
@@ -42,7 +39,7 @@ interface PlaybookMerge {
   both: string;
 }
 
-// As in features/steps/architecture-diagram.ts: git merges the views each branch regenerated, from the view of the base.
+// git merges the views each branch regenerated, from the view of the base.
 function mergeBranches(
   world: ArchitectWorld,
   first: (c: PlaybookCopy) => void,
@@ -56,22 +53,11 @@ function mergeBranches(
   const both = branchOf(base);
   first(both);
   second(both);
-  const dir = mkdtempSync(join(tmpdir(), 'aos-playbook-merge-'));
-  world.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   const [b, o, t] = [made(base), made(ours), made(theirs)];
-  writeFileSync(join(dir, 'base.svg'), b);
-  writeFileSync(join(dir, 'ours.svg'), o);
-  writeFileSync(join(dir, 'theirs.svg'), t);
-  const run = spawnSync('git', ['merge-file', '-p', 'ours.svg', 'base.svg', 'theirs.svg'], {
-    cwd: dir,
-    encoding: 'utf8',
-  });
-  assert.ifError(run.error);
   world.state['playbookMerge'] = {
     ours: o,
     theirs: t,
-    status: run.status,
-    merged: run.stdout,
+    ...gitMerge({ base: b, ours: o, theirs: t }),
     both: made(both),
   } satisfies PlaybookMerge;
 }

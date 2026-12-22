@@ -65,9 +65,10 @@ export const macos = withReport({ paths: ['features/sandbox/**/*.feature'] }, 'r
 // - features/arch/no-container-command: reads the text of the files git tracks or would track, outside Markdown, any
 //   directory named results and the records of the steps, production sources included, so the same holds on the copy;
 //   no production line in process.
-// - features/arch/isolation-diagram: reads six profile files and two images, and calls one production function, the
-//   loader of the profiles, which the mutation judges elsewhere (packages/sandbox/features/profile.feature). It is
-//   outside only because its area is.
+// - features/arch/isolation-diagram: reads six profile files and the views, and calls one production function, the
+//   loader of the profiles, which the mutation judges elsewhere (packages/sandbox/features/profile.feature). It also
+//   starts the two commands that write the views, in child processes. It is outside only because its area is.
+// - features/arch/view-links: reads the Markdown git tracks and the views; no production line in process.
 // - features/arch/runtime-entry: starts the shell entry `aos` as a host process, from a copy of the launcher whose
 //   sources would be the instrumented ones on the copy; a child process executes no production line in process. The
 //   decisions of the admission are judged in process by tools/runtime/features. It also reads the import specifiers of

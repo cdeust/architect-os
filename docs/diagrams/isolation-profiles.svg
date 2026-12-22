@@ -1,87 +1,308 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 702" width="980" height="702" role="img" aria-labelledby="t d" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace">
-  <title id="t">What each profile opens: the six profiles of the isolation</title>
-  <desc id="d">One row for each of the six profiles of the isolation, builder, reviewer, checker, worker, module and codebase: its role, the paths it opens for writing, the paths it closes for writing, the hosts its network list allows, and the variables of its environment that hold a token. A last row counts the paths denied for reading: one count when the six lists are the same, else one per profile. The image is produced from the six files of packages/sandbox/profiles by one function, and the gate requires the file to equal what it produces.</desc>
-  <rect x="0.5" y="0.5" width="979" height="701" rx="10" fill="#ffffff" stroke="#d0d7de"/>
-  <text x="24" y="34" font-size="17" font-weight="600" fill="#1f2328">What each profile opens: the six profiles of the isolation</text>
-  <text x="24" y="54" font-size="12.5" fill="#57606a">packages/sandbox/profiles, one row per file; produced by npm run diagram:isolation, never edited by hand</text>
-  <g>
-    <rect x="20" y="72" width="940" height="26" fill="#f6f8fa" stroke="#d0d7de"/>
-    <text x="32" y="90" font-size="12" font-weight="600" fill="#1f2328">Profile</text><text x="132" y="90" font-size="12" font-weight="600" fill="#1f2328">Role; then writes (allowWrite) · closes (denyWrite) · reaches (allowedDomains) · token in (names in env.set)</text>
-    <rect x="20" y="98" width="940" height="112" fill="#ffffff" stroke="#d0d7de"/>
-    <g id="profile-builder">
-      <text x="32" y="114" font-size="12" fill="#1f2328">builder</text><text x="132" y="114" font-size="12" fill="#57606a">a build session. The host owns Git metadata and checks recorded ignore files.</text>
-      <text x="132" y="130" font-size="11" fill="#57606a">writes</text>
-      <text font-size="11" fill="#1f2328"><tspan x="190" y="130">${worktree} · ${config} · ${tmp}</tspan></text>
-      <text x="132" y="144" font-size="11" fill="#57606a">closes</text>
-      <text font-size="11" fill="#1f2328"><tspan x="190" y="144">${repo}/.git · ${worktree}/.git · ${worktree}/.claude/settings.json · ${worktree}/.claude/settings.local.json ·</tspan><tspan x="190" y="158">${worktree}/steps · ${worktree}/reflection · ${config}/settings.json · /tmp/claude · /private/tmp/claude ·</tspan><tspan x="190" y="172">${runtime}/cache · ${runtime}/state</tspan></text>
-      <text x="132" y="186" font-size="11" fill="#57606a">reaches</text>
-      <text font-size="11" fill="#1f2328"><tspan x="190" y="186">127.0.0.1:${authProxyPort} · registry.npmjs.org</tspan></text>
-      <text x="132" y="200" font-size="11" fill="#57606a">token in</text>
-      <text font-size="11" fill="#1f2328"><tspan x="190" y="200">ANTHROPIC_API_KEY</tspan></text>
-    </g>
-    <rect x="20" y="210" width="940" height="84" fill="#ffffff" stroke="#d0d7de"/>
-    <g id="profile-reviewer">
-      <text x="32" y="226" font-size="12" fill="#1f2328">reviewer</text><text x="132" y="226" font-size="12" fill="#57606a">a review session</text>
-      <text x="132" y="242" font-size="11" fill="#57606a">writes</text>
-      <text font-size="11" fill="#1f2328"><tspan x="190" y="242">${config} · ${tmp}</tspan></text>
-      <text x="132" y="256" font-size="11" fill="#57606a">closes</text>
-      <text font-size="11" fill="#1f2328"><tspan x="190" y="256">${config}/settings.json · /tmp/claude · /private/tmp/claude · ${runtime}/cache · ${runtime}/state</tspan></text>
-      <text x="132" y="270" font-size="11" fill="#57606a">reaches</text>
-      <text font-size="11" fill="#1f2328"><tspan x="190" y="270">127.0.0.1:${authProxyPort}</tspan></text>
-      <text x="132" y="284" font-size="11" fill="#57606a">token in</text>
-      <text font-size="11" fill="#1f2328"><tspan x="190" y="284">ANTHROPIC_API_KEY</tspan></text>
-    </g>
-    <rect x="20" y="294" width="940" height="84" fill="#ffffff" stroke="#d0d7de"/>
-    <g id="profile-checker">
-      <text x="32" y="310" font-size="12" fill="#1f2328">checker</text><text x="132" y="310" font-size="12" fill="#57606a">a check of a step: a command, no model</text>
-      <text x="132" y="326" font-size="11" fill="#57606a">writes</text>
-      <text font-size="11" fill="#1f2328"><tspan x="190" y="326">${tmp}</tspan></text>
-      <text x="132" y="340" font-size="11" fill="#57606a">closes</text>
-      <text font-size="11" fill="#1f2328"><tspan x="190" y="340">/tmp/claude · /private/tmp/claude · ${runtime}/cache · ${runtime}/state</tspan></text>
-      <text x="132" y="354" font-size="11" fill="#57606a">reaches</text>
-      <text font-size="11" fill="#1f2328"><tspan x="190" y="354">none</tspan></text>
-      <text x="132" y="368" font-size="11" fill="#57606a">token in</text>
-      <text font-size="11" fill="#1f2328"><tspan x="190" y="368">none</tspan></text>
-    </g>
-    <rect x="20" y="378" width="940" height="98" fill="#ffffff" stroke="#d0d7de"/>
-    <g id="profile-worker">
-      <text x="32" y="394" font-size="12" fill="#1f2328">worker</text><text x="132" y="394" font-size="12" fill="#57606a">the agent worker of one task</text>
-      <text x="132" y="410" font-size="11" fill="#57606a">writes</text>
-      <text font-size="11" fill="#1f2328"><tspan x="190" y="410">${worktree} · ${config} · ${tmp}</tspan></text>
-      <text x="132" y="424" font-size="11" fill="#57606a">closes</text>
-      <text font-size="11" fill="#1f2328"><tspan x="190" y="424">${worktree}/.mcp.json · ${worktree}/.claude · /tmp/claude · /private/tmp/claude · ${runtime}/cache ·</tspan><tspan x="190" y="438">${runtime}/state</tspan></text>
-      <text x="132" y="452" font-size="11" fill="#57606a">reaches</text>
-      <text font-size="11" fill="#1f2328"><tspan x="190" y="452">127.0.0.1:${brokerPort}</tspan></text>
-      <text x="132" y="466" font-size="11" fill="#57606a">token in</text>
-      <text font-size="11" fill="#1f2328"><tspan x="190" y="466">ANTHROPIC_API_KEY</tspan></text>
-    </g>
-    <rect x="20" y="476" width="940" height="98" fill="#ffffff" stroke="#d0d7de"/>
-    <g id="profile-module">
-      <text x="32" y="492" font-size="12" fill="#1f2328">module</text><text x="132" y="492" font-size="12" fill="#57606a">a platform module, MCP on its stdio</text>
-      <text x="132" y="508" font-size="11" fill="#57606a">writes</text>
-      <text font-size="11" fill="#1f2328"><tspan x="190" y="508">${worktree} · ${tmp}</tspan></text>
-      <text x="132" y="522" font-size="11" fill="#57606a">closes</text>
-      <text font-size="11" fill="#1f2328"><tspan x="190" y="522">${worktree}/.mcp.json · ${worktree}/.claude · /tmp/claude · /private/tmp/claude · ${runtime}/cache ·</tspan><tspan x="190" y="536">${runtime}/state</tspan></text>
-      <text x="132" y="550" font-size="11" fill="#57606a">reaches</text>
-      <text font-size="11" fill="#1f2328"><tspan x="190" y="550">127.0.0.1:${callbackPort}</tspan></text>
-      <text x="132" y="564" font-size="11" fill="#57606a">token in</text>
-      <text font-size="11" fill="#1f2328"><tspan x="190" y="564">none</tspan></text>
-    </g>
-    <rect x="20" y="574" width="940" height="84" fill="#ffffff" stroke="#d0d7de"/>
-    <g id="profile-codebase">
-      <text x="32" y="590" font-size="12" fill="#1f2328">codebase</text><text x="132" y="590" font-size="12" fill="#57606a">the pinned Codebase the host launches, MCP on its stdio</text>
-      <text x="132" y="606" font-size="11" fill="#57606a">writes</text>
-      <text font-size="11" fill="#1f2328"><tspan x="190" y="606">${graph} · ${tmp}</tspan></text>
-      <text x="132" y="620" font-size="11" fill="#57606a">closes</text>
-      <text font-size="11" fill="#1f2328"><tspan x="190" y="620">/tmp/claude · /private/tmp/claude · ${runtime}/cache · ${runtime}/state</tspan></text>
-      <text x="132" y="634" font-size="11" fill="#57606a">reaches</text>
-      <text font-size="11" fill="#1f2328"><tspan x="190" y="634">none</tspan></text>
-      <text x="132" y="648" font-size="11" fill="#57606a">token in</text>
-      <text font-size="11" fill="#1f2328"><tspan x="190" y="648">none</tspan></text>
-    </g>
-    <rect x="20" y="658" width="940" height="28" fill="#ffffff" stroke="#d0d7de"/>
-    <g id="denied-read">
-      <text x="32" y="676" font-size="12" fill="#cf222e">denied reads</text><text x="132" y="676" font-size="11" fill="#1f2328">16 paths, the same list in the six profiles; read in srt.filesystem.denyRead</text>
-    </g>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 6168" width="720" height="6168" role="img" aria-labelledby="t d" font-family="Arial, Liberation Sans, sans-serif">
+<!--
+Typography (SVG units)
+family = Arial, Liberation Sans, sans-serif
+family serif = Georgia, Times New Roman, serif
+family mono = Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace
+diagram-title = 50 serif
+section-title = 32 serif
+brick-name = 24 serif
+brick-text = 20
+badge = 19 mono
+legend = 20
+label = 19 mono
+-->
+<title id="t">What each session may touch</title>
+<desc id="d">One card for each of the six sandbox profiles, builder, reviewer, checker, worker, module and codebase. Each card says what the session may write, what it may read and not change, what is closed to it, what it reaches on the network, and the variable under which it receives a token, which is never the key of the provider. A last card lists the paths closed to all six. Each path, address and variable is read from the files of packages/sandbox/profiles.</desc>
+<style>@media (prefers-reduced-motion:reduce){.motion{display:none}}</style>
+<defs>
+</defs>
+<rect x="0" y="0" width="720" height="6168" fill="#f1eee7"/>
+<text x="32" y="52" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">ARCHITECT-OS · THE SIX SANDBOX PROFILES</text>
+<text x="32" y="112" data-type-role="diagram-title" font-family="Georgia, Times New Roman, serif" font-size="50" font-weight="600" fill="#261d17">What each session may</text>
+<text x="32" y="168" data-type-role="diagram-title" font-family="Georgia, Times New Roman, serif" font-size="50" font-weight="600" fill="#261d17">touch</text>
+<path d="M32 194H170" fill="none" stroke="#cf6e39" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="178" cy="194" r="4.5" fill="#cf6e39"/>
+<text x="32" y="236" data-type-role="brick-text" font-size="20" fill="#4b4038">The host starts each session in a sandbox, under one of six profiles. A</text>
+<text x="32" y="264" data-type-role="brick-text" font-size="20" fill="#4b4038">card says what its profile opens and what it closes, each with the exact</text>
+<text x="32" y="292" data-type-role="brick-text" font-size="20" fill="#4b4038">value in the file. The last card says what is closed to all six.</text>
+<!-- the first card stands at 340, the cards are 1063, 790, 609, 749, 665, 506, 1226 tall -->
+<rect x="39" y="326" width="38" height="4606" rx="19" fill="#e2ded7"/>
+<g transform="translate(0 340)">
+<g id="profile-builder" role="group" aria-label="BUILDER. Writes the code. A session that builds one step in its own worktree. The host keeps the Git metadata and commits. May write: its working folder (${worktree}); its own settings folder (${config}); its own temporary folder (${tmp}). Cannot write: Git metadata (${repo}/.git, ${worktree}/.git); the project settings of Claude Code (${worktree}/.claude/settings.json, ${worktree}/.claude/settings.local.json); the records of the steps (${worktree}/steps); the known errors of the loop (${worktree}/reflection); its own permission rules (${config}/settings.json). Reaches: the host proxy, on this machine (127.0.0.1:${authProxyPort}); the public npm registry (registry.npmjs.org). Receives a token as: a session token, not the key of the provider (ANTHROPIC_API_KEY).">
+<rect x="125" y="7" width="574" height="1063" rx="22" fill="#e2ddd6"/>
+<rect x="122" y="0" width="574" height="1063" rx="22" fill="#e4ebe7" stroke="#dad5ce" stroke-width="1.5"/>
+<circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#006a66" stroke-width="3.5"/>
+<text x="58" y="52" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#006a66">1</text>
+<path d="M88 44L115 44" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M106 35L117 44L106 53" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="148" y="42" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006a66">BUILDER</text>
+<text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Writes the code</text>
+<text x="148" y="118" data-type-role="brick-text" font-size="20" fill="#4b4038">A session that builds one step in its own worktree. The</text>
+<text x="148" y="146" data-type-role="brick-text" font-size="20" fill="#4b4038">host keeps the Git metadata and commits.</text>
+<path d="M151 197L155 202L163 192" fill="none" stroke="#0a693c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="180" y="204" data-type-role="legend" font-size="20" font-weight="600" fill="#0a693c">May write</text>
+<text x="180" y="234" data-type-role="brick-text" font-size="20" fill="#4b4038">its working folder</text>
+<text x="180" y="259" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${worktree}</text>
+<text x="180" y="293" data-type-role="brick-text" font-size="20" fill="#4b4038">its own settings folder</text>
+<text x="180" y="318" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${config}</text>
+<text x="180" y="352" data-type-role="brick-text" font-size="20" fill="#4b4038">its own temporary folder</text>
+<text x="180" y="377" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${tmp}</text>
+<path d="M151 412L163 424" fill="none" stroke="#845b00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M151 424L163 412" fill="none" stroke="#845b00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="180" y="425" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Cannot write</text>
+<text x="180" y="455" data-type-role="brick-text" font-size="20" fill="#4b4038">Git metadata</text>
+<text x="180" y="480" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${repo}/.git</text>
+<text x="180" y="505" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${worktree}/.git</text>
+<text x="180" y="539" data-type-role="brick-text" font-size="20" fill="#4b4038">the project settings of Claude Code</text>
+<text x="180" y="564" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${worktree}/.claude/settings.json</text>
+<text x="180" y="589" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${worktree}/.claude/settings.local.json</text>
+<text x="180" y="623" data-type-role="brick-text" font-size="20" fill="#4b4038">the records of the steps</text>
+<text x="180" y="648" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${worktree}/steps</text>
+<text x="180" y="682" data-type-role="brick-text" font-size="20" fill="#4b4038">the known errors of the loop</text>
+<text x="180" y="707" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${worktree}/reflection</text>
+<text x="180" y="741" data-type-role="brick-text" font-size="20" fill="#4b4038">its own permission rules</text>
+<text x="180" y="766" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${config}/settings.json</text>
+<path d="M149 807L164 807" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M158 801L164 807L158 813" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="180" y="814" data-type-role="legend" font-size="20" font-weight="600" fill="#006a66">Reaches</text>
+<text x="180" y="844" data-type-role="brick-text" font-size="20" fill="#4b4038">the host proxy, on this machine</text>
+<text x="180" y="869" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">127.0.0.1:${authProxyPort}</text>
+<text x="180" y="903" data-type-role="brick-text" font-size="20" fill="#4b4038">the public npm registry</text>
+<text x="180" y="928" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">registry.npmjs.org</text>
+<circle cx="153" cy="969" r="5" fill="#f8f7f2" stroke="#a53e00" stroke-width="3"/>
+<path d="M158 969L167 969L167 974" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="180" y="976" data-type-role="legend" font-size="20" font-weight="600" fill="#a53e00">Receives a token as</text>
+<text x="180" y="1006" data-type-role="brick-text" font-size="20" fill="#4b4038">a session token, not the key of the provider</text>
+<text x="180" y="1031" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">ANTHROPIC_API_KEY</text>
+</g>
+</g>
+<g transform="translate(0 1433)">
+<g id="profile-reviewer" role="group" aria-label="REVIEWER. Reads, never edits. A session that reads and reports, such as Spec&apos;s drafts and reviews, a scout, the review of a change or the reflection. May write: its own settings folder (${config}); its own temporary folder (${tmp}). May read, not change: its working folder (${worktree}). Cannot write: its own permission rules (${config}/settings.json). Reaches: the host proxy, on this machine (127.0.0.1:${authProxyPort}). Receives a token as: a session token, not the key of the provider (ANTHROPIC_API_KEY).">
+<rect x="125" y="7" width="574" height="790" rx="22" fill="#e2ddd6"/>
+<rect x="122" y="0" width="574" height="790" rx="22" fill="#e4ebe7" stroke="#dad5ce" stroke-width="1.5"/>
+<circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#006a66" stroke-width="3.5"/>
+<text x="58" y="52" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#006a66">2</text>
+<path d="M88 44L115 44" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M106 35L117 44L106 53" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="148" y="42" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006a66">REVIEWER</text>
+<text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Reads, never edits</text>
+<text x="148" y="118" data-type-role="brick-text" font-size="20" fill="#4b4038">A session that reads and reports, such as Spec&apos;s drafts</text>
+<text x="148" y="146" data-type-role="brick-text" font-size="20" fill="#4b4038">and reviews, a scout, the review of a change or the</text>
+<text x="148" y="174" data-type-role="brick-text" font-size="20" fill="#4b4038">reflection.</text>
+<path d="M151 225L155 230L163 220" fill="none" stroke="#0a693c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="180" y="232" data-type-role="legend" font-size="20" font-weight="600" fill="#0a693c">May write</text>
+<text x="180" y="262" data-type-role="brick-text" font-size="20" fill="#4b4038">its own settings folder</text>
+<text x="180" y="287" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${config}</text>
+<text x="180" y="321" data-type-role="brick-text" font-size="20" fill="#4b4038">its own temporary folder</text>
+<text x="180" y="346" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${tmp}</text>
+<circle cx="157" cy="387" r="8" fill="#f8f7f2" stroke="#61554e" stroke-width="3"/>
+<circle cx="157" cy="387" r="3" fill="#61554e"/>
+<text x="180" y="394" data-type-role="legend" font-size="20" font-weight="600" fill="#61554e">May read, not change</text>
+<text x="180" y="424" data-type-role="brick-text" font-size="20" fill="#4b4038">its working folder</text>
+<text x="180" y="449" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${worktree}</text>
+<path d="M151 484L163 496" fill="none" stroke="#845b00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M151 496L163 484" fill="none" stroke="#845b00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="180" y="497" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Cannot write</text>
+<text x="180" y="527" data-type-role="brick-text" font-size="20" fill="#4b4038">its own permission rules</text>
+<text x="180" y="552" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${config}/settings.json</text>
+<path d="M149 593L164 593" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M158 587L164 593L158 599" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="180" y="600" data-type-role="legend" font-size="20" font-weight="600" fill="#006a66">Reaches</text>
+<text x="180" y="630" data-type-role="brick-text" font-size="20" fill="#4b4038">the host proxy, on this machine</text>
+<text x="180" y="655" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">127.0.0.1:${authProxyPort}</text>
+<circle cx="153" cy="696" r="5" fill="#f8f7f2" stroke="#a53e00" stroke-width="3"/>
+<path d="M158 696L167 696L167 701" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="180" y="703" data-type-role="legend" font-size="20" font-weight="600" fill="#a53e00">Receives a token as</text>
+<text x="180" y="733" data-type-role="brick-text" font-size="20" fill="#4b4038">a session token, not the key of the provider</text>
+<text x="180" y="758" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">ANTHROPIC_API_KEY</text>
+</g>
+</g>
+<g transform="translate(0 2253)">
+<g id="profile-checker" role="group" aria-label="CHECKER. Runs a check. A command the step names, run by the host after a build. No model. May write: its own temporary folder (${tmp}). May read, not change: its working folder (${worktree}); the files the check is given (${inputs}). Reaches: nothing: no network. Receives a token as: no token.">
+<rect x="125" y="7" width="574" height="609" rx="22" fill="#e2ddd6"/>
+<rect x="122" y="0" width="574" height="609" rx="22" fill="#e4ebe7" stroke="#dad5ce" stroke-width="1.5"/>
+<circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#006a66" stroke-width="3.5"/>
+<text x="58" y="52" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#006a66">3</text>
+<path d="M88 44L115 44" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M106 35L117 44L106 53" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="148" y="42" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006a66">CHECKER</text>
+<text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Runs a check</text>
+<text x="148" y="118" data-type-role="brick-text" font-size="20" fill="#4b4038">A command the step names, run by the host after a build.</text>
+<text x="148" y="146" data-type-role="brick-text" font-size="20" fill="#4b4038">No model.</text>
+<path d="M151 197L155 202L163 192" fill="none" stroke="#0a693c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="180" y="204" data-type-role="legend" font-size="20" font-weight="600" fill="#0a693c">May write</text>
+<text x="180" y="234" data-type-role="brick-text" font-size="20" fill="#4b4038">its own temporary folder</text>
+<text x="180" y="259" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${tmp}</text>
+<circle cx="157" cy="300" r="8" fill="#f8f7f2" stroke="#61554e" stroke-width="3"/>
+<circle cx="157" cy="300" r="3" fill="#61554e"/>
+<text x="180" y="307" data-type-role="legend" font-size="20" font-weight="600" fill="#61554e">May read, not change</text>
+<text x="180" y="337" data-type-role="brick-text" font-size="20" fill="#4b4038">its working folder</text>
+<text x="180" y="362" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${worktree}</text>
+<text x="180" y="396" data-type-role="brick-text" font-size="20" fill="#4b4038">the files the check is given</text>
+<text x="180" y="421" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${inputs}</text>
+<path d="M149 462L164 462" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M158 456L164 462L158 468" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="180" y="469" data-type-role="legend" font-size="20" font-weight="600" fill="#006a66">Reaches</text>
+<text x="180" y="499" data-type-role="brick-text" font-size="20" fill="#4b4038">nothing: no network</text>
+<circle cx="153" cy="540" r="5" fill="#f8f7f2" stroke="#a53e00" stroke-width="3"/>
+<path d="M158 540L167 540L167 545" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="180" y="547" data-type-role="legend" font-size="20" font-weight="600" fill="#a53e00">Receives a token as</text>
+<text x="180" y="577" data-type-role="brick-text" font-size="20" fill="#4b4038">no token</text>
+</g>
+</g>
+<g transform="translate(0 2892)">
+<g id="profile-worker" role="group" aria-label="WORKER. Does one task. The agent worker of one task of the MCP platform. May write: its working folder (${worktree}); its own settings folder (${config}); its own temporary folder (${tmp}). Cannot write: the list of its MCP servers (${worktree}/.mcp.json); the Claude Code folder of its project (${worktree}/.claude). Reaches: the broker, on this machine (127.0.0.1:${brokerPort}). Receives a token as: a task token, not the key of the provider (ANTHROPIC_API_KEY).">
+<rect x="125" y="7" width="574" height="749" rx="22" fill="#e2ddd6"/>
+<rect x="122" y="0" width="574" height="749" rx="22" fill="#e4ebe7" stroke="#dad5ce" stroke-width="1.5"/>
+<circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#006a66" stroke-width="3.5"/>
+<text x="58" y="52" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#006a66">4</text>
+<path d="M88 44L115 44" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M106 35L117 44L106 53" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="148" y="42" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006a66">WORKER</text>
+<text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Does one task</text>
+<text x="148" y="118" data-type-role="brick-text" font-size="20" fill="#4b4038">The agent worker of one task of the MCP platform.</text>
+<path d="M151 169L155 174L163 164" fill="none" stroke="#0a693c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="180" y="176" data-type-role="legend" font-size="20" font-weight="600" fill="#0a693c">May write</text>
+<text x="180" y="206" data-type-role="brick-text" font-size="20" fill="#4b4038">its working folder</text>
+<text x="180" y="231" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${worktree}</text>
+<text x="180" y="265" data-type-role="brick-text" font-size="20" fill="#4b4038">its own settings folder</text>
+<text x="180" y="290" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${config}</text>
+<text x="180" y="324" data-type-role="brick-text" font-size="20" fill="#4b4038">its own temporary folder</text>
+<text x="180" y="349" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${tmp}</text>
+<path d="M151 384L163 396" fill="none" stroke="#845b00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M151 396L163 384" fill="none" stroke="#845b00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="180" y="397" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Cannot write</text>
+<text x="180" y="427" data-type-role="brick-text" font-size="20" fill="#4b4038">the list of its MCP servers</text>
+<text x="180" y="452" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${worktree}/.mcp.json</text>
+<text x="180" y="486" data-type-role="brick-text" font-size="20" fill="#4b4038">the Claude Code folder of its project</text>
+<text x="180" y="511" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${worktree}/.claude</text>
+<path d="M149 552L164 552" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M158 546L164 552L158 558" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="180" y="559" data-type-role="legend" font-size="20" font-weight="600" fill="#006a66">Reaches</text>
+<text x="180" y="589" data-type-role="brick-text" font-size="20" fill="#4b4038">the broker, on this machine</text>
+<text x="180" y="614" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">127.0.0.1:${brokerPort}</text>
+<circle cx="153" cy="655" r="5" fill="#f8f7f2" stroke="#a53e00" stroke-width="3"/>
+<path d="M158 655L167 655L167 660" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="180" y="662" data-type-role="legend" font-size="20" font-weight="600" fill="#a53e00">Receives a token as</text>
+<text x="180" y="692" data-type-role="brick-text" font-size="20" fill="#4b4038">a task token, not the key of the provider</text>
+<text x="180" y="717" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">ANTHROPIC_API_KEY</text>
+</g>
+</g>
+<g transform="translate(0 3671)">
+<g id="profile-module" role="group" aria-label="MODULE. Serves the tools. A module of the MCP platform, started by the gateway. May write: its working folder (${worktree}); its own temporary folder (${tmp}). Cannot write: the list of its MCP servers (${worktree}/.mcp.json); the Claude Code folder of its project (${worktree}/.claude). Reaches: the gateway, on this machine (127.0.0.1:${callbackPort}). Receives a token as: no token.">
+<rect x="125" y="7" width="574" height="665" rx="22" fill="#e2ddd6"/>
+<rect x="122" y="0" width="574" height="665" rx="22" fill="#e4ebe7" stroke="#dad5ce" stroke-width="1.5"/>
+<circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#006a66" stroke-width="3.5"/>
+<text x="58" y="52" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#006a66">5</text>
+<path d="M88 44L115 44" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M106 35L117 44L106 53" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="148" y="42" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006a66">MODULE</text>
+<text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Serves the tools</text>
+<text x="148" y="118" data-type-role="brick-text" font-size="20" fill="#4b4038">A module of the MCP platform, started by the gateway.</text>
+<path d="M151 169L155 174L163 164" fill="none" stroke="#0a693c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="180" y="176" data-type-role="legend" font-size="20" font-weight="600" fill="#0a693c">May write</text>
+<text x="180" y="206" data-type-role="brick-text" font-size="20" fill="#4b4038">its working folder</text>
+<text x="180" y="231" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${worktree}</text>
+<text x="180" y="265" data-type-role="brick-text" font-size="20" fill="#4b4038">its own temporary folder</text>
+<text x="180" y="290" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${tmp}</text>
+<path d="M151 325L163 337" fill="none" stroke="#845b00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M151 337L163 325" fill="none" stroke="#845b00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="180" y="338" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Cannot write</text>
+<text x="180" y="368" data-type-role="brick-text" font-size="20" fill="#4b4038">the list of its MCP servers</text>
+<text x="180" y="393" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${worktree}/.mcp.json</text>
+<text x="180" y="427" data-type-role="brick-text" font-size="20" fill="#4b4038">the Claude Code folder of its project</text>
+<text x="180" y="452" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${worktree}/.claude</text>
+<path d="M149 493L164 493" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M158 487L164 493L158 499" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="180" y="500" data-type-role="legend" font-size="20" font-weight="600" fill="#006a66">Reaches</text>
+<text x="180" y="530" data-type-role="brick-text" font-size="20" fill="#4b4038">the gateway, on this machine</text>
+<text x="180" y="555" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">127.0.0.1:${callbackPort}</text>
+<circle cx="153" cy="596" r="5" fill="#f8f7f2" stroke="#a53e00" stroke-width="3"/>
+<path d="M158 596L167 596L167 601" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="180" y="603" data-type-role="legend" font-size="20" font-weight="600" fill="#a53e00">Receives a token as</text>
+<text x="180" y="633" data-type-role="brick-text" font-size="20" fill="#4b4038">no token</text>
+</g>
+</g>
+<g transform="translate(0 4366)">
+<g id="profile-codebase" role="group" aria-label="CODEBASE. Maps the repository. The pinned Codebase, started by the host. It writes its graph, never the repository. May write: a private folder for its graph (${graph}); its own temporary folder (${tmp}). Reaches: nothing: no network. Receives a token as: no token.">
+<rect x="125" y="7" width="574" height="506" rx="22" fill="#e2ddd6"/>
+<rect x="122" y="0" width="574" height="506" rx="22" fill="#e4ebe7" stroke="#dad5ce" stroke-width="1.5"/>
+<circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#006a66" stroke-width="3.5"/>
+<text x="58" y="52" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#006a66">6</text>
+<path d="M88 44L115 44" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M106 35L117 44L106 53" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="148" y="42" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006a66">CODEBASE</text>
+<text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Maps the repository</text>
+<text x="148" y="118" data-type-role="brick-text" font-size="20" fill="#4b4038">The pinned Codebase, started by the host. It writes its</text>
+<text x="148" y="146" data-type-role="brick-text" font-size="20" fill="#4b4038">graph, never the repository.</text>
+<path d="M151 197L155 202L163 192" fill="none" stroke="#0a693c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="180" y="204" data-type-role="legend" font-size="20" font-weight="600" fill="#0a693c">May write</text>
+<text x="180" y="234" data-type-role="brick-text" font-size="20" fill="#4b4038">a private folder for its graph</text>
+<text x="180" y="259" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${graph}</text>
+<text x="180" y="293" data-type-role="brick-text" font-size="20" fill="#4b4038">its own temporary folder</text>
+<text x="180" y="318" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${tmp}</text>
+<path d="M149 359L164 359" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M158 353L164 359L158 365" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="180" y="366" data-type-role="legend" font-size="20" font-weight="600" fill="#006a66">Reaches</text>
+<text x="180" y="396" data-type-role="brick-text" font-size="20" fill="#4b4038">nothing: no network</text>
+<circle cx="153" cy="437" r="5" fill="#f8f7f2" stroke="#a53e00" stroke-width="3"/>
+<path d="M158 437L167 437L167 442" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="180" y="444" data-type-role="legend" font-size="20" font-weight="600" fill="#a53e00">Receives a token as</text>
+<text x="180" y="474" data-type-role="brick-text" font-size="20" fill="#4b4038">no token</text>
+</g>
+</g>
+<g transform="translate(0 4902)">
+<g id="profile-all" role="group" aria-label="EVERY PROFILE. Closed to all six. Reading is open everywhere else on the disk. Writing is open only where a card says so. None may write: the temporary folder sessions would share (/tmp/claude, /private/tmp/claude); the cache of the runtime (${runtime}/cache); the state of the runtime (${runtime}/state). None may read: your SSH, AWS and GPG keys (${home}/.ssh, ${home}/.aws, ${home}/.gnupg); your GitHub login (${home}/.config/gh); the authority files of the host (${home}/.config/architect-os); your saved npm and network logins (${home}/.npmrc, ${home}/.netrc); your own Claude Code (${home}/.claude, ${home}/.claude.json); ${home}/Library/Keychains; the password stores of your system (${home}/.local/share/keyrings, ${home}/.local/share/kwalletd); the folders of the other sessions (${sandboxes}); your npm cache (${home}/.npm); the runs in progress (${runtime}/run); the state of the runtime (${runtime}/state).">
+<rect x="125" y="7" width="574" height="1226" rx="22" fill="#e2ddd6"/>
+<rect x="122" y="0" width="574" height="1226" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
+<circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#845b00" stroke-width="3.5"/>
+<text x="58" y="52" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#845b00">7</text>
+<path d="M88 44L115 44" fill="none" stroke="#845b00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M106 35L117 44L106 53" fill="none" stroke="#845b00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="148" y="42" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#845b00">EVERY PROFILE</text>
+<text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Closed to all six</text>
+<text x="148" y="118" data-type-role="brick-text" font-size="20" fill="#4b4038">Reading is open everywhere else on the disk. Writing is</text>
+<text x="148" y="146" data-type-role="brick-text" font-size="20" fill="#4b4038">open only where a card says so.</text>
+<path d="M151 191L163 203" fill="none" stroke="#845b00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M151 203L163 191" fill="none" stroke="#845b00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="180" y="204" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">None may write</text>
+<text x="180" y="234" data-type-role="brick-text" font-size="20" fill="#4b4038">the temporary folder sessions would share</text>
+<text x="180" y="259" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">/tmp/claude</text>
+<text x="180" y="284" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">/private/tmp/claude</text>
+<text x="180" y="318" data-type-role="brick-text" font-size="20" fill="#4b4038">the cache of the runtime</text>
+<text x="180" y="343" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${runtime}/cache</text>
+<text x="180" y="377" data-type-role="brick-text" font-size="20" fill="#4b4038">the state of the runtime</text>
+<text x="180" y="402" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${runtime}/state</text>
+<path d="M151 437L163 449" fill="none" stroke="#845b00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M151 449L163 437" fill="none" stroke="#845b00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="180" y="450" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">None may read</text>
+<text x="180" y="480" data-type-role="brick-text" font-size="20" fill="#4b4038">your SSH, AWS and GPG keys</text>
+<text x="180" y="505" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${home}/.ssh</text>
+<text x="180" y="530" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${home}/.aws</text>
+<text x="180" y="555" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${home}/.gnupg</text>
+<text x="180" y="589" data-type-role="brick-text" font-size="20" fill="#4b4038">your GitHub login</text>
+<text x="180" y="614" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${home}/.config/gh</text>
+<text x="180" y="648" data-type-role="brick-text" font-size="20" fill="#4b4038">the authority files of the host</text>
+<text x="180" y="673" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${home}/.config/architect-os</text>
+<text x="180" y="707" data-type-role="brick-text" font-size="20" fill="#4b4038">your saved npm and network logins</text>
+<text x="180" y="732" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${home}/.npmrc</text>
+<text x="180" y="757" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${home}/.netrc</text>
+<text x="180" y="791" data-type-role="brick-text" font-size="20" fill="#4b4038">your own Claude Code</text>
+<text x="180" y="816" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${home}/.claude</text>
+<text x="180" y="841" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${home}/.claude.json</text>
+<text x="180" y="874" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${home}/Library/Keychains</text>
+<text x="180" y="908" data-type-role="brick-text" font-size="20" fill="#4b4038">the password stores of your system</text>
+<text x="180" y="933" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${home}/.local/share/keyrings</text>
+<text x="180" y="958" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${home}/.local/share/kwalletd</text>
+<text x="180" y="992" data-type-role="brick-text" font-size="20" fill="#4b4038">the folders of the other sessions</text>
+<text x="180" y="1017" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${sandboxes}</text>
+<text x="180" y="1051" data-type-role="brick-text" font-size="20" fill="#4b4038">your npm cache</text>
+<text x="180" y="1076" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${home}/.npm</text>
+<text x="180" y="1110" data-type-role="brick-text" font-size="20" fill="#4b4038">the runs in progress</text>
+<text x="180" y="1135" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${runtime}/run</text>
+<text x="180" y="1169" data-type-role="brick-text" font-size="20" fill="#4b4038">the state of the runtime</text>
+<text x="180" y="1194" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">${runtime}/state</text>
+</g>
+</g>
 </svg>

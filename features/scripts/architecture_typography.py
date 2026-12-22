@@ -13,8 +13,9 @@ import re
 import sys
 from xml.etree import ElementTree as ET
 
-ROLES = ("diagram-title", "section-title", "brick-name", "brick-text", "badge", "legend")
-OPTIONAL_ROLES = ("label",)
+ROLES = ("diagram-title", "brick-name", "brick-text", "badge")
+# A view of sheets alone, as the image of a part of the catalogue, has no section and no legend (journal §414).
+OPTIONAL_ROLES = ("section-title", "legend", "label")
 MAX_SIZES = 5
 MAX_KEYED_FAMILIES = 2
 # The one style sheet an image may hold: it hides the motion from a reader who asks for less (paper-kit.ts).
@@ -133,7 +134,7 @@ def read_scale(root):
         sizes[role] = size
         families[role] = None if key is None else keyed[key]
     assert set(ROLES) <= sizes.keys() <= set(ROLES + OPTIONAL_ROLES), (
-        f"expected the six typography roles, and label at most beside them, got {sorted(sizes)}"
+        f"expected {', '.join(ROLES)}, and {', '.join(OPTIONAL_ROLES)} at most beside them, got {sorted(sizes)}"
     )
     assert len(set(sizes.values())) <= MAX_SIZES, f"the scale declares more than {MAX_SIZES} sizes"
     assert set(families.values()) - {None} == set(keyed.values()), "a declared family no role draws"
