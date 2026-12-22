@@ -27,6 +27,7 @@ import { factsSchema } from '../../src/scout-facts.js';
 import { reviewBrief, sourceReader } from '../../src/step-tool.js';
 import { renderFreshRequest } from '../../src/fresh-inputs.js';
 import {
+  CI_SESSION_OPTIONS,
   bindingOf,
   checkSpecimens,
   claudeCodePinOf,
@@ -2812,10 +2813,22 @@ Then('the brief of the CI review specimens is the prompt of its workflow, for pu
 });
 
 Then('the session options of the CI review are the claude_args of its workflow', function () {
-  const workflow = WORKFLOW();
-  assert.match(workflow, /^\s+--permission-mode default$/m);
-  assert.match(workflow, /^\s+--allowedTools "Read,Grep,Glob"$/m);
-  assert.match(workflow, /^\s+--strict-mcp-config$/m);
+  // A YAML block goes on after a blank line, so an option written below one is still given to the session.
+  const blocks = [...WORKFLOW().matchAll(/^( +)claude_args: \|\n((?:\1 .*\n| *\n)+)/gm)];
+  assert.equal(blocks.length, 1);
+  // The model and the schema reach the replay by other ways, each checked apart; any other option is one of a replay.
+  const given = blocks[0]![2]!
+    .split('\n')
+    .flatMap((line) => line.trim().match(/"[^"]*"|'[^']*'|\S+/g) ?? [])
+    .map((word) => word.replace(/^(["'])(.*)\1$/, '$2'));
+  assert.deepEqual(given, [
+    '--strict-mcp-config',
+    ...CI_SESSION_OPTIONS,
+    '--model',
+    '${{ steps.model.outputs.name }}',
+    '--json-schema',
+    '${{ steps.schema.outputs.json }}',
+  ]);
   assert.deepEqual(copy(launcher('ci-review.json'))['command'].slice(-1), ['--strict-mcp-config']);
 });
 
@@ -2829,16 +2842,13 @@ Then(
   },
 );
 
-Then(
-  'each CI review specimen replays the model of the review in models.json, served by it alone',
-  function () {
-    const models = JSON.parse(readFileSync(join(ROOT, '.github', 'claude', 'models.json'), 'utf8'));
-    for (const id of CI_SPECIMENS) {
-      const specimen = committedSpecimen(id) as Extract<Specimen, { tool: 'ci-review.json' }>;
-      assert.deepEqual([specimen.models, specimen.served], [[models.review], [models.review]], id);
-    }
-  },
-);
+Then('each CI review specimen names the one model it was replayed on, served by it alone', function () {
+  for (const id of CI_SPECIMENS) {
+    const specimen = committedSpecimen(id) as Extract<Specimen, { tool: 'ci-review.json' }>;
+    assert.equal(specimen.models.length, 1, id);
+    assert.deepEqual(specimen.served, specimen.models, id);
+  }
+});
 
 // The input the host writes, against the script of the workflow.
 

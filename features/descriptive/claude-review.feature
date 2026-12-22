@@ -6,7 +6,7 @@ Feature: The Claude review
   files of the head written as data by a trusted script; a reviewer that publishes nothing, whose answer a job
   without a model checks, guards and posts; one session that applies the passes of the policy itself and reads the
   whole diff before it answers, never the review agents of /review-pr (journal §223); one pin of the action for the
-  three workflows that use it. Each guard has
+  four workflows that use it. Each guard has
   a broken copy refused.
 
   Scenario: the review job holds the guards of the Claude review

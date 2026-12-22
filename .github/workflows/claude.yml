@@ -79,7 +79,7 @@ jobs:
         id: schema
         run: echo "json=$(jq -c . .github/claude/proposal.schema.json)" >> "$GITHUB_OUTPUT"
       # For an author the action trusts, it restores .claude and .mcp.json from the BASE branch of the pull request,
-      # not from the default branch (chooseConfigBranch, src/github/operations/config-branch.ts at 4411a9e9), and it
+      # not from the default branch (chooseConfigBranch, src/github/operations/config-branch.ts at 92108e37), and it
       # enables every MCP server of the project: a pull request opened onto a branch its author wrote would start a
       # command of that branch in this job, which holds the identity token. Such a pull request is refused here,
       # with the token of the job, before the proof of bubblewrap and the action (docs/design/journal/211.md).
@@ -98,7 +98,7 @@ jobs:
           test "$base" = "$DEFAULT_BRANCH"
       # Claude Code refuses to start under CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1 on Linux without bubblewrap (run
       # 45771449067), and the action installs it only when allowed_non_write_users is set, in a step that may fail
-      # (action.yml at 4411a9e9, "Install subprocess isolation dependencies"). This step installs what that one
+      # (action.yml at 92108e37, "Install subprocess isolation dependencies"). This step installs what that one
       # installs and sets the sysctl that one sets: by default Ubuntu 24.04 gives an unprivileged program no user
       # namespace, and this is the way the action itself allows it. Then it creates a namespace, since a version
       # printed proves none. A runner where a line fails stops here, with the reason, before the model is called:
@@ -119,7 +119,7 @@ jobs:
       - name: Run Claude Code
         id: claude
         if: steps.settings.outcome == 'success' && steps.bubblewrap.outcome == 'success'
-        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
+        uses: anthropics/claude-code-action@92108e372b32161ccd627db3f850fe4b36e58a10 # main of 2026-12-21, Claude Code 2.1.354; no release tag holds it yet
         env:
           CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
         with:

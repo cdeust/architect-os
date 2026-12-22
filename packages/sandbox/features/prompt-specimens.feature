@@ -1298,8 +1298,10 @@ Feature: the prompts of the launcher, replayed on specimens
       them, so a fixture of a launcher copies exactly these (journal §223).
       Then the files of the repository the committed specimens bind are ".claude/agents/architecture-reviewer.md, .claude/agents/security-reviewer.md, .claude/agents/test-reviewer.md, .claude/commands/review-pr.md, .github/claude-review/managed-settings.json, .github/claude-review/review.schema.json, REVIEW.md"
 
-    Scenario: the CI review specimens say what the workflow runs
+    Scenario: the CI review specimens say what the workflow runs, whatever model models.json gives it
+      The replays hold the prompt, the policy, the settings and the shape of the answer. A newer model of the review is
+      adopted by a decision of the owner, without a replay (journal §408): the ledger names the model it measured.
       Then the brief of the CI review specimens is the prompt of its workflow, for pull request 1
       And the session options of the CI review are the claude_args of its workflow
       And each CI review specimen binds the policy it is given, REVIEW.md, and nothing of the review agents
-      And each CI review specimen replays the model of the review in models.json, served by it alone
+      And each CI review specimen names the one model it was replayed on, served by it alone
