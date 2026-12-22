@@ -1,0 +1,492 @@
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import type { DataTable } from '@cucumber/cucumber';
+import { parse } from 'yaml';
+import { CASES } from '../../tools/workflow-programs/features/steps/cases.js';
+import {
+  HEAD,
+  MERGED,
+  type Scenario,
+  baseScenario,
+} from '../../tools/workflow-programs/features/steps/fixtures.js';
+import {
+  type Ended,
+  type Job,
+  type Played,
+  type Results,
+  type Step,
+  chain,
+  copyWith,
+  jobsOf,
+  mergedBy,
+  play,
+  postedBy,
+} from '../support/merge-chain.js';
+import { ROOT, Then, When, stored } from './helpers.js';
+
+/**
+ * The check of the verdict and the merge after it (features/descriptive/verdict-check.feature;
+ * docs/design/journal/407.md): the shape of the three jobs of pipeline-after-merge.yml that run a program, the
+ * conditions of its jobs, and whole runs of the chain.
+ */
+const text = (world: Parameters<typeof stored>[0]): string =>
+  stored<{ text: string }>(world, 'workflow').text;
+
+// ---------------------------------------------------------------------------------------------------------------
+// The shape of the three jobs that run a program.
+
+const KEY = '${{ secrets.AOS_VERDICT_APP_PRIVATE_KEY }}';
+const MINT = 'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc';
+
+/** What the three jobs begin with: the programs of the commit GitHub serves the workflow from, and Node. */
+const PROGRAMS: Step[] = [
+  {
+    name: 'Checkout the programs of the merge chain',
+    uses: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',
+    with: {
+      ref: '${{ github.sha }}',
+      'fetch-depth': 1,
+      'persist-credentials': false,
+      'sparse-checkout': '/.nvmrc\n/tools/workflow-programs/\n',
+      'sparse-checkout-cone-mode': false,
+    },
+  },
+  {
+    name: 'Setup Node.js',
+    uses: 'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1',
+    with: { 'node-version-file': '.nvmrc', 'package-manager-cache': false },
+  },
+];
+const start = (program: string): string => `node tools/workflow-programs/src/cli.ts ${program}`;
+const resolved = (output: string): string => `\${{ needs.resolve.outputs.${output} }}`;
+const DECIDED = {
+  DECISION: resolved('decision'),
+  PR_NUMBER: resolved('pr_number'),
+  HEAD_SHA: resolved('head_sha'),
+  REVIEW: resolved('review'),
+};
+const written = (step: string, names: string[]): Record<string, string> =>
+  Object.fromEntries(names.map((name) => [name, `\${{ steps.${step}.outputs.${name} }}`]));
+
+/** Each job as decided, without its condition, its runner and its time limit, which the rules below play. */
+const SHAPES: Record<string, Job> = {
+  resolve: {
+    permissions: { contents: 'read', 'pull-requests': 'read', actions: 'read', attestations: 'read' },
+    outputs: written('resolve', [
+      'decision',
+      'merge',
+      'pr_number',
+      'head_sha',
+      'review',
+      'tested_sha',
+      'run_tests',
+    ]),
+    steps: [
+      ...PROGRAMS,
+      {
+        name: 'Decide on the pull request of the completed run',
+        id: 'resolve',
+        env: { GH_TOKEN: '${{ github.token }}' },
+        run: start('resolve'),
+      },
+    ],
+  },
+  verdict: {
+    needs: 'resolve',
+    environment: 'verdict',
+    permissions: { contents: 'read', 'pull-requests': 'read', actions: 'read' },
+    outputs: written('post', ['posted']),
+    steps: [
+      ...PROGRAMS,
+      {
+        name: 'Mint the installation token, checks only',
+        id: 'token',
+        uses: MINT,
+        with: {
+          'client-id': '${{ vars.AOS_VERDICT_APP_CLIENT_ID }}',
+          'private-key': KEY,
+          'permission-checks': 'write',
+        },
+      },
+      {
+        name: 'Post the check of the verdict',
+        id: 'post',
+        env: {
+          GH_TOKEN: '${{ github.token }}',
+          CHECKS_TOKEN: '${{ steps.token.outputs.token }}',
+          ...DECIDED,
+        },
+        run: start('verdict'),
+      },
+    ],
+  },
+  merge: {
+    needs: ['resolve', 'verdict'],
+    permissions: { contents: 'write', 'pull-requests': 'read', actions: 'read' },
+    outputs: written('merge', ['tested_sha', 'run_tests', 'pr_number']),
+    steps: [
+      ...PROGRAMS,
+      {
+        name: 'Merge the pull request, its head pinned',
+        id: 'merge',
+        env: {
+          GH_TOKEN: '${{ github.token }}',
+          ...DECIDED,
+          TESTED_SHA: resolved('tested_sha'),
+          RUN_TESTS: resolved('run_tests'),
+        },
+        run: start('merge'),
+      },
+    ],
+  },
+};
+
+function assertShapes(workflow: string): void {
+  const jobs = jobsOf(workflow);
+  for (const [name, shape] of Object.entries(SHAPES)) {
+    const {
+      if: _condition,
+      'runs-on': _runner,
+      'timeout-minutes': _limit,
+      ...job
+    } = jobs[name] as Job & Record<string, unknown>;
+    assert.deepEqual(job, shape, `the job ${name} is not as journal 407 decided it`);
+  }
+}
+
+Then('its jobs resolve, verdict and merge are as journal 407 decided them', function () {
+  assertShapes(text(this));
+});
+
+/** Where each job comes among those that check out: the nth occurrence of a text the three share. */
+const ORDER: Record<string, number> = { resolve: 1, verdict: 2, merge: 3 };
+const shared = (find: string, replace: string) => (yaml: string, job: string) =>
+  copyWith(yaml, find, replace, ORDER[job]);
+const once = (find: string, replace: string) => (yaml: string) => copyWith(yaml, find, replace);
+const EXTRA = "      - name: Another step\n        run: 'true'\n";
+const MINT_STEP = '      - name: Mint the installation token, checks only\n';
+const POST_STEP = '      - name: Post the check of the verdict\n';
+const VERDICT_RIGHTS =
+  '      contents: read # the checkout\n      pull-requests: read # the pull request\n      actions: read';
+
+const SHAPE_BREAKS: Record<string, (yaml: string, job: string) => string> = {
+  'checks out the head of the run that woke it': shared(
+    'ref: ${{ github.sha }}',
+    'ref: ${{ github.event.workflow_run.head_sha }}',
+  ),
+  'checks out the branch of the run that woke it': shared(
+    'ref: ${{ github.sha }}',
+    'ref: ${{ github.event.workflow_run.head_branch }}',
+  ),
+  'checks out no commit it names': shared('          ref: ${{ github.sha }}\n', ''),
+  'keeps the credentials of the checkout': shared('          persist-credentials: false\n', ''),
+  'checks out with the action at a tag': shared(
+    'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',
+    'actions/checkout@v7',
+  ),
+  'checks out the whole repository': shared(
+    '          sparse-checkout: |\n            /.nvmrc\n            /tools/workflow-programs/\n',
+    '',
+  ),
+  'restores a cache of packages': shared('package-manager-cache: false', 'package-manager-cache: true'),
+  'installs the packages': shared(
+    '          package-manager-cache: false\n',
+    '          package-manager-cache: false\n      - run: npm ci\n',
+  ),
+  'may write the contents': once('contents: read # the checkout', 'contents: write # the checkout'),
+  'may write the pull requests': (yaml, job) =>
+    job === 'resolve'
+      ? copyWith(yaml, 'pull-requests: read #', 'pull-requests: write #')
+      : copyWith(yaml, 'pull-requests: read #', 'pull-requests: write #', ORDER[job]),
+  'names no environment': once('    environment: verdict\n', ''),
+  'runs in another environment': once('    environment: verdict\n', '    environment: delivery\n'),
+  'may write the runs of the workflows': once(
+    VERDICT_RIGHTS,
+    VERDICT_RIGHTS.replace('actions: read', 'actions: write'),
+  ),
+  'mints with the action at a tag': once(MINT, 'actions/create-github-app-token@v3'),
+  'mints a token that may write the contents': once(
+    '          permission-checks: write\n',
+    '          permission-checks: write\n          permission-contents: write\n',
+  ),
+  'mints a token with every right of the App': once('          permission-checks: write\n', ''),
+  'keeps its token after the job': once(
+    '          permission-checks: write\n',
+    '          permission-checks: write\n          skip-token-revoke: true\n',
+  ),
+  'has a step between the token and the post': once(POST_STEP, EXTRA + POST_STEP),
+  'mints the token before its program is in place': (yaml) => {
+    const at = yaml.indexOf(MINT_STEP);
+    const mint = yaml.slice(at, yaml.indexOf(POST_STEP));
+    const without = copyWith(yaml, mint, '');
+    const checkout = '      - name: Checkout the programs of the merge chain\n';
+    return copyWith(without, checkout, mint + checkout, ORDER['verdict']);
+  },
+  'puts the key of the App in a variable': once(
+    '          CHECKS_TOKEN: ${{ steps.token.outputs.token }}\n',
+    `          CHECKS_TOKEN: \${{ steps.token.outputs.token }}\n          APP_KEY: ${KEY}\n`,
+  ),
+  'posts with GITHUB_TOKEN': once(
+    'CHECKS_TOKEN: ${{ steps.token.outputs.token }}',
+    'CHECKS_TOKEN: ${{ github.token }}',
+  ),
+  'reads with the token of the App': once(
+    'GH_TOKEN: ${{ github.token }}\n          CHECKS_TOKEN:',
+    'GH_TOKEN: ${{ steps.token.outputs.token }}\n          CHECKS_TOKEN:',
+  ),
+  'says it posted whatever its post did': once('posted: ${{ steps.post.outputs.posted }}', "posted: 'true'"),
+  'puts the decision in its command': once(
+    start('verdict'),
+    `${start('verdict')} \${{ needs.resolve.outputs.decision }}`,
+  ),
+  'reads the token of the App': once(
+    'GH_TOKEN: ${{ github.token }}\n          DECISION:',
+    'GH_TOKEN: ${{ needs.verdict.outputs.token }}\n          DECISION:',
+  ),
+  'passes on the head as the tested commit': once(
+    'TESTED_SHA: ${{ needs.resolve.outputs.tested_sha }}',
+    'TESTED_SHA: ${{ needs.resolve.outputs.head_sha }}',
+  ),
+  'reads no review': (yaml) =>
+    copyWith(yaml, '          REVIEW: ${{ needs.resolve.outputs.review }}\n', '', 2),
+};
+
+Then(
+  'a copy whose job {word} {string} is not as journal 407 decided it',
+  function (job: string, kind: string) {
+    const breakIt = SHAPE_BREAKS[kind];
+    assert.ok(breakIt !== undefined, `no broken copy named "${kind}"`);
+    assertShapes(text(this));
+    const broken = breakIt(text(this), job);
+    assert.throws(
+      () => assertShapes(broken),
+      (error: Error) =>
+        error instanceof assert.AssertionError && error.message.startsWith(`the job ${job} is not as`),
+    );
+  },
+);
+
+// ---------------------------------------------------------------------------------------------------------------
+// The conditions of the jobs after the resolver.
+
+/**
+ * How the job verdict ended, by the words of the tables, and whether it says it posted: a job that fails or is
+ * cancelled after its post (the revocation of its token, its time limit) says so; a stale decision ends in success
+ * without it.
+ */
+const VERDICT_ENDS: Record<string, Ended> = {
+  success: { result: 'success', outputs: { posted: 'true' } },
+  'success, posting nothing': { result: 'success', outputs: { posted: '' } },
+  failure: { result: 'failure', outputs: { posted: '' } },
+  'failure, after posting': { result: 'failure', outputs: { posted: 'true' } },
+  cancelled: { result: 'cancelled', outputs: { posted: '' } },
+  'cancelled, after posting': { result: 'cancelled', outputs: { posted: 'true' } },
+  skipped: { result: 'skipped', outputs: {} },
+};
+
+/** The jobs that run after the resolver for a row of the table: what it wrote, the attempt, the jobs kept. */
+async function after(workflow: string, row: Record<string, string>): Promise<string> {
+  const decision = row['decision'] === 'none (a wait)' ? '' : (row['decision'] ?? '');
+  const tests = row['tests'] ?? '';
+  const outputs: Record<string, string> =
+    decision === '' ? {} : { decision, merge: row['merge'] ?? '', pr_number: '7', head_sha: HEAD };
+  if (decision === 'already-merged') Object.assign(outputs, { tested_sha: MERGED, run_tests: tests });
+  const ends = (name: string, result: string): Ended => {
+    if (name === 'verdict') {
+      const ended = VERDICT_ENDS[result];
+      assert.ok(ended !== undefined, `no ending of the job verdict named "${result}"`);
+      return ended;
+    }
+    const merged = { tested_sha: MERGED, run_tests: tests, pr_number: '7' };
+    return { result, outputs: name === 'merge' ? merged : {} };
+  };
+  const kept: Results = { resolve: { result: row['resolve ends'] ?? '', outputs } };
+  for (const word of (row['kept from the attempt before'] ?? '').split(' ').filter(Boolean)) {
+    const [name, result] = word.split(':') as [string, string];
+    kept[name] = ends(name, result);
+  }
+  const { ran } = await chain(workflow, { run_attempt: row['attempt'] }, kept, (name) =>
+    ends(name, name === 'verdict' ? row['verdict ends'] || 'success' : 'success'),
+  );
+  return ran.join(' ') || 'none';
+}
+
+Then('after the resolver, the jobs that run are:', async function (table: DataTable) {
+  for (const row of table.hashes()) {
+    assert.equal(await after(text(this), row), row['jobs that run'], JSON.stringify(row));
+  }
+});
+
+const POSTED = "\n          && needs.verdict.result == 'success' && needs.verdict.outputs.posted == 'true')";
+const CHAIN_BREAKS: Record<string, (yaml: string) => string> = {
+  'whose verdict posts on a re-run': once(
+    '    if: >-\n      github.run_attempt == 1\n      && (',
+    '    if: >-\n      (',
+  ),
+  'whose verdict posts on any decision': once(
+    "(needs.resolve.outputs.decision == 'approve' || needs.resolve.outputs.decision == 'block')",
+    "needs.resolve.outputs.decision != 'already-merged'",
+  ),
+  'whose verdict posts nothing while the merge waits': once(
+    "(needs.resolve.outputs.decision == 'approve' || needs",
+    "((needs.resolve.outputs.decision == 'approve' && needs.resolve.outputs.merge == 'true') || needs",
+  ),
+  'whose verdict runs whatever the resolver ended': once(
+    '    if: >-\n      github.run_attempt == 1\n',
+    '    if: >-\n      !cancelled() && github.run_attempt == 1\n',
+  ),
+  'whose merge does not wait for the verdict': once(POSTED, ')'),
+  'whose merge runs on a block': once(
+    "(needs.resolve.outputs.decision == 'approve' && needs.resolve.outputs.merge == 'true'\n          && ",
+    '(',
+  ),
+  'whose merge runs while the merge waits': once(" && needs.resolve.outputs.merge == 'true'\n", '\n'),
+  'whose merge merges on a re-run': once('          && github.run_attempt == 1\n', ''),
+  'whose merge runs unless the verdict failed': once(
+    "needs.verdict.result == 'success'",
+    "needs.verdict.result != 'failure'",
+  ),
+  'whose merge runs though nothing was posted': once(" && needs.verdict.outputs.posted == 'true'", ''),
+  'whose merge runs whatever the verdict ended': once("needs.verdict.result == 'success' && ", ''),
+  'whose merge runs whatever the resolver ended': once(
+    "      !cancelled()\n      && needs.resolve.result == 'success'\n      && ((",
+    '      !cancelled()\n      && ((',
+  ),
+  'whose merge needs the resolver alone': once('    needs: [resolve, verdict]\n', '    needs: resolve\n'),
+  'whose merge has no function of status': once(
+    '    needs: [resolve, verdict]\n    if: >-\n      !cancelled()\n      && ',
+    '    needs: [resolve, verdict]\n    if: >-\n      ',
+  ),
+  'whose close-issues follows the resolver': once(
+    "  close-issues:\n    needs: merge\n    if: >-\n      !cancelled()\n      && needs.merge.result == 'success'\n      && needs.merge.outputs.pr_number",
+    "  close-issues:\n    needs: resolve\n    if: >-\n      !cancelled()\n      && needs.resolve.result == 'success'\n      && needs.resolve.outputs.pr_number",
+  ),
+  'whose test has no function of status': once(
+    '  test:\n    needs: merge\n    if: >-\n      !cancelled()\n      && ',
+    '  test:\n    needs: merge\n    if: >-\n      ',
+  ),
+  'whose close-issues has no function of status': once(
+    '  close-issues:\n    needs: merge\n    if: >-\n      !cancelled()\n      && ',
+    '  close-issues:\n    needs: merge\n    if: >-\n      ',
+  ),
+};
+
+/** What a copy does on a row: the jobs that run, or that its condition reads a job it does not need. */
+async function acted(workflow: string, row: Record<string, string>): Promise<string> {
+  try {
+    return await after(workflow, row);
+  } catch (error) {
+    assert.match((error as Error).message, /which the job does not need/);
+    return 'a condition GitHub refuses';
+  }
+}
+
+Then(
+  'a copy {string} does not run the jobs the committed one runs:',
+  async function (kind: string, table: DataTable) {
+    const breakIt = CHAIN_BREAKS[kind];
+    assert.ok(breakIt !== undefined, `no broken chain named "${kind}"`);
+    const broken = breakIt(text(this));
+    const differing: string[] = [];
+    for (const row of table.hashes()) {
+      assert.equal(await after(text(this), row), row['jobs that run'], JSON.stringify(row));
+      if ((await acted(broken, row)) !== row['jobs that run']) differing.push(JSON.stringify(row));
+    }
+    assert.notDeepEqual(differing, [], `the copy ${kind} runs the jobs the committed one runs on every row`);
+  },
+);
+
+// ---------------------------------------------------------------------------------------------------------------
+// Whole runs of the chain.
+
+/** The changes a situation names: one case of the programs, or several joined by ` + `, in that order. */
+const changesOf = (situation: string): ((scenario: Scenario) => void)[] =>
+  situation.split(' + ').map((name) => {
+    const change = CASES[name];
+    assert.ok(change !== undefined, `no case of tools/workflow-programs named "${name}"`);
+    return change;
+  });
+
+function scenarioOf(situation: string): Scenario {
+  const scenario = baseScenario();
+  for (const change of changesOf(situation)) change(scenario);
+  return scenario;
+}
+
+const policyOf = ({ required }: Scenario) =>
+  required === undefined ? {} : { policy: { gateRequired: required.gate, reviewRequired: required.review } };
+
+When('the chain runs on {string}', async function (situation: string) {
+  const scenario = scenarioOf(situation);
+  this.state['played'] = await play(text(this), scenario, policyOf(scenario));
+});
+
+When(
+  'the chain runs on {string}, and {string} comes before its job {word}',
+  async function (situation: string, meanwhile: string, job: string) {
+    const scenario = scenarioOf(situation);
+    this.state['played'] = await play(text(this), scenario, policyOf(scenario), {
+      [job]: (now) => changesOf(meanwhile).forEach((change) => change(now)),
+    });
+  },
+);
+
+/** The last word of the last program that ran: its error, or the last line of its log. */
+const lastWord = ({ programs }: Played): string => {
+  const last = Object.values(programs).at(-1);
+  return last?.stderr.at(-1) ?? last?.stdout.at(-1) ?? '';
+};
+
+Then(
+  'it posts {string}, merges {string}, runs the jobs {string} and ends saying {string}',
+  function (posts: string, merges: string, jobs: string, says: string) {
+    const played = stored<Played>(this, 'played');
+    assert.deepEqual(
+      {
+        posts: postedBy(played),
+        merges: mergedBy(played) ? 'yes' : 'no',
+        jobs: played.ran.join(' '),
+        says: lastWord(played),
+      },
+      { posts, merges, jobs, says },
+    );
+  },
+);
+
+// ---------------------------------------------------------------------------------------------------------------
+// What wakes the resolver again: the events of a pull request that start a run of a workflow whose completion it
+// waits for, directly or through a chain of workflow_run.
+
+interface Triggered {
+  name?: string;
+  on?: Record<string, { types?: string[]; workflows?: string[] } | null>;
+}
+
+/** By default a pull_request workflow runs on opened, synchronize and reopened ("Events that trigger workflows"). */
+const PULL_REQUEST_DEFAULT = ['opened', 'synchronize', 'reopened'];
+
+function wakers(): string[][] {
+  const directory = join(ROOT, '.github/workflows');
+  const read = readdirSync(directory)
+    .filter((file) => file.endsWith('.yml'))
+    .map((file) => ({ file, on: parse(readFileSync(join(directory, file), 'utf8')) as Triggered }));
+  const found: string[][] = [];
+  const walk = (names: string[]): void => {
+    for (const { file, on } of read.filter((each) => names.includes(each.on.name ?? ''))) {
+      for (const event of ['pull_request', 'pull_request_review']) {
+        if (event in (on.on ?? {}))
+          found.push([file, event, (on.on?.[event]?.types ?? PULL_REQUEST_DEFAULT).join(' ')]);
+      }
+      walk(on.on?.['workflow_run']?.workflows ?? []);
+    }
+  };
+  walk(
+    read.find(({ file }) => file === 'pipeline-after-merge.yml')?.on.on?.['workflow_run']?.workflows ?? [],
+  );
+  return found.sort();
+}
+
+Then('the events of a pull request that wake the resolver again are:', function (table: DataTable) {
+  assert.deepEqual(wakers(), table.raw().sort());
+});

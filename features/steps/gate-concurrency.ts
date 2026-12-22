@@ -14,7 +14,7 @@
 import assert from 'node:assert/strict';
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { parse } from 'yaml';
 import { pushEntry, writePushEntry } from '../support/gate-push-entry.js';
@@ -29,6 +29,8 @@ const PUSH_ENTRY = 'gate-push.yml';
 const RUN = 'gate-run.yml';
 const LANE = 'gate-lane.yml';
 const RESOLVER = 'pipeline-after-merge.yml';
+/** What a gate run is for the resolver that file starts. */
+const RUN_RULE = 'tools/workflow-programs/src/domain/gate-run.ts';
 
 /** The one group of the gate: the runs of one pull request, the newest cancelling the one in progress. */
 const GROUP = 'gate-pr-${{ github.event.pull_request.number }}';
@@ -50,6 +52,8 @@ interface Gate {
   workflows: Record<string, string>;
   /** The workflow the target description of this repository requires (`requires.ci.workflow`). */
   delivered: unknown;
+  /** The text of the rule by which the resolver reads a gate run. */
+  runRule: string;
 }
 
 function load(root: string): Gate {
@@ -61,7 +65,11 @@ function load(root: string): Gate {
   const target = JSON.parse(readFileSync(join(root, DELIVER), 'utf8')) as {
     requires?: { ci?: { workflow?: unknown } };
   };
-  return { workflows, delivered: target.requires?.ci?.workflow };
+  return {
+    workflows,
+    delivered: target.requires?.ci?.workflow,
+    runRule: readFileSync(join(root, RUN_RULE), 'utf8'),
+  };
 }
 
 function document(gate: Gate, file: string): Mapping {
@@ -172,7 +180,7 @@ function assertGateEntries(gate: Gate): void {
     `${RESOLVER} is not woken by the pull-request entry alone`,
   );
   assert.ok(
-    (gate.workflows[RESOLVER] ?? '').includes(`run.get("path") == "${WORKFLOWS}/${PULL_REQUEST_ENTRY}"`),
+    gate.runRule.includes(`get(run, 'path') === '${WORKFLOWS}/${PULL_REQUEST_ENTRY}'`),
     `${RESOLVER} does not read the pull-request entry`,
   );
 
@@ -424,13 +432,15 @@ const FAULTS: Record<string, (root: string) => void> = {
       'workflows: [gate, gate-push, PR Review, Owner approval]',
     ),
   ),
-  'the resolver reads the runs of the push entry': edits(
-    RESOLVER,
-    swap(
-      'run.get("path") == ".github/workflows/gate.yml"',
-      'run.get("path") == ".github/workflows/gate-push.yml"',
+  'the resolver reads the runs of the push entry': (root) =>
+    rewrite(
+      root,
+      RUN_RULE,
+      swap(
+        "get(run, 'path') === '.github/workflows/gate.yml'",
+        "get(run, 'path') === '.github/workflows/gate-push.yml'",
+      ),
     ),
-  ),
 };
 
 /** What a copy may add without being refused: groups of other names, in both forms, at both levels, in both extensions. */
@@ -463,6 +473,8 @@ function copyWith(change: (root: string) => void): Gate {
     cpSync(join(ROOT, WORKFLOWS), join(root, WORKFLOWS), { recursive: true });
     mkdirSync(join(root, 'tools/deliver/targets'), { recursive: true });
     cpSync(join(ROOT, DELIVER), join(root, DELIVER));
+    mkdirSync(join(root, dirname(RUN_RULE)), { recursive: true });
+    cpSync(join(ROOT, RUN_RULE), join(root, RUN_RULE));
     // The copy is the committed tree: the rule accepts it before the change.
     assertGateEntries(load(root));
     change(root);

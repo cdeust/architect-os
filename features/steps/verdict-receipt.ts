@@ -3,26 +3,35 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { DataTable } from '@cucumber/cucumber';
 import { parse } from 'yaml';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
-import { resolverSource, verifiedAttestation } from './review-workflows.js';
+import {
+  JOBS_OF,
+  REVIEWS,
+  type Scenario,
+  baseScenario,
+  gateReceipt,
+  reviewRun,
+  verdictJobs,
+} from '../../tools/workflow-programs/features/steps/fixtures.js';
+import { RECEIPT_POLICY, type ReceiptPolicy } from '../../tools/workflow-programs/src/domain/receipt.js';
+import { type Ran, type Verification, answered, runNamed } from '../support/merge-chain.js';
+import { verifiedAttestation } from './review-workflows.js';
 import { RECEIPT_PREDICATE } from './workflows.js';
 
 /**
  * The receipt of the review (features/descriptive/verdict-receipt.feature; docs/infrastructure.md, "The receipt of
  * the review"; docs/design/journal/219.md): what .github/claude-review/receipt.py writes of an answer, what the job
- * `attest` of claude-review.yml signs, and what the resolver of pipeline-after-merge.yml accepts. Nothing here
- * reaches GitHub, Sigstore or a model: gh is a program of the scenario, the verification an answer of the scenario.
+ * `attest` of claude-review.yml signs, and what the resolver of the merge chain accepts. Nothing here reaches GitHub,
+ * Sigstore or a model: gh is a program of the scenario, and the resolver, tools/workflow-programs, runs in process over
+ * a GitHub in memory, its verification an answer of the scenario.
  */
 
 type World = Parameters<typeof stored>[0];
 const text = (world: World): string => stored<{ text: string }>(world, 'workflow').text;
-const committed = (file: string): string => readFileSync(join(ROOT, '.github/workflows', file), 'utf8');
 
 const HEAD = '1'.repeat(40);
 const OLDER = '2'.repeat(40);
-const MERGED = '3'.repeat(40);
 const VERDICT_PREDICATE = 'https://github.com/cdeust/architect-os/review-verdict/v1';
 const SIGNER = 'https://github.com/o/r/.github/workflows/claude-review.yml@refs/heads/main';
 const ATTEST = 'actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6';
@@ -615,27 +624,20 @@ Then('a copy of it whose reader of the fields {} is not as the receipt requires'
 });
 
 // ---------------------------------------------------------------------------------------------------------------
-// The two times: the three isolated steps against VERDICT_ENFORCED.
+// The two times: the three isolated steps against RECEIPT_POLICY.reviewRequired.
 
 const ISOLATED: [string, string][] = [
   ['publish', 'Read the fields of the receipt'],
   ['attest', 'Write the receipt'],
   ['attest', 'Attest the receipt'],
 ];
-const ENFORCED = /^ {10}VERDICT_ENFORCED = (True|False)$/gm;
 
 /**
  * claude-review.yml isolates the three steps of the receipt, each bounded in time, if and only if the resolver of
  * the same tree does not require the receipt; no other key `continue-on-error` is in the file.
  */
-function assertTimes(review: string, resolver: string): void {
-  const words = [...resolver.matchAll(ENFORCED)].map((match) => match[1]);
-  assert.equal(
-    words.length,
-    1,
-    'the resolver does not say once whether it requires the receipt of the review',
-  );
-  const observed = words[0] === 'False';
+function assertTimes(review: string, policy: ReceiptPolicy): void {
+  const observed = !policy.reviewRequired;
   const isolations = ISOLATED.map(([job, name]) => stepOf(review, job, name)['continue-on-error']);
   assert.deepEqual(
     isolations,
@@ -681,31 +683,28 @@ const TIMES_STEPS: Record<string, (yaml: string) => string> = {
     `      - name: Verdict approve\n${ISOLATION}`,
   ),
 };
-const TIMES_RESOLVERS: Record<string, (yaml: string) => string> = {
-  'as committed': (yaml) => yaml,
-  'that requires the receipt': swap('VERDICT_ENFORCED = False', 'VERDICT_ENFORCED = True'),
-  'that names no time': swap('VERDICT_ENFORCED = False', 'VERDICT_ENFORCED = None'),
+const TIMES_RESOLVERS: Record<string, ReceiptPolicy> = {
+  'as committed': RECEIPT_POLICY,
+  'that requires the receipt': { ...RECEIPT_POLICY, reviewRequired: true },
 };
 
 Then(
   'its steps of the receipt {string} with the resolver {string} are {string}',
   function (steps: string, resolver: string, held: string) {
     const editSteps = TIMES_STEPS[steps];
-    const editResolver = TIMES_RESOLVERS[resolver];
-    assert.ok(editSteps !== undefined && editResolver !== undefined, `no pair "${steps}", "${resolver}"`);
+    const policy = TIMES_RESOLVERS[resolver];
+    assert.ok(editSteps !== undefined && policy !== undefined, `no pair "${steps}", "${resolver}"`);
     const review = editSteps(text(this));
-    const read = editResolver(committed('pipeline-after-merge.yml'));
     parse(review);
-    parse(read);
-    if (held === 'accepted') return assertTimes(review, read);
+    if (held === 'accepted') return assertTimes(review, policy);
     assert.equal(held, 'refused');
-    assert.notEqual(review + read, text(this) + committed('pipeline-after-merge.yml'));
-    assert.throws(() => assertTimes(review, read), assert.AssertionError);
+    assert.ok(review !== text(this) || policy !== RECEIPT_POLICY, 'the committed pair is not a broken one');
+    assert.throws(() => assertTimes(review, policy), assert.AssertionError);
   },
 );
 
 // ---------------------------------------------------------------------------------------------------------------
-// The resolver of pipeline-after-merge.yml.
+// The resolver of the merge chain.
 
 const RUN_ID = 61;
 const ATTEMPT = 2;
@@ -727,9 +726,8 @@ const receipt = (
 const said = (predicate: unknown) => [receipt({ predicate })];
 const { codex: _codex, ...WITHOUT_CODEX } = APPROVED;
 
-/** What the verification answers, by the name the scenarios give the receipt; a string is raw JSON. */
-type Verdict = { results: unknown } | { raw: string } | { refuse: string } | { crash: string };
-const RECEIPTS: Record<string, Verdict> = {
+/** What the verification answers, by the name the scenarios give the receipt. */
+const RECEIPTS: Record<string, Verification> = {
   'signed by the file of main': { results: [receipt()] },
   'signed by the file of main, after another one': {
     results: [receipt({ invocation: `https://github.com/o/r/actions/runs/${RUN_ID}/attempts/1` }), receipt()],
@@ -766,10 +764,6 @@ const RECEIPTS: Record<string, Verdict> = {
   'that of another head': { results: said({ ...APPROVED, head_sha: OLDER }) },
   'that of another pull request': { results: said({ ...APPROVED, pull_request: 8 }) },
   'that of another repository': { results: said({ ...APPROVED, repository: 'o/fork' }) },
-  // JSON written by hand: a script of JavaScript writes 61.0 as 61, and Python reads 61.0 as a float equal to 61.
-  'whose run is written as a decimal number': {
-    raw: JSON.stringify([receipt()]).replace(`"run_id":${RUN_ID}`, `"run_id":${RUN_ID}.0`),
-  },
   'whose pull request is written as text': { results: said({ ...APPROVED, pull_request: '7' }) },
   'with a field more': { results: said({ ...APPROVED, approved: true }) },
   'without its Codex count': { results: said(WITHOUT_CODEX) },
@@ -806,471 +800,132 @@ const RECEIPTS: Record<string, Verdict> = {
   'a list of words': { results: ['verified'] },
 };
 
-const OPEN_PR = {
-  number: 7,
-  state: 'open',
-  draft: false,
-  title: 'a change',
-  labels: [],
-  created_at: '2026-12-01T09:00:00Z',
-  user: { login: 'someone', type: 'User' },
-  head: { sha: HEAD, repo: { full_name: 'o/r' } },
-  base: { ref: 'main', repo: { full_name: 'o/r' } },
-};
-export const page = (path: string) =>
-  `GET /repos/o/r${path}${path.includes('?') ? '&' : '?'}per_page=100&page=1`;
-const reviewRun = (id: number, attempt: number | null) => ({
-  id,
-  path: '.github/workflows/claude-review.yml',
-  event: 'workflow_run',
-  head_branch: 'main',
-  head_sha: '9'.repeat(40),
-  display_title: `PR Review feature ${HEAD}`,
-  conclusion: 'success',
-  ...(attempt === null ? {} : { run_attempt: attempt }),
-});
-const verdictJobs = (step: string) => ({
-  jobs: [
-    {
-      name: 'Claude review verdict',
-      steps: ['Verdict approve', 'Verdict block'].map((name) => ({
-        name,
-        conclusion: name === step ? 'success' : 'skipped',
-      })),
-    },
-  ],
-});
 const STEPS: Record<string, string> = { approves: 'Verdict approve', blocks: 'Verdict block' };
 
 /**
- * The answers of GitHub for pull request 7 at its head: an earlier review run of the head that approved (60), then
- * the run that decides (61), listed in that order, and a merge GitHub confirms.
+ * The pull request 7 at its head, its gate and the approval of its owner sound, with two review runs of that head: an
+ * earlier one that approved (60), then the one that decides, listed in that order.
  */
-function answersFor(step: string, attempt: number | null): Record<string, unknown> {
+function judgedBy(run: number, attempt: number | undefined, step: string): Scenario {
   const name = STEPS[step];
   assert.ok(name !== undefined, `no step named "${step}"`);
-  return {
-    [page(
-      '/actions/workflows/claude-review.yml/runs?event=workflow_run&branch=main&created=%3E%3D2026-12-01T09:00:00Z',
-    )]: { workflow_runs: [reviewRun(60, 1), reviewRun(RUN_ID, attempt)] },
-    [page('/actions/runs/60/jobs')]: verdictJobs('Verdict approve'),
-    [page(`/actions/runs/${RUN_ID}/jobs`)]: verdictJobs(name),
-    // The approval of the owner, which the merge needs beside the verdict (journal, §404).
-    [page('/pulls/7/reviews')]: [
-      { id: 70, user: { login: 'o', type: 'User' }, state: 'APPROVED', commit_id: HEAD },
-    ],
-    'PUT /repos/o/r/pulls/7/merge': { merged: true, sha: MERGED },
-    'GET /repos/o/r/pulls/7': { ...OPEN_PR, merged: true, merge_commit_sha: MERGED },
+  const scenario = baseScenario();
+  scenario.answers[REVIEWS] = {
+    workflow_runs: [reviewRun(60), reviewRun(run, { run_attempt: attempt })],
   };
+  scenario.answers[JOBS_OF(60)] = verdictJobs('Verdict approve');
+  scenario.answers[JOBS_OF(run)] = verdictJobs(name);
+  return scenario;
 }
 
-export interface Case {
-  required: boolean;
-  answers: Record<string, unknown>;
-  verdict: Verdict;
-}
-export interface Ended {
-  code: number;
-  out: string;
-  err: string;
-  outputs: string;
-  calls: unknown[];
-}
+/** The resolver on that pull request: the receipt of the gate is sound, that of the review as the scenario says. */
+const resolveOn = (scenario: Scenario, verification: Verification, policy: ReceiptPolicy): Promise<Ran> =>
+  runNamed('resolve', scenario, scenario.environment, {
+    policy,
+    verify: (_subject, _identity, type) =>
+      type === VERDICT_PREDICATE ? answered(verification) : Promise.resolve([gateReceipt()]),
+  });
 
-/**
- * Runs main() of the resolver once per case, in one process: the source run and the pull request are given, the
- * client of GitHub answers from the case and records each call, and the verification records what it is asked for
- * and answers as the case says. `required` sets VERDICT_ENFORCED, the one word the second time changes.
- */
-const DRIVER = [
-  'import contextlib, io, json, os, sys, tempfile',
-  'ns = {"__name__": "resolver_scenario"}',
-  'exec(compile(open(sys.argv[1]).read(), "resolver", "exec"), ns)',
-  'pr = {"number": 7, "state": "open", "draft": False, "title": "a change", "labels": [],',
-  '      "created_at": "2026-12-01T09:00:00Z", "user": {"login": "someone", "type": "User"},',
-  '      "head": {"sha": "1" * 40, "repo": {"full_name": "o/r"}},',
-  '      "base": {"ref": "main", "repo": {"full_name": "o/r"}}}',
-  'ns["_source_run"] = lambda *_: {"head_sha": "1" * 40}',
-  'ns["_pull_request"] = lambda *_: (7, pr)',
-  'ended = []',
-  'enforced = ns["VERDICT_ENFORCED"]',
-  'for case in json.loads(sys.stdin.read()):',
-  '    calls = []',
-  '    class Scripted:',
-  '        records = ns["GitHub"].records',
-  '        def __init__(self, _token=None):',
-  '            pass',
-  '        def request(self, method, path, body=None):',
-  '            calls.append(["github", method, path])',
-  '            key = method + " " + path',
-  '            if key not in case["answers"]:',
-  '                raise ns["PostMergeError"]("the scenario answers no " + key)',
-  '            return case["answers"][key]',
-  '    def verify(path, identity, predicate_type="gate"):',
-  '        calls.append(["verify", open(path, encoding="utf-8").read(), identity, predicate_type])',
-  '        verdict = case["verdict"]',
-  '        if "refuse" in verdict:',
-  '            raise ns["PostMergeError"](verdict["refuse"])',
-  '        if "crash" in verdict:',
-  '            raise RuntimeError(verdict["crash"])',
-  '        return json.loads(verdict["raw"]) if "raw" in verdict else verdict["results"]',
-  '    ns["GitHub"] = Scripted',
-  '    ns["gh_attestation_verify"] = verify',
-  '    ns["VERDICT_ENFORCED"] = True if case["required"] else enforced',
-  '    with tempfile.NamedTemporaryFile("r", suffix=".out") as output:',
-  '        os.environ["GITHUB_OUTPUT"] = output.name',
-  '        out, err = io.StringIO(), io.StringIO()',
-  '        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):',
-  '            code = ns["main"]()',
-  '        ended.append({"code": code, "out": out.getvalue(), "err": err.getvalue(),',
-  '                      "outputs": output.read(), "calls": calls})',
-  'print(json.dumps(ended))',
-].join('\n');
-
-export function resolveAll(resolver: string, cases: Case[]): Ended[] {
-  const dir = mkdtempSync(join(tmpdir(), 'aos-verdict-resolver-'));
-  try {
-    const source = join(dir, 'resolver.py');
-    const event = join(dir, 'event.json');
-    writeFileSync(source, resolverSource(resolver));
-    writeFileSync(event, '{}');
-    const ran = spawnSync('python3', ['-c', DRIVER, source], {
-      encoding: 'utf8',
-      input: JSON.stringify(cases),
-      env: {
-        PATH: process.env['PATH'] ?? '',
-        GITHUB_EVENT_NAME: 'workflow_run',
-        GITHUB_EVENT_PATH: event,
-        GITHUB_REPOSITORY: 'o/r',
-        GH_TOKEN: 't',
-      },
-    });
-    assert.equal(ran.status, 0, ran.stderr);
-    return JSON.parse(ran.stdout) as Ended[];
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-const MODES: Record<string, boolean> = { 'as committed': false, required: true };
-export const caseOf = (mode: string, step: string, receiptName: string, attempt?: number | null): Case => {
-  const required = MODES[mode];
-  const verdict = RECEIPTS[receiptName];
-  assert.ok(required !== undefined && verdict !== undefined, `no mode "${mode}" or receipt "${receiptName}"`);
-  return { required, answers: answersFor(step, attempt === undefined ? ATTEMPT : attempt), verdict };
+/** The resolver of this tree observes the receipt (the first time of two); the second time requires it. */
+const MODES: Record<string, ReceiptPolicy> = {
+  'as committed': RECEIPT_POLICY,
+  required: { ...RECEIPT_POLICY, reviewRequired: true },
 };
 
-/** The calls of a resolution: the runs of the head, the verdict of each, then the receipt of the run that decides. */
-const ASKED = [
-  [
-    'github',
-    'GET',
-    page(
-      '/actions/workflows/claude-review.yml/runs?event=workflow_run&branch=main&created=%3E%3D2026-12-01T09:00:00Z',
-    ).slice(4),
-  ],
-  ['github', 'GET', page('/actions/runs/60/jobs').slice(4)],
-  ['github', 'GET', page(`/actions/runs/${RUN_ID}/jobs`).slice(4)],
-  ['verify', SUBJECT_BYTES, SIGNER, VERDICT_PREDICATE],
-];
-const MERGE = [
-  ['github', 'GET', page('/pulls/7/reviews').slice(4)],
-  ['github', 'PUT', '/repos/o/r/pulls/7/merge'],
-  ['github', 'GET', '/repos/o/r/pulls/7'],
-];
-
-/** How a resolution ends, by the words of the scenarios. */
-function expected(
-  ends: string,
-  word: string,
-  required: boolean,
-): Omit<Ended, 'calls'> & { calls: unknown[] } {
-  const notice = `::notice title=Review receipt::${word}\n`;
-  if (ends === 'merges') {
-    return {
-      code: 0,
-      out: `${notice}PR #7: Test the confirmed protected merge commit; SHA ${MERGED}\n`,
-      err: '',
-      outputs: `tested_sha=${MERGED}\nrun_tests=true\npr_number=7\nreason=Test the confirmed protected merge commit\n`,
-      calls: [...ASKED, ...MERGE],
-    };
-  }
-  if (ends === 'holds') {
-    return {
-      code: 0,
-      out: `${notice}::notice title=Merge not made::merge held: Claude review verdict is block\n`,
-      err: '',
-      outputs: '',
-      calls: ASKED,
-    };
-  }
-  assert.equal(ends, 'fails');
-  assert.ok(required, 'only a resolver that requires the receipt fails on it');
-  return { code: 1, out: '', err: `post-merge: ${word}\n`, outputs: '', calls: ASKED };
+function resolvedOn(mode: string, step: string, receiptName: string, attempt?: number): Promise<Ran> {
+  const policy = MODES[mode];
+  const verification = RECEIPTS[receiptName];
+  assert.ok(
+    policy !== undefined && verification !== undefined,
+    `no mode "${mode}" or receipt "${receiptName}"`,
+  );
+  return resolveOn(judgedBy(RUN_ID, attempt, step), verification, policy);
 }
 
 When(
   'its resolver, {string}, reads a review run of the head that {string} whose receipt is {string}',
-  function (mode: string, step: string, receiptName: string) {
-    const [ended] = resolveAll(text(this), [caseOf(mode, step, receiptName)]);
-    this.state['resolved'] = { ended, required: MODES[mode] };
+  async function (mode: string, step: string, receiptName: string) {
+    this.state['resolved'] = await resolvedOn(mode, step, receiptName, ATTEMPT);
   },
 );
 
 When(
   'its resolver, {string}, reads a review run of the head that {string} without its attempt',
-  function (mode: string, step: string) {
-    const [ended] = resolveAll(text(this), [caseOf(mode, step, 'signed by the file of main', null)]);
-    this.state['resolved'] = { ended, required: MODES[mode], unasked: true };
+  async function (mode: string, step: string) {
+    this.state['resolved'] = await resolvedOn(mode, step, 'signed by the file of main');
   },
 );
 
-const resolved = (world: World) =>
-  stored<{ ended: Ended; required: boolean; unasked?: boolean }>(world, 'resolved');
+const resolved = (world: World): Ran => stored<Ran>(world, 'resolved');
+const ofReview = ({ verified }: Ran) => verified.filter(([, , type]) => type === VERDICT_PREDICATE);
 
 Then(
   'it asked for the receipt of that run, that pull request and that head, signed by claude-review.yml of the default branch',
   function () {
-    assert.deepEqual(resolved(this).ended.calls.slice(0, ASKED.length), ASKED);
+    const { calls } = resolved(this);
+    // The runs of the head, then the verdict of each.
+    const reads = [REVIEWS, JOBS_OF(60), JOBS_OF(RUN_ID)].map((read) => `job-token ${read}`);
+    const start = calls.indexOf(reads[0] as string);
+    assert.deepEqual(calls.slice(start, start + reads.length), reads);
+    assert.deepEqual(ofReview(resolved(this)), [[SUBJECT_BYTES, SIGNER, VERDICT_PREDICATE]]);
   },
 );
 
-Then('the resolver {string} with {string}', function (ends: string, word: string) {
-  const { ended, required, unasked } = resolved(this);
-  const wanted = expected(ends, word, required);
-  // A run that names no attempt is refused before any verification is asked for.
-  const calls = unasked ? wanted.calls.filter((call) => (call as string[])[0] !== 'verify') : wanted.calls;
-  assert.deepEqual(ended, { ...wanted, calls });
+Then('it asked for no receipt of the review', function () {
+  assert.deepEqual(ofReview(resolved(this)), []);
 });
 
-/** The rule of the review receipt, as the tables of the feature state it; a copy of the resolver that breaks it throws. */
-const NO_RECEIPT = `the review run ${RUN_ID} has no receipt signed by .github/workflows/claude-review.yml of the default branch: `;
-const UNBOUND = 'no receipt of the review binds this run, attempt, pull request and head';
-const AGREES = `receipt of review run ${RUN_ID} attempt ${ATTEMPT} verified: approve, 0 blockers, 1 notes, Codex reviews of the head 1; agrees with the step`;
-const RULE: [string, string, string, string, string][] = [
-  ['as committed', 'approves', 'signed by the file of main', 'merges', `${AGREES}; observed, not required`],
-  ['required', 'approves', 'signed by the file of main', 'merges', AGREES],
-  ['required', 'approves', 'signed by the file of main, after another one', 'merges', AGREES],
-  [
-    'required',
-    'approves',
-    'one that says block',
-    'fails',
-    `the review run ${RUN_ID} signed block, its step says approve`,
-  ],
-  [
-    'as committed',
-    'approves',
-    'absent',
-    'merges',
-    'refused (gh attestation verify refused the receipt); observed, not required',
-  ],
-  ['required', 'approves', 'absent', 'fails', `${NO_RECEIPT}gh attestation verify refused the receipt`],
-  ...[
-    'signed by the copy of the pull request',
-    'signed by claude.yml of main',
-    'that of an earlier attempt',
-    'of the type of the gate',
-    'that of another head',
-    'whose run is written as a decimal number',
-    'with a field more',
-    'that approves and counts a blocker',
-    'whose verdict is another word',
-    'with more blockers than the shape holds',
-    'with more notes than the shape holds',
-    'whose Codex count is above the bound',
-  ].map((name): [string, string, string, string, string] => [
-    'required',
-    'approves',
-    name,
-    'fails',
-    `${NO_RECEIPT}${UNBOUND}`,
-  ]),
-];
-
-function assertReviewReceiptRule(resolver: string): void {
-  const ended = resolveAll(
-    resolver,
-    RULE.map(([mode, step, name]) => caseOf(mode, step, name)),
-  );
-  RULE.forEach(([mode, , name, ends, word], index) => {
-    assert.deepEqual(ended[index], expected(ends, word, MODES[mode]!), `${mode}, ${name}`);
-  });
-}
-
-const RESOLVER_BREAKS: Record<string, (yaml: string) => string> = {
-  'that never asks for the receipt of the review': swap(
-    '              _review_receipt(\n                  repository, next(run for run in runs if run["id"] == latest), head, pr.get("number"), verdict\n              )\n',
-    '',
-  ),
-  "that asks for the receipt of the pull request's reference": swap(
-    '{REVIEW_PATH}@refs/heads/{REVIEW_BRANCH}',
-    '{REVIEW_PATH}@refs/pull/7/merge',
-  ),
-  'that asks for a receipt signed by another file': swap(
-    'signer = f"https://github.com/{repository}/{REVIEW_PATH}@',
-    'signer = f"https://github.com/{repository}/.github/workflows/claude.yml@',
-  ),
-  'that asks for the receipt of the gate': swap(
-    'answers = verify(str(path), signer, VERDICT_PREDICATE)',
-    'answers = verify(str(path), signer)',
-  ),
-  'that does not compare who signed': swap(
-    '                  or certificate.get("subjectAlternativeName") != signer\n',
-    '',
-  ),
-  'that does not compare the run and the attempt': swap(
-    '                  or certificate.get("runInvocationURI") != where\n',
-    '',
-  ),
-  'that does not compare the type of the receipt': swap(
-    '                  statement.get("predicateType") != VERDICT_PREDICATE\n                  or ',
-    '                  ',
-  ),
-  'that does not compare the fields of the subject': swap(
-    '              if any(type(said[key]) is not type(value) or said[key] != value for key, value in subject.items()):\n                  return None\n',
-    '',
-  ),
-  'that compares the fields of the subject without their type': swap(
-    'type(said[key]) is not type(value) or said[key] != value',
-    'said[key] != value',
-  ),
-  'that does not close the fields of the predicate': swap(
-    'sorted(said) != sorted(VERDICT_FIELDS)',
-    'not set(VERDICT_FIELDS) <= set(said)',
-  ),
-  'that accepts an approval that counts a blocker': swap(
-    '                  and (said["verdict"] == "block" or severity["blocker"] == 0)\n',
-    '',
-  ),
-  'that does not bound the blockers': swap(
-    '_count(severity["blocker"], 20)',
-    '_count(severity["blocker"], 10**9)',
-  ),
-  'that does not bound the notes': swap('_count(severity["note"], 3)', '_count(severity["note"], 10**9)'),
-  'that does not bound the Codex count': swap('_count(said["codex"], 999)', '_count(said["codex"], 10**9)'),
-  'that takes a verdict of any word': swap(
-    'said["verdict"] in ("approve", "block")',
-    'isinstance(said["verdict"], str)',
-  ),
-  'that reports a refused receipt when it is required': swap(
-    '                  if VERDICT_ENFORCED:\n                      raise PostMergeError(',
-    '                  if False:\n                      raise PostMergeError(',
-  ),
-  'that merges on a receipt that disagrees when it is required': swap(
-    "                  require(agrees, f\"the review run {run['id']} signed {said['verdict']}, its step says {verdict}\")\n",
-    '',
-  ),
-  'that requires the receipt before the second time': swap(
-    'VERDICT_ENFORCED = False',
-    'VERDICT_ENFORCED = True',
-  ),
-  'that reads the receipt of the first verdict': swap(
-    'next(run for run in runs if run["id"] == latest)',
-    'runs[0]',
-  ),
+/** The outputs of a decision on the pull request 7, judged by the review run that decides. */
+const DECIDED: Record<string, string> = {
+  approve: `pr_number=7\nhead_sha=${HEAD}\ndecision=approve\nreview=${RUN_ID}/${ATTEMPT}\nmerge=true\n`,
+  block: `pr_number=7\nhead_sha=${HEAD}\ndecision=block\nreview=${RUN_ID}/${ATTEMPT}\n`,
 };
+const noticesOf = ({ stdout }: Ran): string[] =>
+  stdout.filter((line) => line.startsWith('::notice title=Review receipt::'));
 
-Then('a copy of the resolver {} does not keep the rule of the review receipt', function (kind: string) {
-  const breakIt = RESOLVER_BREAKS[kind];
-  assert.ok(breakIt !== undefined, `no broken resolver named "${kind}"`);
-  assertReviewReceiptRule(text(this));
-  const broken = breakIt(text(this));
-  parse(broken);
-  assert.throws(() => assertReviewReceiptRule(broken), assert.AssertionError);
+Then('the resolver decides {word}, with the notice {string}', function (decision: string, word: string) {
+  const ran = resolved(this);
+  assert.deepEqual([ran.code, ran.stderr], [0, []]);
+  assert.deepEqual(noticesOf(ran), [`::notice title=Review receipt::${word}`]);
+  const wanted = DECIDED[decision];
+  assert.ok(wanted !== undefined && ran.outputs.startsWith(wanted), ran.outputs);
 });
 
-/** Calls the real `gh_attestation_verify` with the type of the review, with a gh of the scenario alone on PATH. */
-Then('its verification of the review receipt runs exactly:', function (table: DataTable) {
-  const dir = newDir(this, 'aos-verdict-gh-');
-  const argv = join(dir, 'argv');
-  const subject = join(dir, 'review-receipt.json');
-  writeFileSync(subject, SUBJECT_BYTES);
-  writeFileSync(
-    join(dir, 'gh'),
-    ['#!/bin/sh', `for word in gh "$@"; do printf '%s\\n' "$word"; done > "${argv}"`, "printf '[]'", ''].join(
-      '\n',
-    ),
-    { mode: 0o700 },
-  );
-  const source = join(dir, 'resolver.py');
-  writeFileSync(source, resolverSource(text(this)));
-  const python = spawnSync('/bin/sh', ['-c', 'command -v python3'], { encoding: 'utf8' }).stdout.trim();
-  const ran = spawnSync(
-    python,
-    [
-      '-c',
-      [
-        'import json, os, sys',
-        'ns = {"__name__": "resolver_scenario"}',
-        'exec(compile(open(sys.argv[1]).read(), "resolver", "exec"), ns)',
-        'print(json.dumps(ns["gh_attestation_verify"](sys.argv[2], sys.argv[3], ns["VERDICT_PREDICATE"])))',
-      ].join('\n'),
-      source,
-      subject,
-      SIGNER,
-    ],
-    { encoding: 'utf8', env: { PATH: dir, GITHUB_REPOSITORY: 'o/r' } },
-  );
-  assert.deepEqual({ code: ran.status, out: ran.stdout }, { code: 0, out: '[]\n' }, ran.stderr);
-  const recorded = readFileSync(argv, 'utf8').trimEnd().split('\n');
-  assert.deepEqual(
-    recorded.map((word) => (word === subject ? '<receipt>' : word)),
-    table.raw().flat(),
-  );
+Then('the resolver fails with {string}, and decides nothing', function (word: string) {
+  const { code, stderr, outputs } = resolved(this);
+  assert.deepEqual({ code, stderr, outputs }, { code: 1, stderr: [`post-merge: ${word}`], outputs: '' });
+  assert.deepEqual(noticesOf(resolved(this)), []);
 });
 
 Then(
-  'the resolver of pipeline-after-merge.yml rebuilds that subject, and reads that predicate as {string}',
-  function (detail: string) {
+  'the resolver fails with {string}, having said {string}, and decides nothing',
+  function (word: string, notice: string) {
+    const { code, stderr, outputs } = resolved(this);
+    assert.deepEqual({ code, stderr, outputs }, { code: 1, stderr: [`post-merge: ${word}`], outputs: '' });
+    assert.deepEqual(noticesOf(resolved(this)), [`::notice title=Review receipt::${notice}`]);
+  },
+);
+
+Then(
+  'the resolver of the merge chain rebuilds that subject, and reads that predicate as {string}',
+  async function (detail: string) {
     const { status, subject, predicate } = written(this);
     assert.equal(status, 0);
-    const resolver = committed('pipeline-after-merge.yml');
-    const dir = newDir(this, 'aos-verdict-rebuild-');
-    const source = join(dir, 'resolver.py');
-    writeFileSync(source, resolverSource(resolver));
-    const run = { id: 81, run_attempt: 3 };
-    const answers = [
-      verifiedAttestation(
-        VERDICT_PREDICATE,
-        JSON.parse(predicate ?? 'null'),
-        SIGNER,
-        'https://github.com/o/r/actions/runs/81/attempts/3',
-      ),
-    ];
-    const ran = spawnSync(
-      'python3',
-      [
-        '-c',
-        [
-          'import json, os, sys',
-          'ns = {"__name__": "resolver_scenario"}',
-          'exec(compile(open(sys.argv[1]).read(), "resolver", "exec"), ns)',
-          'run = json.loads(os.environ["RUN"])',
-          'print(ns["review_subject"]("o/r", run, "1" * 40, 7))',
-          'ns["gh_attestation_verify"] = lambda *_: json.loads(os.environ["ANSWERS"])',
-          'verdict = json.loads(os.environ["PREDICATE"])["verdict"]',
-          'ns["_review_receipt"]("o/r", run, "1" * 40, 7, verdict)',
-        ].join('\n'),
-        source,
-      ],
-      {
-        encoding: 'utf8',
-        env: {
-          PATH: process.env['PATH'] ?? '',
-          RUN: JSON.stringify(run),
-          ANSWERS: JSON.stringify(answers),
-          PREDICATE: predicate ?? 'null',
-        },
-      },
+    const signed = JSON.parse(predicate ?? 'null') as { verdict: string };
+    const signature = verifiedAttestation(
+      VERDICT_PREDICATE,
+      signed,
+      SIGNER,
+      'https://github.com/o/r/actions/runs/81/attempts/3',
     );
-    assert.deepEqual(
-      { code: ran.status, out: ran.stdout, err: ran.stderr },
-      {
-        code: 0,
-        out: `${subject}\n::notice title=Review receipt::${detail}; agrees with the step; observed, not required\n`,
-        err: '',
-      },
+    const ran = await resolveOn(
+      judgedBy(81, 3, signed.verdict === 'approve' ? 'approves' : 'blocks'),
+      { results: [signature] },
+      RECEIPT_POLICY,
     );
+    assert.deepEqual(ofReview(ran), [[subject, SIGNER, VERDICT_PREDICATE]]);
+    assert.deepEqual(noticesOf(ran), [
+      `::notice title=Review receipt::${detail}; agrees with the step; observed, not required`,
+    ]);
   },
 );

@@ -9,8 +9,8 @@ GitHub gives in the event. A run counts as a review only when GitHub says four t
 writes: the path of its workflow file, the event `workflow_run`, the branch `main`, and that title.
 
 The budget (ci_review_budget.py) and the retry (ci_review_retry.py) import this file by its path; the resolver of
-pipeline-after-merge.yml, which stays one script of its own, is held equal to it by a scenario
-(features/descriptive/review-runs.feature).
+pipeline-after-merge.yml, a program in TypeScript (tools/workflow-programs), is held equal to it by a scenario
+(features/descriptive/review-from-main.feature).
 
 Sources: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run
 https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow

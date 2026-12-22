@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, globSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
@@ -528,17 +528,17 @@ Then('neither the merge resolver nor the ruleset of main names the security revi
 });
 
 Then('the merge resolver reads no comment', function () {
-  const resolver = readFileSync(join(ROOT, '.github/workflows/pipeline-after-merge.yml'), 'utf8');
   // The verdict is the step of a review run of the default branch's file (features/descriptive/workflows.feature runs
-  // the resolver on runs that resemble one): a comment, of the security review or of anyone, is never read.
-  const calls = [...resolver.matchAll(/\{prefix\}\/[^"]*/g)].map((match) => match[0]);
-  assert.ok(calls.length > 0, 'no call of the resolver was found');
-  assert.deepEqual(
-    calls.filter((call) => /comments|reviews/.test(call)),
-    [],
-    'the resolver reads comments or reviews',
-  );
-  assert.ok(!resolver.includes('Verdict:'), 'the resolver reads a verdict line');
+  // the merge chain on runs that resemble one): a comment, of the security review or of anyone, is never read. That the
+  // chain asks for none while GitHub holds some is played in features/descriptive/bot-guard.feature.
+  const files = globSync('tools/workflow-programs/src/**/*.ts', { cwd: ROOT }).sort();
+  const sources = files.map((file) => [file, readFileSync(join(ROOT, file), 'utf8')] as const);
+  const naming = (words: RegExp): string[] =>
+    sources.filter(([, source]) => words.test(source)).map(([file]) => file);
+  // The reviews people give are read in one place, for the approval of the owner (journal, §404).
+  assert.deepEqual(naming(/\/reviews`/), ['tools/workflow-programs/src/application/reading.ts']);
+  assert.deepEqual(naming(/\/comments\b/), [], 'the resolver reads comments');
+  assert.deepEqual(naming(/Verdict:/), [], 'the resolver reads a verdict line');
 });
 
 /**

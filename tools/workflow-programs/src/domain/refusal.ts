@@ -1,0 +1,21 @@
+// The two ways a program of the merge chain stops (docs/design/journal/407.md). A refusal says why it does not act, and
+// is a wait when its words start with one of the waiting words of the program that raised it; an answer of GitHub, of
+// the verifier or of the environment that has not the form a program reads is a failure, never a wait.
+
+/** A refusal to act; a wait when its words start with one of the waiting words of the program that raised it. */
+export class PostMergeError extends Error {}
+
+/** An answer whose form the program does not read: a field of something that is not an object, a missing key. */
+export class ShapeError extends Error {}
+
+/** The refusal `message` unless `condition` holds. */
+export function demand(condition: boolean, message: string): asserts condition {
+  if (!condition) throw new PostMergeError(message);
+}
+
+/** Whether a refusal is one of the waits of a program: its words start with one of `waiting`. */
+export const isWait = (error: unknown, waiting: readonly string[]): boolean =>
+  error instanceof PostMergeError && waiting.some((word) => error.message.startsWith(word));
+
+/** What a program prints of an error it did not foresee: its message, never a stack. */
+export const said = (error: unknown): string => (error instanceof Error ? error.message : String(error));

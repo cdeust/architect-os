@@ -8,10 +8,13 @@ Feature: the review signs the receipt of its verdict, and the resolver says what
   word of the model as it came.
 
   Two times, as for the receipt of the gate. In the first, which this tree holds, the resolver verifies and reports the
-  receipt of the run that decides, and the step of the verdict still decides (VERDICT_ENFORCED is False); no step on
-  the path of the receipt may change the conclusion of a review run, which the resolver reads. The
-  second sets VERDICT_ENFORCED and removes the three isolations in the same change. The scenarios play both values of
-  that word on the committed resolver.
+  receipt of the run that decides, and the step of the verdict still decides (RECEIPT_POLICY.reviewRequired
+  of tools/workflow-programs is false); no step on the path of the receipt may change the conclusion of a review run,
+  which the resolver reads. The second sets it and removes the three isolations in the same change. The scenarios play
+  both values on the committed resolver.
+
+  A block never needs its receipt, in either time: its failure is posted whatever the verification says, or the success
+  of an earlier review would stay on a blocked head (docs/design/journal/407.md).
 
   No scenario reaches GitHub, Sigstore or a model: gh is a program of the scenario, and `gh attestation verify` an
   answer of the scenario. That the real command accepts the receipt of a run of main, and refuses another signer, is
@@ -123,7 +126,7 @@ Feature: the review signs the receipt of its verdict, and the resolver says what
     Scenario Outline: the bytes the resolver rebuilds are the subject the job attest writes, and it accepts its predicate: <verdict>
       Given the committed workflow "claude-review.yml"
       When its job attest writes the receipt of run 81, attempt 3, of the pull request "7" at the head "head" for the fields "<verdict>", "<blockers>", "1" and "unread"
-      Then the resolver of pipeline-after-merge.yml rebuilds that subject, and reads that predicate as "<said>"
+      Then the resolver of the merge chain rebuilds that subject, and reads that predicate as "<said>"
 
       Examples:
         | verdict | blockers | said                                                                                                |
@@ -183,119 +186,95 @@ Feature: the review signs the receipt of its verdict, and the resolver says what
 
     The resolver reads the review runs of the head and their steps as GitHub gives them, then asks for the receipt of
     the run that decides. "as committed" is the resolver of this tree, which reports; "required" is the same resolver
-    with VERDICT_ENFORCED set.
+    under the policy of the second time.
 
     Scenario Outline: the resolver, <mode>, meets a review that <step> whose receipt is <receipt>
-      Given the committed workflow "pipeline-after-merge.yml"
       When its resolver, "<mode>", reads a review run of the head that "<step>" whose receipt is "<receipt>"
       Then it asked for the receipt of that run, that pull request and that head, signed by claude-review.yml of the default branch
-      And the resolver "<ends>" with "<word>"
+      And the resolver decides <decision>, with the notice "<word>"
 
       Examples:
-        | mode         | step     | receipt                                       | ends     | word                                                                                                                                                         |
-        | as committed | approves | signed by the file of main                    | merges   | receipt of review run 61 attempt 2 verified: approve, 0 blockers, 1 notes, Codex reviews of the head 1; agrees with the step; observed, not required       |
-        | required     | approves | signed by the file of main                    | merges   | receipt of review run 61 attempt 2 verified: approve, 0 blockers, 1 notes, Codex reviews of the head 1; agrees with the step                               |
-        | required     | approves | signed by the file of main, after another one | merges   | receipt of review run 61 attempt 2 verified: approve, 0 blockers, 1 notes, Codex reviews of the head 1; agrees with the step                               |
-        | required     | approves | one whose Codex count was unread              | merges   | receipt of review run 61 attempt 2 verified: approve, 0 blockers, 1 notes, Codex reviews of the head unread; agrees with the step                          |
-        | as committed | blocks   | one that says block                           | holds    | receipt of review run 61 attempt 2 verified: block, 2 blockers, 0 notes, Codex reviews of the head 1; agrees with the step; observed, not required          |
-        | required     | blocks   | one that says block                           | holds    | receipt of review run 61 attempt 2 verified: block, 2 blockers, 0 notes, Codex reviews of the head 1; agrees with the step                                 |
-        | as committed | approves | one that says block                           | merges   | receipt of review run 61 attempt 2 verified: block, 2 blockers, 0 notes, Codex reviews of the head 1; disagrees with the step (approve); observed, not required |
-        | required     | approves | one that says block                           | fails    | the review run 61 signed block, its step says approve                                                                                                        |
-        | as committed | approves | absent                                        | merges   | refused (gh attestation verify refused the receipt); observed, not required                                                                                  |
-        | required     | approves | absent                                        | fails    | the review run 61 has no receipt signed by .github/workflows/claude-review.yml of the default branch: gh attestation verify refused the receipt            |
-        | as committed | blocks   | absent                                        | holds    | refused (gh attestation verify refused the receipt); observed, not required                                                                                  |
-        | as committed | approves | a verification that breaks                    | merges   | refused (the verification broke); observed, not required                                                                                                     |
-        | required     | approves | a verification that breaks                    | fails    | the review run 61 has no receipt signed by .github/workflows/claude-review.yml of the default branch: the verification broke                               |
+        | mode         | step     | receipt                                       | decision | word                                                                                                                                                            |
+        | as committed | approves | signed by the file of main                    | approve  | receipt of review run 61 attempt 2 verified: approve, 0 blockers, 1 notes, Codex reviews of the head 1; agrees with the step; observed, not required            |
+        | required     | approves | signed by the file of main                    | approve  | receipt of review run 61 attempt 2 verified: approve, 0 blockers, 1 notes, Codex reviews of the head 1; agrees with the step                                    |
+        | required     | approves | signed by the file of main, after another one | approve  | receipt of review run 61 attempt 2 verified: approve, 0 blockers, 1 notes, Codex reviews of the head 1; agrees with the step                                    |
+        | required     | approves | one whose Codex count was unread              | approve  | receipt of review run 61 attempt 2 verified: approve, 0 blockers, 1 notes, Codex reviews of the head unread; agrees with the step                               |
+        | as committed | approves | one that says block                           | approve  | receipt of review run 61 attempt 2 verified: block, 2 blockers, 0 notes, Codex reviews of the head 1; disagrees with the step (approve); observed, not required |
+        | as committed | approves | absent                                        | approve  | refused (gh attestation verify refused the receipt); observed, not required                                                                                     |
+        | as committed | approves | a verification that breaks                    | approve  | refused (the verification broke); observed, not required                                                                                                        |
+        | as committed | blocks   | one that says block                           | block    | receipt of review run 61 attempt 2 verified: block, 2 blockers, 0 notes, Codex reviews of the head 1; agrees with the step; observed, not required              |
+        | as committed | blocks   | absent                                        | block    | refused (gh attestation verify refused the receipt); observed, not required                                                                                     |
+        | required     | blocks   | one that says block                           | block    | receipt of review run 61 attempt 2 verified: block, 2 blockers, 0 notes, Codex reviews of the head 1; agrees with the step; observed, not required              |
+        | required     | blocks   | signed by the file of main                    | block    | receipt of review run 61 attempt 2 verified: approve, 0 blockers, 1 notes, Codex reviews of the head 1; disagrees with the step (block); observed, not required |
+        | required     | blocks   | absent                                        | block    | refused (gh attestation verify refused the receipt); observed, not required                                                                                     |
+        | required     | blocks   | a verification that breaks                    | block    | refused (the verification broke); observed, not required                                                                                                        |
+        | required     | blocks   | that of an earlier attempt                    | block    | refused (no receipt of the review binds this run, attempt, pull request and head); observed, not required                                                       |
 
-    Scenario Outline: required, the resolver refuses a receipt <receipt>
-      Given the committed workflow "pipeline-after-merge.yml"
+    Scenario Outline: required, the resolver refuses to approve on a receipt: <receipt>
       When its resolver, "required", reads a review run of the head that "approves" whose receipt is "<receipt>"
       Then it asked for the receipt of that run, that pull request and that head, signed by claude-review.yml of the default branch
-      And the resolver "fails" with "the review run 61 has no receipt signed by .github/workflows/claude-review.yml of the default branch: <why>"
+      And the resolver fails with "<word>", and decides nothing
 
       Examples:
-        | receipt                                          | why                                                                         |
-        | signed by the copy of the pull request           | no receipt of the review binds this run, attempt, pull request and head     |
-        | signed by the file of a branch                   | no receipt of the review binds this run, attempt, pull request and head     |
-        | signed by claude.yml of main                     | no receipt of the review binds this run, attempt, pull request and head     |
-        | signed by the file of main in another repository | no receipt of the review binds this run, attempt, pull request and head     |
-        | that of another run                              | no receipt of the review binds this run, attempt, pull request and head     |
-        | that of an earlier attempt                       | no receipt of the review binds this run, attempt, pull request and head     |
-        | of the type of the gate                          | no receipt of the review binds this run, attempt, pull request and head     |
-        | that of another head                             | no receipt of the review binds this run, attempt, pull request and head     |
-        | that of another pull request                     | no receipt of the review binds this run, attempt, pull request and head     |
-        | that of another repository                       | no receipt of the review binds this run, attempt, pull request and head     |
-        | whose run is written as a decimal number         | no receipt of the review binds this run, attempt, pull request and head     |
-        | whose pull request is written as text            | no receipt of the review binds this run, attempt, pull request and head     |
-        | with a field more                                | no receipt of the review binds this run, attempt, pull request and head     |
-        | without its Codex count                          | no receipt of the review binds this run, attempt, pull request and head     |
-        | that approves and counts a blocker               | no receipt of the review binds this run, attempt, pull request and head     |
-        | whose verdict is another word                    | no receipt of the review binds this run, attempt, pull request and head     |
-        | whose severity holds a third level               | no receipt of the review binds this run, attempt, pull request and head     |
-        | whose severity is not an object                  | no receipt of the review binds this run, attempt, pull request and head     |
-        | whose blockers are a truth value                 | no receipt of the review binds this run, attempt, pull request and head     |
-        | with more blockers than the shape holds          | no receipt of the review binds this run, attempt, pull request and head     |
-        | with a negative count of notes                   | no receipt of the review binds this run, attempt, pull request and head     |
-        | with more notes than the shape holds             | no receipt of the review binds this run, attempt, pull request and head     |
-        | whose Codex count is a word                      | no receipt of the review binds this run, attempt, pull request and head     |
-        | whose Codex count is negative                    | no receipt of the review binds this run, attempt, pull request and head     |
-        | whose Codex count is above the bound             | no receipt of the review binds this run, attempt, pull request and head     |
-        | whose predicate is a list                        | no receipt of the review binds this run, attempt, pull request and head     |
-        | without its certificate                          | no receipt of the review binds this run, attempt, pull request and head     |
-        | whose verification is not an object              | no receipt of the review binds this run, attempt, pull request and head     |
-        | an empty list                                    | no receipt of the review binds this run, attempt, pull request and head     |
-        | not a list                                       | no receipt of the review binds this run, attempt, pull request and head     |
-        | a list of words                                  | no receipt of the review binds this run, attempt, pull request and head     |
+        | receipt                    | word                                                                                                                                            |
+        | one that says block        | the review run 61 signed block, its step says approve                                                                                           |
+        | absent                     | the review run 61 has no receipt signed by .github/workflows/claude-review.yml of the default branch: gh attestation verify refused the receipt |
+        | a verification that breaks | the review run 61 has no receipt signed by .github/workflows/claude-review.yml of the default branch: the verification broke                    |
+
+    Scenario Outline: required, the resolver refuses a receipt <receipt>
+      When its resolver, "required", reads a review run of the head that "approves" whose receipt is "<receipt>"
+      Then it asked for the receipt of that run, that pull request and that head, signed by claude-review.yml of the default branch
+      And the resolver fails with "the review run 61 has no receipt signed by .github/workflows/claude-review.yml of the default branch: no receipt of the review binds this run, attempt, pull request and head", and decides nothing
+
+      Examples:
+        | receipt                                          |
+        | signed by the copy of the pull request           |
+        | signed by the file of a branch                   |
+        | signed by claude.yml of main                     |
+        | signed by the file of main in another repository |
+        | that of another run                              |
+        | that of an earlier attempt                       |
+        | of the type of the gate                          |
+        | that of another head                             |
+        | that of another pull request                     |
+        | that of another repository                       |
+        | whose pull request is written as text            |
+        | with a field more                                |
+        | without its Codex count                          |
+        | that approves and counts a blocker               |
+        | whose verdict is another word                    |
+        | whose severity holds a third level               |
+        | whose severity is not an object                  |
+        | whose blockers are a truth value                 |
+        | with more blockers than the shape holds          |
+        | with a negative count of notes                   |
+        | with more notes than the shape holds             |
+        | whose Codex count is a word                      |
+        | whose Codex count is negative                    |
+        | whose Codex count is above the bound             |
+        | whose predicate is a list                        |
+        | without its certificate                          |
+        | whose verification is not an object              |
+        | an empty list                                    |
+        | not a list                                       |
+        | a list of words                                  |
 
     Scenario: required, a review run that names no attempt has no receipt
-      Given the committed workflow "pipeline-after-merge.yml"
       When its resolver, "required", reads a review run of the head that "approves" without its attempt
-      Then the resolver "fails" with "the review run 61 has no receipt signed by .github/workflows/claude-review.yml of the default branch: the review run names no attempt"
+      Then it asked for no receipt of the review
+      And the resolver fails with "the review run 61 has no receipt signed by .github/workflows/claude-review.yml of the default branch: the review run names no attempt", and decides nothing
 
-    Scenario Outline: a copy of the resolver <kind> is rejected
-      Given the committed workflow "pipeline-after-merge.yml"
-      Then a copy of the resolver <kind> does not keep the rule of the review receipt
+    Scenario Outline: a review run that <step> and names no attempt decides nothing, its receipt observed or required: <mode>
+      A decision names the run and the attempt it judged: the jobs that post and merge read that attempt again.
+      When its resolver, "<mode>", reads a review run of the head that "<step>" without its attempt
+      Then it asked for no receipt of the review
+      And the resolver fails with "the review run names no attempt", having said "refused (the review run names no attempt); observed, not required", and decides nothing
 
       Examples:
-        | kind                                                          |
-        | that never asks for the receipt of the review                 |
-        | that asks for the receipt of the pull request's reference     |
-        | that asks for a receipt signed by another file                |
-        | that asks for the receipt of the gate                         |
-        | that does not compare who signed                              |
-        | that does not compare the run and the attempt                 |
-        | that does not compare the type of the receipt                 |
-        | that does not compare the fields of the subject               |
-        | that compares the fields of the subject without their type    |
-        | that does not close the fields of the predicate               |
-        | that accepts an approval that counts a blocker                |
-        | that does not bound the blockers                              |
-        | that does not bound the notes                                 |
-        | that does not bound the Codex count                           |
-        | that takes a verdict of any word                              |
-        | that reports a refused receipt when it is required            |
-        | that merges on a receipt that disagrees when it is required   |
-        | that requires the receipt before the second time              |
-        | that reads the receipt of the first verdict                   |
-
-    Scenario: the resolver verifies the review receipt with the exact identity, the issuer of GitHub Actions and the type of the review
-      Given the committed workflow "pipeline-after-merge.yml"
-      Then its verification of the review receipt runs exactly:
-        | gh                                                                       |
-        | attestation                                                              |
-        | verify                                                                   |
-        | <receipt>                                                                |
-        | --repo                                                                   |
-        | o/r                                                                      |
-        | --cert-identity                                                          |
-        | https://github.com/o/r/.github/workflows/claude-review.yml@refs/heads/main |
-        | --cert-oidc-issuer                                                       |
-        | https://token.actions.githubusercontent.com                             |
-        | --predicate-type                                                         |
-        | https://github.com/cdeust/architect-os/review-verdict/v1                 |
-        | --deny-self-hosted-runners                                               |
-        | --format                                                                 |
-        | json                                                                     |
+        | mode         | step     |
+        | as committed | approves |
+        | as committed | blocks   |
+        | required     | blocks   |
 
   Rule: no step on the path of the receipt may change the conclusion of a review run exactly while the resolver does not require it
 
@@ -303,7 +282,7 @@ Feature: the review signs the receipt of its verdict, and the resolver says what
     budget (a round of the model spent outside the cap) and would give no verdict to the resolver (a merge held). The
     three steps that read, write and attest it are therefore isolated in claude-review.yml. Required, a run without a
     receipt must be red where it failed, so that rerunning its failed jobs signs the next attempt: the pull request that
-    sets VERDICT_ENFORCED removes the three isolations, and neither change passes without the other.
+    sets RECEIPT_POLICY.reviewRequired removes the three isolations, and neither change passes without the other.
 
     Scenario Outline: claude-review.yml <steps>, with the resolver <resolver>, is <held>
       Given the committed workflow "claude-review.yml"
@@ -323,12 +302,11 @@ Feature: the review signs the receipt of its verdict, and the resolver says what
         | with the attestation unbounded in time        | as committed              | refused  |
         | with the job attest isolated as well          | as committed              | refused  |
         | with a step of the verdict isolated as well   | as committed              | refused  |
-        | as committed                                  | that names no time        | refused  |
 
   Rule: no pull request merges without the verdict of a review
 
     Scenario: the resolver holds a Dependabot update of uv.lock that no review ran on
       Given the committed workflow "pipeline-after-merge.yml"
-      When its resolver meets a pull request where "Dependabot updates uv.lock, minor, in one signed commit, and no review ran"
-      Then the resolver of that pull request waits with the notice "merge held: no Claude review ran on this head"
-      And the resolver merges nothing
+      When its chain meets a pull request where "Dependabot updates uv.lock, minor, in one signed commit, and no review ran"
+      Then the resolver waits with the notice "merge held: no Claude review ran on this head"
+      And the chain posts "nothing" and merges nothing

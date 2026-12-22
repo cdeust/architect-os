@@ -179,6 +179,52 @@ const BANDS = 'bands.yml';
 const DELIVERY_CALL = './.github/workflows/stage-delivery.yml';
 const DELIVERY_SECRET = { [DELIVERY_KEY]: '${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}' };
 const MAIN = "github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/main'";
+
+/**
+ * The key of the App that posts the check of the verdict (docs/design/journal/407.md): stored, so admitted under one
+ * shape alone. It is a secret of the environment `verdict`, which GitHub gives only to a job of a branch that
+ * environment admits; it is named once, as the input `private-key` of the pinned action that mints the token, in the
+ * job `verdict` of the file of the merge chain. That job writes nothing with GITHUB_TOKEN, uses only the three actions
+ * below, and takes on disk nothing but the commit of its run, with no credential left by the checkout.
+ */
+const MERGE_CHAIN = 'pipeline-after-merge.yml';
+const VERDICT_KEY = 'AOS_VERDICT_APP_PRIVATE_KEY';
+const VERDICT_JOB = 'verdict';
+const VERDICT_ACTIONS = [
+  'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',
+  'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1',
+  'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc',
+];
+
+function assertVerdictKey(file: string, doc: Workflow): void {
+  assert.deepEqual(Object.keys(doc.on), ['workflow_run'], `${file} holds the key of an App`);
+  const mentions = expressions(doc).filter((held) => new RegExp(`\\b${VERDICT_KEY}\\b`, 'i').test(held));
+  assert.equal(mentions.length, 1, `${file} names the key of the App more than once`);
+  const job = doc.jobs[VERDICT_JOB];
+  const steps = job?.steps ?? [];
+  const [checkout, , mint] = steps;
+  assert.equal(job?.environment, 'verdict', 'the job with the key of the App is outside its environment');
+  assert.ok(
+    typeof job.permissions === 'object' && Object.values(job.permissions).every((right) => right === 'read'),
+    'the job with the key of the App holds a permission to write',
+  );
+  assert.deepEqual(
+    steps.map((step) => step.uses),
+    [...VERDICT_ACTIONS, undefined],
+    'the job with the key of the App runs another step, or an action at another commit',
+  );
+  assert.deepEqual(
+    { ref: checkout?.with?.['ref'], kept: checkout?.with?.['persist-credentials'] },
+    { ref: RUN, kept: false },
+    'the job with the key of the App checks out another commit, or keeps a credential on the disk',
+  );
+  assert.deepEqual(mint?.with, {
+    'client-id': '${{ vars.AOS_VERDICT_APP_CLIENT_ID }}',
+    'private-key': `\${{ secrets.${VERDICT_KEY} }}`,
+    'permission-checks': 'write',
+  });
+}
+
 const PREPARE = [
   MAIN,
   "&& ((github.event_name == 'workflow_dispatch'",
@@ -462,7 +508,7 @@ function assertDelivery(doc: Workflow, stage: boolean): void {
  * No file takes a stored model credential. The rule of the reviews is named only by a file that
  * workflow_run starts, or by the control bands; the rule of the bot, only by one that a comment or an issue starts. Such a file, and every
  * file that default-branch events alone start, checks out nothing but the commit of its run and names no
- * environment; its action is given the token of its job, so the identity token is exchanged for the model alone.
+ * environment, but for the one job that holds the key of the check of the verdict; its action is given the token of its job, so the identity token is exchanged for the model alone.
  */
 function eventsOfPrivileged(files: Record<string, string>): Record<string, string> {
   const found: Record<string, string> = {};
@@ -489,7 +535,9 @@ function eventsOfPrivileged(files: Record<string, string>): Record<string, strin
     else if (file === PULL_REQUEST_DELIVERY) assertPullRequestDelivery(doc);
     else if (file === INTENT_DELIVERY) assertIntentCaller(doc);
     else if (delivery) assertDelivery(doc, file === STAGE_DELIVERY);
-    assert.deepEqual(credentials, delivery ? [DELIVERY_KEY] : [], `${file} names an unexpected credential`);
+    const stored = delivery ? [DELIVERY_KEY] : file === MERGE_CHAIN ? [VERDICT_KEY] : [];
+    assert.deepEqual(credentials, stored, `${file} names an unexpected credential`);
+    if (file === MERGE_CHAIN) assertVerdictKey(file, doc);
     if (secrets.some((name) => WORKFLOW_RUN_RULE.test(name))) {
       const trusted = file === BANDS ? ['schedule', 'workflow_dispatch'] : ['workflow_run'];
       assert.deepEqual(events, trusted, `${file} requires the events its rule accepts`);
@@ -501,7 +549,7 @@ function eventsOfPrivileged(files: Record<string, string>): Record<string, strin
     const privileged = secrets.length > 0 || asksIdentity(doc);
     if (privileged || fromDefault) {
       for (const [id, job] of Object.entries(doc.jobs)) {
-        if (privileged && fromDefault) {
+        if (privileged && fromDefault && !(file === MERGE_CHAIN && id === VERDICT_JOB)) {
           assert.equal(job.environment, undefined, `${file}: job ${id} names an environment`);
         }
         for (const step of job.steps ?? []) {
@@ -574,6 +622,13 @@ const GUARD_HEAD =
 const THE_JOB = '    runs-on: ubuntu-24.04\n';
 /** The first `steps:` of a workflow, with one step more at its head. */
 const withStep = (yaml: string, step: string): string => at(yaml, '    steps:\n', `    steps:\n${step}`);
+
+/** The same edit, in the job `verdict` of the merge chain alone: its jobs repeat the same checkout. */
+function inVerdict(yaml: string, find: string, replace: string): string {
+  const start = yaml.indexOf('\n  verdict:\n');
+  assert.notEqual(start, -1, 'the committed file no longer has the job verdict');
+  return yaml.slice(0, start) + at(yaml.slice(start), find, replace);
+}
 
 const MAIN_BREAKS: Record<string, (yaml: string) => string> = {
   'that ignores the Build digest': (yaml) =>
@@ -710,6 +765,52 @@ const MAIN_BREAKS: Record<string, (yaml: string) => string> = {
       '      - name: Prove bubblewrap before the scrub of subprocesses\n',
       "      - run: 'true'\n      - name: Prove bubblewrap before the scrub of subprocesses\n",
     ),
+  'whose job with the key of the verdict names no environment': (yaml) =>
+    at(yaml, '    environment: verdict\n', ''),
+  'whose job with the key of the verdict may write checks itself': (yaml) =>
+    at(
+      yaml,
+      '    environment: verdict\n    permissions:\n',
+      '    environment: verdict\n    permissions:\n      checks: write\n',
+    ),
+  'whose job with the key of the verdict holds every permission': (yaml) =>
+    at(
+      yaml,
+      /    environment: verdict\n    permissions:\n(?: {6}.*\n)+/.exec(yaml)?.[0] ?? 'no job verdict',
+      '    environment: verdict\n    permissions: write-all\n',
+    ),
+  'whose job with the key of the verdict checks out the head of the pull request': (yaml) =>
+    inVerdict(yaml, `          ref: ${RUN}\n`, '          ref: ${{ needs.resolve.outputs.head_sha }}\n'),
+  'whose job with the key of the verdict names no commit to check out': (yaml) =>
+    inVerdict(yaml, `          ref: ${RUN}\n`, ''),
+  'whose job with the key of the verdict leaves the credential of its checkout': (yaml) =>
+    inVerdict(yaml, '          persist-credentials: false\n', ''),
+  'whose job with the key of the verdict installs packages': (yaml) =>
+    inVerdict(
+      yaml,
+      '      - name: Post the check of the verdict\n',
+      '      - run: npm ci\n      - name: Post the check of the verdict\n',
+    ),
+  'that gives the key of the verdict to the action at a tag': (yaml) =>
+    at(yaml, `uses: ${VERDICT_ACTIONS[2]} # v3.4.0\n`, 'uses: actions/create-github-app-token@v3\n'),
+  'that asks for every permission of the App of the verdict': (yaml) =>
+    at(yaml, '          permission-checks: write\n', ''),
+  'that gives the key of the verdict to the program too': (yaml) =>
+    at(
+      yaml,
+      '          CHECKS_TOKEN: ${{ steps.token.outputs.token }}\n',
+      '          CHECKS_TOKEN: ${{ steps.token.outputs.token }}\n          KEY: ${{ secrets.AOS_VERDICT_APP_PRIVATE_KEY }}\n',
+    ),
+  'that gives the key of the verdict to the program instead': (yaml) =>
+    at(
+      yaml,
+      'CHECKS_TOKEN: ${{ steps.token.outputs.token }}',
+      'CHECKS_TOKEN: ${{ secrets.AOS_VERDICT_APP_PRIVATE_KEY }}',
+    ),
+  'whose resolver names an environment': (yaml) =>
+    at(yaml, '    outputs:\n      decision:', '    environment: verdict\n    outputs:\n      decision:'),
+  'that asks for the key of the verdict elsewhere': (yaml) =>
+    withStep(yaml, tokenStep('${{ secrets.AOS_VERDICT_APP_PRIVATE_KEY }}')),
   'that exchanges under the rule of the reviews': (yaml) => withStep(yaml, RULE_STEP),
   'that exchanges under the rule of the bot': (yaml) => withStep(yaml, BOT_RULE_STEP),
 };
@@ -870,31 +971,38 @@ Then(
   },
 );
 
-/** The words of the resolver, read in its text: it is one script of its own and imports nothing. */
+/** What a review run is for the merge chain: one source of tools/workflow-programs, which imports no Python. */
+const RESOLVER_WORDS = 'tools/workflow-programs/src/domain/review.ts';
+const resolverWords = (): string => readFileSync(join(ROOT, RESOLVER_WORDS), 'utf8');
+
+/** The words of the resolver, read in its text and held equal to the table of the reader. */
 function assertResolverOfTheReader(resolver: string, table: Reader): void {
   const names = table.reviews['claude-review.yml']!;
   const constant = (name: string): string => {
-    const found = new RegExp(`^ {10}${name} = (.+)$`, 'm').exec(resolver)?.[1];
+    const found = new RegExp(`^(?:export )?const ${name}(?:: [^=]+)? = ([\\s\\S]+?);$`, 'm').exec(
+      resolver,
+    )?.[1];
     assert.ok(found !== undefined, `the resolver holds no ${name}`);
     return found;
   };
-  assert.equal(constant('REVIEW_PATH'), JSON.stringify(`${WORKFLOWS}/claude-review.yml`));
-  assert.equal(constant('REVIEW_EVENT'), JSON.stringify(table.event));
-  assert.equal(constant('REVIEW_BRANCH'), JSON.stringify(table.main));
-  assert.equal(constant('REVIEW_TITLE'), `re.compile(r"${names.title} ${table.bound}")`);
-  assert.equal(constant('VERDICT_JOB'), JSON.stringify(table.verdictJob));
-  assert.equal(
-    constant('VERDICT_STEPS'),
-    JSON.stringify(table.verdictSteps).replaceAll('":"', '": "').replaceAll('","', '", "'),
-  );
-  assert.ok(
-    resolver.includes('match = REVIEW_TITLE.fullmatch(title)'),
-    'the resolver does not read the whole title',
+  assert.equal(constant('REVIEW_PATH'), `'${WORKFLOWS}/claude-review.yml'`);
+  assert.equal(constant('REVIEW_EVENT'), `'${table.event}'`);
+  assert.equal(constant('REVIEW_BRANCH'), `'${table.main}'`);
+  // The whole title, as Python's fullmatch reads it: the branch is not kept, the head is the one group.
+  const bound = table.bound.replace('(?P<branch>\\S+)', '\\S+').replace('(?P<head>', '(');
+  assert.equal(constant('REVIEW_TITLE'), `/^${names.title} ${bound}$/`);
+  assert.equal(constant('VERDICT_JOB'), `'${table.verdictJob}'`);
+  assert.deepEqual(
+    [...constant('VERDICT_STEPS').matchAll(/\['([^']+)', '([^']+)'\]/g)].map(([, step, verdict]) => [
+      step,
+      verdict,
+    ]),
+    Object.entries(table.verdictSteps),
   );
 }
 
-Then('the resolver of pipeline-after-merge.yml reads a review run by the words of that reader', function () {
-  assertResolverOfTheReader(committed('pipeline-after-merge.yml'), reader());
+Then('the resolver of the merge chain reads a review run by the words of that reader', function () {
+  assertResolverOfTheReader(resolverWords(), reader());
 });
 
 const READER_BREAKS: Record<string, [string, (yaml: string) => string]> = {
@@ -928,16 +1036,25 @@ const READER_BREAKS: Record<string, [string, (yaml: string) => string]> = {
     (yaml) => at(yaml, '      - name: Verdict approve\n', '      - name: Approved\n'),
   ],
   'of the resolver that reads another title': [
-    'pipeline-after-merge.yml',
-    (yaml) => at(yaml, 'r"PR Review (?P<branch>', 'r"Review (?P<branch>'),
+    RESOLVER_WORDS,
+    (source) => at(source, '/^PR Review ', '/^Review '),
+  ],
+  'of the resolver that reads a part of the title': [
+    RESOLVER_WORDS,
+    (source) => at(source, '/^PR Review ', '/PR Review '),
   ],
   'of the resolver that reads the verdict in another job': [
-    'pipeline-after-merge.yml',
-    (yaml) => at(yaml, 'VERDICT_JOB = "Claude review verdict"', 'VERDICT_JOB = "Claude review"'),
+    RESOLVER_WORDS,
+    (source) => at(source, "VERDICT_JOB = 'Claude review verdict'", "VERDICT_JOB = 'Claude review'"),
   ],
   'of the resolver that reads a third step as an approval': [
-    'pipeline-after-merge.yml',
-    (yaml) => at(yaml, '"Verdict block": "block"}', '"Verdict block": "block", "PR Review": "approve"}'),
+    RESOLVER_WORDS,
+    (source) =>
+      at(
+        source,
+        "  ['Verdict block', 'block'],\n",
+        "  ['Verdict block', 'block'],\n  ['PR Review', 'approve'],\n",
+      ),
   ],
 };
 
@@ -945,16 +1062,14 @@ Then('a copy {} is refused by the rule of the one reader', function (kind: strin
   const entry = READER_BREAKS[kind];
   assert.ok(entry !== undefined, `no broken copy named "${kind}"`);
   const [file, breakIt] = entry;
-  const files = workflowFiles();
+  const files: Record<string, string> = { ...workflowFiles(), [RESOLVER_WORDS]: resolverWords() };
   const broken = breakIt(files[file] as string);
   assert.notEqual(broken, files[file]);
   const table = reader();
+  const read = { ...files, [file]: broken };
   assert.throws(() => {
-    assertWorkflowsOfTheReader({ ...files, [file]: broken }, table);
-    assertResolverOfTheReader(
-      file === 'pipeline-after-merge.yml' ? broken : (files['pipeline-after-merge.yml'] as string),
-      table,
-    );
+    assertWorkflowsOfTheReader(read, table);
+    assertResolverOfTheReader(read[RESOLVER_WORDS] as string, table);
   }, assert.AssertionError);
 });
 

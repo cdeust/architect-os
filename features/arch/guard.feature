@@ -46,6 +46,11 @@ Feature: Architecture guard (dependency-cruiser)
       | tools/loop/features/steps/zz-fixture-git.ts             | import '@architect-os/sandbox/git-closed';                | loop-launches-nothing                         |
       | tools/runtime/src/infrastructure/zz-fixture-spawn.ts    | import 'node:child_process';                              | child-process-only-in-sandbox                 |
       | tools/runtime/src/application/zz-fixture-cross.ts       | import '../../../deliver/src/domain/ports.js';            | no-import-between-components                  |
+      | tools/workflow-programs/src/domain/zz-fixture-domain.ts | import '#workflow-programs/infrastructure/rest-forge.js'; | domain-imports-only-domain-and-contracts      |
+      | tools/workflow-programs/src/application/zz-fixture-application.ts | import '#workflow-programs/infrastructure/memory-forge.js'; | application-imports-only-domain |
+      | tools/workflow-programs/src/infrastructure/zz-fixture-root.ts | import '#workflow-programs/main.js';                  | composition-root-is-not-imported-by-layers    |
+      | tools/workflow-programs/src/infrastructure/zz-fixture-spawn.ts | import 'node:child_process';                         | child-process-only-in-sandbox                 |
+      | tools/workflow-programs/src/application/zz-fixture-cross.ts | import '../../../runtime/src/domain/ports.js';          | no-import-between-components                  |
       | gateway/src/domain/node_modules/zz-fixture-hidden.ts    | import '../../infrastructure/in-memory.js';               | domain-imports-only-domain-and-contracts      |
       | packages/sandbox/src/zz-fixture-issuer.ts              | import './step-admission-issuer.js';                      | step-admission-issuer-only-from-the-issuing-host |
       | tools/plan/src/infrastructure/zz-fixture-issuer.ts     | import '@architect-os/sandbox/step-admission-issuer';     | step-admission-issuer-only-from-the-issuing-host |

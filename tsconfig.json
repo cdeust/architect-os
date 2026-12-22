@@ -47,6 +47,9 @@
       "path": "tools/runtime"
     },
     {
+      "path": "tools/workflow-programs"
+    },
+    {
       "path": "features"
     }
   ]
