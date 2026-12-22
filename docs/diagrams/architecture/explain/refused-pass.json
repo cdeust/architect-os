@@ -1,7 +1,7 @@
 {
   "number": 4,
   "title": ["What a refused", "pass leaves"],
-  "question": "When a check fails or a review blocks, what does the host keep, who writes the lesson, and how does the next pass get it without trusting the session that failed?",
+  "question": "When a check fails or a review blocks, what does the host keep, how does the next pass start, and how does a lesson reach the passes after it?",
   "cards": [
     {
       "id": "kept",
@@ -47,70 +47,6 @@
         "packages/sandbox/src/pass-commit.ts",
         "packages/sandbox/src/pass-repository.ts",
         "packages/sandbox/src/step-record.ts"
-      ]
-    },
-    {
-      "id": "reflect",
-      "zone": "sandbox",
-      "tag": "REFLECT · READ ONLY",
-      "title": "A second session looks for why",
-      "parts": [
-        {
-          "kind": "flow",
-          "nodes": [
-            {
-              "name": "Host",
-              "lines": ["checks each", "lesson"]
-            },
-            {
-              "name": "Reviewer",
-              "lines": ["reads, never", "writes"],
-              "profile": "reviewer"
-            }
-          ],
-          "go": "refused step",
-          "back": "lessons"
-        },
-        {
-          "kind": "text",
-          "text": "You start it with npm run reflect. It names no step and writes no file."
-        }
-      ],
-      "stop": "the answer does not fit its schema",
-      "paths": [
-        "packages/sandbox/src/reflect-tool.ts",
-        "packages/sandbox/src/reflection-ports.ts",
-        "packages/sandbox/src/reflection.ts"
-      ]
-    },
-    {
-      "id": "lesson",
-      "zone": "host",
-      "tag": "THE HOST WRITES",
-      "title": "The lesson joins the repository",
-      "parts": [
-        {
-          "kind": "sheets",
-          "sheets": [
-            {
-              "name": "reflection/errors.json",
-              "lines": [
-                "the defect, and the rule against it",
-                "its cause, or what was misunderstood",
-                "the phases and tags it concerns"
-              ]
-            }
-          ]
-        },
-        {
-          "kind": "text",
-          "text": "You commit it. A builder cannot write this file, and each new pass reads it before any session starts."
-        }
-      ],
-      "paths": [
-        "packages/sandbox/src/error-base.ts",
-        "reflection/errors.json",
-        "packages/sandbox/profiles/builder.json"
       ]
     },
     {
@@ -187,6 +123,70 @@
         "packages/sandbox/src/refusal-brief.ts",
         "packages/sandbox/src/step-file.ts",
         ".github/workflows/loop-stage.yml"
+      ]
+    },
+    {
+      "id": "reflect",
+      "zone": "sandbox",
+      "tag": "REFLECT · READ ONLY",
+      "title": "A second session looks for why",
+      "parts": [
+        {
+          "kind": "flow",
+          "nodes": [
+            {
+              "name": "Host",
+              "lines": ["checks each", "lesson"]
+            },
+            {
+              "name": "Reviewer",
+              "lines": ["reads, never", "writes"],
+              "profile": "reviewer"
+            }
+          ],
+          "go": "refused step",
+          "back": "lessons"
+        },
+        {
+          "kind": "text",
+          "text": "You start it with npm run reflect. It names no step and writes no file."
+        }
+      ],
+      "stop": "the answer does not fit its schema",
+      "paths": [
+        "packages/sandbox/src/reflect-tool.ts",
+        "packages/sandbox/src/reflection-ports.ts",
+        "packages/sandbox/src/reflection.ts"
+      ]
+    },
+    {
+      "id": "lesson",
+      "zone": "host",
+      "tag": "THE HOST WRITES",
+      "title": "The lesson joins the repository",
+      "parts": [
+        {
+          "kind": "sheets",
+          "sheets": [
+            {
+              "name": "reflection/errors.json",
+              "lines": [
+                "the defect, and the rule against it",
+                "its cause, or what was misunderstood",
+                "the phases and tags it concerns"
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "You commit it. A builder cannot write this file, and each later pass reads it before any session starts."
+        }
+      ],
+      "paths": [
+        "packages/sandbox/src/error-base.ts",
+        "reflection/errors.json",
+        "packages/sandbox/profiles/builder.json"
       ]
     },
     {

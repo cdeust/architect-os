@@ -13,7 +13,7 @@ legend = 20
 label = 19 mono
 -->
 <title id="t">E4 · What a refused pass leaves</title>
-<desc id="d">When a check fails or a review blocks, what does the host keep, who writes the lesson, and how does the next pass get it without trusting the session that failed?</desc>
+<desc id="d">When a check fails or a review blocks, what does the host keep, how does the next pass start, and how does a lesson reach the passes after it?</desc>
 <style>@media (prefers-reduced-motion:reduce){.motion{display:none}}</style>
 <defs>
 </defs>
@@ -23,11 +23,11 @@ label = 19 mono
 <text x="32" y="168" data-type-role="diagram-title" font-family="Georgia, Times New Roman, serif" font-size="50" font-weight="600" fill="#261d17">pass leaves</text>
 <path d="M32 194H170" fill="none" stroke="#cf6e39" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <circle cx="178" cy="194" r="4.5" fill="#cf6e39"/>
-<text x="32" y="236" data-type-role="brick-text" font-size="20" fill="#4b4038">When a check fails or a review blocks, what does the host keep, who</text>
-<text x="32" y="264" data-type-role="brick-text" font-size="20" fill="#4b4038">writes the lesson, and how does the next pass get it without trusting the</text>
-<text x="32" y="292" data-type-role="brick-text" font-size="20" fill="#4b4038">session that failed?</text>
+<text x="32" y="236" data-type-role="brick-text" font-size="20" fill="#4b4038">When a check fails or a review blocks, what does the host keep, how</text>
+<text x="32" y="264" data-type-role="brick-text" font-size="20" fill="#4b4038">does the next pass start, and how does a lesson reach the passes after</text>
+<text x="32" y="292" data-type-role="brick-text" font-size="20" fill="#4b4038">it?</text>
 <rect x="39" y="330" width="38" height="2463" rx="19" fill="#e2ded7"/>
-<!-- the first card stands at 344, the cards are 554, 420, 349, 366, 292, 258, 244 tall, the view 3167 -->
+<!-- the first card stands at 344, the cards are 554, 366, 292, 420, 349, 258, 244 tall, the view 3167 -->
 <g transform="translate(0 344)">
 <desc>packages/sandbox/src/pass-commit.ts packages/sandbox/src/pass-repository.ts packages/sandbox/src/step-record.ts</desc>
 <g id="card-kept" role="group" aria-label="1. Nothing is thrown away. Builder. writes code,. never Git. one token. Host. commits what. was refused. Branch. one commit. per pass. record.json. the outcome, passed or refused. each check, passed or not. each review and its verdict. each session and its cost. Stops if a file holds the shape of a key.">
@@ -77,12 +77,79 @@ label = 19 mono
 </g>
 </g>
 <g transform="translate(0 928)">
+<desc>plugins/architect-os/lib/deliver.mjs packages/sandbox/src/step-next-tool.ts packages/sandbox/src/refusal-brief.ts tools/plan/src/admit-cli.ts packages/sandbox/src/step-tool.ts</desc>
+<g id="card-relaunch" role="group" aria-label="2. The next pass starts by itself. step:next. writes the next brief. admit. seals its receipt. step. builds and checks again. The next brief is the one you approved, byte for byte, then what refused it, as data.. Stops if the brief holds the shape of a key.">
+<rect x="125" y="7" width="574" height="366" rx="22" fill="#e2ddd6"/>
+<rect x="122" y="0" width="574" height="366" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
+<circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#61554e" stroke-width="3.5"/>
+<text x="58" y="52" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#61554e">2</text>
+<path d="M88 44L115 44" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M106 35L117 44L106 53" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="148" y="42" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">RUN-STEP RELAUNCHES</text>
+<text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">The next pass starts by itself</text>
+<text x="146" y="123" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">npm run step:next</text>
+<path d="M353 116L389 116" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M380 107L391 116L380 125" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="403" y="123" data-type-role="brick-text" font-size="20" fill="#261d17">writes the next brief</text>
+<text x="146" y="163" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">npm run admit</text>
+<path d="M353 156L389 156" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M380 147L391 156L380 165" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="403" y="163" data-type-role="brick-text" font-size="20" fill="#261d17">seals its receipt</text>
+<text x="146" y="203" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">npm run step</text>
+<path d="M353 196L389 196" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M380 187L391 196L380 205" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="403" y="203" data-type-role="brick-text" font-size="20" fill="#261d17">builds and checks again</text>
+<text x="146" y="253" data-type-role="brick-text" font-size="20" fill="#4b4038">The next brief is the one you approved, byte for byte, then</text>
+<text x="146" y="279" data-type-role="brick-text" font-size="20" fill="#4b4038">what refused it, as data.</text>
+<rect x="146" y="308" width="526" height="44" rx="10" fill="#eae4d5"/>
+<path d="M165 318L175 318L182 325L182 335L175 342L165 342L158 335L158 325Z" fill="#845b00"/>
+<path d="M165 330L175 330" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="194" y="337" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Stops if</text>
+<text x="275.3" y="337" data-type-role="brick-text" font-size="20" fill="#4b4038">the brief holds the shape of a key</text>
+</g>
+</g>
+<g transform="translate(0 1324)">
+<desc>packages/sandbox/src/refusal-brief.ts packages/sandbox/src/step-file.ts .github/workflows/loop-stage.yml</desc>
+<g id="card-limit" role="group" aria-label="3. Then it comes back to you. pass 1. refused. pass 2. refused. pass 3. refused. you. decide. On GitHub, a refused build ends the run. Nothing relaunches it..">
+<rect x="125" y="7" width="574" height="292" rx="22" fill="#e2ddd6"/>
+<rect x="122" y="0" width="574" height="292" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
+<circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#a53e00" stroke-width="3.5"/>
+<text x="58" y="52" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#a53e00">3</text>
+<path d="M88 44L115 44" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M106 35L117 44L106 53" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="148" y="42" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#a53e00">TWO RELAUNCHES AT MOST</text>
+<text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Then it comes back to you</text>
+<circle cx="196" cy="125" r="19" fill="#f8f7f2" stroke="#a53e00" stroke-width="3"/>
+<circle cx="196" cy="125" r="5" fill="#a53e00"/>
+<text x="196" y="168" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#261d17">pass 1</text>
+<text x="196" y="192" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">refused</text>
+<path d="M219 125L315 125" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="338" cy="125" r="19" fill="#f8f7f2" stroke="#a53e00" stroke-width="3"/>
+<circle cx="338" cy="125" r="5" fill="#a53e00"/>
+<text x="338" y="168" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#261d17">pass 2</text>
+<text x="338" y="192" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">refused</text>
+<path d="M361 125L457 125" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="480" cy="125" r="19" fill="#f8f7f2" stroke="#a53e00" stroke-width="3"/>
+<circle cx="480" cy="125" r="5" fill="#a53e00"/>
+<text x="480" y="168" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#261d17">pass 3</text>
+<text x="480" y="192" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">refused</text>
+<path d="M503 125L599 125" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="622" cy="125" r="19" fill="#f8f7f2" stroke="#a53e00" stroke-width="3"/>
+<circle cx="622" cy="119.8" r="5.2" fill="#a53e00"/>
+<path d="M612.9 134.8C612.9 123.7 631.1 123.7 631.1 134.8Z" fill="#a53e00"/>
+<text x="622" y="168" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#261d17">you</text>
+<text x="622" y="192" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">decide</text>
+<text x="146" y="235" data-type-role="brick-text" font-size="20" fill="#4b4038">On GitHub, a refused build ends the run. Nothing</text>
+<text x="146" y="261" data-type-role="brick-text" font-size="20" fill="#4b4038">relaunches it.</text>
+</g>
+</g>
+<g transform="translate(0 1646)">
 <desc>packages/sandbox/src/reflect-tool.ts packages/sandbox/src/reflection-ports.ts packages/sandbox/src/reflection.ts</desc>
-<g id="card-reflect" role="group" aria-label="2. A second session looks for why. Host. checks each. lesson. Reviewer. reads, never. writes. one token. refused step. lessons. You start it with npm run reflect. It names no step and writes no file.. Stops if the answer does not fit its schema.">
+<g id="card-reflect" role="group" aria-label="4. A second session looks for why. Host. checks each. lesson. Reviewer. reads, never. writes. one token. refused step. lessons. You start it with npm run reflect. It names no step and writes no file.. Stops if the answer does not fit its schema.">
 <rect x="125" y="7" width="574" height="420" rx="22" fill="#e2ddd6"/>
 <rect x="122" y="0" width="574" height="420" rx="22" fill="#e4ebe7" stroke="#dad5ce" stroke-width="1.5"/>
 <circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#006a66" stroke-width="3.5"/>
-<text x="58" y="52" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#006a66">2</text>
+<text x="58" y="52" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#006a66">4</text>
 <path d="M88 44L115 44" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M106 35L117 44L106 53" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="148" y="42" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006a66">REFLECT · READ ONLY</text>
@@ -113,13 +180,13 @@ label = 19 mono
 <text x="275.3" y="391" data-type-role="brick-text" font-size="20" fill="#4b4038">the answer does not fit its schema</text>
 </g>
 </g>
-<g transform="translate(0 1378)">
+<g transform="translate(0 2096)">
 <desc>packages/sandbox/src/error-base.ts reflection/errors.json packages/sandbox/profiles/builder.json</desc>
-<g id="card-lesson" role="group" aria-label="3. The lesson joins the repository. reflection/errors.json. the defect, and the rule against it. its cause, or what was misunderstood. the phases and tags it concerns. You commit it. A builder cannot write this file, and each new pass reads it before any session starts..">
+<g id="card-lesson" role="group" aria-label="5. The lesson joins the repository. reflection/errors.json. the defect, and the rule against it. its cause, or what was misunderstood. the phases and tags it concerns. You commit it. A builder cannot write this file, and each later pass reads it before any session starts..">
 <rect x="125" y="7" width="574" height="349" rx="22" fill="#e2ddd6"/>
 <rect x="122" y="0" width="574" height="349" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#61554e" stroke-width="3.5"/>
-<text x="58" y="52" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#61554e">3</text>
+<text x="58" y="52" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#61554e">5</text>
 <path d="M88 44L115 44" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M106 35L117 44L106 53" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="148" y="42" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">THE HOST WRITES</text>
@@ -134,74 +201,7 @@ label = 19 mono
 <circle cx="169" cy="223" r="4.5" fill="#61554e"/>
 <text x="184" y="230" data-type-role="brick-text" font-size="20" fill="#4b4038">the phases and tags it concerns</text>
 <text x="146" y="292" data-type-role="brick-text" font-size="20" fill="#4b4038">You commit it. A builder cannot write this file, and each</text>
-<text x="146" y="318" data-type-role="brick-text" font-size="20" fill="#4b4038">new pass reads it before any session starts.</text>
-</g>
-</g>
-<g transform="translate(0 1757)">
-<desc>plugins/architect-os/lib/deliver.mjs packages/sandbox/src/step-next-tool.ts packages/sandbox/src/refusal-brief.ts tools/plan/src/admit-cli.ts packages/sandbox/src/step-tool.ts</desc>
-<g id="card-relaunch" role="group" aria-label="4. The next pass starts by itself. step:next. writes the next brief. admit. seals its receipt. step. builds and checks again. The next brief is the one you approved, byte for byte, then what refused it, as data.. Stops if the brief holds the shape of a key.">
-<rect x="125" y="7" width="574" height="366" rx="22" fill="#e2ddd6"/>
-<rect x="122" y="0" width="574" height="366" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
-<circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#61554e" stroke-width="3.5"/>
-<text x="58" y="52" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#61554e">4</text>
-<path d="M88 44L115 44" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M106 35L117 44L106 53" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="148" y="42" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">RUN-STEP RELAUNCHES</text>
-<text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">The next pass starts by itself</text>
-<text x="146" y="123" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">npm run step:next</text>
-<path d="M353 116L389 116" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M380 107L391 116L380 125" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="403" y="123" data-type-role="brick-text" font-size="20" fill="#261d17">writes the next brief</text>
-<text x="146" y="163" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">npm run admit</text>
-<path d="M353 156L389 156" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M380 147L391 156L380 165" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="403" y="163" data-type-role="brick-text" font-size="20" fill="#261d17">seals its receipt</text>
-<text x="146" y="203" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">npm run step</text>
-<path d="M353 196L389 196" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M380 187L391 196L380 205" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="403" y="203" data-type-role="brick-text" font-size="20" fill="#261d17">builds and checks again</text>
-<text x="146" y="253" data-type-role="brick-text" font-size="20" fill="#4b4038">The next brief is the one you approved, byte for byte, then</text>
-<text x="146" y="279" data-type-role="brick-text" font-size="20" fill="#4b4038">what refused it, as data.</text>
-<rect x="146" y="308" width="526" height="44" rx="10" fill="#eae4d5"/>
-<path d="M165 318L175 318L182 325L182 335L175 342L165 342L158 335L158 325Z" fill="#845b00"/>
-<path d="M165 330L175 330" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="194" y="337" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Stops if</text>
-<text x="275.3" y="337" data-type-role="brick-text" font-size="20" fill="#4b4038">the brief holds the shape of a key</text>
-</g>
-</g>
-<g transform="translate(0 2153)">
-<desc>packages/sandbox/src/refusal-brief.ts packages/sandbox/src/step-file.ts .github/workflows/loop-stage.yml</desc>
-<g id="card-limit" role="group" aria-label="5. Then it comes back to you. pass 1. refused. pass 2. refused. pass 3. refused. you. decide. On GitHub, a refused build ends the run. Nothing relaunches it..">
-<rect x="125" y="7" width="574" height="292" rx="22" fill="#e2ddd6"/>
-<rect x="122" y="0" width="574" height="292" rx="22" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
-<circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#a53e00" stroke-width="3.5"/>
-<text x="58" y="52" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#a53e00">5</text>
-<path d="M88 44L115 44" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M106 35L117 44L106 53" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="148" y="42" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#a53e00">TWO RELAUNCHES AT MOST</text>
-<text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Then it comes back to you</text>
-<circle cx="196" cy="125" r="19" fill="#f8f7f2" stroke="#a53e00" stroke-width="3"/>
-<circle cx="196" cy="125" r="5" fill="#a53e00"/>
-<text x="196" y="168" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#261d17">pass 1</text>
-<text x="196" y="192" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">refused</text>
-<path d="M219 125L315 125" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="338" cy="125" r="19" fill="#f8f7f2" stroke="#a53e00" stroke-width="3"/>
-<circle cx="338" cy="125" r="5" fill="#a53e00"/>
-<text x="338" y="168" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#261d17">pass 2</text>
-<text x="338" y="192" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">refused</text>
-<path d="M361 125L457 125" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="480" cy="125" r="19" fill="#f8f7f2" stroke="#a53e00" stroke-width="3"/>
-<circle cx="480" cy="125" r="5" fill="#a53e00"/>
-<text x="480" y="168" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#261d17">pass 3</text>
-<text x="480" y="192" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">refused</text>
-<path d="M503 125L599 125" fill="none" stroke="#a53e00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="622" cy="125" r="19" fill="#f8f7f2" stroke="#a53e00" stroke-width="3"/>
-<circle cx="622" cy="119.8" r="5.2" fill="#a53e00"/>
-<path d="M612.9 134.8C612.9 123.7 631.1 123.7 631.1 134.8Z" fill="#a53e00"/>
-<text x="622" y="168" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#261d17">you</text>
-<text x="622" y="192" data-type-role="brick-text" font-size="20" text-anchor="middle" fill="#4b4038">decide</text>
-<text x="146" y="235" data-type-role="brick-text" font-size="20" fill="#4b4038">On GitHub, a refused build ends the run. Nothing</text>
-<text x="146" y="261" data-type-role="brick-text" font-size="20" fill="#4b4038">relaunches it.</text>
+<text x="146" y="318" data-type-role="brick-text" font-size="20" fill="#4b4038">later pass reads it before any session starts.</text>
 </g>
 </g>
 <g transform="translate(0 2475)">
@@ -260,8 +260,8 @@ label = 19 mono
 <text x="32" y="3121" data-type-role="brick-text" font-size="20" fill="#61554e">enough for a draft.</text>
 <g class="motion">
 <g transform="translate(0 344)"><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.15;0.85;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M294 187L524 187" calcMode="linear" dur="4s" repeatCount="indefinite"/></g></g>
-<g transform="translate(0 928)"><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.15;0.85;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M294 167L524 167" calcMode="linear" dur="4s" repeatCount="indefinite"/></g></g>
-<g transform="translate(0 2153)"><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.15;0.85;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M196 125L622 125" calcMode="linear" dur="4s" repeatCount="indefinite"/></g></g>
-<g><circle cx="0" cy="0" r="9" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.03;0.97;1" calcMode="linear" dur="28s" repeatCount="indefinite"/></circle><animateMotion path="M58 388V388H122H58V972H122H58V1422H122H58V1801H122H58V2197H122H58V2519H122H58V2807H122H58" calcMode="linear" dur="28s" repeatCount="indefinite"/></g>
+<g transform="translate(0 1324)"><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.15;0.85;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M196 125L622 125" calcMode="linear" dur="4s" repeatCount="indefinite"/></g></g>
+<g transform="translate(0 1646)"><g><circle cx="0" cy="0" r="7" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.15;0.85;1" calcMode="linear" dur="4s" repeatCount="indefinite"/></circle><animateMotion path="M294 167L524 167" calcMode="linear" dur="4s" repeatCount="indefinite"/></g></g>
+<g><circle cx="0" cy="0" r="9" fill="#cf6e39" stroke="#f8f7f2" stroke-width="3" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.03;0.97;1" calcMode="linear" dur="28s" repeatCount="indefinite"/></circle><animateMotion path="M58 388V388H122H58V972H122H58V1368H122H58V1690H122H58V2140H122H58V2519H122H58V2807H122H58" calcMode="linear" dur="28s" repeatCount="indefinite"/></g>
 </g>
 </svg>
