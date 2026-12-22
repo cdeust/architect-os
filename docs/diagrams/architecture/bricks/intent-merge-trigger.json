@@ -3,7 +3,7 @@
   "slot": 4,
   "title": "Select a stage at the approved merge",
   "status": "ready",
-  "text": "§373, §411. The host reserves each stage at its merge SHA. Spec and Plan share a pinned bundle. A refusal keeps its texts and its reasons. Seen on live PRs (§397).",
+  "text": "§373, §411. The host reserves each stage at its merge SHA, seen on live PRs (§397). Spec and Plan share a pinned bundle. A refusal keeps its texts and its reasons.",
   "practice": {
     "name": "Requirements & design",
     "pages": "p. 16"
