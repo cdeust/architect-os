@@ -42,6 +42,14 @@ Feature: the overview says where each station of the loop stands, and every mark
       Given the files of the synthetic model of the views
       Then the overview the copy gives passes the static reading of a generated view
 
+    Scenario: the overview of a model with no gap left passes it too, by the marks of its legend
+      Given the files of the synthetic model of the views
+      When the brick "fx-ask-gap" is marked ready in the copy
+      And the brick "fx-build-gap" is marked ready in the copy
+      And the brick "fx-build-second" is marked ready in the copy
+      And the brick "fx-learn-gap" is marked ready in the copy
+      Then the overview the copy gives passes the static reading of a generated view
+
     Scenario Outline: an overview edited to say another readiness is refused: <defect>
       Given the files of the synthetic model of the views
       When the committed view "docs/diagrams/overview.svg" has '<drawn>' replaced by '<edited>'

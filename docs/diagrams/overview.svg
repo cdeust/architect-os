@@ -38,11 +38,9 @@ label = 19 mono
 <text x="66" y="355" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
 <text x="136" y="355" data-type-role="brick-text" font-size="20" fill="#4b4038">decided, on the roadmap</text>
 </g>
-<g id="legend-na" data-status="na">
 <rect x="33" y="370" width="20" height="22" rx="5" fill="#84786f" stroke="#84786f" stroke-width="2"/>
 <text x="66" y="387" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">n/a</text>
 <text x="136" y="387" data-type-role="brick-text" font-size="20" fill="#4b4038">does not apply, with its reason in the catalogue</text>
-</g>
 <!-- the first card stands at 416, the cards are 326, 354, 326, 326, 326, 326, 326, 354, 392 tall -->
 <rect x="39" y="402" width="38" height="2948" rx="19" fill="#e2ded7"/>
 <g transform="translate(0 416)">
