@@ -84,9 +84,15 @@ Then(/^the view of the three repositories is refused, because "(.*)"$/, function
   );
 });
 
-const figure = (held: string, width = 720) => `<svg viewBox="0 0 ${width} 400">${held}</svg>`;
+/** A figure around `held`: a text gets the size of its role when the scenario gives none. */
+const figure = (held: string, width = 720) =>
+  `<svg viewBox="0 0 ${width} 400">${held.replace(
+    /<text (?![^>]*font-size)([^>]*data-type-role="(\w+)")/g,
+    (_, attributes: string, role: 'legend' | 'badge') =>
+      `<text font-size="${PORTRAIT[role].size}" ${attributes}`,
+  )}</svg>`;
 
-Then(/^a figure that holds '(.*)' has no defect$/, function (held: string) {
+Then(/^a figure that holds '([^']*)' has no defect$/, function (held: string) {
   assert.deepEqual(figureDefects(figure(held), PORTRAIT), []);
 });
 
@@ -99,4 +105,8 @@ Then(/^a figure that holds '(.*)' is refused, because '(.*)'$/, function (held: 
 
 Then('a figure {int} units wide is refused, because {string}', function (width: number, defect: string) {
   assert.deepEqual(figureDefects(figure('', width), PORTRAIT), [defect]);
+});
+
+Then('a figure with no viewBox is refused, because {string}', function (defect: string) {
+  assert.deepEqual(figureDefects('<svg width="720" height="400"></svg>', PORTRAIT), [defect]);
 });

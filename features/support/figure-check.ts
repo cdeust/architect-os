@@ -1,21 +1,21 @@
-import { measure, type PaperRole, type Scale } from './paper-kit.js';
+import { MOTION_STYLE, measure, type PaperRole, type Scale } from './paper-kit.js';
 
 // What a reader sees go wrong in a figure, read from the geometry the SVG holds and the measure of its fonts, with no
-// browser: two texts that touch, a line that runs on a text, a shape drawn over a text, a text that leaves the frame it
-// sits in or the image, and a text too small on a phone. The founder saw a label on a dashed line in a mockup that
-// every other check accepted (journal §409); this reads the figure the way that eye did.
+// browser: two texts that touch, an edge that runs on a text (a line, or the side of the frame it leaves), a shape drawn
+// over a text, a text that leaves the image, and a text too small on a phone. The founder saw a label on a dashed line
+// in a mockup that every other check accepted (journal §409); this reads the figure the way that eye did.
 //
-// It reads what the views of the portrait scale write: text, rect, circle and path, the paths in absolute M, L, H, V, Q,
-// C and Z, no transform but the one that turns a text upward. Anything else is refused, never skipped. The group of
-// class motion is left out: it comes and goes, and holds no text (features/scripts/architecture-loop.py). The width of
-// a text is the widest of the fonts of its stack, so what holds here holds in each of them; its height takes the
-// capital and the descender of those fonts.
+// It reads the elements and the attributes that READ names, their numbers written plainly, and the paths in absolute M,
+// L, H, V, Q, C and Z. Anything else is refused by name, never skipped. Two parts are left out, both held by
+// features/scripts/architecture-loop.py: the defs, and the group of class motion, which comes and goes and holds no
+// text; and the one style sheet, which only hides that group. The width of a text is the widest of the fonts of its stack, so what holds here holds in each of them;
+// its height takes the capital and the descender of those fonts. A round corner is read as a square one.
 
 /** The screen of the phone the founder reads the README on, in px, and the smallest text it must show. */
 export const PHONE = { width: 390, floor: 10 };
 const ASCENT = 0.74;
 const DESCENT = 0.22;
-/** The least distance between two texts, a line and a text, and a text and the side of its frame, in units. */
+/** The least distance between two texts, an edge and a text, and a text and the side of the image, in units. */
 const GAP = 3;
 
 interface Box {
@@ -28,7 +28,6 @@ type Point = readonly [number, number];
 interface Text extends Box {
   said: string;
   at: number;
-  upward: boolean;
 }
 interface Shape {
   at: number;
@@ -36,9 +35,25 @@ interface Shape {
   box: Box;
   points: Point[];
   filled: boolean;
-  /** Half the width of its outline; undefined when it draws none. */
-  half: number | undefined;
+  /** Half the width of its outline; 0 when it draws none, for its edge is still seen where its colour ends. */
+  half: number;
 }
+
+/** The attributes this check reads or that change no place, by element. */
+const SHAPE = ['fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-dasharray'];
+const FONT = ['data-type-role', 'font-family', 'font-size', 'font-weight'];
+const READ: Readonly<Record<string, readonly string[]>> = {
+  svg: ['xmlns', 'viewBox', 'width', 'height', 'role', 'aria-labelledby', 'font-family'],
+  title: ['id'],
+  desc: ['id'],
+  g: ['id', 'role', 'aria-label'],
+  text: ['id', 'x', 'y', 'fill', 'text-anchor', 'transform', ...FONT],
+  rect: ['x', 'y', 'width', 'height', 'rx', ...SHAPE],
+  circle: ['cx', 'cy', 'r', ...SHAPE],
+  path: ['d', ...SHAPE],
+};
+const TAG = /<(\/?)([\w:-]+)((?:\s+[\w:-]+="[^"]*")*)\s*\/?>([^<]*)/g;
+const NUMBER = /^-?\d+(\.\d+)?$/;
 
 const touch = (a: Box, b: Box, gap: number) =>
   a.x1 < b.x2 + gap && b.x1 < a.x2 + gap && a.y1 < b.y2 + gap && b.y1 < a.y2 + gap;
@@ -120,28 +135,39 @@ const unescape = (text: string) =>
 
 /** Every defect of the figure `svg`, drawn in `scale`; an empty list when a reader sees none of them. */
 export function figureDefects(svg: string, scale: Scale): string[] {
-  const defects: string[] = [];
-  const view = /viewBox="0 0 (\d+) (\d+)"/.exec(svg);
+  const view = /^<svg [^>]*viewBox="0 0 (\d+) (\d+)"/.exec(svg);
   if (!view) return ['the figure has no viewBox from 0 0'];
   const image: Box = { x1: 0, y1: 0, x2: Number(view[1]), y2: Number(view[2]) };
-  const still = svg.replace(/<defs>[\s\S]*?<\/defs>/, '').replace(/<g class="motion">[\s\S]*?\n<\/g>/, '');
+  const defects: string[] = [];
+  const still = svg
+    .replace(/<!--[\s\S]*?-->/, '')
+    .replace(`<style>${MOTION_STYLE}</style>`, '')
+    .replace(/<defs>[\s\S]*?<\/defs>/, '')
+    .replace(/<g class="motion">[\s\S]*?\n<\/g>/, '');
   const texts: Text[] = [];
   const shapes: Shape[] = [];
-  for (const m of still.matchAll(/<(text|rect|circle|path|line|polyline|g)\b([^>]*)>([^<]*)/g)) {
-    const [, tag, written, content] = m;
-    const read = new Map([...written!.matchAll(/([\w:-]+)="([^"]*)"/g)].map((a) => [a[1]!, a[2]!]));
-    if (tag === 'g') {
-      if (read.has('transform')) defects.push('a group is moved, which this check does not read');
-    } else if (tag === 'text') {
-      const text = readText(read, unescape(content!), m.index, scale);
+  let end = 0;
+  for (const m of still.matchAll(TAG)) {
+    const [whole, closing, tag, written, content] = m as unknown as [string, string, string, string, string];
+    if (m.index !== end) break;
+    end += whole.length;
+    if (closing) continue;
+    const read = new Map([...written.matchAll(/([\w:-]+)="([^"]*)"/g)].map((a) => [a[1]!, a[2]!]));
+    const known = tag === 'svg' && m.index > 0 ? undefined : READ[tag];
+    const unread = known && [...read.keys()].find((key) => !known.includes(key));
+    if (!known) defects.push(`the figure holds "${tag}", which this check does not read`);
+    else if (unread) defects.push(`a ${tag} holds "${unread}", which this check does not read`);
+    else if (tag === 'text') {
+      const text = readText(read, unescape(content), m.index, scale);
       if (typeof text === 'string') defects.push(text);
       else texts.push(text);
-    } else {
-      const shape = readShape(tag!, read, m.index);
+    } else if (tag in PLACE) {
+      const shape = readShape(tag, read, m.index);
       if (typeof shape === 'string') defects.push(shape);
       else shapes.push(...shape);
     }
   }
+  if (end !== still.length) defects.push(`this check does not read "${still.slice(end, end + 40)}"`);
   const smallest = Math.min(...Object.values(scale).map((t) => t.size));
   const seen = (smallest * PHONE.width) / image.x2;
   if (seen < PHONE.floor)
@@ -150,62 +176,73 @@ export function figureDefects(svg: string, scale: Scale): string[] {
   return defects;
 }
 
+/** The first of `keys` that `read` does not give as a plain number, or undefined. */
+const notNumber = (read: ReadonlyMap<string, string>, keys: readonly string[]) =>
+  keys.find((key) => !NUMBER.test(read.get(key) ?? ''));
+
 function readText(read: ReadonlyMap<string, string>, said: string, at: number, scale: Scale): Text | string {
   const role = read.get('data-type-role') as PaperRole;
   const width = role in scale ? measure(said, role, scale) : undefined;
   if (width === undefined) return `"${said}" cannot be measured`;
-  const [x, y] = [Number(read.get('x')), Number(read.get('y'))];
-  const anchor = read.get('text-anchor');
-  const before = anchor === 'middle' ? width / 2 : anchor === 'end' ? width : 0;
+  const missing = notNumber(read, ['x', 'y']);
+  if (missing) return `"${said}" has no plain number for "${missing}"`;
   const { size } = scale[role];
+  if (read.get('font-size') !== String(size)) return `"${said}" is not in the size of its role`;
+  const [x, y] = [Number(read.get('x')), Number(read.get('y'))];
+  const anchor = read.get('text-anchor') ?? 'start';
+  const share = { start: 0, middle: 0.5, end: 1 }[anchor];
+  if (share === undefined) return `"${said}" is anchored in a way this check does not read`;
+  const before = share * width;
+  const [up, down] = [ASCENT * size, DESCENT * size];
   const turn = read.get('transform');
-  if (turn !== undefined && turn !== `rotate(-90 ${x} ${y})`)
+  if (turn === undefined)
+    return { said, at, x1: x - before, y1: y - up, x2: x - before + width, y2: y + down };
+  if (turn !== `rotate(-90 ${read.get('x')} ${read.get('y')})`)
     return `"${said}" is turned in a way this check does not read`;
-  return turn === undefined
-    ? {
-        said,
-        at,
-        upward: false,
-        x1: x - before,
-        y1: y - ASCENT * size,
-        x2: x - before + width,
-        y2: y + DESCENT * size,
-      }
-    : {
-        said,
-        at,
-        upward: true,
-        x1: x - ASCENT * size,
-        y1: y + before - width,
-        x2: x + DESCENT * size,
-        y2: y + before,
-      };
+  return { said, at, x1: x - up, y1: y + before - width, x2: x + down, y2: y + before };
+}
+
+/** The numbers that place each shape. */
+const PLACE: Readonly<Record<string, readonly string[]>> = {
+  rect: ['x', 'y', 'width', 'height'],
+  circle: ['cx', 'cy', 'r'],
+  path: [],
+};
+
+/** The runs of points of the edge of a shape; undefined when it is drawn in a way this check does not read. */
+function edges(tag: string, read: ReadonlyMap<string, string>): Point[][] | undefined {
+  const n = PLACE[tag]!.map((key) => Number(read.get(key)));
+  if (tag === 'path') return pathRuns(read.get('d') ?? '');
+  if (tag === 'circle') {
+    const [cx, cy, r] = n as [number, number, number];
+    const turn = Array.from({ length: 33 }, (_, i) => (i * Math.PI) / 16);
+    return [turn.map((a) => [cx + r * Math.cos(a), cy + r * Math.sin(a)] as const)];
+  }
+  const [x, y, w, h] = n as [number, number, number, number];
+  return [
+    [
+      [x, y],
+      [x + w, y],
+      [x + w, y + h],
+      [x, y + h],
+      [x, y],
+    ],
+  ];
 }
 
 function readShape(tag: string, read: ReadonlyMap<string, string>, at: number): Shape[] | string {
-  const n = (key: string) => Number(read.get(key) ?? 0);
-  if (read.has('transform')) return `a ${tag} is moved, which this check does not read`;
-  const stroke = read.get('stroke') ?? 'none';
-  const half = stroke === 'none' ? undefined : Number(read.get('stroke-width') ?? 1) / 2;
-  const filled = (read.get('fill') ?? '#000000') !== 'none';
-  let runs: Point[][] | undefined;
-  if (tag === 'rect') {
-    const [x, y, w, h] = [n('x'), n('y'), n('width'), n('height')];
-    runs = [
-      [
-        [x, y],
-        [x + w, y],
-        [x + w, y + h],
-        [x, y + h],
-        [x, y],
-      ],
-    ];
-  } else if (tag === 'circle') {
-    const turn = Array.from({ length: 33 }, (_, i) => (i * Math.PI) / 16);
-    runs = [turn.map((a) => [n('cx') + n('r') * Math.cos(a), n('cy') + n('r') * Math.sin(a)] as const)];
-  } else if (tag === 'path') runs = pathRuns(read.get('d') ?? '');
+  const drawn = (read.get('stroke') ?? 'none') !== 'none';
+  const missing = notNumber(read, [...PLACE[tag]!, ...(drawn ? ['stroke-width'] : [])]);
+  if (missing) return `a ${tag} has no plain number for "${missing}"`;
+  const runs = edges(tag, read);
   if (!runs) return `a ${tag} is drawn in a way this check does not read`;
-  return runs.map((points) => ({ at, name: tag, box: boxOf(points), points, filled, half }));
+  const filled = read.get('fill') !== 'none';
+  const half = drawn ? Number(read.get('stroke-width')) / 2 : 0;
+  // A colour closes the run it fills, whether the path says Z or not.
+  return runs.map((run) => {
+    const points = filled ? [...run, run[0]!] : run;
+    return { at, name: tag, box: boxOf(points), points, filled, half };
+  });
 }
 
 function textDefects(t: Text, others: readonly Text[], shapes: readonly Shape[], image: Box): string[] {
@@ -215,21 +252,11 @@ function textDefects(t: Text, others: readonly Text[], shapes: readonly Shape[],
   if (t.x1 < GAP || t.y1 < GAP || t.x2 > image.x2 - GAP || t.y2 > image.y2 - GAP)
     out.push(`${where} leaves the image`);
   for (const s of shapes) {
-    const { half } = s;
-    if (half !== undefined) {
-      const near = { x1: t.x1 - half - GAP, y1: t.y1 - half, x2: t.x2 + half + GAP, y2: t.y2 + half };
-      if (s.points.some((p, i) => i > 0 && enters(s.points[i - 1]!, p, near)))
-        out.push(`a line of a ${s.name} runs on ${where}`);
-    }
-    if (s.filled && s.at > t.at && touch(t, s.box, 0)) out.push(`a ${s.name} is drawn over ${where}`);
+    const room = s.half + GAP;
+    const near = { x1: t.x1 - room, y1: t.y1 - room, x2: t.x2 + room, y2: t.y2 + room };
+    if (s.points.some((p, i) => i > 0 && enters(s.points[i - 1]!, p, near)))
+      out.push(`an edge of a ${s.name} runs on ${where}`);
+    else if (s.filled && s.at > t.at && touch(t, s.box, 0)) out.push(`a ${s.name} is drawn over ${where}`);
   }
-  const middle: Point = [(t.x1 + t.x2) / 2, (t.y1 + t.y2) / 2];
-  const frame = shapes
-    .filter((s) => s.name === 'rect' && s.filled && enters(middle, middle, s.box))
-    .sort((a, b) => area(a.box) - area(b.box))[0]?.box;
-  if (frame && (t.x1 < frame.x1 + GAP || t.x2 > frame.x2 - GAP || t.y1 < frame.y1 || t.y2 > frame.y2))
-    out.push(`${where} leaves its frame`);
   return out;
 }
-
-const area = (b: Box) => (b.x2 - b.x1) * (b.y2 - b.y1);

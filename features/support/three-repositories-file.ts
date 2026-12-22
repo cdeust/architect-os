@@ -36,17 +36,17 @@ export interface Together {
   spec: Station & {
     ask: string;
     reply: string;
-    calls: number;
+    calls: string;
     models: { name: string; does: string }[];
     pages: { name: string; lines: string[] }[];
     note: string;
   };
-  approve: Station & { merges: { name: string; files: string[] }[] };
+  approve: Station & { merges: { name: string; files: string[] }[]; next: string };
   build: Station & {
     rooms: { name: string; lines: string[]; holds: string }[];
     back: string;
     key: string;
-    commits: string;
+    hosted: string;
   };
   github: Station & {
     steps: { name: string; under: string | undefined; person: boolean }[];
@@ -108,7 +108,7 @@ export function readTogether(value: unknown, models: unknown, reasons: string[])
     r.fail('codebase.seal.digest is not the first 12 characters of a digest');
   const [spec, specHead] = station('spec', ['ask', 'reply', 'calls', 'roles', 'pages', 'note']);
   const does = r.object(spec['roles'], 'spec.roles', { required: [...ROLES] });
-  const [approve, approveHead] = station('approve', ['merges']);
+  const [approve, approveHead] = station('approve', ['merges', 'next']);
   const merges = objects(approve, 'merges', 'approve', 3, ['name', 'files']).map((o, i) => ({
     name: text(o, 'name', `approve.merges[${i}]`),
     files: r.strings(o['files'], `approve.merges[${i}].files`),
@@ -117,7 +117,7 @@ export function readTogether(value: unknown, models: unknown, reasons: string[])
   const counted = `${COUNT[merges.length]} merges, ${COUNT[files]} files`;
   if (approveHead.title.toLowerCase() !== counted)
     r.fail(`approve.title is not "${counted}", what its merges hold`);
-  const [build, buildHead] = station('build', ['rooms', 'back', 'key', 'commits']);
+  const [build, buildHead] = station('build', ['rooms', 'back', 'key', 'hosted']);
   const [github, githubHead] = station('github', ['steps', 'limit']);
 
   return {
@@ -155,7 +155,7 @@ export function readTogether(value: unknown, models: unknown, reasons: string[])
       ...specHead,
       ask: text(spec, 'ask', 'spec'),
       reply: text(spec, 'reply', 'spec'),
-      calls: r.integer(spec['calls'], 'spec.calls', 1),
+      calls: text(spec, 'calls', 'spec'),
       models: ROLES.map((role) => ({
         name: planner(models, role, reasons),
         does: text(does, role, 'spec.roles'),
@@ -166,7 +166,7 @@ export function readTogether(value: unknown, models: unknown, reasons: string[])
       })),
       note: text(spec, 'note', 'spec'),
     },
-    approve: { ...approveHead, merges },
+    approve: { ...approveHead, merges, next: text(approve, 'next', 'approve') },
     build: {
       ...buildHead,
       rooms: objects(build, 'rooms', 'build', 3, ['name', 'lines', 'holds']).map((o, i) => ({
@@ -176,14 +176,15 @@ export function readTogether(value: unknown, models: unknown, reasons: string[])
       })),
       back: text(build, 'back', 'build'),
       key: text(build, 'key', 'build'),
-      commits: text(build, 'commits', 'build'),
+      hosted: text(build, 'hosted', 'build'),
     },
     github: {
       ...githubHead,
       steps: objects(github, 'steps', 'github', 6, ['name'], ['under', 'person']).map((o, i) => ({
         name: text(o, 'name', `github.steps[${i}]`),
         under: o['under'] === undefined ? undefined : text(o, 'under', `github.steps[${i}]`),
-        person: o['person'] === true,
+        person:
+          o['person'] !== undefined && r.oneOf(o['person'], `github.steps[${i}].person`, ['yes']) === 'yes',
       })),
       limit: text(github, 'limit', 'github'),
     },

@@ -260,9 +260,9 @@ const specBody = (s: Together['spec']): Body => ({
       [host + 96, models - 4],
     ] as const)
       pen(...arrow(x1, x2, top + 50, PAPER.provider), ...arrow(x2, x1, top + 104, PAPER.provider));
-    pen(text(IN + 158, top + 34, 'legend', s.ask, PAPER.provider, 'middle'));
+    pen(text(IN + 158, top + 31, 'legend', s.ask, PAPER.provider, 'middle'));
     pen(text(IN + 158, top + 134, 'legend', s.reply, PAPER.provider, 'middle'));
-    pen(text(host + 131, top + 34, 'legend', `x${s.calls}`, PAPER.provider, 'middle'));
+    pen(text(host + 131, top + 31, 'legend', s.calls, PAPER.provider, 'middle'));
     s.pages.forEach((p, i) => {
       const [x, page] = [IN + 274 * i, y + 292];
       pen(box(x + 3, page + 5, IN_W - 274, 146, 10, PAPER.shadow));
@@ -287,7 +287,7 @@ const page = (x: number, y: number, ink: string) => [
 ];
 
 const approveBody = (s: Together['approve']): Body => ({
-  height: 268,
+  height: 306,
   ink: PAPER.accentInk,
   sheet: PAPER.sheet,
   draw(y, pen) {
@@ -299,6 +299,7 @@ const approveBody = (s: Together['approve']): Body => ({
       pen(tick(x + 20, y + 177, PAPER.accentInk), text(x + 36, y + 184, 'legend', m.name, PAPER.accentInk));
       x += w + 13;
     }
+    pen(text(IN, y + 224, 'brick-text', s.next, PAPER.text));
   },
 });
 
@@ -331,7 +332,7 @@ const buildBody = (s: Together['build']): Body => ({
     pen(line(through([first - 9, top + 181], [first, top + 170], [first + 9, top + 181]), PAPER.accent));
     pen(text(mid, back + 7, 'legend', s.back, PAPER.accentInk, 'middle'));
     pen(text(IN, back + 46, 'legend', s.key, PAPER.title));
-    pen(text(IN, back + 73, 'brick-text', s.commits, PAPER.text));
+    pen(text(IN, back + 73, 'brick-text', s.hosted, PAPER.text));
     // The key, beside the axis of the host.
     pen(
       `<circle cx="${AXIS}" cy="${y + 176}" r="10" fill="none" stroke="${PAPER.accentInk}" stroke-width="4"/>`,
@@ -412,7 +413,8 @@ export function togetherImage(t: Together): string {
       { fill: PAPER.quiet, anchor: 'middle', upward: true },
       PORTRAIT,
     );
-  const end = tops.at(-1)! + 60;
+  // The rail stops under the number of the last station, whose disc hides its end.
+  const end = tops.at(-1)! + 30;
   const height = foot + 176;
   return [
     ...paperHead(WIDTH, height, t.title.join(' '), t.desc, {}, PORTRAIT),
