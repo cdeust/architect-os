@@ -65,6 +65,12 @@ export const ProfileTemplateSchema = z.strictObject({
   env: z.strictObject({
     pass: z.array(PassName),
     set: z.record(z.string(), z.string()).superRefine((set, ctx) => {
+      // srt remplace le TMPDIR de l'enfant par cette variable, sinon par le dossier partagé (`generateProxyEnvVars`).
+      if (set['CLAUDE_CODE_TMPDIR'] !== '${tmp}')
+        ctx.addIssue({
+          code: 'custom',
+          message: 'CLAUDE_CODE_TMPDIR : ${tmp} attendu, sinon srt donne /tmp/claude',
+        });
       for (const [name, value] of Object.entries(set)) {
         if (!NAME.test(name) || /^(NO_PROXY|HTTPS?_PROXY|ALL_PROXY|NODE_OPTIONS)$/i.test(name))
           ctx.addIssue({ code: 'custom', message: `variable ${name}` });
