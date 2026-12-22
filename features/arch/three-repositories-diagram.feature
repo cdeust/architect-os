@@ -136,6 +136,8 @@ Feature: one picture shows a request cross architect-os, Spec and Codebase, and 
         | a group that is moved up | <g transform="translate(0 -9)"></g> | a g is placed in a way this check does not read |
         | a group that is made smaller | <g transform="scale(0.5)"></g> | a g is placed in a way this check does not read |
         | two texts parted by a comment | <text x="40" y="60" data-type-role="legend">one</text><!-- a --><!-- b --><text x="60" y="64" data-type-role="legend">two</text> | "one" touches "two" |
+        | words after a comment | <!-- a --> words | this check does not read "words</svg>" |
+        | a comment cut by a comment | <!<!-- a -->-- b --> | this check does not read "<!<!-- a -->-- b --></svg>" |
         | a tag this check cannot part | <g id=a></g> | this check does not read "<g id=a></g></svg>" |
 
     Scenario Outline: a figure too wide for a phone is refused

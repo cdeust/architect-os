@@ -52,7 +52,8 @@ const READ: Readonly<Record<string, readonly string[]>> = {
   circle: ['cx', 'cy', 'r', ...SHAPE],
   path: ['d', ...SHAPE],
 };
-const TAG = /<(\/?)([\w:-]+)((?:\s+[\w:-]+="[^"]*")*)\s*(\/?)>([^<]*)/g;
+/** A comment, or a tag and the text after it, each read where the one before it ends. */
+const TOKEN = /<!--[\s\S]*?-->\s*|<(\/?)([\w:-]+)((?:\s+[\w:-]+="[^"]*")*)\s*(\/?)>([^<]*)/gy;
 /** The one way a group may be placed: down the image, whole. */
 const DOWN = /^translate\(0 (\d+(?:\.\d+)?)\)$/;
 const MOTION = /<g class="motion">[\s\S]*?\n<\/g>/;
@@ -143,7 +144,6 @@ export function figureDefects(svg: string, scale: Scale): string[] {
   const image: Box = { x1: 0, y1: 0, x2: Number(view[1]), y2: Number(view[2]) };
   const defects: string[] = [];
   const still = svg
-    .replace(/<!--[\s\S]*?-->/g, '')
     .replace(`<style>${MOTION_STYLE}</style>`, '')
     .replace(/<defs>[\s\S]*?<\/defs>/, '')
     .replace(MOTION, '');
@@ -153,17 +153,17 @@ export function figureDefects(svg: string, scale: Scale): string[] {
   let end = 0;
   /** How far down each open group stands, the innermost last. */
   const down: number[] = [];
-  for (const m of still.matchAll(TAG)) {
+  for (const m of still.matchAll(TOKEN)) {
     const [whole, closing, tag, written, alone, content] = m as unknown as string[] as [
       string,
       string,
-      string,
+      string | undefined,
       string,
       string,
       string,
     ];
-    if (m.index !== end) break;
     end += whole.length;
+    if (tag === undefined) continue;
     if (closing) {
       if (tag === 'g') down.pop();
       continue;
