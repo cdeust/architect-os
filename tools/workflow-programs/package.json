@@ -1,0 +1,11 @@
+{
+  "name": "@architect-os/workflow-programs",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "The programs of the merge chain of pipeline-after-merge.yml: resolve, verdict and merge (docs/design/journal/407.md). Built-ins only: the workflow runs src/cli.ts with plain Node from the checkout of the trusted commit, before any install.",
+  "imports": {
+    "#workflow-programs/*.js": "./src/*.ts"
+  }
+}

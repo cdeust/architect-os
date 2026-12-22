@@ -1,7 +1,7 @@
 Feature: the @claude bot cannot weigh on the verdict of the review
   Journal §220, gap C-6. The playbook: "the agent that wrote the code has no way to approve it" (p. 39). The verdict
   is the step a run of main's claude-review.yml ended in, signed in its receipt (journal §201, §219); the bot writes
-  code and posts under the same account as the review, github-actions[bot]. So the resolver reads no verdict from a
+  code and posts under the same account as the review, github-actions[bot]. So the merge chain reads no verdict from a
   comment, whoever wrote it, and the bot cannot write a line a reader takes for one: a guard of its managed settings
   refuses the word Verdict followed by a colon in any string it sends to GitHub, and starts with an empty environment,
   so it never sees the token of the job. Its triggers are those GitHub serves from the default branch, no review and
@@ -118,20 +118,20 @@ Feature: the @claude bot cannot weigh on the verdict of the review
     in the place of the guard; the same command with the environment inherited shows the probe sees them.
     Then the command of the bot's hook, started with the job's token, starts a program that sees no token
 
-  Scenario Outline: the resolver reads no verdict from a comment: <situation>
+  Scenario Outline: the merge chain reads no verdict from a comment: <situation>
     A comment and a review comment of github-actions[bot] and a comment and a review of a writer, each with the link
-    of the run that decides and a line Verdict, after that run: the resolver ends as it ends without them. It asks
+    of the run that decides and a line Verdict, after that run: the chain ends as it ends without them. It asks
     GitHub for no comment, and takes of the reviews the approval of the owner alone (journal §404).
     When <situation>, by github-actions[bot] and by a writer, after the run that decides
-    Then the resolver <ends>, as it does without those comments, and asks for none of them
+    Then the merge chain <ends>, as it does without those comments, and asks for none of them
 
     Examples:
-      | situation                                      | ends   |
-      | the step says block and the comments approve   | holds  |
-      | the step says approve and the comments block   | merges |
+      | situation                                    | ends                               |
+      | the step says block and the comments approve | posts a failure and merges nothing |
+      | the step says approve and the comments block | posts a success and merges         |
 
-  Scenario Outline: a resolver that reads the last comment of a verdict is refused: <situation>
-    Then a copy of the resolver that reads the last comment of a verdict is refused, <situation>
+  Scenario Outline: a merge chain that decides by the last comment of a verdict is refused: <situation>
+    Then a merge chain that decides by the last comment of a verdict is refused, <situation>
 
     Examples:
       | situation                                    |

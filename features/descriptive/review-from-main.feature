@@ -10,6 +10,10 @@ Feature: the Claude reviews run from the files of the default branch
   Scenario: every workflow that names a secret or asks for an identity token is started by the events written for it
     Model workflows name only federation identifiers (journal §211). The main-only delivery environment grants
     each publisher a token for one repository. Only the witness may request write access to contents.
+    The key of the App that posts the check of the verdict (journal §407) is named once, by the pinned action that
+    mints its token, in the job verdict of pipeline-after-merge.yml: a file workflow_run alone starts, in the
+    environment that holds the key, with no write of GITHUB_TOKEN and nothing on disk but the commit of main GitHub
+    serves the file from; any other place or shape of that key is refused.
     The reviews and Spec (§350) each require workflow_run under their respective rules. The control bands (§406) use
     the rule of the reviews from their schedule or by hand, on main alone, and hand the delivery key to the session's
     entry to the App for a draft.
@@ -37,6 +41,7 @@ Feature: the Claude reviews run from the files of the default branch
       | stage-delivery.yml         | workflow_call                   |
       | build-delivery.yml         | workflow_call                   |
       | loop-stage.yml             | workflow_run                    |
+      | pipeline-after-merge.yml   | workflow_run                    |
       | pull-request-delivery.yml  | workflow_call workflow_dispatch |
 
   Scenario: only the named jobs may ask for an identity token
@@ -173,6 +178,25 @@ Feature: the Claude reviews run from the files of the default branch
       | watch.yml                  | that exchanges under the rule of the reviews            |
       | watch.yml                  | that exchanges under the rule of the bot                |
       | claude-review.yml          | that exchanges under the rule of the bot                |
+      | pipeline-after-merge.yml   | started by a pull request event too                     |
+      | pipeline-after-merge.yml   | started by a review of a pull request too               |
+      | pipeline-after-merge.yml   | started by hand too                                     |
+      | pipeline-after-merge.yml   | whose job with the key of the verdict names no environment |
+      | pipeline-after-merge.yml   | whose job with the key of the verdict may write checks itself |
+      | pipeline-after-merge.yml   | whose job with the key of the verdict holds every permission |
+      | pipeline-after-merge.yml   | whose job with the key of the verdict checks out the head of the pull request |
+      | pipeline-after-merge.yml   | whose job with the key of the verdict names no commit to check out |
+      | pipeline-after-merge.yml   | whose job with the key of the verdict leaves the credential of its checkout |
+      | pipeline-after-merge.yml   | whose job with the key of the verdict installs packages |
+      | pipeline-after-merge.yml   | that gives the key of the verdict to the action at a tag |
+      | pipeline-after-merge.yml   | that asks for every permission of the App of the verdict |
+      | pipeline-after-merge.yml   | that gives the key of the verdict to the program too    |
+      | pipeline-after-merge.yml   | that gives the key of the verdict to the program instead |
+      | pipeline-after-merge.yml   | whose resolver names an environment                     |
+      | pipeline-after-merge.yml   | that asks for the delivery key elsewhere                |
+      | pipeline-after-merge.yml   | that checks out the default branch by its name          |
+      | claude-review.yml          | that asks for the key of the verdict elsewhere          |
+      | owner-approval.yml         | that asks for the key of the verdict elsewhere          |
 
   Scenario: the request is the one file of the reviews that GitHub takes from the pull request, and it holds nothing
     Then the request of the reviews holds no permission, no secret, no checkout and no action, and both reviews wait for it alone
@@ -190,9 +214,9 @@ Feature: the Claude reviews run from the files of the default branch
 
   Scenario: what a run of a review is, is written once, and the workflows and the resolver say the same
     scripts/ci_review_runs.py holds the title, the job, the step and the cap of each review, and the job and the steps
-    of the verdict. The budget and the retry import it; the resolver, one script of its own, repeats its words.
+    of the verdict. The budget and the retry import it; the resolver, a program in TypeScript, repeats its words.
     Then the two review workflows write the title, the job and the step the reader of the review runs names
-    And the resolver of pipeline-after-merge.yml reads a review run by the words of that reader
+    And the resolver of the merge chain reads a review run by the words of that reader
 
   Scenario Outline: a copy <kind> is refused by the rule of the one reader
     Then a copy <kind> is refused by the rule of the one reader
@@ -205,9 +229,20 @@ Feature: the Claude reviews run from the files of the default branch
       | of claude-security-review.yml whose model step has another name |
       | of claude-review.yml whose verdict job has another name       |
       | of claude-review.yml whose step of approval has another name  |
-      | of the resolver that reads another title                      |
-      | of the resolver that reads the verdict in another job         |
-      | of the resolver that reads a third step as an approval        |
+
+  Scenario Outline: a resolver that <kind> is refused by the rule of the one reader
+    Then a resolver that <kind> is refused by the rule of the one reader
+
+    Examples:
+      | kind                                              |
+      | reads another title                               |
+      | reads a part of the title                         |
+      | reads a run of another file                       |
+      | reads a run another event started                 |
+      | reads a run on another branch                     |
+      | reads the verdict in another job                  |
+      | reads a third step as an approval                 |
+      | reads a block as an approval                      |
 
   Scenario Outline: the reader of the review runs keeps a run <run>: <kept>
     When the reader of the review runs is given a run "<run>"

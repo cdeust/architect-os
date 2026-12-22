@@ -989,16 +989,18 @@ label = 12 mono
 </g>
 <!-- place review-merge 1 -->
 <!-- brick required-verdict -->
-<g id="brick-required-verdict" role="group" aria-label="The verdict, a required check · gap C-5b" data-status="gap">
+<g id="brick-required-verdict" role="group" aria-label="The verdict, a required check · gap C-5b" data-status="gap" data-components="tools/workflow-programs">
 <title>The verdict, a required check · gap C-5b</title>
-<desc>Posted by the owner&apos;s GitHub App in a run from main, so a merge by hand is bounded too.</desc>
+<desc>§407. The owner&apos;s App posts aos-verdict from a run of main before the resolver merges. The ruleset does not require it yet, so a merge by hand is not bounded.</desc>
 <path d="M568 5640H1004Q1028 5640 1028 5664V5816Q1028 5826 1018 5826H578Q558 5826 558 5806V5650Q558 5640 568 5640Z" fill="#e2ddd6"/>
 <path d="M566 5634H1002Q1026 5634 1026 5658V5810Q1026 5820 1016 5820H576Q556 5820 556 5800V5644Q556 5634 566 5634Z" fill="#eae4d5" stroke="#dad5ce"/>
 <rect x="580" y="5655" width="12" height="14" rx="3" fill="#845b00" stroke="#845b00"/>
 <text x="598" y="5666" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600" fill="#845b00">gap C-5b</text>
+<text x="1002" y="5666" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" text-anchor="end" fill="#61554e">tools/workflow-programs</text>
 <text x="580" y="5696" data-type-role="brick-name" font-size="17" font-weight="600" fill="#261d17">The verdict, a required check</text>
-<text x="580" y="5722" data-type-role="brick-text" font-size="15" fill="#4b4038">Posted by the owner&apos;s GitHub App in a run from main, so a</text>
-<text x="580" y="5742" data-type-role="brick-text" font-size="15" fill="#4b4038">merge by hand is bounded too.</text>
+<text x="580" y="5722" data-type-role="brick-text" font-size="15" fill="#4b4038">§407. The owner&apos;s App posts aos-verdict from a run of main</text>
+<text x="580" y="5742" data-type-role="brick-text" font-size="15" fill="#4b4038">before the resolver merges. The ruleset does not require it yet,</text>
+<text x="580" y="5762" data-type-role="brick-text" font-size="15" fill="#4b4038">so a merge by hand is not bounded.</text>
 <text x="580" y="5802" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" fill="#61554e">Playbook: CI/CD, p. 44-46</text>
 </g>
 <!-- place review-merge 2 -->

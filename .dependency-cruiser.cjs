@@ -112,7 +112,9 @@ module.exports = {
         'the checkout that the gate and the delivery share is started by packages/sandbox/src/git-worktree.ts. ' +
         'plugins/architect-os/lib/deliver.mjs, the single plugin host entry point that delegates operator subcommands ' +
         'to the operator-selected trusted <launcher>/aos executable. ' +
-        'The host-side Define adapter starts the operator-selected plugin only through the separately bounded MCP SDK exception.',
+        'The host-side Define adapter starts the operator-selected plugin only through the separately bounded MCP SDK exception. ' +
+        'tools/workflow-programs/src/infrastructure/gh-attestation.ts, the single file through which the programs of the ' +
+        'merge chain start `gh attestation verify` on the hosted runner, which holds the token of the job (journal 407).',
       severity: 'error',
       from: {
         pathNot: [
@@ -121,6 +123,7 @@ module.exports = {
           '^tools/test-gate/src/infrastructure/replay\\.ts$',
           '^tools/test-gate/src/infrastructure/tree-lease\\.ts$', // Fixed native worktree lease and recovery adapter.
           '^tools/deliver/src/infrastructure/host-process\\.ts$',
+          '^tools/workflow-programs/src/infrastructure/gh-attestation\\.ts$',
           '^plugins/architect-os/lib/deliver\\.mjs$',
         ],
       },
