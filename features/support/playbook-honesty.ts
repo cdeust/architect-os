@@ -84,20 +84,31 @@ function coverageDefects(block: string, texts: readonly Said[], c: PracticeCover
   ];
 }
 
+/** Each gap a card says: its ids, then every line of its title. */
+function gapsDrawn(texts: readonly Said[]): string[] {
+  const gaps: string[][] = [];
+  let open = false;
+  for (const t of texts) {
+    if (t.role !== 'brick-text') open = t.role === 'badge' && t.words.startsWith('gap ');
+    if (!open) continue;
+    if (t.role === 'badge') gaps.push([t.words]);
+    else gaps.at(-1)!.push(t.words);
+  }
+  return gaps.map((g) => g.join(' '));
+}
+
 function brickDefects(block: string, texts: readonly Said[], own: readonly Brick[]): string[] {
   const label = labelDrawn(block);
-  const gaps = texts.flatMap((t, i) =>
-    t.role === 'badge' && t.words.startsWith('gap ') ? [`${t.words} ${texts[i + 1]?.words}`] : [],
-  );
-  // A title drawn on two lines is read by its first one.
+  const gaps = gapsDrawn(texts);
   const held = own.filter((b) => b.status === 'gap').map((b) => escapeXml(`${badgeLabel(b)} ${b.title}`));
-  const wrong = gaps.length !== held.length || gaps.some((g, i) => !held[i]!.startsWith(g));
   const squares = [...block.matchAll(/<rect [^>]*width="20" height="22"[^>]*>/g)].map(
     (m) => DRAWN_AS.get(look(m[0])) ?? 'unknown',
   );
   const statuses = own.map((b) => b.status);
   return [
-    ...(wrong ? [`names "${gaps.join('; ')}", and its bricks hold "${held.join('; ')}"`] : []),
+    ...(gaps.join('; ') === held.join('; ')
+      ? []
+      : [`names "${gaps.join('; ')}", and its bricks hold "${held.join('; ')}"`]),
     // The label is what keeps two pull requests on two bricks of the practice from merging into a wrong card.
     ...own
       .filter((b) => !label.includes(escapeXml(brickWords(b))))

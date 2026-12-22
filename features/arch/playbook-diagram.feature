@@ -200,6 +200,15 @@ Feature: the view of the playbook says, card by card, what the standard links an
       When one branch turns the brick "fx-build-gap" "ready" and another the brick "fx-check-core" "gap Z-1", each regenerating the playbook view
       Then git merges the playbook view into what the merged files give
 
+    Scenario: a card says its links, then its squares, then its gaps
+      Given the files of the playbook view of the synthetic model
+      Then the card of "skills" draws "Needs", its squares and "gap Z-11" from top to bottom
+
+    Scenario: the links of a card follow the order of the cards, not the order of the file
+      Given the files of the playbook view, as committed
+      When the edges of the playbook copy are written in the reverse order
+      Then the playbook view of the copy is the committed one
+
     Scenario: eighteen bricks of one practice stand on one row
       Given the files of the playbook view of the synthetic model
       When 17 ready bricks more cite "Capture intent"
@@ -217,6 +226,8 @@ Feature: the view of the playbook says, card by card, what the standard links an
       Then the card of "skills" draws "gap Z-11", then "A gap of build whose title takes a second"
       And the card of "skills" draws "A gap of build whose title takes a second", then "line"
       And the reading of the committed playbook view against the bricks finds nothing
+      When the card of "skills" in the committed playbook view loses "line"
+      Then the reading of the playbook view against the bricks refuses it, because 'docs/diagrams/playbook.svg: Skills names "gap Z-11 A gap of build whose title takes a second; gap Z-2 A second gap of build", and its bricks hold "gap Z-11 A gap of build whose title takes a second line; gap Z-2 A second gap of build"'
 
     Scenario: the committed view says of each practice what its bricks give
       Given the files of the playbook view, as committed
@@ -258,7 +269,8 @@ Feature: the view of the playbook says, card by card, what the standard links an
         | case          | edit                                                | drawn                                                         |
         | another id    | says "gap Z-1" for "gap Z-2"                        | gap Z-11 A gap of build; gap Z-1 A second gap of build        |
         | another title | says "A gap of ask" for "A second gap of build"     | gap Z-11 A gap of build; gap Z-2 A gap of ask                 |
-        | a gap lost    | loses "gap Z-2"                                     | gap Z-11 A gap of build                                       |
+        | a title cut   | says "A second gap" for "A second gap of build"     | gap Z-11 A gap of build; gap Z-2 A second gap                 |
+        | a gap lost    | loses "gap Z-2"                                     | gap Z-11 A gap of build A second gap of build                 |
 
     Scenario Outline: a block whose label names a brick with another <part> is refused
       Given the files of the playbook view of the synthetic model

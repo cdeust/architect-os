@@ -14,7 +14,15 @@ import {
 import { RIGHT } from '../support/card-kit.js';
 import { loadSyntheticModel } from '../support/diagram-model.js';
 import { PAPER, PORTRAIT } from '../support/paper-kit.js';
-import { addReady, blocks, brick, copyOf, made, type PlaybookCopy } from '../support/playbook-copy.js';
+import {
+  addReady,
+  blocks,
+  brick,
+  copyOf,
+  made,
+  playbookJson,
+  type PlaybookCopy,
+} from '../support/playbook-copy.js';
 import {
   COVERAGE_LOOK,
   NOTHING,
@@ -349,6 +357,28 @@ Then(
     assert.equal(texts[texts.indexOf(first) + 1], second, texts.join('\n'));
   },
 );
+
+Then(
+  'the card of {string} draws {string}, its squares and {string} from top to bottom',
+  function (id: string, first: string, last: string) {
+    const card = blocks(copyOf(this).svg).get(id)!;
+    const top = (shape: string) => Number(/ y="(\d+)"/.exec(shape)![1]);
+    const square = /<rect [^>]*width="20" height="22"/.exec(card)![0];
+    const tops = [lineOf(card, first), square, lineOf(card, last)].map(top);
+    assert.deepEqual(
+      tops,
+      tops.toSorted((a, b) => a - b),
+    );
+  },
+);
+
+When('the edges of the playbook copy are written in the reverse order', function () {
+  (playbookJson(copyOf(this))['edges'] as unknown[]).reverse();
+});
+
+Then('the playbook view of the copy is the committed one', function () {
+  assert.equal(made(copyOf(this)), copyOf(this).svg);
+});
 
 // The script, the type and the moving facts.
 
