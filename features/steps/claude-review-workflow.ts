@@ -9,14 +9,14 @@ import { GATE_ENTRIES, GATE_RUN_CALL } from './workflows.js';
 /**
  * The guards of the review job of `.github/workflows/claude-review.yml` (docs/infrastructure.md, "The Claude review"),
  * read from the parsed workflow. The job runs the official mode of `anthropics/claude-code-action`
- * (examples/pr-review-comprehensive.yml at 4411a9e9, v1.0.290: `track_progress`, the comment tools of the action), and
+ * (examples/pr-review-comprehensive.yml at 92108e37: `track_progress`, the comment tools of the action), and
  * this repository keeps it stricter: Claude Code restricted by managed settings and a hook that guards each comment,
  * installed by a trusted step from the commit of the run; no shell; a diff written by a trusted step; the action
- * pinned once for the three workflows that use it. The budget job and the step names stay, since the resolver and
+ * pinned once for the four workflows that use it. The budget job and the step names stay, since the resolver and
  * scripts/ci_review_budget.py read them.
  */
 const WORKFLOW = '.github/workflows/claude-review.yml';
-const ACTION_PIN = 'anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c';
+const ACTION_PIN = 'anthropics/claude-code-action@92108e372b32161ccd627db3f850fe4b36e58a10';
 
 const Scalar = z.union([z.string(), z.number(), z.boolean()]);
 const Step = z.strictObject({
@@ -406,11 +406,11 @@ const BREAKS: Record<string, (yaml: string) => string> = {
     );
   },
   'with an action on a branch': (yaml) =>
-    at(yaml, 'claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c', 'claude-code-action@v1'),
+    at(yaml, 'claude-code-action@92108e372b32161ccd627db3f850fe4b36e58a10', 'claude-code-action@v1'),
   'with the older pin': (yaml) =>
     at(
       yaml,
-      'claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c',
+      'claude-code-action@92108e372b32161ccd627db3f850fe4b36e58a10',
       'claude-code-action@4fa93a88de49bbef68b10eb15aabedf28ca0e1ed',
     ),
   'that prints the full output': (yaml) =>
@@ -700,7 +700,7 @@ Then("the review's managed settings {} are rejected", function (kind: string) {
  *
  * Why a proof: Claude Code refuses to start under `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` on Linux without bubblewrap
  * (run 45771449067), and the action installs it only when `allowed_non_write_users` is set, in a step that may fail
- * (action.yml at 4411a9e9, "Install subprocess isolation dependencies"). The proof removes the cause of that recorded
+ * (action.yml at 92108e37, "Install subprocess isolation dependencies"). The proof removes the cause of that recorded
  * failure, and stops a runner without a working bubblewrap before the model is called. Keeping a credential from a subprocess is Claude
  * Code's. Why a mode: from v1.0.290 the action starts a session in auto mode unless one of several inputs is set
  * (`defaultsToAutoMode`, src/modes/permission-mode.ts).
@@ -754,7 +754,7 @@ const BOTS = 'claude[bot],chatgpt-codex-connector[bot],dependabot[bot],aos-livra
  * out, the command that installs it, the names of the steps, and every input of the action to the letter, but the
  * text of its prompt: whether the action has a prompt is written, and a prompt is a text that is not empty. The name selects
  * the entry, never the contents: a file cannot choose what it is compared with. The action keeps the last permission
- * mode it is given, in either spelling (`lastPermissionMode`, base-action/src/parse-sdk-options.ts at 4411a9e9), so
+ * mode it is given, in either spelling (`lastPermissionMode`, base-action/src/parse-sdk-options.ts at 92108e37), so
  * the arguments are compared whole, never searched.
  */
 export const ACTIONS: Record<
