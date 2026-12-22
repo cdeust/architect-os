@@ -108,7 +108,8 @@ export function cardLines(y: number, number: number, s: Said, b: Body): string[]
     box(CARD + 3, y + 7, CARD_W, b.height, 22, PAPER.shadow),
     box(CARD, y, CARD_W, b.height, 22, b.sheet, { stroke: PAPER.hair }),
     disc(AXIS, y + 44, 25, PAPER.sheet, b.ink, 3.5),
-    text(AXIS, y + 52, 'brick-name', String(number), b.ink, 'middle'),
+    // Two digits of the serif would run on the disc.
+    text(AXIS, y + 52, number > 9 ? 'legend' : 'brick-name', String(number), b.ink, 'middle'),
     ...arrow(AXIS + 30, CARD - 5, y + 44, b.ink),
     ...(b.answers ? arrow(CARD - 5, AXIS + 20, foot - 40, b.ink) : []),
     ...(b.sealed ? seal(AXIS, y + 92) : []),

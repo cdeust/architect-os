@@ -1,31 +1,30 @@
 {
   "title": "The practices of the playbook, and what architect-os builds of each",
   "subtitle": "The dependency graph of the playbook's practices (its figure 3, p. 9), each block coloured by the bricks of ours that cite it; an n/a brick is left out of the ready count",
-  "desc": "Each practice of Anthropic's AI-native SDLC playbook is one block, at the depth its required predecessors give it, entry points at the top; an arrow goes from a practice to the one it comes before, solid when the playbook requires it, dashed when it only helps. Each block says how many of the bricks that cite the practice are ready and names the gap of each brick that is one: covered when no brick is a gap, partial when one is, not applicable when every brick is n/a. Every word of coverage is computed from the brick files.",
+  "desc": "One card per practice of Anthropic's AI-native SDLC playbook, entry points first, then by how many required steps come before it, then the practices no dependency graph draws. Each card names what the playbook requires before the practice and what only helps it, each with the number of its card; then a square per brick that cites the practice, how many are ready, and each gap with the title of its brick: covered when no brick is a gap, partial when one is, not applicable when every brick is n/a. Every word of coverage is computed from the brick files.",
   "figure": { "number": 3, "page": "p. 9" },
   "outside": "In the playbook, drawn in no dependency graph",
   "beyond": "bricks cite no practice of the playbook: they are beyond it, and the catalogue, architecture.svg, draws them",
   "practices": [
-    { "id": "capture-intent", "name": "Capture intent", "pages": "p. 11-13", "entry": true, "slot": 0 },
-    { "id": "claude-md", "name": "CLAUDE.md", "pages": "p. 23-24", "entry": true, "slot": 1 },
-    { "id": "plan-mode", "name": "Plan mode", "pages": "p. 19-21", "entry": true, "slot": 2 },
-    { "id": "feedback-loop", "name": "Feedback loop", "pages": "p. 31-33", "entry": true, "slot": 3 },
-    { "id": "hooks", "name": "Hooks", "pages": "p. 40-43", "entry": true, "slot": 5 },
-    { "id": "skills", "name": "Skills", "pages": "p. 25-26", "entry": false, "slot": 1 },
-    { "id": "subagents", "name": "Subagents", "pages": "p. 27-29", "entry": false, "slot": 2 },
-    { "id": "evals", "name": "Evals", "pages": "p. 34-35", "entry": false, "slot": 3 },
-    { "id": "pr-review", "name": "PR review", "pages": "p. 37-39", "entry": false, "slot": 4 },
+    { "id": "capture-intent", "name": "Capture intent", "pages": "p. 11-13", "entry": true },
+    { "id": "claude-md", "name": "CLAUDE.md", "pages": "p. 23-24", "entry": true },
+    { "id": "plan-mode", "name": "Plan mode", "pages": "p. 19-21", "entry": true },
+    { "id": "feedback-loop", "name": "Feedback loop", "pages": "p. 31-33", "entry": true },
+    { "id": "hooks", "name": "Hooks", "pages": "p. 40-43", "entry": true },
+    { "id": "skills", "name": "Skills", "pages": "p. 25-26", "entry": false },
+    { "id": "subagents", "name": "Subagents", "pages": "p. 27-29", "entry": false },
+    { "id": "evals", "name": "Evals", "pages": "p. 34-35", "entry": false },
+    { "id": "pr-review", "name": "PR review", "pages": "p. 37-39", "entry": false },
     {
       "id": "requirements-design",
       "name": "Requirements & design",
       "pages": "p. 15-17",
-      "entry": false,
-      "slot": 1
+      "entry": false
     },
-    { "id": "ci-cd", "name": "CI/CD", "pages": "p. 44-46", "entry": false, "slot": 4 },
-    { "id": "closing-the-loop", "name": "Closing the loop", "pages": "p. 48-51", "entry": false, "slot": 3 },
-    { "id": "auto-mode", "name": "Auto mode", "pages": "p. 21", "entry": false },
-    { "id": "claude-on-call", "name": "Claude on call", "pages": "p. 51-52", "entry": false }
+    { "id": "ci-cd", "name": "CI/CD", "pages": "p. 44-46", "entry": false },
+    { "id": "closing-the-loop", "name": "Closing the loop", "pages": "p. 48-51", "entry": false },
+    { "id": "auto-mode", "name": "Auto mode", "pages": "p. 21", "entry": false, "outside": true },
+    { "id": "claude-on-call", "name": "Claude on call", "pages": "p. 51-52", "entry": false, "outside": true }
   ],
   "edges": [
     { "from": "capture-intent", "to": "requirements-design", "kind": "requires" },
