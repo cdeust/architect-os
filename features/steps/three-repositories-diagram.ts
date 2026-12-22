@@ -11,6 +11,7 @@ import {
   togetherView,
   writeTogetherImage,
 } from '../support/three-repositories-image.js';
+import { putAt } from '../support/json-path.js';
 import type { ArchitectWorld } from '../support/world.js';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 
@@ -64,11 +65,7 @@ Then(
 );
 
 When(/^its "([^"]+)" becomes (.+)$/, function (path: string, value: string) {
-  const keys = path.split('.');
-  const last = keys.pop()!;
-  const holder = keys.reduce((at, key) => at[key] as Json, filesOf(this).file as Json);
-  assert.ok(typeof holder === 'object', `the file has no ${path}`);
-  holder[last] = JSON.parse(value) as unknown;
+  putAt(filesOf(this).file, path, value);
 });
 
 // The whole of the reason, quotes included: {string} would stop at the first one.

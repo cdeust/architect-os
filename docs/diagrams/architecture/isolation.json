@@ -1,0 +1,75 @@
+{
+  "kicker": "ARCHITECT-OS \u00b7 THE SIX SANDBOX PROFILES",
+  "title": "What each session may touch",
+  "subtitle": "The host starts each session in a sandbox, under one of six profiles. A card says what its profile opens and what it closes, each with the exact value in the file. The last card says what is closed to all six.",
+  "desc": "One card for each of the six sandbox profiles, builder, reviewer, checker, worker, module and codebase. Each card says what the session may write, what it may read and not change, what is closed to it, what it reaches on the network, and the variable under which it receives a token, which is never the key of the provider. A last card lists the paths closed to all six. Each path, address and variable is read from the files of packages/sandbox/profiles.",
+  "profiles": [
+    {
+      "id": "builder",
+      "title": "Writes the code",
+      "role": "A session that builds one step in its own worktree. The host keeps the Git metadata and commits."
+    },
+    {
+      "id": "reviewer",
+      "title": "Reviews the code",
+      "role": "A session that reads the change and reports. It can edit nothing it reviews."
+    },
+    {
+      "id": "checker",
+      "title": "Runs a check",
+      "role": "A command the step names, run by the host after a build. No model."
+    },
+    {
+      "id": "worker",
+      "title": "Does one task",
+      "role": "The agent worker of one task of the MCP platform."
+    },
+    {
+      "id": "module",
+      "title": "Serves the tools",
+      "role": "A module of the MCP platform, started by the gateway."
+    },
+    {
+      "id": "codebase",
+      "title": "Maps the repository",
+      "role": "The pinned Codebase, started by the host. It writes its graph, never the repository."
+    }
+  ],
+  "common": {
+    "title": "Closed to all six",
+    "role": "Reading is open everywhere else on the disk. Writing is open only where a card says so."
+  },
+  "words": {
+    "${worktree}": "its working folder",
+    "${config}": "its own settings folder",
+    "${tmp}": "its own temporary folder",
+    "${graph}": "a private folder for its graph",
+    "${inputs}": "the files the check is given",
+    "${repo}/.git": "Git metadata",
+    "${worktree}/.git": "Git metadata",
+    "${worktree}/.claude/settings.json": "the project settings of Claude Code",
+    "${worktree}/.claude/settings.local.json": "the project settings of Claude Code",
+    "${worktree}/steps": "the records of the steps",
+    "${worktree}/reflection": "the known errors of the loop",
+    "${config}/settings.json": "its own permission rules",
+    "${worktree}/.mcp.json": "the list of its MCP servers",
+    "${worktree}/.claude": "the Claude Code folder of its project",
+    "/tmp/claude": "the temporary folder sessions would share",
+    "/private/tmp/claude": "the temporary folder sessions would share",
+    "${runtime}/cache": "the cache of the runtime",
+    "${runtime}/state": "the state of the runtime",
+    "registry.npmjs.org": "the public npm registry",
+    "${home}/.config/architect-os": "the authority files of the host",
+    "${sandboxes}": "the folders of the other sessions",
+    "${home}/.npm": "your npm cache",
+    "${runtime}/run": "the runs in progress",
+    "${home}/.ssh": "your SSH, AWS and GPG keys",
+    "${home}/.aws": "your SSH, AWS and GPG keys",
+    "${home}/.gnupg": "your SSH, AWS and GPG keys",
+    "${home}/.config/gh": "your GitHub login",
+    "${home}/.npmrc": "your saved npm and network logins",
+    "${home}/.netrc": "your saved npm and network logins",
+    "${home}/.claude": "your own Claude Code",
+    "${home}/.claude.json": "your own Claude Code"
+  }
+}

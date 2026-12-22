@@ -5,33 +5,17 @@ Feature: the image of the profiles is produced from the profile files, the image
   reading, and the gate holds it equal to the files; the image of the architecture shows who starts what and what holds the
   credential, and the reviewer of each change reads it.
 
-  docs/diagrams/isolation-profiles.svg is produced whole: one function (features/support/isolation-rows.ts) writes, from
-  the six files of packages/sandbox/profiles, a complete image: its title and description, for each profile its role,
-  the paths it opens for writing (allowWrite), the paths it closes for writing (denyWrite), the hosts its network list
-  allows, the variables of its environment whose value holds the token of a session or of a task, and the count of the
-  paths denied for reading, once when the six lists are the same, else one per profile. The guarantee is the equality:
-  the first scenarios require the whole file to equal what the function produces from the files of the tree, and a
-  difference is refused with the command that regenerates (after a build, since the command imports the built package of
-  packages/sandbox); nothing in the file is written by hand. The rules below show what the function does with the text
-  it writes: it escapes it, it wraps a long list by one rule, it names a token variable and not its value, and it
-  refuses to produce a file in which a text does not fit the room of its line. Two numbers are kept apart: the room of a
-  line of a list (112 characters) and the longest item (110, the room of a line less the two characters of the separator
-  " ·" that may follow an item).
+  docs/diagrams/isolation-profiles.svg is produced whole: one function (features/support/isolation-image.ts) writes it
+  from the six files of packages/sandbox/profiles and from docs/diagrams/architecture/isolation.json, which holds the
+  sentences of the view and the plain words of an exact value. One card per profile says what its session may write, what
+  it may read and not change, what is closed to it, the hosts it reaches and the variables that carry a token; a last
+  card says what is closed to all six. Three guarantees. The committed file is, byte for byte, what the function gives.
+  Read back by another code (features/support/isolation-reading.ts), each card holds the values of its profile file and
+  no other, each under its own section. And a profile the function cannot say in full is refused by name: a port or a
+  token it does not know, a value wider than its card.
 
-  All its texts are declared in one list of monospace families, and the width of a text is taken as its count of
-  characters times a factor of the size it is drawn at; each text carries its own size. The refusal is shown for each
-  kind of text the function draws: the title (17 px), the subtitle (12.5 px), the header and the role (12 px), a line of
-  a list and the sentence of the denied reads (11 px), and the name of a profile (12 px) and the label of a list (11 px)
-  against the column that holds them. The title, the subtitle, the header and the role are shown through the image
-  itself: a constant of that kind, too long for its room, refuses the production of the image. That each text of the
-  produced image carries the family the measure assumes and a size, and that each kind is drawn at the size it is
-  measured with, is shown on the produced image.
-
-  Read by the reviewer of each change, and shown by no scenario: that the function starts no process; that the factor
-  (0.62) is stated in the support file with the render that established it; and what that render covers: Menlo, named
-  alone, the generic monospace and the whole list, all drawn in Menlo. The factor is above its measure; the comment of
-  the support file says that ui-monospace, the first family of the list, and SF Mono, Consolas and DejaVu Sans Mono
-  were not measured, and that a family wider than the factor draws past the room.
+  Not shown: that the plain words say what a path is. They are written by hand, stand over the exact value, and are read
+  by the reviewer of each change.
 
   `npm run diagram:isolation` calls one function of the support file; a scenario runs that function on a temporary
   copy of the profiles and of the folder of diagrams, lists the whole copy, directories as well as files, with what
@@ -59,135 +43,142 @@ Feature: the image of the profiles is produced from the profile files, the image
 
   It is under features/arch, which the mutation profile leaves out; why is written in cucumber.mjs.
 
-  Rule: the generated image is exactly what the profiles give
+  Rule: the committed view is what the profiles give
 
-    Scenario: the committed image is what the six committed profile files give
+    Scenario: the committed view is what the six committed profile files give
       Given the six committed profile files of packages/sandbox
       And the text of the committed file "docs/diagrams/isolation-profiles.svg"
-      Then the generated image is what the six profiles give
+      Then the view of the profiles is what its files give
+      And the view of the profiles, read back, says what each profile file gives
 
-    Scenario: the image produced twice from the same files is the same bytes
-      Given the six committed profile files of packages/sandbox
-      Then the image produced a second time from the same files is the same bytes
-
-    Scenario: a profile that gains a write path, the generated file unchanged, is refused
+    Scenario: a profile that gains a write path, the view unchanged, is refused
       Given the six committed profile files of packages/sandbox
       And the text of the committed file "docs/diagrams/isolation-profiles.svg"
       When the profile "reviewer" gains "${repo}/.git/objects" in its "writes" list
-      Then the generated image is refused for exactly
-        | the file is not what the profiles give, first difference at line 26; regenerate with: npm run diagram:isolation |
+      Then the view of the profiles is not what its files give
+      And the view of the profiles, read back, is refused for exactly 'reviewer, May write: draws "${config}, ${tmp}", and its profile gives "${config}, ${tmp}, ${repo}/.git/objects"'
 
-    Scenario: the generated file edited by hand is refused
+    Scenario Outline: a view edited by hand is refused: <edit>
       Given the six committed profile files of packages/sandbox
       And the text of the committed file "docs/diagrams/isolation-profiles.svg"
-      When the text "${worktree} · ${config} · ${tmp}</tspan>" is replaced by "${worktree} · ${config} · ${tmp} · ${home}/.npm</tspan>"
-      Then the generated image is refused for exactly
-        | the file is not what the profiles give, first difference at line 14; regenerate with: npm run diagram:isolation |
-
-  Rule: what the function writes
-
-    Scenario: what a profile gains is written escaped
-      Given the six committed profile files of packages/sandbox
-      When the profile "checker" gains "${tmp}/a&b<c>\"d'" in its "writes" list
-      Then the image written for the profiles says "${tmp}/a&amp;b&lt;c&gt;&quot;d&apos;"
-      And the image written for the profiles does not say "a&b"
-
-    Scenario: a variable of the environment that holds a token is written by its name, not by its value
-      Given the six committed profile files of packages/sandbox
-      When the profile "checker" gains "OPENAI_API_KEY" in its "token" list
-      Then the image written for the profiles says ">OPENAI_API_KEY</tspan>"
-      And the image written for the profiles does not say "${sessionToken}"
-
-    Scenario: a long list wraps on several lines, none longer than the room of a line
-      Given the six committed profile files of packages/sandbox
-      When the profile "reviewer" gains 12 write paths
-      Then no line of a list of the image written is longer than the room of a line
-      And the image written for the profiles says "${tmp}/path-number-11</tspan>"
-
-    Scenario: an item one character longer than the longest item is refused, because with the separator that may follow it the line would pass its room
-      Given the six committed profile files of packages/sandbox
-      When the profile "reviewer" gains a write path one character over the longest item
-      Then the image is refused because an item is longer than the longest item, the one character over
-
-    Scenario: an item as long as the longest item is drawn, on a line of its own
-      Given the six committed profile files of packages/sandbox
-      When the profile "reviewer" gains a write path as long as the longest item
-      Then no line of a list of the image written is longer than the room of a line
-      And the item is drawn on a line of its own
-
-    Scenario: the sentence of the denied reads is refused when it does not fit its line
-      Given the six committed profile files of packages/sandbox
-      When each of the six profiles gains 1000 paths denied for reading
-      Then the image is refused because the sentence of the denied reads does not fit its line
-
-  Rule: the room of a text is computed for the size it is drawn at
-
-    # The kind "line" is a line of a list: its room, 112, holds an item of at most 110 and the separator " ·" that may
-    # follow it.
-    # The longest item, 110, is the one of the scenarios above.
-
-    Scenario Outline: a text is drawn whole up to its room and refused one character past it
-      Then a text of kind <kind> of <room> characters is drawn whole
-      And a text of kind <kind> of <over> characters is refused saying "a text of kind <kind> does not fit its line (<over> characters, <room> at most at <size> px)"
+      When the text "<from>" is replaced by "<to>"
+      Then the view of the profiles is not what its files give
+      And the view of the profiles, read back, is refused for exactly '<reason>'
 
       Examples:
-        | kind     | size | room | over |
-        | title    | 17   | 88   | 89   |
-        | subtitle | 12.5 | 120  | 121  |
-        | header   | 12   | 111  | 112  |
-        | role     | 12   | 111  | 112  |
-        | line     | 11   | 112  | 113  |
-        | denied   | 11   | 121  | 122  |
-        | name     | 12   | 13   | 14   |
-        | label    | 11   | 8    | 9    |
+        | edit                              | from                           | to                              | reason                                                                                      |
+        | a card taken out                  | id=\"profile-checker\"         | id=\"checker\"                  | checker has no card                                                                         |
+        | a host left out                   | >registry.npmjs.org</text>     | ></text>                        | builder, Reaches: draws "127.0.0.1:${authProxyPort}, ", and its profile gives "127.0.0.1:${authProxyPort}, registry.npmjs.org" |
 
-    Scenario Outline: the image passes each of its constants through the measure of its own kind
+    Scenario: a section renamed by hand is refused, for the values it takes away and for the name it adds
       Given the six committed profile files of packages/sandbox
-      Then the image with a <kind> of <room> characters is produced and holds it whole
-      And the image with a <kind> of <over> characters is refused saying "a text of kind <kind> does not fit its line (<over> characters, <room> at most at <size> px)"
+      And the text of the committed file "docs/diagrams/isolation-profiles.svg"
+      When the text ">Receives a token as</text>" is replaced by ">Receives a key as</text>"
+      Then the view of the profiles, read back, is refused for exactly
+        | builder, Receives a token as: draws "", and its profile gives "ANTHROPIC_API_KEY" |
+        | builder has a section "Receives a key as" no list of a profile gives               |
+
+  Rule: each card says its profile in full
+
+    Scenario Outline: what a profile gains is drawn under its own section: <list>
+      Given the six committed profile files of packages/sandbox
+      When the profile "checker" gains "<value>" in its "<list>" list
+      Then the card "checker" they give says "<value>" under "<section>"
+      And the view they give says what each profile file gives
 
       Examples:
-        | kind     | size | room | over |
-        | title    | 17   | 88   | 89   |
-        | subtitle | 12.5 | 120  | 121  |
-        | header   | 12   | 111  | 112  |
-        | role     | 12   | 111  | 112  |
+        | list         | value                      | section              |
+        | writes       | ${worktree}                | May write            |
+        | reads        | ${config}                  | May read, not change |
+        | closes       | ${worktree}/.git           | Cannot write         |
+        | denied reads | /private/etc               | Cannot read          |
+        | reaches      | 127.0.0.1:${brokerPort}    | Reaches              |
 
-  Rule: the produced image gives every text a family and a size
-
-    Scenario: every text element of the image carries a size, in the family the measure assumes
+    Scenario: a path one profile stops closing leaves the last card and is said by each of the five others
       Given the six committed profile files of packages/sandbox
-      Then every text element of the image written carries a size and the family the measure assumes
+      When the profile "worker" loses "${home}/.ssh" from its "denied reads" list
+      Then the card "builder" they give says "${home}/.ssh" under "Cannot read"
+      And the card "worker" they give has no section "Cannot read"
+      And the view they give says what each profile file gives
 
-    Scenario: a family or a size set on a tspan of the produced image is refused
+    Scenario: a value the words do not hold is drawn by itself, escaped
       Given the six committed profile files of packages/sandbox
-      Then the produced image with a font-family on one of its tspan is refused
-      And the produced image with a font-size on one of its tspan is refused
+      When the profile "checker" gains "${tmp}/a&b<c>'d" in its "writes" list
+      Then the view they give says ">${tmp}/a&amp;b&lt;c&gt;&apos;d</text>"
+      And the view they give does not say "a&b"
 
-    Scenario Outline: a kind of text is drawn at the size it is measured with
+    Scenario: a token is said by the name of its variable and by what it is, never by its value
+      The variable of a session is ANTHROPIC_API_KEY, which reads like the key of the provider. The card says it is not.
       Given the six committed profile files of packages/sandbox
-      Then every text of kind <kind> of the image written is drawn at the size its measure says
+      When the profile "checker" sets "OPENAI_API_KEY" to "${taskToken}"
+      Then the card "checker" they give says "OPENAI_API_KEY" under "Receives a token as"
+      And the card "builder" they give says "ANTHROPIC_API_KEY" under "Receives a token as"
+      And the view they give says ">a session token, not the key of the provider</text>"
+      And the view they give says ">a task token, not the key of the provider</text>"
+      And the view they give does not say "Token}"
+
+    Scenario Outline: a loopback port is said by what stands behind it: <hop>
+      Given the six committed profile files of packages/sandbox
+      Then the view they give says ">the <hop>, on this machine</text>"
 
       Examples:
-        | kind     |
-        | title    |
-        | subtitle |
-        | header   |
-        | role     |
-        | line     |
-        | denied   |
-        | name     |
-        | label    |
+        | hop        |
+        | host proxy |
+        | broker     |
+        | gateway    |
+
+  Rule: what the view cannot say in full is refused, by its name
+
+    Scenario: a port the view does not know is refused
+      Given the six committed profile files of packages/sandbox
+      When the profile "module" gains "127.0.0.1:${otherPort}" in its "reaches" list
+      Then the view of the profiles is refused, because 'module.json: reaches 127.0.0.1:${otherPort}, a port this view does not know'
+
+    Scenario: a token the view does not know is refused
+      Given the six committed profile files of packages/sandbox
+      When the profile "module" sets "SPARE" to "Bearer ${providerToken}"
+      Then the view of the profiles is refused, because 'module.json: SPARE carries ${providerToken}, a token this view does not know'
+
+    Scenario: a value as wide as its card is drawn, and one character more is refused
+      Given the six committed profile files of packages/sandbox
+      When the profile "module" gains "/a-path-of-forty-two-characters-in-all-000" in its "writes" list
+      Then the card "module" they give says "/a-path-of-forty-two-characters-in-all-000" under "May write"
+      When the profile "module" gains "/a-path-of-forty-two-characters-in-all-0000" in its "writes" list
+      Then the view of the profiles is refused, because 'isolation-profiles.svg: a word of "/a-path-of-forty-two-characters-in-all-0000" does not fit its room'
+
+    Scenario: words that are not JSON are refused
+      Given the six committed profile files of packages/sandbox
+      When the words of the profiles are the text "{"
+      Then the view of the profiles is refused, because 'isolation.json: the file is not an object'
+
+    Scenario Outline: broken words are refused: <defect>
+      Given the six committed profile files of packages/sandbox
+      When the words of the profiles have "<path>" at <value>
+      Then the view of the profiles is refused, because '<reason>'
+
+      Examples:
+        | defect                               | path               | value           | reason                                                                                                     |
+        | a key the schema does not hold       | mood               | "calm"          | isolation.json: the file has an unknown key "mood"                                                         |
+        | a card with no role                  | profiles.0.role    | ""              | isolation.json: profiles[0].role is not a one-line text                                                    |
+        | a token typed on a card              | profiles.0.token   | "none"          | isolation.json: profiles[0] has an unknown key "token"                                                     |
+        | a profile that does not exist        | profiles.0.id      | "root"          | isolation.json: profiles[0].id is not one of builder, reviewer, checker, worker, module, codebase           |
+        | a profile named twice                | profiles.1.id      | "builder"       | isolation.json: profiles is not builder, reviewer, checker, worker, module, codebase, once each, in this order |
+        | words for a value no profile holds   | words./etc/passwd  | "a system file" | isolation.json: words names "/etc/passwd", which no profile holds                                          |
+        | a value with empty words             | words./tmp/claude  | ""              | isolation.json: words./tmp/claude is not a one-line text                                                   |
+        | a last card without its title        | common.title       | ""              | isolation.json: common.title is not a one-line text                                                        |
+        | a title wider than its card          | profiles.0.title   | "Writes the code, and then some more of it" | docs/diagrams/isolation-profiles.svg: an edge of a rect runs on "Writes the code, and then some more of it" |
 
   Rule: the script writes that one file and a second run changes nothing
 
     Scenario: the function the script calls writes the one file, then changes nothing
       Given the six committed profile files of packages/sandbox
-      And a temporary copy of the repository holding the six profiles and a folder of diagrams
+      And a temporary copy of the repository holding the six profiles, the words of their view and a folder of diagrams
       Then the copy listed before the runs holds exactly
         | docs/                                    |
         | docs/diagrams/                          |
         | docs/diagrams/architecture.svg          |
+        | docs/diagrams/architecture/             |
+        | docs/diagrams/architecture/isolation.json |
         | packages/                               |
         | packages/sandbox/                       |
         | packages/sandbox/profiles/              |

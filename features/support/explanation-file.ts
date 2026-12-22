@@ -88,6 +88,13 @@ const TOKENS = new Map([
 const LOOPBACK = '127.0.0.1:';
 const NO_TOKEN = 'no token';
 
+/** Whether a host of a network list is a port of this machine. */
+export const isLoopback = (domain: string) => domain.startsWith(LOOPBACK);
+/** What a loopback address of a network list reaches; undefined for a port this reader does not know. */
+export const hopOf = (domain: string) => HOPS.get(domain.slice(LOOPBACK.length));
+/** The token a value of an environment carries; undefined for any other value. */
+export const tokenOf = (value: unknown) => TOKENS.get(String(value));
+
 export interface Reach {
   /** What the session reaches on the loopback of the host; `nothing` when its network list is empty. */
   hop: string;
@@ -114,10 +121,10 @@ export function profileReach(text: string | undefined): Reach | undefined {
   const domains = profile.srt?.network?.allowedDomains;
   if (!Array.isArray(domains) || domains.some((d) => typeof d !== 'string')) return undefined;
   const all = domains as string[];
-  const ports = all.filter((d) => d.startsWith(LOOPBACK)).map((d) => HOPS.get(d.slice(LOOPBACK.length)));
-  const hosts = all.filter((d) => !d.startsWith(LOOPBACK));
+  const ports = all.filter(isLoopback).map(hopOf);
+  const hosts = all.filter((d) => !isLoopback(d));
   const key = profile.env?.set?.['ANTHROPIC_API_KEY'];
-  const token = key === undefined ? NO_TOKEN : TOKENS.get(String(key));
+  const token = key === undefined ? NO_TOKEN : tokenOf(key);
   if (ports.length > 1 || ports.includes(undefined) || token === undefined) return undefined;
   return { hop: ports[0] ?? (hosts.length === 0 ? 'nothing' : 'no host process'), hosts, token };
 }

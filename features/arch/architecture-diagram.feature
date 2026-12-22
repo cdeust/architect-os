@@ -198,6 +198,7 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | docs/diagrams/explain/pr-to-main.svg   |
         | docs/diagrams/explain/refused-pass.svg |
         | docs/diagrams/playbook.svg             |
+        | docs/diagrams/isolation-profiles.svg   |
         | docs/diagrams/explain/first-plan.svg   |
 
     Scenario Outline: a view whose text does not read is refused: <defect>
@@ -228,6 +229,7 @@ Feature: the catalogue of the architecture is generated from one file per brick,
         | docs/diagrams/explain/pr-to-main.svg   | 32   | 138  | 8   |
         | docs/diagrams/explain/refused-pass.svg | 32   | 138  | 8   |
         | docs/diagrams/playbook.svg             | 32   | 138  | 8   |
+        | docs/diagrams/isolation-profiles.svg   | 32   | 138  | 8   |
         | docs/diagrams/explain/first-plan.svg   | 32   | 138  | 8   |
 
   Rule: a broken copy of the frame or of a brick is refused, by its name

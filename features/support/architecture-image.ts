@@ -1,5 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { findCredential } from '@architect-os/sandbox';
 import {
   ArchitectureRefused,
@@ -8,6 +7,7 @@ import {
   readModel,
   type Sources,
 } from './architecture-files.js';
+import { writeIfChanged } from './card-view.js';
 import { catalogueImage } from './catalogue-image.js';
 import { explanationImage } from './explanation-image.js';
 import { overviewImage } from './overview-image.js';
@@ -60,19 +60,7 @@ export function architectureImages(sources: Sources): Map<string, string> {
  * explanations when it is missing.
  */
 export function writeArchitectureImages(root: string): string[] {
-  const wrote: string[] = [];
-  for (const [path, next] of architectureImages(loadSources(root))) {
-    const file = join(root, path);
-    let current: string | undefined;
-    try {
-      current = readFileSync(file, 'utf8');
-    } catch {
-      current = undefined;
-    }
-    if (next === current) continue;
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, next);
-    wrote.push(path);
-  }
-  return wrote;
+  return [...architectureImages(loadSources(root))]
+    .filter(([path, next]) => writeIfChanged(root, path, next))
+    .map(([path]) => path);
 }
