@@ -26,6 +26,9 @@ import {
 } from '../support/architecture-copy.js';
 import {
   ARCHITECTURE_DIR,
+  ARCHITECTURE_IMAGE,
+  CATALOGUE_DIR,
+  CATALOGUE_INDEX,
   EXPLAIN_DIR,
   OVERVIEW_IMAGE,
   REGENERATE,
@@ -48,9 +51,12 @@ import { Given, ROOT, Then, When, stored } from './helpers.js';
 function committedViews(): Map<string, string> {
   const svgs = new Map<string, string>();
   for (const path of [
-    join('docs', 'diagrams', 'architecture.svg'),
+    ARCHITECTURE_IMAGE,
+    CATALOGUE_INDEX,
     OVERVIEW_IMAGE,
-    ...readdirSync(join(ROOT, EXPLAIN_DIR)).map((name) => join(EXPLAIN_DIR, name)),
+    ...[CATALOGUE_DIR, EXPLAIN_DIR].flatMap((dir) =>
+      readdirSync(join(ROOT, dir)).map((name) => join(dir, name)),
+    ),
   ])
     svgs.set(path, readFileSync(join(ROOT, path), 'utf8'));
   return svgs;
@@ -72,6 +78,20 @@ Then('the view {string} they give is the committed one', function (path: string)
   const c = copy(this);
   assert.ok(c.svgs.has(path), `no committed view ${path}`);
   assert.equal(views(c).get(path), c.svgs.get(path), STALE);
+});
+
+Then('the committed contents, index and images of the parts are exactly those they give', function () {
+  const c = copy(this);
+  const catalogue = (all: Map<string, string>) =>
+    new Map(
+      [...all].filter(
+        ([path]) => path === ARCHITECTURE_IMAGE || path === CATALOGUE_INDEX || path.startsWith(CATALOGUE_DIR),
+      ),
+    );
+  const [given, committed] = [catalogue(views(c)), catalogue(c.svgs)];
+  // An image of a part frame.json no longer holds would stay behind, linked by nothing.
+  assert.deepEqual([...committed.keys()].sort(), [...given.keys()].sort());
+  for (const [path, text] of given) assert.equal(text, committed.get(path), `${path}: ${STALE}`);
 });
 
 When(
@@ -169,7 +189,7 @@ When('the function of the architecture script is run on that copy, twice', funct
 });
 
 Then(
-  'the first run wrote exactly these views, and created their folder',
+  'the first run wrote exactly these files, and created their folders',
   function (table: { raw(): string[][] }) {
     const expected = table.raw().map(([path]) => path!);
     const [first] = stored<string[][]>(this, 'scriptWrote');
@@ -179,7 +199,10 @@ Then(
       (key) => before!.get(key) !== after!.get(key),
     );
     // The folder that receives a new file changes its own times; nothing else may change.
-    assert.deepEqual(changed.sort(), [...expected, 'docs/diagrams/', 'docs/diagrams/explain/'].sort());
+    assert.deepEqual(
+      changed.sort(),
+      [...expected, 'docs/', 'docs/diagrams/', 'docs/diagrams/catalogue/', 'docs/diagrams/explain/'].sort(),
+    );
   },
 );
 

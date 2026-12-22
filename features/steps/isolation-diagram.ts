@@ -24,6 +24,7 @@ import {
   type Profile,
   type Profiles,
 } from '../support/isolation-image.js';
+import { gitMerge } from '../support/git-merge.js';
 import { cardsOf, isolationDefects } from '../support/isolation-reading.js';
 import { putAt } from '../support/json-path.js';
 import type { ArchitectWorld } from '../support/world.js';
@@ -83,6 +84,25 @@ When(
     items.splice(items.indexOf(item), 1);
   },
 );
+
+// Two branches, one base: each opens one more path in one profile and regenerates the view, which git merges.
+When(
+  'one branch gives {string} to the {string} list of {string} and another gives {string} to that of {string}, each regenerating the view of the profiles',
+  function (first: string, list: ListName, one: string, second: string, other: string) {
+    const branch = (...gains: [name: string, item: string][]) => {
+      const own = structuredClone(templates(this));
+      for (const [name, item] of gains) listOf(own[name as Profile], list).push(item);
+      return isolationImage(own, words(this));
+    };
+    const [ours, theirs] = [branch([one, first]), branch([other, second])];
+    this.state['isolationMerge'] = gitMerge({ base: made(this), ours, theirs });
+  },
+);
+
+Then('git does not merge the view of the profiles', function () {
+  const { status } = stored<{ status: number | null }>(this, 'isolationMerge');
+  assert.ok(status !== null && status > 0, 'git merged the view of the profiles');
+});
 
 When('the profile {string} sets {string} to {string}', function (name: string, key: string, value: string) {
   profileOf(this, name).env.set[key] = value;

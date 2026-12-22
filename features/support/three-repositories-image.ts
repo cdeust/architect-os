@@ -327,7 +327,7 @@ export function togetherImage(t: Together): string {
   const end = tops.at(-1)! + 30;
   const height = foot + 92;
   return [
-    ...paperHead(WIDTH, height, t.title.join(' '), t.desc, {}, PORTRAIT),
+    ...paperHead(WIDTH, height, t.title.join(' '), t.desc, PORTRAIT),
     text(LEFT, 52, 'label', t.kicker, PAPER.quiet),
     ...t.title.map((l, i) => text(LEFT, 112 + 56 * i, 'diagram-title', l, PAPER.title)),
     line(`M${LEFT} 194H170`, PAPER.accent),

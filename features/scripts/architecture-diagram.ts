@@ -5,8 +5,8 @@ import { ArchitectureRefused, writeArchitectureImages } from '../support/archite
 import { writePlaybookImage } from '../support/playbook-image.js';
 import { writeTogetherImage } from '../support/three-repositories-image.js';
 
-// `npm run diagram:architecture`: writes the views of docs/diagrams/ whole (overview.svg, explain/<id>.svg and the
-// catalogue architecture.svg), from docs/diagrams/architecture/ and the roadmap of docs/technical-reference.md, each
+// `npm run diagram:architecture`: writes the views of docs/diagrams/ whole (overview.svg, explain/<id>.svg, the
+// contents of the catalogue architecture.svg and its parts catalogue/<anchor>.svg) and docs/catalogue.md, from docs/diagrams/architecture/ and the roadmap of docs/technical-reference.md, each
 // only when it differs, and prints the paths it wrote (features/arch/architecture-diagram.feature runs
 // writeArchitectureImages on a copy of them); then the view of the playbook, playbook.svg, from playbook.json and the
 // same bricks (features/arch/playbook-diagram.feature runs writePlaybookImage on a copy); then the view the three

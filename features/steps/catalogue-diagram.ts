@@ -1,21 +1,11 @@
 import assert from 'node:assert/strict';
-import {
-  type Copy,
-  type Json,
-  brick,
-  card,
-  copy,
-  views,
-  brickFiles,
-  wordOf,
-} from '../support/architecture-copy.js';
-import { ARCHITECTURE_IMAGE } from '../support/architecture-image.js';
+import { type Copy, type Json, copy, views, brickFiles, wordOf } from '../support/architecture-copy.js';
+import { ARCHITECTURE_IMAGE, CATALOGUE_DIR, CATALOGUE_INDEX } from '../support/architecture-image.js';
 import {
   type Box,
-  type DrawnText,
   drawnSheets,
   drawnTexts,
-  textsIn,
+  outlinesOf,
   unescaped,
   readingOf,
   wordsOf,
@@ -23,102 +13,156 @@ import {
 import type { ArchitectWorld } from '../support/world.js';
 import { Then } from './helpers.js';
 
-function catalogueOf(world: ArchitectWorld): string {
-  return views(copy(world)).get(ARCHITECTURE_IMAGE)!;
+// The scenarios of features/arch/architecture-diagram.feature that read what the catalogue draws: its contents, its
+// index and the image of each part, as the files of the copy give them, set against those files and never against the
+// functions that drew them (journals §270 and §414).
+
+const anchorsOf = (c: Copy) => c.frame['anchors'] as Json[];
+
+/** The words of a practice as an image says them, from the file: its name and its pages, or none and its reason. */
+const practiceSaid = (p: Json) =>
+  p['name'] === 'none' ? `none, ${String(p['reason'])}` : `${String(p['name'])}, ${String(p['pages'])}`;
+
+/** The cards of the contents, in their order: the anchor of each, and all it says as a reader reads it. */
+function contentsOf(world: ArchitectWorld): { anchor: string; said: string[] }[] {
+  return views(copy(world))
+    .get(ARCHITECTURE_IMAGE)!
+    .split('<g id="card-')
+    .slice(1)
+    .map((piece) => ({
+      anchor: piece.slice(0, piece.indexOf('"')),
+      // What follows the group is the foot of the image, not the card.
+      said: readingOf(drawnTexts(piece.slice(0, piece.indexOf('</g>')))),
+    }));
 }
 
-// The chapters are read from the catalogue the files give, never from frame.json: a chapter the generator dropped or
-// renamed is seen. Each chapter is its number in its ring, then its name, both in the role of a section title; the
-// kind of a card is not drawn (the ring of the ledger alone has the accent ink) and is read from frame.json.
+const KINDS: Record<string, string> = {
+  'badge: A STATION OF THE LOOP': 'station',
+  'badge: UNDER OR BESIDE THE LOOP': 'band',
+  'badge: THE LEDGER': 'ledger',
+};
+
 Then('the cards of the catalogue are, in order', function (table: { hashes(): Record<string, string>[] }) {
-  const titles = textsIn(catalogueOf(this), 'section-title').map((t) => t.words);
-  const kinds = (copy(this).frame['anchors'] as Json[]).map((a) => String(a['kind']));
-  const cards = kinds.map((kind, i) => ({
-    number: titles[2 * i] ?? '',
-    name: titles[2 * i + 1] ?? '',
-    kind,
+  const cards = contentsOf(this).map(({ said: [number, tag, name] }) => ({
+    number: number!.replace(/^[a-z-]+: /, ''),
+    name: name!.replace('section-title: ', ''),
+    kind: KINDS[tag!],
   }));
-  assert.equal(titles.length, 2 * kinds.length, titles.join(' | '));
   assert.deepEqual(cards, table.hashes());
 });
 
-/** The group of a brick in the catalogue, and how many groups bear its id. */
-function brickGroup(svg: string, id: string): { groups: number; group: string } {
-  return {
-    groups: svg.split(`<g id="brick-${id}" `).length - 1,
-    group: new RegExp(`<g id="brick-${id}" [^>]*>[\\s\\S]*?</g>`).exec(svg)?.[0] ?? '',
-  };
-}
+Then(
+  'the contents the copy gives say of each card its commands, its owners and its practices, from frame.json',
+  function () {
+    const fact = (label: string, values: readonly string[]) =>
+      values.length === 0 ? [] : [`legend: ${label}`, ...values.map((value) => `label: ${value}`)];
+    assert.deepEqual(
+      contentsOf(this).map(({ anchor, said }) => ({ anchor, said: said.slice(3) })),
+      anchorsOf(copy(this)).map((a) => ({
+        anchor: a['id'],
+        said: [
+          ...fact(
+            'Commands',
+            (a['commands'] as string[]).map((command) => `npm run ${command}`),
+          ),
+          ...fact('Held by', a['owners'] as string[]),
+          ...fact('Playbook', (a['practices'] as Json[]).map(practiceSaid)),
+        ],
+      })),
+    );
+  },
+);
 
-/** The lines of one role that follow each other in a sheet, as one text: the lines of a title, or of a text. */
-function runOf(texts: readonly DrawnText[], role: string): string {
-  const start = texts.findIndex((t) => t.role === role);
-  if (start < 0) return '';
-  const end = texts.findIndex((t, i) => i > start && t.role !== role);
-  return texts
-    .slice(start, end < 0 ? undefined : end)
-    .map((t) => t.words)
-    .join(' ');
-}
-
-/** What the catalogue draws for one brick: its group, the sheet of its place, the word of its mark, its title. */
-interface DrawnBrick {
-  groups: number;
-  status: string;
-  sheet: { fill: string; dash: string };
-  word: { words: string; ink: string } | undefined;
-  title: string;
-}
-
-function drawnBrick(svg: string, id: string): DrawnBrick {
-  const { groups, group } = brickGroup(svg, id);
-  const status = /data-status="([^"]+)"/.exec(group)?.[1] ?? '';
-  // The sheet of its place is the first sheet of its group; the second, if any, is its entry in the ledger.
-  const sheet = drawnSheets(group).sheets[0];
-  const word = sheet?.texts.find((t) => t.role === 'badge');
-  return {
-    groups,
-    status,
-    sheet: { fill: sheet?.fill ?? '', dash: sheet?.dash ?? '' },
-    word: word && { words: word.words, ink: word.ink },
-    title: runOf(sheet?.texts ?? [], 'brick-name'),
-  };
-}
-
-/** The look of each mark, said in the feature in literal colours: never read from the kit the generator draws with. */
-type Looks = Map<string, { mark: string; sheet: string; dash: string; ink: string }>;
-
-function looksOf(table: { hashes(): Record<string, string>[] }): Looks {
+/** The image of each part, by the anchor its name says. */
+function partsOf(world: ArchitectWorld): Map<string, string> {
   return new Map(
-    table
-      .hashes()
-      .map((row) => [
-        row['status']!,
-        { mark: row['mark']!, sheet: row['sheet']!, dash: row['dash']!, ink: row['ink']! },
-      ]),
+    [...views(copy(world))]
+      .filter(([path]) => path.startsWith(`${CATALOGUE_DIR}/`))
+      .map(([path, svg]) => [path.slice(CATALOGUE_DIR.length + 1, -'.svg'.length), svg]),
   );
 }
 
 Then(
+  'the index the copy gives opens the image of each part by its name, and each image says its part and its name',
+  function () {
+    const anchors = anchorsOf(copy(this));
+    const links = [
+      ...views(copy(this))
+        .get(CATALOGUE_INDEX)!
+        .matchAll(/^(\d+)\. \[([^\]]+)\]\(([^)]+)\)$/gm),
+    ];
+    assert.deepEqual(
+      links.map(([, number, name, target]) => ({ number, name, target })),
+      anchors.map((a) => ({
+        number: String(a['number']),
+        name: a['name'],
+        target: `diagrams/catalogue/${String(a['id'])}.svg?raw=true`,
+      })),
+    );
+    assert.deepEqual(
+      [...partsOf(this)].map(([anchor, svg]) => {
+        const texts = drawnTexts(svg);
+        const title = texts.filter((t) => t.role === 'diagram-title').map((t) => t.words);
+        return { anchor, kicker: texts[0]?.words, title: title.join(' ') };
+      }),
+      anchors.map((a) => ({
+        anchor: a['id'],
+        kicker: `THE CATALOGUE · PART ${String(a['number'])} OF ${anchors.length}`,
+        title: a['name'],
+      })),
+    );
+  },
+);
+
+/** A group of the images of the parts: the part that draws it, its opening tag and what it holds. */
+interface Drawn {
+  part: string;
+  open: string;
+  piece: string;
+}
+
+/** Every group of the images whose id starts with `prefix`, by the rest of its id: a brick drawn twice has two. */
+function groupsOf(parts: Map<string, string>, prefix: 'brick' | 'beyond'): Map<string, Drawn[]> {
+  const found = new Map<string, Drawn[]>();
+  for (const [part, svg] of parts)
+    for (const m of svg.matchAll(new RegExp(`(<g id="${prefix}-([^"]+)"[^>]*>)([\\s\\S]*?)</g>`, 'g')))
+      found.set(m[2]!, [...(found.get(m[2]!) ?? []), { part, open: m[1]!, piece: m[3]! }]);
+  return found;
+}
+
+// The look of each mark is said in the feature in literal colours: never read from the kit the generator draws with.
+Then(
   'the catalogue the copy gives draws one sheet for every brick file, in the look of its status',
   function (table: { hashes(): Record<string, string>[] }) {
-    const svg = catalogueOf(this);
-    const looks = looksOf(table);
+    const drawn = groupsOf(partsOf(this), 'brick');
+    const looks = new Map(table.hashes().map((row) => [row['status']!, row]));
     const all = brickFiles(copy(this));
     assert.ok(all.some(([, b]) => b['status'] === 'ready'));
-    assert.equal(svg.split('<g id="brick-').length - 1, all.length, 'one group per brick file');
+    assert.deepEqual([...drawn.keys()].sort(), all.map(([id]) => id).sort(), 'one group per brick file');
     for (const [id, b] of all) {
-      const status = b['status'] as string;
-      const look = looks.get(status);
-      assert.ok(look, `no look for ${status}`);
+      const look = looks.get(String(b['status']));
+      assert.ok(look, `no look for ${String(b['status'])}`);
+      const groups = drawn.get(id)!;
+      const { sheets } = drawnSheets(groups[0]!.piece);
+      const word = sheets[0]?.texts.find((t) => t.role === 'badge');
       assert.deepEqual(
-        drawnBrick(svg, id),
+        {
+          groups: groups.length,
+          sheets: sheets.length,
+          mark: /data-status="([^"]+)"/.exec(groups[0]!.open)?.[1],
+          sheet: sheets[0]?.fill,
+          dash: sheets[0]?.dash,
+          word: word?.words,
+          ink: word?.ink,
+        },
         {
           groups: 1,
-          status: look.mark,
-          sheet: { fill: look.sheet, dash: look.dash },
-          word: { words: wordOf(b), ink: look.ink },
-          title: String(b['title']),
+          sheets: 1,
+          mark: look['mark'],
+          sheet: look['sheet'],
+          dash: look['dash'],
+          word: wordOf(b),
+          ink: look['ink'],
         },
         id,
       );
@@ -131,20 +175,19 @@ Then('the copy holds a brick of each status of the table above', function () {
   assert.deepEqual([...statuses].sort(), ['gap', 'n/a', 'next', 'ready']);
 });
 
-// The whole of each brick, read from the image the copy gives and set against its file, never against the generator
-// (journal §270): where each of its sheets stands, and every text drawn on it, in the order a reader reads them. The
-// chapter of a sheet is the band between two rules of the image that holds it, named by the number and the name drawn
-// in it, which must be those frame.json gives its anchor. Its slot is read from the grid the feature states in literal
-// numbers: the column from the left edge, the row from the foot of the band, where the last row of every chapter ends.
+// The whole of each brick: where its sheet stands, and every text drawn on it, in the order a reader reads them. The
+// slot of a sheet is read on the grid the feature states in literal numbers, from the foot of the image, where the last
+// place of every part ends.
 
-/** The grid of the places of a chapter, said in the feature in literal numbers; and the wash of a sheet of the ledger. */
 interface Grid {
-  columns: number;
+  places: number;
   left: number;
   width: number;
   height: number;
   gap: number;
   below: number;
+  desk: string;
+  hairline: string;
   ledger: string;
 }
 
@@ -152,160 +195,153 @@ function gridOf(table: { rowsHash(): Record<string, string> }): Grid {
   const row = table.rowsHash();
   const number = (key: string) => {
     const n = Number(row[key]);
-    assert.ok(Number.isInteger(n) && n >= 0, `the grid says no number for "${key}"`);
+    assert.ok(Number.isInteger(n) && n > 0, `the grid says no number for "${key}"`);
     return n;
   };
   return {
-    columns: number('columns'),
-    left: number('left edge of the first column'),
+    places: number('places for one row of frame.json'),
+    left: number('left edge of a sheet'),
     width: number('width of a sheet'),
     height: number('height of a sheet'),
     gap: number('gap between two sheets'),
-    below: number('from the last row to the rule under the chapter'),
+    below: number('from the last place to the foot of the image'),
+    desk: row['fill of a free place'] ?? '',
+    hairline: row['outline of a free place'] ?? '',
     ledger: row['wash of a sheet of the ledger'] ?? '',
   };
 }
 
-/** The bands of the catalogue between two rules, top to bottom, each with the section titles drawn inside it. */
-function chaptersOf(svg: string): { said: string; top: number; bottom: number }[] {
-  const rules = [...svg.matchAll(/<line x1="[\d.]+" y1="([\d.]+)" x2="[\d.]+" y2="\1"/g)]
-    .map((m) => Number(m[1]))
-    .sort((a, b) => a - b);
-  const titles = drawnTexts(svg).filter((t) => t.role === 'section-title');
-  return rules.slice(0, -1).map((top, i) => {
-    const bottom = rules[i + 1]!;
-    const said = titles
-      .filter((t) => t.y > top && t.y < bottom)
-      .map((t) => t.words)
-      .join(' ');
-    return { said, top, bottom };
-  });
+/** The slot of a box in the image of a part of `count` places. */
+function slotOf(svg: string, count: number, box: Box, grid: Grid): number {
+  const foot = Number(/<svg [^>]*height="(\d+)"/.exec(svg)?.[1]);
+  return count - 1 - (foot - grid.below - (box.y + box.h)) / (grid.height + grid.gap);
 }
 
-/** The chapter of an anchor of frame.json, as its band says it: its number, then its name. */
-const chapterOf = (anchor: Json | undefined) =>
-  anchor ? `${String(anchor['number'])} ${String(anchor['name'])}` : 'no anchor';
-
-/** Where a sheet stands, as a reader finds it: the chapter whose band holds it, its column and its row there. */
-function placeOf(box: Box, chapters: ReturnType<typeof chaptersOf>, anchors: Json[], grid: Grid): string {
-  const chapter = chapters.find((c) => box.y >= c.top && box.y + box.h <= c.bottom);
-  if (!chapter) return `outside every chapter, at ${box.x}, ${box.y}`;
-  const rows = Number(anchors.find((a) => chapterOf(a) === chapter.said)?.['rows']);
-  const column = (box.x - grid.left) / (grid.width + grid.gap);
-  const row = rows - 1 - (chapter.bottom - grid.below - (box.y + box.h)) / (grid.height + grid.gap);
-  return `${chapter.said}, column ${column}, row ${row}`;
+interface Whole {
+  part: string;
+  slot: number;
+  box: string;
+  fill?: string;
+  heard: string[];
+  said: string[];
+  outside: number;
 }
 
-/** The place of a slot of an anchor, from the files: its chapter, its column and its row. */
-const slotSaid = (anchor: Json | undefined, slot: number, grid: Grid) =>
-  `${chapterOf(anchor)}, column ${slot % grid.columns}, row ${Math.floor(slot / grid.columns)}`;
+const SHAPE = (grid: Grid) => `${grid.left}, ${grid.width} × ${grid.height}`;
 
-/** The words of a practice as a sheet says them, from the file: its name and its pages, or none and its reason. */
-const practiceSaid = (p: Json) =>
-  p['name'] === 'none' ? `none, ${String(p['reason'])}` : `${String(p['name'])}, ${String(p['pages'])}`;
+function drawnWhole(parts: Map<string, string>, anchors: Json[], grid: Grid, drawn: Drawn): Whole {
+  const { part, open, piece } = drawn;
+  const { sheets, outside } = drawnSheets(piece);
+  const sheet = sheets[0]!;
+  const count = grid.places * Number(anchors.find((a) => a['id'] === part)?.['rows']);
+  const heard = [
+    / aria-label="([^"]*)"/.exec(open),
+    /<title>([^<]*)<\/title>/.exec(piece),
+    /<desc>([^<]*)<\/desc>/.exec(piece),
+  ];
+  return {
+    part,
+    slot: slotOf(parts.get(part)!, count, sheet.box, grid),
+    box: `${sheet.box.x}, ${sheet.box.w} × ${sheet.box.h}`,
+    heard: heard.map((m) => unescaped(m?.[1] ?? '')),
+    said: readingOf(sheet.texts),
+    outside: outside.length,
+  };
+}
 
 /** The badge of a brick that holds more than the practice it cites. */
 const BEYOND_BADGE = '▲ beyond';
 
-interface WholeBrick {
-  groups: number;
-  label: string;
-  title: string;
-  desc: string;
-  sheets: { place: string; size: string; fill?: string; texts: string[] }[];
-  outside: string[];
-}
-
-function drawnWhole(
-  svg: string,
-  id: string,
-  chapters: ReturnType<typeof chaptersOf>,
-  anchors: Json[],
-  grid: Grid,
-): WholeBrick {
-  const { groups, group } = brickGroup(svg, id);
-  const { sheets, outside } = drawnSheets(group);
-  return {
-    groups,
-    label: unescaped(/ aria-label="([^"]*)"/.exec(group)?.[1] ?? ''),
-    title: unescaped(/<title>([^<]*)<\/title>/.exec(group)?.[1] ?? ''),
-    desc: unescaped(/<desc>([^<]*)<\/desc>/.exec(group)?.[1] ?? ''),
-    // The fill of the sheet of its place is the look of its status, read by the rule of the looks; a sheet of the ledger
-    // has one wash whatever the status.
-    sheets: sheets.map((s, i) => ({
-      place: placeOf(s.box, chapters, anchors, grid),
-      size: `${s.box.w} × ${s.box.h}`,
-      ...(i === 0 ? {} : { fill: s.fill }),
-      texts: readingOf(s.texts),
-    })),
-    outside: outside.map((t) => `${t.role}: ${t.words}`),
-  };
-}
-
-function fileWhole(b: Json, anchors: Json[], grid: Grid): WholeBrick {
+function brickWhole(b: Json, grid: Grid): Whole {
   const word = wordOf(b);
   const title = String(b['title']);
   const components = (b['components'] as string[] | undefined) ?? [];
-  const beyond = b['beyond'] as Json | undefined;
   const sentence =
     b['status'] === 'n/a' ? `${String(b['text'])} Not applicable: ${String(b['reason'])}` : String(b['text']);
-  const size = `${grid.width} × ${grid.height}`;
-  const place = {
-    place: slotSaid(
-      anchors.find((a) => a['id'] === b['anchor']),
-      Number(b['slot']),
-      grid,
-    ),
-    size,
-    texts: [
+  return {
+    part: String(b['anchor']),
+    slot: Number(b['slot']),
+    box: SHAPE(grid),
+    heard: [`${title} · ${word}`, `${title} · ${word}`, sentence],
+    said: [
       `badge: ${word}`,
-      ...(beyond ? [`badge: ${BEYOND_BADGE}`] : []),
+      ...(b['beyond'] ? [`badge: ${BEYOND_BADGE}`] : []),
       ...(components.length > 0 ? [`label: ${components.join(' ')}`] : []),
       `brick-name: ${wordsOf(title)}`,
       `brick-text: ${wordsOf(sentence)}`,
       `label: Playbook: ${practiceSaid(b['practice'] as Json)}`,
     ],
+    outside: 0,
   };
-  const ledger = beyond && {
-    place: slotSaid(
-      anchors.find((a) => a['kind'] === 'ledger'),
-      Number(beyond['slot']),
-      grid,
-    ),
-    size,
+}
+
+function ledgerWhole(b: Json, ledger: string, grid: Grid): Whole {
+  const beyond = b['beyond'] as Json;
+  const title = String(b['title']);
+  const sentence = `architect-os: ${String(beyond['ours'])}.`;
+  return {
+    part: ledger,
+    slot: Number(beyond['slot']),
+    box: SHAPE(grid),
     fill: grid.ledger,
-    texts: [
+    heard: [`${title} · beyond the playbook`, `${title} · beyond the playbook`, sentence],
+    said: [
       `badge: ${BEYOND_BADGE}`,
       `brick-name: ${wordsOf(title)}`,
-      `brick-text: ${wordsOf(`architect-os: ${String(beyond['ours'])}.`)}`,
+      `brick-text: ${wordsOf(sentence)}`,
       `label: Playbook: ${practiceSaid(beyond['playbook'] as Json)}`,
     ],
-  };
-  return {
-    groups: 1,
-    label: `${title} · ${word}`,
-    title: `${title} · ${word}`,
-    desc: sentence,
-    sheets: ledger ? [place, ledger] : [place],
-    outside: [],
+    outside: 0,
   };
 }
 
 Then(
-  'the catalogue the copy gives draws each brick file whole, at its slot in the chapter of its card',
+  'the catalogue the copy gives draws each brick file whole, at its slot in the image of its part',
   function (table: { rowsHash(): Record<string, string> }) {
-    const svg = catalogueOf(this);
+    const parts = partsOf(this);
     const c = copy(this);
     const grid = gridOf(table);
-    const anchors = c.frame['anchors'] as Json[];
-    const chapters = chaptersOf(svg);
-    assert.deepEqual(
-      chapters.map((ch) => ch.said),
-      anchors.map(chapterOf),
-      'one band between two rules for each card of frame.json, in its order',
-    );
+    const anchors = anchorsOf(c);
+    const bricks = groupsOf(parts, 'brick');
     for (const [id, b] of brickFiles(c))
-      assert.deepEqual(drawnWhole(svg, id, chapters, anchors, grid), fileWhole(b, anchors, grid), id);
+      assert.deepEqual(
+        (bricks.get(id) ?? []).map((g) => drawnWhole(parts, anchors, grid, g)),
+        [brickWhole(b, grid)],
+        id,
+      );
+    const ledger = String(anchors.find((a) => a['kind'] === 'ledger')?.['id']);
+    const entries = groupsOf(parts, 'beyond');
+    const held = brickFiles(c).filter(([, b]) => b['beyond'] !== undefined);
+    assert.deepEqual([...entries.keys()].sort(), held.map(([id]) => id).sort(), 'the entries of the ledger');
+    for (const [id, b] of held)
+      assert.deepEqual(
+        entries.get(id)!.map((g) => ({
+          ...drawnWhole(parts, anchors, grid, g),
+          fill: drawnSheets(g.piece).sheets[0]!.fill,
+        })),
+        [ledgerWhole(b, ledger, grid)],
+        `${id}, in the ledger`,
+      );
+    // Every place of a part is drawn, taken or free, outside the group of its brick.
+    for (const [part, svg] of parts) {
+      const count = grid.places * Number(anchors.find((a) => a['id'] === part)?.['rows']);
+      const free = svg.replace(/<g [\s\S]*?<\/g>/g, '');
+      assert.deepEqual(
+        outlinesOf(free).map((o) => ({
+          slot: slotOf(svg, count, o.box, grid),
+          box: `${o.box.x}, ${o.box.w} × ${o.box.h}`,
+          fill: o.fill,
+          stroke: o.stroke,
+        })),
+        Array.from({ length: count }, (_, slot) => ({
+          slot,
+          box: SHAPE(grid),
+          fill: grid.desk,
+          stroke: grid.hairline,
+        })),
+        `the places of ${part}`,
+      );
+    }
   },
 );
 
@@ -314,34 +350,23 @@ Then(
 Then(
   'the copy holds a brick with components, one beyond the playbook, one n\\/a and a text drawn on two lines',
   function () {
-    const c = copy(this);
-    const all = brickFiles(c);
-    const svg = catalogueOf(this);
-    assert.ok(
-      all.some(([, b]) => ((b['components'] as string[] | undefined) ?? []).length > 0),
-      'components',
-    );
-    assert.ok(
-      all.some(([, b]) => b['beyond'] !== undefined),
-      'beyond',
-    );
-    assert.ok(
-      all.some(([, b]) => b['status'] === 'n/a'),
-      'n/a',
-    );
+    const all = brickFiles(copy(this));
+    const drawn = groupsOf(partsOf(this), 'brick');
     const lines = (id: string) =>
-      (drawnSheets(brickGroup(svg, id).group).sheets[0]?.texts ?? []).filter((t) => t.role === 'brick-text')
-        .length;
-    assert.ok(
-      all.some(([id]) => lines(id) >= 2),
-      'a text on two lines',
+      drawnTexts(drawn.get(id)![0]!.piece).filter((t) => t.role === 'brick-text').length;
+    assert.deepEqual(
+      {
+        components: all.some(([, b]) => ((b['components'] as string[] | undefined) ?? []).length > 0),
+        beyond: all.some(([, b]) => b['beyond'] !== undefined),
+        na: all.some(([, b]) => b['status'] === 'n/a'),
+        lines: all.some(([id]) => lines(id) >= 2),
+      },
+      { components: true, beyond: true, na: true, lines: true },
     );
   },
 );
 
 Then('the catalogue the copy gives lays its sheets on the desk {string}', function (desk: string) {
-  assert.match(
-    catalogueOf(this),
-    new RegExp(`<rect x="0" y="0" width="\\d+" height="\\d+" fill="${desk}"/>`),
-  );
+  const ground = new RegExp(`<rect x="0" y="0" width="\\d+" height="\\d+" fill="${desk}"/>`);
+  for (const svg of partsOf(this).values()) assert.match(svg, ground);
 });

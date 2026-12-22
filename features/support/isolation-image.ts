@@ -5,6 +5,7 @@ import { ArchitectureRefused } from './architecture-files.js';
 import { Reader } from './architecture-reader.js';
 import { IN, IN_W, cardLines, disc, line, text, through, tick, type Pen } from './card-kit.js';
 import {
+  BODY,
   column,
   heightOf,
   opening,
@@ -218,8 +219,6 @@ function sectionsOf(profiles: Profiles, words: Words, reasons: string[]): Made {
   return { cards, common };
 }
 
-/** The first line under the title of a card. */
-const BODY = 118;
 const ROW_X = IN + 34;
 const ROW_W = IN_W - 34;
 const WORDS = 26;

@@ -46,7 +46,7 @@ const READ: Readonly<Record<string, readonly string[]>> = {
   svg: ['xmlns', 'viewBox', 'width', 'height', 'role', 'aria-labelledby', 'font-family'],
   title: ['id'],
   desc: ['id'],
-  g: ['id', 'role', 'aria-label', 'data-status', 'transform'],
+  g: ['id', 'role', 'aria-label', 'data-status', 'data-components', 'transform'],
   text: ['id', 'x', 'y', 'fill', 'text-anchor', 'transform', ...FONT],
   rect: ['x', 'y', 'width', 'height', 'rx', ...SHAPE],
   circle: ['cx', 'cy', 'r', ...SHAPE],

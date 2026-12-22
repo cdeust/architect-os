@@ -31,8 +31,8 @@ export const legendWords = (y: number, words: string) =>
   text(WORDS_X, y + 17, 'brick-text', words, PAPER.text);
 
 /** The square of a mark at the left edge, its word and what it means. */
-export const legendRow = (y: number, status: Status): string[] => [
+export const legendRow = (y: number, status: Status, words = SQUARE_WORDS[status]): string[] => [
   brickSquare(LEFT + 1, y, status),
   text(LEFT + 34, y + 17, 'badge', status, PAPER_LOOK[status].word),
-  legendWords(y, SQUARE_WORDS[status]),
+  legendWords(y, words),
 ];

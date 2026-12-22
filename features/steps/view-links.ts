@@ -28,6 +28,7 @@ Then(
     assert.doesNotMatch(readme, /<\s*(?:img|picture|svg|object|iframe|embed)\b|!\[[^\]\n]*\](?:[ \t]*\[|:)/i);
     assert.match(readme, /(?<!!)\[[^\]\n]+\]\(docs\/diagrams\/isolation-profiles\.svg\?raw=true\)/);
     assert.match(readme, /(?<!!)\[[^\]\n]+\]\(docs\/diagrams\/architecture\.svg\?raw=true\)/);
+    assert.match(readme, /(?<!!)\[[^\]\n]+\]\(docs\/catalogue\.md\)/);
     // Each explanation is shown under its question, as a heading of the README.
     for (const path of EXPLANATIONS) {
       const question = /<desc id="d">([^<]+)<\/desc>/.exec(readFileSync(join(ROOT, path), 'utf8'))?.[1];

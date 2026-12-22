@@ -144,22 +144,15 @@ const ADVANCES: Record<'serif' | 'sans', [number[], number[]]> = {
   sans: [numbers(ARIAL), numbers(ARIAL_BOLD)],
 };
 
-/** The scale: each role has one family, one size and one weight; five sizes in all. */
-export const TYPE = {
-  'diagram-title': { family: 'serif', size: 40, bold: true },
-  'section-title': { family: 'serif', size: 24, bold: true },
-  'brick-name': { family: 'sans', size: 17, bold: true },
-  'brick-text': { family: 'sans', size: 15, bold: false },
-  badge: { family: 'mono', size: 12, bold: true },
-  legend: { family: 'sans', size: 12, bold: false },
-  label: { family: 'mono', size: 12, bold: false },
-} as const satisfies Record<string, { family: Family; size: number; bold: boolean }>;
-export type PaperRole = keyof typeof TYPE;
+/** The roles of a text, by their size. */
+export type PaperRole =
+  'diagram-title' | 'section-title' | 'brick-name' | 'brick-text' | 'badge' | 'legend' | 'label';
 export type Scale = Readonly<Record<PaperRole, { family: Family; size: number; bold: boolean }>>;
 
 /**
- * The scale of a view drawn for a phone: 720 units wide, so one unit is 390 / 720 px on a screen of 390 px and the
- * smallest role, 19 units, is read at 10.29 px. The views of TYPE are 1400 to 1600 wide: their 12 units are 3 px there.
+ * The scale of every view: each role has one family, one size and one weight, five sizes in all. A view is drawn for a
+ * phone, 720 units wide, so one unit is 390 / 720 px on a screen of 390 px and the smallest role, 19 units, is read at
+ * 10.29 px (journal §410; the wide views and their scale of 12 units are gone since §414).
  */
 export const PORTRAIT: Scale = {
   'diagram-title': { family: 'serif', size: 50, bold: true },
@@ -172,7 +165,7 @@ export const PORTRAIT: Scale = {
 };
 
 /** The width of `content` drawn in the role's family, size and weight; undefined when it holds a character the measure lacks. */
-export function measure(content: string, role: PaperRole, scale: Scale = TYPE): number | undefined {
+export function measure(content: string, role: PaperRole, scale: Scale = PORTRAIT): number | undefined {
   const { family, size, bold } = scale[role];
   let total = 0;
   for (const ch of content) {
@@ -194,7 +187,7 @@ export function wrapRole(
   content: string,
   room: number,
   role: PaperRole,
-  scale: Scale = TYPE,
+  scale: Scale = PORTRAIT,
 ): string[] | undefined {
   const lines: string[] = [];
   let line = '';
@@ -212,38 +205,6 @@ export function wrapRole(
   return lines;
 }
 
-/**
- * The check of a text against its room, for the file that holds it: a text the measure cannot hold is refused by name,
- * never dropped, and a text wider than its room is refused with its width. Each reason goes to `reasons`.
- */
-export function fitter(reasons: string[], file: string) {
-  return (content: string, role: PaperRole, room: number, where: string): void => {
-    const width = measure(content, role);
-    if (width === undefined)
-      reasons.push(`${file}: ${where} holds a character the measure of its font does not hold`);
-    else if (width > room)
-      reasons.push(`${file}: ${where} does not fit its room (${Math.ceil(width)} units, ${room} at most)`);
-  };
-}
-
-/** The length of the accent rule under the title of a lockup, from the left edge of its view, and its dot past its end. */
-const ACCENT_RULE = 116;
-const ACCENT_DOT = 6;
-
-/**
- * The lockup that opens each paper view, as the maquettes draw it: the kicker in quiet labels, the title, then the
- * accent rule and its dot. Its texts are checked against their room by the view, which knows the file that holds them.
- */
-export function lockup(left: number, kicker: string, title: string): string[] {
-  const end = left + ACCENT_RULE;
-  return [
-    say(left, 70, 'label', kicker, { fill: PAPER.quiet }),
-    say(left, 124, 'diagram-title', title),
-    `<path d="M${left} 146H${end}" fill="none" stroke="${PAPER.accent}" stroke-width="2"/>`,
-    `<circle cx="${end + ACCENT_DOT}" cy="146" r="3" fill="${PAPER.accent}"/>`,
-  ];
-}
-
 /** A text in its role: the family is written only where it is not the root's (sans). */
 export function say(
   x: number,
@@ -251,7 +212,7 @@ export function say(
   role: PaperRole,
   content: string,
   extra: { fill?: string; anchor?: 'middle' | 'end'; id?: string; upward?: boolean } = {},
-  scale: Scale = TYPE,
+  scale: Scale = PORTRAIT,
 ): string {
   const { family, size, bold } = scale[role];
   const attributes = [
@@ -277,23 +238,16 @@ export function round(n: number): string {
 /** The one style sheet an image may hold: it hides the motion from a reader who asks for less. */
 export const MOTION_STYLE = '@media (prefers-reduced-motion:reduce){.motion{display:none}}';
 
-/** The arrowheads of the paper look, open and round, by id: in the accent (`p`) and in the rule (`q`) by default. */
-export const PAPER_INKS: Readonly<Record<string, string>> = { p: PAPER.accent, q: PAPER.quiet };
-
-const paperMarker = (id: string, ink: string) =>
-  `<marker id="${id}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M1 1L9 5L1 9" fill="none" stroke="${ink}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></marker>`;
-
 /**
- * The head of a paper image: its root, the typography comment the checks read first, title, desc, style, the
- * arrowheads of `inks`, desk.
+ * The head of a paper image: its root, the typography comment the checks read first, with the roles of `scale` the image
+ * draws, title, desc, style and desk.
  */
 export function paperHead(
   width: number,
   height: number,
   title: string,
   desc: string,
-  inks: Readonly<Record<string, string>> = PAPER_INKS,
-  scale: Scale = TYPE,
+  scale: Partial<Scale>,
 ): string[] {
   const families = (['serif', 'mono'] as const).map((f) => `family ${f} = ${FAMILY[f]}`);
   const roles = Object.entries(scale).map(
@@ -311,47 +265,9 @@ export function paperHead(
     `<desc id="d">${escapeXml(desc)}</desc>`,
     `<style>${MOTION_STYLE}</style>`,
     '<defs>',
-    ...Object.entries(inks).map(([id, ink]) => paperMarker(id, ink)),
     '</defs>',
     `<rect x="0" y="0" width="${width}" height="${height}" fill="${PAPER.desk}"/>`,
   ];
 }
 
-/** A path for a rectangle whose four corners each have their own radius (top left, top right, bottom right, bottom left). */
-export function sheetPath(
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  [tl, tr, br, bl]: readonly [number, number, number, number],
-): string {
-  const n = round;
-  return (
-    `M${n(x + tl)} ${n(y)}H${n(x + w - tr)}Q${n(x + w)} ${n(y)} ${n(x + w)} ${n(y + tr)}V${n(y + h - br)}` +
-    `Q${n(x + w)} ${n(y + h)} ${n(x + w - br)} ${n(y + h)}H${n(x + bl)}Q${n(x)} ${n(y + h)} ${n(x)} ${n(y + h - bl)}` +
-    `V${n(y + tl)}Q${n(x)} ${n(y)} ${n(x + tl)} ${n(y)}Z`
-  );
-}
-
-/** A sheet of paper: its shadow, a hand's breadth under it, then the sheet in its colour with a hairline. */
-export function sheet(
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  radii: readonly [number, number, number, number],
-  fill: string = PAPER.sheet,
-): string[] {
-  return [
-    `<path d="${sheetPath(x + 2, y + 6, w, h, radii)}" fill="${PAPER.shadow}"/>`,
-    `<path d="${sheetPath(x, y, w, h, radii)}" fill="${fill}" stroke="${PAPER.hair}"/>`,
-  ];
-}
-
 export type Point = readonly [number, number];
-/** The square of a brick: filled green when ready, amber for a gap, a dashed outline when next. */
-export function square(x: number, y: number, status: Status): string {
-  const look = PAPER_LOOK[status];
-  const fill = status === 'next' ? 'none' : look.stroke;
-  return `<rect x="${round(x)}" y="${round(y)}" width="12" height="14" rx="3" fill="${fill}" stroke="${look.stroke}"${look.dash ? ` stroke-dasharray="${look.dash}"` : ''}/>`;
-}

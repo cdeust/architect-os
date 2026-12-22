@@ -2,12 +2,14 @@ import { SLOTS_PER_ROW, type Anchor, type Brick, type Model } from './architectu
 import { SQUARE, brickSquare, legendRow, legendWords } from './brick-square.js';
 import { IN, IN_W, LEFT, box, cardLines, disc, text, width } from './card-kit.js';
 import {
+  BODY,
   LEAD,
   column,
   heightOf,
   opening,
   prose,
   stack,
+  titled,
   viewOf,
   wrapper,
   type Block,
@@ -33,9 +35,6 @@ const LOOK: Record<OverviewZone, { ink: string; sheet: string }> = {
   platform: { ink: PAPER.repository, sheet: PAPER.repositoryWash },
 };
 
-/** The title of a card starts at 84, one line under the other; what follows starts this far under the last. */
-const TITLE = 38;
-const BODY = 118;
 /** The room of a gap: its id, and the title of its brick on two lines at most. */
 const GAP_ROOM = 72;
 const GAP_STEP = GAP_ROOM + 8;
@@ -111,16 +110,10 @@ function readersSaid({ station, files }: Overview['readers'], anchor: string): s
 function card(model: Model, anchor: Anchor, c: OverviewCard, reasons: string[], wrap: Wrap): Block {
   const { zones, readers } = model.overview;
   const bricks = model.bricks.filter((b) => b.anchor === anchor.id);
-  const titles = wrap(anchor.name, IN_W - 2, 'section-title');
+  const title = titled(anchor.name, wrap);
   const says = c.says + readersSaid(readers, anchor.id);
   const pieces: Piece[] = [
-    {
-      height: TITLE * Math.max(0, titles.length - 1),
-      draw: (y, pen) =>
-        titles
-          .slice(1)
-          .forEach((l, i) => pen(text(IN + 2, y + 4 + TITLE * i, 'section-title', l, PAPER.title))),
-    },
+    title.rest,
     prose(says, IN_W - 2, wrap),
     squares(bricks, anchor.rows * SLOTS_PER_ROW),
     gaps(anchor.id, bricks, reasons, wrap),
@@ -136,7 +129,7 @@ function card(model: Model, anchor: Anchor, c: OverviewCard, reasons: string[], 
       ...cardLines(
         0,
         anchor.number,
-        { tag, title: titles[0] ?? '', stop: '' },
+        { tag, title: title.first, stop: '' },
         { height, ...LOOK[c.zone], draw: (_, pen) => stack(BODY, pieces, pen) },
       ),
       '</g>',

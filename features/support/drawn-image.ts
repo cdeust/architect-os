@@ -10,13 +10,6 @@ export const unescaped = (text: string) =>
     .replaceAll('&gt;', '>')
     .replaceAll('&amp;', '&');
 
-/** The texts of a role in a piece of an image, in their order: their words and their ink. */
-export function textsIn(svg: string, role: string): { words: string; ink: string }[] {
-  return [
-    ...svg.matchAll(new RegExp(`<text [^>]*data-type-role="${role}"[^>]*fill="([^"]+)">([^<]*)</text>`, 'g')),
-  ].map((m) => ({ words: unescaped(m[2]!), ink: m[1]! }));
-}
-
 /** A text as the image draws it: its role, its words, its ink, and the point it stands on. */
 export interface DrawnText {
   role: string;
@@ -46,52 +39,47 @@ export interface Box {
   h: number;
 }
 
-/** The box of a path of straight and quadratic pieces: the least and the greatest of its points, control points included. */
-export function boxOf(d: string): Box {
-  const xs: number[] = [];
-  const ys: number[] = [];
-  for (const [, command, args] of d.matchAll(/([MLHVQZ])([^MLHVQZ]*)/g)) {
-    const numbers =
-      args!.trim() === ''
-        ? []
-        : args!
-            .trim()
-            .split(/[\s,]+/)
-            .map(Number);
-    if (command === 'H') xs.push(...numbers);
-    else if (command === 'V') ys.push(...numbers);
-    else numbers.forEach((n, i) => (i % 2 === 0 ? xs : ys).push(n));
-  }
-  const [x, y] = [Math.min(...xs), Math.min(...ys)];
-  return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
-}
-
 /**
- * The sheets of a piece of an image, in their order: each path drawn with a hairline or a dashed outline (a shadow has
- * none), its box, its fill and its dash, and the texts that stand inside its box, in the order a reader reads them.
+ * The sheets of a piece of an image, in their order: each rectangle drawn with an outline (a shadow has none) that holds
+ * a text, its box, its colours and its dash, and the texts that stand inside it, in the order a reader reads them.
  */
 export interface DrawnSheet {
   box: Box;
   fill: string;
+  stroke: string;
   dash: string;
   texts: DrawnText[];
 }
 
+/** The rectangles of a piece of an image that have an outline, in their order. */
+export function outlinesOf(piece: string): Omit<DrawnSheet, 'texts'>[] {
+  return [...piece.matchAll(/<rect ([^>]*)\/>/g)].flatMap(([, attributes]) => {
+    const said = (name: string) => new RegExp(`(?:^|\\s)${name}="([^"]*)"`).exec(attributes!)?.[1] ?? '';
+    const [x, y, w, h] = ['x', 'y', 'width', 'height'].map((name) => Number(said(name)));
+    return said('stroke') === ''
+      ? []
+      : [
+          {
+            box: { x: x!, y: y!, w: w!, h: h! },
+            fill: said('fill'),
+            stroke: said('stroke'),
+            dash: said('stroke-dasharray'),
+          },
+        ];
+  });
+}
+
 export function drawnSheets(piece: string): { sheets: DrawnSheet[]; outside: DrawnText[] } {
-  const sheets: DrawnSheet[] = [
-    ...piece.matchAll(
-      /<path d="([^"]+)" fill="([^"]+)" stroke="[^"]+"(?: stroke-width="[^"]+")?(?: stroke-dasharray="([^"]+)")?\/>/g,
-    ),
-  ].map((m) => ({ box: boxOf(m[1]!), fill: m[2]!, dash: m[3] ?? '', texts: [] }));
+  const drawn: DrawnSheet[] = outlinesOf(piece).map((outline) => ({ ...outline, texts: [] }));
   const outside: DrawnText[] = [];
   for (const t of drawnTexts(piece)) {
-    const home = sheets.find(
+    const home = drawn.find(
       ({ box }) => t.x >= box.x && t.x <= box.x + box.w && t.y >= box.y && t.y <= box.y + box.h,
     );
     (home ? home.texts : outside).push(t);
   }
-  for (const s of sheets) s.texts.sort((a, b) => a.y - b.y || a.x - b.x);
-  return { sheets, outside };
+  for (const s of drawn) s.texts.sort((a, b) => a.y - b.y || a.x - b.x);
+  return { sheets: drawn.filter((s) => s.texts.length > 0), outside };
 }
 
 /** The roles whose words may run on several lines: a title, a name, a text. */

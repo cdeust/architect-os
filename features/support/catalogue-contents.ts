@@ -1,0 +1,125 @@
+import { practiceWords, type Anchor, type Frame, type Model } from './architecture-files.js';
+import { SQUARE, legendRow } from './brick-square.js';
+import { IN, IN_W, LEFT, WIDTH, cardLines, text, width } from './card-kit.js';
+import {
+  BODY,
+  LEAD,
+  column,
+  heightOf,
+  opening,
+  stack,
+  titled,
+  viewOf,
+  wrapper,
+  type Block,
+  type Piece,
+  type Wrap,
+} from './card-view.js';
+import { BEYOND } from './catalogue-image.js';
+import { PAPER } from './paper-kit.js';
+import { escapeXml } from './svg-kit.js';
+
+// docs/diagrams/architecture.svg, the contents of the catalogue (journal §414): one card per anchor of frame.json, with
+// its commands (scripts of package.json), the paths that hold it and the practices of the playbook it realises, by name
+// and page, and what each mark of the catalogue means. Its bricks are drawn by catalogue-image.ts, one image per anchor;
+// docs/catalogue.md, generated here too, opens each. No brick changes any of the two.
+
+const FACT_LEAD = 26;
+
+/** The facts of an anchor, each under its name: what is empty in frame.json is not drawn. */
+const factsOf = (anchor: Anchor) =>
+  [
+    { label: 'Commands', values: anchor.commands.map((c) => `npm run ${c}`), fill: PAPER.accentInk },
+    { label: 'Held by', values: anchor.owners, fill: PAPER.quiet },
+    { label: 'Playbook', values: anchor.practices.map(practiceWords), fill: PAPER.quiet },
+  ].filter((fact) => fact.values.length > 0);
+
+function factPiece({ label, values, fill }: ReturnType<typeof factsOf>[number], wrap: Wrap): Piece {
+  const lines = values.flatMap((value) => wrap(value, IN_W - 2, 'label'));
+  return {
+    height: 28 + FACT_LEAD * lines.length + 12,
+    draw(y, pen) {
+      pen(text(IN + 2, y + 4, 'legend', label, PAPER.text));
+      lines.forEach((l, i) => pen(text(IN + 2, y + 32 + FACT_LEAD * i, 'label', l, fill)));
+    },
+  };
+}
+
+const KIND: Record<Anchor['kind'], { tag: string; ink: string; sheet: string }> = {
+  station: { tag: 'A STATION OF THE LOOP', ink: PAPER.host, sheet: PAPER.sheet },
+  band: { tag: 'UNDER OR BESIDE THE LOOP', ink: PAPER.repository, sheet: PAPER.repositoryWash },
+  ledger: { tag: 'THE LEDGER', ink: PAPER.accentInk, sheet: PAPER.accentWash },
+};
+
+function card(anchor: Anchor, wrap: Wrap): Block {
+  const { tag, ink, sheet } = KIND[anchor.kind];
+  const title = titled(anchor.name, wrap);
+  const facts = factsOf(anchor);
+  const pieces = [title.rest, ...facts.map((fact) => factPiece(fact, wrap))];
+  const height = BODY + heightOf(pieces);
+  const heard = facts.map((f) => `${f.label}: ${f.values.join(', ')}.`).join(' ');
+  return {
+    height,
+    lines: [
+      `<g id="card-${anchor.id}" role="group" aria-label="${escapeXml(`${anchor.name}. ${heard}`.trim())}">`,
+      ...cardLines(
+        0,
+        anchor.number,
+        { tag, title: title.first, stop: '' },
+        { height, ink, sheet, draw: (_, pen) => stack(BODY, pieces, pen) },
+      ),
+      '</g>',
+    ],
+  };
+}
+
+/** What each mark of the catalogue means. The rows but the gap's declare their mark, as the static reading asks. */
+function legend(frame: Frame, wrap: Wrap): Piece {
+  const marks = ['ready', 'gap', 'next', 'n/a'] as const;
+  const x = LEFT + Math.ceil(width(BEYOND, 'badge')) + 14;
+  const beyond = wrap(frame.legend.beyond, WIDTH - LEFT - x, 'brick-text');
+  const under = marks.length * SQUARE.row + 10;
+  return {
+    height: under + LEAD * beyond.length + 34,
+    draw(y, pen) {
+      marks.forEach((status, i) => {
+        const row = legendRow(y + 10 + i * SQUARE.row, status, frame.legend[status]);
+        if (status === 'gap') pen(...row);
+        else pen(`<g data-status="${status === 'n/a' ? 'na' : status}">`, ...row, '</g>');
+      });
+      pen(text(LEFT, y + under + 17, 'badge', BEYOND, PAPER.accentInk));
+      beyond.forEach((l, i) => pen(text(x, y + under + 17 + LEAD * i, 'brick-text', l, PAPER.text)));
+    },
+  };
+}
+
+/** The contents of the catalogue, from the frame alone. */
+export function contentsImage({ frame }: Model, reasons: string[]): string {
+  const wrap = wrapper('frame.json', reasons);
+  const head = [opening(frame.kicker, frame.title, frame.subtitle, wrap), legend(frame, wrap)];
+  const lines: string[] = [];
+  const pen = (...more: string[]) => void lines.push(...more);
+  stack(0, head, pen);
+  const cards = column(
+    heightOf(head),
+    frame.anchors.map((anchor) => card(anchor, wrap)),
+  );
+  pen(...cards.lines);
+  const footer = wrap(frame.footer, WIDTH - 2 * LEFT, 'brick-text');
+  footer.forEach((l, i) => pen(text(LEFT, cards.end + 24 + LEAD * i, 'brick-text', l, PAPER.quiet)));
+  return viewOf('architecture.svg', frame, cards.end + 30 + LEAD * footer.length, lines, reasons);
+}
+
+/** docs/catalogue.md: the image of each part of the catalogue, by its name, each opened at its size. */
+export function catalogueIndex({ frame }: Model): string {
+  return [
+    `# ${frame.title}`,
+    '',
+    `<!-- Generated by npm run diagram:architecture from docs/diagrams/architecture/frame.json; never edited by hand. -->`,
+    '',
+    frame.leads.index,
+    '',
+    ...frame.anchors.map((a) => `${a.number}. [${a.name}](diagrams/catalogue/${a.id}.svg?raw=true)`),
+    '',
+  ].join('\n');
+}

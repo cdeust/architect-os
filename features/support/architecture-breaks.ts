@@ -71,8 +71,11 @@ export const BREAKS: Record<string, (c: Copy) => void> = {
     void (brick(c, 'fx-ship-neighbour')['components'] = brick(c, 'fx-ship-core')['components']),
   'a component that is no component of the tree': (c) =>
     void (brick(c, 'fx-ship-core')['components'] = ['plugins/fx']),
-  'a text past its room': (c) => void (brick(c, 'fx-ship-core')['text'] = LONG.repeat(3).trim()),
-  // Three lines at the paper scale (journal §270), one past the two a title has.
+  'a text past its room': (c) => void (brick(c, 'fx-ship-core')['text'] = LONG.repeat(5).trim()),
+  'a text past its room under a title of two lines': (c) => {
+    brick(c, 'fx-ship-core')['title'] = LONG.slice(0, 60).trim();
+    brick(c, 'fx-ship-core')['text'] = LONG.repeat(3).trim();
+  },
   'a title past its two lines': (c) =>
     void (brick(c, 'fx-ship-core')['title'] = (LONG + LONG.slice(0, 46)).trim()),
   'a count that changes with every pull request': (c) =>
@@ -227,7 +230,6 @@ export const BREAKS: Record<string, (c: Copy) => void> = {
   },
   'a beyond slot past the capacity of the ledger': (c) =>
     void ((brick(c, 'fx-ship-core')['beyond'] as Json)['slot'] = 99),
-  'a frame title past its room': (c) => void (c.frame['title'] = LONG.repeat(2).trim()),
   'components that do not fit beside the badges': (c) => {
     // Three more components of the tree, each a directory of its own, held by the brick alone.
     const wide = [
@@ -240,10 +242,16 @@ export const BREAKS: Record<string, (c: Copy) => void> = {
     brick(c, 'fx-ship-core')['components'] = ['tools/fx-ship', ...wide];
   },
   'a beyond past its room in the ledger': (c) =>
-    void ((brick(c, 'fx-ship-core')['beyond'] as Json)['ours'] = LONG.repeat(3).trim()),
-  // One unit past the line at the paper scale (journal §270): the four marks and their words reach 1537, 1536 at most.
-  'a legend past its line': (c) =>
-    void ((c.frame['legend'] as Json)['ready'] = (LONG + LONG.slice(0, 45)).trim()),
+    void ((brick(c, 'fx-ship-core')['beyond'] as Json)['ours'] = LONG.repeat(5).trim()),
+  'a kicker past its line': (c) => void (c.frame['kicker'] = 'K'.repeat(62)),
+  'a word of the frame wider than the view': (c) => void (c.frame['title'] = 'architecture'.repeat(3)),
+  'a command wider than its card': (c) => {
+    const script = 'x'.repeat(50);
+    (c.frame['anchors'] as Json[])[0]!['commands'] = [script];
+    rewrite(c, PACKAGE_FILE, (text) => text.replace('"scripts": {', `"scripts": {"${script}": "node x.js",`));
+  },
+  'a practice past its line': (c) =>
+    void ((brick(c, 'fx-serve-one')['practice'] as Json)['reason'] = LONG.trim()),
   // A character past the measure of its font (paper-kit.ts) is refused by name, never drawn at a guessed width.
   'a brick title with a character its font has no measure for': (c) =>
     void (brick(c, 'fx-ship-core')['title'] = 'The core of sh\u00efp'),
@@ -259,15 +267,7 @@ export const BREAKS: Record<string, (c: Copy) => void> = {
     void ((c.frame['legend'] as Json)['next'] = 'a caf\u00e9'),
   'a card name with a character its font has no measure for': (c) =>
     void ((c.frame['anchors'] as Json[])[0]!['name'] = '\u00c0sk'),
-  'a subtitle past its two lines': (c) => void (c.frame['subtitle'] = LONG.repeat(4).trim()),
-  // 189 characters of the monospace label, 1368 units: two past the room of a line of facts.
   'a frame without its kicker': (c) => void delete c.frame['kicker'],
-  // 204 characters of the monospace label, 1477 units: one character past the room of the lockup, 1472; 203 fit.
-  'a kicker past its room': (c) => void (c.frame['kicker'] = 'K'.repeat(204)),
   'a kicker with a character its font has no measure for': (c) => void (c.frame['kicker'] = 'A CAF\u00c9'),
   'a kicker that holds the shape of a GitHub token': (c) => void (c.frame['kicker'] = TOKEN),
-  'the practices of a card past their line': (c) =>
-    void ((c.frame['anchors'] as Json[])[0]!['practices'] = [
-      { name: 'none', reason: `${LONG.repeat(2)}end` },
-    ]),
 };

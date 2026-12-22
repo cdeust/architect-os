@@ -14,6 +14,9 @@ Feature: the image of the profiles is produced from the profile files, the image
   no other, each under its own section. And a profile the function cannot say in full is refused by name: a port or a
   token it does not know, a value wider than its card.
 
+  Two pull requests that each open one more path in another profile conflict on the view (journal §414), shown with
+  `git merge-file`; not shown: the merge of GitHub's server.
+
   Not shown: that the plain words say what a path is. They are written by hand, stand over the exact value, and are read
   by the reviewer of each change.
 
@@ -23,8 +26,8 @@ Feature: the image of the profiles is produced from the profile files, the image
   one file, no new directory and no other entry changed, and that the second run changes nothing: a new empty directory
   would be seen, and so would a file rewritten with the same bytes, by its times.
 
-  docs/diagrams/architecture.svg is the one image of the architecture: since journal §204 it is generated too, from
-  the files of docs/diagrams/architecture/ (features/arch/architecture-diagram.feature holds it equal to them), but the
+  docs/diagrams/architecture.svg and catalogue/<part>.svg are the catalogue of the architecture, generated too (journals
+  §204 and §414) from the files of docs/diagrams/architecture/ (features/arch/architecture-diagram.feature holds it equal to them), but the
   sentences of its bricks are written by hand, and its band on isolation says who holds the credential; the lists of
   each profile are in the other image, which the first scenarios hold equal to the files. No scenario backs what those
   sentences state: they are read by the reviewer of each change, like the README (CLAUDE.md, « What the review must
@@ -168,6 +171,13 @@ Feature: the image of the profiles is produced from the profile files, the image
         | a last card without its title        | common.title       | ""              | isolation.json: common.title is not a one-line text                                                        |
         | a title wider than its card          | profiles.0.title   | "Writes the code, and then some more of it" | docs/diagrams/isolation-profiles.svg: an edge of a rect runs on "Writes the code, and then some more of it" |
 
+  Rule: two pull requests that change the height of two cards conflict, never merge into cards that overlap
+
+    Scenario: two pull requests that each open one more path in another profile conflict, though they move the cards under both alike
+      Given the six committed profile files of packages/sandbox
+      When one branch gives "${tmp}/one" to the "writes" list of "reviewer" and another gives "${tmp}/two" to that of "worker", each regenerating the view of the profiles
+      Then git does not merge the view of the profiles
+
   Rule: the script writes that one file and a second run changes nothing
 
     Scenario: the function the script calls writes the one file, then changes nothing
@@ -202,9 +212,9 @@ Feature: the image of the profiles is produced from the profile files, the image
 
     Scenario: every view a document links opens at its size, where its smallest text reads at the floor of the README
       GitHub's file view draws an SVG at 600 px wide at most (measured in Chrome on 17 December 2026, at viewports of
-      1280, 1440 and 1920 px: 602 px). The catalogue is 1600 units wide, so its texts of 12 units would read at 4.5 px
+      1280, 1440 and 1920 px: 602 px). A view is 720 units wide, so its texts of 19 units would read at 15.8 px
       there. A link with ?raw=true opens the file as image/svg+xml at the width it declares, one unit to a pixel: its
-      texts of 12 units read at 12 px. The floor is that of the README: its smallest text, 17 units in an image of
+      texts of 19 units read at 19 px. The floor is that of the README: its smallest text, 17 units in an image of
       1400 (journal §204), drawn in its column, measured at 838 px in Chrome on 17 December 2026 (journal §270), so
       10.18 px. Every Markdown document git tracks is read but the journal, sealed once on main, and the records of
       steps/, which the host writes. A view the README embeds is drawn at the column, which this rule does not hold
@@ -226,8 +236,8 @@ Feature: the image of the profiles is produced from the profile files, the image
         | a link in an anchor of HTML to GitHub's file view | document | docs/bricks.md                 | [`docs/diagrams/architecture.svg`](diagrams/architecture.svg?raw=true) | <a href="diagrams/architecture.svg">the catalogue</a>                      | docs/bricks.md links diagrams/architecture.svg, which opens GitHub's file view, not the view at its size with ?raw=true                                                             |
         | a link by its address to GitHub's file view       | document | docs/technical-reference.md    | (diagrams/playbook.svg?raw=true)                                       | (https://github.com/owner/repository/blob/main/docs/diagrams/playbook.svg) | docs/technical-reference.md links https://github.com/owner/repository/blob/main/docs/diagrams/playbook.svg, which opens GitHub's file view, not the view at its size with ?raw=true |
         | a link to a view the tree does not hold           | document | docs/technical-reference.md    | (diagrams/overview.svg?raw=true)                                       | (diagrams/absent.svg?raw=true)                                             | docs/diagrams/absent.svg is linked and is no view of the tree                                                                                                                       |
-        | a view that declares half its width               | view     | docs/diagrams/architecture.svg | width="1600" height                                                    | width="800" height                                                         | the smallest text of docs/diagrams/architecture.svg is 6.00 px wide open, 10.18 px at least                                                                                         |
-        | a text of 10 units                                | view     | docs/diagrams/architecture.svg | font-size="12" fill                                                    | font-size="10" fill                                                        | the smallest text of docs/diagrams/architecture.svg is 10.00 px wide open, 10.18 px at least                                                                                        |
+        | a view that declares half its width               | view     | docs/diagrams/architecture.svg | width="720" height                                                     | width="360" height                                                         | the smallest text of docs/diagrams/architecture.svg is 9.50 px wide open, 10.18 px at least                                                                                         |
+        | a text of 10 units                                | view     | docs/diagrams/architecture.svg | font-size="19" fill                                                    | font-size="10" fill                                                        | the smallest text of docs/diagrams/architecture.svg is 10.00 px wide open, 10.18 px at least                                                                                        |
         | no link of the README to the catalogue            | document | README.md                      | (docs/diagrams/architecture.svg?raw=true)                              | (docs/diagrams/overview.svg?raw=true)                                      | the README does not link the catalogue                                                                                                                                              |
 
     Scenario Outline: a link no hand edits is not held: <document>
@@ -253,10 +263,10 @@ Feature: the image of the profiles is produced from the profile files, the image
     Then the typography check refuses each inserted fragment with its reason
       | fragment                                                                                                                              | reason                  |
       | <g font-family="serif"/>                                                                                                               | belongs on the SVG root |
-      | <text data-type-role="legend" font-size="11">a</text><text data-type-role="legend" font-size="12">b</text>                            | sizes drawn             |
+      | <text data-type-role="legend" font-size="11">a</text><text data-type-role="legend" font-size="20">b</text>                            | sizes drawn             |
       | <g style="font-size:30px"/>                                                                                                            | style attribute         |
       | <style>text{font-family:serif}</style>                                                                                                 | 2 style sheets          |
-      | <text data-type-role="brick-text" font-size="15">next</text>                                                                          | badge role              |
+      | <text data-type-role="brick-text" font-size="20">next</text>                                                                          | badge role              |
 
   Scenario Outline: each README view holds the declared typography: <overview>, <defect>
     The README shows the overview and the explanations, and links to the catalogue;
@@ -293,12 +303,12 @@ Feature: the image of the profiles is produced from the profile files, the image
       | docs/diagrams/explain/pr-to-main.svg | a second family         | <g font-family="serif"/>                                    | belongs on the SVG root |
       | docs/diagrams/architecture.svg      | a second family          | <g font-family="serif"/>                                    | belongs on the SVG root |
       | docs/diagrams/architecture.svg      | a sixth size             | <text data-type-role="brick-text" font-size="10.5">Body</text> | 6 sizes drawn, at most 5 |
-      | docs/diagrams/architecture.svg      | the size of another role | <text data-type-role="brick-text" font-size="40">Body</text> | brick-text requires 15 |
-      | docs/diagrams/architecture.svg      | a status outside a badge | <text data-type-role="brick-text" font-size="15">next</text> | status 'next' must use the badge role |
-      | docs/diagrams/architecture.svg      | a text with no role      | <text font-size="15">No role</text>                         | missing or unknown type role |
-      | docs/diagrams/architecture.svg      | a text resized by a transform | <text data-type-role="legend" font-size="12" transform="scale(0.5)">Small</text> | a transform resizes or distorts text |
-      | docs/diagrams/architecture.svg      | a role of a keyed family in the root's | <text data-type-role="badge" font-size="12" font-weight="600">ready</text> | badge requires the family Menlo |
-      | docs/diagrams/architecture.svg      | a mark that says another status | <g data-status="ready"><text data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="12" font-weight="600">next</text></g> | does not say ready |
+      | docs/diagrams/architecture.svg      | the size of another role | <text data-type-role="brick-text" font-size="19">Body</text> | brick-text requires 20 |
+      | docs/diagrams/architecture.svg      | a status outside a badge | <text data-type-role="brick-text" font-size="20">next</text> | status 'next' must use the badge role |
+      | docs/diagrams/architecture.svg      | a text with no role      | <text font-size="20">No role</text>                         | missing or unknown type role |
+      | docs/diagrams/architecture.svg      | a text resized by a transform | <text data-type-role="legend" font-size="20" transform="scale(0.5)">Small</text> | a transform resizes or distorts text |
+      | docs/diagrams/architecture.svg      | a role of a keyed family in the root's | <text data-type-role="badge" font-size="19" font-weight="600">ready</text> | badge requires the family Menlo |
+      | docs/diagrams/architecture.svg      | a mark that says another status | <g data-status="ready"><text data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600">next</text></g> | does not say ready |
       | docs/diagrams/explain/first-plan.svg| a status in capitals outside a badge | <text data-type-role="brick-text" font-size="20">Next</text> | status 'next' must use the badge role |
       | docs/diagrams/explain/first-plan.svg| a status held behind a title in a text | <text data-type-role="brick-text" font-size="20"><title>x</title>next</text> | title inside text |
       | docs/diagrams/explain/first-plan.svg| a dashed path without its next badge | <g><path d="M24 400H64" stroke="#000000" stroke-dasharray="5 4"/></g> | dashed note without its next badge |
@@ -428,6 +438,7 @@ Feature: the image of the profiles is produced from the profile files, the image
       | a key declared twice             | family mono = Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace | family mono = Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace\nfamily mono = Courier | repeated family: mono |
       | a stack that is no list of names | family mono = Menlo                                                         | family mono = url(x), Menlo                     | invalid family stack for mono                           |
       | a key the scale does not declare | badge = 19 mono                                                             | badge = 19 sans                                 | names the family sans, which the scale does not declare |
+      | a scale without a role of every view | badge = 19 mono\nlegend = 20                                               | legend = 20                                     | expected diagram-title, brick-name, brick-text, badge |
       | a declared family no role draws  | badge = 19 mono\nlegend = 20\nlabel = 19 mono                               | badge = 19 serif\nlegend = 20\nlabel = 19 serif | a declared family no role draws                         |
 
   Scenario: the explanation of one feature keeps its Spec write obligation
@@ -462,6 +473,16 @@ Feature: the image of the profiles is produced from the profile files, the image
       Examples:
         | view                                   |
         | docs/diagrams/architecture.svg         |
+        | docs/diagrams/catalogue/intent-spec.svg   |
+        | docs/diagrams/catalogue/approve-admit.svg |
+        | docs/diagrams/catalogue/build.svg         |
+        | docs/diagrams/catalogue/check-review.svg  |
+        | docs/diagrams/catalogue/gate-deliver.svg  |
+        | docs/diagrams/catalogue/review-merge.svg  |
+        | docs/diagrams/catalogue/reflect.svg       |
+        | docs/diagrams/catalogue/foundation.svg    |
+        | docs/diagrams/catalogue/platform.svg      |
+        | docs/diagrams/catalogue/beyond.svg        |
         | docs/diagrams/overview.svg             |
         | docs/diagrams/explain/e2e-feature.svg  |
         | docs/diagrams/explain/credentials.svg  |

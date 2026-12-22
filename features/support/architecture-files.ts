@@ -62,6 +62,8 @@ export interface Frame {
   desc: string;
   anchors: Anchor[];
   legend: Record<Status | 'beyond', string>;
+  /** The sentence that opens the image of the bricks of a part, that of the ledger, and the index of the images. */
+  leads: { bricks: string; ledger: string; index: string };
   footer: string;
 }
 export interface Beyond {
@@ -126,12 +128,13 @@ export function roadmapRows(markdown: string): RoadmapRow[] {
 function readFrame(value: unknown, reasons: string[], packageScripts: Set<string>, sources: Sources): Frame {
   const r = new Reader('frame.json', reasons);
   const root = r.object(value, 'the frame', {
-    required: ['kicker', 'title', 'subtitle', 'desc', 'anchors', 'legend', 'footer'],
+    required: ['kicker', 'title', 'subtitle', 'desc', 'anchors', 'legend', 'leads', 'footer'],
   });
   const legendRecord = r.object(root['legend'] ?? {}, 'legend', { required: [...STATUSES, 'beyond'] });
   const legend = Object.fromEntries(
     [...STATUSES, 'beyond'].map((key) => [key, r.string(legendRecord[key] ?? '', `legend.${key}`)]),
   ) as Record<Status | 'beyond', string>;
+  const leads = r.object(root['leads'] ?? {}, 'leads', { required: ['bricks', 'ledger', 'index'] });
   const anchors = r.list(root['anchors'], 'anchors').map((a, i): Anchor => {
     const where = `anchors[${i}]`;
     const o = r.object(a, where, {
@@ -177,6 +180,11 @@ function readFrame(value: unknown, reasons: string[], packageScripts: Set<string
     desc: r.string(root['desc'], 'desc'),
     anchors,
     legend,
+    leads: {
+      bricks: r.string(leads['bricks'], 'leads.bricks'),
+      ledger: r.string(leads['ledger'], 'leads.ledger'),
+      index: r.string(leads['index'], 'leads.index'),
+    },
     footer: r.string(root['footer'], 'footer'),
   };
 }
@@ -301,6 +309,8 @@ function textsOf(model: Model): [string, string][] {
     model.frame.subtitle,
     model.frame.desc,
     model.frame.footer,
+    ...Object.values(model.frame.legend),
+    ...Object.values(model.frame.leads),
   ])
     out.push(['frame.json', t]);
   return out;

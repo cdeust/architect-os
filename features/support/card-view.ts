@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { AXIS, IN, LEFT, WIDTH, box, disc, line, text, type Pen } from './card-kit.js';
+import { AXIS, IN, IN_W, LEFT, WIDTH, box, disc, line, text, type Pen } from './card-kit.js';
 import { figureDefects } from './figure-check.js';
 import { PAPER, PORTRAIT, paperHead, round, wrapRole, type PaperRole } from './paper-kit.js';
 
@@ -71,6 +71,24 @@ export const placed = (y: number, block: Block): string[] => [
   '</g>',
 ];
 
+/** From one line of the title of a card to the next. */
+const TITLE = 38;
+/** The room of the tag and of the first line of the title of a card: where its first piece starts. */
+export const BODY = 118;
+
+/** The title of a card: its first line, which cardLines draws, and a piece for the lines under it. */
+export function titled(name: string, wrap: Wrap): { first: string; rest: Piece } {
+  const [first = '', ...more] = wrap(name, IN_W - 2, 'section-title');
+  return {
+    first,
+    rest: {
+      height: TITLE * more.length,
+      draw: (y, pen) =>
+        more.forEach((l, i) => pen(text(IN + 2, y + 4 + TITLE * i, 'section-title', l, PAPER.title))),
+    },
+  };
+}
+
 /** What a card says in plain words, in lines of running text, with the room under them. */
 export function prose(content: string, room: number, wrap: Wrap): Piece {
   const lines = wrap(content, room, 'brick-text');
@@ -111,8 +129,11 @@ export function viewOf(
   lines: readonly string[],
   reasons: string[],
 ): string {
-  const head = paperHead(WIDTH, height, said.title, said.desc, {}, PORTRAIT);
-  const svg = [...head, ...lines, '</svg>', ''].join('\n');
+  // The head declares the roles the view draws and no other, as the static reading asks.
+  const drawn = lines.join('\n');
+  const roles = Object.entries(PORTRAIT).filter(([role]) => drawn.includes(`data-type-role="${role}"`));
+  const head = paperHead(WIDTH, height, said.title, said.desc, Object.fromEntries(roles));
+  const svg = [...head, drawn, '</svg>', ''].join('\n');
   reasons.push(...figureDefects(svg, PORTRAIT).map((d) => `${file}: ${d}`));
   return svg;
 }

@@ -71,7 +71,7 @@ Running the repository's sandbox tests? See [Testing](docs/testing.md) for prere
 
 ## How it works
 
-**One request, three repositories.** Architect OS runs [Codebase](https://github.com/cdeust/ai-architect-mcp-codebase) and [Spec](https://github.com/cdeust/ai-architect-mcp-spec) one after the other; they never call each other. The names in the picture come from Intent 384, and each station says what stops it. It shows how the loop works; [the catalogue](docs/diagrams/architecture.svg?raw=true) says how far each brick is built.
+**One request, three repositories.** Architect OS runs [Codebase](https://github.com/cdeust/ai-architect-mcp-codebase) and [Spec](https://github.com/cdeust/ai-architect-mcp-spec) one after the other; they never call each other. The names in the picture come from Intent 384, and each station says what stops it. It shows how the loop works; [the catalogue](docs/catalogue.md) says how far each brick is built.
 
 ![One request, from a sentence to main, in six stations. You write an intent and approve it on GitHub. Codebase, without network, finds the declarations it names, and the host seals the answer. Spec asks, without an API key, and the host calls the models. You approve three merges, seven files, and each merge opens the next stage. Isolated sessions build, test and review; the API key stays with the host. GitHub proves it again, a person approves, then it is merged. Each station says what stops it, and a green seal marks where the host checks Codebase's digest again.](docs/diagrams/three-repositories.svg)
 
@@ -151,9 +151,9 @@ For contributors: [the one-page project instructions](CLAUDE.md) keep the build,
 
 ## Full architecture
 
-Every brick of architect-os is in [the catalogue](docs/diagrams/architecture.svg?raw=true): one card per station of the loop, then what every station runs inside, the MCP platform, and where architect-os holds more than the playbook. Each brick says what is on `main` (`ready`, with its scenarios), decided (`next`), lacking (`gap`, with the correction that closes it) or not applicable, and the practice of the playbook it realises. The catalogue is generated from one file per brick, so a pull request changes its own brick and never another's.
+Every brick of architect-os is in [the catalogue](docs/catalogue.md), one picture per part: each station of the loop, then what every station runs inside, the MCP platform, and where architect-os holds more than the playbook. Each brick says what is on `main` (`ready`, with its scenarios), decided (`next`), lacking (`gap`, with the correction that closes it) or not applicable, and the practice of the playbook it realises. The catalogue is generated from one file per brick, so a pull request changes its own brick and never another's.
 
-[Open the catalogue](docs/diagrams/architecture.svg?raw=true) · [Sandbox profiles](docs/diagrams/isolation-profiles.svg?raw=true) · [Spec integration](docs/technical-reference.md#orchestration-with-spec) · [Repository layout](docs/technical-reference.md#layout)
+[Open the catalogue](docs/catalogue.md) · [What each part runs and who holds it](docs/diagrams/architecture.svg?raw=true) · [Sandbox profiles](docs/diagrams/isolation-profiles.svg?raw=true) · [Spec integration](docs/technical-reference.md#orchestration-with-spec) · [Repository layout](docs/technical-reference.md#layout)
 
 ## Evidence and limits
 

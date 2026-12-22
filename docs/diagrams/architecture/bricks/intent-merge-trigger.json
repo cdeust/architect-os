@@ -3,7 +3,7 @@
   "slot": 4,
   "title": "Select a stage at the approved merge",
   "status": "ready",
-  "text": "§373. The host reserves each stage at its merge SHA. Spec and Plan share a pinned bundle. Live PRs remain unverified.",
+  "text": "§373. The host reserves each stage at its merge SHA. Spec and Plan share a pinned bundle. Owed: a run on live PRs.",
   "practice": {
     "name": "Requirements & design",
     "pages": "p. 16"

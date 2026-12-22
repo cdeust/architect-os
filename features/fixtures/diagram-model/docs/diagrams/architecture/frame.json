@@ -169,5 +169,10 @@
     "n/a": "not applicable, with its reason",
     "beyond": "where the model holds more than the practice it cites"
   },
+  "leads": {
+    "bricks": "One sheet per brick of the model.",
+    "ledger": "One sheet per brick of the model that says beyond.",
+    "index": "The bricks of the model, one picture per part, and their [contents](diagrams/architecture.svg?raw=true)."
+  },
   "footer": "Generated in memory by the generators of the views from features/fixtures/diagram-model/; never committed as an image."
 }

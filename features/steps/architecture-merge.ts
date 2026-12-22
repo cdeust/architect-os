@@ -1,8 +1,4 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import {
   type Copy,
   type Json,
@@ -18,9 +14,25 @@ import {
   rowsOf,
   views,
 } from '../support/architecture-copy.js';
+import { gitMerge } from '../support/git-merge.js';
 import { Given, Then, When, stored } from './helpers.js';
 
 // Two branches, one base: each regenerates the views, git merges each view.
+
+/** A second component on the card of an anchor of the contents: one line more. */
+const secondOwner = (id: string, owner: string) => (c: Copy) => {
+  const anchor = (c.frame['anchors'] as Json[]).find((a) => a['id'] === id)!;
+  anchor['owners'] = [...(anchor['owners'] as string[]), owner];
+};
+
+/** A core brick of the model turned a gap of Z-1: one gap more on the card of its station. */
+const markGap = (id: string) => (c: Copy) => {
+  const b = brick(c, id);
+  b['status'] = 'gap';
+  b['gap'] = ['Z-1'];
+  delete b['evidence'];
+  delete b['beyond'];
+};
 
 const CHANGES: Record<string, (c: Copy) => void> = {
   'a new sentence for the brick fx-ship-core': (c) =>
@@ -65,13 +77,9 @@ const CHANGES: Record<string, (c: Copy) => void> = {
   'the brick fx-learn-gap marked ready': (c) => markReady(c, 'fx-learn-gap'),
   'the brick fx-approve-next marked ready': (c) => markReady(c, 'fx-approve-next'),
   'the brick fx-merge-next marked ready': (c) => markReady(c, 'fx-merge-next'),
-  'the brick fx-ship-core marked gap Z-1': (c) => {
-    const b = brick(c, 'fx-ship-core');
-    b['status'] = 'gap';
-    b['gap'] = ['Z-1'];
-    delete b['evidence'];
-    delete b['beyond'];
-  },
+  'the brick fx-ship-core marked gap Z-1': markGap('fx-ship-core'),
+  'the brick fx-build-core marked gap Z-1': markGap('fx-build-core'),
+  'the brick fx-learn-core marked gap Z-1': markGap('fx-learn-core'),
   'a new text for the card answer of E2': (c) =>
     void (rowsOf(part(c, 'merge', 'answer'))[0]!['to'] = 'The gate runs from main.'),
   'a new text for the card review of E2': (c) =>
@@ -95,6 +103,8 @@ const CHANGES: Record<string, (c: Copy) => void> = {
       parts: [{ kind: 'text', text: 'A card added by a pull request.' }],
       paths: ['plugins/fx/lib/commands.mjs'],
     }),
+  'a second owner for the card ask of the contents': secondOwner('ask', 'ci'),
+  'a second owner for the card learn of the contents': secondOwner('learn', 'ci'),
   'a new text for the card ask of E1': (c) =>
     void (rowsOf(part(c, 'walk', 'ask'))[0]!['to'] = 'The operator writes.'),
 };
@@ -128,22 +138,14 @@ When(
     const both = copyOf(base, base.svgs);
     one!(both);
     two!(both);
-    const dir = mkdtempSync(join(tmpdir(), 'aos-architecture-merge-'));
-    this.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
     const [b, o, t] = [views(base), views(ours), views(theirs)];
     const statuses = new Map<string, number | null>();
     const merged = new Map<string, string>();
     for (const path of new Set([...b.keys(), ...o.keys(), ...t.keys()])) {
-      writeFileSync(join(dir, 'base.svg'), b.get(path) ?? '');
-      writeFileSync(join(dir, 'ours.svg'), o.get(path) ?? '');
-      writeFileSync(join(dir, 'theirs.svg'), t.get(path) ?? '');
-      const run = spawnSync('git', ['merge-file', '-p', 'ours.svg', 'base.svg', 'theirs.svg'], {
-        cwd: dir,
-        encoding: 'utf8',
-      });
-      assert.ifError(run.error);
+      const [base, ours, theirs] = [b, o, t].map((made) => made.get(path) ?? '');
+      const run = gitMerge({ base: base!, ours: ours!, theirs: theirs! });
       statuses.set(path, run.status);
-      merged.set(path, run.stdout);
+      merged.set(path, run.merged);
     }
     this.state['architectureMerge'] = { statuses, merged, both } satisfies Merge;
   },
