@@ -1,0 +1,32 @@
+name: Trial of the optional environment
+# Trial, never merged: no model, no secret. Does a job whose environment is an empty expression run without one?
+on:
+  push:
+    branches: [trial/optional-environment]
+permissions: {}
+jobs:
+  api:
+    name: environment empty
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    environment: ${{ 'api' != 'api' && 'claude-bot' || '' }}
+    permissions:
+      id-token: write
+    steps:
+      - &subject
+        name: Print the subject of the identity token
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'Authorization: Bearer %s\n' "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" |
+            curl --silent --fail --header @- "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=trial" |
+            python3 -c 'import sys,json,base64; p=json.load(sys.stdin)["value"].split(".")[1]; c=json.loads(base64.urlsafe_b64decode(p+"="*(-len(p)%4))); print("SUBJECT", c["sub"], "ENV", c.get("environment"))'
+  subscription:
+    name: environment named from another branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    environment: ${{ '' != 'api' && 'claude-bot' || '' }}
+    permissions:
+      id-token: write
+    steps:
+      - *subject
