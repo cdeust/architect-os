@@ -94,5 +94,5 @@
       ]
     }
   ],
-  "footer": "No model account, API key, database or Docker is needed."
+  "footer": "No model account, API key, database or container is needed."
 }
