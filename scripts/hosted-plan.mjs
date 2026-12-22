@@ -1,5 +1,6 @@
 // @ts-check
 import './require-run.mjs';
+import { explained } from './refused-stage.mjs';
 import { createHash } from 'node:crypto';
 import {
   acceptedIntent,
@@ -19,7 +20,8 @@ import { readStepInputs } from '../tools/plan/dist/src/infrastructure/step-input
  * @typedef {{
  *   node: Transport[0], specRoot: Transport[1], session: Transport[2],
  *   decision: Transport[3], reader: Transport[4], settings: Transport[5], model: Transport[6],
- *   form: import('@architect-os/contracts').PlanForm, policy: Uint8Array
+ *   form: import('@architect-os/contracts').PlanForm, policy: Uint8Array,
+ *   onRefusal: (session: string, refusal: import('./refused-stage.mjs').RefusedStage) => void
  * }} HostedPlanInput
  */
 
@@ -59,7 +61,7 @@ function launcherPolicy(bytes) {
  * @param {Transport[8]} [mode]
  */
 export async function generateHostedPlan(input, mode = 'start') {
-  const { node, specRoot, session, reader, model, form } = input;
+  const { node, specRoot, session, reader, model, form, onRefusal } = input;
   const { decision, settings } = structuredClone({ decision: input.decision, settings: input.settings });
   const { step, execution_sha, accepted } = decision;
   if (
@@ -84,16 +86,12 @@ export async function generateHostedPlan(input, mode = 'start') {
   const { define, review } = readSpecStage(expected, spec, form);
   // The transport already binds configuration and both reviewed texts. Bind the launcher policy too.
   const journal = session + '-' + createHash('sha256').update(policy).digest('hex');
-  const result = await runHostedPlan(
-    node,
-    specRoot,
+  const source = { define, review };
+  const result = await explained(
     journal,
-    decision,
-    reader,
-    settings,
-    model,
-    { define, review },
-    mode,
+    onRefusal,
+    () => runHostedPlan(node, specRoot, journal, decision, reader, settings, model, source, mode),
+    'plan_reviewed',
   );
   if (result.status !== 'plan_reviewed') throw Error('PLAN_REVIEW_REQUIRED');
   const files = packPlanStage(expected, result, form);
