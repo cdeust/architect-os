@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- A synchronous launch of Node could wait for ever on macOS for a program given an input longer than 65536 bytes ([journal 417](docs/design/journal/417.md)). `withInput` now gives the input of every synchronous launch as a private file without a name, and a rule refuses the option `input` in every TypeScript and JavaScript file but `bench/child-input/measure.mjs`, which measures the wait. The guard of the checkout, the git calls of the host, the state journal, the specimens, the delivery and the lease of the gate were exposed.
+
 - A rerun of the merge chain no longer ends green when it posted no check and merged nothing: whichever job had failed, its job `merge` is red and names what starts a new run ([journal §416](docs/design/journal/416.md)). A review or an approval that ends on a head a newer commit has replaced is a wait, where the resolver failed with "source run must identify exactly one PR".
 
 - The sandbox profile of Codebase closes `/tmp/claude` and `/private/tmp/claude`, the folder srt opens for writing to every sandbox ([journal 415](docs/design/journal/415.md)). Codebase also received that folder as its `TMPDIR`; it now receives the private folder of its run. The five other profiles already did both. The loader refuses a profile that misses either, and scenarios check each profile against the pinned srt.

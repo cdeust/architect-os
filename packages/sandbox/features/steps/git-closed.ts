@@ -13,6 +13,7 @@ import {
   type ClosedGit,
 } from '../../src/git-closed.js';
 import { Given, PKG, ROOT, Then, When, stored, type SandboxWorld } from './helpers.js';
+import { withInput } from '../../src/child-input.js';
 
 const pairs = (variables: Readonly<Record<string, string>>): string =>
   Object.entries(variables)
@@ -151,12 +152,14 @@ function guardReads(world: SandboxWorld, bytes: Buffer): { status: number | null
   const guard = join(tree, 'tools/test-gate/with-tree-lock.py');
   copyFileSync(join(ROOT, 'tools/test-gate/with-tree-lock.py'), guard);
   writeFileSync(join(tree, 'packages/sandbox/git-closed.json'), bytes);
-  const { status, stderr } = spawnSync('/usr/bin/python3', ['-I', guard, 'inspect-markers'], {
-    cwd: join(tree, 'empty'),
-    env: {},
-    input: '',
-    encoding: 'utf8',
-  });
+  const { status, stderr } = withInput('', (stdin) =>
+    spawnSync('/usr/bin/python3', ['-I', guard, 'inspect-markers'], {
+      cwd: join(tree, 'empty'),
+      env: {},
+      stdio: [stdin],
+      encoding: 'utf8',
+    }),
+  );
   return { status, stderr };
 }
 

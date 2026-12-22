@@ -14,6 +14,7 @@ import {
 } from './claude-review-workflow.js';
 import { Given, ROOT, Then, stored } from './helpers.js';
 import { committedMainRuleset, requiredChecks } from './ruleset-main.js';
+import { withInput } from '@architect-os/sandbox/child-input';
 
 /**
  * The guards of `.github/workflows/claude-security-review.yml` (docs/infrastructure.md, "The Claude security review"),
@@ -638,11 +639,13 @@ const FINDING = {
 };
 
 function publishRender(input: string): { status: number | null; stdout: string } {
-  const run = spawnSync('python3', ['-I', join(ROOT, PUBLISHER), 'render'], {
-    input,
-    encoding: 'utf8',
-    env: { PATH: process.env['PATH'] ?? '/usr/bin:/bin' },
-  });
+  const run = withInput(input, (stdin) =>
+    spawnSync('python3', ['-I', join(ROOT, PUBLISHER), 'render'], {
+      stdio: [stdin],
+      encoding: 'utf8',
+      env: { PATH: process.env['PATH'] ?? '/usr/bin:/bin' },
+    }),
+  );
   return { status: run.status, stdout: run.stdout };
 }
 

@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, Then, When, stored } from './helpers.js';
+import { withInput } from '@architect-os/sandbox/child-input';
 
 /**
  * C-6 (docs/design/journal/220.md): the @claude bot, which writes code, cannot weigh on the verdict of the review.
@@ -113,7 +114,9 @@ interface Guarded {
 }
 
 function guard(source: string, input: string | Buffer): Guarded {
-  const ran = spawnSync('python3', ['-I', source], { input, env: {}, encoding: 'utf8' });
+  const ran = withInput(input, (stdin) =>
+    spawnSync('python3', ['-I', source], { stdio: [stdin], env: {}, encoding: 'utf8' }),
+  );
   return { status: ran.status, stdout: ran.stdout, stderr: ran.stderr };
 }
 

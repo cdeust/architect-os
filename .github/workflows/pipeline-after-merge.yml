@@ -164,9 +164,9 @@ jobs:
   # reads from the runner (GITHUB_RUN_ATTEMPT). It runs on a re-run all the same, whatever job failed before and whatever
   # was decided: when the attempt before merged, then failed, its commit is passed on to `test`; otherwise the job is
   # red. Skipped, as `verdict` is on a re-run, it would end the run green with no check posted and no merge. A wait
-  # decided nothing and stays green: what is missing starts its own run. A pull request already merged is passed on at any attempt, so that a re-run of a red `test` dispatches the
-  # gate on its commit again. A hold a person put (a title, a label) or a closed pull request does not wait:
-  # this job reads it, merges nothing and is red.
+  # decided nothing and stays green: what is missing starts its own run. A pull request already merged is passed on at
+  # any attempt, so that a re-run of a red `test` dispatches the gate on its commit again. A hold a person put (a title,
+  # a label) or a closed pull request does not wait: this job reads it, merges nothing and is red.
   merge:
     needs: [resolve, verdict]
     if: >-

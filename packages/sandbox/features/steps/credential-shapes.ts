@@ -12,6 +12,7 @@ import {
   type CredentialShape,
 } from '../../src/credential-shapes.js';
 import { Given, ROOT, Then, When, stored, type SandboxWorld } from './helpers.js';
+import { withInput } from '../../src/child-input.js';
 
 /**
  * The text of a step: `{U+200B}` in the feature is the code point it names, a zero width space. A JSON escape would
@@ -36,11 +37,13 @@ function guardReason(body: string, guard = GUARD): string {
     tool_name: 'mcp__github_inline_comment__create_inline_comment',
     tool_input: { path: 'a.ts', line: 1, body },
   });
-  const run = spawnSync('python3', ['-I', guard], {
-    input: call,
-    encoding: 'utf8',
-    env: { PATH: process.env['PATH'] ?? '/usr/bin:/bin' },
-  });
+  const run = withInput(call, (stdin) =>
+    spawnSync('python3', ['-I', guard], {
+      stdio: [stdin],
+      encoding: 'utf8',
+      env: { PATH: process.env['PATH'] ?? '/usr/bin:/bin' },
+    }),
+  );
   assert.equal(run.status, 0, run.stderr);
   const out = run.stdout.trim();
   if (out === '') return '';

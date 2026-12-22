@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { requireAccountCatalog, verifyAccountExecResult } from './account-exec.mjs';
 import { clientSha256, clientVersion } from './codex-client.mjs';
 import { model } from './text-response.mjs';
+import { withInput } from '../../packages/sandbox/src/child-input.ts';
 
 test('the pinned app-server must announce disabled remote control before any command is sent', () => {
   const params = {
@@ -40,7 +41,9 @@ for index, frame in enumerate(json.load(sys.stdin)):
         if index != 0: sys.exit(1)
 `;
   const path = fileURLToPath(new URL('./codex-guest.py', import.meta.url));
-  const probe = spawnSync('python3', ['-I', '-B', '-c', script, path], { input: JSON.stringify(frames) });
+  const probe = withInput(JSON.stringify(frames), (stdin) =>
+    spawnSync('python3', ['-I', '-B', '-c', script, path], { stdio: [stdin] }),
+  );
   assert.equal(probe.status, 0);
 });
 

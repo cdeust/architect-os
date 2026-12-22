@@ -18,6 +18,7 @@ import { checkoutIsClean, firstGitlinkPath, visibleNestedMarker } from '../../sr
 import { fingerprintTree, writeTreeFingerprint, type TreeFingerprint } from '../../src/tree-fingerprint.js';
 import { commitDistinctIgnorePaths, gitBytesInFixture, gitInFixture } from '../git-fixture.js';
 import { Given, ROOT, Then, When } from './helpers.js';
+import { withInput } from '../../src/child-input.js';
 
 // Where throwaway directories go, whatever TMPDIR a scenario sets for the fingerprint.
 const ROOT_TMP = tmpdir();
@@ -713,12 +714,14 @@ Then(
     const head = git(directory, 'ls-tree', '-r', '-z', 'HEAD');
     const index = git(directory, 'ls-files', '-s', '-z');
     for (const entries of [head, index]) {
-      const result = spawnSync('/usr/bin/python3', ['-I', '-c', script, guard], {
-        cwd: directory,
-        env: {},
-        input: entries,
-        encoding: 'utf8',
-      });
+      const result = withInput(entries, (stdin) =>
+        spawnSync('/usr/bin/python3', ['-I', '-c', script, guard], {
+          cwd: directory,
+          env: {},
+          stdio: [stdin],
+          encoding: 'utf8',
+        }),
+      );
       assert.equal(result.status, 0, result.stderr);
       assert.equal(result.stdout.trim(), classification);
     }

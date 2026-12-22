@@ -20,6 +20,10 @@
       "types": "./dist/src/state-journal.d.ts",
       "default": "./src/state-journal.ts"
     },
+    "./child-input": {
+      "types": "./dist/src/child-input.d.ts",
+      "default": "./src/child-input.ts"
+    },
     "./private-text": {
       "types": "./dist/src/private-text.d.ts",
       "default": "./src/private-text.ts"

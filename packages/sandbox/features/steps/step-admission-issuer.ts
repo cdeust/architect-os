@@ -339,23 +339,50 @@ Given('the approved folder is varied by {string}', function (variant: string) {
   variants[variant]!(item);
 });
 
-/** Makes `fs[method]` fail with `code`, for its first `times` calls (all of them by default), until the issuance ends. */
+type FileCall = (...args: unknown[]) => unknown;
+
+/** Whether `file`, a path or an open descriptor, is a file of the authority. */
+function ofAuthority(item: Issuance, file: unknown): boolean {
+  if (typeof file === 'string') return realpathSync(dirname(file)) === realpathSync(item.authority);
+  const { dev, ino } = fs.fstatSync(file as number);
+  return readdirSync(item.authority).some((name) => {
+    const entry = lstatSync(join(item.authority, name));
+    return entry.dev === dev && entry.ino === ino;
+  });
+}
+
+/**
+ * Replaces `fs[method]` for the files of the authority, until the issuance ends. The other files keep the real one: the
+ * input the host gives to git is a file as well (journal, §417).
+ */
+function inAuthority(
+  item: Issuance,
+  method: 'writeSync' | 'unlinkSync' | 'linkSync',
+  replace: (real: FileCall) => FileCall,
+): void {
+  const real = fs[method] as FileCall;
+  const replacement = replace(real);
+  const replaced = mock.method(fs, method, (...args: unknown[]) =>
+    (ofAuthority(item, args[0]) ? replacement : real)(...args),
+  );
+  syncBuiltinESMExports();
+  item.restore.push(() => {
+    replaced.mock.restore();
+    syncBuiltinESMExports();
+  });
+}
+
+/** Makes `fs[method]` fail with `code` in the authority, for its first `times` calls there (all of them by default). */
 function failing(
   item: Issuance,
   method: 'writeSync' | 'unlinkSync' | 'linkSync',
   code: string,
   times = Infinity,
 ) {
-  const real = fs[method] as (...args: unknown[]) => unknown;
   let calls = 0;
-  const replaced = mock.method(fs, method, (...args: unknown[]) => {
+  inAuthority(item, method, (real) => (...args) => {
     if (calls++ < times) throw Object.assign(new Error(code), { code });
     return real(...args);
-  });
-  syncBuiltinESMExports();
-  item.restore.push(() => {
-    replaced.mock.restore();
-    syncBuiltinESMExports();
   });
 }
 
@@ -725,16 +752,7 @@ const changes: Record<string, (item: Issuance) => void> = {
     item.temporaryMayRemain = true;
     failing(item, 'unlinkSync', 'EIO', 1);
   },
-  'a failed write': (item) => {
-    const write = mock.method(fs, 'writeSync', () => {
-      throw Object.assign(new Error('disk full'), { code: 'ENOSPC' });
-    });
-    syncBuiltinESMExports();
-    item.restore.push(() => {
-      write.mock.restore();
-      syncBuiltinESMExports();
-    });
-  },
+  'a failed write': (item) => failing(item, 'writeSync', 'ENOSPC'),
   'a relative target path': (item) => {
     Object.assign(item.request, { target: relative(process.cwd(), item.request.target) });
   },
@@ -859,17 +877,11 @@ Given('the issuance is changed by {string}', function (change: string) {
 
 Given('the authority file system accepts at most {int} bytes per write', function (most: number) {
   const item = issuance(this);
-  const real = fs.writeSync;
   let calls = 0;
-  const write = mock.method(fs, 'writeSync', (fd: number, buffer: Buffer, offset: number, length: number) => {
+  item.restore.push(() => assert.ok(calls > 1, 'the receipt was written in more than one call'));
+  inAuthority(item, 'writeSync', (real) => (fd, buffer, offset, length) => {
     calls++;
-    return real(fd, buffer, offset, Math.min(length, most));
-  });
-  syncBuiltinESMExports();
-  item.restore.push(() => {
-    write.mock.restore();
-    syncBuiltinESMExports();
-    assert.ok(calls > 1, 'the receipt was written in more than one call');
+    return real(fd, buffer, offset, Math.min(length as number, most));
   });
   this.cleanups.push(() => item.restore.forEach((restore) => restore()));
 });

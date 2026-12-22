@@ -79,6 +79,7 @@ import {
   verdict,
   type HeldSpecimens,
 } from './specimen-fixture.js';
+import { withInput } from '../../src/child-input.js';
 
 const FOLDER = join(PKG, 'specimens');
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
@@ -2853,11 +2854,13 @@ Then('each CI review specimen names the one model it was replayed on, served by 
 // The input the host writes, against the script of the workflow.
 
 const fixtureGit = (cwd: string, args: string[], input?: string) => {
-  const ran = spawnSync('git', args, {
-    cwd,
-    input,
-    env: { PATH: process.env['PATH'], HOME: cwd, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' },
-  });
+  const ran = withInput(input, (stdin) =>
+    spawnSync('git', args, {
+      cwd,
+      stdio: [stdin],
+      env: { PATH: process.env['PATH'], HOME: cwd, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' },
+    }),
+  );
   assert.equal(ran.status, 0, String(ran.stderr));
   return String(ran.stdout);
 };
