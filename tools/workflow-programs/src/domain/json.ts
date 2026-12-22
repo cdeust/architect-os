@@ -21,6 +21,13 @@ export function item(value: unknown, key: string): unknown {
   return value[key];
 }
 
+/**
+ * The full name of the repository an object holds under `key`; none when it holds none. GitHub answers null there once
+ * the repository, a fork, is deleted, and anyone can delete the fork of a pull request that holds our commit.
+ */
+export const repositoryName = (value: unknown, key: string): unknown =>
+  get(get(value, key) ?? {}, 'full_name');
+
 /** A list, as it is; anything else is refused. */
 export function list(value: unknown): readonly unknown[] {
   if (!Array.isArray(value)) throw new ShapeError('an answer that is not a list');

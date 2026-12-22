@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- A rerun of the merge chain no longer ends green when it posted no check and merged nothing: whichever job had failed, its job `merge` is red and names what starts a new run ([journal §416](docs/design/journal/416.md)). A review or an approval that ends on a head a newer commit has replaced is a wait, where the resolver failed with "source run must identify exactly one PR".
+
 - The sandbox profile of Codebase closes `/tmp/claude` and `/private/tmp/claude`, the folder srt opens for writing to every sandbox ([journal 415](docs/design/journal/415.md)). Codebase also received that folder as its `TMPDIR`; it now receives the private folder of its run. The five other profiles already did both. The loader refuses a profile that misses either, and scenarios check each profile against the pinned srt.
 
 - Hosted Ubuntu jobs restrict APT to the Ubuntu archive for sandbox tools and add the signed PostgreSQL archive only for database packages. An unrelated runner repository had returned HTTP 403 before the first functional shard started.

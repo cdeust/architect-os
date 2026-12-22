@@ -3,6 +3,9 @@
 import { block, byReview, gateIs, rereadGate, sourceOf } from './changes.js';
 import { PULLS_OF_HEAD, type Scenario, bound, gateRun, pullRequest } from './fixtures.js';
 
+/** The pull request once a newer commit is its head: GitHub lists it for its earlier commits too. */
+const advanced = () => ({ ...pullRequest(), head: { sha: '2'.repeat(40), repo: { full_name: 'o/r' } } });
+
 /** Each case: the base scenario with one change. */
 export const GATE_RUN_CASES: Readonly<Record<string, (s: Scenario) => void>> = {
   'another repository in the event': (s) => {
@@ -88,5 +91,31 @@ export const GATE_RUN_CASES: Readonly<Record<string, (s: Scenario) => void>> = {
   'a review woken on a head no pull request holds': (s) => {
     byReview(s);
     s.answers[PULLS_OF_HEAD] = [];
+  },
+  'a review woken on a superseded head': (s) => {
+    byReview(s);
+    s.answers[PULLS_OF_HEAD] = [advanced()];
+  },
+  'a gate run bound to no pull request, on a superseded head': (s) => {
+    gateIs(s, { pull_requests: null });
+    s.answers[PULLS_OF_HEAD] = [advanced()];
+  },
+  'a superseded head also held by a pull request whose fork is deleted': (s) => {
+    byReview(s);
+    s.answers[PULLS_OF_HEAD] = [
+      { ...advanced(), number: 8, head: { sha: '2'.repeat(40), repo: null } },
+      advanced(),
+    ];
+  },
+  'a gate run of a fork deleted since': (s) => {
+    sourceOf(s)['head_repository'] = null;
+  },
+  'a review woken on a commit only pull requests elsewhere hold': (s) => {
+    byReview(s);
+    s.answers[PULLS_OF_HEAD] = [
+      { ...advanced(), head: { sha: '2'.repeat(40), repo: { full_name: 'fork/r' } } },
+      { ...advanced(), base: { ref: 'next', repo: { full_name: 'o/r' } } },
+      { ...advanced(), base: { ref: 'main', repo: { full_name: 'x/r' } } },
+    ];
   },
 };
