@@ -97,7 +97,7 @@ Then<PlanningWorld>(
         accepted_intent_v1: accepted,
         define_review: receipt.define_review,
       });
-      const run = (mode?: 'start' | 'resume_projection', packet?: typeof grounding) =>
+      const run = (mode?: 'start' | 'resume', packet?: typeof grounding) =>
         planning.runHostedPlan(
           process.execPath,
           p.root,
@@ -147,12 +147,12 @@ Then<PlanningWorld>(
       assert.equal(existsSync(join(directory, 'reviewed-plan.json')), false);
       assert.ok(existsSync(join(directory, '.lease-3.done')));
       await assert.rejects(run(), { message: 'SPEC_RUN_JOURNAL_MISMATCH' });
-      await assert.rejects(run('resume_projection'), { message: 'SPEC_PLAN_PROJECTION_NOT_PENDING' });
+      await assert.rejects(run('resume'), { message: 'SPEC_PLAN_PROJECTION_NOT_PENDING' });
     });
   },
 );
 
-function exchange(change: string) {
+export function exchange(change: string) {
   const { host, files, config } = fixture();
   const { define, receipt, binding } = passedProducer(config, '');
   const sourceRun = binding.run_id;
@@ -327,7 +327,7 @@ Then<PlanningWorld>(
         json({ actions, done, projection: JSON.parse(projection), define: JSON.parse(source.define) }),
       );
       const start = (
-        mode?: 'resume_projection',
+        mode?: 'resume',
         overrides: { node?: string; root?: string; config?: typeof config; source?: typeof source } = {},
       ) =>
         planning.runHostedPlan(
@@ -342,12 +342,12 @@ Then<PlanningWorld>(
           mode,
         );
       const mismatch = { message: 'SPEC_RUN_JOURNAL_MISMATCH' };
-      await assert.rejects(start('resume_projection'), mismatch);
+      await assert.rejects(start('resume'), mismatch);
       await assert.rejects(start(), /Connection closed/);
       assert.deepEqual(turns, ['author', 'reviewer']);
       await assert.rejects(start(), mismatch);
       decision.execution_sha = 'b'.repeat(40);
-      await assert.rejects(start('resume_projection'), mismatch);
+      await assert.rejects(start('resume'), mismatch);
       decision.execution_sha = 'a'.repeat(40);
       for (const change of [
         { source: { ...source, review: source.review + ' ' } },
@@ -356,9 +356,9 @@ Then<PlanningWorld>(
         { node: 'other-node' },
         { root: '/other' },
       ])
-        await assert.rejects(start('resume_projection', change), mismatch);
+        await assert.rejects(start('resume', change), mismatch);
       await assert.rejects(Reflect.apply(start, null, ['restart']), { message: 'SPEC_PLAN_MODE_INVALID' });
-      assert.deepEqual(await start('resume_projection'), {
+      assert.deepEqual(await start('resume'), {
         status: 'plan_reviewed',
         run_id: sourceRun,
         transport_run_id: 'run_fixture_native',

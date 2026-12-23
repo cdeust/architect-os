@@ -19,7 +19,8 @@ import {
   takeSubscription,
 } from './hosted-launcher.mjs';
 import { generateHostedPlan } from './hosted-plan.mjs';
-import { settingsForLauncher } from './planning-launcher.mjs';
+import { sessionsSeconds, settingsForLauncher } from './planning-launcher.mjs';
+import { keepPaused, restorePaused, takeUp } from './stage-resume.mjs';
 
 function groundingFor(stage, execution, env) {
   const define_grounding_sha256 = env.DEFINE_GROUNDING_SHA256;
@@ -51,15 +52,35 @@ function planningSessions(env, session, limitSeconds) {
     ...sessionProcess({ root, run, PATH, worktree }),
     stderr: publicErrors((entry) => console.error(JSON.stringify(entry))),
   };
-  return claudeSessions(codeToolSession(toolDependencies(proc, subscription)), 'subscription')(limitSeconds);
+  const endsAt = Date.now() + sessionsSeconds * 1000;
+  const sessions = codeToolSession(toolDependencies(proc, subscription));
+  return claudeSessions(sessions, 'subscription', { endsAt })(limitSeconds);
+}
+
+/** The step of loop-stage.yml that starts the sessions: what an earlier attempt spent is read from its conclusion. */
+const paidStep = (stage) => ({
+  job: 'loop / generate and review ' + stage,
+  step: 'Generate the reviewed package from the accepted merge',
+});
+
+/** The word claude-retry.yml reads, by the reason of a pause: the job it runs again goes on from what is kept. */
+const PAUSED = { SPEC_MODEL_UNAVAILABLE: 'UNREACHED', SPEC_TIME_SPENT: 'TIME_SPENT' };
+
+/** What a stopped session leaves: the folder to go on from when it paused, else what explains the refusal. */
+function keepStopped(env, session, result) {
+  const directory = () => planningDirectory(session);
+  const paused = PAUSED[result.action.reason];
+  if (paused === undefined)
+    return { evidence: keepRefusal(directory, result, join(env.RUNNER_TEMP, 'refused-' + env.STAGE)) };
+  keepPaused({ attempt: +env.GITHUB_RUN_ATTEMPT, session }, directory(), join(env.RUNNER_TEMP, 'pause'));
+  console.log('::notice title=Claude session failure::' + paused);
+  return { paused: session };
 }
 
 async function generate(env) {
-  // A retry of a failed publisher reuses the artifact. A retry of the paid job needs a new decision.
+  // A retry of a failed publisher reuses the artifact. A retry of this job goes on from what the last one paid for.
   const stage = env.STAGE;
   if (stage !== 'spec' && stage !== 'plan') throw Error('SPEC_DECISION_INVALID');
-  if (!/^[1-9][0-9]*$/.test(env.STAGE_ATTEMPT) || env.STAGE_ATTEMPT !== env.GITHUB_RUN_ATTEMPT)
-    throw Error('SPEC_ATTEMPT_MISMATCH');
   const step = StepNameSchema.parse(env.STEP);
   const execution_sha = env.EXECUTION_SHA;
   if (!/^[0-9a-f]{40}$/.test(execution_sha) || !env.GITHUB_TOKEN || !env.RUNNER_TEMP)
@@ -73,6 +94,9 @@ async function generate(env) {
   // An interrupted publication may already have pushed the proposed bytes without opening the PR.
   if (await forge.branchHead(stage + '/' + step + '/' + execution_sha)) throw Error('SPEC_PROPOSAL_EXISTS');
   const { grounding, define_grounding_sha256 } = groundingFor(stage, execution_sha, env);
+  const kept = join(env.RUNNER_TEMP, 'paused-session');
+  const { mode, session: stopped } = await takeUp(env, paidStep(stage), kept);
+  if (mode === 'resume') restorePaused(kept, planningDirectory(stopped));
   const output = join(env.RUNNER_TEMP, 'reviewed-' + stage);
   mkdirSync(output, { mode: 0o700 });
   const { settings, policy } = settingsForLauncher();
@@ -89,28 +113,22 @@ async function generate(env) {
     model,
     form,
     policy,
-    onRefusal(session, result) {
-      const evidence = keepRefusal(
-        () => planningDirectory(session),
-        result,
-        join(env.RUNNER_TEMP, 'refused-' + stage),
-      );
-      console.error(JSON.stringify({ evidence }));
-    },
+    onRefusal: (session, result) => console.error(JSON.stringify(keepStopped(env, session, result))),
   };
-  const files = stage === 'plan' ? (await generateHostedPlan(input)).files : await generateHostedSpec(input);
+  const files =
+    stage === 'plan' ? (await generateHostedPlan(input, mode)).files : await generateHostedSpec(input, mode);
   mkdirSync(join(output, reviewFolder(step)), { recursive: true, mode: 0o700 });
   for (const [path, bytes] of Object.entries(files))
     writeFileSync(join(output, path), bytes, { flag: 'wx', mode: 0o600 });
 }
 
-async function generateHostedSpec(input) {
+async function generateHostedSpec(input, mode) {
   const { node, specRoot, session, decision, reader, settings, model, form, onRefusal } = input;
   const { step, accepted } = decision;
   const result = await explained(
     session,
     onRefusal,
-    () => runHostedDefine(node, specRoot, session, decision, reader, settings, model),
+    () => runHostedDefine(node, specRoot, session, decision, reader, settings, model, mode),
     'define_reviewed',
   );
   requireReviewedDefine(result);

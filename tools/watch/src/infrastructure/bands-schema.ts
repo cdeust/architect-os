@@ -88,8 +88,6 @@ const metricSchema = (): z.ZodType<Metric> =>
       diagnoses: z.strictObject({
         workflow: z.literal('bands.yml'),
         events: z.tuple([z.literal('schedule'), z.literal('workflow_dispatch')]),
-        perBreach: count(),
-        perLookBack: count(),
       }),
       intent: z.strictObject({
         title: words(),

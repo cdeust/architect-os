@@ -139,7 +139,7 @@ Feature: the Claude reviews run from the files of the default branch
       | bands.yml                  | started by a push too                                   |
       | bands.yml                  | that runs on another branch                             |
       | bands.yml                  | that diagnoses without a breach                         |
-      | bands.yml                  | that asks the model again when its failed jobs alone are run again |
+      | bands.yml                  | that never asks again about a breach the model did not answer |
       | bands.yml                  | whose diagnosis names another environment              |
       | bands.yml                  | that checks out the default branch by its name          |
       | bands.yml                  | that proposes a request ready to merge                  |
@@ -210,7 +210,7 @@ Feature: the Claude reviews run from the files of the default branch
       | claude-review.yml          | that checks out the default branch by its name          |
       | claude-review.yml          | that checks out the head commit of the request          |
       | claude-security-review.yml | that checks out the head branch of the request          |
-      | claude-review-retry.yml    | that checks out the default branch by its name          |
+      | claude-retry.yml           | that checks out the default branch by its name          |
       | claude.yml                 | that checks out the default branch by its name          |
       | claude-review.yml          | whose model job names another environment               |
       | claude-security-review.yml | whose model job names another environment               |

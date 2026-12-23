@@ -1,0 +1,45 @@
+name: Claude retry
+
+# A job whose Claude session failed because the model could not be reached (a limit of the account, an overload) is run
+# again, whatever its workflow, after a wait that doubles (scripts/ci_claude_retry.py; docs/design/journal/426.md).
+# Nothing else starts such a job again: its event is past. A schedule runs from the default branch only, with this file
+# and the script as they are there.
+on:
+  schedule:
+    # Every hour, at minute 17: off the hour, when the schedules of GitHub crowd. The shortest window of the subscription
+    # is five hours, and a sweep that finds nothing to do makes three calls.
+    # source: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule
+    - cron: '17 * * * *'
+
+permissions: {}
+
+# One sweep at a time: the next one reads what this one did.
+concurrency:
+  group: claude-retry
+
+jobs:
+  retry:
+    name: Claude retry
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      # Read the runs and their jobs, and run the failed jobs again.
+      actions: write
+      # Read the annotation of the failed job, where the category of the failure is written.
+      checks: read
+      # Find the pull request of a review.
+      pull-requests: read
+      # Write the wait on the head of that pull request.
+      statuses: write
+    steps:
+      - name: Checkout trusted default branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Run again the jobs the model did not answer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python3 -I scripts/ci_claude_retry.py

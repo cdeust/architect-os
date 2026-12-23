@@ -424,7 +424,7 @@ A failed review reserves nothing: once its cause is gone, its failed jobs can be
 - **When it is over.** The same daily measure says so in the thread. It never closes the issue, and neither does the resolver when a pull request says "Fixes": you do.
 - **A return you did not ask for.** When `bands.yml` starts one, the thread says what became of it.
 - **A refused decision.** A `/rollback` is about the version the thread said last. When users have left it since, by a return of the control bands or another decision, nothing changes and the answer says which version they are on: write `/rollback` again if you still want it. An edited comment starts nothing.
-- **A breach with no diagnosis.** The budget of diagnoses is spent, or the rate left a baseline that had never moved: the incident says the measure alone.
+- **A breach with no diagnosis.** The model did not answer yet, or the rate left a baseline that had never moved: the incident says the measure alone. A breach nobody explained is asked about again each day of the seven that are looked back on, the one asked the least first.
 - **Change what Claude does on call.** Edit `.github/claude-oncall/oncall.md` in a pull request. No session writes it.
 - **The thread is public**, like the logs it quotes. A diagnosis with the shape of a credential is left out.
 

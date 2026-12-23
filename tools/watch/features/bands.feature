@@ -49,7 +49,7 @@ Feature: The detection of the bands, from the runs GitHub kept to the queue of M
     Then its first line is {"event":"runs","workflow":"gate-push.yml","from":"2026-01-30","to":"2026-03-30","read":154,"judged":149,"pending":1,"repeated":1,"cancelled":1,"no-runner":1,"other-commit":1}
     And the reading of "2026-03-30" says 2 refused of 4 judged
 
-  Scenario Outline: calls <origin> spend nothing of the budget and answer no breach
+  Scenario Outline: calls <origin> answer no breach
     A pull request may rewrite bands.yml and name its jobs as it likes: such a run must not silence a breach.
     Given on "2026-03-30" the gate refused 5 of 5 commits
     And the workflow of the bands already made these calls <origin>: "2026-03-30-3sigma:held:31 2026-03-30-3sigma:failed:31 2026-03-30-3sigma:failed:31"
@@ -123,7 +123,7 @@ Feature: The detection of the bands, from the runs GitHub kept to the queue of M
       | {"event":"choice","choice":"nothing-due","calls":0} |
     And it outputs a day without a measure alone
 
-  Scenario Outline: the budget: <case>
+  Scenario Outline: the breach to ask about: <case>
     Each call is a run of bands.yml, `breach:outcome:day`: the diagnosis was held, failed, or was never asked. A run
     `resumed` failed to hold the answer, then held it by "Re-run failed jobs", which lists the diagnosis a second time.
     A run `repeated` asked again whole; the second call of a run `running` has not ended.
@@ -137,23 +137,17 @@ Feature: The detection of the bands, from the runs GitHub kept to the queue of M
       | case                                            | day        | refused | calls                                                                 | code | choice                        | counted |
       | the highest tier first                          | 2026-03-28 | 2       |                                                                       | 0    | diagnose 2026-03-30-3sigma    | 0       |
       | a breach held is not asked again                | 2026-03-28 | 2       | 2026-03-30-3sigma:held:31                                             | 0    | diagnose 2026-03-28-2sigma    | 1       |
+      | as many calls about each: the highest tier first | 2026-03-28 | 2 | 2026-03-30-3sigma:failed:30 2026-03-28-2sigma:failed:31 | 0 | diagnose 2026-03-30-3sigma | 2 |
       | every breach held                               | 2026-03-28 | 2       | 2026-03-30-3sigma:held:31 2026-03-28-2sigma:held:30                   | 0    | nothing-due                   | 2       |
-      | a failed call is tried once more                | 2026-03-28 | 0       | 2026-03-30-3sigma:failed:31                                           | 0    | diagnose 2026-03-30-3sigma    | 1       |
-      | two failed calls close a breach                 | 2026-03-28 | 0       | 2026-03-30-3sigma:failed:31 2026-03-30-3sigma:failed:31               | 1    | budget-spent 2026-03-30-3sigma | 2      |
-      | another breach is still due                     | 2026-03-28 | 2       | 2026-03-30-3sigma:failed:31 2026-03-30-3sigma:failed:31               | 0    | diagnose 2026-03-28-2sigma    | 2       |
-      | three calls close the seven days                | 2026-03-28 | 0       | 2026-03-20-3sigma:held:25 2026-03-21-3sigma:held:26 2026-03-22-3sigma:held:27 | 1 | budget-spent 2026-03-30-3sigma | 3   |
+      | a failed call is made again                   | 2026-03-28 | 0       | 2026-03-30-3sigma:failed:31                                           | 0    | diagnose 2026-03-30-3sigma    | 1       |
+      | no number of failed calls closes a breach | 2026-03-28 | 0 | 2026-03-30-3sigma:failed:25 2026-03-30-3sigma:failed:26 2026-03-30-3sigma:failed:27 2026-03-30-3sigma:failed:28 2026-03-30-3sigma:failed:29 2026-03-30-3sigma:failed:30 2026-03-30-3sigma:failed:31 | 0 | diagnose 2026-03-30-3sigma | 7 |
+      | the breach asked the least first                     | 2026-03-28 | 2       | 2026-03-30-3sigma:failed:31 2026-03-30-3sigma:failed:31               | 0    | diagnose 2026-03-28-2sigma    | 2       |
+      | calls about other breaches hold back none | 2026-03-28 | 0 | 2026-03-20-3sigma:held:25 2026-03-21-3sigma:held:26 2026-03-22-3sigma:held:27 | 0 | diagnose 2026-03-30-3sigma | 3 |
       | a call of the eighth day before is out of count | 2026-03-28 | 0       | 2026-03-20-3sigma:held:24 2026-03-21-3sigma:held:26 2026-03-22-3sigma:held:27 | 0 | diagnose 2026-03-30-3sigma | 2       |
       | a diagnosis listed twice was asked once         | 2026-03-28 | 0       | 2026-03-21-3sigma:resumed:26 2026-03-22-3sigma:held:27                | 0    | diagnose 2026-03-30-3sigma    | 2       |
-      | a run asked again whole calls twice             | 2026-03-28 | 0       | 2026-03-30-3sigma:repeated:31                                         | 1    | budget-spent 2026-03-30-3sigma | 2      |
-      | a call that has not ended counts                | 2026-03-28 | 0       | 2026-03-30-3sigma:running:31                                          | 1    | budget-spent 2026-03-30-3sigma | 2      |
+      | a run asked again whole calls twice             | 2026-03-28 | 0       | 2026-03-30-3sigma:repeated:31                                         | 0    | diagnose 2026-03-30-3sigma | 2      |
+      | a call that has not ended counts                | 2026-03-28 | 0       | 2026-03-30-3sigma:running:31                                          | 0    | diagnose 2026-03-30-3sigma | 2      |
       | a job that never reached the model is no call   | 2026-03-28 | 0       | 2026-03-30-3sigma:skipped:31 2026-03-30-3sigma:absent:31              | 0    | diagnose 2026-03-30-3sigma    | 0       |
-
-  Scenario: a breach nobody is asked about, once the budget is spent, is still given to the thread of the incident
-    Given on "2026-03-30" the gate refused 4 of 5 commits
-    And the workflow of the bands already made these calls: "2026-03-30-3sigma:failed:31 2026-03-30-3sigma:failed:31"
-    When the job "detect" runs
-    Then it exits 1 and chose "budget-spent 2026-03-30-3sigma" after counting 2 calls
-    And it outputs the alert "ci_test_failure_rate-2026-03-30-3sigma" and no breach to diagnose
 
   Scenario Outline: a tier lowered to <action> by a dismissal: <result>
     Given on "2026-03-30" the gate refused 4 of 5 commits

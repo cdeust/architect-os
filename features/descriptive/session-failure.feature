@@ -1,18 +1,16 @@
-Feature: the category of a failed Claude review, read from its trace
-  The step "Classify review failure" of claude-review.yml reads the trace the action keeps
-  ($RUNNER_TEMP/claude-execution-output.json, the messages of the Agent SDK) and writes one notice, "Claude review
-  failure", whose message is a fixed category; claude-review-retry.yml runs again a review whose category is RATE_LIMIT.
+Feature: Why a Claude session of the CI failed, in one word read from its trace
+  .github/claude/failure.py reads the trace the action keeps ($RUNNER_TEMP/claude-execution-output.json, the messages of
+  the Agent SDK) and writes one notice, "Claude session failure", whose message is a fixed category; claude-retry.yml runs
+  again a job whose category says that the model did not answer.
   From 13 to 15 December 2026 every review ended in one second, at no cost, on a refused request: the trace held no
-  assistant message, only a result with is_error, and the step wrote UNCLASSIFIED, which hid the cause and which the
-  retry never runs again (journal §252). The step now reads, in this order, the error of the last assistant message,
-  then the HTTP status of the last result (api_error_status), then, unless that result succeeded, the error of the
-  last api_retry message after the last assistant message: a retry that was answered explains nothing of the end of
-  the run. It writes the status as a second notice, "Claude review status". Nothing else of the trace reaches the
-  log: it can hold prompts and tool output. The scenarios run the script of the step as the workflow holds it, on a
-  trace written here.
+  assistant message, only a result with is_error, and the category hid the cause (journal §252). It is read, in this
+  order, from the error of the last assistant message, then the HTTP status of the last result (api_error_status), then,
+  unless that result succeeded, the error of the last api_retry message after the last assistant message: a retry that was
+  answered explains nothing of the end of the run. The status is a second notice, "Claude session status". Nothing else
+  of the trace reaches the log: it can hold prompts and tool output.
 
   Scenario Outline: a trace that holds <trace> is classified <category>
-    When the failure of the Claude review is classified on a trace that holds <trace>
+    When the failure of a Claude session is classified on a trace that holds <trace>
     Then the classification writes the category "<category>" and the status "<status>"
 
     Examples:
@@ -60,6 +58,6 @@ Feature: the category of a failed Claude review, read from its trace
       | an object instead of a list of messages                       | UNAVAILABLE  |        |
 
   Scenario: the log holds the two notices and nothing of the trace
-    When the failure of the Claude review is classified on a trace whose result of status 400 quotes a key and the prompt
+    When the failure of a Claude session is classified on a trace whose result of status 400 quotes a key and the prompt
     Then the classification writes the category "REQUEST" and the status "400"
     And the classification writes nothing of the trace

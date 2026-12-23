@@ -168,8 +168,23 @@ Feature: Spec planning host wire protocol
       | 9007199254740991 | accepted |
       | 9007199254740992 | rejected |
 
-  Scenario: A planning request names its verdict cap, with no default
-    Then a Spec request without a verdict cap is rejected
+  Scenario Outline: Bound the model sessions of one account
+    Then a Spec request takes a quota of <quota> as "<outcome>"
+
+    Examples:
+      | quota            | outcome  |
+      | -1               | rejected |
+      | 0                | rejected |
+      | 1                | accepted |
+      | 1.5              | rejected |
+      | 9007199254740991 | accepted |
+      | 9007199254740992 | rejected |
+
+  Scenario: An operator who bounds nothing gives no number
+    Then a Spec request without a verdict cap or a quota is accepted, and names neither
+
+  Scenario: A bound that is not a number is refused
+    Then a Spec request refuses a verdict cap or a quota that is not a number
 
   Scenario Outline: A planning account names how the host pays its turns: <billing>
     Then a Spec request whose accounts are billed "<billing>" is "<outcome>"

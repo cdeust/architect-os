@@ -186,6 +186,10 @@ jobs:
             --allowedTools "Read,Grep,Glob"
             --model "${{ steps.model.outputs.name }}"
             --json-schema '${{ steps.schema.outputs.json }}'
+      # One fixed word in the public log, never the trace: claude-retry.yml reads it (.github/claude/failure.py).
+      - name: Say why the session failed
+        if: failure() && steps.diagnosis.outcome == 'failure'
+        run: python3 -I .github/claude/failure.py
 
   # The only job that writes: no model, and the thread alone.
   report:

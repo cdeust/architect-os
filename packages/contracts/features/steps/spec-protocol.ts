@@ -265,10 +265,23 @@ Then('a Spec request takes a verdict cap of {float} as {string}', function (cap:
   assert.equal(specPlanningConfig.safeParse({ ...config, verdict_cap: cap }).success, outcome === 'accepted');
 });
 
-Then('a Spec request without a verdict cap is rejected', function () {
+Then('a Spec request without a verdict cap or a quota is accepted, and names neither', function () {
   const { verdict_cap: _cap, ...request } = config;
-  assert.equal(specPlanningConfig.safeParse(request).success, false);
+  const { quota: _quota, ...unlimited } = config.drafter;
+  const parsed = specPlanningConfig.parse({ ...request, drafter: unlimited });
+  assert.equal('verdict_cap' in parsed, false);
+  assert.equal('quota' in parsed.drafter, false);
+});
+
+Then('a Spec request takes a quota of {float} as {string}', function (quota: number, outcome: string) {
+  const request = { ...config, drafter: { ...config.drafter, quota } };
+  assert.equal(specPlanningConfig.safeParse(request).success, outcome === 'accepted');
+});
+
+Then('a Spec request refuses a verdict cap or a quota that is not a number', function () {
   assert.equal(specPlanningConfig.safeParse({ ...config, verdict_cap: '30' }).success, false);
+  const drafter = { ...config.drafter, quota: '30' };
+  assert.equal(specPlanningConfig.safeParse({ ...config, drafter }).success, false);
 });
 
 Then('a Spec request rejects field {string} with value {string}', function (field: string, value: string) {

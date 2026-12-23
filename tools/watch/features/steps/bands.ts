@@ -149,14 +149,6 @@ Then('it outputs the breach {string} with the tools {string}', function (breach:
   assert.deepEqual(rest, { breach, tools });
   assert.equal(parseAlert(alert!).breach, breach);
 });
-Then('it outputs the alert {string} and no breach to diagnose', function (breach: string) {
-  const { alert, reading, ...rest } = outputsOf(sceneOf(this));
-  assert.deepEqual(
-    [parseAlert(alert!).breach, JSON.parse(reading!), rest],
-    [breach, parseAlert(alert!).reading, {}],
-  );
-});
-
 Then(
   'its alert lists the {int} refused runs and the {int} commits of the day, and is read back',
   function (refused: number, judged: number) {
@@ -283,8 +275,7 @@ Then('it exits {int} and chose {string} after counting {int} calls', function (c
       jobs.some((job) => job.name === `Hold ${of}` && job.conclusion === 'success'),
     );
   }
-  const spent = `::error title=Control bands::budget spent, no diagnosis of ${line['breach']}\n`;
-  assert.equal(scene.err, code === 1 ? spent : '');
+  assert.equal(scene.err, '');
   assert.equal(outputsOf(scene)['breach'], line['choice'] === 'diagnose' ? line['breach'] : undefined);
 });
 

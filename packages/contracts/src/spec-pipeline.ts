@@ -136,7 +136,11 @@ const authority = z.strictObject({
   route: specRoute,
   account: id,
   billing: specBilling,
-  quota: z.number().int().positive().safe(),
+  /**
+   * The model sessions one run may start on this account, when the operator wants fewer than the account allows.
+   * Without it the run ends by its own rule: the producer stops when a pass repairs nothing more (journal §426).
+   */
+  quota: z.number().int().positive().safe().optional(),
 });
 /** Private input pointer, not evidence of acceptance. Never sent to Spec or any model. */
 const intentSource = z.strictObject({ path: z.string().startsWith('/'), source_sha256: digest });
@@ -164,12 +168,11 @@ export const specPlanningConfig = z
     /** How long one model session of the run may last, in whole seconds: the operator's bound, required, no default. */
     session_limit_seconds: z.number().int().positive(),
     /**
-     * How many judge verdicts the producer's self-check may ask for, the operator's bound: a positive whole number,
-     * required, no default. A reviewed planning run judges every claim and never samples, so more claims stop it; the
-     * verdicts travel in batched judge sessions, which `quota` counts. Spec's `PlanningRequestSchema.verdict_cap`,
-     * given to the bundle as `PRD_GEN_PLAN_VERDICT_CAP`.
+     * The judge verdicts one run may ask for, when the operator wants to bound them: a reviewed planning run judges
+     * every claim and never samples, so a Define with more claims stops it. Without it every claim is judged, in as many
+     * batches as they fill. Spec's `PlanningRequestSchema.verdict_cap`, given to the bundle as `PRD_GEN_PLAN_VERDICT_CAP`.
      */
-    verdict_cap: z.number().int().positive().safe(),
+    verdict_cap: z.number().int().positive().safe().optional(),
     drafter: authority,
     reviewer: authority,
     panel_reviewer: authority.optional(),
@@ -211,6 +214,8 @@ export const specHostJournal = z.strictObject({
   config_sha256: digest,
   accepted_intent_v1: acceptedIntent.optional(),
   define_grounding_sha256: digest.optional(),
+  /** The admitted run that wrote it last, for a hosted Plan: only this one reads its projection again. */
+  admission_sha256: digest.optional(),
   policy_skills: policyProof.optional(),
   start_refusal: refusalCode.optional(),
   run_id: specRunId.optional(),
@@ -226,6 +231,8 @@ export const specHostJournal = z.strictObject({
       phase: z.enum(['pending', 'dispatching', 'submitting', 'acknowledged']),
       reservations: z.array(id),
       receipts: z.array(modelReceipt),
+      /** The turns no model read, for a limit or an overload: only they are asked when the run resumes. */
+      waiting: z.array(id).min(1).optional(),
       result: specHostResult.optional(),
     }),
   ),

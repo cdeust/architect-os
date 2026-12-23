@@ -1,4 +1,4 @@
-// A breach of the bands and the budget of its diagnosis (journal, §406). A breach is the first day of an episode at
+// A breach of the bands and the choice of the one to diagnose (journal, §406 and §426). A breach is the first day of an episode at
 // its tier: its identifier is a function of the history, so two runs name one breach alike and it is diagnosed once.
 import { SIGMA_TIERS, type AskingBand, type Bands, type Metric, type SigmaTier } from './bands.js';
 import type { Reading } from './control-chart.js';
@@ -39,24 +39,25 @@ export interface Invocation {
 }
 
 export type Choice =
-  | { readonly kind: 'diagnose' | 'budget-spent'; readonly breach: Breach; readonly band: AskingBand }
+  | { readonly kind: 'diagnose'; readonly breach: Breach; readonly band: AskingBand }
   | { readonly kind: 'nothing-due' };
 
-/** The one breach this run may send to the model: not yet held, not tried too often, within the budget. */
+/**
+ * The one breach this run sends to the model: of those not yet held, the one asked about the least, then the highest
+ * tier, then the oldest. One run a day asks once, and a breach leaves the look-back after `lookBackDays`: the calls end
+ * with it, whatever the model answers, and a breach that keeps failing never holds back another.
+ */
 export function choose(
   breaches: readonly Breach[],
   invocations: readonly Invocation[],
   bands: Bands,
-  { perBreach, perLookBack }: Metric['diagnoses'],
 ): Choice {
+  const tries = ({ id }: Breach) => invocations.filter((call) => call.breach === id).length;
   const open = breaches.flatMap((breach) => {
     const band = bands.tiers[breach.tier];
     const held = invocations.some((call) => call.breach === breach.id && call.held);
     return band.action === 'log' || held ? [] : [{ breach, band }];
   });
-  const tries = (id: string) => invocations.filter((call) => call.breach === id).length;
-  const due = open.find(({ breach }) => tries(breach.id) < perBreach);
-  if (due !== undefined && invocations.length < perLookBack) return { kind: 'diagnose', ...due };
-  const waiting = due ?? open[0];
-  return waiting === undefined ? { kind: 'nothing-due' } : { kind: 'budget-spent', ...waiting };
+  const [due] = open.sort((one, other) => tries(one.breach) - tries(other.breach));
+  return due === undefined ? { kind: 'nothing-due' } : { kind: 'diagnose', ...due };
 }

@@ -7,13 +7,18 @@ import { parseStepPolicy, readPlanningTarget } from '@architect-os/sandbox';
 import { preflightStepPolicy } from '../tools/plan/dist/src/infrastructure/admission.js';
 import { loadModelPreset } from '../tools/plan/dist/src/infrastructure/model-preset.js';
 
-// All roles reserve against one account (§366): the subscription of the hosted jobs (§420).
+// All roles reserve against one account (§366): the subscription of the hosted jobs (§420). No quota beside its own:
+// the producer ends a run when a pass repairs nothing more, however many sections and claims it has (§426).
 const account = 'spec-ci';
-// source: replay of 23 December 2026 on the pinned producer (journal 425): 17 turns for a Define its review accepts, 32
-// after one repair, 47 after the two the producer allows. The other 13 pay the sections drafted again and the retries.
-const quota = 60;
 /** @param {import('@architect-os/contracts').SpecRoute} route */
-const role = (route) => ({ route, account, billing: 'subscription', quota });
+const role = (route) => ({ route, account, billing: 'subscription' });
+// A session has the time of its job and no shorter clock: 900 seconds stopped a Build whose real sessions have lasted
+// 3,302 and 4,465 (journal, §122 and §16). A request or a command that hangs is ended inside the session by Claude Code
+// (API_TIMEOUT_MS and BASH_MAX_TIMEOUT_MS, code.claude.com/docs/en/env-vars).
+// source: "Actions limits", docs.github.com: GitHub ends a job of its own runners after 6 hours.
+const jobSeconds = 6 * 60 * 60;
+/** What the job keeps for the steps around its sessions: a quarter of an hour, where run 50690829018 took 28 seconds. */
+export const sessionsSeconds = jobSeconds - 15 * 60;
 
 export function settingsForLauncher() {
   const path = resolve('tools/deliver/targets/architect-os.json');
@@ -23,16 +28,15 @@ export function settingsForLauncher() {
     throw Error('SPEC_TARGET_UNSUPPORTED');
   const { planning, execution } = loadModelPreset();
   const step = parseStepPolicy({
-    build: { ...execution.build, limitSeconds: 900 },
-    reviews: [{ name: 'acceptance', ...execution.review, limitSeconds: 600 }],
+    build: { ...execution.build, limitSeconds: jobSeconds },
+    reviews: [{ name: 'acceptance', ...execution.review, limitSeconds: jobSeconds }],
     checks: checks.declared,
   });
   preflightStepPolicy(step);
   const settings = {
     bundle_sha256: producer.files['mcp-server/index.js'].sha256,
     prd_context: 'feature',
-    session_limit_seconds: 600,
-    verdict_cap: 60,
+    session_limit_seconds: jobSeconds,
     policy_source: { path, worktree, proof: policy.proof },
     drafter: role(planning.drafter),
     reviewer: role(planning.reviewer),

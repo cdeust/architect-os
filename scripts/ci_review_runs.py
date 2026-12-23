@@ -8,7 +8,7 @@ branch writes it (`run-name`) from the head branch and the head commit of the re
 GitHub gives in the event. A run counts as a review only when GitHub says four things of it that no pull request
 writes: the path of its workflow file, the event `workflow_run`, the branch `main`, and that title.
 
-The budget (ci_review_budget.py) and the retry (ci_review_retry.py) import this file by its path; the resolver of
+The budget (ci_review_budget.py) and the retry (ci_claude_retry.py) import this file by its path; the resolver of
 pipeline-after-merge.yml, a program in TypeScript (tools/workflow-programs), is held equal to it by a scenario
 (features/descriptive/review-from-main.feature).
 

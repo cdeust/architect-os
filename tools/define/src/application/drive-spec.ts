@@ -21,7 +21,7 @@ import {
   type SpecReceipt,
   type SpecRoute,
 } from '@architect-os/contracts';
-import type { ClaudeModelDispatcher } from '../domain/dispatcher.js';
+import { RunPaused, type ClaudeModelDispatcher } from '../domain/dispatcher.js';
 import { reviewedProposal } from './verified-proposal.js';
 import {
   checkedDefine,
@@ -182,11 +182,12 @@ function authorizedAccounts(config: SpecPlanningConfig) {
     config.reviewer,
     ...(config.panel_reviewer ? [config.panel_reviewer] : []),
   ];
+  // An account the operator gives no quota is limited by its provider alone (§426).
   const limits = new Map<string, number>();
-  for (const account of accounts) {
+  for (const { quota = Infinity, ...account } of accounts) {
     const key = accountKey(account);
-    if (limits.has(key) && limits.get(key) !== account.quota) throw Error('SPEC_ACCOUNT_QUOTA_CONFLICT');
-    limits.set(key, account.quota);
+    if (limits.has(key) && limits.get(key) !== quota) throw Error('SPEC_ACCOUNT_QUOTA_CONFLICT');
+    limits.set(key, quota);
   }
   return { accounts, limits };
 }
@@ -226,10 +227,10 @@ function quotaRefusals(action: Batch) {
   }));
 }
 
-function orderedReceipts(action: Batch, receipts: Entry['receipts']) {
+function orderedReceipts(invocations: readonly SpecInvocation[], receipts: Entry['receipts']) {
   const byId = new Map(receipts.map((receipt) => [receipt.invocation_id, receipt]));
-  if (receipts.length !== action.invocations.length) throw Error('SPEC_INVOCATION_OUTCOME_UNKNOWN');
-  return action.invocations.map((invocation) => {
+  if (receipts.length !== invocations.length) throw Error('SPEC_INVOCATION_OUTCOME_UNKNOWN');
+  return invocations.map((invocation) => {
     const receipt = byId.get(invocation.invocation_id);
     if (!receipt) throw Error('SPEC_INVOCATION_OUTCOME_UNKNOWN');
     if (
@@ -256,6 +257,14 @@ function verifyRecoveredEntry(entry: Entry) {
     throw Error('SPEC_SAVED_RESULT_MISMATCH');
   if (phase === 'pending' && (receipts.length || entry.reservations.length))
     throw Error('SPEC_SAVED_RESULT_MISMATCH');
+  if (entry.waiting) {
+    const waiting = new Set(entry.waiting);
+    const answered = action.invocations.filter(({ invocation_id }) => !waiting.has(invocation_id));
+    if (phase !== 'dispatching' || result || answered.length + waiting.size !== action.invocations.length)
+      throw Error('SPEC_SAVED_RESULT_MISMATCH');
+    orderedReceipts(answered, receipts);
+    return;
+  }
   if (!result && phase !== 'dispatching') {
     if (phase !== 'pending') throw Error('SPEC_SAVED_RESULT_MISMATCH');
     return;
@@ -265,7 +274,7 @@ function verifyRecoveredEntry(entry: Entry) {
   const expected = {
     kind: 'subagent_batch_result' as const,
     batch_id: action.batch_id,
-    responses: native ? orderedReceipts(action, receipts) : quotaRefusals(action),
+    responses: native ? orderedReceipts(action.invocations, receipts) : quotaRefusals(action),
   };
   if (result && !isDeepStrictEqual(result, expected)) throw Error('SPEC_SAVED_RESULT_MISMATCH');
   // A crash after the last receipt can precede the first result save. Reassemble without spending again.
@@ -286,8 +295,9 @@ async function dispatchBatch(
   );
   const checked = selected.filter((account): account is SpecAccount => account !== undefined);
   const counts = new Map<string, number>();
-  for (const key of [...state.history.flatMap((record) => record.reservations), ...checked.map(accountKey)])
-    counts.set(key, (counts.get(key) ?? 0) + 1);
+  // A batch that stopped already holds its places: they are not counted twice when it resumes.
+  const held = state.history.flatMap((record) => (record === entry ? [] : record.reservations));
+  for (const key of [...held, ...checked.map(accountKey)]) counts.set(key, (counts.get(key) ?? 0) + 1);
   const refused =
     checked.length !== selected.length ||
     [...counts].some(([key, count]) => count > (limits.get(key) ?? 0)) ||
@@ -302,11 +312,15 @@ async function dispatchBatch(
     };
   entry.phase = 'dispatching';
   entry.reservations = checked.map(accountKey);
+  delete entry.waiting;
   host.save(state);
   let journalFailure: { error: unknown } | undefined;
+  let paused: RunPaused | undefined;
+  const answered = new Set(entry.receipts.map(({ invocation_id }) => invocation_id));
   const turns = action.invocations.map(async (invocation, index) => {
+    if (answered.has(invocation.invocation_id)) return;
     const account = checked[index]!;
-    const response: Entry['receipts'][number] = await Promise.resolve()
+    const response: Entry['receipts'][number] | undefined = await Promise.resolve()
       .then(() => host.invoke(invocation, account))
       .then((reply) => {
         const receipt = { ...reply.route, session_id: reply.session_id };
@@ -324,7 +338,13 @@ async function dispatchBatch(
           model_receipt: receipt,
         };
       })
-      .catch(() => ({ invocation_id: invocation.invocation_id, error: 'SPEC_NATIVE_RECEIPT_REFUSED' }));
+      .catch((error: unknown) => {
+        if (!(error instanceof RunPaused))
+          return { invocation_id: invocation.invocation_id, error: 'SPEC_NATIVE_RECEIPT_REFUSED' };
+        paused = error;
+        return undefined;
+      });
+    if (response === undefined) return;
     // Judged when it is recorded, in the same turn: every reply recorded before it, of this batch too, is compared.
     const recorded =
       'model_receipt' in response && servedAnotherModel(state, response.model_receipt)
@@ -338,12 +358,23 @@ async function dispatchBatch(
         journalFailure = { error };
       }
     }
-    return recorded;
   });
   // The journal owns the whole batch even if one turn rejects; wait for every turn before returning its error.
   await Promise.allSettled(turns);
   if (journalFailure) throw journalFailure.error;
-  return { kind: 'subagent_batch_result', batch_id: action.batch_id, responses: await Promise.all(turns) };
+  if (paused) {
+    const received = new Set(entry.receipts.map(({ invocation_id }) => invocation_id));
+    entry.waiting = action.invocations
+      .map(({ invocation_id }) => invocation_id)
+      .filter((invocation_id) => !received.has(invocation_id));
+    host.save(state);
+    throw paused;
+  }
+  return {
+    kind: 'subagent_batch_result',
+    batch_id: action.batch_id,
+    responses: orderedReceipts(action.invocations, entry.receipts),
+  };
 }
 
 function artifactPath(run: string, path: string) {
@@ -423,7 +454,7 @@ export async function driveHostedPlan(
   request: unknown,
   { define, review }: HostedPlanSource,
   resume = false,
-  binding?: string,
+  { binding, admission_sha256 }: { binding?: string; admission_sha256?: string } = {},
   expectedGrounding?: string,
 ) {
   const config = specPlanningConfig.parse(request);
@@ -432,6 +463,7 @@ export async function driveHostedPlan(
     stage: 'plan',
     source: { define, review },
     binding,
+    admission_sha256,
     expectedGrounding,
   });
 }
@@ -455,24 +487,36 @@ async function drive(
         stage: 'plan';
         source: HostedPlanSource;
         binding: string | undefined;
+        admission_sha256: string | undefined;
         expectedGrounding: string | undefined;
       },
   answer?: SpecHostAnswer,
 ) {
   const authority = authorizedAccounts(config);
   const stage = input?.stage;
-  const digest = actionDigest(input ? { ...input, config } : config);
+  const admission_sha256 = input?.stage === 'plan' ? input.admission_sha256 : undefined;
+  const digest = actionDigest(input ? { ...input, admission_sha256: undefined, config } : config);
   const existing = host.load();
   if (Boolean(existing) !== resume || (existing && existing.config_sha256 !== digest))
     throw Error('SPEC_RUN_JOURNAL_MISMATCH');
   if (stage === 'plan' && existing) {
-    // Only the pending terminal action can be replayed. A different producer action fails the
+    // A Plan goes on in two cases. The model had become unavailable, for this runner or another one: only the turns that wait are
+    // asked. Or, in the same admitted run, its pending terminal action is replayed: a different producer action fails the
     // pending digest check before authorization, model dispatch or submission.
     const last = existing.history.at(-1);
-    if (last?.phase !== 'pending' || last.action.kind !== 'done' || last.action.outcome.status !== 'passed')
-      throw Error('SPEC_PLAN_PROJECTION_NOT_PENDING');
+    if (last?.waiting === undefined) {
+      if (last?.phase !== 'pending' || last.action.kind !== 'done' || last.action.outcome.status !== 'passed')
+        throw Error('SPEC_PLAN_PROJECTION_NOT_PENDING');
+      if (existing.admission_sha256 !== admission_sha256) throw Error('SPEC_RUN_JOURNAL_MISMATCH');
+    }
+    if (admission_sha256 !== undefined) existing.admission_sha256 = admission_sha256;
   }
-  const state: SpecHostJournal = existing ?? { version: 1, config_sha256: digest, history: [] };
+  const state: SpecHostJournal = existing ?? {
+    version: 1,
+    config_sha256: digest,
+    ...(admission_sha256 !== undefined && { admission_sha256 }),
+    history: [],
+  };
   if (!existing) await host.checkStartup();
   const proof = planningProof(config);
   if (existing && !isDeepStrictEqual(existing.policy_skills, proof))

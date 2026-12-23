@@ -13,6 +13,7 @@ import { canonicalIntent, parseIntent } from '@architect-os/contracts';
 import { loadIntentForm } from '@architect-os/sandbox';
 
 const [, , fault, sha] = process.argv;
+const attempt = process.env.GITHUB_RUN_ATTEMPT ?? '1';
 const source =
   '# Intent: Extend clsx\nAuthor: Team\nStatus: ready\n\n## Problem\nSets are ignored.\n\n## Proposed outcome\nSupport Sets.\n\n## Affected users and systems\nDevelopers.\n\n## Constraints\nPreserve size.\n';
 const form = loadIntentForm();
@@ -29,7 +30,9 @@ const subscription = 'fixture-private-subscription';
 const model = 'claude-fable-5-2';
 Object.assign(process.env, {
   GITHUB_TOKEN: 'fixture-only',
-  GITHUB_RUN_ATTEMPT: '1',
+  GITHUB_REPOSITORY: 'o/r',
+  GITHUB_RUN_ID: '900',
+  GITHUB_RUN_ATTEMPT: attempt,
   STAGE_ATTEMPT: '1',
   STAGE: 'spec',
   STEP: 'demo',
@@ -50,6 +53,11 @@ globalThis.fetch = async (url, init) => {
   if (url === repo + 'ref/heads/spec/demo/' + sha) {
     console.log('proposal');
     return new Response(null, { status: 404 });
+  }
+  if (url === 'https://api.github.com/repos/o/r/actions/runs/900/attempts/1/jobs?per_page=100') {
+    console.log('attempt 1');
+    const steps = [{ name: 'Generate the reviewed package from the accepted merge', conclusion: 'failure' }];
+    return Response.json({ jobs: [{ name: 'loop / generate and review spec', run_attempt: 1, steps }] });
   }
   if (url === repo + 'trees/' + sha + '?recursive=1') {
     console.log('tree');
@@ -110,6 +118,25 @@ upstream.unref();
 const runtimeRoot = join(process.env.RUNNER_TEMP, 'session-runtime');
 mkdirSync(join(runtimeRoot, 'state'), { recursive: true, mode: 0o700 });
 
+/** The stream of a session that answered. */
+const answered = () => {
+  const usage = {
+    input_tokens: 1,
+    output_tokens: 1,
+    cache_read_input_tokens: 0,
+    cache_creation_input_tokens: 0,
+  };
+  const ended = { subtype: 'success', is_error: false, num_turns: 1, duration_ms: 1, total_cost_usd: 0 };
+  return [
+    { type: 'assistant', message: { id: 'answer', model } },
+    { type: 'result', ...ended, result: secret, permission_denials: [], usage, modelUsage: {} },
+  ]
+    .map((event) => JSON.stringify({ ...event, session_id: 'session' }) + '\n')
+    .join('');
+};
+/** What the client of the lockfile writes when no model read the request, recorded on 23 December 2026 (journal 426). */
+const unread = readFileSync('tools/define/features/fixtures/account-limit.jsonl', 'utf8');
+
 /** The stream of a session served by `served`, or of one that ends before its result. */
 const stream = (served) =>
   [
@@ -158,6 +185,11 @@ mock.module(stepTool, {
                   });
                   assert.equal(answer.status, refused[0]);
                   await answer.text();
+                  const error = { 'rate limit': 'rate_limit', overload: 'overloaded' }[fault];
+                  if (error) stdout.write(unread.replace('"error":"rate_limit"', `"error":"${error}"`));
+                } else if (fault === 'answered') {
+                  console.log('answered');
+                  stdout.write(answered());
                 } else stdout.write(stream(fault === 'another model' ? 'claude-other' : model));
                 stdout.end();
                 stderr.end(secret);
@@ -208,8 +240,12 @@ mock.module('../../tools/define/dist/src/infrastructure/prd-gen.js', {
             });
           }
           if (tool === 'submit_action_result') {
+            const invocation_id = 'section_generate_requirements';
+            const model_receipt = { provider: 'anthropic', model, session_id: 'session' };
             assert.deepEqual(args.result.responses, [
-              { invocation_id: 'section_generate_requirements', error: 'SPEC_NATIVE_RECEIPT_REFUSED' },
+              fault === 'answered'
+                ? { invocation_id, raw_text: secret, model_receipt }
+                : { invocation_id, error: 'SPEC_NATIVE_RECEIPT_REFUSED' },
             ]);
             action = { kind: 'failed', step: 'draft', reason: 'route_refused (reply_error): fixture-detail' };
             return JSON.stringify({ run_id });

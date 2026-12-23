@@ -48,8 +48,6 @@ export interface Metric {
   readonly diagnoses: {
     readonly workflow: string;
     readonly events: readonly string[];
-    readonly perBreach: number;
-    readonly perLookBack: number;
   };
   readonly intent: BandIntent;
 }
