@@ -217,7 +217,7 @@ Feature: the Claude reviews run from the files of the default branch
       | claude-review.yml          | that checks out the default branch by its name          |
       | claude-review.yml          | that checks out the head commit of the request          |
       | claude-security-review.yml | that checks out the head branch of the request          |
-      | claude-retry.yml           | that checks out the default branch by its name          |
+      | job-retry.yml           | that checks out the default branch by its name          |
       | claude.yml                 | that checks out the default branch by its name          |
       | claude-review.yml          | whose model job names another environment               |
       | claude-security-review.yml | whose model job names another environment               |

@@ -68,7 +68,7 @@ jobs:
         with:
           name: ${{ inputs.list }}
           path: ${{ runner.temp }}/scan
-      # A run can be started again for thirty days, by claude-retry.yml or by hand, without its first job, which had
+      # A run can be started again for thirty days, by job-retry.yml or by hand, without its first job, which had
       # chosen the part. The model is asked again only when no other run read the part since: the candidates are then old.
       - name: Ask whether another run read the part since
         id: due
@@ -150,7 +150,7 @@ jobs:
             --allowedTools "Read,Grep,Glob"
             --model "${{ steps.model.outputs.name }}"
             --json-schema '${{ steps.schema.outputs.json }}'
-      # One fixed word in the public log, never the trace: claude-retry.yml reads it (.github/claude/failure.py).
+      # One fixed word in the public log, never the trace: job-retry.yml reads it (.github/claude/failure.py).
       - name: Say why the session failed
         if: failure() && steps.validation.outcome == 'failure'
         run: python3 -I .github/claude/failure.py
