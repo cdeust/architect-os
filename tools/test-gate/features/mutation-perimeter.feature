@@ -139,8 +139,7 @@ Feature: Gate source files have an unambiguous mutation perimeter
     And the gate head is committed
     And the gate repository replaces "probe" with a directory link to a disposable sibling
     When the gate inventories the mutation scope
-    Then the mutation inventory is refused
-    And the gate output includes "GATE_SOURCE_LINK : probe/leaf.mjs"
+    Then the mutation inventory is refused with "GATE_SOURCE_LINK : probe/leaf.mjs"
 
   Scenario: a source under a directory the gate cannot search is an error of the open that failed, not of another call
     The closed directory is not the last one of the path: under Linux the walk opens each directory itself, and only a
@@ -206,7 +205,6 @@ Feature: Gate source files have an unambiguous mutation perimeter
     Examples:
       | job       | operation                    |
       | local     | plans the "linux" job         |
-      | inventory | inventories the mutation scope |
       | local     | checks the "linux" job        |
 
   Scenario Outline: a debt command refuses a symlink read as a named workspace error

@@ -187,7 +187,6 @@ Feature: Test gate, rules 1 and 3: unique identities, executed set equal to the 
       | 1.5   | nombre de lots Cucumber invalide   |
       | a1    | nombre de lots Cucumber invalide   |
       | 1a    | nombre de lots Cucumber invalide   |
-      | 257   | nombre de lots Cucumber invalide   |
       | 12    | lot Cucumber 1 absent              |
       | 256   | lot Cucumber 1 absent              |
 

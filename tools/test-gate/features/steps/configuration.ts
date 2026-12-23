@@ -73,7 +73,7 @@ Then('the gate changes against the first parent are:', function (text: string) {
 Then('the committed gate configuration declares the rule 7 controls:', function (text: string) {
   const config = parseGateConfig(readFileSync(COMMITTED, 'utf8'));
   assert.ok(!('failure' in config));
-  assert.deepEqual({ canary: config.canary, replay: config.replay }, JSON.parse(text));
+  assert.deepEqual({ canary: config.canary, mutants: config.mutants }, JSON.parse(text));
 });
 
 Then('the committed gate configuration seals {string}', function (paths: string) {
@@ -103,15 +103,13 @@ Then('the Gate path selector filters tracked, changed and untracked files', func
   assert.deepEqual(paths(null), ['src/gone.mjs', 'src/kept.mjs', 'src/long.mjs', 'src/new.mjs']);
 });
 
-Then('the replay commands keep their explicit argument contracts', function () {
-  assert.ok('failure' in parseArguments(['replay', '--unknown']));
-  assert.deepEqual(parseArguments(['replay']), { name: 'replay' });
-  // The lots of the replay and of the native producers are the hosted lanes (hosted-planning.ts, hosted-lane.ts): no
-  // `--shard` and no collector of two local lots is left (docs/design/journal/272.md).
-  assert.ok('failure' in parseArguments(['replay', '--shard', '1']));
-  assert.ok('failure' in parseArguments(['replay-collect']));
-  // No pass over the whole tree is left (docs/design/journal/403.md): no `--all` mode.
-  assert.ok('failure' in parseArguments(['replay', '--all']));
+Then('the commands of the mutants take no option', function () {
+  for (const name of ['first-run', 'mutants']) {
+    assert.deepEqual(parseArguments([name]), { name });
+    // No pass over the whole tree is left (docs/design/journal/403.md): no `--all` mode. The parts of a hosted run are
+    // numbered by their own command (hosted-gate.ts).
+    for (const option of ['--all', '--shard', '1']) assert.ok('failure' in parseArguments([name, option]));
+  }
 });
 
 Then('Gate file operations preserve the checkout report decoy in an admitted run', function () {

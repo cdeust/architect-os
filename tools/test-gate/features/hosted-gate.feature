@@ -1,0 +1,226 @@
+Feature: The hosted gate judges every mutant of a change in jobs of about the same duration, whatever the size of the suite
+  The commands of the jobs of .github/workflows/gate-run.yml (tools/test-gate/src/infrastructure/hosted-gate.ts), run one
+  after the other in a real repository, on the mutants of Stryker's instrumenter. The scenarios are played by a model on a
+  clock of its own (features/steps/campaign.ts): it says from the text in the tree which scenario fails on it, and
+  how long each takes.
+
+  Background:
+    Given a gate repository
+
+  Rule: the number of jobs follows the work, and the duration of a run does not
+
+    Scenario Outline: <mutants> mutants in a suite of <scenarios> scenarios
+      Given a change of <mutants> mutants in a suite of <scenarios> scenarios
+      When every job of the hosted gate runs
+      Then the suite took <suite> job(s), the first run <first>, the looks <lanes> and the rest <rest>
+      And the longest job works <longest> s, and the whole run lasts <minutes> minutes with 20 jobs at once
+      And every mutant of the change is Killed, by one scenario that sees it
+
+      Examples:
+        | mutants | scenarios | suite | first | lanes | rest | longest | minutes |
+        | 20      | 1000      | 1     | 1     | 1     | 0    | 125     | 7.0     |
+        | 20      | 16000     | 8     | 8     | 1     | 0    | 231     | 8.9     |
+        | 1000    | 16000     | 8     | 8     | 40    | 0    | 231     | 14.3    |
+        | 1668    | 16000     | 8     | 8     | 60    | 0    | 231     | 19.8    |
+        | 1000    | 40000     | 18    | 18    | 40    | 0    | 256     | 20.5    |
+
+    Scenario: past the jobs of a matrix, each job holds more, the plan says so, and nothing is refused
+      Given a change of 1200 mutants in a suite of 1000 scenarios, with jobs of 20 s
+      When every job of the hosted gate runs
+      Then the plan said "premier regard, 1200 mutant(s) : 256 job(s), 31 s chacun ; le travail en demandait 390, une matrice en tient 256"
+      And every mutant of the change is Killed, by one scenario that sees it
+
+  Rule: a mutant that any scenario may see has its whole suite divided among jobs, so no suite is too long for one
+
+    Scenario: a mutant at load that the last of 20,000 scenarios alone sees
+      Given a change whose one mutant runs at load, seen by the last of 20000 scenarios alone
+      When every job of the hosted gate runs
+      Then every scenario of the suite ran exactly once on that mutant, in 10 jobs
+      And the longest job works 257 s, and the whole run lasts 14.7 minutes with 20 jobs at once
+      And the mutants of the change are:
+        | of   | mutator        | status | killed by              |
+        | flag | BooleanLiteral | Killed | features/f200.feature:102 |
+
+    Scenario: an equivalence is a claim about the whole suite, and the whole suite answers for it
+      Given a change that declares its one mutant equivalent, with "équivalent: aucun lecteur", seen by ""
+      When every job of the hosted gate runs
+      Then the mutants of the change are:
+        | of   | mutator        | status  | reason                    |
+        | flag | BooleanLiteral | Ignored | équivalent: aucun lecteur |
+
+    Scenario: an equivalence a scenario contradicts is no verdict, whatever its reason says
+      Given a change that declares its one mutant equivalent, with "équivalent: aucun lecteur", seen by "features/f2.feature:50"
+      When every job of the hosted gate runs
+      Then the mutants of the change are:
+        | of   | mutator        | status  | killed by              | reason                                                    |
+        | flag | BooleanLiteral | Pending | features/f2.feature:50 | équivalence annoncée, mais Killed features/f2.feature:50 |
+
+  Rule: each mutant has the status its own scenarios give it
+
+    Scenario: killed, stopped, broken, seen by none and reached by none
+      Given a change whose functions are:
+        | function  | run by                                   | seen by              | how    |
+        | asserted  | features/f.feature:1, features/f.feature:2 | features/f.feature:2 | fails  |
+        | endless   | features/f.feature:3                     | features/f.feature:3 | hangs  |
+        | broken    | features/f.feature:4, features/f.feature:5 | features/f.feature:4 | breaks |
+        | unnoticed | features/f.feature:6                     |                      | fails  |
+        | unreached |                                          |                      | fails  |
+      When every job of the hosted gate runs
+      Then the mutants of the change are:
+        | of        | mutator        | status       | killed by            |
+        | asserted  | BlockStatement | Killed       | features/f.feature:2 |
+        | asserted  | BooleanLiteral | Killed       | features/f.feature:2 |
+        | endless   | BlockStatement | Timeout      | features/f.feature:3 |
+        | endless   | BooleanLiteral | Timeout      | features/f.feature:3 |
+        | broken    | BlockStatement | RuntimeError | features/f.feature:4 |
+        | broken    | BooleanLiteral | RuntimeError | features/f.feature:4 |
+        | unnoticed | BlockStatement | Survived     |                      |
+        | unnoticed | BooleanLiteral | Survived     |                      |
+        | unreached | BlockStatement | NoCoverage   |                      |
+        | unreached | BooleanLiteral | NoCoverage   |                      |
+      And the judge answers "mutants : 12 jugé(s), 1 lot(s) de regards, 0 de restes"
+
+  Rule: the plan is derived where it must be trusted, by the job that announces it and by the judge, and nowhere else
+
+    Scenario Outline: a campaign of <lanes> lanes inventories its change twice
+      Given a change of 40 mutants in a suite of 100 scenarios, with jobs of <seconds> s
+      When the plan job, <lanes> lanes and the judge derive the plan
+      Then the change was inventoried 2 times
+
+      Examples:
+        | seconds | lanes |
+        | 260     | 1     |
+        | 13      | 20    |
+
+  Rule: a job judges from the plan it is given, and refuses anything made from another
+
+    Background:
+      Given a change of 4 mutants in a suite of 200 scenarios, with jobs of 13 s and a first look of one scenario
+
+    Scenario: the judge reads the files of every job again, and derives the rest itself
+      When every job of the hosted gate runs
+      Then the judge answers "mutants : 8 jugé(s), 2 lot(s) de regards, 2 de restes"
+      And every mutant of the change is Killed, by one scenario that sees it
+
+    Scenario Outline: the judge refuses <fault>
+      When every job of the hosted gate runs
+      And the judge is given <fault>
+      Then the hosted gate refuses it: "<refusal>"
+      And no mutation report is left
+
+      Examples: the answers of the jobs that judged mutants
+        | fault                                                 | refusal                                                    |
+        | the answers of lane 2 as those of lane 1              | premier regard, lot 1 : mutant hors du lot modules/m1/src/m.mjs#2 |
+        | the answers of lane 1 bound to another plan           | reports/lanes/1/found.json : réponses d’un autre plan      |
+        | the answers of lane 1 bound to another first run      | reports/lanes/1/found.json : réponses d’un autre plan      |
+        | the answers of lane 1 bound to units                  | reports/lanes/1/found.json : réponses d’un autre plan      |
+        | the answers of unit 1 bound to other units            | reports/units/1/found.json : réponses d’un autre plan      |
+        | the answers of unit 1 bound to no units               | reports/units/1/found.json : réponses d’un autre plan      |
+        | no answers of lane 2                                  | reports/lanes/2/found.json absent                          |
+        | no answers of unit 2                                  | reports/units/2/found.json absent                          |
+        | an answer of unit 1 for another mutant                | restes, lot 1 : réponses d’autres mutants                  |
+        | one answer fewer from unit 1                          | restes, lot 1 : réponses d’autres mutants                  |
+        | the answers of lane 1 without a key                   | reports/lanes/1/found.json hors schéma : ✖ Invalid input: expected string, received undefined   → at plan |
+        | the answers of lane 1 with a key nobody writes        | reports/lanes/1/found.json hors schéma : ✖ Unrecognized key: |
+        | the answers of lane 1 behind a byte-order mark        | reports/lanes/1/found.json JSON invalide                   |
+        | the answers of lane 1 with a byte outside UTF-8       | The encoded data was not valid for encoding utf-8          |
+        | a canary of lane 2 whose asserted function passes     | canari refusé :                                            |
+
+      Examples: the first run
+        | fault                                                 | refusal                                                    |
+        | no report of part 2 of the first run                  | reports/first-runs/2/native.json absent                    |
+        | the report of part 1 of the first run as that of part 2 | premier run : le lot 2 n'a pas joué ses scénarios        |
+        | another first run, whose scenarios lasted longer      | reports/lanes/1/found.json : réponses d’un autre plan      |
+
+      Examples: what the jobs announced
+        | fault                              | refusal                                           |
+        | another list of Cucumber jobs      | lots annoncés différents de ceux de ce checkout : |
+        | another list of first runs         | lots annoncés différents de ceux de ce checkout : |
+        | another list of lanes              | lots annoncés différents de ceux de ce checkout : |
+        | another list of units              | lots annoncés différents de ceux de ce checkout : |
+
+    Scenario Outline: a job refuses <given>
+      When the jobs of the hosted gate run up to the units
+      And <given> is given to "<command>"
+      Then the hosted gate refuses it: "<refusal>"
+      And "<command>" leaves none of its files
+
+      Examples:
+        | given                                | command  | refusal                                     |
+        | the plan of another commit           | first 1  | plan de la porte d’un autre commit          |
+        | the plan of another first parent     | first 1  | plan de la porte d’un autre commit          |
+        | the plan of another source           | first 1  | plan de la porte d’une autre source : modules/m1/src/m.mjs |
+        | a plan without its jobs              | first 1  | plan de la porte hors schéma : ✖ Invalid input: expected object, received undefined   → at jobs |
+        | no plan                              | first 1  | reports/mutation-plan.json absent           |
+        | the first run of another plan        | lane 1   | premier run d’un autre plan                 |
+        | a first run with a cost missing      | lane 1   | premier run d’un autre plan                 |
+        | no first run                         | units    | reports/first-run.json absent               |
+        | a first run that is no JSON          | lane 1   | premier run JSON invalide                   |
+        | the units of another plan            | unit 1   | restes d’un autre plan                      |
+        | units with a mutant of no plan       | unit 1   | restes : mutant ou scénario hors du plan modules/m1/src/m.mjs#99 |
+        | units with a scenario of no plan     | unit 1   | restes : mutant ou scénario hors du plan    |
+        | a unit that holds nothing            | unit 1   | restes hors schéma : ✖ Too small: expected array to have >=1 items   → at units[0] |
+
+    Scenario: a first run that says nothing of a mutant leaves it no look
+      When the jobs of the hosted gate run up to the units
+      And a first run without a mutant is given to "lane 1"
+      Then the hosted gate refuses it: "premier run sans le mutant modules/m1/src/m.mjs#1"
+      And "lane 1" leaves the time of its runs and no answer
+
+    Scenario Outline: a job the plan does not hold is refused: <command>
+      When the jobs of the hosted gate run up to the units
+      And "<command>" is asked of the hosted gate
+      Then the hosted gate refuses it: "<refusal>"
+
+      Examples:
+        | command  | refusal                          |
+        | first 3  | premier run : lot 3 sur 2        |
+        | lane 3   | premier regard : lot 3 sur 2     |
+        | unit 3   | restes : lot 3 sur 2             |
+
+    Scenario Outline: "<command>" is no command of the hosted gate, and touches nothing
+      Given the jobs of a run left their files
+      When "<command>" is asked of the hosted gate
+      Then the hosted gate refuses it: "usage : hosted-gate plan | first <n> | evidence | lane <n> | units | unit <n> | collect <suite> <premier run> <regards> <restes>"
+      And the files of every job are as they were
+
+      Examples:
+        | command                 |
+        |                         |
+        | plan 1                  |
+        | evidence 1              |
+        | units 1                 |
+        | first                   |
+        | first 0                 |
+        | first 01                |
+        | first 1000              |
+        | lane 1 2                |
+        | unit -1                 |
+        | lane x1                 |
+        | lane 1x                 |
+        | collect [1] [1] [1]     |
+        | collect [1] [1] [1] [] [] |
+        | judge                   |
+
+  Rule: a lane holds a bounded time, and what it has no time for goes to the rest
+
+    Scenario: a runner far slower than its estimate leaves mutants, and none is lost
+      Given a change of 100 mutants in a suite of 200 scenarios, on a runner where a run takes 60 s before its first scenario
+      When every job of the hosted gate runs
+      Then the lanes left 91 of the 100 mutants to the rest
+      And every mutant of the change is Killed, by one scenario that sees it
+
+  Rule: every job proves its machine on the canary before anything it judges
+
+    Scenario Outline: a machine where <fault> judges nothing: <command>
+      Given a change of 4 mutants in a suite of 200 scenarios, with jobs of 13 s and a first look of one scenario
+      When the jobs of the hosted gate run up to the units
+      And "<command>" runs on a machine where <fault>
+      Then the hosted gate refuses it: "canari refusé :"
+      And the refusal names "<why>"
+      And "<command>" leaves the time of its runs and no answer
+
+      Examples:
+        | command | fault                    | why                                                     |
+        | lane 1  | every scenario fails     | BlockStatement #modules/probe/src/probe.mjs#1 : Pending, Killed attendu (asserted) |
+        | unit 1  | no scenario ever fails   | BlockStatement #modules/probe/src/probe.mjs#1 : Survived, Killed attendu (asserted) |

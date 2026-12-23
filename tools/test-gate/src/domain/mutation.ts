@@ -103,7 +103,7 @@ export interface MutationJudgement {
 const RED = new Set(['Survived', 'NoCoverage', 'Pending']);
 /** The red statuses the mutation debt registry can accept; Pending is always red. */
 const DEBT = new Set(['Survived', 'NoCoverage']);
-/** A mutant the tool could not compile has no verdict. RuntimeError is a detection the replay decides (rule 7). */
+/** A mutant that could not be compiled has no verdict. RuntimeError is a detection: its runs broke, the original's did not. */
 const INVALID = new Set(['CompileError']);
 const DIRECTIVE = 'Stryker disable';
 const NEXT_LINE = `// ${DIRECTIVE} next-line `;
@@ -188,7 +188,8 @@ export function judgeMutation(
       if (RED.has(mutant.status)) {
         if (DEBT.has(mutant.status) && known.has(debtIdentity(entryOf(file, mutant, result.source))))
           accepted++;
-        else add(`${label(file, mutant)} : ${mutant.status}`);
+        else
+          add([`${label(file, mutant)} : ${mutant.status}`, mutant.statusReason].filter(Boolean).join(', '));
       }
       // A mutant the tool could not evaluate has no verdict: the gate cannot conclude on its line.
       if (INVALID.has(mutant.status)) {

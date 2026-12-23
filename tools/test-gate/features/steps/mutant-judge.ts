@@ -1,0 +1,259 @@
+import type { DataTable } from '@cucumber/cucumber';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import type { Finding } from '../../src/domain/finding.js';
+import { defectOf, mutatedSource, type RunResult } from '../../src/domain/replay.js';
+import type { Attempt, ExecutedPickle } from '../../src/domain/run.js';
+import { MutantJudge, type JudgeRun } from '../../src/infrastructure/mutant-judge.js';
+import { CucumberRunner, type Runner, type Timed } from '../../src/infrastructure/replay.js';
+import { Workspace } from '../../src/infrastructure/workspace.js';
+import { FIXTURES, GateRepository, Then, When, repository, type GateWorld } from './repository.js';
+
+// Steps of features/mutant-judge.feature: the runs a judgement asks for, in order, each with the answer the scenario
+// gives it, then a few judged by cucumber-js itself on the fixture suite.
+
+const FILE = 'src/judged.mjs';
+const ORIGINAL = 'export const judged = true;\n';
+const MUTATED = 'export const judged = false;\n';
+
+const hook = (status: string): RunResult => ({
+  run: { pickles: [], runHooks: [{ name: 'hook h', status }] },
+  timedOut: false,
+});
+
+/** The answers that are no list of scenarios. */
+const ANSWERS: Record<string, RunResult> = {
+  timeout: { run: { pickles: [], runHooks: [] }, timedOut: true, incomplete: true },
+  unreadable: { run: { failure: 'illisible' }, timedOut: false },
+  selection: {
+    run: { pickles: [], runHooks: [] },
+    timedOut: false,
+    selectionFailure: 'sélection refusée',
+  },
+  'hook FAILED': hook('FAILED'),
+};
+
+/** The attempts of a scenario that did not run as one does: once, first, to its end. */
+const ATTEMPTS: Record<string, readonly Pick<Attempt, 'attempt' | 'willBeRetried'>[]> = {
+  '2 attempts: ': [
+    { attempt: 0, willBeRetried: false },
+    { attempt: 1, willBeRetried: false },
+  ],
+  unfinished: [{ attempt: 0, willBeRetried: null }],
+  retried: [{ attempt: 0, willBeRetried: true }],
+  second: [{ attempt: 1, willBeRetried: false }],
+};
+
+function pickleOf(text: string, index: number): ExecutedPickle {
+  const kind = Object.keys(ATTEMPTS).find((name) => text.startsWith(name));
+  const statuses = kind === undefined ? text : text.slice(kind.length) || 'PASSED';
+  const steps = text === 'no step' ? [] : statuses.split(' ').map((status) => ({ name: 's', status }));
+  const attempts = ATTEMPTS[kind ?? ''] ?? [{ attempt: 0, willBeRetried: false }];
+  return {
+    id: `p${index + 1}`,
+    pickleSteps: steps.length,
+    attempts: attempts.map((attempt) => ({ ...attempt, steps })),
+  };
+}
+
+function runOf(text: string): RunResult {
+  const [scenarios, end] = text.split(', then ') as [string, string | undefined];
+  const known = ANSWERS[scenarios];
+  if (known !== undefined) return known;
+  return {
+    run: { pickles: scenarios.split(' | ').map(pickleOf), runHooks: [] },
+    timedOut: false,
+    ...(end === 'no end' ? { incomplete: true } : {}),
+    ...(end === 'badExit' ? { badExit: true } : {}),
+  };
+}
+
+Then(
+  'the run {string} over {int} scenario\\(s) reads {string}',
+  function (run: string, n: number, read: string) {
+    const defect = defectOf(runOf(run), n);
+    const said = defect === null ? 'clean' : `${defect.failed ? 'failed' : 'broken'} : ${defect.why}`;
+    assert.equal(said, read);
+  },
+);
+
+interface Scene {
+  repo: GateRepository;
+  judge: MutantJudge;
+  /** The runs the judge must ask for, in order. */
+  expected: Record<string, string>[];
+  told: JudgeRun[];
+  finding?: Finding;
+  thrown?: Error;
+}
+
+/** The runner of a scene: it answers the next expected run, and refuses any other. */
+function scripted(scene: Pick<Scene, 'repo' | 'expected'>): Runner {
+  const answer =
+    (discover: boolean) =>
+    async (tests: readonly string[], limitMs: number): Promise<Timed> => {
+      const row = scene.expected.shift();
+      assert.ok(row, `a run of ${tests.join(', ')} was not expected`);
+      const { run, on, scenarios, limit, answers, ms = '1', 'stops at': stops = '', last = '' } = row;
+      assert.deepEqual(
+        { tests: tests.join(', '), limitMs, text: scene.repo.read(FILE), discover },
+        {
+          tests: scenarios,
+          limitMs: Number(limit),
+          text: on === 'mutant' ? MUTATED : ORIGINAL,
+          discover: run === 'look',
+        },
+      );
+      const result = runOf(answers as string);
+      // A confirmation runs one scenario: what fails there is that one.
+      const at = run === 'confirmation' && answers === 'FAILED' ? tests[0] : stops;
+      const witness = { location: at as string, pickle: 'p', step: 0, name: 's' };
+      return { result, ms: Number(ms), ...(at ? { witness } : {}), ...(last ? { last } : {}) };
+    };
+  return { run: answer(false), discover: answer(true) };
+}
+
+function sceneOf(world: GateWorld): Scene {
+  const known = world.state['judge'] as Scene | undefined;
+  if (known !== undefined) return known;
+  const repo = new GateRepository(world.admitFixture);
+  world.cleanups.push(() => repo.remove('.'));
+  repo.write(FILE, ORIGINAL);
+  const expected: Scene['expected'] = [];
+  const told: JudgeRun[] = [];
+  const judge = new MutantJudge(repo.workspace(), scripted({ repo, expected }), (run) => told.push(run));
+  const scene = { repo, judge, expected, told };
+  world.state['judge'] = scene;
+  return scene;
+}
+
+const trial = (scenarios: readonly string[], recordedMs: number, source = ORIGINAL) => ({
+  file: FILE,
+  source,
+  mutated: MUTATED,
+  scenarios,
+  recordedMs,
+});
+
+When(
+  'a mutant with the scenarios {string}, {int} ms on the original, is judged by the runs:',
+  async function (scenarios: string, recordedMs: number, table: DataTable) {
+    const scene = sceneOf(this);
+    const rows = table.hashes();
+    scene.expected.push(...rows);
+    scene.told.length = 0;
+    scene.finding = await scene.judge.judge(trial(scenarios.split(', '), recordedMs));
+    assert.deepEqual(scene.expected, [], 'every expected run was asked for');
+    assert.deepEqual(
+      scene.told,
+      rows.map(({ run, scenarios, limit, answers, ms = '1' }) => ({
+        file: FILE,
+        kind: run,
+        scenarios: (scenarios as string).split(', ').length,
+        limitMs: Number(limit),
+        elapsedMs: Math.round(Number(ms)),
+        timedOut: answers === 'timeout',
+      })),
+    );
+    assert.equal(scene.repo.read(FILE), ORIGINAL);
+  },
+);
+
+When('a mutant of a file that changed since its inventory is judged by no run', async function () {
+  const scene = sceneOf(this);
+  scene.finding = await scene.judge.judge(trial(['s1'], 100, 'export const judged = 1;\n'));
+  assert.deepEqual(scene.told, []);
+  assert.equal(scene.repo.read(FILE), ORIGINAL);
+});
+
+const said = (finding: Finding): string => {
+  if (finding.outcome === 'passes') return 'passes';
+  if (finding.outcome === 'unproven') return `unproven : ${finding.why}`;
+  return [finding.how, ...finding.by.map((scenario) => `by ${scenario}`)].join(' ');
+};
+
+Then('its finding is {string}', function (finding: string) {
+  assert.equal(said(sceneOf(this).finding as Finding), finding);
+});
+
+When('the runner throws on a mutant', async function () {
+  const scene = sceneOf(this);
+  const seen: string[] = [];
+  const failing = async (): Promise<Timed> => {
+    seen.push(scene.repo.read(FILE));
+    throw new Error('the runner is gone');
+  };
+  const judge = new MutantJudge(scene.repo.workspace(), { run: failing, discover: failing }, () => {});
+  await assert.rejects(judge.judge(trial(['s1'], 100)), /^Error: the runner is gone$/);
+  assert.deepEqual(seen, [MUTATED]);
+});
+
+When('a mutant is judged in a tree without its lease', async function () {
+  const scene = sceneOf(this);
+  const judge = new MutantJudge(new Workspace(scene.repo.dir), scripted(scene), () => {});
+  scene.thrown = await judge.judge(trial(['s1'], 100)).then(
+    () => assert.fail('the mutant was judged'),
+    (error: Error) => error,
+  );
+});
+
+Then('the judge throws {string}', function (message: string) {
+  assert.equal(sceneOf(this).thrown?.message, message);
+});
+
+Then('the file of the mutant holds its original text', function () {
+  assert.equal(sceneOf(this).repo.read(FILE), ORIGINAL);
+});
+
+Then(
+  '{string} with {int}:{int} to {int}:{int} replaced by {string} as {string} reads {string}',
+  function (
+    source: string,
+    startLine: number,
+    startColumn: number,
+    endLine: number,
+    endColumn: number,
+    replacement: string,
+    mutatorName: string,
+    mutated: string,
+  ) {
+    const lines = (text: string) => text.replaceAll('\\n', '\n');
+    const start = { line: startLine, column: startColumn };
+    const end = { line: endLine, column: endColumn };
+    assert.equal(mutatedSource(lines(source), { start, end, mutatorName, replacement }), lines(mutated));
+  },
+);
+
+/** The source of the fixture suite with one mutant in it, by what the mutant does. */
+const REAL: Record<string, readonly [string, string]> = {
+  'multiplies instead of adding': ['a + b', 'a * b'],
+  'subtracts instead of adding': ['a + b', 'a - b'],
+  'is no JavaScript': ['a + b', 'a +'],
+};
+
+When(
+  'the mutant {string} of {string} is judged with cucumber-js over the scenarios of {string}',
+  { timeout: 120_000 },
+  async function (what: string, file: string, feature: string) {
+    const repo = repository(this);
+    repo.holdSpecs([basename(feature)]);
+    const source = readFileSync(join(FIXTURES, 'suite', file), 'utf8');
+    repo.write(file, source);
+    const mutated = source.replace(...(REAL[what] as [string, string]));
+    assert.notEqual(mutated, source);
+    const told: JudgeRun[] = [];
+    const runner = new CucumberRunner(repo.dir, 'replay', repo.path('reports/mutants'));
+    const judge = new MutantJudge(repo.workspace(), runner, (run) => told.push(run));
+    const finding = await judge.judge({
+      file,
+      source,
+      mutated,
+      scenarios: [`${feature}:3`],
+      recordedMs: 20_000,
+    });
+    assert.ok(told.every(({ elapsedMs }) => elapsedMs > 0));
+    assert.equal(repo.read(file), source);
+    this.state['judge'] = { finding };
+  },
+);

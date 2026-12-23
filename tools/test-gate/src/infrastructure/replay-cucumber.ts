@@ -1,6 +1,20 @@
 import type * as cucumber from '@cucumber/cucumber/api';
 import type { IRunEnvironment } from '@cucumber/cucumber/api';
 
+/**
+ * Scenarios `<feature>:<line>` as Cucumber takes them, one path for each feature with every line of it: Cucumber looks
+ * for the files of each path it is given, so the paths grow with the features and not with the scenarios.
+ */
+export function byFeature(locations: readonly string[]): string[] {
+  const paths = new Map<string, string>();
+  for (const location of locations) {
+    const line = location.lastIndexOf(':');
+    const feature = location.slice(0, line);
+    paths.set(feature, (paths.get(feature) ?? feature) + location.slice(line));
+  }
+  return [...paths.values()];
+}
+
 export async function runReplayCucumber(
   args: readonly string[],
   stderr: { write(text: string): unknown },
@@ -18,7 +32,7 @@ export async function runReplayCucumber(
     const { runConfiguration } = await engine.loadConfiguration(
       {
         profiles: [profile],
-        provided: { paths: locations, format: ['message:' + report] },
+        provided: { paths: byFeature(locations), format: ['message:' + report] },
       },
       environment,
     );

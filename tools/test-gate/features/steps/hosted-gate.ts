@@ -1,0 +1,458 @@
+import type { DataTable } from '@cucumber/cucumber';
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { RunResult } from '../../src/domain/replay.js';
+import { numbered } from '../../src/domain/work.js';
+import { mutationLots } from '../../src/infrastructure/mutation-inventory.js';
+import { runHostedGate } from '../../src/infrastructure/hosted-gate.js';
+import type { Timed } from '../../src/infrastructure/replay.js';
+import {
+  Campaign,
+  filesOf,
+  passed,
+  type Answer,
+  type ModelFile,
+  type ModelFunction,
+  type ModelSuite,
+} from './campaign.js';
+import { Given, Then, When, repository, type GateWorld } from './repository.js';
+
+// Steps of features/hosted-gate.feature: the commands of the jobs of .github/workflows/gate-run.yml, one after the
+// other, on a model of a suite (campaign.ts).
+
+const LONG = { timeout: 600_000 };
+
+export function campaign(world: GateWorld): Campaign {
+  const found = world.state['campaign'];
+  assert.ok(found instanceof Campaign, 'a campaign must be given first');
+  return found;
+}
+
+/** `count` scenarios, a hundred to a feature. */
+const suiteOf = (count: number): string[] =>
+  numbered(count).map((n) => `features/f${Math.ceil(n / 100)}.feature:${((n - 1) % 100) + 3}`);
+
+/** What the numbers of the committed policy were measured at: 114 ms a scenario, 1,940 ms a run. */
+const MEASURED = { scenarioMs: 114, runStartMs: 1940 };
+
+/** A change of `mutants` mutants, two to a function; six scenarios run each function and the last of them sees it. */
+function changeOf(mutants: number, scenarios: readonly string[]): ModelFile[] {
+  const functions = numbered(mutants / 2).map((n): ModelFunction => {
+    const runBy = numbered(6).map((step) => scenarios[(n * 31 + step * 7) % scenarios.length] as string);
+    return { name: `f${n}`, runBy, seenBy: runBy.slice(-1) };
+  });
+  return numbered(Math.ceil(functions.length / 25)).map((n) => ({
+    path: `modules/m${n}/src/m.mjs`,
+    functions: functions.slice((n - 1) * 25, n * 25),
+  }));
+}
+
+function open(world: GateWorld, suite: ModelSuite, policy: Record<string, number> = {}): Campaign {
+  const opened = new Campaign(repository(world), suite, policy);
+  world.state['campaign'] = opened;
+  return opened;
+}
+
+Given('a change of {int} mutants in a suite of {int} scenarios', function (mutants: number, count: number) {
+  const scenarios = suiteOf(count);
+  open(this, { files: changeOf(mutants, scenarios), scenarios, ...MEASURED });
+});
+
+Given(
+  'a change of {int} mutants in a suite of {int} scenarios, with jobs of {int} s',
+  function (mutants: number, count: number, seconds: number) {
+    const scenarios = suiteOf(count);
+    const files = changeOf(mutants, scenarios);
+    open(this, { files, scenarios, ...MEASURED }, { jobMs: seconds * 1000 });
+  },
+);
+
+Given(
+  'a change whose one mutant runs at load, seen by the last of {int} scenarios alone',
+  function (count: number) {
+    const scenarios = suiteOf(count);
+    const files = [{ path: 'modules/m/src/m.mjs', functions: [], atLoad: { seenBy: scenarios.slice(-1) } }];
+    open(this, { files, scenarios, ...MEASURED });
+  },
+);
+
+Given('a change whose functions are:', function (table: DataTable) {
+  const listed = (list: string) => (list === '' ? [] : list.split(', '));
+  const functions = table.hashes().map((row): ModelFunction => ({
+    name: row['function'] as string,
+    runBy: listed(row['run by'] as string),
+    seenBy: listed(row['seen by'] as string),
+    how: row['how'] as 'fails',
+  }));
+  const scenarios = numbered(8).map((n) => `features/f.feature:${n}`);
+  open(this, { files: [{ path: 'modules/m/src/m.mjs', functions }], scenarios, ...MEASURED });
+});
+
+Given(
+  'a change that declares its one mutant equivalent, with {string}, seen by {string}',
+  function (reason: string, seenBy: string) {
+    const scenarios = suiteOf(200);
+    const atLoad = { seenBy: seenBy === '' ? [] : [seenBy], equivalent: reason };
+    open(this, { files: [{ path: 'modules/m/src/m.mjs', functions: [], atLoad }], scenarios, ...MEASURED });
+  },
+);
+
+When('every job of the hosted gate runs', LONG, async function () {
+  const own = campaign(this);
+  await own.known();
+  await own.lanes();
+  const units = await own.units();
+  this.state['units'] = units;
+  this.state['judged'] = await own.judge(units);
+});
+
+Then('the judge answers {string}', function (output: string) {
+  const { code, output: said } = this.state['judged'] as Answer;
+  assert.equal(said.trimEnd(), output);
+  assert.equal(code, 0);
+});
+
+Then('the plan said {string}', function (line: string) {
+  const { output } = campaign(this).answers.get('plan') as Answer;
+  assert.ok(output.split('\n').includes(line), output);
+});
+
+Then(
+  'the suite took {int} job\\(s), the first run {int}, the looks {int} and the rest {int}',
+  function (suite, first, lanes, units) {
+    assert.deepEqual(
+      { ...campaign(this).plan().jobs, units: this.state['units'] },
+      { suite, first, lanes, units },
+    );
+  },
+);
+
+/** The milliseconds of each job of a stage, its start included. */
+function stage(own: Campaign, stageName: 'suite' | 'first' | 'lane' | 'unit', jobs: number): number[] {
+  const { jobStartMs, runStartMs, scenarioMs } = POLICY;
+  const { suite, scenarios } = own.plan();
+  // The jobs of the suite and of the first run play their scenarios once: they are no command of the model.
+  if (stageName === 'suite' || stageName === 'first') {
+    const share = Math.ceil((stageName === 'suite' ? suite : scenarios.length) / jobs);
+    return numbered(jobs).map(() => jobStartMs + runStartMs + share * scenarioMs);
+  }
+  return numbered(jobs).map((job) => jobStartMs + (own.answers.get(`${stageName} ${job}`) as Answer).ms);
+}
+
+/** What the committed policy says a job costs before it works, and the model of a run (MEASURED). */
+const POLICY = { jobStartMs: 90_000, runners: 20, ...MEASURED };
+
+/** How long the runners take over jobs that wait for one of them, in order. */
+function elapsed(jobs: readonly number[]): number {
+  const free = numbered(POLICY.runners).map(() => 0);
+  for (const job of jobs) free[free.indexOf(Math.min(...free))]! += job;
+  return Math.max(...free);
+}
+
+Then(
+  'the longest job works {int} s, and the whole run lasts {float} minutes with 20 jobs at once',
+  function (seconds: number, minutes: number) {
+    const own = campaign(this);
+    const { suite, first, lanes } = own.plan().jobs;
+    // The suite and the first run start together; every other stage waits for the one before it.
+    const stages = [
+      [...stage(own, 'suite', suite), ...stage(own, 'first', first)],
+      stage(own, 'lane', lanes),
+      stage(own, 'unit', this.state['units'] as number),
+    ];
+    const longest = Math.max(...stages.flat()) - POLICY.jobStartMs;
+    const whole = stages.reduce((sum, jobs) => sum + elapsed(jobs), 0) / 60_000;
+    assert.deepEqual([Math.ceil(longest / 1000), whole.toFixed(1)], [seconds, minutes.toFixed(1)]);
+  },
+);
+
+Then('every mutant of the change is {word}, by one scenario that sees it', function (status: string) {
+  const own = campaign(this);
+  const functions = new Map(
+    own.suite.files.flatMap((file) => file.functions.map((one) => [one.name, one.seenBy] as const)),
+  );
+  const found = own.statuses();
+  assert.equal(found.length, own.suite.files.slice(1).flatMap((file) => file.functions).length * 2);
+  for (const { file, line, status: given, killedBy } of found) {
+    assert.equal(given, status);
+    const name = own.repo
+      .read(file)
+      .split('\n')
+      .slice(0, line)
+      .findLast((text) => text.startsWith('export function '));
+    assert.deepEqual(killedBy, functions.get(/function (\w+)/.exec(name as string)?.[1] as string));
+  }
+});
+
+Then('the mutants of the change are:', function (table: DataTable) {
+  const own = campaign(this);
+  const found = own.statuses().map(({ file, line, mutator, status, reason, killedBy }) => {
+    const text = own.repo.read(file).split('\n');
+    const holder = text.slice(0, line).findLast((one) => one.startsWith('export ')) as string;
+    const name = /(?:function|const) (\w+)/.exec(holder)?.[1] as string;
+    return { of: name, mutator, status, 'killed by': killedBy.join(', '), reason };
+  });
+  assert.deepEqual(
+    found,
+    table.hashes().map((row) => ({ reason: '', 'killed by': '', ...row })),
+  );
+});
+
+Then('every scenario of the suite ran exactly once on that mutant, in {int} jobs', function (jobs: number) {
+  const own = campaign(this);
+  const parts = own.runner.runs.filter(
+    ({ discover, mutated }) => discover && mutated?.path === 'modules/m/src/m.mjs',
+  );
+  assert.equal(parts.length, jobs);
+  assert.deepEqual(parts.flatMap(({ tests }) => tests).sort(), [...own.plan().scenarios].sort());
+});
+
+Then('the lanes left {int} of the {int} mutants to the rest', function (left: number, all: number) {
+  const own = campaign(this);
+  const looked = numbered(own.plan().jobs.lanes).flatMap(
+    (lane) => (JSON.parse(own.repo.read(filesOf.lane(lane) + '/found.json')) as { found: unknown[] }).found,
+  );
+  assert.equal(all - looked.length, left);
+});
+
+When('the plan job, {int} lanes and the judge derive the plan', LONG, async function (lanes: number) {
+  const own = campaign(this);
+  let inventories = 0;
+  const inventory: typeof mutationLots = (...args) => {
+    inventories++;
+    return mutationLots(...args);
+  };
+  own.hosted = (...args) => own.timed(args.join(' '), (job) => runHostedGate(args, { ...job, inventory }));
+  await own.whole();
+  assert.equal(own.plan().jobs.lanes, lanes);
+  this.state['inventories'] = inventories;
+});
+
+Then('the change was inventoried {int} times', function (times: number) {
+  assert.equal(this.state['inventories'], times);
+});
+
+Given(
+  'a change of {int} mutants in a suite of {int} scenarios, with jobs of {int} s and a first look of one scenario',
+  function (mutants: number, count: number, seconds: number) {
+    const scenarios = suiteOf(count);
+    const files = changeOf(mutants, scenarios);
+    open(this, { files, scenarios, ...MEASURED }, { jobMs: seconds * 1000, jobStartMs: 1 });
+  },
+);
+
+Given(
+  'a change of {int} mutants in a suite of {int} scenarios, on a runner where a run takes {int} s before its first scenario',
+  function (mutants: number, count: number, seconds: number) {
+    const scenarios = suiteOf(count);
+    const files = changeOf(mutants, scenarios);
+    open(this, { files, scenarios, ...MEASURED, runStartMs: seconds * 1000 });
+  },
+);
+
+When('the jobs of the hosted gate run up to the units', LONG, async function () {
+  const own = campaign(this);
+  await own.known();
+  await own.lanes();
+  await own.done('units');
+});
+
+type Fields = Record<string, unknown>;
+type Edit = (fields: Fields) => void;
+
+/** Rewrites the JSON of `path`. */
+function edit(own: Campaign, path: string, change: Edit): void {
+  const fields = JSON.parse(own.repo.read(path)) as Fields;
+  change(fields);
+  own.repo.write(path, JSON.stringify(fields));
+}
+
+const found = (directory: string) => directory + '/found.json';
+const { lane, unit, first } = filesOf;
+const field =
+  (name: string, value: unknown): Edit =>
+  (fields) => {
+    if (value === undefined) delete fields[name];
+    else fields[name] = value;
+  };
+
+/** What the judge is given in the place of what a job left, by its name in the feature. */
+const FAULTS: Record<string, (own: Campaign) => void> = {
+  'the answers of lane 2 as those of lane 1': ({ repo }) =>
+    repo.write(found(lane(1)), repo.read(found(lane(2)))),
+  'the answers of lane 1 bound to another plan': (own) => edit(own, found(lane(1)), field('plan', 'other')),
+  'the answers of lane 1 bound to another first run': (own) =>
+    edit(own, found(lane(1)), field('evidence', 'other')),
+  'the answers of lane 1 bound to units': (own) => edit(own, found(lane(1)), field('units', 'some')),
+  'the answers of unit 1 bound to other units': (own) => edit(own, found(unit(1)), field('units', 'other')),
+  'the answers of unit 1 bound to no units': (own) => edit(own, found(unit(1)), field('units', undefined)),
+  'no answers of lane 2': ({ repo }) => repo.remove(found(lane(2))),
+  'no answers of unit 2': ({ repo }) => repo.remove(found(unit(2))),
+  'an answer of unit 1 for another mutant': (own) =>
+    edit(own, found(unit(1)), ({ found }) => ((found as unknown[][])[0]![0] = 'modules/m1/src/m.mjs#99')),
+  'one answer fewer from unit 1': (own) =>
+    edit(own, found(unit(1)), ({ found }) => (found as unknown[]).pop()),
+  'the answers of lane 1 without a key': (own) => edit(own, found(lane(1)), field('plan', undefined)),
+  'the answers of lane 1 with a key nobody writes': (own) => edit(own, found(lane(1)), field('extra', 1)),
+  'the answers of lane 1 behind a byte-order mark': ({ repo }) =>
+    repo.write(found(lane(1)), '\ufeff' + repo.read(found(lane(1)))),
+  'the answers of lane 1 with a byte outside UTF-8': ({ repo }) =>
+    writeFileSync(repo.path(found(lane(1))), Buffer.from([0xff])),
+  'a canary of lane 2 whose asserted function passes': (own) =>
+    edit(own, found(lane(2)), ({ canary }) => ((canary as unknown[][])[0]![1] = { outcome: 'passes' })),
+  'no report of part 2 of the first run': ({ repo }) => repo.remove(first(2) + '/native.json'),
+  'the report of part 1 of the first run as that of part 2': ({ repo }) =>
+    repo.write(first(2) + '/native.json', repo.read(first(1) + '/native.json')),
+  'another first run, whose scenarios lasted longer': (own) =>
+    edit(
+      own,
+      first(2) + '/times.json',
+      (fields) => (fields['elapsedMs'] = (fields['elapsedMs'] as number) * 2),
+    ),
+};
+
+/** The place of the list an announcement of the feature names, in the arguments of `collect`. */
+const ANNOUNCED: Record<string, number> = {
+  'another list of Cucumber jobs': 0,
+  'another list of first runs': 1,
+  'another list of lanes': 2,
+  'another list of units': 3,
+};
+
+When('the judge is given {}', async function (fault: string) {
+  const own = campaign(this);
+  const { suite, first: parts, lanes } = own.plan().jobs;
+  const lists = [suite, parts, lanes, this.state['units'] as number].map((jobs) =>
+    JSON.stringify(numbered(jobs)),
+  );
+  const announced = ANNOUNCED[fault];
+  if (announced === undefined) (FAULTS[fault] as (given: Campaign) => void)(own);
+  else lists[announced] = '[1,2,3,4,5,6,7,8,9,10,11,12]';
+  this.state['answer'] = await own.hosted('collect', ...lists);
+});
+
+Then('the hosted gate refuses it: {string}', function (refusal: string) {
+  const { code, output } = this.state['answer'] as Answer;
+  assert.ok(output.replaceAll('\n', ' ').startsWith(`porte de test hébergée : ${refusal}`), output);
+  assert.equal(code, 1);
+});
+
+Then('no mutation report is left', function () {
+  assert.equal(repository(this).exists('reports/mutation/mutation.json'), false);
+});
+
+const MUTATION_PLAN = 'reports/mutation-plan.json';
+const FIRST = 'reports/first-run.json';
+const LEFT = 'reports/mutant-units.json';
+
+const lotsOf = (fields: Fields) => fields['lots'] as { file: string; sourceSha256: string }[];
+const unitsOf = (fields: Fields) => fields['units'] as { mutant: string; scenarios: number[] }[][];
+
+/** What a job is given in the place of what an earlier one left, by its name in the feature. */
+const GIVEN: Record<string, (own: Campaign) => void> = {
+  'the plan of another commit': (own) => edit(own, MUTATION_PLAN, field('head', '0'.repeat(40))),
+  'the plan of another first parent': (own) => edit(own, MUTATION_PLAN, field('firstParent', '0'.repeat(40))),
+  'the plan of another source': (own) =>
+    edit(own, MUTATION_PLAN, (fields) => {
+      const lot = lotsOf(fields).find(({ file }) => file === 'modules/m1/src/m.mjs');
+      (lot as { sourceSha256: string }).sourceSha256 = '0'.repeat(64);
+    }),
+  'a plan without its jobs': (own) => edit(own, MUTATION_PLAN, field('jobs', undefined)),
+  'no plan': ({ repo }) => repo.remove(MUTATION_PLAN),
+  'the first run of another plan': (own) => edit(own, FIRST, field('plan', 'other')),
+  'a first run with a cost missing': (own) => edit(own, FIRST, ({ costs }) => (costs as number[]).pop()),
+  'a first run without a mutant': (own) =>
+    edit(own, FIRST, ({ coverage }) => delete (coverage as Fields)['modules/m1/src/m.mjs#1']),
+  'no first run': ({ repo }) => repo.remove(FIRST),
+  'a first run that is no JSON': ({ repo }) => repo.write(FIRST, '{'),
+  'the units of another plan': (own) => edit(own, LEFT, field('plan', 'other')),
+  'units with a mutant of no plan': (own) =>
+    edit(own, LEFT, (fields) => (unitsOf(fields)[0]![0]!.mutant = 'modules/m1/src/m.mjs#99')),
+  'units with a scenario of no plan': (own) =>
+    edit(own, LEFT, (fields) => unitsOf(fields)[0]![0]!.scenarios.push(100_000)),
+  'a unit that holds nothing': (own) => edit(own, LEFT, (fields) => (unitsOf(fields)[0] = [])),
+};
+
+When('{} is given to {string}', LONG, async function (given: string, command: string) {
+  const own = campaign(this);
+  (GIVEN[given] as (one: Campaign) => void)(own);
+  this.state['answer'] = await own.hosted(...command.split(' '));
+});
+
+/** The files each command leaves for the others. */
+const LEAVES: Record<string, readonly string[]> = {
+  'first 1': ['reports/first-run/part.json'],
+  'lane 1': [found(lane(1)), lane(1) + '/timings.json', lane(1) + '/timings.ndjson'],
+  units: [LEFT, 'reports/gate-jobs.json'],
+  'unit 1': [found(unit(1)), unit(1) + '/timings.json', unit(1) + '/timings.ndjson'],
+};
+
+Then('{string} leaves none of its files', function (command: string) {
+  const { repo } = campaign(this);
+  assert.deepEqual(
+    (LEAVES[command] as readonly string[]).filter((path) => repo.exists(path)),
+    [],
+  );
+});
+
+Given('the jobs of a run left their files', function () {
+  for (const path of [MUTATION_PLAN, FIRST, ...Object.values(LEAVES).flat()])
+    repository(this).write(path, `left at ${path}`);
+});
+
+/** Every file the jobs hand to one another, with its text. */
+function handed({ repo }: Campaign): Map<string, string> {
+  const names = readdirSync(repo.path('reports'), { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name))
+    .sort();
+  return new Map(names.map((name) => [name, readFileSync(name, 'latin1')]));
+}
+
+When('{string} is asked of the hosted gate', LONG, async function (command: string) {
+  const own = campaign(this);
+  this.state['before'] = handed(own);
+  this.state['answer'] = await own.hosted(...(command === '' ? [] : command.split(' ')));
+});
+
+Then('the files of every job are as they were', function () {
+  const before = this.state['before'] as Map<string, string>;
+  assert.ok(before.size > 0);
+  assert.deepEqual(handed(campaign(this)), before);
+});
+
+/** What a machine that is not as the others answers for any run. */
+const MACHINES: Record<string, (tests: readonly string[]) => RunResult> = {
+  'every scenario fails': () => ({
+    run: { pickles: [], runHooks: [{ name: 'BeforeAll', status: 'FAILED' }] },
+    timedOut: false,
+    badExit: true,
+  }),
+  'no scenario ever fails': (tests) => ({
+    run: { pickles: tests.map(passed), runHooks: [] },
+    timedOut: false,
+  }),
+};
+
+When('{string} runs on a machine where {}', LONG, async function (command: string, fault: string) {
+  const own = campaign(this);
+  const answer = MACHINES[fault] as (tests: readonly string[]) => RunResult;
+  own.runner.run = async (tests): Promise<Timed> => ({ result: answer(tests), ms: 1 });
+  own.runner.discover = own.runner.run;
+  this.state['answer'] = await own.hosted(...command.split(' '));
+});
+
+Then('the refusal names {string}', function (why: string) {
+  const { output } = this.state['answer'] as Answer;
+  assert.ok(output.includes(why), output);
+});
+
+Then('{string} leaves the time of its runs and no answer', function (command: string) {
+  const own = campaign(this);
+  const [kind, number] = command.split(' ') as ['lane' | 'unit', string];
+  const directory = filesOf[kind](Number(number));
+  assert.equal(own.repo.exists(found(directory)), false);
+  const { runs } = JSON.parse(own.repo.read(directory + '/timings.json')) as { runs: unknown[] };
+  assert.ok(runs.length > 0);
+});

@@ -3,13 +3,13 @@ import { jsonText } from './json.js';
 import type { Workspace } from './workspace.js';
 
 /**
- * The durations a replay records as it goes, for whoever measures the gate again (replay-limit.json):
+ * The durations a job that judges mutants records as it goes, for whoever measures the gate again (hosted-work.json):
  * recorded, never judged. Each event is one line appended to the journal beside the receipt
- * (`timings.ndjson` beside `timings.json`), so the bytes a replay writes grow with its events, not with their square as
+ * (`timings.ndjson` beside `timings.json`), so the bytes a job writes grow with its events, not with their square as
  * a receipt rewritten whole at each event did (journal 272). The receipt is formed once, from the journal, when the
- * replay ends, whether it ended or threw. A replay discards the timings of an earlier one before anything it does can
- * be refused (`discardTimings`): a replay refused before it opens its journal leaves neither, and one killed leaves its
- * journal and no receipt, which `receiptOf` reads back.
+ * job ends, whether it ended or threw. A job removes the timings of an earlier one before anything it does can be
+ * refused (mutant-job.ts, `receiptsOf`): one refused before it opens its journal leaves neither, and one killed leaves
+ * its journal and no receipt, which `receiptOf` reads back.
  */
 export interface TimingJournal {
   /** Appends one event to the list `list` the journal declared. */
@@ -23,25 +23,13 @@ export function journalOf(receipt: string): string {
   return receipt.replace(/\.json$/, '.ndjson');
 }
 
-declare const discarded: unique symbol;
-/** The name of a receipt whose earlier timings were discarded: the one name `openTimingJournal` takes. */
-export type FreshReceipt = string & { readonly [discarded]: true };
-
-/** Removes the receipt `receipt` and its journal, as an earlier replay left them; its name, now fresh. */
-export function discardTimings(workspace: Workspace, receipt: string): FreshReceipt {
-  workspace.remove(receipt);
-  workspace.remove(journalOf(receipt));
-  return receipt as FreshReceipt;
-}
-
 /**
  * Starts the journal of `receipt` over: its first line holds what every event shares (`header`) and the names of its
- * lists, each one empty in the receipt until an event fills it. Its receipt is fresh: the type requires that the
- * caller discarded the earlier timings first (`discardTimings`).
+ * lists, each one empty in the receipt until an event fills it.
  */
 export function openTimingJournal(
   workspace: Workspace,
-  receipt: FreshReceipt,
+  receipt: string,
   header: Readonly<Record<string, unknown>>,
   lists: readonly string[],
 ): TimingJournal {

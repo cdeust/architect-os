@@ -35,7 +35,7 @@ Feature: The Gate host invokes the installed native lease protocol
       | mutation off |
       | no linux job |
       | no canary |
-      | no replay |
+      | no mutants |
       | no plan |
       | macos plan |
       | missing head |
@@ -49,7 +49,7 @@ Feature: The Gate host invokes the installed native lease protocol
     And the gate repository holds the fixture specs "green.feature, second.feature"
     And the gate cucumber report is the fixture "green"
     And the gate repository holds "src/math.mjs" of the mutation fixture "survivor" with line 3 changed
-    And the gate configuration declares the replay
+    And the gate configuration declares the mutants
     And the gate configuration declares the canary "src/math.mjs" with:
       """
       { "sum": "Killed", "isPositive": "Killed" }
@@ -59,9 +59,13 @@ Feature: The Gate host invokes the installed native lease protocol
     And the gate head is committed
     And the gate mutation report is the fixture "survivor"
     And mutant "5" of the gate mutation report has the status "Killed"
-    And the gate replay record of the mutation report confirms the mutants "0, 1, 2, 3, 4, 5, 6"
     Then a real full Gate publishes the checked commit, preserves it on plan and revokes it on red
 
   Scenario: Both public Gate entrypoints propagate the lease result
     Then both public Gate entries propagate the native lease status and arguments
     And both public Gate entries propagate the native lease status and arguments
+
+  Scenario: the hosted entrypoint hands its arguments to the gate, whose files stay in the run directory
+    Given a gate repository
+    And the gate head is committed
+    Then the actual hosted entrypoint passes its arguments into Gate
