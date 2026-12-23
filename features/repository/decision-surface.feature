@@ -15,20 +15,21 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
     Then a copy of rattle/surface.json without "<path>" leaves out a file that has a part in a decision
 
     Examples:
-      | path                                        |
-      | .github/claude-scan/report.py               |
-      | .github/claude/admit.py                     |
-      | .github/claude/decisions.py                 |
-      | .github/workflows/codebase-scan-part.yml    |
-      | .github/workflows/gate-proof.yml            |
+      | path                                       |
+      | .github/claude-scan/report.py              |
+      | .github/claude/admit.py                    |
+      | .github/claude/decisions.py                |
+      | .github/workflows/codebase-scan-part.yml   |
+      | .github/workflows/codebase-scan.yml        |
+      | .github/workflows/gate-proof.yml           |
       | .github/workflows/gate-push.yml            |
-      | .github/workflows/gate-run.yml              |
+      | .github/workflows/gate-run.yml             |
       | .github/workflows/gate.yml                 |
-      | .github/workflows/pipeline-after-merge.yml  |
-      | rattle                                      |
-      | tools/watch/src                             |
-      | tools/workflow-programs/package.json        |
-      | tools/workflow-programs/src                 |
+      | .github/workflows/pipeline-after-merge.yml |
+      | rattle                                     |
+      | tools/watch/src                            |
+      | tools/workflow-programs/package.json       |
+      | tools/workflow-programs/src                |
 
   Scenario Outline: a file that is added: <file>, with the line <line>
     When a commit adds "<file>" with the line "<line>"

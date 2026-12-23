@@ -3,6 +3,7 @@
   ".github/claude/admit.py",
   ".github/claude/decisions.py",
   ".github/workflows/codebase-scan-part.yml",
+  ".github/workflows/codebase-scan.yml",
   ".github/workflows/gate-proof.yml",
   ".github/workflows/gate-push.yml",
   ".github/workflows/gate-run.yml",
