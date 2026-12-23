@@ -49,8 +49,10 @@ export interface ReleaseHost {
   readonly pause: () => Promise<void>;
 }
 
-// source: operational bounds; one call of the API, and the wait before the address of the users is read again.
+// Three times what GitHub gives itself to answer one call before it ends it, 10 seconds: a longer wait is a lost
+// connection. source: https://docs.github.com/en/rest/using-the-rest-api/troubleshooting-the-rest-api#timeouts
 const TIMEOUT_MS = 30_000;
+// A rhythm, not a limit: how often the address of the users is read again.
 const PAUSE_MS = 3_000;
 
 /** The real process: its streams, `fetch` and the clock. */

@@ -17,26 +17,30 @@ export interface Apply {
   readonly pause: () => Promise<void>;
 }
 
-// source: operational bound; with the 3 s of the composition root, half a minute for GitHub to serve the new address.
-const READS = 10;
-
-/** Users are sent to the version, seen from outside, without a token. */
-async function servedToUsers({ forge, pause }: Apply, tag: string): Promise<void> {
-  for (let read = 1; (await forge.latestForUsers()) !== tag; read++) {
-    if (read === READS) throw new ReleaseRefusal('VERSION_NOT_SERVED', tag);
+/**
+ * Users are sent to the version, seen from outside, without a token. GitHub gives no delay for it: the address is read
+ * until it is served, each wait says so, and the time limit of the job ends a wait that never does. The version is then
+ * live and not recorded, which the next run finds first (`catchUp`).
+ */
+async function servedToUsers({ forge, pause, log }: Apply, tag: string): Promise<void> {
+  while ((await forge.latestForUsers()) !== tag) {
+    log('release-not-served', { tag });
     await pause();
   }
 }
 
 /** Users follow the mark of GitHub. A run stopped between the mark and its record left one behind: it comes first. */
-async function catchUp(
-  { forge, request: { environment, run }, log }: Apply,
-  records: readonly Change[],
-): Promise<void> {
+async function catchUp(input: Apply, records: readonly Change[]): Promise<void> {
+  const {
+    forge,
+    request: { environment, run },
+    log,
+  } = input;
   const recorded = standing(records);
   const tag = (await liveIn(forge, environment)).at(-1);
   if (tag === undefined || tag === recorded.at(-1)) return;
   const change: Change = { tag, reason: recorded.includes(tag) ? 'rollback' : 'deploy' };
+  await servedToUsers(input, tag);
   await forge.record(environment, known(await forge.versions(), tag), change, run);
   log('release-caught-up', { environment, ...change });
 }
