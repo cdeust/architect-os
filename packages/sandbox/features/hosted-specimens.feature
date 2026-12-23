@@ -71,6 +71,32 @@ Feature: what a branch owes is played by the launcher of main, on the bytes of i
       | files > ${config}/settings.json > sandbox > enabled       | true           | false           | itself  |
       | files > ${config}/settings.json                           | {"a": {}}      | {"a": {}}       | nothing |
 
+  Scenario Outline: A text of the review of CI that was "<main>" and is "<branch>" opens <opened>
+    Given a text of the review of CI that is "<main>" on main and "<branch>" on the branch
+    When main reads what it owes
+    Then the branch opens <opened> of this text
+
+    Examples: What instructs is the branch's
+      | main                          | branch                        | opened  |
+      | Read.                         | Read all.                     | nothing |
+      | absent                        | Read `it`, now!               | nothing |
+      | Read.\n---\nAll.              | Read.\n---\nMore.             | nothing |
+      | ---\ntools: Read\n---\nRead.  | ---\ntools: Read\n---\nMore.  | nothing |
+      | --- \na: 1\n--- \nA.\n---\nB. | --- \na: 1\n--- \nC.\n---\nB. | nothing |
+      | Run !`id`.                    | Run !`id`.                    | nothing |
+
+    Examples: What gives tools, hooks or a command is the one of main
+      | main                           | branch                         | opened         |
+      | ---\ntools: Read\n---\nRead.   | ---\ntools: Bash\n---\nRead.   | front matter   |
+      | absent                         | ---\ntools: Bash\n---\nRead.   | front matter   |
+      | Read.                          | \n ---\nhooks: {}\n---\nRead.  | front matter   |
+      | Read.                          | ---\ntools: Bash               | front matter   |
+      | ---\na: 1\n---b\nc: 1\n---\nA. | ---\na: 1\n---b\nc: 2\n---\nA. | front matter   |
+      | Run it.                        | Run !`id`.                     | shell commands |
+      | Run !`id`.                     | Run !`env`.                    | shell commands |
+      | ```!\nid\n```                  | ```!\nenv\n```                 | shell commands |
+      | absent                         | ``` !\nid\n```                 | shell commands |
+
   Scenario Outline: A branch where <what> gets <plays>
     Given a branch where <what>
     When main reads what it owes

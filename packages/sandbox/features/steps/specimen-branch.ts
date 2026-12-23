@@ -101,7 +101,7 @@ const pinned = (version: string | undefined, asked: string | undefined) =>
 
 const specimensFile = at('specimens/specimens.json');
 /** The clean review of CI takes `files` from the root of the branch, beside those that steer it. */
-const steeredBy = (added: Record<string, string>) => (files: Files) => {
+export const steeredBy = (added: Record<string, string>) => (files: Files) => {
   editJson(specimensFile, ({ specimens }) => {
     specimens
       .find(({ id }: Specimen) => id === 'ci-review-clean-2')

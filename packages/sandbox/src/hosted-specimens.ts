@@ -8,10 +8,10 @@ import { committedTree } from './committed-tree.js';
 import {
   claudeCodePinOf,
   evidenceFile,
-  instructs,
   launcherFilesOf,
   launcherPath,
   parseRecord,
+  shapesAnswer,
   SpecimenRefusal,
   verifyEvidence,
   verifySpecimens,
@@ -130,15 +130,32 @@ export interface BranchReplays {
   readonly refused: readonly string[];
 }
 
+/** What a Markdown file has before its text, up to the line that closes it; the whole file when none does. */
+const FRONT_MATTER = /^\s*---(?:[^]*?\n---\s*?(?=\n|$)|[^]*)/;
+/** A command that Claude Code runs when it loads the text, in a line or in a block of its own. */
+// source: https://code.claude.com/docs/en/skills#inject-dynamic-context
+const SHELL = /!`|`{3,}\s*!/;
+/**
+ * What a Markdown file does beside instructing: its front matter gives an agent, a command or a skill its tools, its
+ * hooks and its servers, and its text may run a command. Both are compared as they are written: what a parser of ours
+ * would make of them is not what Claude Code makes of them.
+ */
+const boundsOfText = (text: string) => ({
+  'front matter': FRONT_MATTER.exec(text)?.[0] ?? '',
+  'shell commands': SHELL.test(text) ? text : '',
+});
+
 /** What a file says: its keys if it is JSON, else its text; `undefined` for a file that `main` has not. */
-function contentOf(read: () => string): unknown {
+function contentOf(file: string, read: () => string): unknown {
+  const markdown = file.endsWith('.md');
   let text: string;
   try {
     text = read();
   } catch (error) {
-    if (error instanceof SpecimenRefusal) return undefined;
+    if (error instanceof SpecimenRefusal) return markdown ? boundsOfText('') : undefined;
     throw error;
   }
+  if (markdown) return boundsOfText(text);
   try {
     return JSON.parse(text);
   } catch {
@@ -157,12 +174,12 @@ function openedBy(
     specimens.map((specimen) => [
       specimen.id,
       Object.entries(launcherFilesOf(specimen, branch.readLauncher))
-        .filter(([file]) => !instructs(file))
+        .filter(([file]) => !shapesAnswer(file))
         .flatMap(([file, text]) =>
           openedKeys(
             decide,
-            contentOf(() => main.readLauncher(launcherPath(file))),
-            contentOf(() => text),
+            contentOf(file, () => main.readLauncher(launcherPath(file))),
+            contentOf(file, () => text),
           ).map((key) => (key === '' ? file : `${file}: ${key}`)),
         ),
     ]),

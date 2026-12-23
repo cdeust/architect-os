@@ -26,6 +26,7 @@ import {
   playedReplay,
   PROOF,
   REGISTER,
+  steeredBy,
   STRANGE,
   type Content,
   type Files,
@@ -38,11 +39,13 @@ interface Branch {
   readonly sources: SpecimenSources;
 }
 const branchOf = (world: SandboxWorld) => stored<Branch>(world, 'specimenBranch');
-/** What `main` says, read from its commit too. */
-const main = (world: SandboxWorld): SpecimenSources => {
-  const root = commitOf(world, filesOfMain());
+const sourcesOf = (world: SandboxWorld, files: Files): SpecimenSources => {
+  const root = commitOf(world, files);
   return specimensAt(root, headOf(root));
 };
+/** What `main` says, read from its commit too: the committed specimens, unless the scenario gives others. */
+const main = (world: SandboxWorld): SpecimenSources =>
+  sourcesOf(world, (world.state['specimenMain'] as Files | undefined) ?? filesOfMain());
 
 function given(world: SandboxWorld, what: string): void {
   const files = filesOfBranch(what);
@@ -54,6 +57,29 @@ Given('a branch that holds its specimens', function () {
 });
 Given(/^a branch where (.+)$/, function (what: string) {
   given(this, what);
+});
+const STEERS = '.claude/agents/own.md';
+Given(
+  'a text of the review of CI that is {string} on main and {string} on the branch',
+  function (before: string, after: string) {
+    const filesWith = (text: string) => {
+      const files = filesOfMain();
+      if (text !== 'absent') steeredBy({ [STEERS]: text.replaceAll('\\n', '\n') })(files);
+      return files;
+    };
+    this.state['specimenMain'] = filesWith(before);
+    this.state['specimenBranch'] = { sources: sourcesOf(this, filesWith(after)) };
+  },
+);
+Then(/^the branch opens (nothing|front matter|shell commands) of this text$/, function (opened: string) {
+  const { plays, refused } = owed(this);
+  const opens = opened !== 'nothing';
+  assert.deepEqual(
+    refused.map((reason) => reason.split('; ').slice(1)),
+    opens ? [[`repository/${STEERS}: ${opened}`]] : [],
+  );
+  // No replay was made of a text that steers a review for the first time.
+  assert.equal(plays.length, opens ? 0 : 1);
 });
 
 When('every file of its checkout is written over', function () {

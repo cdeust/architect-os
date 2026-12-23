@@ -543,12 +543,9 @@ export function launcherFilesOf(
   return files;
 }
 
-/**
- * Ce fichier du lanceur instruit la session, ou donne sa forme à la réponse : une branche peut le réécrire. Tout autre
- * la borne : un outil, un profil, un réglage, et aussi le fichier d'un genre que personne n'a prévu ici.
- */
-export const instructs = (file: string): boolean =>
-  file.endsWith('.md') || file === FRESH_SCHEMA || file === repositoryKey(CI_SCHEMA);
+/** Ce fichier du lanceur donne sa forme à la réponse : une branche peut le réécrire, il n'ouvre rien. */
+export const shapesAnswer = (file: string): boolean =>
+  file === FRESH_SCHEMA || file === repositoryKey(CI_SCHEMA);
 
 /** Les entrées d'un spécimen, lues dans son dossier. */
 export interface SpecimenInputs {
