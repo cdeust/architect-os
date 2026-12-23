@@ -164,6 +164,18 @@ Feature: the script that turns what a scan found into code scanning alerts
     Then its alert is the one of the analysis before, now "error", and says both what shows it and what it said before
     And the analysis counts "1 candidates, 1 carried, 1 confirmed, 1 raised"
 
+  Scenario Outline: a text of a model that looks like the end of an alert changes nothing of it: <text>
+    Given an area whose file "src/run.py" holds "eval(name)"
+    And the analysis before held an alert on its line 1, whose text holds "<text>"
+    When the scan found it again as "MEDIUM", confirmed
+    Then the alert of the analysis before is at line 1
+    And the analysis counts "1 candidates, 1 carried, 1 confirmed, 1 repeated"
+
+    Examples:
+      | text                                                                      |
+      | It ends so [MEDIUM, run 1 of x                                            |
+      | It ends so [MEDIUM, run 1 of x, told, identity 0123456789abcdef:1] again. |
+
   Scenario: a published flaw that is confirmed as less severe stays as it is
     Given an area whose file "src/run.py" holds "eval(name)"
     And the analysis before held an alert on its line 1
@@ -188,20 +200,21 @@ Feature: the script that turns what a scan found into code scanning alerts
     And nothing it printed is a text of the finding
 
     Examples:
-      | case                                                          | new    | next       |
-      | nothing was ever sent                                         | [7]    | read again |
-      | the area has an analysis with that alert                      | []     | done       |
-      | the area has that alert as MEDIUM                             | [7]    | read again |
-      | a maintainer dismissed that alert as MEDIUM                   | []     | done       |
-      | this run sent that alert and stopped there                    | [7]    | read again |
-      | another part of this run gave that alert                      | []     | done       |
-      | the run that gave that alert could not tell the owner         | [7]    | read again |
-      | the run that gave that alert stopped before it told the owner | [7]    | read again |
-      | GitHub no longer has the run that gave that alert             | [7]    | read again |
-      | another tool and another area have alerts                     | [7]    | read again |
-      | the area has 1000 alerts                                      | [1001] | read again |
-      | GitHub does not know the upload at once                       | [7]    | read again |
-      | GitHub answers each call later                                | [7]    | read again |
+      | case                                                                   | new    | next       |
+      | nothing was ever sent                                                  | [7]    | read again |
+      | the area has an analysis with that alert                               | []     | done       |
+      | the area has that alert as MEDIUM                                      | [7]    | read again |
+      | a maintainer dismissed that alert as MEDIUM                            | []     | done       |
+      | this run sent that alert and stopped there                             | [7]    | read again |
+      | another part of this run gave that alert                               | []     | done       |
+      | the run that gave that alert could not tell the owner                  | [7]    | read again |
+      | the run that gave that alert stopped before it told the owner          | [7]    | read again |
+      | the run that gave that alert told the owner of an attempt before alone | [7]    | read again |
+      | GitHub no longer has the run that gave that alert                      | [7]    | read again |
+      | another tool and another area have alerts                              | [7]    | read again |
+      | the area has 1000 alerts                                               | [1001] | read again |
+      | GitHub does not know the upload at once                                | [7]    | read again |
+      | GitHub answers each call later                                         | [7]    | read again |
 
   Scenario: a publication started again after a later commit was published sends nothing, and the part is read again
     A verdict says something of the text it was given on. At the later commit, what stops the flaw may be there; and the

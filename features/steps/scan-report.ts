@@ -460,6 +460,11 @@ Given('the analysis before held an alert on its line {int}', function (line: num
   scene.earlier = heldBefore(scene, { line });
   assert.deepEqual(scene.earlier.analysis.runs[0].results.map(lineOf), [line]);
 });
+/** A model may write what the end of an alert looks like: only the end the script wrote counts. */
+Given('the analysis before held an alert on its line 1, whose text holds {string}', function (text: string) {
+  const scene = sceneOf(this);
+  scene.earlier = heldBefore(scene, { description: text });
+});
 Given('the analysis before held an alert on its line 1 as {string}', function (severity: string) {
   const scene = sceneOf(this);
   scene.earlier = heldBefore(scene, { severity });
@@ -593,7 +598,11 @@ const withEarlier = (
     [`contents/src/run.py?ref=${BEFORE}`]: [ok(files['src/run.py'])],
     [`compare/${SHA}...${BEFORE}`]: [ok({ status: 'behind' })],
     'actions/runs/899': [ok({ id: 899 })],
-    'actions/runs/899/jobs': jobsThatEnded(['steps 1 / Hold', 'failure'], ['steps 2 / Hold', 'success']),
+    'actions/runs/899/jobs': jobsThatEnded(
+      ['steps 1 / Hold', 'failure'],
+      ['steps 2 / Report / Publish', 'success'],
+      ['steps 2 / Hold', 'success'],
+    ),
   };
 };
 /** The analysis the script sent, as GitHub holds it for the next publication. */
@@ -601,8 +610,15 @@ const sentBy = (scene: Scene): Analysis => {
   const sent = callsOf(scene).flatMap(({ body }) => (body === null ? [] : [body.sarif]));
   return JSON.parse(gunzipSync(Buffer.from(sent.at(-1)!, 'base64')).toString()) as Analysis;
 };
+/** The jobs of a run, each started a minute after the one before. */
 const jobsThatEnded = (...ended: [name: string, conclusion: string][]): Answer[] => [
-  ok({ jobs: ended.map(([name, conclusion]) => ({ name, conclusion })) }),
+  ok({
+    jobs: ended.map(([name, conclusion], minute) => ({
+      name,
+      conclusion,
+      started_at: `2026-03-30T02:${10 + minute}:00Z`,
+    })),
+  }),
   ok({ jobs: [] }),
 ];
 const LATER_TEXT = 'import os\neval(name)\nos.system(name)\n';
@@ -620,7 +636,21 @@ const FORGES: Record<string, (scene: Scene) => Record<string, Answer[]>> = {
     withEarlier(scene, {}, { GITHUB_RUN_ID: '900', PART: 'steps 1' }),
   'the run that gave that alert could not tell the owner': (scene) => ({
     ...withEarlier(scene),
-    'actions/runs/899/jobs': jobsThatEnded(['steps 1 / Hold', 'success'], ['steps 2 / Hold', 'failure']),
+    'actions/runs/899/jobs': jobsThatEnded(
+      ['steps 1 / Report / Publish', 'success'],
+      ['steps 1 / Hold', 'success'],
+      ['steps 2 / Report / Publish', 'success'],
+      ['steps 2 / Hold', 'failure'],
+    ),
+  }),
+  'the run that gave that alert told the owner of an attempt before alone': (scene) => ({
+    ...withEarlier(scene),
+    'actions/runs/899/jobs': jobsThatEnded(
+      ['steps 2 / Report / Publish', 'success'],
+      ['steps 2 / Hold', 'success'],
+      ['steps 2 / Report / Publish', 'failure'],
+      ['steps 2 / Hold', 'skipped'],
+    ),
   }),
   'the run that gave that alert stopped before it told the owner': (scene) => ({
     ...withEarlier(scene),

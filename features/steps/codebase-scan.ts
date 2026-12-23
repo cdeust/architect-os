@@ -66,9 +66,10 @@ function assertAgrees(texts: Texts): void {
     models.map(({ name }) => name),
     [SCAN_STEP],
   );
-  // `report.py publish` looks for the job that left the alerts of a reading in the queue, by its name.
+  // `report.py publish` looks for the jobs that published a reading and told the owner of it, by their names.
   const script = readFileSync(join(ROOT, FOLDER, 'report.py'), 'utf8');
-  assert.equal(hold?.name, /^HOLD = "(.+)"$/m.exec(script)?.[1], 'the job the script looks for');
+  const named = (name: string): string | undefined => new RegExp(`^${name} = "(.+)"$`, 'm').exec(script)?.[1];
+  assert.deepEqual([named('PUBLISH'), named('HOLD')], [PUBLISH, hold?.name], 'the jobs the script looks for');
   // GitHub's own limit is six hours. A job with no model says how long it may last: a call GitHub never answers would
   // hold it, and with it the publications of the area that wait.
   const own = [select, publish, again, hold].map((job) => job?.['timeout-minutes']);

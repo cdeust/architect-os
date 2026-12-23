@@ -118,7 +118,7 @@ LIMITED_SECONDS = 60
 # "GitHub returns a subset of the analysis data that was uploaded" ("REST API endpoints for code scanning"): its example
 # shows the text of a result and the line it starts on, neither its fingerprint nor its level. What the next pass has to
 # know is therefore the end of the text, which this script writes and reads.
-TRAILER = re.compile(r" \[(HIGH|MEDIUM), run (\d+ of [^\]]+), identity ([0-9a-f]{16}:\d+)\]\Z")
+TRAILER = re.compile(r" \[(HIGH|MEDIUM), run (\d+ of [^\[\]]+), identity ([0-9a-f]{16}:\d+)\]\Z")
 # After the reading of an alert, once the alert was seen in the queue of the owner: it is looked for there no more.
 TOLD = ", told"
 # The names of the workflow, of the job and of the step that ask a model to read a part: codebase-scan-part.yml, as
@@ -127,7 +127,8 @@ WORKFLOW = "codebase-scan.yml"
 EVENTS = ("schedule", "workflow_dispatch")
 SCAN = "Scan"
 SCAN_STEP = "Ask Claude to read the part"
-# The job that leaves the numbers of the alerts of a reading in the queue of the owner.
+# The job that publishes, and the one that leaves the numbers of its alerts in the queue of the owner.
+PUBLISH = "Report / Publish"
 HOLD = "Hold"
 # "You can re-run a workflow run [...] up to 30 days after its initial run."
 # source: https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs
@@ -515,13 +516,21 @@ class Forge:
         }
 
     def told(self, run: str) -> set[str]:
-        """The parts of a run whose alerts are in the queue of the owner: the job that puts them there ended well. None
-        when the run is no longer on GitHub: to say an alert twice is better than never."""
+        """The parts of a run whose alerts are in the queue of the owner: the job that puts them there ended well after
+        the last one that published, whatever the attempt. None when the run is no longer on GitHub: to say an alert
+        twice is better than never."""
         if self.ask(f"actions/runs/{run}") is None:
             return set()
-        jobs = self.actions(f"runs/{run}/jobs?filter=all", "jobs")
-        ended = [job["name"].partition(" / ") for job in jobs if job["conclusion"] == "success"]
-        return {part for part, _, job in ended if job == HOLD}
+        published_at: dict[str, str] = {}
+        held_at: dict[str, str] = {}
+        for job in self.actions(f"runs/{run}/jobs?filter=all", "jobs"):
+            part, _, name = job["name"].partition(" / ")
+            # A publication that failed may have sent its analysis.
+            if name == PUBLISH and job["conclusion"] != "skipped":
+                published_at[part] = max(published_at.get(part, ""), job["started_at"])
+            if name == HOLD and job["conclusion"] == "success":
+                held_at[part] = max(held_at.get(part, ""), job["started_at"])
+        return {part for part, at in held_at.items() if part in published_at and at >= published_at[part]}
 
     def upload(self, sarif: dict[str, Any], sha: str) -> None:
         """Sends the analysis and waits until GitHub made its alerts of it: it says so, or the job reaches its end."""
