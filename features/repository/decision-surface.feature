@@ -14,14 +14,44 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
     Then a copy of rattle/surface.json without "<path>" leaves out a file that has a part in a decision
 
     Examples:
-      | path                                        |
-      | .github/claude/admit.py                     |
-      | .github/claude/decisions.py                 |
-      | .github/workflows/gate-proof.yml            |
-      | .github/workflows/gate-push.yml             |
-      | .github/workflows/gate-run.yml              |
-      | .github/workflows/gate.yml                  |
-      | .github/workflows/pipeline-after-merge.yml  |
-      | rattle                                      |
-      | tools/workflow-programs/package.json        |
-      | tools/workflow-programs/src                 |
+      | path                                       |
+      | .github/claude/admit.py                    |
+      | .github/claude/decisions.py                |
+      | .github/workflows/gate-proof.yml           |
+      | .github/workflows/gate-push.yml            |
+      | .github/workflows/gate-run.yml             |
+      | .github/workflows/gate.yml                 |
+      | .github/workflows/pipeline-after-merge.yml |
+      | rattle                                     |
+      | tools/workflow-programs/package.json       |
+      | tools/workflow-programs/src                |
+
+  Scenario Outline: a file that is added: <file>, with the line <line>
+    When a commit adds "<file>" with the line "<line>"
+    Then rattle/surface.json leaves out "<left out>"
+
+    Examples: it has a part in a decision
+      | file                      | line                                                          | left out                  |
+      | scripts/new.py            | TABLE = 'rattle/tables/gate_admission.tsv'                    | scripts/new.py            |
+      | .github/workflows/new.yml | run: python3 -I .github/claude/admit.py                       | .github/workflows/new.yml |
+      | .github/workflows/new.yml | uses: ./.github/workflows/gate-run.yml                        | .github/workflows/new.yml |
+      | .github/workflows/new.yml | uses: cdeust/architect-os/.github/workflows/gate-run.yml@main | .github/workflows/new.yml |
+      | .github/workflows/new.yml | uses: ./.github/workflows/gate.yml                            | .github/workflows/new.yml |
+
+    Examples: it has none
+      | file                      | line                                        | left out |
+      | docs/new.md               | uses: ./.github/workflows/gate-run.yml      | nothing  |
+      | features/steps/new.ts     | const TABLE = 'rattle/tables/new.tsv';      | nothing  |
+      | .github/workflows/new.yml | uses: ./.github/workflows/gate-lane.yml     | nothing  |
+      | .github/workflows/new.yml | # The gate is gate.yml, which calls another | nothing  |
+
+  Scenario Outline: after a revision of <file>, what decides is <is>
+    When a commit revises "<file>"
+    Then what decides is <is>
+
+    Examples:
+      | file                            | is       |
+      | .github/workflows/gate.yml      | another  |
+      | .github/workflows/gate-push.yml | another  |
+      | rattle/tables/proof_record.tsv  | another  |
+      | docs/engineering.md             | the same |
