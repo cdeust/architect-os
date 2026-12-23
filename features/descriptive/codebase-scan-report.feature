@@ -26,10 +26,10 @@ Feature: the script that turns what a scan found into code scanning alerts
     And the analysis counts "<counts>"
 
     Examples:
-      | case                                     | quote       | file         | verdict   | confidence | counts                                |
-      | the second session proved it wrong       | eval(name)  | src/run.py   | refuted   | 1          | 1 candidates, 1 refuted               |
-      | the second session could not follow it   | eval(name)  | src/run.py   | unproven  | 1          | 1 candidates, 1 unproven              |
-      | the second session doubts                | eval(name)  | src/run.py   | confirmed | 0.79       | 1 candidates, 1 doubted               |
+      | case                                     | quote       | file         | verdict   | confidence | counts                   |
+      | the second session proved it wrong       | eval(name)  | src/run.py   | refuted   | 1          | 1 candidates, 1 refuted  |
+      | the second session could not follow it   | eval(name)  | src/run.py   | unproven  | 1          | 1 candidates, 1 unproven |
+      | the second session doubts                | eval(name)  | src/run.py   | confirmed | 0.79       | 1 candidates, 1 doubted  |
       | no line of the file is the one it quotes | eval(names) | src/run.py   | confirmed | 1          | 1 candidates, 1 unplaced |
       | it quotes a part of a line               | eval(       | src/run.py   | confirmed | 1          | 1 candidates, 1 unplaced |
       | its quote is made of spaces              | \u0020      | src/run.py   | confirmed | 1          | 1 candidates, 1 unplaced |
@@ -72,10 +72,10 @@ Feature: the script that turns what a scan found into code scanning alerts
     And the analysis counts "<counts>"
 
     Examples:
-      | case                                 | first                   | second                      | alerts   | counts                                |
-      | of two categories                    | "injection" at "HIGH"   | "authorization" at "HIGH"   | 2 alerts | 2 candidates, 2 new                   |
-      | one flaw said with two severities    | "injection" at "HIGH"   | "injection" at "MEDIUM"     | 1 alert  | 2 candidates, 1 repeated, 1 new |
-      | one flaw, the more severe one last   | "injection" at "MEDIUM" | "injection" at "HIGH"       | 1 alert  | 2 candidates, 1 raised, 1 new   |
+      | case                               | first                   | second                    | alerts   | counts                          |
+      | of two categories                  | "injection" at "HIGH"   | "authorization" at "HIGH" | 2 alerts | 2 candidates, 2 new             |
+      | one flaw said with two severities  | "injection" at "HIGH"   | "injection" at "MEDIUM"   | 1 alert  | 2 candidates, 1 repeated, 1 new |
+      | one flaw, the more severe one last | "injection" at "MEDIUM" | "injection" at "HIGH"     | 1 alert  | 2 candidates, 1 raised, 1 new   |
 
   Scenario Outline: when the second session judged <verdicts>, the others are not published and not forgotten
     Given an area whose file "src/run.py" holds "eval(name)"
@@ -356,19 +356,19 @@ Feature: the script that turns what a scan found into code scanning alerts
     Then a call that ends with status <status> and <headers> is made again after <seconds> seconds
 
     Examples:
-      | case                              | status | headers                                                      | seconds |
-      | no answer                         | 0      | {}                                                           | 4       |
-      | an error of GitHub                | 500    | {}                                                           | 4       |
-      | an error that says when           | 503    | {"retry-after": "7"}                                         | 7       |
-      | the limit of the hour             | 403    | {"x-ratelimit-remaining": "0", "x-ratelimit-reset": "1030"}  | 31      |
-      | the limit of the hour, just ended | 429    | {"x-ratelimit-remaining": "0", "x-ratelimit-reset": "990"}   | 4       |
-      | both, the limit of the hour ends last | 403 | {"retry-after": "12", "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1030"} | 31 |
-      | both, the limit of the hour ends first | 403 | {"retry-after": "12", "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1005"} | 12 |
-      | an error, whatever the limit of the hour | 503 | {"retry-after": "7", "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1030"} | 7 |
-      | a time that is none               | 403    | {"retry-after": "-7", "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1030"} | 31 |
-      | a limit that ends at once         | 429    | {"retry-after": "0"}                                         | 4       |
-      | a limit that says when            | 403    | {"retry-after": "12", "x-ratelimit-remaining": "9"}          | 12      |
-      | a limit that says nothing         | 429    | {}                                                           | 60      |
+      | case                                     | status | headers                                                                          | seconds |
+      | no answer                                | 0      | {}                                                                               | 4       |
+      | an error of GitHub                       | 500    | {}                                                                               | 4       |
+      | an error that says when                  | 503    | {"retry-after": "7"}                                                             | 7       |
+      | the limit of the hour                    | 403    | {"x-ratelimit-remaining": "0", "x-ratelimit-reset": "1030"}                      | 31      |
+      | the limit of the hour, just ended        | 429    | {"x-ratelimit-remaining": "0", "x-ratelimit-reset": "990"}                       | 4       |
+      | both, the limit of the hour ends last    | 403    | {"retry-after": "12", "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1030"} | 31      |
+      | both, the limit of the hour ends first   | 403    | {"retry-after": "12", "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1005"} | 12      |
+      | an error, whatever the limit of the hour | 503    | {"retry-after": "7", "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1030"}  | 7       |
+      | a time that is none                      | 403    | {"retry-after": "-7", "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1030"} | 31      |
+      | a limit that ends at once                | 429    | {"retry-after": "0"}                                                             | 4       |
+      | a limit that says when                   | 403    | {"retry-after": "12", "x-ratelimit-remaining": "9"}                              | 12      |
+      | a limit that says nothing                | 429    | {}                                                                               | 60      |
 
   Scenario Outline: a limit that gives no time is waited for twice as long each time, while the hour holds it: status <status>
     Then a call that meets a limit without a time, with status <status>, is made again after "60 120 240 480 960" seconds, then no more
@@ -384,29 +384,29 @@ Feature: the script that turns what a scan found into code scanning alerts
     Then a call that meets <case> waits no longer than it has, each wait a whole one
 
     Examples:
-      | case                                           |
-      | a limit that says when, each time              |
-      | limits that say when and limits that do not    |
-      | a limit that ends past the hour                |
-      | no answer, 900 times                           |
-      | the limit of the hour, then one without a time |
+      | case                                                |
+      | a limit that says when, each time                   |
+      | limits that say when and limits that do not         |
+      | a limit that ends past the hour                     |
+      | no answer, 900 times                                |
+      | the limit of the hour, then one without a time      |
       | a limit that says when beside the limit of the hour |
-      | the limit of the hour, over each time          |
+      | the limit of the hour, over each time               |
 
   Scenario Outline: the part is said to be read whole on what the jobs before said, and on nothing else: <case>
     Reading, handing over, publishing and finding nothing new are each said by a job. What a job did not say is empty.
     Then after a reading that ended "<scan>" and left "<left>", and a report that ended "<report>" and says again "<again>", the part is <end>
 
     Examples:
-      | case                                  | scan      | left  | report    | again | end       |
-      | all was read, sent, and nothing new   | success   | false | success   | false | whole     |
-      | the reading failed                    | failure   | false | success   | false | due_again |
-      | the reading was cancelled             | cancelled |       | skipped   |       | due_again |
-      | a flaw was left out                   | success   | true  | success   | false | due_again |
-      | the report failed after its answer    | success   | false | failure   | false | due_again |
-      | another run read the part             | success   |       | skipped   |       | due_again |
-      | something new was found               | success   | false | success   | true  | due_again |
-      | the report never said                 | success   | false | success   |       | due_again |
+      | case                                | scan      | left  | report  | again | end       |
+      | all was read, sent, and nothing new | success   | false | success | false | whole     |
+      | the reading failed                  | failure   | false | success | false | due_again |
+      | the reading was cancelled           | cancelled |       | skipped |       | due_again |
+      | a flaw was left out                 | success   | true  | success | false | due_again |
+      | the report failed after its answer  | success   | false | failure | false | due_again |
+      | another run read the part           | success   |       | skipped |       | due_again |
+      | something new was found             | success   | false | success | true  | due_again |
+      | the report never said               | success   | false | success |       | due_again |
 
   Scenario: the script finds every line of the committed tables, by the rule the programs prove
     Then the script gives the answer of each line of "github_wait", "scan_report" and "scan_rhythm"
@@ -415,9 +415,9 @@ Feature: the script that turns what a scan found into code scanning alerts
     Then with <case> the script exits 3 and says only "<said>"
 
     Examples:
-      | case                               | said |
-      | no table of the rhythm             | unavailable: no table decides scan_rhythm: it has no table |
-      | a table without one of its lines   | unavailable: no table decides scan_rhythm, end: read handed_over published nothing_new answer |
+      | case                                     | said                                                                                          |
+      | no table of the rhythm                   | unavailable: no table decides scan_rhythm: it has no table                                    |
+      | a table without one of its lines         | unavailable: no table decides scan_rhythm, end: read handed_over published nothing_new answer |
       | a table whose facts are in another order | unavailable: no table decides scan_rhythm, end: read handed_over published nothing_new answer |
 
   Scenario Outline: a call GitHub refused is not made again: <case>

@@ -110,27 +110,27 @@ Feature: The runs the CI system kept (the CiRuns port, journal §406)
     Then the job waited <seconds> seconds twice, and has the run
 
     Examples:
-      | answer                                                             | seconds |
-      | 403 with "retry-after: 30"                                         | 30      |
-      | 429 with "retry-after: 7"                                          | 7       |
-      | 429 with "retry-after: 0"                                          | 4       |
-      | 503 with "retry-after: 120"                                        | 120     |
-      | 403 with "x-ratelimit-remaining: 0, x-ratelimit-reset: 1774935000" | 4       |
-      | 403 with "retry-after: 30, x-ratelimit-remaining: 0, x-ratelimit-reset: 1774935000" | 30 |
-      | 503 with "retry-after: 30, x-ratelimit-remaining: 0, x-ratelimit-reset: 1774937580" | 30 |
-      | 500 with ""                                                        | 4       |
-      | 500 with "" and a message that names the limit                     | 4       |
-      | 599 with ""                                                        | 4       |
-      | nothing                                                            | 4       |
+      | answer                                                                              | seconds |
+      | 403 with "retry-after: 30"                                                          | 30      |
+      | 429 with "retry-after: 7"                                                           | 7       |
+      | 429 with "retry-after: 0"                                                           | 4       |
+      | 503 with "retry-after: 120"                                                         | 120     |
+      | 403 with "x-ratelimit-remaining: 0, x-ratelimit-reset: 1774935000"                  | 4       |
+      | 403 with "retry-after: 30, x-ratelimit-remaining: 0, x-ratelimit-reset: 1774935000" | 30      |
+      | 503 with "retry-after: 30, x-ratelimit-remaining: 0, x-ratelimit-reset: 1774937580" | 30      |
+      | 500 with ""                                                                         | 4       |
+      | 500 with "" and a message that names the limit                                      | 4       |
+      | 599 with ""                                                                         | 4       |
+      | nothing                                                                             | 4       |
 
   Scenario Outline: a job waits for the limit of the hour to end: <answer>
     When GitHub answers <answer>, 1 time, to a job that waits
     Then the job waited "1801" seconds, and has the run
 
     Examples:
-      | answer                                                             |
-      | 403 with "x-ratelimit-remaining: 0, x-ratelimit-reset: 1774937580" |
-      | 429 with "x-ratelimit-remaining: 0, x-ratelimit-reset: 1774937580" |
+      | answer                                                                              |
+      | 403 with "x-ratelimit-remaining: 0, x-ratelimit-reset: 1774937580"                  |
+      | 429 with "x-ratelimit-remaining: 0, x-ratelimit-reset: 1774937580"                  |
       | 403 with "retry-after: 30, x-ratelimit-remaining: 0, x-ratelimit-reset: 1774937580" |
 
   Scenario Outline: a limit that gives no time is waited for twice as long each time, while the hour holds it: <answer>
@@ -153,14 +153,14 @@ Feature: The runs the CI system kept (the CiRuns port, journal §406)
     Then the job waited no longer than it has, each wait a whole one, and the refusal is "<refusal>"
 
     Examples:
-      | what                                           | refusal                   |
-      | a limit that says when, each time              | METRIC_UNREAD: status 403 |
-      | limits that say when and limits that do not    | METRIC_UNREAD: status 429 |
-      | a limit that ends past the hour                | METRIC_UNREAD: status 403 |
+      | what                                                | refusal                   |
+      | a limit that says when, each time                   | METRIC_UNREAD: status 403 |
+      | limits that say when and limits that do not         | METRIC_UNREAD: status 429 |
+      | a limit that ends past the hour                     | METRIC_UNREAD: status 403 |
       | a limit that says when beside the limit of the hour | METRIC_UNREAD: status 429 |
-      | the limit of the hour, over each time          | METRIC_UNREAD: status 403 |
-      | nothing                                        | METRIC_UNREAD: network    |
-      | the limit of the hour, then one without a time | METRIC_UNREAD: status 429 |
+      | the limit of the hour, over each time               | METRIC_UNREAD: status 403 |
+      | nothing                                             | METRIC_UNREAD: network    |
+      | the limit of the hour, then one without a time      | METRIC_UNREAD: status 429 |
 
   Scenario Outline: a job that has the time does not wait for what waiting does not change: <answer>
     When GitHub answers <answer>, twice, to a job that waits

@@ -1075,7 +1075,8 @@ print(json.dumps([asked, wrong]))
 `;
 Then(
   'the script gives the answer of each line of {string}, {string} and {string}',
-  (...programs: string[]) => {
+  (waits: string, report: string, rhythm: string) => {
+    const programs = [waits, report, rhythm];
     const script = join(ROOT, '.github/claude/decisions.py');
     const { stdout, stderr } = spawnSync('python3', ['-I', '-B', '-c', ASK, script, ...programs], {
       encoding: 'utf8',

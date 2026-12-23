@@ -19,12 +19,12 @@ Feature: The watch reads each decision from the table that its proved program pr
     Then it is refused as "<refusal>"
 
     Examples:
-      | decision                         | refusal                                              |
-      | "due" of ended:1                 | DECISION_UNKNOWN: due: ended answer                  |
-      | "turn" of ended:1                | DECISION_UNKNOWN: turn: ended answer                 |
-      | "turn" of days_over:0 ended:1    | DECISION_UNKNOWN: turn: days_over ended answer       |
-      | "turn" of ended:1 days_gone:0    | DECISION_UNKNOWN: turn: ended days_gone answer       |
-      | "turn" of ended:1 days_over:1    | DECISION_UNKNOWN: turn: ended days_over answer       |
+      | decision                      | refusal                                        |
+      | "due" of ended:1              | DECISION_UNKNOWN: due: ended answer            |
+      | "turn" of ended:1             | DECISION_UNKNOWN: turn: ended answer           |
+      | "turn" of days_over:0 ended:1 | DECISION_UNKNOWN: turn: days_over ended answer |
+      | "turn" of ended:1 days_gone:0 | DECISION_UNKNOWN: turn: ended days_gone answer |
+      | "turn" of ended:1 days_over:1 | DECISION_UNKNOWN: turn: ended days_over answer |
 
   Scenario: a decision is what follows its cells
     Given a table that holds:

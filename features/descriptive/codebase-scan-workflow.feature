@@ -13,28 +13,28 @@ Feature: the hosted part of the recurring scan of the codebase
     Then a workflow of the scan with <change> is refused
 
     Examples:
-      | change                                              |
-      | another name for the job of the model               |
-      | another name for the step of the model              |
-      | another name for the job that reports               |
-      | another name for the job that asks for the publication |
-      | another name for the job that publishes             |
-      | another name for the job that says a part was read whole |
+      | change                                                    |
+      | another name for the job of the model                     |
+      | another name for the step of the model                    |
+      | another name for the job that reports                     |
+      | another name for the job that asks for the publication    |
+      | another name for the job that publishes                   |
+      | another name for the job that says a part was read whole  |
       | another name for the step that says a part was read whole |
-      | another name for the job that tells the owner       |
-      | a publication that may wait for ever                |
-      | another name for the queue                          |
-      | one name for the intents of all its parts           |
-      | a list of files under another name                  |
-      | a list of files that quotes a path                  |
-      | a list of parts nobody reads                        |
-      | a step that runs another entry                      |
-      | a session that is not told what is published        |
-      | a validation that does not ask what other runs read |
-      | the two runs side by side                           |
-      | a session that goes on under debug logging          |
-      | a judge that goes on under debug logging            |
-      | a publisher that goes on under debug logging        |
+      | another name for the job that tells the owner             |
+      | a publication that may wait for ever                      |
+      | another name for the queue                                |
+      | one name for the intents of all its parts                 |
+      | a list of files under another name                        |
+      | a list of files that quotes a path                        |
+      | a list of parts nobody reads                              |
+      | a step that runs another entry                            |
+      | a session that is not told what is published              |
+      | a validation that does not ask what other runs read       |
+      | the two runs side by side                                 |
+      | a session that goes on under debug logging                |
+      | a judge that goes on under debug logging                  |
+      | a publisher that goes on under debug logging              |
 
   Scenario Outline: a rerun of all the jobs keeps the commit of its run, and is <outcome> when main is <state>
     Then a rerun of all the jobs of the scan is <outcome> when main is <state>

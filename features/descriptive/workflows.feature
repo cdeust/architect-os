@@ -141,7 +141,7 @@ Feature: GitHub workflows
       | that gives its caller a result written in the file                            | gate-run.yml does not give its caller the results of its two verdict jobs                                     |
       | that gives its caller the result of another job                               | gate-run.yml does not give its caller the results of its two verdict jobs                                     |
       | whose refusal of a dispatch reads an input                                    | gate-run.yml reads an input                                                                                   |
-      | without the job that signs the receipt                                        | the jobs of gate-run.yml are not the six jobs of the gate and the job that signs its receipt                 |
+      | without the job that signs the receipt                                        | the jobs of gate-run.yml are not the six jobs of the gate and the job that signs its receipt                  |
       | where a job that judges may ask for the identity token                        | the identity token of the run is named outside the permissions of the job sign                                |
       | where every job may ask for the identity token                                | the permissions of gate-run.yml are not contents: read and actions: read                                      |
       | whose signing job holds one more right                                        | the job sign does not hold exactly the identity token of the run and the right to record an attestation       |
@@ -584,22 +584,22 @@ Feature: GitHub workflows
     Then each hosted package job provisions its root before setup and admits its project commands
 
     Examples:
-      | file              |
-      | gate.yml          |
-      | gate-push.yml     |
-      | gate-run.yml      |
-      | gate-lane.yml     |
-      | gate-proof.yml    |
-      | broker-live.yml   |
-      | bands.yml         |
-      | codebase-scan.yml |
-      | codebase-scan-part.yml |
-      | codebase-scan-report.yml |
+      | file                      |
+      | gate.yml                  |
+      | gate-push.yml             |
+      | gate-run.yml              |
+      | gate-lane.yml             |
+      | gate-proof.yml            |
+      | broker-live.yml           |
+      | bands.yml                 |
+      | codebase-scan.yml         |
+      | codebase-scan-part.yml    |
+      | codebase-scan-report.yml  |
       | codebase-scan-publish.yml |
-      | watch.yml         |
-      | bench-sandbox.yml |
-      | stage-delivery.yml |
-      | build-delivery.yml |
+      | watch.yml                 |
+      | bench-sandbox.yml         |
+      | stage-delivery.yml        |
+      | build-delivery.yml        |
 
   Scenario Outline: <file> builds before each Stryker run, since the configuration of Stryker loads helpers from the build
     Given the committed workflow "<file>"

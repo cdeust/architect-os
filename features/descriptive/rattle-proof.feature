@@ -76,12 +76,12 @@ Feature: The decisions of rattle/ are proved in the gate, and a table that is no
     Then a copy of "gate-proof.yml" <fault> breaks the rules of the proof
 
     Examples:
-      | fault                                                   |
-      | that a pull request may leave out of its own judgement  |
-      | that takes an input                                     |
-      | with another permission                                 |
-      | that goes on after a failed proof                       |
-      | that proves on a condition                              |
-      | that keeps the record of a pull request                 |
-      | that runs another command                               |
-      | with a second job                                       |
+      | fault                                                  |
+      | that a pull request may leave out of its own judgement |
+      | that takes an input                                    |
+      | with another permission                                |
+      | that goes on after a failed proof                      |
+      | that proves on a condition                             |
+      | that keeps the record of a pull request                |
+      | that runs another command                              |
+      | with a second job                                      |

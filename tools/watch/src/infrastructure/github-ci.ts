@@ -45,7 +45,7 @@ interface Refused {
   readonly headers: Headers;
   readonly text: string;
 }
-const SILENCE: Refused = { status: 0, headers: new Headers(), text: '' };
+const SILENCE = { status: 0, headers: new Headers() };
 
 /** How long one call still waits for GitHub. */
 class Patience {
@@ -64,17 +64,18 @@ class Patience {
   pause(refused: Refused | undefined): number | undefined {
     const { clock, decide } = this.waiting;
     const now = clock().getTime();
-    const { status, headers, text } = refused ?? SILENCE;
+    const answered = refused !== undefined;
+    const { status, headers } = refused ?? SILENCE;
     const after = secondsOf(headers, 'retry-after');
     const reset = secondsOf(headers, 'x-ratelimit-reset');
     const kind = decide('wait', {
-      answered: refused !== undefined,
+      answered,
       server_error: status >= 500,
       limit: status === 403 || status === 429,
       too_many: status === 429,
       retry_after: after !== undefined,
       spent: headers.get('x-ratelimit-remaining') === '0' && reset !== undefined,
-      names_a_limit: SECONDARY.test(text),
+      names_a_limit: answered && SECONDARY.test(refused.text),
     });
     const ms = Math.max(PAUSE_MS, this.asked(kind, Number(after) * 1000, Number(reset) * 1000 - now));
     const facts = { asked_again: kind !== 'never', fits: now + ms <= this.until };
