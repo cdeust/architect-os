@@ -37,6 +37,7 @@ Feature: A job whose Claude session stopped for want of the model or of time is 
       | another failed job says it         | 41    | pending: the model did not answer: attempt 3 started |
       | the note has another title         |       |                                                      |
       | the run is of another branch       |       |                                                      |
+      | the run is of the main branch of a fork |       |                                                      |
       | its pull request is a draft        |       |                                                      |
       | its pull request is closed         |       |                                                      |
       | its pull request has another head  |       |                                                      |

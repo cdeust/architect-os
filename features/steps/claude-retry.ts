@@ -93,6 +93,8 @@ else:
 interface Run {
   id: number;
   path: string;
+  event: string;
+  head_repository: string;
   head_branch: string;
   conclusion: string;
   run_attempt: number;
@@ -126,6 +128,8 @@ const sweptOf = (world: ArchitectWorld) => world.state['swept'] as Swept;
 const runOf = (id: number, changed: Partial<Run> = {}): Run => ({
   id,
   path: '.github/workflows/oncall.yml',
+  event: 'workflow_run',
+  head_repository: 'o/r',
   head_branch: 'main',
   conclusion: 'failure',
   run_attempt: 1,
@@ -206,6 +210,8 @@ Given(
 const CHANGES: Record<string, (hub: Hub) => void> = {
   'the note has another title': ({ words }) => (words['41'] = [['Another note', 'RATE_LIMIT']]),
   'another failed job says it': ({ words }) => (words['41'] = [['Another note', 'x'], ...words['41']!]),
+  'the run is of the main branch of a fork': ({ runs }) =>
+    Object.assign(runs[0]!, { head_repository: 'fork/r', event: 'pull_request' }),
   'the run is of another branch': ({ runs }) => (runs[0]!.head_branch = 'feature'),
   'its pull request is a draft': ({ pulls }) => (pulls[HEAD] = [pullOf({ draft: true })]),
   'its pull request is closed': ({ pulls }) => (pulls[HEAD] = [pullOf({ state: 'closed' })]),

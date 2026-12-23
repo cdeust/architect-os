@@ -118,10 +118,11 @@ export function checkScanPart(doc: Document, main: string): void {
   assert.deepEqual([hold?.needs, hold?.if], ['report', "needs.report.outputs.alerts != '[]'"]);
   assert.deepEqual(
     naming(doc),
-    // The path of the file the action wrote, for the step that packs what it holds, is no text of it.
+    // How the session ended, and the path of the file the action wrote, for the step that packs it, are no text of it.
     [
       ANSWER,
       'steps.pack.outputs.left',
+      "failure() && steps.scan.outcome == 'failure'",
       'steps.scan.outputs.execution_file',
       'needs.scan.outputs.candidates',
       again!.if,

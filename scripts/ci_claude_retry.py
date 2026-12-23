@@ -84,23 +84,27 @@ def written(time: datetime) -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def ended_runs(gh: Gh, where: str, conclusion: str, since: datetime, until: datetime) -> list[Record]:
-    """Every run of the default branch created in the period that ended so."""
+def ended_runs(gh: Gh, repo: str, where: str, conclusion: str, since: datetime, until: datetime) -> list[Record]:
+    """Every run of the default branch of this repository created in the period that ended so."""
     period = f"{written(since)}..{written(until)}"
     query = f"branch={runs_module.MAIN}&status={conclusion}&created={period}"
     count = int(gh([f"{where}/runs?{query}&per_page=1", "--jq", ".total_count"]))
     if count > SEARCH and until - since > timedelta(seconds=1):
         middle = since + (until - since) // 2
         # The two halves share a second, so a run may be read twice: it is kept once.
-        halves = ended_runs(gh, where, conclusion, since, middle) + ended_runs(gh, where, conclusion, middle, until)
-        return list({run["id"]: run for run in halves}.values())
-    fields = "id, path, head_branch, conclusion, run_attempt, created_at, updated_at, display_title"
+        halves = [(since, middle), (middle, until)]
+        found = [run for half in halves for run in ended_runs(gh, repo, where, conclusion, *half)]
+        return list({run["id"]: run for run in found}.values())
+    fields = "id, path, event, head_branch, conclusion, run_attempt, created_at, updated_at, display_title"
+    fields += ", head_repository: .head_repository.full_name"
     text = gh([f"{where}/runs?{query}&per_page={PER_PAGE}", "--paginate", "--jq", f".workflow_runs[] | {{{fields}}}"])
     found = rows(text)
     if any(type(run.get("id")) is not int or type(run.get("run_attempt")) is not int for run in found):
         raise runs_module.RunsError("protocol")
-    # Asked of GitHub above, and read again here: a filter the API dropped would let a pull request's run in.
-    return [run for run in found if run.get("head_branch") == runs_module.MAIN and run.get("conclusion") == conclusion]
+    # The branch asked for is a name: a pull request from the `main` of a fork has it too, and runs the files of its
+    # author. Its repository tells it apart. The two others are read again: a filter the API dropped would let a run in.
+    kept = {"head_repository": repo, "head_branch": runs_module.MAIN, "conclusion": conclusion}
+    return [run for run in found if kept.items() <= run.items()]
 
 
 def last_sweep(gh: Gh, repo: str) -> datetime | None:
@@ -130,8 +134,10 @@ def failure_words(gh: Gh, repo: str, run: Record) -> set[str]:
 
 def reviewed_head(run: Record) -> str | None:
     """The head a review speaks of, by its title; None for a run that reviews none."""
-    file = str(run.get("path")).rpartition("/")[2]
-    bound = runs_module.bound_to(file, run.get("display_title")) if file in runs_module.REVIEWS else None
+    file = str(run.get("path")).removeprefix(".github/workflows/")
+    if file not in runs_module.REVIEWS or run.get("event") != runs_module.EVENT:
+        return None
+    bound = runs_module.bound_to(file, run.get("display_title"))
     return bound[1] if bound else None
 
 
@@ -188,8 +194,8 @@ def sweep(gh: Gh, repo: str, now: datetime) -> Iterator[tuple[bool, str]]:
     since = now - REOPENED
     last = last_sweep(gh, repo) or since
     actions = f"repos/{repo}/actions"
-    failed = ended_runs(gh, actions, "failure", since, now)
-    reviews = ended_runs(gh, f"{actions}/workflows/{REVIEW.rpartition('/')[2]}", "success", since, now)
+    failed = ended_runs(gh, repo, actions, "failure", since, now)
+    reviews = ended_runs(gh, repo, f"{actions}/workflows/{REVIEW.rpartition('/')[2]}", "success", since, now)
     for run in failed + reviews:
         try:
             done = retry(gh, repo, run, last, now) if run["conclusion"] == "failure" else cleared(gh, repo, run, last)

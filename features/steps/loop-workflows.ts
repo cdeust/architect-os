@@ -53,7 +53,13 @@ function assertStage(text: string, entry: string): void {
     'the stage waits for another run',
   );
   assert.deepEqual(doc.permissions, {}, 'the stage grants a permission to every job');
-  assert.ok(!/pull_request_target|download-artifact/.test(text), 'the stage names what it must not');
+  // An artifact of another run could come from a branch. The one this stage reads is of its own run (assertSpecJob).
+  assert.ok(!/pull_request_target|run-id/.test(text), 'the stage names what it must not');
+  assert.equal(
+    text.split('download-artifact@').length,
+    2,
+    'the stage reads another artifact than its session',
+  );
   assert.deepEqual(Object.keys(doc.jobs).sort(), [
     'build',
     'decide',
@@ -251,9 +257,13 @@ const STAGE_BREAKS: Record<string, (yaml: string) => string> = {
   'whose generation asks for an identity token': (yaml) =>
     at(
       yaml,
-      '    timeout-minutes: 90\n    permissions:\n',
-      '    timeout-minutes: 90\n    permissions:\n      id-token: write\n',
+      '      actions: read # what the earlier attempts of this run started\n',
+      '      actions: read\n      id-token: write\n',
     ),
+  'whose stopped session is not kept': (yaml) =>
+    at(yaml, '          path: ${{ runner.temp }}/pause/\n', '          path: ${{ runner.temp }}/other/\n'),
+  'whose later attempt cannot start without a kept session': (yaml) =>
+    at(yaml, '        continue-on-error: true\n', ''),
   'whose generation has no sandbox for its sessions': (yaml) =>
     at(yaml, '      - name: Provision the sandbox of the sessions\n', '      - name: Another step\n'),
   'with a moving generation head': (yaml) =>

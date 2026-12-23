@@ -66,6 +66,8 @@ Feature: the loop on GitHub is entered by a file that holds nothing and decided 
       | whose build is outside the environment of the subscription |
       | whose decision holds the subscription |
       | whose generation asks for an identity token |
+      | whose stopped session is not kept           |
+      | whose later attempt cannot start without a kept session |
       | whose generation has no sandbox for its sessions |
       | on a run of main |
       | that groups two branches |

@@ -109,9 +109,16 @@ Then(
       assert.equal(ended.stdout, 'proposal\nattempt 1\nworktree\ntree\nintent\nanswered\n', ended.stderr);
       assert.match(ended.stderr, /SPEC_DEFINE_FAILED\n$/);
       const { history } = JSON.parse(readFileSync(join(session, '.host.json'), 'utf8')) as {
-        history: { receipts: object[]; waiting?: unknown }[];
+        history: { action: { kind: string }; receipts: object[]; waiting?: unknown }[];
       };
-      assert.deepEqual([history.length, history[0]!.receipts.length, history[0]!.waiting], [1, 1, undefined]);
+      // The batch of the first attempt, answered, then what the producer said of it.
+      assert.deepEqual(
+        history.map(({ action, receipts, waiting }) => [action.kind, receipts.length, waiting]),
+        [
+          ['spawn_subagents', 1, undefined],
+          ['failed', 0, undefined],
+        ],
+      );
     } finally {
       for (const folder of [session, first, second]) rmSync(folder, { recursive: true, force: true });
     }
