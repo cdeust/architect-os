@@ -57,18 +57,10 @@ const BLOCKER = {
   description: 'The call prints it.',
 };
 const answer = (changed: Record<string, unknown> = {}): string =>
-  JSON.stringify({
-    verdict: 'approve',
-    summary: 'Reviewed the diff.',
-    blockers: [],
-    notes: [],
-    other_notes: 0,
-    ...changed,
-  });
+  JSON.stringify({ verdict: 'approve', summary: 'Reviewed the diff.', blockers: [], notes: [], ...changed });
 const ANSWERS: Record<string, string> = {
   'that approves': answer(),
   'that approves with two notes': answer({ notes: ['one', 'two'] }),
-  'that approves with three notes of twelve': answer({ notes: ['1', '2', '3'], other_notes: 9 }),
   'that blocks with two blockers': answer({ verdict: 'block', blockers: [BLOCKER, BLOCKER] }),
   'that approves and holds a blocker': answer({ blockers: [BLOCKER] }),
   'that is not JSON': '{',

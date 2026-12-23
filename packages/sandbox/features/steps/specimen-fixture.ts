@@ -123,7 +123,6 @@ export const ciAnswer = (expected: {
     description: 'd',
   })),
   notes: [],
-  other_notes: 0,
 });
 
 /** The file the committed review and fresh specimens change, as their change writes it. */
