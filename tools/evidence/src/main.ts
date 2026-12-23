@@ -2,6 +2,7 @@
 // entry `cli.ts` only hands it the process.
 import { createHash } from 'node:crypto';
 import { constants, readFileSync, realpathSync } from 'node:fs';
+import { totalmem } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
@@ -130,7 +131,7 @@ export interface EvidenceProcess {
   readonly stderr: { write(text: string): unknown };
   cwd(): string;
   readonly getuid?: () => number;
-  availableMemory(): number;
+  constrainedMemory(): number;
 }
 
 /**
@@ -148,13 +149,10 @@ export function evidenceDependencies(proc: EvidenceProcess): EvidenceDependencie
     fetch,
     clock: () => new Date(),
     constants,
-    room: roomOf(
-      () => proc.availableMemory(),
-      () => {
-        const { heap_size_limit, used_heap_size } = getHeapStatistics();
-        return heap_size_limit - used_heap_size;
-      },
-    ),
+    room: roomOf({ total: totalmem(), limit: proc.constrainedMemory() }, () => {
+      const { heap_size_limit, used_heap_size } = getHeapStatistics();
+      return heap_size_limit - used_heap_size;
+    }),
     skillFolder: fileURLToPath(new URL('../skill/', import.meta.url)),
   };
 }

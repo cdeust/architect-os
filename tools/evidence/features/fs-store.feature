@@ -121,14 +121,16 @@ Feature: The file store
     And Science has written "in/a.txt" in the desk as "x"
     Then the evidence file store reads the source "a.txt" with the error "EBADF"
 
-  Scenario Outline: the room of a process follows its memory and its heap, up to what Node holds in one text (<case>)
-    When the room of a process with <free> bytes free and a heap of <heap> bytes is taken
+  Scenario Outline: the room follows the memory of the host and the heap, up to what Node holds in one text (<case>)
+    When the room is taken of a machine of <total> bytes, of a process limited to <limit> and of a heap of <heap>
     Then the evidence room is <text> bytes for a text and <json> for an answer
 
     Examples:
-      | case                | free        | heap         | text      | json      |
-      | a small process     | 3000        | 6400         | 1000      | 100       |
-      | a large one         | 99999999999 | 999999999999 | 536870888 | 536870888 |
+      | case                       | total       | limit       | heap         | text      | json      |
+      | a small machine, no limit  | 3000        | 0           | 6400         | 1000      | 100       |
+      | a small process            | 99999999999 | 6000        | 6400         | 2000      | 100       |
+      | a limit past the machine   | 3000        | 99999999999 | 6400         | 1000      | 100       |
+      | a large machine            | 99999999999 | 0           | 999999999999 | 536870888 | 536870888 |
 
   Scenario: a book is a source, and an answer of thousands of claims is an answer
     Given a throwaway evidence root

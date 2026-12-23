@@ -237,7 +237,7 @@ When(
       stderr,
       cwd: () => '/work',
       getuid: () => 4242,
-      availableMemory: () => 3000,
+      constrainedMemory: () => 3000,
     };
     this.state['dependencies'] = { proc, deps: evidenceDependencies(proc), before: Date.now() };
   },
@@ -271,10 +271,7 @@ Then(
     assert.equal(deps.constants, constants);
     assert.equal(deps.room.text(), 1000);
     // The heap this process still has is less than its limit, by all that is loaded here.
-    const whole = roomOf(
-      () => 0,
-      () => getHeapStatistics().heap_size_limit,
-    ).json();
+    const whole = roomOf({ total: 0, limit: 0 }, () => getHeapStatistics().heap_size_limit).json();
     assert.ok(deps.room.json() < whole && deps.room.json() > whole / 2);
     const now = deps.clock().getTime();
     assert.ok(now >= before && now <= Date.now());

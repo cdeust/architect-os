@@ -1,4 +1,5 @@
 import { Given as CucumberGiven, Then as CucumberThen, When as CucumberWhen } from '@cucumber/cucumber';
+import { totalmem } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { getHeapStatistics } from 'node:v8';
 import { roomOf } from '../../src/infrastructure/room.js';
@@ -17,7 +18,7 @@ export const Then = CucumberThen<EvidenceWorld>;
 
 /** What this process can hold, as the command measures it. */
 export const ROOM = roomOf(
-  () => process.availableMemory(),
+  { total: totalmem(), limit: process.constrainedMemory() },
   () => getHeapStatistics().heap_size_limit,
 );
 

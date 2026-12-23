@@ -145,12 +145,9 @@ Then('the evidence file store reads the source {string} with the error {string}'
 });
 
 When(
-  'the room of a process with {int} bytes free and a heap of {int} bytes is taken',
-  function (free: number, heap: number) {
-    const room = roomOf(
-      () => free,
-      () => heap,
-    );
+  'the room is taken of a machine of {int} bytes, of a process limited to {int} and of a heap of {int}',
+  function (total: number, limit: number, heap: number) {
+    const room = roomOf({ total, limit }, () => heap);
     this.state['room'] = { text: room.text(), json: room.json() };
   },
 );

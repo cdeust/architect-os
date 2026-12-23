@@ -119,7 +119,7 @@ Réponse (`in/<id>.answer.json`), objet strict :
 ```
 
 - Une affirmation a au moins une source. `claims` et `not_found` ne sont pas vides tous les deux : « aucune publication ne l'établit » est une réponse valide, et elle se vérifie comme les autres.
-- `text` est le nom d'un fichier de `in/` : `^[A-Za-z0-9._-]{1,120}\.txt$`, fichier ordinaire (ni lien symbolique ni lien physique), que l’hôte peut tenir. Ce que l’hôte tient suit sa mémoire (`tools/evidence/src/infrastructure/room.ts`) : pour un texte, le tiers de la mémoire libre ; pour une réponse, le soixante-quatrième de ce qui reste au tas de V8, que l’opérateur règle par `--max-old-space-size` ; jamais plus qu’un texte de Node (`buffer.constants.MAX_STRING_LENGTH`, 512 Mio).
+- `text` est le nom d'un fichier de `in/` : `^[A-Za-z0-9._-]{1,120}\.txt$`, fichier ordinaire (ni lien symbolique ni lien physique), que l’hôte peut tenir. Ce que l’hôte tient suit sa mémoire (`tools/evidence/src/infrastructure/room.ts`) : pour un texte, le tiers de la mémoire de la machine, ou de la limite que le noyau donne au processus si elle est plus basse ; pour une réponse, le soixante-quatrième de ce qui reste au tas de V8, que l’opérateur règle par `--max-old-space-size` ; jamais plus qu’un texte de Node (`buffer.constants.MAX_STRING_LENGTH`, 512 Mio).
 
 Le schéma JSON de la réponse (`answer.schema.json`, dans le skill) est généré du contrat zod ; un scénario compare les deux.
 
