@@ -25,13 +25,13 @@ No other version has to be chosen. The engine is the commit of the installed plu
 
 ## What setup installs, and where
 
-| Part | From | Checked against |
-| --- | --- | --- |
-| The engine | This repository, at the commit of the plugin | The history of `main`, then every file of the installed plugin |
-| Node and npm | nodejs.org | `tools/runtime/node-bundle-pins` |
-| Dependencies | The npm registry | `package-lock.json` |
-| Spec server | The Spec repository | `tools/define/producer.json` |
-| Codebase binary | The Codebase releases | `tools/runtime/codebase-pins` |
+| Part            | From                                         | Checked against                                                |
+| --------------- | -------------------------------------------- | -------------------------------------------------------------- |
+| The engine      | This repository, at the commit of the plugin | The history of `main`, then every file of the installed plugin |
+| Node and npm    | nodejs.org                                   | `tools/runtime/node-bundle-pins`                               |
+| Dependencies    | The npm registry                             | `package-lock.json`                                            |
+| Spec server     | The Spec repository                          | `tools/define/producer.json`                                   |
+| Codebase binary | The Codebase releases                        | `tools/runtime/codebase-pins`                                  |
 
 Everything goes in the private data directory Claude Code gives the plugin, `~/.claude/plugins/data/`, except the runtime root: `~/.architect-os-runtime`, or the directory `ARCHITECT_OS_RUNTIME_ROOT` names before Claude Code starts. The engine of a version that nobody used for fourteen days is removed.
 
@@ -41,15 +41,15 @@ To drive an engine you installed yourself, set `ARCHITECT_OS_LAUNCHER` to its ab
 
 Run `/architect-os:deliver-feature` and describe the change, or first write an intent with `/architect-os:capture-intent`. Claude uses these tools, in this order:
 
-| Tool | What it does |
-| --- | --- |
-| `status`, `setup`, `verify` | Say what is installed, install what is missing, check the engine |
-| `prepare_project` | Make the Step worktree of your project on a new branch |
-| `request` | Prepare the planning from your description or your intent |
-| `plan_start`, `plan_resume` | Plan with Spec, ask you its questions, go on after an interruption |
-| `plan_summary` | Show the reviewed Plan |
+| Tool                                    | What it does                                                                 |
+| --------------------------------------- | ---------------------------------------------------------------------------- |
+| `status`, `setup`, `verify`             | Say what is installed, install what is missing, check the engine             |
+| `prepare_project`                       | Make the Step worktree of your project on a new branch                       |
+| `request`                               | Prepare the planning from your description or your intent                    |
+| `plan_start`, `plan_resume`             | Plan with Spec, ask you its questions, go on after an interruption           |
+| `plan_summary`                          | Show the reviewed Plan                                                       |
 | `plan_materialize`, `admit`, `run_step` | Write the inputs of the Step, admit it, build and review it in its sandboxes |
-| `deliver` | Push the work branch and open the pull request. It never merges |
+| `deliver`                               | Push the work branch and open the pull request. It never merges              |
 
 **You approve in your own terminal.** No tool approves a Plan. `plan_summary` gives a command: run it, read the Plan it prints, type `approve` and press Enter. An intent is confirmed the same way before the planning starts. A chat answer or piped input approves nothing.
 

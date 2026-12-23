@@ -108,8 +108,8 @@ label = 19 mono
 </g>
 </g>
 <g transform="translate(0 1255)">
-<desc>.github/workflows/claude-review.yml .github/workflows/claude-review-retry.yml REVIEW.md</desc>
-<g id="card-review" role="group" aria-label="3. It reads the rules of main. main. workflow and. REVIEW.md. Claude. reads the. change. Verdict. the step it. ended in. One review per commit, for an author the repository trusts. After a rate limit, a schedule runs it again.. Stops if the review asks for a change.">
+<desc>.github/workflows/claude-review.yml .github/workflows/job-retry.yml REVIEW.md</desc>
+<g id="card-review" role="group" aria-label="3. It reads the rules of main. main. workflow and. REVIEW.md. Claude. reads the. change. Verdict. the step it. ended in. One review per commit, for an author the repository trusts. When the model does not answer, it runs again by itself.. Stops if the review asks for a change.">
 <rect x="125" y="7" width="574" height="366" rx="22" fill="#e2ddd6"/>
 <rect x="122" y="0" width="574" height="366" rx="22" fill="#e4ebeb" stroke="#dad5ce" stroke-width="1.5"/>
 <circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#006894" stroke-width="3.5"/>
@@ -135,7 +135,7 @@ label = 19 mono
 <path d="M491 160L514 160" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M505 151L516 160L505 169" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="146" y="253" data-type-role="brick-text" font-size="20" fill="#4b4038">One review per commit, for an author the repository trusts.</text>
-<text x="146" y="279" data-type-role="brick-text" font-size="20" fill="#4b4038">After a rate limit, a schedule runs it again.</text>
+<text x="146" y="279" data-type-role="brick-text" font-size="20" fill="#4b4038">When the model does not answer, it runs again by itself.</text>
 <rect x="146" y="308" width="526" height="44" rx="10" fill="#eae4d5"/>
 <path d="M165 318L175 318L182 325L182 335L175 342L165 342L158 335L158 325Z" fill="#845b00"/>
 <path d="M165 330L175 330" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
