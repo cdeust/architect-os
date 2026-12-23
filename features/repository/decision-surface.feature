@@ -6,8 +6,8 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
   A file has a part in a decision when it names the programs, their tables, one of the scripts that read or ask them, or the
   workflow that proves them. So has a workflow that calls one of the list: the entries of the gate choose which one judges,
   and give its verdict its name. So have the workflows whose run is evidence for the merge, that of the review and that of
-  the approval, and the programs that a workflow of the list starts from main: they say what a decision is told. What
-  describes them has none: the documents, and the features with their steps.
+  the approval, the programs that a workflow of the list starts from main, and each file that one of these loads or reads:
+  they say what a decision is told. What describes them has none: the documents, and the features with their steps.
 
   Scenario: every committed file with a part in a decision is under a path of the list
     Then each committed file that has a part in a decision is under a path of rattle/surface.json
@@ -16,23 +16,28 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
     Then a copy of rattle/surface.json without "<path>" leaves out a file that has a part in a decision
 
     Examples:
-      | path                                       |
-      | .github/claude-review                      |
-      | .github/claude/admit.py                    |
-      | .github/claude/decisions.py                |
-      | .github/claude/model.py                    |
-      | .github/workflows/claude-review.yml        |
-      | .github/workflows/gate-proof.yml           |
-      | .github/workflows/gate-push.yml            |
-      | .github/workflows/gate-run.yml             |
-      | .github/workflows/gate.yml                 |
-      | .github/workflows/owner-approval.yml       |
-      | .github/workflows/pipeline-after-merge.yml |
-      | rattle                                     |
-      | scripts/ci_review_budget.py                |
-      | scripts/ci_review_input.py                 |
-      | tools/workflow-programs/package.json       |
-      | tools/workflow-programs/src                |
+      | path                                                |
+      | .github/claude-review                               |
+      | .github/claude-security-review/findings.schema.json |
+      | .github/claude-security-review/publish.py           |
+      | .github/claude/admit.py                             |
+      | .github/claude/decisions.py                         |
+      | .github/claude/model.py                             |
+      | .github/claude/models.json                          |
+      | .github/workflows/claude-review.yml                 |
+      | .github/workflows/gate-proof.yml                    |
+      | .github/workflows/gate-push.yml                     |
+      | .github/workflows/gate-run.yml                      |
+      | .github/workflows/gate.yml                          |
+      | .github/workflows/owner-approval.yml                |
+      | .github/workflows/pipeline-after-merge.yml          |
+      | REVIEW.md                                           |
+      | rattle                                              |
+      | scripts/ci_review_budget.py                         |
+      | scripts/ci_review_input.py                          |
+      | scripts/ci_review_runs.py                           |
+      | tools/workflow-programs/package.json                |
+      | tools/workflow-programs/src                         |
 
   Scenario Outline: a file that is added: <file>, with the line <line>
     When a commit adds "<file>" with the line "<line>"
@@ -47,10 +52,15 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | .github/workflows/new.yml | uses: ./.github/workflows/gate.yml                            | .github/workflows/new.yml |
 
     Examples: a program of the list takes it as evidence, or a workflow of the list starts it
-      | file                                | line                                                    | left out                    |
-      | tools/workflow-programs/src/new.ts  | const RUN = '.github/workflows/watch.yml';              | .github/workflows/watch.yml |
-      | .github/workflows/claude-review.yml | run: python3 -I .github/claude/mention.py               | .github/claude/mention.py   |
-      | .github/workflows/claude-review.yml | run: python3 -I review-config/.github/claude/mention.py | .github/claude/mention.py   |
+      | file                                               | line                                                       | left out                                           |
+      | tools/workflow-programs/src/new.ts                 | const RUN = '.github/workflows/watch.yml';                 | .github/workflows/watch.yml                        |
+      | .github/workflows/claude-review.yml                | run: python3 -I .github/claude/bot-guard.py                | .github/claude/bot-guard.py                        |
+      | .github/workflows/claude-review.yml                | run: python3 -I review-config/.github/claude/bot-guard.py  | .github/claude/bot-guard.py                        |
+      | scripts/ci_review_budget.py                        | RETRY = Path(__file__).with_name('ci_review_retry.py')     | scripts/ci_review_retry.py                         |
+      | scripts/ci_review_budget.py                        | import ci_review_retry                                     | scripts/ci_review_retry.py                         |
+      | .github/claude/admit.py                            | GUARD = HERE.parent / 'claude-bands' / 'run-view-guard.py' | .github/claude-bands/run-view-guard.py             |
+      | scripts/ci_review_input.py                         | POLICY = 'CONTRIBUTING.md'                                 | CONTRIBUTING.md                                    |
+      | scripts/__pycache__/ci_review_runs.cpython-312.pyc | compiled                                                   | scripts/__pycache__/ci_review_runs.cpython-312.pyc |
 
     Examples: it has none
       | file                           | line                                              | left out |
