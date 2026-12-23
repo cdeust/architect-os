@@ -2,14 +2,14 @@
 // that a refusal is reproducible: the setting, the policy, the root, its marker, the environment the marker names, the
 // sweep of what the runtime recorded (application/sweep.ts, which never refuses), the two filesystems, the shared
 // directories as they are found, and only then the writes of the setup. The sweep is the one thing that may write or
-// remove before a refusal: it runs once the root is proven the marked one, and before the floors, so that a root filled
-// by abandoned runs is not refused for ever. A setup that fails once it has begun dispatches nothing, and the run this
+// remove before a refusal: it runs once the root is proven the marked one, and before the two filesystems are measured,
+// so that a root filled by abandoned runs is not refused for ever. A setup that fails once it has begun dispatches nothing, and the run this
 // admission allocated is removed when it is still the one it made (the port's `discardRun`); no other run, no shared
 // directory.
 import { absentCaches, recordCaches, sweep } from '#runtime/application/sweep.js';
 import type { RootJanitor } from '#runtime/domain/janitor.js';
 import { readMarker, type MarkerReading } from '#runtime/domain/marker.js';
-import { reserveOf, VOLUME_WORKSTATION, type AdmissionPolicy } from '#runtime/domain/policy.js';
+import { environmentOf, VOLUME_WORKSTATION, type AdmissionPolicy } from '#runtime/domain/policy.js';
 import type { RuntimeFilesystem } from '#runtime/domain/ports.js';
 import { receiptText, type CommandKind } from '#runtime/domain/receipt.js';
 import type { RefusalCode } from '#runtime/domain/refusal.js';
@@ -22,7 +22,7 @@ import {
   spellingOf,
   type Below,
 } from '#runtime/domain/root.js';
-import { compare, observe } from '#runtime/domain/space.js';
+import { observe } from '#runtime/domain/space.js';
 
 export interface AdmitDependencies {
   readonly filesystem: RuntimeFilesystem;
@@ -63,11 +63,11 @@ export function admit(deps: AdmitDependencies, setting: string | undefined, comm
   if (marker.device !== state.device) return refuse('RUNTIME_MARKER_INVALID');
   const reading = readMarker(marker.bytes);
   if (reading.kind !== 'environment') return refuse(MARKER_REFUSAL[reading.kind]);
-  const selected = reserveOf(policy, reading.name);
-  if (selected === undefined) return refuse('RUNTIME_ENVIRONMENT_UNKNOWN');
+  const environment = environmentOf(reading.name);
+  if (environment === undefined) return refuse('RUNTIME_ENVIRONMENT_UNKNOWN');
 
   // Verify separation before the janitor can retire anything on a wrongly marked account device.
-  const volumeHome = selected.name === VOLUME_WORKSTATION;
+  const volumeHome = environment === VOLUME_WORKSTATION;
   if (volumeHome) {
     const account = filesystem.homeDirectory();
     if (account === undefined) return refuse('RUNTIME_SPACE_UNAVAILABLE');
@@ -102,9 +102,9 @@ export function admit(deps: AdmitDependencies, setting: string | undefined, comm
   const homeObservation = homeSample === undefined ? undefined : observe(homeSample);
   if (rootObservation === undefined || homeObservation === undefined)
     return refuse('RUNTIME_SPACE_UNAVAILABLE');
-  const decision = compare(selected.reserve, rootObservation, homeObservation);
-  if (decision === 'root-low') return refuse('RUNTIME_ROOT_SPACE_LOW');
-  if (decision === 'home-low') return refuse('RUNTIME_HOME_SPACE_LOW');
+  // The one thing the space decides: a root with no free byte cannot hold the run. The home is recorded, not judged: a
+  // run writes nothing there (docs/design/orchestration-fable-5-2.md §14).
+  if (rootObservation.availableBytes === 0n) return refuse('RUNTIME_ROOT_FULL');
 
   // Every shared directory already there is judged before the first one is made.
   for (const below of SHARED_DIRECTORIES) {
@@ -138,8 +138,7 @@ export function admit(deps: AdmitDependencies, setting: string | undefined, comm
         run: allocation.name,
         admittedAt: deps.clock(),
         command,
-        environment: selected.name,
-        reserve: selected.reserve,
+        environment,
         outputs: policy.outputs,
         root: { ...rootObservation, inode: state.inode },
         home: homeObservation,

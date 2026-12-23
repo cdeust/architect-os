@@ -1,13 +1,11 @@
 // The strict decoder of tools/runtime/admission.json. Built-ins only, because it runs before any install: no schema
-// library. Every key is required and no other is accepted; a floor is a canonical positive decimal string of bytes
-// (no sign, no zero, no leading zero, no fraction, no exponent, no space), read as a bigint; so is a duration, in seconds. A refusal names the first
-// offending field, as a path from the top of the file.
+// library. Every key is required and no other is accepted; a bound is a canonical positive decimal string of bytes (no
+// sign, no zero, no leading zero, no fraction, no exponent, no space), read as a bigint; so is a duration, in seconds.
+// A refusal names the first offending field, as a path from the top of the file.
 import {
-  ENVIRONMENTS,
   POLICY_VERSION,
   type AdmissionPolicy,
   type OutputBound,
-  type Reserve,
   type RetentionPolicy,
 } from '#runtime/domain/policy.js';
 import { CACHE_NAMES } from '#runtime/domain/retention.js';
@@ -18,9 +16,8 @@ export type DecodedPolicy =
   | { readonly ok: false; readonly field: string; readonly policy?: undefined };
 
 const CANONICAL_BYTES = /^[1-9][0-9]*$/;
-const TOP_KEYS = ['description', 'version', 'environments', 'outputs', 'retention'];
+const TOP_KEYS = ['description', 'version', 'outputs', 'retention'];
 const RETENTION_KEYS = ['stateSeconds', 'cacheSeconds', 'status', 'basis', 'review'];
-const RESERVE_KEYS = ['rootFloorBytes', 'homeFloorBytes', 'status', 'basis', 'review'];
 const OUTPUT_KEYS = ['maxBytesPerChannel', 'status', 'basis', 'review'];
 
 /** The one thing this decoder throws, caught in `decodePolicy` alone: the path of the offending field. */
@@ -52,16 +49,6 @@ function bytes(value: unknown, field: string): bigint {
   return BigInt(value);
 }
 
-function reserve(value: unknown, field: string): Reserve {
-  const row = record(value, field, RESERVE_KEYS);
-  const rootFloorBytes = bytes(row['rootFloorBytes'], `${field}.rootFloorBytes`);
-  const homeFloorBytes = bytes(row['homeFloorBytes'], `${field}.homeFloorBytes`);
-  if (row['status'] !== 'provisional') throw new Offending(`${field}.status`);
-  const basis = text(row['basis'], `${field}.basis`);
-  const review = text(row['review'], `${field}.review`);
-  return { rootFloorBytes, homeFloorBytes, status: 'provisional', basis, review };
-}
-
 function outputs(value: unknown): OutputBound {
   const row = record(value, '$.outputs', OUTPUT_KEYS);
   const maxBytesPerChannel = bytes(row['maxBytesPerChannel'], '$.outputs.maxBytesPerChannel');
@@ -91,15 +78,8 @@ function policyOf(value: unknown): AdmissionPolicy {
   const top = record(value, '$', TOP_KEYS);
   text(top['description'], '$.description');
   if (top['version'] !== POLICY_VERSION) throw new Offending('$.version');
-  const rows = record(top['environments'], '$.environments', ENVIRONMENTS);
-  const [workstation, hostedRunner, server] = ENVIRONMENTS;
   return {
     version: POLICY_VERSION,
-    environments: {
-      [workstation]: reserve(rows[workstation], `$.environments.${workstation}`),
-      [hostedRunner]: reserve(rows[hostedRunner], `$.environments.${hostedRunner}`),
-      [server]: reserve(rows[server], `$.environments.${server}`),
-    },
     outputs: outputs(top['outputs']),
     retention: retention(top['retention']),
   };

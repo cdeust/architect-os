@@ -3,8 +3,7 @@ Feature: The shell entry aos, witnessed from outside (docs/design/orchestration-
   process, from a copy of the launcher that holds only `aos`, `.nvmrc` and `tools/runtime` without node_modules nor dist,
   at paths that hold a space: the admission runs before any install. The copy's list of trusted Node locations names
   one directory, which holds the Node of this suite; a spy npm on the PATH records whether it was entered. The copy's
-  policy has floors of one byte unless a scenario says otherwise, so that the witnesses do not depend on the free space
-  of the machine; the committed floors are judged by tools/runtime/features/policy.feature.
+  policy is the committed one: it asks for no free space, so the witnesses do not depend on that of the machine.
 
   A child process kills no mutant: the decisions are judged in process by tools/runtime/features and, for what the
   delivery reads of the launcher, tools/deliver/features. This feature is under features/arch, which the mutation
@@ -37,9 +36,7 @@ Feature: The shell entry aos, witnessed from outside (docs/design/orchestration-
         | a marker of the first version   | the runtime root of the launcher is marked "architect-os-runtime-root/v1\n"                   | RUNTIME_MARKER_INVALID      |
         | a marker that names no environment | the runtime root of the launcher is marked "architect-os-runtime-root/v2\n"                | RUNTIME_ENVIRONMENT_UNKNOWN |
         | an unknown environment          | the runtime root of the launcher is marked "architect-os-runtime-root/v2\nenvironment=laptop\n" | RUNTIME_ENVIRONMENT_UNKNOWN |
-        | a broken policy                 | the policy of the launcher copy has the root floor "0" and the home floor "1"                 | RUNTIME_POLICY_INVALID      |
-        | a root floor above any disk     | the policy of the launcher copy has the root floor "1000000000000000000000000000000" and the home floor "1" | RUNTIME_ROOT_SPACE_LOW |
-        | a home floor above any disk     | the policy of the launcher copy has the root floor "1" and the home floor "1000000000000000000000000000000" | RUNTIME_HOME_SPACE_LOW |
+        | a broken policy                 | the policy of the launcher copy still names the "environments" of version 2                    | RUNTIME_POLICY_INVALID      |
         | no Node in a trusted location   | no trusted location of the launcher copy holds a node                                         | RUNTIME_NODE_MISSING        |
         | a trusted Node of another version | the first trusted location of the launcher copy holds a node that reports "v20.0.0"        | RUNTIME_NODE_UNSUPPORTED    |
 

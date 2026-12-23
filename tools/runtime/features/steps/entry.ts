@@ -36,22 +36,11 @@ interface Recorded {
   stderr: string;
 }
 
-/** The committed policy text, with every floor replaced. */
-function policyWithFloors(floor: string): string {
-  const policy = JSON.parse(readFileSync(POLICY_PATH, 'utf8')) as {
-    environments: Record<string, Record<string, string>>;
-  };
-  for (const reserve of Object.values(policy.environments)) {
-    reserve['rootFloorBytes'] = floor;
-    reserve['homeFloorBytes'] = floor;
-  }
-  return JSON.stringify(policy);
-}
+const committedPolicy = (): string => readFileSync(POLICY_PATH, 'utf8');
 
 function policyText(argument: string): () => string | undefined {
   if (argument === 'unreadable') return () => undefined;
-  const floors = /^with floors of "(.*)" byte$/.exec(argument);
-  const text = floors === null ? unescape(argument.slice(1, -1)) : policyWithFloors(floors[1] as string);
+  const text = unescape(argument.slice(1, -1));
   return () => text;
 }
 
@@ -75,22 +64,33 @@ function command(world: RuntimeWorld, filesystem: RuntimeFilesystem, policy: () 
     });
 }
 
+function commandOverMemory(world: RuntimeWorld, environment: string, policy: () => string | undefined): void {
+  const filesystem = new MemoryRuntimeFilesystem()
+    .directory('/mnt/aos', 7n)
+    .file(
+      `/mnt/aos/${MARKER_NAME}`,
+      markerBytes(`architect-os-runtime-root/v2\\nenvironment=${environment}\\n`),
+      7n,
+    )
+    .directory('/home/owner', 8n)
+    .homeAt('/home/owner')
+    .free(7n, 2n, 1n)
+    .free(8n, 2n, 1n);
+  world.state['commandFilesystem'] = filesystem;
+  command(world, filesystem, policy);
+}
+
+Given(
+  'a runtime command over a memory root marked {string} with room, and the committed policy text',
+  function (environment: string) {
+    commandOverMemory(this, environment, committedPolicy);
+  },
+);
+
 Given(
   'a runtime command over a memory root marked {string} with room, and the policy text {}',
   function (environment: string, text: string) {
-    const filesystem = new MemoryRuntimeFilesystem()
-      .directory('/mnt/aos', 7n)
-      .file(
-        `/mnt/aos/${MARKER_NAME}`,
-        markerBytes(`architect-os-runtime-root/v2\\nenvironment=${environment}\\n`),
-        7n,
-      )
-      .directory('/home/owner', 8n)
-      .homeAt('/home/owner')
-      .free(7n, 2n, 1n)
-      .free(8n, 2n, 1n);
-    this.state['commandFilesystem'] = filesystem;
-    command(this, filesystem, policyText(text));
+    commandOverMemory(this, environment, policyText(text));
   },
 );
 
@@ -108,16 +108,16 @@ Given('a runtime command whose filesystem throws when it inspects a root', funct
   filesystem.inspectRoot = () => {
     throw new Error('an I/O error nobody foresaw');
   };
-  command(this, filesystem, policyText('with floors of "1" byte'));
+  command(this, filesystem, committedPolicy);
 });
 
 Given(
-  'a runtime command over a scratch root on the host marked {string}, and the policy text {}',
-  function (environment: string, text: string) {
+  'a runtime command over a scratch root on the host marked {string}, and the committed policy text',
+  function (environment: string) {
     const root = scratchDirectory(this);
     writeFileSync(join(root, MARKER_NAME), `architect-os-runtime-root/v2\nenvironment=${environment}\n`);
     this.state['scratchRoot'] = root;
-    command(this, new NodeRuntimeFilesystem(), policyText(text));
+    command(this, new NodeRuntimeFilesystem(), committedPolicy);
   },
 );
 

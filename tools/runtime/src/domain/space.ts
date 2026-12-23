@@ -1,6 +1,6 @@
-// The free space of a filesystem and the comparison with the floors of a reserve. Integer arithmetic only: the counts
-// are `bigint`, never added across filesystems, and a floor is passed only by strictly more bytes.
-import type { Reserve } from '#runtime/domain/policy.js';
+// The free space of a filesystem, as the receipt of a run records it. Integer arithmetic only: the counts are `bigint`,
+// never added across filesystems. No amount is asked for: how much a run will write is not known when it starts, and a
+// number chosen beforehand refused runs that had room (docs/design/journal/427.md).
 
 /**
  * One sample of a filesystem, as the port reads it: the blocks available to an unprivileged caller, and their unit, with
@@ -26,16 +26,4 @@ export interface Observation {
 export function observe(sample: SpaceSample): Observation | undefined {
   if (sample.blockSize <= 0n || sample.availableBlocks < 0n) return undefined;
   return { device: sample.device, availableBytes: sample.availableBlocks * sample.blockSize };
-}
-
-export type SpaceDecision = 'enough' | 'root-low' | 'home-low';
-
-/**
- * The root first, then the home, each against its own floor, strictly above. Both apply when the two are on one
- * device: the bytes are not added, and one sample must pass both floors.
- */
-export function compare(reserve: Reserve, root: Observation, home: Observation): SpaceDecision {
-  if (!(root.availableBytes > reserve.rootFloorBytes)) return 'root-low';
-  if (!(home.availableBytes > reserve.homeFloorBytes)) return 'home-low';
-  return 'enough';
 }

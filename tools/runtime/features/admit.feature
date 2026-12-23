@@ -7,10 +7,6 @@ Feature: The admission of a run (application: admit, over the in-memory runtime 
 
   Background:
     Given a runtime admission policy for the scenarios
-      | environment   | root floor | home floor |
-      | workstation   | 1000       | 500        |
-      | hosted-runner | 100        | 500        |
-      | server        | 2000       | 1000       |
     And a memory runtime filesystem where "/mnt/aos" is a directory on device 7
     And the memory runtime marker of "/mnt/aos" reads "architect-os-runtime-root/v2\nenvironment=workstation\n" on device 7
     And the memory runtime home is "/home/owner", a directory on device 8
@@ -53,12 +49,7 @@ Feature: The admission of a run (application: admit, over the in-memory runtime 
           "command": "npm",
           "environment": "workstation",
           "policy": {
-            "version": 2,
-            "status": "provisional"
-          },
-          "floors": {
-            "rootBytes": "1000",
-            "homeBytes": "500"
+            "version": 3
           },
           "outputs": {
             "maxBytesPerChannel": "4096"
@@ -112,18 +103,18 @@ Feature: The admission of a run (application: admit, over the in-memory runtime 
         | node  |
         | other |
 
-    Scenario Outline: a marker that names <environment> selects its own reserve
+    Scenario Outline: a marker that names <environment> is admitted, and the receipt says what was free on each filesystem
       Given the memory runtime marker of "/mnt/aos" reads "architect-os-runtime-root/v2\nenvironment=<environment>\n" on device 7
       And the memory runtime device 7 has "<root>" blocks of "4096" bytes free
       And the memory runtime device 8 has "<home>" blocks of "4096" bytes free
       When the runtime admission runs for the setting "/mnt/aos"
-      Then the runtime receipt names the environment "<environment>", the floors "<root floor>" and "<home floor>", and the observations "<root bytes>" and "<home bytes>"
+      Then the runtime receipt names the environment "<environment>", and the observations "<root bytes>" and "<home bytes>"
 
       Examples:
-        | environment   | root | home | root floor | home floor | root bytes | home bytes |
-        | workstation   | 1    | 1    | 1000       | 500        | 4096       | 4096       |
-        | hosted-runner | 1    | 1    | 100        | 500        | 4096       | 4096       |
-        | server        | 3    | 2    | 2000       | 1000       | 12288      | 8192       |
+        | environment   | root | home | root bytes | home bytes |
+        | workstation   | 1    | 1    | 4096       | 4096       |
+        | hosted-runner | 1    | 1    | 4096       | 4096       |
+        | server        | 3    | 2    | 12288      | 8192       |
 
   Rule: the setting and the policy are checked before any disk is inspected
 
@@ -227,7 +218,7 @@ Feature: The admission of a run (application: admit, over the in-memory runtime 
       Then the runtime admission is refused with "RUNTIME_MARKER_INVALID"
       And the memory runtime filesystem made nothing
 
-  Rule: both filesystems are measured, and each must hold strictly more than its floor
+  Rule: both filesystems are measured, and only a root with no free byte is refused for its space
 
     Scenario Outline: <case> gives no admission
       Given <arrangement>
@@ -267,35 +258,27 @@ Feature: The admission of a run (application: admit, over the in-memory runtime 
       Then the runtime admission is refused with "RUNTIME_SPACE_UNAVAILABLE"
       And the memory runtime filesystem made nothing
 
-    Scenario Outline: <root> bytes on the root and <home> on the home are <outcome>
-      Given the memory runtime device 7 has "<root>" blocks of "1" bytes free
+    # Every environment of the marker, with what the floors of journal §147 refused: 32 GiB on the root of a workstation,
+    # 64 GiB on that of a server, 2 GiB on the home.
+    Scenario Outline: a root of <environment> with <root> free bytes, and a home with <home>, are <outcome>
+      Given the memory runtime marker of "/mnt/aos" reads "architect-os-runtime-root/v2\nenvironment=<environment>\n" on device 7
+      And the memory runtime device 7 has "<root>" blocks of "1" bytes free
       And the memory runtime device 8 has "<home>" blocks of "1" bytes free
       When the runtime admission runs for the setting "/mnt/aos"
       Then the runtime admission outcome is "<outcome>"
 
       Examples:
-        | root | home | outcome                |
-        | 999  | 501  | RUNTIME_ROOT_SPACE_LOW |
-        | 1000 | 501  | RUNTIME_ROOT_SPACE_LOW |
-        | 1001 | 501  | admitted               |
-        | 1001 | 499  | RUNTIME_HOME_SPACE_LOW |
-        | 1001 | 500  | RUNTIME_HOME_SPACE_LOW |
-        | 999  | 499  | RUNTIME_ROOT_SPACE_LOW |
-
-    Scenario Outline: on one device for the root and the home, <bytes> bytes face both floors of <environment>, never their sum: <outcome>
-      Given the memory runtime marker of "/mnt/aos" reads "architect-os-runtime-root/v2\nenvironment=<environment>\n" on device 7
-      And the memory runtime home is "/mnt/home", a directory on device 7
-      And the memory runtime device 7 has "<bytes>" blocks of "1" bytes free
-      When the runtime admission runs for the setting "/mnt/aos"
-      Then the runtime admission outcome is "<outcome>"
-
-      Examples:
-        | environment   | bytes | outcome                |
-        | workstation   | 1001  | admitted               |
-        | workstation   | 1000  | RUNTIME_ROOT_SPACE_LOW |
-        | hosted-runner | 501   | admitted               |
-        | hosted-runner | 500   | RUNTIME_HOME_SPACE_LOW |
-        | hosted-runner | 101   | RUNTIME_HOME_SPACE_LOW |
+        | environment        | root        | home       | outcome           |
+        | workstation        | 34359738368 | 2147483648 | admitted          |
+        | workstation        | 1           | 0          | admitted          |
+        | workstation        | 0           | 2147483649 | RUNTIME_ROOT_FULL |
+        | hosted-runner      | 4294967296  | 2147483648 | admitted          |
+        | hosted-runner      | 1           | 0          | admitted          |
+        | hosted-runner      | 0           | 1          | RUNTIME_ROOT_FULL |
+        | server             | 68719476736 | 0          | admitted          |
+        | server             | 0           | 0          | RUNTIME_ROOT_FULL |
+        | volume-workstation | 1           | 0          | admitted          |
+        | volume-workstation | 0           | 1          | RUNTIME_ROOT_FULL |
 
   Rule: the shared directories already there are judged before the first write
 
@@ -435,12 +418,12 @@ Feature: The admission of a run (application: admit, over the in-memory runtime 
     Background:
       Given the memory runtime marker of "/mnt/aos" reads "architect-os-runtime-root/v2\nenvironment=volume-workstation\n" on device 7
 
-    Scenario: both workstation floors apply to the command volume even when the account disk is full
+    Scenario: the command volume alone is measured, even when the account disk is full
       Given the memory runtime device 8 has "0" blocks of "1" bytes free
       When the runtime admission runs for the setting "/mnt/aos"
       Then the runtime admission admits the run "r000001"
       And the memory runtime path "/mnt/aos/run/r000001/home" remains a directory
-      And the runtime receipt names the environment "volume-workstation", the floors "1000" and "500", and the observations "1001" and "1001"
+      And the runtime receipt names the environment "volume-workstation", and the observations "1001" and "1001"
       And the runtime bootstrap binding selects a private volume home
 
     Scenario: a root on the account device is refused
@@ -460,10 +443,10 @@ Feature: The admission of a run (application: admit, over the in-memory runtime 
       When the runtime admission runs for the setting "/mnt/aos"
       Then the runtime admission is refused with "RUNTIME_SPACE_UNAVAILABLE"
 
-    Scenario: no fallback to the account when the volume is at its floor
-      Given the memory runtime device 7 has "1000" blocks of "1" bytes free
+    Scenario: no fallback to the account when the volume is full
+      Given the memory runtime device 7 has "0" blocks of "1" bytes free
       When the runtime admission runs for the setting "/mnt/aos"
-      Then the runtime admission is refused with "RUNTIME_ROOT_SPACE_LOW"
+      Then the runtime admission is refused with "RUNTIME_ROOT_FULL"
 
     Scenario: failing to create the private home rolls back the run
       Given the memory runtime path "/mnt/aos/run/r000001/home" cannot be made

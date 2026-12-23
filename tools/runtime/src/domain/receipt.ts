@@ -1,13 +1,8 @@
 // The receipt of an admission, written exclusively at `run/<id>/admission.json` before the command is dispatched. It is
 // the starting sample of step 4's measure, not a peak. It holds no environment variable, no argument, nothing of
-// stdin, no credential and no path: the kind of the command, the name of the environment, the policy, the floors, the
+// stdin, no credential and no path: the kind of the command, the name of the environment, the version of the policy, the
 // bound of each output channel of a session, and the two observations.
-import {
-  POLICY_VERSION,
-  type RuntimeProfile,
-  type OutputBound,
-  type Reserve,
-} from '#runtime/domain/policy.js';
+import { POLICY_VERSION, type EnvironmentName, type OutputBound } from '#runtime/domain/policy.js';
 import type { Observation } from '#runtime/domain/space.js';
 
 export const RECEIPT_SCHEMA = 'architect-os-runtime-receipt/v2';
@@ -28,8 +23,7 @@ export interface Receipt {
   readonly run: string;
   readonly admittedAt: Date;
   readonly command: CommandKind;
-  readonly environment: RuntimeProfile;
-  readonly reserve: Reserve;
+  readonly environment: EnvironmentName;
   /** The bound of each output channel of a session of this run. */
   readonly outputs: OutputBound;
   readonly root: Observation & { readonly inode: bigint };
@@ -44,11 +38,7 @@ export function receiptText(receipt: Receipt): string {
     admittedAt: receipt.admittedAt.toISOString(),
     command: receipt.command,
     environment: receipt.environment,
-    policy: { version: POLICY_VERSION, status: receipt.reserve.status },
-    floors: {
-      rootBytes: receipt.reserve.rootFloorBytes.toString(),
-      homeBytes: receipt.reserve.homeFloorBytes.toString(),
-    },
+    policy: { version: POLICY_VERSION },
     outputs: { maxBytesPerChannel: receipt.outputs.maxBytesPerChannel.toString() },
     observations: {
       root: {

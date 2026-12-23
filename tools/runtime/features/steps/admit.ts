@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import type { DataTable } from '@cucumber/cucumber';
 import { admit, type Admission } from '../../src/application/admit.js';
 import { MARKER_NAME } from '../../src/domain/marker.js';
-import type { AdmissionPolicy, Reserve } from '../../src/domain/policy.js';
+import type { AdmissionPolicy } from '../../src/domain/policy.js';
 import type { CommandKind } from '../../src/domain/receipt.js';
 import { MemoryRuntimeFilesystem } from '../../src/infrastructure/memory-runtime-filesystem.js';
 import { MemoryRootJanitor } from '../../src/infrastructure/memory-root-janitor.js';
@@ -18,20 +18,9 @@ function admitted(world: RuntimeWorld): Extract<Admission, { admitted: true }> {
   return result;
 }
 
-Given('a runtime admission policy for the scenarios', function (table: DataTable) {
-  const environments: Record<string, Reserve> = {};
-  for (const row of table.hashes()) {
-    environments[row['environment'] as string] = {
-      rootFloorBytes: BigInt(row['root floor'] as string),
-      homeFloorBytes: BigInt(row['home floor'] as string),
-      status: 'provisional',
-      basis: 'a reserve of these scenarios',
-      review: 'step 4',
-    };
-  }
+Given('a runtime admission policy for the scenarios', function () {
   this.state['policy'] = {
-    version: 2,
-    environments,
+    version: 3,
     outputs: {
       maxBytesPerChannel: 4096n,
       status: 'provisional',
@@ -329,15 +318,13 @@ Then('the memory runtime path {string} does not exist', function (path: string) 
 });
 
 Then(
-  'the runtime receipt names the environment {string}, the floors {string} and {string}, and the observations {string} and {string}',
-  function (environment: string, rootFloor: string, homeFloor: string, root: string, home: string) {
+  'the runtime receipt names the environment {string}, and the observations {string} and {string}',
+  function (environment: string, root: string, home: string) {
     const receipt = JSON.parse(admitted(this).receipt) as {
       environment: string;
-      floors: { rootBytes: string; homeBytes: string };
       observations: { root: { availableBytes: string }; home: { availableBytes: string } };
     };
     assert.equal(receipt.environment, environment);
-    assert.deepEqual(receipt.floors, { rootBytes: rootFloor, homeBytes: homeFloor });
     assert.equal(receipt.observations.root.availableBytes, root);
     assert.equal(receipt.observations.home.availableBytes, home);
   },

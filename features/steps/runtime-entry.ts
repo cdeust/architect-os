@@ -157,26 +157,12 @@ Given('a copy of the launcher with no node_modules and no dist, at a path that h
   for (const directory of upwards(copy)) {
     assert.ok(!existsSync(join(directory, 'node_modules')), `no node_modules in ${directory} nor above it`);
   }
-  // The floors of the copy: one byte, so that an admission does not depend on the free space of this machine.
-  setFloors(copy, '1', '1');
   // The trusted location of the copy: one directory, whose node is the Node of this suite.
   const trusted = scratch(this, 'trusted bin');
   symlinkSync(process.execPath, join(trusted, 'node'));
   writeFileSync(join(copy, NODE_LOCATIONS), `${trusted}\n`);
   this.state['launcherCopy'] = copy;
 });
-
-function setFloors(copy: string, root: string, home: string): void {
-  const file = join(copy, 'tools/runtime/admission.json');
-  const policy = JSON.parse(readFileSync(file, 'utf8')) as {
-    environments: Record<string, Record<string, string>>;
-  };
-  for (const reserve of Object.values(policy.environments)) {
-    reserve['rootFloorBytes'] = root;
-    reserve['homeFloorBytes'] = home;
-  }
-  writeFileSync(file, JSON.stringify(policy));
-}
 
 Given('a spy npm on the PATH of the launcher', function () {
   const spy = scratch(this, 'spy bin');
@@ -238,12 +224,11 @@ Given('the runtime root of the launcher is marked {string}', function (marker: s
   writeFileSync(join(launcher(this).root, MARKER), unescape(marker));
 });
 
-Given(
-  'the policy of the launcher copy has the root floor {string} and the home floor {string}',
-  function (root: string, home: string) {
-    setFloors(launcher(this).copy, root, home);
-  },
-);
+Given('the policy of the launcher copy still names the {string} of version 2', function (key: string) {
+  const file = join(launcher(this).copy, 'tools/runtime/admission.json');
+  const policy = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+  writeFileSync(file, JSON.stringify({ ...policy, [key]: {} }));
+});
 
 Given('the launcher copy holds a bundled Node which is {string}', function (kind: string) {
   const root = launcher(this).copy;
@@ -672,13 +657,11 @@ Then(
     const receipt = JSON.parse(text) as {
       environment: string;
       run: string;
-      floors: unknown;
       command: string;
     };
     assert.equal(receipt.environment, environment);
     assert.equal(receipt.command, kind);
     assert.equal(receipt.run, basename(run));
-    assert.deepEqual(receipt.floors, { rootBytes: '1', homeBytes: '1' });
     const { root, work } = launcher(this);
     for (const absent of [
       'a b',

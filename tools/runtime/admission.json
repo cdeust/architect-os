@@ -1,29 +1,6 @@
 {
-  "description": "The admission of a run (docs/design/orchestration-fable-5-2.md §14, « Un seul lieu d'écriture, imposé par l'hôte »): for each environment an installer may name in the marker of a runtime root, the free bytes, available to an unprivileged caller, that the filesystem of the root and the filesystem of the command home (the root volume for volume-workstation, the account home otherwise) must each hold strictly above before a run starts; the bound of each output channel a host captures of a session; and how long the admission keeps what runs leave. Floors are canonical positive decimal strings of bytes. They are initial operating choices of the reviewer of another provider, adopted by the maintainer on 19 November 2026; no measured safe threshold stands behind them. A floor decides whether work starts; passing it does not guarantee that the run finishes with space left.",
-  "version": 2,
-  "environments": {
-    "workstation": {
-      "rootFloorBytes": "34359738368",
-      "homeFloorBytes": "2147483648",
-      "status": "provisional",
-      "basis": "32 GiB on the volume of the root, 2 GiB on the volume of the home. Decision of the owner on 24 November 2026: the workstation works on the volume of the root, and the disk of the account is not what limits a run. Since the session writes were confined under the root (brick 1b), a run writes nothing on the account filesystem; the 16 GiB reserve chosen on 19 November stopped every command of the workstation on 24 November while the root had more than a terabyte free. The small reserve that remains is the one of a hosted runner. For volume-workstation the command home is inside the run, so both reserves apply to the root filesystem.",
-      "review": "step 4: the peaks measured by repeated samples of free space during a step, a gate and two overlapping runs replace this operating choice"
-    },
-    "hosted-runner": {
-      "rootFloorBytes": "4294967296",
-      "homeFloorBytes": "2147483648",
-      "status": "provisional",
-      "basis": "4 GiB on the working filesystem, 2 GiB on the account filesystem. An ephemeral runner serves one job and protects no interactive workstation; the account filesystem is protected independently when it is separate. Assumed, not verified: both pinned images exceed these figures at each admission, after host packages and dependencies are installed; the first CI run that admits through the entry verifies it.",
-      "review": "step 4: the peaks measured by repeated samples of free space during a step, a gate and two overlapping runs replace this operating choice"
-    },
-    "server": {
-      "rootFloorBytes": "68719476736",
-      "homeFloorBytes": "17179869184",
-      "status": "provisional",
-      "basis": "64 GiB on the volume of the root, 16 GiB on the volume of the home. A provisioning assumption of a persistent host with several sessions: twice the working-volume reserve of the workstation, and its account-volume reserve. The multiplier is an operating choice; no server observation nor measured concurrency factor stands behind it.",
-      "review": "step 4: the peaks measured by repeated samples of free space during a step, a gate and two overlapping runs replace this operating choice"
-    }
-  },
+  "description": "The admission of a run (docs/design/orchestration-fable-5-2.md §14, « Un seul lieu d'écriture, imposé par l'hôte »): the bound of each output channel a host captures of a session, and how long the admission keeps what runs leave. Each is a canonical positive decimal string. No free space is asked for beforehand: a run starts as long as the filesystem of the root has a free byte, the receipt says how many it had, and the record of a retired run says how many it left (docs/design/journal/427.md).",
+  "version": 3,
   "outputs": {
     "maxBytesPerChannel": "67108864",
     "status": "provisional",

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ENVIRONMENTS, reserveOf, type AdmissionPolicy } from '../../src/domain/policy.js';
+import type { AdmissionPolicy } from '../../src/domain/policy.js';
 import { decodePolicy, type DecodedPolicy } from '../../src/infrastructure/policy-file.js';
 import { Given, kept, POLICY_PATH, Then, When, type RuntimeWorld } from './support.js';
 
@@ -29,15 +29,6 @@ Then('the runtime admission policy is accepted with version {int}', function (ve
 });
 
 Then(
-  'the runtime reserve of {string} has a root floor of {string} bytes and a home floor of {string} bytes',
-  function (name: string, root: string, home: string) {
-    const reserve = accepted(this).environments[name as (typeof ENVIRONMENTS)[number]];
-    assert.equal(reserve.rootFloorBytes, BigInt(root));
-    assert.equal(reserve.homeFloorBytes, BigInt(home));
-  },
-);
-
-Then(
   'the runtime output bound is {string} bytes per channel, provisional, with a basis, and a review that names step 4',
   function (bytes: string) {
     const { outputs } = accepted(this);
@@ -59,17 +50,6 @@ Then(
     assert.match(retention.review, /step 4/);
   },
 );
-
-Then('every runtime reserve is provisional, with a basis, and a review that names step 4', function () {
-  const policy = accepted(this);
-  assert.deepEqual(Object.keys(policy.environments), [...ENVIRONMENTS]);
-  for (const name of ENVIRONMENTS) {
-    const reserve = policy.environments[name];
-    assert.equal(reserve.status, 'provisional', name);
-    assert.ok(reserve.basis.length > 40, `${name}: the basis says why`);
-    assert.match(reserve.review, /^step 4: /, name);
-  }
-});
 
 Given('a copy of the committed runtime admission policy', function () {
   this.state['policyCopy'] = JSON.parse(readFileSync(POLICY_PATH, 'utf8')) as Record<string, unknown>;
@@ -97,25 +77,8 @@ Then('the runtime policy copy is rejected at {string}', function (field: string)
 });
 
 Then(
-  'the runtime admission policy copy is accepted, with the server floors {int} and {int} bytes',
-  function (root: number, home: number) {
-    const reserve = accepted(this).environments.server;
-    assert.equal(reserve.rootFloorBytes, BigInt(root));
-    assert.equal(reserve.homeFloorBytes, BigInt(home));
+  'the runtime admission policy copy is accepted, with the output bound {word} bytes',
+  function (bound: string) {
+    assert.equal(accepted(this).outputs.maxBytesPerChannel, BigInt(bound));
   },
 );
-
-Then(
-  'the runtime admission policy copy is accepted, with the workstation root floor {word} bytes',
-  function (floor: string) {
-    assert.equal(accepted(this).environments.workstation.rootFloorBytes, BigInt(floor));
-  },
-);
-
-Then('the volume workstation uses the workstation reserve', function () {
-  const policy = accepted(this);
-  assert.deepEqual(reserveOf(policy, 'volume-workstation'), {
-    name: 'volume-workstation',
-    reserve: policy.environments.workstation,
-  });
-});

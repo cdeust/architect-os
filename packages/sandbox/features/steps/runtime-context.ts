@@ -80,8 +80,7 @@ function create(root: string, name: string): Context {
       admittedAt: '2026-11-21T00:00:00.000Z',
       command: 'other',
       environment: 'hosted-runner',
-      policy: { version: 2, status: 'provisional' },
-      floors: { rootBytes: '4294967296', homeBytes: '2147483648' },
+      policy: { version: 3 },
       outputs: { maxBytesPerChannel: '67108864' },
       observations: {
         root: { device: String(stat.dev), inode: String(stat.ino), availableBytes: '9000000000' },

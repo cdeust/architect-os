@@ -5,12 +5,12 @@ Feature: The admission as a command (main.ts: what the shell entry aos reads of 
   The policy is the committed file of the launcher checkout.
 
   Scenario: an admitted run prints its identifier alone and exits 0
-    Given a runtime command over a memory root marked "workstation" with room, and the policy text with floors of "1" byte
+    Given a runtime command over a memory root marked "workstation" with room, and the committed policy text
     When the runtime command runs with the operands "/mnt/aos npm"
     Then the runtime command exits 0, printing "r000001\n" on stdout and "" on stderr
 
   Scenario Outline: the runtime command with <operands> is refused with <code>
-    Given a runtime command over a memory root marked "<environment>" with room, and the policy text with floors of "1" byte
+    Given a runtime command over a memory root marked "<environment>" with room, and the committed policy text
     When the runtime command runs with the operands "<operands>"
     Then the runtime command exits 2, printing "" on stdout and "aos: <code>\n" on stderr
 
@@ -27,7 +27,7 @@ Feature: The admission as a command (main.ts: what the shell entry aos reads of 
       | laptop      | /mnt/aos npm           | RUNTIME_ENVIRONMENT_UNKNOWN |
 
   Scenario Outline: the runtime command admits a command of the kind <kind>
-    Given a runtime command over a memory root marked "workstation" with room, and the policy text with floors of "1" byte
+    Given a runtime command over a memory root marked "workstation" with room, and the committed policy text
     When the runtime command runs with the operands "/mnt/aos <kind>"
     Then the runtime command exits 0, printing "r000001\n" on stdout and "" on stderr
 
@@ -39,13 +39,13 @@ Feature: The admission as a command (main.ts: what the shell entry aos reads of 
       | other |
 
   Scenario: a shared directory that becomes a link after it was judged is refused, and no run is printed for the shell entry to dispatch
-    Given a runtime command over a memory root marked "workstation" with room, and the policy text with floors of "1" byte
+    Given a runtime command over a memory root marked "workstation" with room, and the committed policy text
     And the shared directory "/mnt/aos/run" of the memory root of the runtime command becomes a link between the two passes
     When the runtime command runs with the operands "/mnt/aos npm"
     Then the runtime command exits 2, printing "" on stdout and "aos: RUNTIME_ROOT_UNSAFE\n" on stderr
 
   Scenario: an empty operand is the setting required
-    Given a runtime command over a memory root marked "workstation" with room, and the policy text with floors of "1" byte
+    Given a runtime command over a memory root marked "workstation" with room, and the committed policy text
     When the runtime command runs with an empty root and the kind "npm"
     Then the runtime command exits 2, printing "" on stdout and "aos: RUNTIME_ROOT_REQUIRED\n" on stderr
 
@@ -58,7 +58,7 @@ Feature: The admission as a command (main.ts: what the shell entry aos reads of 
       | form              | text                            |
       | unreadable        | unreadable                      |
       | not JSON          | "{"                             |
-      | with a zero floor | with floors of "0" byte         |
+      | of version 2      | "{\"version\":2}"               |
 
   Scenario: a failure nobody foresaw exits 3
     Given a runtime command whose filesystem throws when it inspects a root
@@ -66,7 +66,7 @@ Feature: The admission as a command (main.ts: what the shell entry aos reads of 
     Then the runtime command exits 3, printing "" on stdout and "aos: RUNTIME_UNEXPECTED\n" on stderr
 
   Scenario: the runtime command admits a marked root on the host and writes its receipt there
-    Given a runtime command over a scratch root on the host marked "hosted-runner", and the policy text with floors of "1" byte
+    Given a runtime command over a scratch root on the host marked "hosted-runner", and the committed policy text
     When the runtime command runs with the scratch root and the kind "npx" as its operands
     Then the runtime command exits 0, and the receipt of the run it prints names "hosted-runner", the kind "npx" and the device of the scratch root
 
@@ -100,17 +100,16 @@ Feature: The admission as a command (main.ts: what the shell entry aos reads of 
       | RUNTIME_MARKER_INVALID      |
       | RUNTIME_ENVIRONMENT_UNKNOWN |
       | RUNTIME_SPACE_UNAVAILABLE   |
-      | RUNTIME_ROOT_SPACE_LOW      |
-      | RUNTIME_HOME_SPACE_LOW      |
+      | RUNTIME_ROOT_FULL           |
       | RUNTIME_SETUP_FAILED        |
     And the shell entry aos refuses with "USAGE", "RUNTIME_ROOT_REQUIRED", "RUNTIME_NODE_MISSING" and "RUNTIME_NODE_UNSUPPORTED", the first four of that list, in its order
 
   Scenario: the bootstrap obtains a physical binding and receipt
-    Given a runtime command over a scratch root on the host marked "hosted-runner", and the policy text with floors of "1" byte
+    Given a runtime command over a scratch root on the host marked "hosted-runner", and the committed policy text
     When the runtime bootstrap requests a binding with the internal flag "1"
     Then the output carries the physical run identity and all issued receipt bytes
 
   Scenario: any other internal flag preserves the public output
-    Given a runtime command over a scratch root on the host marked "hosted-runner", and the policy text with floors of "1" byte
+    Given a runtime command over a scratch root on the host marked "hosted-runner", and the committed policy text
     When the runtime bootstrap requests a binding with the internal flag "0"
     Then the runtime command exits 0, and the receipt of the run it prints names "hosted-runner", the kind "npm" and the device of the scratch root
