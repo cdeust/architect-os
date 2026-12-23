@@ -37,6 +37,7 @@ Feature: the Claude reviews run from the files of the default branch
       | claude-security-review.yml | workflow_run                    |
       | claude.yml                 | issue_comment issues            |
       | codebase-scan-part.yml     | workflow_call                   |
+      | codebase-scan-publish.yml  | workflow_call                   |
       | codebase-scan-report.yml   | workflow_call                   |
       | delivery-witness.yml       | workflow_dispatch               |
       | gate-push.yml              | push workflow_dispatch          |
@@ -169,13 +170,20 @@ Feature: the Claude reviews run from the files of the default branch
       | codebase-scan-report.yml   | that any workflow of main may ask for                   |
       | codebase-scan-report.yml   | that takes the findings as an input                     |
       | codebase-scan-report.yml   | whose verdicts leave with the findings                  |
-      | codebase-scan-report.yml   | that publishes two parts of an area at once             |
-      | codebase-scan-report.yml   | that drops a part that waits to be published            |
+      | codebase-scan-report.yml   | that puts the verdicts in the environment of a step     |
+      | codebase-scan-report.yml   | that puts every output of the judge in the environment of a step |
+      | codebase-scan-report.yml   | that gives the verdicts as an input                     |
       | codebase-scan-report.yml   | that asks the model again though another run read the part |
       | codebase-scan-report.yml   | that may leave out the question whether another run read the part |
       | codebase-scan-report.yml   | that publishes without a verdict                        |
       | codebase-scan-report.yml   | that asks the second session about nothing              |
       | codebase-scan-report.yml   | that waits for an answer when there is nothing to judge |
+      | codebase-scan-publish.yml  | started by a pull request event too                     |
+      | codebase-scan-publish.yml  | that any workflow of main may ask for                   |
+      | codebase-scan-publish.yml  | that takes the findings as an input                     |
+      | codebase-scan-publish.yml  | that takes the verdicts as an input                     |
+      | codebase-scan-publish.yml  | that publishes two parts of an area at once             |
+      | codebase-scan-publish.yml  | that drops a part that waits to be published            |
       | pull-request-delivery.yml  | that exposes the delivery key to the shell              |
       | pull-request-delivery.yml  | that grants content writes to the stage App             |
       | pull-request-delivery.yml  | that covers every installed repository                  |

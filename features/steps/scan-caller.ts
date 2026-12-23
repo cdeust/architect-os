@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 
 /**
- * Who starts the recurring scan, and the one way a finding travels (docs/design/journal/421.md); and the
- * broken copies of its three files: the choice of the parts, the reading of one, the publication of what it found.
+ * Who starts the recurring scan, and the one way a finding travels (docs/design/journal/421.md); and the broken copies
+ * of its four files: the choice of the parts, the reading of one, the judgement and the publication of what it found.
  */
 
 interface Job {
@@ -30,6 +30,7 @@ interface Document {
 export const SCAN = 'codebase-scan.yml';
 export const SCAN_PART = 'codebase-scan-part.yml';
 export const SCAN_REPORT = 'codebase-scan-report.yml';
+export const SCAN_PUBLISH = 'codebase-scan-publish.yml';
 /** The step of the choice that a rerun of all the jobs has more than the first attempt. */
 export const OLD_COMMIT = 'Refuse to read again a commit main has left';
 export const callOf = (file: string): string => `./.github/workflows/${file}`;
@@ -85,9 +86,11 @@ function expressions(value: unknown, key = ''): string[] {
     ? Object.entries(value).flatMap(([name, held]) => expressions(held, name))
     : [];
 }
-/** Those that read the job or the step that found the flaws, or a whole context that holds them. */
-const naming = (doc: Document): string[] =>
-  expressions(doc).filter((text) => /\b(?:needs|steps)\b\s*(?:\.\s*(?:scan|pack)\b|(?!\s*\.))/i.test(text));
+/** Those that read one of these jobs or steps, or a whole context that holds them. */
+const naming = (doc: Document, ...ids: string[]): string[] => {
+  const held = new RegExp(`\\b(?:needs|steps)\\b\\s*(?:\\.\\s*(?:${ids.join('|')})\\b|(?!\\s*\\.))`, 'i');
+  return expressions(doc).filter((text) => held.test(text));
+};
 
 /** From main alone, by its schedule or by hand; every part that is due, side by side, each by the same called file. */
 export function checkScanCaller(doc: Document, main: string): void {
@@ -182,7 +185,7 @@ export function checkScanPart(doc: Document, main: string): void {
     ['report', "needs.report.outputs.alerts != '' && needs.report.outputs.alerts != '[]'"],
   );
   assert.deepEqual(
-    naming(doc),
+    naming(doc, 'scan', 'pack'),
     // The path of the file the action wrote, for the step that packs what it holds, is no text of it.
     [
       ANSWER,
@@ -202,31 +205,34 @@ export function checkScanPart(doc: Document, main: string): void {
   delete report!.secrets;
 }
 
+/** What the publication gives back, from the job of the file it goes through. */
+const published = (job: string) => ({
+  alerts: {
+    description: 'The numbers of the new alerts, as a JSON list',
+    value: `\${{ jobs.${job}.outputs.alerts }}`,
+  },
+  again: {
+    description: 'Whether the part has to be read again, true or false',
+    value: `\${{ jobs.${job}.outputs.again }}`,
+  },
+});
+
 /**
- * The called file: started by the scan of main alone; the candidates come as a secret, and what its job of the model
- * gives the next holds no text of them.
+ * The called file: started by the scan of main alone; the candidates come as a secret, and the verdicts, which say how
+ * many there were, leave as one.
  */
 export function checkScanReport(doc: Document, main: string): void {
   assert.deepEqual(doc.on, {
     workflow_call: {
       inputs: { ...INPUTS, none: NONE },
       secrets: { CANDIDATES: { required: true }, CLAUDE_CODE_OAUTH_TOKEN: { required: true } },
-      outputs: {
-        alerts: {
-          description: 'The numbers of the new alerts, as a JSON list',
-          value: '${{ jobs.publish.outputs.alerts }}',
-        },
-        again: {
-          description: 'Whether the part has to be read again, true or false',
-          value: '${{ jobs.publish.outputs.again }}',
-        },
-      },
+      outputs: published('publish'),
     },
   });
   const { validate, publish, ...others } = doc.jobs;
   assert.deepEqual(others, {}, 'the report holds another job');
   assert.equal(validate?.if, fromScan(main), 'another workflow may ask for the report');
-  assert.deepEqual([validate.name, publish?.name, publish?.needs], ['Validate', 'Publish', 'validate']);
+  assert.equal(validate.name, 'Validate');
   assertAdmitted(validate);
   const [session, judged] = ['validation', 'judge'].map((id) =>
     validate.steps?.find((step) => step.id === id),
@@ -237,19 +243,57 @@ export function checkScanReport(doc: Document, main: string): void {
     read: '${{ steps.due.outputs.read }}',
     verdicts: '${{ steps.judge.outputs.verdicts }}',
   });
-  assert.equal(publish?.if, "needs.validate.outputs.read == 'true'");
-  assert.deepEqual(publish?.outputs, {
+  assert.deepEqual(
+    { ...publish },
+    {
+      name: 'Publish',
+      needs: 'validate',
+      if: "needs.validate.outputs.read == 'true'",
+      permissions: { actions: 'read', contents: 'read', 'security-events': 'write' },
+      uses: callOf(SCAN_PUBLISH),
+      with: PASSED,
+      secrets: {
+        CANDIDATES: '${{ secrets.CANDIDATES }}',
+        VERDICTS: '${{ needs.validate.outputs.verdicts }}',
+      },
+    },
+  );
+  assert.deepEqual(
+    naming(doc, 'validate', 'validation', 'judge'),
+    [
+      'steps.judge.outputs.verdicts',
+      'steps.validation.outputs.execution_file',
+      publish!.if,
+      'needs.validate.outputs.verdicts',
+    ],
+    'the verdicts travel another way than the masked one',
+  );
+  // Held above to the letter: what is left names the subscription in the job of the model alone.
+  delete (doc.on['workflow_call'] as Record<string, unknown>)['secrets'];
+}
+
+/** The publication, called by the report in a run of the scan of main: both lists come as secrets. */
+export function checkScanPublish(doc: Document, main: string): void {
+  assert.deepEqual(doc.on, {
+    workflow_call: {
+      inputs: INPUTS,
+      secrets: { CANDIDATES: { required: true }, VERDICTS: { required: true } },
+      outputs: published('alerts'),
+    },
+  });
+  const { alerts, ...others } = doc.jobs;
+  assert.deepEqual(others, {}, 'the publication holds another job');
+  assert.equal(alerts?.if, fromScan(main), 'another workflow may ask for the publication');
+  assert.deepEqual(alerts.outputs, {
     alerts: '${{ steps.publish.outputs.alerts }}',
     again: '${{ steps.publish.outputs.again }}',
   });
   // Two parts of an area write the same analysis: one after the other, and none of those that wait is dropped.
-  assert.deepEqual(publish.concurrency, {
+  assert.deepEqual(alerts.concurrency, {
     group: 'codebase-scan-publish-${{ inputs.area }}',
     'cancel-in-progress': false,
     queue: 'max',
   });
-  // Held above to the letter: what is left names the subscription in the job of the model alone.
-  delete (doc.on['workflow_call'] as Record<string, unknown>)['secrets'];
 }
 
 /** The check of each file of the scan, by its name. */
@@ -257,6 +301,7 @@ export const SCAN_CHECKS: Record<string, (doc: Document, main: string) => void> 
   [SCAN]: checkScanCaller,
   [SCAN_PART]: checkScanPart,
   [SCAN_REPORT]: checkScanReport,
+  [SCAN_PUBLISH]: checkScanPublish,
 };
 
 const at = (yaml: string, find: string, replace: string): string => {
@@ -265,6 +310,7 @@ const at = (yaml: string, find: string, replace: string): string => {
 };
 const HOLD_ENV = '          ALERTS: ${{ needs.report.outputs.alerts }}\n';
 const PART_INPUT = '    with:\n      part: ${{ inputs.part }}\n';
+const PACKED = '        run: python3 -I .github/claude-scan/report.py judge\n';
 
 export const SCAN_BREAKS: Record<string, (yaml: string) => string> = {
   'that scans another branch': (yaml) => at(yaml, " && github.ref == 'refs/heads/main'", ''),
@@ -326,4 +372,20 @@ export const SCAN_BREAKS: Record<string, (yaml: string) => string> = {
       '    secrets:\n      CANDIDATES:\n        required: true\n',
       '      candidates:\n        type: string\n    secrets:\n',
     ),
+  'that takes the verdicts as an input': (yaml) =>
+    at(
+      yaml,
+      'required: true\n      VERDICTS:\n        required: true\n',
+      'required: true\n    # verdicts\n',
+    ).replace('    secrets:\n', '      verdicts:\n        type: string\n    secrets:\n'),
+  'that puts the verdicts in the environment of a step': (yaml) =>
+    at(
+      yaml,
+      PACKED,
+      `${PACKED}      - env:\n          HELD: \${{ steps.judge.outputs.verdicts }}\n        run: 'true'\n`,
+    ),
+  'that puts every output of the judge in the environment of a step': (yaml) =>
+    at(yaml, PACKED, `${PACKED}      - env:\n          HELD: \${{ toJSON(steps) }}\n        run: 'true'\n`),
+  'that gives the verdicts as an input': (yaml) =>
+    at(yaml, PART_INPUT, PART_INPUT.replace('inputs.part', 'needs.validate.outputs.verdicts')),
 };

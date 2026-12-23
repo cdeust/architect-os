@@ -608,7 +608,7 @@ const withEarlier = (
     'actions/runs/899': [ok({ id: 899 })],
     'actions/runs/899/jobs': jobsThatEnded(
       ['steps 1 / Hold', 'failure'],
-      ['steps 2 / Report / Publish', 'success'],
+      ['steps 2 / Report / Publish / Alerts', 'success'],
       ['steps 2 / Hold', 'success'],
     ),
   };
@@ -645,24 +645,24 @@ const FORGES: Record<string, (scene: Scene) => Record<string, Answer[]>> = {
   'the run that gave that alert could not tell the owner': (scene) => ({
     ...withEarlier(scene),
     'actions/runs/899/jobs': jobsThatEnded(
-      ['steps 1 / Report / Publish', 'success'],
+      ['steps 1 / Report / Publish / Alerts', 'success'],
       ['steps 1 / Hold', 'success'],
-      ['steps 2 / Report / Publish', 'success'],
+      ['steps 2 / Report / Publish / Alerts', 'success'],
       ['steps 2 / Hold', 'failure'],
     ),
   }),
   'the run that gave that alert told the owner of an attempt before alone': (scene) => ({
     ...withEarlier(scene),
     'actions/runs/899/jobs': jobsThatEnded(
-      ['steps 2 / Report / Publish', 'success'],
+      ['steps 2 / Report / Publish / Alerts', 'success'],
       ['steps 2 / Hold', 'success'],
-      ['steps 2 / Report / Publish', 'failure'],
+      ['steps 2 / Report / Publish / Alerts', 'failure'],
       ['steps 2 / Hold', 'skipped'],
     ),
   }),
   'the run that gave that alert stopped before it told the owner': (scene) => ({
     ...withEarlier(scene),
-    'actions/runs/899/jobs': jobsThatEnded(['steps 2 / Report / Publish', 'success']),
+    'actions/runs/899/jobs': jobsThatEnded(['steps 2 / Report / Publish / Alerts', 'success']),
   }),
   'GitHub no longer has the run that gave that alert': (scene) => ({
     ...withEarlier(scene),
@@ -704,6 +704,10 @@ const FORGES: Record<string, (scene: Scene) => Record<string, Answer[]>> = {
   'GitHub does not know the upload at once': () => ({
     ...first,
     'code-scanning/sarifs/one-upload': [NOT_FOUND, COMPLETE],
+  }),
+  'GitHub leaves the first call without an answer': () => ({
+    ...first,
+    'code-scanning/analyses': [{}, NOT_FOUND],
   }),
   'GitHub answers each call later': () =>
     Object.fromEntries(Object.entries(first).map(([path, answers]) => [path, [...LATER, ...answers]])),
@@ -1038,36 +1042,76 @@ import importlib.util, json, sys, time
 spec = importlib.util.spec_from_file_location("report", sys.argv[1])
 report = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(report)
-time.time = lambda: 1000
-rest = iter(report.UNSAID_SECONDS)
-asked = [report.pause(int(sys.argv[2]), json.loads(sys.argv[3]), sys.argv[4], rest) for _ in range(int(sys.argv[5]))]
+clock = [1000]
+time.time = time.monotonic = lambda: clock[0]
+patience, asked = report.Patience(), []
+for status, headers, text in json.loads(sys.argv[2]):
+    asked.append(patience.pause(status, headers, text))
+    clock[0] += asked[-1] or 0
 print(json.dumps(asked))
 `;
 Then(
   /^a call that ends with status (\d+) and (.+) is made again after (\d+) seconds$/,
   function (status: string, headers: string, seconds: string) {
-    assert.deepEqual(pausesOf(status, headers), [Number(seconds)]);
+    assert.deepEqual(pausesOf([Number(status), headers]), [Number(seconds)]);
   },
 );
 const LIMIT = JSON.stringify({
   message: 'You have exceeded a secondary rate limit. Please wait a few minutes.',
 });
+const NO_TIME = '{"x-ratelimit-remaining": "9"}';
 Then(
   /^a call that meets a limit without a time, with status (\d+), is made again after "(.+)" seconds, then no more$/,
   function (status: string, seconds: string) {
     const waits = seconds.split(' ').map(Number);
-    assert.deepEqual(pausesOf(status, '{"x-ratelimit-remaining": "9"}', LIMIT, waits.length + 1), [
-      ...waits,
-      null,
-    ]);
+    const refused: Refused = [Number(status), NO_TIME, LIMIT];
+    assert.deepEqual(pausesOf(...Array<Refused>(waits.length + 1).fill(refused)), [...waits, null]);
   },
 );
-Then(/^a call that ends with status (\d+) and (.+) is not made again$/, function (status, headers) {
-  assert.deepEqual(pausesOf(status as string, headers as string), [null]);
+/** What GitHub answers a call that goes on failing, and the waits: `null` is the end. */
+const LASTING: Record<string, { refusals: Refused[]; waits: (number | null)[] }> = {
+  'a limit that says when, each time': {
+    refusals: Array<Refused>(5).fill([403, '{"retry-after": "900"}', LIMIT]),
+    waits: [900, 900, 900, 900, null],
+  },
+  'limits that say when and limits that do not': {
+    refusals: [
+      [403, '{"retry-after": "900"}', LIMIT],
+      [429, NO_TIME],
+      [403, '{"retry-after": "1500"}', LIMIT],
+      [403, NO_TIME, LIMIT],
+      [429, '{"retry-after": "1021"}'],
+      [429, '{"retry-after": "1020"}'],
+      [429, NO_TIME],
+    ],
+    waits: [900, 60, 1500, 120, null, 1020, null],
+  },
+  'a limit that ends past the hour': { refusals: [[403, '{"retry-after": "3601"}']], waits: [null] },
+  'no answer, 900 times': {
+    refusals: Array<Refused>(901).fill([0, '{}']),
+    waits: [...Array<number>(900).fill(4), null],
+  },
+  'the limit of the hour, then one without a time': {
+    refusals: [
+      [403, '{"x-ratelimit-remaining": "0", "x-ratelimit-reset": "4599"}'],
+      ...Array<Refused>(7).fill([429, NO_TIME]),
+    ],
+    waits: [3600, 60, 120, 240, 480, 960, 1740, null],
+  },
+};
+Then(/^a call that meets (.+) waits for GitHub an hour in all, then no more$/, function (what: string) {
+  const lasting = LASTING[what];
+  assert.ok(lasting !== undefined, `nothing GitHub answers is named "${what}"`);
+  assert.deepEqual(pausesOf(...lasting.refusals), lasting.waits);
 });
-/** The pause after each of `count` answers alike. */
-function pausesOf(status: string, headers: string, text = '{}', count = 1): unknown {
-  const args = ['-I', '-B', '-c', PAUSE, SCRIPT, status, headers, text, String(count)];
+Then(/^a call that ends with status (\d+) and (.+) is not made again$/, function (status, headers) {
+  assert.deepEqual(pausesOf([Number(status), headers as string]), [null]);
+});
+type Refused = [status: number, headers: string, text?: string];
+/** The pause after each of the answers of one call, on a clock that the pauses alone move. */
+function pausesOf(...refusals: Refused[]): unknown {
+  const answers = refusals.map(([status, headers, text = '{}']) => [status, JSON.parse(headers), text]);
+  const args = ['-I', '-B', '-c', PAUSE, SCRIPT, JSON.stringify(answers)];
   const { stdout, stderr } = spawnSync('python3', args, { encoding: 'utf8' });
   assert.equal(stderr, '');
   return JSON.parse(stdout);

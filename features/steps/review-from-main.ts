@@ -19,7 +19,7 @@ import type { DataTable } from '@cucumber/cucumber';
 import { parse } from 'yaml';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 import { BANDS_BREAKS, checkBandsCaller } from './bands-caller.js';
-import { SCAN_BREAKS, SCAN_CHECKS, SCAN_REPORT } from './scan-caller.js';
+import { SCAN_BREAKS, SCAN_CHECKS, SCAN_PUBLISH, SCAN_REPORT } from './scan-caller.js';
 import { assertBuildCaller, assertBuildDelivery } from './build-jobs.js';
 import {
   type ReviewResolver,
@@ -660,7 +660,11 @@ function eventsOfPrivileged(files: Record<string, string>): Record<string, strin
     else if (file === PULL_REQUEST_DELIVERY) assertPullRequestDelivery(doc);
     else if (file === INTENT_DELIVERY) assertIntentCaller(doc);
     else if (delivery) assertDelivery(doc, file === STAGE_DELIVERY);
-    const others: Record<string, string[]> = { [MERGE_CHAIN]: [VERDICT_KEY], [SCAN_REPORT]: ['CANDIDATES'] };
+    const others: Record<string, string[]> = {
+      [MERGE_CHAIN]: [VERDICT_KEY],
+      [SCAN_REPORT]: ['CANDIDATES'],
+      [SCAN_PUBLISH]: ['CANDIDATES', 'VERDICTS'],
+    };
     const stored = delivery ? [DELIVERY_KEY] : (others[file] ?? []);
     assert.deepEqual(credentials, stored, `${file} names an unexpected credential`);
     if (file === MERGE_CHAIN) assertVerdictKey(file, doc);

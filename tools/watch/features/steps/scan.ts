@@ -30,7 +30,7 @@ const WORKFLOW = 'codebase-scan.yml';
 /** As the workflow writes them, and not as the code under test says: `codebase-scan-workflow.feature` holds both to it. */
 const SCAN = 'Scan';
 const SCAN_STEP = 'Ask Claude to read the part';
-const PUBLISH = 'Report / Publish';
+const PUBLISH = 'Report / Publish / Alerts';
 const UNSENT = 'Unsent';
 const WHOLE = 'Whole';
 const HOSTED = {

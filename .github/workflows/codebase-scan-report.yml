@@ -1,9 +1,8 @@
 # The second half of one part of the recurring scan (codebase-scan-part.yml, docs/design/journal/421.md): a
-# session that did not write the findings judges them, then a script without a model publishes those it confirmed as
-# code scanning alerts.
+# session that did not write the findings judges them, then codebase-scan-publish.yml publishes those it confirmed.
 #
 # A file of its own for one reason: a value given to a called workflow under `secrets` is masked in every log of its
-# jobs, and the output of a job is not. The verdicts hold a rank, a word and a number: nothing of a finding.
+# jobs, and the output of a job is not.
 name: codebase-scan-report
 
 on:
@@ -162,51 +161,21 @@ jobs:
           NONE: ${{ inputs.none }}
         run: python3 -I .github/claude-scan/report.py judge
 
-  # The only job that writes: no model, and a script of the commit of the run that trusts neither answer. Started again
-  # alone, it asks no model and gives the same alerts, or sends nothing when the area was published at a later commit.
+  # The verdicts say how many flaws were proposed, confirmed and refuted: they go the way of the candidates, as a secret
+  # of one more called file. Given to a step from the output of a job, they were in the log of its environment.
   publish:
     name: Publish
     needs: validate
     if: needs.validate.outputs.read == 'true'
-    runs-on: ubuntu-24.04
-    # A limit of GitHub lasts an hour at most, and is waited for ("Rate limits for the REST API", docs.github.com).
-    timeout-minutes: 120
     permissions:
       actions: read # whether an earlier reading left its alerts in the queue of the owner
       contents: read
       security-events: write # the alerts of code scanning
-    outputs:
-      alerts: ${{ steps.publish.outputs.alerts }}
-      again: ${{ steps.publish.outputs.again }}
-    # Two parts of an area add to the same analysis, which the second reads after the first wrote it. source: `queue:
-    # max` keeps up to 100 of them in line, cancels none ("Control the concurrency of workflows and jobs",
-    # docs.github.com); a part past them is not published, so it is due again the next day.
-    concurrency:
-      group: codebase-scan-publish-${{ inputs.area }}
-      cancel-in-progress: false
-      queue: max
-    steps:
-      - name: Refuse a run with debug logging
-        if: runner.debug == '1'
-        run: exit 1
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 1
-          persist-credentials: false
-      - name: Read the files of the part
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ${{ inputs.list }}
-          path: ${{ runner.temp }}/scan
-      - name: Publish the confirmed findings as alerts
-        id: publish
-        env:
-          CANDIDATES: ${{ secrets.CANDIDATES }}
-          VERDICTS: ${{ needs.validate.outputs.verdicts }}
-          PARTS: ${{ runner.temp }}/scan/scan-parts.json
-          PART: ${{ inputs.part }}
-          AREA: ${{ inputs.area }}
-          GH_TOKEN: ${{ github.token }}
-        run: python3 -I .github/claude-scan/report.py publish
+    uses: ./.github/workflows/codebase-scan-publish.yml
+    with:
+      part: ${{ inputs.part }}
+      area: ${{ inputs.area }}
+      list: ${{ inputs.list }}
+    secrets:
+      CANDIDATES: ${{ secrets.CANDIDATES }}
+      VERDICTS: ${{ needs.validate.outputs.verdicts }}

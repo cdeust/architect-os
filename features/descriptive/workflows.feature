@@ -16,6 +16,7 @@ Feature: GitHub workflows
       | codebase-scan.yml          |
       | codebase-scan-part.yml     |
       | codebase-scan-report.yml   |
+      | codebase-scan-publish.yml  |
       | bench-sandbox.yml          |
       | broker-live.yml            |
       | claude-review.yml          |
@@ -587,6 +588,7 @@ Feature: GitHub workflows
       | codebase-scan.yml |
       | codebase-scan-part.yml |
       | codebase-scan-report.yml |
+      | codebase-scan-publish.yml |
       | watch.yml         |
       | bench-sandbox.yml |
       | stage-delivery.yml |

@@ -233,6 +233,7 @@ Feature: the script that turns what a scan found into code scanning alerts
       | another tool and another area have alerts                              | [7]    | read again |
       | the area has 1000 alerts                                               | [1001] | read again |
       | GitHub does not know the upload at once                                | [7]    | read again |
+      | GitHub leaves the first call without an answer                         | [7]    | read again |
       | GitHub answers each call later                                         | [7]    | read again |
 
   Scenario: a publication started again after a later commit was published sends nothing, and the part is read again
@@ -365,12 +366,24 @@ Feature: the script that turns what a scan found into code scanning alerts
       | a limit that says nothing         | 429    | {}                                                           | 60      |
 
   Scenario Outline: a limit that gives no time is waited for twice as long each time, for an hour: status <status>
-    Then a call that meets a limit without a time, with status <status>, is made again after "60 120 240 480 960 1920" seconds, then no more
+    Then a call that meets a limit without a time, with status <status>, is made again after "60 120 240 480 960 1740" seconds, then no more
 
     Examples:
       | status |
       | 403    |
       | 429    |
+
+  Scenario Outline: a call that goes on failing ends, whatever GitHub answers each time: <case>
+    The limit of the hour ends by itself, at a time GitHub gives: it is waited for beside that hour.
+    Then a call that meets <case> waits for GitHub an hour in all, then no more
+
+    Examples:
+      | case                                           |
+      | a limit that says when, each time              |
+      | limits that say when and limits that do not    |
+      | a limit that ends past the hour                |
+      | no answer, 900 times                           |
+      | the limit of the hour, then one without a time |
 
   Scenario Outline: a call GitHub refused is not made again: <case>
     Then a call that ends with status <status> and <headers> is not made again

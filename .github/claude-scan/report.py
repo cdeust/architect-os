@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """What the jobs of a scan do without a model: hand a session its files, carry what it found, publish what is confirmed.
 
-Runs in the jobs of .github/workflows/codebase-scan-part.yml and codebase-scan-report.yml, for one part of one area.
+Runs in the jobs of .github/workflows/codebase-scan-part.yml, codebase-scan-report.yml and codebase-scan-publish.yml.
 The repository is public and an alert is read by its maintainers alone ("You need write permission to view",
 docs.github.com, "Assessing code scanning alerts"): so no text of a candidate is ever printed, nor how many there were,
 and every message of this script is fixed text.
@@ -111,12 +111,14 @@ CALL_TIMEOUT_SECONDS = 60
 # source: "Rate limits for the REST API", docs.github.com: 1,000 requests an hour for each repository with the token of
 # a job, 3.6 seconds each, so that one job that asks again at this pace never spends them.
 PAUSE_SECONDS = 4
-# The waits for a limit that gives no time, one after the other. They end once they have lasted an hour, which is the
-# longest a limit that gives its time lasts.
+# How long one call waits for GitHub in all, an hour, whatever GitHub says and however often: as long as the longest
+# limit that gives its end. The limit of the hour itself is waited for beside it, since it ends by itself.
+WAIT_SECONDS = 3600
+# The first wait for a limit that gives no time; each one after it is twice as long, up to what is left of the hour.
 # source: the same page: "Otherwise, wait for at least one minute before retrying. If your request continues to fail due
 # to a secondary rate limit, wait for an exponentially increasing amount of time between retries, and throw an error
 # after a specific number of retries."
-UNSAID_SECONDS = [60, 120, 240, 480, 960, 1920]
+UNSAID_SECONDS = 60
 # source: the test of GitHub's own client, @octokit/plugin-throttling 11.0.5 (dist-src/index.js).
 SECONDARY = re.compile(r"\bsecondary rate\b", re.IGNORECASE)
 
@@ -134,7 +136,7 @@ EVENTS = ("schedule", "workflow_dispatch")
 SCAN = "Scan"
 SCAN_STEP = "Ask Claude to read the part"
 # The job that publishes, and the one that leaves the numbers of its alerts in the queue of the owner.
-PUBLISH = "Report / Publish"
+PUBLISH = "Report / Publish / Alerts"
 HOLD = "Hold"
 # "You can re-run a workflow run [...] up to 30 days after its initial run."
 # source: https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs
@@ -401,20 +403,35 @@ def category_of(area: str) -> str:
     return f"codebase-scan/{area}"
 
 
-def pause(status: int, headers: dict[str, str], text: str, rest: Iterator[int]) -> float | None:
-    """The seconds to wait before a call is asked again; None when GitHub answered no, which asking does not change.
+class Patience:
+    """How long one call still waits for GitHub."""
 
-    `rest` are the waits this call has left for a limit that gives no time.
-    source: "Rate limits for the REST API", docs.github.com: a limit is a 403 or a 429, with `retry-after`, or with
-    `x-ratelimit-remaining: 0` and the time of `x-ratelimit-reset`, or with neither and a message that names it.
-    """
-    if "retry-after" in headers:
-        return int(headers["retry-after"])
-    if status in (403, 429) and headers.get("x-ratelimit-remaining") == "0":
-        return max(int(headers["x-ratelimit-reset"]) - time.time(), 0) + 1
-    if status == 429 or (status == 403 and SECONDARY.search(text)):
-        return next(rest, None)
-    return PAUSE_SECONDS if status == 0 or status >= 500 else None
+    def __init__(self) -> None:
+        self.until = time.monotonic() + WAIT_SECONDS
+        self.unsaid = UNSAID_SECONDS
+
+    def pause(self, status: int, headers: dict[str, str], text: str) -> float | None:
+        """The seconds to wait before the call is asked again; None when GitHub answered no, which asking does not
+        change, or when the wait would pass the hour of this call.
+
+        source: "Rate limits for the REST API", docs.github.com: a limit is a 403 or a 429, with `retry-after`, or with
+        `x-ratelimit-remaining: 0` and the time of `x-ratelimit-reset`, or with neither and a message that names it.
+        """
+        limit = status in (403, 429)
+        left = self.until - time.monotonic()
+        if "retry-after" in headers:
+            seconds: float = int(headers["retry-after"])
+        elif limit and headers.get("x-ratelimit-remaining") == "0":
+            seconds = max(int(headers["x-ratelimit-reset"]) - time.time(), 0) + 1
+            self.until += seconds
+            return seconds
+        elif status == 429 or (limit and SECONDARY.search(text)):
+            seconds, self.unsaid = min(self.unsaid, left), self.unsaid * 2
+        elif status == 0 or status >= 500:
+            seconds = PAUSE_SECONDS
+        else:
+            return None
+        return seconds if left > 0 and seconds <= left else None
 
 
 class Forge:
@@ -448,26 +465,27 @@ class Forge:
             except subprocess.TimeoutExpired:
                 return 0, {}, ""
         # `HTTP/2.0 200 OK`, a header on each line, an empty line, then the text as GitHub holds it. gh 2.89.0 ends the
-        # first line with a line feed, and each other line of the head with a carriage return too.
+        # first line with a line feed, and each other line of the head with a carriage return too. When no answer came, it
+        # writes its error on the other stream and nothing here.
         head, _, text = done.stdout.decode("utf-8", "replace").partition("\n\r\n")
-        first, *rest = head.splitlines()
+        first, *rest = head.splitlines() or [""]
         status = [*first.split(" "), ""][1]
         headers = {name.lower(): value.strip() for name, _, value in (line.partition(":") for line in rest)}
         return int(status) if status.isdecimal() else 0, headers, text
 
     def text(self, path: str, *options: str, body: dict[str, Any] | None = None) -> str | None:
-        """The text of an answer, None for a 404. What GitHub did not answer is asked again, when it says to.
+        """The text of an answer, None for a 404. What GitHub did not answer is asked again, for an hour.
 
         An analysis sent twice for one commit is the same analysis: a call that writes is asked again like the others.
         """
-        rest = iter(UNSAID_SECONDS)
+        patience = Patience()
         while True:
             status, headers, text = self.call(path, options, body)
             if 200 <= status < 300:
                 return text
             if status == 404:
                 return None
-            wait = pause(status, headers, text, rest)
+            wait = patience.pause(status, headers, text)
             if wait is None:
                 kind, name = path.split("?")[0].split("/")[:2]
                 raise Unavailable(f"GitHub refused a call to {name if kind in ('code-scanning', 'actions') else kind}")

@@ -97,6 +97,7 @@ const CALLED: Record<string, string> = {
   // Each part of the scan, then the confirmation and the publication of what it found (docs/design/journal/421.md).
   'codebase-scan.yml': './.github/workflows/codebase-scan-part.yml',
   'codebase-scan-part.yml': './.github/workflows/codebase-scan-report.yml',
+  'codebase-scan-report.yml': './.github/workflows/codebase-scan-publish.yml',
 };
 
 export function workflow(text: string): Workflow {
@@ -1565,7 +1566,8 @@ const TREELESS: Record<string, string[]> = {
 const READ_ONLY: Record<string, string[]> = {
   'bands.yml': ['diagnose'],
   'codebase-scan-part.yml': ['scan'],
-  'codebase-scan-report.yml': ['validate', 'publish'],
+  'codebase-scan-report.yml': ['validate'],
+  'codebase-scan-publish.yml': ['alerts'],
 };
 const PACKAGE_COMMAND = /(?:^|[\s;&|])(?:npm|npx|node)(?=\s)/m;
 

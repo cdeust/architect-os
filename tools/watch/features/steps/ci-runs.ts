@@ -357,30 +357,80 @@ interface Waited {
 const LIMIT = JSON.stringify({
   message: 'You have exceeded a secondary rate limit. Please wait a few minutes.',
 });
+/** One failure of GitHub: its status, its headers and its text, or nothing at all. */
+type Failure = readonly [status: number, headers?: string, text?: string] | null;
+const failure = (said: Failure): Promise<Response> => {
+  if (said === null) return Promise.reject(new TypeError('fetch failed'));
+  const [status, headers = '', text = '{}'] = said;
+  const lines = headers === '' ? [] : headers.split(', ').map((line) => line.split(': ') as [string, string]);
+  return Promise.resolve(new Response(text, { status, headers: lines }));
+};
+/** Asks for a list that GitHub gives after these failures, on a clock that the waits alone move. */
+async function waitedFor(failures: readonly Failure[]): Promise<Waited> {
+  const waited: Waited = { waits: [] };
+  const from = Date.parse('2026-03-31T05:43:00Z');
+  const waiting = {
+    clock: () => new Date(waited.waits.reduce((sum, ms) => sum + ms, from)),
+    wait: (ms: number) => Promise.resolve(waited.waits.push(ms)),
+  };
+  const left = [...failures];
+  const answer = () => (left.length > 0 ? failure(left.shift()!) : list(1, [RUN])());
+  const ci = new GithubCi(answer as typeof fetch, 'fixture', 1000, waiting);
+  try {
+    waited.runs = await ci.runs('gate-push.yml', '2026-03-01', '2026-03-01');
+  } catch (error) {
+    waited.refusal = error;
+  }
+  return waited;
+}
 When(
-  /^GitHub answers (\d+) with "([^"]*)"( and a message that names the limit)?, (?:twice|(\d+) times), to a job that waits$/,
-  async function (status: string, headers: string, named: string | null, times: string | null) {
-    const said =
-      headers === '' ? [] : headers.split(', ').map((line) => line.split(': ') as [string, string]);
-    const answers = Array.from(
-      { length: Number(times ?? 2) },
-      () => new Response(named ? LIMIT : '{}', { status: Number(status), headers: said }),
-    );
-    const waited: Waited = { waits: [] };
-    const waiting = {
-      clock: () => new Date('2026-03-31T05:43:00Z'),
-      wait: (ms: number) => Promise.resolve(waited.waits.push(ms)),
-    };
-    const answer = () => Promise.resolve(answers.shift() ?? list(1, [RUN])());
-    const ci = new GithubCi(answer as typeof fetch, 'fixture', 1000, waiting);
-    try {
-      waited.runs = await ci.runs('gate-push.yml', '2026-03-01', '2026-03-01');
-    } catch (error) {
-      waited.refusal = error;
-    }
-    this.state['waited'] = waited;
+  /^GitHub answers (?:(\d+) with "([^"]*)"( and a message that names the limit)?|nothing), (?:twice|(\d+) times?), to a job that waits$/,
+  async function (status: string | null, headers: string | null, named: string | null, times: string | null) {
+    const said: Failure = status === null ? null : [Number(status), headers!, named ? LIMIT : '{}'];
+    this.state['waited'] = await waitedFor(Array<Failure>(Number(times ?? 2)).fill(said));
   },
 );
+/** What GitHub answers a job it goes on refusing, and the waits, in seconds, before the refusal. */
+const LASTING: Record<string, { failures: Failure[]; waits: number[] }> = {
+  'a limit that says when, each time': {
+    failures: Array<Failure>(5).fill([403, 'retry-after: 900', LIMIT]),
+    waits: [900, 900, 900, 900],
+  },
+  'limits that say when and limits that do not': {
+    failures: [
+      [403, 'retry-after: 900', LIMIT],
+      [429],
+      [403, 'retry-after: 1500'],
+      [403, '', LIMIT],
+      [429, 'retry-after: 1021'],
+    ],
+    waits: [900, 60, 1500, 120],
+  },
+  'a limit that ends past the hour': { failures: [[403, 'retry-after: 3601']], waits: [] },
+  nothing: { failures: Array<Failure>(901).fill(null), waits: Array<number>(900).fill(4) },
+  'the limit of the hour, then one without a time': {
+    failures: [
+      [403, 'x-ratelimit-remaining: 0, x-ratelimit-reset: 1774937580'],
+      ...Array<Failure>(7).fill([429]),
+    ],
+    waits: [1801, 60, 120, 240, 480, 960, 1740],
+  },
+};
+When('GitHub goes on answering {} to a job that waits', async function (what: string) {
+  const lasting = LASTING[what];
+  assert.ok(lasting !== undefined, `nothing GitHub answers is named "${what}"`);
+  this.state['waited'] = await waitedFor(lasting.failures);
+  this.state['expected'] = lasting.waits;
+});
+Then('the job waited for GitHub an hour in all, and the refusal is {string}', function (refusal: string) {
+  const { waits, refusal: error } = this.state['waited'] as Waited;
+  assert.deepEqual(
+    waits,
+    (this.state['expected'] as number[]).map((seconds) => seconds * 1000),
+  );
+  assert.ok(error instanceof BandsRefusal);
+  assert.equal(error.message, refusal);
+});
 Then('the job waited {int} seconds twice, and has the run', function (seconds: number) {
   const { waits, runs } = this.state['waited'] as Waited;
   assert.deepEqual(waits, [seconds * 1000, seconds * 1000]);

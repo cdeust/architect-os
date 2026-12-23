@@ -105,7 +105,7 @@ Feature: The runs the CI system kept (the CiRuns port, journal §406)
       | with 1001 results for one second | METRIC_UNREAD: too many results     |
 
   Scenario Outline: a job that has the time waits for GitHub: <answer>
-    It is 05:43:00 for the job. The list is then read as if nothing had happened.
+    It is 05:43:00 for the job, and later after each wait. The list is then read as if nothing had happened.
     When GitHub answers <answer>, twice, to a job that waits
     Then the job waited <seconds> seconds twice, and has the run
 
@@ -114,9 +114,21 @@ Feature: The runs the CI system kept (the CiRuns port, journal §406)
       | 403 with "retry-after: 30"                                         | 30      |
       | 429 with "retry-after: 7"                                          | 7       |
       | 503 with "retry-after: 120"                                        | 120     |
-      | 403 with "x-ratelimit-remaining: 0, x-ratelimit-reset: 1774937580" | 1801    |
-      | 429 with "x-ratelimit-remaining: 0, x-ratelimit-reset: 1774937580" | 1801    |
       | 403 with "x-ratelimit-remaining: 0, x-ratelimit-reset: 1774935000" | 1       |
+      | 403 with "retry-after: 30, x-ratelimit-remaining: 0, x-ratelimit-reset: 1774937580" | 30 |
+      | 500 with ""                                                        | 4       |
+      | 500 with "" and a message that names the limit                     | 4       |
+      | 599 with ""                                                        | 4       |
+      | nothing                                                            | 4       |
+
+  Scenario Outline: a job waits for the limit of the hour to end: <answer>
+    When GitHub answers <answer>, 1 time, to a job that waits
+    Then the job waited "1801" seconds, and has the run
+
+    Examples:
+      | answer                                                             |
+      | 403 with "x-ratelimit-remaining: 0, x-ratelimit-reset: 1774937580" |
+      | 429 with "x-ratelimit-remaining: 0, x-ratelimit-reset: 1774937580" |
 
   Scenario Outline: a limit that gives no time is waited for twice as long each time, for an hour: <answer>
     When GitHub answers <answer> and a message that names the limit, <times> times, to a job that waits
@@ -124,12 +136,24 @@ Feature: The runs the CI system kept (the CiRuns port, journal §406)
 
     Examples:
       | answer                              | times | seconds                 | what                      |
-      | 403 with ""                         | 6     | 60 120 240 480 960 1920 | the run                   |
-      | 403 with "x-ratelimit-remaining: 9" | 7     | 60 120 240 480 960 1920 | the refusal of status 403 |
-      | 429 with ""                         | 7     | 60 120 240 480 960 1920 | the refusal of status 429 |
+      | 403 with ""                         | 6     | 60 120 240 480 960 1740 | the run                   |
+      | 403 with "x-ratelimit-remaining: 9" | 7     | 60 120 240 480 960 1740 | the refusal of status 403 |
+      | 429 with ""                         | 7     | 60 120 240 480 960 1740 | the refusal of status 429 |
       | 429 with "retry-after: in 30"       | 2     | 60 120                  | the run                   |
       | 429 with "retry-after: 30 s"        | 2     | 60 120                  | the run                   |
-      | 500 with ""                         | 1     |                         | the refusal of status 500 |
+
+  Scenario Outline: a job that GitHub goes on refusing ends, whatever it answers each time: <what>
+    The limit of the hour ends by itself, at a time GitHub gives: it is waited for beside that hour.
+    When GitHub goes on answering <what> to a job that waits
+    Then the job waited for GitHub an hour in all, and the refusal is "<refusal>"
+
+    Examples:
+      | what                                           | refusal                   |
+      | a limit that says when, each time              | METRIC_UNREAD: status 403 |
+      | limits that say when and limits that do not    | METRIC_UNREAD: status 429 |
+      | a limit that ends past the hour                | METRIC_UNREAD: status 403 |
+      | nothing                                        | METRIC_UNREAD: network    |
+      | the limit of the hour, then one without a time | METRIC_UNREAD: status 429 |
 
   Scenario Outline: a job that has the time does not wait for what waiting does not change: <answer>
     When GitHub answers <answer>, twice, to a job that waits
@@ -140,3 +164,4 @@ Feature: The runs the CI system kept (the CiRuns port, journal §406)
       | 403 with ""                                                        | METRIC_UNREAD: status 403 |
       | 403 with "x-ratelimit-remaining: 9, x-ratelimit-reset: 1774937580" | METRIC_UNREAD: status 403 |
       | 404 with "x-ratelimit-remaining: 0, x-ratelimit-reset: 1774937580" | METRIC_UNREAD: status 404 |
+      | 499 with ""                                                        | METRIC_UNREAD: status 499 |

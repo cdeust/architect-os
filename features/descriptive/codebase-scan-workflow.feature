@@ -1,6 +1,6 @@
 Feature: the hosted part of the recurring scan of the codebase
   Journal §421, brick `codebase-scans` (the playbook, "Recurring codebase scans"). tools/watch picks the parts and
-  holds the intent (tools/watch/features/scan.feature). Here: the names the three workflows share with that code, and the
+  holds the intent (tools/watch/features/scan.feature). Here: the names the four workflows share with that code, and the
   instructions of the session that reads. The script that turns two answers of a model into code scanning alerts is in
   codebase-scan-report.feature. Who may start the workflows, and the one way a finding travels, is in
   review-from-main.feature; the permissions, in subprocess-token.feature.
@@ -17,6 +17,7 @@ Feature: the hosted part of the recurring scan of the codebase
       | another name for the job of the model               |
       | another name for the step of the model              |
       | another name for the job that reports               |
+      | another name for the job that asks for the publication |
       | another name for the job that publishes             |
       | another name for the job that says a part was read whole |
       | another name for the job that tells the owner       |
@@ -31,6 +32,7 @@ Feature: the hosted part of the recurring scan of the codebase
       | a validation that does not ask what other runs read |
       | the two runs side by side                           |
       | a session that goes on under debug logging          |
+      | a judge that goes on under debug logging            |
       | a publisher that goes on under debug logging        |
 
   Scenario Outline: a rerun of all the jobs keeps the commit of its run, and is <outcome> when main is <state>
