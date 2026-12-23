@@ -24,14 +24,21 @@ from __future__ import annotations
 import json
 import os
 import re
+import runpy
 import subprocess
 import sys
 import tempfile
-import unicodedata
 from pathlib import Path
 from typing import Any, Iterable, Iterator
 
-SCHEMA = Path(__file__).with_name("findings.schema.json")
+HERE = Path(__file__).resolve().parent
+SCHEMA = HERE / "findings.schema.json"
+# How a text reads, and the shapes of a credential that no comment may carry, whatever the reviewer was made to return:
+# both are written once, for the guard of the comments of the Claude review and for the host. A file of shapes that its
+# rules refuse stops this script before it posts anything.
+guard = runpy.run_path(str(HERE.parent / "claude-review" / "comment-guard.py"))
+visible = guard["visible"]
+CREDENTIALS = guard["credential_shapes"]()
 # source: what the REST API of GitHub answers to a longer comment: "body is too long (maximum is 65536 characters)".
 COMMENT_MAX = 65_536
 HEADER = "### Claude security review\n\nAdvisory: these findings block no merge (docs/infrastructure.md).\n"
@@ -106,41 +113,6 @@ def check(value: Any, schema: dict[str, Any], where: str = "$") -> None:
         raise Refused(f"{where}: schema type not supported: {kind}")
 
 
-# What renders as nothing, written once in packages/contracts/src/text.ts (`unseenCharacters`, journal §285): the
-# general categories below, then the default-ignorable code points outside them and the blank Braille pattern. Python's
-# unicodedata has no Default_Ignorable_Code_Point property: those ranges are written out as Unicode 17 lists them, and
-# features/descriptive/unseen-guards.feature compares them with the class of the contract. A Python older than the Node
-# of the repository reads more code points as unassigned (Cn), so it removes more, never less.
-UNSEEN_CATEGORIES = frozenset({"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"})
-UNSEEN_RANGES = (
-    (0x034F, 0x034F),
-    (0x115F, 0x1160),
-    (0x17B4, 0x17B5),
-    (0x180B, 0x180D),
-    (0x180F, 0x180F),
-    (0x2800, 0x2800),
-    (0x3164, 0x3164),
-    (0xFE00, 0xFE0F),
-    (0xFFA0, 0xFFA0),
-    (0xE0100, 0xE01EF),
-)
-# The line endings of Markdown, as GitHub reads them: CR LF, then a CR alone.
-LINE_ENDING = re.compile(r"\r\n?")
-
-
-def unseen(char: str) -> bool:
-    """Whether a character is of the class: it renders as nothing a reader can tell apart."""
-    code = ord(char)
-    return unicodedata.category(char) in UNSEEN_CATEGORIES or any(low <= code <= high for low, high in UNSEEN_RANGES)
-
-
-def visible(text: str) -> str:
-    """The text as it reads: each line ending of Markdown one line feed, every other character of the class removed (a
-    character that renders as nothing does not cut a key or a word), compatibility forms folded (NFKC)."""
-    text = LINE_ENDING.sub("\n", text)
-    return unicodedata.normalize("NFKC", "".join(c for c in text if c == "\n" or not unseen(c)))
-
-
 def span(text: str) -> str:
     """Text a reader cannot act on, as one code span on one line.
 
@@ -154,10 +126,6 @@ def span(text: str) -> str:
     return "`" + flat.replace("`", "'").replace("@", "\uff20") + "`"
 
 
-# What the comment must never carry, whatever the reviewer was made to return: a credential of Anthropic or of GitHub.
-# source: the prefixes of the keys and OAuth tokens of the Claude Console (sk-ant-) and of GitHub tokens
-# (https://github.blog/engineering/platform-security/behind-githubs-new-authentication-token-formats/).
-CREDENTIAL = re.compile(r"sk-ant-[A-Za-z0-9_-]{8,}|gh[opsur]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}")
 RUN_URL = re.compile(r"https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/actions/runs/[0-9]+")
 
 
@@ -207,7 +175,7 @@ def render(findings: list[dict[str, Any]], run_url: str = "", unread: Iterable[s
         )
     body = "".join(parts)
     # Every byte of the answer reaches the body through span(), which already removed what renders as nothing.
-    if CREDENTIAL.search(body):
+    if any(shape.search(body) for shape in CREDENTIALS):
         raise Refused("the answer holds the shape of a credential")
     return body
 

@@ -16,52 +16,53 @@ Feature: The Claude security review
     Then a security review workflow <kind> is rejected
 
     Examples:
-      | kind                                          |
-      | triggered by pull_request_target              |
-      | with one more trigger                         |
-      | triggered by a pull request event             |
-      | started by another workflow than the request  |
-      | whose title does not name the head            |
-      | that cancels a review in progress             |
-      | with a permission for the whole workflow      |
-      | without the fork condition                    |
-      | whose input is written whatever the budget says |
-      | whose budget counts under the cap of the other review |
+      | kind                                                             |
+      | triggered by pull_request_target                                 |
+      | with one more trigger                                            |
+      | triggered by a pull request event                                |
+      | started by another workflow than the request                     |
+      | whose title does not name the head                               |
+      | that cancels a review in progress                                |
+      | with a permission for the whole workflow                         |
+      | without the fork condition                                       |
+      | whose input is written whatever the budget says                  |
+      | whose budget counts under the cap of the other review            |
       | whose budget takes the head from the pull request of the request |
-      | with broader contents                         |
-      | with the identity token                       |
-      | with another environment                      |
-      | whose review job has a time limit of its own  |
-      | with an action on a branch                    |
-      | that checks out the head of the PR            |
-      | that checks out a branch by its name          |
-      | that keeps the checkout credentials           |
-      | that checks out the review files in cone mode |
-      | that checks out the whole run commit          |
-      | without the credential guard on the engine    |
-      | without its skip notice                       |
-      | without the restriction                       |
-      | with the restriction taken from the working directory |
-      | whose part is taken after the engine          |
-      | with an event expression in a command         |
-      | with a secret in the environment of a step    |
-      | with a second secret for the engine           |
-      | with a secret for the diff                    |
-      | that writes the diff with commands of its own |
-      | on the federation of the runs                 |
-      | without the environment of the subscription   |
-      | whose model job asks for the identity token   |
-      | with a step that may fail silently            |
-      | that tracks progress                          |
-      | that prints the full output                   |
-      | that allows Bash                              |
-      | that loads other MCP servers                  |
-      | with a reviewer that may comment              |
-      | without the shape of the answer               |
-      | with a review job that may write              |
-      | with a publish job that holds the secret      |
-      | with a publish job that may write contents    |
-      | with a publish job that runs a script of the default branch |
+      | with broader contents                                            |
+      | with the identity token                                          |
+      | with another environment                                         |
+      | whose review job has a time limit of its own                     |
+      | with an action on a branch                                       |
+      | that checks out the head of the PR                               |
+      | that checks out a branch by its name                             |
+      | that keeps the checkout credentials                              |
+      | that checks out the review files in cone mode                    |
+      | that checks out the whole run commit                             |
+      | that publishes without the shapes of a credential                |
+      | without the credential guard on the engine                       |
+      | without its skip notice                                          |
+      | without the restriction                                          |
+      | with the restriction taken from the working directory            |
+      | whose part is taken after the engine                             |
+      | with an event expression in a command                            |
+      | with a secret in the environment of a step                       |
+      | with a second secret for the engine                              |
+      | with a secret for the diff                                       |
+      | that writes the diff with commands of its own                    |
+      | on the federation of the runs                                    |
+      | without the environment of the subscription                      |
+      | whose model job asks for the identity token                      |
+      | with a step that may fail silently                               |
+      | that tracks progress                                             |
+      | that prints the full output                                      |
+      | that allows Bash                                                 |
+      | that loads other MCP servers                                     |
+      | with a reviewer that may comment                                 |
+      | without the shape of the answer                                  |
+      | with a review job that may write                                 |
+      | with a publish job that holds the secret                         |
+      | with a publish job that may write contents                       |
+      | with a publish job that runs a script of the default branch      |
 
   Scenario: the security review blocks no merge
     The resolver merges on the gate and the Claude review alone, and the ruleset requires the two gate jobs alone.

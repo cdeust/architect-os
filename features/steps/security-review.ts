@@ -143,6 +143,12 @@ const REVIEW_FILES = {
   'sparse-checkout': '.github/claude-security-review',
   'sparse-checkout-cone-mode': false,
 };
+/** The files of the job that publishes: with the publisher, the guard of the comments and the shapes it reads. */
+const PUBLISH_FILES = {
+  ...REVIEW_FILES,
+  'sparse-checkout':
+    '/.github/claude-security-review/\n/.github/claude-review/comment-guard.py\n/.github/claude-review/credential-shapes.json\n',
+};
 
 /** The trust rule of the Claude review: the condition of the budget job of claude-review.yml. */
 function trustRule(): string {
@@ -275,7 +281,7 @@ function assertPublish(job: z.infer<typeof ReviewSchema>['jobs']['publish']): vo
   assert.equal(job.steps.length, 3);
   const [checkout, , post] = job.steps;
   assert.match(checkout?.uses ?? '', /^actions\/checkout@[0-9a-f]{40}$/);
-  assert.deepEqual(checkout?.with, REVIEW_FILES);
+  assert.deepEqual(checkout?.with, PUBLISH_FILES);
   assert.equal(post?.uses, undefined);
   assert.equal(post?.if, undefined);
   assert.equal(post?.run, `python3 -I ${CONFIG_PATH}/${PUBLISHER} post`);
@@ -387,6 +393,8 @@ const REVIEW_BREAKS: Record<string, (yaml: string) => string> = {
     at(yaml, 'sparse-checkout-cone-mode: false', 'sparse-checkout-cone-mode: true'),
   'that checks out the whole run commit': (yaml) =>
     without(yaml, '          sparse-checkout: .github/claude-security-review\n'),
+  'that publishes without the shapes of a credential': (yaml) =>
+    without(yaml, '            /.github/claude-review/credential-shapes.json\n'),
   // From the parsed document: a condition folded across lines is the same condition, and is still broken here.
   'without the credential guard on the engine': (yaml) => {
     const doc = parse(yaml) as { jobs: Record<string, { steps: Step[] }> };

@@ -277,7 +277,9 @@ def fingerprint(file: str, quote: str, category: str, taken: set[str]) -> str:
 
 def said(text: str) -> str:
     """A text of the model as an alert may carry it: what a person sees, with no credential in it and no link."""
-    seen = review.CREDENTIAL.sub("[credential]", " ".join(review.visible(text).split()))
+    seen = " ".join(review.visible(text).split())
+    for shape in review.CREDENTIALS:
+        seen = shape.sub("[credential]", seen)
     # source: SARIF 2.1.0, §3.11.6: `[text](destination)` is a link in a message. The two halves are kept apart.
     return seen.replace("](", "] (")
 

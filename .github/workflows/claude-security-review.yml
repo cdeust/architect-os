@@ -296,7 +296,10 @@ jobs:
           path: review-config
           fetch-depth: 1
           persist-credentials: false
-          sparse-checkout: .github/claude-security-review
+          sparse-checkout: |
+            /.github/claude-security-review/
+            /.github/claude-review/comment-guard.py
+            /.github/claude-review/credential-shapes.json
           sparse-checkout-cone-mode: false
       - name: Take the answers of the sessions
         if: needs.input.outputs.refused == 'false'
