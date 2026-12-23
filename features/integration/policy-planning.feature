@@ -5,9 +5,8 @@ Feature: Select a target once before planning and remember only its digests
     Examples:
       | case                | result                 |
       | normal              | bound                  |
-      | exactly at limit    | bound                  |
-      | over limit          | SPEC_POLICY_TOO_LARGE  |
-      | eight full skills   | SPEC_POLICY_TOO_LARGE  |
+      | long skills         | bound                  |
+      | many skills         | bound                  |
       | blank               | FEATURE_POLICY_INVALID |
       | mixed blank         | FEATURE_POLICY_INVALID |
       | missing             | FEATURE_POLICY_INVALID |

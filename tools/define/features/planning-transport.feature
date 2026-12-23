@@ -103,18 +103,13 @@ Feature: Host the pinned planning server over MCP stdio
       | different stage         | SPEC_DEFINE_STAGE_UNAVAILABLE        |
       | no independent review   | SPEC_REVIEWED_PROJECTION_UNAVAILABLE |
 
-  Scenario Outline: Only an unambiguous budget refusal closes a policy start before any run
-    Then the policy budget reply "<reply>" leaves "<outcome>" on resume
+  Scenario Outline: A refused start says nothing of whether a run was allocated
+    Then the planning start answered by "<reply>" fails as "<failure>" and stays unknown on resume
 
     Examples:
-      | reply            | outcome |
-      | exact            | known   |
-      | ordinary request | unknown |
-      | other refusal    | unknown |
-      | missing message  | unknown |
-      | run allocated    | unknown |
-      | plain text       | unknown |
-      | two parts        | unknown |
-      | structured       | unknown |
-      | non-error        | unknown |
-      | other tool       | unknown |
+      | reply         | failure                           |
+      | refusal       | SPEC_TOOL_REFUSED: start_pipeline |
+      | run allocated | SPEC_TOOL_REFUSED: start_pipeline |
+      | plain text    | SPEC_TOOL_REFUSED: start_pipeline |
+      | two parts     | SPEC_TOOL_REFUSED: start_pipeline |
+      | non-error     | SPEC_POLICY_ACK_MISMATCH          |

@@ -122,9 +122,6 @@ function planningPolicy(target: ReturnType<typeof targetDescription>['target'], 
   const { proof, snapshot } = skillSnapshot(() => worktree, target);
   if (!proof) return { proof: { target_sha256: target.sha256, skills: 'none' as const } };
   if (snapshot.skills.some(({ text }) => !text.trim())) throw Error('SPEC_POLICY_SOURCE_INVALID');
-  // Lower bound on the compact invocation. Spec measures each actual prompt with its own instructions.
-  if (JSON.stringify({ prompt: JSON.stringify({ policy_skills: snapshot }) }).length > 50_000)
-    throw Error('SPEC_POLICY_TOO_LARGE');
   return { proof, snapshot };
 }
 

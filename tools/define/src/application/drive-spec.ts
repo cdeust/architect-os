@@ -23,6 +23,7 @@ import {
 } from '@architect-os/contracts';
 import { RunPaused, type ClaudeModelDispatcher } from '../domain/dispatcher.js';
 import { reviewedProposal } from './verified-proposal.js';
+import { wholeReply } from './whole-reply.js';
 import {
   checkedDefine,
   checkPlanAction,
@@ -38,13 +39,6 @@ type Batch = Extract<SpecHostAction, { kind: 'spawn_subagents' }>;
 type Write = Extract<SpecHostAction, { kind: 'write_file' }>;
 type ShaPage = ReturnType<typeof specActionPage.parse>;
 type ReadPage = (offset: { invocation_offset: number } | { content_offset: number }) => Promise<ShaPage>;
-
-// A known, terminal pre-run refusal, unlike a lost start response.
-export class SpecPolicyBudgetRefusal extends Error {
-  constructor() {
-    super('SPEC_POLICY_TOO_LARGE: reduce the declared policy and start a new session');
-  }
-}
 
 // The host drives Spec through the dispatcher's two calls; the billing it pays by is checked before Spec starts
 // (`runPlanSpec`), so the driver does not carry it.
@@ -125,6 +119,10 @@ async function readWrite(request: ReadPage, first: ShaPage, write: Write): Promi
   if (fileDigest(content) !== write.content_sha256) throw Error('SPEC_WRITE_DIGEST_MISMATCH');
   return { ...write, content };
 }
+
+/** What the run holds in one of the formats a plan is made of, whatever its length. */
+const readRun = (host: SpecHost, run_id: string, what: { format: string; plan_step?: string }) =>
+  wholeReply(run_id, (piece) => host.call('get_pipeline_state', { run_id, ...what, ...piece }));
 
 async function pendingAction(host: SpecHost, run_id: string): Promise<SpecHostAction> {
   const request: ReadPage = async (offset) =>
@@ -521,11 +519,6 @@ async function drive(
   const proof = planningProof(config);
   if (existing && !isDeepStrictEqual(existing.policy_skills, proof))
     throw Error('SPEC_POLICY_JOURNAL_MISMATCH');
-  if (state.start_refusal) {
-    if (!proof || state.run_id || state.terminal || state.history.length)
-      throw Error('SPEC_POLICY_JOURNAL_MISMATCH');
-    throw new SpecPolicyBudgetRefusal();
-  }
   const accepted = config.intent_source && (await host.verifyIntent?.());
   if (
     config.intent_source &&
@@ -553,28 +546,18 @@ async function drive(
     if (proof) state.policy_skills = proof;
     host.save(state);
     const { feature_description, plan_step, prd_context, request_size } = config;
-    let start: string;
-    try {
-      start = await host.call('start_pipeline', {
-        ...(stage === 'define' && { planning_stage: stage }),
-        ...(planSource && { reviewed_define_v1: planSource.files }),
-        ...(grounding && { define_grounding_v1: grounding }),
-        ...(accepted && { accepted_intent_v1: accepted }),
-        ...(policy_skills && { policy_skills }),
-        feature_description,
-        plan_step,
-        prd_context,
-        request_size,
-        cortex_enabled: false,
-      });
-    } catch (error) {
-      // Only a positively identified refusal can supersede the durable start intent.
-      if (error instanceof SpecPolicyBudgetRefusal) {
-        state.start_refusal = 'plan_policy_too_large';
-        host.save(state);
-      }
-      throw error;
-    }
+    const start = await host.call('start_pipeline', {
+      ...(stage === 'define' && { planning_stage: stage }),
+      ...(planSource && { reviewed_define_v1: planSource.files }),
+      ...(grounding && { define_grounding_v1: grounding }),
+      ...(accepted && { accepted_intent_v1: accepted }),
+      ...(policy_skills && { policy_skills }),
+      feature_description,
+      plan_step,
+      prd_context,
+      request_size,
+      cortex_enabled: false,
+    });
     const reply = JSON.parse(start);
     const summary = reply?.state_summary;
     if (accepted && !isDeepStrictEqual(summary?.accepted_intent_v1, accepted))
@@ -639,22 +622,17 @@ async function drive(
         };
       if (planSource) requirePlanTurns(state, config);
       // Spec signs the compact JSON file with its LF, while the MCP text part omits the LF.
-      const define = (await host.call('get_pipeline_state', { run_id, format: 'define_handoff_v1' })) + '\n';
+      const define = (await readRun(host, run_id, { format: 'define_handoff_v1' })) + '\n';
       if (stage === 'define') {
         const review =
-          (await host.call('get_pipeline_state', {
-            run_id,
-            format: 'define_review_v1',
-            plan_step: config.plan_step,
-          })) + '\n';
+          (await readRun(host, run_id, { format: 'define_review_v1', plan_step: config.plan_step })) + '\n';
         const { handoff } = checkedDefine({ define, review }, config, accepted, groundingDigest);
         if (handoff.run_id !== run_id) throw Error('SPEC_DEFINE_REVIEW_MISMATCH');
         return { status: 'define_reviewed' as const, run_id, step: config.plan_step, define, review };
       }
       if (planSource && define !== planSource.files.define_handoff_v1)
         throw Error('SPEC_PLAN_DEFINE_CHANGED');
-      const proposal = await host.call('get_pipeline_state', {
-        run_id,
+      const proposal = await readRun(host, run_id, {
         format: 'reviewed_plan_v1',
         plan_step: config.plan_step,
       });

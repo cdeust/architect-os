@@ -75,7 +75,7 @@ Then('only complete repository-relative Define observations fit the Spec envelop
   assert.deepEqual(defineGrounding.parse({ ...source, ...large }), { ...source, ...large });
 });
 
-function exchange(change: string) {
+export function exchange(change: string) {
   const { config, host, files } = fixture();
   const { define, receipt } = passedProducer(config, change);
   const { run_id } = receipt.reviewed_plan;

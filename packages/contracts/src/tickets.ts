@@ -50,8 +50,9 @@ function validateGraph(tickets: readonly { id: string; depends_on: string[] }[],
 
 /** Data shared by the Define handoff, the approved Step file and the host record. */
 export function ticketsSchema() {
-  // TICKET-001 to TICKET-999: the producer numbers its tickets from 1, so TICKET-000 names none.
-  const ticketId = z.string().regex(/^TICKET-(?!000)\d{3}$/);
+  // The producer numbers its tickets from 1, on three digits at least and with no other zero before the number:
+  // TICKET-001, TICKET-999, TICKET-1000.
+  const ticketId = z.string().regex(/^TICKET-(?!000)(?:\d{3}|[1-9]\d{3,})$/);
   return z
     .array(
       z.strictObject({
