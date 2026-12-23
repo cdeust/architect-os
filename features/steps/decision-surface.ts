@@ -10,6 +10,10 @@ import { surfaceOf } from './rattle-surface.js';
 const NAMES = /rattle\/|['"]rattle['"]|\b(?:decisions|admit)\.py\b|\bgate-proof\.yml\b|#workflow-programs\//;
 /** The workflow of this repository that a job calls: that of its own commit, or of a branch. */
 const CALLS = /^\s+uses: ['"]?(?:\.|cdeust\/architect-os)\/(\.github\/workflows\/[\w.-]+)/gm;
+/** The workflow whose run a program of the list takes as evidence, by its path: the gate, the review, the approval of the owner. */
+const BELIEVES = /['"](\.github\/workflows\/[\w.-]+)['"]/g;
+/** A program that a workflow of the list starts from the files of main. The tools of the gate, under `tools/`, are those of the commit that it judges, and are judged with it. */
+const STARTS = /python3 -I (?:judge\/|review-config\/)?((?:\.github|scripts|rattle)\/[\w./-]+)/g;
 const DOCUMENT = 'docs/engineering.md';
 const DESCRIBES = /^docs\/|\.md$|(?:^|\/)features\//;
 
@@ -26,8 +30,19 @@ const committed = (): Files =>
 function leftOut(list: readonly string[], files: Files): string[] {
   const isHeld = (file: string): boolean => list.some((path) => file === path || file.startsWith(`${path}/`));
   const calls = (text: string): boolean => [...text.matchAll(CALLS)].some(([, called]) => isHeld(called!));
+  const taken = new Set(
+    Object.entries(files)
+      .filter(([file]) => isHeld(file))
+      .flatMap(([file, text]) => [
+        ...text.matchAll(file.startsWith('.github/workflows/') ? STARTS : BELIEVES),
+      ])
+      .map(([, named]) => named!),
+  );
   return Object.entries(files)
-    .filter(([file, text]) => !DESCRIBES.test(file) && !isHeld(file) && (NAMES.test(text) || calls(text)))
+    .filter(
+      ([file, text]) =>
+        !DESCRIBES.test(file) && !isHeld(file) && (taken.has(file) || NAMES.test(text) || calls(text)),
+    )
     .map(([file]) => file);
 }
 const listed = (): string[] =>

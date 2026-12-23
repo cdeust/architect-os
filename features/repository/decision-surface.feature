@@ -5,7 +5,9 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
 
   A file has a part in a decision when it names the programs, their tables, one of the scripts that read or ask them, or the
   workflow that proves them. So has a workflow that calls one of the list: the entries of the gate choose which one judges,
-  and give its verdict its name. What describes them has none: the documents, and the features with their steps.
+  and give its verdict its name. So have the workflows whose run is evidence for the merge, that of the review and that of
+  the approval, and the programs that a workflow of the list starts from main: they say what a decision is told. What
+  describes them has none: the documents, and the features with their steps.
 
   Scenario: every committed file with a part in a decision is under a path of the list
     Then each committed file that has a part in a decision is under a path of rattle/surface.json
@@ -15,14 +17,20 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
 
     Examples:
       | path                                       |
+      | .github/claude-review                      |
       | .github/claude/admit.py                    |
       | .github/claude/decisions.py                |
+      | .github/claude/model.py                    |
+      | .github/workflows/claude-review.yml        |
       | .github/workflows/gate-proof.yml           |
       | .github/workflows/gate-push.yml            |
       | .github/workflows/gate-run.yml             |
       | .github/workflows/gate.yml                 |
+      | .github/workflows/owner-approval.yml       |
       | .github/workflows/pipeline-after-merge.yml |
       | rattle                                     |
+      | scripts/ci_review_budget.py                |
+      | scripts/ci_review_input.py                 |
       | tools/workflow-programs/package.json       |
       | tools/workflow-programs/src                |
 
@@ -38,12 +46,19 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | .github/workflows/new.yml | uses: cdeust/architect-os/.github/workflows/gate-run.yml@main | .github/workflows/new.yml |
       | .github/workflows/new.yml | uses: ./.github/workflows/gate.yml                            | .github/workflows/new.yml |
 
+    Examples: a program of the list takes it as evidence, or a workflow of the list starts it
+      | file                                | line                                                    | left out                    |
+      | tools/workflow-programs/src/new.ts  | const RUN = '.github/workflows/watch.yml';              | .github/workflows/watch.yml |
+      | .github/workflows/claude-review.yml | run: python3 -I .github/claude/mention.py               | .github/claude/mention.py   |
+      | .github/workflows/claude-review.yml | run: python3 -I review-config/.github/claude/mention.py | .github/claude/mention.py   |
+
     Examples: it has none
-      | file                      | line                                        | left out |
-      | docs/new.md               | uses: ./.github/workflows/gate-run.yml      | nothing  |
-      | features/steps/new.ts     | const TABLE = 'rattle/tables/new.tsv';      | nothing  |
-      | .github/workflows/new.yml | uses: ./.github/workflows/gate-lane.yml     | nothing  |
-      | .github/workflows/new.yml | # The gate is gate.yml, which calls another | nothing  |
+      | file                           | line                                              | left out |
+      | docs/new.md                    | uses: ./.github/workflows/gate-run.yml            | nothing  |
+      | features/steps/new.ts          | const TABLE = 'rattle/tables/new.tsv';            | nothing  |
+      | .github/workflows/new.yml      | uses: ./.github/workflows/gate-lane.yml           | nothing  |
+      | .github/workflows/new.yml      | # The gate is gate.yml, which calls another       | nothing  |
+      | .github/workflows/gate-run.yml | run: python3 -I tools/test-gate/with-tree-lock.py | nothing  |
 
   Scenario Outline: after a revision of <file>, what decides is <is>
     When a commit revises "<file>"
