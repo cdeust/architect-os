@@ -2,6 +2,7 @@
 // proved, the main it was judged against, and main now. The resolver reads the first two in the receipt of the gate run,
 // and the job merge in the variables of its step.
 
+import { merged } from './changes.js';
 import {
   GATE_PREDICATE,
   MAIN_TREE,
@@ -9,6 +10,7 @@ import {
   type Scenario,
   TREE,
   mainTree,
+  pullRequest,
   receiptOf,
 } from './fixtures.js';
 
@@ -35,6 +37,10 @@ export const PROOF_CASES: Readonly<Record<string, (s: Scenario) => void>> = {
   'decisions changed on main alone': decisions(TREE, TREE, OTHER_TREE),
   'decisions changed here and on main': decisions(OTHER_TREE, TREE, THIRD_TREE),
   'the first decisions of the repository': decisions(OTHER_TREE),
+  'a merge of the first decisions of the repository': (s) => {
+    decisions(OTHER_TREE)(s);
+    s.answers['GET /repos/o/r/pulls/7'] = { '(in turn)': [pullRequest(), merged()] };
+  },
   'the first decisions here, and others on main since': decisions(OTHER_TREE, undefined, TREE),
   'a tree of main that GitHub cut': (s) => {
     s.answers[MAIN_TREE] = { ...mainTree(TREE), truncated: true };
