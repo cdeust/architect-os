@@ -189,13 +189,14 @@ Feature: The programs of the merge chain (application and composition root, over
     Scenario: the run is read by its number first, then all that a decision reads
       When the program "resolve" runs on "the number of the gate run"
       Then the forge was asked, with the token of each call, in this order:
-        | job-token | GET | /repos/o/r/actions/runs/50                                                                                                                |
-        | job-token | GET | /repos/o/r/pulls/7                                                                                                                        |
-        | job-token | GET | /repos/o/r/actions/workflows/claude-review.yml/runs?event=workflow_run&branch=main&created=%3E%3D2026-12-01T09:00:00Z&per_page=100&page=1 |
-        | job-token | GET | /repos/o/r/actions/runs/12/jobs?per_page=100&page=1                                                                                       |
-        | job-token | GET | /repos/o/r/actions/runs/50                                                                                                                |
-        | job-token | GET | /repos/o/r/actions/runs/50/jobs?filter=all&per_page=100&page=1                                                                            |
-        | job-token | GET | /repos/o/r/pulls/7/reviews?per_page=100&page=1                                                                                            |
+        | job-token | GET | /repos/o/r/actions/runs/50                                                                                      |
+        | job-token | GET | /repos/o/r/pulls/7                                                                                              |
+        | job-token | GET | /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1 |
+        | job-token | GET | /repos/o/r/actions/runs/12                                                                                      |
+        | job-token | GET | /repos/o/r/actions/runs/12/jobs?per_page=100&page=1                                                             |
+        | job-token | GET | /repos/o/r/actions/runs/50                                                                                      |
+        | job-token | GET | /repos/o/r/actions/runs/50/jobs?filter=all&per_page=100&page=1                                                  |
+        | job-token | GET | /repos/o/r/pulls/7/reviews?per_page=100&page=1                                                                  |
 
     Scenario Outline: the resolver refuses <case>
       When the program "resolve" runs on "<case>"
