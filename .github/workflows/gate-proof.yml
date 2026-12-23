@@ -16,9 +16,9 @@ jobs:
   proof:
     name: proof
     runs-on: ubuntu-24.04
-    # Three programs and five weakened sets: a run that lasts ten times as long as the first hosted one is a machine
-    # that hangs. No program is left out when there are more of them: this is what finds a hang.
-    timeout-minutes: 360
+    # What finds a machine that hangs, never what chooses the programs: ten times the 31 min 43 s that ten programs and
+    # five weakened sets took on four cores (docs/design/journal/430.md).
+    timeout-minutes: 320
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0

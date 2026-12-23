@@ -1,7 +1,8 @@
 # The jobs of the CI gate (docs/design/platform-v3-srt.md §7): plan, Gherkin suite, Stryker on the changed lines, proof of
-# the decisions of rattle/, verdict, then the receipt of the run. A reusable workflow: the two entries of the gate, gate.yml for pull requests and
-# gate-push.yml for pushes, hold one job that calls this file, and one job per required check that repeats what this
-# file says of its verdict (docs/infrastructure.md, "The receipt of the gate"; docs/design/journal/206.md).
+# the decisions of rattle/, verdict, then the receipt of the run. A reusable workflow: the two entries of the gate,
+# gate.yml for pull requests and gate-push.yml for pushes, hold one job that calls this file, and one job per required
+# check that repeats what this file says of its verdict (docs/infrastructure.md, "The receipt of the gate";
+# docs/design/journal/206.md).
 # No secret, no cache, no input: nothing a caller writes reaches a job of this file. The commit a job judges is the one
 # GitHub checks out for the event of the run, and the tree it runs is that commit's: this file fixes which jobs run and
 # what the receipt says, never what the scripts of the judged tree do.

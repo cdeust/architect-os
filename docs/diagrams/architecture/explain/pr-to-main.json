@@ -70,6 +70,13 @@
             },
             {
               "job": {
+                "workflow": ".github/workflows/gate-proof.yml",
+                "name": "proof"
+              },
+              "to": "proves the decisions of rattle/ again when they changed"
+            },
+            {
+              "job": {
                 "workflow": ".github/workflows/gate-run.yml",
                 "name": "sign"
               },
@@ -92,6 +99,7 @@
         ".github/workflows/gate.yml",
         ".github/workflows/gate-run.yml",
         ".github/workflows/gate-lane.yml",
+        ".github/workflows/gate-proof.yml",
         "docs/design/ruleset-main.json"
       ]
     },

@@ -8,11 +8,16 @@
     "name": "CI/CD",
     "pages": "p. 44-46"
   },
-  "paths": [".github/workflows/gate.yml", ".github/workflows/gate-lane.yml"],
+  "paths": [
+    ".github/workflows/gate.yml",
+    ".github/workflows/gate-lane.yml",
+    ".github/workflows/gate-proof.yml"
+  ],
   "evidence": [
     "tools/test-gate/features/hosted-plan.feature",
     "tools/test-gate/features/hosted.feature",
     "features/descriptive/gate-concurrency.feature",
+    "features/descriptive/rattle-proof.feature",
     "features/descriptive/workflows.feature"
   ]
 }
