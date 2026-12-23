@@ -5,6 +5,11 @@
 export const SIGMA_TIERS = ['1sigma', '2sigma', '3sigma'] as const;
 export type SigmaTier = (typeof SIGMA_TIERS)[number];
 
+/** The runbook of the playbook that sends users back to the version before (`release.yml`, journal §422). */
+export const ROLLBACK = 'runbook:rollback-deploy';
+/** Where a proposal goes: the review gate, by a pull request, and the rollback when the band names it. */
+export type Routes = readonly ['pull_request'] | readonly ['pull_request', typeof ROLLBACK];
+
 interface DiagnosingBand {
   readonly action: 'diagnose';
   /** The tools of the diagnosis, as Claude Code reads them. */
@@ -13,8 +18,7 @@ interface DiagnosingBand {
 interface ProposingBand {
   readonly action: 'propose';
   readonly tools: string;
-  /** Where a proposal goes: the review gate, by a pull request. */
-  readonly routes: readonly ['pull_request'];
+  readonly routes: Routes;
 }
 /** What a tier does when it asks the model. A tier that only logs has no tools to give. */
 export type AskingBand = DiagnosingBand | ProposingBand;

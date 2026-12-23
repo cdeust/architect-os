@@ -161,9 +161,12 @@ Then(
       metric: 'ci_test_failure_rate',
       tier: '3sigma',
       action: 'propose',
+      routes: ['pull_request', 'runbook:rollback-deploy'],
       breachedAt: '2026-03-30T10:00:00Z',
       reading: alert.reading,
-      failures: commits.slice(0, refused).map(({ run: id, sha }) => ({ run: id, attempt: 1, sha })),
+      failures: commits
+        .slice(0, refused)
+        .map(({ run: id, sha }, index) => ({ run: id, attempt: 1, sha, first: index === 0 })),
       commits,
     });
     const { event, ...reading } = logOf(scene).findLast((line) => line['event'] === 'reading')!;
@@ -269,10 +272,10 @@ Then('it exits {int} and chose {string} after counting {int} calls', function (c
 
 Given('the third tier of the bands only does {string}', function (action: string) {
   edit(sceneOf(this), BANDS, (text) =>
-    text.replace(/3sigma: \{.*\}/, () =>
+    text.replace(/3sigma:\n(?: {4}.*\n)+/, () =>
       action === 'log'
-        ? '3sigma: { action: log }'
-        : `3sigma: { action: ${action}, tools: 'Read,Grep,Bash(gh run view *)' }`,
+        ? '3sigma: { action: log }\n'
+        : `3sigma: { action: ${action}, tools: 'Read,Grep,Bash(gh run view *)' }\n`,
     ),
   );
 });
@@ -330,7 +333,7 @@ const DIAGNOSIS = {
 };
 
 When(
-  /^the job "detect" runs, then "hold" with (a diagnosis that names (?:no commit|the refused commit|another commit)|a diagnosis that quotes a credential|an empty diagnosis)$/,
+  /^the job "detect" runs, then "hold" with (a diagnosis that names (?:no commit|the refused commit|the refused commit after it|a commit let through|another commit)|a diagnosis that quotes a credential|an empty diagnosis)$/,
   async function (kind: string) {
     const scene = sceneOf(this);
     await runJob(scene, ['detect'], hostedEnv(scene));
@@ -340,6 +343,8 @@ When(
     const named = {
       'a diagnosis that names no commit': '',
       'a diagnosis that names the refused commit': parseAlert(alert!).failures[0]!.sha,
+      'a diagnosis that names the refused commit after it': parseAlert(alert!).failures[1]?.sha,
+      'a diagnosis that names a commit let through': parseAlert(alert!).commits.at(-1)!.sha,
       'a diagnosis that names another commit': scene.runs[0]!.sha,
     }[kind];
     // Joined here, so that no file of the repository holds the shape itself.
@@ -374,9 +379,10 @@ Then('the finding beside it is dated and the job outputs the intent and the comm
   assert.deepEqual(logOf(scene), [
     { event: 'finding', ...expected, path: `${breach}.intent.md` },
     { event: 'revert', breach, accepted: shaOf('146') },
+    { event: 'rollback', breach, accepted: shaOf('146') },
   ]);
   const intent = readFileSync(join(queueOf(scene), `${breach}.intent.md`), 'utf8');
-  assert.deepEqual(outputsOf(scene), { intent, revert: shaOf('146') });
+  assert.deepEqual(outputsOf(scene), { intent, revert: shaOf('146'), rollback: shaOf('146') });
 });
 
 Then('the Plan refuses the intent until the owner marks it ready, then reads its five parts', function () {
@@ -394,16 +400,33 @@ Then('the Plan refuses the intent until the owner marks it ready, then reads its
   );
 });
 
-Then('the intent is held, and the revert is {string}', function (result: string) {
+Then('the intent is held, the revert is {string} and the rollback {string}', function (result, second) {
   const scene = sceneOf(this);
   assert.equal(scene.code, 0, scene.err);
   assert.equal(readdirSync(queueOf(scene)).length, 2);
-  const line = logOf(scene).find(({ event }) => event === 'revert');
-  const { revert } = outputsOf(scene);
-  const said =
-    line === undefined ? 'none' : line['refused'] === undefined ? 'accepted' : `refused ${line['refused']}`;
-  assert.equal(said, result);
-  assert.equal(revert, result === 'accepted' ? line!['accepted'] : '');
+  const outputs = outputsOf(scene);
+  for (const [name, expected] of [
+    ['revert', result as string],
+    ['rollback', second as string],
+  ] as const) {
+    const line = logOf(scene).find(({ event }) => event === name);
+    const { accepted, refused } = line ?? { refused: 'by nobody' };
+    const said = line === undefined ? 'none' : refused === undefined ? 'accepted' : `refused ${refused}`;
+    assert.equal(said, expected);
+    assert.equal(outputs[name], accepted ?? '');
+  }
+});
+
+Given('the bands name no rollback', function () {
+  const file = join(sceneOf(this).root, BANDS);
+  const text = readFileSync(file, 'utf8');
+  assert.ok(text.includes(", 'runbook:rollback-deploy'"));
+  writeFileSync(file, text.replace(", 'runbook:rollback-deploy'", ''));
+});
+Then('the job outputs the commit to revert, and no rollback', function () {
+  const { revert, rollback } = outputsOf(sceneOf(this));
+  assert.match(revert!, /^[0-9a-f]{40}$/);
+  assert.equal(rollback, '');
 });
 
 Then('the queue is empty and it outputs nothing', function () {

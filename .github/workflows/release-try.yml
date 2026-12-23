@@ -1,0 +1,57 @@
+# Installs published versions as a user does, on a clean machine of each system, and prepares the example Plan with each
+# (docs/design/journal/422.md). release.yml calls it before a deployment, and after a return.
+name: release-try
+
+on:
+  workflow_call:
+    inputs:
+      versions:
+        description: The tags to install, as a JSON list
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  install:
+    name: Install ${{ matrix.version }} on ${{ matrix.target }}
+    if: github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ${{ fromJSON(inputs.versions) }}
+        target: [darwin-arm64, linux-x64]
+        include:
+          - target: darwin-arm64
+            image: macos-26
+          - target: linux-x64
+            image: ubuntu-24.04
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Provision the job runtime root
+        run: sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"
+
+      - name: Download it from its public address
+        id: download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ matrix.version }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          mkdir "$RUNNER_TEMP/download" "$RUNNER_TEMP/program"
+          archive=$(sh scripts/fetch-preview-version "$TAG" "$TARGET" "$RUNNER_TEMP/download")
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
+
+      # No token here: the program of the version runs.
+      - name: Install it and prepare the example Plan
+        env:
+          ARCHIVE: ${{ steps.download.outputs.archive }}
+        run: sh scripts/try-preview-bundle "$ARCHIVE" "$RUNNER_TEMP/program"

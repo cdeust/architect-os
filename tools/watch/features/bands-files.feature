@@ -2,9 +2,9 @@ Feature: The files of the control bands are read strictly, and a faulty copy is 
 
   Scenario: the committed bands have the shape of the playbook
     Then the committed bands of "ci_test_failure_rate" over 30 days are:
-      | 1sigma | log      |                                |              |
-      | 2sigma | diagnose | Read,Grep,Bash(gh run view *)  |              |
-      | 3sigma | propose  | Read,Grep,Bash(gh run view *)  | pull_request |
+      | 1sigma | log      |                                |                                      |
+      | 2sigma | diagnose | Read,Grep,Bash(gh run view *)  |                                      |
+      | 3sigma | propose  | Read,Grep,Bash(gh run view *)  | pull_request runbook:rollback-deploy |
     And the committed metric loads and every part of its intent is a part of the form of the Plan
     And the committed ledger of the triage loads and its specimens are in the eval suite
 
@@ -15,8 +15,9 @@ Feature: The files of the control bands are read strictly, and a faulty copy is 
       | change                          | text                                                                                             | other           |
       | the longest baseline            | rolling_30d                                                                                      | rolling_90d     |
       | 2 sigma only logs               | { action: diagnose, tools: 'Read,Grep,Bash(gh run view *)' }                                     | { action: log } |
-      | 3 sigma only logs               | { action: propose, tools: 'Read,Grep,Bash(gh run view *)', routes: [pull_request] }              | { action: log } |
-      | 3 sigma diagnoses, and proposes nothing | propose, tools: 'Read,Grep,Bash(gh run view *)', routes: [pull_request]                  | diagnose, tools: 'Read,Grep,Bash(gh run view *)' |
+      | 3 sigma only logs               | action: propose\n    tools: 'Read,Grep,Bash(gh run view *)'\n    routes: [pull_request, 'runbook:rollback-deploy'] | action: log |
+      | 3 sigma diagnoses, and proposes nothing | propose\n    tools: 'Read,Grep,Bash(gh run view *)'\n    routes: [pull_request, 'runbook:rollback-deploy'] | diagnose\n    tools: 'Read,Grep,Bash(gh run view *)' |
+      | 3 sigma proposes, and rolls nothing back | [pull_request, 'runbook:rollback-deploy']                                              | [pull_request]  |
 
   Scenario Outline: a baseline of <days> days is one a dismissal may choose
     Then a copy of the bands over <days> days loads with that baseline
@@ -41,9 +42,11 @@ Feature: The files of the control bands are read strictly, and a faulty copy is 
       | a first tier that diagnoses          | { action: log }            | { action: diagnose }                         | BANDS_REFUSED: tiers.1sigma.action                  |
       | a second tier that proposes          | action: diagnose           | action: propose                              | BANDS_REFUSED: tiers.2sigma.action                  |
       | a wider shell                        | gh run view *)' }          | gh *)' }                                     | BANDS_REFUSED: tiers.2sigma.tools                   |
-      | a tool that writes                   | routes: [pull_request]     | routes: [pull_request], tools2: Write        | BANDS_REFUSED: tiers.3sigma                         |
-      | a second route                       | [pull_request]             | [pull_request, merge]                        | BANDS_REFUSED: tiers.3sigma.routes                  |
-      | the rollback of the playbook         | [pull_request]             | [pull_request, 'runbook:rollback-deploy']    | BANDS_ROUTE_NOT_APPLICABLE: runbook:rollback-deploy |
+      | a tool that writes                   | routes:                    | tools2: Write\n    routes:                   | BANDS_REFUSED: tiers.3sigma                         |
+      | another second route                 | 'runbook:rollback-deploy'  | merge                                        | BANDS_REFUSED: tiers.3sigma.routes                  |
+      | a third route                        | 'runbook:rollback-deploy'  | 'runbook:rollback-deploy', merge             | BANDS_REFUSED: tiers.3sigma.routes                  |
+      | a rollback without a pull request    | [pull_request,             | [                                            | BANDS_REFUSED: tiers.3sigma.routes                  |
+      | no route                             | [pull_request, 'runbook:rollback-deploy'] | []                            | BANDS_REFUSED: tiers.3sigma.routes                  |
       | a missing tier                       | 1sigma: { action: log }    | # none                                       | BANDS_REFUSED: tiers.1sigma                         |
       | a key the schema does not know       | rules:                     | owner: me\nrules:                            | BANDS_REFUSED: root                                 |
       | a key written twice                  | rules:                     | rules: nelson\nrules:                        | BANDS_NOT_YAML                                      |
@@ -86,6 +89,7 @@ Feature: The files of the control bands are read strictly, and a faulty copy is 
       | a letter after the commit         | an alert    | commits.0.sha      | "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaax" | ALERT_REFUSED: commits.0.sha         |
       | a tier that never diagnoses       | an alert    | tier               | "1sigma"                                | ALERT_REFUSED: tier                     |
       | an action that only logs          | an alert    | action             | "log"                                   | ALERT_REFUSED: action                   |
+      | a route nobody declared           | an alert    | routes             | ["merge"]                               | ALERT_REFUSED: routes                   |
       | a time that is not one            | an alert    | breachedAt         | "yesterday"                             | ALERT_REFUSED: breachedAt               |
       | no refused commit                 | an alert    | failures           | []                                      | ALERT_REFUSED: failures                 |
       | no commit                         | an alert    | commits            | []                                      | ALERT_REFUSED: commits                  |

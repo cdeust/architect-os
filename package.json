@@ -22,7 +22,8 @@
     "tools/loop",
     "tools/deliver",
     "tools/define",
-    "tools/plan"
+    "tools/plan",
+    "tools/release"
   ],
   "scripts": {
     "code": "node scripts/require-run.mjs && node --import tsx packages/sandbox/src/code.ts",

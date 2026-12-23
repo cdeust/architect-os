@@ -2,11 +2,13 @@
   "anchor": "gate-deliver",
   "slot": 3,
   "title": "Deploy and roll back",
-  "status": "n/a",
-  "text": "architect-os deploys nothing and rolls nothing back.",
+  "status": "ready",
+  "text": "A version goes to staging, then to users once the owner agrees. The way back waits for nobody and is rehearsed each week. The first hosted run is owed.",
   "practice": {
     "name": "CI/CD",
     "pages": "p. 45"
   },
-  "reason": "nothing is deployed; the platform is not in service."
+  "components": ["tools/release"],
+  "paths": ["tools/release", ".github/workflows/release.yml", ".github/workflows/release-try.yml"],
+  "evidence": ["tools/release/features/release.feature", "features/descriptive/release-workflow.feature"]
 }

@@ -4,13 +4,15 @@ import { unseenCharacter } from '@architect-os/contracts';
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 import type { Alert, Diagnosis } from '../application/diagnosis.js';
-import { ANSWERS, BandsRefusal, type Bands, type Metric } from '../domain/bands.js';
+import { ANSWERS, BandsRefusal, ROLLBACK, type Bands, type Metric } from '../domain/bands.js';
 import { DECISIONS, type Finding, type Triage } from '../domain/triage.js';
 
 /** The one set of tools of a diagnosis: the text of p. 48 of the playbook. */
 export const DIAGNOSIS_TOOLS = 'Read,Grep,Bash(gh run view *)';
-/** The route of the playbook that has no object here: nothing is deployed from this repository. */
-const ROLLBACK = 'runbook:rollback-deploy';
+
+/** The two routes of the playbook, in its order. The pull request is never left out. */
+const routes = () =>
+  z.union([z.tuple([z.literal('pull_request')]), z.tuple([z.literal('pull_request'), z.literal(ROLLBACK)])]);
 
 const bandsSchema = () => {
   const log = z.strictObject({ action: z.literal('log') });
@@ -18,7 +20,7 @@ const bandsSchema = () => {
   const propose = z.strictObject({
     action: z.literal('propose'),
     tools: z.literal(DIAGNOSIS_TOOLS),
-    routes: z.tuple([z.literal('pull_request')]),
+    routes: routes(),
   });
   return z
     .strictObject({
@@ -39,10 +41,6 @@ const bandsSchema = () => {
     }));
 };
 
-const routesOf = z.object({
-  tiers: z.record(z.string(), z.object({ routes: z.array(z.unknown()) }).partial()),
-});
-
 /** `bands.yaml`, or a refusal that names what is wrong with the copy. */
 export function parseBands(text: string): Bands {
   let raw: unknown;
@@ -51,9 +49,6 @@ export function parseBands(text: string): Bands {
   } catch {
     throw new BandsRefusal('BANDS_NOT_YAML');
   }
-  const routes = routesOf.safeParse(raw);
-  if (routes.success && Object.values(routes.data.tiers).some((tier) => tier.routes?.includes(ROLLBACK)))
-    throw new BandsRefusal('BANDS_ROUTE_NOT_APPLICABLE', ROLLBACK);
   return checked(bandsSchema(), raw, 'BANDS_REFUSED');
 }
 
@@ -132,9 +127,12 @@ const alertSchema = (): z.ZodType<Alert> =>
     metric: z.literal('ci_test_failure_rate'),
     tier: tier(),
     action: z.enum(['diagnose', 'propose']),
+    routes: z.union([z.tuple([]), routes()]),
     breachedAt: time(),
     reading: z.record(z.string(), z.unknown()),
-    failures: z.array(z.strictObject({ run: number(), attempt: count(), sha: sha() })).min(1),
+    failures: z
+      .array(z.strictObject({ run: number(), attempt: count(), sha: sha(), first: z.boolean() }))
+      .min(1),
     commits: z.array(z.strictObject({ run: number(), sha: sha() })).min(1),
   });
 

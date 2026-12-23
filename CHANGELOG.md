@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Deploy, status and rollback of the preview bundle ([journal 422](docs/design/journal/422.md)), the playbook's three deployment tools, scoped to `staging` or `production`. `release.yml` publishes an immutable version once, tries it on both systems, and sends users to it only after the owner approved the run. A rollback goes to the version before without waiting; `bands.yml` asks for it when a diagnosis at 3 sigma names a commit the live version holds, and a rehearsal runs each week in staging.
 - A recurring scan of the codebase ([journal 421](docs/design/journal/421.md)), the playbook's "Recurring codebase scans". Each day `codebase-scan.yml` reads the area of `tools/watch/scans.json` that is due, a second session tries to prove each finding wrong, and a script without a model publishes the rest as code scanning alerts, which only the maintainers read. New alerts leave one intent for the owner's triage. No hosted scan has run yet: it needs the subscription token of journal 420 on `main`.
 
 ### Changed

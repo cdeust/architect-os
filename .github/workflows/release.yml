@@ -1,0 +1,226 @@
+# Deploy, status and rollback of the preview bundle, one environment at a time (docs/design/journal/422.md; the playbook,
+# "CI/CD integration and deployment"). A version is an immutable release of GitHub: it is built once, and staging and
+# production are sent to the same files.
+#   gh workflow run release.yml -f operation=deploy   -f environment=staging      the head of main, once its gate passed
+#   gh workflow run release.yml -f operation=deploy   -f environment=production   what staging runs, once the owner says so
+#   gh workflow run release.yml -f operation=rollback -f environment=production   the version before, without waiting
+#   gh workflow run release.yml -f operation=status                               what is live, installed again
+# Each week a rehearsal takes staging back and forward again. bands.yml calls the rollback when a diagnosis names a
+# commit the live version holds. No job holds a secret, and no model runs here.
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: What to do
+        type: choice
+        options: [status, deploy, rollback, rehearse]
+        required: true
+      environment:
+        description: Where
+        type: choice
+        options: [staging, production]
+        default: staging
+  workflow_call:
+    inputs:
+      operation:
+        type: string
+        required: true
+      environment:
+        type: string
+        required: true
+      suspect:
+        description: Go back only if that takes this commit away
+        type: string
+        required: true
+  schedule:
+    # Every Tuesday, 04:23 UTC: the rehearsal. GitHub runs a schedule on the default branch only.
+    - cron: '23 4 * * 2'
+
+permissions: {}
+
+jobs:
+  # Reads and decides. Its token writes nothing.
+  plan:
+    name: Plan
+    if: github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    # source: operational cap; an install, a build and about ten reads of the API.
+    timeout-minutes: 15
+    permissions:
+      contents: read # the releases, and the commits a version holds
+      deployments: read # the records of each environment
+      actions: read # the gate of the head, and the protection of production
+    outputs:
+      plan: ${{ steps.plan.outputs.plan }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Provision the job runtime root
+        run: sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Install (lockfile, scripts disabled)
+        run: ./aos -- npm ci --ignore-scripts
+
+      - name: Build the release tool
+        run: ./aos -- npm exec --no -- tsc -b tools/release
+
+      - name: Decide what this run does
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPERATION: ${{ inputs.operation || 'rehearse' }}
+          ENVIRONMENT: ${{ inputs.environment || 'staging' }}
+          SUSPECT: ${{ inputs.suspect }}
+        run: ./aos -- node --import tsx tools/release/src/hosted.ts plan
+
+  build:
+    name: Build the version
+    needs: plan
+    if: fromJSON(needs.plan.outputs.plan).build != null
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      # The archives hold the committed sources and the pinned Node of their system: nothing of them runs here.
+      - name: Build the archive of each system
+        run: |
+          set -eu
+          mkdir "$RUNNER_TEMP/version"
+          for target in darwin-arm64 linux-x64; do
+            sh scripts/build-preview-bundle "$target" "$RUNNER_TEMP/version"
+          done
+
+      - name: Hand the archives to the publication
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: version-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/version
+          if-no-files-found: error
+
+  # The release is a draft until its files are there, then it can no longer change. No user is sent to it yet.
+  publish:
+    name: Publish the version
+    needs: [plan, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Take the archives
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: version-${{ github.run_attempt }}
+          path: version
+
+      - name: Publish them under the next tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ fromJSON(needs.plan.outputs.plan).build }}
+        run: |
+          gh release create "$TAG" version/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --prerelease --latest=false --title "$TAG" \
+            --notes "Built from $GITHUB_SHA by run $GITHUB_RUN_ID. How to verify and install it: docs/preview-bundle.md."
+
+  try:
+    name: Try
+    needs: [plan, publish]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.plan).tries[0] != null
+      && (needs.publish.result == 'success' || fromJSON(needs.plan.outputs.plan).build == null)
+    permissions:
+      contents: read
+    uses: ./.github/workflows/release-try.yml
+    with:
+      versions: ${{ toJSON(fromJSON(needs.plan.outputs.plan).tries) }}
+
+  # The only job of the environment `production`: GitHub holds it until the owner approves. It changes nothing itself,
+  # so that a deployment that waits for days never holds back a rollback. `apply` asks GitHub who approved.
+  authorise:
+    name: Wait for the owner
+    needs: [plan, try]
+    if: >-
+      !cancelled() && needs.try.result == 'success' && fromJSON(needs.plan.outputs.plan).authorise
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: production
+    permissions: {}
+    steps:
+      - name: Say that the owner approved
+        run: echo "production was approved for run $GITHUB_RUN_ID"
+
+  # Decides again, then changes. One at a time, and none is dropped.
+  apply:
+    name: Apply
+    needs: [plan, try, authorise]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.plan).changes[0] != null
+      && (needs.try.result == 'success' || fromJSON(needs.plan.outputs.plan).tries[0] == null)
+      && (needs.authorise.result == 'success' || !fromJSON(needs.plan.outputs.plan).authorise)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: release-apply
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: write # where GitHub sends users: the latest release
+      deployments: write # the record of each change
+      actions: read # the gate, the protection of production, and who approved this run
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Provision the job runtime root
+        run: sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Install (lockfile, scripts disabled)
+        run: ./aos -- npm ci --ignore-scripts
+
+      - name: Build the release tool
+        run: ./aos -- npm exec --no -- tsc -b tools/release
+
+      - name: Change what is live
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPERATION: ${{ inputs.operation || 'rehearse' }}
+          ENVIRONMENT: ${{ inputs.environment || 'staging' }}
+          SUSPECT: ${{ inputs.suspect }}
+          PLAN: ${{ needs.plan.outputs.plan }}
+        run: ./aos -- node --import tsx tools/release/src/hosted.ts apply
+
+  check:
+    name: Check
+    needs: [plan, apply]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.plan).checks[0] != null
+      && (needs.apply.result == 'success' || fromJSON(needs.plan.outputs.plan).changes[0] == null)
+    permissions:
+      contents: read
+    uses: ./.github/workflows/release-try.yml
+    with:
+      versions: ${{ toJSON(fromJSON(needs.plan.outputs.plan).checks) }}
