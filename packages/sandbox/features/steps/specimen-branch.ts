@@ -128,12 +128,12 @@ const BRANCHES: Record<string, (files: Files) => void> = {
   },
   'the prompt of the reviews changes': edit(at('prompts/review.md'), (text) => `${text}One line more.\n`),
   'the fresh reads answer in another shape': editJson(at('prompts/fresh-inputs.schema.json'), (schema) => {
-    schema.description = 'Another shape.';
+    schema.maxProperties = 99;
   }),
   'the reviews of CI answer in another shape': editJson(
     '.github/claude-review/review.schema.json',
     (schema) => {
-      schema.description = 'Another shape.';
+      schema.maxProperties = 99;
     },
   ),
   'a scout has one replay fewer': register(

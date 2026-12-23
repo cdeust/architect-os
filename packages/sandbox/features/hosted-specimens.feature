@@ -114,6 +114,7 @@ Feature: what a branch owes is played by the launcher of main, on the bytes of i
       | absent                         | ---\ntools: Bash\n---\nRead.   | front matter   |
       | Read.                          | \n ---\nhooks: {}\n---\nRead.  | front matter   |
       | Read.                          | ---\ntools: Bash               | front matter   |
+      | ---\ntools: Read               | ---\ntools: Bash               | front matter   |
       | ---\na: 1\n---b\nc: 1\n---\nA. | ---\na: 1\n---b\nc: 2\n---\nA. | front matter   |
       | Run it.                        | Run !`id`.                     | shell commands |
       | Run !`id`.                     | Run !`env`.                    | shell commands |
