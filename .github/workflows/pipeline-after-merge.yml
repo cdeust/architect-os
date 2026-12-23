@@ -62,7 +62,7 @@ jobs:
         && (github.event.workflow_run.event == 'pull_request'
           || github.event.workflow_run.event == 'pull_request_review'))
     runs-on: ubuntu-24.04
-    timeout-minutes: 5 # source: operational cap; a sparse checkout, API reads and two attestations, each capped.
+    timeout-minutes: 5 # source: job-time-limits.feature; a sparse checkout, API reads and two attestations, each capped.
     # It decides and reads; the write of the merge belongs to the job merge, after the check of the verdict.
     permissions:
       contents: read # the checkout
@@ -113,7 +113,7 @@ jobs:
       github.run_attempt == 1
       && (needs.resolve.outputs.decision == 'approve' || needs.resolve.outputs.decision == 'block')
     runs-on: ubuntu-24.04
-    timeout-minutes: 5 # source: operational cap; a sparse checkout, one token and a few API calls.
+    timeout-minutes: 5 # source: job-time-limits.feature; a sparse checkout, one token and a few API calls.
     environment: verdict
     permissions:
       contents: read # the checkout
@@ -177,7 +177,7 @@ jobs:
         || needs.resolve.outputs.decision == 'already-merged'
         || (github.run_attempt != 1 && needs.resolve.outputs.decision != ''))
     runs-on: ubuntu-24.04
-    timeout-minutes: 5 # source: operational cap; a sparse checkout and a few API calls.
+    timeout-minutes: 5 # source: job-time-limits.feature; a sparse checkout and a few API calls.
     # source: docs.github.com, the permission each endpoint asks of a fine-grained token: "Merge a pull request",
     # Contents in write alone; "List reviews for a pull request", Pull requests in read; the runs of a workflow and the
     # jobs of a run, Actions in read.
@@ -235,7 +235,7 @@ jobs:
       && needs.merge.result == 'success'
       && needs.merge.outputs.run_tests == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5 # source: operational cap; one API call.
+    timeout-minutes: 5 # source: job-time-limits.feature; one API call.
     permissions:
       actions: write
     steps:
@@ -260,7 +260,7 @@ jobs:
       && needs.merge.result == 'success'
       && needs.merge.outputs.pr_number != ''
     runs-on: ubuntu-24.04
-    timeout-minutes: 5 # source: operational cap; a few API calls per merged PR.
+    timeout-minutes: 5 # source: job-time-limits.feature; a few API calls per merged PR.
     permissions:
       issues: write
       pull-requests: read

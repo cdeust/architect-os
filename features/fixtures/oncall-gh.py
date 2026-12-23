@@ -50,6 +50,9 @@ def write(path):
         forge["labels"].append(body["name"])
         return body
     assert len(body["body"]) <= 65536
+    # GitHub refuses one post, once: what a secondary limit of its API does.
+    if forge.get("refuses") == 1 + sum(1 + len(issue["comments"]) for issue in forge["issues"]):
+        sys.exit("gh: OSPREY (HTTP 403)")
     if path == "/issues":
         assert set(body) == {"title", "body", "labels", "assignees"} and set(body["labels"]) <= set(forge["labels"])
         issue = {**body, "number": 40 + len(forge["issues"]), "state": "open", "state_reason": None, "closed_by": None,

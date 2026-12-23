@@ -117,11 +117,9 @@ Feature: The files of the control bands are read strictly, and a faulty copy is 
       | a dismissal that shipped          | a ledger    | triage.0.decision  | "dismiss"                               | TRIAGE_LEDGER_REFUSED: triage.shipped   |
       | a specimen without a name         | the eval suite | specimens.0.id  | null                                    | TRIAGE_SPECIMENS_REFUSED: specimens.0.id |
 
-  Scenario: the longest answer is accepted, one character more is refused, and the shape given to the model says the same
-    Then a diagnosis whose cause has 4000 characters loads and one of 4001 is refused as "DIAGNOSIS_REFUSED: cause"
-    And a diagnosis with 12 claims of 600 characters, each with a source of 300, loads
-    And one claim more, or one character more in either, is refused
-    And the shape given to the model asks for the same fields and the same bounds
+  Scenario: the length of an answer is no reason to refuse it
+    Then a diagnosis whose cause has 200000 characters loads, with 1000 claims of 700 characters each
+    And the shape given to the model asks for the same fields and gives no bound to a text or a list
 
   Scenario: the shape of a credential in an answer is refused without repeating it
     Then a diagnosis that quotes a credential is refused as "DIAGNOSIS_CREDENTIAL: cause"

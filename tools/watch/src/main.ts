@@ -1,7 +1,7 @@
 // The composition root of `npm run watch` (docs/design/anthropic-watch.md §3): the one place that builds objects. The
 // entry `cli.ts` only hands it the process.
 import { randomUUID } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, realpathSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { check } from './application/check.js';
@@ -177,9 +177,11 @@ interface HostedJob {
   readonly env: NodeJS.ProcessEnv;
   readonly host: BandsHost;
   readonly output: Outputs;
-  /** The queue of Maintain. The admitted run owns its folder: a second use of it is refused by the system. */
-  readonly queue: () => Files;
+  /** A new folder of the admitted run, which owns it: a second use of it is refused by the system. */
+  readonly folder: (name: string) => Files;
 }
+/** The queue of Maintain. */
+const QUEUE = 'watch-intents';
 
 const stateOf = (env: NodeJS.ProcessEnv): string => join(env.ARCHITECT_OS_RUN_DIR!, 'state');
 
@@ -202,13 +204,13 @@ async function hosted(
     return 2;
   }
   const host = bandsHost(deps);
-  const queue = (): Files => {
-    const folder = join(stateOf(env), 'watch-intents');
-    mkdirSync(folder, 0o700);
-    return new FsFiles(folder);
+  const folder = (name: string): Files => {
+    const path = join(stateOf(env), name);
+    mkdirSync(path, 0o700);
+    return new FsFiles(path);
   };
   try {
-    return await refusing(host, () => job({ env, host, output: githubOutputs(GITHUB_OUTPUT), queue }));
+    return await refusing(host, () => job({ env, host, output: githubOutputs(GITHUB_OUTPUT), folder }));
   } catch {
     // An error nobody foresaw must not expose host paths or contents in the job log.
     deps.stderr.write('architect-os watch: BANDS_HOST_ERROR\n');
@@ -216,23 +218,26 @@ async function hosted(
   }
 }
 
+/** What an earlier job handed over as a file; empty when it handed nothing, which every reader refuses by name. */
+const handedOver = (file: string): string => (existsSync(file) ? readFileSync(file, 'utf8') : '');
+
 /** The two jobs of `bands.yml` that run this tool. */
 export const runBandsJob = (
   proc: WatchProcess & { readonly env: NodeJS.ProcessEnv },
   deps: WatchDependencies = watchDependencies(proc),
 ): Promise<number> =>
   hosted(proc, deps, 'bands.yml', {
-    detect: ({ host, output }) => detectJob(host, ciOf(deps), output),
-    hold: async ({ env, host, output, queue }) => {
+    detect: ({ host, output, folder }) => detectJob(host, ciOf(deps), () => folder('bands-alert'), output),
+    hold: async ({ env, host, output, folder }) => {
       const { findCredential } = await import('@architect-os/sandbox');
       const input = {
-        alert: env.ALERT!,
-        diagnosis: env.DIAGNOSIS!,
+        alert: handedOver(env.ALERT!),
+        diagnosis: handedOver(env.ANSWER!),
         run: env.GITHUB_RUN_ID!,
         attempt: env.GITHUB_RUN_ATTEMPT!,
         credential: (text: string) => findCredential(text),
       };
-      return holdJob(host, queue(), input, output);
+      return holdJob(host, folder(QUEUE), input, output);
     },
   });
 
@@ -243,8 +248,8 @@ export const runScanJob = (
 ): Promise<number> =>
   hosted(proc, deps, 'codebase-scan.yml', {
     select: ({ env, host, output }) => selectJob(host, ciOf(deps), new FsFiles(stateOf(env)), output),
-    hold: ({ env, host, queue }) =>
-      holdAlertsJob(host, queue(), {
+    hold: ({ env, host, folder }) =>
+      holdAlertsJob(host, folder(QUEUE), {
         part: env.PART!,
         alerts: env.ALERTS!,
         run: env.GITHUB_RUN_ID!,

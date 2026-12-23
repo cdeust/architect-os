@@ -44,24 +44,24 @@ function assertAgrees(texts: Texts): void {
   const [bands, live, oncall, trial] = FILES.map(jobsOf) as [Jobs, Jobs, Jobs, Jobs];
   const gate = 'ALERT GH_TOKEN READING REVERT ROLLBACK';
   assert.deepEqual(entriesOf(bands), [
-    ['report', 'gate', '', gate.replace('GH_', 'DIAGNOSIS GH_')],
+    ['report', 'gate', '', gate.replace('GH_', 'ANSWER GH_')],
     ['report', 'gate', 'failure()', gate],
     ['returned', 'returned', '', 'GH_TOKEN PLAN RESULT ROLLBACK'],
   ]);
   assert.deepEqual(entriesOf(live), [
     ['read', 'version', '', 'GH_TOKEN'],
     ['judge', 'judge', '', 'GH_TOKEN TAG'],
-    ['report', 'live', '', 'DIAGNOSIS FAILURES GH_TOKEN STATE TAG'],
+    ['report', 'live', '', 'ANSWER FAILURES GH_TOKEN STATE TAG'],
     ['report', 'live', 'failure()', 'FAILURES GH_TOKEN STATE TAG'],
   ]);
   assert.deepEqual(entriesOf(oncall), [
     ['decide', 'decide', '', 'GH_TOKEN'],
     ['confirm', 'confirm', '', 'BEFORE GH_TOKEN RESULT WHY'],
     ['draft', 'thread', '', 'GH_TOKEN'],
-    ['learn', 'learn', '', 'GH_TOKEN LESSON'],
+    ['learn', 'learn', '', 'ANSWER GH_TOKEN'],
   ]);
-  const [said] = (bands['report']?.steps ?? []).flatMap((step) => step.env?.['DIAGNOSIS'] ?? []);
-  assert.equal(said, "${{ needs.hold.result == 'success' && needs.diagnose.outputs.diagnosis || '' }}");
+  const taken = bands['report']?.steps?.find((step) => step.name === 'Take the answer of the session');
+  assert.equal(taken?.if, "needs.hold.result == 'success'");
   for (const prompt of [bands, live, oncall].flatMap(promptsOf))
     for (const file of ['oncall.md', 'lessons.md']) assert.ok(prompt.includes(`${FOLDER}/${file}`), file);
 
@@ -93,12 +93,16 @@ Then(
 
 const FALLBACK = '      - name: Say it without the explanation\n        if: failure()\n        env:\n';
 const CHANGES: Record<string, [keyof Texts, string, string]> = {
-  'an answer of the diagnosis that was refused': ['bands.yml', "needs.hold.result == 'success' && ", ''],
+  'an answer of the diagnosis that was refused': [
+    'bands.yml',
+    "        if: needs.hold.result == 'success'\n",
+    '',
+  ],
   'no report once the answer of the model stops it': ['live.yml', '        if: failure()\n', ''],
   'the answer of the model in the report without it': [
     'live.yml',
     FALLBACK,
-    `${FALLBACK}          DIAGNOSIS: \${{ needs.diagnose.outputs.diagnosis }}\n`,
+    `${FALLBACK}          ANSWER: \${{ runner.temp }}/model-answer/answer.json\n`,
   ],
   'a live version reported as a day of the gate': ['live.yml', 'oncall.py live', 'oncall.py gate'],
   'another name for the step that installs': [

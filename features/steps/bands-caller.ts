@@ -67,7 +67,7 @@ export function checkBandsCaller(
         branch: '${{ needs.revert.outputs.branch }}',
         head_sha: '${{ needs.revert.outputs.head }}',
         title: '${{ needs.revert.outputs.title }}',
-        body: '${{ needs.hold.outputs.intent }}',
+        body: '${{ needs.hold.outputs.body }}',
         draft: true,
       },
       secrets: secret,

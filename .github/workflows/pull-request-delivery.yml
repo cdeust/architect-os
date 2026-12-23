@@ -70,7 +70,7 @@ jobs:
     permissions: {}
     environment: delivery
     runs-on: ubuntu-24.04
-    timeout-minutes: 5 # source: operational cap; a few API calls.
+    timeout-minutes: 5 # source: job-time-limits.feature; a few API calls.
     steps:
       - name: Mint a repository-scoped PR token
         id: app

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
+import { answerFile } from './model-answer.js';
 import {
   JOBS_OF,
   REVIEWS,
@@ -122,7 +123,7 @@ interface Read {
 function readFields(
   world: World,
   argv: string[],
-  env: Record<string, string>,
+  { answer: given = ANSWERS['that approves']!, ...env }: Record<string, string>,
   github: { out: string; code: number } | null = GITHUB['none']!,
 ): Read {
   const dir = newDir(world, 'aos-receipt-');
@@ -155,7 +156,7 @@ function readFields(
       PR: '7',
       HEAD_SHA: HEAD,
       GH_TOKEN: 'token-of-the-job',
-      REVIEW: ANSWERS['that approves']!,
+      ANSWER: answerFile(world, given),
       VERDICT: 'approve',
       ...INPUTS['said to be whole'],
       ...env,
@@ -182,7 +183,7 @@ When(
     const given = ANSWERS[name];
     const said = INPUTS[input];
     assert.ok(given !== undefined && said !== undefined, `no answer "${name}" or input "${input}"`);
-    this.state['fields'] = readFields(this, ['fields'], { REVIEW: given, VERDICT: verdict, ...said });
+    this.state['fields'] = readFields(this, ['fields'], { answer: given, VERDICT: verdict, ...said });
   },
 );
 
@@ -223,7 +224,7 @@ function published(world: World, review: string, input: Record<string, string>):
       ROUND: '1',
       CAP: '3',
       HEAD_SHA: HEAD,
-      REVIEW: review,
+      ANSWER: answerFile(world, review),
       PR: '7',
       GH_TOKEN: 'token-of-the-job',
       GITHUB_OUTPUT: join(dir, 'output'),
@@ -248,12 +249,12 @@ Then(
         seen += 1;
         const other = verdict === 'approve' ? 'block' : 'approve';
         assert.equal(
-          readFields(this, ['fields'], { REVIEW: review, VERDICT: verdict, ...input }).code,
+          readFields(this, ['fields'], { answer: review, VERDICT: verdict, ...input }).code,
           0,
           name,
         );
         assert.equal(
-          readFields(this, ['fields'], { REVIEW: review, VERDICT: other, ...input }).code,
+          readFields(this, ['fields'], { answer: review, VERDICT: other, ...input }).code,
           2,
           name,
         );
@@ -501,7 +502,7 @@ function assertFieldsStep(yaml: string): void {
     if: "steps.publish.outputs.verdict != ''",
     'timeout-minutes': 2,
     env: {
-      REVIEW: '${{ needs.review.outputs.review }}',
+      ANSWER: '${{ runner.temp }}/model-answer/answer.json',
       VERDICT: '${{ steps.publish.outputs.verdict }}',
       INPUT_COMPLETE: '${{ needs.review.outputs.input_complete }}',
       INPUT_CUT: '${{ needs.review.outputs.input_cut }}',
@@ -554,7 +555,7 @@ const ATTEST_BREAKS: Record<string, (yaml: string) => string> = {
   ),
   'reads the answer of the reviewer': swap(
     '          CODEX: ${{ needs.publish.outputs.codex }}\n',
-    '          CODEX: ${{ needs.publish.outputs.codex }}\n          REVIEW: ${{ needs.review.outputs.review }}\n',
+    '          CODEX: ${{ needs.publish.outputs.codex }}\n          ANSWER: ${{ needs.review.outputs.answer }}\n',
   ),
   'runs when the publisher wrote no verdict': swap(
     `${ATTEST_HEAD}    needs: [budget, publish]\n    if: needs.publish.outputs.verdict != ''\n`,
@@ -570,7 +571,7 @@ const ATTEST_BREAKS: Record<string, (yaml: string) => string> = {
     "      - name: Say it\n        run: 'true'\n      - name: Report a receipt that was not attested\n",
   ),
   'runs without a time limit': swap(
-    '    timeout-minutes: 10 # source: operational cap; the three steps are bounded below.\n',
+    '    timeout-minutes: 10 # source: job-time-limits.feature; the three steps are bounded below.\n',
     '',
   ),
   'names an environment': swap(ATTEST_HEAD, `${ATTEST_HEAD}    environment: review\n`),
@@ -609,8 +610,8 @@ const FIELDS_BREAKS: Record<string, (yaml: string) => string> = {
     `${FIELDS_STEP}        id: fields\n        if: always()\n`,
   ),
   'runs without a time limit': swap(
-    '        continue-on-error: true\n        timeout-minutes: 2\n        env:\n          REVIEW:',
-    '        continue-on-error: true\n        env:\n          REVIEW:',
+    '        continue-on-error: true\n        timeout-minutes: 2\n        env:\n          ANSWER:',
+    '        continue-on-error: true\n        env:\n          ANSWER:',
   ),
 };
 
@@ -732,6 +733,9 @@ const RECEIPTS: Record<string, Verification> = {
   'signed by the file of main, after another one': {
     results: [receipt({ invocation: `https://github.com/o/r/actions/runs/${RUN_ID}/attempts/1` }), receipt()],
   },
+  'one of 1000 notes and 1000 Codex reviews': {
+    results: said({ ...APPROVED, codex: 1000, severity: { blocker: 0, note: 1000 } }),
+  },
   'one whose Codex count was unread': { results: said({ ...APPROVED, codex: null }) },
   'one that says block': { results: said(BLOCKED) },
   absent: { refuse: 'gh attestation verify refused the receipt' },
@@ -778,16 +782,9 @@ const RECEIPTS: Record<string, Verification> = {
   'whose blockers are a truth value': {
     results: said({ ...BLOCKED, severity: { blocker: true, note: 0 } }),
   },
-  'with more blockers than the shape holds': {
-    results: said({ ...BLOCKED, severity: { blocker: 21, note: 0 } }),
-  },
   'with a negative count of notes': { results: said({ ...APPROVED, severity: { blocker: 0, note: -1 } }) },
-  'with more notes than the shape holds': {
-    results: said({ ...APPROVED, severity: { blocker: 0, note: 4 } }),
-  },
   'whose Codex count is a word': { results: said({ ...APPROVED, codex: 'unread' }) },
   'whose Codex count is negative': { results: said({ ...APPROVED, codex: -1 }) },
-  'whose Codex count is above the bound': { results: said({ ...APPROVED, codex: 1000 }) },
   'whose predicate is a list': { results: said([APPROVED]) },
   'without its certificate': {
     results: [

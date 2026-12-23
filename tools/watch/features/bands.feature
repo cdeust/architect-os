@@ -116,6 +116,12 @@ Feature: The detection of the bands, from the runs GitHub kept to the queue of M
     And it outputs the breach "ci_test_failure_rate-2026-03-30-3sigma" with the tools "Read,Grep,Bash(gh run view *)"
     And its alert lists the 4 refused runs and the 5 commits of the day, and is read back
 
+  Scenario: the alert of a day of 2000 commits reaches the diagnosis whole, past what one variable of a step holds
+    Given on "2026-03-30" the gate refused 900 of 2000 commits
+    When the job "detect" runs
+    Then its alert lists the 900 refused runs and the 2000 commits of the day, and is read back
+    And the file of the alert is over 131072 bytes, one value a line
+
   Scenario: a quiet day hands nothing over
     When the job "detect" runs
     Then it exits 0 and its last lines are:
@@ -235,6 +241,17 @@ Feature: The detection of the bands, from the runs GitHub kept to the queue of M
       """
     And the finding beside it is dated and the job outputs the intent and the commit to revert
     And the Plan refuses the intent until the owner marks it ready, then reads its five parts
+
+  Scenario: a diagnosis longer than a pull request is held whole, and the revert goes on
+    Given on "2026-03-30" the gate refused 1 of 1 commits
+    When the job "detect" runs, then "hold" with a diagnosis of 200000 characters
+    Then the intent holds the whole diagnosis, and the body of the revert says where to read it
+
+  Scenario: the body of the revert is the intent as long as a pull request takes it
+    Then an intent of 65536 bytes is the body of its revert, and of one more byte is read here:
+      """
+      The intent of this revert is longer than the body of a pull request. The artifact watch-intent-900-2 of [run 900](https://github.com/cdeust/architect-os/actions/runs/900) holds it whole, and the incident of the gate gives the diagnosis.
+      """
 
   Scenario Outline: the revert of a diagnosis: <case>
     Given on "2026-03-30" the gate refused <refused> of 5 commits

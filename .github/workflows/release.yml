@@ -54,7 +54,7 @@ jobs:
     name: Plan
     if: github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    # source: operational cap; an install, a build and about ten reads of the API.
+    # source: job-time-limits.feature; an install, a build and about ten reads of the API.
     timeout-minutes: 15
     permissions:
       contents: read # the releases, and the commits a version holds

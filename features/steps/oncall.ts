@@ -62,6 +62,8 @@ interface Forge {
   trial: TrialJob[];
   branches: string[];
   written: { path: string; body: Record<string, unknown> }[];
+  /** The rank of the post GitHub refuses. */
+  refuses?: number;
 }
 interface Scene {
   root: string;
@@ -110,9 +112,17 @@ Given('a repository on call, whose users are on {string}', function (live: strin
   writeFileSync(forgeFile(scene), JSON.stringify(forge));
 });
 
+/** The variables that name a file an earlier job handed over: no file when it handed nothing. */
+const FILES = ['ALERT', 'ANSWER'];
 /** Runs one entry of the script in a checkout, with the variables its job gives it and no other. */
-function run(scene: Scene, command: string, env: Record<string, string> = {}): void {
+function run(scene: Scene, command: string, given: Record<string, string> = {}): void {
   const { root, event } = scene;
+  const env = { ...given };
+  for (const name of FILES.filter((file) => file in given)) {
+    env[name] = join(root, `${name.toLowerCase()}.json`);
+    rmSync(env[name], { force: true });
+    if (given[name] !== '') writeFileSync(env[name], given[name]!);
+  }
   rmSync(join(root, 'outputs'), { force: true });
   writeFileSync(join(root, 'event.json'), JSON.stringify(event));
   const { status, stdout, stderr } = spawnSync('python3', ['-I', SCRIPT, command], {
@@ -166,14 +176,9 @@ const WITHHELD: Record<string, string> = {
   'a diagnosis that says a field twice': JSON.stringify(DIAGNOSIS).replace('{', '{"cause":"WALRUS",'),
   'a diagnosis with a field nobody asked for': JSON.stringify({ ...DIAGNOSIS, note: 'WALRUS' }),
   'a diagnosis that quotes a credential': JSON.stringify({ ...DIAGNOSIS, cause: `WALRUS ${CREDENTIAL}` }),
-  // One character of Unicode that reads as eighteen once its compatibility form is folded.
-  'a diagnosis longer than a comment may be': JSON.stringify({
-    ...DIAGNOSIS,
-    ...Object.fromEntries(
-      ['cause', 'outcome', 'affected', 'questions'].map((name) => [name, '\ufdfa'.repeat(4000)]),
-    ),
-  }),
 };
+/** Ranks, so that no part of it can be posted twice or left out without being seen. */
+const LONGEST = Array.from({ length: 30_000 }, (_, rank) => String(rank).padStart(5, '0')).join(' ');
 const reading = (day: string, over: object = {}) => ({
   day,
   kind: 'measured',
@@ -185,6 +190,10 @@ const reading = (day: string, over: object = {}) => ({
   ...over,
 });
 function alertGate(scene: Scene, day: string, refused: number, diagnosis: string): void {
+  alarm(scene, day, refused, diagnosis);
+  done(scene);
+}
+function alarm(scene: Scene, day: string, refused: number, diagnosis: string): void {
   const alert = {
     breach: `ci_test_failure_rate-${day}-3sigma`,
     tier: '3sigma',
@@ -198,21 +207,28 @@ function alertGate(scene: Scene, day: string, refused: number, diagnosis: string
   run(scene, 'gate', {
     READING: JSON.stringify(alert.reading),
     ALERT: JSON.stringify(alert),
-    DIAGNOSIS: diagnosis,
+    ANSWER: diagnosis,
     REVERT: held,
     ROLLBACK: held,
   });
-  done(scene);
 }
 const DAY = '2026-12-23';
 const NEXT = '2026-12-24';
 
 When(
-  /^the gate alerts(?: of "([\d-]+)"| of (\d+) refused commits)? with (the diagnosis of Claude|no diagnosis|a diagnosis (?:that|with|nested|longer) .+)$/,
+  /^the gate alerts(?: of "([\d-]+)"| of (\d+) refused commits)? with (the diagnosis of Claude|no diagnosis|a diagnosis (?:that|with|nested) .+)$/,
   function (day: string | null, refused: string | null, answer: string) {
     const diagnosis = answer === 'the diagnosis of Claude' ? JSON.stringify(DIAGNOSIS) : WITHHELD[answer];
     assert.ok(diagnosis !== undefined, `no answer named "${answer}"`);
     alertGate(sceneOf(this), day ?? DAY, Number(refused ?? 2), diagnosis);
+  },
+);
+When(
+  /^the gate alerts with the longest diagnosis(, and GitHub refuses the third post)?$/,
+  function (refuses: string | null) {
+    const scene = sceneOf(this);
+    edit(scene, (forge) => (forge.refuses = refuses === null ? 0 : 3));
+    alarm(scene, DAY, 2, JSON.stringify({ ...DIAGNOSIS, cause: LONGEST }));
   },
 );
 When(/^the gate alerts with a claim whose source is "(.+)"$/, function (named: string) {
@@ -313,9 +329,41 @@ Then('it offers no return, and says {string}', function (said: string) {
   const { body } = incidentOf(sceneOf(this));
   assert.deepEqual([body.includes('/rollback'), body.endsWith(said)], [false, true]);
 });
-Then('the incident names {int} runs', function (runs: number) {
-  const { body } = incidentOf(sceneOf(this));
-  assert.equal(body.split('\n').filter((line) => line.startsWith('- [run ')).length, runs);
+/** What the thread says, each post without its place and its mark. */
+const postsOf = (scene: Scene): string[] => {
+  const incident = incidentOf(scene);
+  return [incident, ...incident.comments].map((post) => {
+    assert.ok(post.body.length <= 65_536 && markOf(post) !== null, post.body.slice(-200));
+    return post.body.replace(MARK, '').replace(/^Part \d+ of \d+\.\n\n/, '');
+  });
+};
+Then(
+  'the posts of the incident name {int} runs, each once, and every post holds the mark of the script',
+  function (runs: number) {
+    const named = [
+      ...postsOf(sceneOf(this))
+        .join('')
+        .matchAll(/^- \[run (\d+)\]/gm),
+    ].map(([, run]) => run);
+    assert.deepEqual(
+      named,
+      Array.from({ length: runs }, (_, index) => String(12 + index)),
+    );
+  },
+);
+Then('the step fails, and the incident has {int} posts', function (posts: number) {
+  const scene = sceneOf(this);
+  assert.notEqual(scene.ran.status, 0);
+  assert.equal(postsOf(scene).length, posts);
+});
+Then('the incident says the longest diagnosis once, in posts GitHub takes, and nothing twice', function () {
+  const scene = sceneOf(this);
+  done(scene);
+  const posts = postsOf(scene);
+  assert.equal(new Set(posts).size, posts.length);
+  // A code span closed where a post ends is opened again in the next one.
+  const text = posts.join('').replaceAll('``', '');
+  assert.equal(text.split(`\`${LONGEST}\``).length, 2);
 });
 Then(/^the claim is (?:left out|linked to "(.+)")$/, function (link: string | null) {
   const { body } = incidentOf(sceneOf(this));
@@ -472,7 +520,7 @@ When('the live version is judged and reported', function () {
     STATE: state!,
     FAILURES: failures!,
     // The session is asked about news alone.
-    DIAGNOSIS: news === 'true' ? JSON.stringify({ ...DIAGNOSIS, revert: '' }) : '',
+    ANSWER: news === 'true' ? JSON.stringify({ ...DIAGNOSIS, revert: '' }) : '',
   });
   done(scene);
   writeFileSync(join(scene.root, 'outputs'), judged);
@@ -608,7 +656,7 @@ Given('a lesson with a field nobody asked for', function () {
   this.state['lesson'] = { ...LESSON, verdict: 'approve' };
 });
 When(/^the job "(learn|thread)" runs with a lesson$/, function (job: string) {
-  run(sceneOf(this), job, { LESSON: JSON.stringify(this.state['lesson']) });
+  run(sceneOf(this), job, { ANSWER: JSON.stringify(this.state['lesson']) });
 });
 
 const threadOf = ({ root }: Scene) =>
@@ -672,7 +720,7 @@ Then('the lessons keep the format of the repository', async function () {
 When('the job "learn" runs with a lesson, once it is merged', function () {
   const scene = sceneOf(this);
   writeFileSync(join(scene.root, 'checkout', LESSONS), learnt(scene));
-  run(scene, 'learn', { LESSON: JSON.stringify(this.state['lesson']) });
+  run(scene, 'learn', { ANSWER: JSON.stringify(this.state['lesson']) });
 });
 Then('nothing was written on the forge', function () {
   assert.deepEqual(forgeOf(sceneOf(this)).written, []);

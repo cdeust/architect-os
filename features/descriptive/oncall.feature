@@ -120,7 +120,6 @@ Feature: the thread of an incident, from the measure that opens it to the lesson
       | a diagnosis that says a field twice       | What Claude answered is not of the shape asked for, or a comment may not carry it.      |
       | a diagnosis with a field nobody asked for | What Claude answered is not of the shape asked for, or a comment may not carry it.      |
       | a diagnosis that quotes a credential      | What Claude answered is not of the shape asked for, or a comment may not carry it.      |
-      | a diagnosis longer than a comment may be  | What Claude answered is not of the shape asked for, or a comment may not carry it.      |
 
   Scenario: the explanation that comes a day late is added to the incident
     When the gate alerts with no diagnosis
@@ -128,10 +127,16 @@ Feature: the thread of an incident, from the measure that opens it to the lesson
     Then the open incidents are "gate"
     And its comments say "out 2026-12-23"
 
-  Scenario: a day with many refused commits names the first of them, so that the incident can be posted
-    When the gate alerts of 400 refused commits with no diagnosis
+  Scenario: a day with many refused commits names every one of them, in as many posts as GitHub needs
+    When the gate alerts of 1000 refused commits with no diagnosis
     Then the open incidents are "gate"
-    And the incident names 20 runs
+    And the posts of the incident name 1000 runs, each once, and every post holds the mark of the script
+
+  Scenario: a diagnosis longer than a comment is posted whole, and a rerun adds what the first run did not post
+    When the gate alerts with the longest diagnosis, and GitHub refuses the third post
+    Then the step fails, and the incident has 2 posts
+    When the gate alerts with the longest diagnosis
+    Then the incident says the longest diagnosis once, in posts GitHub takes, and nothing twice
 
   Scenario Outline: a claim is posted with its link, or left out: "<source>"
     When the gate alerts with a claim whose source is "<source>"

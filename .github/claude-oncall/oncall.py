@@ -7,18 +7,19 @@ bands of main) and `live` (the version users are on). A script detects, Claude d
 
   oncall.py version    TAG and VERSIONS for the probe of the live version; no output before the first deployment
   oncall.py judge      TAG: what the machines of this run saw of it, and whether that is news
-  oncall.py gate       READING, ALERT, DIAGNOSIS, REVERT, ROLLBACK: opens or follows the incident of the gate
+  oncall.py gate       READING, ALERT, ANSWER, REVERT, ROLLBACK: opens or follows the incident of the gate
   oncall.py returned   ROLLBACK, PLAN, RESULT: says in it what became of the return the control bands started
-  oncall.py live       TAG, STATE, FAILURES, DIAGNOSIS: the same for the live version
+  oncall.py live       TAG, STATE, FAILURES, ANSWER: the same for the live version
   oncall.py decide     the event: `/rollback`, alone in a comment of the owner, about the version the thread said last
   oncall.py confirm    BEFORE, WHY, RESULT, the event: answers it with the version users are on, whatever became of it
   oncall.py thread     the event: writes the closed thread for the session that drafts its lesson
-  oncall.py learn      LESSON, the event: commits the lesson on a new branch, for a pull request
+  oncall.py learn      ANSWER, the event: commits the lesson on a new branch, for a pull request
 
-Every one also reads GITHUB_REPOSITORY, GITHUB_SERVER_URL, GITHUB_SHA, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT and GH_TOKEN,
-and writes GITHUB_OUTPUT. This repository is public: anyone may comment, so only the owner and this script are read in
-a thread. The answers of the model are untrusted: each text is one code span a line, and a claim is posted only with a
-link to a run, a job or a line that this script found. Nothing here writes a file of the repository but the lessons.
+ALERT and ANSWER are files: the alert of the day, and the answer of the model (.github/claude/answer.py). Every one also reads GITHUB_REPOSITORY,
+GITHUB_SERVER_URL, GITHUB_SHA, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT and GH_TOKEN, and writes GITHUB_OUTPUT. This repository
+is public: anyone may comment, so only the owner and this script are read in a thread. The answers of the model are
+untrusted: each text is one code span a line, and a claim is posted only with a link to a run, a job or a line that this
+script found. Nothing here writes a file of the repository but the lessons.
 
 Only the standard library: the job installs nothing.
 """
@@ -68,11 +69,6 @@ SOURCE = re.compile(
 )
 # The steps of release-try.yml a user would live through too. Any other step that fails says nothing of the version.
 PROBES = ("Download it from its public address", "Install it and prepare the example Plan")
-# source: operational bounds; GitHub refuses a comment over 65536 characters (`body is too long (maximum is 65536
-# characters)`), and what the script adds around these two takes less than a fifth of that. The schema bounds each field, but
-# folding a compatibility form can make eighteen characters of one.
-LONGEST = 48_000
-SHOWN = 20
 
 
 class Refused(ValueError):
@@ -135,8 +131,10 @@ def mark_of(post: dict[str, Any]) -> Mark | None:
     return Mark(*found.groups()) if found else None
 
 
-def signed(text: str, mark: Mark) -> str:
-    return f"{text}\n\n<!-- incident source={mark.source} state={mark.state} id={mark.name} live={mark.live} -->"
+def signed(text: str, mark: Mark) -> list[str]:
+    """What this script posts of a text: as many posts as GitHub needs, each with the mark."""
+    end = f"\n\n<!-- incident source={mark.source} state={mark.state} id={mark.name} live={mark.live} -->"
+    return shared.comments(text, each=end)
 
 
 def incidents(call: Call, source: str, state: str) -> list[dict[str, Any]]:
@@ -154,11 +152,12 @@ def comments_of(call: Call, number: int) -> list[dict[str, Any]]:
     return pages(call, f"/issues/{number}/comments?")
 
 
-def marks_of(call: Call, incident: dict[str, Any] | None) -> list[Mark]:
+def posts_of(call: Call, incident: dict[str, Any] | None) -> list[dict[str, Any]]:
+    return [] if incident is None else [incident, *comments_of(call, incident["number"])]
+
+
+def marks_of(posts: list[dict[str, Any]]) -> list[Mark]:
     """What the thread already says of the measure, in its order."""
-    if incident is None:
-        return []
-    posts = [incident, *comments_of(call, incident["number"])]
     return [mark for mark in map(mark_of, posts) if mark is not None and mark.state in ("out", "back")]
 
 
@@ -177,31 +176,53 @@ def is_settled(call: Call, source: str, name: str, day: str) -> bool:
         mark.state == "out" and mark.name.removesuffix(UNEXPLAINED) == breach
         for issue in incidents(call, source, "closed")
         if issue["closed_at"][:10] >= day
-        for mark in marks_of(call, issue)
+        for mark in marks_of(posts_of(call, issue))
     )
 
 
 def follow(env: Env, call: Call, mark: Mark, text: str, day: str = "") -> None:
     """Opens the incident or adds to it. `day` is the day of a breach, which stays past; a state of today has none."""
-    incident = open_incident(call, mark.source)
-    if not is_news(marks_of(call, incident), mark.state, mark.name):
+    incident, bodies = open_incident(call, mark.source), signed(text, mark)
+    posts = posts_of(call, incident)
+    lately = since_the_other(posts, mark.state)
+    if incident is not None and bodies[0] in written(lately):
+        # The same job started again: what it had not posted yet is still owed.
+        add(call, incident, lately, bodies)
+        return
+    if not is_news(marks_of(posts), mark.state, mark.name):
         return
     if day != "" and is_settled(call, mark.source, mark.name, day):
         return
-    if incident is not None:
-        call(f"/issues/{incident['number']}/comments", {"body": signed(text, mark)})
-        return
-    if absent(call, f"/labels/{LABEL}") is None:
-        call("/labels", {"name": LABEL, "color": "b60205", "description": "Opened by Claude on call"})
-    owner, title = env["GITHUB_REPOSITORY"].split("/")[0], TITLES[mark.source]
-    call("/issues", {"title": title, "body": signed(text, mark), "labels": [LABEL], "assignees": [owner]})
+    if incident is None:
+        if absent(call, f"/labels/{LABEL}") is None:
+            call("/labels", {"name": LABEL, "color": "b60205", "description": "Opened by Claude on call"})
+        owner, title = env["GITHUB_REPOSITORY"].split("/")[0], TITLES[mark.source]
+        first = bodies.pop(0)
+        incident = call("/issues", {"title": title, "body": first, "labels": [LABEL], "assignees": [owner]})
+    add(call, incident, lately, bodies)
+
+
+def since_the_other(posts: list[dict[str, Any]], state: str) -> list[dict[str, Any]]:
+    """The posts after the last one of the other state: a failure that comes back after its end is said again."""
+    other = {"out": "back", "back": "out"}[state]
+    marks = [mark_of(post) for post in posts]
+    ended = max((index for index, mark in enumerate(marks) if mark is not None and mark.state == other), default=-1)
+    return posts[ended + 1 :]
+
+
+def written(posts: list[dict[str, Any]]) -> set[str]:
+    return {post["body"] for post in posts if mark_of(post) is not None}
+
+
+def add(call: Call, incident: dict[str, Any], posts: list[dict[str, Any]], bodies: list[str]) -> None:
+    """Each once: the same job started again finds there what it had posted."""
+    for body in bodies:
+        if body not in written(posts):
+            call(f"/issues/{incident['number']}/comments", {"body": body})
 
 
 def answer(call: Call, incident: dict[str, Any], mark: Mark, text: str) -> None:
-    """Once: the same job started again finds its answer there."""
-    body = signed(text, mark)
-    if all(mark_of(post) is None or post["body"] != body for post in comments_of(call, incident["number"])):
-        call(f"/issues/{incident['number']}/comments", {"body": body})
+    add(call, incident, comments_of(call, incident["number"]), signed(text, mark))
 
 
 def choices(live: str) -> str:
@@ -257,7 +278,7 @@ def found_at(env: Env, call: Call, source: str) -> str | None:
 
 def diagnosis_of(env: Env, call: Call) -> tuple[str, bool]:
     """What Claude answered, as the thread may carry it; and whether it did. A failure nobody explained is still one."""
-    raw, why = env.get("DIAGNOSIS", ""), "Claude gave none: the run says why."
+    raw, why = shared.answer(env), "Claude gave none: the run says why."
     if raw != "":
         try:
             return explained(env, call, raw), True
@@ -282,8 +303,6 @@ def explained(env: Env, call: Call, raw: str) -> str:
     ])
     if comment.decide({"tool_name": comment.TRACKING, "tool_input": {"body": text}}) is not None:
         raise Refused("the diagnosis carries a mention, a verdict or the shape of a credential")
-    if len(text) > LONGEST:
-        raise Refused("the diagnosis is longer than a comment may be")
     return text
 
 
@@ -300,8 +319,9 @@ def gate(env: Env, call: Call) -> None:
         )
         mark = Mark("gate", "out", f"flat-baseline-{reading['day']}", live)
         follow(env, call, mark, f"{text}\n\n{choices(live)}", reading["day"])
-    if env.get("ALERT"):
-        alert = json.loads(env["ALERT"])
+    raised = shared.answer(env, "ALERT")
+    if raised != "":
+        alert = json.loads(raised)
         text, answered = diagnosis_of(env, call)
         day = alert["reading"]
         facts = (
@@ -311,7 +331,7 @@ def gate(env: Env, call: Call) -> None:
         )
         runs = "\n".join(
             f"- [run {failure['run']}]({address(env, 'actions/runs/' + failure['run'])}), commit {failure['sha']}"
-            for failure in alert["failures"][:SHOWN]
+            for failure in alert["failures"]
         )
         acts = []
         if env.get("REVERT"):
@@ -400,7 +420,7 @@ def judge(env: Env, call: Call) -> None:
     state = "out" if failures else "back" if well else "unmeasured"
     if state == "unmeasured":
         print("::warning title=Claude on call::a machine gave no answer, the live version is not judged")
-    news = state == "out" and is_news(marks_of(call, open_incident(call, "live")), state, tag)
+    news = state == "out" and is_news(marks_of(posts_of(call, open_incident(call, "live"))), state, tag)
     print(json.dumps({"event": "live", "version": tag, "state": state, "machines": len(tried), "news": news}))
     output(env, state=state, failures=json.dumps(failures), news=json.dumps(news))
 
@@ -416,7 +436,7 @@ def live(env: Env, call: Call) -> None:
             "once you agree."
         )
         follow(env, call, Mark("live", "back", tag, now), text)
-    if state != "out" or not is_news(marks_of(call, open_incident(call, "live")), state, tag):
+    if state != "out":
         return
     run = env["GITHUB_RUN_ID"]
     failures = "\n".join(
@@ -524,7 +544,7 @@ def thread(env: Env, call: Call) -> None:
 def learn(env: Env, call: Call) -> None:
     issue, _ = closed_incident(env, call)
     number, source = issue["number"], mark_of(issue).source  # type: ignore[union-attr]
-    lesson = json.loads(env["LESSON"], object_pairs_hook=bot["unique"], parse_constant=shared._no_constant)
+    lesson = json.loads(shared.answer(env), object_pairs_hook=bot["unique"], parse_constant=shared._no_constant)
     shared.check(lesson, json.loads((HERE / "lesson.schema.json").read_text(encoding="utf-8")))
     learnt = Path(LESSONS).read_text(encoding="utf-8")
     heading = f"## Incident {number}: "
