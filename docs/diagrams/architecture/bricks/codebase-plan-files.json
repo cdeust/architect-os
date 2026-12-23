@@ -11,6 +11,7 @@
   "paths": [
     "tools/plan/src/application/code-graph-preview.ts",
     "tools/plan/src/domain/code-graph.ts",
+    "tools/plan/src/domain/grounding.ts",
     "tools/plan/src/infrastructure/sandbox-code-graph.ts",
     "packages/sandbox/profiles/codebase.json",
     "tools/runtime/codebase-pins"

@@ -78,6 +78,9 @@ type Script =
   | 'count-safe'
   | 'zero-next'
   | 'fractional-next'
+  | 'cites'
+  | 'cites-half'
+  | 'cites-twice'
   | 'abort-at-start'
   | 'hang';
 
@@ -226,6 +229,13 @@ class ScriptedCodebase {
             },
           ],
           candidate_symbols: [{ qualified_name: 'tax.ts::totals' }],
+          ...(this.script.startsWith('cites') && {
+            matched_paths: this.script === 'cites-twice' ? ['docs/', 'docs/'] : ['docs/', 'billing.ts'],
+          }),
+          ...(this.script.startsWith('cites') &&
+            this.script !== 'cites-half' && {
+              unresolved_references: [{ reference: 'subtotal', reason: 'no_declaration', since: 'today' }],
+            }),
         },
       });
     }
@@ -597,11 +607,18 @@ Then('the Define projection handles {string} from Codebase', async function (thi
   assert.ok(graph instanceof SandboxCodeGraph);
   const source = { commit: 'a'.repeat(40), tree: 'b'.repeat(40) };
   const read = graph.grounding(repo, source, 'Explain total');
-  if (script !== 'answers')
+  if (script !== 'answers' && script !== 'cites')
     return assert.rejects(read, {
       message: 'CODE_GRAPH_INVALID',
-      cause: 'prepare_prd_input: inconsistent feature response',
+      cause:
+        script === 'cites-twice'
+          ? 'prepare_prd_input: invalid Define observations'
+          : 'prepare_prd_input: inconsistent feature response',
     });
+  const cited = {
+    matched_paths: ['docs/', 'billing.ts'],
+    unresolved_references: [{ reference: 'subtotal', reason: 'no_declaration' }],
+  };
   assert.deepEqual(await read, {
     ...source,
     producer: { version: VERSION, binary_sha256: this.state['pinned'] },
@@ -609,6 +626,7 @@ Then('the Define projection handles {string} from Codebase', async function (thi
     matched_symbols: [
       { qualified_name: 'billing.ts::total', file_path: 'billing.ts', match_mode: 'exact_name' },
     ],
+    ...(script === 'cites' && cited),
   });
 });
 
