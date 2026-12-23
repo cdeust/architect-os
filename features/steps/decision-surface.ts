@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, Then, When, stored } from './helpers.js';
-import { git } from './rattle-proof.js';
+import { commit, git, put } from './rattle-proof.js';
+import { surfaceOf } from './rattle-surface.js';
 
 /** The programs and their tables, by their folder; the two scripts of the CI that read and ask them; their proof; and the reader in TypeScript, by the names that its package gives its files. */
 const NAMES = /rattle\/|['"]rattle['"]|\b(?:decisions|admit)\.py\b|\bgate-proof\.yml\b|#workflow-programs\//;
 /** The workflow of this repository that a job calls: that of its own commit, or of a branch. */
 const CALLS = /^\s+uses: ['"]?(?:\.|cdeust\/architect-os)\/(\.github\/workflows\/[\w.-]+)/gm;
+const DOCUMENT = 'docs/engineering.md';
 const DESCRIBES = /^docs\/|\.md$|(?:^|\/)features\/|^tools\/watch\/scans\.json$/;
 
 type Files = Readonly<Record<string, string>>;
@@ -49,6 +52,25 @@ Then(
 );
 When('a commit adds {string} with the line {string}', function (file: string, line: string) {
   this.state['left out'] = leftOut(listed(), { ...committed(), [file]: `  ${line}\n` });
+});
+/** A commit with the files of this repository that decide, and one document; then a revision of one of them. */
+When('a commit revises {string}', function (file: string) {
+  const folder = mkdtempSync(join(tmpdir(), 'aos-surface-'));
+  this.cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
+  git(folder, 'init', '--quiet', '-b', 'main');
+  const files = committed();
+  const list = listed();
+  for (const [path, text] of Object.entries(files))
+    if (path === DOCUMENT || list.some((held) => path === held || path.startsWith(`${held}/`)))
+      put(folder, path, text);
+  commit(folder, 'What this repository has');
+  put(folder, file, `${files[file]!}# A revision\n`);
+  commit(folder, 'A revision');
+  this.state['surfaces'] = [surfaceOf(folder, 'HEAD~1'), surfaceOf(folder, 'HEAD')];
+});
+Then(/^what decides is (the same|another)$/, function (is: string) {
+  const [before, after] = stored<string[]>(this, 'surfaces');
+  assert.equal(before === after, is === 'the same');
 });
 Then('rattle\\/surface.json leaves out {string}', function (files: string) {
   assert.deepEqual(stored<string[]>(this, 'left out'), files === 'nothing' ? [] : [files]);

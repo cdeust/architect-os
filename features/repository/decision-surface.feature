@@ -55,3 +55,14 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | features/steps/new.ts     | const TABLE = 'rattle/tables/new.tsv';      | nothing  |
       | .github/workflows/new.yml | uses: ./.github/workflows/gate-lane.yml     | nothing  |
       | .github/workflows/new.yml | # The gate is gate.yml, which calls another | nothing  |
+
+  Scenario Outline: after a revision of <file>, what decides is <is>
+    When a commit revises "<file>"
+    Then what decides is <is>
+
+    Examples:
+      | file                            | is       |
+      | .github/workflows/gate.yml      | another  |
+      | .github/workflows/gate-push.yml | another  |
+      | rattle/tables/proof_record.tsv  | another  |
+      | docs/engineering.md             | the same |
