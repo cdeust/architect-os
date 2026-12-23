@@ -49,6 +49,31 @@ Then('only complete repository-relative Define observations fit the Spec envelop
   assert.ok(!accepts({ matched_symbols: [{ ...symbol, match_mode: 'lexical' }] }));
   for (const binary_sha256 of ['a'.repeat(63), 'F'.repeat(64), 'a'.repeat(65)])
     assert.ok(!accepts({ producer: { ...source.producer, binary_sha256 } }));
+  const unresolved = { reference: 'src/new.ts', reason: 'no_path' };
+  for (const reason of [
+    'no_path',
+    'not_a_name',
+    'no_declaration',
+    'several_declarations',
+    'several_files',
+    'over_limit',
+    'too_many_references',
+  ])
+    assert.ok(accepts({ unresolved_references: [{ ...unresolved, reason }] }), reason);
+  assert.ok(accepts({ matched_paths: ['docs/', 'docs', 'src/a.ts'], unresolved_references: [] }));
+  assert.ok(accepts({ omitted_references: 1 }));
+  for (const delta of [
+    { matched_paths: ['docs//'] },
+    { matched_paths: ['/'] },
+    { matched_paths: ['/docs'] },
+    { matched_paths: ['docs/', 'docs/'] },
+    { unresolved_references: [unresolved, { ...unresolved, reason: 'several_files' }] },
+    { unresolved_references: [{ ...unresolved, reason: 'moved' }] },
+    { unresolved_references: [{ ...unresolved, since: 'today' }] },
+    { unresolved_references: [{ ...unresolved, reference: '' }] },
+    { omitted_references: 0 },
+  ])
+    assert.ok(!accepts(delta), JSON.stringify(delta));
   const matches = Array.from({ length: 32 }, (_, i) => ({ ...symbol, qualified_name: String(i) }));
   assert.ok(!accepts({ matched_symbols: [...matches, symbol] }));
   const bounded = { ...source, matched_symbols: matches };

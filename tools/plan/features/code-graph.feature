@@ -15,6 +15,23 @@ Feature: The code graph of a repository, read from a pinned Codebase the host la
       | wrong-count |
       | wrong-mode  |
       | unverified  |
+      | cites       |
+      | cites-half  |
+      | cites-twice |
+
+  Scenario Outline: what the graph answers to the references of a request holds in the receipt, and a cut list says so: <case>
+    Given a request whose references give the paths "<paths>" and the reasons "<reasons>"
+    Then the receipt holds the paths "<held paths>" and the reasons "<held reasons>", and counts <omitted> left out
+
+    Examples:
+      | case                                      | paths           | reasons                     | held paths     | held reasons          | omitted |
+      | nothing is cited                          |                 |                             |                |                       | 0       |
+      | everything fits                           | docs/ src/a.ts  | no_path not_a_name          | docs/ src/a.ts | no_path not_a_name    | 0       |
+      | a path no receipt may show                | /etc docs/ a//b | no_path                     | docs/          | no_path               | 2       |
+      | a reference no receipt may show           | docs/           | no_path control long unheard | docs/         | no_path               | 3       |
+      | an answer that fills the last byte        | docs/           | no_path full                | docs/          | no_path full          | 0       |
+      | an answer one byte longer                 | docs/           | no_path over several_files  | docs/          | no_path several_files | 1       |
+      | the paths come before the reasons         | wide docs/      | full                        | wide docs/     |                       | 1       |
 
   Scenario: Define refuses an oversized snapshot and any failed cleanup
     Then the Define projection stops on invalid evidence or a sandbox left behind

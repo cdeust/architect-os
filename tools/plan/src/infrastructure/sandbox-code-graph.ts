@@ -15,6 +15,7 @@ import {
   type CodeGraphProducer,
   type CodeGraphResult,
 } from '../domain/code-graph.js';
+import { withCited } from '../domain/grounding.js';
 import type { CodebasePin } from './codebase-pin.js';
 
 /** The profile of packages/sandbox/profiles/codebase.json: no network, writes only `${graph}` and `${tmp}`. */
@@ -73,18 +74,27 @@ const invalid = (message: string) => new Refusal('CODE_GRAPH_INVALID', message);
 
 type Projection<T> = (client: LineClient, graph: string, producer: CodeGraphProducer) => Promise<T>;
 
-// Codebase v0.16.0 src/prd_handlers.rs, feature mode. Strip candidates, incidental
-// symbol details and machine-local paths before crossing the Spec boundary.
+// Codebase v0.16.0 src/prd_handlers.rs, feature mode; what it answers to each cited reference comes with the release
+// that holds its ADR-0060. Strip candidates, incidental symbol details and machine-local paths before crossing the Spec
+// boundary.
+const Observed = z.object({
+  graph_stats: defineGrounding.shape.graph_stats,
+  matched_symbols: z.array(defineGrounding.shape.matched_symbols.element.strip()),
+});
 const Prepared = z.object({
   stage: z.literal(4),
   status: z.literal('ok'),
   mode: z.literal('feature'),
   tool: z.literal('prepare_prd_input'),
   matched_symbol_count: z.number(),
-  prd_context: z.object({
-    graph_stats: defineGrounding.shape.graph_stats,
-    matched_symbols: z.array(defineGrounding.shape.matched_symbols.element.strip()),
-  }),
+  // Both answers to the cited references, or neither: one alone is no answer of any release.
+  prd_context: z.union([
+    Observed.extend({
+      matched_paths: z.array(z.string()),
+      unresolved_references: z.array(z.object({ reference: z.string(), reason: z.string() })),
+    }),
+    Observed.extend({ matched_paths: z.never().optional(), unresolved_references: z.never().optional() }),
+  ]),
 });
 
 // Each schema names the fields the host reads; other fields of an answer are ignored, never trusted.
@@ -326,7 +336,14 @@ export class SandboxCodeGraph implements CodeGraph {
         prepared.data.matched_symbol_count !== prepared.data.prd_context.matched_symbols.length
       )
         throw invalid('prepare_prd_input: inconsistent feature response');
-      const packet = defineGrounding.safeParse({ ...snapshot, producer, ...prepared.data.prd_context });
+      const { prd_context: held } = prepared.data;
+      const { graph_stats, matched_symbols } = held;
+      const declared = { ...snapshot, producer, graph_stats, matched_symbols };
+      const packet = defineGrounding.safeParse(
+        held.matched_paths
+          ? withCited(declared, { paths: held.matched_paths, unresolved: held.unresolved_references })
+          : declared,
+      );
       if (!packet.success) throw invalid('prepare_prd_input: invalid Define observations');
       return packet.data;
     });
