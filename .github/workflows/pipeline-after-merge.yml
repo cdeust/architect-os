@@ -18,9 +18,10 @@ name: Pipeline after merge
 # waits for one of these, so the owner sees a complete state before they approve. Those four hold the merge alone, and
 # `merge` reads them again just before it merges.
 #
-# The receipt also names the folder rattle/ that the gate proved, and the one of the main it was judged against. When the
-# pull request changes the decisions and main has changed them too since, the merge would give main decisions that no run
-# proved together: it waits for a gate run of the branch with main in it (docs/design/journal/430.md).
+# The receipt also names what decides at the commit that the gate judged and proved. Just before it merges, `merge` makes
+# the merge with git at the tip of main: it goes on when that gives what was judged, or what main has already. Otherwise
+# main would get decisions that no run proved together, and the merge waits for a gate run of the branch with main in it
+# (docs/design/journal/430.md).
 #
 # The programs are tools/workflow-programs, one source for what they share, run by plain Node from a checkout of
 # `github.sha`: for a workflow_run, the commit of main GitHub serves this file from. No job runs a file of a pull request.
@@ -80,8 +81,7 @@ jobs:
       pr_number: ${{ steps.resolve.outputs.pr_number }}
       head_sha: ${{ steps.resolve.outputs.head_sha }}
       review: ${{ steps.resolve.outputs.review }}
-      proved_tree: ${{ steps.resolve.outputs.proved_tree }}
-      destination_tree: ${{ steps.resolve.outputs.destination_tree }}
+      proved_surface: ${{ steps.resolve.outputs.proved_surface }}
       tested_sha: ${{ steps.resolve.outputs.tested_sha }}
       run_tests: ${{ steps.resolve.outputs.run_tests }}
     steps:
@@ -187,7 +187,8 @@ jobs:
         || (github.run_attempt != 1 && needs.resolve.outputs.decision != ''))
     # One merge at a time, in the order they came: each reads the decisions that the one before it gave main
     # (docs/design/journal/430.md). Without `queue: max` GitHub cancels the merge that waits when another arrives; with it,
-    # a hundred wait. source: docs.github.com, "Workflow syntax", `jobs.<job_id>.concurrency`.
+    # a hundred wait. A job that was cancelled here merged nothing, and its re-run merges nothing: a new run of this file
+    # does (a new completion of the gate or of the review, or an approval). source: docs.github.com, "Workflow syntax", `jobs.<job_id>.concurrency`.
     concurrency:
       group: merge-into-main
       queue: max
@@ -213,6 +214,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             /.nvmrc
+            /rattle/surface.py
             /rattle/tables/
             /tools/workflow-programs/
           sparse-checkout-cone-mode: false
@@ -221,6 +223,15 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
+      # The last thing before the merge: git makes it in a repository of its own, and says what would decide on main. It
+      # runs nothing of the pull request. A re-run merges nothing, and a merged pull request is passed on: neither asks.
+      - name: Merge the head into main as it is now, in git alone
+        id: merged
+        if: needs.resolve.outputs.decision == 'approve' && github.run_attempt == 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ needs.resolve.outputs.head_sha }}
+        run: python3 -I rattle/surface.py merged "$HEAD_SHA"
       - name: Merge the pull request, its head pinned
         id: merge
         env:
@@ -229,8 +240,9 @@ jobs:
           PR_NUMBER: ${{ needs.resolve.outputs.pr_number }}
           HEAD_SHA: ${{ needs.resolve.outputs.head_sha }}
           REVIEW: ${{ needs.resolve.outputs.review }}
-          PROVED_TREE: ${{ needs.resolve.outputs.proved_tree }}
-          DESTINATION_TREE: ${{ needs.resolve.outputs.destination_tree }}
+          PROVED_SURFACE: ${{ needs.resolve.outputs.proved_surface }}
+          MAIN_SURFACE: ${{ steps.merged.outputs.main_surface }}
+          MERGED_SURFACE: ${{ steps.merged.outputs.merged_surface }}
           TESTED_SHA: ${{ needs.resolve.outputs.tested_sha }}
           RUN_TESTS: ${{ needs.resolve.outputs.run_tests }}
         run: node tools/workflow-programs/src/cli.ts merge

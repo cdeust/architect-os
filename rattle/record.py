@@ -1,20 +1,23 @@
-"""What rattle/prove.sh proves, the name of its record, and the run that proved it before (docs/design/journal/430.md).
+"""What rattle/prove.sh proves, and the signed record of a proof that was made before (docs/design/journal/430.md).
 
   record.py export <judged> <folder>   writes there what is proved of the repository <judged>, the pins of its toolchain
-                                       included, and prints the name of the record; refuses what it does not know, a
-                                       claim that lets a program do more than print, and a weakened set that changes
-                                       more than sources
-  record.py ask <name>                 prints `done <run>` when that run of main proved these very files, else `needed`
+                                       included, and the manifest of the proof, then gives the step the name of its record,
+                                       the two commits and the surface of the judged one; refuses what is not admitted
+  record.py ask <folder>               gives the step the run and the attempt that proved the manifest, when the gate of main
+                                       signed a record of it
+  record.py sign <judged> <folder>     writes there the manifest of a proof that this run made, and what its record says
 
-Two commits are read. The one that is judged brings the programs. The one that judges brings this script and the four
-other files of JUDGE: in the gate it is the commit of main that the gate runs from, so what decides that a proof may be
-left out is never brought by the change under judgement.
+Two commits are read. The one that is judged brings the programs. The one that judges brings this script and the other
+files of JUDGE: in the gate it is the commit of main that the gate runs from, so what decides that a proof may be left out
+is never brought by the change under judgement.
 
-The name is a digest of what git says of the files of both: the mode, the path and the digest of the bytes. What is proved
-is written from those same bytes, so no attribute, filter or file beside the commit comes between the name and the proof.
+The manifest is what git says of the files of both: the path, the mode and the digest of the bytes of each. What is proved
+is written from those same bytes, so no attribute, filter or file beside the commit comes between the manifest and the
+proof. The name of its record is its SHA-256.
 
-Any run can leave an artifact of any name: a record only says which run to look at. GitHub says where that run comes from,
-whether its job proved, and the tree of its commit, whose files are named here as these are.
+A record is an attestation that a job of the gate of main signs, once the job of the proof succeeded: it says which run,
+which attempt and which job proved this manifest, at which commit, and which commit judged. The certificate, which GitHub
+gives, says the run and the two commits too. Nothing else is asked of GitHub, and without such a record all is proved.
 
 What each of these decides is in rattle/tables/proof_record.tsv, which a proved program printed. Only the standard library,
 and always `python3 -I`: without it Python imports a file of the working directory first.
@@ -29,15 +32,22 @@ import re
 import runpy
 import subprocess
 import sys
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, NamedTuple
 
 FOLDER = Path(__file__).resolve().parent
 ROOT = FOLDER.parent
 READER = ".github/claude/decisions.py"
-JUDGE = (READER, *(f"rattle/{name}" for name in ("pins.json", "prove.sh", "record.py", "tables/proof_record.tsv")))
+# How the proof is called is a part of it: this workflow gives the two commits, the machine and the steps.
+CALLER = ".github/workflows/gate-proof.yml"
+OWN = tuple(
+    f"rattle/{name}" for name in ("pins.json", "prove.sh", "record.py", "surface.py", "tables/proof_record.tsv")
+)
+JUDGE = (READER, CALLER, *OWN)
 decide = runpy.run_path(str(ROOT / READER))["decide"]
+surface = runpy.run_path(str(FOLDER / "surface.py"))
+canonical = surface["canonical"]
 
 # A program is a crate with src/main.rt, and what the programs share a crate with src/lib.rt.
 CRATE = r"rattle/(?P<crate>[a-z][a-z0-9_]*)"
@@ -48,7 +58,7 @@ WEAKENED = re.compile(r"rattle/weakened/[a-z][a-z0-9-]*\.patch")
 # What the toolchain reads of the folder: each pin gives the SHA-256 of the two files.
 MODULES = ("MODULE.bazel", "MODULE.bazel.lock")
 # prove.sh gives Bazel by its digest, and no other wrapper is run.
-HELD = (*(path for path in JUDGE if path != READER), *(f"rattle/{name}" for name in (*MODULES, ".bazelversion")))
+HELD = (*OWN, surface["LIST"], *(f"rattle/{name}" for name in (*MODULES, ".bazelversion")))
 
 # The build file of a crate is one of these two texts: another could leave out its proof, or allow it an axiom
 # (`proved` and `axioms` of rattle_binary, bazel/rules.bzl of Rattle).
@@ -85,12 +95,14 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 mod Guarantee
 """
 
-# The runs of main: a push, or the merge chain (pipeline-after-merge.yml), of the one entry of the gate on that branch.
-EVENTS = ("push", "workflow_dispatch")
-WORKFLOW = ".github/workflows/gate-push.yml"
-# `<job of the entry> / <job of gate-run.yml> / <job of gate-proof.yml>`, and its step that runs after a proof alone.
-JOB = "gate / gate-linux-proof / proof"
-STEP = "Keep the record of what main proved"
+# The record of a proof: its kind, the file of main that signs it, and the job that proves.
+# source: the certificate of a receipt of the gate of a pull request, github.com/cdeust/architect-os/attestations/85888516
+# (23 December 2026): its identity is the file that is called, at the branch that the caller names.
+KIND = "https://github.com/cdeust/architect-os/rattle-proof/v1"
+SIGNER = ".github/workflows/gate-run.yml@refs/heads/main"
+ISSUER = "https://token.actions.githubusercontent.com"
+JOB = "gate-linux-proof / proof"
+COMMIT = re.compile(r"[0-9a-f]{40}")
 
 
 class Entry(NamedTuple):
@@ -99,14 +111,6 @@ class Entry(NamedTuple):
     path: str
     mode: str
     blob: str
-
-
-def is_judging(path: str) -> bool:
-    return path in JUDGE
-
-
-def is_judged(path: str) -> bool:
-    return path.startswith("rattle/")
 
 
 def git(root: Path, *arguments: str) -> bytes:
@@ -122,13 +126,14 @@ def committed(root: Path, *paths: str) -> list[Entry]:
     return [Entry(path, *said.split(" ")[::2]) for said, _, path in listed]
 
 
-def name_of(judging: Iterable[Entry], judged: Iterable[Entry]) -> str:
-    text = "".join(
-        f"{side} {mode} {blob} {path}\0"
-        for side, entries in (("judging", judging), ("judged", judged))
-        for path, mode, blob in sorted(entries)
-    )
-    return f"rattle-proof-{hashlib.sha256(text.encode()).hexdigest()}"
+def manifest_of(root: Path) -> dict[str, dict[str, str]]:
+    """The files of the commit that judges and those that are judged, each with its mode and the digest of its bytes."""
+    sides = {"judging": committed(ROOT, *JUDGE), "judged": committed(root, "rattle")}
+    return {side: {path: f"{mode} {blob}" for path, mode, blob in entries} for side, entries in sides.items()}
+
+
+def head_of(root: Path) -> str:
+    return git(root, "rev-parse", "HEAD").decode().strip()
 
 
 class Judged:
@@ -161,137 +166,205 @@ class Judged:
         shared = [crate for crate in names if f"rattle/{crate}/src/lib.rt" in self.blobs]
         return [crate for crate in names if crate not in shared], shared
 
-    def check_builds(self) -> None:
+    def write(self, folder: Path) -> None:
+        for path in self.blobs:
+            file = folder / path
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(self.read(path))
+
+    def pin(self) -> dict[str, Any]:
+        """The first toolchain of its pins, empty without one."""
+        try:
+            return dict(json.loads(self.text("rattle/pins.json"))[0])
+        except (ValueError, LookupError, TypeError):
+            return {}
+
+    # Each of these gives the faults that it finds, one for each file, and none when the fact holds.
+
+    def builds(self) -> Iterator[str]:
         programs, shared = self.crates()
         listed = "".join(f'        "//{crate}",\n' for crate in shared)
         for form, crates in ((BINARY, programs), (LIBRARY, shared)):
             for crate in crates:
                 text, path = form.format(crate=crate, shared=listed), f"rattle/{crate}/BUILD.bazel"
                 if self.text(path) != text:
-                    sys.exit(f"rattle: {path} must be, and be no more than:\n{text}")
+                    yield f"{path} must be, and be no more than:\n{text}"
 
-    def check_claims(self, claim: dict[str, str]) -> None:
-        said = {PRINTING: (self.text(PRINTING), claim["printing"])}
+    def toolchain(self) -> Iterator[str]:
+        if self.pin() not in json.loads((FOLDER / "pins.json").read_text(encoding="utf-8")):
+            yield "the first toolchain of rattle/pins.json is not one that main has: add it there first"
+
+    def modules(self) -> Iterator[str]:
+        pinned = self.pin().get("modules", {})
+        for name in MODULES:
+            if digest(self.text(f"rattle/{name}")) != pinned.get(name):
+                yield f"rattle/{name} is not that of the toolchain"
+
+    def claims(self) -> Iterator[str]:
+        pinned = self.pin().get("claim", {})
+        said = {PRINTING: (self.text(PRINTING), "printing")}
         for crate in self.crates()[0]:
-            path = CLAIM.format(crate=crate)
-            said[path] = (self.text(path).replace(f" Rattle.{crate}.", " Rattle.<program>."), claim["program"])
-            if not self.text(PROOFS.format(crate=crate)).startswith(CLAIMED):
-                sys.exit(f"rattle: {PROOFS.format(crate=crate)} must begin with:\n{CLAIMED}")
-        for path, (text, expected) in said.items():
-            if hashlib.sha256(text.encode()).hexdigest() != expected:
-                sys.exit(f"rattle: {path} is not the claim of the toolchain: a program prints its table, and no more")
+            path, proofs = CLAIM.format(crate=crate), PROOFS.format(crate=crate)
+            said[path] = (self.text(path).replace(f" Rattle.{crate}.", " Rattle.<program>."), "program")
+            if not self.text(proofs).startswith(CLAIMED):
+                yield f"{proofs} must begin with:\n{CLAIMED}"
+        for path, (text, claim) in said.items():
+            if digest(text) != pinned.get(claim):
+                yield f"{path} is not the claim of the toolchain: a program prints its table, and no more"
 
-    def check_weakened(self, folder: Path) -> None:
+    def weakened(self, folder: Path) -> Iterator[str]:
         """Whether each weakened set, in the folder that was written, changes sources of the commit and nothing else."""
         for path in filter(WEAKENED.fullmatch, self.blobs):
-            said = git(folder / "rattle", "apply", "--numstat", "-z", str(folder / path)).decode().split("\0")
+            try:
+                said = git(folder / "rattle", "apply", "--numstat", "-z", str(folder / path)).decode().split("\0")
+                made = git(folder / "rattle", "apply", "--summary", str(folder / path)).decode()
+            except subprocess.CalledProcessError:
+                yield f"{path} is not a change that git reads"
+                continue
             changed = [f"rattle/{row.rpartition(chr(9))[2]}" for row in said if row]
-            made = git(folder / "rattle", "apply", "--summary", str(folder / path)).decode()
             if made or not all(it in self.blobs and SOURCE.fullmatch(it) for it in changed):
-                sys.exit(f"rattle: {path} changes more than sources: {' '.join(changed)}\n{made}")
+                yield f"{path} changes more than sources: {' '.join(changed)}\n{made}"
 
-    def toolchain(self) -> dict[str, Any]:
-        """The first pin of the judged commit, which must be one of those that the judging commit has."""
-        pin = json.loads(self.read("rattle/pins.json"))[0]
-        if pin not in json.loads((FOLDER / "pins.json").read_text(encoding="utf-8")):
-            sys.exit("rattle: the first toolchain of rattle/pins.json is not one that main has: add it there first")
-        for name in MODULES:
-            if hashlib.sha256(self.read(f"rattle/{name}")).hexdigest() != pin["modules"][name]:
-                sys.exit(f"rattle: rattle/{name} is not that of the toolchain")
-        return pin
+    def surface(self) -> Iterator[str]:
+        """Whether its list of what decides says something of this commit, and has what the proof reads outside the folder."""
+        try:
+            missing = {READER, CALLER} - set(surface["surface_of"](str(self.root), "HEAD"))
+        except (ValueError, subprocess.CalledProcessError) as error:
+            yield str(error)
+            return
+        if missing:
+            yield f"{surface['LIST']} must have {' and '.join(sorted(missing))}"
 
 
-def export(root: Path, folder: Path) -> str:
+def digest(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def give(**outputs: object) -> None:
+    """What the step gives to the ones after it, each on a line; nothing by hand."""
+    lines = "".join(f"{name}={value}\n" for name, value in outputs.items())
+    if path := os.environ.get("GITHUB_OUTPUT"):
+        with open(path, "a", encoding="utf-8") as output:
+            output.write(lines)
+
+
+def export(root: Path, folder: Path) -> None:
     judged = Judged(root)
-    judged.check_builds()
-    pin = judged.toolchain()
-    judged.check_claims(pin["claim"])
-    for path in judged.blobs:
-        file = folder / path
-        file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_bytes(judged.read(path))
-    judged.check_weakened(folder.resolve())
-    (folder / "pins.json").write_text(json.dumps(pin), encoding="utf-8")
-    return name_of(committed(ROOT, *JUDGE), judged.entries)
+    judged.write(folder)
+    faults = {
+        "builds": [*judged.builds()],
+        "toolchain": [*judged.toolchain()],
+        "modules": [*judged.modules()],
+        "claims": [*judged.claims()],
+        "weakened": [*judged.weakened(folder.resolve())],
+        "surface": [*judged.surface()],
+    }
+    if decide("proof_record", "export", **{fact: not found for fact, found in faults.items()}) != "exported":
+        sys.exit("\n".join(f"rattle: {fault}" for found in faults.values() for fault in found))
+    (folder / "pins.json").write_text(json.dumps(judged.pin()), encoding="utf-8")
+    manifest = canonical(manifest_of(root))
+    (folder / "manifest.json").write_text(manifest, encoding="utf-8")
+    give(
+        record=digest(manifest),
+        commit=head_of(root),
+        judge=head_of(ROOT),
+        surface=canonical(surface["surface_of"](str(root), "HEAD")),
+    )
 
 
-class Actions:
-    """The runs of the repository, through `gh`."""
-
-    def __init__(self, repository: str) -> None:
-        self.repository = repository
-
-    def get(self, path: str) -> Any:
-        command = ["gh", "api", f"repos/{self.repository}/{path}"]
-        return json.loads(subprocess.run(command, stdout=subprocess.PIPE, check=True).stdout)
-
-    def pages(self, path: str, key: str) -> Iterator[dict[str, Any]]:
-        page = 1
-        while listed := self.get(f"actions/{path}&per_page=100&page={page}")[key]:
-            yield from listed
-            page += 1
-
-    def name_at(self, commit: str) -> str | None:
-        """The name of the record at a commit of main, which judges itself; none without the whole of its tree."""
-        tree = self.get(f"git/trees/{commit}?recursive=1")
-        if tree["truncated"]:
-            return None
-        entries = [Entry(it["path"], it["mode"], it["sha"]) for it in tree["tree"] if it["type"] != "tree"]
-        return name_of(
-            [it for it in entries if is_judging(it.path)],
-            [it for it in entries if is_judged(it.path)],
-        )
-
-    def is_kept(self, name: str, origin: dict[str, Any]) -> bool:
-        """Whether the run that left a record under that name proved these files. What costs a request is a function."""
-        run = origin["id"]
-        said: dict[str, Any] = {}
-
-        def of_run(field: str) -> Any:
-            said.update(said or self.get(f"actions/runs/{run}"))
-            return said[field]
-
-        def proved() -> bool:
-            return any(
-                job["name"] == JOB
-                and job["conclusion"] == "success"
-                and any(step["name"] == STEP and step["conclusion"] == "success" for step in job["steps"])
-                for job in self.pages(f"runs/{run}/jobs?filter=all", "jobs")
-            )
-
-        answer = decide(
-            "proof_record",
-            "receipt",
-            same_repository=origin["head_repository_id"] == origin["repository_id"],
-            same_branch=origin["head_branch"] == "main",
-            known_event=lambda: of_run("event") in EVENTS,
-            known_workflow=lambda: of_run("path") == WORKFLOW,
-            proved=proved,
-            same_files=lambda: self.name_at(origin["head_sha"]) == name,
-        )
-        return answer == "kept"
+def verified(manifest: Path, repository: str) -> list[Any]:
+    """The attestations of these bytes that GitHub has and that `gh` verified, none when it has none or does not answer."""
+    # source: cli.github.com/manual/gh_attestation_verify.
+    asked = {
+        "--repo": repository,
+        "--cert-identity": f"https://github.com/{repository}/{SIGNER}",
+        "--cert-oidc-issuer": ISSUER,
+        "--predicate-type": KIND,
+        "--format": "json",
+    }
+    options = [word for pair in asked.items() for word in pair]
+    command = ["gh", "attestation", "verify", str(manifest), "--deny-self-hosted-runners", *options]
+    ended = subprocess.run(command, stdout=subprocess.PIPE, check=False)
+    return json.loads(ended.stdout) if ended.returncode == 0 else []
 
 
-def ask(name: str, repository: str) -> str:
-    actions = Actions(repository)
-    kept = None
-    try:
-        origins = {
-            it["workflow_run"]["id"]: it["workflow_run"] for it in actions.pages(f"artifacts?name={name}", "artifacts")
-        }
-        kept = next((run for run, origin in origins.items() if actions.is_kept(name, origin)), None)
-    except subprocess.CalledProcessError:
-        print("rattle: GitHub does not say whether main has proved these files", file=sys.stderr)
-    said = decide("proof_record", "proof", kept=kept is not None)
-    # prove.sh leaves out the proof only for a run that it can name.
-    return f"{said} {kept}" if said == "done" else said
+def at(value: Any, *path: str) -> Any:
+    """A field of what was signed, None where there is none."""
+    for name in path:
+        value = value.get(name) if isinstance(value, dict) else None
+    return value
+
+
+def is_kept(answer: Any, manifest: Any, repository: str) -> bool:
+    """Whether an attestation is the record of a proof of this manifest, by what is signed and by its certificate."""
+    statement = at(answer, "verificationResult", "statement")
+    certificate = at(answer, "verificationResult", "signature", "certificate")
+    said = at(statement, "predicate")
+    signed = re.fullmatch(
+        rf"https://github\.com/{re.escape(repository)}/actions/runs/([0-9]+)/attempts/([0-9]+)",
+        at(certificate, "runInvocationURI") or "",
+    )
+    run, attempt = map(int, signed.groups()) if signed else (0, 0)
+    proved = at(said, "run_attempt")
+    # source: github.com/sigstore/fulcio, docs/oid-info.md, 1.3.6.1.4.1.57264.1.13 and .10: the commit that the run was
+    # started on, and that of the reusable workflow that signs.
+    commits = {"commit": "sourceRepositoryDigest", "judge": "buildSignerDigest"}
+    answered = decide(
+        "proof_record",
+        "receipt",
+        this_kind=at(statement, "predicateType") == KIND,
+        this_signer=at(certificate, "subjectAlternativeName") == f"https://github.com/{repository}/{SIGNER}",
+        # A job that signs can be started again alone: the proof is then of an attempt before.
+        this_run=at(said, "job") == JOB
+        and at(said, "run_id") == run
+        and isinstance(proved, int)
+        and 1 <= proved <= attempt,
+        these_commits=all(
+            COMMIT.fullmatch(at(said, name) or "") and at(said, name) == at(certificate, digest_of)
+            for name, digest_of in commits.items()
+        ),
+        same_files=at(said, "manifest") == manifest,
+    )
+    return answered == "kept"
+
+
+def ask(folder: Path, repository: str) -> None:
+    path = folder / "manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    kept = next((it for it in verified(path, repository) if is_kept(it, manifest, repository)), None)
+    if decide("proof_record", "proof", kept=kept is not None) == "done":
+        said = at(kept, "verificationResult", "statement", "predicate")
+        give(run=said["run_id"], attempt=said["run_attempt"])
+        print(f"rattle: the run {said['run_id']}, attempt {said['run_attempt']}, has proved these very files")
+
+
+def sign(root: Path, folder: Path) -> None:
+    """The manifest is made again from the two commits: a job that proved gives its name, and never its text."""
+    manifest = manifest_of(root)
+    text = canonical(manifest)
+    made = {"RECORD": digest(text), "COMMIT": head_of(root), "JUDGE": head_of(ROOT)}
+    if different := [name for name, value in made.items() if os.environ[name] != value]:
+        sys.exit(f"rattle: the proof is not that of these two commits: {' '.join(different)}")
+    said = {
+        "commit": made["COMMIT"],
+        "judge": made["JUDGE"],
+        "run_id": int(os.environ["PROOF_RUN"]),
+        "run_attempt": int(os.environ["PROOF_ATTEMPT"]),
+        "job": JOB,
+        "manifest": manifest,
+    }
+    folder.mkdir()
+    (folder / "manifest.json").write_text(text, encoding="utf-8")
+    (folder / "predicate.json").write_text(canonical(said), encoding="utf-8")
 
 
 if __name__ == "__main__":
     match sys.argv[1:]:
         case ["export", root, folder]:
-            print(export(Path(root).resolve(), Path(folder)))
-        case ["ask", name]:
-            print(ask(name, os.environ["GITHUB_REPOSITORY"]))
+            export(Path(root).resolve(), Path(folder))
+        case ["ask", folder]:
+            ask(Path(folder), os.environ["GITHUB_REPOSITORY"])
+        case ["sign", root, folder]:
+            sign(Path(root).resolve(), Path(folder))
         case _:
             sys.exit(__doc__)

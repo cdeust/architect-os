@@ -127,48 +127,57 @@ Feature: GitHub workflows
       | gate-push.yml | gate-linux | success   | green   |
       | gate-push.yml | gate-macos |           | red     |
 
-  # The job that signs the receipt is the only one with the identity token of the run. It runs no file of the judged
-  # tree: what it signs is what GitHub records of the run of this file.
+  # The job that signs the receipt and the one that signs the record of a proof are the only ones with the identity token
+  # of the run. They run no file of the judged tree: what they sign is what GitHub records of the run of this file, and
+  # what git says of the two commits.
   Scenario Outline: a copy of gate-run.yml <kind> is rejected: "<refusal>"
     Given the committed workflow "gate-run.yml"
     Then a copy of the jobs of the gate <kind> is rejected: "<refusal>"
 
     Examples:
-      | kind                                                       | refusal                                                                                                 |
-      | that takes an input from its caller                        | gate-run.yml takes an input or a secret from its caller                                                 |
-      | that takes a secret from its caller                        | gate-run.yml takes an input or a secret from its caller                                                 |
-      | that is also triggered by pull_request                     | gate-run.yml is triggered by workflow_call alone                                                        |
-      | that gives its caller a result written in the file         | gate-run.yml does not give its caller the results of its two verdict jobs                               |
-      | that gives its caller the result of another job            | gate-run.yml does not give its caller the results of its two verdict jobs                               |
-      | whose refusal of a dispatch reads an input                 | gate-run.yml reads an input                                                                             |
-      | without the job that signs the receipt                     | the jobs of gate-run.yml are not the seven jobs of the gate and the job that signs its receipt          |
-      | where a job that judges may ask for the identity token     | the identity token of the run is named outside the permissions of the job sign                          |
-      | where every job may ask for the identity token             | the permissions of gate-run.yml are not contents: read and actions: read                                |
-      | whose signing job holds one more right                     | the job sign does not hold exactly the identity token of the run and the right to record an attestation |
-      | whose signing job needs one verdict job only               | the job sign does not need the two verdict jobs and the proof                                           |
-      | whose signing job does not need the proof                  | the job sign does not need the two verdict jobs and the proof                                           |
-      | whose signing job runs only when the verdicts are green    | the job sign does not run for every run that is not cancelled                                           |
-      | whose signing job checks out the judged tree               | the job sign has other steps than the writing of the receipt and its attestation                        |
-      | whose signing job downloads an artifact                    | the job sign has other steps than the writing of the receipt and its attestation                        |
-      | whose receipt is written from a result written in the file | the receipt is not written from the results of the verdict jobs, the pull request and the proof         |
-      | whose receipt reads the result of the plan job             | the receipt is not written from the results of the verdict jobs, the pull request and the proof         |
-      | whose receipt names the judged commit as the proved one    | the receipt is not written from the results of the verdict jobs, the pull request and the proof         |
-      | whose receipt leaves out the main it was proved against    | the receipt is not written from the results of the verdict jobs, the pull request and the proof         |
-      | whose receipt is written by a file of the judged tree      | the receipt is not written by the script of the job sign                                                |
-      | whose receipt is attested by an action named by a tag      | the receipt is not attested by the pinned action                                                        |
-      | whose attestation has another subject                      | the attestation is not that of the receipt, as subject and as predicate, under its type                 |
-      | whose attestation has another type                         | the attestation is not that of the receipt, as subject and as predicate, under its type                 |
-      | whose attestation signs the subject alone                  | the attestation is not that of the receipt, as subject and as predicate, under its type                 |
-      | whose attestation is conditional                           | a step of the job sign is an action it does not name, or has a condition                                |
-      | whose signing job may fail unseen                          | gate-run.yml must not let a job or a step fail unseen                                                   |
-      | whose receipt may fail to be written unseen                | gate-run.yml must not let a job or a step fail unseen                                                   |
-      | whose attestation may fail unseen by an expression         | gate-run.yml must not let a job or a step fail unseen                                                   |
-      | whose attestation may fail unseen                          | gate-run.yml must not let a job or a step fail unseen                                                   |
-      | whose attestation has a time limit of its own              | the attestation has an id or a time limit of its own                                                    |
-      | whose attestation is named attest                          | the attestation has an id or a time limit of its own                                                    |
-      | whose signing job has no time limit                        | the job sign is not bounded to ten minutes                                                              |
-      | whose signing job waits an hour                            | the job sign is not bounded to ten minutes                                                              |
-      | with a step after the attestation                          | the job sign has other steps than the writing of the receipt and its attestation                        |
+      | kind                                                                      | refusal                                                                                                 |
+      | that takes an input from its caller                                       | gate-run.yml takes an input or a secret from its caller                                                 |
+      | that takes a secret from its caller                                       | gate-run.yml takes an input or a secret from its caller                                                 |
+      | that is also triggered by pull_request                                    | gate-run.yml is triggered by workflow_call alone                                                        |
+      | that gives its caller a result written in the file                        | gate-run.yml does not give its caller the results of its two verdict jobs                               |
+      | that gives its caller the result of another job                           | gate-run.yml does not give its caller the results of its two verdict jobs                               |
+      | whose refusal of a dispatch reads an input                                | gate-run.yml reads an input                                                                             |
+      | without the job that signs the receipt                                    | the jobs of gate-run.yml are not the seven jobs of the gate and the two jobs that sign                  |
+      | where a job that judges may ask for the identity token                    | the identity token of the run is named outside the permissions of the two jobs that sign                |
+      | where every job may ask for the identity token                            | the permissions of gate-run.yml are not contents: read and actions: read                                |
+      | whose signing job holds one more right                                    | the job sign does not hold exactly the identity token of the run and the right to record an attestation |
+      | whose signing job needs one verdict job only                              | the job sign does not need the two verdict jobs and the proof                                           |
+      | whose signing job does not need the proof                                 | the job sign does not need the two verdict jobs and the proof                                           |
+      | whose signing job runs only when the verdicts are green                   | the job sign does not run for every run that is not cancelled                                           |
+      | whose signing job checks out the judged tree                              | the job sign has other steps than the writing of the receipt and its attestation                        |
+      | whose signing job downloads an artifact                                   | the job sign has other steps than the writing of the receipt and its attestation                        |
+      | whose receipt is written from a result written in the file                | the receipt is not written from the results of the verdict jobs, the pull request and the proof         |
+      | whose receipt reads the result of the plan job                            | the receipt is not written from the results of the verdict jobs, the pull request and the proof         |
+      | whose receipt names the judged commit as the proved one                   | the receipt is not written from the results of the verdict jobs, the pull request and the proof         |
+      | whose receipt leaves out what decides at the proved commit                | the receipt is not written from the results of the verdict jobs, the pull request and the proof         |
+      | whose receipt is written by a file of the judged tree                     | the receipt is not written by the script of the job sign                                                |
+      | whose receipt is attested by an action named by a tag                     | the receipt is not attested by the pinned action                                                        |
+      | whose attestation has another subject                                     | the attestation is not that of the receipt, as subject and as predicate, under its type                 |
+      | whose attestation has another type                                        | the attestation is not that of the receipt, as subject and as predicate, under its type                 |
+      | whose attestation signs the subject alone                                 | the attestation is not that of the receipt, as subject and as predicate, under its type                 |
+      | whose attestation is conditional                                          | a step of the job sign is an action it does not name, or has a condition                                |
+      | whose signing job may fail unseen                                         | gate-run.yml must not let a job or a step fail unseen                                                   |
+      | whose receipt may fail to be written unseen                               | gate-run.yml must not let a job or a step fail unseen                                                   |
+      | whose attestation may fail unseen by an expression                        | gate-run.yml must not let a job or a step fail unseen                                                   |
+      | whose attestation may fail unseen                                         | gate-run.yml must not let a job or a step fail unseen                                                   |
+      | whose attestation has a time limit of its own                             | the attestation has an id or a time limit of its own                                                    |
+      | whose attestation is named attest                                         | the attestation has an id or a time limit of its own                                                    |
+      | whose signing job has no time limit                                       | the job sign is not bounded to ten minutes                                                              |
+      | whose signing job waits an hour                                           | the job sign is not bounded to ten minutes                                                              |
+      | with a step after the attestation                                         | the job sign has other steps than the writing of the receipt and its attestation                        |
+      | where the programs of the judged commit are proved with the right to sign | the proof is not a call of gate-proof.yml, with no condition                                            |
+      | without the job that signs the record of a proof                          | the jobs of gate-run.yml are not the seven jobs of the gate and the two jobs that sign                  |
+      | that signs a record when nothing was proved                               | the record of a proof is not signed as journal 430 decided it                                           |
+      | that signs a record by the script of the judged commit                    | the record of a proof is not signed as journal 430 decided it                                           |
+      | that signs a record by the files of a branch                              | the record of a proof is not signed as journal 430 decided it                                           |
+      | that signs a record of another commit than the proved one                 | the record of a proof is not signed as journal 430 decided it                                           |
+      | that signs a record of another kind                                       | the record of a proof is not signed as journal 430 decided it                                           |
+      | whose job that records holds one more right                               | the record of a proof is not signed as journal 430 decided it                                           |
 
   Scenario: broker-live.yml stores no credential, asks for the identity token of its run, keeps it to main, and names nothing the log would print
     Given the committed workflow "broker-live.yml"
@@ -184,9 +193,9 @@ Feature: GitHub workflows
   Scenario: the workflows that may ask GitHub for an identity token are a closed list
     The broker needs it for its rule, and the Claude review for the receipt it signs in a job without a model. No model
     job asks for it (journal §420).
-    The three of the gate name it for the receipt of a run: each entry gives it to the one job that calls gate-run.yml,
-    and gate-run.yml gives it to its job sign alone, which runs no file of the judged tree. The certificate it obtains
-    names gate-run.yml and the reference it was called at; it exchanges nothing at Anthropic.
+    The three of the gate name it for the receipt of a run and the record of a proof: each entry gives it to the one job
+    that calls gate-run.yml, and gate-run.yml gives it to the two jobs that sign, which run no file of the judged tree. The
+    certificate they obtain names gate-run.yml and the reference it was called at; it exchanges nothing at Anthropic.
     Then the workflows that ask for the identity token of a run are exactly:
       | broker-live.yml            |
       | claude-review.yml          |

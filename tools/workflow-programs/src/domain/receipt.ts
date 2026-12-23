@@ -72,21 +72,35 @@ export function receiptSubject(repository: string, run: Fields): string {
   });
 }
 
-/** The folder `rattle/` as git names it: the one a gate run proved, and the one main had then, empty without one. */
+/** What decides at the commit that a gate run proved: each path of `rattle/surface.json`, its mode and its object. */
 export interface Proved {
-  readonly tree: string;
-  readonly destination: string;
+  readonly surface: Fields;
 }
 
-const isSha = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{40}$/.test(value);
+const isText = (value: unknown, form: RegExp): boolean => typeof value === 'string' && form.test(value);
+const SHA = /^[0-9a-f]{40}$/;
+/** What git says of a file or a folder. source: git-scm.com/docs/git-ls-tree, "Output format". */
+const ENTRY = /^(?:100644|100755|040000) [0-9a-f]{40}$/;
+
+const isSurface = (value: unknown): value is Fields =>
+  isRecord(value) &&
+  Object.hasOwn(value, 'rattle') &&
+  Object.values(value).every((entry) => isText(entry, ENTRY));
+
+const PROOF_FIELDS = ['commit', 'judge', 'record', 'run_attempt', 'run_id', 'surface'];
 
 /** What the receipt says of the proof, when it is that of the commit the run judged. */
 function proofOf(proof: unknown, tested: unknown): Proved | undefined {
-  if (!isRecord(proof) || !keysAre(proof, ['commit', 'destination_tree', 'run_id', 'tree'])) return undefined;
-  const { commit, destination_tree: destination, run_id: by, tree } = proof;
-  if (!isSha(commit) || commit !== tested || !isPositive(by) || !isSha(tree)) return undefined;
-  if (destination === null) return { tree, destination: '' };
-  return isSha(destination) ? { tree, destination } : undefined;
+  if (!isRecord(proof) || !keysAre(proof, PROOF_FIELDS)) return undefined;
+  const { commit, judge, record, run_attempt: attempt, run_id: by, surface } = proof;
+  const isWhole =
+    isText(commit, SHA) &&
+    commit === tested &&
+    isText(judge, SHA) &&
+    isText(record, /^[0-9a-f]{64}$/) &&
+    isPositive(by) &&
+    isPositive(attempt);
+  return isWhole && isSurface(surface) ? { surface } : undefined;
 }
 
 /**
