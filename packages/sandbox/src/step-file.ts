@@ -164,12 +164,18 @@ const stepPolicySchema = () =>
       .refine((tags) => new Set(tags).size === tags.length, { error: 'duplicate tag' })
       .optional(),
     reflection: sessionSchema().optional(),
+    // La limite que l'opérateur met aux relances d'un refus, s'il en veut une ; sans elle, seule la mesure de l'hôte les
+    // arrête (`refusal-items.ts`) : le nombre de passes jouées, ou les dollars déjà dépensés par la suite.
+    relaunch: z
+      .strictObject({ maxPasses: positive().optional(), maxCostUsd: z.number().positive().optional() })
+      .optional(),
   });
 /**
  * La passe que `npm run step:next` a écrite après un refus (§4), absente de la première : son numéro, l'étape refusée
  * qu'elle suit et l'empreinte de son `record.json` ; la taille en octets du brief approuvé, qui commence le sien
- * (`brief_bytes`) ; et, par passe refusée avant elle, ce qui l'a refusée (`refused`, une empreinte par refus,
- * `refusal-items.ts`). C'est sur `refused` que l'hôte juge si une passe avance : aucun nombre de passes ne l'arrête.
+ * (`brief_bytes`) ; et, par passe refusée avant elle, ce qu'elle a atteint (`refused` : combien de pas ont passé et
+ * combien de refus restaient, `refusal-items.ts`) et ce qu'elle a coûté, `null` si l'hôte ne le sait pas. C'est sur
+ * `refused` que l'hôte juge si une passe avance.
  */
 const passSchema = () =>
   z
@@ -181,7 +187,9 @@ const passSchema = () =>
       refused: z.array(
         z.strictObject({
           step: nameSchema(),
-          items: z.array(z.string().regex(/^[0-9a-f]{64}$/)).min(1),
+          stage: z.number().int().min(0),
+          open: positive(),
+          cost_usd: z.number().min(0).nullable(),
         }),
       ),
     })

@@ -272,6 +272,10 @@ Feature: step.json, the descriptive file of a step
       | a reflection without a limit |
       | a reflection effort not in the list |
       | an unknown key in the reflection |
+      | relaunches limited to no pass |
+      | relaunches limited to half a pass |
+      | relaunches limited to no dollar |
+      | an unknown limit of the relaunches |
 
   Scenario: two equal tags are refused, and the refusal says so
     When I break a copy of the step file example with a tag twice
@@ -285,6 +289,8 @@ Feature: step.json, the descriptive file of a step
       | edge                                                                            |
       | a session limit of 1000000 in the build, a scout, a review and the fresh inputs |
       | a thousand tags                                                                 |
+      | relaunches limited to 1000 passes and 0.01 dollars                              |
+      | relaunches with no limit                                                        |
 
   Scenario: a step file may carry eight tags of 32 characters and the session of its reflection
     When I parse the step file example with eight tags and a reflection

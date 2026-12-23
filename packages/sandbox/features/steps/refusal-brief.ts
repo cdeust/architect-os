@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { unseenCharacters } from '@architect-os/contracts';
 import { nextPass, NextPassRefusal } from '../../src/refusal-brief.js';
 import { quoted } from '../../src/quoted.js';
@@ -37,6 +38,7 @@ interface Refused {
   claims?: { file: unknown; entry: Json };
   /** The tree of the work before the build and after it: a build changes it, unless the scenario says it did not. */
   work: { before: string; after: string };
+  freshInputs?: Json;
   defect?: string;
   /** The pass of a series whose relaunch the host refused. */
   stoppedAt?: number;
@@ -76,14 +78,27 @@ Given('a refused pass {string} whose brief is {string}', function (name: string,
   } satisfies Refused;
 });
 
+function declares(r: Refused, checks: readonly string[], reviews: readonly string[]): void {
+  r.policy['checks'] = checks.map((name) => ({ name, command: ['npm', name], limitSeconds: 60 }));
+  r.policy['reviews'] = reviews.map((name) => ({
+    name,
+    model: 'claude-opus-5-5',
+    effort: 'high',
+    limitSeconds: 900,
+  }));
+}
+
 Given(
   'the refused pass declares the check {string} and the reviews {string}',
   function (check: string, reviews: string) {
-    const r = refused(this);
-    r.policy['checks'] = [{ name: check, command: ['npm', check], limitSeconds: 60 }];
-    r.policy['reviews'] = reviews
-      .split(' ')
-      .map((name) => ({ name, model: 'claude-opus-5-5', effort: 'high', limitSeconds: 900 }));
+    declares(refused(this), [check], reviews.split(' '));
+  },
+);
+
+Given(
+  'the refused pass declares the checks {string} and the reviews {string}',
+  function (checks: string, reviews: string) {
+    declares(refused(this), checks.split(' '), reviews.split(' '));
   },
 );
 
@@ -100,19 +115,57 @@ Given(
   },
 );
 
-Given('the refused pass is its pass {int}', function (pass: number) {
-  const r = refused(this);
+/** Makes the refused pass the one after `earlier` others, the last of which left `last`. */
+function follows(r: Refused, earlier: number, last: Json): void {
   r.policy['pass'] = {
-    number: pass,
-    after: `demo-${pass - 1}`,
+    number: earlier + 1,
+    after: `demo-${earlier}`,
     record_sha256: 'c'.repeat(64),
     brief_bytes: Buffer.byteLength(r.brief),
-    refused: Array.from({ length: pass - 1 }, (_, index) => ({
-      step: `demo-${index + 1}`,
-      items: [sha256(`refusal ${index + 1}`)],
-    })),
+    refused: Array.from({ length: earlier }, (_, index) => ({ step: `demo-${index + 1}`, ...last })),
   };
   r.brief += '\n## Pass 1 was refused: what the host recorded\n';
+}
+
+/** A cost of a scenario: in dollars, or `unknown`. */
+const dollars = (cost: string): number | null => (cost === 'unknown' ? null : Number(cost));
+
+Given('the refused pass is its pass {int}', function (pass: number) {
+  follows(refused(this), pass - 1, { stage: 0, open: 9, cost_usd: 0.5 });
+});
+
+Given(
+  /^the refused pass is its pass 2, after a pass that reached the stage (\d+) with (\d+) open refusal\(s\)(?: and cost (\S+))?$/,
+  function (stage: string, open: string, cost: string | null) {
+    const last = { stage: Number(stage), open: Number(open), cost_usd: dollars(cost ?? '0.5') };
+    follows(refused(this), 1, last);
+  },
+);
+
+Given(/^the operator limits the relaunches to (\{.*\})$/, function (limits: string) {
+  refused(this).policy['relaunch'] = JSON.parse(limits) as Json;
+});
+
+Given(/^the sessions of the refused pass cost (\S+)$/, function (cost: string) {
+  const r = refused(this);
+  const known = dollars(cost);
+  // A scout that did not complete leaves a cost the host does not know, beside the known cost of the build.
+  if (known === null)
+    r.scoutSessions = [
+      { ...BUILD, role: 'scout', name: 'map', completed: false, exitCode: 1, costUsd: null, costByModel: {} },
+    ];
+  else Object.assign(r.build, { costUsd: known, costByModel: { 'claude-sonnet-5-5': known } });
+});
+
+Given('the fresh inputs of the refused pass all passed', function () {
+  const r = refused(this);
+  r.scoutSessions = [{ ...BUILD, role: 'fresh', costUsd: 0, costByModel: {} }];
+  r.freshInputs = {
+    runnerChanged: false,
+    received: true,
+    reasons: [],
+    inputs: [{ id: 'fresh-1', outcome: 'passed', durationSeconds: 1 }],
+  };
 });
 
 Given('the record of the refused pass says it passed', function () {
@@ -353,6 +406,7 @@ function render(r: Refused, next: string) {
     reviews: [...r.reviews.values()].map(({ entry }) => ({ ...entry })),
     ...(r.claims === undefined ? {} : { claims: r.claims.entry }),
     ...(r.work === undefined ? {} : { work: r.work }),
+    ...(r.freshInputs === undefined ? {} : { freshInputs: r.freshInputs }),
     outcome: r.outcome,
   };
   RECORD_DEFECTS[r.defect ?? '']?.(record, r);
@@ -479,19 +533,54 @@ Then('the next brief gives each of the {int} findings, on its line', function (c
   );
 });
 
-/** What a pass of a series left: the reasons of its findings change at each pass, as the words of a reviewer do. */
-function seriesPass(r: Refused, pass: number, quotes: readonly string[], line: number): void {
+/** Findings of a reviewer: their words, lines and quotations change at each pass, as those of a reviewer do. */
+const foundIn = (files: readonly string[], pass: number): Json => ({
+  ...finding(''),
+  findings: files.map((file, index) => ({
+    level: 'correctness',
+    file,
+    line: pass * 1000 + index,
+    quote: `quoted at the pass ${pass}`,
+    reason: `said at the pass ${pass}`,
+  })),
+});
+
+const accepted = (): Json => ({ ...finding(''), verdict: 'accept', findings: [] });
+
+/** The names the policy of the refused pass gives its checks or its reviews, in its order. */
+const declared = (r: Refused, kind: 'checks' | 'reviews'): string[] =>
+  (r.policy[kind] as { name: string }[]).map(({ name }) => name);
+
+/** What a pass of a series left: its checks, played up to the first that fails, then its reviews. */
+function seriesPass(r: Refused, { failing = Infinity, output = 'ok', verdicts = [] as Json[] }): void {
+  r.build = { ...BUILD };
   r.reviews.clear();
-  setVerdict(r, 'quality', {
-    ...finding(''),
-    findings: quotes.map((quote) => ({
-      level: 'correctness',
-      file: 'src/a.ts',
-      line,
-      quote,
-      reason: `said at the pass ${pass}`,
-    })),
+  r.checks.clear();
+  declared(r, 'checks')
+    .slice(0, failing + 1)
+    .forEach((name, index) => setCheck(r, name, index === failing ? 1 : 0, false, false, output));
+  declared(r, 'reviews').forEach((name, index) => {
+    const verdict = verdicts[index];
+    if (verdict !== undefined) setVerdict(r, name, verdict);
   });
+}
+
+/** `build`, `check 1` (its second check), `review a+b` (the first alone) or `reviews a & b` (one by one). */
+function endsAt(r: Refused, end: string, pass: number): void {
+  const files = (list: string) =>
+    foundIn(
+      list.split('+').map((file) => `src/${file}.ts`),
+      pass,
+    );
+  const [kind, ...rest] = end.split(' ');
+  const what = rest.join(' ');
+  if (kind === 'check') return seriesPass(r, { failing: Number(what), output: `failed at the pass ${pass}` });
+  if (kind === 'review') return seriesPass(r, { verdicts: [files(what), accepted()] });
+  if (kind === 'reviews') return seriesPass(r, { verdicts: what.split(' & ').map(files) });
+  assert.equal(end, 'build');
+  seriesPass(r, { failing: -1 });
+  r.checks.clear();
+  Object.assign(r.build, { completed: false, exitCode: 1 });
 }
 
 /** Plays the relaunch of the pass and moves the refused pass to the one the host wrote, as `npm run step` would. */
@@ -504,25 +593,39 @@ function relaunch(r: Refused, pass: number): boolean {
   return true;
 }
 
-When('{int} passes in a row are each refused by a finding of their own', function (count: number) {
-  const r = refused(this);
+/** Relaunches each pass, as `leave` leaves it, up to the first the host does not. */
+function series(r: Refused, count: number, leave: (pass: number) => void): void {
   for (let pass = 1; pass <= count; pass += 1) {
-    seriesPass(r, pass, [`defect ${pass}`], pass);
-    assert.equal(relaunch(r, pass), true, `the pass ${pass} was not relaunched: ${String(r.result)}`);
-  }
-});
-
-/** The findings of each pass, one pass between commas; `a+b` is two findings. */
-When('the passes of the series are refused by {string}, in this order', function (passes: string) {
-  const r = refused(this);
-  for (const [index, quotes] of passes.split(', ').entries()) {
-    seriesPass(r, index + 1, quotes.split('+'), index + 1);
-    if (!relaunch(r, index + 1)) {
-      r.stoppedAt = index + 1;
+    leave(pass);
+    if (!relaunch(r, pass)) {
+      r.stoppedAt = pass;
       return;
     }
   }
+}
+
+When('{int} open findings are closed one per pass', function (count: number) {
+  const r = refused(this);
+  series(r, count, (pass) => {
+    const left = Array.from({ length: count - pass + 1 }, (_, index) => `src/${index}.ts`);
+    seriesPass(r, { verdicts: [foundIn(left, pass)] });
+  });
 });
+
+When('the passes of the series end at {string}, in this order', function (passes: string) {
+  const r = refused(this);
+  const ends = passes.split(', ');
+  series(r, ends.length, (pass) => endsAt(r, ends[pass - 1]!, pass));
+});
+
+When(
+  'the check {string} fails at each pass and prints words nobody printed before',
+  function (check: string) {
+    const r = refused(this);
+    assert.deepEqual(declared(r, 'checks'), [check]);
+    series(r, 10, () => seriesPass(r, { failing: 0, output: randomUUID() }));
+  },
+);
 
 Then(
   'the host relaunches up to the pass {int}, then refuses with {string}',
@@ -534,21 +637,40 @@ Then(
   },
 );
 
-Then('the host relaunches every pass of the series', function () {
-  const r = refused(this);
-  assert.equal(r.stoppedAt, undefined);
+Then('the host relaunched every pass of the series', function () {
+  assert.equal(refused(this).stoppedAt, undefined);
   next(this);
 });
 
+const passOf = (world: SandboxWorld) => parseStepFile(JSON.parse(next(world)['step.json']!)).pass!;
+
 Then(
-  'the next step.json is at the pass {int}, with the refusals of the {int} before it',
+  'the next step.json is at the pass {int}, with the {int} passes before it, each better than the last',
   function (pass: number, count: number) {
-    const step = parseStepFile(JSON.parse(next(this)['step.json']!));
-    assert.equal(step.pass?.number, pass);
-    assert.equal(step.pass?.refused.length, count);
-    assert.equal(new Set(step.pass?.refused.flatMap(({ items }) => items)).size, count);
+    const { number, refused: before } = passOf(this);
+    assert.equal(number, pass);
+    assert.deepEqual(
+      before,
+      Array.from({ length: count }, (_, index) => ({
+        step: index === 0 ? 'demo' : `demo-${index + 1}`,
+        stage: 2,
+        open: count - index,
+        cost_usd: 0.5,
+      })),
+    );
   },
 );
+
+Then(
+  'the next step.json says that the pass before it reached the stage {int} with {int} open refusal\\(s)',
+  function (stage: number, open: number) {
+    assert.deepEqual(passOf(this).refused.at(-1), { step: refused(this).name, stage, open, cost_usd: 0.5 });
+  },
+);
+
+Then('the next pass is written', function () {
+  next(this);
+});
 
 Then('the next brief is the approved brief {string} and one section', function (approved: string) {
   const brief = next(this)['brief.md']!;

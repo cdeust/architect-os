@@ -89,7 +89,7 @@
     {
       "id": "limit",
       "zone": "operator",
-      "tag": "AS LONG AS A PASS MOVES",
+      "tag": "AS LONG AS IT DOES BETTER",
       "title": "Then it comes back to you",
       "parts": [
         {
@@ -105,7 +105,7 @@
             },
             {
               "name": "pass n",
-              "under": "nothing new"
+              "under": "no better"
             },
             {
               "name": "you",
@@ -116,7 +116,7 @@
         },
         {
           "kind": "text",
-          "text": "It stops when a pass changes nothing, or when all that refused an earlier one is back. On GitHub, a refused build ends the run."
+          "text": "A pass does better when more of its steps pass, or as many with fewer refusals. On GitHub, a refused build ends the run."
         }
       ],
       "paths": [

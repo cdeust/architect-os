@@ -137,7 +137,7 @@ The [owner mention](docs/design/journal/248.md) splits proposal and publication.
 
 ### When a check fails or a review blocks, what does the host keep, how does the next pass start, and how does a lesson reach the passes after it?
 
-![E4: a refused pass committed by the host, the next brief and its receipt, the stop when a pass brings nothing new, then a read-only reflection and the errors base that later passes read.](docs/diagrams/explain/refused-pass.svg)
+![E4: a refused pass committed by the host, the next brief and its receipt, the stop when a pass does no better, then a read-only reflection and the errors base that later passes read.](docs/diagrams/explain/refused-pass.svg)
 
 A scheduled Watch run can leave a draft for human triage. A failed job alone is never enough. It never opens a pull request. [How to check the run and triage the draft](docs/design/anthropic-watch.md#portée-de-maintain-c-3).
 

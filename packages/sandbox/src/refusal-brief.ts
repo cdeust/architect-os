@@ -1,14 +1,22 @@
 // Le refus qui repart de lui-même (docs/design/orchestration-fable-5-2.md, §4 et §14) : la partie pure. Depuis le
 // dossier publié d'une étape refusée (`steps/<nom>/`) et ce que l'hôte a gardé de ses verdicts et de ses contrôles,
 // l'entrée de la passe suivante : le brief approuvé tel quel, suivi de ce qui a refusé cette passe, et la même politique
-// avec le numéro de passe. Aucun nombre de passes n'arrête la suite : elle s'arrête quand une passe n'avance plus
-// (`advances`, refusal-items.ts, journal §427). Ni fichier ni processus : `read`, `verdict`, `check` et `claims` donnent
+// avec le numéro de passe. La suite s'arrête quand une passe ne fait pas mieux que la meilleure d'avant (`advances`,
+// refusal-items.ts, journal §427), ou à la limite que l'opérateur a mise dans `step.json`. Ni fichier ni processus : `read`, `verdict`, `check` et `claims` donnent
 // les textes et les valeurs.
 import { z } from 'zod';
 import { claimLine, parseClaims, type GivenClaim } from './build-claims.js';
 import { findWrittenCredential } from './credential-shapes.js';
 import { quoted } from './quoted.js';
-import { advances, buildItem, checkItem, reviewItems } from './refusal-items.js';
+import {
+  advances,
+  buildItem,
+  checkItem,
+  passCost,
+  reached,
+  relaunchLimit,
+  reviewItems,
+} from './refusal-items.js';
 import { blocks, parseReviewVerdict, type ReviewVerdict } from './review-verdict.js';
 import { passed } from './step-checks.js';
 import { parseStepFile, type StepFile } from './step-file.js';
@@ -19,6 +27,9 @@ export type NextPassError =
   | 'STEP_NEXT_INPUTS_MISMATCH'
   | 'STEP_NEXT_NOT_REFUSED'
   | 'STEP_NEXT_NO_PROGRESS'
+  | 'STEP_NEXT_PASS_LIMIT'
+  | 'STEP_NEXT_COST_LIMIT'
+  | 'STEP_NEXT_COST_UNKNOWN'
   | 'STEP_NEXT_NAME_INVALID'
   | 'STEP_NEXT_VERDICT_MISMATCH'
   | 'STEP_NEXT_CHECK_MISMATCH'
@@ -314,6 +325,7 @@ export function nextPass(input: RefusedPass): Record<string, string> {
     return line;
   };
   const items: string[] = [];
+  let blocking = 0;
   const checks = record.checks.flatMap((recorded) => {
     const report = boundCheck(recorded, step, input.check(recorded.name));
     if (recorded.passed) return [];
@@ -324,6 +336,7 @@ export function nextPass(input: RefusedPass): Record<string, string> {
   const reviews = record.reviews.flatMap((review) => {
     const verdict = boundVerdict(review, input.verdict(review.name));
     if (!('invalid' in verdict) && !blocks(verdict)) return [];
+    blocking += 1;
     items.push(...reviewItems(review.name, verdict, claims));
     return reviewSection(review.name, verdict, claims, quote);
   });
@@ -331,8 +344,12 @@ export function nextPass(input: RefusedPass): Record<string, string> {
   const played = record.checks.length + record.reviews.length;
   const named = [...checks, ...reviews];
   if (played > 0 && named.length === 0) refuse('STEP_NEXT_RECORD_INVALID');
-  if (played === 0) items.push(buildItem(record));
-  if (!advances(record, items, earlier)) refuse('STEP_NEXT_NO_PROGRESS');
+  if (played === 0) items.push(buildItem());
+  const now = reached(record, blocking, items);
+  if (!advances(record, now, earlier)) refuse('STEP_NEXT_NO_PROGRESS');
+  const cost = passCost(record);
+  const limit = relaunchLimit(step.relaunch, [...earlier.map(({ cost_usd }) => cost_usd), cost]);
+  if (limit !== undefined) refuse(limit);
   const section = [
     `## Pass ${pass} was refused: what the host recorded`,
     '',
@@ -351,7 +368,7 @@ export function nextPass(input: RefusedPass): Record<string, string> {
       after: input.name,
       record_sha256: sha256(recordText as string),
       brief_bytes: Buffer.byteLength(approved),
-      refused: [...earlier, { step: input.name, items: [...new Set(items)].sort() }],
+      refused: [...earlier, { step: input.name, ...now, cost_usd: cost }],
     },
   };
   // `step.json` en dernier : `npm run step` refuse un dossier tant qu'il manque (`publishStepIntake`).

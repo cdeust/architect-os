@@ -1,58 +1,62 @@
-// Ce qui a refusé une passe, nommé par des faits, et la règle qui arrête les relances (journal §427). Les relances d'une
-// étape refusée n'ont pas de nombre : elles continuent tant qu'une passe avance. Une passe n'avance pas quand sa
-// construction n'a rien changé, ou quand son refus contient en entier celui d'une passe d'avant : tout ce que l'hôte
-// avait renvoyé alors est revenu, tel quel. Ni fichier ni processus.
+// Jusqu'où une passe refusée est allée, et la règle qui arrête les relances (journal §427). Les relances d'une étape
+// refusée n'ont pas de nombre fixé d'avance : elles continuent tant que chaque passe fait mieux que la meilleure d'avant.
+// L'hôte mesure une passe par deux entiers : combien des pas de `step.json` ont passé (la construction, chaque contrôle,
+// les entrées inventées, chaque revue), puis combien de refus distincts restent ouverts là où elle s'est arrêtée. Une
+// passe fait mieux si plus de pas ont passé, ou autant avec strictement moins de refus ouverts. Ni fichier ni processus.
 //
-// Pourquoi la suite s'arrête : les refus que la règle laisse passer sont des ensembles dont aucun ne contient un
-// précédent, donc tous distincts ; et ils sont pris dans un ensemble fini. Un refus est nommé par des noms et des statuts
-// que `step.json` fixe, et par des textes de taille bornée : la fin d'une sortie (`outputTail`), une ligne d'un fichier
-// que l'hôte a relu (sa citation a au plus 300 caractères), un arbre Git. Un ensemble fini n'a qu'un nombre fini de parties.
+// Pourquoi la suite s'arrête, quoi qu'écrivent les sessions : la meilleure paire s'améliore strictement à chaque
+// relance, dans l'ordre lexicographique. Le premier entier est borné par `step.json`, que l'opérateur a approuvé ; à
+// premier entier égal, le second décroît dans les entiers naturels. Une suite infinie de relances n'existe donc pas, et
+// leur nombre suit la taille du travail refusé. Aucun texte n'entre dans la mesure : ni la sortie d'un contrôle, ni la
+// citation ou les mots d'un relecteur. Un refus n'est nommé que par des faits que l'hôte tient.
 import type { GivenClaim } from './build-claims.js';
+import { totalCost } from './measure.js';
 import type { ReviewVerdict } from './review-verdict.js';
-import { sha256, type StepRecord } from './step-record.js';
+import type { StepFile } from './step-file.js';
+import type { StepRecord } from './step-record.js';
 
-/** Une passe refusée d'une série : son étape, et l'empreinte de chaque chose qui l'a refusée. */
-export interface RefusedItems {
-  readonly step: string;
-  readonly items: readonly string[];
+/** Ce qu'une passe refusée a atteint. */
+export interface Reached {
+  /** Combien des pas de `step.json` ont passé. */
+  readonly stage: number;
+  /** Combien de refus distincts restent ouverts. */
+  readonly open: number;
 }
 
-/** Un refus, par ce qui l'identifie : jamais les mots du relecteur (`reason`), qui changent d'une session à l'autre. */
-const item = (...facts: readonly unknown[]): string => sha256(JSON.stringify(facts));
+/** Un refus, par ce qui l'identifie. */
+const item = (...facts: readonly unknown[]): string => JSON.stringify(facts);
 
-/** Un contrôle qui n'a pas passé : le même s'il échoue de la même façon, aux nombres près (durées, lignes décalées). */
+/** Un contrôle qui n'a pas passé : son nom et comment il a fini, jamais sa sortie. */
 export function checkItem(
   name: string,
-  { exitCode, stopped, output }: { exitCode: number | null; stopped: boolean; output: string },
+  { exitCode, stopped }: { exitCode: number | null; stopped: boolean },
 ): string {
-  return item('check', name, exitCode, stopped, output.replace(/\d+/g, '0'));
+  return item('check', name, exitCode, stopped);
 }
 
-/** Une construction qui n'a pas abouti : la même si le travail qu'elle laisse est le même. */
-export function buildItem({ work }: Pick<StepRecord, 'work'>): string {
-  return item('build', work?.after);
+/** Une construction qui n'a pas abouti. */
+export function buildItem(): string {
+  return item('build');
 }
 
-/** Ce qu'une revue qui bloque a refusé, chaque chose une fois ; au moins une, un verdict sans détail en étant une. */
+/** Ce qu'une revue qui bloque a refusé ; au moins une chose, un verdict sans détail en étant une. */
 export function reviewItems(
   name: string,
   verdict: ReviewVerdict | { invalid: string },
   claims: readonly GivenClaim[],
 ): string[] {
-  // La raison n'y entre pas : elle cite la sortie du relecteur, que la construction ne peut pas corriger.
   if ('invalid' in verdict) return [item('invalid', name)];
   const named = [
     ...verdict.findings
       .filter(({ level }) => level !== 'proposal')
-      .map(({ level, file, quote }) => item('finding', name, level, file, quote)),
+      .map(({ level, file }) => item('finding', name, level, file)),
     ...verdict.criteria
       .filter(({ status }) => status !== 'met')
       .map(({ id, status }) => item('criterion', name, id, status)),
     ...verdict.claims
       .filter(({ status }) => status !== 'verified')
       .map(({ id, status }) => {
-        // L'identifiant est une place dans le bloc de cette passe : d'une passe à l'autre, ce qui nomme l'écart est
-        // l'élément du brief dont il s'éloigne.
+        // Ce qui nomme l'écart est l'élément du brief dont il s'éloigne : deux écarts au même élément n'en font qu'un.
         return item('claim', name, status, claims.find((claim) => claim.id === id)!.brief_item);
       }),
   ];
@@ -60,18 +64,54 @@ export function reviewItems(
 }
 
 /**
- * La passe a-t-elle avancé ? `earlier` porte les passes refusées avant elle, dans l'ordre ; vide pour la première, que
- * l'hôte renvoie toujours : la construction n'a encore rien reçu de son refus.
+ * La mesure d'une passe refusée. `blocking` est le nombre de ses revues qui bloquent : elles jouent ensemble, une fois
+ * tout le reste passé. Les contrôles s'arrêtent au premier qui ne passe pas.
+ */
+export function reached(
+  { sessions, checks, freshInputs, reviews }: StepRecord,
+  blocking: number,
+  items: readonly string[],
+): Reached {
+  const built = sessions.some(({ role, completed }) => role === 'build' && completed);
+  const steps = [
+    ...(built ? ['build'] : []),
+    ...checks.filter(({ passed }) => passed),
+    ...(freshInputs?.reasons.length === 0 ? ['fresh'] : []),
+  ];
+  return { stage: steps.length + reviews.length - blocking, open: new Set(items).size };
+}
+
+const better = (one: Reached, other: Reached): boolean =>
+  one.stage > other.stage || (one.stage === other.stage && one.open < other.open);
+
+/**
+ * La passe a-t-elle avancé ? `earlier` porte les passes refusées avant elle ; vide pour la première, que l'hôte renvoie
+ * toujours : la construction n'a encore rien reçu de son refus. Une construction qui n'a rien changé n'avance pas, même
+ * si ses relecteurs ont dit moins cette fois.
  */
 export function advances(
   { work }: Pick<StepRecord, 'work'>,
-  items: readonly string[],
-  earlier: readonly RefusedItems[],
+  now: Reached,
+  earlier: readonly Reached[],
 ): boolean {
-  if (earlier.length === 0) return true;
-  const now = new Set(items);
-  return (
-    work?.after !== work?.before &&
-    !earlier.some((refused) => refused.items.every((digest) => now.has(digest)))
-  );
+  return earlier.length === 0 || (work?.after !== work?.before && earlier.every((past) => better(now, past)));
+}
+
+/** Le coût connu d'une passe en dollars ; `null` si celui d'une de ses sessions est inconnu. */
+export const passCost = ({ sessions }: Pick<StepRecord, 'sessions'>): number | null =>
+  totalCost(sessions.map(({ costUsd }) => costUsd));
+
+/**
+ * La limite que l'opérateur a mise aux relances dans `step.json` (`relaunch`), si la suite l'a atteinte ; `undefined`
+ * sinon, et toujours sans limite. Un coût inconnu ne compte pas pour zéro : avec une limite de coût, il arrête la suite.
+ */
+export function relaunchLimit(
+  limits: StepFile['relaunch'],
+  costs: readonly (number | null)[],
+): 'STEP_NEXT_PASS_LIMIT' | 'STEP_NEXT_COST_LIMIT' | 'STEP_NEXT_COST_UNKNOWN' | undefined {
+  if (limits?.maxPasses !== undefined && costs.length >= limits.maxPasses) return 'STEP_NEXT_PASS_LIMIT';
+  if (limits?.maxCostUsd === undefined) return undefined;
+  const spent = totalCost(costs);
+  if (spent === null) return 'STEP_NEXT_COST_UNKNOWN';
+  return spent >= limits.maxCostUsd ? 'STEP_NEXT_COST_LIMIT' : undefined;
 }

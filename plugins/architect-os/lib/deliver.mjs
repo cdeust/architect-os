@@ -315,6 +315,15 @@ function parseJsonLine(text) {
   }
 }
 
+// How a series of refused passes ends, by the code of step:next: no pass did better than the best before it, or the
+// operator's own limit in step.json is reached.
+const RELAUNCH_ENDS = new Map([
+  ['STEP_NEXT_NO_PROGRESS', 'no_progress'],
+  ['STEP_NEXT_PASS_LIMIT', 'limit_reached'],
+  ['STEP_NEXT_COST_LIMIT', 'limit_reached'],
+  ['STEP_NEXT_COST_UNKNOWN', 'limit_reached'],
+]);
+
 function extractRefusalCode(stderr) {
   const match = /\b((?:STEP|ADMIT|PLAN|SPEC)_[A-Z0-9_]+)\b/u.exec(stderr);
   return match ? match[1] : stderr.trim() || 'UNKNOWN_REFUSAL';
@@ -414,10 +423,11 @@ function handleRunStep(flags) {
     ]);
     if (stepNext.status !== 0) {
       const reason = extractRefusalCode(stepNext.stderr);
-      if (reason === 'STEP_NEXT_NO_PROGRESS') {
+      const status = RELAUNCH_ENDS.get(reason);
+      if (status !== undefined) {
         process.stdout.write(
           `${JSON.stringify({
-            status: 'no_progress',
+            status,
             step: currentStep,
             passes_run: passNumber,
             record: recordRel,

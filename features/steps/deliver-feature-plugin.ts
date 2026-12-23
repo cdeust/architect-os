@@ -243,7 +243,7 @@ if (scriptName === 'step') {
     }) + '\\n');
     process.exit(1);
   }
-  if (mode === 'relaunch-no-progress') {
+  if (mode.startsWith('relaunch-STEP_NEXT_')) {
     fs.writeFileSync(recordAbs, JSON.stringify({ outcome: 'refused', kept: { run: runId, files: {} } }));
     process.stdout.write(JSON.stringify({
       outcome: 'refused',
@@ -266,8 +266,8 @@ if (scriptName === 'step') {
   process.exit(0);
 }
 if (scriptName === 'step:next') {
-  if (mode === 'relaunch-no-progress') {
-    process.stderr.write('architect-os step:next: STEP_NEXT_NO_PROGRESS\\n');
+  if (mode.startsWith('relaunch-STEP_NEXT_')) {
+    process.stderr.write('architect-os step:next: ' + mode.slice('relaunch-'.length) + '\\n');
     process.exit(2);
   }
   if (mode === 'relaunch-pass-2-null-prepared') { process.stdout.write('null\\n'); process.exit(0); }
@@ -448,8 +448,7 @@ Given('a stubbed Architect OS deliver workspace where the pass 12 is the first t
 Given(
   'a stubbed Architect OS deliver workspace where step:next refuses with {string}',
   function (code: string) {
-    assert.equal(code, 'STEP_NEXT_NO_PROGRESS');
-    this.state['deliverWs'] = createWorkspace('relaunch-no-progress');
+    this.state['deliverWs'] = createWorkspace(`relaunch-${code}`);
   },
 );
 
@@ -985,12 +984,10 @@ Then(
   function (expectedStatus: string, expectedReason: string) {
     const result = stored<DeliverRunResult>(this, 'deliverResult');
     const payload = JSON.parse(result.stdout) as { status: string; reason: string };
-    assert.equal(payload.status, expectedStatus);
-    assert.equal(payload.reason, expectedReason);
     assert.deepEqual(
       { ...payload, durationSeconds: 0 },
       {
-        status: 'no_progress',
+        status: expectedStatus,
         reason: expectedReason,
         step: 'add-widget',
         passes_run: 1,

@@ -142,9 +142,9 @@ function writePublishedAndRetained(
   stepName: string,
   inputs: Record<string, string>,
   admissionSha: string,
-  refusal: { reason: string; quote: string } = {
+  refusal: { reason: string; quoted: readonly string[] } = {
     reason: 'Missing edge case check.',
-    quote: 'export const x = 1;',
+    quoted: ['export const x = 1;'],
   },
 ) {
   const tree = fingerprintTree(worktree);
@@ -163,21 +163,21 @@ function writePublishedAndRetained(
   });
   privateJson(join(retained, 'review.quality.verdict.json'), {
     verdict: 'request_changes',
-    findings: [
-      {
-        level: 'rule',
-        file: 'src/index.ts',
-        line: 1,
-        quote: refusal.quote,
-        reason: refusal.reason,
-      },
-    ],
+    findings: refusal.quoted.map((quote) => ({
+      level: 'rule',
+      file: 'src/index.ts',
+      line: 1,
+      quote,
+      reason: refusal.reason,
+    })),
     not_checked: [],
     criteria: [{ id: 'AC-001', status: 'unmet', evidence: [], reason: refusal.reason }],
     claims: [],
   });
+  const recorded = makeRefusedRecord(stepName, inputs, tree, admissionSha);
   const record = {
-    ...makeRefusedRecord(stepName, inputs, tree, admissionSha),
+    ...recorded,
+    reviews: recorded.reviews.map((review) => ({ ...review, findings: refusal.quoted.length })),
     kept: {
       run: runId,
       files: Object.fromEntries(
@@ -450,7 +450,7 @@ const prepareRefusedStep = (version: 1 | 2, reason?: () => string, before282 = f
       'delivery',
       first.files,
       first.receipt.approved_sha256,
-      reason && { reason: reason(), quote: 'export const x = 1;' },
+      reason && { reason: reason(), quoted: ['export const x = 1;'] },
     );
     const nextFolder = join(first.root, 'intake', nextName);
     runStepNextFixture(first.env, published, retained, nextFolder);
@@ -1077,8 +1077,8 @@ When(
       prevName,
       inputs,
       item.issued.approved_sha256,
-      // Another line than the first pass: the series goes on because something was lifted (journal, §427).
-      { reason: 'Second pass still missing edge case.', quote: 'export const x = 2;' },
+      // The finding of the first pass is lifted and the criterion stays unmet: one refusal less (journal, §427).
+      { reason: 'Second pass still missing edge case.', quoted: [] },
     );
     const nextFolder = join(item.root, 'intake', nextName);
     runStepNextFixture(item.env, published, retained, nextFolder);

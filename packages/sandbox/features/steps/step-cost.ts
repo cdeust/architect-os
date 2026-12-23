@@ -426,7 +426,7 @@ Given('that repository is broken with {}', function (defect: string) {
       after: 'a',
       record_sha256: 'f'.repeat(64),
       brief_bytes: 1,
-      refused: [{ step: 'a', items: ['e'.repeat(64)] }],
+      refused: [{ step: 'a', stage: 0, open: 1, cost_usd: 0.5 }],
     });
   else if (defect === 'a file steps/x') writeFileSync(join(root, 'steps', 'x'), '');
   else assert.fail(defect);

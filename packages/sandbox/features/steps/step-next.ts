@@ -135,7 +135,7 @@ Then(
   function (name: string, pass: number, after: string) {
     const { published } = playedStep(this);
     const step = JSON.parse(published.get(name)!['step.json']!) as {
-      pass: { refused: { step: string; items: string[] }[] };
+      pass: { refused: { step: string; open: number }[] };
     };
     const record = readFileSync(join(next(this).places.published, 'record.json'), 'utf8');
     const { refused, ...rest } = step.pass;
@@ -146,7 +146,7 @@ Then(
       brief_bytes: Buffer.byteLength('Build the thing.\n'),
     });
     assert.deepEqual(
-      refused.map(({ step: name, items }) => [name, items.length]),
+      refused.map(({ step: name, open }) => [name, open]),
       [[after, 1]],
     );
   },

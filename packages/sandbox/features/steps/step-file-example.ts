@@ -102,6 +102,9 @@ export const EDGES: Record<string, (s: Record<string, any>) => unknown> = {
     for (const session of [s['build'], s['scouts'][0], s['reviews'][0], s['freshInputs']])
       session['limitSeconds'] = 1_000_000;
   },
+  'relaunches limited to 1000 passes and 0.01 dollars': (s) =>
+    (s['relaunch'] = { maxPasses: 1000, maxCostUsd: 0.01 }),
+  'relaunches with no limit': (s) => (s['relaunch'] = {}),
   'a thousand tags': (s) => (s['tags'] = Array.from({ length: 1000 }, (_, i) => `t${i}`)),
 };
 
@@ -196,6 +199,10 @@ export const DEFECTS: Record<string, (s: Record<string, any>) => unknown> = {
     (s['reflection'] = { model: 'claude-opus-5-5', effort: 'huge', limitSeconds: 60 }),
   'an unknown key in the reflection': (s) =>
     (s['reflection'] = { model: 'claude-opus-5-5', effort: 'high', limitSeconds: 60, name: 'r' }),
+  'relaunches limited to no pass': (s) => (s['relaunch'] = { maxPasses: 0 }),
+  'relaunches limited to half a pass': (s) => (s['relaunch'] = { maxPasses: 1.5 }),
+  'relaunches limited to no dollar': (s) => (s['relaunch'] = { maxCostUsd: 0 }),
+  'an unknown limit of the relaunches': (s) => (s['relaunch'] = { maxHours: 1 }),
   'an effort not in the list': (s) => (s['build']['effort'] = 'extreme'),
   'a review effort not in list': (s) => (s['reviews'][0]['effort'] = 'extreme'),
   'a review limit of 0': (s) => (s['reviews'][0]['limitSeconds'] = 0),

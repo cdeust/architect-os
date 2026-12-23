@@ -2,7 +2,7 @@ Feature: the next pass of a refused step is written by the host, from what it re
   `nextPass` (src/refusal-brief.ts) takes the published folder of a refused step (brief.md, step.json, the scout
   questions, record.json) and the verdicts and check outputs the host kept, and returns the folder of the next pass: the
   approved brief byte for byte, then one section that names what refused this pass, and the same policy with its pass
-  advanced. No number of passes ends a series: it ends at the first pass that does not advance (journal, §427). What a model wrote or a command printed is carried as JSON lines inside fences, never as text of the brief
+  advanced. A series ends at the first pass that does no better than the best before it, measured by what the host counts (journal, §427). What a model wrote or a command printed is carried as JSON lines inside fences, never as text of the brief
   (docs/design/orchestration-fable-5-2.md, §4 and §14).
 
   Background:
@@ -338,60 +338,97 @@ Feature: the next pass of a refused step is written by the host, from what it re
 
       Examples:
         | case | pass | judgement |
-        | the second pass | {"number":2,"after":"demo","record_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","brief_bytes":1,"refused":[{"step":"demo","items":["0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"]}]} | accepted |
-        | the third pass | {"number":3,"after":"demo","record_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","brief_bytes":9,"refused":[{"step":"demo-1","items":["0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"]},{"step":"demo","items":["0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"]}]} | accepted |
+        | the second pass | {"number":2,"after":"demo","record_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","brief_bytes":1,"refused":[{"step":"demo","stage":0,"open":1,"cost_usd":0.5}]} | accepted |
+        | the third pass | {"number":3,"after":"demo","record_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","brief_bytes":9,"refused":[{"step":"demo-1","stage":0,"open":1,"cost_usd":0.5},{"step":"demo","stage":1,"open":7,"cost_usd":0.5}]} | accepted |
         | the first pass, named | {"number":1,"after":"demo","record_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","brief_bytes":1,"refused":[]} | refused |
-        | a pass without the refusals before it | {"number":3,"after":"demo","record_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","brief_bytes":1,"refused":[{"step":"demo","items":["0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"]}]} | refused |
-        | a pass after another step than the last refused | {"number":2,"after":"other","record_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","brief_bytes":1,"refused":[{"step":"demo","items":["0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"]}]} | refused |
-        | a refused pass that nothing refused | {"number":2,"after":"demo","record_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","brief_bytes":1,"refused":[{"step":"demo","items":[]}]} | refused |
-        | a refusal that is no digest | {"number":2,"after":"demo","record_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","brief_bytes":1,"refused":[{"step":"demo","items":["x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"]}]} | refused |
-        | a refusal longer than a digest | {"number":2,"after":"demo","record_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","brief_bytes":1,"refused":[{"step":"demo","items":["0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdefx"]}]} | refused |
-        | a refused step name that would escape | {"number":2,"after":"demo","record_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","brief_bytes":1,"refused":[{"step":"../demo","items":["0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"]}]} | refused |
-        | a refused pass with an unknown key | {"number":2,"after":"demo","record_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","brief_bytes":1,"refused":[{"step":"demo","items":["0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"],"by":"me"}]} | refused |
-        | an approved brief of no byte | {"number":2,"after":"demo","record_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","brief_bytes":0,"refused":[{"step":"demo","items":["0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"]}]} | refused |
-        | no size of the approved brief | {"number":2,"after":"demo","record_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","refused":[{"step":"demo","items":["0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"]}]} | refused |
+        | a pass without the refusals before it | {"number":3,"after":"demo","record_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","brief_bytes":1,"refused":[{"step":"demo","stage":0,"open":1,"cost_usd":0.5}]} | refused |
+        | a pass after another step than the last refused | {"number":2,"after":"other","record_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","brief_bytes":1,"refused":[{"step":"demo","stage":0,"open":1,"cost_usd":0.5}]} | refused |
+        | a refused pass that nothing refused | {"number":2,"after":"demo","record_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","brief_bytes":1,"refused":[{"step":"demo","stage":0,"open":0,"cost_usd":0.5}]} | refused |
+        | a refused pass at a stage below none | {"number":2,"after":"demo","record_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","brief_bytes":1,"refused":[{"step":"demo","stage":-1,"open":1,"cost_usd":0.5}]} | refused |
+        | a refused pass with part of a refusal | {"number":2,"after":"demo","record_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","brief_bytes":1,"refused":[{"step":"demo","stage":0,"open":1.5,"cost_usd":0.5}]} | refused |
+        | a refused pass at a stage and with refusals of any size | {"number":2,"after":"demo","record_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","brief_bytes":1,"refused":[{"step":"demo","stage":1000,"open":1000000,"cost_usd":0}]} | accepted |
+        | a refused pass whose cost the host does not know | {"number":2,"after":"demo","record_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","brief_bytes":1,"refused":[{"step":"demo","stage":0,"open":1,"cost_usd":null}]} | accepted |
+        | a refused pass that does not say its cost | {"number":2,"after":"demo","record_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","brief_bytes":1,"refused":[{"step":"demo","stage":0,"open":1}]} | refused |
+        | a refused pass that cost less than nothing | {"number":2,"after":"demo","record_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","brief_bytes":1,"refused":[{"step":"demo","stage":0,"open":1,"cost_usd":-1}]} | refused |
+        | a refused pass at half a stage | {"number":2,"after":"demo","record_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","brief_bytes":1,"refused":[{"step":"demo","stage":0.5,"open":1,"cost_usd":0.5}]} | refused |
+        | a refused step name that would escape | {"number":2,"after":"demo","record_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","brief_bytes":1,"refused":[{"step":"../demo","stage":0,"open":1,"cost_usd":0.5}]} | refused |
+        | a refused pass with an unknown key | {"number":2,"after":"demo","record_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","brief_bytes":1,"refused":[{"step":"demo","stage":0,"open":1,"cost_usd":0.5,"by":"me"}]} | refused |
+        | an approved brief of no byte | {"number":2,"after":"demo","record_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","brief_bytes":0,"refused":[{"step":"demo","stage":0,"open":1,"cost_usd":0.5}]} | refused |
+        | no size of the approved brief | {"number":2,"after":"demo","record_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","refused":[{"step":"demo","stage":0,"open":1,"cost_usd":0.5}]} | refused |
         | no refusal | {"number":2,"after":"demo","record_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","brief_bytes":1} | refused |
-        | a pass that is not a whole number | {"number":2.5,"after":"demo","record_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","brief_bytes":1,"refused":[{"step":"demo","items":["0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"]}]} | refused |
-        | a hash with a character before | {"number":2,"after":"demo","record_sha256":"x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","brief_bytes":1,"refused":[{"step":"demo","items":["0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"]}]} | refused |
-        | a hash with a character after | {"number":2,"after":"demo","record_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdefx","brief_bytes":1,"refused":[{"step":"demo","items":["0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"]}]} | refused |
-        | a hash of 63 digits | {"number":2,"after":"demo","record_sha256":"123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","brief_bytes":1,"refused":[{"step":"demo","items":["0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"]}]} | refused |
-        | a hash in capitals | {"number":2,"after":"demo","record_sha256":"0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF","brief_bytes":1,"refused":[{"step":"demo","items":["0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"]}]} | refused |
-        | an unknown key | {"number":2,"after":"demo","record_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","brief_bytes":1,"refused":[{"step":"demo","items":["0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"]}],"by":"me"} | refused |
-        | no hash | {"number":2,"after":"demo","brief_bytes":1,"refused":[{"step":"demo","items":["0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"]}]} | refused |
+        | a pass that is not a whole number | {"number":2.5,"after":"demo","record_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","brief_bytes":1,"refused":[{"step":"demo","stage":0,"open":1,"cost_usd":0.5}]} | refused |
+        | a hash with a character before | {"number":2,"after":"demo","record_sha256":"x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","brief_bytes":1,"refused":[{"step":"demo","stage":0,"open":1,"cost_usd":0.5}]} | refused |
+        | a hash with a character after | {"number":2,"after":"demo","record_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdefx","brief_bytes":1,"refused":[{"step":"demo","stage":0,"open":1,"cost_usd":0.5}]} | refused |
+        | a hash of 63 digits | {"number":2,"after":"demo","record_sha256":"123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","brief_bytes":1,"refused":[{"step":"demo","stage":0,"open":1,"cost_usd":0.5}]} | refused |
+        | a hash in capitals | {"number":2,"after":"demo","record_sha256":"0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF","brief_bytes":1,"refused":[{"step":"demo","stage":0,"open":1,"cost_usd":0.5}]} | refused |
+        | an unknown key | {"number":2,"after":"demo","record_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","brief_bytes":1,"refused":[{"step":"demo","stage":0,"open":1,"cost_usd":0.5}],"by":"me"} | refused |
+        | no hash | {"number":2,"after":"demo","brief_bytes":1,"refused":[{"step":"demo","stage":0,"open":1,"cost_usd":0.5}]} | refused |
 
-  Rule: a series goes on while its passes advance, and ends at the first that does not
+  Rule: a series goes on while each pass does better than the best before it, and ends at the first that does not
 
-    Scenario: a hundred passes, each refused by something new, are all relaunched from the approved brief
-      When 100 passes in a row are each refused by a finding of their own
-      Then the next step.json is at the pass 101, with the refusals of the 100 before it
-      And the next brief is the approved brief "Build the parser.\n\n## Pass 100 was refused" and one section
+    Each pass of these series is written as what the host counts: `checks` that passed, then what refused it. `check 1`
+    is refused by its second check, `review a+b` by findings in the files a and b.
 
-    Scenario Outline: the host stops when all that refused an earlier pass is back: <case>
-      When the passes of the series are refused by "<passes>", in this order
+    Scenario: a thousand open findings closed one per pass are all relaunched to the end, from the approved brief
+      Given the refused pass declares the check "test" and the reviews "quality"
+      When 1000 open findings are closed one per pass
+      Then the host relaunched every pass of the series
+      And the next step.json is at the pass 1001, with the 1000 passes before it, each better than the last
+      And the next brief is the approved brief "Build the parser.\n\n## Pass 1000 was refused" and one section
+
+    Scenario Outline: the host stops at a pass that does no better: <case>
+      Given the refused pass declares the checks "types test" and the reviews "quality style"
+      When the passes of the series end at "<passes>", in this order
       Then the host relaunches up to the pass <last>, then refuses with "STEP_NEXT_NO_PROGRESS"
 
       Examples:
-        | case                                            | passes             | last |
-        | the same finding, in other words, on another line | a, a               | 2    |
-        | the same finding and a new one                  | a, a+b             | 2    |
-        | a finding of the first pass, back at the fourth | a, b, c, a         | 4    |
-        | two findings, one lifted, then both back        | a+b, a, b+a        | 3    |
-        | one of two findings lifted, then nothing more   | a+b, a, a          | 3    |
+        | case                                                     | passes                                         | last |
+        | the same finding, in other words, on another line        | review a, review a                             | 2    |
+        | another finding of its own at each pass                  | review a, review b                             | 2    |
+        | one lifted and a new one in its place                    | review a+b, review a+c                         | 2    |
+        | a finding more                                           | review a, review a+b                           | 2    |
+        | a second defect of a file that has one                   | review a, review a+a                           | 2    |
+        | the best pass was the second, not the one before it      | review a+b+c, review a, review a+b             | 3    |
+        | back to a check that passed                              | review a+b, check 1                            | 2    |
+        | a review that passed blocks again, with less             | review a+b, reviews a+b & c                    | 2    |
+        | the same check twice                                     | check 1, check 1                               | 2    |
+        | a check that failed, then the one before it              | check 1, check 0                               | 2    |
+        | the build that does not complete, twice                  | build, build                                   | 2    |
 
-    Scenario Outline: the host goes on when something was lifted: <case>
-      When the passes of the series are refused by "<passes>", in this order
-      Then the host relaunches every pass of the series
+    Scenario Outline: the host goes on when a pass does better: <case>
+      Given the refused pass declares the checks "types test" and the reviews "quality style"
+      When the passes of the series end at "<passes>", in this order
+      Then the host relaunched every pass of the series
 
       Examples:
-        | case                                  | passes           |
-        | one finding of two is lifted          | a+b, a           |
-        | one is lifted and another appears     | a+b, b+c, c+d    |
-        | each pass lifts one of four           | a+b+c+d, a+b+c, a+b, a |
+        | case                                                | passes                                                          |
+        | one finding of two is lifted                        | review a+b, review a                                            |
+        | two are lifted and another appears                  | review a+b+c, review d+e, review f                              |
+        | a later stage, with more left open                  | check 1, review a+b+c+d+e+f+g+h                                 |
+        | one review of two passes, the other finds more      | reviews a & b, review c+d+e                                     |
+        | each stage in its turn                              | build, check 0, check 1, reviews a+b & c+d, reviews a & b, review c |
 
-    Scenario: a pass whose build changed nothing is not relaunched, whatever refused it
-      Given the refused pass is its pass 2
+    Scenario: a check whose output is random at every pass stops at the second pass without progress
+      Given the refused pass declares the check "test" and the reviews "quality"
+      When the check "test" fails at each pass and prints words nobody printed before
+      Then the host relaunches up to the pass 2, then refuses with "STEP_NEXT_NO_PROGRESS"
+
+    Scenario Outline: the end of a check that did not pass is no progress by itself: <case>
+      Given the refused pass is its pass 2, after a pass that reached the stage 1 with 1 open refusal(s)
+      And the check "test" of the refused pass <ended>
+      When the host renders the next pass "demo-3" of the refused pass
+      Then the next pass is refused with "STEP_NEXT_NO_PROGRESS"
+
+      Examples:
+        | case           | ended                                                             |
+        | another code   | ended with the exit code 2 and printed "another failure"          |
+        | a stop         | was stopped at its limit with no exit code, its output cut        |
+
+    Scenario: a pass whose build changed nothing is not relaunched, even if its reviewers said less
+      Given the refused pass is its pass 2, after a pass that reached the stage 2 with 9 open refusal(s)
       And the build of the refused pass changed nothing
-      And the check "test" of the refused pass ended with the exit code 1 and printed "another failure"
+      And the check "test" of the refused pass ended with the exit code 0 and printed "ok"
+      And the review "quality" of the refused pass returned 1 correctness findings
       When the host renders the next pass "demo-3" of the refused pass
       Then the next pass is refused with "STEP_NEXT_NO_PROGRESS"
 
@@ -402,9 +439,48 @@ Feature: the next pass of a refused step is written by the host, from what it re
       Then the next step.json is the refused policy, at the pass 2 after "demo"
 
     Scenario: a later pass whose record does not say what its build changed is not relaunched
-      Given the refused pass is its pass 2
+      Given the refused pass is its pass 2, after a pass that reached the stage 2 with 9 open refusal(s)
       And the record of the refused pass is one from before the work of a pass was recorded
-      And the check "test" of the refused pass ended with the exit code 1 and printed "another failure"
+      And the check "test" of the refused pass ended with the exit code 0 and printed "ok"
+      And the review "quality" of the refused pass returned 1 correctness findings
+      When the host renders the next pass "demo-3" of the refused pass
+      Then the next pass is refused with "STEP_NEXT_NO_PROGRESS"
+
+    Scenario: the inputs a fresh session invented are a stage of their own
+      Given the refused pass is its pass 2, after a pass that reached the stage 2 with 1 open refusal(s)
+      And the check "test" of the refused pass ended with the exit code 0 and printed "ok"
+      And the fresh inputs of the refused pass all passed
+      And the review "quality" of the refused pass returned 5 correctness findings
+      When the host renders the next pass "demo-3" of the refused pass
+      Then the next step.json says that the pass before it reached the stage 3 with 5 open refusal(s)
+
+  Rule: the operator may put a limit of their own on a series, and a cost the host does not know never counts as zero
+
+    Scenario Outline: the limit of step.json ends a series that still advances: <case>
+      Given the refused pass is its pass 2, after a pass that reached the stage 1 with 1 open refusal(s) and cost <before>
+      And the operator limits the relaunches to <limits>
+      And the check "test" of the refused pass ended with the exit code 0 and printed "ok"
+      And the review "quality" of the refused pass returned 1 correctness findings
+      And the sessions of the refused pass cost <cost>
+      When the host renders the next pass "demo-3" of the refused pass
+      Then the next pass is <end>
+
+      Examples:
+        | case                                  | limits                             | before  | cost    | end                                   |
+        | no limit                              | {}                                 | unknown | unknown | written                               |
+        | the passes are not reached            | {"maxPasses":3}                    | unknown | unknown | written                               |
+        | the passes are reached                | {"maxPasses":2}                    | 0.5     | 0.5     | refused with "STEP_NEXT_PASS_LIMIT"   |
+        | the cost is not reached               | {"maxCostUsd":1.01}                | 0.5     | 0.5     | written                               |
+        | the cost is reached                   | {"maxCostUsd":1}                   | 0.5     | 0.5     | refused with "STEP_NEXT_COST_LIMIT"   |
+        | the cost of this pass is unknown      | {"maxCostUsd":1000}                | 0.5     | unknown | refused with "STEP_NEXT_COST_UNKNOWN" |
+        | the cost of an earlier one is unknown | {"maxCostUsd":1000}                | unknown | 0.5     | refused with "STEP_NEXT_COST_UNKNOWN" |
+        | the passes first, whatever the cost   | {"maxPasses":2,"maxCostUsd":1000}  | unknown | 0.5     | refused with "STEP_NEXT_PASS_LIMIT"   |
+        | under both                            | {"maxPasses":3,"maxCostUsd":1000}  | 0.5     | 0       | written                               |
+
+    Scenario: a pass that does not advance is told so before any limit
+      Given the refused pass is its pass 2, after a pass that reached the stage 1 with 1 open refusal(s) and cost 0.5
+      And the operator limits the relaunches to {"maxPasses":2}
+      And the check "test" of the refused pass ended with the exit code 1 and printed "ko"
       When the host renders the next pass "demo-3" of the refused pass
       Then the next pass is refused with "STEP_NEXT_NO_PROGRESS"
 
