@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { completeReviewTree, reviewFolder, PLAN_DOCUMENT, SPEC_DOCUMENT } from '@architect-os/contracts';
 import { isStepName } from '@architect-os/sandbox';
-import { trialBranch } from '../tools/deliver/dist/src/domain/trial.js';
 import { machineIndependentGitEnvironment } from '@architect-os/sandbox/git-closed';
 import { hostGit } from '../packages/sandbox/dist/src/tree-fingerprint.js';
 import { stagePathOccupied } from '../tools/deliver/dist/src/application/propose-intent.js';
@@ -150,7 +149,7 @@ function commitFiles(git, kind, base, name, files) {
 }
 
 function validateRef(kind, name, base) {
-  if (typeof name !== 'string' || !isStepName(name) || !trialBranch('', name) || !/^[a-f0-9]{40}$/.test(base))
+  if (typeof name !== 'string' || !isStepName(name) || !/^[a-f0-9]{40}$/.test(base))
     throw Error(kind.toUpperCase() + '_REF_INVALID');
 }
 

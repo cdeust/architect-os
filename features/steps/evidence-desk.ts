@@ -33,7 +33,10 @@ Given('Science has made the FIFO {string} in the desk store', function (name: st
 });
 
 Then('the desk store reads no source text {string}', function (name: string) {
-  assert.equal(desk(this).store.sourceText(name), undefined);
+  assert.equal(
+    desk(this).store.sourceText(name, (text) => text),
+    undefined,
+  );
 });
 
 Then('the desk store reads no answer {string}', function (id: string) {

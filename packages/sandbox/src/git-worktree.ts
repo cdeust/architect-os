@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { withInput } from '@architect-os/sandbox/child-input';
-import { NO_SIZE_LIMIT, NO_TIME_LIMIT } from './git-closed.js';
+import { NO_SIZE_LIMIT, NO_TIME_LIMIT } from '@architect-os/sandbox/git-closed';
 
 // Resolve from the launcher package, never from the checkout under inspection.
 const guard = fileURLToPath(

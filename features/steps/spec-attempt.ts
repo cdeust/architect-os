@@ -13,7 +13,7 @@ const api = 'https://api.github.com/repos/' + repository;
 const name = 'loop / Spec attempt';
 const env = {
   STAGE: 'spec',
-  STEP: 'abcdefghijklmnopqrstuvwxyzabcde',
+  STEP: 'abcdefghijklmnopqrstuvwxyzabcdef',
   BASE_SHA: other,
   GITHUB_SHA: other,
   GITHUB_REPOSITORY: repository,
@@ -77,7 +77,7 @@ Then(
     const reserve = await guard();
     const settings = { ...env };
     if (trial === 'plan' || trial === 'build') settings.STAGE = trial;
-    if (trial === 'undeliverable name') settings.STEP = 'abcdefghijklmnopqrstuvwxyzabcdef';
+    if (trial === 'undeliverable name') settings.STEP = 'abcdefghijklmnopqrstuvwxyzabcdefg';
     if (trial === 'unknown stage') settings.STAGE = 'other';
     const label = trial === 'plan' ? 'Plan' : trial === 'build' ? 'Build' : 'Spec';
     if (trial === 'bad repository') settings.GITHUB_REPOSITORY = 'other/architect-os';

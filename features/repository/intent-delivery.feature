@@ -7,6 +7,7 @@ Feature: submit a ready intent from a Git worktree for independent developer rev
       | case             | result     |
       | ready            | one commit |
       | retry            | one commit |
+      | longest name     | one commit |
       | draft            | unchanged  |
       | invalid name     | unchanged  |
       | too long to deliver | unchanged |

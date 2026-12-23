@@ -58,6 +58,7 @@ Then('a hosted intent with {string} leaves {string} on the Git remote', (trial: 
       writeFileSync(join(origin, 'hooks', 'update'), '#!/bin/sh\ntest "$1" != refs/heads/intent/demo\n', {
         mode: 0o700,
       });
+    const name = trial === 'longest name' ? 'abcdefghijklmnopqrstuvwxyzabcdef' : 'demo';
     const intent =
       trial === 'draft'
         ? ready.replace('ready', 'draft')
@@ -78,8 +79,8 @@ Then('a hosted intent with {string} leaves {string} on the Git remote', (trial: 
             trial === 'invalid name'
               ? '../demo'
               : trial === 'too long to deliver'
-                ? 'abcdefghijklmnopqrstuvwxyzabcdef'
-                : 'demo',
+                ? 'abcdefghijklmnopqrstuvwxyzabcdefg'
+                : name,
           intent,
         },
       }),
@@ -123,13 +124,13 @@ Then('a hosted intent with {string} leaves {string} on the Git remote', (trial: 
       assert.equal(refs(), before);
     } else {
       assert.equal(answer.status, 0, answer.stderr);
-      const head = git('ls-remote', '--heads', origin, 'refs/heads/intent/demo').split('\t')[0]!;
-      const expected = 'name=demo\nhead=' + head + '\n';
+      const head = git('ls-remote', '--heads', origin, 'refs/heads/intent/' + name).split('\t')[0]!;
+      const expected = 'name=' + name + '\nhead=' + head + '\n';
       assert.equal(readFileSync(output, 'utf8'), expected);
       assert.equal(git('rev-parse', head + '^'), base);
-      assert.equal(git('diff', '--name-status', base, head), 'A\tsteps/_review/demo/intent.md');
+      assert.equal(git('diff', '--name-status', base, head), 'A\tsteps/_review/' + name + '/intent.md');
       assert.equal(
-        execFileSync('git', ['show', head + ':steps/_review/demo/intent.md'], {
+        execFileSync('git', ['show', head + ':steps/_review/' + name + '/intent.md'], {
           cwd: repo,
           encoding: 'utf8',
         }),
@@ -139,8 +140,8 @@ Then('a hosted intent with {string} leaves {string} on the Git remote', (trial: 
         refs().split('\n').sort(),
         [
           base + '\trefs/heads/main',
-          base + '\trefs/heads/step/demo',
-          head + '\trefs/heads/intent/demo',
+          base + '\trefs/heads/step/' + name,
+          head + '\trefs/heads/intent/' + name,
         ].sort(),
       );
       if (trial === 'retry') {
