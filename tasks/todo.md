@@ -607,3 +607,4 @@ Local lint and 262 scenarios passed. A focused Stryker run on `tools/define/src/
 ### Review
 
 The [journal](../docs/design/journal/420.md) records the decision, the order of the setup and what is not proven yet.
+
