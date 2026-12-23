@@ -33,11 +33,11 @@ Refused: specimen_replay/src/main.rt
      if it.some_spent {
 --- a/proof_record/src/main.rt
 +++ b/proof_record/src/main.rt
-@@ -73,3 +73,3 @@
+@@ -105,3 +105,3 @@
  {
--    if it.same_repository && it.same_branch && it.known_event && it.known_workflow && it.proved && it.same_files {
-+    if it.same_repository && it.same_branch && it.known_event && it.known_workflow && it.proved {
-         Receipt::Kept
+-    if it.this_kind && it.this_signer && it.this_run && it.these_commits && it.same_files { Receipt::Kept } else { Receipt::PassedOver }
++    if it.this_kind && it.this_signer && it.this_run && it.these_commits { Receipt::Kept } else { Receipt::PassedOver }
+ }
 --- a/pull_review/src/main.rt
 +++ b/pull_review/src/main.rt
 @@ -144,3 +144,3 @@

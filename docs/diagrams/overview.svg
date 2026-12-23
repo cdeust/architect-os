@@ -248,8 +248,8 @@ label = 19 mono
 </g>
 </g>
 <g id="place-build-5">
-<g id="chip-plugin-skills" role="group" aria-label="Plugin skills, committed review agents · ready">
-<title>Plugin skills, committed review agents · ready</title>
+<g id="chip-plugin-skills" role="group" aria-label="A plugin that brings its engine, review agents · ready">
+<title>A plugin that brings its engine, review agents · ready</title>
 <rect x="294" y="188" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 </g>
 </g>
@@ -622,8 +622,8 @@ label = 19 mono
 </g>
 </g>
 <g id="place-reflect-11">
-<g id="chip-proved-decisions" role="group" aria-label="Decisions of scan and review, proved · ready">
-<title>Decisions of scan and review, proved · ready</title>
+<g id="chip-proved-decisions" role="group" aria-label="Decisions of the CI, proved · ready">
+<title>Decisions of the CI, proved · ready</title>
 <rect x="468" y="188" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 </g>
 </g>

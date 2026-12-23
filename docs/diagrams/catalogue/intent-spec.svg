@@ -26,15 +26,15 @@ label = 19 mono
 <rect x="32" y="236" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-feature-request" role="group" aria-label="A feature request in plain words · ready" data-status="ready">
 <title>A feature request in plain words · ready</title>
-<desc>Select a Spec revision or digest, a size and a target that declares its acceptance checks. Without proven Step routes or a declared check, the host refuses to plan.</desc>
+<desc>Give a size and a target that declares its acceptance checks. Without proven Step routes or a declared check, the host refuses to plan.</desc>
 <rect x="35" y="242" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="236" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <rect x="56" y="259" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 <text x="88" y="276" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
 <text x="56" y="314" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">A feature request in plain words</text>
-<text x="56" y="346" data-type-role="brick-text" font-size="20" fill="#4b4038">Select a Spec revision or digest, a size and a target that declares its</text>
-<text x="56" y="374" data-type-role="brick-text" font-size="20" fill="#4b4038">acceptance checks. Without proven Step routes or a declared</text>
-<text x="56" y="402" data-type-role="brick-text" font-size="20" fill="#4b4038">check, the host refuses to plan.</text>
+<text x="56" y="346" data-type-role="brick-text" font-size="20" fill="#4b4038">Give a size and a target that declares its acceptance checks.</text>
+<text x="56" y="374" data-type-role="brick-text" font-size="20" fill="#4b4038">Without proven Step routes or a declared check, the host refuses to</text>
+<text x="56" y="402" data-type-role="brick-text" font-size="20" fill="#4b4038">plan.</text>
 <text x="56" y="492" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Capture intent, p. 11-13</text>
 </g>
 <!-- place intent-spec 1 -->

@@ -9,8 +9,9 @@ Feature: the gate signs the receipt of its run, and the resolver reads who signe
   those bytes signed by gate-run.yml at refs/heads/main.
 
   What is signed beside those bytes (its predicate, gate-receipt/v2, docs/design/journal/430.md) says what the job that
-  proves rattle/ proved: the commit it tested, the run that proved, the tree of rattle/ there and the one of the main it
-  was judged against. A receipt without them is one from before the proof: it says nothing of it, and is refused.
+  proves rattle/ proved: the commit it tested, the one whose files judged it, what decides there, the record of the proof,
+  and the run and the attempt that proved. A receipt without them is one from before the proof: it says nothing of it, and
+  is refused.
 
   The entries call the file of the default branch (journal 218), so a pull request cannot change what signs, and the
   receipt is required (journal 259): a gate run without the receipt of the file of main is never merged on, and a
@@ -44,11 +45,11 @@ Feature: the gate signs the receipt of its run, and the resolver reads who signe
       Then the receipt signs, beside its own fields, '<beside>'
 
       Examples:
-        | what                                  | beside                                                                                                                                                                                                                                              |
-        | proved by this run                    | {"tested_sha":"9999999999999999999999999999999999999999","proof":{"commit":"9999999999999999999999999999999999999999","run_id":51,"tree":"5555555555555555555555555555555555555555","destination_tree":"6666666666666666666666666666666666666666"}} |
-        | proved by a former run of main        | {"tested_sha":"9999999999999999999999999999999999999999","proof":{"commit":"9999999999999999999999999999999999999999","run_id":7,"tree":"5555555555555555555555555555555555555555","destination_tree":"6666666666666666666666666666666666666666"}}  |
-        | the first decisions of the repository | {"tested_sha":"9999999999999999999999999999999999999999","proof":{"commit":"9999999999999999999999999999999999999999","run_id":51,"tree":"5555555555555555555555555555555555555555","destination_tree":null}}                                       |
-        | whose proof failed                    | {"tested_sha":"9999999999999999999999999999999999999999","proof":{"commit":null,"run_id":null,"tree":null,"destination_tree":null}}                                                                                                                 |
+        | what                      | beside                                                                                                                                                                                                                                                                                                                                                                                                                      |
+        | proved by this run        | {"tested_sha":"9999999999999999999999999999999999999999","proof":{"commit":"9999999999999999999999999999999999999999","judge":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","record":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","run_attempt":2,"run_id":51,"surface":{"gate.yml":"100644 8888888888888888888888888888888888888888","rattle":"040000 5555555555555555555555555555555555555555"}}}      |
+        | proved by a former run    | {"tested_sha":"9999999999999999999999999999999999999999","proof":{"commit":"9999999999999999999999999999999999999999","judge":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","record":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","run_attempt":1,"run_id":7,"surface":{"gate.yml":"100644 8888888888888888888888888888888888888888","rattle":"040000 5555555555555555555555555555555555555555"}}}       |
+        | whose proof failed        | {"tested_sha":"9999999999999999999999999999999999999999","proof":{"commit":"9999999999999999999999999999999999999999","judge":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","record":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","run_attempt":null,"run_id":null,"surface":{"gate.yml":"100644 8888888888888888888888888888888888888888","rattle":"040000 5555555555555555555555555555555555555555"}}} |
+        | whose proof named nothing | {"tested_sha":"9999999999999999999999999999999999999999","proof":{"commit":null,"judge":null,"record":null,"run_attempt":null,"run_id":null,"surface":null}}                                                                                                                                                                                                                                                                |
 
     Scenario Outline: no receipt is written for <situation>
       Given the committed workflow "gate-run.yml"

@@ -204,9 +204,8 @@ export const DISPATCH_GUARD = {
 
 function assertDispatchGuarded(doc: Workflow, file: string): void {
   for (const [id, job] of Object.entries(doc.jobs)) {
-    // The lanes and the proof are called workflows. Neither the job that signs the receipt nor the admission has a file of
-    // the judged commit.
-    if (job.uses !== undefined || id === 'sign' || id === 'gate-linux-admission') continue;
+    // The lanes and the proof are called workflows. The jobs that sign and the admission run no file of the judged commit.
+    if (job.uses !== undefined || ['sign', RECORDS, 'gate-linux-admission'].includes(id)) continue;
     // Right after the provisioning of the runtime root, which follows the checkout (the rule of hosted admission).
     const at = job.steps.findIndex((step) => step.run === provision);
     assert.ok(at !== -1, `the job ${id} of ${file} does not provision its runtime root`);
@@ -382,8 +381,8 @@ function assertSign(doc: Workflow, text: string): void {
   );
   assert.equal(
     text.match(/\bid-token\b/g)?.length,
-    1,
-    'the identity token of the run is named outside the permissions of the job sign',
+    2,
+    'the identity token of the run is named outside the permissions of the two jobs that sign',
   );
   const steps = sign?.steps ?? [];
   assert.deepEqual(
@@ -409,9 +408,11 @@ function assertSign(doc: Workflow, text: string): void {
       LINUX_RESULT: '${{ needs.gate-linux.result }}',
       MACOS_RESULT: '${{ needs.gate-macos.result }}',
       PROVED_COMMIT: '${{ needs.gate-linux-proof.outputs.commit }}',
+      PROOF_JUDGE: '${{ needs.gate-linux-proof.outputs.judge }}',
+      PROOF_RECORD: '${{ needs.gate-linux-proof.outputs.record }}',
       PROOF_RUN: '${{ needs.gate-linux-proof.outputs.run }}',
-      PROVED_TREE: '${{ needs.gate-linux-proof.outputs.tree }}',
-      DESTINATION_TREE: '${{ needs.gate-linux-proof.outputs.destination_tree }}',
+      PROOF_ATTEMPT: '${{ needs.gate-linux-proof.outputs.attempt }}',
+      PROVED_SURFACE: '${{ needs.gate-linux-proof.outputs.surface }}',
     },
     'the receipt is not written from the results of the verdict jobs, the pull request and the proof',
   );
@@ -435,7 +436,8 @@ function assertSign(doc: Workflow, text: string): void {
   );
 }
 
-/** The jobs of gate-run.yml that judge: every job but `sign`. */
+/** The job of gate-run.yml that signs the record of a proof, and the jobs that judge. */
+const RECORDS = 'gate-linux-record';
 const JUDGING = [
   'gate-linux',
   'gate-linux-admission',
@@ -445,6 +447,57 @@ const JUDGING = [
   'gate-linux-proof',
   'gate-macos',
 ];
+
+/**
+ * The job that signs the record of a proof (docs/design/journal/430.md), whole: it runs when this run proved, reads the two
+ * commits, and runs the script of the one that judges. A job that runs programs of the judged commit has no such right.
+ */
+function assertRecord(text: string): void {
+  const jobs = (parse(text) as { jobs: Record<string, unknown> }).jobs;
+  const proof = (output: string): string => `\${{ needs.gate-linux-proof.outputs.${output} }}`;
+  const checkout = (name: string, more: Record<string, unknown>): Record<string, unknown> => ({
+    name,
+    uses: 'actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803',
+    with: { ...more, 'persist-credentials': false },
+  });
+  assert.deepEqual(
+    jobs[RECORDS],
+    {
+      name: RECORDS,
+      needs: 'gate-linux-proof',
+      if: "${{ needs.gate-linux-proof.outputs.proved == 'true' }}",
+      'runs-on': 'ubuntu-24.04',
+      'timeout-minutes': 10,
+      permissions: { contents: 'read', 'id-token': 'write', attestations: 'write' },
+      steps: [
+        checkout('Checkout the commit that was judged', { path: 'judged' }),
+        checkout('Checkout the files that judged it', { ref: '${{ job.workflow_sha }}', path: 'judge' }),
+        {
+          name: 'Write the manifest and what its record says',
+          env: {
+            RECORD: proof('record'),
+            COMMIT: proof('commit'),
+            JUDGE: proof('judge'),
+            PROOF_RUN: proof('run'),
+            PROOF_ATTEMPT: proof('attempt'),
+          },
+          run: 'python3 -I judge/rattle/record.py sign judged "$RUNNER_TEMP/record"',
+        },
+        {
+          name: 'Attest the record',
+          uses: ATTEST,
+          with: {
+            'subject-path': '${{ runner.temp }}/record/manifest.json',
+            'predicate-type': 'https://github.com/cdeust/architect-os/rattle-proof/v1',
+            'predicate-path': '${{ runner.temp }}/record/predicate.json',
+            'create-storage-record': false,
+          },
+        },
+      ],
+    },
+    'the record of a proof is not signed as journal 430 decided it',
+  );
+}
 
 /**
  * What gate-linux judges on: the job `gate-linux-admission` hands the results of its producers and the commit that was
@@ -522,10 +575,11 @@ function assertGate(text: string, file: string): void {
   assert.ok(!/\binputs\./.test(text.replace(/github\.event\.inputs\./g, '')), `${file} reads an input`);
   assert.deepEqual(
     Object.keys(doc.jobs).sort(),
-    [...JUDGING, 'sign'],
-    `the jobs of ${file} are not the seven jobs of the gate and the job that signs its receipt`,
+    [...JUDGING, RECORDS, 'sign'].sort(),
+    `the jobs of ${file} are not the seven jobs of the gate and the two jobs that sign`,
   );
   assertSign(doc, text);
+  assertRecord(text);
   assert.ok(!text.includes('continue-on-error'), `${file} must not let a job or a step fail unseen`);
   assertAdmission(doc);
   // The plan job announces the lanes; nothing may skip it, and nothing may let it fail unseen.
@@ -589,7 +643,12 @@ function assertGate(text: string, file: string): void {
   );
   assert.deepEqual(
     doc.jobs['gate-linux-proof'],
-    { name: 'gate-linux-proof', uses: './.github/workflows/gate-proof.yml', steps: [] },
+    {
+      name: 'gate-linux-proof',
+      uses: './.github/workflows/gate-proof.yml',
+      permissions: { contents: 'read', attestations: 'read' },
+      steps: [],
+    },
     'the proof is not a call of gate-proof.yml, with no condition',
   );
   assert.equal(doc.jobs['gate-linux']?.if, '${{ always() }}', 'the judge does not always run');
@@ -647,7 +706,8 @@ function assertGate(text: string, file: string): void {
   );
   assertDispatchGuarded(doc, file);
   for (const [id, job] of Object.entries(doc.jobs)) {
-    if (id !== 'sign') assert.equal(job.permissions, undefined, `the job ${id} sets its own permissions`);
+    if (!['sign', RECORDS, 'gate-linux-proof'].includes(id))
+      assert.equal(job.permissions, undefined, `the job ${id} sets its own permissions`);
     assert.equal(job.secrets, undefined, `the job ${id} receives secrets`);
     assert.equal(
       job.name,
@@ -949,8 +1009,12 @@ Then('a gate workflow that starts or judges lanes outside the plan it derives is
       '    name: gate-linux-admission\n    environment: claude-bot\n',
       ON_THE_RESULTS,
     ],
-    ['          ref: ${{ job.workflow_sha }}\n', '', AT_ITS_OWN_COMMIT],
-    ['          ref: ${{ job.workflow_sha }}\n', '          ref: ${{ github.sha }}\n', AT_ITS_OWN_COMMIT],
+    // The checkout of the admission: the one of the job that signs the record of a proof names a folder.
+    ...['', '          ref: ${{ github.sha }}\n'].map((to): Edit => [
+      /^ {10}ref: \$\{\{ job\.workflow_sha \}\}\n(?! {10}path:)/m,
+      to,
+      AT_ITS_OWN_COMMIT,
+    ]),
     ['            /rattle/tables/\n', '            /rattle/\n', AT_ITS_OWN_COMMIT],
     ...['SUITE_RESULT', 'PLAN_RESULT', 'LANES_RESULT', 'PROOF_RESULT'].map((name): Edit => [
       new RegExp(name + ': \\$\\{\\{ needs\\.[a-z-]+\\.result \\}\\}'),
@@ -1334,6 +1398,14 @@ const first =
   (yaml: string): string =>
     yaml.replace(from, () => to);
 const afterFirst = (line: string, added: string) => first(line, line + added);
+/** The last occurrence replaced, in the last job of the file. */
+const last =
+  (from: string, to: string) =>
+  (yaml: string): string => {
+    const at = yaml.lastIndexOf(from);
+    assert.notEqual(at, -1, `the committed file no longer has: ${from}`);
+    return yaml.slice(0, at) + to + yaml.slice(at + from.length);
+  };
 
 const CALL = `    uses: ${GATE_RUN_CALL}\n`;
 const ALWAYS = '    if: ${{ always() }}\n';
@@ -1502,9 +1574,9 @@ const RUN_BREAKS: Record<string, (yaml: string) => string> = {
     '    permissions:\n      contents: read\n      id-token: write\n',
   ),
   'where every job may ask for the identity token': afterFirst('  actions: read\n', '  id-token: write\n'),
-  'whose signing job holds one more right': afterFirst(
+  'whose signing job holds one more right': last(
     '      attestations: write\n',
-    '      contents: write\n',
+    '      attestations: write\n      contents: write\n',
   ),
   'whose signing job needs one verdict job only': first(
     '    needs: [gate-linux, gate-macos, gate-linux-proof]\n',
@@ -1543,15 +1615,43 @@ const RUN_BREAKS: Record<string, (yaml: string) => string> = {
       yaml.slice(at).replace('${{ needs.gate-linux-proof.outputs.commit }}', () => '${{ github.sha }}')
     );
   },
-  'whose receipt leaves out the main it was proved against': first(
-    '          DESTINATION_TREE: ${{ needs.gate-linux-proof.outputs.destination_tree }}\n',
+  'whose receipt leaves out what decides at the proved commit': first(
+    '          PROVED_SURFACE: ${{ needs.gate-linux-proof.outputs.surface }}\n',
     '',
+  ),
+  'where the programs of the judged commit are proved with the right to sign': first(
+    '      attestations: read\n',
+    '      attestations: write\n',
+  ),
+  'without the job that signs the record of a proof': (yaml) =>
+    yaml.replace(/\n {2}gate-linux-record:\n[^]*?\n\n(?= {2}#)/, () => '\n'),
+  'that signs a record when nothing was proved': first(
+    "    if: ${{ needs.gate-linux-proof.outputs.proved == 'true' }}\n",
+    '',
+  ),
+  'that signs a record by the script of the judged commit': first(
+    'python3 -I judge/rattle/record.py sign',
+    'python3 -I judged/rattle/record.py sign',
+  ),
+  'that signs a record by the files of a branch': (yaml) =>
+    yaml.replace(
+      'ref: ${{ job.workflow_sha }}\n          path: judge\n',
+      () => 'ref: main\n          path: judge\n',
+    ),
+  'that signs a record of another commit than the proved one': first(
+    'COMMIT: ${{ needs.gate-linux-proof.outputs.commit }}\n          JUDGE:',
+    'COMMIT: ${{ github.sha }}\n          JUDGE:',
+  ),
+  'that signs a record of another kind': first('rattle-proof/v1', 'rattle-proof/v2'),
+  'whose job that records holds one more right': first(
+    '      id-token: write\n      attestations: write\n',
+    '      id-token: write\n      attestations: write\n      actions: write\n',
   ),
   'whose receipt is written by a file of the judged tree': first(
     'python3 - "$RUNNER_TEMP/gate-receipt.json"',
     'python3 tools/receipt.py "$RUNNER_TEMP/gate-receipt.json"',
   ),
-  'whose receipt is attested by an action named by a tag': first(ATTEST, 'actions/attest@v4'),
+  'whose receipt is attested by an action named by a tag': last(ATTEST, 'actions/attest@v4'),
   'whose attestation has another subject': first(
     'subject-path: ${{ runner.temp }}/gate-receipt.json',
     'subject-path: ${{ runner.temp }}/other.json',
@@ -1573,8 +1673,8 @@ const RUN_BREAKS: Record<string, (yaml: string) => string> = {
   ),
   'whose attestation may fail unseen': afterFirst(ATTEST_STEP, '        continue-on-error: true\n'),
   'whose attestation has a time limit of its own': afterFirst(ATTEST_STEP, '        timeout-minutes: 5\n'),
-  'whose signing job has no time limit': first('    timeout-minutes: 10\n', ''),
-  'whose signing job waits an hour': first('    timeout-minutes: 10\n', '    timeout-minutes: 60\n'),
+  'whose signing job has no time limit': last('    timeout-minutes: 10\n', ''),
+  'whose signing job waits an hour': last('    timeout-minutes: 10\n', '    timeout-minutes: 60\n'),
   'whose attestation is named attest': afterFirst(ATTEST_STEP, '        id: attest\n'),
   'with a step after the attestation': (yaml) => yaml + "\n      - run: 'true'\n",
 };
@@ -1623,7 +1723,7 @@ const TREELESS: Record<string, string[]> = {
  * package: a closed list too.
  */
 const READ_ONLY: Record<string, string[]> = {
-  'gate-run.yml': ['gate-linux-admission'],
+  'gate-run.yml': ['gate-linux-admission', RECORDS],
   'gate-proof.yml': ['proof'],
   'bands.yml': ['diagnose', 'report', 'explain', 'returned'],
   'codebase-scan-part.yml': ['scan', 'whole'],

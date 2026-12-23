@@ -4,8 +4,8 @@ from Prim.Native.Nat use ℕ
 pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
 from Rattle.decision_table.specs use Section, ascii, tables
 from Rattle.gate_admission.types use
-    Accepted, Admission, Admitted, Answer, Decisions, Merge, PassedOver, Producers, Proved, Receipt,
-    Refused, Stale
+    Accepted, Admission, Admitted, Answer, Merge, PassedOver, Producers, Proved, Receipt, Refused,
+    Result, Stale
 from Rattle.row_rules.specs use each, is_over
 from native.List use get_or
 from std.Bool use Bool, cond, false, true
@@ -28,10 +28,10 @@ receipt it =
         PassedOver)
       PassedOver
 
--- When main has the decisions that the gate judged against, a merge gives the ones that were judged. When the pull request
--- changes none, it gives those of main. Otherwise it gives a third set that nobody proved.
-abbrev pub merge : Decisions → Merge
-merge it = cond it.brings_decisions (cond it.main_moved Stale Proved) Proved
+-- What was judged was proved, and what main has was proved when it came there. Whether main has moved, and what the pull
+-- request changes, are not asked: main can take a change and leave it, and the merge then gives it again.
+abbrev pub merge : Result → Merge
+merge it = cond it.is_judged Proved (cond it.is_mains Proved Stale)
 
 abbrev pub is_accepted : Answer → Bool
 is_accepted it = elim (receipt it) [ Accepted ↦ true | PassedOver ↦ false ]
@@ -99,13 +99,13 @@ receipt_section = record {
   answer = receipt_answer;
 }
 
-abbrev pub merge_cells : Decisions → List Bool
-merge_cells it = [ it.brings_decisions, it.main_moved ]
+abbrev pub merge_cells : Result → List Bool
+merge_cells it = [ it.is_judged, it.is_mains ]
 
-abbrev pub merge_of : (cells : List Bool) → Decisions
+abbrev pub merge_of : (cells : List Bool) → Result
 merge_of cells = record {
-  brings_decisions = get_or cells 0 false;
-  main_moved = get_or cells 1 false;
+  is_judged = get_or cells 0 false;
+  is_mains = get_or cells 1 false;
 }
 
 abbrev pub merge_answer : (cells : List Bool) → List ℕ
@@ -114,7 +114,7 @@ merge_answer cells = merge_name (merge (merge_of cells))
 abbrev pub merge_section : Section
 merge_section = record {
   name = ascii "merge\t";
-  title = ascii "brings_decisions\tmain_moved\tanswer";
+  title = ascii "is_judged\tis_mains\tanswer";
   columns = 2;
   answer = merge_answer;
 }

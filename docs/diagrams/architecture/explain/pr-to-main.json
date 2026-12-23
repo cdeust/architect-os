@@ -78,6 +78,13 @@
             {
               "job": {
                 "workflow": ".github/workflows/gate-run.yml",
+                "name": "gate-linux-record"
+              },
+              "to": "signs which run proved which files"
+            },
+            {
+              "job": {
+                "workflow": ".github/workflows/gate-run.yml",
                 "name": "gate-linux-admission"
               },
               "to": "lets Linux judge only when all of these succeeded"

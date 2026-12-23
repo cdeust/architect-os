@@ -6,6 +6,9 @@
 # in every run of the gate, so the script that proves, the toolchains that it takes and the decision to leave a proof out
 # are never those of a pull request. A pull request that changes one of them is judged by those of main, and also runs its
 # own on the event below.
+#
+# It signs nothing: a job that runs programs of the judged commit gets no right to. gate-run.yml signs the record of the
+# proof in a job apart, from what this one named before it ran any of them.
 name: gate proof
 on:
   workflow_call:
@@ -13,15 +16,24 @@ on:
       commit:
         description: The commit whose decisions are judged
         value: ${{ jobs.proof.outputs.commit }}
+      judge:
+        description: The commit whose files judged them
+        value: ${{ jobs.proof.outputs.judge }}
+      surface:
+        description: What decides at the judged commit, each path with its mode and its object (rattle/surface.py)
+        value: ${{ jobs.proof.outputs.surface }}
+      record:
+        description: The name of the record of the proof, the SHA-256 of its manifest (rattle/record.py)
+        value: ${{ jobs.proof.outputs.record }}
       run:
-        description: The run that proved them, this one or a former run of main on the very same files, empty when none did
+        description: The run that proved them, this one or the one of a signed record, empty when none did
         value: ${{ jobs.proof.outputs.run }}
-      tree:
-        description: The folder rattle/ of that commit, as git names it
-        value: ${{ jobs.proof.outputs.tree }}
-      destination_tree:
-        description: The folder rattle/ of its first parent, empty when it has none
-        value: ${{ jobs.proof.outputs.destination_tree }}
+      attempt:
+        description: The attempt of that run
+        value: ${{ jobs.proof.outputs.attempt }}
+      proved:
+        description: Whether this run proved them itself, and has a record to sign
+        value: ${{ jobs.proof.outputs.proved }}
   pull_request:
     paths:
       - .github/claude/decisions.py
@@ -31,11 +43,12 @@ on:
       - rattle/pins.json
       - rattle/prove.sh
       - rattle/record.py
+      - rattle/surface.py
       - rattle/tables/proof_record.tsv
 
 permissions:
   contents: read
-  actions: read
+  attestations: read
 
 jobs:
   proof:
@@ -46,15 +59,17 @@ jobs:
     timeout-minutes: 320
     outputs:
       commit: ${{ steps.name.outputs.commit }}
+      judge: ${{ steps.name.outputs.judge }}
+      surface: ${{ steps.name.outputs.surface }}
+      record: ${{ steps.name.outputs.record }}
       run: ${{ steps.name.outputs.run || (steps.proof.outcome == 'success' && github.run_id) || '' }}
-      tree: ${{ steps.name.outputs.tree }}
-      destination_tree: ${{ steps.name.outputs.destination_tree }}
+      attempt: ${{ steps.name.outputs.attempt || (steps.proof.outcome == 'success' && github.run_attempt) || '' }}
+      proved: ${{ steps.proof.outcome == 'success' }}
     steps:
       - name: Checkout the commit that is judged
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           path: judged
-          fetch-depth: 2
           persist-credentials: false
 
       # source: docs.github.com, "Contexts reference", job context: the commit of the file that defines this job.
@@ -66,7 +81,7 @@ jobs:
           persist-credentials: false
 
       # The only step with the token of the job, and it runs nothing of the commit that is judged.
-      - name: Name what is to be proved, and the run of main that proved it
+      - name: Name what is to be proved, and the run that proved it
         id: name
         env:
           GH_TOKEN: ${{ github.token }}
@@ -77,12 +92,3 @@ jobs:
         id: proof
         if: steps.name.outputs.run == ''
         run: bash judge/rattle/prove.sh prove "$RUNNER_TEMP/rattle"
-
-      # It says which run to look at, and nothing in it is believed (rattle/record.py, which reads the name of this step).
-      - name: Keep the record of what main proved
-        if: github.ref == 'refs/heads/main' && steps.proof.outcome == 'success'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: ${{ steps.name.outputs.record }}
-          path: judged/rattle/tables/
-          if-no-files-found: error

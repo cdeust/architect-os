@@ -175,8 +175,8 @@ label = 19 mono
 <text x="122" y="2122" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">1 required step after an entry point</text>
 <g transform="translate(0 2146)">
 <!-- practice skills -->
-<g id="practice-skills" role="group" aria-label="Skills, p. 25-26: covered, 2 of 3 ready · 1 next. No native skill load in a build session (native-skill-load) · next; Plugin skills, committed review agents (plugin-skills) · ready; Skills of a third-party target (target-skills) · ready">
-<title>Skills, p. 25-26: covered, 2 of 3 ready · 1 next. No native skill load in a build session (native-skill-load) · next; Plugin skills, committed review agents (plugin-skills) · ready; Skills of a third-party target (target-skills) · ready</title>
+<g id="practice-skills" role="group" aria-label="Skills, p. 25-26: covered, 2 of 3 ready · 1 next. No native skill load in a build session (native-skill-load) · next; A plugin that brings its engine, review agents (plugin-skills) · ready; Skills of a third-party target (target-skills) · ready">
+<title>Skills, p. 25-26: covered, 2 of 3 ready · 1 next. No native skill load in a build session (native-skill-load) · next; A plugin that brings its engine, review agents (plugin-skills) · ready; Skills of a third-party target (target-skills) · ready</title>
 <rect x="125" y="7" width="574" height="272" rx="22" fill="#e2ddd6"/>
 <rect x="122" y="0" width="574" height="272" rx="22" fill="#dce6dc" stroke="#dad5ce" stroke-width="1.5"/>
 <circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#0a693c" stroke-width="3.5"/>
