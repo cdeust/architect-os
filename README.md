@@ -135,6 +135,8 @@ The [owner mention](docs/design/journal/248.md) splits proposal and publication.
 
 ![E3: the entry of the gate runs from the pull request's files and calls the jobs of the gate as main holds them, the Claude review and the resolver run from main's files; the resolver posts the check aos-verdict, then merges on the receipt main's gate-run.yml signed and the owner's approval, with the head pinned under the ruleset of main, then the gate judges the merge commit.](docs/diagrams/explain/pr-to-main.svg)
 
+**What the CI decides can be proved.** A decision of `rattle/` is a program proved in [Rattle](https://github.com/anthropics/rattle), and the scripts read the table that it prints. The gate proves the decisions of a pull request with the script and the tools of `main`, never with those of the pull request, and nothing merges without that proof ([how the gate requires it](docs/infrastructure.md#the-receipt-of-the-gate), [journal §430](docs/design/journal/430.md)).
+
 ### When a check fails or a review blocks, what does the host keep, how does the next pass start, and how does a lesson reach the passes after it?
 
 ![E4: a refused pass committed by the host, the next brief and its receipt, the stop after two relaunches, then a read-only reflection and the errors base that later passes read.](docs/diagrams/explain/refused-pass.svg)

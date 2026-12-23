@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
-- A decision of the CI can be proved in [Rattle](https://github.com/anthropics/rattle), and the gate then requires the proof ([journal 430](docs/design/journal/430.md)). The job `gate-linux-proof` proves every program of `rattle/` again, compares the tables they print with the committed ones, and has the checker refuse five weakened sets of sources. `gate-linux` is red without it, and red when what was proved is not the commit it judges. The first decision proved this way is when a proof need not be made again: only when GitHub shows that a push of `main` proved the very same files.
+- A decision of the CI can be proved in [Rattle](https://github.com/anthropics/rattle), and the gate and the merge then require the proof ([journal 430](docs/design/journal/430.md)). The job `gate-linux-proof` proves every program of `rattle/` again, compares the tables they print with the committed ones, and has the checker refuse five weakened sets of sources. It runs the script, the toolchains and the rule of `main` on the commit it judges, so a pull request never judges its own proof. `gate-linux` is red without the proof of its own commit, the receipt of the gate names that proof (`gate-receipt/v2`), and the resolver merges on no receipt without it. It also holds a merge when the pull request and `main` have both changed the decisions since. The first decisions proved are these: when the gate judges, which receipt counts, when a merge waits, and when a proof need not be made again.
 
 ### Changed
 
