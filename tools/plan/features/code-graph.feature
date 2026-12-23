@@ -21,6 +21,7 @@ Feature: The code graph of a repository, read from a pinned Codebase the host la
       | cites-hidden |
       | cited-back  |
       | cited-past  |
+      | cited-growing |
       | cited-lost  |
 
   Scenario: an answer in pages is read to its last entry
