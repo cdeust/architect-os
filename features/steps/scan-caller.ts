@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { WHOLE_STEP } from '../../tools/watch/src/application/scan.js';
 
 /**
  * Who starts the recurring scan, and the one way a finding travels (docs/design/journal/421.md); and the broken copies
@@ -161,11 +162,30 @@ export function checkScanPart(doc: Document, main: string): void {
       secrets: { CANDIDATES, CLAUDE_CODE_OAUTH_TOKEN: TOKEN },
     },
   );
-  // GitHub skips a job when one it needs failed, was cancelled or was skipped, unless its condition says `always()`,
-  // `failure()` or `!cancelled()`: this one ran after two successes, and only for a pass that found nothing new.
+  // Whatever became of the jobs it needs, this one decides on what they said, and its last step runs for one answer.
+  const [decides, says, ...rest] = (whole?.steps ?? []).filter(({ run }) => run !== undefined);
   assert.deepEqual(
-    [whole?.needs, whole?.if, whole?.permissions],
-    [['scan', 'report'], "needs.scan.outputs.left == 'false' && needs.report.outputs.again == 'false'", {}],
+    [whole?.needs, whole?.if, whole?.permissions, rest, decides, says?.name, says?.if],
+    [
+      ['scan', 'report'],
+      '${{ !cancelled() }}',
+      { contents: 'read' },
+      [],
+      {
+        name: 'Decide whether the part was read whole',
+        id: 'end',
+        env: {
+          PART: '${{ inputs.part }}',
+          SCAN: '${{ needs.scan.result }}',
+          LEFT: '${{ needs.scan.outputs.left }}',
+          REPORT: '${{ needs.report.result }}',
+          AGAIN: '${{ needs.report.outputs.again }}',
+        },
+        run: 'python3 -I .github/claude-scan/report.py end',
+      },
+      WHOLE_STEP,
+      "steps.end.outputs.end == 'whole'",
+    ],
     'a part that was not read whole counts as one that was',
   );
   // A flaw no variable holds is in no alert, whatever became of the others: the run ends red beside their publication.
@@ -196,7 +216,8 @@ export function checkScanPart(doc: Document, main: string): void {
       report!.if,
       'needs.scan.outputs.none',
       'needs.scan.outputs.candidates',
-      whole!.if,
+      'needs.scan.result',
+      'needs.scan.outputs.left',
       unsent!.if,
     ],
     'a finding travels another way than the masked one',
@@ -340,14 +361,15 @@ export const SCAN_BREAKS: Record<string, (yaml: string) => string> = {
   'that puts every output of the scan in the environment of a step': (yaml) =>
     at(yaml, HOLD_ENV, `${HOLD_ENV}          FOUND: \${{ toJSON(needs.scan.outputs) }}\n`),
   'that decides a job on the findings': (yaml) =>
-    at(yaml, "if: needs.scan.outputs.left == 'false'", "if: needs.scan.outputs.candidates != ''"),
+    at(yaml, "if: needs.scan.outputs.unsent == 'true'", "if: needs.scan.outputs.candidates != ''"),
   'that gives the findings as an input': (yaml) =>
     at(yaml, PART_INPUT, PART_INPUT.replace('inputs.part', 'needs.scan.outputs.candidates')),
-  'that forgets what a pass left out': (yaml) => at(yaml, "needs.scan.outputs.left == 'false' && ", ''),
+  'that forgets what a pass left out': (yaml) =>
+    at(yaml, 'LEFT: ${{ needs.scan.outputs.left }}', "LEFT: 'false'"),
   'that counts a part as read whole after a job that failed': (yaml) =>
-    at(yaml, "if: needs.scan.outputs.left == 'false'", "if: always() && needs.scan.outputs.left == 'false'"),
+    at(yaml, 'REPORT: ${{ needs.report.result }}', 'REPORT: success'),
   'that counts a part as read whole though something new was found': (yaml) =>
-    at(yaml, "needs.report.outputs.again == 'false'", "needs.report.result == 'success'"),
+    at(yaml, "if: steps.end.outputs.end == 'whole'", "if: needs.report.result == 'success'"),
   'that ends green with a flaw in no alert': (yaml) => at(yaml, '\n          exit 1\n', '\n'),
   'that says a flaw is in no alert only when none was published': (yaml) =>
     at(

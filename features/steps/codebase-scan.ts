@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'yaml';
-import { SCAN, SCAN_STEP, WHOLE } from '../../tools/watch/src/application/scan.js';
+import { SCAN, SCAN_STEP, WHOLE, WHOLE_STEP } from '../../tools/watch/src/application/scan.js';
 import { filesOf } from '../../tools/watch/src/domain/scan.js';
 import { COMMITTED, PARTS, SCANS } from '../../tools/watch/src/infrastructure/scan-command.js';
 import { parseScans } from '../../tools/watch/src/infrastructure/scan-schema.js';
@@ -65,6 +65,7 @@ function assertAgrees(texts: Texts): void {
   assert.deepEqual(caller.concurrency, { group: 'codebase-scan', 'cancel-in-progress': false });
   // The name GitHub gives a job of a called workflow: that of the calling job, then its own.
   assert.deepEqual([scan?.name, whole?.name], [SCAN, WHOLE]);
+  assert.equal(whole?.steps?.at(-1)?.name, WHOLE_STEP);
   const models = (scan?.steps ?? []).filter((step) => step.uses?.startsWith('anthropics/') === true);
   assert.deepEqual(
     models.map(({ name }) => name),
@@ -159,6 +160,11 @@ const CHANGES: Record<string, [string, string, string]> = {
   'another name for the job that asks for the publication': [SCAN_REPORT, 'name: Publish\n', 'name: Send\n'],
   'another name for the job that publishes': [SCAN_PUBLISH, 'name: Alerts\n', 'name: Send\n'],
   'another name for the job that says a part was read whole': [SCAN_PART, `name: ${WHOLE}\n`, 'name: Done\n'],
+  'another name for the step that says a part was read whole': [
+    SCAN_PART,
+    `name: ${WHOLE_STEP}`,
+    'name: Say it',
+  ],
   'another name for the job that tells the owner': [SCAN_PART, 'name: Hold\n', 'name: Tell\n'],
   'a publication that may wait for ever': [SCAN_PUBLISH, '    timeout-minutes: 120\n', ''],
   'another name for the queue': [SCAN_PART, 'name: watch-intent-', 'name: scan-intent-'],

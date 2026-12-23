@@ -16,7 +16,7 @@ Feature: the script that turns what a scan found into code scanning alerts
     Then the analysis of the area holds 1 alert
     And its alert 1 is "injection", "error", at line 4 from column 5 to column 30 of "src/run.py"
     And its message says the description, the scenario, the recommendation and "confirmed by a second session, confidence 0.80"
-    And the analysis counts "1 candidates, 1 confirmed"
+    And the analysis counts "1 candidates, 1 new"
     And the analysis is of the category "codebase-scan/steps" and gives one rule to each category, whatever the severity
 
   Scenario Outline: a finding is not published when <case>
@@ -30,12 +30,12 @@ Feature: the script that turns what a scan found into code scanning alerts
       | the second session proved it wrong       | eval(name)  | src/run.py   | refuted   | 1          | 1 candidates, 1 refuted               |
       | the second session could not follow it   | eval(name)  | src/run.py   | unproven  | 1          | 1 candidates, 1 unproven              |
       | the second session doubts                | eval(name)  | src/run.py   | confirmed | 0.79       | 1 candidates, 1 doubted               |
-      | no line of the file is the one it quotes | eval(names) | src/run.py   | confirmed | 1          | 1 candidates, 1 confirmed, 1 unplaced |
-      | it quotes a part of a line               | eval(       | src/run.py   | confirmed | 1          | 1 candidates, 1 confirmed, 1 unplaced |
-      | its quote is made of spaces              | \u0020      | src/run.py   | confirmed | 1          | 1 candidates, 1 confirmed, 1 unplaced |
-      | its file is out of the area              | eval(name)  | other/run.py | confirmed | 1          | 1 candidates, 1 confirmed, 1 unplaced |
-      | its file is a link                       | eval(name)  | src/link.py  | confirmed | 1          | 1 candidates, 1 confirmed, 1 unplaced |
-      | its file does not exist                  | eval(name)  | src/gone.py  | confirmed | 1          | 1 candidates, 1 confirmed, 1 unplaced |
+      | no line of the file is the one it quotes | eval(names) | src/run.py   | confirmed | 1          | 1 candidates, 1 unplaced |
+      | it quotes a part of a line               | eval(       | src/run.py   | confirmed | 1          | 1 candidates, 1 unplaced |
+      | its quote is made of spaces              | \u0020      | src/run.py   | confirmed | 1          | 1 candidates, 1 unplaced |
+      | its file is out of the area              | eval(name)  | other/run.py | confirmed | 1          | 1 candidates, 1 unplaced |
+      | its file is a link                       | eval(name)  | src/link.py  | confirmed | 1          | 1 candidates, 1 unplaced |
+      | its file does not exist                  | eval(name)  | src/gone.py  | confirmed | 1          | 1 candidates, 1 unplaced |
 
   Scenario Outline: of two lines that hold the quote, the alert is on the nearest to the line named: <named>
     Given an area whose file "src/run.py" holds "eval(name)\npass\neval(name)"
@@ -73,9 +73,9 @@ Feature: the script that turns what a scan found into code scanning alerts
 
     Examples:
       | case                                 | first                   | second                      | alerts   | counts                                |
-      | of two categories                    | "injection" at "HIGH"   | "authorization" at "HIGH"   | 2 alerts | 2 candidates, 2 confirmed             |
-      | one flaw said with two severities    | "injection" at "HIGH"   | "injection" at "MEDIUM"     | 1 alert  | 2 candidates, 2 confirmed, 1 repeated |
-      | one flaw, the more severe one last   | "injection" at "MEDIUM" | "injection" at "HIGH"       | 1 alert  | 2 candidates, 2 confirmed, 1 raised   |
+      | of two categories                    | "injection" at "HIGH"   | "authorization" at "HIGH"   | 2 alerts | 2 candidates, 2 new                   |
+      | one flaw said with two severities    | "injection" at "HIGH"   | "injection" at "MEDIUM"     | 1 alert  | 2 candidates, 1 repeated, 1 new |
+      | one flaw, the more severe one last   | "injection" at "MEDIUM" | "injection" at "HIGH"       | 1 alert  | 2 candidates, 1 raised, 1 new   |
 
   Scenario Outline: when the second session judged <verdicts>, the others are not published and not forgotten
     Given an area whose file "src/run.py" holds "eval(name)"
@@ -173,7 +173,7 @@ Feature: the script that turns what a scan found into code scanning alerts
     And the analysis before held an alert on its line 1
     When the scan found "eval(name)" at line 1 of "src/run.py", confirmed at 1
     Then the alert of the analysis before is at line 1
-    And the analysis counts "1 candidates, 1 carried, 1 confirmed, 1 repeated"
+    And the analysis counts "1 candidates, 1 carried, 1 repeated"
 
   Scenario: a published flaw that is confirmed as more severe raises its alert, and keeps its identity
     A rule of its own for each severity would make a second alert, and drop the decision a maintainer took on the first.
@@ -181,14 +181,14 @@ Feature: the script that turns what a scan found into code scanning alerts
     And the analysis before held an alert on its line 1 as "MEDIUM"
     When the scan found "eval(name)" at line 1 of "src/run.py", confirmed at 1
     Then its alert is the one of the analysis before, now "error", and says both what shows it and what it said before
-    And the analysis counts "1 candidates, 1 carried, 1 confirmed, 1 raised"
+    And the analysis counts "1 candidates, 1 carried, 1 raised"
 
   Scenario Outline: a text of a model that looks like the end of an alert changes nothing of it: <text>
     Given an area whose file "src/run.py" holds "eval(name)"
     And the analysis before held an alert on its line 1, whose text holds "<text>"
     When the scan found it again as "MEDIUM", confirmed
     Then the alert of the analysis before is at line 1
-    And the analysis counts "1 candidates, 1 carried, 1 confirmed, 1 repeated"
+    And the analysis counts "1 candidates, 1 carried, 1 repeated"
 
     Examples:
       | text                                                                      |
@@ -200,7 +200,7 @@ Feature: the script that turns what a scan found into code scanning alerts
     And the analysis before held an alert on its line 1
     When the scan found it again as "MEDIUM", confirmed
     Then the alert of the analysis before is at line 1
-    And the analysis counts "1 candidates, 1 carried, 1 confirmed, 1 repeated"
+    And the analysis counts "1 candidates, 1 carried, 1 repeated"
 
   Scenario: the first session is told its files and what is published, the second one what it judges
     Given an area whose file "src/run.py" holds "eval(name)"
@@ -361,12 +361,17 @@ Feature: the script that turns what a scan found into code scanning alerts
       | an error of GitHub                | 500    | {}                                                           | 4       |
       | an error that says when           | 503    | {"retry-after": "7"}                                         | 7       |
       | the limit of the hour             | 403    | {"x-ratelimit-remaining": "0", "x-ratelimit-reset": "1030"}  | 31      |
-      | the limit of the hour, just ended | 429    | {"x-ratelimit-remaining": "0", "x-ratelimit-reset": "990"}   | 1       |
+      | the limit of the hour, just ended | 429    | {"x-ratelimit-remaining": "0", "x-ratelimit-reset": "990"}   | 4       |
+      | both, the limit of the hour ends last | 403 | {"retry-after": "12", "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1030"} | 31 |
+      | both, the limit of the hour ends first | 403 | {"retry-after": "12", "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1005"} | 12 |
+      | an error, whatever the limit of the hour | 503 | {"retry-after": "7", "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1030"} | 7 |
+      | a time that is none               | 403    | {"retry-after": "-7", "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1030"} | 31 |
+      | a limit that ends at once         | 429    | {"retry-after": "0"}                                         | 4       |
       | a limit that says when            | 403    | {"retry-after": "12", "x-ratelimit-remaining": "9"}          | 12      |
       | a limit that says nothing         | 429    | {}                                                           | 60      |
 
-  Scenario Outline: a limit that gives no time is waited for twice as long each time, for an hour: status <status>
-    Then a call that meets a limit without a time, with status <status>, is made again after "60 120 240 480 960 1740" seconds, then no more
+  Scenario Outline: a limit that gives no time is waited for twice as long each time, while the hour holds it: status <status>
+    Then a call that meets a limit without a time, with status <status>, is made again after "60 120 240 480 960" seconds, then no more
 
     Examples:
       | status |
@@ -374,8 +379,9 @@ Feature: the script that turns what a scan found into code scanning alerts
       | 429    |
 
   Scenario Outline: a call that goes on failing ends, whatever GitHub answers each time: <case>
-    The limit of the hour ends by itself, at a time GitHub gives: it is waited for beside that hour.
-    Then a call that meets <case> waits for GitHub an hour in all, then no more
+    A wait is made whole or not at all. The limit of the hour ends by itself, at a time GitHub gives: it is waited for
+    beside the hour of the other waits, for one more.
+    Then a call that meets <case> waits no longer than it has, each wait a whole one
 
     Examples:
       | case                                           |
@@ -384,6 +390,35 @@ Feature: the script that turns what a scan found into code scanning alerts
       | a limit that ends past the hour                |
       | no answer, 900 times                           |
       | the limit of the hour, then one without a time |
+      | a limit that says when beside the limit of the hour |
+      | the limit of the hour, over each time          |
+
+  Scenario Outline: the part is said to be read whole on what the jobs before said, and on nothing else: <case>
+    Reading, handing over, publishing and finding nothing new are each said by a job. What a job did not say is empty.
+    Then after a reading that ended "<scan>" and left "<left>", and a report that ended "<report>" and says again "<again>", the part is <end>
+
+    Examples:
+      | case                                  | scan      | left  | report    | again | end       |
+      | all was read, sent, and nothing new   | success   | false | success   | false | whole     |
+      | the reading failed                    | failure   | false | success   | false | due_again |
+      | the reading was cancelled             | cancelled |       | skipped   |       | due_again |
+      | a flaw was left out                   | success   | true  | success   | false | due_again |
+      | the report failed after its answer    | success   | false | failure   | false | due_again |
+      | another run read the part             | success   |       | skipped   |       | due_again |
+      | something new was found               | success   | false | success   | true  | due_again |
+      | the report never said                 | success   | false | success   |       | due_again |
+
+  Scenario: the script finds every line of the committed tables, by the rule the programs prove
+    Then the script gives the answer of each line of "github_wait", "scan_report" and "scan_rhythm"
+
+  Scenario Outline: the script decides nothing by itself: <case>
+    Then with <case> the script exits 3 and says only "<said>"
+
+    Examples:
+      | case                               | said |
+      | no table of the rhythm             | unavailable: no table decides scan_rhythm: it has no table |
+      | a table without one of its lines   | unavailable: no table decides scan_rhythm, end: read handed_over published nothing_new answer |
+      | a table whose facts are in another order | unavailable: no table decides scan_rhythm, end: read handed_over published nothing_new answer |
 
   Scenario Outline: a call GitHub refused is not made again: <case>
     Then a call that ends with status <status> and <headers> is not made again

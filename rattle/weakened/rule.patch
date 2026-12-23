@@ -1,0 +1,27 @@
+Every program decides one case wrongly. The code is no longer what `specs` say.
+
+Refused: github_wait/src/main.rt
+Refused: scan_report/src/main.rt
+Refused: scan_rhythm/src/main.rt
+
+--- a/github_wait/src/main.rt
++++ b/github_wait/src/main.rt
+@@ -71,3 +71,3 @@
+     if it.retry_after {
+-        return if it.spent { Wait::LaterOfBoth } else { Wait::RetryAfter };
++        return Wait::RetryAfter;
+     }
+--- a/scan_report/src/main.rt
++++ b/scan_report/src/main.rt
+@@ -193,3 +193,3 @@
+ {
+-    if it.some_unjudged || it.some_new { Pass::Again } else { Pass::Clean }
++    if it.some_new { Pass::Again } else { Pass::Clean }
+ }
+--- a/scan_rhythm/src/main.rt
++++ b/scan_rhythm/src/main.rt
+@@ -119,3 +119,3 @@
+ {
+-    if it.read && it.handed_over && it.published && it.nothing_new { End::Whole } else { End::DueAgain }
++    if it.read && it.handed_over && it.nothing_new { End::Whole } else { End::DueAgain }
+ }

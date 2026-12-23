@@ -31,6 +31,7 @@ const PUSH_ENTRY = 'gate-push.yml';
 /** The file that holds the jobs of the gate, which both entries call; it calls the lane workflow. */
 const RUN = 'gate-run.yml';
 const LANE = 'gate-lane.yml';
+const PROOF = 'gate-proof.yml';
 const RESOLVER = 'pipeline-after-merge.yml';
 
 /** The one group of the gate: the runs of one pull request, the newest cancelling the one in progress. */
@@ -135,6 +136,7 @@ function assertGateEntries(gate: Gate): void {
   assertNoConcurrencyKey(gate, PUSH_ENTRY);
   assertNoConcurrencyKey(gate, RUN);
   assertNoConcurrencyKey(gate, LANE);
+  assertNoConcurrencyKey(gate, PROOF);
 
   // The push entry is written from the pull-request entry from its line `jobs:` on; what comes before is written by
   // the generator. A key of the source above its jobs (env, defaults, run-name) would change one entry and not the
@@ -375,6 +377,7 @@ const FAULTS: Record<string, (root: string) => void> = {
     LANE,
     after('  replay:\n', '    concurrency: replay-${{ inputs.lane }}\n'),
   ),
+  'gate-proof.yml declares a group': edits(PROOF, before('permissions:\n', 'concurrency: proof\n')),
   // The other workflow files.
   'another workflow names a group of the gate': adds(
     'other.yml',

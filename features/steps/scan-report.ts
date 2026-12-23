@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -24,6 +25,8 @@ import { Given, ROOT, Then, When, stored } from './helpers.js';
 
 const FOLDER = join(ROOT, '.github/claude-scan');
 const SCRIPT = join(FOLDER, 'report.py');
+/** What the program of the rhythm prints: `select` and the script read the same (docs/design/journal/430.md). */
+const RHYTHM = 'rattle/tables/scan_rhythm.tsv';
 
 interface Alert {
   ruleId: string;
@@ -123,13 +126,13 @@ const put = ({ root }: Scene, path: string, text: string): void => {
 };
 const textOf = ({ root }: Scene, path: string): string => readFileSync(join(root, path), 'utf8');
 
-function run(scene: Scene, command: string, env: Record<string, string>): void {
+function run(scene: Scene, command: string, env: Record<string, string>, script = SCRIPT): void {
   const { root, earlier } = scene;
   if (earlier !== undefined) {
     const held = { analysis: givenBack(earlier.analysis), files: earlier.files };
     put(scene, 'state/earlier.json', JSON.stringify(held));
   }
-  const { status, stdout, stderr } = spawnSync('python3', ['-I', SCRIPT, command], {
+  const { status, stdout, stderr } = spawnSync('python3', ['-I', '-B', script, command], {
     cwd: root,
     encoding: 'utf8',
     maxBuffer: Infinity,
@@ -283,11 +286,12 @@ Then('the analysis counts {string}', function (text: string) {
   assert.deepEqual(Object.keys(counts).sort(), [
     'candidates',
     'carried',
-    'confirmed',
     'doubted',
+    'new',
     'raised',
     'refuted',
     'repeated',
+    'unjudged',
     'unplaced',
     'unproven',
   ]);
@@ -876,6 +880,7 @@ Given(
     const repository = new InMemoryFiles();
     const area = { id: 'steps', files: '^src/', everyDays: 7 };
     repository.write(SCANS, JSON.stringify({ ...scans, areas: [area] }));
+    repository.write(RHYTHM, readFileSync(join(ROOT, RHYTHM), 'utf8'));
     const host = { repository, clock: () => new Date(time), write: () => true, warn: assert.fail };
     assert.equal(await selectJob(host, new InMemoryCi([]), state, () => undefined), 0);
     const { parts } = JSON.parse(state.read(PARTS)!) as { parts: Record<string, string[]> };
@@ -915,6 +920,7 @@ function scansOfMain(...runs: Made[]): Record<string, Answer[]> {
     id,
     event: 'schedule',
     head_repository: { full_name: 'cdeust/architect-os' },
+    head_branch: 'main',
     created_at: at,
     updated_at: again ?? at,
     ...over,
@@ -1036,6 +1042,75 @@ Then(/^it exits 0 and says that the part is (read|not read)$/, function (said: s
   assert.deepEqual(outputs(scene), { read: String(read) });
 });
 
+Then(
+  /^after a reading that ended "(.*)" and left "(.*)", and a report that ended "(.*)" and says again "(.*)", the part is (\w+)$/,
+  function (SCAN: string, LEFT: string, REPORT: string, AGAIN: string, end: string) {
+    const scene = newScene(this, '');
+    run(scene, 'end', { SCAN, LEFT, REPORT, AGAIN });
+    assert.deepEqual([scene.ran.status, scene.ran.stderr], [0, '']);
+    assert.deepEqual(JSON.parse(scene.ran.stdout), { event: 'scan-ended', part: 'steps 2', end });
+    assert.deepEqual(outputs(scene), { end });
+  },
+);
+
+/** Each line of the tables asked of the reader by its facts: what it does not answer as the line does. */
+const ASK = `
+import importlib.util, json, pathlib, sys
+spec = importlib.util.spec_from_file_location("decisions", sys.argv[1])
+decisions = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(decisions)
+asked, wrong = 0, []
+for program in sys.argv[2:]:
+    titles = {}
+    for line in (decisions.TABLES / f"{program}.tsv").read_text().splitlines():
+        name, *cells, answer = line.split("\\t")
+        if name not in titles:
+            titles[name] = cells
+            continue
+        asked += 1
+        facts = {fact: cell == "1" for fact, cell in zip(titles[name], cells, strict=True)}
+        if decisions.decide(program, name, **facts) != answer:
+            wrong.append(line)
+print(json.dumps([asked, wrong]))
+`;
+Then(
+  'the script gives the answer of each line of {string}, {string} and {string}',
+  (...programs: string[]) => {
+    const script = join(ROOT, '.github/claude/decisions.py');
+    const { stdout, stderr } = spawnSync('python3', ['-I', '-B', '-c', ASK, script, ...programs], {
+      encoding: 'utf8',
+    });
+    assert.equal(stderr, '');
+    const lines = programs.flatMap((program) =>
+      readFileSync(join(ROOT, `rattle/tables/${program}.tsv`), 'utf8')
+        .split('\n')
+        .filter((line) => line !== '' && !line.endsWith('\tanswer')),
+    );
+    assert.deepEqual(JSON.parse(stdout), [lines.length, []]);
+  },
+);
+/** What becomes of the table of the rhythm in a copy of the script and of what it reads. */
+const TABLES_CHANGED: Record<string, (table: string) => string | undefined> = {
+  'no table of the rhythm': () => undefined,
+  'a table without one of its lines': (table) => table.replace('end\t1\t1\t1\t1\twhole\n', ''),
+  'a table whose facts are in another order': (table) =>
+    table.replace('end\tread\thanded_over', 'end\thanded_over\tread'),
+};
+Then(/^with (.+) the script exits 3 and says only "(.+)"$/, function (what: string, said: string) {
+  const scene = newScene(this, '');
+  for (const folder of ['claude', 'claude-scan', 'claude-security-review']) {
+    cpSync(join(ROOT, '.github', folder), join(scene.root, '.github', folder), { recursive: true });
+  }
+  const committed = readFileSync(join(ROOT, RHYTHM), 'utf8');
+  const changed = TABLES_CHANGED[what]!(committed);
+  assert.notEqual(changed, committed);
+  if (changed !== undefined) put(scene, RHYTHM, changed);
+  const read = { SCAN: 'success', LEFT: 'false', REPORT: 'success', AGAIN: 'false' };
+  run(scene, 'end', read, join(scene.root, '.github/claude-scan/report.py'));
+  assert.deepEqual(scene.ran, { status: 3, stdout: '', stderr: `${said}\n` });
+  assert.deepEqual(outputs(scene), {});
+});
+
 /** `pause` alone, at a clock that says 1000: the script would wait for that long. */
 const PAUSE = `
 import importlib.util, json, sys, time
@@ -1086,6 +1161,18 @@ const LASTING: Record<string, { refusals: Refused[]; waits: (number | null)[] }>
     ],
     waits: [900, 60, 1500, 120, null, 1020, null],
   },
+  'a limit that says when beside the limit of the hour': {
+    refusals: [
+      [403, '{"retry-after": "5400", "x-ratelimit-remaining": "0", "x-ratelimit-reset": "4599"}'],
+      [429, '{"retry-after": "1800"}'],
+      [429, '{"retry-after": "1"}'],
+    ],
+    waits: [5400, 1800, null],
+  },
+  'the limit of the hour, over each time': {
+    refusals: Array<Refused>(1801).fill([403, '{"x-ratelimit-remaining": "0", "x-ratelimit-reset": "990"}']),
+    waits: [...Array<number>(1800).fill(4), null],
+  },
   'a limit that ends past the hour': { refusals: [[403, '{"retry-after": "3601"}']], waits: [null] },
   'no answer, 900 times': {
     refusals: Array<Refused>(901).fill([0, '{}']),
@@ -1094,12 +1181,12 @@ const LASTING: Record<string, { refusals: Refused[]; waits: (number | null)[] }>
   'the limit of the hour, then one without a time': {
     refusals: [
       [403, '{"x-ratelimit-remaining": "0", "x-ratelimit-reset": "4599"}'],
-      ...Array<Refused>(7).fill([429, NO_TIME]),
+      ...Array<Refused>(6).fill([429, NO_TIME]),
     ],
-    waits: [3600, 60, 120, 240, 480, 960, 1740, null],
+    waits: [3600, 60, 120, 240, 480, 960, null],
   },
 };
-Then(/^a call that meets (.+) waits for GitHub an hour in all, then no more$/, function (what: string) {
+Then(/^a call that meets (.+) waits no longer than it has, each wait a whole one$/, function (what: string) {
   const lasting = LASTING[what];
   assert.ok(lasting !== undefined, `nothing GitHub answers is named "${what}"`);
   assert.deepEqual(pausesOf(...lasting.refusals), lasting.waits);

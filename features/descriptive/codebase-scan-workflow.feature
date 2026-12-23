@@ -20,6 +20,7 @@ Feature: the hosted part of the recurring scan of the codebase
       | another name for the job that asks for the publication |
       | another name for the job that publishes             |
       | another name for the job that says a part was read whole |
+      | another name for the step that says a part was read whole |
       | another name for the job that tells the owner       |
       | a publication that may wait for ever                |
       | another name for the queue                          |
