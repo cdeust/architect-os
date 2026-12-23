@@ -18,6 +18,19 @@ Feature: One machine judges a change as the hosted jobs do, and leaves the same 
       | 4       | 200       | 13      | 202 | 8      |
       | 60      | 300       | 20      | 302 | 64     |
 
+  Scenario Outline: the gate refuses "<command>" where no job judges a mutant
+    When the gate command "<command>" runs
+    Then the gate exits with 1
+    And the gate output is:
+      """
+      porte de test : configuration Linux sans canari ou sans mutation
+      """
+
+    Examples:
+      | command   |
+      | first-run |
+      | mutants   |
+
   Scenario: a mutant that any scenario may see is run on the whole suite
     Given a change whose one mutant runs at load, seen by the last of 900 scenarios alone
     When one machine judges the change

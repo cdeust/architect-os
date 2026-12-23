@@ -5,7 +5,7 @@ import { PLAN } from '../../src/infrastructure/hosted-job.js';
 import { HOSTED_WORK } from '../../src/infrastructure/work-policy.js';
 import type { Answer, Campaign } from './campaign.js';
 import { campaign } from './hosted-gate.js';
-import { Then, When, type GateWorld } from './repository.js';
+import { Then, When, repository, type GateWorld } from './repository.js';
 
 // Steps of features/local-mutants.feature: the two commands of the gate of one machine, on the same model of a suite.
 
@@ -79,4 +79,8 @@ Then('none of these files is left: {string}', function (files: string) {
     files.split(', ').filter((path) => repo.exists(path)),
     [],
   );
+});
+
+When('the gate command {string} runs', async function (command: string) {
+  await repository(this).run([command]);
 });

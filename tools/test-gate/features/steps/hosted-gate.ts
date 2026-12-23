@@ -8,7 +8,6 @@ import { mutationLots } from '../../src/infrastructure/mutation-inventory.js';
 import { runHostedGate } from '../../src/infrastructure/hosted-gate.js';
 import { settled } from '../../src/infrastructure/hosted-job.js';
 import { CucumberRunner, type Timed } from '../../src/infrastructure/replay.js';
-import { Workspace } from '../../src/infrastructure/workspace.js';
 import {
   Campaign,
   filesOf,
@@ -505,12 +504,13 @@ When('{string} runs on a machine where {}', LONG, async function (command: strin
 });
 
 Then('a job given no runner runs cucumber-js in the checkout it judges', function () {
+  const repo = repository(this);
   const { runner } = settled({
-    root: '/checkout',
+    root: repo.dir,
     out: { write: () => undefined },
-    workspace: new Workspace('/checkout'),
+    workspace: repo.workspace(),
   });
-  assert.ok(runner('/checkout', 'default', '/work') instanceof CucumberRunner);
+  assert.ok(runner(repo.dir, 'default', repo.path('work')) instanceof CucumberRunner);
 });
 
 Then('{string} leaves the time of its runs and no answer', function (command: string) {

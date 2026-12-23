@@ -25,29 +25,23 @@ export function changedFiles(
   firstParent: string | null,
   layout: Layout,
 ): ChangedFile[] {
-  const untracked = repository.untracked();
-  const tracked = firstParent === null ? repository.tracked() : [];
-  const changed = firstParent === null ? [] : parseRawDiff(repository.changedPaths(firstParent));
   const include = (path: string) => isProduction(layout, path);
+  const whole = (path: string) => wholeFile(path, mutationSource(workspace, path));
   requireNoSourceLink(workspace, layout);
-  const source = (path: string) => validateMutationSource(path, workspace.requireSource(path));
+  const untracked = repository.untracked().filter(include);
+  if (firstParent === null) {
+    // A file of the index that the checkout no longer holds is no addition of a root commit.
+    const held = repository.tracked().filter((path) => include(path) && workspace.readSource(path) !== null);
+    return [...held, ...untracked].map(whole);
+  }
+  const changed = parseRawDiff(repository.changedPaths(firstParent)).filter(({ path }) => include(path));
+  const linesOf = (path: string) => {
+    mutationSource(workspace, path);
+    return changedLines(path, repository.patch(firstParent, path));
+  };
   return [
-    ...tracked.filter(include).flatMap((path) => {
-      // A file of the index that the checkout no longer holds is no addition of a root commit.
-      const text = workspace.readSource(path);
-      return text === null ? [] : [wholeFile(path, validateMutationSource(path, text))];
-    }),
-    ...changed
-      .filter(({ path }) => include(path))
-      .map(({ path, deleted }) => {
-        if (!deleted) source(path);
-        return {
-          path,
-          deleted,
-          lines: deleted ? [] : changedLines(path, repository.patch(firstParent as string, path)),
-        };
-      }),
-    ...untracked.filter(include).map((path) => wholeFile(path, source(path))),
+    ...changed.map(({ path, deleted }) => ({ path, deleted, lines: deleted ? [] : linesOf(path) })),
+    ...untracked.map(whole),
   ];
 }
 
@@ -62,7 +56,9 @@ function requireNoSourceLink(workspace: Workspace, layout: Layout): void {
   if (link !== undefined) throw new Error('GATE_SOURCE_LINK : ' + link);
 }
 
-function validateMutationSource(path: string, source: string): string {
+/** The text of a production file, refused when Stryker could not take it. */
+function mutationSource(workspace: Workspace, path: string): string {
+  const source = workspace.requireSource(path);
   requireLiteralMutationPath(path);
   requireSharedLineCoordinates(path, source);
   return source;

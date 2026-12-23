@@ -241,6 +241,7 @@ Feature: The hosted gate judges every mutant of a change in jobs of about the sa
   Rule: every job proves its machine on the canary before anything it judges
 
     Scenario: the runs of a job are those of cucumber-js
+      Given a gate repository
       Then a job given no runner runs cucumber-js in the checkout it judges
 
     Scenario Outline: a machine where <fault> judges nothing: <command>

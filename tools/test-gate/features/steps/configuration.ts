@@ -101,6 +101,10 @@ Then('the Gate path selector filters tracked, changed and untracked files', func
 
   assert.deepEqual(paths(parent), ['src/kept.mjs', 'src/new.mjs']);
   assert.deepEqual(paths(null), ['src/gone.mjs', 'src/kept.mjs', 'src/long.mjs', 'src/new.mjs']);
+  // The checkout no longer holds it: without a parent it is no addition, against one it is a deletion.
+  repo.remove('src/long.mjs');
+  assert.deepEqual(paths(null), ['src/gone.mjs', 'src/kept.mjs', 'src/new.mjs']);
+  assert.deepEqual(paths(parent), ['src/kept.mjs', 'src/long.mjs', 'src/new.mjs']);
 });
 
 Then('the commands of the mutants take no option', function () {
