@@ -10,6 +10,9 @@ Feature: The committed Maintain tiers constrain what a detector may do
   Scenario: A detector can be limited to recording its outcome
     Then a detector configured to record has no diagnosis or intent
 
+  Scenario: What a detector says has the length it needs
+    Then a copy of the Maintain tiers with texts of 1000 characters loads as it is
+
   Scenario Outline: A broken copy is refused before a detector can act
     Then a copy of the Maintain tiers with <fault> is refused
 
@@ -36,6 +39,5 @@ Feature: The committed Maintain tiers constrain what a detector may do
       | a multiline diagnosis               |
       | markup in the intent title          |
       | an intent title without an initial letter |
-      | an oversized intent title           |
       | embedded Markdown structure          |
       | an evidence value of the wrong type |

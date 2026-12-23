@@ -133,9 +133,6 @@ const FAULTS: Record<string, (p: Parts) => void> = {
   'an intent title without an initial letter': (p) => {
     p.advisories.intent['title'] = '0 Advisory';
   },
-  'an oversized intent title': (p) => {
-    p.advisories.intent['title'] = 'A'.repeat(81);
-  },
   'embedded Markdown structure': (p) => {
     p.advisories.intent['title'] = 'Advisory # heading';
   },
@@ -143,6 +140,22 @@ const FAULTS: Record<string, (p: Parts) => void> = {
     p.advisories.intent['evidence'] = null;
   },
 };
+
+Then('a copy of the Maintain tiers with texts of {int} characters loads as it is', (length: number) => {
+  const copy = JSON.parse(committed.read(tiersPath())!) as Copy;
+  const [watch, advisories] = copy.detectors;
+  const long = 'A'.repeat(length);
+  const texts = (named: Record<string, unknown>) =>
+    Object.fromEntries(Object.keys(named).map((name) => [name, long]));
+  watch!['diagnosis'] = long;
+  const intent = advisories!.intent!;
+  Object.assign(intent, {
+    title: long,
+    fields: texts(intent['fields'] as Record<string, unknown>),
+    sections: texts(intent['sections'] as Record<string, unknown>),
+  });
+  assert.deepEqual(parseTiers(copy), { ok: true, value: { detectors: copy.detectors } });
+});
 
 Then('a copy of the Maintain tiers with {} is refused', (fault: string) => {
   const text = committed.read(tiersPath());

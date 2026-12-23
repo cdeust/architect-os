@@ -9,12 +9,14 @@ export interface Limits {
   readonly maxBytes: number;
 }
 
-/** 30 seconds and 8 MiB per source. */
+/**
+ * 30 seconds and 8 MiB per source, guards of the job that reads them all: past either, the source is named with its
+ * reason and the others are read.
+ * source: docs/design/journal/215.md, the largest page read is 788,974 bytes, a tenth of the limit.
+ */
 export function defaultLimits(): Limits {
   return { timeoutMs: 30_000, maxBytes: 8 * 1024 * 1024 };
 }
-
-const MAX_REDIRECTS = 3;
 
 const isRedirect = (status: number): boolean => [301, 302, 303, 307, 308].includes(status);
 
@@ -37,9 +39,12 @@ export class FetchSources implements Sources {
 
   private async follow(first: string, signal: AbortSignal): Promise<Reading> {
     let current = first;
-    for (let redirects = 0; ; redirects++) {
+    // Followed as long as each address is new; the time limit of the source ends a chain that never does.
+    const asked = new Set<string>();
+    while (!asked.has(current)) {
       const refused = refusal(current);
-      if (refused !== undefined) return unreadable(redirects === 0 ? refused : 'redirection refusée');
+      if (refused !== undefined) return unreadable(asked.size === 0 ? refused : 'redirection refusée');
+      asked.add(current);
       const response = await this.fetchFn(current, {
         redirect: 'manual',
         headers: { accept: 'text/plain, text/markdown, application/json' },
@@ -48,7 +53,7 @@ export class FetchSources implements Sources {
       if (isRedirect(response.status)) {
         const location = response.headers.get('location');
         await response.body?.cancel().catch(() => undefined);
-        if (location === null || redirects >= MAX_REDIRECTS) return unreadable('redirection refusée');
+        if (location === null) return unreadable('redirection refusée');
         try {
           current = new URL(location, current).href;
         } catch {
@@ -62,6 +67,7 @@ export class FetchSources implements Sources {
       }
       return await this.body(response);
     }
+    return unreadable('redirection refusée');
   }
 
   private async body(response: Response): Promise<Reading> {

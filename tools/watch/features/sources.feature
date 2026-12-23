@@ -80,7 +80,7 @@ Feature: Reading a source (the Sources port and its real adapter, over a fetch t
       Then the watch reading is unreadable because "protocole refusé"
       And the watch sources made 0 requests
 
-  Rule: a redirect is followed only inside the list, three times at most
+  Rule: a redirect is followed only inside the list, and never back to an address already asked
 
     Scenario: a redirect to another page of the list is followed
       Given the watch source "https://code.claude.com/old.md" redirects to "/docs/new.md"
@@ -114,24 +114,19 @@ Feature: Reading a source (the Sources port and its real adapter, over a fetch t
       Then the watch reading is unreadable because "redirection refusée"
       And the watch sources made 1 requests
 
-    Scenario: three redirects are followed
-      Given the watch source "https://code.claude.com/a" redirects to "https://code.claude.com/b"
-      And the watch source "https://code.claude.com/b" redirects to "https://code.claude.com/c"
-      And the watch source "https://code.claude.com/c" redirects to "https://code.claude.com/d"
-      And the watch source "https://code.claude.com/d" answers "end"
-      When I read "https://code.claude.com/a" through the watch sources
+    Scenario: a hundred redirects, each to a new address, are followed
+      Given the watch sources redirect 100 times from "https://code.claude.com/0" and then answer "end"
+      When I read "https://code.claude.com/0" through the watch sources
       Then the watch reading is the text "end"
-      And the watch sources made 4 requests
+      And the watch sources made 101 requests
 
-    Scenario: more than three redirects are refused
+    Scenario: a redirect back to an address already asked is refused
       Given the watch source "https://code.claude.com/a" redirects to "https://code.claude.com/b"
       And the watch source "https://code.claude.com/b" redirects to "https://code.claude.com/c"
-      And the watch source "https://code.claude.com/c" redirects to "https://code.claude.com/d"
-      And the watch source "https://code.claude.com/d" redirects to "https://code.claude.com/e"
-      And the watch source "https://code.claude.com/e" answers "end"
+      And the watch source "https://code.claude.com/c" redirects to "https://code.claude.com/b"
       When I read "https://code.claude.com/a" through the watch sources
       Then the watch reading is unreadable because "redirection refusée"
-      And the watch sources made 4 requests
+      And the watch sources made 3 requests
 
     Scenario: a redirect whose target cannot be parsed is refused, and not asked again
       Given the watch source "https://code.claude.com/a" redirects to "http://["

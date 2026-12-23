@@ -8,11 +8,7 @@ import type { Parsed, Tiers } from '../domain/maintain.js';
  * intent (a tag or a comment, a code span or a fence, a heading, an escape, a new line), so the text the operator reads
  * is the text the file holds. Titles and labels are checked against the form itself, when an intent is written.
  */
-const line = (max: number) =>
-  z
-    .string()
-    .max(max)
-    .regex(/^[A-Za-z][^\n\r<>`~#\\]*$/);
+const line = () => z.string().regex(/^[A-Za-z][^\n\r<>`~#\\]*$/);
 const id = () => z.string().regex(/^[a-z][a-z-]*$/);
 
 /**
@@ -41,14 +37,14 @@ function detectorOf() {
   const job = { id: id(), workflow: z.literal('watch.yml'), job: id() };
   return z.discriminatedUnion('failure', [
     z.strictObject({ ...job, failure: z.literal('record') }),
-    z.strictObject({ ...job, failure: z.literal('diagnose'), diagnosis: line(300) }),
+    z.strictObject({ ...job, failure: z.literal('diagnose'), diagnosis: line() }),
     z.strictObject({
       ...job,
       failure: z.literal('queue'),
       intent: z.strictObject({
-        title: line(80),
-        fields: z.record(z.string(), line(200)),
-        sections: z.record(z.string(), line(600)),
+        title: line(),
+        fields: z.record(z.string(), line()),
+        sections: z.record(z.string(), line()),
         evidence: z.string(),
       }),
     }),
