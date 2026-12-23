@@ -412,7 +412,7 @@ A failed review reserves nothing: once its cause is gone, its failed jobs can be
 - **A run that stopped.** Run its failed jobs again: what GitHub already serves is read first, and nothing is changed twice.
 - **What happened.** `gh api 'repos/cdeust/architect-os/deployments?task=release'` lists each change with its version and its reason.
 
-**Claude on call ([journal §423](design/journal/423.md)).** An incident is an issue labelled `incident`, opened by `github-actions[bot]` and assigned to you. There is one at a time for each source: the gate on `main` (`bands.yml`, each day) and the version users are on (`live.yml`, each day at 06:37 UTC, on a clean machine of each system). It holds the measure, the diagnosis of Claude with a link behind each claim, and the correction it proposes. You decide in its thread, from a phone too:
+**Claude on call ([journal §423](design/journal/423.md)).** An incident is an issue labelled `incident`, opened by `github-actions[bot]` and assigned to you. There is one at a time for each source: the gate on `main` (`bands.yml`, each day) and the version users are on (`live.yml`, each day at 06:37 UTC, on a clean machine of each system). It opens with the measure alone, before Claude is waited for. What Claude answers follows in the thread: its diagnosis, with a link behind each claim, and the correction it proposes. You decide in that thread, from a phone too:
 
 | You write or do                     | What follows                                                                                                                                              |
 | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -425,6 +425,7 @@ A failed review reserves nothing: once its cause is gone, its failed jobs can be
 - **A return you did not ask for.** When `bands.yml` starts one, the thread says what became of it.
 - **A refused decision.** A `/rollback` is about the version the thread said last. When users have left it since, by a return of the control bands or another decision, nothing changes and the answer says which version they are on: write `/rollback` again if you still want it. An edited comment starts nothing.
 - **A breach with no diagnosis.** The model did not answer yet, or the rate left a baseline that had never moved: the incident says the measure alone. A breach nobody explained is asked about again each day of the seven that are looked back on, the one asked the least first.
+- **A claim that was not looked up.** Each source is asked of GitHub once, however many claims rest on it, until half of the time of the job is spent. A claim GitHub did not answer for in time is listed by name under "What was not looked up": check it yourself.
 - **Change what Claude does on call.** Edit `.github/claude-oncall/oncall.md` in a pull request. No session writes it.
 - **The thread is public**, like the logs it quotes. A diagnosis with the shape of a credential is left out.
 

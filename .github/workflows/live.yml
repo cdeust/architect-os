@@ -1,7 +1,7 @@
 # The version users are on, tried again each day (docs/design/journal/423.md; the playbook, "Claude on call"). A script
 # without a model reads which version that is, release-try.yml installs it on a clean machine of each system, and the
-# answer of the machines is the measure. A new failure is explained by one session of Claude, which only reads, and an
-# incident is opened: the thread its owner decides in. The end of the failure is said in the same thread.
+# answer of the machines is the measure. A failure opens an incident at once, the thread its owner decides in. One session
+# of Claude, which only reads, then explains it there. The end of the failure is said in the same thread.
 name: live
 
 on:
@@ -204,12 +204,36 @@ jobs:
           path: ${{ steps.kept.outputs.file }}
           if-no-files-found: error
 
-  # The only job that writes: no model, and the thread alone.
+  # The failure is told as it was measured, before any model is asked: a session may last for hours, or give nothing.
   report:
     name: Report
-    needs: [read, judge, diagnose]
-    # Whatever became of the diagnosis: a failure nobody explained is still one.
+    needs: [read, judge]
     if: "!cancelled() && needs.judge.outputs.state != ''"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write # the thread
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Open the incident, or follow it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.read.outputs.tag }}
+          STATE: ${{ needs.judge.outputs.state }}
+          FAILURES: ${{ needs.judge.outputs.failures }}
+        run: python3 -I .github/claude-oncall/oncall.py live
+
+  # Whatever became of the session: the thread says what it answered, or that nobody explained the failure.
+  explain:
+    name: Explain
+    needs: [read, judge, diagnose, report]
+    if: "!cancelled() && needs.judge.outputs.news == 'true'"
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -230,20 +254,12 @@ jobs:
           artifact-ids: ${{ needs.diagnose.outputs.answer }}
           path: ${{ runner.temp }}/model-answer
           digest-mismatch: error
-      - name: Open the incident, or follow it
+      - name: Complete the incident
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.read.outputs.tag }}
           STATE: ${{ needs.judge.outputs.state }}
           FAILURES: ${{ needs.judge.outputs.failures }}
           ANSWER: ${{ runner.temp }}/model-answer/answer.json
-        run: python3 -I .github/claude-oncall/oncall.py live
-      # Whatever the answer of the model did to the step before, its size included: the failure is said without it.
-      - name: Say it without the explanation
-        if: failure()
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.read.outputs.tag }}
-          STATE: ${{ needs.judge.outputs.state }}
-          FAILURES: ${{ needs.judge.outputs.failures }}
+          MINUTES: '5' # the limit of this job: the look-ups end at half of it
         run: python3 -I .github/claude-oncall/oncall.py live

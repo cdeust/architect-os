@@ -1575,12 +1575,12 @@ const TREELESS: Record<string, string[]> = {
  * the shell that packs or installs a version with the Node it carries, and run no command of a package: a closed list too.
  */
 const READ_ONLY: Record<string, string[]> = {
-  'bands.yml': ['diagnose', 'report', 'returned'],
+  'bands.yml': ['diagnose', 'report', 'explain', 'returned'],
   'codebase-scan-part.yml': ['scan'],
   'codebase-scan-report.yml': ['validate', 'publish'],
   'release.yml': ['build'],
   'release-try.yml': ['install'],
-  'live.yml': ['read', 'judge', 'diagnose', 'report'],
+  'live.yml': ['read', 'judge', 'diagnose', 'report', 'explain'],
   'oncall.yml': ['decide', 'confirm', 'draft', 'learn'],
 };
 const PACKAGE_COMMAND = /(?:^|[\s;&|])(?:npm|npx|node)(?=\s)/m;

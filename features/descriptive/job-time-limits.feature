@@ -15,6 +15,7 @@ Feature: the time a job of the CI may take finds a hang, and never holds back wo
     Then the limits of the jobs outside the gate and the loop, in minutes, hold these durations ten times:
       | workflow               | job            | longest measured |
       | bands                  | detect         | 1.5              |
+      | bands                  | explain        | none yet         |
       | bands                  | hold           | none yet         |
       | bands                  | report         | none yet         |
       | bands                  | returned       | none yet         |
@@ -27,6 +28,7 @@ Feature: the time a job of the CI may take finds a hang, and never holds back wo
       | claude-review-request  | request        | 0.1              |
       | claude-security-review | budget         | 0.2              |
       | claude-security-review | publish        | 0.2              |
+      | live                   | explain        | none yet         |
       | live                   | judge          | none yet         |
       | live                   | read           | none yet         |
       | live                   | report         | none yet         |

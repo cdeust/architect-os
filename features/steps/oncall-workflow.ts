@@ -42,17 +42,16 @@ const promptsOf = (jobs: Jobs): string[] =>
 function assertAgrees(texts: Texts): void {
   const jobsOf = (file: keyof Texts): Jobs => (parse(texts[file]) as { jobs: Jobs }).jobs;
   const [bands, live, oncall, trial] = FILES.map(jobsOf) as [Jobs, Jobs, Jobs, Jobs];
-  const gate = 'ALERT GH_TOKEN READING REVERT ROLLBACK';
   assert.deepEqual(entriesOf(bands), [
-    ['report', 'gate', '', gate.replace('GH_', 'ANSWER GH_')],
-    ['report', 'gate', 'failure()', gate],
+    ['report', 'gate', '', 'ALERT GH_TOKEN READING'],
+    ['explain', 'gate', '', 'ALERT ANSWER GH_TOKEN MINUTES READING REVERT ROLLBACK'],
     ['returned', 'returned', '', 'GH_TOKEN PLAN RESULT ROLLBACK'],
   ]);
   assert.deepEqual(entriesOf(live), [
     ['read', 'version', '', 'GH_TOKEN'],
     ['judge', 'judge', '', 'GH_TOKEN TAG'],
-    ['report', 'live', '', 'ANSWER FAILURES GH_TOKEN STATE TAG'],
-    ['report', 'live', 'failure()', 'FAILURES GH_TOKEN STATE TAG'],
+    ['report', 'live', '', 'FAILURES GH_TOKEN STATE TAG'],
+    ['explain', 'live', '', 'ANSWER FAILURES GH_TOKEN MINUTES STATE TAG'],
   ]);
   assert.deepEqual(entriesOf(oncall), [
     ['decide', 'decide', '', 'GH_TOKEN'],
@@ -60,7 +59,10 @@ function assertAgrees(texts: Texts): void {
     ['draft', 'thread', '', 'GH_TOKEN'],
     ['learn', 'learn', '', 'ANSWER GH_TOKEN'],
   ]);
-  const taken = bands['report']?.steps?.find((step) => step.name === 'Take the answer of the session');
+  // The look-ups of the claims end before the job does: the script is told the limit GitHub holds the job to.
+  for (const { steps, 'timeout-minutes': limit } of [bands['explain']!, live['explain']!])
+    assert.equal(steps?.at(-1)?.env?.['MINUTES'], String(limit), 'the script has another limit than its job');
+  const taken = bands['explain']?.steps?.find((step) => step.name === 'Take the answer of the session');
   assert.equal(taken?.if, "needs.hold.result == 'success'");
   for (const prompt of [bands, live, oncall].flatMap(promptsOf))
     for (const file of ['oncall.md', 'lessons.md']) assert.ok(prompt.includes(`${FOLDER}/${file}`), file);
@@ -91,19 +93,18 @@ Then(
   },
 );
 
-const FALLBACK = '      - name: Say it without the explanation\n        if: failure()\n        env:\n';
 const CHANGES: Record<string, [keyof Texts, string, string]> = {
   'an answer of the diagnosis that was refused': [
     'bands.yml',
     "        if: needs.hold.result == 'success'\n",
     '',
   ],
-  'no report once the answer of the model stops it': ['live.yml', '        if: failure()\n', ''],
-  'the answer of the model in the report without it': [
+  'the answer of the model in the report that comes before it': [
     'live.yml',
-    FALLBACK,
-    `${FALLBACK}          ANSWER: \${{ runner.temp }}/model-answer/answer.json\n`,
+    '          FAILURES: ${{ needs.judge.outputs.failures }}\n        run: python3 -I .github/claude-oncall/oncall.py live\n',
+    '          FAILURES: ${{ needs.judge.outputs.failures }}\n          ANSWER: answer.json\n        run: python3 -I .github/claude-oncall/oncall.py live\n',
   ],
+  'a job that ends before the look-ups do': ['bands.yml', "MINUTES: '5' ", "MINUTES: '10' "],
   'a live version reported as a day of the gate': ['live.yml', 'oncall.py live', 'oncall.py gate'],
   'another name for the step that installs': [
     'release-try.yml',

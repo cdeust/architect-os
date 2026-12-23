@@ -25,6 +25,7 @@ Feature: which forge token a subprocess of a Claude session in CI can see
       | bands.yml                  | revert  | contents                     | no  |
       | bands.yml                  | rollback | contents deployments        | no  |
       | bands.yml                  | report  | issues                       | no  |
+      | bands.yml                  | explain | issues                       | no  |
       | bands.yml                  | returned | issues                      | no  |
       | claude-review.yml          | publish | pull-requests                | no  |
       | claude-review.yml          | attest  | attestations                 | no  |
@@ -33,6 +34,7 @@ Feature: which forge token a subprocess of a Claude session in CI can see
       | codebase-scan-part.yml     | report  | security-events              | no  |
       | codebase-scan-report.yml   | publish | security-events              | no  |
       | live.yml                   | report  | issues                       | no  |
+      | live.yml                   | explain | issues                       | no  |
       | oncall.yml                 | rollback | contents deployments        | no  |
       | oncall.yml                 | confirm | issues                       | no  |
       | oncall.yml                 | learn   | contents                     | no  |

@@ -37,7 +37,7 @@ def require(condition):
         raise ValueError("the owner request, target or proposal was refused")
 
 
-def api(path, body=None):
+def api(path, body=None, timeout=30):
     """Fixed endpoints and a JSON request on stdin. No branch, answer or file content as a command."""
     route = path if path == "graphql" else f"repos/{os.environ['GITHUB_REPOSITORY']}{path}"
     cmd = ["gh", "api", route]
@@ -53,7 +53,7 @@ def api(path, body=None):
             env["GH_TOKEN"] = os.environ["GH_TOKEN"]
         result = subprocess.run(
             cmd, input=json.dumps(body).encode() if body is not None else b"",
-            env=env, capture_output=True, timeout=30, check=True,
+            env=env, capture_output=True, timeout=timeout, check=True,
         )
     return json.loads(result.stdout)
 
