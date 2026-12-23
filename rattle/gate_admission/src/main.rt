@@ -1,0 +1,239 @@
+//! What the proof of the decisions is worth to the gate and to a merge, decided for every combination of what GitHub says.
+//!
+//! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount to over any
+//! number of receipts: nothing is judged or merged without the proof of the very commit. `main` is proved to write
+//! `specs.table` and nothing else. `rattle/tables/gate_admission.tsv` is that output, and `.github/claude/admit.py` and
+//! `tools/workflow-programs` read each decision from there (docs/design/journal/430.md).
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// Whether gate-linux judges what its producers made.
+#[derive(Clone, Copy)]
+pub enum Admission {
+    Admitted,
+    Refused,
+}
+
+/// What a verified receipt says of the gate run that a merge rests on.
+#[derive(Clone, Copy)]
+pub enum Receipt {
+    Accepted,
+    PassedOver,
+}
+
+/// Whether the decisions that a merge gives to main are proved together.
+#[derive(Clone, Copy)]
+pub enum Merge {
+    Proved,
+    /// The gate has to run on both together.
+    Stale,
+}
+
+/// How the producers of gate-linux ended. Only success counts.
+#[derive(Clone, Copy)]
+pub struct Producers {
+    /// Every lot of the functional suite.
+    suite: bool,
+    plan: bool,
+    /// Every lane of the mutation.
+    lanes: bool,
+    /// The proof of the decisions.
+    proof: bool,
+    /// The commit that was proved is the one that gate-linux judges.
+    same_commit: bool,
+}
+
+#[total]
+pub fn admission(it: Producers) -> Admission
+    ensures { result ≡ specs.admission it }
+{
+    if it.suite && it.plan && it.lanes && it.proof && it.same_commit { Admission::Admitted } else { Admission::Refused }
+}
+
+/// What a verified attestation holds.
+#[derive(Clone, Copy)]
+pub struct Answer {
+    /// The kind of the gate that requires the proof.
+    this_kind: bool,
+    /// Its repository, base, head, run and attempt are those of the merge, and both verdicts are green.
+    this_run: bool,
+    /// The gate of main signed it, in that attempt.
+    this_signer: bool,
+    /// It names the run that proved the decisions of the commit that was judged.
+    proof: bool,
+}
+
+#[total]
+pub fn receipt(it: Answer) -> Receipt
+    ensures { result ≡ specs.receipt it }
+{
+    if it.this_kind && it.this_run && it.this_signer && it.proof { Receipt::Accepted } else { Receipt::PassedOver }
+}
+
+/// The folder of the decisions at three commits: judged, the main it was judged against, and main now.
+#[derive(Clone, Copy)]
+pub struct Decisions {
+    /// The judged commit has not the decisions of the main it was judged against.
+    brings_decisions: bool,
+    /// Main has not the decisions of the main it was judged against.
+    main_moved: bool,
+}
+
+#[total]
+pub fn merge(it: Decisions) -> Merge
+    ensures { result ≡ specs.merge it }
+{
+    if it.brings_decisions && it.main_moved { Merge::Stale } else { Merge::Proved }
+}
+
+#[total]
+fn admission_name(it: Admission) -> &'static str
+    ensures { result.now ≡ specs.admission_name it }
+{
+    match it {
+        Admission::Admitted => "admitted",
+        Admission::Refused => "refused",
+    }
+}
+
+#[total]
+fn receipt_name(it: Receipt) -> &'static str
+    ensures { result.now ≡ specs.receipt_name it }
+{
+    match it {
+        Receipt::Accepted => "accepted",
+        Receipt::PassedOver => "passed_over",
+    }
+}
+
+#[total]
+fn merge_name(it: Merge) -> &'static str
+    ensures { result.now ≡ specs.merge_name it }
+{
+    match it {
+        Merge::Proved => "proved",
+        Merge::Stale => "stale",
+    }
+}
+
+struct AdmissionTable;
+
+impl Decision for AdmissionTable {
+    ghost name = { specs.admission_section.name };
+    ghost title = { specs.admission_section.title };
+    ghost columns = { 5 };
+    ghost answer = { specs.admission_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "admission\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "suite\tplan\tlanes\tproof\tsame_commit\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        5
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        admission_name(admission(Producers {
+            suite: cells[0],
+            plan: cells[1],
+            lanes: cells[2],
+            proof: cells[3],
+            same_commit: cells[4],
+        }))
+    }
+}
+
+struct ReceiptTable;
+
+impl Decision for ReceiptTable {
+    ghost name = { specs.receipt_section.name };
+    ghost title = { specs.receipt_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.receipt_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "receipt\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "this_kind\tthis_run\tthis_signer\tproof\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        receipt_name(receipt(Answer {
+            this_kind: cells[0],
+            this_run: cells[1],
+            this_signer: cells[2],
+            proof: cells[3],
+        }))
+    }
+}
+
+struct MergeTable;
+
+impl Decision for MergeTable {
+    ghost name = { specs.merge_section.name };
+    ghost title = { specs.merge_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.merge_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "merge\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "brings_decisions\tmain_moved\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        merge_name(merge(Decisions {
+            brings_decisions: cells[0],
+            main_moved: cells[1],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<AdmissionTable>(&mut text);
+    push_table::<ReceiptTable>(&mut text);
+    push_table::<MergeTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

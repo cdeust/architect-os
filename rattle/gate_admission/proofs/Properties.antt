@@ -1,0 +1,80 @@
+-- What the gate and a merge rest on. The build fails if an edit of `specs` breaks one of these.
+
+from Rattle.gate_admission.specs use admission, has_receipt, is_accepted, merge, receipt
+from Rattle.gate_admission.types use
+    Accepted, Admitted, Answer, Decisions, PassedOver, Producers, Proved, Refused, Stale
+from Rattle.row_rules.specs use Somewhere
+from Rattle.row_rules.specs.Lemmas.Rows use found_somewhere, somewhere_is_found
+from std.Bool use false, true
+from std.List use List, []
+from std.Logic use ◌⊎◌
+from std.Path use refl, ◌≡◌
+
+-- gate-linux judges exactly when all its producers succeeded and the proof is that of its commit.
+pub admitted_has_all : (it : Producers)
+    → admission it ≡ Admitted
+    → (it.suite ≡ true) × (it.plan ≡ true) × (it.lanes ≡ true) × (it.proof ≡ true)
+      × (it.same_commit ≡ true)
+admitted_has_all it is = grind_qf
+
+pub all_is_admitted : (it : Producers)
+    → it.suite ≡ true
+    → it.plan ≡ true
+    → it.lanes ≡ true
+    → it.proof ≡ true
+    → it.same_commit ≡ true
+    → admission it ≡ Admitted
+all_is_admitted it suite plan lanes proof same_commit = grind_qf
+
+-- Nothing makes up for a proof that is missing, or that is of another commit.
+pub without_the_proof_is_refused : (it : Producers)
+    → (it.proof ≡ false) ⊎ (it.same_commit ≡ false)
+    → admission it ≡ Refused
+without_the_proof_is_refused it missing = grind_qf
+
+-- A receipt is accepted exactly when each of the four holds.
+pub accepted_has_all : (it : Answer)
+    → receipt it ≡ Accepted
+    → (it.this_kind ≡ true) × (it.this_run ≡ true) × (it.this_signer ≡ true) × (it.proof ≡ true)
+accepted_has_all it is = grind_qf
+
+pub all_is_accepted : (it : Answer)
+    → it.this_kind ≡ true
+    → it.this_run ≡ true
+    → it.this_signer ≡ true
+    → it.proof ≡ true
+    → receipt it ≡ Accepted
+all_is_accepted it kind run signer proof = grind_qf
+
+-- One from before the proof was required, whatever it says, is not.
+pub of_another_kind_is_passed_over : (it : Answer) → it.this_kind ≡ false → receipt it ≡ PassedOver
+of_another_kind_is_passed_over it other = grind_qf
+
+-- Over any number of answers: the run has its receipt exactly when one of them is accepted.
+pub received_was_accepted : (answers : List Answer)
+    → has_receipt answers ≡ true
+    → Somewhere is_accepted answers
+received_was_accepted answers is = found_somewhere is_accepted answers is
+
+pub accepted_is_received : (answers : List Answer)
+    → Somewhere is_accepted answers
+    → has_receipt answers ≡ true
+accepted_is_received answers somewhere = somewhere_is_found is_accepted answers somewhere
+
+pub without_an_answer_is_none : has_receipt [] ≡ false
+without_an_answer_is_none = refl
+
+-- What a merge gives to main was proved: it is what was judged, or what main has already.
+pub proved_is_judged_or_main : (it : Decisions)
+    → merge it ≡ Proved
+    → (it.main_moved ≡ false) ⊎ (it.brings_decisions ≡ false)
+proved_is_judged_or_main it is = grind_qf
+
+-- Only two changes that nobody proved together wait: every other merge goes on, however far main has moved.
+pub stale_is_both : (it : Decisions)
+    → merge it ≡ Stale
+    → (it.brings_decisions ≡ true) × (it.main_moved ≡ true)
+stale_is_both it is = grind_qf
+
+pub both_is_stale : (it : Decisions) → it.brings_decisions ≡ true → it.main_moved ≡ true → merge it ≡ Stale
+both_is_stale it brings moved = grind_qf

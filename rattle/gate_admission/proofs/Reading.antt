@@ -1,0 +1,78 @@
+-- The callers get each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.gate_admission.specs use
+    admission, admission_cells, admission_name, admission_of, admission_section, merge, merge_cells,
+    merge_name, merge_of, merge_section, receipt, receipt_cells, receipt_name, receipt_of,
+    receipt_section, table
+from Rattle.gate_admission.types use
+    Accepted, Admission, Admitted, Answer, Decisions, Merge, PassedOver, Producers, Proved, Receipt,
+    Refused, Stale
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+admission_name_fits : (it : Admission) → is_in_line (admission_name it) ≡ true
+admission_name_fits Admitted = refl
+admission_name_fits Refused = refl
+
+receipt_name_fits : (it : Receipt) → is_in_line (receipt_name it) ≡ true
+receipt_name_fits Accepted = refl
+receipt_name_fits PassedOver = refl
+
+merge_name_fits : (it : Merge) → is_in_line (merge_name it) ≡ true
+merge_name_fits Proved = refl
+merge_name_fits Stale = refl
+
+admission_fits : Fits admission_section
+admission_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      admission_name_fits (admission (admission_of cells)))
+
+receipt_fits : Fits receipt_section
+receipt_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      receipt_name_fits (receipt (receipt_of cells)))
+
+merge_fits : Fits merge_section
+merge_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      merge_name_fits (merge (merge_of cells)))
+
+pub reads_admission : (it : Producers)
+    → read admission_section.name (admission_cells it) table
+      ≡ some (admission_name (admission it))
+reads_admission it =
+    reads_back
+      []
+      admission_section
+      [ receipt_section, merge_section ]
+      (admission_cells it)
+      tt
+      admission_fits refl
+
+pub reads_receipt : (it : Answer)
+    → read receipt_section.name (receipt_cells it) table
+      ≡ some (receipt_name (receipt it))
+reads_receipt it =
+    reads_back
+      [ admission_section ]
+      receipt_section
+      [ merge_section ]
+      (receipt_cells it)
+      ((refl, admission_fits), tt)
+      receipt_fits refl
+
+pub reads_merge : (it : Decisions)
+    → read merge_section.name (merge_cells it) table
+      ≡ some (merge_name (merge it))
+reads_merge it =
+    reads_back
+      [ admission_section, receipt_section ]
+      merge_section
+      []
+      (merge_cells it)
+      ((refl, admission_fits), ((refl, receipt_fits), tt))
+      merge_fits refl

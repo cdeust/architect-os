@@ -1,7 +1,10 @@
 Feature: The decisions of rattle/ are proved in the gate, and a table that is not proved does not pass (journal §430)
   The proof itself takes minutes, on the machine of the job. Here a stand-in for Bazel gives each answer that the script
-  has to act on, and git, curl and GitHub are replaced too: nothing is fetched. A script that let pass a failed proof, a
-  table that differs, a checker that accepts a weakened program or a record that a pull request left would fail here.
+  has to act on, and curl and GitHub are replaced too: nothing is fetched. A script that let pass a failed proof, a table
+  that differs, a checker that accepts a weakened program or a record that a pull request left would fail here.
+
+  Two commits are read, as in the gate. The one that judges, main there, brings the script, what it reads and the
+  toolchains that it takes. The one that is judged brings the programs, and nothing that decides on them.
 
   Scenario: proved programs that print their tables pass, and nothing is left behind
     When the proof runs
@@ -14,25 +17,58 @@ Feature: The decisions of rattle/ are proved in the gate, and a table that is no
     Then it exits 1, says "<said>" and leaves no record
 
     Examples:
-      | case                                       | said                                                    |
-      | a proof fails                              | Checking the theorem of //alpha:alpha failed            |
-      | a program prints another table             | rattle/tables/alpha.tsv is not what rattle/alpha prints |
-      | a table has no program                     | gamma                                                   |
-      | a program has no table                     | and its tables are                                      |
-      | a weakened set is accepted                 | Rattle did not refuse alpha/src/main.rt                 |
-      | one program of a weakened set is accepted  | Rattle did not refuse beta/src/main.rt                  |
-      | a weakened set is refused at another place | Rattle did not refuse alpha/src/main.rt                 |
-      | the build of a weakened set breaks         | Rattle did not refuse alpha/src/main.rt                 |
-      | a weakened set no longer applies           | hunk FAILED                                             |
-      | a weakened set names no file               | does not say which files are to be refused              |
-      | the compiler is not the pinned one         | the pinned file changed                                 |
-      | a pin is empty                             | bazel.sha256 must be a text that is not empty           |
-      | the system is not Linux                    | not Darwin x86_64                                       |
-      | the machine is not x86-64                  | not Linux aarch64                                       |
-      | a table is a link                          | rattle/tables/alpha.tsv has the mode 120000             |
-      | an input is a commit of another repository | rattle/gamma has the mode 160000                        |
-      | a file is not in the commit                | ?? rattle/alpha/proofs/New.antt                         |
-      | a file is not that of the commit           | M rattle/alpha/src/main.rt                              |
+      | case                                                      | said                                                             |
+      | a proof fails                                             | Checking the theorem of //alpha:alpha failed                     |
+      | a program prints another table                            | rattle/tables/alpha.tsv is not what rattle/alpha prints          |
+      | a table has no program                                    | gamma                                                            |
+      | a program has no table                                    | and its tables are                                               |
+      | a weakened set is accepted                                | Rattle did not refuse alpha/src/main.rt                          |
+      | one program of a weakened set is accepted                 | Rattle did not refuse beta/src/main.rt                           |
+      | a weakened set is refused at another place                | Rattle did not refuse alpha/src/main.rt                          |
+      | the build of a weakened set breaks                        | Rattle did not refuse alpha/src/main.rt                          |
+      | a weakened set no longer applies                          | hunk FAILED                                                      |
+      | a weakened set names no file                              | does not say which files are to be refused                       |
+      | the compiler is not the pinned one                        | the pinned file changed                                          |
+      | a pin is empty                                            | bazel.sha256 must be a text that is not empty                    |
+      | the toolchain is not one of the judge                     | the first toolchain of rattle/pins.json is not one that main has |
+      | the toolchain of the judge comes second                   | the first toolchain of rattle/pins.json is not one that main has |
+      | the modules are not those of the toolchain                | rattle/MODULE.bazel is not that of the toolchain                 |
+      | the digests of the modules are not those of the toolchain | rattle/MODULE.bazel.lock is not that of the toolchain            |
+      | a program does without its proof                          | rattle/alpha/BUILD.bazel must be                                 |
+      | a program is given an axiom                               | rattle/alpha/BUILD.bazel must be                                 |
+      | what the programs share does without its proof            | rattle/common/BUILD.bazel must be                                |
+      | a program has no build file                               | rattle/beta/BUILD.bazel must be                                  |
+      | a file sets options of Bazel                              | rattle/.bazelrc, of the mode 100644, is not a file               |
+      | a file has no place in the folder                         | rattle/alpha/tool.bzl, of the mode 100644, is not a file         |
+      | a file is beside the crates                               | rattle/BUILD.bazel, of the mode 100644, is not a file            |
+      | the system is not Linux                                   | not Darwin x86_64                                                |
+      | the machine is not x86-64                                 | not Linux aarch64                                                |
+      | a table is a link                                         | rattle/tables/alpha.tsv, of the mode 120000, is not a file       |
+      | an input is a commit of another repository                | rattle/gamma, of the mode 160000, is not a file                  |
+      | a file is not in the commit                               | ?? rattle/alpha/proofs/New.antt                                  |
+      | a file is not that of the commit                          | M rattle/alpha/src/main.rt                                       |
+
+  Scenario Outline: a commit does not judge itself: a program is not proved, and the commit brings <file>
+    Another run has left a record of its files, which such a file would believe.
+    When a program is not proved, in a commit that brings <file>
+    Then it exits 1, says "Checking the theorem of //alpha:alpha failed" and leaves no record
+
+    Examples:
+      | file                            |
+      | another prove.sh                |
+      | another record.py               |
+      | another reader of the tables    |
+      | a table that keeps every record |
+
+  Scenario Outline: the folder of the first parent is empty when that parent <has>
+    The resolver compares it with main before a merge: a proof says nothing of decisions that main got since.
+    When the proof runs on a commit whose first parent <has>
+    Then it gives the folder of the commit, and none for its parent
+
+    Examples:
+      | has                |
+      | has no such folder |
+      | is missing         |
 
   Scenario: nothing of the working directory is imported
     A pull request could plant a module that names its files as main names others, or that calls any download the pinned one.
@@ -41,8 +77,8 @@ Feature: The decisions of rattle/ are proved in the gate, and a table that is no
 
   Scenario Outline: what a run of main proved is not proved again: <case>
     When the proof runs on GitHub, and <case>
-    Then it exits 0 and says "rattle: a run of main has proved these very files"
-    And it asked GitHub alone, and gives the commit without a record
+    Then it exits 0 and says "rattle: the run 7 of main has proved these very files"
+    And it asked GitHub alone, and gives that run and the commit, without a record
 
     Examples:
       | case                                                  |
@@ -57,7 +93,7 @@ Feature: The decisions of rattle/ are proved in the gate, and a table that is no
     Any run can leave an artifact of any name. What a request would say is not asked once the answer is known.
     When the proof runs on GitHub, and <case>
     Then it exits 0 and says "rattle: every program proved"
-    And it gives the commit and the name of its record, for which it asked GitHub
+    And it gives its own run, the commit and the name of its record, for which it asked GitHub
     And it asked GitHub for <pages> pages
 
     Examples:
@@ -68,6 +104,8 @@ Feature: The decisions of rattle/ are proved in the gate, and a table that is no
       | a pull request from main left the record    | 3     |
       | another workflow of main left the record    | 3     |
       | the proof of that run failed                | 5     |
+      | that run did not prove either               | 5     |
+      | that run failed after its proof             | 5     |
       | that run has no job of the proof            | 5     |
       | the proof of that run has not ended         | 5     |
       | that run proved another program             | 5     |
@@ -80,20 +118,39 @@ Feature: The decisions of rattle/ are proved in the gate, and a table that is no
 
   Scenario: each file that can change the answer changes the name of the record
     Then the record has another name after a change of each of these:
-      | alpha/proofs/Lib.antt    |
-      | alpha/src/main.rt        |
-      | weakened/rule.patch      |
-      | tables/alpha.tsv         |
-      | pins.json                |
-      | prove.sh                 |
-      | record.py                |
-      | the reader of the tables |
-      | the mode of a file       |
-      | a new file               |
+      | alpha/proofs/Lib.antt                    |
+      | alpha/src/main.rt                        |
+      | weakened/rule.patch                      |
+      | tables/alpha.tsv                         |
+      | pins.json                                |
+      | prove.sh                                 |
+      | record.py                                |
+      | the mode of a file                       |
+      | a new file                               |
+      | pins.json of the judge                   |
+      | prove.sh of the judge                    |
+      | record.py of the judge                   |
+      | tables/proof_record.tsv of the judge     |
+      | .github/claude/decisions.py of the judge |
 
   Scenario: the committed folder holds a program for each table, and weakened sets that name every program
     Then each program of rattle/ has its table, each table its program, and each program is in three weakened sets
     And each crate that the programs share is in two weakened sets of its own
+    And the proof knows every file of the committed folder, its toolchain and its build files
+
+  Scenario Outline: a copy of the committed pins <fault> is refused
+    Then the committed pins of the toolchain have the form that the proof reads
+    And a copy of the pins <fault> is refused
+
+    Examples:
+      | fault                              |
+      | without a toolchain                |
+      | that fetches over HTTP             |
+      | that names a branch of Rattle      |
+      | without the digest of the compiler |
+      | with a short digest                |
+      | without the digest of the lock     |
+      | with a field that nothing reads    |
 
   Scenario: the scripts of the CI read every line of the committed tables, by the rule the programs prove
     A fact that costs a request is a function. It is asked only when the facts before it leave more than one answer.
@@ -122,6 +179,13 @@ Feature: The decisions of rattle/ are proved in the gate, and a table that is no
     Examples:
       | fault                                                        |
       | that a pull request may leave out of its own judgement       |
+      | that does not run for a change of what judges                |
+      | that judges with the files of the judged commit              |
+      | that judges with the files of a branch                       |
+      | that runs the script of the judged commit                    |
+      | that reads the judged commit without its parent              |
+      | that keeps the token in the judged repository                |
+      | that does not name the run that proved                       |
       | that takes an input                                          |
       | that names the commit of the event and not the one it proved |
       | with another permission                                      |
