@@ -116,9 +116,6 @@ export interface ProgramRefusal {
   readonly reason: string;
 }
 
-/** Ce qu'un programme peut peser : au-delà, il est refusé par son nom plutôt que lu sans borne. */
-export const PROGRAM_BYTES_MAX = 64 * 1024 * 1024;
-
 /**
  * Les quatre premiers octets d'un exécutable natif, liste fermée : Mach-O 32 et 64 bits dans les deux ordres d'octets,
  * binaire universel dans les deux ordres, ELF. Tout le reste (script `#!`, texte, fichier vide ou de moins de quatre
@@ -140,7 +137,7 @@ const NATIVE_MAGIC: readonly string[] = [
  * d'autres pour jouer une erreur après l'ouverture, qu'aucun fichier ordinaire ne provoque à la demande.
  */
 export interface ProgramIo {
-  readonly fstatSync: (fd: number) => { isFile(): boolean };
+  readonly fstatSync: (fd: number) => { readonly size: number; isFile(): boolean };
   readonly readSync: (fd: number, buffer: Buffer, offset: number, length: number, position: null) => number;
 }
 
@@ -152,10 +149,11 @@ interface ProgramBytes {
 
 /**
  * Lit le programme en entier par le descripteur `fd`, une fois : ses quatre premiers octets et le SHA-256 de tout ce
- * qui est lu sont ceux des mêmes octets. `undefined` dès que plus de `PROGRAM_BYTES_MAX` octets sont lus : la borne est
- * comptée sur la lecture, pas sur une taille annoncée, qu'une écriture pendant la lecture dépasserait.
+ * qui est lu sont ceux des mêmes octets. Un programme pèse ce qu'il pèse : la lecture s'arrête à la taille qu'il avait à son
+ * ouverture (`size`), et `undefined` dit qu'il l'a dépassée. Un fichier qu'un autre processus allonge sans fin ne fait
+ * donc pas lire l'hôte sans fin.
  */
-function programBytes(fd: number, io: ProgramIo): ProgramBytes | undefined {
+function programBytes(fd: number, size: number, io: ProgramIo): ProgramBytes | undefined {
   const hash = createHash('sha256');
   const chunk = Buffer.alloc(64 * 1024);
   let magic = '';
@@ -164,7 +162,7 @@ function programBytes(fd: number, io: ProgramIo): ProgramBytes | undefined {
     const read = io.readSync(fd, chunk, 0, chunk.length, null);
     if (read === 0) return { magic, sha256: hash.digest('hex') };
     total += read;
-    if (total > PROGRAM_BYTES_MAX) return undefined;
+    if (total > size) return undefined;
     if (magic === '') magic = chunk.toString('hex', 0, Math.min(read, 4));
     hash.update(chunk.subarray(0, read));
   }
@@ -179,7 +177,7 @@ const UNREADABLE = 'its program cannot be read';
  *    graphie.
  * 2. Il est ouvert une seule fois, en lecture, sans suivre de lien ni attendre (`O_NOFOLLOW`, `O_NONBLOCK` : un tube
  *    nommé posé là ne suspend pas l'hôte), et tout ce qui suit est jugé sur ce descripteur : un fichier ordinaire, lu
- *    en entier, `PROGRAM_BYTES_MAX` octets au plus. Une erreur de `fstat` ou de la lecture après l'ouverture est le
+ *    en entier, et refusé s'il grandit pendant qu'il est lu. Une erreur de `fstat` ou de la lecture après l'ouverture est le
  *    même refus nommé que celle de l'ouverture, jamais une erreur brute.
  * 3. Ses premiers octets sont ceux d'un exécutable natif (`NATIVE_MAGIC`) : sinon `API_KEY_COMMAND_NOT_NATIVE`. Ce
  *    n'est pas une frontière, c'est un garde-fou pour l'opérateur : un script épinglé lancerait un interprète que
@@ -228,11 +226,12 @@ function openedProgramRefusal(
   sha256: string,
   io: ProgramIo,
 ): ProgramRefusal | undefined {
-  if (!io.fstatSync(fd).isFile())
+  const opened = io.fstatSync(fd);
+  if (!opened.isFile())
     return { code: 'API_KEY_COMMAND_REFUSED', reason: 'its program is not a regular file' };
-  const bytes = programBytes(fd, io);
+  const bytes = programBytes(fd, opened.size, io);
   if (bytes === undefined)
-    return { code: 'API_KEY_COMMAND_REFUSED', reason: 'its program is larger than 64 MiB' };
+    return { code: 'API_KEY_COMMAND_REFUSED', reason: 'its program grew while it was read' };
   if (!NATIVE_MAGIC.includes(bytes.magic))
     return {
       code: 'API_KEY_COMMAND_NOT_NATIVE',

@@ -14,7 +14,7 @@ import {
   type PassRepository,
 } from './pass-commit.js';
 import { passChangedPaths } from './git-worktree.js';
-import { hostGit } from './tree-fingerprint.js';
+import { hostGit, NO_TIME_LIMIT } from './tree-fingerprint.js';
 
 const WHAT = 'le commit de la passe';
 
@@ -32,8 +32,8 @@ function blobSize(): RegExp {
   return /^([0-9a-f]{40}) blob (0|[1-9][0-9]*)$/;
 }
 
-/** Le dépôt du worktree que `root` rend ; chaque appel git est borné à `timeoutMs`. */
-export function gitPassRepository(root: () => string, timeoutMs = 60_000): PassRepository {
+/** Le dépôt du worktree que `root` rend . */
+export function gitPassRepository(root: () => string, timeoutMs = NO_TIME_LIMIT): PassRepository {
   const git = (call: readonly string[], own: Readonly<Record<string, string>> = {}): string =>
     hostGit(WHAT, root(), call, machineIndependentGitEnvironment(own), timeoutMs).toString('utf8');
   /** Une empreinte de 40 chiffres hexadécimaux, ou l'échec de l'appel. */

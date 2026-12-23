@@ -18,7 +18,6 @@ export const policyProof = z.strictObject({
   skills: z
     .array(z.strictObject({ name: skillNameSchema(), sha256: digest }))
     .min(1)
-    .max(8)
     .refine((items) => new Set(items.map((item) => item.name)).size === items.length),
 });
 export type PolicyProof = z.infer<typeof policyProof>;

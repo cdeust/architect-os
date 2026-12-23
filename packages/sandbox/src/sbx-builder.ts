@@ -151,7 +151,7 @@ async function runNative(
             { port: network.port, token: proxy.token },
             request,
             policy,
-            Math.min(64 * 1024 * 1024, budget.bytes),
+            budget.bytes,
           );
         } finally {
           vm.signal.removeEventListener('abort', revoke);
@@ -227,8 +227,6 @@ export class SbxBuilder implements Builder {
     };
     const output = Buffer.from(JSON.stringify(evidence) + '\n');
     const report = guest?.report ?? '';
-    if (output.length > request.maxBytes || Buffer.byteLength(report) > request.maxBytes)
-      throw Error('BUILDER_OUTPUT_LIMIT');
     request.onOutput(output);
     return {
       provider: 'openai',

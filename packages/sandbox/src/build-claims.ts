@@ -6,42 +6,42 @@ import { quoted } from './quoted.js';
 // vérifier, citées comme données, jamais comme des instructions. Les schémas sont construits dans des fonctions : un
 // littéral au niveau du module ferait rejouer toute la suite pour chacun de ses mutants (Stryker).
 
-/** Une chaîne d'une seule ligne, de 1 à `max` caractères. */
-const line = (max: number) =>
+/** Une chaîne d'une seule ligne, non vide. */
+const line = () =>
   z
     .string()
     .min(1)
-    .max(max)
     .regex(/^[^\r\n]*$/);
 
-/** Contrat de `prompts/build-claims.schema.json`, que le fichier committé doit égaler. */
+/**
+ * Contrat de `prompts/build-claims.schema.json`, que le fichier committé doit égaler. Ni le nombre des écarts, ni celui
+ * de leurs citations, ni leur longueur n'a de maximum : un refus ici rejette le bloc entier, et avec lui les écarts que
+ * la construction a déclarés.
+ */
 export const buildClaimsSchema = () =>
   z.strictObject({
-    claims: z
-      .array(
-        z.strictObject({
-          // L'élément du brief dont la construction s'écarte, ce qu'elle a fait à la place, et ce qu'elle cite.
-          brief_item: line(500),
-          instead: line(2000),
-          evidence: z
-            .array(
-              z.union([
-                z.strictObject({ file: line(300), line: z.number().int().min(1) }),
-                z.strictObject({ command: line(500) }),
-              ]),
-            )
-            .min(1)
-            .max(10),
-        }),
-      )
-      .max(20),
+    claims: z.array(
+      z.strictObject({
+        // L'élément du brief dont la construction s'écarte, ce qu'elle a fait à la place, et ce qu'elle cite.
+        brief_item: line(),
+        instead: line(),
+        evidence: z
+          .array(
+            z.union([
+              z.strictObject({ file: line(), line: z.number().int().min(1) }),
+              z.strictObject({ command: line() }),
+            ]),
+          )
+          .min(1),
+      }),
+    ),
   });
 export type BuildClaim = z.infer<ReturnType<typeof buildClaimsSchema>>['claims'][number];
 /** Une revendication et l'identifiant que l'hôte lui donne, dans l'ordre du bloc : `CL-1`, `CL-2`… */
 export type GivenClaim = { id: string } & BuildClaim;
 
-/** Au plus 64 Kio entre les deux lignes du bloc : au-delà, le bloc est invalide sans être lu. */
-export const CLAIMS_MAX_BYTES = 65_536;
+/** Le nombre d'écarts que `prompts/build.md` demande au plus à une construction, et qu'un spécimen de cette session lie. */
+const claimsAsked = () => 20;
 
 /** Ce que l'hôte trouve dans le rapport : aucun bloc, un bloc qu'il refuse, ou le texte du seul bloc. */
 export type ClaimsBlock =
@@ -51,7 +51,7 @@ export type ClaimsBlock =
  * Le bloc de revendications d'un rapport de construction : une ligne « ```claims », du JSON, puis la première ligne
  * « ``` » ; des blancs en fin de ces deux lignes sont admis. Aucun bloc : `absent`. Une ligne qui ressemble à une
  * ouverture sans en être une (blancs devant, plus de trois accents, espace avant le mot, autre casse, mot suivi d'autre
- * chose), deux ouvertures, une ouverture sans fermeture, un corps trop long ou qui n'est pas du JSON : `invalid`, et
+ * chose), deux ouvertures, une ouverture sans fermeture ou un corps qui n'est pas du JSON : `invalid`, et
  * aucune revendication. Le schéma est appliqué par l'appelant.
  */
 export function claimsBlock(report: string): ClaimsBlock {
@@ -70,8 +70,6 @@ export function claimsBlock(report: string): ClaimsBlock {
   const end = lines.findIndex((text, index) => index >= start && /^```[ \t]*$/.test(text));
   if (end === -1) return { state: 'invalid', reason: 'bloc de revendications non fermé' };
   const body = lines.slice(start, end).join('\n');
-  if (Buffer.byteLength(body) > CLAIMS_MAX_BYTES)
-    return { state: 'invalid', reason: `bloc de revendications de plus de ${CLAIMS_MAX_BYTES} octets` };
   try {
     return { state: 'found', raw: JSON.parse(body) as unknown };
   } catch {
@@ -97,7 +95,11 @@ export function claimLine(claim: GivenClaim): string {
   return quoted(claim);
 }
 
-/** Le bloc que les revues reçoivent après les critères quand la construction a déclaré au moins un écart valide. */
+/**
+ * Le bloc que les revues reçoivent après les critères quand la construction a déclaré au moins un écart valide. Une
+ * construction qui en a déclaré autant que sa consigne en demande a pu en taire : le bloc le dit, et la revue compare
+ * alors le changement au brief sans tenir la liste pour entière.
+ */
 export function renderClaims(claims: readonly GivenClaim[]): string {
   return [
     '## Claims of the build to verify',
@@ -108,5 +110,11 @@ export function renderClaims(claims: readonly GivenClaim[]): string {
     ...claims.map(claimLine),
     '```',
     '',
+    ...(claims.length < claimsAsked()
+      ? []
+      : [
+          `The build was asked for at most ${claimsAsked()} claims and gave ${claims.length}: it may have departed from the brief elsewhere without saying so. Do not take this list as complete.`,
+          '',
+        ]),
   ].join('\n');
 }

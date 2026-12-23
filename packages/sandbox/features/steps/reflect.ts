@@ -255,6 +255,39 @@ Given('the base of errors before the reflection holds {int} technique entries', 
   };
 });
 
+const entriesOf = (r: Reflect) => (r.base as { entries: Record<string, unknown>[] }).entries;
+
+Given(
+  'the entry {string} of the base before the reflection was retired because {string}',
+  function (id: string, why: string) {
+    entriesOf(reflectOf(this)).find((entry) => entry['id'] === id)!['retired'] = why;
+  },
+);
+
+Given(
+  'the base of errors before the reflection holds {int} technique entries, of which {string} are tagged {string}, {string} is tagged {string} and {string} is retired',
+  function (count: number, ids: string, tag: string, other: string, otherTag: string, retired: string) {
+    const r = reflectOf(this);
+    r.base = {
+      version: 1,
+      reflected: ['old'],
+      provenance: provenanceOf(['old']),
+      entries: Array.from({ length: count }, (_, i) => technique(i + 1, ['old'])),
+    };
+    for (const entry of entriesOf(r)) {
+      if (ids.split(' ').includes(entry['id'] as string)) entry['tags'] = [tag];
+      if (entry['id'] === other) entry['tags'] = [otherTag];
+      if (entry['id'] === retired) entry['retired'] = 'gone';
+    }
+  },
+);
+
+Given('the step file of the reflected step is tagged {string}', function (tag: string) {
+  const r = reflectOf(this);
+  r.stepFile['tags'] = [tag];
+  publish(r);
+});
+
 Given('the reflection session proposes:', function (output: string) {
   reflectOf(this).script.stream = [assistant, result(JSON.parse(output))];
 });
@@ -340,17 +373,6 @@ const SETUPS: Record<string, (r: Reflect) => void> = {
     void (r.baseText = '{"version":2,"reflected":[],"provenance":[],"entries":[]}\n'),
   'the step already reflected': (r) =>
     void (r.base = { version: 1, reflected: ['demo'], provenance: provenanceOf(['demo']), entries: [] }),
-  'a base with 4096 reflected steps': (r) => {
-    const steps = Array.from({ length: 4096 }, (_, i) => `s${i}`);
-    r.base = { version: 1, reflected: steps, provenance: provenanceOf(steps), entries: [] };
-  },
-  'a base of 64 entries': (r) =>
-    void (r.base = {
-      version: 1,
-      reflected: ['old'],
-      provenance: provenanceOf(['old']),
-      entries: Array.from({ length: 64 }, (_, i) => technique(i + 1, ['old'])),
-    }),
   'no brief in the step folder': (r) => void delete r.files['brief.md'],
   'no step file in the step folder': (r) => void delete r.files['step.json'],
   'no record in the step folder': (r) => void delete r.files['record.json'],
@@ -513,6 +535,30 @@ Then(
   },
 );
 
+const entryWritten = (r: Reflect, id: string) => {
+  const entry = writtenBase(r).entries.find((e) => e.id === id);
+  assert.ok(entry, `no entry ${id}`);
+  return entry;
+};
+
+Then(
+  'the entry {string} of the base written by the reflection is seen in {int} steps, the last one {string}',
+  function (id: string, count: number, last: string) {
+    const { seen } = entryWritten(reflectOf(this), id);
+    assert.equal(seen.length, count);
+    assert.equal(seen.at(-1), last);
+  },
+);
+
+Then(
+  'the entry {string} of the base written by the reflection is in use, seen in {string}',
+  function (id: string, seen: string) {
+    const entry = entryWritten(reflectOf(this), id);
+    assert.deepEqual(entry.seen, seen.split(' '));
+    assert.equal('retired' in entry, false);
+  },
+);
+
 Then(
   'against the steps {string}, both refused, the base written by the reflection has the defect {string}',
   function (steps: string, defect: string) {
@@ -574,6 +620,24 @@ Then('the reflection material holds the kept verdict of {string}', function (rev
   assert.deepEqual(blockOf(call(r).brief, 'Record of the step'), JSON.parse(r.files['record.json']!));
 });
 
+Then(
+  'the reflection material gives {int} entries of the base, without {string}',
+  function (count: number, absent: string) {
+    const ids = (blockOf(call(reflectOf(this)).brief, 'Base of errors') as { id: string }[]).map(
+      ({ id }) => id,
+    );
+    assert.equal(ids.length, count);
+    assert.deepEqual(
+      absent.split(' ').filter((id) => ids.includes(id)),
+      [],
+    );
+  },
+);
+
+Then('the reflection material says {string}', function (sentence: string) {
+  assert.ok(call(reflectOf(this)).brief.split('\n').includes(sentence));
+});
+
 Then('the reflection material holds the kept output of the check {string}', function (check: string) {
   const r = reflectOf(this);
   assert.deepEqual(blockOf(call(r).brief, 'Failed checks'), {
@@ -609,6 +673,7 @@ Then('every heading of the reflection material is one the host writes', function
     '## Kept verdicts',
     '## Failed checks',
     '## Base of errors',
+    '## The whole base',
   ]);
 });
 

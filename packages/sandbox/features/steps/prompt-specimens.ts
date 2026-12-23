@@ -494,8 +494,12 @@ const SPECIMEN_EDITS: Record<string, (f: Record<string, any>) => unknown> = {
   'an effort of low': (f) => (review(f)['effort'] = 'low'),
   'an effort of xhigh': (f) => (review(f)['effort'] = 'xhigh'),
   'an effort of max': (f) => (review(f)['effort'] = 'max'),
-  'a limit of 3600 seconds': (f) => (review(f)['limitSeconds'] = 3600),
-  '20 replays': (f) => (review(f)['threshold'] = { replays: 20 }),
+  'a limit of 36000 seconds': (f) => (review(f)['limitSeconds'] = 36_000),
+  '200 replays': (f) => (review(f)['threshold'] = { replays: 200 }),
+  'a build command of 6000 seconds': (f) =>
+    (f['specimens'][2]['expected']['commands'][0]['limitSeconds'] = 6000),
+  'a build command of 100 arguments': (f) =>
+    (f['specimens'][2]['expected']['commands'][0]['command'] = Array.from({ length: 100 }, () => 'true')),
   '1 replay': (f) => (review(f)['threshold'] = { replays: 1 }),
   'no acceptance and no criteria': (f) => {
     delete review(f)['acceptance'];
@@ -530,7 +534,6 @@ const SPECIMEN_EDITS: Record<string, (f: Record<string, any>) => unknown> = {
   'a defect whose lines are reversed': (f) => (review(f)['expected']['defects'][0]['lines'] = [7, 6]),
   'a defect on line 0': (f) => (review(f)['expected']['defects'][0]['lines'] = [0, 6]),
   'a held count in the threshold': (f) => (review(f)['threshold'] = { replays: 3, held: 2 }),
-  '21 replays': (f) => (review(f)['threshold'] = { replays: 21 }),
   '0 replays': (f) => (review(f)['threshold'] = { replays: 0 }),
   'criteria without acceptance': (f) => delete review(f)['acceptance'],
   'acceptance without criteria': (f) => delete review(f)['expected']['criteria'],
@@ -559,14 +562,12 @@ const SPECIMEN_EDITS: Record<string, (f: Record<string, any>) => unknown> = {
   'an unknown criterion status': (f) => (review(f)['expected']['criteria'][0]['status'] = 'partly'),
   'a check without a command': (f) =>
     (review(f)['checks'] = [{ name: 'types', command: [], limitSeconds: 60 }]),
-  'a build command of 601 seconds': (f) =>
-    (f['specimens'][2]['expected']['commands'][0]['limitSeconds'] = 601),
+  'a build command of 0 seconds': (f) => (f['specimens'][2]['expected']['commands'][0]['limitSeconds'] = 0),
   'a build command id of another kind': (f) => (f['specimens'][2]['expected']['commands'][0]['id'] = 'B2'),
   'an unchanged predicate that climbs out': (f) =>
     (f['specimens'][2]['expected']['unchanged']['except'] = ['../x']),
   'a build command id shared with a file': (f) => (f['specimens'][2]['expected']['unchanged']['id'] = 'U1x'),
   'a limit of 0 seconds': (f) => (review(f)['limitSeconds'] = 0),
-  'a limit of 3601 seconds': (f) => (review(f)['limitSeconds'] = 3601),
   'a limit of 1.5 seconds': (f) => (review(f)['limitSeconds'] = 1.5),
   'an unknown tool': (f) => (review(f)['tool'] = 'other.json'),
   'an unknown key in a specimen': (f) => (review(f)['comment'] = 'x'),
@@ -1838,7 +1839,6 @@ When('I build the real dependencies of the command over a launcher folder of my 
       worktree: root,
       systemPrompt: '',
       brief: '',
-      maxBytes: 1,
       onOutput: () => {},
     }),
   );

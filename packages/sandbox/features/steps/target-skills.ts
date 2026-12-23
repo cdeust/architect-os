@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { REPOSITORY_FILE_MAX_BYTES } from '@architect-os/contracts';
 import { admittedTargetRefs, gitDestinationTree } from '../../src/git-destination-tree.js';
 import {
   inMemoryDestinationTree,
@@ -13,7 +14,6 @@ import { buildBrief } from '../../src/step-tool.js';
 import {
   readTargetSkills,
   renderTargetSkills,
-  targetSkillMaxBytes,
   targetSkillPath,
   TargetSkillRefusal,
   type TargetSkills,
@@ -42,11 +42,16 @@ const HELD: Record<string, Record<string, { kind: Kind; bytes?: Buffer }>> = {
   'the skill': { 'secure-api': { kind: 'file', bytes: Buffer.from(SKILL) } },
   'an executable skill': { 'secure-api': { kind: 'executable', bytes: Buffer.from(SKILL) } },
   'an empty skill': { 'secure-api': { kind: 'file', bytes: Buffer.alloc(0) } },
-  'the skill at its bound': {
-    'secure-api': { kind: 'file', bytes: Buffer.alloc(targetSkillMaxBytes(), 'x') },
+  'a skill of 1 MiB': {
+    'secure-api': { kind: 'file', bytes: Buffer.alloc(1024 * 1024, 'x') },
   },
-  'the skill one byte above its bound': {
-    'secure-api': { kind: 'file', bytes: Buffer.alloc(targetSkillMaxBytes() + 1, 'x') },
+  'the skill one byte above 100 MiB': {
+    'secure-api': {
+      kind: 'file',
+      get bytes() {
+        return Buffer.alloc(REPOSITORY_FILE_MAX_BYTES + 1, 'x');
+      },
+    },
   },
   'a skill that is not UTF-8': {
     'secure-api': { kind: 'file', bytes: Buffer.from([0x23, 0x20, 0xff, 0x0a]) },

@@ -1,8 +1,8 @@
-Feature: the base of errors, its schema, its bound and what a phase receives of it
+Feature: the base of errors, its schema and what a phase receives of it
   reflection/errors.json (docs/design/orchestration-fable-5-2.md, §4) holds the errors of earlier refused steps, of two
   classes (understanding, technique), each with its scope (phases, tags), the steps where it was seen and, once seen
-  twice, its check. The host alone writes it, in one form; a step reads it before any session and gives each phase at
-  most six entries that concern it.
+  twice, its check. The host alone writes it, in one form; a step reads it before any session and gives each phase
+  every entry that concerns it. No number bounds the base: a person takes an entry out of use by writing why (`retired`).
 
   Scenario: the committed base of errors loads, in the form the host writes
     Given the committed base of errors
@@ -12,9 +12,11 @@ Feature: the base of errors, its schema, its bound and what a phase receives of 
     Given a base of errors with an understanding entry and a technique entry seen in "a b" with a check
     Then the base of errors is accepted
 
-  Scenario: a base of 64 entries is accepted: the bound is 64
-    Given a base of errors with 64 technique entries
+  Scenario: a base of 10,050 entries, seen in 100 steps each, is accepted: identifiers go on past four digits
+    Given a base of errors with 10050 technique entries
+    And the first entry of the base of errors is seen in 100 steps and has 20 tags
     Then the base of errors is accepted
+    And the last entry of the base of errors is "E-10050"
 
   Scenario Outline: a broken base of errors is refused: <defect>
     Given a base of errors with an understanding entry and a technique entry seen in "a b" with a check
@@ -23,7 +25,6 @@ Feature: the base of errors, its schema, its bound and what a phase receives of 
 
     Examples:
       | defect                                   | reason                                       |
-      | 65 entries                               | entries: Too big                             |
       | a rule of 401 characters                 | entries.0.rule: Too big                      |
       | a line break in a rule                   | entries.0.rule: Invalid string               |
       | a carriage return in a defect            | entries.0.defect: Invalid string             |
@@ -39,12 +40,12 @@ Feature: the base of errors, its schema, its bound and what a phase receives of 
       | version 2                                | version: Invalid input                       |
       | ids out of order                         | entry 1 is E-0002, not E-0001                |
       | an id of three digits                    | entries.0.id: Invalid string                 |
+      | an id of five digits that starts with 0  | entries.0.id: Invalid string                 |
       | no phase                                 | entries.0.phases: Too small                  |
       | a phase twice                            | entries.0.phases: duplicate item             |
       | an unknown phase                         | entries.0.phases.0: Invalid option           |
       | a tag twice                              | entries.0.tags: duplicate item               |
       | a tag with an upper-case letter          | entries.0.tags.0: Invalid string             |
-      | nine tags                                | entries.0.tags: Too big                      |
       | no step where it was seen                | entries.0.seen: Too small                    |
       | a step seen twice in one entry           | entries.1.seen: duplicate item               |
       | a step name refused                      | entries.1.seen.0: step name refused          |
@@ -58,7 +59,7 @@ Feature: the base of errors, its schema, its bound and what a phase receives of 
       | provenance with a negative cost          | provenance.0.costUsd: Too small              |
       | a check named twice                      | E-0002: check e-0002 is named twice          |
       | a check without a command                | entries.1.check.command: Too small           |
-      | 65 seen steps                            | entries.1.seen: Too big                      |
+      | an entry retired without a reason        | entries.0.retired: Too small                 |
 
   Scenario: a rule of 400 characters is accepted: the bound of a rule is 400
     Given a base of errors with an understanding entry and a technique entry seen in "a b" with a check
@@ -83,15 +84,23 @@ Feature: the base of errors, its schema, its bound and what a phase receives of 
       | technique     | build review | gate     | a b     |
       | technique     | build        | gate delivery | a  |
       | understanding | scout build  |          | b       |
-    Then the base of errors gives the phase "build" of a step tagged "gate" the entries "E-0003 E-0001 E-0004 E-0005" and 0 more
-    And the base of errors gives the phase "build" of a step tagged "" the entries "E-0001 E-0005" and 0 more
-    And the base of errors gives the phase "review" of a step tagged "gate delivery" the entries "E-0002 E-0003" and 0 more
-    And the base of errors gives the phase "scout" of a step tagged "" the entries "E-0005" and 0 more
+    Then the base of errors gives the phase "build" of a step tagged "gate" the entries "E-0003 E-0001 E-0004 E-0005"
+    And the base of errors gives the phase "build" of a step tagged "" the entries "E-0001 E-0005"
+    And the base of errors gives the phase "review" of a step tagged "gate delivery" the entries "E-0002 E-0003"
+    And the base of errors gives the phase "scout" of a step tagged "" the entries "E-0005"
 
-  Scenario: a phase receives at most six entries, and the count of the others
-    Given a base of errors with 9 technique entries
-    Then the base of errors gives the phase "build" of a step tagged "" the entries "E-0001 E-0002 E-0003 E-0004 E-0005 E-0006" and 3 more
-    And the block of the phase "build" of a step tagged "" ends with "- 3 more entries concern this phase; the bound is 6."
+  Scenario: a phase receives every entry that concerns it, a thousand as well as one
+    Given a base of errors with 1000 technique entries
+    Then the block of the phase "build" of a step tagged "" names 1000 entries, "E-0001" first and "E-1000" last
+
+  Scenario: an entry a person retired stays in the base and reaches no phase, and owes no check
+    Given a base of errors whose entries are, in order:
+      | class         | phases       | tags     | seen    | retired                         |
+      | technique     | build        |          | a b     | the module it names is gone     |
+      | technique     | build        |          | a       |                                 |
+    Then the base of errors is accepted
+    And the base of errors gives the phase "build" of a step tagged "" the entries "E-0002"
+    And against the outcomes "a=refused b=refused" the base of errors has no defect
 
   Scenario: a phase that no entry concerns receives no block
     Given a base of errors with 9 technique entries

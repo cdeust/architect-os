@@ -79,10 +79,10 @@ Feature: The StepStore port: what a Step retains, behind a port
       | in-memory | whose name would leave its folder       | check          | ../x    | a check that passes             | STEP_ARTIFACT_INVALID |
       | file      | of an unknown kind                      | record         | x       | the text "{}"                   | STEP_ARTIFACT_INVALID |
       | in-memory | of an unknown kind                      | record         | x       | the text "{}"                   | STEP_ARTIFACT_INVALID |
-      | file      | of one byte more than 1 MiB             | build.report   |         | 1048577 bytes of "a"            | STEP_ARTIFACT_TOO_LARGE |
-      | in-memory | of one byte more than 1 MiB             | build.report   |         | 1048577 bytes of "a"            | STEP_ARTIFACT_TOO_LARGE |
-      | file      | of more than 1 MiB in UTF-8 bytes       | build.brief    |         | 524289 characters "é"           | STEP_ARTIFACT_TOO_LARGE |
-      | in-memory | of more than 1 MiB in UTF-8 bytes       | build.brief    |         | 524289 characters "é"           | STEP_ARTIFACT_TOO_LARGE |
+      | file      | of one byte more than 100 MiB           | build.report   |         | 104857601 bytes of "a"          | STEP_ARTIFACT_TOO_LARGE |
+      | in-memory | of one byte more than 100 MiB           | build.report   |         | 104857601 bytes of "a"          | STEP_ARTIFACT_TOO_LARGE |
+      | file      | of more than 100 MiB in UTF-8 bytes     | build.brief    |         | 52428801 characters "é"         | STEP_ARTIFACT_TOO_LARGE |
+      | in-memory | of more than 100 MiB in UTF-8 bytes     | build.brief    |         | 52428801 characters "é"         | STEP_ARTIFACT_TOO_LARGE |
       | file      | holding an Anthropic API key            | build.report   |         | an Anthropic API key            | STEP_ARTIFACT_CREDENTIAL |
       | in-memory | holding an Anthropic API key            | build.report   |         | an Anthropic API key            | STEP_ARTIFACT_CREDENTIAL |
       | file      | holding an Anthropic OAuth token        | build.brief    |         | an Anthropic OAuth token        | STEP_ARTIFACT_CREDENTIAL |

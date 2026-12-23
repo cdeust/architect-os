@@ -1,10 +1,9 @@
 @sbx-offline
 Feature: The Step builder
 
-  Scenario Outline: A builder reports the native outcome and bounds its event sink
+  Scenario Outline: A builder reports the native outcome and its whole stream
     Given the "<adapter>" builder receives a "<session>" native session
     Then the Builder port returns the native outcome and usage
-    And the Builder port refuses a stream one byte over its limit
 
     Examples:
       | adapter | session   |
@@ -48,8 +47,7 @@ Feature: The Step builder
       | archive inside | SBX_HOST_ASSET_IN_WORKTREE |
       | archive symlink | SBX_ARCHIVE_REQUIRED |
       | other provider | BUILDER_PROVIDER |
-      | long report | BUILDER_OUTPUT_LIMIT |
-      | boundary report | accepted |
+      | long report | accepted |
       | over budget | refused |
       | mixed terminals | refused |
       | broken pipe | SBX_PIPE_WRITE |

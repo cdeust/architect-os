@@ -1087,6 +1087,8 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
 
       - src/b.ts:1 "indented" ("an indented line")
       - src/a.ts:2 "export const b" ("exports b")
+
+      Facts may be missing: the host stopped these scouts before the end of their answer: a, b.
       """
 
     Scenario: a scout that did not complete and a scout stopped at its limit give nothing, the build still runs with the facts of the other
@@ -1144,7 +1146,7 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
       """
       And the step stdout is the line:
       """
-      {"outcome":"passed","scouts":{"a":{"model":"claude-haiku-5-5","completed":false,"exitCode":0,"verified":0,"rejected":0,"open":0,"costUsd":0.5,"costByModel":{"claude-sonnet-5-5":0.5}},"b":{"model":"claude-haiku-5-5","completed":false,"exitCode":0,"verified":0,"rejected":0,"open":0,"costUsd":0.0625,"costByModel":{"claude-haiku-5-5":0.0625}},"c":{"model":"claude-haiku-5-5","completed":true,"exitCode":0,"verified":2,"rejected":0,"open":0,"costUsd":0.125,"costByModel":{"claude-haiku-5-5":0.125}}},"build":{"completed":true,"exitCode":0,"stopped":false,"answers":1,"turns":3,"durationSeconds":12,"costUsd":0.5625,"cacheReadPerAnswer":1000,"costByModel":{"claude-haiku-4-5":0.0625,"claude-sonnet-5-5":0.5}},"checks":{},"reviews":{},"costUsd":1.25,"costByModel":{"claude-haiku-4-5":0.0625,"claude-haiku-5-5":0.1875,"claude-sonnet-5-5":1},"record":"steps/demo/record.json","commit":"0000000000000000000000000000000000000001"}
+      {"outcome":"passed","scouts":{"a":{"model":"claude-haiku-5-5","completed":false,"exitCode":0,"verified":0,"rejected":0,"open":0,"incomplete":"la session n’a pas abouti","costUsd":0.5,"costByModel":{"claude-sonnet-5-5":0.5}},"b":{"model":"claude-haiku-5-5","completed":false,"exitCode":0,"verified":0,"rejected":0,"open":0,"incomplete":"la session n’a pas abouti","costUsd":0.0625,"costByModel":{"claude-haiku-5-5":0.0625}},"c":{"model":"claude-haiku-5-5","completed":true,"exitCode":0,"verified":2,"rejected":0,"open":0,"costUsd":0.125,"costByModel":{"claude-haiku-5-5":0.125}}},"build":{"completed":true,"exitCode":0,"stopped":false,"answers":1,"turns":3,"durationSeconds":12,"costUsd":0.5625,"cacheReadPerAnswer":1000,"costByModel":{"claude-haiku-4-5":0.0625,"claude-sonnet-5-5":0.5}},"checks":{},"reviews":{},"costUsd":1.25,"costByModel":{"claude-haiku-4-5":0.0625,"claude-haiku-5-5":0.1875,"claude-sonnet-5-5":1},"record":"steps/demo/record.json","commit":"0000000000000000000000000000000000000001"}
       """
 
     Scenario: a scout that throws while another is running: the other ends and writes its files, then exit 2, and no build starts
@@ -1531,7 +1533,7 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
       And the step dependencies read the source "missing.txt" as undefined
       And the step dependencies read the source "../outside.txt" as undefined
       And the step dependencies read the source "../worktree-sibling/s.txt" as undefined
-      And the step dependencies read the source "at-bound.txt" whole, of 1048576 bytes
+      And the step dependencies read the source "at-bound.txt" whole, of 104857600 bytes
       And the step dependencies read the source "past-bound.txt" as undefined
       And the step dependencies read the source "/etc/hosts" as undefined
 
@@ -1555,7 +1557,7 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
       And the step dependencies read the runner file "missing.txt" as undefined
       And the step dependencies read the runner file "../outside.txt" as undefined
       And the step dependencies read the runner file "../worktree-sibling/s.txt" as undefined
-      And the step dependencies read the runner file "at-bound.txt" whole, of 1048576 bytes
+      And the step dependencies read the runner file "at-bound.txt" whole, of 104857600 bytes
       And the step dependencies read the runner file "past-bound.txt" as undefined
       And the step dependencies read the runner file "/etc/hosts" as undefined
 
@@ -1629,7 +1631,7 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
       And the step dependencies locate "../outside.txt" as "undefined"
       And the step dependencies locate "SRC/A.TS" as "src/a.ts" where the disk does not tell the case, else as undefined
 
-  Rule: the host keeps no credential and nothing above 1 MiB in the state of a step, and loses nothing it refuses
+  Rule: the host keeps no credential and nothing above 100 MiB in the state of a step, and loses nothing it refuses
 
     Scenario Outline: an input of the step that holds <shape> is refused before any session
       Given a step folder
@@ -1677,16 +1679,16 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
       And nothing was published under steps/
       And the stream file "build.report.md.refused" holds an Anthropic API key
 
-    Scenario: a build report above 1 MiB is not kept: the step stops in 2, publishes nothing, and the report stays in the streams
+    Scenario: a build report above 100 MiB is not kept: the step stops in 2, publishes nothing, and the report stays in the streams
       Given a step folder
       And the step folder holds a step.json with a build and the reviews "quality=claude-opus-5-5"
-      And the build session writes the fixture "build-exact.jsonl" with its report replaced by 1048577 bytes of "a"
+      And the build session writes the fixture "build-exact.jsonl" with its report replaced by 104857601 bytes of "a"
       When I run the step with the arguments "<folder>"
       Then the step exits with 2
-      And the step stderr is "architect-os step: StepStoreError: STEP_ARTIFACT_TOO_LARGE: build.report.md : 1048577 octets, au plus 1048576"
+      And the step stderr is "architect-os step: StepStoreError: STEP_ARTIFACT_TOO_LARGE: build.report.md : 104857601 octets, au plus 104857600"
       And the sessions started were "code.json"
       And nothing was published under steps/
-      And the stream file "build.report.md.refused" holds 1048577 bytes of "a"
+      And the stream file "build.report.md.refused" holds 104857601 bytes of "a"
 
     Scenario: a check whose output holds a token is not kept: the step stops in 2 before any review, and the output stays in the streams
       Given a step folder

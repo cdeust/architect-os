@@ -1089,7 +1089,7 @@ Given('the info\\/exclude of the repository of the passes ignores {string}', fun
 const consoleKey = (): string => `${['sk', 'ant', 'api03'].join('-')}-${'K'.repeat(24)}`;
 const githubToken = (): string => ['ghp', 'a1'.repeat(12)].join('_');
 /** The bound above which the host does not read a blob (journal, section 216). */
-const BOUND = 4_194_304;
+const BOUND = 104_857_600;
 
 /** What a build leaves in its worktree, by the name the scenarios give it. */
 const LEAVES: Readonly<Record<string, (worktree: string, parent: string) => void>> = {

@@ -85,9 +85,9 @@ Feature: the fresh inputs of a step, end to end, with scripted sessions
     Scenario: the second of two inputs fails: both are played, the stage is removed, no review
       Given a step folder
       And the step folder holds a step.json with a build, the checks "types", 2 fresh inputs on and the reviews "a=claude-opus-5-5"
-      And the worktree of the step holds the files "src/a.ts"
+      And the worktree of the step holds the files "src/a.ts src/b.ts"
       And the build session writes the fixture "session.jsonl"
-      And the fresh session invents one input on each of the targets "src/a.ts src/a.ts"
+      And the fresh session invents one input on each of the targets "src/a.ts src/b.ts"
       And the check 3 ends with the exit code 1
       And the check 3 prints "1 scenario (1 failed)"
       When I run the step with the arguments "<folder>"
@@ -104,9 +104,9 @@ Feature: the fresh inputs of a step, end to end, with scripted sessions
     Scenario: the first of two inputs fails: the second is still played
       Given a step folder
       And the step folder holds a step.json with a build, the checks "", 2 fresh inputs on and the reviews "a=claude-opus-5-5"
-      And the worktree of the step holds the files "src/a.ts"
+      And the worktree of the step holds the files "src/a.ts src/b.ts"
       And the build session writes the fixture "session.jsonl"
-      And the fresh session invents one input on each of the targets "src/a.ts src/a.ts"
+      And the fresh session invents one input on each of the targets "src/a.ts src/b.ts"
       And the check 1 ends with the exit code 1
       When I run the step with the arguments "<folder>"
       Then the step exits with 1
@@ -153,9 +153,9 @@ Feature: the fresh inputs of a step, end to end, with scripted sessions
     Scenario: two inputs the validator accepts are then played by the runner, each after its own validation
       Given a step folder
       And the step folder holds a step.json with a build, the checks "", 2 fresh inputs on with a validator and the reviews ""
-      And the worktree of the step holds the files "src/a.ts"
+      And the worktree of the step holds the files "src/a.ts src/b.ts"
       And the build session writes the fixture "session.jsonl"
-      And the fresh session invents one input on each of the targets "src/a.ts src/a.ts"
+      And the fresh session invents one input on each of the targets "src/a.ts src/b.ts"
       And the check 1 lasts 1000 milliseconds
       And the check 2 lasts 2000 milliseconds
       When I run the step with the arguments "<folder>"
@@ -170,9 +170,9 @@ Feature: the fresh inputs of a step, end to end, with scripted sessions
     Scenario: an input the validator refuses is invalid, is not played, blocks the step with its own reason, and the next input is still validated and played
       Given a step folder
       And the step folder holds a step.json with a build, the checks "", 2 fresh inputs on with a validator and the reviews "a=claude-opus-5-5"
-      And the worktree of the step holds the files "src/a.ts"
+      And the worktree of the step holds the files "src/a.ts src/b.ts"
       And the build session writes the fixture "session.jsonl"
-      And the fresh session invents one input on each of the targets "src/a.ts src/a.ts"
+      And the fresh session invents one input on each of the targets "src/a.ts src/b.ts"
       And the check 1 ends with the exit code 1
       And the check 1 prints "Undefined. Implement with the following snippet"
       When I run the step with the arguments "<folder>"
@@ -206,9 +206,9 @@ Feature: the fresh inputs of a step, end to end, with scripted sessions
     Scenario: a validator stopped at its limit leaves the input unvalidated, with its own reason, and the runner does not play it
       Given a step folder
       And the step folder holds a step.json with a build, the checks "", 2 fresh inputs on with a validator and the reviews ""
-      And the worktree of the step holds the files "src/a.ts"
+      And the worktree of the step holds the files "src/a.ts src/b.ts"
       And the build session writes the fixture "session.jsonl"
-      And the fresh session invents one input on each of the targets "src/a.ts src/a.ts"
+      And the fresh session invents one input on each of the targets "src/a.ts src/b.ts"
       And the check 1 is stopped by its limit
       And the check 2 ends with the exit code 1
       When I run the step with the arguments "<folder>"
@@ -219,9 +219,9 @@ Feature: the fresh inputs of a step, end to end, with scripted sessions
     Scenario: an invalid input and a failed input give both reasons, sorted
       Given a step folder
       And the step folder holds a step.json with a build, the checks "", 2 fresh inputs on with a validator and the reviews ""
-      And the worktree of the step holds the files "src/a.ts"
+      And the worktree of the step holds the files "src/a.ts src/b.ts"
       And the build session writes the fixture "session.jsonl"
-      And the fresh session invents one input on each of the targets "src/a.ts src/a.ts"
+      And the fresh session invents one input on each of the targets "src/a.ts src/b.ts"
       And the check 1 ends with the exit code 1
       And the check 3 ends with the exit code 1
       When I run the step with the arguments "<folder>"

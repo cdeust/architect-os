@@ -24,8 +24,8 @@ Feature: the skills a target declares reach the build as data, read at the desti
         | git     | an executable skill                             | the text of secure-api, at the commit of the destination     |
         | memory  | an empty skill                                  | the text of secure-api, at the commit of the destination     |
         | git     | an empty skill                                  | the text of secure-api, at the commit of the destination     |
-        | memory  | the skill at its bound                          | the text of secure-api, at the commit of the destination     |
-        | git     | the skill at its bound                          | the text of secure-api, at the commit of the destination     |
+        | memory  | a skill of 1 MiB                          | the text of secure-api, at the commit of the destination     |
+        | git     | a skill of 1 MiB                          | the text of secure-api, at the commit of the destination     |
         | memory  | no destination                                  | STEP_TARGET_SKILL_DESTINATION                                |
         | git     | no destination                                  | STEP_TARGET_SKILL_DESTINATION                                |
         | memory  | no skill                                        | STEP_TARGET_SKILL_MISSING: secure-api                        |
@@ -35,8 +35,8 @@ Feature: the skills a target declares reach the build as data, read at the desti
         | git     | a link at the place of the skill                | STEP_TARGET_SKILL_NOT_A_FILE: secure-api                     |
         | memory  | a directory at the place of the skill           | STEP_TARGET_SKILL_NOT_A_FILE: secure-api                     |
         | git     | a directory at the place of the skill           | STEP_TARGET_SKILL_NOT_A_FILE: secure-api                     |
-        | memory  | the skill one byte above its bound              | STEP_TARGET_SKILL_TOO_LARGE: secure-api                      |
-        | git     | the skill one byte above its bound              | STEP_TARGET_SKILL_TOO_LARGE: secure-api                      |
+        | memory  | the skill one byte above 100 MiB              | STEP_TARGET_SKILL_TOO_LARGE: secure-api                      |
+        | git     | the skill one byte above 100 MiB              | STEP_TARGET_SKILL_TOO_LARGE: secure-api                      |
         | memory  | a skill that is not UTF-8                       | STEP_TARGET_SKILL_NOT_UTF8: secure-api                       |
         | git     | a skill that is not UTF-8                       | STEP_TARGET_SKILL_NOT_UTF8: secure-api                       |
         | memory  | a skill that holds the shape of a credential    | STEP_TARGET_SKILL_CREDENTIAL: secure-api: anthropic-key      |
@@ -244,7 +244,7 @@ Feature: the skills a target declares reach the build as data, read at the desti
         | no destination                               | STEP_TARGET_SKILL_DESTINATION                           |
         | no skill                                     | STEP_TARGET_SKILL_MISSING: secure-api                   |
         | a link at the place of the skill             | STEP_TARGET_SKILL_NOT_A_FILE: secure-api                |
-        | the skill one byte above its bound           | STEP_TARGET_SKILL_TOO_LARGE: secure-api                 |
+        | the skill one byte above 100 MiB           | STEP_TARGET_SKILL_TOO_LARGE: secure-api                 |
         | a skill that is not UTF-8                    | STEP_TARGET_SKILL_NOT_UTF8: secure-api                  |
         | a skill that holds the shape of a credential | STEP_TARGET_SKILL_CREDENTIAL: secure-api: anthropic-key |
 
@@ -277,4 +277,3 @@ Feature: the skills a target declares reach the build as data, read at the desti
         | {"commit":"dddddddddddddddddddddddddddddddddddddddd","skills":[{"name":"secure-api","sha256":"abc"}]}                                                                      |
         | {"commit":"dddddddddddddddddddddddddddddddddddddddd","skills":[{"name":"secure-api","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","text":"x"}]} |
         | {"commit":"dddddddddddddddddddddddddddddddddddddddd","skills":[{"name":"secure-api","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}],"text":"x"} |
-        | {"commit":"dddddddddddddddddddddddddddddddddddddddd","skills":[{"name":"a","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},{"name":"b","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},{"name":"c","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},{"name":"d","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},{"name":"e","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},{"name":"f","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},{"name":"g","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},{"name":"h","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},{"name":"i","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]} |

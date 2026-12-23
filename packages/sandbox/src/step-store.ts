@@ -17,7 +17,7 @@ import {
 import { findWrittenCredential } from './credential-shapes.js';
 import { ReviewVerdictSchema } from './review-verdict.js';
 import { buildClaimsSchema } from './build-claims.js';
-import { freshInputsSchema } from './fresh-inputs.js';
+import { keptFreshInputsSchema } from './fresh-inputs.js';
 import { factsSchema, rejections } from './scout-facts.js';
 
 export { STEP_ARTIFACT_MAX_BYTES, type StepArtifactKind, type StepEvent };
@@ -97,9 +97,16 @@ const measureFileSchema = () =>
     stopped: z.boolean(),
   });
 
+/** Les mesures d'un travail que l'hôte a partagé en plusieurs sessions : une par page, dans l'ordre (`retainMeasure`). */
+const pagedMeasureFileSchema = () =>
+  z.union([measureFileSchema(), z.strictObject({ pages: z.array(measureFileSchema()).min(2) })]);
+
 const invalidFileSchema = () => z.strictObject({ invalid: z.string() });
 
-/** Les faits d'un éclaireur : vérifiés, rejetés avec leur raison, et ses `open` ; ou ce qui les invalide. */
+/**
+ * Les faits d'un éclaireur : vérifiés, rejetés avec leur raison, ses `open`, et pourquoi sa réponse n'est pas finie quand
+ * l'hôte l'a arrêtée (`incomplete`) ; ou ce qui les invalide.
+ */
 const factsFileSchema = () => {
   const fact = factsSchema().shape.facts.element;
   return z.union([
@@ -113,6 +120,7 @@ const factsFileSchema = () => {
         }),
       ),
       open: z.array(z.string()),
+      incomplete: z.string().optional(),
     }),
   ]);
 };
@@ -141,8 +149,8 @@ const claimsFileSchema = () =>
 /** Les fichiers de configuration de l'exécuteur que la construction a changés (`fresh.runner.json`). */
 const freshRunnerFileSchema = () => z.strictObject({ changed: z.array(z.string()) });
 
-/** Les entrées inventées reçues de la session neuve (`fresh.inputs.json`), ou ce qui les invalide. */
-const freshInputsFileSchema = () => z.union([freshInputsSchema(), invalidFileSchema()]);
+/** Les entrées inventées reçues des sessions neuves (`fresh.inputs.json`), ou ce qui les invalide. */
+const freshInputsFileSchema = () => z.union([keptFreshInputsSchema(), invalidFileSchema()]);
 
 /** Les rejeux de scénarios cités par une revue (O.3d) : constat, commande, code, arrêt, sortie gardée. */
 const replayFileSchema = () =>
@@ -168,10 +176,10 @@ export const passCommitArtifactSchema = () =>
 function contentSchemas(): Partial<Record<StepArtifactKind, () => z.ZodType>> {
   return {
     'pass.commit': passCommitArtifactSchema,
-    'scout.measure': measureFileSchema,
+    'scout.measure': pagedMeasureFileSchema,
     'scout.facts': factsFileSchema,
     'build.measure': measureFileSchema,
-    'fresh.measure': measureFileSchema,
+    'fresh.measure': pagedMeasureFileSchema,
     'review.measure': measureFileSchema,
     check: checkFileSchema,
     'fresh.runner': freshRunnerFileSchema,

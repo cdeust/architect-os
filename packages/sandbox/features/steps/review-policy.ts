@@ -3,12 +3,12 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { REPOSITORY_FILE_MAX_BYTES } from '@architect-os/contracts';
 import { admittedTargetRefs, gitDestinationTree } from '../../src/git-destination-tree.js';
 import {
   inMemoryDestinationTree,
   readReviewPolicy,
   renderReviewPolicy,
-  reviewPolicyMaxBytes,
   ReviewPolicyRefusal,
   type DestinationTree,
   type ReviewPolicy,
@@ -40,8 +40,13 @@ const HELD: Record<
     kind: 'file',
     bytes: Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(POLICY)]),
   },
-  'a policy at its bound': { kind: 'file', bytes: Buffer.alloc(reviewPolicyMaxBytes(), 'x') },
-  'a policy one byte above its bound': { kind: 'file', bytes: Buffer.alloc(reviewPolicyMaxBytes() + 1, 'x') },
+  'a policy of 1 MiB': { kind: 'file', bytes: Buffer.alloc(1024 * 1024, 'x') },
+  'a policy one byte above 100 MiB': {
+    kind: 'file',
+    get bytes() {
+      return Buffer.alloc(REPOSITORY_FILE_MAX_BYTES + 1, 'x');
+    },
+  },
   'a policy that is not UTF-8': { kind: 'file', bytes: Buffer.from([0x23, 0x20, 0xff, 0x0a]) },
   'a policy that holds the shape of a credential': { kind: 'file', bytes: Buffer.from(KEYED) },
   // The key as a JSON escape writes it (`\u002d` for its first hyphen): the reading of the repository guard.

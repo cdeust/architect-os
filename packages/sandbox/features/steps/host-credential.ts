@@ -424,6 +424,19 @@ const FAILING_IO: Record<string, () => ProgramIo> = {
   'its second read': () => failingRead(2),
 };
 
+/** The real calls on a program that another process makes longer while it is read: its size is read before one byte. */
+When(
+  'the program of the API key command is checked against the digest of its bytes while it grows',
+  function () {
+    const program = stored<string>(this, 'program');
+    const io: ProgramIo = {
+      fstatSync: (fd) => ({ size: fstatSync(fd).size - 1, isFile: () => true }),
+      readSync,
+    };
+    this.state['programCheck'] = verdictOf(programRefusal(program, digestOf(program), io));
+  },
+);
+
 /** The real calls, whose read number `failing` throws; the reads before it are the real ones. */
 function failingRead(failing: number): ProgramIo {
   let reads = 0;
@@ -1079,7 +1092,7 @@ Then('the reported access token is {string}', function (token: string) {
   assert.deepEqual(stored(this, 'reported'), { accessToken: token });
 });
 
-// The key command must be a pinned native binary of 64 MiB at most, which the Node of a hosted runner is not: the
+// The key command must be a pinned native binary; the
 // scenario pins two system binaries by their real paths. macOS removes the `DYLD_` variables from what its own
 // binaries receive, so for that one name the proof is the Node program of the OAuth scenario, through the same
 // `credentialCommandOutput`; macOS also kills a copy of a system binary, so none is made.

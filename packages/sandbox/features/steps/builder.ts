@@ -49,7 +49,6 @@ interface CodexFiles {
 function codexFiles(world: SandboxWorld, session: string): CodexFiles {
   const root = mkdtempSync(join(tmpdir(), 'builder-contract-'));
   world.state['builderFixture'] = root;
-  world.state['fixtureKind'] = session;
   const worktree = join(root, 'work'),
     archive = join(root, 'client');
   mkdirSync(worktree);
@@ -93,7 +92,6 @@ function codexRequest(files: CodexFiles, stopped: boolean, output: Buffer[]) {
     worktree,
     systemPrompt: 'trusted',
     brief: 'task',
-    maxBytes: stream.length,
     onOutput: (b) => output.push(Buffer.from(b)),
   };
   return { request, stream };
@@ -205,7 +203,6 @@ function claudeFixture(world: SandboxWorld, adapter: string, stopped: boolean): 
     worktree: '/work',
     systemPrompt: 'trusted',
     brief: 'task',
-    maxBytes: stream.length,
     onOutput: (chunk) => output.push(Buffer.from(chunk)),
   };
   const expected: BuildOutcome = {
@@ -248,15 +245,6 @@ Then('the Builder port returns the native outcome and usage', async function () 
   assert.deepEqual(Buffer.concat(output), stream);
   (this.state['verifyRun'] as (() => void) | undefined)?.();
 });
-Then('the Builder port refuses a stream one byte over its limit', async function () {
-  const { builder, request, output, stream } = this.state['builderContract'] as Contract;
-  output.length = 0;
-  await assert.rejects(builder.build({ ...request, maxBytes: stream.length - 1 }), {
-    message: 'BUILDER_OUTPUT_LIMIT',
-  });
-  assert.ok(Buffer.concat(output).length < stream.length);
-});
-
 After(function () {
   const root = this.state['builderFixture'];
   if (typeof root === 'string') rmSync(root, { recursive: true, force: true });
@@ -269,7 +257,6 @@ Then('a Claude Builder rejects a Codex session before launch', async function ()
       systemPrompt: '',
       brief: '',
       worktree: '/',
-      maxBytes: 1,
       onOutput: () => {},
     }),
     { message: 'BUILDER_PROVIDER' },
@@ -286,8 +273,6 @@ Then('the native builder run finishes with {string}', async function (outcome: s
       ...(outcome === 'BUILDER_PROVIDER'
         ? { config: { model: 'claude-opus-5-5', effort: 'high' as const, limitSeconds: 10 } }
         : {}),
-      maxBytes:
-        outcome === 'BUILDER_OUTPUT_LIMIT' || this.state['fixtureKind'] === 'boundary report' ? 1024 : 8192,
     });
     if (outcome.startsWith('SBX_') || outcome.startsWith('BUILDER_'))
       await assert.rejects(attempt, { message: outcome });

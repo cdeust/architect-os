@@ -25,7 +25,6 @@ Feature: one rubric per dimension of review, a descriptive file of the launcher
       | correctness | a dimension that does not exist     |
       | security    | no question                         |
       | security    | a question twice                    |
-      | security    | twenty-one questions                |
       | conformity  | a question on two lines             |
       | conformity  | a question of 401 characters        |
       | conformity  | a question that starts with a blank |
@@ -38,7 +37,6 @@ Feature: one rubric per dimension of review, a descriptive file of the launcher
       | security    | a level twice                       |
       | conformity  | an extra key                        |
       | conformity  | no out_of_scope                     |
-      | conformity  | twenty-one lines out of scope       |
       | correctness | text that is not JSON               |
 
   Scenario Outline: the refusal of a broken copy of the rubric <dimension> names its cause: <defect>
@@ -51,7 +49,7 @@ Feature: one rubric per dimension of review, a descriptive file of the launcher
       | security    | a question twice  | duplicate line                                   |
       | security    | a level twice     | duplicate level                                  |
 
-  Scenario: a rubric on the boundaries loads: twenty questions of 400 characters, a title of 80 and one of 1, nothing out of scope
+  Scenario: a rubric on the boundaries loads: a hundred questions of 400 characters, a title of 80 and one of 1, a hundred lines out of scope or none
     Then a rubric on its boundaries is accepted
 
   Scenario: the block a review receives names the dimension, quotes each line as a JSON string, and the levels

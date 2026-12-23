@@ -34,12 +34,8 @@ Feature: the departures a build declares, extracted and validated by the host
       | an empty block                           | "```claims\n```"                                                                                        | invalid "bloc de revendications qui n'est pas du JSON"     |
       | a body that is not JSON                  | "```claims\nclaims: none\n```"                                                                          | invalid "bloc de revendications qui n'est pas du JSON"     |
 
-  Scenario: a body of 65536 bytes is read, one more byte is refused unread
-    Then a claims block whose body has 65536 bytes is found
-    And a claims block whose body has 65537 bytes is invalid "bloc de revendications de plus de 65536 octets"
-
-  Scenario: the line ends inside the body count in its size
-    Then a claims block on two lines of 65536 bytes with its line end is invalid "bloc de revendications de plus de 65536 octets"
+  Scenario: the size of a body refuses nothing: a block of ten million bytes is read
+    Then a claims block whose body has 10000000 bytes is found
 
   Scenario: valid claims are numbered by the host in the order of the block
     When the host validates the claims:
@@ -51,8 +47,17 @@ Feature: the departures a build declares, extracted and validated by the host
       [{"id":"CL-1","brief_item":"Keep the list in one file","instead":"Two files, one per kind","evidence":[{"file":"src/a.ts","line":3},{"command":"npx cucumber-js --profile replay features/a.feature"}]},{"id":"CL-2","brief_item":"Add a scenario","instead":"Extended the outline","evidence":[{"file":"features/a.feature","line":12}]}]
       """
 
-  Scenario: twenty claims, ten proofs and texts at their bounds are valid
-    Then claims at their bounds are valid
+  Scenario: neither the number of the claims, nor of their proofs, nor the length of their texts refuses a block
+    Then 1000 claims of 100 proofs each, whose texts have 10000 characters, are all given to the reviews
+
+  Scenario Outline: a build that gives as many claims as it was asked for may have kept some back, and the reviews are told: <claims> claims
+    Then the reviews are told that <claims> claims may not be all of them: <told>
+
+    Examples:
+      | claims | told |
+      | 19     | no   |
+      | 20     | yes  |
+      | 21     | yes  |
 
   Scenario Outline: a claims block the schema refuses gives no claim: <defect>
     When I break a copy of a valid claims block with <defect>
@@ -62,27 +67,21 @@ Feature: the departures a build declares, extracted and validated by the host
       | defect                              |
       | no claims key                       |
       | an extra key at the top             |
-      | twenty-one claims                   |
       | a missing brief item                |
       | an empty brief item                 |
-      | a brief item of 501 characters      |
       | a brief item on two lines           |
       | a missing instead                   |
       | an empty instead                    |
-      | an instead of 2001 characters       |
       | an instead with a carriage return   |
       | a missing evidence                  |
       | no evidence                         |
-      | eleven proofs                       |
       | a proof with a file and a command   |
       | a file proof without its line       |
       | a file proof on line 0              |
       | a file proof on a fractional line   |
       | an empty file                       |
-      | a file of 301 characters            |
       | a file on two lines                 |
       | an empty command                    |
-      | a command of 501 characters         |
       | a command on two lines              |
       | an extra key in a claim             |
 

@@ -1,12 +1,12 @@
 Feature: The operators of a delivery target (packages/sandbox/src/launcher-delivery-target.ts)
   The accounts whose merge validates a document of the loop on GitHub (docs/design/journal/336.md): their numeric
-  identifiers, one to eight, all different. Like the skills, a key a description may leave out, which then reads as
+  identifiers, one or more, all different. Like the skills, a key a description may leave out, which then reads as
   "none", so that a description written before it keeps its bytes, its SHA-256 and its receipts; the loop refuses to
   decide for a target that declares none. The rest of the description is packages/sandbox/features/delivery-target.feature.
 
-  Rule: the operators are one to eight different numeric identifiers, or "none"
+  Rule: the operators are different numeric identifiers, or "none"
 
-    # expected because: journal §336, "none" or one to eight positive safe integers
+    # expected because: journal §336, "none" or positive safe integers; §427, as many as the target has
     Scenario Outline: the operators <value> are accepted
       Given a delivery target of the base form
       And the delivery target field "operators" is set to '<value>'
@@ -18,7 +18,7 @@ Feature: The operators of a delivery target (packages/sandbox/src/launcher-deliv
         | "none"                     |
         | [1]                        |
         | [3167767,9007199254740991] |
-        | [1,2,3,4,5,6,7,8]          |
+        | [1,2,3,4,5,6,7,8,9]        |
 
     # expected because: journal §336, the operators are a key a description may leave out, like the skills: a
     # description written before it, and the receipt bound to its bytes, stay valid; the loop then refuses to decide
@@ -35,7 +35,7 @@ Feature: The operators of a delivery target (packages/sandbox/src/launcher-deliv
         | parsed                                   |
         | parsed as a description read on the host |
 
-    # expected because: journal §336, an empty list, more than eight, a repeated account, an identifier that is not a
+    # expected because: journal §336, an empty list, a repeated account, an identifier that is not a
     # positive integer (a login among them), and any other value than a list or "none" are refused by their path
     Scenario Outline: the operators <value> are refused
       Given a delivery target of the base form
@@ -46,7 +46,6 @@ Feature: The operators of a delivery target (packages/sandbox/src/launcher-deliv
       Examples:
         | value               | reason                                      |
         | []                  | $.operators                                 |
-        | [1,2,3,4,5,6,7,8,9] | $.operators                                 |
         | [1,1]               | $.operators the operators are all different |
         | [0]                 | $.operators.0                               |
         | [-1]                | $.operators.0                               |

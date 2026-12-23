@@ -21,7 +21,6 @@ const DEFECTS: Record<string, (rubric: Json) => unknown> = {
   'a dimension that does not exist': (r) => (r['dimension'] = 'style'),
   'no question': (r) => (r['questions'] = []),
   'a question twice': (r) => r['questions'].push(r['questions'][0]),
-  'twenty-one questions': (r) => (r['questions'] = Array.from({ length: 21 }, (_, i) => `Question ${i}?`)),
   'a question on two lines': (r) => (r['questions'][0] = 'One?\nTwo?'),
   'a question of 401 characters': (r) => (r['questions'][0] = 'q'.repeat(401)),
   'a question that starts with a blank': (r) => (r['questions'][0] = ' Why?'),
@@ -34,8 +33,6 @@ const DEFECTS: Record<string, (rubric: Json) => unknown> = {
   'a level twice': (r) => r['levels'].push(r['levels'][0]),
   'an extra key': (r) => (r['severity'] = 'high'),
   'no out_of_scope': (r) => delete r['out_of_scope'],
-  'twenty-one lines out of scope': (r) =>
-    (r['out_of_scope'] = Array.from({ length: 21 }, (_, i) => `Line ${i}.`)),
 };
 
 When('I read the committed rubric of each dimension', function () {
@@ -89,8 +86,8 @@ const sample = (questions: string[], outOfScope: string[]): Rubric => ({
 Then('a rubric on its boundaries is accepted', function () {
   const rubric = {
     ...sample(
-      Array.from({ length: 20 }, (_, i) => `${i}`.padEnd(400, 'q')),
-      [],
+      Array.from({ length: 100 }, (_, i) => `${i}`.padEnd(400, 'q')),
+      Array.from({ length: 100 }, (_, i) => `Line ${i}.`),
     ),
     title: 't'.repeat(80),
     purpose: 'p'.repeat(400),

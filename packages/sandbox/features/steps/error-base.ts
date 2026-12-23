@@ -90,11 +90,6 @@ const baseOf = (world: Parameters<typeof stored>[0]): ErrorBase => {
 
 const entry = (raw: Raw, n: number) => raw.entries[n]!;
 const BREAKS: Record<string, (raw: Raw) => void> = {
-  '65 entries': (raw) => {
-    raw.reflected = ['a'];
-    raw.provenance = provenanceOf(['a']);
-    raw.entries = Array.from({ length: 65 }, (_, i) => technique(i + 1, ['a']));
-  },
   'a rule of 401 characters': (raw) => void (entry(raw, 0)['rule'] = 'r'.repeat(401)),
   'a line break in a rule': (raw) => void (entry(raw, 0)['rule'] = 'one\ntwo'),
   'a carriage return in a defect': (raw) => void (entry(raw, 0)['defect'] = 'one\rtwo'),
@@ -121,7 +116,8 @@ const BREAKS: Record<string, (raw: Raw) => void> = {
   'an unknown phase': (raw) => void (entry(raw, 0)['phases'] = ['deliver']),
   'a tag twice': (raw) => void (entry(raw, 0)['tags'] = ['gate', 'gate']),
   'a tag with an upper-case letter': (raw) => void (entry(raw, 0)['tags'] = ['Gate']),
-  'nine tags': (raw) => void (entry(raw, 0)['tags'] = Array.from({ length: 9 }, (_, i) => `t${i}`)),
+  'an entry retired without a reason': (raw) => void (entry(raw, 0)['retired'] = ''),
+  'an id of five digits that starts with 0': (raw) => void (entry(raw, 0)['id'] = 'E-00001'),
   'no step where it was seen': (raw) => void (entry(raw, 0)['seen'] = []),
   'a step seen twice in one entry': (raw) => void (entry(raw, 1)['seen'] = ['a', 'a']),
   'a step name refused': (raw) => void (entry(raw, 1)['seen'] = ['Bad', 'b']),
@@ -142,12 +138,6 @@ const BREAKS: Record<string, (raw: Raw) => void> = {
     void (entry(raw, 0)['check'] = { name: 'e-0002', command: ['true'], limitSeconds: 1 }),
   'a check without a command': (raw) =>
     void (entry(raw, 1)['check'] = { name: 'e-0002', command: [], limitSeconds: 1 }),
-  '65 seen steps': (raw) => {
-    const steps = Array.from({ length: 65 }, (_, i) => `s${i}`);
-    raw.reflected = [...raw.reflected, ...steps];
-    raw.provenance = provenanceOf(raw.reflected);
-    entry(raw, 1)['seen'] = steps;
-  },
   'no check on the entry seen twice': (raw) => void delete entry(raw, 1)['check'],
   'a rule of 400 characters': (raw) => void (entry(raw, 0)['rule'] = 'r'.repeat(400)),
 };
@@ -172,6 +162,18 @@ Given('a base of errors with {int} technique entries', function (count: number) 
   } satisfies Raw;
 });
 
+Given(
+  'the first entry of the base of errors is seen in {int} steps and has {int} tags',
+  function (seen: number, tags: number) {
+    const raw = rawOf(this);
+    const steps = Array.from({ length: seen }, (_, i) => `s${i}`);
+    raw.reflected.push(...steps);
+    raw.provenance = provenanceOf(raw.reflected);
+    raw.entries[0]!['seen'] = steps;
+    raw.entries[0]!['tags'] = Array.from({ length: tags }, (_, i) => `t${i}`);
+  },
+);
+
 Given('a base of errors with one technique entry whose defect is {string}', function (defect: string) {
   this.state['rawBase'] = {
     version: 1,
@@ -181,7 +183,7 @@ Given('a base of errors with one technique entry whose defect is {string}', func
   } satisfies Raw;
 });
 
-/** A base from the rows of a table (class, phases, tags, seen), each text a single letter. */
+/** A base from the rows of a table (class, phases, tags, seen, and why it was retired), each text a single letter. */
 export function baseFromRows(rows: Record<string, string>[]): Raw {
   const reflected = [...new Set(rows.flatMap((row) => row['seen']!.split(' ')))];
   return {
@@ -198,9 +200,13 @@ export function baseFromRows(rows: Record<string, string>[]): Raw {
         defect: 'd',
         rule: 'r',
       };
+      const seen = {
+        seen: words(row['seen']!),
+        ...(row['retired'] === undefined || row['retired'] === '' ? {} : { retired: row['retired'] }),
+      };
       return row['class'] === 'technique'
-        ? { ...common, foundBy: 'f', cause: 'c', seen: words(row['seen']!) }
-        : { ...common, asked: 'a', correction: 'c', seen: words(row['seen']!) };
+        ? { ...common, foundBy: 'f', cause: 'c', ...seen }
+        : { ...common, asked: 'a', correction: 'c', ...seen };
     }),
   };
 }
@@ -234,6 +240,10 @@ Then('the base of errors is accepted', function () {
   assert.equal(serializeErrorBase(base as ErrorBase), text);
 });
 
+Then('the last entry of the base of errors is {string}', function (id: string) {
+  assert.equal(baseOf(this).entries.at(-1)!.id, id);
+});
+
 Then('the base of errors is refused, because {string}', function (reason: string) {
   const base = readErrorBase(textOf(this));
   assert.equal(typeof base, 'string', 'the base is accepted');
@@ -243,14 +253,13 @@ Then('the base of errors is refused, because {string}', function (reason: string
 const tagsOf = (cell: string) => (cell === '' ? [] : cell.split(' '));
 
 Then(
-  'the base of errors gives the phase {string} of a step tagged {string} the entries {string} and {int} more',
-  function (phase: string, tags: string, ids: string, more: number) {
+  'the base of errors gives the phase {string} of a step tagged {string} the entries {string}',
+  function (phase: string, tags: string, ids: string) {
     const selected = selectEntries(baseOf(this), phase as Phase, tagsOf(tags));
     assert.deepEqual(
-      selected.shown.map(({ id }) => id),
+      selected.map(({ id }) => id),
       tagsOf(ids),
     );
-    assert.equal(selected.more, more);
   },
 );
 
@@ -265,9 +274,10 @@ const block = (world: Parameters<typeof stored>[0], phase: string, tags: string)
 };
 
 Then(
-  'the block of the phase {string} of a step tagged {string} ends with {string}',
-  function (phase: string, tags: string, last: string) {
-    assert.ok(block(this, phase, tags).endsWith(`${last}\n`));
+  'the block of the phase {string} of a step tagged {string} names {int} entries, {string} first and {string} last',
+  function (phase: string, tags: string, count: number, first: string, last: string) {
+    const ids = [...block(this, phase, tags).matchAll(/^- (E-\d+) /gm)].map(([, id]) => id);
+    assert.deepEqual([ids.length, ids[0], ids.at(-1)], [count, first, last]);
   },
 );
 

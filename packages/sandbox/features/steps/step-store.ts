@@ -302,8 +302,8 @@ Then('the artifacts at the bounds of the port are recorded and read back', funct
   const f = fixture(this);
   const r = recorder(this);
   const accepted: [StepArtifactKind, string | undefined, string][] = [
-    ['build.report', undefined, 'a'.repeat(1_048_576)],
-    ['build.brief', undefined, 'é'.repeat(524_288)],
+    ['build.report', undefined, 'a'.repeat(104_857_600)],
+    ['build.brief', undefined, 'é'.repeat(52_428_800)],
     // Below each shape: a prefix without enough characters after it, or a letter GitHub does not use.
     [
       'review.brief',
@@ -476,8 +476,8 @@ Then('each refusal of the port names what it refuses', function () {
   says(() => f.store.reserve('Bad', place(f.root)), 'STEP_NAME_INVALID: nom d’étape');
   says(() => r.record('check', undefined, '{}'), 'STEP_ARTIFACT_INVALID: genre ou nom refusé : check');
   says(
-    () => r.record('build.report', undefined, 'a'.repeat(1_048_577)),
-    'STEP_ARTIFACT_TOO_LARGE: build.report.md : 1048577 octets, au plus 1048576',
+    () => r.record('build.report', undefined, 'a'.repeat(104_857_601)),
+    'STEP_ARTIFACT_TOO_LARGE: build.report.md : 104857601 octets, au plus 104857600',
   );
   says(
     () => r.record('build.measure', undefined, '{'),

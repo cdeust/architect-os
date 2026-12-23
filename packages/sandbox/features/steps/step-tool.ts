@@ -73,6 +73,8 @@ interface Behaviour {
   fixture?: string;
   /** A stream written by the scenario itself, in place of a fixture. */
   text?: string;
+  /** What the nth session of the tool writes, and how long it lasts on the clock of the step, in seconds. */
+  answer?: (n: number) => { output: unknown; seconds?: number };
   stopped?: boolean;
   nativeExit?: number;
   failure?: Error;
@@ -244,6 +246,27 @@ const unreadable = (said: string) =>
 export function startingCommitUnreadable(world: SandboxWorld, said: string): void {
   step(world).committedUnreadable = said;
 }
+
+/** Scripts each session a step starts with `tool`, by its rank, or only the session `only` of a scout. */
+export function answerSessions(
+  world: SandboxWorld,
+  tool: 'scout.json' | 'fresh.json',
+  answer: NonNullable<Behaviour['answer']>,
+  only?: number,
+): void {
+  const s = step(world);
+  if (only === undefined) s.behaviours[tool].answer = answer;
+  else behaviour(s, 'scout.json', only).answer = answer;
+}
+
+/** The files of the worktree a step runs in, which a scenario sets. */
+export const worktreeSource = (world: SandboxWorld): Map<string, string> => step(world).source;
+
+/** The sessions a step started with `tool`, in order, and the summary it wrote. */
+export const sessionsOf = (world: SandboxWorld, tool: string): readonly Call[] =>
+  step(world).calls.filter((call) => call.tool === tool);
+export const stepSummary = (world: SandboxWorld): Record<string, any> =>
+  JSON.parse(step(world).stdout) as Record<string, any>;
 
 /** What the step wrote on its error output. */
 export const stepStderr = (world: SandboxWorld): string => step(world).stderr;
@@ -833,7 +856,12 @@ const start = (s: Step, args: string): Promise<void> => {
           }
           for (const action of s.onBuild) action();
         }
-        const text = own.text ?? (own.fixture === undefined ? '' : fixture(own.fixture));
+        const answer = own.answer?.(n);
+        s.clock += (answer?.seconds ?? 0) * 1000;
+        const text =
+          answer === undefined
+            ? (own.text ?? (own.fixture === undefined ? '' : fixture(own.fixture)))
+            : freshStream(answer.output);
         // In two chunks, as a stream arrives.
         onOutput(Buffer.from(text.slice(0, 10)));
         onOutput(Buffer.from(text.slice(10)));
@@ -1411,8 +1439,8 @@ Given('a worktree folder with a file, a directory, a link inside and links outsi
   writeFileSync(join(worktree, 'locked.txt'), 'secret\n');
   chmodSync(join(worktree, 'locked.txt'), 0o000);
   // A file up to the bound is a source; one byte more is not (R2: a review may cite up to ten proofs per criterion).
-  writeFileSync(join(worktree, 'at-bound.txt'), 'x'.repeat(1_048_576));
-  writeFileSync(join(worktree, 'past-bound.txt'), 'x'.repeat(1_048_577));
+  writeFileSync(join(worktree, 'at-bound.txt'), 'x'.repeat(104_857_600));
+  writeFileSync(join(worktree, 'past-bound.txt'), 'x'.repeat(104_857_601));
   // The worktree reached through a link: its real path is what a file is compared with.
   symlinkSync(worktree, join(root, 'worktree-link'));
   this.state['worktree'] = worktree;
@@ -1587,7 +1615,6 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
       worktree,
       brief: 'fixture task',
       systemPrompt: 'fixture',
-      maxBytes: 255,
       onOutput: () => {},
     };
 
@@ -1692,7 +1719,6 @@ Then('the production Step orchestrates the subscription fixture {string}', async
       assert.equal(r.worktree, '/the/worktree');
       assert.equal(r.brief, 'work');
       assert.equal(r.systemPrompt, 'fixed:prompts/build.md');
-      assert.equal(r.maxBytes, 67108864);
       r.onOutput(Buffer.from('receipt'));
       return {
         provider: kind === 'mismatched provider' ? 'anthropic' : 'openai',
@@ -2011,7 +2037,7 @@ Given(
   },
 );
 
-/** The stream of a fresh session that ends with `structured_output`. */
+/** The stream of a session that ends with `structured_output`. */
 const freshStream = (output: unknown): string =>
   [
     {
@@ -2042,7 +2068,7 @@ const freshStream = (output: unknown): string =>
     .concat('\n');
 
 /** One input on `target`, its step 2 with the text `text`. */
-const freshInput = (target: string, text: string) => ({
+export const freshInput = (target: string, text: string) => ({
   target,
   input: {
     title: `an input on ${target}`,

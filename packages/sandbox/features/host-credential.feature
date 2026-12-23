@@ -122,7 +122,7 @@ Feature: the credential of the host: OAuth of the keychain, or the API key a com
       When I read the operator file of the API key command
       Then the operator file of the API key command gives the argv of that copy and "fake-key"
 
-    Scenario Outline: a program is a native executable, by a closed list of first bytes, of 64 MiB at most: <program>
+    Scenario Outline: a program is a native executable, by a closed list of first bytes, of any size: <program>
       Each file is checked against the true digest of its bytes: only what it is refuses it.
 
       Given the API key command runs the program <program>
@@ -141,8 +141,7 @@ Feature: the credential of the host: OAuth of the keychain, or the API key a com
         | a file of the bytes bebafeca000000000000000000000000         | accepted                                                                                          |
         | a file of the bytes 7f454c46000000000000000000000000         | accepted                                                                                          |
         | a file of the bytes 7f454c46                                 | accepted                                                                                          |
-        | a file of 67108864 bytes that starts with the bytes 7f454c46 | accepted                                                                                          |
-        | a file of 67108865 bytes that starts with the bytes 7f454c46 | API_KEY_COMMAND_REFUSED: its program is larger than 64 MiB                                        |
+        | a file of 67108865 bytes that starts with the bytes 7f454c46 | accepted                                                                                          |
         | a file of the bytes 7f454c                                   | API_KEY_COMMAND_NOT_NATIVE: its program is not a native executable (Mach-O or ELF): name a binary |
         | a file of the bytes 007f454c46000000                         | API_KEY_COMMAND_NOT_NATIVE: its program is not a native executable (Mach-O or ELF): name a binary |
         | a file of the bytes cafebabf000000000000000000000000         | API_KEY_COMMAND_NOT_NATIVE: its program is not a native executable (Mach-O or ELF): name a binary |
@@ -177,6 +176,11 @@ Feature: the credential of the host: OAuth of the keychain, or the API key a com
       The issuer of a next pass derives the same brief with its own places: step-admission-next.feature plays it.
       Given HOME is set to the scenario's folder
       Then the host paths of the specimen dependencies and the places of the step:next dependencies give the real home of the account
+
+    Scenario: a program that grows while it is read is refused by name, and is not read without end
+      Given the API key command runs the program a copy of /usr/bin/printf in the scenario's folder
+      When the program of the API key command is checked against the digest of its bytes while it grows
+      Then the check of the program of the API key command gives "API_KEY_COMMAND_REFUSED: its program grew while it was read"
 
     Scenario Outline: an error after the program is opened is the named refusal, never a raw error, and its descriptor is closed: <call>
       Given the API key command runs the program a copy of /usr/bin/printf in the scenario's folder

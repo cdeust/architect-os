@@ -71,10 +71,20 @@ import {
   type ErrorBase,
   type Phase,
 } from './error-base.js';
-import { factsJsonSchema, parseFacts, renderFacts, verifyFacts, type Fact } from './scout-facts.js';
 import {
+  factsJsonSchema,
+  fullFacts,
+  parseFacts,
+  renderFacts,
+  renderGivenFacts,
+  verifyFacts,
+  type Fact,
+} from './scout-facts.js';
+import {
+  addFreshInputs,
   changedRunnerFiles,
   freshInputId,
+  freshInputsMax,
   freshReasons,
   receiveFreshInputs,
   renderFreshOutcomes,
@@ -83,6 +93,7 @@ import {
   runOutcome,
   validationOutcome,
   type FreshInputOutcome,
+  type FreshInputs,
 } from './fresh-inputs.js';
 import { freshStage, type FreshStage } from './fresh-stage.js';
 import { SrtSandboxRunner } from './srt-runner.js';
@@ -108,7 +119,12 @@ import {
   type StepRecorder,
   type StepStore,
 } from './step-store.js';
-import { PLAN_DOCUMENT, REPORT_DOCUMENT, SPEC_DOCUMENT } from '@architect-os/contracts';
+import {
+  PLAN_DOCUMENT,
+  REPORT_DOCUMENT,
+  SPEC_DOCUMENT,
+  STEP_ARTIFACT_MAX_BYTES,
+} from '@architect-os/contracts';
 import { findWrittenCredential } from './credential-shapes.js';
 import { stepsFolder, type StepsFolder } from './steps-folder.js';
 import { parseTool } from './tool.js';
@@ -344,7 +360,21 @@ function sessionSucceeded(session: PlayedSession): boolean {
   return passed(session) && session.measure.completed;
 }
 
-/** Joue une session et conserve ses mesures avec l'issue observée par le lanceur. */
+/** Ce que les sessions d'un même travail ont coûté, inconnu si l'une l'est. */
+const sessionsCost = (sessions: readonly PlayedSession[]) => ({
+  costUsd: totalCost(sessions.map(({ measure }) => sessionCost(measure))),
+  costByModel: sumByModel(sessions.map(({ measure }) => measure.costByModel)),
+});
+
+/** Une session jouée : ses mesures telles que le fichier `<rôle>.measure` les garde, avec l'issue vue par le lanceur. */
+interface PlayedPage extends PlayedSession {
+  kept: Record<string, unknown>;
+}
+
+/**
+ * Joue une session et garde son flux brut. `page` est son rang quand l'hôte en ouvre plusieurs pour un même travail
+ * (`scout`, `inventedInputs`) : la première écrit `<rôle>.stream.jsonl`, la deuxième `<rôle>.2.stream.jsonl`.
+ */
 async function play(
   deps: StepDependencies,
   outputs: StepOutputs,
@@ -353,9 +383,10 @@ async function play(
   config: StepSessionConfig,
   extra: readonly string[],
   brief: string,
-): Promise<PlayedSession> {
+  page = 1,
+): Promise<PlayedPage> {
   const prefix = session.name === undefined ? session.role : `${session.role}.${session.name}`;
-  const streamFile = join(outputs.streams, `${prefix}.stream.jsonl`);
+  const streamFile = join(outputs.streams, `${prefix}${page === 1 ? '' : `.${page}`}.stream.jsonl`);
   deps.writeFile(streamFile, '');
   const chunks: Buffer[] = [];
   const argv = [...SESSION_ARGUMENTS, '--model', config.model, '--effort', config.effort, ...extra];
@@ -368,14 +399,24 @@ async function play(
     structuredOutput: _structured,
     ...measure
   } = measureSession(Buffer.concat(chunks).toString());
-  retain(
-    deps,
-    outputs,
-    `${session.role}.measure`,
-    session.name,
-    json({ ...measure, costUsd: sessionCost(measure), exitCode, stopped }),
-  );
-  return { measure: { ...measure, report, structuredOutput: _structured }, exitCode, stopped };
+  return {
+    measure: { ...measure, report, structuredOutput: _structured },
+    exitCode,
+    stopped,
+    kept: { ...measure, costUsd: sessionCost(measure), exitCode, stopped },
+  };
+}
+
+/** Garde la mesure des sessions d'un même travail : celle de la session s'il y en a une, sinon `pages`, dans l'ordre. */
+function retainMeasure(
+  deps: StepDependencies,
+  outputs: StepOutputs,
+  kind: 'scout.measure' | 'fresh.measure' | 'review.measure',
+  name: string | undefined,
+  pages: readonly PlayedPage[],
+): void {
+  const kept = pages.map((page) => page.kept);
+  retain(deps, outputs, kind, name, json(kept.length === 1 ? kept[0] : { pages: kept }));
 }
 
 /**
@@ -495,6 +536,7 @@ async function review(
     ['--json-schema', verdictJsonSchema()],
     brief,
   );
+  retainMeasure(deps, outputs, 'review.measure', config.name, [session]);
   const recordedReplays: {
     finding: number;
     command: readonly string[];
@@ -554,13 +596,13 @@ type FreshConfig = NonNullable<StepFile['freshInputs']>;
 
 interface FreshOutcome {
   config: FreshConfig;
-  /** La session qui a inventé les entrées ; absente quand la configuration de l'exécuteur avait changé. */
-  session?: PlayedSession;
+  /** Les sessions qui ont inventé les entrées, dans l'ordre ; aucune quand la configuration de l'exécuteur avait changé. */
+  sessions: readonly PlayedSession[];
   /** Un fichier de `runnerFiles` n'était plus celui du départ : ni session ni entrée. */
   runnerChanged: boolean;
-  /** La sortie de la session a passé le schéma et les vérifications de l'hôte. */
+  /** La sortie de chaque session a passé le schéma et les vérifications de l'hôte. */
   received: boolean;
-  /** Chaque entrée jouée, dans l'ordre de la sortie. */
+  /** Chaque entrée jouée, dans l'ordre des sorties. */
   played: PlayedInput[];
 }
 
@@ -582,10 +624,53 @@ function reasonsOf({ runnerChanged, received, played }: FreshOutcome) {
 }
 
 /**
+ * Les entrées que les sessions neuves inventent, ou pourquoi l'hôte les refuse toutes. Une session en rend au plus une
+ * page (`freshInputsMax`) : l'hôte en ouvre une autre, qui reçoit celles d'avant, tant que la dernière a rendu tout ce
+ * qu'il lui demandait et qu'il en manque. Ce qui manque est un entier que l'hôte tient et que chaque session de plus
+ * fait décroître d'au moins un : une session qui n'apporte aucune entrée nouvelle est la dernière.
+ */
+async function inventedInputs(
+  deps: StepDependencies,
+  outputs: StepOutputs,
+  config: FreshConfig,
+  brief: string,
+  commit: string,
+  schema: string,
+): Promise<{ sessions: PlayedPage[]; received: FreshInputs | string }> {
+  const sessions: PlayedPage[] = [];
+  let received: FreshInputs = { inputs: [], open: [] };
+  for (;;) {
+    const asked = Math.min(freshInputsMax(), config.count - received.inputs.length);
+    const request = `${brief.trimEnd()}\n\n${renderFreshRequest(asked, commit, received.inputs)}`;
+    if (sessions.length === 0) retain(deps, outputs, 'fresh.brief', undefined, request);
+    const session = await play(
+      deps,
+      outputs,
+      { role: 'fresh' },
+      'fresh.json',
+      config,
+      ['--json-schema', JSON.stringify(JSON.parse(schema))],
+      request,
+      sessions.length + 1,
+    );
+    sessions.push(session);
+    const page = sessionSucceeded(session)
+      ? receiveFreshInputs(session.measure.structuredOutput, asked, deps.readSource)
+      : 'la session n’a pas abouti';
+    if (typeof page === 'string') return { sessions, received: page };
+    const before = received.inputs.length;
+    received = addFreshInputs(received, page);
+    const full = page.inputs.length === asked;
+    if (!full || received.inputs.length === before || received.inputs.length === config.count)
+      return { sessions, received };
+  }
+}
+
+/**
  * Les entrées inventées (§4). D'abord, les fichiers de configuration de l'exécuteur (`runnerFiles`) sont relus et
  * comparés au texte lu au départ de l'étape : si la construction en a changé un, rien n'est joué, pas même la session.
- * Sinon une session neuve, sous le profil en lecture seule, reçoit le brief de l'étape suivi de la demande de l'hôte et
- * rend ses entrées ; l'hôte les reçoit (`receiveFreshInputs`), écrit le scénario de chacune dans son gabarit, les pose
+ * Sinon des sessions neuves, sous le profil en lecture seule, reçoivent le brief de l'étape suivi de la demande de l'hôte
+ * et rendent leurs entrées (`inventedInputs`) ; l'hôte écrit le scénario de chacune dans son gabarit, les pose
  * hors du worktree (`FreshStage`) et joue chacune, toutes, sous le profil `checker` qui lit la pose par sa variable
  * `${inputs}` : le validateur s'il y en a un, puis l'exécuteur si le validateur l'a acceptée, chacun par son argv fixe
  * suivi du chemin absolu du scénario. La pose est retirée quoi qu'il arrive. Une sortie refusée ne fait jouer aucune
@@ -604,25 +689,13 @@ async function freshInputs(
   const changed = changedRunnerFiles(frozen, deps.readRunnerFile);
   if (changed.length > 0) {
     retain(deps, outputs, 'fresh.runner', undefined, json({ changed }));
-    return { config, runnerChanged: true, received: false, played: [] };
+    return { config, sessions: [], runnerChanged: true, received: false, played: [] };
   }
-  const forFresh = `${brief.trimEnd()}\n\n${renderFreshRequest(config.count, commit)}`;
-  retain(deps, outputs, 'fresh.brief', undefined, forFresh);
-  const session = await play(
-    deps,
-    outputs,
-    { role: 'fresh' },
-    'fresh.json',
-    config,
-    ['--json-schema', JSON.stringify(JSON.parse(schema))],
-    forFresh,
-  );
-  const received = sessionSucceeded(session)
-    ? receiveFreshInputs(session.measure.structuredOutput, config.count, deps.readSource)
-    : 'la session n’a pas abouti';
+  const { sessions, received } = await inventedInputs(deps, outputs, config, brief, commit, schema);
+  retainMeasure(deps, outputs, 'fresh.measure', undefined, sessions);
   if (typeof received === 'string') {
     retain(deps, outputs, 'fresh.inputs', undefined, json({ invalid: received }));
-    return { config, session, runnerChanged: false, received: false, played: [] };
+    return { config, sessions, runnerChanged: false, received: false, played: [] };
   }
   retain(deps, outputs, 'fresh.inputs', undefined, json(received));
   const scenarios = received.inputs.map(({ input }, index) => {
@@ -679,21 +752,38 @@ async function freshInputs(
   } finally {
     stage.remove();
   }
-  return { config, session, runnerChanged: false, received: true, played };
+  return { config, sessions, runnerChanged: false, received: true, played };
 }
 
-interface ScoutOutcome extends PlayedSession {
+interface ScoutOutcome {
   config: ScoutConfig;
-  /** Le flux a abouti et le processus s'est terminé normalement avec le code 0. */
+  /** Les sessions de l'éclaireur, dans l'ordre : une par page de faits. */
+  sessions: readonly PlayedSession[];
+  /** Chaque session a abouti et son processus s'est terminé normalement avec le code 0. */
   completed: boolean;
   verified: Fact[];
   rejected: number;
   open: number;
+  /** Pourquoi la dernière session n'a pas fini la réponse : il peut manquer des faits. */
+  incomplete?: string;
+}
+
+/** Une page de faits qu'une session a rendue, ou pourquoi l'hôte n'en reçoit aucun. */
+function factsOf(session: PlayedSession): ReturnType<typeof parseFacts> | string {
+  if (!sessionSucceeded(session)) return 'la session n’a pas abouti';
+  const { structuredOutput } = session.measure;
+  return structuredOutput === undefined
+    ? 'la session n’a donné aucune sortie structurée'
+    : factsSchemaResult(structuredOutput);
 }
 
 /**
- * Un éclaireur : sa session, puis ses faits, que l'hôte vérifie en lisant les fichiers. Une session qui n'a pas abouti,
- * arrêtée à sa limite, sans sortie structurée ou à la sortie refusée par le schéma ne donne aucun fait.
+ * Un éclaireur : ses faits, que l'hôte vérifie en lisant les fichiers. Une session rend au plus une page de faits
+ * (`fullFacts`) : tant qu'elle est pleine, l'hôte en ouvre une autre, qui reçoit la place de chaque fait déjà donné.
+ * `limitSeconds` de `step.json` vaut pour l'éclaireur entier, quel que soit le nombre de ses sessions : chacune reçoit
+ * ce qui en reste, et une page qui n'ajoute aucun fait vérifié est la dernière. Une première session qui n'a pas abouti,
+ * arrêtée à sa limite, sans sortie structurée ou à la sortie refusée par le schéma ne donne aucun fait ; une suivante
+ * laisse ceux d'avant, et la réponse est dite incomplète.
  */
 async function scout(
   deps: StepDependencies,
@@ -701,36 +791,52 @@ async function scout(
   config: ScoutConfig,
   question: string,
 ): Promise<ScoutOutcome> {
-  const session = await play(
-    deps,
-    outputs,
-    { role: 'scout', name: config.name },
-    'scout.json',
-    config,
-    ['--json-schema', factsJsonSchema()],
-    question,
-  );
-  const completed = sessionSucceeded(session);
-  const none = { config, ...session, completed, verified: [], rejected: 0, open: 0 };
-  const writeInvalid = (why: string): ScoutOutcome => {
-    retain(deps, outputs, 'scout.facts', config.name, json({ invalid: why }));
-    return none;
-  };
-  if (!completed) return writeInvalid('la session n’a pas abouti');
-  if (session.measure.structuredOutput === undefined) {
-    return writeInvalid('la session n’a donné aucune sortie structurée');
+  const deadline = deps.now() + config.limitSeconds * 1000;
+  const sessions: PlayedPage[] = [];
+  const open: string[] = [];
+  let checked: ReturnType<typeof verifyFacts> = { verified: [], rejected: [] };
+  let incomplete: string | undefined;
+  for (;;) {
+    const { verified } = checked;
+    const session = await play(
+      deps,
+      outputs,
+      { role: 'scout', name: config.name },
+      'scout.json',
+      { ...config, limitSeconds: Math.ceil((deadline - deps.now()) / 1000) },
+      ['--json-schema', factsJsonSchema()],
+      withBlocks(question, [verified.length === 0 ? undefined : renderGivenFacts(verified)]),
+      sessions.length + 1,
+    );
+    sessions.push(session);
+    const page = factsOf(session);
+    if (typeof page === 'string') {
+      incomplete = page;
+      break;
+    }
+    const next = verifyFacts(page.facts, deps.readSource, verified);
+    checked = { verified: next.verified, rejected: [...checked.rejected, ...next.rejected] };
+    open.push(...page.open);
+    if (!fullFacts(page)) break;
+    if (next.verified.length === verified.length)
+      incomplete = 'une page pleine n’a ajouté aucun fait vérifié';
+    else if (deps.now() >= deadline) incomplete = 'la limite de l’éclaireur est atteinte';
+    if (incomplete !== undefined) break;
   }
-  const parsed = factsSchemaResult(session.measure.structuredOutput);
-  if (typeof parsed === 'string') return writeInvalid(parsed);
-  const { verified, rejected } = verifyFacts(parsed.facts, deps.readSource);
-  retain(deps, outputs, 'scout.facts', config.name, json({ verified, rejected, open: parsed.open }));
+  retainMeasure(deps, outputs, 'scout.measure', config.name, sessions);
+  const { verified, rejected } = checked;
+  // Une seule session, sans page reçue : ce n'est pas une réponse à finir, c'est un éclaireur qui n'a rien rendu.
+  const only = sessions.length === 1 ? factsOf(sessions[0]!) : undefined;
+  const kept = typeof only === 'string' ? { invalid: only } : { verified, rejected, open, incomplete };
+  retain(deps, outputs, 'scout.facts', config.name, json(kept));
   return {
     config,
-    ...session,
-    completed,
+    sessions,
+    completed: sessions.every(sessionSucceeded),
     verified,
     rejected: rejected.length,
-    open: parsed.open.length,
+    open: open.length,
+    ...(incomplete === undefined ? {} : { incomplete }),
   };
 }
 
@@ -879,18 +985,19 @@ function readPolicy(deps: StepDependencies, step: StepFile): ReviewPolicy | unde
 
 /**
  * Le brief de la construction, les erreurs de sa phase, les skills de la cible lues à sa destination, puis les faits
- * vérifiés. Sans skill, le brief est celui d'avant elles, octet pour octet (le rejeu d'un spécimen n'en donne pas).
+ * vérifiés, avec les éclaireurs dont la réponse n'est pas finie. Sans skill, le brief est celui d'avant elles, octet pour octet (le rejeu d'un spécimen n'en donne pas).
  */
 export const buildBrief = (
   brief: string,
   verified: readonly Fact[],
   errors?: string,
   skills: TargetSkills = 'none',
+  incomplete: readonly string[] = [],
 ): string =>
   withBlocks(brief, [
     errors,
     renderTargetSkills(skills),
-    verified.length === 0 ? undefined : renderFacts(verified),
+    verified.length === 0 ? undefined : renderFacts(verified, incomplete),
   ]);
 
 /** Ce qu'une session laisse à l'enregistrement : ses mesures, et ni son rapport ni sa sortie. */
@@ -998,9 +1105,6 @@ function replayer(
  * inventées (`runnerFiles`), par chemin ; vide quand l'étape n'en joue pas. Un fichier que l'hôte ne lit pas refuse
  * l'étape avant toute session.
  */
-/** Les caractères au plus de ce que git a dit qu'un refus montre. */
-const GIT_SAID_MAX = 512;
-
 /**
  * La lecture du commit d'où la passe part, que l'empreinte a fixé, pour les lignes qu'une revue cite (journal, §287) :
  * son arbre est listé ici, avant toute session, pour qu'un échec de git ne coûte aucune session payée.
@@ -1009,8 +1113,8 @@ function readStartingTree(deps: StepDependencies, commit: string): (path: string
   try {
     return deps.readCommitted(commit);
   } catch (error) {
-    // Ce que git a dit (`cause` de `hostGit`), borné et sur une ligne de JSON où tout caractère invisible est échappé.
-    const said = String((error as Error).cause).slice(0, GIT_SAID_MAX);
+    // Ce que git a dit (`cause` de `hostGit`), sur une ligne de JSON où tout caractère invisible est échappé.
+    const said = String((error as Error).cause);
     throw new Refusal(`STEP_START_COMMIT_UNREADABLE: ${quoted(said)}`);
   }
 }
@@ -1048,7 +1152,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     // Stryker disable next-line ArrayDeclaration: équivalent: « Stryker was here » ne suit pas l'expression d'une étiquette, aucune entrée ne la porte.
     const tags = step.tags ?? [];
     const errors = (phase: Phase) => renderErrors(base, phase, tags);
-    const shown = (phase: Phase) => selectEntries(base, phase, tags).shown.map(({ id }) => id);
+    const shown = (phase: Phase) => selectEntries(base, phase, tags).map(({ id }) => id);
     const launcher = launcherFiles(deps.readLauncher, step);
     const rubrics = readRubrics(launcher, step);
     const startedAt = deps.date();
@@ -1078,22 +1182,26 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       scout(deps, outputs, config, withBlocks(questions[index] as string, [errors('scout')])),
     );
     const scouts = Object.fromEntries(
-      scoutOutcomes.map(({ config, measure, completed, exitCode, verified, rejected, open }) => [
+      scoutOutcomes.map(({ config, sessions, completed, verified, rejected, open, incomplete }) => [
         config.name,
         {
           model: config.model,
           completed,
-          exitCode,
+          exitCode: sessions.at(-1)!.exitCode,
           verified: verified.length,
           rejected,
           open,
-          costUsd: sessionCost(measure),
-          costByModel: measure.costByModel,
+          // Absent quand la réponse est finie : il n'apparaît pas dans la ligne JSON.
+          incomplete,
+          ...sessionsCost(sessions),
         },
       ]),
     );
     const verifiedFacts = scoutOutcomes.flatMap(({ verified }) => verified);
-    const forBuild = buildBrief(brief, verifiedFacts, errors('build'), skills);
+    const unfinished = scoutOutcomes
+      .filter(({ incomplete }) => incomplete !== undefined)
+      .map(({ config }) => config.name);
+    const forBuild = buildBrief(brief, verifiedFacts, errors('build'), skills, unfinished);
     retain(deps, outputs, 'build.brief', undefined, forBuild);
     const definition = parseTool(JSON.parse(launcher['code.json']!));
     const stream = join(outputs.streams, 'build.stream.jsonl');
@@ -1103,7 +1211,6 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       systemPrompt: launcher[definition.launcherPromptFile]!,
       worktree,
       brief: forBuild,
-      maxBytes: definition.authProxy.policy.maxBodyBytes,
       onOutput: (chunk) => deps.appendFile(stream, chunk),
     });
     if (build.provider !== (step.build.provider ?? DEFAULT_SESSION_PROVIDER)) throw Error('BUILDER_PROVIDER');
@@ -1223,9 +1330,9 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       ]),
     );
     const measures = [
-      ...scoutOutcomes.map(({ measure }) => measure),
+      ...scoutOutcomes.flatMap(({ sessions }) => sessions.map(({ measure }) => measure)),
       build.measure,
-      ...(fresh?.session === undefined ? [] : [fresh.session.measure]),
+      ...(fresh?.sessions ?? []).map(({ measure }) => measure),
       ...outcomes.map(({ measure }) => measure),
     ];
     const parts: RecordParts = {
@@ -1250,7 +1357,9 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       targetSkills: recordedTargetSkills(skills, sha256),
       launcher,
       sessions: [
-        ...scoutOutcomes.map((scout) => recorded('scout', scout.config, scout, scout.config.name)),
+        ...scoutOutcomes.flatMap(({ config, sessions }) =>
+          sessions.map((session) => recorded('scout', config, session, config.name)),
+        ),
         {
           ...recorded('build', step.build, build),
           provider: build.provider,
@@ -1265,7 +1374,9 @@ export async function runStep(deps: StepDependencies): Promise<number> {
               }
             : {}),
         },
-        ...(fresh?.session === undefined ? [] : [recorded('fresh', fresh.config, fresh.session)]),
+        ...(fresh === undefined
+          ? []
+          : fresh.sessions.map((session) => recorded('fresh', fresh.config, session))),
         ...outcomes.map((review) => recorded('review', review.config, review, review.config.name)),
       ],
       checks: played.map((report) => ({
@@ -1385,13 +1496,12 @@ export async function runStep(deps: StepDependencies): Promise<number> {
         ? {}
         : {
             freshInputs: {
-              ...(fresh.session === undefined
+              ...(fresh.sessions.length === 0
                 ? {}
                 : {
-                    completed: fresh.session.measure.completed,
-                    exitCode: fresh.session.exitCode,
-                    costUsd: sessionCost(fresh.session.measure),
-                    costByModel: fresh.session.measure.costByModel,
+                    completed: fresh.sessions.every(({ measure }) => measure.completed),
+                    exitCode: fresh.sessions.at(-1)!.exitCode,
+                    ...sessionsCost(fresh.sessions),
                   }),
               runnerChanged: fresh.runnerChanged,
               received: fresh.received,
@@ -1504,16 +1614,6 @@ export const toolDependencies =
     processDependencies(proc, isatty, tool, undefined, undefined, launcherCredential);
 
 /**
- * La lecture d'un fichier du worktree où l'étape tourne : le chemin est résolu depuis `cwd`, et rien n'est lu si le
- * chemin réel du fichier (liens suivis) n'est pas un fichier ordinaire sous le chemin réel de `cwd`.
- */
-/**
- * Au plus 1 Mio par fichier cité : un fait d'éclaireur ou une preuve de critère (R2) cite une ligne de code, et un
- * fichier plus grand, que le constructeur a pu écrire, ne coûte pas sa taille à l'hôte à chaque citation.
- */
-export const SOURCE_MAX_BYTES = 1_048_576;
-
-/**
  * Le chemin d'un fichier ordinaire du worktree, relatif à sa racine, tel que le système de fichiers le nomme :
  * `realpathSync.native` suit les liens et rend la casse du disque (un volume macOS ne la distingue pas, mesuré) ;
  * `undefined` pour ce qui est absent, hors du worktree ou n'est pas un fichier. C'est ce nom que le rejeu passe au lanceur.
@@ -1532,13 +1632,18 @@ const sourceLocator =
     return undefined;
   };
 
+/**
+ * La lecture d'un fichier du worktree où l'étape tourne : le chemin est résolu depuis `cwd`, et rien n'est lu si le
+ * chemin réel du fichier (liens suivis) n'est pas un fichier ordinaire sous le chemin réel de `cwd`, ou s'il est plus
+ * grand qu'un fichier que le dépôt peut porter (`STEP_ARTIFACT_MAX_BYTES`).
+ */
 export const sourceReader =
   (cwd: string) =>
   (path: string): string | undefined => {
     try {
       const real = realpathSync(resolve(cwd, path));
       const stats = statSync(real);
-      if (real.startsWith(realpathSync(cwd) + sep) && stats.isFile() && stats.size <= SOURCE_MAX_BYTES)
+      if (real.startsWith(realpathSync(cwd) + sep) && stats.isFile() && stats.size <= STEP_ARTIFACT_MAX_BYTES)
         return readFileSync(real, 'utf8');
     } catch {
       // Absent, ou illisible pour ce processus : ce n'est pas un fichier du worktree à citer.
@@ -1553,7 +1658,7 @@ export function readStepFolderFile(path: string): string | undefined {
 
 /**
  * La lecture d'un fichier de configuration de l'exécuteur (`freshInputs.runnerFiles`) : un fichier ordinaire du
- * worktree, sans suivre aucun lien symbolique ni dans le chemin ni dans ses dossiers parents, borné à `SOURCE_MAX_BYTES`.
+ * worktree, sans suivre aucun lien symbolique ni dans le chemin ni dans ses dossiers parents, de la taille d'un fichier que le dépôt peut porter au plus (`STEP_ARTIFACT_MAX_BYTES`).
  */
 function runnerFileReader(cwd: string): (path: string) => string | undefined {
   return (path) => {
@@ -1566,7 +1671,7 @@ function runnerFileReader(cwd: string): (path: string) => string | undefined {
         real === expected &&
         real.startsWith(root + sep) &&
         stats.isFile() &&
-        stats.size <= SOURCE_MAX_BYTES
+        stats.size <= STEP_ARTIFACT_MAX_BYTES
       )
         return readFileSync(real, 'utf8');
     } catch {
@@ -1633,7 +1738,7 @@ export function stepDependencies(
     folderArguments: proc.argv.slice(2),
     readFile: readStepFolderFile,
     readSource: sourceReader(cwd),
-    readCommitted: (commit) => committedSourceReader(root(), commit, SOURCE_MAX_BYTES),
+    readCommitted: (commit) => committedSourceReader(root(), commit, STEP_ARTIFACT_MAX_BYTES),
     locateSource: sourceLocator(cwd),
     readRunnerFile: runnerFileReader(cwd),
     store,

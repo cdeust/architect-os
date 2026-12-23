@@ -23,7 +23,7 @@ export interface FreshStage {
 
 /** Un nom de fichier que l'hôte a donné : `fresh-<n>.feature`. */
 function fileName(): RegExp {
-  return /^fresh-[1-9][0-9]?\.feature$/;
+  return /^fresh-[1-9][0-9]*\.feature$/;
 }
 
 function checkNames(files: Readonly<Record<string, string>>): void {

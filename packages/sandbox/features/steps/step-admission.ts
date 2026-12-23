@@ -6,6 +6,7 @@ import { tmpdir, userInfo } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { mock } from 'node:test';
 import { Then } from '@cucumber/cucumber';
+import { STEP_ARTIFACT_MAX_BYTES } from '../../src/step-store.js';
 import {
   digestFiles,
   freezeStepLauncher,
@@ -320,7 +321,7 @@ Then('the Step authority reader refuses {string}', function (condition: string) 
         fs.mkdirSync(file, { mode: 0o700 });
         break;
       case 'oversized receipt':
-        fs.truncateSync(file, 1024 * 1024 + 1);
+        fs.truncateSync(file, STEP_ARTIFACT_MAX_BYTES + 1);
         break;
       case 'invalid UTF-8':
         fs.writeFileSync(file, Buffer.from([34, 255, 34]));

@@ -1,7 +1,7 @@
 // Les skills d'une cible (docs/design/journal/222.md) : les pratiques qu'un dépôt écrit en `.claude/skills/<nom>/SKILL.md`
 // et que la description de sa cible déclare par leur nom (`skills`, `"none"` quand elle n'en déclare pas). L'hôte les lit
 // avant toute session dans le commit de la destination de la cible admise, par le port `DestinationTree` de la politique
-// de revue (review-policy.ts) : jamais dans le worktree, que la construction écrit, ni dans `HEAD`. Il les borne, les
+// de revue (review-policy.ts) : jamais dans le worktree, que la construction écrit, ni dans `HEAD`. Il les
 // hache dans `record.json` et les donne à la construction comme données, une chaîne JSON par ligne (`quoted`).
 //
 // Une skill conseille, l'hôte vérifie : aucun code de l'hôte n'interprète son texte, aucune ne gagne un outil, un droit
@@ -14,9 +14,6 @@ import { destinationCommit, destinationText, type DestinationTree } from './revi
 /** Le chemin que l'hôte lit pour une skill : il le dérive du nom, la description ne l'écrit jamais. */
 export const targetSkillPath = (name: string): string => `.claude/skills/${name}/SKILL.md`;
 
-/** La borne, en octets, d'un `SKILL.md` ; huit au plus. Source : borne opérationnelle, 16 Kio. */
-export const targetSkillMaxBytes = (): number => 16 * 1024;
-
 /** Ce que l'hôte a lu : `"none"` sans déclaration, ou le commit de la destination et le texte de chaque skill déclarée. */
 export type TargetSkills =
   | 'none'
@@ -27,8 +24,8 @@ export class TargetSkillRefusal extends Error {}
 
 /**
  * Les skills que la cible déclare, lues au commit de sa destination. Une destination que le dépôt ne tient pas, un nom
- * hors de la forme fermée, une skill absente du commit, une entrée qui n'est pas un fichier ordinaire, au-dessus de la
- * borne, qui n'est pas de l'UTF-8 ou qui porte une forme de secret refusent l'étape par leur nom : la cible a dit
+ * hors de la forme fermée, une skill absente du commit, une entrée qui n'est pas un fichier ordinaire, plus
+ * grande que ce qu'un dépôt tient, qui n'est pas de l'UTF-8 ou qui porte une forme de secret refusent l'étape par leur nom : la cible a dit
  * qu'elles existaient, une skill qu'on ne lit pas n'est pas une skill absente.
  */
 export function readTargetSkills(tree: DestinationTree, declared: readonly string[] | 'none'): TargetSkills {
@@ -41,7 +38,7 @@ export function readTargetSkills(tree: DestinationTree, declared: readonly strin
       throw new TargetSkillRefusal(`STEP_TARGET_SKILL_NAME: ${quoted(name)}`);
     const entry = tree.entry(commit, targetSkillPath(name));
     if (entry === undefined) throw new TargetSkillRefusal(`STEP_TARGET_SKILL_MISSING: ${name}`);
-    const read = destinationText(entry, targetSkillMaxBytes());
+    const read = destinationText(entry);
     if ('refused' in read)
       throw new TargetSkillRefusal(
         `STEP_TARGET_SKILL_${read.refused}: ${name}${read.detail === undefined ? '' : `: ${read.detail}`}`,

@@ -183,15 +183,15 @@ Feature: one commit per pass, made by the host on the work branch of the worktre
       Then <verdict>
 
       Examples:
-        | bytes   | verdict                                                                                                           |
-        | 4194304 | the pass is committed                                                                                             |
-        | 4194305 | the pass is refused with the code "PASS_UNSCANNED_FILE" and the line: PASS_UNSCANNED_FILE: "big.txt" dépasse 4194304 octets |
+        | bytes     | verdict                                                                                                           |
+        | 104857600 | the pass is committed                                                                                             |
+        | 104857601 | the pass is refused with the code "PASS_UNSCANNED_FILE" and the line: PASS_UNSCANNED_FILE: "big.txt" dépasse 104857600 octets |
 
     Scenario: a file above the bound is refused without being read
-      Given the in-memory pass repository has "big.txt" of 4194305 bytes
+      Given the in-memory pass repository has "big.txt" of 104857601 bytes
       And the in-memory pass repository counts the blobs it is asked to read
       When I commit the pass "p1"
-      Then the pass is refused with the code "PASS_UNSCANNED_FILE" and the line: PASS_UNSCANNED_FILE: "big.txt" dépasse 4194304 octets
+      Then the pass is refused with the code "PASS_UNSCANNED_FILE" and the line: PASS_UNSCANNED_FILE: "big.txt" dépasse 104857600 octets
       And the in-memory pass repository was asked to read no blob of "big.txt"
 
     Scenario: a key in a file the start commit holds, which the pass does not touch, is not the work of the pass
@@ -302,8 +302,8 @@ Feature: one commit per pass, made by the host on the work branch of the worktre
 
     The shapes are those of .github/claude-review/credential-shapes.json, the one list. The host reads each path the
     tree of the pass adds or changes, from the object store, never from the disk: a link is the text of its target.
-    Each blob is read twice: as UTF-8, and byte for byte with the NUL bytes removed. A blob above 4194304 bytes is not
-    read, and refuses the pass. The refusal names the file and the shape, never the value (journal, section 216).
+    Each blob is read twice: as UTF-8, and byte for byte with the NUL bytes removed. A blob above 104857600 bytes, what
+    GitHub accepts in a file, is not read, and refuses the pass. The refusal names the file and the shape, never the value (journal, section 216).
 
     Scenario Outline: a build that leaves <leak> is refused by name, and nothing is committed
       Given a throwaway linked worktree on the branch "step/series" for the passes
@@ -323,7 +323,7 @@ Feature: one commit per pass, made by the host on the work branch of the worktre
         | a key cut by a zero width space                | PASS_CREDENTIAL: "notes.txt" contient la forme anthropic-api-key         |
         | a key in the name of a file                    | PASS_CREDENTIAL: un chemin de la passe porte la forme github-token       |
         | a key at the end of a file of exactly the bound | PASS_CREDENTIAL: "big.txt" contient la forme anthropic-api-key          |
-        | a file one byte over the bound                 | PASS_UNSCANNED_FILE: "big.txt" dépasse 4194304 octets                    |
+        | a file one byte over the bound                 | PASS_UNSCANNED_FILE: "big.txt" dépasse 104857600 octets                    |
         | a file whose name breaks a line, with a key    | PASS_CREDENTIAL: "a\\nb.txt" contient la forme anthropic-api-key         |
 
     Scenario Outline: control: a build that leaves <work> is committed
@@ -510,7 +510,7 @@ Feature: one commit per pass, made by the host on the work branch of the worktre
 
     Scenario: a blob git says is above the bound refuses the pass, and is never asked for
       Given a fake git for the pass commit that records its calls
-      And the fake git of the pass commit answers the call "cat-file --batch-check" with the bytes "cccccccccccccccccccccccccccccccccccccccc blob 4194305\n"
+      And the fake git of the pass commit answers the call "cat-file --batch-check" with the bytes "cccccccccccccccccccccccccccccccccccccccc blob 104857601\n"
       When the host tries to commit the pass "demo" through the fake git
       Then the pass commit is refused with "PASS_UNSCANNED_FILE"
       And the fake git of the pass commit was asked for the blobs ""

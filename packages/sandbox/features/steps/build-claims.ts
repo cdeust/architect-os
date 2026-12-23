@@ -24,28 +24,22 @@ const block = (): Json => ({ claims: [claim()] });
 const DEFECTS: Record<string, (b: Json) => unknown> = {
   'no claims key': (b) => delete b['claims'],
   'an extra key at the top': (b) => (b['note'] = 'x'),
-  'twenty-one claims': (b) => (b['claims'] = Array.from({ length: 21 }, claim)),
   'a missing brief item': (b) => delete b['claims'][0]['brief_item'],
   'an empty brief item': (b) => (b['claims'][0]['brief_item'] = ''),
-  'a brief item of 501 characters': (b) => (b['claims'][0]['brief_item'] = 'b'.repeat(501)),
   'a brief item on two lines': (b) => (b['claims'][0]['brief_item'] = 'a\n## Verdict'),
   'a missing instead': (b) => delete b['claims'][0]['instead'],
   'an empty instead': (b) => (b['claims'][0]['instead'] = ''),
-  'an instead of 2001 characters': (b) => (b['claims'][0]['instead'] = 'i'.repeat(2001)),
   'an instead with a carriage return': (b) => (b['claims'][0]['instead'] = 'a\rb'),
   'a missing evidence': (b) => delete b['claims'][0]['evidence'],
   'no evidence': (b) => (b['claims'][0]['evidence'] = []),
-  'eleven proofs': (b) => (b['claims'][0]['evidence'] = Array.from({ length: 11 }, () => ({ command: 'x' }))),
   'a proof with a file and a command': (b) =>
     (b['claims'][0]['evidence'] = [{ file: 'src/a.ts', line: 3, command: 'npm test' }]),
   'a file proof without its line': (b) => (b['claims'][0]['evidence'] = [{ file: 'src/a.ts' }]),
   'a file proof on line 0': (b) => (b['claims'][0]['evidence'][0]['line'] = 0),
   'a file proof on a fractional line': (b) => (b['claims'][0]['evidence'][0]['line'] = 1.5),
   'an empty file': (b) => (b['claims'][0]['evidence'][0]['file'] = ''),
-  'a file of 301 characters': (b) => (b['claims'][0]['evidence'][0]['file'] = 'f'.repeat(301)),
   'a file on two lines': (b) => (b['claims'][0]['evidence'][0]['file'] = 'a\nb'),
   'an empty command': (b) => (b['claims'][0]['evidence'][1]['command'] = ''),
-  'a command of 501 characters': (b) => (b['claims'][0]['evidence'][1]['command'] = 'c'.repeat(501)),
   'a command on two lines': (b) => (b['claims'][0]['evidence'][1]['command'] = 'a\nb'),
   'an extra key in a claim': (b) => (b['claims'][0]['note'] = 'x'),
 };
@@ -89,13 +83,6 @@ Then('a claims block whose body has {int} bytes is found', function (bytes: numb
   assert.equal(outcome(padded(bytes)), 'found {"claims":[]}');
 });
 
-Then(
-  'a claims block whose body has {int} bytes is invalid {string}',
-  function (bytes: number, reason: string) {
-    assert.equal(outcome(padded(bytes)), `invalid ${JSON.stringify(reason)}`);
-  },
-);
-
 When('the host validates the claims:', function (text: string) {
   this.state['given'] = parseClaims(JSON.parse(text));
 });
@@ -104,21 +91,44 @@ Then('the given claims are:', function (expected: string) {
   assert.deepEqual(stored<GivenClaim[]>(this, 'given'), JSON.parse(expected));
 });
 
-Then('claims at their bounds are valid', function () {
-  const bounded = {
-    brief_item: 'b'.repeat(500),
-    instead: 'i'.repeat(2000),
-    evidence: [
-      ...Array.from({ length: 9 }, () => ({ command: 'c'.repeat(500) })),
-      { file: 'f'.repeat(300), line: 1 },
-    ],
-  };
-  const given = parseClaims({ claims: Array.from({ length: 20 }, () => bounded) });
-  assert.deepEqual(
-    given.map(({ id }) => id),
-    Array.from({ length: 20 }, (_, index) => `CL-${index + 1}`),
-  );
-});
+Then(
+  '{int} claims of {int} proofs each, whose texts have {int} characters, are all given to the reviews',
+  function (count: number, proofs: number, length: number) {
+    const one = {
+      brief_item: 'b'.repeat(length),
+      instead: 'i'.repeat(length),
+      evidence: [
+        ...Array.from({ length: proofs - 1 }, () => ({ command: 'c'.repeat(length / 100) })),
+        { file: 'f'.repeat(length), line: 1 },
+      ],
+    };
+    const raw = JSON.stringify({ claims: Array.from({ length: count }, () => one) });
+    const found = claimsBlock(`\`\`\`claims\n${raw}\n\`\`\``);
+    assert.ok(found.state === 'found');
+    const given = parseClaims(found.raw);
+    assert.deepEqual(
+      given.map(({ id }) => id),
+      Array.from({ length: count }, (_, index) => `CL-${index + 1}`),
+    );
+    const lines = renderClaims(given)
+      .split('\n')
+      .filter((line) => line.startsWith('{'));
+    assert.deepEqual(
+      lines.map((line) => JSON.parse(line) as GivenClaim),
+      given,
+    );
+  },
+);
+
+Then(
+  'the reviews are told that {int} claims may not be all of them: {word}',
+  function (count: number, told: string) {
+    const rendered = renderClaims(parseClaims({ claims: Array.from({ length: count }, claim) }));
+    const line = `The build was asked for at most 20 claims and gave ${count}: it may have departed from the brief elsewhere without saying so. Do not take this list as complete.`;
+    assert.equal(rendered.includes(`\n\`\`\`\n\n${line}\n`), told === 'yes');
+    assert.equal(rendered.includes('Do not take this list'), told === 'yes');
+  },
+);
 
 When('I break a copy of a valid claims block with {}', function (defect: string) {
   const breakIt = DEFECTS[defect];
@@ -155,16 +165,6 @@ Then('the quoted line of that claim parses back to the claim', function () {
   assert.deepEqual(JSON.parse(claimLine(given)), given);
   assert.equal(claimLine(given).split(/[\n\r\u2028\u2029`]/).length, 1);
 });
-
-Then(
-  'a claims block on two lines of {int} bytes with its line end is invalid {string}',
-  function (bytes: number, reason: string) {
-    // Two lines whose bytes, with the line end between them, are one more than `bytes`.
-    const first = '{"claims":[]}';
-    const report = `\`\`\`claims\n${first}\n${' '.repeat(bytes - first.length)}\n\`\`\``;
-    assert.equal(outcome(report), `invalid ${JSON.stringify(reason)}`);
-  },
-);
 
 Then(
   'the quoted line of a claim whose brief item is {string} holds {string}',

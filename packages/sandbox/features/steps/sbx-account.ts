@@ -486,7 +486,6 @@ Then(
         worktree: work,
         systemPrompt: 'p',
         brief: 'b',
-        maxBytes: 65536,
         onOutput: () => {},
       };
       const published: string[] = [];

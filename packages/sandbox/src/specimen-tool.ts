@@ -24,6 +24,7 @@ import { accountHome } from './account-home.js';
 import type { Readable, Writable } from 'node:stream';
 import { isatty } from 'node:tty';
 import { z } from 'zod';
+import { REPOSITORY_FILE_MAX_BYTES } from '@architect-os/contracts';
 import { ClaudeBuilder, type Builder, type StepSession, type ToolFile } from './builder.js';
 import { committedTree } from './committed-tree.js';
 import { PKG, processDependencies, srtOptions } from './code-tool.js';
@@ -82,7 +83,7 @@ const sessionFields = () => ({
   id: specimenId(),
   models: z.array(modelName()).min(1),
   effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']),
-  limitSeconds: z.number().int().min(1).max(3600),
+  limitSeconds: z.number().int().positive(),
   /** Le commit du dépôt où le worktree du spécimen est extrait. */
   base: z.string().regex(/^[a-f0-9]{40}$/),
   brief: inputFile(),
@@ -92,7 +93,7 @@ const sessionFields = () => ({
    * Le seuil : au moins `replays` rejeux liés aux empreintes actuelles, et aucun échec parmi eux. Un échec aux
    * empreintes actuelles garde le spécimen sous le seuil jusqu'à ce que le prompt ou le spécimen change.
    */
-  threshold: z.strictObject({ replays: z.number().int().min(1).max(20) }),
+  threshold: z.strictObject({ replays: z.number().int().positive() }),
   /**
    * Retiré : le spécimen mesure ce que le produit ne prétend plus, et sa raison, une section du journal. Ses rejeux
    * restent dans `results.jsonl`, en ajout seul, et sont toujours vérifiés par leur preuve ; il n'est plus rejoué, ne
@@ -161,8 +162,8 @@ const buildSpecimen = () =>
         .array(
           z.strictObject({
             id: predicate('C'),
-            command: z.array(z.string().min(1)).min(1).max(32),
-            limitSeconds: z.number().int().min(1).max(600),
+            command: z.array(z.string().min(1)).min(1),
+            limitSeconds: z.number().int().positive(),
           }),
         )
         .optional(),
@@ -376,14 +377,14 @@ export type Evidence = z.infer<ReturnType<typeof evidenceSchema>>;
 export const evidenceFile = (run: string, specimen: string, model: string): string =>
   `${run}.${specimen}.${model}.json`;
 
-/** La borne d'un fichier de preuve : 4 Mio, au-delà, le rejeu ne s'enregistre pas (`SPECIMEN_EVIDENCE_TOO_LARGE`). */
-export const EVIDENCE_MAX_BYTES = 4_194_304;
-
-/** Pourquoi une preuve ne se commite pas, ou `undefined` : une forme de secret, nommée, ou plus de 4 Mio. */
+/**
+ * Pourquoi une preuve ne se commite pas, ou `undefined` : une forme de secret, nommée, ou plus d'octets qu'un dépôt ne
+ * peut en tenir dans un fichier (`REPOSITORY_FILE_MAX_BYTES`).
+ */
 export function evidenceRefusal(text: string): string | undefined {
   const shape = findWrittenCredential(text);
   if (shape !== undefined) return `SPECIMEN_EVIDENCE_CREDENTIAL ${shape}`;
-  if (Buffer.byteLength(text) > EVIDENCE_MAX_BYTES) return 'SPECIMEN_EVIDENCE_TOO_LARGE';
+  if (Buffer.byteLength(text) > REPOSITORY_FILE_MAX_BYTES) return 'SPECIMEN_EVIDENCE_TOO_LARGE';
   return undefined;
 }
 
@@ -1158,7 +1159,6 @@ async function playBuild(
     systemPrompt: launcher[tool.launcherPromptFile]!,
     // Le brief qu'une étape donne à la construction, sans éclaireur.
     brief: buildBrief(given.brief, []),
-    maxBytes: tool.authProxy.policy.maxBodyBytes,
     onOutput: (chunk) => void chunks.push(Buffer.from(chunk)),
   });
   return { exitCode: outcome.exitCode, stopped: outcome.stopped, stream: Buffer.concat(chunks).toString() };
@@ -1542,14 +1542,14 @@ export function specimenSources(root = PKG): SpecimenSources {
  * d'objets et jamais sur le disque (`committedTree`, committed-tree.ts) : une seule liste de l'arbre du commit, puis les
  * blobs en un seul lot. Rien de ce qui change sur le disque pendant l'admission, ni un fichier que git ne regarde plus
  * (`--assume-unchanged`, `--skip-worktree`), n'y entre. Seuls des fichiers ordinaires sont lus : un lien symbolique, un
- * sous-module ou un fichier de plus de 4 Mio (la borne d'une preuve, `EVIDENCE_MAX_BYTES`) lève avant la lecture d'un
+ * sous-module ou un fichier plus grand que ce qu'un dépôt tient (`REPOSITORY_FILE_MAX_BYTES`) lève avant la lecture d'un
  * blob, comme un texte qui n'est pas de l'UTF-8 ou un dépôt absent. L'épinglage de Claude Code reste celui du verrou
  * installé.
  */
 export function committedSpecimenSources(root = PKG): Omit<SpecimenSources, 'readLauncher'> {
   const tree = committedTree(root, ['specimens']);
   for (const { path, regular, size } of tree.entries)
-    if (!regular || size > EVIDENCE_MAX_BYTES)
+    if (!regular || size > REPOSITORY_FILE_MAX_BYTES)
       throw new Error(`specimens: ${path} is not a file admission reads`);
   const decoder = new TextDecoder('utf-8', { fatal: true });
   const blobs = tree.bytes(tree.entries);

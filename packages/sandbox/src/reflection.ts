@@ -3,12 +3,12 @@
 // session, le schéma de sa sortie, et l'application de ses propositions à la base. Ni fichier ni processus.
 import { z } from 'zod';
 import {
+  entriesFor,
   entryId,
   entryIdSchema,
+  ERROR_BASE_PATH,
   errorBaseSchema,
   line,
-  MAX_ENTRIES,
-  MAX_SEEN,
   owedChecks,
   proposedEntryShapes,
   type ErrorBase,
@@ -105,27 +105,22 @@ export function sourcesOf(record: StepRecord): string[] {
 }
 
 const sourcesSchema = () =>
-  z
-    .array(z.string().regex(/^(review\.[a-z][a-z0-9-]{0,31}\.\d{1,3}|check\.[a-z][a-z0-9-]{0,31})$/))
-    .min(1)
-    .max(8);
+  z.array(z.string().regex(/^(review\.[a-z][a-z0-9-]{0,31}\.\d+|check\.[a-z][a-z0-9-]{0,31})$/)).min(1);
 
-/** La sortie structurée de la session de réflexion. */
+/** La sortie structurée de la session de réflexion : autant de propositions que l'étape en apprend, aucun maximum. */
 export const reflectionSchema = () => {
   const [understanding, technique] = proposedEntryShapes();
   const { name: _name, ...check } = checkSchema().shape;
   return z.strictObject({
-    entries: z
-      .array(
-        z.discriminatedUnion('class', [
-          z.strictObject({ ...understanding, sources: sourcesSchema() }),
-          z.strictObject({ ...technique, sources: sourcesSchema() }),
-        ]),
-      )
-      .max(4),
-    recurrences: z.array(z.strictObject({ id: entryIdSchema(), sources: sourcesSchema() })).max(8),
-    checks: z.array(z.strictObject({ id: entryIdSchema(), ...check })).max(4),
-    open: z.array(line(300)).max(10),
+    entries: z.array(
+      z.discriminatedUnion('class', [
+        z.strictObject({ ...understanding, sources: sourcesSchema() }),
+        z.strictObject({ ...technique, sources: sourcesSchema() }),
+      ]),
+    ),
+    recurrences: z.array(z.strictObject({ id: entryIdSchema(), sources: sourcesSchema() })),
+    checks: z.array(z.strictObject({ id: entryIdSchema(), ...check })),
+    open: z.array(line(300)),
   });
 };
 export type Reflection = z.infer<ReturnType<typeof reflectionSchema>>;
@@ -137,7 +132,9 @@ export const reflectionJsonSchema = (): string =>
 /**
  * Le texte que la session reçoit sur stdin. Tout ce que l'hôte a lu passe par `quoted` : aucun saut de ligne, aucun
  * caractère qu'une personne ne voit pas (la classe du contrat, journal §282) ni titre venu d'un brief, d'un verdict ou
- * d'une sortie de contrôle n'y arrive tel quel.
+ * d'une sortie de contrôle n'y arrive tel quel. Des erreurs déjà connues, elle reçoit celles qui concernent l'étape
+ * par ses étiquettes ; le bloc dit combien la base en tient, et dans quel fichier du worktree les lire toutes : la
+ * matière d'une réflexion ne grossit pas avec l'histoire du dépôt.
  */
 export function renderMaterial(
   step: string,
@@ -145,7 +142,9 @@ export function renderMaterial(
   record: StepRecord,
   kept: Kept,
   base: ErrorBase,
+  tags: readonly string[],
 ): string {
+  const known = entriesFor(base, tags);
   const block = (title: string, value: unknown) => [`## ${title}`, '', quoted(value, 2), ''];
   return [
     `# Reflection on the refused step ${quoted(step)}`,
@@ -157,14 +156,16 @@ export function renderMaterial(
     ...block('Record of the step', record),
     ...block('Kept verdicts', kept.verdicts),
     ...block('Failed checks', kept.failedChecks),
-    ...block('Base of errors', base.entries),
+    ...block('Base of errors', known),
+    '## The whole base',
+    '',
+    `The base holds ${base.entries.length} entries, and the ${known.length} above are those in use whose tags concern this step. All of them are in \`${ERROR_BASE_PATH}\` of the worktree: search it before you propose an entry.`,
+    '',
   ].join('\n');
 }
 
 export type Rejection =
   'source absente' | 'entrée inconnue' | 'déjà vue dans cette étape' | 'contrôle non dû';
-
-export type ReflectionLimit = 'REFLECTION_BASE_FULL' | 'REFLECTION_SEEN_FULL';
 
 export interface Applied {
   base: ErrorBase;
@@ -179,16 +180,15 @@ export interface Applied {
  * Les propositions de la session appliquées à la base, pour l'étape `provenance.step`. L'hôte, jamais la session,
  * nomme les étapes, les identifiants et la provenance : une nouvelle erreur reçoit le suivant, et la seule étape vue
  * est `provenance.step`. Une proposition qui cite une source que l'hôte n'a pas donnée est rejetée ; un retour sur une
- * erreur inconnue, ou déjà vue dans cette étape, aussi. Un contrôle proposé n'entre jamais dans la base : il est rendu
- * pour une erreur due, et une personne l'y écrit. Au-delà d'un plafond (entrées ou vues), rien n'est appliqué : un code
- * nommé est rendu.
+ * erreur inconnue, ou déjà vue dans cette étape, aussi. Une erreur retirée qui revient reprend sa place. Un contrôle
+ * proposé n'entre jamais dans la base : il est rendu pour une erreur due, et une personne l'y écrit.
  */
 export function applyReflection(
   base: ErrorBase,
   provenance: ErrorProvenance,
   sources: readonly string[],
   reflection: Reflection,
-): Applied | ReflectionLimit {
+): Applied {
   const { step } = provenance;
   const entries = base.entries.map((entry) => ({ ...entry, seen: [...entry.seen] }));
   const rejected: Applied['rejected'] = [];
@@ -207,8 +207,8 @@ export function applyReflection(
       rejected.push({ part: 'recurrences', index, reason });
       continue;
     }
-    if (entry!.seen.length >= MAX_SEEN) return 'REFLECTION_SEEN_FULL';
     entry!.seen.push(step);
+    delete entry!.retired;
     recurred.push(recurrence.id);
   }
   const appended: string[] = [];
@@ -219,7 +219,6 @@ export function applyReflection(
     entries.push({ id, ...entry, seen: [step] });
     appended.push(id);
   });
-  if (entries.length > MAX_ENTRIES) return 'REFLECTION_BASE_FULL';
   const next = errorBaseSchema().parse({
     version: 1,
     reflected: [...base.reflected, step],

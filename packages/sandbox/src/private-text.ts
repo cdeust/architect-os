@@ -1,3 +1,4 @@
+import { STEP_ARTIFACT_MAX_BYTES } from '@architect-os/contracts';
 import { closeSync, constants, fstatSync, openSync, readSync, type Stats } from 'node:fs';
 
 /**
@@ -37,12 +38,14 @@ export function readBoundedFile(
 /** A file of the account `uid` that no other account may read or write: what a private file of the host is. */
 export const ownedPrivately = (uid: number) => (stat: Stats) => stat.uid === uid && (stat.mode & 0o077) === 0;
 
-// Same input bound as the native Plan receipt.
-const maxBytes = 1024 * 1024;
-
-/** A private file of the host with a single link, read through `readBoundedFile`, as strict UTF-8. */
+/** A private file of the host with a single link, of the size of an artifact at most, as strict UTF-8. */
 export function readPrivateText(path: string, uid: number, refusal: string, preserveBom = false): string {
   const owned = ownedPrivately(uid);
-  const bytes = readBoundedFile(path, maxBytes, refusal, (stat) => stat.nlink === 1 && owned(stat));
+  const bytes = readBoundedFile(
+    path,
+    STEP_ARTIFACT_MAX_BYTES,
+    refusal,
+    (stat) => stat.nlink === 1 && owned(stat),
+  );
   return new TextDecoder('utf-8', { fatal: true, ignoreBOM: preserveBom }).decode(bytes);
 }

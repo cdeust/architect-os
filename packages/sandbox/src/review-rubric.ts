@@ -35,11 +35,10 @@ const line = (max: number) =>
     .regex(/^\S(?:[^\r\n]*\S)?$/);
 
 /** Une liste de lignes sans doublon. */
-const lines = (min: number, max: number) =>
+const lines = (min: number) =>
   z
     .array(line(400))
     .min(min)
-    .max(max)
     .refine((items) => new Set(items).size === items.length, { error: 'duplicate line' });
 
 export const rubricSchema = () =>
@@ -47,12 +46,12 @@ export const rubricSchema = () =>
     dimension: z.enum(rubricDimensions()),
     title: line(80),
     purpose: line(400),
-    questions: lines(1, 20),
+    questions: lines(1),
     levels: z
       .array(z.enum(findingLevels()))
       .min(1)
       .refine((levels) => new Set(levels).size === levels.length, { error: 'duplicate level' }),
-    out_of_scope: lines(0, 20),
+    out_of_scope: lines(0),
   });
 export type Rubric = z.infer<ReturnType<typeof rubricSchema>>;
 

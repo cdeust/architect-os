@@ -13,7 +13,7 @@ import type { SourceReader } from './cited-trees.js';
  * for. It throws if git fails.
  */
 export function committedSourceReader(root: string, commit: string, maxBytes: number): SourceReader {
-  const tree = committedTree(root, [], 60_000, commit);
+  const tree = committedTree(root, [], undefined, commit);
   const files = new Map(tree.entries.filter(({ regular }) => regular).map((entry) => [entry.path, entry]));
   return (path) => {
     const entry = files.get(path);

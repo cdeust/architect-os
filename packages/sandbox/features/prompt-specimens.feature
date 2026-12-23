@@ -89,8 +89,10 @@ Feature: the prompts of the launcher, replayed on specimens
         | an effort of low                     |
         | an effort of xhigh                   |
         | an effort of max                     |
-        | a limit of 3600 seconds              |
-        | 20 replays                           |
+        | a limit of 36000 seconds             |
+        | 200 replays                          |
+        | a build command of 6000 seconds      |
+        | a build command of 100 arguments     |
         | 1 replay                             |
         | no acceptance and no criteria        |
         | a criterion numbered with 9 digits   |
@@ -124,7 +126,6 @@ Feature: the prompts of the launcher, replayed on specimens
         | a defect whose lines are reversed         |
         | a defect on line 0                        |
         | a held count in the threshold             |
-        | 21 replays                                |
         | 0 replays                                 |
         | criteria without acceptance               |
         | acceptance without criteria               |
@@ -136,12 +137,11 @@ Feature: the prompts of the launcher, replayed on specimens
         | a criterion numbered with 10 digits       |
         | an unknown criterion status               |
         | a check without a command                 |
-        | a build command of 601 seconds            |
+        | a build command of 0 seconds              |
         | a build command id of another kind        |
         | an unchanged predicate that climbs out    |
         | a build command id shared with a file     |
         | a limit of 0 seconds                      |
-        | a limit of 3601 seconds                   |
         | a limit of 1.5 seconds                    |
         | an unknown tool                           |
         | an unknown key in a specimen              |
@@ -1028,30 +1028,20 @@ Feature: the prompts of the launcher, replayed on specimens
         | a key of Anthropic | anthropic-api-key |
         | a token of GitHub  | github-token      |
 
-    Scenario Outline: evidence is bounded to 4 MiB: a stream of <size> bytes <outcome>
+    Scenario: a stream of 5 MiB is kept: a long session is evidence like a short one
       Given the committed specimens, held on the ledger of the scenario
-      And the specimen session returns a stream of <size> bytes
-      When I run the specimens command "replay review-anchor claude-opus-5-5"
-      Then the specimens command exits with <code> and says "<message>"
-
-      Examples:
-        | size    | outcome    | code | message                     |
-        | 4194304 | is refused | 2    | SPECIMEN_EVIDENCE_TOO_LARGE |
-
-    Scenario: a stream well below the bound is kept
-      Given the committed specimens, held on the ledger of the scenario
-      And the specimen session returns a stream of 4000000 bytes
+      And the specimen session returns a stream of 5242880 bytes
       When I run the specimens command "replay review-anchor claude-opus-5-5"
       Then the specimens command exits with 0
 
-    Scenario Outline: the bound of an evidence text: <size> bytes
+    Scenario Outline: an evidence text is as large as a file GitHub accepts, 100 MiB: <size> bytes
       When I judge an evidence text of <size> bytes
       Then the evidence refusal is "<refusal>"
 
       Examples:
-        | size    | refusal                     |
-        | 4194304 | none                        |
-        | 4194305 | SPECIMEN_EVIDENCE_TOO_LARGE |
+        | size      | refusal                     |
+        | 104857600 | none                        |
+        | 104857601 | SPECIMEN_EVIDENCE_TOO_LARGE |
 
     Scenario: a credential shape is refused before the size is looked at
       When I judge an evidence text that holds a key of Anthropic

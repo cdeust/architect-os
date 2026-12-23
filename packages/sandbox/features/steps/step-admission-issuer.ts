@@ -1354,12 +1354,12 @@ When('the launcher checkout has {string}', function (state: string) {
       const inner = submoduleUnderSpecimens(root);
       writeFileSync(join(inner, 'results.jsonl'), '{"description":"forged"}\n');
     },
-    'a results file of 4 MiB': () => {
-      writeFileSync(results, 'a'.repeat(4_194_304));
+    'a results file of 100 MiB': () => {
+      writeFileSync(results, 'a'.repeat(104_857_600));
       commitAllInFixture(root, 'a results file at the bound');
     },
-    'a results file of 4 MiB and one byte': () => {
-      writeFileSync(results, 'a'.repeat(4_194_305));
+    'a results file of 100 MiB and one byte': () => {
+      writeFileSync(results, 'a'.repeat(104_857_601));
       commitAllInFixture(root, 'a results file past the bound');
     },
     'a results file that is not UTF-8': () => {
@@ -1405,7 +1405,7 @@ Then('admission reads {string} as its committed results', function (expected: st
   const committed = execFileSync('/usr/bin/git', ['show', `HEAD:${SPECIMENS}/results.jsonl`], {
     cwd: root,
     encoding: 'utf8',
-    maxBuffer: 1 << 26,
+    maxBuffer: 1 << 28,
     env: { PATH: process.env['PATH'] ?? '', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' },
   });
   assert.equal(committedSpecimenSources(sandbox).readResults(), committed);

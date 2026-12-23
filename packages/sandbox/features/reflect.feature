@@ -19,7 +19,7 @@ Feature: npm run reflect reads a refused step and appends what a read-only sessi
       """
       {"version":1,"reflected":["demo"],"provenance":[{"step":"demo","promptSha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","model":"claude-opus-5-5","costUsd":0.25}],"entries":[{"id":"E-0001","class":"technique","phases":["build"],"tags":["gate"],"defect":"a literal at module level","rule":"build schemas in functions","foundBy":"a review","cause":"habit","seen":["demo"]}]}
       """
-    And the reflection printed "{\"outcome\":\"appended\",\"step\":\"demo\",\"appended\":[\"E-0001\"],\"recurred\":[],\"rejected\":[],\"owed\":[],\"open\":0,\"costUsd\":0.25,\"costByModel\":{\"claude-opus-5-5\":0.25}}"
+    And the reflection printed "{\"outcome\":\"appended\",\"step\":\"demo\",\"appended\":[\"E-0001\"],\"recurred\":[],\"rejected\":[],\"owed\":[],\"open\":[],\"costUsd\":0.25,\"costByModel\":{\"claude-opus-5-5\":0.25}}"
 
   Scenario: the session is reflect.json with the model, the effort, the schema and the limit of the step file, and reads the material on stdin
     Given the reflection session proposes nothing
@@ -81,6 +81,7 @@ Feature: npm run reflect reads a refused step and appends what a read-only sessi
       | a recurrence citing no given source         | {"entries":[],"recurrences":[{"id":"E-0001","sources":["review.other.0"]}],"checks":[],"open":[]}                                                                                                                                                                                                        | {"part":"recurrences","index":0,"reason":"source absente"} |
       | the same recurrence twice                   | {"entries":[],"recurrences":[{"id":"E-0001","sources":["review.quality.0"]},{"id":"E-0001","sources":["review.quality.1"]}],"checks":[{"id":"E-0001","command":["true"],"limitSeconds":1}],"open":[]}                                                                                                    | {"part":"recurrences","index":1,"reason":"déjà vue dans cette étape"} |
       | a finding of two digits that is not there   | {"entries":[],"recurrences":[{"id":"E-0001","sources":["review.quality.10"]}],"checks":[],"open":[]}                                                                                                                                                                                                     | {"part":"recurrences","index":0,"reason":"source absente"} |
+      | a finding of four digits that is not there  | {"entries":[],"recurrences":[{"id":"E-0001","sources":["review.quality.1000"]}],"checks":[],"open":[]}                                                                                                                                                                                                     | {"part":"recurrences","index":0,"reason":"source absente"} |
       | a check for an entry seen once              | {"entries":[],"recurrences":[],"checks":[{"id":"E-0001","command":["true"],"limitSeconds":1}],"open":[]}                                                                                                                                                                                                 | {"part":"checks","index":0,"reason":"contrôle non dû"} |
       | a second check for the same owed entry      | {"entries":[],"recurrences":[{"id":"E-0001","sources":["review.quality.0"]}],"checks":[{"id":"E-0001","command":["true"],"limitSeconds":1},{"id":"E-0001","command":["false"],"limitSeconds":1}],"open":[]}                                                                                              | {"part":"checks","index":1,"reason":"contrôle non dû"} |
 
@@ -112,11 +113,9 @@ Feature: npm run reflect reads a refused step and appends what a read-only sessi
       | an entry that carries its own check            | {"entries":[{"class":"technique","phases":["build"],"tags":[],"defect":"d","rule":"r","foundBy":"f","cause":"c","check":{"name":"x","command":["true"],"limitSeconds":1},"sources":["review.quality.0"]}],"recurrences":[],"checks":[],"open":[]} |
       | a recurrence that names another step           | {"entries":[],"recurrences":[{"id":"E-0001","step":"other","sources":["review.quality.0"]}],"checks":[],"open":[]}                                                                                                     |
       | an entry without a source                      | {"entries":[{"class":"technique","phases":["build"],"tags":[],"defect":"d","rule":"r","foundBy":"f","cause":"c","sources":[]}],"recurrences":[],"checks":[],"open":[]}                                                   |
-      | five entries                                   | {"entries":[{"class":"technique","phases":["build"],"tags":[],"defect":"d","rule":"r","foundBy":"f","cause":"c","sources":["review.quality.0"]},{"class":"technique","phases":["build"],"tags":[],"defect":"d","rule":"r","foundBy":"f","cause":"c","sources":["review.quality.0"]},{"class":"technique","phases":["build"],"tags":[],"defect":"d","rule":"r","foundBy":"f","cause":"c","sources":["review.quality.0"]},{"class":"technique","phases":["build"],"tags":[],"defect":"d","rule":"r","foundBy":"f","cause":"c","sources":["review.quality.0"]},{"class":"technique","phases":["build"],"tags":[],"defect":"d","rule":"r","foundBy":"f","cause":"c","sources":["review.quality.0"]}],"recurrences":[],"checks":[],"open":[]} |
       | a check whose argument holds a line break      | {"entries":[],"recurrences":[],"checks":[{"id":"E-0001","command":["sh\\nrm"],"limitSeconds":1}],"open":[]}                                                                                                            |
       | a source with a prefix                         | {"entries":[],"recurrences":[{"id":"E-0001","sources":["xreview.quality.0"]}],"checks":[],"open":[]} |
       | a source with a suffix                         | {"entries":[],"recurrences":[{"id":"E-0001","sources":["check.types!"]}],"checks":[],"open":[]} |
-      | a source with a finding of four digits         | {"entries":[],"recurrences":[{"id":"E-0001","sources":["review.quality.1000"]}],"checks":[],"open":[]} |
       | an identifier with a prefix                    | {"entries":[],"recurrences":[{"id":"xE-0001","sources":["review.quality.0"]}],"checks":[],"open":[]} |
       | an identifier with five digits                 | {"entries":[],"recurrences":[{"id":"E-00001","sources":["review.quality.0"]}],"checks":[],"open":[]} |
       | no open list                                   | {"entries":[],"recurrences":[],"checks":[]}                                                                                                                                                                           |
@@ -148,31 +147,51 @@ Feature: npm run reflect reads a refused step and appends what a read-only sessi
     And the reflection material holds the kept output of the check "types"
     And the entry "E-0001" of the base written by the reflection is seen in "demo" and has no check
 
-  Scenario: a base at 63 entries takes one more, the 64th
-    Given the base of errors before the reflection holds 63 technique entries
-    And the reflection session proposes 1 technique entries
+  Scenario: a base of a thousand entries takes the forty a session proposes, and their number stops nothing
+    Given the base of errors before the reflection holds 1000 technique entries
+    And the reflection session proposes 40 technique entries
     When the reflection runs with the arguments "demo"
     Then the reflection exits with 0
-    And the base written by the reflection has 64 entries
+    And the base written by the reflection has 1040 entries
 
-  Scenario: a base at 63 entries refuses two more: nothing is applied
-    Given the base of errors before the reflection holds 63 technique entries
-    And the reflection session proposes 2 technique entries
-    When the reflection runs with the arguments "demo"
-    Then the reflection exits with 1
-    And the reflection printed "{\"outcome\":\"invalid\",\"step\":\"demo\",\"reason\":\"REFLECTION_BASE_FULL\",\"costUsd\":0.25,\"costByModel\":{\"claude-opus-5-5\":0.25}}"
-    And the base of errors is as it was before the reflection
-
-  Scenario: a recurrence on an entry already seen in 64 steps is refused by name: nothing is applied
-    Given the base of errors before the reflection holds the technique entry "E-0001" already seen in 64 steps
+  Scenario: an entry seen in a hundred steps takes the next one
+    Given the base of errors before the reflection holds the technique entry "E-0001" already seen in 100 steps
     And the reflection session proposes:
       """
       {"entries":[],"recurrences":[{"id":"E-0001","sources":["review.quality.0"]}],"checks":[],"open":[]}
       """
     When the reflection runs with the arguments "demo"
-    Then the reflection exits with 1
-    And the reflection printed "{\"outcome\":\"invalid\",\"step\":\"demo\",\"reason\":\"REFLECTION_SEEN_FULL\",\"costUsd\":0.25,\"costByModel\":{\"claude-opus-5-5\":0.25}}"
-    And the base of errors is as it was before the reflection
+    Then the reflection exits with 0
+    And the entry "E-0001" of the base written by the reflection is seen in 101 steps, the last one "demo"
+
+  Scenario: an entry a person retired is back in use when its error is seen again
+    Given the base of errors before the reflection holds the technique entry "E-0001" seen in "old"
+    And the entry "E-0001" of the base before the reflection was retired because "fixed by the linter"
+    And the reflection session proposes:
+      """
+      {"entries":[],"recurrences":[{"id":"E-0001","sources":["review.quality.0"]}],"checks":[],"open":[]}
+      """
+    When the reflection runs with the arguments "demo"
+    Then the reflection exits with 0
+    And the entry "E-0001" of the base written by the reflection is in use, seen in "old demo"
+
+  Scenario: the session receives the entries in use that concern the step, and where the whole base is
+    Given the base of errors before the reflection holds 30 technique entries, of which "E-0001 E-0002" are tagged "gate", "E-0003" is tagged "other" and "E-0004" is retired
+    And the step file of the reflected step is tagged "gate"
+    And the reflection session proposes nothing
+    When the reflection runs with the arguments "demo"
+    Then the reflection exits with 0
+    And the reflection material gives 28 entries of the base, without "E-0003 E-0004"
+    And the reflection material says "The base holds 30 entries, and the 28 above are those in use whose tags concern this step. All of them are in `reflection/errors.json` of the worktree: search it before you propose an entry."
+
+  Scenario: what the session could not decide is printed for the operator, sentence by sentence
+    Given the reflection session proposes:
+      """
+      {"entries":[],"recurrences":[],"checks":[],"open":["o1","o2","o3","o4","o5","o6","o7","o8","o9","o10","o11"]}
+      """
+    When the reflection runs with the arguments "demo"
+    Then the reflection exits with 0
+    And the reflection printed the field "open" as ["o1","o2","o3","o4","o5","o6","o7","o8","o9","o10","o11"]
 
   Scenario: a session that writes no result has an unknown cost, printed null and never 0
     Given the reflection session writes no result
@@ -219,8 +238,6 @@ Feature: npm run reflect reads a refused step and appends what a read-only sessi
       | no base of errors                               | demo      | REFLECTION_BASE_MISSING     |
       | a base of errors the schema refuses             | demo      | REFLECTION_BASE_REFUSED     |
       | the step already reflected                      | demo      | REFLECTION_ALREADY_DONE     |
-      | a base with 4096 reflected steps                | demo      | REFLECTION_HISTORY_FULL     |
-      | a base of 64 entries                            | demo      | REFLECTION_BASE_FULL        |
       | no brief in the step folder                     | demo      | REFLECTION_STEP_MISSING     |
       | no step file in the step folder                 | demo      | REFLECTION_STEP_MISSING     |
       | no record in the step folder                    | demo      | REFLECTION_STEP_MISSING     |

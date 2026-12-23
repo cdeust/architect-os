@@ -15,7 +15,7 @@ import { parseTargetRefs } from './delivery-target.js';
 import { machineIndependentGitEnvironment } from './git-closed.js';
 import { ReviewPolicyRefusal, type DestinationTree } from './review-policy.js';
 import type { AdmittedTarget } from './step-admission.js';
-import { hostGit } from './tree-fingerprint.js';
+import { hostGit, NO_TIME_LIMIT } from './tree-fingerprint.js';
 
 // Stryker disable next-line StringLiteral: équivalent: ce texte n'entre que dans le message d'une erreur que `commit` rattrape pour rendre `undefined`.
 const WHAT = 'la lecture de la destination';
@@ -59,11 +59,11 @@ function trackedCommit(
   return undefined;
 }
 
-/** L'arbre de la destination dans le dépôt du worktree que `root` rend ; chaque appel git est borné à `timeoutMs`. */
+/** L'arbre de la destination dans le dépôt du worktree que `root` rend . */
 export function gitDestinationTree(
   root: () => string,
   refs: () => TargetRefs,
-  timeoutMs = 60_000,
+  timeoutMs = NO_TIME_LIMIT,
 ): DestinationTree {
   return {
     commit: () => trackedCommit(root(), refs(), timeoutMs),

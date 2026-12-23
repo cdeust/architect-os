@@ -89,7 +89,7 @@ export function fileErrorBaseStore(path: () => string): ErrorBaseStore {
 /**
  * Les sources réelles : `steps/<nom>/` sous la racine du worktree (rendue par `worktree`, appelée à chaque lecture), et `state/steps/<run>/<nom>/` sous la racine
  * admise, dont chaque fichier est lu comme un fichier privé de l'utilisateur `uid` (`readPrivateText` : ordinaire, un
- * seul lien, mode 0600 au plus, 1 Mio au plus). Un fichier qui ne passe pas est absent.
+ * seul lien, mode 0600 au plus, de la taille d'un artefact au plus). Un fichier qui ne passe pas est absent.
  */
 export function fileReflectionSources(worktree: () => string, state: string, uid: number): ReflectionSources {
   return {

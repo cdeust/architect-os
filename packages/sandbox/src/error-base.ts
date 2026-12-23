@@ -1,7 +1,8 @@
 // La base d'erreurs (docs/design/orchestration-fable-5-2.md, §4) : `reflection/errors.json`, fichier descriptif
-// versionné du dépôt. Deux classes d'erreurs (compréhension, technique), un plafond, une portée par phase et par
-// étiquette ; l'hôte seul l'écrit (`npm run reflect`), une étape la lit avant toute session. Ici les parties pures :
-// le schéma, la forme écrite, la sélection pour le brief d'une phase et ce que la porte refuse.
+// versionné du dépôt. Deux classes d'erreurs (compréhension, technique), une portée par phase et par étiquette ;
+// l'hôte seul l'écrit (`npm run reflect`), une étape la lit avant toute session. Aucun nombre d'entrées n'est fixé :
+// ce qui borne un brief est la portée, et ce qui sort de la base est retiré par une personne (`retired`). Ici les
+// parties pures : le schéma, la forme écrite, la sélection pour le brief d'une phase et ce que la porte refuse.
 import { z } from 'zod';
 import { checkSchema, tagSchema } from './step-file.js';
 import { isStepName } from './step-record.js';
@@ -9,14 +10,6 @@ import { quoted } from './quoted.js';
 
 /** Le chemin de la base, depuis la racine du worktree. */
 export const ERROR_BASE_PATH = 'reflection/errors.json';
-/** Au plus 64 entrées : la base est relue au début de chaque phase, elle ne grossit pas sans qu'on l'élague. */
-export const MAX_ENTRIES = 64;
-/** Au plus 64 étapes vues par entrée : une erreur vue deux fois doit déjà un contrôle. */
-export const MAX_SEEN = 64;
-/** Au plus 4096 étapes réfléchies dans la base. */
-export const MAX_REFLECTED = 4096;
-/** Au plus 6 entrées par brief : une phase reçoit ce qui la concerne, jamais toute la base. */
-export const MAX_SHOWN = 6;
 
 export const PHASES = ['scout', 'build', 'review'] as const;
 export type Phase = (typeof PHASES)[number];
@@ -32,20 +25,19 @@ export const line = (max: number) =>
     .max(max)
     .regex(/^[^\0\n\r\u2028\u2029]*$/);
 
-const unique = <T extends z.ZodType>(item: T, max: number, min = 0) =>
+const unique = <T extends z.ZodType>(item: T, min = 0) =>
   z
     .array(item)
     .min(min)
-    .max(max)
     .refine((items) => new Set(items).size === items.length, { error: 'duplicate item' });
 
 const stepNameSchema = () => z.string().refine(isStepName, { error: 'step name refused' });
-export const entryIdSchema = () => z.string().regex(/^E-\d{4}$/);
+export const entryIdSchema = () => z.string().regex(/^E-(\d{4}|[1-9]\d{4,})$/);
 
 /** Ce que les deux classes partagent : la portée (phases, étiquettes), le défaut et la règle qui en sort. */
 const scopeShape = () => ({
-  phases: unique(z.enum(PHASES), 3, 1),
-  tags: unique(tagSchema(), 8),
+  phases: unique(z.enum(PHASES), 1),
+  tags: unique(tagSchema()),
   defect: line(400),
   rule: line(400),
 });
@@ -61,10 +53,18 @@ export const proposedEntryShapes = () =>
     { class: z.literal('technique'), ...scopeShape(), ...techniqueShape() },
   ] as const;
 
-/** Une entrée de la base : l'identifiant d'abord, puis la classe et ses champs, les étapes où elle a été vue, son contrôle. */
+/**
+ * Une entrée de la base : l'identifiant d'abord, puis la classe et ses champs, les étapes où elle a été vue, son
+ * contrôle, et `retired`, la raison pour laquelle une personne l'a retirée : elle reste dans l'histoire, aucune phase ne
+ * la reçoit plus.
+ */
 const entrySchema = () => {
   const [understanding, technique] = proposedEntryShapes();
-  const host = { seen: unique(stepNameSchema(), MAX_SEEN, 1), check: checkSchema().optional() };
+  const host = {
+    seen: unique(stepNameSchema(), 1),
+    check: checkSchema().optional(),
+    retired: line(400).optional(),
+  };
   return z.discriminatedUnion('class', [
     z.strictObject({ id: entryIdSchema(), ...understanding, ...host }),
     z.strictObject({ id: entryIdSchema(), ...technique, ...host }),
@@ -89,9 +89,9 @@ export const errorBaseSchema = () =>
   z
     .strictObject({
       version: z.literal(1),
-      reflected: unique(stepNameSchema(), MAX_REFLECTED),
-      provenance: z.array(provenanceSchema()).max(MAX_REFLECTED),
-      entries: z.array(entrySchema()).max(MAX_ENTRIES),
+      reflected: unique(stepNameSchema()),
+      provenance: z.array(provenanceSchema()),
+      entries: z.array(entrySchema()),
     })
     .superRefine((base, context) => {
       if (
@@ -140,24 +140,28 @@ export function readErrorBase(text: string): ErrorBase | string {
 }
 
 /**
- * Les entrées qui concernent une phase : celles dont la portée nomme la phase et dont les étiquettes sont vides ou en
- * partagent une avec l'étape. Les plus vues d'abord, puis dans l'ordre de la base ; au plus `MAX_SHOWN`, et le nombre
- * de celles qui concernent la phase sans être montrées.
+ * Les entrées en vigueur qui concernent une étape : celles que personne n'a retirées et dont les étiquettes sont vides
+ * ou en partagent une avec l'étape.
  */
-export function selectEntries(
-  base: ErrorBase,
-  phase: Phase,
-  tags: readonly string[],
-): { shown: ErrorEntry[]; more: number } {
-  const relevant = base.entries.filter(
+export const entriesFor = (base: ErrorBase, tags: readonly string[]): ErrorEntry[] =>
+  base.entries.filter(
     (entry) =>
-      entry.phases.includes(phase) &&
+      entry.retired === undefined &&
       (entry.tags.length === 0 || entry.tags.some((tag) => tags.includes(tag))),
   );
-  // `sort` est stable : à égalité de vues, l'ordre de la base reste.
-  const ordered = [...relevant].sort((a, b) => b.seen.length - a.seen.length);
-  return { shown: ordered.slice(0, MAX_SHOWN), more: Math.max(0, ordered.length - MAX_SHOWN) };
-}
+
+/**
+ * Celles que reçoit une phase : toutes celles dont la portée la nomme, les plus vues d'abord, puis dans l'ordre de la
+ * base. Aucune n'est laissée de côté pour leur nombre.
+ */
+export const selectEntries = (base: ErrorBase, phase: Phase, tags: readonly string[]): ErrorEntry[] =>
+  entriesFor(base, tags)
+    .filter((entry) => entry.phases.includes(phase))
+    // `sort` est stable : à égalité de vues, l'ordre de la base reste.
+    .sort((a, b) => b.seen.length - a.seen.length);
+
+/** Une erreur vue dans deux étapes ou plus doit un contrôle, sauf si une personne l'a retirée. */
+const owesCheck = (entry: ErrorEntry): boolean => entry.retired === undefined && entry.seen.length >= 2;
 
 /** Les champs d'une entrée tels que le brief les montre, chacun encodé en chaîne JSON. */
 function fields(entry: ErrorEntry): string {
@@ -184,7 +188,7 @@ function fields(entry: ErrorEntry): string {
  * caractère qu'une personne ne voit pas n'y entre.
  */
 export function renderErrors(base: ErrorBase, phase: Phase, tags: readonly string[]): string | undefined {
-  const { shown, more } = selectEntries(base, phase, tags);
+  const shown = selectEntries(base, phase, tags);
   if (shown.length === 0) return undefined;
   return [
     '## Errors seen in earlier steps',
@@ -194,15 +198,14 @@ export function renderErrors(base: ErrorBase, phase: Phase, tags: readonly strin
     ...shown.map(
       (entry) => `- ${entry.id} (${entry.class}, seen in ${entry.seen.length} step(s)): ${fields(entry)}`,
     ),
-    ...(more > 0 ? [`- ${more} more entries concern this phase; the bound is ${MAX_SHOWN}.`] : []),
     '',
   ].join('\n');
 }
 
 /**
  * Ce que la porte refuse d'une base valide, à la lumière du dossier `steps/` : une étape réfléchie qui n'y est pas une
- * étape refusée, une erreur vue dans deux étapes ou plus qui ne porte aucun contrôle (le contrôle dû), et un contrôle
- * dont l'argv n'est exécuté par aucune politique d'étape committée.
+ * étape refusée, une erreur vue dans deux étapes ou plus qui ne porte aucun contrôle (le contrôle dû ; une erreur
+ * retirée n'en doit plus), et un contrôle dont l'argv n'est exécuté par aucune politique d'étape committée.
  * `outcome` rend l'issue de l'enregistrement d'une étape, `undefined` si elle n'a pas de dossier lisible.
  * `runsCheck` dit si un `step.json` committé exécute exactement cet argv.
  */
@@ -218,7 +221,7 @@ export function baseDefects(
       return found === 'refused' ? [] : [`${step} is a step that passed`];
     }),
     ...base.entries.flatMap((entry) => {
-      if (entry.seen.length < 2) return [];
+      if (!owesCheck(entry)) return [];
       if (entry.check === undefined)
         return [`${entry.id} is seen in ${entry.seen.join(', ')} and has no check`];
       return runsCheck(entry.check.command)
@@ -230,4 +233,4 @@ export function baseDefects(
 
 /** Les erreurs vues dans deux étapes ou plus qui ne portent encore aucun contrôle. */
 export const owedChecks = (base: ErrorBase): ErrorEntry[] =>
-  base.entries.filter((entry) => entry.seen.length >= 2 && entry.check === undefined);
+  base.entries.filter((entry) => owesCheck(entry) && entry.check === undefined);

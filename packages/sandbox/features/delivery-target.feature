@@ -79,7 +79,6 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"prefix":"","suffixes":["x"]}}}          |
         | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"prefix":"p-","suffixes":[]}}}           |
         | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"prefix":"p-","suffixes":["x","x"]}}}    |
-        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"prefix":"p-","suffixes":["a","b","c","d","e"]}}} |
         | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"prefix":"p-","suffixes":[""]}}}         |
         | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"prefix":"p-"}}}                         |
         | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"suffixes":["x"]}}}                      |
@@ -218,21 +217,21 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | trialPrefix    | "feat/gate-1a-"                                        |
         | trialPrefix    | "gate-"                                               |
         | requires.ci.jobs   | ["a"]                                                  |
-        | requires.ci.jobs   | ["a","b","c","d","e","f","g","h"]                      |
+        | requires.ci.jobs   | ["a","b","c","d","e","f","g","h","i"]                  |
         | appendOnly     | []                                                     |
         | appendOnly     | ["docs/design/journal.md","packages/sandbox/specimens/evidence"] |
-        | appendOnly     | ["a","b","c","d","e","f","g","h"]                      |
+        | appendOnly     | ["a","b","c","d","e","f","g","h","i"]                  |
         | requires.gate.command    | ["a"]                                                  |
-        | requires.gate.command    | ["a","b","c","d","e","f","g","h","i","j","k","l","m","n","o","p"] |
+        | requires.gate.command    | ["a","b","c","d","e","f","g","h","i","j","k","l","m","n","o","p","q"] |
         | requires.ci.attempts     | 1                                                      |
-        | requires.ci.attempts     | 10                                                     |
+        | requires.ci.attempts     | 1000                                                   |
         | requires.ci.polls        | 1                                                      |
-        | requires.ci.polls        | 600                                                    |
+        | requires.ci.polls        | 100000                                                 |
         | requires.ci.workflow       | "Gate CI (linux)"                                      |
         | skills         | "none"                                                 |
         | skills         | ["a"]                                                  |
         | skills         | ["secure-api","9-lives"]                               |
-        | skills         | ["a","b","c","d","e","f","g","h"]                      |
+        | skills         | ["a","b","c","d","e","f","g","h","i"]                  |
         | skills         | ["a234567890123456789012345678901234567890123456789012345678901234"] |
 
     Scenario Outline: a label of 64 characters
@@ -392,11 +391,9 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | requires.ci.workflow       | "gate\\n"                       | $.requires.ci.workflow a label is 1 to 64 characters           |
         | requires.ci.workflow       | 1                              | $.requires.ci.workflow                                         |
         | requires.ci.jobs   | []                             | $.requires.ci.jobs                                     |
-        | requires.ci.jobs   | ["a","b","c","d","e","f","g","h","i"] | $.requires.ci.jobs                              |
         | requires.ci.jobs   | ["a","a"]                      | $.requires.ci.jobs the jobs are all different          |
         | requires.ci.jobs   | [""]                           | $.requires.ci.jobs.0                                   |
         | requires.ci.jobs   | ["a\u0000b"]                   | $.requires.ci.jobs.0 a label is 1 to 64 characters     |
-        | appendOnly     | ["a","b","c","d","e","f","g","h","i"] | $.appendOnly                                |
         | appendOnly     | ["/etc/passwd"]                | $.appendOnly.0 a repository path is relative       |
         | appendOnly     | ["a/../b"]                     | $.appendOnly.0 a repository path is relative       |
         | appendOnly     | [".."]                         | $.appendOnly.0 a repository path is relative       |
@@ -405,7 +402,6 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | appendOnly     | [""]                           | $.appendOnly.0                                     |
         | appendOnly     | "docs/design/journal.md"       | $.appendOnly                                       |
         | skills         | []                             | $.skills                                           |
-        | skills         | ["a","b","c","d","e","f","g","h","i"] | $.skills                                    |
         | skills         | ["a","a"]                      | $.skills the skills are all different              |
         | skills         | [""]                           | $.skills.0 a skill name is 1 to 64 of a-z, 0-9 and - |
         | skills         | ["-a"]                         | $.skills.0 a skill name is 1 to 64 of a-z, 0-9 and - |
@@ -424,7 +420,6 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | skills         | null                           | $.skills a requirement is                          |
         | skills         | [1]                            | $.skills.0                                         |
         | requires.gate.command    | []                             | $.requires.gate.command                                      |
-        | requires.gate.command    | ["a","b","c","d","e","f","g","h","i","j","k","l","m","n","o","p","q"] | $.requires.gate.command        |
         | requires.gate.command    | [""]                           | $.requires.gate.command.0                                    |
         | requires.gate.command    | ["a\\u0000b"]                   | $.requires.gate.command.0 a word of the command is 1 to 200 characters |
         | requires.gate.command    | ["a\\u007f"]                    | $.requires.gate.command.0 a word of the command is 1 to 200 characters |
@@ -432,11 +427,9 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | requires.gate.command    | 1                              | $.requires.gate.command                                      |
         | requires.gate.command    | "npm run gate"                 | $.requires.gate.command                                      |
         | requires.ci.attempts     | 0                              | $.requires.ci.attempts                                       |
-        | requires.ci.attempts     | 11                             | $.requires.ci.attempts                                       |
         | requires.ci.attempts     | 1.5                            | $.requires.ci.attempts                                       |
         | requires.ci.attempts     | "6"                            | $.requires.ci.attempts                                       |
         | requires.ci.polls        | 0                              | $.requires.ci.polls                                          |
-        | requires.ci.polls        | 601                            | $.requires.ci.polls                                          |
 
     Scenario Outline: a label of 65 characters
       Given a delivery target of the base form
@@ -532,7 +525,7 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | ["types-deliver","unit-2"]              |
         | [{"name":"test","command":["cargo","test","--locked"],"limitSeconds":1200}] |
         | ["lint",{"name":"test","command":["npm","test"],"limitSeconds":1}]           |
-        | [{"name":"test","command":["npm","test"],"limitSeconds":7200}]               |
+        | [{"name":"test","command":["npm","test"],"limitSeconds":72000}]              |
 
     Scenario Outline: a check declared by its command is required by its name, and read back as written: <value>
       Given a delivery target of the base form
@@ -548,6 +541,7 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | [{"name":"test","command":["cargo","test","--locked"],"limitSeconds":1200}] | ["test"]        |
         | ["lint",{"name":"test","command":["npm","test"],"limitSeconds":1}]          | ["lint","test"] |
         | ["lint","test"]                                                          | ["lint","test"] |
+        | ["a","b","c","d","e","f","g","h","i"]                                    | ["a","b","c","d","e","f","g","h","i"] |
         | "none"                                                                   | "none"          |
 
     Scenario Outline: a requirement that is neither none nor its declaration: <field> as <value>
@@ -569,7 +563,6 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | requires.step.checks | "test"                                  | $.requires.step.checks a requirement is "none" or its declaration    |
         | requires.step.checks | null                                    | $.requires.step.checks a requirement is "none" or its declaration    |
         | requires.step.checks | []                                      | $.requires.step.checks                                                |
-        | requires.step.checks | ["a","b","c","d","e","f","g","h","i"]   | $.requires.step.checks                                                |
         | requires.step.checks | ["test","test"]                         | $.requires.step.checks the checks are all different                   |
         | requires.step.checks | ["Test"]                                | $.requires.step.checks.0                                              |
         | requires.step.checks | ["a b"]                                 | $.requires.step.checks.0                                              |
@@ -578,7 +571,7 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | requires.step.checks | [{"name":"test","command":[],"limitSeconds":60}]                     | $.requires.step.checks.0                    |
         | requires.step.checks | [{"name":"test","command":["npm","test"]}]                           | $.requires.step.checks.0                    |
         | requires.step.checks | [{"name":"test","command":["npm","test"],"limitSeconds":0}]          | $.requires.step.checks.0                    |
-        | requires.step.checks | [{"name":"test","command":["npm","test"],"limitSeconds":7201}]       | $.requires.step.checks.0                    |
+        | requires.step.checks | [{"name":"test","command":["npm","test"],"limitSeconds":0   }]       | $.requires.step.checks.0                    |
         | requires.step.checks | [{"name":"test","command":["npm","test"],"limitSeconds":1.5}]        | $.requires.step.checks.0                    |
         | requires.step.checks | [{"name":"Test","command":["npm","test"],"limitSeconds":60}]         | $.requires.step.checks.0                    |
         | requires.step.checks | [{"command":["npm","test"],"limitSeconds":60}]                       | $.requires.step.checks.0                    |

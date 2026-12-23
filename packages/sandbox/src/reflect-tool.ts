@@ -8,13 +8,7 @@ import { join } from 'node:path';
 import type { Writable } from 'node:stream';
 import { PKG, failureReporter, type CodeProcess } from './code-tool.js';
 import type { StepSession } from './builder.js';
-import {
-  ERROR_BASE_PATH,
-  MAX_ENTRIES,
-  MAX_REFLECTED,
-  readErrorBase,
-  serializeErrorBase,
-} from './error-base.js';
+import { ERROR_BASE_PATH, readErrorBase, serializeErrorBase } from './error-base.js';
 import { measureSession, sessionCost } from './measure.js';
 import {
   applyReflection,
@@ -68,8 +62,6 @@ function prepare(deps: ReflectDependencies) {
   const base = readErrorBase(text);
   if (typeof base === 'string') throw new Refusal('REFLECTION_BASE_REFUSED');
   if (base.reflected.includes(step)) throw new Refusal('REFLECTION_ALREADY_DONE');
-  if (base.reflected.length >= MAX_REFLECTED) throw new Refusal('REFLECTION_HISTORY_FULL');
-  if (base.entries.length >= MAX_ENTRIES) throw new Refusal('REFLECTION_BASE_FULL');
   const brief = deps.sources.stepFile(step, 'brief.md');
   const stepText = deps.sources.stepFile(step, 'step.json');
   const recordText = deps.sources.stepFile(step, 'record.json');
@@ -101,16 +93,17 @@ function prepare(deps: ReflectDependencies) {
     brief,
     record: record.data,
     session,
+    tags: stepFile.data.tags ?? [],
     kept,
     sources,
     promptSha256: deps.promptSha256(),
   };
 }
 
-/** Une réflexion ; son code de sortie : 0 (base réécrite), 1 (sortie invalide ou plafond atteint), 2 (refus, échec). */
+/** Une réflexion ; son code de sortie : 0 (base réécrite), 1 (sortie invalide), 2 (refus, échec). */
 export async function runReflect(deps: ReflectDependencies): Promise<number> {
   try {
-    const { step, base, brief, record, session, kept, sources, promptSha256 } = prepare(deps);
+    const { step, base, brief, record, session, tags, kept, sources, promptSha256 } = prepare(deps);
     const chunks: Buffer[] = [];
     const { exitCode, stopped } = await deps.session(
       'reflect.json',
@@ -123,7 +116,7 @@ export async function runReflect(deps: ReflectDependencies): Promise<number> {
         '--json-schema',
         reflectionJsonSchema(),
       ],
-      renderMaterial(step, brief, record, kept, base),
+      renderMaterial(step, brief, record, kept, base, tags),
       session.limitSeconds,
       (chunk) => chunks.push(Buffer.from(chunk)),
     );
@@ -143,7 +136,6 @@ export async function runReflect(deps: ReflectDependencies): Promise<number> {
       sources,
       reflection.data,
     );
-    if (typeof applied === 'string') return refused(applied);
     deps.store.replace(serializeErrorBase(applied.base));
     deps.stdout.write(
       json({
@@ -155,7 +147,7 @@ export async function runReflect(deps: ReflectDependencies): Promise<number> {
         // Un contrôle proposé est un texte de session : une personne le lit avant de l'écrire dans la base et dans la
         // politique d'une étape, où il tournera sous le profil `checker`.
         owed: applied.owed,
-        open: reflection.data.open.length,
+        open: reflection.data.open,
         ...cost,
       }),
     );

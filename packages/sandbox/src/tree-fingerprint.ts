@@ -30,7 +30,15 @@ function hash(): RegExp {
 }
 
 /**
- * Un appel git de l'hôte dans `worktree`, borné dans le temps : celui de l'empreinte, celui du commit d'une passe
+ * Aucune limite de temps, le défaut de chaque appel git de l'hôte (`timeout: 0` de `spawnSync` n'arme rien). Sa durée
+ * suit la taille de l'arbre : une minute choisie refuserait un grand dépôt pour sa taille. Rien ne le fait attendre
+ * sans fin : ses options et son environnement fermés (git-closed.ts) ne lui laissent ni question, ni hook, ni réseau.
+ * Un appelant qui a une limite de l'opérateur la donne.
+ */
+export const NO_TIME_LIMIT = 0;
+
+/**
+ * Un appel git de l'hôte dans `worktree`, arrêté à `timeoutMs` quand l'appelant en donne une : celui de l'empreinte, celui du commit d'une passe
  * (pass-repository.ts) et celui de la lecture du commit `HEAD` (committed-tree.ts), qui n'ont pas d'autre lanceur. Il
  * échoue (message fixe, `<what> a échoué : git <appel>`, qui ne porte rien de ce que git a imprimé) s'il sort
  * autrement que par 0 (ne pas démarrer ou dépasser sa borne n'est pas sortir par 0).
@@ -149,10 +157,9 @@ function computeFingerprint(
 }
 
 /**
- * L'empreinte en lecture seule de l'arbre de `worktree` ; chaque appel git est borné à `timeoutMs`. Aucun objet n'est
- * écrit dans le magasin du dépôt.
+ * L'empreinte en lecture seule de l'arbre de `worktree` ; aucun objet n'est écrit dans le magasin du dépôt.
  */
-export function fingerprintTree(worktree: string, timeoutMs = 60_000): TreeFingerprint {
+export function fingerprintTree(worktree: string, timeoutMs = NO_TIME_LIMIT): TreeFingerprint {
   return computeFingerprint(worktree, timeoutMs, false);
 }
 
@@ -160,7 +167,7 @@ export function fingerprintTree(worktree: string, timeoutMs = 60_000): TreeFinge
  * L'arbre de `worktree` sans son dossier `steps/`, où l'hôte publie le dossier de chaque passe : ce que la construction
  * a fait, qu'une passe d'avant ait publié ou non. Deux passes qui laissent le même travail ont le même arbre.
  */
-export function fingerprintWork(worktree: string, timeoutMs = 60_000): string {
+export function fingerprintWork(worktree: string, timeoutMs = NO_TIME_LIMIT): string {
   return computeFingerprint(worktree, timeoutMs, false, ['steps']).tree;
 }
 
@@ -168,6 +175,6 @@ export function fingerprintWork(worktree: string, timeoutMs = 60_000): string {
  * L'empreinte de l'arbre de `worktree`, ses objets écrits dans le magasin du dépôt : pour le commit d'une passe
  * (`pass-commit.ts`), qui relit et commite cet arbre.
  */
-export function writeTreeFingerprint(worktree: string, timeoutMs = 60_000): TreeFingerprint {
+export function writeTreeFingerprint(worktree: string, timeoutMs = NO_TIME_LIMIT): TreeFingerprint {
   return computeFingerprint(worktree, timeoutMs, true);
 }

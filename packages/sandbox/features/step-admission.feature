@@ -79,14 +79,14 @@ Feature: The Step admission receipt binds the approved work and its launcher
       | invalid UTF-8                                               |
       | invalid JSON                                                |
 
-  Scenario Outline: Enforce the exact one-mebibyte byte limit at its boundary
+  Scenario Outline: Enforce the exact limit of a file GitHub accepts, 100 MiB, at its boundary
     Then an authority receipt of <size> bytes is "<decision>"
 
     Examples:
-      | size    | decision |
-      | 1048575 | accepted |
-      | 1048576 | accepted |
-      | 1048577 | refused  |
+      | size      | decision |
+      | 1048577   | accepted |
+      | 104857600 | accepted |
+      | 104857601 | refused  |
 
   Scenario: Freeze only the supplied launcher files and dispose the private copy
     Then the frozen Step launcher is a private read-only snapshot with its original file layout

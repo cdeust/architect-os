@@ -63,7 +63,7 @@ Feature: the stage of the fresh inputs: where the host puts their scenarios whil
       | adapter | name               |
       | disk    | ../fresh-1.feature |
       | disk    | fresh-0.feature    |
-      | disk    | fresh-100.feature  |
+      | disk    | fresh-01.feature   |
       | disk    | fresh-1.feature.sh |
       | disk    | fresh-1x.feature   |
       | disk    | x/fresh-1.feature  |

@@ -39,16 +39,19 @@ function ciSchema() {
   );
 }
 
-/** The keys of `requires.ci`, each judged alone: the relationships between them are `ciSchema`'s. */
+/**
+ * The keys of `requires.ci`, each judged alone: the relationships between them are `ciSchema`'s. How many jobs, how
+ * many attempts and how many polls are the operator's: a target with a hundred jobs, or whose CI takes a day, is a target.
+ */
 function ciDeclarationSchema() {
   const label = labelSchema();
   return z.strictObject(
     {
       workflow: label,
-      jobs: z.array(label).min(1).max(8).refine(different, 'the jobs are all different'),
+      jobs: z.array(label).min(1).refine(different, 'the jobs are all different'),
       dependencies: ciDependenciesSchema(),
-      attempts: z.number().int().min(1).max(10),
-      polls: z.number().int().min(1).max(600),
+      attempts: z.number().int().positive(),
+      polls: z.number().int().positive(),
     },
     { error: neither },
   );
@@ -71,7 +74,7 @@ function ciDependenciesSchema() {
             plannedProducers: z
               .strictObject({
                 prefix: label,
-                suffixes: z.array(label).min(1).max(4).refine(different, 'the suffixes are all different'),
+                suffixes: z.array(label).min(1).refine(different, 'the suffixes are all different'),
               })
               .optional(),
             admissionStep: label,
@@ -195,13 +198,12 @@ const nameOf = (check: RequiredCheck): string => (typeof check === 'string' ? ch
  * the very form of a check of the Step file (name, command, limit), which the planning request copies into the policy.
  * The description is then the one source of the command of the requester's acceptance check. A name alone is what a
  * description wrote before the declaration existed: it keeps its bytes, its SHA-256 and its receipts, and the request
- * refuses it by name before any model runs. At most 8, every name different.
+ * refuses it by name before any model runs. Every name is different.
  */
 function requiredChecksSchema() {
   return z
     .array(z.union([checkSchema().shape.name, checkSchema()]), { error: neither })
     .min(1)
-    .max(8)
     .refine((checks) => different(checks.map(nameOf)), 'the checks are all different');
 }
 
@@ -224,7 +226,7 @@ function gateDeclaration() {
   const word = z
     .string()
     .regex(/^\P{Cc}{1,200}$/u, 'a word of the command is 1 to 200 characters, none a control character');
-  return z.strictObject({ command: z.array(word).min(1).max(16) }, { error: neither });
+  return z.strictObject({ command: z.array(word).min(1) }, { error: neither });
 }
 
 /** What `requires.gate` may hold: `"none"`, or the declaration of a gate. */
@@ -248,7 +250,7 @@ function deliveryTargetSchema(raw: unknown, gate: (written: unknown) => GateSche
       .refine((value) => !/[@#`]/.test(value), 'the title holds no @, # nor backtick'),
     trialPrefix: refName.refine((value) => /[-/]$/.test(value), 'a prefix ends with - or /'),
     requires: requiresSchema(written, gate),
-    appendOnly: z.array(repositoryPathSchema()).max(8),
+    appendOnly: z.array(repositoryPathSchema()),
     skills: skillsSchema(written.skills),
     operators: operatorsSchema(written.operators),
   });
@@ -298,8 +300,8 @@ function requiresSchema(
   gate: (written: unknown) => GateSchema,
 ) {
   return z.strictObject({
-    // The outcome and checks of the Step record that must have held, by the names the Step file gives them (at most 8
-    // there). A check is written by its name or by its declaration (`requiredStepChecks`); the parse keeps its name.
+    // The outcome and checks of the Step record that must have held, by the names the Step file gives them.
+    // A check is written by its name or by its declaration (`requiredStepChecks`); the parse keeps its name.
     step: z.strictObject({
       outcome: z.enum(['passed', 'any']),
       checks: requirement(
@@ -323,11 +325,7 @@ function requiresSchema(
 function skillsSchema(written: unknown) {
   return requirement(
     written,
-    z
-      .array(skillNameSchema(), { error: neither })
-      .min(1)
-      .max(8)
-      .refine(different, 'the skills are all different'),
+    z.array(skillNameSchema(), { error: neither }).min(1).refine(different, 'the skills are all different'),
   )
     .optional()
     .transform((skills) => skills ?? 'none');
@@ -346,7 +344,6 @@ function operatorsSchema(written: unknown) {
     z
       .array(z.number().int().positive(), { error: neither })
       .min(1)
-      .max(8)
       .refine((ids) => new Set(ids).size === ids.length, 'the operators are all different'),
   )
     .optional()

@@ -26,8 +26,8 @@ Feature: the review policy a Step gives its reviews is the one of the destinatio
         | git     | an empty policy                               | its text, at the commit of the destination       |
         | memory  | a policy that starts with a byte order mark   | its text, at the commit of the destination       |
         | git     | a policy that starts with a byte order mark   | its text, at the commit of the destination       |
-        | memory  | a policy at its bound                         | its text, at the commit of the destination       |
-        | git     | a policy at its bound                         | its text, at the commit of the destination       |
+        | memory  | a policy of 1 MiB                         | its text, at the commit of the destination       |
+        | git     | a policy of 1 MiB                         | its text, at the commit of the destination       |
         | memory  | no policy                                     | none, at the commit of the destination           |
         | git     | no policy                                     | none, at the commit of the destination           |
         | memory  | no destination                                | STEP_REVIEW_POLICY_DESTINATION                   |
@@ -36,8 +36,8 @@ Feature: the review policy a Step gives its reviews is the one of the destinatio
         | git     | a link at the name of the policy              | STEP_REVIEW_POLICY_NOT_A_FILE                    |
         | memory  | a directory at the name of the policy         | STEP_REVIEW_POLICY_NOT_A_FILE                    |
         | git     | a directory at the name of the policy         | STEP_REVIEW_POLICY_NOT_A_FILE                    |
-        | memory  | a policy one byte above its bound             | STEP_REVIEW_POLICY_TOO_LARGE                     |
-        | git     | a policy one byte above its bound             | STEP_REVIEW_POLICY_TOO_LARGE                     |
+        | memory  | a policy one byte above 100 MiB             | STEP_REVIEW_POLICY_TOO_LARGE                     |
+        | git     | a policy one byte above 100 MiB             | STEP_REVIEW_POLICY_TOO_LARGE                     |
         | memory  | a policy that is not UTF-8                    | STEP_REVIEW_POLICY_NOT_UTF8                      |
         | git     | a policy that is not UTF-8                    | STEP_REVIEW_POLICY_NOT_UTF8                      |
         | memory  | a policy that holds the shape of a credential | STEP_REVIEW_POLICY_CREDENTIAL: anthropic-key     |
@@ -210,7 +210,7 @@ Feature: the review policy a Step gives its reviews is the one of the destinatio
         | held                                          | refusal                                      |
         | no destination                                | STEP_REVIEW_POLICY_DESTINATION               |
         | a link at the name of the policy              | STEP_REVIEW_POLICY_NOT_A_FILE                |
-        | a policy one byte above its bound             | STEP_REVIEW_POLICY_TOO_LARGE                 |
+        | a policy one byte above 100 MiB             | STEP_REVIEW_POLICY_TOO_LARGE                 |
         | a policy that is not UTF-8                    | STEP_REVIEW_POLICY_NOT_UTF8                  |
         | a policy that holds the shape of a credential | STEP_REVIEW_POLICY_CREDENTIAL: anthropic-key |
         | a policy that writes a credential with an escape | STEP_REVIEW_POLICY_CREDENTIAL: anthropic-key |

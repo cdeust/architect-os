@@ -148,7 +148,7 @@ export async function startSrtPlatform(
     const { router, createServer, callback } = composed;
     const memories = async () => {
       const found = await data.callTool({ name: 'memory.search', arguments: { query: '', limit: 50 } });
-      return JSON.parse((found.content as { text: string }[])[0]!.text) as MemoryItem[];
+      return (JSON.parse((found.content as { text: string }[])[0]!.text) as { items: MemoryItem[] }).items;
     };
     return {
       router,

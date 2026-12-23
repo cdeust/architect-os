@@ -49,8 +49,15 @@ export const UNNAMED_STEP_ARTIFACT_KINDS: readonly StepArtifactKind[] = [
   'pass.commit',
 ];
 
-/** The bound of the bytes of one artifact, on every adapter: 1 MiB, the bound of a file the host reads to cite. */
-export const STEP_ARTIFACT_MAX_BYTES = 1_048_576;
+/**
+ * The bytes of the largest file a repository can hold: 100 MiB, above which GitHub refuses the push of a file (source:
+ * https://docs.github.com/en/repositories/working-with-files/managing-large-files/about-large-files-on-github). The
+ * host reads any file up to it: nothing the work can deliver is refused for its size.
+ */
+export const REPOSITORY_FILE_MAX_BYTES = 104_857_600;
+
+/** The bound of the bytes of one file that a Step keeps, publishes or cites, on every adapter: `steps/` is committed. */
+export const STEP_ARTIFACT_MAX_BYTES = REPOSITORY_FILE_MAX_BYTES;
 
 /** An event of a Step: a phase starts or ends. No free text: an event carries no session output. */
 export const StepEventTypeSchema = z.enum(['phase.started', 'phase.ended']);

@@ -145,7 +145,7 @@ Feature: the descriptive files of the sessions: the build, review, scout and fre
       | an open claim              |
       | a claim evidence key not required |
 
-  Scenario: the committed schema of the claims block is closed, bounded and requires every key
+  Scenario: the committed schema of the claims block is closed, holds any number of claims and requires every key
     When I read the committed build claims schema
     Then the build claims schema checks pass
 
@@ -157,7 +157,8 @@ Feature: the descriptive files of the sessions: the build, review, scout and fre
       | defect                     |
       | an open top level          |
       | an open claim              |
-      | no limit on the claims     |
+      | a number of claims         |
+      | a number of proofs of a claim |
       | a brief item not required  |
       | an empty instead           |
       | an instead on several lines |

@@ -115,7 +115,6 @@ Then(
         worktree: work,
         brief: 'Make the requested file.',
         systemPrompt: 'Work inside this project.',
-        maxBytes: 1048576,
         onOutput: (b) => evidence.push(Buffer.from(b)),
       });
       assert.equal(

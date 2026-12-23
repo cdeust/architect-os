@@ -60,8 +60,7 @@ function setupActions(policy: SbxPolicy, archive: string): unknown[] {
   ];
 }
 
-const reportOf = (kind: string): string =>
-  kind === 'long report' ? 'é'.repeat(600) : kind === 'boundary report' ? 'é'.repeat(512) : 'fixture report';
+const reportOf = (kind: string): string => (kind === 'long report' ? 'é'.repeat(600) : 'fixture report');
 
 /** The result frame the guest answers for a session of this kind. */
 function guestFrame(kind: string, policy: SbxPolicy) {

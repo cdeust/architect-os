@@ -372,8 +372,8 @@ Feature: The production issuer writes a Step admission receipt only for what it 
       | a results line hidden by assume-unchanged                    | the committed text      |
       | a results line hidden by skip-worktree                       | the committed text      |
       | an executable results file                                   | the committed text      |
-      | a results file of 4 MiB                                      | the committed text      |
-      | a results file of 4 MiB and one byte                         | specimens/results.jsonl |
+      | a results file of 100 MiB                                    | the committed text      |
+      | a results file of 100 MiB and one byte                       | specimens/results.jsonl |
       | a results file that is not UTF-8                             | nothing                 |
       | a results file committed as a link outside                   | specimens/results.jsonl |
       | a link committed beside the specimens                        | the committed text      |

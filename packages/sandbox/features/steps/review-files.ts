@@ -170,12 +170,12 @@ function checkSchema(schema: Json): void {
   assert.deepEqual([...claimProof['required']].sort(), ['file', 'line', 'quote']);
 }
 
-/** The checks on the schema of the claims block: closed at each level, every key required, one or the other evidence. */
+/** The checks on the schema of the claims block: closed at each level, no number of claims nor of proofs, every key required, one or the other evidence. */
 function checkClaimsSchema(schema: Json): void {
   assert.equal(schema['additionalProperties'], false);
   assert.deepEqual(schema['required'], ['claims']);
   const claims = schema['properties']['claims'];
-  assert.equal(claims['maxItems'], 20);
+  assert.equal(claims['maxItems'], undefined, 'a number of claims');
   const claim = claims['items'];
   assert.equal(claim['additionalProperties'], false);
   assert.deepEqual([...claim['required']].sort(), ['brief_item', 'evidence', 'instead']);
@@ -186,7 +186,7 @@ function checkClaimsSchema(schema: Json): void {
   }
   const evidence = claim['properties']['evidence'];
   assert.equal(evidence['minItems'], 1);
-  assert.equal(evidence['maxItems'], 10);
+  assert.equal(evidence['maxItems'], undefined, 'a number of proofs of a claim');
   const [file, command] = evidence['items']['anyOf'] as Json[];
   assert.equal(evidence['items']['anyOf'].length, 2);
   assert.equal(file!['additionalProperties'], false);
@@ -479,7 +479,9 @@ const SCHEMA_DEFECTS: Record<string, (schema: Json) => unknown> = {
 const CLAIMS_SCHEMA_DEFECTS: Record<string, (schema: Json) => unknown> = {
   'an open top level': (s) => delete s['additionalProperties'],
   'an open claim': (s) => (s['properties']['claims']['items']['additionalProperties'] = true),
-  'no limit on the claims': (s) => delete s['properties']['claims']['maxItems'],
+  'a number of claims': (s) => (s['properties']['claims']['maxItems'] = 20),
+  'a number of proofs of a claim': (s) =>
+    (s['properties']['claims']['items']['properties']['evidence']['maxItems'] = 10),
   'a brief item not required': (s) =>
     (s['properties']['claims']['items']['required'] = ['instead', 'evidence']),
   'an empty instead': (s) => delete s['properties']['claims']['items']['properties']['instead']['minLength'],

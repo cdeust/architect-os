@@ -14,6 +14,7 @@
 // magasin d'objets chaque blob que l'arbre de la passe ajoute ou change, et refuse la passe, par le nom du fichier et
 // de la forme, jamais par la valeur. Les formes sont celles de `.github/claude-review/credential-shapes.json`, lues par
 // `credential-shapes.ts` : la liste n'a pas de seconde copie.
+import { REPOSITORY_FILE_MAX_BYTES } from '@architect-os/contracts';
 import { findCredentialInBytes, findWrittenCredential } from './credential-shapes.js';
 import { quoted } from './quoted.js';
 import { sha256 } from './step-record.js';
@@ -94,23 +95,13 @@ export class PassRefusal extends Error {
 }
 
 /**
- * La borne d'un blob que l'hôte lit à la recherche d'une forme de secret : 4 Mio, celle d'une preuve de spécimen
- * (`EVIDENCE_MAX_BYTES`). Le plus gros fichier suivi du dépôt en fait moins du quart le 9 décembre 2026
- * (`docs/design/journal.md`, 918 192 octets). Au-delà, le blob n'est pas lu et la passe est refusée : un fichier non lu
- * n'est jamais commité.
- */
-export function passScanMaxBytes(): number {
-  return 4_194_304;
-}
-
-/**
  * Refuse la passe dont un chemin ajouté ou changé porte une forme de secret, dans son nom ou dans ses octets. Le refus
  * nomme la forme, et le fichier tel que `quoted` l'écrit (une session a choisi son nom : aucun saut de ligne ni
  * caractère de format n'atteint la sortie) ; un nom qui porte lui-même la forme n'est pas écrit.
  */
 /**
  * Lit une fois chaque blob que la passe ajoute ou change : refusé si son chemin ou ses octets portent une forme de
- * secret, s'il dépasse la borne de sa lecture, ou si c'est un fichier publié dont les octets ne sont pas ceux que
+ * secret, s'il dépasse ce qu'un dépôt tient dans un fichier (GitHub en refuserait la livraison), ou si c'est un fichier publié dont les octets ne sont pas ceux que
  * l'hôte a publiés (journal, §282 : les documents que l'approbation lie, et tout le dossier, entrent tels quels dans le
  * commit). Un fichier publié qu'aucun blob ne porte est refusé de même.
  */
@@ -121,8 +112,8 @@ function refuseBlobs(blobs: readonly PassBlob[], published: ReadonlyMap<string, 
     if (named !== undefined)
       throw new PassRefusal('PASS_CREDENTIAL', `un chemin de la passe porte la forme ${named}`);
     const file = quoted(blob.path);
-    if (blob.size > passScanMaxBytes())
-      throw new PassRefusal('PASS_UNSCANNED_FILE', `${file} dépasse ${passScanMaxBytes()} octets`);
+    if (blob.size > REPOSITORY_FILE_MAX_BYTES)
+      throw new PassRefusal('PASS_UNSCANNED_FILE', `${file} dépasse ${REPOSITORY_FILE_MAX_BYTES} octets`);
     const bytes = blob.read();
     const shape = findCredentialInBytes(bytes);
     if (shape !== undefined) throw new PassRefusal('PASS_CREDENTIAL', `${file} contient la forme ${shape}`);

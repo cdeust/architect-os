@@ -18,7 +18,6 @@ export interface BuildRequest {
   readonly worktree: string;
   readonly systemPrompt: string;
   readonly brief: string;
-  readonly maxBytes: number;
   readonly onOutput: (chunk: Uint8Array) => void;
 }
 
@@ -41,14 +40,16 @@ export interface Builder {
   build(request: BuildRequest): Promise<BuildOutcome>;
 }
 
-/** The admitted SRT launcher appends the frozen system prompt named by code.json. */
+/**
+ * The admitted SRT launcher appends the frozen system prompt named by code.json. The builder keeps the whole stream: what
+ * a channel of a session may give is bounded once, by the launcher (`output-guard.ts`), at the value the operator admitted.
+ */
 export class ClaudeBuilder implements Builder {
   constructor(private readonly launch: StepSession) {}
 
-  async build({ config, brief, maxBytes, onOutput }: BuildRequest): Promise<BuildOutcome> {
+  async build({ config, brief, onOutput }: BuildRequest): Promise<BuildOutcome> {
     if (config.provider === 'openai') throw Error('BUILDER_PROVIDER');
     const chunks: Buffer[] = [];
-    let bytes = 0;
     const { exitCode, stopped } = await this.launch(
       'code.json',
       [
@@ -64,14 +65,10 @@ export class ClaudeBuilder implements Builder {
       brief,
       config.limitSeconds,
       (chunk) => {
-        bytes += chunk.byteLength;
-        if (bytes <= maxBytes) {
-          chunks.push(Buffer.from(chunk));
-          onOutput(chunk);
-        }
+        chunks.push(Buffer.from(chunk));
+        onOutput(chunk);
       },
     );
-    if (bytes > maxBytes) throw Error('BUILDER_OUTPUT_LIMIT');
     return {
       provider: 'anthropic',
       exitCode,
@@ -88,7 +85,6 @@ export class InMemoryBuilder implements Builder {
   ) {}
 
   async build(request: BuildRequest): Promise<BuildOutcome> {
-    if (this.stream.byteLength > request.maxBytes) throw Error('BUILDER_OUTPUT_LIMIT');
     request.onOutput(this.stream);
     return this.outcome;
   }

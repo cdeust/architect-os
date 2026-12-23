@@ -7,14 +7,12 @@
 // Le texte d'une cible est une donnée : il est rendu ligne par ligne en chaînes JSON, comme les contrôles et les
 // revendications, et le bloc dit ce qu'il ne peut pas changer. Aucun schéma ne lui est appliqué : la forme de la
 // politique de ce dépôt (features/steps/review-policy.ts) n'est pas celle d'un dépôt tiers.
+import { REPOSITORY_FILE_MAX_BYTES } from '@architect-os/contracts';
 import { findWrittenCredential } from './credential-shapes.js';
 import { quoted } from './quoted.js';
 
 /** Le chemin de la politique dans l'arbre d'un dépôt. */
 export const reviewPolicyPath = (): string => 'REVIEW.md';
-
-/** La borne, en octets, d'une politique que les revues reçoivent entière. Source : borne opérationnelle, 64 Kio. */
-export const reviewPolicyMaxBytes = (): number => 64 * 1024;
 
 /**
  * L'entrée d'un arbre au chemin de la politique : un fichier ordinaire (mode 100644 ou 100755), avec sa taille et ses
@@ -48,15 +46,12 @@ export function destinationCommit(tree: DestinationTree): string | undefined {
 
 /**
  * Le texte d'une entrée de l'arbre de la destination, ou la raison de ne pas le donner : une entrée qui n'est pas un
- * fichier ordinaire, au-dessus de `maxBytes`, qui n'est pas de l'UTF-8 strict ou qui porte une forme de secret (le
+ * fichier ordinaire, plus grande que ce qu'un dépôt tient, qui n'est pas de l'UTF-8 strict ou qui porte une forme de secret (le
  * texte entre dans un brief que le port de l'état garde : refusé ici, avant toute session). `detail` nomme la forme.
  */
-export function destinationText(
-  entry: PolicyEntry,
-  maxBytes: number,
-): { text: string } | { refused: string; detail?: string } {
+export function destinationText(entry: PolicyEntry): { text: string } | { refused: string; detail?: string } {
   if (!entry.regular) return { refused: 'NOT_A_FILE' };
-  if (entry.size > maxBytes) return { refused: 'TOO_LARGE' };
+  if (entry.size > REPOSITORY_FILE_MAX_BYTES) return { refused: 'TOO_LARGE' };
   let text: string;
   try {
     text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(entry.bytes());
@@ -88,7 +83,7 @@ export function readReviewPolicy(tree: DestinationTree): ReviewPolicy {
   if (commit === undefined) throw new ReviewPolicyRefusal('STEP_REVIEW_POLICY_DESTINATION');
   const entry = tree.entry(commit, reviewPolicyPath());
   if (entry === undefined) return { commit, text: undefined };
-  const read = destinationText(entry, reviewPolicyMaxBytes());
+  const read = destinationText(entry);
   if ('refused' in read)
     throw new ReviewPolicyRefusal(
       `STEP_REVIEW_POLICY_${read.refused}${read.detail === undefined ? '' : `: ${read.detail}`}`,
