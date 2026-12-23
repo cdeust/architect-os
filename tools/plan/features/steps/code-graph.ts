@@ -73,8 +73,9 @@ function citedPage(offset: number, script: Script) {
     mode: 'feature',
     tool: 'prepare_prd_input',
     matched_symbol_count: script === 'cited-lost' ? CITED + 1 : CITED,
-    total_count: entries.length,
-    next_offset: end < entries.length ? next : null,
+    // A server that never ends says a larger total with each page.
+    total_count: script === 'cited-growing' ? end + PAGE : entries.length,
+    next_offset: script === 'cited-growing' || end < entries.length ? next : null,
     prd_context: {
       graph_stats: { nodes: 2, edges: 1, communities: 1, processes: 0 },
       matched_symbols: list('symbols'),
@@ -128,6 +129,7 @@ type Script =
   | 'cited-pages'
   | 'cited-back'
   | 'cited-past'
+  | 'cited-growing'
   | 'cited-lost'
   | 'abort-at-start'
   | 'hang';
@@ -695,7 +697,7 @@ Then('the Define projection handles {string} from Codebase', async function (thi
       cause:
         script === 'cites-twice' || script === 'cites-hidden'
           ? 'prepare_prd_input: invalid Define observations'
-          : script === 'cited-back' || script === 'cited-past'
+          : ['cited-back', 'cited-past', 'cited-growing'].includes(script)
             ? 'prepare_prd_input: a page that does not follow the last'
             : 'prepare_prd_input: inconsistent feature response',
     });
