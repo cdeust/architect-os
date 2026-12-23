@@ -458,7 +458,7 @@ interface ReviewOutcome extends PlayedSession {
 
 /**
  * Ce qui juge le verdict d'une revue : les critères de l'étape, les écarts déclarés par la construction, la lecture du
- * worktree et celle du commit de départ de la passe, le nombre de rejeux qu'une revue peut demander, et le rejeu d'un
+ * worktree et celle du commit de départ de la passe, le nombre de scénarios que l'hôte rejoue par revue, et le rejeu d'un
  * scénario cité (`undefined` quand l'étape ne nomme pas de lanceur).
  */
 interface VerdictContext {
@@ -745,8 +745,9 @@ function factsSchemaResult(output: unknown): ReturnType<typeof parseFacts> | str
 
 /**
  * Le verdict de la revue, ou ce qui l'invalide. Les critères, les revendications et les constats sont jugés d'abord,
- * sans processus ; puis chaque scénario cité est rejoué, l'un après l'autre, et le premier qui n'a pas échoué invalide
- * le verdict.
+ * sans processus ; puis les scénarios cités sont rejoués, l'un après l'autre, jusqu'au nombre que `step.json` admet, et le
+ * premier qui n'a pas échoué invalide le verdict. Un constat dont le scénario n'est pas rejoué est gardé et bloque comme
+ * les autres : l'hôte dit seulement combien il en a laissé (`unplayed`).
  */
 async function verdictOf(
   output: unknown,
@@ -763,6 +764,7 @@ async function verdictOf(
   claims: { id: string; status: 'verified' | 'refuted' | 'not_checked' }[];
   levels?: Record<FindingLevel, number>;
   scenarios?: number;
+  unplayed?: number;
   /** The lines it cites that the host found only at the commit the build started from (`baseLines`); none if refused. */
   base?: CitedLine[];
 }> {
@@ -778,9 +780,10 @@ async function verdictOf(
   const refused =
     criteriaRefusal(verdict, context.acceptance, trees) ?? claimsRefusal(verdict, context.claims, trees);
   if (refused !== undefined) return invalid(refused);
-  const planned = findingsReplays(verdict, context, context.cap);
+  const planned = findingsReplays(verdict, context);
   if ('refused' in planned) return invalid(planned.refused);
-  for (const { finding, target } of planned.replays) {
+  const played = planned.replays.slice(0, context.cap);
+  for (const { finding, target } of played) {
     const outcome = await context.replay?.(finding, target);
     const why = replayRefusal(finding, outcome);
     if (why !== undefined) return invalid(why);
@@ -795,7 +798,8 @@ async function verdictOf(
     levels: Object.fromEntries(
       findingLevels().map((level) => [level, verdict.findings.filter((f) => f.level === level).length]),
     ) as Record<FindingLevel, number>,
-    scenarios: planned.replays.length,
+    scenarios: played.length,
+    unplayed: planned.replays.length - played.length,
     base: baseLines(verdict, trees),
   };
 }
@@ -1292,6 +1296,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
         verdict: verdict.verdict,
         findings: verdict.findings,
         ...(config.dimension === undefined ? {} : { levels: verdict.levels, scenarios: verdict.scenarios }),
+        ...(verdict.unplayed ? { unplayed: verdict.unplayed } : {}),
         ...reviewStatuses(verdict),
       })),
       outcome:

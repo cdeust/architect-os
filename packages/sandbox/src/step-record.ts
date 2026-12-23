@@ -238,6 +238,9 @@ export function stepRecordSchema() {
             })
             .optional(),
           scenarios: seconds().optional(),
+          // Combien de constats citent un scénario que l'hôte n'a pas rejoué, au-delà de `maxPerReview` ; absent quand
+          // tous l'ont été.
+          unplayed: seconds().min(1).optional(),
           // Le statut de chaque critère d'acceptation qu'un verdict valide a rendu (R2) ; absent sans critère.
           criteria: z
             .array(
@@ -262,14 +265,16 @@ export function stepRecordSchema() {
         .refine(
           // Les comptes par niveau sont ceux des constats : leur somme est `findings`, et un scénario cité est celui
           // d'un constat. Ils vont avec la dimension, et seulement avec un verdict valide.
-          ({ dimension, verdict, findings, levels, scenarios }) =>
+          ({ dimension, verdict, findings, levels, scenarios, unplayed = 0 }) =>
             levels === undefined
-              ? scenarios === undefined && (dimension === undefined || verdict === 'invalid')
+              ? scenarios === undefined &&
+                unplayed <= (verdict === 'invalid' ? 0 : findings) &&
+                (dimension === undefined || verdict === 'invalid')
               : dimension !== undefined &&
                 verdict !== 'invalid' &&
-                // Stryker disable next-line ConditionalExpression: équivalent: un compte absent rend `scenarios <= findings` faux à la ligne suivante.
+                // Stryker disable next-line ConditionalExpression: équivalent: un compte absent rend `scenarios + unplayed <= findings` faux à la ligne suivante.
                 scenarios !== undefined &&
-                scenarios <= findings &&
+                scenarios + unplayed <= findings &&
                 Object.values(levels).reduce((sum, count) => sum + count, 0) === findings,
         ),
     ),

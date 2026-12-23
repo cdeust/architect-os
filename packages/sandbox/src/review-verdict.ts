@@ -301,13 +301,12 @@ function scenarioReplay(
  * (`REVIEW_SCENARIO_REQUIRED`), un scénario que l'hôte ne retrouve pas ou ne sait pas nommer (`REVIEW_SCENARIO_NOT_FOUND`),
  * un chemin qui ne peut pas devenir un argument sûr (`REVIEW_SCENARIO_UNSAFE`), une ligne citée que l'hôte ne retrouve
  * telle quelle ni dans le worktree ni au commit de départ de la passe, quel que soit le niveau
- * (`REVIEW_CITATION_NOT_FOUND`, journal §287 : le rapport la montre comme une ligne retrouvée, et où), et plus de `cap`
- * scénarios à rejouer (`REVIEW_REPLAY_CAP`). Le cap est vérifié avant tout rejeu.
+ * (`REVIEW_CITATION_NOT_FOUND`, journal §287 : le rapport la montre comme une ligne retrouvée, et où). Le nombre de
+ * scénarios cités n'est pas un refus : l'appelant rejoue ceux que `maxPerReview` admet et compte les autres.
  */
 export function findingsReplays(
   verdict: ReviewVerdict,
   context: FindingsContext,
-  cap: number,
 ): { refused: string } | { replays: Replay[] } {
   const replays: Replay[] = [];
   for (const [index, finding] of verdict.findings.entries()) {
@@ -323,7 +322,6 @@ export function findingsReplays(
     if (typeof cited === 'object') return { refused: `${at} : REVIEW_CITATION_NOT_FOUND (${cited.refused})` };
     if (replay !== undefined) replays.push(replay);
   }
-  if (replays.length > cap) return { refused: `REVIEW_REPLAY_CAP (${replays.length} > ${cap})` };
   return { replays };
 }
 

@@ -186,7 +186,7 @@ Feature: the reviews of a Step by dimension, each with its rubric, and a correct
       And no check was started
       And the step file "review.defects.verdict.json" contains "findings.0.scenario.line"
 
-    Scenario: more cited scenarios than the cap allows are refused before any replay
+    Scenario: more cited scenarios than the replays of a review are all kept, and the record counts those not replayed
       Given a step folder
       And the step folder holds a step.json with a subscription build, the reviews by dimension "defects=correctness", the checks "none" and the replay "cap=1"
       And the worktree of the step holds the file "features/a.feature":
@@ -196,19 +196,20 @@ Feature: the reviews of a Step by dimension, each with its rubric, and a correct
           Scenario: a is two
             Then a is 2
         """
+      And the check 1 ends with the exit code 1
       And the review session 1 gives the structured verdict:
         """
         {"verdict":"request_changes","findings":[{"level":"correctness","file":"features/a.feature","line":4,"quote":"a is 2","reason":"r","scenario":{"file":"features/a.feature","line":3,"step":"Then a is 2"}},{"level":"correctness","file":"features/a.feature","line":4,"quote":"a is 2","reason":"s","scenario":{"file":"features/a.feature","line":3,"step":"Then a is 2"}}],"not_checked":[],"criteria":[],"claims":[]}
         """
       When I run the step with the arguments "<folder>"
       Then the step exits with 1
-      And no check was started
-      And the step file "review.defects.verdict.json" is:
+      And the checks started were "npx cucumber-js --profile replay features/a.feature:3"
+      And the published record of the step "demo" has the reviews:
         """
-        {
-          "invalid": "REVIEW_REPLAY_CAP (2 > 1)"
-        }
+        [{"name":"defects","dimension":"correctness","verdict":"request_changes","findings":2,"levels":{"correctness":2,"rule":0,"contradiction":0,"proposal":0},"scenarios":1,"unplayed":1}]
         """
+      And the published record is accepted by the schema
+      And the published report shows the scenario "features/a.feature:3" replayed once and left once
 
     Scenario: the replays of two reviews run one at a time, and the first that passes invalidates its verdict
       Given a step folder

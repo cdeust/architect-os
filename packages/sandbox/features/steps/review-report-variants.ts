@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { editedSource } from './review-report.js';
 import { Given, Then } from './helpers.js';
+import { publishedReport } from './step-record.js';
 import { unadmittedHost } from './unadmitted-host.js';
 
 Given(
@@ -25,6 +26,67 @@ Given(
         { stopped: true },
       );
     });
+  },
+);
+
+Given(
+  'the report source {string}, whose review {string} cites {int} scenarios, {int} of them not replayed',
+  function (name: string, review: string, cited: number, left: number) {
+    editedSource(this, name, (raw) => {
+      const kept = raw.verdicts[review]!;
+      assert.ok('findings' in kept);
+      const [defect, proposal] = kept.findings as [
+        (typeof kept.findings)[number],
+        (typeof kept.findings)[number],
+      ];
+      // The proposal cites no scenario: it stands between the last two, and is no part of the count.
+      const defects = Array.from({ length: cited }, (_, index) => ({
+        ...defect,
+        scenario: { ...defect.scenario!, line: index + 1 },
+      }));
+      kept.findings = [...defects.slice(0, -1), proposal, ...defects.slice(-1)];
+      const recorded = raw.record.reviews.find((entry) => entry.name === review)!;
+      Object.assign(recorded, { findings: cited + 1, ...(left === 0 ? {} : { unplayed: left }) });
+    });
+  },
+);
+
+const REPLAYED = '  The scenario it says fails, which the host replayed and saw fail:';
+const LEFT =
+  '  The scenario it says fails, which the host did not replay, past the replays the step allows a review:';
+
+/** Each scenario a report shows, in its order, by the line that introduces it and by its number. */
+const cited = (report: string) => {
+  const lines = report.split('\n');
+  return lines.flatMap((line, index) =>
+    line === REPLAYED || line === LEFT
+      ? [{ said: line, at: Number(/:(\d+)/.exec(lines.slice(index + 1, index + 5).join(' '))?.[1]) }]
+      : [],
+  );
+};
+
+Then(
+  'the report says of the first {int} scenarios that the host saw them fail, and of the last {int} that it did not replay them',
+  function (replayed: number, left: number) {
+    assert.deepEqual(
+      cited((this.state['report'] as { report: string }).report),
+      Array.from({ length: replayed + left }, (_, index) => ({
+        said: index < replayed ? REPLAYED : LEFT,
+        at: index + 1,
+      })),
+    );
+  },
+);
+
+Then(
+  'the published report shows the scenario {string} replayed once and left once',
+  function (scenario: string) {
+    const report = publishedReport(this);
+    assert.ok(report.includes(scenario), scenario);
+    assert.deepEqual(
+      cited(report).map(({ said }) => said),
+      [REPLAYED, LEFT],
+    );
   },
 );
 

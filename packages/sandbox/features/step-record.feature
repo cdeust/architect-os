@@ -640,6 +640,10 @@ Feature: the step leaves its brief and its record in the worktree
         | reviews.0                    | {"name":"r","verdict":"accept","findings":0,"dimension":"security","levels":{"correctness":0,"rule":0,"contradiction":0,"proposal":0}} |
         | reviews.0                    | {"name":"r","verdict":"accept","findings":0,"dimension":"security","scenarios":0} |
         | reviews.0                    | {"name":"r","verdict":"accept","findings":0,"scenarios":0} |
+        | reviews.0                    | {"name":"r","verdict":"accept","findings":1,"unplayed":0} |
+        | reviews.0                    | {"name":"r","verdict":"accept","findings":1,"unplayed":2} |
+        | reviews.0                    | {"name":"r","verdict":"invalid","findings":1,"unplayed":1} |
+        | reviews.0                    | {"name":"r","verdict":"accept","findings":2,"dimension":"security","levels":{"correctness":2,"rule":0,"contradiction":0,"proposal":0},"scenarios":1,"unplayed":2} |
         | reviews.0                    | {"name":"r","verdict":"accept","findings":0,"dimension":"security","levels":{"correctness":0,"rule":0,"contradiction":0,"proposal":0,"nit":0},"scenarios":0} |
         | reviews.0                    | {"name":"r","verdict":"accept","findings":0,"dimension":"style","levels":{"correctness":0,"rule":0,"contradiction":0,"proposal":0},"scenarios":0} |
         | sessions.0.role              | "invent"                                                              |
@@ -720,6 +724,8 @@ Feature: the step leaves its brief and its record in the worktree
         | inputs.[scout.a-1.md]      | "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" |
         | reviews.0                    | {"name":"r","verdict":"accept","findings":3,"dimension":"security","levels":{"correctness":1,"rule":1,"contradiction":0,"proposal":1},"scenarios":1} |
         | reviews.0                    | {"name":"r","verdict":"accept","findings":1,"dimension":"general","levels":{"correctness":0,"rule":0,"contradiction":1,"proposal":0},"scenarios":0} |
+        | reviews.0                    | {"name":"r","verdict":"accept","findings":1000,"unplayed":1000} |
+        | reviews.0                    | {"name":"r","verdict":"accept","findings":2,"dimension":"security","levels":{"correctness":2,"rule":0,"contradiction":0,"proposal":0},"scenarios":1,"unplayed":1} |
         | sessions.0.role            | "fresh"                              |
         | kept                       | {"run":"r0_a-1","files":{"check.types.json":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","review.correctness.verdict.json":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}} |
         | kept                       | {"run":"r0_a-1","files":{"review.correctness.verdict.json":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","check.types.json":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}} |

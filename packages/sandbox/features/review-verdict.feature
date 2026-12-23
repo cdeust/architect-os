@@ -223,26 +223,25 @@ Feature: the review verdict contract
 
     Scenario Outline: the findings of a verdict <case>
       Given the worktree feature "features/a.feature" of the verdict tests
-      Then the findings "<findings>" with the levels "<levels>" and a cap of <cap> give: <result>
+      Then the findings "<findings>" with the levels "<levels>" give: <result>
 
       Examples:
-        | case                                               | findings                          | levels                                  | cap | result                                                      |
-        | ask one replay for a found scenario                | correctness+scenario              | correctness,rule,contradiction,proposal | 1   | replay features/a.feature:3 for 1                            |
-        | ask a replay per cited scenario, in order          | proposal,correctness+scenario,proposal+scenario | correctness,proposal      | 2   | replay features/a.feature:3 for 2, features/a.feature:3 for 3 |
-        | ask none without a cited scenario                  | rule,proposal                     | correctness,rule,contradiction,proposal | 1   | no replay                                                   |
-        | are refused for a correctness finding without one  | proposal,correctness              | correctness,rule,contradiction,proposal | 1   | constat 2 : REVIEW_SCENARIO_REQUIRED                        |
-        | are refused for a level outside the rubric         | proposal,rule                     | correctness,proposal                    | 1   | constat 2 : REVIEW_LEVEL_OUT_OF_DIMENSION (rule)            |
-        | are refused for a scenario that is not there       | correctness+missing               | correctness,proposal                    | 1   | constat 1 : REVIEW_SCENARIO_NOT_FOUND (fichier absent)      |
-        | are refused for a scenario cited by a proposal     | proposal+missing                  | correctness,proposal                    | 1   | constat 1 : REVIEW_SCENARIO_NOT_FOUND (fichier absent)      |
-        | are refused for a scenario read but not located    | correctness+unlocated             | correctness,proposal                    | 1   | constat 1 : REVIEW_SCENARIO_NOT_FOUND (chemin non localisé) |
-        | are refused for a path the disk names unsafely     | correctness+renamed               | correctness,proposal                    | 1   | constat 1 : REVIEW_SCENARIO_UNSAFE                          |
-        | are refused past the cap, before any replay        | correctness+scenario,correctness+scenario | correctness,proposal            | 1   | REVIEW_REPLAY_CAP (2 > 1)                                   |
-        | ask replays up to the cap                          | correctness+scenario,correctness+scenario | correctness,proposal            | 2   | replay features/a.feature:3 for 1, features/a.feature:3 for 2 |
-        | are refused for a proposal citing a lost file      | proposal@lost                     | correctness,rule,contradiction,proposal | 1   | constat 1 : REVIEW_CITATION_NOT_FOUND (fichier absent)      |
-        | are refused for a rule citing past the end         | proposal,rule@end                 | correctness,rule,contradiction,proposal | 1   | constat 2 : REVIEW_CITATION_NOT_FOUND (ligne absente)       |
-        | are refused for a contradiction quoting another text | contradiction@other             | correctness,rule,contradiction,proposal | 1   | constat 1 : REVIEW_CITATION_NOT_FOUND (citation absente de la ligne) |
-        | are refused for a found scenario at a lost line    | correctness+scenario@lost         | correctness,proposal                    | 1   | constat 1 : REVIEW_CITATION_NOT_FOUND (fichier absent)      |
-        | are refused for a citation on line 0               | proposal@zero                     | correctness,proposal                    | 1   | constat 1 : REVIEW_CITATION_NOT_FOUND (ligne absente)       |
+        | case                                               | findings                          | levels                                  | result                                                      |
+        | ask one replay for a found scenario                | correctness+scenario              | correctness,rule,contradiction,proposal | replay features/a.feature:3 for 1                            |
+        | ask a replay per cited scenario, in order          | proposal,correctness+scenario,proposal+scenario | correctness,proposal      | replay features/a.feature:3 for 2, features/a.feature:3 for 3 |
+        | ask none without a cited scenario                  | rule,proposal                     | correctness,rule,contradiction,proposal | no replay                                                   |
+        | are refused for a correctness finding without one  | proposal,correctness              | correctness,rule,contradiction,proposal | constat 2 : REVIEW_SCENARIO_REQUIRED                        |
+        | are refused for a level outside the rubric         | proposal,rule                     | correctness,proposal                    | constat 2 : REVIEW_LEVEL_OUT_OF_DIMENSION (rule)            |
+        | are refused for a scenario that is not there       | correctness+missing               | correctness,proposal                    | constat 1 : REVIEW_SCENARIO_NOT_FOUND (fichier absent)      |
+        | are refused for a scenario cited by a proposal     | proposal+missing                  | correctness,proposal                    | constat 1 : REVIEW_SCENARIO_NOT_FOUND (fichier absent)      |
+        | are refused for a scenario read but not located    | correctness+unlocated             | correctness,proposal                    | constat 1 : REVIEW_SCENARIO_NOT_FOUND (chemin non localisé) |
+        | are refused for a path the disk names unsafely     | correctness+renamed               | correctness,proposal                    | constat 1 : REVIEW_SCENARIO_UNSAFE                          |
+        | ask a replay per finding, one scenario cited twice                         | correctness+scenario,correctness+scenario | correctness,proposal            | replay features/a.feature:3 for 1, features/a.feature:3 for 2 |
+        | are refused for a proposal citing a lost file      | proposal@lost                     | correctness,rule,contradiction,proposal | constat 1 : REVIEW_CITATION_NOT_FOUND (fichier absent)      |
+        | are refused for a rule citing past the end         | proposal,rule@end                 | correctness,rule,contradiction,proposal | constat 2 : REVIEW_CITATION_NOT_FOUND (ligne absente)       |
+        | are refused for a contradiction quoting another text | contradiction@other             | correctness,rule,contradiction,proposal | constat 1 : REVIEW_CITATION_NOT_FOUND (citation absente de la ligne) |
+        | are refused for a found scenario at a lost line    | correctness+scenario@lost         | correctness,proposal                    | constat 1 : REVIEW_CITATION_NOT_FOUND (fichier absent)      |
+        | are refused for a citation on line 0               | proposal@zero                     | correctness,proposal                    | constat 1 : REVIEW_CITATION_NOT_FOUND (ligne absente)       |
 
     Scenario Outline: a cited path that cannot be one safe argument is refused before any read: <file>
       Then the scenario file "<file>" is refused as unsafe before the worktree is read

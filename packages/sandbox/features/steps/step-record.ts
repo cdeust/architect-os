@@ -214,6 +214,9 @@ Then('the fingerprint was taken {int} times', function (count: number) {
   assert.equal(step(this).fingerprints, count);
 });
 
+/** The report the one published pass left. */
+export const publishedReport = (world: SandboxWorld): string => only(world)['report.md']!;
+
 Then('the published files are exactly {string}', function (names: string) {
   assert.equal(Object.keys(only(this)).sort().join(' '), names);
 });

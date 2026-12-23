@@ -309,8 +309,8 @@ const locate = (path: string): string | undefined =>
       : path;
 
 Then(
-  /^the findings "([^"]*)" with the levels "([^"]*)" and a cap of (\d+) give: (.*)$/,
-  function (findings: string, levels: string, cap: string, result: string) {
+  /^the findings "([^"]*)" with the levels "([^"]*)" give: (.*)$/,
+  function (findings: string, levels: string, result: string) {
     const files = stored<Map<string, string>>(this, 'files');
     const verdict = parseReviewVerdict({
       verdict: 'request_changes',
@@ -319,11 +319,12 @@ Then(
       criteria: [],
       claims: [],
     });
-    const planned = findingsReplays(
-      verdict,
-      { levels: levels.split(',') as FindingLevel[], read: (path) => files.get(path), base: noTree, locate },
-      Number(cap),
-    );
+    const planned = findingsReplays(verdict, {
+      levels: levels.split(',') as FindingLevel[],
+      read: (path) => files.get(path),
+      base: noTree,
+      locate,
+    });
     const said =
       'refused' in planned
         ? planned.refused
@@ -343,16 +344,12 @@ Then('the scenario file {string} is refused as unsafe before the worktree is rea
     claims: [],
   });
   const touched: string[] = [];
-  const planned = findingsReplays(
-    verdict,
-    {
-      levels: ['correctness'],
-      read: (path) => (touched.push(path), 'Scenario: x\nThen the sum is 3\n'),
-      base: (path) => (touched.push(path), undefined),
-      locate: (path) => (touched.push(path), path),
-    },
-    1,
-  );
+  const planned = findingsReplays(verdict, {
+    levels: ['correctness'],
+    read: (path) => (touched.push(path), 'Scenario: x\nThen the sum is 3\n'),
+    base: (path) => (touched.push(path), undefined),
+    locate: (path) => (touched.push(path), path),
+  });
   assert.deepEqual(planned, { refused: 'constat 1 : REVIEW_SCENARIO_UNSAFE' });
   assert.deepEqual(touched, []);
 });
@@ -440,11 +437,12 @@ Then(
 );
 
 Then('its findings alone are refused with: {string}', function (reason: string) {
-  const planned = findingsReplays(
-    stored(this, 'ghost'),
-    { levels: findingLevels(), read: noTree, base: noTree, locate: (path) => path },
-    1,
-  );
+  const planned = findingsReplays(stored(this, 'ghost'), {
+    levels: findingLevels(),
+    read: noTree,
+    base: noTree,
+    locate: (path) => path,
+  });
   assert.deepEqual(planned, { refused: reason });
 });
 
