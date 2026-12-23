@@ -53,12 +53,13 @@ function assertStage(text: string, entry: string): void {
     'the stage waits for another run',
   );
   assert.deepEqual(doc.permissions, {}, 'the stage grants a permission to every job');
-  // An artifact of another run could come from a branch. The one this stage reads is of its own run (assertSpecJob).
+  // An artifact of another run could come from a branch. The two this stage reads are of its own run: the session of a
+  // specification and the pass of a Build (assertSpecJob, assertBuildJob).
   assert.ok(!/pull_request_target|run-id/.test(text), 'the stage names what it must not');
   assert.equal(
     text.split('download-artifact@').length,
-    2,
-    'the stage reads another artifact than its session',
+    3,
+    'the stage reads another artifact than its sessions',
   );
   assert.deepEqual(Object.keys(doc.jobs).sort(), [
     'build',
@@ -229,9 +230,16 @@ const ENTRY_BREAKS: Record<string, (yaml: string) => string> = {
 
 const STAGE_BREAKS: Record<string, (yaml: string) => string> = {
   'that publishes an unverified Build': (yaml) => at(yaml, "needs.build.result == 'success'", 'true'),
-  'that reuses a Build attempt': (yaml) =>
-    at(yaml, 'needs.decide.outputs.stage_attempt == github.run_attempt', 'true'),
-  'that uploads the whole Build workspace': (yaml) => at(yaml, '/candidate/build.bundle', '/'),
+  'that names every Build of a run alike': (yaml) =>
+    at(
+      yaml,
+      'needs.decide.outputs.execution_sha }}-${{ github.run_attempt }}',
+      'needs.decide.outputs.execution_sha }}',
+    ),
+  'that delivers the attempt that runs as the one that built': (yaml) =>
+    at(yaml, '${{ needs.build.outputs.build_attempt }}', '${{ github.run_attempt }}'),
+  'that uploads the whole Build workspace': (yaml) => at(yaml, '/candidate/', '/'),
+  'whose stopped Build is not kept': (yaml) => at(yaml, '          path: ${{ runner.temp }}/pause/\n', ''),
   'that selects a different Build workflow': (yaml) =>
     at(yaml, 'workflows/build-delivery.yml', 'workflows/other.yml'),
   'without the occupancy check': (yaml) => at(yaml, 'scripts/check-spec-base.mjs', 'scripts/other.mjs'),

@@ -129,7 +129,7 @@
           "rows": [
             {
               "command": "run-step",
-              "to": "starts the three rooms, three times at most"
+              "to": "starts the three rooms, again after a refusal"
             }
           ]
         },
@@ -158,7 +158,7 @@
           "text": "The host replays each scenario a review cites, then commits the pass."
         }
       ],
-      "stop": "the third pass is refused too",
+      "stop": "a refused pass does no better than the last",
       "paths": [
         "packages/sandbox/src/step-tool.ts",
         "packages/sandbox/src/pass-commit.ts",

@@ -307,6 +307,43 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
       Then the body of the pull request mentions no one, names no issue and closes none
       And every row of the tables of the body has as many cells as its header
 
+  Rule: a hosted Build delivers the passes it refused with the one it accepted, and says so
+
+    Scenario Outline: <count> refused before the accepted one
+      Given the record of a step that passed, with one check and one review that accepted its criterion
+      And a hosted Build that refused the passes "<passes>" delivers that step
+      When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
+      Then the body of the pull request holds "https://github.com/cdeust/architect-os/actions/runs/45/attempts/2"
+      And the body of the pull request holds "<source>"
+      And the body of the pull request holds "### Files changed by <who> outside `steps/step/`"
+      And the body of the pull request holds "<said>"
+
+      Examples:
+        | count      | passes           | who         | source | said |
+        | one pass   | first            | these passes | and the change from `2222222222222222222222222222222222222222`. | The checks or the reviews refused 1 pass before this one. The commit holds what each gave and why it was refused, with its sessions in its record: [`steps/first/report.md`](https://github.com/cdeust/architect-os/blob/1111111111111111111111111111111111111111/steps/first/report.md). |
+        | two passes | first, second-p2 | these passes | and the change from `2222222222222222222222222222222222222222`. | The checks or the reviews refused 2 passes before this one. The commit holds what each gave and why it was refused, with its sessions in its record: [`steps/first/report.md`](https://github.com/cdeust/architect-os/blob/1111111111111111111111111111111111111111/steps/first/report.md), [`steps/second-p2/report.md`](https://github.com/cdeust/architect-os/blob/1111111111111111111111111111111111111111/steps/second-p2/report.md). |
+
+    Scenario: a hosted Build accepted at its first pass names no other
+      Given the record of a step that passed, with one check and one review that accepted its criterion
+      And a hosted Build that refused the passes "" delivers that step
+      When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
+      Then the body of the pull request holds "and the change from its first parent."
+      And the body of the pull request holds "### Files changed by this pass outside `steps/step/`"
+      And the body of the pull request does not hold "before this one"
+
+    Scenario: passes refused on a workstation are not in this delivery
+      Given the record of a step that passed, with one check and one review that accepted its criterion
+      And the pass changed the files "src/a.ts, steps/first/record.json" outside its folder
+      When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
+      Then the body of the pull request does not hold "before this one"
+
+    Scenario: a body written short names the folder of the refused passes
+      Given the record of a step that passed, with one check and one review that accepted its criterion
+      And a hosted Build that refused the passes "first, second-p2" delivers that step
+      And the report of the step has 70000 empty lines
+      When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
+      Then the body of the pull request holds "with its sessions in its record: [this folder](https://github.com/cdeust/architect-os/tree/1111111111111111111111111111111111111111/steps)."
+
   Rule: the title is the template of the target description with the name, made inert
 
     Scenario Outline: the template "<template>" for the name "<name>"

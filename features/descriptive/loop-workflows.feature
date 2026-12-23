@@ -59,7 +59,9 @@ Feature: the loop on GitHub is entered by a file that holds nothing and decided 
       | that hides main from history        |
       | with an undecided stage             |
       | that publishes an unverified Build  |
-      | that reuses a Build attempt         |
+      | that names every Build of a run alike |
+      | that delivers the attempt that runs as the one that built |
+      | whose stopped Build is not kept |
       | that uploads the whole Build workspace |
       | that selects a different Build workflow |
       | whose generation is outside the environment of the subscription |

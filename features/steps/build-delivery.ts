@@ -15,7 +15,12 @@ Then(
       EXECUTION_SHA: 'b'.repeat(40),
       GITHUB_SHA: 'a'.repeat(40),
       GITHUB_RUN_ID: '45',
+      GITHUB_RUN_ATTEMPT: '3',
+      BUILD_ATTEMPT: trial === 'the attempt that built it' ? '3' : '2',
     };
+    if (trial === 'no build attempt') env.BUILD_ATTEMPT = '';
+    if (trial === 'later build') env.BUILD_ATTEMPT = '4';
+    if (trial === 'no attempt') env.GITHUB_RUN_ATTEMPT = '';
     if (trial === 'extra path') env.ARTIFACT_ID = '123/files';
     if (trial === 'missing token') env.GITHUB_TOKEN = '';
     if (trial === 'bad step') env.STEP = '../example';
@@ -35,7 +40,7 @@ Then(
         return Response.json({
           id: trial === 'another artifact' ? 124 : trial === 'string artifact ID' ? '123' : 123,
           expired: trial === 'ambiguous expiry' ? undefined : trial === 'expired',
-          name: 'build-' + step + '-' + sha,
+          name: 'build-' + step + '-' + sha + '-' + (trial === 'another attempt' ? '1' : env.BUILD_ATTEMPT),
           workflow_run:
             trial === 'no run'
               ? null

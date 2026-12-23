@@ -22,6 +22,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- A hosted Build goes back when it is refused, and goes on when it was interrupted ([journal 427](docs/design/journal/427.md)). Its job played one pass: a refused review, a limit of the account or a lost machine ended the stage. It now plays passes as long as each does better, and a later attempt of the run takes up the interrupted session. The publisher derives every pass again before it delivers them, can run again without a new Build, and no longer stops because somebody merged into `main` meanwhile.
+
+- A pass taken up after a pause no longer pays its finished build a second time. The measure the host kept was refused when read back.
+
 - The host reads each file a session cites once, by pieces of 64 KiB, whatever the number of citations ([journal 427](docs/design/journal/427.md)). It read and split the whole file again for each citation, so a session that cited one large file many times could hold the launcher.
 
 - A hosted Define can be repaired from its review, and a sound one is no longer refused for the word "minimal" ([journal 425](docs/design/journal/425.md)). The pinned Spec drafts a refused document again, twice at most, and the job had 24 turns where the first repair alone needs 32: it now has 60, and 90 minutes instead of 45.

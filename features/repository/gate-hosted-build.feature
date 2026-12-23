@@ -1,4 +1,4 @@
-Feature: Check the producer's one commit without transferring the private Step authority
+Feature: Check the producer's commits without transferring the private Step authority
   The test uses real Git repositories and bundles. Only the public fetch and the gate adapter are
   replaced. A separate set of scenarios exercises the actual adapter, including its private receipt.
 
@@ -6,7 +6,6 @@ Feature: Check the producer's one commit without transferring the private Step a
     Then the isolated Build gate checks the following handoffs
       | case                 | result                         | gate calls |
       | original             | passed                         | 1          |
-      | previous attempt     | BUILD_ATTEMPT_MISMATCH         | 0          |
       | failed job           | BUILD_ARTIFACT_INVALID         | 0          |
       | invalid step         | BUILD_ARTIFACT_INVALID         | 0          |
       | invalid digest       | BUILD_ARTIFACT_INVALID         | 0          |

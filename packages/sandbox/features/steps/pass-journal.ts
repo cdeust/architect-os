@@ -12,9 +12,9 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { z } from 'zod';
-import { filePassJournals } from '../../src/pass-journal-file.js';
+import { filePassJournals, waitingPass } from '../../src/pass-journal-file.js';
 import {
   InMemoryPassJournals,
   once,
@@ -147,6 +147,16 @@ Then(
     for (const file of readdirSync(folder)) assert.equal(mode(join(folder, file)), 0o600);
   },
 );
+Then(
+  'the state of the run {int} waits with the work {string} and {int} cut session',
+  function (run: number, work: string, count: number) {
+    const folder = folderOf(this, run);
+    assert.deepEqual(waitingPass(dirname(folder)), { folder, pause: pauseOf(work, count) });
+  },
+);
+Then('the state of the run {int} waits for nothing', function (run: number) {
+  assert.equal(waitingPass(dirname(folderOf(this, run))), undefined);
+});
 Then('the run {int} has no journal folder', function (run: number) {
   assert.equal(existsSync(folderOf(this, run)), false);
 });

@@ -52,7 +52,17 @@ export interface DeliverOptions {
   readonly name: string;
   readonly until: 'end' | 'ci';
   /** Verified by the protected Build job. The workstation command has no such option. */
-  readonly hosted?: { run: number; attempt: number };
+  readonly hosted?: {
+    readonly run: number;
+    /** The attempt that built the commit. */
+    readonly attempt: number;
+    /** The Step the branches and the title name; `name` is its accepted pass. */
+    readonly step: string;
+    /** The commit the first pass started from. */
+    readonly start: string;
+    /** A later attempt publishes the same commit: the trial branch an earlier one pushed is its own. */
+    readonly again: boolean;
+  };
   /** SHA-256 of the target description bytes applied by this delivery. */
   readonly targetSha256: string;
 }
@@ -125,9 +135,10 @@ function branchesOf(
   hash: string,
 ): { trial: string; work: string } | { reason: Reason } {
   const prefix = options.hosted ? `${target.trialPrefix}${hash}-` : target.trialPrefix;
-  const trial = trialBranch(prefix, options.name);
+  const name = options.hosted?.step ?? options.name;
+  const trial = trialBranch(prefix, name);
   // The name passed the expression of the trial branch: the work branch is the other prefix and the same name.
-  const work = `${target.workPrefix}${options.name}`;
+  const work = `${target.workPrefix}${name}`;
   if (trial === undefined || trial === work) return { reason: "nom de branche d'essai refusé" };
   // A push to the destination is what its ruleset refuses outside a pull request: the delivery never asks for one.
   if (trial === target.destination || work === target.destination) {
@@ -231,7 +242,8 @@ function prerequisites(
     .map((entry) => entry.path)
     .sort();
   // The admitted parent was verified above. Never substitute the moving destination, a plan or the working tree.
-  const delta = repository.changedPaths(record.tree.commit, hash);
+  // A hosted Build that refused passes delivers them too: their paths are read from the commit the first started from.
+  const delta = repository.changedPaths(options.hosted?.start ?? record.tree.commit, hash);
   const changedFiles = delta.filter((path) => !path.startsWith(`steps/${record.step}/`)).sort();
   const body = pullRequestBody(report.report, record, {
     repository: target.repository,
@@ -291,7 +303,7 @@ function prerequisites(
     remote: work,
     push: plan.push,
     hosted: options.hosted ? true : undefined,
-    title: pullRequestTitle(target.pullRequestTitle, record.step),
+    title: pullRequestTitle(target.pullRequestTitle, options.hosted?.step ?? record.step),
     body,
     ci: awaited,
     intend: (effect) =>
@@ -488,8 +500,12 @@ async function play(
   const { gate } = target.requires;
   if (ci !== undefined) {
     progress.phase("branche d'essai");
-    const trial = pushTrial(entry.hash, ci.trial, start, repository, start.hosted);
-    if (trial !== undefined) return trial;
+    // The name of a hosted trial holds the hash. An earlier attempt that pushed it at that commit already asked for the
+    // run this one waits for.
+    if (options.hosted?.again !== true || repository.remoteHead(ci.trial) !== entry.hash) {
+      const trial = pushTrial(entry.hash, ci.trial, start, repository, start.hosted);
+      if (trial !== undefined) return trial;
+    }
   }
   if (gate === 'none') entry.gate = 'none declared';
   else {
@@ -511,7 +527,7 @@ async function play(
   if (refused !== undefined) return refused;
   if (ci !== undefined) {
     progress.phase('rangement');
-    // The branch deleted is the one this run recorded the push of, in phase 2: its ownership is in the log.
+    // The branch deleted is the one phase 2 pushed, or found where an earlier attempt of this Build had.
     start.intend({ kind: 'delete', branch: ci.trial });
     repository.deleteRemoteBranch(ci.trial, entry.hash);
   }

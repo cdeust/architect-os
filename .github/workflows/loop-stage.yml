@@ -272,14 +272,18 @@ jobs:
     needs: decide
     if: >-
       ${{ !cancelled() && needs.decide.result == 'success'
-      && needs.decide.outputs.stage == 'build' && needs.decide.outputs.base_sha == github.sha
-      && needs.decide.outputs.stage_attempt == github.run_attempt }}
+      && needs.decide.outputs.stage == 'build' && needs.decide.outputs.base_sha == github.sha }}
     runs-on: ubuntu-24.04
     environment: claude-bot
+    # No limit of ours: a Build plays the passes its reviews call for, and its sessions end before the six hours of GitHub
+    # (scripts/planning-launcher.mjs). What stops for want of the model goes on in a later attempt of this run.
     permissions:
       contents: read
       pull-requests: read
+      actions: read # what the earlier attempts of this run started
     outputs:
+      # The attempt that built the candidate: a later one that runs the delivery alone keeps it.
+      build_attempt: ${{ github.run_attempt }}
       build_sha: ${{ steps.pass.outputs.build_sha }}
       bundle_sha256: ${{ steps.pass.outputs.bundle_sha256 }}
       artifact_id: ${{ steps.upload.outputs.artifact-id }}
@@ -304,6 +308,14 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           /usr/lib/postgresql/17/bin/postgres --version
           echo "PG_BIN=/usr/lib/postgresql/17/bin" >> "$GITHUB_ENV"
+      # What an earlier attempt kept. None is an answer too: scripts/stage-resume.mjs then reads what that attempt did.
+      - name: Read the Build an earlier attempt kept
+        if: needs.decide.outputs.stage_attempt != github.run_attempt
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: paused-build
+          path: ${{ runner.temp }}/paused-session
       - name: Recheck the Plan and run the admitted Step
         id: pass
         env:
@@ -321,17 +333,39 @@ jobs:
       - id: upload
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: build-${{ needs.decide.outputs.step_name }}-${{ needs.decide.outputs.execution_sha }}
-          path: ${{ runner.temp }}/candidate/build.bundle
+          name: build-${{ needs.decide.outputs.step_name }}-${{ needs.decide.outputs.execution_sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/candidate/
+          include-hidden-files: true
           if-no-files-found: error
+      # The model was not reached, or the machine is taken back: the passes already played and the work of the one that
+      # waits, for the attempt that goes on from them.
+      - name: Keep the Build that waits
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: paused-build
+          path: ${{ runner.temp }}/pause/
+          include-hidden-files: true
+          overwrite: true
+          retention-days: 30
+          if-no-files-found: ignore
+      # Its passes stopped moving, or Step named a refusal: a person reads what each one built and why it was refused.
+      - name: Keep the passes of a Build that stopped
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: refused-build-${{ needs.decide.outputs.step_name }}-${{ needs.decide.outputs.execution_sha }}
+          path: ${{ runner.temp }}/refused-build/
+          include-hidden-files: true
+          overwrite: true
+          if-no-files-found: ignore
 
   deliver-build:
     name: loop / deliver build
     needs: [decide, build]
     if: >-
       ${{ !cancelled() && needs.decide.result == 'success' && needs.build.result == 'success'
-      && needs.decide.outputs.stage == 'build' && needs.decide.outputs.base_sha == github.sha
-      && needs.decide.outputs.stage_attempt == github.run_attempt }}
+      && needs.decide.outputs.stage == 'build' && needs.decide.outputs.base_sha == github.sha }}
     permissions:
       contents: read
       pull-requests: read
@@ -339,7 +373,7 @@ jobs:
     uses: ./.github/workflows/build-delivery.yml
     with:
       step: ${{ needs.decide.outputs.step_name }}
-      stage_attempt: ${{ needs.decide.outputs.stage_attempt }}
+      build_attempt: ${{ needs.build.outputs.build_attempt }}
       base_sha: ${{ needs.decide.outputs.base_sha }}
       execution_sha: ${{ needs.decide.outputs.execution_sha }}
       intent_source_sha256: ${{ needs.decide.outputs.intent_source_sha256 }}

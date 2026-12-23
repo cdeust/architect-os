@@ -6,7 +6,7 @@
 import { mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { pauseSchema, type PassJournals } from './paused-pass.js';
+import { pauseSchema, type PassJournals, type Pause } from './paused-pass.js';
 import { readPrivateText } from './private-text.js';
 
 const JOURNAL = 'journal';
@@ -33,6 +33,17 @@ function writeKept(path: string, value: unknown): void {
   const partial = `${path}.partial`;
   writeFileSync(partial, JSON.stringify(value), { mode: 0o600 });
   renameSync(partial, path);
+}
+
+/**
+ * La pause où attend la passe dont l'état est dans `retained`, et le dossier de son journal ; absent si elle n'attend pas.
+ * Un lanceur qui déplace la passe sur une autre machine lit ici le code de la pause : le stderr de l'étape, que ses
+ * sessions partagent, ne le prouve pas.
+ */
+export function waitingPass(retained: string): { folder: string; pause: Pause } | undefined {
+  const folder = join(retained, JOURNAL);
+  const kept = readKept(join(folder, PAUSE), waitingSchema());
+  return kept && { folder, pause: kept.pause };
 }
 
 /** Les dossiers de journal de l'étape `step`, un par run dont la racine garde l'état. */

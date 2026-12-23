@@ -1,15 +1,17 @@
 // @ts-check
-// Transfer a single child commit between disposable runners. Never export the host's Git config,
-// approval directory or checkout. The caller takes the expected values from the producing job.
+// Transfer the commits of the passes of one Build between disposable runners, each the only child of the one before it.
+// Never export the host's Git config, approval directory or checkout. The caller takes the expected values from the
+// producing job.
 // https://git-scm.com/docs/git-bundle#_specifying_references
 import './require-run.mjs';
 import { createHash } from 'node:crypto';
-import { createReadStream, lstatSync, mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
+import { createReadStream, existsSync, lstatSync, mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { StepNameSchema } from '@architect-os/contracts';
 import { machineIndependentGitEnvironment } from '@architect-os/sandbox/git-closed';
-import { fingerprintTree, hostGit } from '../packages/sandbox/dist/src/tree-fingerprint.js';
-import { fetchRevision } from './stage-revision.mjs';
+import { gitPassRepository, pausedWorkRef } from '../packages/sandbox/dist/src/pass-repository.js';
+import { fingerprintTree, hostGit, NO_TIME_LIMIT } from '../packages/sandbox/dist/src/tree-fingerprint.js';
+import { fetchRevision, whileBytesArrive } from './stage-revision.mjs';
 
 /** @typedef {{step: string, commit: string, parent: string}} Candidate */
 
@@ -39,9 +41,13 @@ export function buildArtifact() {
 }
 /** @param {string} worktree @param {string[]} args */
 function git(worktree, args) {
-  const env = machineIndependentGitEnvironment({ GIT_TERMINAL_PROMPT: '0', GIT_NO_LAZY_FETCH: '1' });
+  const env = machineIndependentGitEnvironment({
+    GIT_TERMINAL_PROMPT: '0',
+    GIT_NO_LAZY_FETCH: '1',
+    ...whileBytesArrive,
+  });
   try {
-    return hostGit('build', worktree, args, env, 60_000).toString().trimEnd();
+    return hostGit('build', worktree, args, env, NO_TIME_LIMIT).toString().trimEnd();
   } catch {
     // Neither a Git error nor a bundle header is suitable for the workflow log.
     throw Error('BUILD_BUNDLE_GIT_FAILED');
@@ -63,10 +69,21 @@ function checkout(worktree, { step, commit, parent }, head) {
   return ref;
 }
 
-/** @param {string} worktree @param {Candidate} candidate */
-function child(worktree, { commit, parent }) {
-  if (git(worktree, ['rev-list', '--parents', '-1', commit]) !== commit + ' ' + parent)
-    throw Error('BUILD_BUNDLE_PARENT_MISMATCH');
+/**
+ * The commits of the passes, first to last: from the parent to the claimed commit, each with one parent, the one before.
+ * @param {string} worktree @param {Candidate} candidate
+ */
+function passesOf(worktree, { commit, parent }) {
+  const range = ['rev-list', '--reverse', '--topo-order', '--parents', commit, '^' + parent];
+  let before = parent;
+  const passes = git(worktree, range)
+    .split('\n')
+    .map((line) => {
+      const [sha, ...parents] = line.split(' ');
+      if (parents.length !== 1 || parents[0] !== before) throw Error('BUILD_BUNDLE_PARENT_MISMATCH');
+      return (before = /** @type {string} */ (sha));
+    });
+  return passes;
 }
 
 /** @param {string} path */
@@ -88,7 +105,7 @@ function verifyHead(worktree, path, commit, ref) {
 /** @param {string} worktree @param {string} folder @param {Candidate} candidate */
 export async function packBuild(worktree, folder, candidate) {
   const ref = checkout(worktree, candidate, candidate.commit);
-  child(worktree, candidate);
+  passesOf(worktree, candidate);
   mkdirSync(folder, { mode: 0o700 });
   const path = join(folder, 'build.bundle');
   git(worktree, ['bundle', 'create', path, ref, '^' + candidate.parent]);
@@ -96,17 +113,63 @@ export async function packBuild(worktree, folder, candidate) {
   return { ...candidate, sha256: await digest(path) };
 }
 
-/** @param {string} worktree @param {string} folder @param {Candidate & {sha256: string}} candidate */
-export async function unpackBuild(worktree, folder, candidate) {
+/**
+ * Read the commits of the passes into the object store of a checkout that stays at their parent. Answers them, first to
+ * last: a receiver that judges each pass moves its checkout from one to the next.
+ * @param {string} worktree @param {string} folder @param {Candidate & {sha256: string}} candidate
+ */
+export async function importBuild(worktree, folder, candidate) {
   const ref = checkout(worktree, candidate, candidate.parent);
   const path = join(folder, 'build.bundle');
   if ((await digest(path)) !== candidate.sha256) throw Error('BUILD_BUNDLE_DIGEST_MISMATCH');
   verifyHead(worktree, path, candidate.commit, ref);
   git(worktree, ['bundle', 'verify', path]);
   git(worktree, ['bundle', 'unbundle', path]);
-  child(worktree, candidate);
-  git(worktree, ['merge', '--ff-only', '--no-edit', '--no-stat', candidate.commit]);
+  return passesOf(worktree, candidate);
+}
+
+/** Move a clean checkout to the pass that follows its own. @param {string} worktree @param {string} commit */
+export function moveToPass(worktree, commit) {
+  git(worktree, ['merge', '--ff-only', '--no-edit', '--no-stat', commit]);
+}
+
+/** @param {string} worktree @param {string} folder @param {Candidate & {sha256: string}} candidate */
+export async function unpackBuild(worktree, folder, candidate) {
+  await importBuild(worktree, folder, candidate);
+  moveToPass(worktree, candidate.commit);
   checkout(worktree, candidate, candidate.commit);
+}
+
+/**
+ * What a Build that waits holds in Git: the passes it refused, on its branch, and the work of the pass that waits, set
+ * aside by the host outside every branch. Nothing is written when neither has a commit: Git makes no empty bundle.
+ * @param {string} worktree @param {string} path
+ * @param {{step: string, parent: string, commit: string, waiting: string, work?: string | undefined}} build
+ */
+export function packWaiting(worktree, path, { step, parent, commit, waiting, work }) {
+  const refs = [
+    ...(commit === parent ? [] : ['refs/heads/step/' + step]),
+    ...(work === undefined ? [] : [pausedWorkRef(waiting)]),
+  ];
+  if (refs.length > 0) git(worktree, ['bundle', 'create', path, ...refs, '^' + parent]);
+}
+
+/**
+ * Read back what `packWaiting` wrote, into a checkout at the parent. Answers the passes it refused, first to last; the
+ * work set aside is an object of the store that no reference names yet.
+ * @param {string} worktree @param {string} path @param {{step: string, parent: string}} build
+ */
+export function importWaiting(worktree, path, { step, parent }) {
+  if (!existsSync(path)) return [];
+  git(worktree, ['bundle', 'verify', path]);
+  const heads = git(worktree, ['bundle', 'unbundle', path]).split('\n');
+  const tip = heads.find((head) => head.endsWith(' refs/heads/step/' + step));
+  return tip === undefined ? [] : passesOf(worktree, { step, parent, commit: tip.slice(0, 40) });
+}
+
+/** Name again the work a pass set aside before its Build changed machines. @param {string} worktree @param {string} waiting @param {string} work */
+export function keepWork(worktree, waiting, work) {
+  gitPassRepository(() => worktree).keepPausedWork(waiting, work);
 }
 
 // The job running candidate code has no issuer, API client or delivery key. The public

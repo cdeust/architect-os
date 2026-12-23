@@ -43,15 +43,27 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
     git.git(git.work, 'push', '--quiet', git.bare, parent + ':refs/heads/deliver/step');
   if (kind === 'previous failed trial')
     git.git(git.work, 'push', '--quiet', git.bare, reverted + ':refs/heads/' + previous);
+  // The passes of a Build have the name of its first one in their branches, whichever is accepted.
+  const series = kind === 'accepted after a refused pass';
+  const base = series ? 'first' : 'step';
   git.git(
     git.work,
     'push',
     '--quiet',
     git.bare,
-    (kind === 'reverted step' ? reverted : stepHead) + ':refs/heads/step/step',
+    (kind === 'reverted step' ? reverted : stepHead) + ':refs/heads/step/' + base,
   );
   const destination = git.git(c.launcher, 'rev-parse', 'HEAD').trim();
-  if (kind !== 'moved main') git.git(c.launcher, 'push', '--quiet', git.bare, 'HEAD:refs/heads/main');
+  const from = (tree: string, ...parents: string[]) =>
+    git
+      .git(c.launcher, 'commit-tree', tree, ...parents.flatMap((sha) => ['-p', sha]), '-m', 'Another merge')
+      .trim();
+  // What others merged since the Build started; and a history that lost the commit of the launcher.
+  const forward = from(destination + '^{tree}', destination);
+  const live = kind === 'moved main' ? forward : kind === 'rewritten main' ? parent : destination;
+  git.git(c.launcher, 'push', '--quiet', '--force', git.bare, live + ':refs/heads/main');
+  // Where the refused pass before the accepted one started, before the files of the destination.
+  const start = series ? from(git.git(git.work, 'mktree').trim()) : parent;
   if (kind === 'green jobs') {
     // Git must receive the selected search path, never either token as an environment variable.
     c.environment['PATH'] = c.home + ':' + c.environment['PATH'];
@@ -64,9 +76,13 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
       ),
     );
   }
-  if (kind === 'revert during CI' || kind === 'moved main during CI') {
-    const branch = kind === 'revert during CI' ? 'step/step' : 'main';
-    const newHead = kind === 'revert during CI' ? reverted : commit;
+  const moved = {
+    'revert during CI': ['step/step', reverted],
+    'moved main during CI': ['main', forward],
+    'rewritten main during CI': ['main', commit],
+  }[kind];
+  if (moved) {
+    const [branch, newHead] = moved;
     const wrapper = join(c.home, 'move-when-fetched');
     // Move the real bare ref only after the trial has been pushed, before the next fetch.
     writeFileSync(
@@ -94,8 +110,9 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
     c.gitProgram = wrapper;
   }
   gh.setIdentity(kind === 'wrong application' ? 'other[bot]' : bot);
+  gh.hasBranch('deliver/' + base, commit);
   gh.answers('open', '', {
-    stdout: JSON.stringify(pullText(1, 'deliver/step', commit, kind !== 'ready response', bot)),
+    stdout: JSON.stringify(pullText(1, 'deliver/' + base, commit, kind !== 'ready response', bot)),
   });
   const run = {
     id: 123,
@@ -137,9 +154,15 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
     gh.answers('attempt', '42/1', { stdout: JSON.stringify(pages) });
   }
   if (kind === 'red trial CI') gh.hasRun(commit, { id: 42, completed: true, jobs: [] });
-  const trial = 'sentinel/gate-1a-' + commit + '-step';
-  if (kind === 'occupied trial')
-    git.git(git.work, 'push', '--quiet', git.bare, commit + ':refs/heads/' + trial);
+  const trial = 'sentinel/gate-1a-' + commit + '-' + base;
+  if (['occupied trial', 'publisher run again', 'publisher run again, another trial'].includes(kind))
+    git.git(
+      git.work,
+      'push',
+      '--quiet',
+      git.bare,
+      (kind === 'publisher run again, another trial' ? reverted : commit) + ':refs/heads/' + trial,
+    );
   const trialRun = {
     id: 42,
     name: target.requires.ci.workflow,
@@ -150,14 +173,15 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
   };
   gh.answers('runs', `${commit} ${trial}`, { stdout: JSON.stringify([{ workflow_runs: [trialRun] }]) });
   const hash = kind === 'other build' ? parent : commit;
-  const execution = kind === 'other parent' ? commit : parent;
+  const execution = kind === 'other start' ? commit : start;
+  const again = kind.startsWith('publisher run again');
   const deps = commandDependencies(c, '', 'launcher');
   Object.assign(deps.env, {
     GH_TOKEN: 'application',
     GITHUB_TOKEN: 'actions',
     GITHUB_RUN_ID: '123',
     GITHUB_RUN_ATTEMPT: '2',
-    STAGE_ATTEMPT: '2',
+    BUILD_ATTEMPT: again ? '1' : kind === 'later build' ? '3' : '2',
     BUILD_RESULT: 'success',
     GATE_RESULT: 'success',
     BUILD_SHA: hash,
@@ -165,7 +189,7 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
     GITHUB_SHA: destination,
     STEP_HEAD_SHA: stepHead,
     EXECUTION_SHA: execution,
-    STEP: 'step',
+    STEP: base,
     GITHUB_REPOSITORY: REPO,
     GITHUB_REF: 'refs/heads/main',
     GITHUB_EVENT_NAME: 'workflow_run',
@@ -173,12 +197,13 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
   });
   assert.ok(c.record.admission_sha256);
   const code = await runHostedDelivery(deps, {
+    build: { step: base, start },
     admission: {
       step: 'step',
       worktree: git.work,
       approved_sha256: kind === 'other approved SHA' ? 'a'.repeat(64) : c.record.admission_sha256,
     },
-    result: { step: 'step', parent: execution, commit: hash },
+    result: { step: 'step', parent: kind === 'other parent' ? commit : parent, commit: hash },
   });
   const published = effect === 'published';
   assert.equal(code, published ? 0 : 1, kind + ': ' + c.stdout + c.stderr);
@@ -189,11 +214,13 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
     .trim()
     .split('\n');
   assert.deepEqual(
-    remote.filter((name) => name !== 'step/step' && !(kind === 'previous failed trial' && name === previous)),
+    remote.filter(
+      (name) => name !== 'step/' + base && !(kind === 'previous failed trial' && name === previous),
+    ),
     published
-      ? ['deliver/step', 'main']
+      ? ['deliver/' + base, 'main']
       : effect === 'stopped'
-        ? ['deliver/step', 'main', trial]
+        ? ['deliver/' + base, 'main', trial]
         : effect === 'trial'
           ? ['main', trial]
           : ['main'],
@@ -217,8 +244,7 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
   if (kind === 'runner unavailable') assert.match(c.stderr, /BUILD_DELIVERY_REFUSED/);
   if (kind === 'revert during CI')
     assert.equal(git.git(git.bare, 'rev-parse', 'refs/heads/step/step').trim(), reverted);
-  if (kind === 'moved main during CI')
-    assert.equal(git.git(git.bare, 'rev-parse', 'refs/heads/main').trim(), commit);
+  if (moved?.[0] === 'main') assert.equal(git.git(git.bare, 'rev-parse', 'refs/heads/main').trim(), moved[1]);
   if (kind === 'missing receipt') assert.match(c.stdout, /reçu d'admission absent/);
   if (kind === 'stale run') assert.match(c.stderr, /BUILD_DELIVERY_REFUSED/);
   if (kind === 'operator target') assert.deepEqual(gh.asked(), []);
@@ -242,12 +268,17 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
     assert.equal(argv[argv.indexOf('draft=true') - 1], '-F');
     const body = argv.find((field) => field.startsWith('body='));
     assert.ok(body);
-    assert.ok(body.includes('https://github.com/cdeust/architect-os/actions/runs/123/attempts/2'));
+    // The attempt that built it, not the one that publishes it again.
+    const built = again ? 1 : 2;
+    assert.ok(body.includes('https://github.com/cdeust/architect-os/actions/runs/123/attempts/' + built));
+    assert.ok(argv.includes('title=' + target.pullRequestTitle.replace('${name}', base)), argv.join('\n'));
+    // The files of the destination are not in the change of one pass; they are in the one of its Build.
+    assert.equal(body.includes('p0.txt'), series);
     assert.ok(body.includes("Architect OS requested a draft for the owner's decision"));
     assert.ok(body.includes('- Step review does not establish a pull request review or owner approval.'));
     assert.ok(!body.includes("operator's machine"));
     assert.ok(!body.includes("operator's host"));
-    assert.equal(git.git(git.bare, 'rev-parse', 'refs/heads/deliver/step').trim(), commit);
+    assert.equal(git.git(git.bare, 'rev-parse', 'refs/heads/deliver/' + base).trim(), commit);
     assert.equal(gh.asked().filter((call) => call.includes('/attempts/2/jobs?')).length, 2);
     assert.equal(JSON.parse(c.stdout).gate, 'reused');
     assert.equal(JSON.parse(c.stdout).base, destination);
@@ -258,43 +289,55 @@ Then('every hosted publication binding is required', function () {
   const commit = '1'.repeat(40),
     parent = '2'.repeat(40),
     base = '0123456789abcdef'.repeat(2) + 'abcdef09';
+  // The second pass of a Build: its first one started two commits before.
+  const start = '3'.repeat(40);
   const restored = {
-    admission: { step: 'step', worktree: '/synthetic', approved_sha256: 'a'.repeat(64) },
-    result: { step: 'step', commit, parent },
+    build: { step: 'step', start },
+    admission: { step: 'step-p2', worktree: '/synthetic', approved_sha256: 'a'.repeat(64) },
+    result: { step: 'step-p2', commit, parent },
   };
   const env = {
     GH_TOKEN: 'app',
     GITHUB_TOKEN: 'actions',
     GITHUB_RUN_ID: '109',
     GITHUB_RUN_ATTEMPT: '2',
-    STAGE_ATTEMPT: '2',
+    BUILD_ATTEMPT: '2',
     BUILD_RESULT: 'success',
     GATE_RESULT: 'success',
     BUILD_SHA: commit,
     BASE_SHA: base,
     GITHUB_SHA: base,
     STEP_HEAD_SHA: parent,
-    EXECUTION_SHA: parent,
+    EXECUTION_SHA: start,
     STEP: 'step',
     GITHUB_REPOSITORY: REPO,
     GITHUB_REF: 'refs/heads/main',
     GITHUB_EVENT_NAME: 'workflow_run',
     GITHUB_WORKFLOW_REF: REPO + '/.github/workflows/loop-stage.yml@refs/heads/main',
   };
-  assert.deepEqual(buildAttempt(env, restored), {
+  const attempt = (built: number, again: boolean) => ({
     run: 109,
     attempt: 2,
     hash: commit,
     destination: base,
-    delivery: { name: 'step', until: 'end', hosted: { run: 109, attempt: 2 } },
+    delivery: {
+      name: 'step-p2',
+      until: 'end',
+      hosted: { run: 109, attempt: built, step: 'step', start, again },
+    },
     branch: 'step/step',
     head: parent,
   });
+  assert.deepEqual(buildAttempt(env, restored), attempt(2, false));
+  // A later attempt publishes what an earlier one built.
+  assert.deepEqual(buildAttempt({ ...env, BUILD_ATTEMPT: '1' }, restored), attempt(1, true));
   for (const name of Object.keys(env)) {
     assert.throws(() => buildAttempt({ ...env, [name]: undefined }, restored), name);
   }
   for (const change of [
-    { STAGE_ATTEMPT: '1' },
+    { BUILD_ATTEMPT: '3' },
+    { BUILD_ATTEMPT: '0' },
+    { EXECUTION_SHA: parent },
     { STEP_HEAD_SHA: 'missing' },
     { BASE_SHA: parent },
     { STEP: 'other' },

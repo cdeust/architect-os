@@ -106,6 +106,16 @@ Feature: The journal of a pass, one contract for its two adapters
       And it waits with no work and 0 cut session
       Then the journal folder of the run 1 is private and holds "effect.scout.a.json pause.json"
 
+    Scenario: a launcher that moves the pass to another machine reads its pause in the state of its run
+      Given the pass journals "files"
+      When the journal of "demo" is opened for the identity "one"
+      And it keeps the effect "build" as "first"
+      Then the state of the run 1 waits for nothing
+      When it waits with the work "a" and 1 cut session
+      Then the state of the run 1 waits with the work "a" and 1 cut session
+      When the file "pause.json" of the run 1 is cut in its middle
+      Then the state of the run 1 waits for nothing
+
     Scenario: a pause published or taken over leaves no file behind
       Given the pass journals "files"
       When the journal of "demo" is opened for the identity "one"

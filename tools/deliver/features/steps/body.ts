@@ -26,6 +26,7 @@ interface Scene {
   stepFiles?: readonly string[];
   /** The files the pass changed outside its folder, when the scenario says it. */
   changedFiles?: readonly string[];
+  hosted?: Delivered['hosted'];
   report?: string;
   body?: string;
   /** The line of the host a scenario put a value of the step in. */
@@ -124,6 +125,19 @@ Given('the pass changed the files {string} outside its folder', function (files:
   scene(this).changedFiles = files.split(', ').map(given);
 });
 
+Given('a hosted Build that refused the passes {string} delivers that step', function (passes: string) {
+  const state = scene(this);
+  state.hosted = { run: 45, attempt: 2, start: '2'.repeat(40) };
+  const refused = passes === '' ? [] : passes.split(', ');
+  state.changedFiles = [
+    'src/a.ts',
+    'steps/_review/record.json.ts',
+    ...refused.flatMap((name) =>
+      ['brief.md', 'record.json', 'report.md'].map((file) => `steps/${name}/${file}`),
+    ),
+  ];
+});
+
 Given('the delivery of that step required {string}', function (requires: string) {
   scene(this).requires = JSON.parse(requires) as Target['requires'];
 });
@@ -172,6 +186,7 @@ const deliveredOf = (state: Scene): Delivered => ({
   targetDigests: state.targetDigests ?? DEFAULT_TARGET_DIGESTS,
   stepFiles: state.stepFiles ?? DEFAULT_STEP_FILES,
   ...(state.changedFiles === undefined ? {} : { changedFiles: state.changedFiles }),
+  hosted: state.hosted,
 });
 
 When(

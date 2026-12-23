@@ -116,13 +116,14 @@
         },
         {
           "kind": "text",
-          "text": "A pass does better when more of its steps pass, or as many with fewer refusals. On GitHub, a refused build ends the run."
+          "text": "A pass does better when more of its steps pass, or as many with fewer refusals. On GitHub, one job plays them all."
         }
       ],
       "paths": [
         "packages/sandbox/src/refusal-items.ts",
         "packages/sandbox/src/refusal-brief.ts",
-        ".github/workflows/loop-stage.yml"
+        "scripts/run-hosted-build.mjs",
+        "scripts/build-passes.mjs"
       ]
     },
     {

@@ -6,7 +6,7 @@ on:
       step:
         type: string
         required: true
-      stage_attempt:
+      build_attempt:
         type: string
         required: true
       base_sha:
@@ -52,7 +52,7 @@ jobs:
       && github.event.workflow_run.event == 'push' && github.event.workflow_run.path == '.github/workflows/loop-entry.yml'
       && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository
       && github.event.workflow_run.head_branch == format('step/{0}', inputs.step)
-      && inputs.build_result == 'success' && inputs.base_sha == github.sha && inputs.stage_attempt == github.run_attempt
+      && inputs.build_result == 'success' && inputs.base_sha == github.sha
     permissions:
       contents: read
       actions: read
@@ -82,6 +82,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           ARTIFACT_ID: ${{ inputs.artifact_id }}
+          BUILD_ATTEMPT: ${{ inputs.build_attempt }}
           STEP: ${{ inputs.step }}
           EXECUTION_SHA: ${{ inputs.execution_sha }}
         run: ./aos -- node --import tsx scripts/check-build-artifact.mjs
@@ -93,7 +94,6 @@ jobs:
       - name: Run the Gate on the exact child of the reviewed Plan
         env:
           STEP: ${{ inputs.step }}
-          STAGE_ATTEMPT: ${{ inputs.stage_attempt }}
           BASE_SHA: ${{ inputs.base_sha }}
           EXECUTION_SHA: ${{ inputs.execution_sha }}
           BUILD_RESULT: ${{ inputs.build_result }}
@@ -105,7 +105,7 @@ jobs:
     needs: gate
     if: >-
       github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/main'
-      && needs.gate.result == 'success' && inputs.stage_attempt == github.run_attempt
+      && needs.gate.result == 'success'
     permissions:
       contents: read
       actions: read
@@ -129,6 +129,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           ARTIFACT_ID: ${{ inputs.artifact_id }}
+          BUILD_ATTEMPT: ${{ inputs.build_attempt }}
           STEP: ${{ inputs.step }}
           EXECUTION_SHA: ${{ inputs.execution_sha }}
         run: ./aos -- node --import tsx scripts/check-build-artifact.mjs
@@ -150,7 +151,7 @@ jobs:
       - name: Restore the reviewed commit and deliver through the trial branch
         env:
           STEP: ${{ inputs.step }}
-          STAGE_ATTEMPT: ${{ inputs.stage_attempt }}
+          BUILD_ATTEMPT: ${{ inputs.build_attempt }}
           BASE_SHA: ${{ inputs.base_sha }}
           EXECUTION_SHA: ${{ inputs.execution_sha }}
           BUILD_RESULT: ${{ inputs.build_result }}

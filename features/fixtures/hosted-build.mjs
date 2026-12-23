@@ -174,6 +174,11 @@ const network = globalThis.fetch;
 globalThis.fetch = async (url, options) => {
   const prefix = 'https://api.github.com/repos/' + repository + '/';
   assert.ok(url.startsWith(prefix));
+  if (url.startsWith(prefix + 'actions/runs/45/jobs?')) {
+    const steps = [{ name: 'Recheck the Plan and run the admitted Step', conclusion: 'failure' }];
+    const completed_at = '2026-12-23T00:00:00Z';
+    return Response.json({ jobs: [{ name: 'loop / build', run_attempt: 1, completed_at, steps }] });
+  }
   assert.equal(options.method, 'GET');
   assert.equal(options.headers.authorization, 'Bearer fixture-only');
   const path = url.slice(prefix.length).split('?')[0];
@@ -187,13 +192,19 @@ globalThis.fetch = async (url, options) => {
       folder = join(process.env.RUNNER_TEMP, inputs()[0], step);
       assert.ok(existsSync(join(folder, 'step.json')));
       if (trial === 'approval withdrawn') return Response.json([]);
-      if (trial === 'destination advanced')
-        replies.set('git/ref/heads/main', { object: { sha: 'f'.repeat(40) } });
+      if (trial === 'destination advanced' || trial === 'destination rewritten') {
+        const live = 'f'.repeat(40);
+        const status = trial === 'destination advanced' ? 'ahead' : 'diverged';
+        replies.set('git/ref/heads/main', { object: { sha: live } });
+        replies.set('compare/' + main + '...' + live, { status });
+      }
+      if (trial === 'destination gone') replies.set('git/ref/heads/main', undefined);
     }
     if (trial === 'approval on another commit')
       return Response.json([{ user: { id: operator }, state: 'APPROVED', commit_id: execution }]);
   }
   assert.ok(replies.has(path), path);
+  if (replies.get(path) === undefined) return Response.json({ message: 'Not Found' }, { status: 404 });
   return Response.json(replies.get(path));
 };
 
@@ -201,8 +212,10 @@ mock.module('../../packages/sandbox/dist/src/worktree.js', {
   exports: { resolveWorktree: () => ({ repo: root, worktree }) },
 });
 const checkout = [];
-mock.module('../../packages/sandbox/dist/src/tree-fingerprint.js', {
+const fingerprint = '../../packages/sandbox/dist/src/tree-fingerprint.js';
+mock.module(fingerprint, {
   exports: {
+    ...(await import(fingerprint)),
     hostGit: (_, cwd, args, env) => {
       assert.equal(env.GITHUB_TOKEN, undefined);
       if (args[0] === 'fetch') {
@@ -271,6 +284,15 @@ mock.method(productionIssuers, 'step', (request) => {
   return issued;
 });
 const { admitHostedBuild } = await import('../../scripts/hosted-build.mjs');
+const admitted = () => ({
+  step,
+  base: step,
+  pass: 1,
+  parent: execution,
+  worktree,
+  folder,
+  ...issued,
+});
 const runner = [
   'runner handoff',
   'install failed',
@@ -293,6 +315,8 @@ if (runner) {
     STAGE_ATTEMPT: '1',
     GITHUB_OUTPUT: trial === 'lost output' ? '' : output,
     GITHUB_RUN_ATTEMPT: trial === 'replayed job' ? '2' : '1',
+    GITHUB_RUN_ID: '45',
+    GITHUB_TRIGGERING_ACTOR: 'github-actions[bot]',
     CLAUDE_CODE_OAUTH_TOKEN: 'fixture-subscription',
     UNSAFE_EXTRA: 'no ambient authority',
   });
@@ -364,7 +388,11 @@ if (runner) {
   };
   mock.module('@architect-os/sandbox/step-tool', {
     exports: {
-      stepDependencies: (proc, subscription, credential) => ({ proc, subscription, credential }),
+      stepDependencies: (proc, subscription, credential, endsAt) => {
+        // The end of the machine: the six hours of GitHub, less what the job needs after its sessions.
+        assert.ok(endsAt > Date.now() && endsAt < Date.now() + 6 * 3_600_000);
+        return { proc, subscription, credential };
+      },
       runStep: async ({ proc, subscription, credential }) => {
         assert.deepEqual(preparation, [
           ['ci', '--ignore-scripts'],
@@ -390,24 +418,25 @@ if (runner) {
         proc.stderr.write(
           'architect-os step: PASS_CREDENTIAL: fixture-private.txt contient la forme fixture\n',
         );
-        return 1;
+        return 2;
       },
     },
   });
   mock.module('../../scripts/hosted-build-result.mjs', {
     exports: {
-      verifyHostedBuildResult: (admission, parent, status) => {
+      verifyHostedCommit: (admission, outcome) => {
         transfer.push('verified');
-        assert.deepEqual(admission, { step, worktree, folder, ...issued });
-        assert.equal(parent, execution);
-        assert.equal(status, 0);
+        assert.deepEqual(admission, admitted());
+        assert.equal(outcome, 'passed');
         if (trial === 'invalid record') throw Error('BUILD_RESULT_INVALID');
-        return { step, parent, commit };
+        return { step, parent: execution, commit, kept: undefined };
       },
     },
   });
-  mock.module('../../scripts/build-bundle.mjs', {
+  const bundles = '../../scripts/build-bundle.mjs';
+  mock.module(bundles, {
     exports: {
+      ...(await import(bundles)),
       packBuild: async (cwd, dir, candidate) => {
         transfer.push('packed');
         assert.equal(cwd, worktree);
@@ -424,10 +453,10 @@ try {
   if (runner) {
     const { runHostedBuild } = await import('../../scripts/run-hosted-build.mjs');
     const status = await runHostedBuild();
-    assert.equal(status, trial === 'runner handoff' ? 1 : 0);
-    result = status === 1 ? 'refused by Step' : 'transferred';
+    assert.equal(status, trial === 'runner handoff' ? 2 : 0);
+    result = status === 2 ? 'refused by Step' : 'transferred';
   } else {
-    assert.deepEqual(await admitHostedBuild(), { step, worktree, folder, ...issued });
+    assert.deepEqual(await admitHostedBuild(), admitted());
     result = 'issued';
   }
 } catch (error) {
@@ -460,6 +489,8 @@ if (
     'legacy review',
     'approval withdrawn',
     'destination advanced',
+    'destination rewritten',
+    'destination gone',
     'runner handoff',
     'install failed',
     'compilation failed',

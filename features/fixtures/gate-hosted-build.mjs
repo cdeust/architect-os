@@ -86,7 +86,6 @@ const { sha256 } = await packBuild(producer, join(temp, 'candidate'), {
   parent,
 });
 const changes = {
-  'previous attempt': { STAGE_ATTEMPT: '1' },
   'failed job': { BUILD_RESULT: 'failure' },
   'invalid step': { STEP: '../bad' },
   'invalid digest': { BUNDLE_SHA256: sha256.slice(1) },
@@ -111,8 +110,6 @@ for (trial of JSON.parse(readFileSync(0, 'utf8'))) {
     BUILD_SHA: child,
     BUILD_RESULT: 'success',
     BUNDLE_SHA256: sha256,
-    GITHUB_RUN_ATTEMPT: '2',
-    STAGE_ATTEMPT: '2',
     ...changes[trial],
   });
   let result = 'passed';

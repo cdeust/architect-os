@@ -6,7 +6,7 @@ import { mkdtempSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadPlanForm } from '@architect-os/sandbox';
 import { machineIndependentGitEnvironment } from '@architect-os/sandbox/git-closed';
-import { fingerprintTree, hostGit } from '../packages/sandbox/dist/src/tree-fingerprint.js';
+import { fingerprintTree, hostGit, NO_TIME_LIMIT } from '../packages/sandbox/dist/src/tree-fingerprint.js';
 import { resolveWorktree } from '../packages/sandbox/dist/src/worktree.js';
 import { tokenConfiguration } from '../tools/deliver/dist/src/infrastructure/git-repository.js';
 import { loopDependencies, verifyBuildDispatch } from '../tools/loop/dist/src/main.js';
@@ -16,7 +16,7 @@ import { readBuildStage } from '../tools/plan/dist/src/infrastructure/build-stag
 import { admissionFolder, productionIssuers } from '../tools/plan/dist/src/infrastructure/admission.js';
 import { publishStepInputs } from '../tools/plan/dist/src/infrastructure/publish.js';
 import { settingsForLauncher } from './planning-launcher.mjs';
-import { address, fetchRevision } from './stage-revision.mjs';
+import { address, fetchRevision, whileBytesArrive } from './stage-revision.mjs';
 
 const repository = 'cdeust/architect-os';
 const api = 'https://api.github.com';
@@ -24,13 +24,14 @@ const workflow = repository + '/.github/workflows/loop-stage.yml@refs/heads/main
 
 /** @param {string} cwd @param {string[]} args @param {Record<string, string>} [extra] */
 function git(cwd, args, extra = {}) {
-  // Same host Git timeout and closed environment as the publication path.
+  // Same closed environment as the publication path. A local call lasts what the tree needs.
   const env = machineIndependentGitEnvironment({
     GIT_TERMINAL_PROMPT: '0',
     GIT_NO_LAZY_FETCH: '1',
+    ...whileBytesArrive,
     ...extra,
   });
-  return hostGit('build', cwd, args, env, 60_000).toString().trim();
+  return hostGit('build', cwd, args, env, NO_TIME_LIMIT).toString().trim();
 }
 
 function buildContext() {
@@ -76,9 +77,16 @@ function buildContext() {
 }
 
 /**
+ * One pass of a Build: its name, the Step it belongs to and its number in it, the commit it starts from, its worktree and
+ * intake, and the private receipt that admits it.
+ * @typedef {{ step: string, base: string, pass: number, parent: string, worktree: string, folder: string, path: string, approved_sha256: string }} Admission
+ */
+
+/**
  * The runner supplies coordinates, never a decision or a receipt. A trusted main launcher checks the
  * developer's review twice, on either side of the remote reads, before recording the exact reviewed page.
  * The issuer independently checks the private intake, checkout, target and committed specimen evidence.
+ * @returns {Promise<Admission>}
  */
 export async function admitHostedBuild() {
   const { root, launcher, temp, access, expected, define_grounding_sha256 } = buildContext();
@@ -135,8 +143,17 @@ export async function admitHostedBuild() {
     target: settings.policy_source.path,
   };
   await verifyBuildDispatch(decision, loopDependencies(process));
-  if ((await forge.branchHead('main')) !== launcher) throw Error('BUILD_DESTINATION_MOVED');
+  // A Build lasts hours, and others merge meanwhile. The Gate judges the candidate against the commit of this launcher;
+  // the pull request is then judged against the main of its day. Only a main that lost this commit stops the Build.
+  const destination = await forge.branchHead('main');
+  if (
+    destination === undefined ||
+    (destination !== launcher && !(await forge.descends(launcher, destination)))
+  )
+    throw Error('BUILD_DESTINATION_MOVED');
   productionIssuers.approve(plan.approval);
   const specimens = productionIssuers.proof(request);
-  return { step, worktree, folder, ...productionIssuers.step({ ...request, specimens }) };
+  // The first pass of the Build: a pass it refuses is followed by another, admitted from it (build-passes.mjs).
+  const receipt = productionIssuers.step({ ...request, specimens });
+  return { step, base: step, pass: 1, parent: execution_sha, worktree, folder, ...receipt };
 }

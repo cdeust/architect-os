@@ -5,10 +5,14 @@ import { StepNameSchema } from '@architect-os/contracts';
 // https://docs.github.com/en/rest/actions/artifacts#get-an-artifact
 export async function checkBuildArtifact(env, transport = fetch) {
   const { ARTIFACT_ID, STEP, EXECUTION_SHA, GITHUB_TOKEN, GITHUB_RUN_ID, GITHUB_SHA } = env;
+  // The attempt that built it. A later attempt reads it again when its delivery alone failed.
+  const { BUILD_ATTEMPT, GITHUB_RUN_ATTEMPT } = env;
   if (
     !GITHUB_TOKEN ||
     !/^[1-9][0-9]*$/.test(ARTIFACT_ID) ||
     !/^[1-9][0-9]*$/.test(GITHUB_RUN_ID) ||
+    ![BUILD_ATTEMPT, GITHUB_RUN_ATTEMPT].every((attempt) => /^[1-9][0-9]*$/.test(attempt)) ||
+    +BUILD_ATTEMPT > +GITHUB_RUN_ATTEMPT ||
     !StepNameSchema.safeParse(STEP).success ||
     !/^[0-9a-f]{40}$/.test(EXECUTION_SHA) ||
     !/^[0-9a-f]{40}$/.test(GITHUB_SHA)
@@ -31,7 +35,7 @@ export async function checkBuildArtifact(env, transport = fetch) {
     value?.expired !== false ||
     !Number.isSafeInteger(value.id) ||
     String(value.id) !== ARTIFACT_ID ||
-    value.name !== 'build-' + STEP + '-' + EXECUTION_SHA ||
+    value.name !== 'build-' + STEP + '-' + EXECUTION_SHA + '-' + BUILD_ATTEMPT ||
     !Number.isSafeInteger(run?.id) ||
     String(run.id) !== GITHUB_RUN_ID ||
     run.head_branch !== 'main' ||

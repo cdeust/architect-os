@@ -52,9 +52,12 @@ export interface Delivered {
   targetDigests: { readonly admittedSha256: string; readonly appliedSha256: string };
   /** Paths the commit holds under `steps/<name>/`, sorted. */
   stepFiles: readonly string[];
-  /** Sorted paths outside this Step's dossier, from the admitted parent to this exact pass commit. */
+  /**
+   * Sorted paths outside this Step's dossier, to this exact pass commit: from its admitted parent, or from the start of a
+   * hosted Build, whose refused passes are delivered with the accepted one.
+   */
   changedFiles?: readonly string[];
-  hosted?: { run: number; attempt: number } | undefined;
+  hosted?: { run: number; attempt: number; start: string } | undefined;
 }
 
 /** The most characters GitHub takes in the body of a pull request: a longer one is written short (`pullRequestBody`). */
@@ -212,12 +215,18 @@ function passPath(file: string): string {
   return code(inertAddress(file.split('/').map(encodeURIComponent).join('/')));
 }
 
+/** The passes a hosted Build refused before the one it delivers: each published its record in the same change. */
+function refusedPasses({ hosted, changedFiles = [] }: Delivered): string[] {
+  const records = hosted ? changedFiles.map((file) => /^steps\/([^/]+)\/record\.json$/.exec(file)?.[1]) : [];
+  return records.filter((name) => name !== undefined);
+}
+
 function passFiles(delivered: Delivered, whole: boolean): string[] {
   if (!delivered.changedFiles?.length) return [];
   const commit = `[this commit](${address(delivered, 'commit', delivered.hash)})`;
   return [
     '',
-    `### Files changed by this pass outside ${code(`steps/${delivered.name}/`)}`,
+    `### Files changed by ${refusedPasses(delivered).length ? 'these passes' : 'this pass'} outside ${code(`steps/${delivered.name}/`)}`,
     '',
     ...listed(
       whole,
@@ -248,8 +257,8 @@ function address(delivered: Delivered, ...below: readonly string[]): string {
 }
 
 /** A document of the step, named and linked in the delivered commit. */
-function committed(delivered: Delivered, file: string): string {
-  const { hash, name } = delivered;
+function committed(delivered: Delivered, file: string, name = delivered.name): string {
+  const { hash } = delivered;
   return `[${code(`steps/${name}/${file}`)}](${address(delivered, 'blob', hash, 'steps', name, file)})`;
 }
 
@@ -304,6 +313,13 @@ export function pullRequestBody(report: string, record: StepRecordView, delivere
 
 /** What the delivery alone knows, its lists whole or counted, after a report it says is `cut` or not. */
 function deliveryPart(record: StepRecordView, delivered: Delivered, whole: boolean, cut: boolean): string[] {
+  const refused = refusedPasses(delivered);
+  const reports = whole
+    ? refused.map((name) => committed(delivered, REPORT_DOCUMENT, name)).join(', ')
+    : `[this folder](${address(delivered, 'tree', delivered.hash, 'steps')})`;
+  const change = refused.length
+    ? ` and the change from ${code(delivered.hosted!.start)}`
+    : ' and the change from its first parent';
   return [
     '## Delivery',
     '',
@@ -311,7 +327,13 @@ function deliveryPart(record: StepRecordView, delivered: Delivered, whole: boole
       ? `Architect OS requested a draft for the owner's decision after [hosted Build and Step review](https://github.com/${delivered.repository}/actions/runs/${delivered.hosted.run}/attempts/${delivered.hosted.attempt}) for ${code(record.step)} at ${code(delivered.hash)}. Outcome of the step: ${code(record.outcome)}.`
       : `This pull request was opened by Architect OS (\`npm run deliver\`) for the step ${code(record.step)} at the commit ${code(delivered.hash)}. Outcome of the step: ${code(record.outcome)}.`,
     '',
-    `The report above is ${committed(delivered, REPORT_DOCUMENT)} of this commit, at the SHA-256 that ${committed(delivered, 'record.json')} binds, with ${cut ? 'two differences: it stops where it says so, and' : 'one difference:'} everywhere in this description, a zero-width space follows the first letter of each word by which GitHub ends an issue at merge, so that none ends one. No model wrote this part: the host rendered it from typed fields of that record${delivered.changedFiles?.length ? ' and the change from its first parent' : ' alone'}.`,
+    `The report above is ${committed(delivered, REPORT_DOCUMENT)} of this commit, at the SHA-256 that ${committed(delivered, 'record.json')} binds, with ${cut ? 'two differences: it stops where it says so, and' : 'one difference:'} everywhere in this description, a zero-width space follows the first letter of each word by which GitHub ends an issue at merge, so that none ends one. No model wrote this part: the host rendered it from typed fields of that record${delivered.changedFiles?.length ? change : ' alone'}.`,
+    ...(refused.length
+      ? [
+          '',
+          `The checks or the reviews refused ${refused.length} ${refused.length === 1 ? 'pass' : 'passes'} before this one. The commit holds what each gave and why it was refused, with its sessions in its record: ${reports}.`,
+        ]
+      : []),
     '',
     '### What was asked',
     '',

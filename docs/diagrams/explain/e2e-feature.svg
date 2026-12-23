@@ -149,7 +149,7 @@ label = 19 mono
 </g>
 <g transform="translate(0 1717)">
 <desc>packages/sandbox/src/step-tool.ts packages/sandbox/src/pass-commit.ts packages/sandbox/profiles</desc>
-<g id="card-build" role="group" aria-label="4. Built, tested, then reviewed. run-step. starts the three rooms, three times at most. Builder. writes code,. never Git. one token. Checks. no model,. no network. no token. Reviewer. reads, never. writes. one token. The host replays each scenario a review cites, then commits the pass.. Stops if the third pass is refused too.">
+<g id="card-build" role="group" aria-label="4. Built, tested, then reviewed. run-step. starts the three rooms, again after a refusal. Builder. writes code,. never Git. one token. Checks. no model,. no network. no token. Reviewer. reads, never. writes. one token. The host replays each scenario a review cites, then commits the pass.. Stops if a refused pass does no better than the last.">
 <rect x="125" y="7" width="574" height="497" rx="22" fill="#e2ddd6"/>
 <rect x="122" y="0" width="574" height="497" rx="22" fill="#e4ebe7" stroke="#dad5ce" stroke-width="1.5"/>
 <circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#006a66" stroke-width="3.5"/>
@@ -161,8 +161,8 @@ label = 19 mono
 <text x="146" y="123" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006a66">&gt; run-step</text>
 <path d="M273 116L309 116" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M300 107L311 116L300 125" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="323" y="123" data-type-role="brick-text" font-size="20" fill="#261d17">starts the three rooms, three times at</text>
-<text x="323" y="148" data-type-role="brick-text" font-size="20" fill="#261d17">most</text>
+<text x="323" y="123" data-type-role="brick-text" font-size="20" fill="#261d17">starts the three rooms, again after a</text>
+<text x="323" y="148" data-type-role="brick-text" font-size="20" fill="#261d17">refusal</text>
 <rect x="146" y="181" width="148" height="166" rx="16" fill="#dee4dd" stroke="#006a66" stroke-width="3"/>
 <rect x="152" y="187" width="136" height="154" rx="11" fill="#dee4dd" stroke="#006a66" stroke-width="1.5"/>
 <text x="220" y="221" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#261d17">Builder</text>
@@ -194,7 +194,7 @@ label = 19 mono
 <path d="M165 449L175 449L182 456L182 466L175 473L165 473L158 466L158 456Z" fill="#845b00"/>
 <path d="M165 461L175 461" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="194" y="468" data-type-role="legend" font-size="20" font-weight="600" fill="#845b00">Stops if</text>
-<text x="275.3" y="468" data-type-role="brick-text" font-size="20" fill="#4b4038">the third pass is refused too</text>
+<text x="275.3" y="468" data-type-role="brick-text" font-size="20" fill="#4b4038">a refused pass does no better than the last</text>
 </g>
 </g>
 <g transform="translate(0 2244)">

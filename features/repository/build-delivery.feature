@@ -8,6 +8,11 @@ Feature: Each Build receiver checks the producer before extracting anything
     Examples:
       | case                  | result                     | requests |
       | original              | verified                   | 1        |
+      | the attempt that built it | verified               | 1        |
+      | no build attempt      | BUILD_ARTIFACT_INVALID     | 0        |
+      | later build           | BUILD_ARTIFACT_INVALID     | 0        |
+      | no attempt            | BUILD_ARTIFACT_INVALID     | 0        |
+      | another attempt       | BUILD_ARTIFACT_MISMATCH    | 1        |
       | extra path            | BUILD_ARTIFACT_INVALID     | 0        |
       | missing token         | BUILD_ARTIFACT_INVALID     | 0        |
       | bad step              | BUILD_ARTIFACT_INVALID     | 0        |

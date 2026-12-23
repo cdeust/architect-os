@@ -9,15 +9,17 @@ Feature: A hosted Build requires a current review and the exact seven merged fil
       | case                       | result                                          | calls                |
       | current review             | issued                                          | approve, proof, step |
       | destination not integrated | BUILD_DESTINATION_NOT_INTEGRATED                | none                 |
-      | destination advanced       | BUILD_DESTINATION_MOVED                         | none                 |
+      | destination advanced       | issued                                          | approve, proof, step |
+      | destination rewritten      | BUILD_DESTINATION_MOVED                         | none                 |
+      | destination gone           | BUILD_DESTINATION_MOVED                         | none                 |
       | runner handoff             | refused by Step                                 | approve, proof, step |
       | install failed             | BUILD_INSTALL_FAILED                            | approve, proof, step |
       | compilation failed         | BUILD_COMPILE_FAILED                            | approve, proof, step |
       | verified candidate         | transferred                                     | approve, proof, step |
       | invalid record             | BUILD_RESULT_INVALID                            | approve, proof, step |
       | lost output                | BUILD_CONTEXT_INVALID                           | none                 |
-      | replayed job               | BUILD_ATTEMPT_MISMATCH                          | none                 |
-      | wrong stage                | BUILD_ATTEMPT_MISMATCH                          | none                 |
+      | replayed job               | SPEC_ATTEMPT_MISMATCH                           | none                 |
+      | wrong stage                | BUILD_CONTEXT_INVALID                           | none                 |
       | approval withdrawn         | LOOP_DOCUMENT_UNVALIDATED: plan: NO_APPROVAL    | none                 |
       | approval on another commit | LOOP_DOCUMENT_UNVALIDATED: plan: APPROVAL_STALE | none                 |
       | legacy review              | issued                                          | approve, proof, step |

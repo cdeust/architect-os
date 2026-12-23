@@ -1,12 +1,12 @@
 Feature: The decisions of the delivery command (pure: the trial branch, the state of the CI, the plan of what to publish)
 
-  Rule: the trial branch is the prefix and a name of 1 to 31 characters, or a refusal
+  Rule: the trial branch is the prefix and a name of 1 to 32 characters, or a refusal
 
     Scenario: a name of one character
       Then the trial branch for the name "a" is "sentinel/gate-1a-a"
 
-    Scenario: a name of 31 characters
-      Then the trial branch for the name "abcdefghijklmnopqrstuvwxyzabcde" is "sentinel/gate-1a-abcdefghijklmnopqrstuvwxyzabcde"
+    Scenario: a name of 32 characters, as long as the name of a Step
+      Then the trial branch for the name "abcdefghijklmnopqrstuvwxyzabcdef" is "sentinel/gate-1a-abcdefghijklmnopqrstuvwxyzabcdef"
 
     Scenario: a name with digits and dashes after its first letter
       Then the trial branch for the name "step-2-b" is "sentinel/gate-1a-step-2-b"
@@ -14,8 +14,8 @@ Feature: The decisions of the delivery command (pure: the trial branch, the stat
     Scenario: an empty name
       Then the trial branch for the name "" is refused
 
-    Scenario: a name of 32 characters
-      Then the trial branch for the name "abcdefghijklmnopqrstuvwxyzabcdef" is refused
+    Scenario: a name of 33 characters
+      Then the trial branch for the name "abcdefghijklmnopqrstuvwxyzabcdefg" is refused
 
     Scenario: a name with an upper-case letter
       Then the trial branch for the name "stEp" is refused
