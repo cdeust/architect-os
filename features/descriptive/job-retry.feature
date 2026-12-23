@@ -11,21 +11,21 @@ Feature: A job that stopped for want of the model, of time or of a machine is ru
     Then it runs "<again>" again, and the pull request reads "<wait>"
 
     Examples:
-      | file              | word        | last     | now      | again | wait                                                                   |
+      | file              | word        | last     | now      | again | wait                                                                     |
       | claude-review.yml | RATE_LIMIT  | 00:17:00 | 01:17:00 |       | pending: the model did not answer: runs again after 2026-12-20T02:00:00Z |
-      | claude-review.yml | RATE_LIMIT  | 01:17:00 | 02:17:00 | 41    | pending: the model did not answer: attempt 2 started                   |
-      | claude-review.yml | PROVIDER    | 01:17:00 | 02:00:00 | 41    | pending: the model did not answer: attempt 2 started                   |
-      | claude-review.yml | RATE_LIMIT  | 00:17:00 | 05:17:00 | 41    | pending: the model did not answer: attempt 2 started                   |
-      | claude-review.yml | RATE_LIMIT  | 01:17:00 | 01:59:59 |       |                                                                        |
-      | claude-review.yml | RATE_LIMIT  | 02:00:00 | 02:17:00 |       |                                                                        |
-      | claude-review.yml | AUTH        | 00:17:00 | 05:17:00 |       |                                                                        |
-      | claude-review.yml | ACCOUNT     | 00:17:00 | 05:17:00 |       |                                                                        |
-      | claude-review.yml | REQUEST     | 00:17:00 | 05:17:00 |       |                                                                        |
-      | claude-review.yml | UNAVAILABLE | 00:17:00 | 05:17:00 |       |                                                                        |
-      | oncall.yml        | RATE_LIMIT  | 01:17:00 | 02:17:00 | 41    |                                                                        |
-      | loop.yml          | UNREACHED   | 01:17:00 | 02:17:00 | 41    |                                                                        |
-      | loop.yml          | UNREACHED   | 00:17:00 | 01:17:00 |       |                                                                        |
-      | loop.yml          | TIME_SPENT  | 00:17:00 | 01:17:00 | 41    |                                                                        |
+      | claude-review.yml | RATE_LIMIT  | 01:17:00 | 02:17:00 | 41    | pending: the model did not answer: attempt 2 started                     |
+      | claude-review.yml | PROVIDER    | 01:17:00 | 02:00:00 | 41    | pending: the model did not answer: attempt 2 started                     |
+      | claude-review.yml | RATE_LIMIT  | 00:17:00 | 05:17:00 | 41    | pending: the model did not answer: attempt 2 started                     |
+      | claude-review.yml | RATE_LIMIT  | 01:17:00 | 01:59:59 |       |                                                                          |
+      | claude-review.yml | RATE_LIMIT  | 02:00:00 | 02:17:00 |       |                                                                          |
+      | claude-review.yml | AUTH        | 00:17:00 | 05:17:00 |       |                                                                          |
+      | claude-review.yml | ACCOUNT     | 00:17:00 | 05:17:00 |       |                                                                          |
+      | claude-review.yml | REQUEST     | 00:17:00 | 05:17:00 |       |                                                                          |
+      | claude-review.yml | UNAVAILABLE | 00:17:00 | 05:17:00 |       |                                                                          |
+      | oncall.yml        | RATE_LIMIT  | 01:17:00 | 02:17:00 | 41    |                                                                          |
+      | loop.yml          | UNREACHED   | 01:17:00 | 02:17:00 | 41    |                                                                          |
+      | loop.yml          | UNREACHED   | 00:17:00 | 01:17:00 |       |                                                                          |
+      | loop.yml          | TIME_SPENT  | 00:17:00 | 01:17:00 | 41    |                                                                          |
 
   Scenario Outline: a review where <change>
     Given a run of "claude-review.yml" created at "2026-12-20T00:00:00Z" whose attempt 2 failed at "2026-12-20T01:00:00Z", saying "RATE_LIMIT"
@@ -34,17 +34,17 @@ Feature: A job that stopped for want of the model, of time or of a machine is ru
     Then it runs "<again>" again, and the pull request reads "<wait>"
 
     Examples:
-      | change                             | again | wait                                                 |
-      | another failed job says it         | 41    | pending: the model did not answer: attempt 3 started |
-      | the note has another title         |       |                                                      |
-      | the run is of another branch       |       |                                                      |
+      | change                                  | again | wait                                                 |
+      | another failed job says it              | 41    | pending: the model did not answer: attempt 3 started |
+      | the note has another title              |       |                                                      |
+      | the run is of another branch            |       |                                                      |
       | the run is of the main branch of a fork |       |                                                      |
-      | its pull request is a draft        |       |                                                      |
-      | its pull request is closed         |       |                                                      |
-      | its pull request has another head  |       |                                                      |
-      | its pull request comes from a fork |       |                                                      |
-      | it succeeded, its wait written     |       | success: the review ran                              |
-      | it succeeded, no wait written      |       |                                                      |
+      | its pull request is a draft             |       |                                                      |
+      | its pull request is closed              |       |                                                      |
+      | its pull request has another head       |       |                                                      |
+      | its pull request comes from a fork      |       |                                                      |
+      | it succeeded, its wait written          |       | success: the review ran                              |
+      | it succeeded, no wait written           |       |                                                      |
 
   Scenario Outline: a run of the gate where <change>
     Given a run of "gate.yml" created at "2026-12-20T00:00:00Z" whose attempt 1 failed at "2026-12-20T01:00:00Z", saying "AUTH"
@@ -91,8 +91,8 @@ Feature: A job that stopped for want of the model, of time or of a machine is ru
     And it says "<line>"
 
     Examples:
-      | attempt | again   | line                                                                                |
-      | 50      | job 410 | run 41: attempt 51 started, GitHub gave a job no machine                            |
+      | attempt | again   | line                                                                        |
+      | 50      | job 410 | run 41: attempt 51 started, GitHub gave a job no machine                    |
       | 51      |         | run 41: no machine, GitHub runs it again no more, a person starts a new run |
 
   Scenario: a review at its last attempt says on its pull request that a person starts a new run
@@ -111,8 +111,8 @@ Feature: A job that stopped for want of the model, of time or of a machine is ru
     Then it runs "" again, and the pull request reads "<wait>"
 
     Examples:
-      | ended                | wait                                                                                             |
-      | 2026-12-15T23:59:00Z | pending: the model did not answer: runs again after 2026-12-30T23:58:00Z                         |
+      | ended                | wait                                                                                       |
+      | 2026-12-15T23:59:00Z | pending: the model did not answer: runs again after 2026-12-30T23:58:00Z                   |
       | 2026-12-16T00:00:00Z | failure: the model did not answer: GitHub runs it again no more, a person starts a new run |
 
   Scenario Outline: a limit of <what> is met without a number for it

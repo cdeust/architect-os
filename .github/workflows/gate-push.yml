@@ -59,9 +59,14 @@ jobs:
     steps:
       - name: Repeat the Linux verdict of the called gate
         env:
-          VERDICT: ${{ needs.gate.outputs.linux }}
-        # An output the called file never set is empty: every value but success is red here.
-        run: test "$VERDICT" = success
+          GH_TOKEN: ${{ github.token }}
+          JOB: gate / gate-linux
+        # Read from the run itself. GitHub hands a caller no output of a called file that ended cancelled, as it does
+        # when one of its jobs found no machine: the other verdict was then red too (docs/design/journal/426.md). Every
+        # answer but one success is red here, and so is no answer.
+        run: |
+          jobs="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100"
+          test "$(gh api --paginate "$jobs" --jq '.jobs[] | select(.name == env.JOB) | .conclusion')" = success
 
   gate-macos:
     name: gate-macos
@@ -72,6 +77,9 @@ jobs:
     steps:
       - name: Repeat the macOS verdict of the called gate
         env:
-          VERDICT: ${{ needs.gate.outputs.macos }}
-        # An output the called file never set is empty: every value but success is red here.
-        run: test "$VERDICT" = success
+          GH_TOKEN: ${{ github.token }}
+          JOB: gate / gate-macos
+        # Every answer but one success is red here, and so is no answer.
+        run: |
+          jobs="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100"
+          test "$(gh api --paginate "$jobs" --jq '.jobs[] | select(.name == env.JOB) | .conclusion')" = success
