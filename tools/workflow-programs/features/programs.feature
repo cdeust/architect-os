@@ -374,6 +374,10 @@ Feature: The programs of the merge chain (application and composition root, over
         {"sha":"1111111111111111111111111111111111111111","merge_method":"squash"}
         """
 
+    Scenario: a repository whose main has no decision yet takes its first ones
+      When the program "merge" runs on "a merge of the first decisions of the repository"
+      Then the program ends with 0, its last line "PR #7: Test the confirmed protected merge commit; SHA 3333333333333333333333333333333333333333", its error "(none)" and its outputs "tested_sha=3333333333333333333333333333333333333333\nrun_tests=true\npr_number=7\nreason=Test the confirmed protected merge commit\n"
+
     Scenario: a head that moved is asked for nothing more, neither its reviews nor its merge
       When the program "merge" runs on "a head that moved"
       Then the forge was asked 1 times

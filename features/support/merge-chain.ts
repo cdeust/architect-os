@@ -31,6 +31,7 @@ export interface Job {
   needs?: string | string[];
   if?: string;
   'timeout-minutes'?: number;
+  concurrency?: { group: string; queue: string };
   environment?: unknown;
   permissions?: unknown;
   outputs?: Record<string, string>;
