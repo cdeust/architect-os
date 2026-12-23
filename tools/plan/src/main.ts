@@ -49,8 +49,8 @@ interface PlanProcess {
   readonly off?: (signal: InterruptSignal, handler: () => void) => unknown;
 }
 
-/** The signals by which the operator interrupts a command: Ctrl-C, and the end asked by a supervisor. */
-const INTERRUPT_SIGNALS = ['SIGINT', 'SIGTERM'] as const;
+/** The signals that interrupt a command: Ctrl-C, the end asked by a supervisor, and the terminal that closes. */
+const INTERRUPT_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
 type InterruptSignal = (typeof INTERRUPT_SIGNALS)[number];
 
 function readText(path: string): string {
@@ -201,7 +201,7 @@ export async function runPlan(
     // The Plan as `prepare` prints it, and beside it what the code graph holds of its files: data, no approval binding.
     const { approvalView, ...preview } = draft;
     const [repo, binary] = extra as [string, string];
-    // Ctrl-C or SIGTERM during the reading: the adapter stops the sandbox and removes the graph folder, then answers.
+    // An interruption during the reading: the adapter stops the sandbox and removes the graph folder, then answers.
     const interruption = new AbortController();
     const handlers = INTERRUPT_SIGNALS.map((name) => [name, () => interruption.abort(name)] as const);
     for (const [name, handler] of handlers) proc.on?.(name, handler);

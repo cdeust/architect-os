@@ -95,19 +95,19 @@ export function targetDescription(
             repository: hostParsed.target.repository,
             destination: hostParsed.target.destination,
             checks: hostParsed.target.requires.step.checks,
+            // A description read on the host declares no gate: any other value is refused (TARGET_GATE_OUTSIDE_LAUNCHER).
+            gated: false,
           },
         };
       })();
   if (!parsed.ok) return refuse('ADMIT_TARGET_INVALID');
-  const { repository, destination, checks } = parsed.target;
+  const { repository, destination, checks, gated } = parsed.target;
   return {
     checks,
     // The same accepted bytes, read for the declarations of the checks the description requires (journal §280).
     required: requiredStepChecks(raw),
-    // Whether a gate stands for the acceptance of the change. Only the launcher's own target may declare one: the
-    // reading on the host has already refused any other value than "none" (TARGET_GATE_OUTSIDE_LAUNCHER). The reading of
-    // the launcher's target never returns its gate, so the accepted bytes say whether there is one.
-    gated: (raw as { requires: { gate: unknown } }).requires.gate !== 'none',
+    // Whether a gate stands for the acceptance of the change. Only the launcher's own target may declare one.
+    gated,
     target: {
       path: realTarget,
       sha256: createHash('sha256').update(bytes).digest('hex'),
@@ -122,9 +122,6 @@ function planningPolicy(target: ReturnType<typeof targetDescription>['target'], 
   const { proof, snapshot } = skillSnapshot(() => worktree, target);
   if (!proof) return { proof: { target_sha256: target.sha256, skills: 'none' as const } };
   if (snapshot.skills.some(({ text }) => !text.trim())) throw Error('SPEC_POLICY_SOURCE_INVALID');
-  // Lower bound on the compact invocation. Spec measures each actual prompt with its own instructions.
-  if (JSON.stringify({ prompt: JSON.stringify({ policy_skills: snapshot }) }).length > 50_000)
-    throw Error('SPEC_POLICY_TOO_LARGE');
   return { proof, snapshot };
 }
 

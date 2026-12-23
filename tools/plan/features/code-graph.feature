@@ -110,10 +110,17 @@ Feature: The code graph of a repository, read from a pinned Codebase the host la
       | sandbox refuses to start                   | CODE_GRAPH_UNAVAILABLE | ISOLATION_UNAVAILABLE: scripted refusal           |
       | graph folder cannot be made                | CODE_GRAPH_UNAVAILABLE | no private graph folder:                          |
 
-  Scenario: a process that ends before it answers is named with the last bytes of its stderr, which the host always reads
-    Given the sandbox code graph whose server ends before it answers, after more on its stderr than the host keeps
+  Scenario Outline: a process that ends before it answers is named with the last bytes of its stderr: the server <ends>
+    The host reads the stderr as it comes, so that the process never waits for it, and to its end, once the process is
+    stopped: the end of the stdout can reach the host first.
+    Given the sandbox code graph whose server <ends>
     When the host reads the code graph of that repository
     Then the reading failed, ending with the last bytes of the stderr of the process
+
+    Examples:
+      | ends                                                                      |
+      | ends before it answers, after more on its stderr than the host keeps      |
+      | ends its stdout before the host receives that stderr                      |
 
   Scenario: a text of the server reaches the host as quoted data, never as terminal control
     Given the sandbox code graph whose server reports a version holding terminal escapes
@@ -140,12 +147,21 @@ Feature: The code graph of a repository, read from a pinned Codebase the host la
     Given the sandbox code graph of a reading interrupted by <signal> <when>
     When the host reads the code graph of that repository, interruptible
     Then the reading was interrupted by "<signal>", its sandbox stopped and its graph folder removed
+    And nothing of that reading listens to the signal any more
 
     Examples:
       | signal  | when                      |
       | SIGINT  | while the sandbox starts  |
       | SIGINT  | while the server analyses |
       | SIGTERM | while the server analyses |
+      | SIGHUP  | as the process ends       |
+
+  Scenario: a reading that no signal interrupted leaves nothing listening to the signal, which can outlive it
+    Given the "sandbox" code graph over a repository holding "a.js"
+    And a signal that would interrupt that reading, never sent
+    When the host reads the code graph of that repository, interruptible
+    Then the code graph holds exactly "a.js" from the pinned binary
+    And nothing of that reading listens to the signal any more
 
   Scenario Outline: the sandbox adapter keeps its outcome and names what it left when <case>
     The sandbox is stopped and the graph folder removed after every reading. When either cannot be done, the reading
@@ -225,6 +241,7 @@ Feature: The code graph of a repository, read from a pinned Codebase the host la
       | signal  |
       | SIGINT  |
       | SIGTERM |
+      | SIGHUP  |
 
   Scenario: plan prepare-graph prints nothing and names the failure when the graph cannot be read
     Given a Plan proposal naming the files "src/index.js"

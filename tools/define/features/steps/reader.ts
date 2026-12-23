@@ -176,6 +176,7 @@ After<DefineWorld>(function () {
  * kept in the world; the request log lives at the plugin root, outside the hashed bundle.
  */
 function plugin(world: DefineWorld, reply: Reply, plan?: Reply): string {
+  const pieces = (world.state['definePieces'] as number | undefined) ?? 0;
   const root = prepare(world);
   mkdirSync(join(root, 'mcp-server'));
   writeFileSync(join(root, 'mcp-server', 'package.json'), '{"type":"module"}\n');
@@ -183,12 +184,22 @@ function plugin(world: DefineWorld, reply: Reply, plan?: Reply): string {
   writeFileSync(
     bundle,
     `
+import { createHash } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const record = join(root, 'requests.ndjson');
+const size = ${pieces};
+const byPieces = (reply, { run_id, text_offset: offset = 0 }) => {
+  if (size === 0) return reply;
+  const text = reply.content[0].text;
+  const end = Math.min(offset + size, text.length);
+  const page = { offset, count: end - offset, total: text.length, next_offset: end < text.length ? end : null,
+    text_sha256: createHash('sha256').update(text).digest('hex') };
+  return { content: [{ type: 'text', text: JSON.stringify({ run_id, text: text.slice(offset, end), __page: page }) }] };
+};
 appendFileSync(record, JSON.stringify({ argv: process.argv.slice(1), skill: process.env.PRD_GEN_SKILL_CONFIG }) + '\\n');
 for await (const line of createInterface({ input: process.stdin })) {
   const request = JSON.parse(line);
@@ -197,8 +208,8 @@ for await (const line of createInterface({ input: process.stdin })) {
   const result = request.method === 'initialize'
     ? { protocolVersion: request.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'prd-gen', version: '0.9.0' } }
     : request.params?.arguments?.format === 'verified_plan_v1'
-      ? ${JSON.stringify(plan ?? { isError: true, content: [] })}
-      : ${JSON.stringify(reply)};
+      ? byPieces(${JSON.stringify(plan ?? { isError: true, content: [] })}, request.params.arguments)
+      : byPieces(${JSON.stringify(reply)}, request.params?.arguments ?? {});
   process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: request.id, result }) + '\\n');
 }
 appendFileSync(record, JSON.stringify({ closed: true }) + '\\n');
@@ -213,6 +224,29 @@ const pinned = (world: DefineWorld) => world.state['defineBundleDigest'] as stri
 Given('an isolated Define plugin that returns the delivery planning data', function (this: DefineWorld) {
   plugin(this, asText({ handoff: delivery }));
 });
+
+Given(
+  'a producer that gives its replies by pieces of {int} characters',
+  function (this: DefineWorld, size: number) {
+    this.state['definePieces'] = size;
+  },
+);
+Then(
+  'the plugin was asked for {string} by pieces of {int} characters, each from where the one before it ended',
+  function (this: DefineWorld, format: string, size: number) {
+    const root = this.state['defineHostRoot'] as string;
+    const offsets = readFileSync(join(root, 'requests.ndjson'), 'utf8')
+      .trim()
+      .split('\n')
+      .map((row) => JSON.parse(row) as { params?: { arguments?: { format: string; text_offset?: number } } })
+      .flatMap(({ params }) => (params?.arguments?.format === format ? [params.arguments.text_offset] : []));
+    assert.ok(offsets.length > 2, `${offsets.length} readings`);
+    assert.deepEqual(
+      offsets,
+      offsets.map((_, index) => (index === 0 ? undefined : index * size)),
+    );
+  },
+);
 
 Given('an isolated Define plugin that returns delivery tickets', function (this: DefineWorld) {
   const file = (value: unknown) => JSON.stringify(value) + '\n';
@@ -255,6 +289,25 @@ When('the host reads the matching verified proposal over stdio', async function 
   assert.deepEqual({ code, diagnostics }, { code: 0, diagnostics: [] });
   this.state['verifiedProposalOutput'] = output.join('');
 });
+
+Given('a Define reply with {int} tickets', function (this: DefineWorld, count: number) {
+  const numbered = Array.from({ length: count }, (_, index) => ({
+    id: `TICKET-${String(index + 1).padStart(3, '0')}`,
+    story_points: 1,
+    depends_on: [],
+    acceptance_ids: ['AC-001', 'AC-002', 'AC-003'],
+  }));
+  this.state['defineReply'] = asText({ handoff: { ...delivery, tickets: numbered } });
+});
+Then(
+  'the Define reader keeps {int} tickets, the last one {string}',
+  function (this: DefineWorld, count: number, last: string) {
+    const { code, stdout } = this.state['defineResult'] as { code: number; stdout: string };
+    assert.equal(code, 0);
+    const { tickets } = (JSON.parse(stdout) as { handoff: { tickets: { id: string }[] } }).handoff;
+    assert.deepEqual([tickets.length, tickets.at(-1)!.id], [count, last]);
+  },
+);
 
 Given('a Define reply with valid delivery tickets', function (this: DefineWorld) {
   this.state['defineReply'] = asText(ticketed());

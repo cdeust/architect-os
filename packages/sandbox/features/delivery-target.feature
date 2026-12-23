@@ -780,10 +780,10 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
 
   Rule: admission reads the launcher's committed target without exposing its gate command
 
-    Scenario: parseLauncherTargetForAdmission accepts a valid launcher target and exposes only repository, destination and checks
+    Scenario: parseLauncherTargetForAdmission accepts a valid launcher target and exposes only repository, destination, checks and whether a gate judges it
       Given a delivery target of the base form
       When the launcher delivery target is parsed for admission
-      Then the admitted target metadata is accepted for "cdeust/architect-os" to "main" with checks "none"
+      Then the admitted target metadata is accepted for "cdeust/architect-os" to "main" with checks "none", a gate named and its command left out
 
     Scenario: parseLauncherTargetForAdmission refuses an invalid launcher target
       Given a delivery target of the base form

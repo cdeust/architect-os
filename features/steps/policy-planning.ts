@@ -19,18 +19,14 @@ function data(kind: string) {
       { name: 'first', text: original },
       { name: 'second', text: '  ' },
     ];
-  const count = kind === 'eight full skills' ? 8 : kind.endsWith('limit') ? 4 : 1;
-  const skills = Array.from({ length: count }, (_, i) => ({
-    name: 'dates-' + i,
-    text: count === 1 ? (kind === 'blank' ? ' \r\n' : original) : 'x'.repeat(16384),
-  }));
-  if (count === 4) {
-    // Size of the minimum double-encoded prompt, before Spec adds its own instructions.
-    const policy_skills = { target_sha256: 'a'.repeat(64), commit: 'b'.repeat(40), skills };
-    const size = JSON.stringify({ prompt: JSON.stringify({ policy_skills }) }).length;
-    skills[3]!.text = 'x'.repeat(16384 + (kind === 'over limit' ? 50001 : 50000) - size);
-  }
-  return skills;
+  // Past the 50,000 characters, the 16 KiB of a skill and the eight skills that were refused (journal 437).
+  const [count, text] =
+    kind === 'long skills'
+      ? [2, 'x'.repeat(100_000)]
+      : kind === 'many skills'
+        ? [20, original]
+        : [1, kind === 'blank' ? ' \r\n' : original];
+  return Array.from({ length: count }, (_, i) => ({ name: 'dates-' + i, text }));
 }
 type Skill = { name: string; text: string };
 type Intake = {

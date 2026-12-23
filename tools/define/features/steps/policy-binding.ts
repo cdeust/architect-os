@@ -181,7 +181,7 @@ Then('the policy host rejects {string} as {string}', async (change: string, reas
 });
 
 Then('the policy receipt preserves only distinct names and ordered byte digests', () => {
-  const many = Array.from({ length: 1_000 }, (_, i) => ({
+  const many = Array.from({ length: 1000 }, (_, i) => ({
     name: String(i).padEnd(64, '-'),
     sha256: digest(String(i)),
   }));
@@ -204,6 +204,7 @@ Then('the policy receipt preserves only distinct names and ordered byte digests'
     { target_sha256: 'G'.repeat(64) },
     { skills: [] },
     { skills: [first, { ...first, sha256: digest('other') }] },
+    { skills: [...many, many[0]] },
     { skills: [{ ...first, text }] },
     { skills: [{ ...first, sha256: 'bad' }] },
     { text },

@@ -2,6 +2,24 @@
 
 The [latest release](https://github.com/cdeust/architect-os/releases/latest) is the version users are sent to; until the owner authorises one, that page lists the candidates. `release.yml` publishes them ([journal 422](design/journal/422.md)). The bundle packages the exact Node and npm already pinned by Architect OS. Install locked dependencies over HTTPS, then prepare the bundled example with the regular admitted Plan command. The bundle does not sign in, start a model or connect a target project. It is not a distribution for Git-based Gate, Step or Deliver.
 
+## Download and verify a published version
+
+[`v0.1.0-alpha.1`](https://github.com/cdeust/architect-os/releases/tag/v0.1.0-alpha.1), of 29 November 2026, holds two
+archives, `darwin-arm64` for macOS on Apple Silicon and `linux-x64` for Linux on x86-64, each with its `.sha256` file.
+Start in a new, empty directory, with a signed-in `gh`:
+
+```sh
+set -e
+tag=v0.1.0-alpha.1
+target=darwin-arm64 # linux-x64 for Linux on x86-64
+gh release download "$tag" --repo cdeust/architect-os --pattern "*-$target.tar.gz"
+gh release verify-asset "$tag" ./*-"$target.tar.gz" --repo cdeust/architect-os
+```
+
+[`gh release verify-asset`](https://cli.github.com/manual/gh_release_verify-asset) checks the archive against the
+attestation GitHub signed for that release. If it refuses, stop before the extraction. It says where the archive comes
+from, not that it runs on your machine: `release-try.yml` tries each version on both systems since it exists.
+
 ## Build a candidate
 
 From a trusted, committed source checkout with Git, curl, tar and system SHA-256 tools:
@@ -15,7 +33,7 @@ Use `linux-x64` for Ubuntu x86-64. The builder copies only committed source, che
 
 ## Verify and try
 
-GitHub shows the SHA-256 digest it computed beside each file of a release: compare it with the archive before extraction. `sh scripts/fetch-preview-version <tag> linux-x64 /absolute/directory` does both. The generated `.sha256` sidecar is for local testing; an untrusted archive and an untrusted checksum file do not authenticate one another. Compare the checksum, extract into a fresh directory, and from the extracted directory run:
+From a checkout, `sh scripts/fetch-preview-version <tag> linux-x64 /absolute/directory` downloads an archive and compares it with the SHA-256 digest GitHub computed for that file. The generated `.sha256` sidecar is for local testing; an untrusted archive and an untrusted checksum file do not authenticate one another. Extract the archive you verified into a fresh directory, and from the extracted directory run:
 
 ```sh
 sh scripts/install-workstation
@@ -27,6 +45,6 @@ export ARCHITECT_OS_RUNTIME_ROOT="$(cd "$HOME/.architect-os-runtime" && pwd -P)"
 
 If you configured a nondefault runtime, export the path printed by the installer. The standard admission checks remain in effect. Only a verified Node binary at the fixed path inside the trusted release is used. A missing, modified, linked or wrong-platform bundled Node is refused rather than silently falling back. The original system Node path for a source checkout is unchanged.
 
-To remove this candidate, delete the extracted program directory. The private runtime is separate; keep it if you want to preserve receipts and caches or reuse it with a later version. Update by verifying and extracting into a new directory rather than replacing installed files in place.
+To remove the bundle, delete the extracted program directory. The private runtime is separate; keep it if you want to preserve receipts and caches or reuse it with a later version. Update by verifying and extracting into a new directory rather than replacing installed files in place.
 
 A release is immutable: its tag and its files cannot change after it is published. `release-try.yml` installs each version on a clean machine of both systems before users are sent to it. This builder makes no official marketplace submission.

@@ -19,6 +19,13 @@ Feature: Read a validated Define handoff without answering the gate
     Then the Define reader writes the exact delivery tickets
     And the plugin received only the versioned read for the requested run
 
+  Scenario: The shipped transport path reads a Define that is longer than one answer
+    Given a producer that gives its replies by pieces of 100 characters
+    And an isolated Define plugin that returns delivery tickets
+    When the host invokes the Define reader over stdio
+    Then the Define reader writes the exact delivery tickets
+    And the plugin was asked for "define_handoff_v1" by pieces of 100 characters, each from where the one before it ended
+
   Scenario Outline: Invalid ticket data is refused at the Define boundary
     Given a Define reply with valid delivery tickets
     When the host reads the Define reply
@@ -59,6 +66,11 @@ Feature: Read a validated Define handoff without answering the gate
     Given a Define reply changed to "multiple links"
     When the host reads the Define reply
     Then the Define reader preserves the two links to the criterion
+
+  Scenario: The host reads the tickets of a Define that has more than 999
+    Given a Define reply with 1001 tickets
+    When the host reads the Define reply
+    Then the Define reader keeps 1001 tickets, the last one "TICKET-1001"
 
   Scenario: The host reads planning data over the plugin's stdio launcher
     Given an isolated Define plugin that returns the delivery planning data

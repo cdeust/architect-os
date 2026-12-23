@@ -1,16 +1,11 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
-import {
-  planningProof,
-  specPolicyBudgetRefusal,
-  type SpecPlanningConfig,
-  type SpecRoute,
-} from '@architect-os/contracts';
-import { SpecPolicyBudgetRefusal } from '../application/drive-spec.js';
+import { planningProof, type SpecPlanningConfig, type SpecRoute } from '@architect-os/contracts';
+import { wholeReply, type Piece } from '../application/whole-reply.js';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
+import { CallToolResultSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { DefineSource } from '../domain/source.js';
 
 /**
@@ -27,6 +22,9 @@ export function pinnedBundle(root: string, sha256: string): string {
   }
   return bundle;
 }
+
+/** The text of an answer; none for an answer of another form, which no reader takes for a piece. */
+const textOf = ({ content: [part] }: CallToolResult): string => (part?.type === 'text' ? part.text : '');
 
 /**
  * Only read projections from the local operator's pinned bundle. It is started directly, never through the plugin's
@@ -50,13 +48,18 @@ export async function readProjection(
   const client = new Client({ name: 'architect-os-define', version: '0.1.0' });
   try {
     await client.connect(transport);
-    return await client.request(
-      {
-        method: 'tools/call',
-        params: { name: 'get_pipeline_state', arguments: args },
-      },
-      CallToolResultSchema,
+    const ask = (piece: Piece) =>
+      client.request(
+        { method: 'tools/call', params: { name: 'get_pipeline_state', arguments: { ...args, ...piece } } },
+        CallToolResultSchema,
+      );
+    const first = await ask({});
+    // A refusal, or a reply of another form than one text, goes to its reader as it is.
+    if (first.isError || first.content.length !== 1) return first;
+    const text = await wholeReply(args.run_id, async (piece) =>
+      textOf(piece.text_offset === undefined ? first : await ask(piece)),
     );
+    return text === textOf(first) ? first : { ...first, content: [{ type: 'text' as const, text }] };
   } finally {
     await transport.close();
   }
@@ -69,16 +72,6 @@ export function prdGenSource(node: string, root: string, sha256: string): Define
 }
 
 const routeEnv = ({ provider, model }: SpecRoute) => `${provider}/${model}`;
-
-function refusedPolicyBudget(text: string): boolean {
-  let body: unknown;
-  try {
-    body = JSON.parse(text);
-  } catch {
-    // Opaque tool errors do not prove that the producer allocated no run.
-  }
-  return specPolicyBudgetRefusal.safeParse(body).success;
-}
 
 /** A separate MCP instance per host journal, using the installed distribution. */
 export async function withPlanningSpec<T>(
@@ -168,16 +161,7 @@ export async function withPlanningSpec<T>(
       );
       const part = response.content[0]!;
       if (response.content.length !== 1 || part.type !== 'text') throw Error(`SPEC_TOOL_REFUSED: ${name}`);
-      if (response.isError) {
-        if (
-          name === 'start_pipeline' &&
-          planningProof(config) &&
-          response.structuredContent === undefined &&
-          refusedPolicyBudget(part.text)
-        )
-          throw new SpecPolicyBudgetRefusal();
-        throw Error(`SPEC_TOOL_REFUSED: ${name}`);
-      }
+      if (response.isError) throw Error(`SPEC_TOOL_REFUSED: ${name}`);
       return part.text;
     }, checkStartup);
   } finally {

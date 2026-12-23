@@ -101,11 +101,27 @@ export const specActionPage = z.object({
   }),
 });
 /**
- * The host's receipt for one reply: the route that served it and the session it answered in. Field names, the session
- * bound and its alphabet are Spec's `PlanReceiptSchema` (ai-architect-mcp-spec 557f8ab,
- * packages/orchestration/src/types/plan-review.ts): printable ASCII without spaces, at most 128 characters.
+ * A piece of the text of a reply too long for one answer of the producer. Offsets count UTF-16 code units, as the length
+ * of a string does, and each piece names the digest of the whole text.
+ * source: ai-architect-mcp-spec, packages/mcp-server/src/text-page.ts (`TextPage`).
  */
-export const specReceipt = specRoute.extend({ session_id: z.string().regex(/^[\x21-\x7e]{1,128}$/) });
+export const specTextPage = z.object({
+  run_id: specRunId,
+  text: z.string().min(1),
+  __page: z.object({
+    offset,
+    count: offset,
+    total: offset,
+    next_offset: offset.nullable(),
+    text_sha256: digest,
+  }),
+});
+/**
+ * The host's receipt for one reply: the route that served it and the session it answered in. Field names and the
+ * alphabet of the session are Spec's `PlanReceiptSchema` (ai-architect-mcp-spec,
+ * packages/orchestration/src/types/plan-review.ts): printable ASCII without spaces, of any length.
+ */
+export const specReceipt = specRoute.extend({ session_id: z.string().regex(/^[\x21-\x7e]+$/) });
 export type SpecReceipt = z.infer<typeof specReceipt>;
 // A native success preserves its exact output bytes. A refusal contains only its diagnostic.
 const nonblank = z.string().regex(/\S/);
@@ -203,12 +219,6 @@ export const specHostAnswer = z.strictObject({
 });
 export type SpecHostAnswer = z.infer<typeof specHostAnswer>;
 
-// The producer refused this input before allocating a run. Do not retain or print its message.
-const refusalCode = z.literal('plan_policy_too_large');
-export const specPolicyBudgetRefusal = z.strictObject({
-  error: z.strictObject({ code: refusalCode, message: id }),
-});
-
 export const specHostJournal = z.strictObject({
   version: z.literal(1),
   config_sha256: digest,
@@ -217,7 +227,6 @@ export const specHostJournal = z.strictObject({
   /** The admitted run that wrote it last, for a hosted Plan: only this one reads its projection again. */
   admission_sha256: digest.optional(),
   policy_skills: policyProof.optional(),
-  start_refusal: refusalCode.optional(),
   run_id: specRunId.optional(),
   terminal: z
     .strictObject({

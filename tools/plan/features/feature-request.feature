@@ -48,25 +48,30 @@ Feature: Delivery intake uses Plan's canonical preset and the Step admission evi
     Examples:
       | case                | reason                  |
       | fast                | ADMIT_SPECIMENS_NOT_HELD |
-      | supplied policy     | FEATURE_REQUEST_INVALID  |
+      | supplied policy     | FEATURE_REQUEST_INVALID: "policy_source" |
+      | supplied panel and routes | FEATURE_REQUEST_INVALID: "panel_reviewer", "drafter.route", "reviewer.billing", "reviewer.route" |
       | no size             | FEATURE_REQUEST_SIZE_REQUIRED |
-      | no target           | FEATURE_TARGET_REQUIRED  |
+      | no target           | FEATURE_TARGET_REQUIRED: "target", "worktree" |
       | no check            | FEATURE_TARGET_CHECKS_REQUIRED |
       | undeclared check    | FEATURE_TARGET_CHECK_UNDECLARED: test |
       | undeclared checks around a declared one | FEATURE_TARGET_CHECK_UNDECLARED: lint, types |
-      | worktree alone      | FEATURE_POLICY_INVALID   |
-      | target alone        | FEATURE_POLICY_INVALID   |
+      | worktree alone      | FEATURE_TARGET_REQUIRED: "target" |
+      | target alone        | FEATURE_TARGET_REQUIRED: "worktree" |
       | invalid target      | FEATURE_POLICY_INVALID   |
       | route read error    | FEATURE_ROUTE_UNVERIFIED |
       | prefixed route error| FEATURE_ROUTE_UNVERIFIED |
       | suffixed route error| FEATURE_ROUTE_UNVERIFIED |
       | route value error   | FEATURE_ROUTE_UNVERIFIED |
-      | uppercase preset    | MODEL_PRESET_INVALID     |
-      | extra preset key    | MODEL_PRESET_INVALID     |
+      | uppercase preset    | MODEL_PRESET_INVALID: "planning.drafter.model" |
+      | extra preset key    | MODEL_PRESET_INVALID: "note", "\\u001b[2J" |
+      | preset without a panel | MODEL_PRESET_INVALID: "planning.panel_reviewer" |
+      | preset of another shape | MODEL_PRESET_INVALID: "root" |
       | no preset file      | MODEL_PRESET_INVALID     |
       | invalid JSON        | FEATURE_REQUEST_INVALID  |
-      | invalid context     | FEATURE_REQUEST_INVALID  |
-      | invalid limits      | FEATURE_REQUEST_INVALID  |
+      | invalid context     | FEATURE_REQUEST_INVALID: "prd_context" |
+      | no account | FEATURE_REQUEST_INVALID: "drafter.account" |
+      | text input | FEATURE_REQUEST_INVALID: "input" |
+      | invalid limits      | FEATURE_REQUEST_INVALID: "reviews.0.limitSeconds" |
       | relative preset     | FEATURE_REQUEST_USAGE    |
       | invalid mode        | FEATURE_REQUEST_USAGE    |
       | extra argument      | FEATURE_REQUEST_USAGE    |
@@ -85,13 +90,13 @@ Feature: Delivery intake uses Plan's canonical preset and the Step admission evi
       | occupied request    | FEATURE_OUTPUT_REFUSED   |
       | occupied policy     | FEATURE_OUTPUT_REFUSED   |
       | identical paths     | FEATURE_OUTPUT_REFUSED   |
-      | intent with supplied source   | FEATURE_REQUEST_INVALID         |
+      | intent with supplied source   | FEATURE_REQUEST_INVALID: "intent_source" |
       | intent without Problem        | INTENT_SECTION_MISSING: Problem |
-      | intent and description        | FEATURE_REQUEST_INVALID         |
-      | relative intent               | FEATURE_REQUEST_INVALID         |
-      | intent without input          | FEATURE_REQUEST_INVALID         |
-      | numeric intent                | FEATURE_REQUEST_INVALID         |
-      | null descriptor               | FEATURE_REQUEST_INVALID         |
+      | intent and description        | FEATURE_REQUEST_INVALID: "intent", "feature_description" |
+      | relative intent               | FEATURE_REQUEST_INVALID: "intent" |
+      | intent without input          | FEATURE_REQUEST_INVALID: "input" |
+      | numeric intent                | FEATURE_REQUEST_INVALID: "intent" |
+      | null descriptor               | FEATURE_REQUEST_INVALID: "input" |
       | linked intent                 | INTENT_FILE_REFUSED             |
       | intent directory              | INTENT_FILE_REFUSED             |
       | intent in a public directory  | INTENT_DIRECTORY_NOT_PRIVATE    |
@@ -103,7 +108,7 @@ Feature: Delivery intake uses Plan's canonical preset and the Step admission evi
       | intent over the size limit    | INTENT_FILE_REFUSED             |
       | intent in ill-formed UTF-8    | INTENT_FILE_REFUSED             |
       | intent with an unreadable form | INTENT_FORM_INVALID            |
-      | billing in the descriptor     | FEATURE_REQUEST_INVALID         |
+      | billing in the descriptor     | FEATURE_REQUEST_INVALID: "drafter.billing" |
       | unknown Claude mode           | FEATURE_CLAUDE_AUTH_INVALID     |
 
   Scenario: the Plan entry delegates its feature-request subcommand

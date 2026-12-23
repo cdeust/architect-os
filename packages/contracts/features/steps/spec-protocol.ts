@@ -189,13 +189,12 @@ Then('a Spec journal receipt rejects model {string}', function (model: string) {
 const sessions: Record<string, string> = {
   'an empty session': '',
   'a space in the session': 'session 1',
-  'a session of 129 characters': 'a'.repeat(129),
   'a delete character': 'session\x7f',
   'a non-ASCII session': 'sessión',
   'a line feed after the session': 'session\n',
   'an exclamation mark': '!',
   'a tilde': '~',
-  'a session of 128 characters': 'a'.repeat(128),
+  'a session of 5000 characters': 'a'.repeat(5_000),
   'a UUID': '0b7c2f3e-6f3d-4a39-9d55-0d9c4f6d1e2a',
 };
 

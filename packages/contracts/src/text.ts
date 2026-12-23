@@ -48,6 +48,19 @@ export const readableLine = <Schema extends z.ZodType<string>>(schema: Schema) =
   refusingUnseen(schema, false);
 
 /**
+ * The fields a schema refused, by their paths and in their order (`planning.panel_reviewer, reviews.0.limitSeconds`),
+ * each once, a key the schema does not know by its own, the value itself as `root`; nothing for a failure that no
+ * schema gave. An unknown key is a text of the input: a caller that shows the names on a terminal quotes them.
+ */
+export function refusedFields(error: unknown): string[] {
+  if (!(error instanceof z.ZodError)) return [];
+  const paths = error.issues.flatMap(({ path, ...issue }) =>
+    issue.code === 'unrecognized_keys' ? issue.keys.map((key) => [...path, key]) : [path],
+  );
+  return [...new Set(paths.map((path) => path.join('.') || 'root'))];
+}
+
+/**
  * The refusal of a text that holds a character of the class, by the code point and the path of its field
  * (`TEXT_UNSEEN_CHARACTER: U+E0139 at handoff.requirements.0.text`), when that is why the reading failed.
  */

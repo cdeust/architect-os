@@ -224,7 +224,7 @@ When('the launcher delivery target is parsed for admission', function () {
 });
 
 Then(
-  'the admitted target metadata is accepted for {string} to {string} with checks {string}',
+  'the admitted target metadata is accepted for {string} to {string} with checks {string}, a gate named and its command left out',
   function (repository: string, destination: string, checks: string) {
     const result = scene(this).admitted;
     assert.ok(result && result.ok, result && !result.ok ? result.reason : 'not parsed');
@@ -232,6 +232,7 @@ Then(
       repository,
       destination,
       checks: checks === 'none' ? 'none' : checks.split(','),
+      gated: true,
     });
   },
 );

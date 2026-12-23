@@ -91,90 +91,52 @@ Then('the pinned planning server sees the intended request {string}', async (pan
   }
 });
 
-Then('the policy budget reply {string} leaves {string} on resume', async (kind: string, reason: string) => {
-  const p = plugin();
-  try {
-    const { host, files } = fixture();
-    const text = 'Use ISO dates.';
-    const target = { target_sha256: '1'.repeat(64), commit: '2'.repeat(40) };
-    const proof = {
-      ...target,
-      skills: [{ name: 'date', sha256: createHash('sha256').update(text).digest('hex') }],
-    };
-    if (kind !== 'ordinary request')
+Then(
+  'the planning start answered by {string} fails as {string} and stays unknown on resume',
+  async (kind: string, failure: string) => {
+    const p = plugin();
+    try {
+      const { host, files } = fixture();
+      const text = 'Use ISO dates.';
+      const target = { target_sha256: '1'.repeat(64), commit: '2'.repeat(40) };
+      const proof = {
+        ...target,
+        skills: [{ name: 'date', sha256: createHash('sha256').update(text).digest('hex') }],
+      };
       p.config.policy_source = { path: join(p.root, 'target.json'), worktree: p.root, proof };
-    host.readPolicy = () => ({ proof, snapshot: { ...target, skills: [{ name: 'date', text }] } });
-    const message = 'Private producer detail.';
-    const code = kind === 'other refusal' ? 'plan_models_unavailable' : 'plan_policy_too_large';
-    const error = kind === 'missing message' ? { code } : { code, message };
-    const body = kind === 'run allocated' ? { run_id: 'run_one', error } : { error };
-    const part = { type: 'text', text: kind === 'plain text' ? code : JSON.stringify(body) };
-    const response = {
-      isError: kind !== 'non-error',
-      content: kind === 'two parts' ? [part, part] : [part],
-      ...(kind === 'structured' && { structuredContent: { run_id: 'run_one' } }),
-    };
-    const source = readFileSync(p.bundle, 'utf8')
-      .replace('accepted_intent_v1:', "policy_skills: { type: 'object' }, accepted_intent_v1:")
-      .replace('result = { content: [text] };', 'result = ' + JSON.stringify(response) + ';');
-    writeFileSync(p.bundle, source);
-    p.config.bundle_sha256 = createHash('sha256').update(source).digest('hex');
-    const exact = 'SPEC_POLICY_TOO_LARGE: reduce the declared policy and start a new session';
-    if (kind === 'other tool') {
-      await assert.rejects(
-        withPlanningSpec(process.execPath, p.root, p.home, p.temporary, p.config, (call) =>
-          call('get_pipeline_state', {}),
-        ),
-        { message: 'SPEC_TOOL_REFUSED: get_pipeline_state' },
-      );
-      return;
-    }
-    const first =
-      kind === 'exact'
-        ? exact
-        : kind === 'non-error'
-          ? 'SPEC_POLICY_ACK_MISMATCH'
-          : 'SPEC_TOOL_REFUSED: start_pipeline';
-    await assert.rejects(
-      withPlanningSpec(process.execPath, p.root, p.home, p.temporary, p.config, (call, checkStartup) =>
-        driveSpec({ ...host, call, checkStartup }, p.config, false),
-      ),
-      { message: first },
-    );
-    const state = specHostJournal.parse(host.load());
-    assert.equal(state.run_id, undefined);
-    assert.deepEqual(state.history, []);
-    assert.equal(state.start_refusal, kind === 'exact' ? code : undefined);
-    assert.ok(!JSON.stringify(state).includes(message));
-    assert.equal(readFileSync(join(p.home, 'spec-started'), 'utf8').trim().split('\n').length, 1);
-    // Cold replay without the original transport. No authorization, model or second start is available.
-    host.readPolicy = () => assert.fail('reopened the target on a terminal refusal');
-    if (kind !== 'exact')
       host.readPolicy = () => ({ proof, snapshot: { ...target, skills: [{ name: 'date', text }] } });
-    await assert.rejects(driveSpec(host, p.config, true), {
-      message: reason === 'known' ? exact : 'SPEC_START_OUTCOME_UNKNOWN',
-    });
-    assert.equal(files.size, 0);
-    if (kind === 'exact') {
-      for (const patch of [
-        { run_id: 'run_1' },
-        { terminal: { define_sha256: 'a'.repeat(64), reviewed_plan_sha256: 'b'.repeat(64) } },
-        { history: [{}] },
-      ]) {
-        await assert.rejects(
-          driveSpec({ ...host, load: () => Object.assign({}, state, patch) }, p.config, true),
-          { message: 'SPEC_POLICY_JOURNAL_MISMATCH' },
-        );
-      }
+      const message = 'Private producer detail.';
+      const error = { code: 'plan_models_unavailable', message };
+      const body = kind === 'run allocated' ? { run_id: 'run_one', error } : { error };
+      const part = { type: 'text', text: kind === 'plain text' ? message : JSON.stringify(body) };
+      const response = {
+        isError: kind !== 'non-error',
+        content: kind === 'two parts' ? [part, part] : [part],
+      };
+      const source = readFileSync(p.bundle, 'utf8')
+        .replace('accepted_intent_v1:', "policy_skills: { type: 'object' }, accepted_intent_v1:")
+        .replace('result = { content: [text] };', 'result = ' + JSON.stringify(response) + ';');
+      writeFileSync(p.bundle, source);
+      p.config.bundle_sha256 = createHash('sha256').update(source).digest('hex');
+      await assert.rejects(
+        withPlanningSpec(process.execPath, p.root, p.home, p.temporary, p.config, (call, checkStartup) =>
+          driveSpec({ ...host, call, checkStartup }, p.config, false),
+        ),
+        { message: failure },
+      );
+      const state = specHostJournal.parse(host.load());
+      assert.equal(state.run_id, undefined);
+      assert.deepEqual(state.history, []);
+      assert.ok(!JSON.stringify(state).includes(message));
+      assert.equal(readFileSync(join(p.home, 'spec-started'), 'utf8').trim().split('\n').length, 1);
+      // Cold replay without the original transport. No authorization, model or second start is available.
+      await assert.rejects(driveSpec(host, p.config, true), { message: 'SPEC_START_OUTCOME_UNKNOWN' });
+      assert.equal(files.size, 0);
+    } finally {
+      p.dispose();
     }
-    if (kind === 'ordinary request') {
-      host.save({ ...state, start_refusal: 'plan_policy_too_large' });
-      await assert.rejects(driveSpec(host, p.config, true), { message: 'SPEC_POLICY_JOURNAL_MISMATCH' });
-    }
-  } finally {
-    p.dispose();
-  }
-});
+  },
+);
 
 Then('the planning transport refuses the {string} response', async (reply: string) => {
   const p = plugin();

@@ -103,20 +103,19 @@ Feature: Spec planning host wire protocol
       | !draft |
       | draft! |
 
-  Scenario Outline: A receipt names the session it answered in, as Spec bounds it
+  Scenario Outline: A receipt names the session it answered in, in the alphabet of Spec and at any length
     Then a Spec receipt with "<session>" is "<outcome>"
 
     Examples:
       | session                        | outcome  |
       | an empty session               | rejected |
       | a space in the session         | rejected |
-      | a session of 129 characters    | rejected |
       | a delete character             | rejected |
       | a non-ASCII session            | rejected |
       | a line feed after the session  | rejected |
       | an exclamation mark            | accepted |
       | a tilde                        | accepted |
-      | a session of 128 characters    | accepted |
+      | a session of 5000 characters   | accepted |
       | a UUID                         | accepted |
 
   Scenario: A receipt carries the route and the session, nothing else

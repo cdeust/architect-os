@@ -23,7 +23,7 @@ export type CodeGraphErrorCode =
   | 'CODE_GRAPH_UNAVAILABLE'
   /** The process answered outside the protocol, with an error, or with a shape the host does not accept. */
   | 'CODE_GRAPH_INVALID'
-  /** The operator interrupted the reading (SIGINT, SIGTERM): the sandbox was stopped, the graph folder removed. */
+  /** The operator interrupted the reading (SIGINT, SIGTERM, SIGHUP): the sandbox was stopped, the graph folder removed. */
   | 'CODE_GRAPH_INTERRUPTED';
 
 /**

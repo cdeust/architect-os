@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -13,6 +15,7 @@ import {
 import { Readable } from 'node:stream';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Given, Then, When, type IWorld } from '@cucumber/cucumber';
 import { driveSpec } from '../../src/application/drive-spec.js';
 import { openPlanningJournal } from '../../src/infrastructure/planning-journal.js';
@@ -35,11 +38,13 @@ import { runPlanSpec } from '../../src/plan-spec.js';
 
 type World = IWorld & { state: Record<string, unknown>; cleanups: Array<() => void> };
 interface Ran {
-  code: number;
+  code: number | null;
   stdout: string;
   stderr: string;
   limits: number[];
   turns: number;
+  /** What the command added under the runtime root. */
+  written: string[];
 }
 const SESSION = 'stand-in';
 
@@ -125,6 +130,7 @@ async function inRun(world: World, argv: (p: Plugin) => string[], env: Record<st
       return recorded.authorize(...args);
     },
   });
+  const held = readdirSync(ctx.root, { recursive: true, encoding: 'utf8' });
   const prior = process.env;
   try {
     process.env = { ...prior, ...ctx.env, ...env };
@@ -157,6 +163,9 @@ async function inRun(world: World, argv: (p: Plugin) => string[], env: Record<st
       stderr: err.join(''),
       limits,
       turns: recorded.requests.length,
+      written: readdirSync(ctx.root, { recursive: true, encoding: 'utf8' }).filter(
+        (path) => !held.includes(path),
+      ),
     } satisfies Ran;
   } finally {
     process.env = prior;
@@ -597,14 +606,43 @@ When(
 Then(
   'plan:spec refuses with {string} alone, and writes nothing under the runtime',
   function (this: World, code: string) {
-    const ctx = this.state['runtime fixture'] as { root: string };
-    assert.equal(existsSync(join(ctx.root, 'state', 'spec-planning')), false);
     const r = ran(this);
+    assert.deepEqual(r.written, []);
     assert.equal(r.code, 2);
     assert.equal(r.stdout, '');
     assert.equal(r.stderr, `architect-os plan:spec: ${code}\n`);
   },
 );
+
+When(
+  'the operator launches the entry of plan:spec "start" for the session {string}',
+  { timeout: 30_000 },
+  function (this: World, session: string) {
+    const p = pluginRoot(this);
+    const entry = fileURLToPath(new URL('../../src/plan-spec-cli.ts', import.meta.url));
+    const { status, stdout, stderr } = spawnSync(
+      process.execPath,
+      ['--import', import.meta.resolve('tsx'), entry, 'start', session, p.root, p.requestFile],
+      { encoding: 'utf8' },
+    );
+    this.state['plan:spec'] = {
+      code: status,
+      stdout,
+      stderr,
+      limits: [],
+      turns: 0,
+      written: [],
+    } satisfies Ran;
+  },
+);
+
+Then('the entry of plan:spec refuses with {string} alone', function (this: World, code: string) {
+  const { code: status, stdout, stderr } = ran(this);
+  assert.deepEqual(
+    { status, stdout, stderr },
+    { status: 2, stdout: '', stderr: `architect-os plan:spec: ${code}\n` },
+  );
+});
 
 Given(
   'the dispatcher is billed as the Claude mode of the host, as the entry makes it',

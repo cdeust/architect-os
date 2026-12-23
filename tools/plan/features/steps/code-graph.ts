@@ -14,7 +14,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
-import { EventEmitter } from 'node:events';
+import { EventEmitter, getEventListeners } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { Given, Then, When } from '@cucumber/cucumber';
 import {
@@ -109,6 +109,7 @@ type Script =
   | 'oversize-line'
   | 'ends'
   | 'ends-noisy'
+  | 'ends-late'
   | 'escape-version'
   | 'endless'
   | 'repeat'
@@ -190,6 +191,7 @@ class ScriptedCodebase {
     let done: (exit: SandboxExit) => void = () => {};
     const exited = new Promise<SandboxExit>((resolve) => (done = resolve));
     const end = (exit: SandboxExit) => {
+      if (this.script === 'ends-late') stderr.write(`${'x'.repeat(5000)}END`);
       stdout.end();
       stderr.end();
       done(exit);
@@ -203,6 +205,8 @@ class ScriptedCodebase {
         this.answer(JSON.parse(line) as Message, stdout, () => {
           // Its last words on stderr, more than the host keeps, before it ends.
           if (this.script === 'ends-noisy') stderr.write(`${'x'.repeat(5000)}END`);
+          // Its stdout is over before what it wrote on its stderr reaches the host, which a stop alone brings.
+          if (this.script === 'ends-late') return void stdout.end();
           end({ code: 0, signal: null });
         });
       }
@@ -367,7 +371,7 @@ class ScriptedCodebase {
     reply: (result: unknown) => void,
   ): void {
     this.seen.initialize = message.params;
-    if (this.script === 'ends' || this.script === 'ends-noisy') return end();
+    if (this.script.startsWith('ends')) return end();
     if (this.script === 'not-json') return void out.write('not json\n');
     if (this.script === 'other-id') return send({ jsonrpc: '2.0', id: message.id! + 1, result: {} });
     if (this.script === 'own-request') return send({ jsonrpc: '2.0', id: message.id, method: 'roots/list' });
@@ -532,6 +536,7 @@ const CASES: Record<string, Parameters<typeof arrange>[3]> = {
   'server writes a whole line beyond the limit': { script: 'oversize-line' },
   'server ends before it answers': { script: 'ends' },
   'server ends before it answers, after more on its stderr than the host keeps': { script: 'ends-noisy' },
+  'server ends its stdout before the host receives that stderr': { script: 'ends-late' },
   'server reports a version holding terminal escapes': { script: 'escape-version' },
   'server pages without end': { script: 'endless' },
   'server repeats its page': { script: 'repeat' },
@@ -1037,17 +1042,25 @@ Given(
 );
 
 Given(
-  /^the sandbox code graph of a reading interrupted by (SIGINT|SIGTERM) (while the sandbox starts|while the server analyses)$/,
+  /^the sandbox code graph of a reading interrupted by (SIGINT|SIGTERM|SIGHUP) (while the sandbox starts|while the server analyses|as the process ends)$/,
   function (this: World, signal: string, when: string) {
     const arranged = arrange(this, 'sandbox', ['a.js'], {
       script: when === 'while the sandbox starts' ? 'abort-at-start' : 'hang',
     });
     const controller = new AbortController();
-    arranged.server!.onWait = () => controller.abort(signal);
+    arranged.server!.onWait = () => {
+      controller.abort(signal);
+      // The end reaches the client before the reading wakes on the interruption: the first refusal stands.
+      if (when === 'as the process ends') arranged.server!.out!.emit('close');
+    };
     this.state['arranged'] = arranged;
     this.state['interruption'] = controller.signal;
   },
 );
+
+Given('a signal that would interrupt that reading, never sent', function (this: World) {
+  this.state['interruption'] = new AbortController().signal;
+});
 
 When('the host reads the code graph of that repository, interruptible', async function (this: World) {
   const arranged = this.state['arranged'] as Arranged;
@@ -1064,6 +1077,10 @@ function interruptedBy(world: World, signal: string): Arranged {
   assert.deepEqual(readdirSync(arranged.parent), []);
   return arranged;
 }
+
+Then('nothing of that reading listens to the signal any more', function (this: World) {
+  assert.deepEqual(getEventListeners(this.state['interruption'] as AbortSignal, 'abort'), []);
+});
 
 Then('the reading was interrupted by {string}, launching nothing', function (this: World, signal: string) {
   const { server } = interruptedBy(this, signal);
@@ -1126,7 +1143,7 @@ Then(
     const printed = printedOf(this);
     assert.deepEqual(printed, { code: 2, out: '', err: `architect-os plan: ${said}\n` });
     const signals = this.state['signals'] as EventEmitter;
-    assert.deepEqual([signals.listenerCount('SIGINT'), signals.listenerCount('SIGTERM')], [0, 0]);
+    assert.deepEqual(signals.eventNames(), []);
     const { server, parent } = this.state['arranged'] as Arranged;
     assert.deepEqual([server!.started, server!.stopped], [1, 1]);
     assert.deepEqual(readdirSync(parent), []);
