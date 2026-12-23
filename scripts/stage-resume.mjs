@@ -5,6 +5,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { findCredentialInBytes } from '@architect-os/sandbox';
+import { takeUpOf } from '@architect-os/sandbox/proved-decisions';
 
 const pausedSchema = z.strictObject({
   /** The attempt that stopped. */
@@ -75,17 +76,6 @@ function readPaused(folder) {
   } catch {
     return undefined;
   }
-}
-
-/**
- * What an attempt does with the merge its run reserved, from yes and no alone (journal 427).
- * @param {{ paid: boolean, kept: boolean, person: boolean }} facts an earlier attempt started the paid sessions; what it
- * kept is here; a person asked for this attempt, not a program
- */
-export function takeUpOf({ paid, kept, person }) {
-  if (!paid) return 'start';
-  if (kept) return 'resume';
-  return person ? 'start' : 'refuse';
 }
 
 /**

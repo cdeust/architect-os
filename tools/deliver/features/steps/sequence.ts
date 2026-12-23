@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { provedIn } from '@architect-os/sandbox/proved-decisions';
 import { deliver, type Delivery } from '../../src/application/deliver.js';
 import type { Pace } from '../../src/application/deliver.js';
 import type { Target } from '../../src/domain/target.js';
@@ -46,6 +47,7 @@ interface Scene {
   progress: InMemoryProgress;
   admissions: InMemoryAdmissions;
   parseRecord: typeof parseStepRecord;
+  decide: ReturnType<typeof provedIn>;
   result?: Delivery;
 }
 
@@ -201,6 +203,7 @@ Given(
       progress: new InMemoryProgress(),
       admissions,
       parseRecord: parseStepRecord,
+      decide: provedIn('delivery'),
     } satisfies Scene;
   },
 );

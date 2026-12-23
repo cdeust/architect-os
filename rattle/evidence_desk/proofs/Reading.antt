@@ -1,0 +1,212 @@
+-- `tools/evidence/src/infrastructure/decisions.ts` gets each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.evidence_desk.specs use
+    identity, identity_cells, identity_of, identity_section, lookup, lookup_cells, lookup_name,
+    lookup_of, lookup_section, question, question_cells, question_of, question_section, quote,
+    quote_cells, quote_of, quote_section, reason_name, retraction, retraction_cells, retraction_of,
+    retraction_section, step, step_cells, step_name, step_of, step_section, table, text, text_cells,
+    text_of, text_section, title, title_cells, title_of, title_section, verdict, verdict_cells,
+    verdict_name, verdict_of, verdict_section
+from Rattle.evidence_desk.types use
+    Answer, AnswerIdMismatch, AnswerInvalid, Asked, Before, Checked, Deferred, Dismissed,
+    DoiUnknown, FoundIt, Kept, Ledger, Lookup, NoReason, Notice, QuestionUnknown, Quote,
+    QuoteAbsent, Reason, Record, Rejected, Reply, Retracted, SourceTextMissing, Step, Text,
+    TextNotOfDoi, TitleMismatch, Unavailable, Unknown, Verdict, Verified
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+lookup_name_fits : (it : Lookup) → is_in_line (lookup_name it) ≡ true
+lookup_name_fits Unknown = refl
+lookup_name_fits FoundIt = refl
+lookup_name_fits Unavailable = refl
+
+reason_name_fits : (it : Reason) → is_in_line (reason_name it) ≡ true
+reason_name_fits AnswerInvalid = refl
+reason_name_fits AnswerIdMismatch = refl
+reason_name_fits QuestionUnknown = refl
+reason_name_fits DoiUnknown = refl
+reason_name_fits TitleMismatch = refl
+reason_name_fits Retracted = refl
+reason_name_fits SourceTextMissing = refl
+reason_name_fits TextNotOfDoi = refl
+reason_name_fits QuoteAbsent = refl
+reason_name_fits NoReason = refl
+
+step_name_fits : (it : Step) → is_in_line (step_name it) ≡ true
+step_name_fits Kept = refl
+step_name_fits Dismissed = refl
+step_name_fits Asked = refl
+
+verdict_name_fits : (it : Verdict) → is_in_line (verdict_name it) ≡ true
+verdict_name_fits Verified = refl
+verdict_name_fits Rejected = refl
+verdict_name_fits Deferred = refl
+
+lookup_fits : Fits lookup_section
+lookup_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      lookup_name_fits (lookup (lookup_of cells)))
+
+identity_fits : Fits identity_section
+identity_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      reason_name_fits (identity (identity_of cells)))
+
+question_fits : Fits question_section
+question_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      reason_name_fits (question (question_of cells)))
+
+title_fits : Fits title_section
+title_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      reason_name_fits (title (title_of cells)))
+
+retraction_fits : Fits retraction_section
+retraction_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      reason_name_fits (retraction (retraction_of cells)))
+
+text_fits : Fits text_section
+text_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      reason_name_fits (text (text_of cells)))
+
+quote_fits : Fits quote_section
+quote_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      reason_name_fits (quote (quote_of cells)))
+
+step_fits : Fits step_section
+step_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      step_name_fits (step (step_of cells)))
+
+verdict_fits : Fits verdict_section
+verdict_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      verdict_name_fits (verdict (verdict_of cells)))
+
+pub reads_lookup : (it : Reply)
+    → read lookup_section.name (lookup_cells it) table
+      ≡ some (lookup_name (lookup it))
+reads_lookup it =
+    reads_back
+      []
+      lookup_section
+      [ identity_section, question_section, title_section, retraction_section, text_section,
+        quote_section, step_section, verdict_section ]
+      (lookup_cells it)
+      tt
+      lookup_fits refl
+
+pub reads_identity : (it : Answer)
+    → read identity_section.name (identity_cells it) table
+      ≡ some (reason_name (identity it))
+reads_identity it =
+    reads_back
+      [ lookup_section ]
+      identity_section
+      [ question_section, title_section, retraction_section, text_section, quote_section,
+        step_section, verdict_section ]
+      (identity_cells it)
+      ((refl, lookup_fits), tt)
+      identity_fits refl
+
+pub reads_question : (it : Ledger)
+    → read question_section.name (question_cells it) table
+      ≡ some (reason_name (question it))
+reads_question it =
+    reads_back
+      [ lookup_section, identity_section ]
+      question_section
+      [ title_section, retraction_section, text_section, quote_section, step_section,
+        verdict_section ]
+      (question_cells it)
+      ((refl, lookup_fits), ((refl, identity_fits), tt))
+      question_fits refl
+
+pub reads_title : (it : Record)
+    → read title_section.name (title_cells it) table
+      ≡ some (reason_name (title it))
+reads_title it =
+    reads_back
+      [ lookup_section, identity_section, question_section ]
+      title_section
+      [ retraction_section, text_section, quote_section, step_section, verdict_section ]
+      (title_cells it)
+      ((refl, lookup_fits), ((refl, identity_fits), ((refl, question_fits), tt)))
+      title_fits refl
+
+pub reads_retraction : (it : Notice)
+    → read retraction_section.name (retraction_cells it) table
+      ≡ some (reason_name (retraction it))
+reads_retraction it =
+    reads_back
+      [ lookup_section, identity_section, question_section, title_section ]
+      retraction_section
+      [ text_section, quote_section, step_section, verdict_section ]
+      (retraction_cells it)
+      ((refl, lookup_fits), ((refl, identity_fits), ((refl, question_fits), ((refl, title_fits),
+        tt))))
+      retraction_fits refl
+
+pub reads_text : (it : Text)
+    → read text_section.name (text_cells it) table
+      ≡ some (reason_name (text it))
+reads_text it =
+    reads_back
+      [ lookup_section, identity_section, question_section, title_section, retraction_section ]
+      text_section
+      [ quote_section, step_section, verdict_section ]
+      (text_cells it)
+      ((refl, lookup_fits), ((refl, identity_fits), ((refl, question_fits), ((refl, title_fits),
+        ((refl, retraction_fits), tt)))))
+      text_fits refl
+
+pub reads_quote : (it : Quote)
+    → read quote_section.name (quote_cells it) table
+      ≡ some (reason_name (quote it))
+reads_quote it =
+    reads_back
+      [ lookup_section, identity_section, question_section, title_section, retraction_section,
+        text_section ]
+      quote_section
+      [ step_section, verdict_section ]
+      (quote_cells it)
+      ((refl, lookup_fits), ((refl, identity_fits), ((refl, question_fits), ((refl, title_fits),
+        ((refl, retraction_fits), ((refl, text_fits), tt))))))
+      quote_fits refl
+
+pub reads_step : (it : Before)
+    → read step_section.name (step_cells it) table
+      ≡ some (step_name (step it))
+reads_step it =
+    reads_back
+      [ lookup_section, identity_section, question_section, title_section, retraction_section,
+        text_section, quote_section ]
+      step_section
+      [ verdict_section ]
+      (step_cells it)
+      ((refl, lookup_fits), ((refl, identity_fits), ((refl, question_fits), ((refl, title_fits),
+        ((refl, retraction_fits), ((refl, text_fits), ((refl, quote_fits), tt)))))))
+      step_fits refl
+
+pub reads_verdict : (it : Checked)
+    → read verdict_section.name (verdict_cells it) table
+      ≡ some (verdict_name (verdict it))
+reads_verdict it =
+    reads_back
+      [ lookup_section, identity_section, question_section, title_section, retraction_section,
+        text_section, quote_section, step_section ]
+      verdict_section
+      []
+      (verdict_cells it)
+      ((refl, lookup_fits), ((refl, identity_fits), ((refl, question_fits), ((refl, title_fits),
+        ((refl, retraction_fits), ((refl, text_fits), ((refl, quote_fits), ((refl, step_fits),
+        tt))))))))
+      verdict_fits refl

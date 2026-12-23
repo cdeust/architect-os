@@ -1,0 +1,312 @@
+-- What the evidence desk makes of an answer and of the sources that it cites.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.evidence_desk.types use
+    Answer, AnswerIdMismatch, AnswerInvalid, Asked, Before, Checked, Deferred, Dismissed,
+    DoiUnknown, FoundIt, Kept, Ledger, Lookup, NoReason, Notice, QuestionUnknown, Quote,
+    QuoteAbsent, Reason, Record, Rejected, Reply, Retracted, SourceTextMissing, Step, Text,
+    TextNotOfDoi, TitleMismatch, Unavailable, Unknown, Verdict, Verified
+from Rattle.row_rules.specs use each, is_over
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+abbrev pub lookup : Reply → Lookup
+lookup it = cond it.askable (cond it.absent Unknown (cond it.titled FoundIt Unavailable)) Unknown
+
+abbrev pub identity : Answer → Reason
+identity it = cond it.valid (cond it.own_id NoReason AnswerIdMismatch) AnswerInvalid
+
+abbrev pub question : Ledger → Reason
+question it = cond it.asked NoReason QuestionUnknown
+
+abbrev pub title : Record → Reason
+title it = cond it.known (cond it.same_title NoReason TitleMismatch) DoiUnknown
+
+abbrev pub retraction : Notice → Reason
+retraction it = cond it.known (cond it.retracted Retracted NoReason) NoReason
+
+abbrev pub text : Text → Reason
+text it =
+    cond it.read (cond it.known (cond it.title_held NoReason TextNotOfDoi) NoReason) SourceTextMissing
+
+abbrev pub quote : Quote → Reason
+quote it = cond it.read (cond it.quote_held NoReason QuoteAbsent) NoReason
+
+abbrev pub step : Before → Step
+step it = cond it.rejected_as_is Kept (cond it.refused Dismissed Asked)
+
+abbrev pub verdict : Checked → Verdict
+verdict it = cond it.answered (cond it.same_texts (cond it.sound Verified Rejected) Deferred) Deferred
+
+-- ---- An answer, of any number of sources
+
+pub record Source : Type 0 where
+  pub known : Bool
+  pub same_title : Bool
+  pub retracted : Bool
+  pub text_read : Bool
+  pub title_held : Bool
+  pub quote_held : Bool
+
+abbrev pub is_reason : Reason → Bool
+is_reason it =
+    elim it
+    [ AnswerInvalid ↦ true
+    | AnswerIdMismatch ↦ true
+    | QuestionUnknown ↦ true
+    | DoiUnknown ↦ true
+    | TitleMismatch ↦ true
+    | Retracted ↦ true
+    | SourceTextMissing ↦ true
+    | TextNotOfDoi ↦ true
+    | QuoteAbsent ↦ true
+    | NoReason ↦ false ]
+
+-- Each of the four decisions about a source can refuse it.
+abbrev pub is_refused : Source → Bool
+is_refused it = cond of_record true (cond of_notice true (cond of_text true of_quote)) where
+  of_record : Bool
+  of_record = is_reason (title (record { known = it.known; same_title = it.same_title; }))
+  of_notice : Bool
+  of_notice = is_reason (retraction (record { known = it.known; retracted = it.retracted; }))
+  of_text : Bool
+  of_text =
+      is_reason (text (record { read = it.text_read; known = it.known; title_held = it.title_held; }))
+  of_quote : Bool
+  of_quote = is_reason (quote (record { read = it.text_read; quote_held = it.quote_held; }))
+
+abbrev pub none : Bool → Bool
+none some = cond some false true
+
+abbrev pub is_whole : Source → Bool
+is_whole it = cond it.known (cond it.same_title (cond it.retracted false by_text) false) false where
+  by_text : Bool
+  by_text = cond it.text_read (cond it.title_held it.quote_held false) false
+
+-- What becomes of an answer that cites these.
+abbrev pub outcome : (answered same_texts : Bool) → (sources : List Source) → Verdict
+outcome answered same_texts sources = verdict (record {
+  answered = answered;
+  same_texts = same_texts;
+  sound = none (is_over 0 (each is_refused sources));
+})
+
+-- ---- The table
+
+abbrev pub lookup_name : Lookup → List ℕ
+lookup_name Unknown = ascii "unknown"
+lookup_name FoundIt = ascii "found"
+lookup_name Unavailable = ascii "unavailable"
+
+abbrev pub reason_name : Reason → List ℕ
+reason_name AnswerInvalid = ascii "ANSWER_INVALID"
+reason_name AnswerIdMismatch = ascii "ANSWER_ID_MISMATCH"
+reason_name QuestionUnknown = ascii "QUESTION_UNKNOWN"
+reason_name DoiUnknown = ascii "DOI_UNKNOWN"
+reason_name TitleMismatch = ascii "TITLE_MISMATCH"
+reason_name Retracted = ascii "RETRACTED"
+reason_name SourceTextMissing = ascii "SOURCE_TEXT_MISSING"
+reason_name TextNotOfDoi = ascii "TEXT_NOT_OF_DOI"
+reason_name QuoteAbsent = ascii "QUOTE_ABSENT"
+reason_name NoReason = ascii "none"
+
+abbrev pub step_name : Step → List ℕ
+step_name Kept = ascii "kept"
+step_name Dismissed = ascii "rejected"
+step_name Asked = ascii "asked"
+
+abbrev pub verdict_name : Verdict → List ℕ
+verdict_name Verified = ascii "verified"
+verdict_name Rejected = ascii "rejected"
+verdict_name Deferred = ascii "deferred"
+
+abbrev pub lookup_cells : Reply → List Bool
+lookup_cells it = [ it.askable, it.absent, it.titled ]
+
+abbrev pub lookup_of : (cells : List Bool) → Reply
+lookup_of cells = record {
+  askable = get_or cells 0 false;
+  absent = get_or cells 1 false;
+  titled = get_or cells 2 false;
+}
+
+abbrev pub lookup_answer : (cells : List Bool) → List ℕ
+lookup_answer cells = lookup_name (lookup (lookup_of cells))
+
+abbrev pub lookup_section : Section
+lookup_section = record {
+  name = ascii "lookup\t";
+  title = ascii "askable\tabsent\ttitled\tanswer";
+  columns = 3;
+  answer = lookup_answer;
+}
+
+abbrev pub identity_cells : Answer → List Bool
+identity_cells it = [ it.valid, it.own_id ]
+
+abbrev pub identity_of : (cells : List Bool) → Answer
+identity_of cells = record {
+  valid = get_or cells 0 false;
+  own_id = get_or cells 1 false;
+}
+
+abbrev pub identity_answer : (cells : List Bool) → List ℕ
+identity_answer cells = reason_name (identity (identity_of cells))
+
+abbrev pub identity_section : Section
+identity_section = record {
+  name = ascii "identity\t";
+  title = ascii "valid\town_id\tanswer";
+  columns = 2;
+  answer = identity_answer;
+}
+
+abbrev pub question_cells : Ledger → List Bool
+question_cells it = [ it.asked ]
+
+abbrev pub question_of : (cells : List Bool) → Ledger
+question_of cells = record {
+  asked = get_or cells 0 false;
+}
+
+abbrev pub question_answer : (cells : List Bool) → List ℕ
+question_answer cells = reason_name (question (question_of cells))
+
+abbrev pub question_section : Section
+question_section = record {
+  name = ascii "question\t";
+  title = ascii "asked\tanswer";
+  columns = 1;
+  answer = question_answer;
+}
+
+abbrev pub title_cells : Record → List Bool
+title_cells it = [ it.known, it.same_title ]
+
+abbrev pub title_of : (cells : List Bool) → Record
+title_of cells = record {
+  known = get_or cells 0 false;
+  same_title = get_or cells 1 false;
+}
+
+abbrev pub title_answer : (cells : List Bool) → List ℕ
+title_answer cells = reason_name (title (title_of cells))
+
+abbrev pub title_section : Section
+title_section = record {
+  name = ascii "title\t";
+  title = ascii "known\tsame_title\tanswer";
+  columns = 2;
+  answer = title_answer;
+}
+
+abbrev pub retraction_cells : Notice → List Bool
+retraction_cells it = [ it.known, it.retracted ]
+
+abbrev pub retraction_of : (cells : List Bool) → Notice
+retraction_of cells = record {
+  known = get_or cells 0 false;
+  retracted = get_or cells 1 false;
+}
+
+abbrev pub retraction_answer : (cells : List Bool) → List ℕ
+retraction_answer cells = reason_name (retraction (retraction_of cells))
+
+abbrev pub retraction_section : Section
+retraction_section = record {
+  name = ascii "retraction\t";
+  title = ascii "known\tretracted\tanswer";
+  columns = 2;
+  answer = retraction_answer;
+}
+
+abbrev pub text_cells : Text → List Bool
+text_cells it = [ it.read, it.known, it.title_held ]
+
+abbrev pub text_of : (cells : List Bool) → Text
+text_of cells = record {
+  read = get_or cells 0 false;
+  known = get_or cells 1 false;
+  title_held = get_or cells 2 false;
+}
+
+abbrev pub text_answer : (cells : List Bool) → List ℕ
+text_answer cells = reason_name (text (text_of cells))
+
+abbrev pub text_section : Section
+text_section = record {
+  name = ascii "text\t";
+  title = ascii "read\tknown\ttitle_held\tanswer";
+  columns = 3;
+  answer = text_answer;
+}
+
+abbrev pub quote_cells : Quote → List Bool
+quote_cells it = [ it.read, it.quote_held ]
+
+abbrev pub quote_of : (cells : List Bool) → Quote
+quote_of cells = record {
+  read = get_or cells 0 false;
+  quote_held = get_or cells 1 false;
+}
+
+abbrev pub quote_answer : (cells : List Bool) → List ℕ
+quote_answer cells = reason_name (quote (quote_of cells))
+
+abbrev pub quote_section : Section
+quote_section = record {
+  name = ascii "quote\t";
+  title = ascii "read\tquote_held\tanswer";
+  columns = 2;
+  answer = quote_answer;
+}
+
+abbrev pub step_cells : Before → List Bool
+step_cells it = [ it.rejected_as_is, it.refused ]
+
+abbrev pub step_of : (cells : List Bool) → Before
+step_of cells = record {
+  rejected_as_is = get_or cells 0 false;
+  refused = get_or cells 1 false;
+}
+
+abbrev pub step_answer : (cells : List Bool) → List ℕ
+step_answer cells = step_name (step (step_of cells))
+
+abbrev pub step_section : Section
+step_section = record {
+  name = ascii "step\t";
+  title = ascii "rejected_as_is\trefused\tanswer";
+  columns = 2;
+  answer = step_answer;
+}
+
+abbrev pub verdict_cells : Checked → List Bool
+verdict_cells it = [ it.answered, it.same_texts, it.sound ]
+
+abbrev pub verdict_of : (cells : List Bool) → Checked
+verdict_of cells = record {
+  answered = get_or cells 0 false;
+  same_texts = get_or cells 1 false;
+  sound = get_or cells 2 false;
+}
+
+abbrev pub verdict_answer : (cells : List Bool) → List ℕ
+verdict_answer cells = verdict_name (verdict (verdict_of cells))
+
+abbrev pub verdict_section : Section
+verdict_section = record {
+  name = ascii "verdict\t";
+  title = ascii "answered\tsame_texts\tsound\tanswer";
+  columns = 3;
+  answer = verdict_answer;
+}
+
+abbrev pub table : List ℕ
+table =
+    tables
+      [ lookup_section, identity_section, question_section, title_section, retraction_section,
+        text_section, quote_section, step_section, verdict_section ]

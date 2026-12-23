@@ -1,3 +1,4 @@
+import { provedIn } from '@architect-os/sandbox/proved-decisions';
 import { z } from 'zod';
 import { canaryViolations, type Canary } from '../domain/canary.js';
 import { conclude, leftOf, type Finding } from '../domain/finding.js';
@@ -40,7 +41,10 @@ export function unitsAfter(known: Known, found: Findings, policy: WorkPolicy): R
   const left = mutantsOf(known.plan, false).map((planned): Remainder<PlannedMutant> => {
     const { first, rest } = lookAt(known, planned, policy);
     const finding = found.get(planned.key);
-    const left = leftOf({ looked: finding !== undefined, passed: finding?.outcome === 'passes' });
+    const left = leftOf(provedIn('mutant_finding'), {
+      looked: finding !== undefined,
+      passed: finding?.outcome === 'passes',
+    });
     const scenarios = { all: () => inOrder(known, [...first, ...rest]), rest: () => rest, none: () => [] };
     return { mutant: planned, scenarios: scenarios[left]() };
   });
@@ -126,10 +130,11 @@ export function requireCanary(
 
 /** The finding of each mutant, once every unit is judged: that of its look with those of its pieces. */
 export function concluded(looked: Findings, judged: Receipt['found']): Findings {
+  const decide = provedIn('mutant_finding');
   const found = new Map(looked);
   for (const [key, finding] of judged) {
     const before = found.get(key);
-    found.set(key, before === undefined ? finding : conclude(before, finding));
+    found.set(key, before === undefined ? finding : conclude(decide, before, finding));
   }
   return found;
 }

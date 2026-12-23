@@ -1,0 +1,120 @@
+-- What the passes of a Build guarantee. The build fails if an edit of `specs` breaks one of these.
+
+from Rattle.build_pass.specs use Played, advances, is_followed, next, pause, start, take_up, turn, use_of
+from Rattle.build_pass.types use
+    AccountRefused, Another, Begin, Deliver, Ended, Found, GoOn, HostUnavailable, Judged, Kept,
+    ModelUnavailable, NoPause, NoProgress, Resumes, Serves, Spent, Stop, Stopped, TimeSpent, Wait
+from Rattle.row_rules.specs use Everywhere
+from std.Bool use false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Path use refl, ◌≡◌
+
+-- Work that went to its end is judged, and waits for nothing.
+pub finished_never_waits : (it : Stopped)
+    → it.host_failed ≡ false
+    → it.finished ≡ true
+    → pause it ≡ NoPause
+finished_never_waits it host finished = grind_qf
+
+-- A pause says what it waits for, and it is so.
+pub waits_for_the_host : (it : Stopped) → pause it ≡ HostUnavailable → it.host_failed ≡ true
+waits_for_the_host it is = grind_qf
+
+pub waits_for_the_model : (it : Stopped)
+    → pause it ≡ ModelUnavailable
+    → (it.model_away ≡ true) × (it.finished ≡ false)
+waits_for_the_model it is = grind_qf
+
+pub waits_for_the_account : (it : Stopped)
+    → pause it ≡ AccountRefused
+    → (it.account_refused ≡ true) × (it.finished ≡ false)
+waits_for_the_account it is = grind_qf
+
+pub waits_for_a_machine : (it : Stopped)
+    → pause it ≡ TimeSpent
+    → (it.machine_ended ≡ true) × (it.finished ≡ false)
+waits_for_a_machine it is = grind_qf
+
+-- What stops for its own work never becomes a pause: it is a refusal, that the next pass answers.
+pub its_own_work_never_waits : (it : Stopped)
+    → it.host_failed ≡ false
+    → it.model_away ≡ false
+    → it.account_refused ≡ false
+    → it.machine_ended ≡ false
+    → pause it ≡ NoPause
+its_own_work_never_waits it host model account machine = grind_qf
+
+-- A pass goes on from its own pause and its own work, or from the beginning.
+pub resumes_its_own : (it : Found)
+    → start it ≡ Resumes
+    → (it.same_pass ≡ true) × (it.same_work ≡ true)
+resumes_its_own it is = grind_qf
+
+pub its_own_is_resumed : (it : Found) → it.same_pass ≡ true → it.same_work ≡ true → start it ≡ Resumes
+its_own_is_resumed it pass work = grind_qf
+
+-- An answer to another question serves nothing, and neither does half of one.
+pub serves_the_same : (it : Kept) → use_of it ≡ Serves → (it.same_input ≡ true) × (it.whole ≡ true)
+serves_the_same it is = grind_qf
+
+pub the_same_serves : (it : Kept) → it.same_input ≡ true → it.whole ≡ true → use_of it ≡ Serves
+the_same_serves it input whole = grind_qf
+
+-- A pass that moved nothing is never followed, whatever is left to spend.
+pub nothing_moved_is_the_end : (it : Judged)
+    → it.first ≡ false
+    → (it.changed ≡ false) ⊎ (it.better ≡ false)
+    → next it ≡ NoProgress
+nothing_moved_is_the_end it later stands = grind_qf
+
+-- Without a limit of the operator, one that did better always is: no number stops it.
+pub better_is_followed : (it : Judged)
+    → it.changed ≡ true
+    → it.better ≡ true
+    → it.passes_spent ≡ false
+    → it.cost_unknown ≡ false
+    → it.cost_spent ≡ false
+    → next it ≡ Another
+better_is_followed it changed better passes unknown cost = grind_qf
+
+followed_advances : (it : Judged) → is_followed it ≡ true → advances it ≡ true
+followed_advances it is = grind_qf
+
+-- Over any number of passes: each that led to another had changed something and done better than all before it, so the
+-- measure of the best one never stands still.
+pub each_followed_advanced : (passes : List Judged) → Played passes → Everywhere advances passes
+each_followed_advanced [] _ = tt
+each_followed_advanced (pass ∷ later) (is, others) =
+    (followed_advances pass is, each_followed_advanced later others)
+
+-- A limit that the operator wrote holds, and a cost that is not known is not nothing.
+pub followed_is_within_limits : (it : Judged)
+    → next it ≡ Another
+    → (it.passes_spent ≡ false) × (it.cost_unknown ≡ false) × (it.cost_spent ≡ false)
+followed_is_within_limits it is = grind_qf
+
+-- Only a pass that Step accepted is delivered.
+pub delivered_passed : (it : Ended) → turn it ≡ Deliver → it.passed ≡ true
+delivered_passed it is = grind_qf
+
+-- A pass that waits is kept for a later attempt, and none that waits is left to a person.
+pub pause_is_kept : (it : Ended)
+    → it.passed ≡ false
+    → it.refused ≡ false
+    → it.waits ≡ true
+    → turn it ≡ Wait
+pause_is_kept it passed refused waits = grind_qf
+
+pub stopped_waits_for_nothing : (it : Ended) → turn it ≡ Stop → it.waits ≡ false
+stopped_waits_for_nothing it is = grind_qf
+
+-- The sessions are paid once, unless what they gave is lost and a person asks to pay again.
+pub paid_again_by_a_person : (it : Spent)
+    → take_up it ≡ Begin
+    → (it.paid ≡ false) ⊎ ((it.kept ≡ false) × (it.person ≡ true))
+paid_again_by_a_person it is = grind_qf
+
+-- What was paid for and kept is never dropped, whoever asks.
+pub kept_is_taken_up : (it : Spent) → it.paid ≡ true → it.kept ≡ true → take_up it ≡ GoOn
+kept_is_taken_up it paid kept = grind_qf

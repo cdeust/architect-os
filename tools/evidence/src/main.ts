@@ -7,6 +7,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
 import { getHeapStatistics } from 'node:v8';
+import { provedIn } from '@architect-os/sandbox/proved-decisions';
 import { ask } from './application/ask.js';
 import { verify } from './application/verify.js';
 import { DoiOrgRegistry } from './infrastructure/doi-org.js';
@@ -110,9 +111,11 @@ async function command(deps: EvidenceDependencies): Promise<number> {
     const [ledger, desk] = operands as [string, string];
     const store = openStore(deps, ledger, desk);
     if (!store.ok) return refuse(store.reason);
+    const decide = provedIn('evidence_desk');
     const report = await verify({
+      decide,
       store: store.value,
-      registry: new DoiOrgRegistry(deps.fetch, (ms) => AbortSignal.timeout(ms)),
+      registry: new DoiOrgRegistry(decide, deps.fetch, (ms) => AbortSignal.timeout(ms)),
       clock: deps.clock,
       sha256: (content) => createHash('sha256').update(content).digest('hex'),
     });

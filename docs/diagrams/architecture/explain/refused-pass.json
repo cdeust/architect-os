@@ -121,6 +121,7 @@
       ],
       "paths": [
         "packages/sandbox/src/refusal-items.ts",
+        "packages/sandbox/src/proved-decisions.ts",
         "packages/sandbox/src/refusal-brief.ts",
         "scripts/run-hosted-build.mjs",
         "scripts/build-passes.mjs"

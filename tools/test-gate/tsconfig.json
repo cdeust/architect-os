@@ -7,6 +7,9 @@
   "include": ["src", "features", "canary"],
   "references": [
     {
+      "path": "../../packages/contracts"
+    },
+    {
       "path": "../../packages/sandbox"
     }
   ]

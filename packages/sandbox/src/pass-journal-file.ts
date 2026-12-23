@@ -6,7 +6,8 @@
 import { mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { pauseSchema, takesUp, type PassJournals, type Pause } from './paused-pass.js';
+import { pauseSchema, type PassJournals, type Pause } from './paused-pass.js';
+import { takesUp } from './proved-decisions.js';
 import { readPrivateText } from './private-text.js';
 
 const JOURNAL = 'journal';

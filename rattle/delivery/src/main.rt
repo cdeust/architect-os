@@ -1,0 +1,163 @@
+//! When a hosted delivery may go on, decided for every combination of what the forge says.
+//!
+//! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount to: a trial that is
+//! on the forge is not pushed twice, and a delivery stops when the default branch lost the commit of its launcher, and
+//! for no merge of others. `main` is proved to write `specs.table` and nothing else. `rattle/tables/delivery.tsv` is
+//! that output, and `tools/deliver/src/infrastructure/decisions.ts` reads each decision from there
+//! (docs/design/journal/427.md).
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// What an attempt does with the branch that the gate tries.
+#[derive(Clone, Copy)]
+pub enum Trial {
+    Pushed,
+    /// It is there: the run that it started is the one to wait for.
+    Awaited,
+}
+
+/// Whether the default branch still holds the commit of the launcher.
+#[derive(Clone, Copy)]
+pub enum Launcher {
+    Held,
+    Lost,
+}
+
+/// What an earlier attempt of this delivery left.
+#[derive(Clone, Copy)]
+pub struct Earlier {
+    /// An earlier attempt may have pushed the branch.
+    again: bool,
+    /// The branch is on the forge, at this commit.
+    there: bool,
+}
+
+#[total]
+pub fn trial(it: Earlier) -> Trial
+    ensures { result ≡ specs.trial it }
+{
+    if it.again && it.there { Trial::Awaited } else { Trial::Pushed }
+}
+
+/// The default branch, as the forge names it now.
+#[derive(Clone, Copy)]
+pub struct Branch {
+    /// The forge names a commit for it.
+    read: bool,
+    /// It is the one of the launcher.
+    same: bool,
+    /// It descends from the one of the launcher.
+    descends: bool,
+}
+
+#[total]
+pub fn launcher(it: Branch) -> Launcher
+    ensures { result ≡ specs.launcher it }
+{
+    if it.read && (it.same || it.descends) { Launcher::Held } else { Launcher::Lost }
+}
+
+#[total]
+fn trial_name(it: Trial) -> &'static str
+    ensures { result.now ≡ specs.trial_name it }
+{
+    match it {
+        Trial::Pushed => "pushed",
+        Trial::Awaited => "awaited",
+    }
+}
+
+#[total]
+fn launcher_name(it: Launcher) -> &'static str
+    ensures { result.now ≡ specs.launcher_name it }
+{
+    match it {
+        Launcher::Held => "held",
+        Launcher::Lost => "lost",
+    }
+}
+
+struct TrialTable;
+
+impl Decision for TrialTable {
+    ghost name = { specs.trial_section.name };
+    ghost title = { specs.trial_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.trial_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "trial\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "again\tthere\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        trial_name(trial(Earlier {
+            again: cells[0],
+            there: cells[1],
+        }))
+    }
+}
+
+struct LauncherTable;
+
+impl Decision for LauncherTable {
+    ghost name = { specs.launcher_section.name };
+    ghost title = { specs.launcher_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.launcher_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "launcher\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "read\tsame\tdescends\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        launcher_name(launcher(Branch {
+            read: cells[0],
+            same: cells[1],
+            descends: cells[2],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<TrialTable>(&mut text);
+    push_table::<LauncherTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

@@ -1,0 +1,34 @@
+-- What the register of the replays may hold. The build fails if an edit of `specs` breaks one of these.
+
+from Rattle.row_rules.specs use Everywhere
+from Rattle.row_rules.specs.Lemmas.Rows use everywhere_leaves_none
+from Rattle.session_incident.specs use has_replay, incident, is_replay, is_unserved
+from Rattle.session_incident.types use NoIncident, Stream
+from std.Bool use false, true
+from std.List use List
+from std.Path use refl, ◌≡◌
+
+-- A replay was served by a model, and the provider did not fail.
+pub replay_was_served : (it : Stream)
+    → incident it ≡ NoIncident
+    → (it.served ≡ true) × (it.account ≡ false) × (it.limited ≡ false) × (it.down ≡ false)
+replay_was_served it is = grind_qf
+
+-- Whatever else a session that a model served met, it is kept with its cost.
+pub served_is_a_replay : (it : Stream)
+    → it.served ≡ true
+    → it.account ≡ false
+    → it.limited ≡ false
+    → it.down ≡ false
+    → incident it ≡ NoIncident
+served_is_a_replay it served account limited down = grind_qf
+
+unserved_is_no_replay : (it : Stream) → is_unserved it ≡ true → is_replay it ≡ false
+unserved_is_no_replay it is = grind_qf
+
+-- Over any number of sessions that no model served, there is no replay to keep.
+pub unserved_leaves_no_replay : (sessions : List Stream)
+    → Everywhere is_unserved sessions
+    → has_replay sessions ≡ false
+unserved_leaves_no_replay sessions unserved =
+    everywhere_leaves_none is_unserved is_replay sessions unserved_is_no_replay unserved

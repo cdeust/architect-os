@@ -1,0 +1,10 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "build_pass",
+    deps = [
+        "//decision_table",
+        "//row_rules",
+        "@rattle//library/std",
+    ],
+)

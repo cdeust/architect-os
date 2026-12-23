@@ -1,17 +1,43 @@
 Every program decides one case wrongly. The code is no longer what `specs` say.
 
+Refused: build_pass/src/main.rt
+Refused: delivery/src/main.rt
+Refused: evidence_desk/src/main.rt
 Refused: gate_admission/src/main.rt
 Refused: github_wait/src/main.rt
 Refused: job_retry/src/main.rt
+Refused: mutant_finding/src/main.rt
 Refused: proof_record/src/main.rt
 Refused: pull_review/src/main.rt
 Refused: scan_report/src/main.rt
 Refused: scan_rhythm/src/main.rt
+Refused: session_incident/src/main.rt
 Refused: specimen_replay/src/main.rt
 
+--- a/build_pass/src/main.rt
++++ b/build_pass/src/main.rt
+@@ -155,3 +155,3 @@
+ {
+-    if !it.first && !(it.changed && it.better) {
++    if !it.first && !it.better {
+         return Next::NoProgress;
+--- a/delivery/src/main.rt
++++ b/delivery/src/main.rt
+@@ -40,3 +40,3 @@
+ {
+-    if it.again && it.there { Trial::Awaited } else { Trial::Pushed }
++    if it.again { Trial::Awaited } else { Trial::Pushed }
+ }
+--- a/evidence_desk/src/main.rt
++++ b/evidence_desk/src/main.rt
+@@ -206,3 +206,3 @@
+ {
+-    if !it.answered || !it.same_texts {
++    if !it.answered {
+         return Verdict::Deferred;
 --- a/gate_admission/src/main.rt
 +++ b/gate_admission/src/main.rt
-@@ -51,3 +51,3 @@
+@@ -53,3 +53,3 @@
  {
 -    if it.suite && it.plan && it.lanes && it.proof && it.same_commit { Admission::Admitted } else { Admission::Refused }
 +    if it.suite && it.plan && it.lanes && it.proof { Admission::Admitted } else { Admission::Refused }
@@ -31,6 +57,14 @@ Refused: specimen_replay/src/main.rt
 -        return Cause::NoCause;
 -    }
      if it.some_spent {
+--- a/mutant_finding/src/main.rt
++++ b/mutant_finding/src/main.rt
+@@ -102,5 +102,2 @@
+     }
+-    if !it.sound {
+-        return Finding::Unproven;
+-    }
+     if it.failed {
 --- a/proof_record/src/main.rt
 +++ b/proof_record/src/main.rt
 @@ -105,3 +105,3 @@
@@ -59,6 +93,14 @@ Refused: specimen_replay/src/main.rt
 -    if it.read && it.handed_over && it.published && it.nothing_new { End::Whole } else { End::DueAgain }
 +    if it.read && it.handed_over && it.nothing_new { End::Whole } else { End::DueAgain }
  }
+--- a/session_incident/src/main.rt
++++ b/session_incident/src/main.rt
+@@ -48,5 +48,2 @@
+         return Incident::RateLimit;
+-    }
+-    if it.down {
+-        return Incident::Upstream;
+     }
 --- a/specimen_replay/src/main.rt
 +++ b/specimen_replay/src/main.rt
 @@ -106,3 +106,3 @@

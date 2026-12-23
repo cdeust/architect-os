@@ -1,0 +1,154 @@
+-- `packages/sandbox/src/proved-decisions.ts` gets each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.build_pass.specs use
+    next, next_cells, next_name, next_of, next_section, pause, pause_cells, pause_name, pause_of,
+    pause_section, start, start_cells, start_name, start_of, start_section, table, take_up,
+    take_up_cells, take_up_name, take_up_of, take_up_section, turn, turn_cells, turn_name, turn_of,
+    turn_section, use_name, use_of, use_of_cells, use_of_of, use_of_section
+from Rattle.build_pass.types use
+    AccountRefused, Another, Begin, CostLimit, CostUnknown, Deliver, Ended, Found, GoOn,
+    HostUnavailable, Judged, Kept, ModelUnavailable, Next, NoPause, NoProgress, PassLimit, Pause,
+    PlayedAgain, Refuse, Relaunch, Resumes, Serves, Spent, Start, StartsOver, Stop, Stopped, TakeUp,
+    TimeSpent, Turn, Use, Wait
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+pause_name_fits : (it : Pause) → is_in_line (pause_name it) ≡ true
+pause_name_fits HostUnavailable = refl
+pause_name_fits ModelUnavailable = refl
+pause_name_fits AccountRefused = refl
+pause_name_fits TimeSpent = refl
+pause_name_fits NoPause = refl
+
+start_name_fits : (it : Start) → is_in_line (start_name it) ≡ true
+start_name_fits Resumes = refl
+start_name_fits StartsOver = refl
+
+use_name_fits : (it : Use) → is_in_line (use_name it) ≡ true
+use_name_fits Serves = refl
+use_name_fits PlayedAgain = refl
+
+next_name_fits : (it : Next) → is_in_line (next_name it) ≡ true
+next_name_fits Another = refl
+next_name_fits NoProgress = refl
+next_name_fits PassLimit = refl
+next_name_fits CostUnknown = refl
+next_name_fits CostLimit = refl
+
+turn_name_fits : (it : Turn) → is_in_line (turn_name it) ≡ true
+turn_name_fits Deliver = refl
+turn_name_fits Relaunch = refl
+turn_name_fits Wait = refl
+turn_name_fits Stop = refl
+
+take_up_name_fits : (it : TakeUp) → is_in_line (take_up_name it) ≡ true
+take_up_name_fits Begin = refl
+take_up_name_fits GoOn = refl
+take_up_name_fits Refuse = refl
+
+pause_fits : Fits pause_section
+pause_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      pause_name_fits (pause (pause_of cells)))
+
+start_fits : Fits start_section
+start_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      start_name_fits (start (start_of cells)))
+
+use_of_fits : Fits use_of_section
+use_of_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      use_name_fits (use_of (use_of_of cells)))
+
+next_fits : Fits next_section
+next_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      next_name_fits (next (next_of cells)))
+
+turn_fits : Fits turn_section
+turn_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      turn_name_fits (turn (turn_of cells)))
+
+take_up_fits : Fits take_up_section
+take_up_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      take_up_name_fits (take_up (take_up_of cells)))
+
+pub reads_pause : (it : Stopped)
+    → read pause_section.name (pause_cells it) table
+      ≡ some (pause_name (pause it))
+reads_pause it =
+    reads_back
+      []
+      pause_section
+      [ start_section, use_of_section, next_section, turn_section, take_up_section ]
+      (pause_cells it)
+      tt
+      pause_fits refl
+
+pub reads_start : (it : Found)
+    → read start_section.name (start_cells it) table
+      ≡ some (start_name (start it))
+reads_start it =
+    reads_back
+      [ pause_section ]
+      start_section
+      [ use_of_section, next_section, turn_section, take_up_section ]
+      (start_cells it)
+      ((refl, pause_fits), tt)
+      start_fits refl
+
+pub reads_use_of : (it : Kept)
+    → read use_of_section.name (use_of_cells it) table
+      ≡ some (use_name (use_of it))
+reads_use_of it =
+    reads_back
+      [ pause_section, start_section ]
+      use_of_section
+      [ next_section, turn_section, take_up_section ]
+      (use_of_cells it)
+      ((refl, pause_fits), ((refl, start_fits), tt))
+      use_of_fits refl
+
+pub reads_next : (it : Judged)
+    → read next_section.name (next_cells it) table
+      ≡ some (next_name (next it))
+reads_next it =
+    reads_back
+      [ pause_section, start_section, use_of_section ]
+      next_section
+      [ turn_section, take_up_section ]
+      (next_cells it)
+      ((refl, pause_fits), ((refl, start_fits), ((refl, use_of_fits), tt)))
+      next_fits refl
+
+pub reads_turn : (it : Ended)
+    → read turn_section.name (turn_cells it) table
+      ≡ some (turn_name (turn it))
+reads_turn it =
+    reads_back
+      [ pause_section, start_section, use_of_section, next_section ]
+      turn_section
+      [ take_up_section ]
+      (turn_cells it)
+      ((refl, pause_fits), ((refl, start_fits), ((refl, use_of_fits), ((refl, next_fits), tt))))
+      turn_fits refl
+
+pub reads_take_up : (it : Spent)
+    → read take_up_section.name (take_up_cells it) table
+      ≡ some (take_up_name (take_up it))
+reads_take_up it =
+    reads_back
+      [ pause_section, start_section, use_of_section, next_section, turn_section ]
+      take_up_section
+      []
+      (take_up_cells it)
+      ((refl, pause_fits), ((refl, start_fits), ((refl, use_of_fits), ((refl, next_fits), ((refl,
+        turn_fits), tt)))))
+      take_up_fits refl

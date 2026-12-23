@@ -1,0 +1,123 @@
+//! Whether a session is an answer of the model or an incident of its provider, decided for every combination of what its
+//! stream says.
+//!
+//! The decision is proved to be what `specs` says. `proofs/Properties.antt` says what it amounts to: a session that no
+//! model served is never kept as a replay, and one that a model served is an incident only when the provider failed.
+//! `main` is proved to write `specs.table` and nothing else. `rattle/tables/session_incident.tsv` is that output, and
+//! `packages/sandbox/src/proved-decisions.ts` reads the decision from there (docs/design/journal/427.md).
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// Why a session is not a replay.
+#[derive(Clone, Copy)]
+pub enum Incident {
+    Authentication,
+    RateLimit,
+    Upstream,
+    Refused,
+    NoModelMessage,
+    /// It is a replay, that passes or misses.
+    NoIncident,
+}
+
+/// What the stream of a session says of the provider.
+#[derive(Clone, Copy)]
+pub struct Stream {
+    /// The provider refused the account.
+    account: bool,
+    /// It said that the limit of the account is reached.
+    limited: bool,
+    /// It failed, or had too much to do.
+    down: bool,
+    /// A model answered at least once.
+    served: bool,
+    /// The provider refused a request, for any reason.
+    refused: bool,
+}
+
+#[total]
+pub fn incident(it: Stream) -> Incident
+    ensures { result ≡ specs.incident it }
+{
+    if it.account {
+        return Incident::Authentication;
+    }
+    if it.limited {
+        return Incident::RateLimit;
+    }
+    if it.down {
+        return Incident::Upstream;
+    }
+    if it.served {
+        return Incident::NoIncident;
+    }
+    if it.refused { Incident::Refused } else { Incident::NoModelMessage }
+}
+
+#[total]
+fn incident_name(it: Incident) -> &'static str
+    ensures { result.now ≡ specs.incident_name it }
+{
+    match it {
+        Incident::Authentication => "authentication",
+        Incident::RateLimit => "rate-limit",
+        Incident::Upstream => "upstream",
+        Incident::Refused => "refused",
+        Incident::NoModelMessage => "no-model-message",
+        Incident::NoIncident => "none",
+    }
+}
+
+struct IncidentTable;
+
+impl Decision for IncidentTable {
+    ghost name = { specs.incident_section.name };
+    ghost title = { specs.incident_section.title };
+    ghost columns = { 5 };
+    ghost answer = { specs.incident_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "incident\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "account\tlimited\tdown\tserved\trefused\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        5
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        incident_name(incident(Stream {
+            account: cells[0],
+            limited: cells[1],
+            down: cells[2],
+            served: cells[3],
+            refused: cells[4],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<IncidentTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

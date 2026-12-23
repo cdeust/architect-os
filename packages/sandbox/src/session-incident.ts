@@ -2,6 +2,7 @@
 // servi (`specimen-tool.ts`), et ce qui manque à une passe qui s'arrête là pour reprendre plus tard (`paused-pass.ts`).
 import { z } from 'zod';
 import { streamEvents } from './measure.js';
+import { incidentOf } from './proved-decisions.js';
 
 /** Ce qu'une ligne du flux dit d'une session : un message d'un modèle, ou l'erreur de l'amont sur laquelle elle a fini. */
 const servedLine = () =>
@@ -32,35 +33,6 @@ export function sessionIncident(stream: string): string | undefined {
     served: models.some((model) => model !== '<synthetic>'),
     refused: status !== undefined,
   });
-}
-
-/** La classe d'une session par ce que son flux en dit : la décision seule, sans lecture (journal 427). */
-export function incidentOf({
-  account,
-  limited,
-  down,
-  served,
-  refused,
-}: {
-  /** L'amont a refusé le compte. */
-  readonly account: boolean;
-  /** Il a dit la limite du compte atteinte. */
-  readonly limited: boolean;
-  /** Il est en panne ou surchargé. */
-  readonly down: boolean;
-  /** Un modèle a répondu au moins une fois. */
-  readonly served: boolean;
-  /** L'amont a refusé la session, pour quelque raison que ce soit. */
-  readonly refused: boolean;
-}): 'authentication' | 'rate-limit' | 'upstream' | 'refused' | 'no-model-message' | undefined {
-  if (account) return 'authentication';
-  if (limited) return 'rate-limit';
-  // Un 5xx reste un incident, même après des messages du modèle : la panne est celle de l'amont, pas de la session.
-  if (down) return 'upstream';
-  // Un autre 4xx après un message du modèle vient de la session elle-même (un contexte trop long, une requête qu'elle
-  // a mal formée) : c'est un rejeu, qui échoue et dont le coût est gardé ; on ne le rejoue pas jusqu'à ce qu'il passe.
-  if (served) return undefined;
-  return refused ? 'refused' : 'no-model-message';
 }
 
 /** Ce qui manque à une session que l'API a refusée : un modèle qui la serve, ou un compte qu'elle accepte. */

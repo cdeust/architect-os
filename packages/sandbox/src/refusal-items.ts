@@ -1,8 +1,9 @@
-// Jusqu'où une passe refusée est allée, et la règle qui arrête les relances (journal §427). Les relances d'une étape
+// Jusqu'où une passe refusée est allée, et les faits qui arrêtent les relances (journal §427). Les relances d'une étape
 // refusée n'ont pas de nombre fixé d'avance : elles continuent tant que chaque passe fait mieux que la meilleure d'avant.
 // L'hôte mesure une passe par deux entiers : combien des pas de `step.json` ont passé (la construction, chaque contrôle,
 // les entrées inventées, chaque revue), puis combien de refus distincts restent ouverts là où elle s'est arrêtée. Une
-// passe fait mieux si plus de pas ont passé, ou autant avec strictement moins de refus ouverts. Ni fichier ni processus.
+// passe fait mieux si plus de pas ont passé, ou autant avec strictement moins de refus ouverts. Ce que ces faits décident
+// est prouvé (`afterRefusal`, proved-decisions.ts) : ici, seulement les faits, sans fichier ni processus.
 //
 // Pourquoi la suite s'arrête, quoi qu'écrivent les sessions : la meilleure paire s'améliore strictement à chaque
 // relance, dans l'ordre lexicographique. Le premier entier est borné par `step.json`, que l'opérateur a approuvé ; à
@@ -11,6 +12,7 @@
 // citation ou les mots d'un relecteur. Un refus n'est nommé que par des faits que l'hôte tient.
 import type { GivenClaim } from './build-claims.js';
 import { totalCost } from './measure.js';
+import type { RefusedFacts } from './proved-decisions.js';
 import type { ReviewVerdict } from './review-verdict.js';
 import type { StepFile } from './step-file.js';
 import type { StepRecord } from './step-record.js';
@@ -71,45 +73,11 @@ const better = (one: Reached, other: Reached): boolean =>
 export const passCost = ({ sessions }: Pick<StepRecord, 'sessions'>): number | null =>
   totalCost(sessions.map(({ costUsd }) => costUsd));
 
-/** Ce qui décide si une passe refusée est suivie d'une autre, par oui ou par non. */
-export interface RefusedFacts {
-  /** C'est la première : la construction n'a encore rien reçu de son refus. */
-  readonly first: boolean;
-  /** La construction a changé quelque chose. */
-  readonly changed: boolean;
-  /** Elle fait mieux que chacune des passes d'avant. */
-  readonly better: boolean;
-  /** Les limites que l'opérateur a mises dans `step.json` (`relaunch`) ; toutes fausses sans limite. */
-  readonly passesSpent: boolean;
-  readonly costUnknown: boolean;
-  readonly costSpent: boolean;
-}
-
 /**
- * Pourquoi rien ne suit une passe refusée, ou `undefined` : une autre part de son commit. La décision seule, sans mesure
- * ni lecture (journal 427). Une construction qui n'a rien changé n'avance pas, même si ses relecteurs ont dit moins cette
- * fois. Un coût inconnu ne compte pas pour zéro : avec une limite de coût, il arrête la suite.
+ * Les faits d'une passe refusée : `now` ce qu'elle a atteint, `earlier` les passes refusées avant elle, `cost` le sien. Une
+ * construction qui n'a rien changé n'avance pas, même si ses relecteurs ont dit moins cette fois. Un coût inconnu ne
+ * compte pas pour zéro : avec une limite de coût, il arrête la suite.
  */
-export function afterRefusal({
-  first,
-  changed,
-  better,
-  passesSpent,
-  costUnknown,
-  costSpent,
-}: RefusedFacts):
-  | 'STEP_NEXT_NO_PROGRESS'
-  | 'STEP_NEXT_PASS_LIMIT'
-  | 'STEP_NEXT_COST_UNKNOWN'
-  | 'STEP_NEXT_COST_LIMIT'
-  | undefined {
-  if (!first && !(changed && better)) return 'STEP_NEXT_NO_PROGRESS';
-  if (passesSpent) return 'STEP_NEXT_PASS_LIMIT';
-  if (costUnknown) return 'STEP_NEXT_COST_UNKNOWN';
-  return costSpent ? 'STEP_NEXT_COST_LIMIT' : undefined;
-}
-
-/** Les faits d'une passe refusée : `now` ce qu'elle a atteint, `earlier` les passes refusées avant elle, `cost` le sien. */
 export function refusedFacts(
   { work }: Pick<StepRecord, 'work'>,
   now: Reached,

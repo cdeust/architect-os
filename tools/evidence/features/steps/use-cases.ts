@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { inspect } from 'node:util';
+import { provedIn } from '@architect-os/sandbox/proved-decisions';
 import { ask, type Asked } from '../../src/application/ask.js';
 import { verify, type VerifyReport } from '../../src/application/verify.js';
 import type { Lookup, Registry } from '../../src/domain/ports.js';
@@ -160,6 +161,7 @@ const deps = (world: EvidenceWorld) => {
     registry: current.registry,
     clock: () => new Date(current.now),
     sha256,
+    decide: provedIn('evidence_desk'),
   };
 };
 

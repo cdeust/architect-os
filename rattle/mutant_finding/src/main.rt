@@ -1,0 +1,350 @@
+//! What the gate concludes of a mutant, decided for every combination of what its runs said.
+//!
+//! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount to for a mutant whose
+//! scenarios are divided among any number of jobs: it is detected only by scenarios that pass on the original, it passes
+//! only when each part does, and what could not be proved is never told as either. `main` is proved to write
+//! `specs.table` and nothing else. `rattle/tables/mutant_finding.tsv` is that output, and
+//! `tools/test-gate/src/infrastructure/decisions.ts` reads each decision from there (docs/design/journal/427.md).
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// What the first run of some scenarios on a mutant tells, or what is run next to know why they did not pass.
+#[derive(Clone, Copy)]
+pub enum Look {
+    Passed,
+    Unread,
+    /// The scenario that it stopped at.
+    OneAlone,
+    AllAgain,
+}
+
+/// What the runs of some scenarios prove of a mutant, or the run that is missing.
+#[derive(Clone, Copy)]
+pub enum Finding {
+    Passes,
+    Detected,
+    /// Something failed, and nothing shows that the mutant is the cause.
+    Unproven,
+    /// The same scenarios, on the original.
+    Control,
+    /// The same scenarios on the original, once more.
+    Recheck,
+}
+
+/// Which scenarios of a mutant are still to be run.
+#[derive(Clone, Copy)]
+pub enum Rest {
+    Everything,
+    /// Those that its first look did not hold.
+    Others,
+    Nothing,
+}
+
+/// Which of two parts of the scenarios of a mutant answers for both.
+#[derive(Clone, Copy)]
+pub enum Speaker {
+    First,
+    Second,
+}
+
+/// How the first run on the mutant ended.
+#[derive(Clone, Copy)]
+pub struct Played {
+    /// Every scenario passed.
+    passes: bool,
+    /// It ran the scenarios that it was given.
+    selected: bool,
+    /// There is more than one.
+    several: bool,
+}
+
+#[total]
+pub fn look(it: Played) -> Look
+    ensures { result ≡ specs.look it }
+{
+    if it.passes {
+        return Look::Passed;
+    }
+    if !it.selected {
+        return Look::Unread;
+    }
+    if it.several { Look::OneAlone } else { Look::AllAgain }
+}
+
+/// What is known of some scenarios that ran on a mutant. A run that is not made yet says nothing: it is a no.
+#[derive(Clone, Copy)]
+pub struct Trial {
+    /// Every one passed on the mutant.
+    passes: bool,
+    /// A step failed there, by an assertion or a throw: not a run that broke, which a broken machine gives too.
+    failed: bool,
+    /// The same scenarios ran on the original.
+    controlled: bool,
+    /// They passed there.
+    sound: bool,
+    /// They ran on the original once more, after the mutant.
+    rechecked: bool,
+    /// They passed there again.
+    still_sound: bool,
+}
+
+#[total]
+pub fn finding(it: Trial) -> Finding
+    ensures { result ≡ specs.finding it }
+{
+    if it.passes {
+        return Finding::Passes;
+    }
+    if !it.controlled {
+        return Finding::Control;
+    }
+    if !it.sound {
+        return Finding::Unproven;
+    }
+    if it.failed {
+        return Finding::Detected;
+    }
+    if !it.rechecked {
+        return Finding::Recheck;
+    }
+    if it.still_sound { Finding::Detected } else { Finding::Unproven }
+}
+
+/// What the lanes did of a mutant.
+#[derive(Clone, Copy)]
+pub struct Reached {
+    /// A lane reached it, and it was not set aside as equivalent.
+    looked: bool,
+    /// Its first look passed.
+    passed: bool,
+}
+
+#[total]
+pub fn rest(it: Reached) -> Rest
+    ensures { result ≡ specs.rest it }
+{
+    if !it.looked {
+        return Rest::Everything;
+    }
+    if it.passed { Rest::Others } else { Rest::Nothing }
+}
+
+/// What two parts of the scenarios of one mutant found.
+#[derive(Clone, Copy)]
+pub struct Pair {
+    /// The first part detects it.
+    detected: bool,
+    /// The first part passes.
+    passes: bool,
+    /// The other part detects it.
+    other_detected: bool,
+}
+
+#[total]
+pub fn speaker(it: Pair) -> Speaker
+    ensures { result ≡ specs.speaker it }
+{
+    if it.detected || !it.passes && !it.other_detected { Speaker::First } else { Speaker::Second }
+}
+
+#[total]
+fn look_name(it: Look) -> &'static str
+    ensures { result.now ≡ specs.look_name it }
+{
+    match it {
+        Look::Passed => "passes",
+        Look::Unread => "unproven",
+        Look::OneAlone => "one",
+        Look::AllAgain => "all",
+    }
+}
+
+#[total]
+fn finding_name(it: Finding) -> &'static str
+    ensures { result.now ≡ specs.finding_name it }
+{
+    match it {
+        Finding::Passes => "passes",
+        Finding::Detected => "detected",
+        Finding::Unproven => "unproven",
+        Finding::Control => "control",
+        Finding::Recheck => "recheck",
+    }
+}
+
+#[total]
+fn rest_name(it: Rest) -> &'static str
+    ensures { result.now ≡ specs.rest_name it }
+{
+    match it {
+        Rest::Everything => "all",
+        Rest::Others => "rest",
+        Rest::Nothing => "none",
+    }
+}
+
+#[total]
+fn speaker_name(it: Speaker) -> &'static str
+    ensures { result.now ≡ specs.speaker_name it }
+{
+    match it {
+        Speaker::First => "first",
+        Speaker::Second => "other",
+    }
+}
+
+struct LookTable;
+
+impl Decision for LookTable {
+    ghost name = { specs.look_section.name };
+    ghost title = { specs.look_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.look_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "look\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "passes\tselected\tseveral\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        look_name(look(Played {
+            passes: cells[0],
+            selected: cells[1],
+            several: cells[2],
+        }))
+    }
+}
+
+struct FindingTable;
+
+impl Decision for FindingTable {
+    ghost name = { specs.finding_section.name };
+    ghost title = { specs.finding_section.title };
+    ghost columns = { 6 };
+    ghost answer = { specs.finding_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "finding\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "passes\tfailed\tcontrolled\tsound\trechecked\tstill_sound\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        6
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        finding_name(finding(Trial {
+            passes: cells[0],
+            failed: cells[1],
+            controlled: cells[2],
+            sound: cells[3],
+            rechecked: cells[4],
+            still_sound: cells[5],
+        }))
+    }
+}
+
+struct RestTable;
+
+impl Decision for RestTable {
+    ghost name = { specs.rest_section.name };
+    ghost title = { specs.rest_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.rest_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "rest\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "looked\tpassed\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        rest_name(rest(Reached {
+            looked: cells[0],
+            passed: cells[1],
+        }))
+    }
+}
+
+struct SpeakerTable;
+
+impl Decision for SpeakerTable {
+    ghost name = { specs.speaker_section.name };
+    ghost title = { specs.speaker_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.speaker_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "speaker\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "detected\tpasses\tother_detected\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        speaker_name(speaker(Pair {
+            detected: cells[0],
+            passes: cells[1],
+            other_detected: cells[2],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<LookTable>(&mut text);
+    push_table::<FindingTable>(&mut text);
+    push_table::<RestTable>(&mut text);
+    push_table::<SpeakerTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

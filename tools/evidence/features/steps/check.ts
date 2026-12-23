@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { provedIn } from '@architect-os/sandbox/proved-decisions';
 import { checkSource, endOf, readText } from '../../src/domain/check.js';
 import type { Source } from '../../src/domain/contract.js';
 import type { Lookup } from '../../src/domain/ports.js';
@@ -44,7 +45,7 @@ When('the evidence source is checked', function () {
   const { source, lookup, text } = subject(this.state);
   const titles = lookup.kind === 'found' ? [lookup.title] : [];
   const held = text === undefined ? undefined : readText(text, titles, [source.quote]);
-  this.state['reasons'] = checkSource(source, lookup, held);
+  this.state['reasons'] = checkSource(provedIn('evidence_desk'), source, lookup, held);
 });
 
 Then('the evidence reasons are:', function (table: { hashes(): { code: string; detail: string }[] }) {

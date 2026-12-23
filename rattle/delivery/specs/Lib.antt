@@ -1,0 +1,84 @@
+-- When a hosted delivery may go on.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.delivery.types use
+    Awaited, Branch, Earlier, Held, Launcher, Lost, Pushed, Trial
+from Rattle.row_rules.specs use each, is_over
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+abbrev pub trial : Earlier → Trial
+trial it = cond it.again (cond it.there Awaited Pushed) Pushed
+
+abbrev pub launcher : Branch → Launcher
+launcher it = cond it.read (cond it.same Held (cond it.descends Held Lost)) Lost
+
+-- The branch only moved forward, by the merges of others.
+abbrev pub has_descendant : Branch → Bool
+has_descendant it = cond it.read it.descends false
+
+abbrev pub is_lost : Branch → Bool
+is_lost it = elim (launcher it) [ Held ↦ false | Lost ↦ true ]
+
+-- The default branch is looked at more than once in a delivery, and one look that finds the commit gone stops it.
+abbrev pub is_stopped : (looks : List Branch) → Bool
+is_stopped looks = is_over 0 (each is_lost looks)
+
+-- ---- The table
+
+abbrev pub trial_name : Trial → List ℕ
+trial_name Pushed = ascii "pushed"
+trial_name Awaited = ascii "awaited"
+
+abbrev pub launcher_name : Launcher → List ℕ
+launcher_name Held = ascii "held"
+launcher_name Lost = ascii "lost"
+
+abbrev pub trial_cells : Earlier → List Bool
+trial_cells it = [ it.again, it.there ]
+
+abbrev pub trial_of : (cells : List Bool) → Earlier
+trial_of cells = record {
+  again = get_or cells 0 false;
+  there = get_or cells 1 false;
+}
+
+abbrev pub trial_answer : (cells : List Bool) → List ℕ
+trial_answer cells = trial_name (trial (trial_of cells))
+
+abbrev pub trial_section : Section
+trial_section = record {
+  name = ascii "trial\t";
+  title = ascii "again\tthere\tanswer";
+  columns = 2;
+  answer = trial_answer;
+}
+
+abbrev pub launcher_cells : Branch → List Bool
+launcher_cells it = [ it.read, it.same, it.descends ]
+
+abbrev pub launcher_of : (cells : List Bool) → Branch
+launcher_of cells = record {
+  read = get_or cells 0 false;
+  same = get_or cells 1 false;
+  descends = get_or cells 2 false;
+}
+
+abbrev pub launcher_answer : (cells : List Bool) → List ℕ
+launcher_answer cells = launcher_name (launcher (launcher_of cells))
+
+abbrev pub launcher_section : Section
+launcher_section = record {
+  name = ascii "launcher\t";
+  title = ascii "read\tsame\tdescends\tanswer";
+  columns = 3;
+  answer = launcher_answer;
+}
+
+abbrev pub table : List ℕ
+table =
+    tables
+      [ trial_section, launcher_section ]

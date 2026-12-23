@@ -2,6 +2,7 @@
 import './require-sandbox-room.mjs';
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { afterPass } from '@architect-os/sandbox/proved-decisions';
 import { runStep, stepDependencies } from '@architect-os/sandbox/step-tool';
 import { ProcessGate } from '../tools/deliver/dist/src/infrastructure/process-gate.js';
 import { packBuild } from './build-bundle.mjs';
@@ -102,17 +103,6 @@ function leaveRefused(first, refused, temp) {
   } catch (error) {
     console.error(publicReason(error));
   }
-}
-
-/**
- * What follows a pass, by how its Step ended: the decision alone, without a file or a process (journal 427).
- * @param {{ passed: boolean, refused: boolean, waits: boolean }} facts Step passed the pass, refused it on its work, or
- * left it waiting for the model, the account or the machine; none of the three when it could not judge it.
- */
-export function afterPass({ passed, refused, waits }) {
-  if (passed) return 'deliver';
-  if (refused) return 'relaunch';
-  return waits ? 'wait' : 'stop';
 }
 
 /**

@@ -1,0 +1,577 @@
+//! What the evidence desk makes of an answer, decided for every combination of what the registry and the texts say.
+//!
+//! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount to for an answer that
+//! cites any number of sources: it is verified only when the registry answered for each, and each is known, not
+//! retracted, and held by its own text. `main` is proved to write `specs.table` and nothing else.
+//! `rattle/tables/evidence_desk.tsv` is that output, and `tools/evidence/src/infrastructure/decisions.ts` reads each
+//! decision from there (docs/design/journal/427.md).
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// What came of asking the registry about an identifier.
+#[derive(Clone, Copy)]
+pub enum Lookup {
+    Unknown,
+    FoundIt,
+    /// It did not answer: nothing is concluded.
+    Unavailable,
+}
+
+/// Why an answer or one of its sources is refused.
+#[derive(Clone, Copy)]
+pub enum Reason {
+    AnswerInvalid,
+    AnswerIdMismatch,
+    QuestionUnknown,
+    DoiUnknown,
+    TitleMismatch,
+    Retracted,
+    SourceTextMissing,
+    TextNotOfDoi,
+    QuoteAbsent,
+    NoReason,
+}
+
+/// What is done with an answer before the registry is asked.
+#[derive(Clone, Copy)]
+pub enum Step {
+    /// Its rejection stands as it is.
+    Kept,
+    Dismissed,
+    Asked,
+}
+
+/// What becomes of an answer once the registry was asked.
+#[derive(Clone, Copy)]
+pub enum Verdict {
+    Verified,
+    Rejected,
+    /// The next run takes it again.
+    Deferred,
+}
+
+/// What the registry replied.
+#[derive(Clone, Copy)]
+pub struct Reply {
+    /// The address of the identifier is its own, not the one of another record.
+    askable: bool,
+    /// It has no such record.
+    absent: bool,
+    /// It gave a whole record, with a title.
+    titled: bool,
+}
+
+#[total]
+pub fn lookup(it: Reply) -> Lookup
+    ensures { result ≡ specs.lookup it }
+{
+    if !it.askable || it.absent {
+        return Lookup::Unknown;
+    }
+    if it.titled { Lookup::FoundIt } else { Lookup::Unavailable }
+}
+
+/// What an answer is by itself.
+#[derive(Clone, Copy)]
+pub struct Answer {
+    /// It follows the contract.
+    valid: bool,
+    /// The identifier that it holds is the one of its file.
+    own_id: bool,
+}
+
+#[total]
+pub fn identity(it: Answer) -> Reason
+    ensures { result ≡ specs.identity it }
+{
+    if !it.valid {
+        return Reason::AnswerInvalid;
+    }
+    if it.own_id { Reason::NoReason } else { Reason::AnswerIdMismatch }
+}
+
+/// What the ledger holds of its question.
+#[derive(Clone, Copy)]
+pub struct Ledger {
+    asked: bool,
+}
+
+#[total]
+pub fn question(it: Ledger) -> Reason
+    ensures { result ≡ specs.question it }
+{
+    if it.asked { Reason::NoReason } else { Reason::QuestionUnknown }
+}
+
+/// What the registry says of the source that an answer names.
+#[derive(Clone, Copy)]
+pub struct Record {
+    known: bool,
+    same_title: bool,
+}
+
+#[total]
+pub fn title(it: Record) -> Reason
+    ensures { result ≡ specs.title it }
+{
+    if !it.known {
+        return Reason::DoiUnknown;
+    }
+    if it.same_title { Reason::NoReason } else { Reason::TitleMismatch }
+}
+
+/// What it says of its retraction.
+#[derive(Clone, Copy)]
+pub struct Notice {
+    known: bool,
+    retracted: bool,
+}
+
+#[total]
+pub fn retraction(it: Notice) -> Reason
+    ensures { result ≡ specs.retraction it }
+{
+    if it.known && it.retracted { Reason::Retracted } else { Reason::NoReason }
+}
+
+/// What the text of the source is.
+#[derive(Clone, Copy)]
+pub struct Text {
+    /// It could be read.
+    read: bool,
+    known: bool,
+    /// It holds the title that the registry gives.
+    title_held: bool,
+}
+
+#[total]
+pub fn text(it: Text) -> Reason
+    ensures { result ≡ specs.text it }
+{
+    if !it.read {
+        return Reason::SourceTextMissing;
+    }
+    if it.known && !it.title_held { Reason::TextNotOfDoi } else { Reason::NoReason }
+}
+
+/// What it holds of the quote.
+#[derive(Clone, Copy)]
+pub struct Quote {
+    read: bool,
+    quote_held: bool,
+}
+
+#[total]
+pub fn quote(it: Quote) -> Reason
+    ensures { result ≡ specs.quote it }
+{
+    if it.read && !it.quote_held { Reason::QuoteAbsent } else { Reason::NoReason }
+}
+
+/// What is known of an answer before its sources are looked at.
+#[derive(Clone, Copy)]
+pub struct Before {
+    /// The answer and its texts are those of the rejection that it has already.
+    rejected_as_is: bool,
+    /// It has a reason of its own.
+    refused: bool,
+}
+
+#[total]
+pub fn step(it: Before) -> Step
+    ensures { result ≡ specs.step it }
+{
+    if it.rejected_as_is {
+        return Step::Kept;
+    }
+    if it.refused { Step::Dismissed } else { Step::Asked }
+}
+
+/// What is known of an answer once its sources were looked at.
+#[derive(Clone, Copy)]
+pub struct Checked {
+    /// The registry answered about every source.
+    answered: bool,
+    /// Each text, read again, is the one that was checked.
+    same_texts: bool,
+    /// No source has a reason to be refused.
+    sound: bool,
+}
+
+#[total]
+pub fn verdict(it: Checked) -> Verdict
+    ensures { result ≡ specs.verdict it }
+{
+    if !it.answered || !it.same_texts {
+        return Verdict::Deferred;
+    }
+    if it.sound { Verdict::Verified } else { Verdict::Rejected }
+}
+
+#[total]
+fn lookup_name(it: Lookup) -> &'static str
+    ensures { result.now ≡ specs.lookup_name it }
+{
+    match it {
+        Lookup::Unknown => "unknown",
+        Lookup::FoundIt => "found",
+        Lookup::Unavailable => "unavailable",
+    }
+}
+
+#[total]
+fn reason_name(it: Reason) -> &'static str
+    ensures { result.now ≡ specs.reason_name it }
+{
+    match it {
+        Reason::AnswerInvalid => "ANSWER_INVALID",
+        Reason::AnswerIdMismatch => "ANSWER_ID_MISMATCH",
+        Reason::QuestionUnknown => "QUESTION_UNKNOWN",
+        Reason::DoiUnknown => "DOI_UNKNOWN",
+        Reason::TitleMismatch => "TITLE_MISMATCH",
+        Reason::Retracted => "RETRACTED",
+        Reason::SourceTextMissing => "SOURCE_TEXT_MISSING",
+        Reason::TextNotOfDoi => "TEXT_NOT_OF_DOI",
+        Reason::QuoteAbsent => "QUOTE_ABSENT",
+        Reason::NoReason => "none",
+    }
+}
+
+#[total]
+fn step_name(it: Step) -> &'static str
+    ensures { result.now ≡ specs.step_name it }
+{
+    match it {
+        Step::Kept => "kept",
+        Step::Dismissed => "rejected",
+        Step::Asked => "asked",
+    }
+}
+
+#[total]
+fn verdict_name(it: Verdict) -> &'static str
+    ensures { result.now ≡ specs.verdict_name it }
+{
+    match it {
+        Verdict::Verified => "verified",
+        Verdict::Rejected => "rejected",
+        Verdict::Deferred => "deferred",
+    }
+}
+
+struct LookupTable;
+
+impl Decision for LookupTable {
+    ghost name = { specs.lookup_section.name };
+    ghost title = { specs.lookup_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.lookup_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "lookup\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "askable\tabsent\ttitled\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        lookup_name(lookup(Reply {
+            askable: cells[0],
+            absent: cells[1],
+            titled: cells[2],
+        }))
+    }
+}
+
+struct IdentityTable;
+
+impl Decision for IdentityTable {
+    ghost name = { specs.identity_section.name };
+    ghost title = { specs.identity_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.identity_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "identity\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "valid\town_id\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        reason_name(identity(Answer {
+            valid: cells[0],
+            own_id: cells[1],
+        }))
+    }
+}
+
+struct QuestionTable;
+
+impl Decision for QuestionTable {
+    ghost name = { specs.question_section.name };
+    ghost title = { specs.question_section.title };
+    ghost columns = { 1 };
+    ghost answer = { specs.question_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "question\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "asked\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        1
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        reason_name(question(Ledger {
+            asked: cells[0],
+        }))
+    }
+}
+
+struct TitleTable;
+
+impl Decision for TitleTable {
+    ghost name = { specs.title_section.name };
+    ghost title = { specs.title_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.title_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "title\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "known\tsame_title\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        reason_name(title(Record {
+            known: cells[0],
+            same_title: cells[1],
+        }))
+    }
+}
+
+struct RetractionTable;
+
+impl Decision for RetractionTable {
+    ghost name = { specs.retraction_section.name };
+    ghost title = { specs.retraction_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.retraction_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "retraction\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "known\tretracted\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        reason_name(retraction(Notice {
+            known: cells[0],
+            retracted: cells[1],
+        }))
+    }
+}
+
+struct TextTable;
+
+impl Decision for TextTable {
+    ghost name = { specs.text_section.name };
+    ghost title = { specs.text_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.text_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "text\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "read\tknown\ttitle_held\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        reason_name(text(Text {
+            read: cells[0],
+            known: cells[1],
+            title_held: cells[2],
+        }))
+    }
+}
+
+struct QuoteTable;
+
+impl Decision for QuoteTable {
+    ghost name = { specs.quote_section.name };
+    ghost title = { specs.quote_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.quote_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "quote\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "read\tquote_held\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        reason_name(quote(Quote {
+            read: cells[0],
+            quote_held: cells[1],
+        }))
+    }
+}
+
+struct StepTable;
+
+impl Decision for StepTable {
+    ghost name = { specs.step_section.name };
+    ghost title = { specs.step_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.step_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "step\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "rejected_as_is\trefused\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        step_name(step(Before {
+            rejected_as_is: cells[0],
+            refused: cells[1],
+        }))
+    }
+}
+
+struct VerdictTable;
+
+impl Decision for VerdictTable {
+    ghost name = { specs.verdict_section.name };
+    ghost title = { specs.verdict_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.verdict_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "verdict\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "answered\tsame_texts\tsound\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        verdict_name(verdict(Checked {
+            answered: cells[0],
+            same_texts: cells[1],
+            sound: cells[2],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<LookupTable>(&mut text);
+    push_table::<IdentityTable>(&mut text);
+    push_table::<QuestionTable>(&mut text);
+    push_table::<TitleTable>(&mut text);
+    push_table::<RetractionTable>(&mut text);
+    push_table::<TextTable>(&mut text);
+    push_table::<QuoteTable>(&mut text);
+    push_table::<StepTable>(&mut text);
+    push_table::<VerdictTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

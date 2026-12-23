@@ -1,3 +1,4 @@
+import { provedIn } from '@architect-os/sandbox/proved-decisions';
 import { lookAnswer, trialAnswer, type Finding, type TrialFacts } from '../domain/finding.js';
 import { defectOf } from '../domain/replay.js';
 import { detectLimit, type Runner, type Timed } from './replay.js';
@@ -42,6 +43,7 @@ const broken = (why: string): Finding => ({ outcome: 'unproven', why });
  */
 export class MutantJudge {
   private readonly controls = new Map<string, Timed>();
+  private readonly decide = provedIn('mutant_finding');
 
   constructor(
     private readonly workspace: Workspace,
@@ -57,7 +59,7 @@ export class MutantJudge {
       this.runner.discover(tests, bound),
     );
     const { selectionFailure } = seen.result;
-    const next = lookAnswer({
+    const next = lookAnswer(this.decide, {
       passes: defectOf(seen.result, trial.scenarios.length) === null,
       selected: selectionFailure === undefined,
       several: trial.scenarios.length > 1,
@@ -94,12 +96,12 @@ export class MutantJudge {
     const defect = defectOf(ran.result, scenarios.length);
     let facts: TrialFacts = { passes: defect === null, failed: defect?.failed === true };
     let why: string | undefined;
-    if (trialAnswer(facts) === 'control') {
+    if (trialAnswer(this.decide, facts) === 'control') {
       const refused = defectOf((await this.control(trial, scenarios, limit)).result, scenarios.length);
       why = `témoin : ${refused?.why}`;
       facts = { ...facts, controlled: true, sound: refused === null };
     }
-    if (trialAnswer(facts) === 'recheck') {
+    if (trialAnswer(this.decide, facts) === 'recheck') {
       const fresh = await this.timed(trial, 'recheck', scenarios, limit, (tests, bound) =>
         this.runner.run(tests, bound),
       );
@@ -107,7 +109,7 @@ export class MutantJudge {
       why = `témoin après coup : ${refused?.why}`;
       facts = { ...facts, rechecked: true, stillSound: refused === null };
     }
-    const outcome = trialAnswer(facts);
+    const outcome = trialAnswer(this.decide, facts);
     if (outcome === 'passes') return { outcome };
     if (outcome === 'unproven') return broken(why as string);
     const failed = ran.witness === undefined ? null : [ran.witness];

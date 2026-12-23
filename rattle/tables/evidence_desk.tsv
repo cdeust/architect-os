@@ -1,0 +1,55 @@
+lookup	askable	absent	titled	answer
+lookup	0	0	0	unknown
+lookup	0	0	1	unknown
+lookup	0	1	0	unknown
+lookup	0	1	1	unknown
+lookup	1	0	0	unavailable
+lookup	1	0	1	found
+lookup	1	1	0	unknown
+lookup	1	1	1	unknown
+identity	valid	own_id	answer
+identity	0	0	ANSWER_INVALID
+identity	0	1	ANSWER_INVALID
+identity	1	0	ANSWER_ID_MISMATCH
+identity	1	1	none
+question	asked	answer
+question	0	QUESTION_UNKNOWN
+question	1	none
+title	known	same_title	answer
+title	0	0	DOI_UNKNOWN
+title	0	1	DOI_UNKNOWN
+title	1	0	TITLE_MISMATCH
+title	1	1	none
+retraction	known	retracted	answer
+retraction	0	0	none
+retraction	0	1	none
+retraction	1	0	none
+retraction	1	1	RETRACTED
+text	read	known	title_held	answer
+text	0	0	0	SOURCE_TEXT_MISSING
+text	0	0	1	SOURCE_TEXT_MISSING
+text	0	1	0	SOURCE_TEXT_MISSING
+text	0	1	1	SOURCE_TEXT_MISSING
+text	1	0	0	none
+text	1	0	1	none
+text	1	1	0	TEXT_NOT_OF_DOI
+text	1	1	1	none
+quote	read	quote_held	answer
+quote	0	0	none
+quote	0	1	none
+quote	1	0	QUOTE_ABSENT
+quote	1	1	none
+step	rejected_as_is	refused	answer
+step	0	0	asked
+step	0	1	rejected
+step	1	0	kept
+step	1	1	kept
+verdict	answered	same_texts	sound	answer
+verdict	0	0	0	deferred
+verdict	0	0	1	deferred
+verdict	0	1	0	deferred
+verdict	0	1	1	deferred
+verdict	1	0	0	deferred
+verdict	1	0	1	deferred
+verdict	1	1	0	rejected
+verdict	1	1	1	verified

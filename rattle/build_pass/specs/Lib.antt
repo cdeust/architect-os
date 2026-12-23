@@ -1,0 +1,226 @@
+-- What becomes of a pass of the Build: how it stops, what follows it, and what a later attempt does with it.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.build_pass.types use
+    AccountRefused, Another, Begin, CostLimit, CostUnknown, Deliver, Ended, Found, GoOn,
+    HostUnavailable, Judged, Kept, ModelUnavailable, Next, NoPause, NoProgress, PassLimit, Pause,
+    PlayedAgain, Refuse, Relaunch, Resumes, Serves, Spent, Start, StartsOver, Stop, Stopped, TakeUp,
+    TimeSpent, Turn, Use, Wait
+from Rattle.row_rules.specs use Everywhere
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+abbrev pub pause : Stopped → Pause
+pause it = cond it.host_failed HostUnavailable (cond it.finished NoPause of_others) where
+  of_others : Pause
+  of_others =
+      cond it.model_away ModelUnavailable
+        (cond it.account_refused AccountRefused (cond it.machine_ended TimeSpent NoPause))
+
+abbrev pub start : Found → Start
+start it = cond it.same_pass (cond it.same_work Resumes StartsOver) StartsOver
+
+abbrev pub use_of : Kept → Use
+use_of it = cond it.same_input (cond it.whole Serves PlayedAgain) PlayedAgain
+
+-- There is no number of passes here: they go on while each does better, unless the operator wrote a limit.
+abbrev pub next : Judged → Next
+next it = cond it.first by_limit (cond it.changed (cond it.better by_limit NoProgress) NoProgress) where
+  by_limit : Next
+  by_limit =
+      cond it.passes_spent PassLimit
+        (cond it.cost_unknown CostUnknown (cond it.cost_spent CostLimit Another))
+
+abbrev pub turn : Ended → Turn
+turn it = cond it.passed Deliver (cond it.refused Relaunch (cond it.waits Wait Stop))
+
+abbrev pub take_up : Spent → TakeUp
+take_up it = cond it.paid (cond it.kept GoOn (cond it.person Begin Refuse)) Begin
+
+-- ---- The passes of a Build, of any number
+
+abbrev pub is_followed : Judged → Bool
+is_followed it =
+    elim (next it)
+    [ Another ↦ true | NoProgress ↦ false | PassLimit ↦ false | CostUnknown ↦ false | CostLimit ↦ false ]
+
+-- A pass that is not the first did better than all of those before it, by a change.
+abbrev pub advances : Judged → Bool
+advances it = cond it.first true (cond it.changed it.better false)
+
+-- The refused passes that led to one more: each of them was followed.
+abbrev pub Played : List Judged → Type 0
+Played passes = Everywhere is_followed passes
+
+-- ---- The table
+
+abbrev pub pause_name : Pause → List ℕ
+pause_name HostUnavailable = ascii "STEP_HOST_UNAVAILABLE"
+pause_name ModelUnavailable = ascii "STEP_MODEL_UNAVAILABLE"
+pause_name AccountRefused = ascii "STEP_ACCOUNT_REFUSED"
+pause_name TimeSpent = ascii "STEP_TIME_SPENT"
+pause_name NoPause = ascii "none"
+
+abbrev pub start_name : Start → List ℕ
+start_name Resumes = ascii "resumes"
+start_name StartsOver = ascii "starts_over"
+
+abbrev pub use_name : Use → List ℕ
+use_name Serves = ascii "serves"
+use_name PlayedAgain = ascii "played_again"
+
+abbrev pub next_name : Next → List ℕ
+next_name Another = ascii "another"
+next_name NoProgress = ascii "STEP_NEXT_NO_PROGRESS"
+next_name PassLimit = ascii "STEP_NEXT_PASS_LIMIT"
+next_name CostUnknown = ascii "STEP_NEXT_COST_UNKNOWN"
+next_name CostLimit = ascii "STEP_NEXT_COST_LIMIT"
+
+abbrev pub turn_name : Turn → List ℕ
+turn_name Deliver = ascii "deliver"
+turn_name Relaunch = ascii "relaunch"
+turn_name Wait = ascii "wait"
+turn_name Stop = ascii "stop"
+
+abbrev pub take_up_name : TakeUp → List ℕ
+take_up_name Begin = ascii "start"
+take_up_name GoOn = ascii "resume"
+take_up_name Refuse = ascii "refuse"
+
+abbrev pub pause_cells : Stopped → List Bool
+pause_cells it =
+    [ it.host_failed, it.finished, it.model_away, it.account_refused, it.machine_ended ]
+
+abbrev pub pause_of : (cells : List Bool) → Stopped
+pause_of cells = record {
+  host_failed = get_or cells 0 false;
+  finished = get_or cells 1 false;
+  model_away = get_or cells 2 false;
+  account_refused = get_or cells 3 false;
+  machine_ended = get_or cells 4 false;
+}
+
+abbrev pub pause_answer : (cells : List Bool) → List ℕ
+pause_answer cells = pause_name (pause (pause_of cells))
+
+abbrev pub pause_section : Section
+pause_section = record {
+  name = ascii "pause\t";
+  title = ascii "host_failed\tfinished\tmodel_away\taccount_refused\tmachine_ended\tanswer";
+  columns = 5;
+  answer = pause_answer;
+}
+
+abbrev pub start_cells : Found → List Bool
+start_cells it = [ it.same_pass, it.same_work ]
+
+abbrev pub start_of : (cells : List Bool) → Found
+start_of cells = record {
+  same_pass = get_or cells 0 false;
+  same_work = get_or cells 1 false;
+}
+
+abbrev pub start_answer : (cells : List Bool) → List ℕ
+start_answer cells = start_name (start (start_of cells))
+
+abbrev pub start_section : Section
+start_section = record {
+  name = ascii "start\t";
+  title = ascii "same_pass\tsame_work\tanswer";
+  columns = 2;
+  answer = start_answer;
+}
+
+abbrev pub use_of_cells : Kept → List Bool
+use_of_cells it = [ it.same_input, it.whole ]
+
+abbrev pub use_of_of : (cells : List Bool) → Kept
+use_of_of cells = record {
+  same_input = get_or cells 0 false;
+  whole = get_or cells 1 false;
+}
+
+abbrev pub use_of_answer : (cells : List Bool) → List ℕ
+use_of_answer cells = use_name (use_of (use_of_of cells))
+
+abbrev pub use_of_section : Section
+use_of_section = record {
+  name = ascii "use_of\t";
+  title = ascii "same_input\twhole\tanswer";
+  columns = 2;
+  answer = use_of_answer;
+}
+
+abbrev pub next_cells : Judged → List Bool
+next_cells it = [ it.first, it.changed, it.better, it.passes_spent, it.cost_unknown, it.cost_spent ]
+
+abbrev pub next_of : (cells : List Bool) → Judged
+next_of cells = record {
+  first = get_or cells 0 false;
+  changed = get_or cells 1 false;
+  better = get_or cells 2 false;
+  passes_spent = get_or cells 3 false;
+  cost_unknown = get_or cells 4 false;
+  cost_spent = get_or cells 5 false;
+}
+
+abbrev pub next_answer : (cells : List Bool) → List ℕ
+next_answer cells = next_name (next (next_of cells))
+
+abbrev pub next_section : Section
+next_section = record {
+  name = ascii "next\t";
+  title = ascii "first\tchanged\tbetter\tpasses_spent\tcost_unknown\tcost_spent\tanswer";
+  columns = 6;
+  answer = next_answer;
+}
+
+abbrev pub turn_cells : Ended → List Bool
+turn_cells it = [ it.passed, it.refused, it.waits ]
+
+abbrev pub turn_of : (cells : List Bool) → Ended
+turn_of cells = record {
+  passed = get_or cells 0 false;
+  refused = get_or cells 1 false;
+  waits = get_or cells 2 false;
+}
+
+abbrev pub turn_answer : (cells : List Bool) → List ℕ
+turn_answer cells = turn_name (turn (turn_of cells))
+
+abbrev pub turn_section : Section
+turn_section = record {
+  name = ascii "turn\t";
+  title = ascii "passed\trefused\twaits\tanswer";
+  columns = 3;
+  answer = turn_answer;
+}
+
+abbrev pub take_up_cells : Spent → List Bool
+take_up_cells it = [ it.paid, it.kept, it.person ]
+
+abbrev pub take_up_of : (cells : List Bool) → Spent
+take_up_of cells = record {
+  paid = get_or cells 0 false;
+  kept = get_or cells 1 false;
+  person = get_or cells 2 false;
+}
+
+abbrev pub take_up_answer : (cells : List Bool) → List ℕ
+take_up_answer cells = take_up_name (take_up (take_up_of cells))
+
+abbrev pub take_up_section : Section
+take_up_section = record {
+  name = ascii "take_up\t";
+  title = ascii "paid\tkept\tperson\tanswer";
+  columns = 3;
+  answer = take_up_answer;
+}
+
+abbrev pub table : List ℕ
+table =
+    tables
+      [ pause_section, start_section, use_of_section, next_section, turn_section, take_up_section ]

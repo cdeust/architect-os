@@ -1,17 +1,19 @@
 // Une passe que rien n'a jugée et qui ne peut pas finir maintenant (journal 427) : le fournisseur ne sert pas les
 // sessions (limite du compte, surcharge, panne), il refuse le compte, l'hôte ne peut pas démarrer un processus isolé, ou
-// la machine est reprise. Ce n'est pas une
-// passe refusée : rien n'est publié ni commité. Ce qu'elle a fini est gardé, avec le travail que la construction a
-// laissé, et la même passe, relancée, reprend là : aucune session finie n'est payée deux fois.
+// la machine est reprise. Ce n'est pas une passe refusée : rien n'est publié ni commité. Ce qu'elle a fini est gardé,
+// avec le travail que la construction a laissé, et la même passe, relancée, reprend là : aucune session finie n'est payée
+// deux fois.
 //
-// Ce module tient les règles : ce qui met une passe en pause (`pausing`), ce qu'elle garde et relit (`once`, le port
-// `PassJournal`), et ce que la construction reprise reçoit. Le travail lui-même est mis de côté par `pass-commit.ts`.
+// Ce module lit les faits d'un arrêt (`pausing`), garde et relit ce que la passe a fini (`once`, le port `PassJournal`),
+// et écrit ce que la construction reprise reçoit. Ce que ces faits décident est prouvé (`proved-decisions.ts`). Le
+// travail lui-même est mis de côté par `pass-commit.ts`.
 // L'adaptateur des fichiers est `pass-journal-file.ts` ; un même contrat les joue (pass-journal.feature).
 import { z } from 'zod';
 import type { StepSession } from './builder.js';
 import { findWrittenCredential } from './credential-shapes.js';
 import { measureSession, type SessionMeasure } from './measure.js';
 import { SandboxError } from './port.js';
+import { pauseOf, stillServes, takesUp } from './proved-decisions.js';
 import { sessionWait } from './session-incident.js';
 import type { StepCheck } from './step-checks.js';
 import { pauseCodes, recordedSessionSchema, sha256, type PauseCode, type StepRecord } from './step-record.js';
@@ -35,38 +37,6 @@ export class StepPaused extends Error {
   ) {
     super(reason === undefined ? code : `${code}: ${reason}`);
   }
-}
-
-/** Ce qui a arrêté une session ou un contrôle, par oui ou par non. */
-export interface StopFacts {
-  /** L'hôte n'a pas pu démarrer le processus. */
-  readonly hostFailed: boolean;
-  /** Il a abouti. */
-  readonly finished: boolean;
-  /** L'API ne sert plus de modèle pour l'instant. */
-  readonly modelAway: boolean;
-  /** Elle refuse le compte. */
-  readonly accountRefused: boolean;
-  /** La fin de la machine l'a arrêté avant sa propre limite, ou ne lui laissait plus de temps. */
-  readonly machineEnded: boolean;
-}
-
-/**
- * La pause que ces faits demandent, ou `undefined` : la passe continue, ou c'est son travail qui est refusé. La décision
- * seule, sans lecture ni processus (journal 427).
- */
-export function pauseOf({
-  hostFailed = false,
-  finished = false,
-  modelAway = false,
-  accountRefused = false,
-  machineEnded = false,
-}: Partial<StopFacts>): PauseCode | undefined {
-  if (hostFailed) return 'STEP_HOST_UNAVAILABLE';
-  if (finished) return undefined;
-  if (modelAway) return 'STEP_MODEL_UNAVAILABLE';
-  if (accountRefused) return 'STEP_ACCOUNT_REFUSED';
-  return machineEnded ? 'STEP_TIME_SPENT' : undefined;
 }
 
 /**
@@ -173,20 +143,6 @@ export interface PassJournal {
   /** La passe est publiée : il n'y a plus rien à reprendre. */
   close(): void;
 }
-
-/**
- * Une passe reprend-elle une pause ? Seulement si c'est la même passe (`passIdentity`), et si le worktree garde le travail
- * que cette pause a mis de côté. La décision seule, sans lecture (journal 427).
- */
-export const takesUp = (pause: { readonly samePass: boolean; readonly sameWork: boolean }): boolean =>
-  pause.samePass && pause.sameWork;
-
-/**
- * Ce qu'une session ou un contrôle a rendu avant la pause vaut-il encore ? Seulement s'il vient des mêmes entrées, et si
- * sa forme est entière. La décision seule, sans lecture (journal 427).
- */
-export const stillServes = (kept: { readonly sameInput: boolean; readonly whole: boolean }): boolean =>
-  kept.sameInput && kept.whole;
 
 /**
  * Ouvre le journal de la passe `step`. `identity` est ce qui fait que deux lancements sont la même passe

@@ -1,0 +1,505 @@
+//! What becomes of a pass of the Build, decided for every combination of what the host knows of it.
+//!
+//! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount to: a pass waits
+//! only for what is not its work, a pass that moved nothing is never followed, and no program pays twice for the same
+//! work. `main` is proved to write `specs.table` and nothing else. `rattle/tables/build_pass.tsv` is that output, and
+//! `packages/sandbox/src/proved-decisions.ts` reads each decision from there (docs/design/journal/427.md).
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// What a pass that stopped is waiting for.
+#[derive(Clone, Copy)]
+pub enum Pause {
+    HostUnavailable,
+    ModelUnavailable,
+    /// A person restores the access or the payment.
+    AccountRefused,
+    TimeSpent,
+    /// The pass goes on, and is judged on its work.
+    NoPause,
+}
+
+/// Where a pass starts from.
+#[derive(Clone, Copy)]
+pub enum Start {
+    /// What it had done is there: it goes on.
+    Resumes,
+    StartsOver,
+}
+
+/// What a session or a check gave before the pause is worth.
+#[derive(Clone, Copy)]
+pub enum Use {
+    Serves,
+    PlayedAgain,
+}
+
+/// What follows a pass that was refused, or why nothing does.
+#[derive(Clone, Copy)]
+pub enum Next {
+    /// Another pass starts from its commit.
+    Another,
+    NoProgress,
+    PassLimit,
+    CostUnknown,
+    CostLimit,
+}
+
+/// What the job of a hosted Build does once a pass ended.
+#[derive(Clone, Copy)]
+pub enum Turn {
+    Deliver,
+    Relaunch,
+    /// It keeps the passes and the pause for a later attempt.
+    Wait,
+    /// A person looks at it.
+    Stop,
+}
+
+/// What an attempt does with the paid sessions of its run.
+#[derive(Clone, Copy)]
+pub enum TakeUp {
+    Begin,
+    GoOn,
+    /// What was paid for is lost, and nobody asked to pay again.
+    Refuse,
+}
+
+/// What is known of a session or a check that stopped, or of one that would start.
+#[derive(Clone, Copy)]
+pub struct Stopped {
+    /// The host could not start its process.
+    host_failed: bool,
+    /// It went to its end, and its work can be judged.
+    finished: bool,
+    /// The provider answers that no model is available now, or that the limit of the account is reached.
+    model_away: bool,
+    /// It refuses the account.
+    account_refused: bool,
+    /// The time of the machine is over before the time it was given.
+    machine_ended: bool,
+}
+
+#[total]
+pub fn pause(it: Stopped) -> Pause
+    ensures { result ≡ specs.pause it }
+{
+    if it.host_failed {
+        return Pause::HostUnavailable;
+    }
+    if it.finished {
+        return Pause::NoPause;
+    }
+    if it.model_away {
+        return Pause::ModelUnavailable;
+    }
+    if it.account_refused {
+        return Pause::AccountRefused;
+    }
+    if it.machine_ended { Pause::TimeSpent } else { Pause::NoPause }
+}
+
+/// The pause that a pass finds when it starts.
+#[derive(Clone, Copy)]
+pub struct Found {
+    /// It is one of this very pass: its commit, its inputs and its launcher.
+    same_pass: bool,
+    /// The working tree holds the work that this pause put aside.
+    same_work: bool,
+}
+
+#[total]
+pub fn start(it: Found) -> Start
+    ensures { result ≡ specs.start it }
+{
+    if it.same_pass && it.same_work { Start::Resumes } else { Start::StartsOver }
+}
+
+/// What a session or a check gave before the pause.
+#[derive(Clone, Copy)]
+pub struct Kept {
+    /// It was given what it would be given now.
+    same_input: bool,
+    whole: bool,
+}
+
+#[total]
+pub fn use_of(it: Kept) -> Use
+    ensures { result ≡ specs.use_of it }
+{
+    if it.same_input && it.whole { Use::Serves } else { Use::PlayedAgain }
+}
+
+/// What is known of a pass that was refused on its work.
+#[derive(Clone, Copy)]
+pub struct Judged {
+    /// The build had not heard of a refusal yet.
+    first: bool,
+    /// It changed something.
+    changed: bool,
+    /// It went further than each pass before it, or as far with less left open.
+    better: bool,
+    /// The passes that the operator allows are played.
+    passes_spent: bool,
+    /// The operator set a cost, and the cost of a session is not known.
+    cost_unknown: bool,
+    /// The cost that the operator allows is reached.
+    cost_spent: bool,
+}
+
+#[total]
+pub fn next(it: Judged) -> Next
+    ensures { result ≡ specs.next it }
+{
+    if !it.first && !(it.changed && it.better) {
+        return Next::NoProgress;
+    }
+    if it.passes_spent {
+        return Next::PassLimit;
+    }
+    if it.cost_unknown {
+        return Next::CostUnknown;
+    }
+    if it.cost_spent { Next::CostLimit } else { Next::Another }
+}
+
+/// How Step ended a pass in the job of a hosted Build.
+#[derive(Clone, Copy)]
+pub struct Ended {
+    passed: bool,
+    /// On its work.
+    refused: bool,
+    /// It left a pause.
+    waits: bool,
+}
+
+#[total]
+pub fn turn(it: Ended) -> Turn
+    ensures { result ≡ specs.turn it }
+{
+    if it.passed {
+        return Turn::Deliver;
+    }
+    if it.refused {
+        return Turn::Relaunch;
+    }
+    if it.waits { Turn::Wait } else { Turn::Stop }
+}
+
+/// What the attempts of a run did before this one.
+#[derive(Clone, Copy)]
+pub struct Spent {
+    /// One of them started the paid sessions.
+    paid: bool,
+    /// What the last of them had done is here.
+    kept: bool,
+    /// A person asked for this attempt, not a program.
+    person: bool,
+}
+
+#[total]
+pub fn take_up(it: Spent) -> TakeUp
+    ensures { result ≡ specs.take_up it }
+{
+    if !it.paid {
+        return TakeUp::Begin;
+    }
+    if it.kept {
+        return TakeUp::GoOn;
+    }
+    if it.person { TakeUp::Begin } else { TakeUp::Refuse }
+}
+
+#[total]
+fn pause_name(it: Pause) -> &'static str
+    ensures { result.now ≡ specs.pause_name it }
+{
+    match it {
+        Pause::HostUnavailable => "STEP_HOST_UNAVAILABLE",
+        Pause::ModelUnavailable => "STEP_MODEL_UNAVAILABLE",
+        Pause::AccountRefused => "STEP_ACCOUNT_REFUSED",
+        Pause::TimeSpent => "STEP_TIME_SPENT",
+        Pause::NoPause => "none",
+    }
+}
+
+#[total]
+fn start_name(it: Start) -> &'static str
+    ensures { result.now ≡ specs.start_name it }
+{
+    match it {
+        Start::Resumes => "resumes",
+        Start::StartsOver => "starts_over",
+    }
+}
+
+#[total]
+fn use_name(it: Use) -> &'static str
+    ensures { result.now ≡ specs.use_name it }
+{
+    match it {
+        Use::Serves => "serves",
+        Use::PlayedAgain => "played_again",
+    }
+}
+
+#[total]
+fn next_name(it: Next) -> &'static str
+    ensures { result.now ≡ specs.next_name it }
+{
+    match it {
+        Next::Another => "another",
+        Next::NoProgress => "STEP_NEXT_NO_PROGRESS",
+        Next::PassLimit => "STEP_NEXT_PASS_LIMIT",
+        Next::CostUnknown => "STEP_NEXT_COST_UNKNOWN",
+        Next::CostLimit => "STEP_NEXT_COST_LIMIT",
+    }
+}
+
+#[total]
+fn turn_name(it: Turn) -> &'static str
+    ensures { result.now ≡ specs.turn_name it }
+{
+    match it {
+        Turn::Deliver => "deliver",
+        Turn::Relaunch => "relaunch",
+        Turn::Wait => "wait",
+        Turn::Stop => "stop",
+    }
+}
+
+#[total]
+fn take_up_name(it: TakeUp) -> &'static str
+    ensures { result.now ≡ specs.take_up_name it }
+{
+    match it {
+        TakeUp::Begin => "start",
+        TakeUp::GoOn => "resume",
+        TakeUp::Refuse => "refuse",
+    }
+}
+
+struct PauseTable;
+
+impl Decision for PauseTable {
+    ghost name = { specs.pause_section.name };
+    ghost title = { specs.pause_section.title };
+    ghost columns = { 5 };
+    ghost answer = { specs.pause_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "pause\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "host_failed\tfinished\tmodel_away\taccount_refused\tmachine_ended\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        5
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        pause_name(pause(Stopped {
+            host_failed: cells[0],
+            finished: cells[1],
+            model_away: cells[2],
+            account_refused: cells[3],
+            machine_ended: cells[4],
+        }))
+    }
+}
+
+struct StartTable;
+
+impl Decision for StartTable {
+    ghost name = { specs.start_section.name };
+    ghost title = { specs.start_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.start_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "start\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "same_pass\tsame_work\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        start_name(start(Found {
+            same_pass: cells[0],
+            same_work: cells[1],
+        }))
+    }
+}
+
+struct UseOfTable;
+
+impl Decision for UseOfTable {
+    ghost name = { specs.use_of_section.name };
+    ghost title = { specs.use_of_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.use_of_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "use_of\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "same_input\twhole\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        use_name(use_of(Kept {
+            same_input: cells[0],
+            whole: cells[1],
+        }))
+    }
+}
+
+struct NextTable;
+
+impl Decision for NextTable {
+    ghost name = { specs.next_section.name };
+    ghost title = { specs.next_section.title };
+    ghost columns = { 6 };
+    ghost answer = { specs.next_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "next\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "first\tchanged\tbetter\tpasses_spent\tcost_unknown\tcost_spent\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        6
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        next_name(next(Judged {
+            first: cells[0],
+            changed: cells[1],
+            better: cells[2],
+            passes_spent: cells[3],
+            cost_unknown: cells[4],
+            cost_spent: cells[5],
+        }))
+    }
+}
+
+struct TurnTable;
+
+impl Decision for TurnTable {
+    ghost name = { specs.turn_section.name };
+    ghost title = { specs.turn_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.turn_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "turn\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "passed\trefused\twaits\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        turn_name(turn(Ended {
+            passed: cells[0],
+            refused: cells[1],
+            waits: cells[2],
+        }))
+    }
+}
+
+struct TakeUpTable;
+
+impl Decision for TakeUpTable {
+    ghost name = { specs.take_up_section.name };
+    ghost title = { specs.take_up_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.take_up_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "take_up\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "paid\tkept\tperson\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        take_up_name(take_up(Spent {
+            paid: cells[0],
+            kept: cells[1],
+            person: cells[2],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<PauseTable>(&mut text);
+    push_table::<StartTable>(&mut text);
+    push_table::<UseOfTable>(&mut text);
+    push_table::<NextTable>(&mut text);
+    push_table::<TurnTable>(&mut text);
+    push_table::<TakeUpTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

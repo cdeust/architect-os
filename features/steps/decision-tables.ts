@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
-import { afterRefusal } from '../../packages/sandbox/src/refusal-items.js';
-import { incidentOf } from '../../packages/sandbox/src/session-incident.js';
-import { pauseOf, stillServes, takesUp } from '../../packages/sandbox/src/paused-pass.js';
+import {
+  afterPass,
+  afterRefusal,
+  incidentOf,
+  pauseOf,
+  provedIn,
+  stillServes,
+  takesUp,
+  takeUpOf,
+} from '../../packages/sandbox/src/proved-decisions.js';
 import { asksTrial, holdsLauncher } from '../../tools/deliver/src/domain/trial.js';
 import {
   afterRegistry,
@@ -16,32 +23,37 @@ import { Then } from './helpers.js';
 type Facts = Readonly<Record<string, boolean>>;
 type Decide = (facts: Facts) => unknown;
 
-/** The decisions of TypeScript, by their name: each takes the facts its table names, and no other. */
+/** `ask` with the decisions of `program`, as the component that asks it is given them. */
+const of =
+  <Asked>(program: string, ask: (decide: ReturnType<typeof provedIn>, facts: Asked) => unknown) =>
+  (facts: Asked) =>
+    ask(provedIn(program), facts);
+
+/** What the code asks of the programs of `rattle/`, by its name: each takes the facts its table names, and no other. */
 const decisions: Readonly<Record<string, (facts: never) => unknown>> = {
+  afterPass,
   afterRefusal,
-  afterRegistry,
-  answerRefusals,
-  asksTrial,
-  beforeRegistry,
-  holdsLauncher,
+  afterRegistry: of('evidence_desk', afterRegistry),
+  answerRefusals: of('evidence_desk', answerRefusals),
+  asksTrial: of('delivery', asksTrial),
+  beforeRegistry: of('evidence_desk', beforeRegistry),
+  holdsLauncher: of('delivery', holdsLauncher),
   incidentOf,
-  joinAnswer,
-  leftOf,
-  lookAnswer,
+  joinAnswer: of('mutant_finding', joinAnswer),
+  leftOf: of('mutant_finding', leftOf),
+  lookAnswer: of('mutant_finding', lookAnswer),
   pauseOf,
-  registryAnswer,
-  sourceRefusals,
+  registryAnswer: of('evidence_desk', registryAnswer),
+  sourceRefusals: of('evidence_desk', sourceRefusals),
   stillServes,
   takesUp,
-  trialAnswer,
+  takeUpOf,
+  trialAnswer: of('mutant_finding', trialAnswer),
 };
 
-/** The one of `name`; the ones of the scripts are read from their files, which are JavaScript. */
-async function decisionOf(name: string): Promise<Decide> {
-  if (name in decisions) return decisions[name] as Decide;
-  const file = { afterPass: 'run-hosted-build', takeUpOf: 'stage-resume' }[name];
-  assert.ok(file, 'no decision ' + name);
-  return ((await import(new URL('../../scripts/' + file + '.mjs', import.meta.url).href)) as never)[name];
+function decisionOf(name: string): Decide {
+  assert.ok(name in decisions, 'no decision ' + name);
+  return decisions[name] as Decide;
 }
 
 /** Every combination of yes and no for `names`. */
@@ -77,14 +89,14 @@ function holds(decide: Decide, table: string[][], expected: (answers: readonly s
 
 const ANSWERS: Readonly<Record<string, unknown>> = { yes: true, no: false, nothing: undefined };
 
-Then('the decision {word} is, for every yes and no:', async (name: string, table: { raw(): string[][] }) => {
-  holds(await decisionOf(name), table.raw(), (answers) => {
+Then('the decision {word} is, for every yes and no:', (name: string, table: { raw(): string[][] }) => {
+  holds(decisionOf(name), table.raw(), (answers) => {
     assert.equal(answers.length, 1, 'one row for each combination');
     const [answer] = answers as [string];
     return answer in ANSWERS ? ANSWERS[answer] : answer;
   });
 });
 
-Then('the codes of {word} are, for every yes and no:', async (name: string, table: { raw(): string[][] }) => {
-  holds(await decisionOf(name), table.raw(), (answers) => answers);
+Then('the codes of {word} are, for every yes and no:', (name: string, table: { raw(): string[][] }) => {
+  holds(decisionOf(name), table.raw(), (answers) => answers);
 });

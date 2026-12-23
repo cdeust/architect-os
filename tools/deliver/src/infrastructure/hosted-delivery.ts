@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import { provedIn } from '@architect-os/sandbox/proved-decisions';
 import { z } from 'zod';
 import type { Gate, GateVerdict } from '../domain/ports.js';
 import type { Target } from '../domain/target.js';
@@ -111,7 +112,7 @@ export class HostedRepository extends GitRepository {
     const same = main === destination;
     const descends = main !== undefined && !same && this.isAncestor(destination, main);
     if (
-      !holdsLauncher({ read: main !== undefined, same, descends }) ||
+      !holdsLauncher(provedIn('delivery'), { read: main !== undefined, same, descends }) ||
       !isDeepStrictEqual([this.head(), this.remoteHead(branch)], [hash, head])
     )
       throw new Error();

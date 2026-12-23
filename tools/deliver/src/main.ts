@@ -5,6 +5,7 @@ import { join, isAbsolute, sep } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { parseIntent, IntentRefusal } from '@architect-os/contracts';
 import { isStepName, readIntentFile, loadIntentForm, IntentFileRefusal } from '@architect-os/sandbox';
+import { provedIn } from '@architect-os/sandbox/proved-decisions';
 import { hasAdmittedRun } from '@architect-os/sandbox/runtime-context';
 import { proposeIntent } from './application/propose-intent.js';
 import { fileURLToPath } from 'node:url';
@@ -209,6 +210,7 @@ export async function runHostedDelivery(deps: DeliverDependencies, restored: Res
         rerunFailed: refuseReplay,
       },
       gate: repository.gate.bind(repository),
+      decide: provedIn('delivery'),
       clock: new TimerClock(deps.setTimer),
       log: new FileLog(loaded.config.log, env['ARCHITECT_OS_RUNTIME_ROOT']),
       progress: new StreamProgress(deps.stderr),
@@ -308,6 +310,7 @@ export async function runDeliver(deps: DeliverDependencies): Promise<number> {
       progress,
       admissions,
       parseRecord: parseStepRecord,
+      decide: provedIn('delivery'),
     };
     const result = await deliver({ ...options, targetSha256: sha256 }, target, config, ports);
     // The line the log keeps of a run that got past the preconditions, and the refusal of one that did not.

@@ -1,15 +1,62 @@
 The same wrong decisions, in `specs` as well. The code is what they say, and what they say is no longer what the
 properties of each program have to guarantee.
 
+Refused: build_pass/proofs/Properties.antt
+Refused: delivery/proofs/Properties.antt
+Refused: evidence_desk/proofs/Properties.antt
 Refused: gate_admission/proofs/Properties.antt
 Refused: github_wait/proofs/Properties.antt
 Refused: job_retry/proofs/Properties.antt
+Refused: mutant_finding/proofs/Properties.antt
 Refused: proof_record/proofs/Properties.antt
 Refused: pull_review/proofs/Properties.antt
 Refused: scan_report/proofs/Properties.antt
 Refused: scan_rhythm/proofs/Properties.antt
+Refused: session_incident/proofs/Properties.antt
 Refused: specimen_replay/proofs/Properties.antt
 
+--- a/build_pass/specs/Lib.antt
++++ b/build_pass/specs/Lib.antt
+@@ -30,3 +30,3 @@
+ abbrev pub next : Judged → Next
+-next it = cond it.first by_limit (cond it.changed (cond it.better by_limit NoProgress) NoProgress) where
++next it = cond it.first by_limit (cond it.better by_limit NoProgress) where
+   by_limit : Next
+--- a/build_pass/src/main.rt
++++ b/build_pass/src/main.rt
+@@ -155,3 +155,3 @@
+ {
+-    if !it.first && !(it.changed && it.better) {
++    if !it.first && !it.better {
+         return Next::NoProgress;
+--- a/delivery/specs/Lib.antt
++++ b/delivery/specs/Lib.antt
+@@ -13,3 +13,3 @@
+ abbrev pub trial : Earlier → Trial
+-trial it = cond it.again (cond it.there Awaited Pushed) Pushed
++trial it = cond it.again Awaited Pushed
+ 
+--- a/delivery/src/main.rt
++++ b/delivery/src/main.rt
+@@ -40,3 +40,3 @@
+ {
+-    if it.again && it.there { Trial::Awaited } else { Trial::Pushed }
++    if it.again { Trial::Awaited } else { Trial::Pushed }
+ }
+--- a/evidence_desk/specs/Lib.antt
++++ b/evidence_desk/specs/Lib.antt
+@@ -41,3 +41,3 @@
+ abbrev pub verdict : Checked → Verdict
+-verdict it = cond it.answered (cond it.same_texts (cond it.sound Verified Rejected) Deferred) Deferred
++verdict it = cond it.answered (cond it.sound Verified Rejected) Deferred
+ 
+--- a/evidence_desk/src/main.rt
++++ b/evidence_desk/src/main.rt
+@@ -206,3 +206,3 @@
+ {
+-    if !it.answered || !it.same_texts {
++    if !it.answered {
+         return Verdict::Deferred;
 --- a/gate_admission/specs/Lib.antt
 +++ b/gate_admission/specs/Lib.antt
 @@ -17,3 +17,3 @@
@@ -19,7 +66,7 @@ Refused: specimen_replay/proofs/Properties.antt
          Refused)
 --- a/gate_admission/src/main.rt
 +++ b/gate_admission/src/main.rt
-@@ -51,3 +51,3 @@
+@@ -53,3 +53,3 @@
  {
 -    if it.suite && it.plan && it.lanes && it.proof && it.same_commit { Admission::Admitted } else { Admission::Refused }
 +    if it.suite && it.plan && it.lanes && it.proof { Admission::Admitted } else { Admission::Refused }
@@ -53,6 +100,21 @@ Refused: specimen_replay/proofs/Properties.antt
 -        return Cause::NoCause;
 -    }
      if it.some_spent {
+--- a/mutant_finding/specs/Lib.antt
++++ b/mutant_finding/specs/Lib.antt
+@@ -16,3 +16,3 @@
+ abbrev pub finding : Trial → Finding
+-finding it = cond it.passes Passes (cond it.controlled (cond it.sound of_mutant Unproven) Control) where
++finding it = cond it.passes Passes (cond it.controlled of_mutant Control) where
+   of_mutant : Finding
+--- a/mutant_finding/src/main.rt
++++ b/mutant_finding/src/main.rt
+@@ -102,5 +102,2 @@
+     }
+-    if !it.sound {
+-        return Finding::Unproven;
+-    }
+     if it.failed {
 --- a/proof_record/specs/Lib.antt
 +++ b/proof_record/specs/Lib.antt
 @@ -36,3 +36,3 @@
@@ -109,6 +171,21 @@ Refused: specimen_replay/proofs/Properties.antt
 -    if it.read && it.handed_over && it.published && it.nothing_new { End::Whole } else { End::DueAgain }
 +    if it.read && it.handed_over && it.nothing_new { End::Whole } else { End::DueAgain }
  }
+--- a/session_incident/specs/Lib.antt
++++ b/session_incident/specs/Lib.antt
+@@ -18,3 +18,3 @@
+       (cond it.limited RateLimit
+-        (cond it.down Upstream (cond it.served NoIncident (cond it.refused Refused NoModelMessage))))
++        (cond it.served NoIncident (cond it.refused Refused NoModelMessage)))
+ 
+--- a/session_incident/src/main.rt
++++ b/session_incident/src/main.rt
+@@ -48,5 +48,2 @@
+         return Incident::RateLimit;
+-    }
+-    if it.down {
+-        return Incident::Upstream;
+     }
 --- a/specimen_replay/specs/Lib.antt
 +++ b/specimen_replay/specs/Lib.antt
 @@ -25,3 +25,3 @@

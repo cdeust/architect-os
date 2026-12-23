@@ -1,0 +1,105 @@
+-- `tools/test-gate/src/infrastructure/decisions.ts` gets each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.mutant_finding.specs use
+    finding, finding_cells, finding_name, finding_of, finding_section, look, look_cells, look_name,
+    look_of, look_section, rest, rest_cells, rest_name, rest_of, rest_section, speaker,
+    speaker_cells, speaker_name, speaker_of, speaker_section, table
+from Rattle.mutant_finding.types use
+    AllAgain, Control, Detected, Everything, Finding, First, Look, Nothing, OneAlone, Others, Pair,
+    Passed, Passes, Played, Reached, Recheck, Rest, Second, Speaker, Trial, Unproven, Unread
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+look_name_fits : (it : Look) → is_in_line (look_name it) ≡ true
+look_name_fits Passed = refl
+look_name_fits Unread = refl
+look_name_fits OneAlone = refl
+look_name_fits AllAgain = refl
+
+finding_name_fits : (it : Finding) → is_in_line (finding_name it) ≡ true
+finding_name_fits Passes = refl
+finding_name_fits Detected = refl
+finding_name_fits Unproven = refl
+finding_name_fits Control = refl
+finding_name_fits Recheck = refl
+
+rest_name_fits : (it : Rest) → is_in_line (rest_name it) ≡ true
+rest_name_fits Everything = refl
+rest_name_fits Others = refl
+rest_name_fits Nothing = refl
+
+speaker_name_fits : (it : Speaker) → is_in_line (speaker_name it) ≡ true
+speaker_name_fits First = refl
+speaker_name_fits Second = refl
+
+look_fits : Fits look_section
+look_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      look_name_fits (look (look_of cells)))
+
+finding_fits : Fits finding_section
+finding_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      finding_name_fits (finding (finding_of cells)))
+
+rest_fits : Fits rest_section
+rest_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      rest_name_fits (rest (rest_of cells)))
+
+speaker_fits : Fits speaker_section
+speaker_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      speaker_name_fits (speaker (speaker_of cells)))
+
+pub reads_look : (it : Played)
+    → read look_section.name (look_cells it) table
+      ≡ some (look_name (look it))
+reads_look it =
+    reads_back
+      []
+      look_section
+      [ finding_section, rest_section, speaker_section ]
+      (look_cells it)
+      tt
+      look_fits refl
+
+pub reads_finding : (it : Trial)
+    → read finding_section.name (finding_cells it) table
+      ≡ some (finding_name (finding it))
+reads_finding it =
+    reads_back
+      [ look_section ]
+      finding_section
+      [ rest_section, speaker_section ]
+      (finding_cells it)
+      ((refl, look_fits), tt)
+      finding_fits refl
+
+pub reads_rest : (it : Reached)
+    → read rest_section.name (rest_cells it) table
+      ≡ some (rest_name (rest it))
+reads_rest it =
+    reads_back
+      [ look_section, finding_section ]
+      rest_section
+      [ speaker_section ]
+      (rest_cells it)
+      ((refl, look_fits), ((refl, finding_fits), tt))
+      rest_fits refl
+
+pub reads_speaker : (it : Pair)
+    → read speaker_section.name (speaker_cells it) table
+      ≡ some (speaker_name (speaker it))
+reads_speaker it =
+    reads_back
+      [ look_section, finding_section, rest_section ]
+      speaker_section
+      []
+      (speaker_cells it)
+      ((refl, look_fits), ((refl, finding_fits), ((refl, rest_fits), tt)))
+      speaker_fits refl

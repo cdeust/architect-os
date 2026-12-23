@@ -1,0 +1,37 @@
+-- `packages/sandbox/src/proved-decisions.ts` gets the decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.session_incident.specs use
+    incident, incident_cells, incident_name, incident_of, incident_section, table
+from Rattle.session_incident.types use
+    Authentication, Incident, NoIncident, NoModelMessage, RateLimit, Refused, Stream, Upstream
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+incident_name_fits : (it : Incident) → is_in_line (incident_name it) ≡ true
+incident_name_fits Authentication = refl
+incident_name_fits RateLimit = refl
+incident_name_fits Upstream = refl
+incident_name_fits Refused = refl
+incident_name_fits NoModelMessage = refl
+incident_name_fits NoIncident = refl
+
+incident_fits : Fits incident_section
+incident_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      incident_name_fits (incident (incident_of cells)))
+
+pub reads_incident : (it : Stream)
+    → read incident_section.name (incident_cells it) table
+      ≡ some (incident_name (incident it))
+reads_incident it =
+    reads_back
+      []
+      incident_section
+      []
+      (incident_cells it)
+      tt
+      incident_fits refl

@@ -1,0 +1,34 @@
+-- What a hosted delivery rests on. The build fails if an edit of `specs` breaks one of these.
+
+from Rattle.delivery.specs use has_descendant, is_lost, is_stopped, launcher, trial
+from Rattle.delivery.types use Awaited, Branch, Earlier, Held
+from Rattle.row_rules.specs use Everywhere
+from Rattle.row_rules.specs.Lemmas.Rows use everywhere_leaves_none
+from std.Bool use false, true
+from std.List use List
+from std.Logic use ◌⊎◌
+from std.Path use refl, ◌≡◌
+
+-- A trial is waited for only when it is there: no delivery waits for a run that nothing started.
+pub awaited_is_there : (it : Earlier) → trial it ≡ Awaited → (it.again ≡ true) × (it.there ≡ true)
+awaited_is_there it is = grind_qf
+
+-- One that an earlier attempt pushed is not pushed again.
+pub there_is_awaited : (it : Earlier) → it.again ≡ true → it.there ≡ true → trial it ≡ Awaited
+there_is_awaited it again there = grind_qf
+
+-- The commit of the launcher is on the default branch, and the forge said so.
+pub held_was_read : (it : Branch)
+    → launcher it ≡ Held
+    → (it.read ≡ true) × ((it.same ≡ true) ⊎ (it.descends ≡ true))
+held_was_read it is = grind_qf
+
+descendant_is_not_lost : (it : Branch) → has_descendant it ≡ true → is_lost it ≡ false
+descendant_is_not_lost it is = grind_qf
+
+-- However many times others merge while the Build runs, nothing stops while each new commit descends from its own.
+pub merges_stop_nothing : (looks : List Branch)
+    → Everywhere has_descendant looks
+    → is_stopped looks ≡ false
+merges_stop_nothing looks descend =
+    everywhere_leaves_none has_descendant is_lost looks descendant_is_not_lost descend

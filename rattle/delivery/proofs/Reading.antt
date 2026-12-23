@@ -1,0 +1,55 @@
+-- `tools/deliver/src/infrastructure/decisions.ts` gets each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.delivery.specs use
+    launcher, launcher_cells, launcher_name, launcher_of, launcher_section, table, trial,
+    trial_cells, trial_name, trial_of, trial_section
+from Rattle.delivery.types use
+    Awaited, Branch, Earlier, Held, Launcher, Lost, Pushed, Trial
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+trial_name_fits : (it : Trial) → is_in_line (trial_name it) ≡ true
+trial_name_fits Pushed = refl
+trial_name_fits Awaited = refl
+
+launcher_name_fits : (it : Launcher) → is_in_line (launcher_name it) ≡ true
+launcher_name_fits Held = refl
+launcher_name_fits Lost = refl
+
+trial_fits : Fits trial_section
+trial_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      trial_name_fits (trial (trial_of cells)))
+
+launcher_fits : Fits launcher_section
+launcher_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      launcher_name_fits (launcher (launcher_of cells)))
+
+pub reads_trial : (it : Earlier)
+    → read trial_section.name (trial_cells it) table
+      ≡ some (trial_name (trial it))
+reads_trial it =
+    reads_back
+      []
+      trial_section
+      [ launcher_section ]
+      (trial_cells it)
+      tt
+      trial_fits refl
+
+pub reads_launcher : (it : Branch)
+    → read launcher_section.name (launcher_cells it) table
+      ≡ some (launcher_name (launcher it))
+reads_launcher it =
+    reads_back
+      [ trial_section ]
+      launcher_section
+      []
+      (launcher_cells it)
+      ((refl, trial_fits), tt)
+      launcher_fits refl

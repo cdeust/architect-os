@@ -1,9 +1,9 @@
 {
   "anchor": "reflect",
   "slot": 11,
-  "title": "Decisions of the CI, proved",
+  "title": "Decisions proved",
   "status": "ready",
-  "text": "Six programs proved in Rattle print the tables the scan, the reviews, the retry and the replays read their decisions from. The gate requires their proof.",
+  "text": "Eleven programs proved in Rattle print the tables from which the scan, the reviews, the retry, the replays, the Build, the delivery, the gate and the evidence desk decide. The gate requires their proof.",
   "practice": {
     "name": "none",
     "reason": "the playbook asks for no proof"
@@ -14,13 +14,19 @@
     "rattle/github_wait",
     "rattle/pull_review",
     "rattle/job_retry",
-    "rattle/specimen_replay"
+    "rattle/specimen_replay",
+    "rattle/build_pass",
+    "rattle/session_incident",
+    "rattle/delivery",
+    "rattle/mutant_finding",
+    "rattle/evidence_desk"
   ],
   "evidence": [
     "tools/watch/features/decision-table.feature",
     "features/descriptive/codebase-scan-report.feature",
     "features/descriptive/review-input.feature",
     "features/descriptive/job-retry.feature",
-    "packages/sandbox/features/hosted-specimens.feature"
+    "packages/sandbox/features/hosted-specimens.feature",
+    "features/repository/decision-tables.feature"
   ]
 }

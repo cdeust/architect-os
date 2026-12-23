@@ -1,17 +1,48 @@
 Every program reports success, whatever it wrote.
 
+Refused: build_pass/proofs/Lib.antt
+Refused: delivery/proofs/Lib.antt
+Refused: evidence_desk/proofs/Lib.antt
 Refused: gate_admission/proofs/Lib.antt
 Refused: github_wait/proofs/Lib.antt
 Refused: job_retry/proofs/Lib.antt
+Refused: mutant_finding/proofs/Lib.antt
 Refused: proof_record/proofs/Lib.antt
 Refused: pull_review/proofs/Lib.antt
 Refused: scan_report/proofs/Lib.antt
 Refused: scan_rhythm/proofs/Lib.antt
+Refused: session_incident/proofs/Lib.antt
 Refused: specimen_replay/proofs/Lib.antt
 
+--- a/build_pass/src/main.rt
++++ b/build_pass/src/main.rt
+@@ -503,3 +503,4 @@
+ {
+-    print(&table())
+-}
++    print(&table());
++    0
++}
+--- a/delivery/src/main.rt
++++ b/delivery/src/main.rt
+@@ -161,3 +161,4 @@
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
+--- a/evidence_desk/src/main.rt
++++ b/evidence_desk/src/main.rt
+@@ -575,3 +575,4 @@
+ {
+-    print(&table())
+-}
++    print(&table());
++    0
++}
 --- a/gate_admission/src/main.rt
 +++ b/gate_admission/src/main.rt
-@@ -237,3 +237,4 @@
+@@ -250,3 +250,4 @@
  {
 -    print(&table())
 -}
@@ -30,6 +61,15 @@ Refused: specimen_replay/proofs/Lib.antt
 --- a/job_retry/src/main.rt
 +++ b/job_retry/src/main.rt
 @@ -448,3 +448,4 @@
+ {
+-    print(&table())
+-}
++    print(&table());
++    0
++}
+--- a/mutant_finding/src/main.rt
++++ b/mutant_finding/src/main.rt
+@@ -348,3 +348,4 @@
  {
 -    print(&table())
 -}
@@ -72,6 +112,14 @@ Refused: specimen_replay/proofs/Lib.antt
 +    print(&table());
 +    0
 +}
+--- a/session_incident/src/main.rt
++++ b/session_incident/src/main.rt
+@@ -121,3 +121,4 @@
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
 --- a/specimen_replay/src/main.rt
 +++ b/specimen_replay/src/main.rt
 @@ -281,3 +281,4 @@

@@ -1,0 +1,14 @@
+trial	again	there	answer
+trial	0	0	pushed
+trial	0	1	pushed
+trial	1	0	pushed
+trial	1	1	awaited
+launcher	read	same	descends	answer
+launcher	0	0	0	lost
+launcher	0	0	1	lost
+launcher	0	1	0	lost
+launcher	0	1	1	lost
+launcher	1	0	0	lost
+launcher	1	0	1	held
+launcher	1	1	0	held
+launcher	1	1	1	held

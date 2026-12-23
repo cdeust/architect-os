@@ -34,7 +34,7 @@ import {
   remoteMatchesRepository,
 } from '../domain/requirements.js';
 import type { CiRequirement, GateRequirement, Target } from '../domain/target.js';
-import { REPORT_DOCUMENT } from '@architect-os/contracts';
+import { REPORT_DOCUMENT, type Decide } from '@architect-os/contracts';
 import {
   bodyFits,
   committedReport,
@@ -79,6 +79,8 @@ export interface DeliverPorts {
   readonly admissions: Admissions;
   /** The schema of the Step record, over the text the commit holds. */
   readonly parseRecord: ParseRecord;
+  /** The proved decisions of a delivery. */
+  readonly decide: Decide;
 }
 
 /** A run stopped by a precondition: nothing was done, nothing is logged. */
@@ -503,7 +505,7 @@ async function play(
     // The name of a hosted trial holds the hash. An earlier attempt that pushed it at that commit already asked for the
     // run this one waits for.
     const again = options.hosted?.again === true;
-    if (asksTrial({ again, there: again && repository.remoteHead(ci.trial) === entry.hash })) {
+    if (asksTrial(ports.decide, { again, there: again && repository.remoteHead(ci.trial) === entry.hash })) {
       const trial = pushTrial(entry.hash, ci.trial, start, repository, start.hosted);
       if (trial !== undefined) return trial;
     }

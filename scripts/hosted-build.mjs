@@ -6,6 +6,7 @@ import { mkdtempSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadPlanForm } from '@architect-os/sandbox';
 import { machineIndependentGitEnvironment, NO_TIME_LIMIT } from '@architect-os/sandbox/git-closed';
+import { provedIn } from '@architect-os/sandbox/proved-decisions';
 import { fingerprintTree, hostGit } from '../packages/sandbox/dist/src/tree-fingerprint.js';
 import { resolveWorktree } from '../packages/sandbox/dist/src/worktree.js';
 import { holdsLauncher } from '../tools/deliver/dist/src/domain/trial.js';
@@ -149,7 +150,7 @@ export async function admitHostedBuild() {
   const destination = await forge.branchHead('main');
   const same = destination === launcher;
   const descends = destination !== undefined && !same && (await forge.descends(launcher, destination));
-  if (!holdsLauncher({ read: destination !== undefined, same, descends }))
+  if (!holdsLauncher(provedIn('delivery'), { read: destination !== undefined, same, descends }))
     throw Error('BUILD_DESTINATION_MOVED');
   productionIssuers.approve(plan.approval);
   const specimens = productionIssuers.proof(request);

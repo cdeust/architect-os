@@ -1,0 +1,51 @@
+-- What a verified answer guarantees. The build fails if an edit of `specs` breaks one of these.
+
+from Rattle.evidence_desk.specs use Source, identity, is_refused, is_whole, lookup, none, outcome, step
+from Rattle.evidence_desk.types use
+    Answer, Asked, Before, FoundIt, NoReason, Reply, Unknown, Verified
+from Rattle.row_rules.specs use Everywhere, Somewhere, each, is_over
+from Rattle.row_rules.specs.Lemmas.Rows use left_everywhere, somewhere_is_found
+from std.Bool use Bool, false, true
+from std.List use List
+from std.Logic use ◌⊎◌
+from std.Path use refl, ◌≡◌
+
+-- A record is found only when the registry gave it, for the identifier that was asked.
+pub found_was_given : (it : Reply)
+    → lookup it ≡ FoundIt
+    → (it.askable ≡ true) × (it.absent ≡ false) × (it.titled ≡ true)
+found_was_given it is = grind_qf
+
+-- An identifier is said to be unknown only when the registry says so, or when it cannot be asked about it: a registry
+-- that is down makes nothing unknown.
+pub unknown_was_said : (it : Reply) → lookup it ≡ Unknown → (it.askable ≡ false) ⊎ (it.absent ≡ true)
+unknown_was_said it is = grind_qf
+
+pub accepted_is_its_own : (it : Answer) → identity it ≡ NoReason → (it.valid ≡ true) × (it.own_id ≡ true)
+accepted_is_its_own it is = grind_qf
+
+-- The registry is asked only about an answer that it can still decide.
+pub asked_is_open : (it : Before) → step it ≡ Asked → (it.rejected_as_is ≡ false) × (it.refused ≡ false)
+asked_is_open it is = grind_qf
+
+whole_if_not_refused : (it : Source) → is_refused it ≡ false → is_refused it ≡ false → is_whole it ≡ true
+whole_if_not_refused it is _ = grind_qf
+
+-- Over any number of sources: an answer is verified only when the registry answered for each, no text changed since,
+-- and each source is known by its title, not retracted, and its own text holds the title and the quote.
+pub verified_holds_every_source : (answered same_texts : Bool) (sources : List Source)
+    → outcome answered same_texts sources ≡ Verified
+    → Everywhere is_whole sources × (answered ≡ true) × (same_texts ≡ true)
+verified_holds_every_source answered same_texts sources is =
+    let facts : (is_over 0 (each is_refused sources) ≡ false) × (answered ≡ true) × (same_texts ≡ true) =
+      grind_qf in
+    (left_everywhere is_refused is_refused is_whole sources whole_if_not_refused facts.0 facts.0, facts.1,
+     facts.2)
+
+-- One source that is refused is enough, wherever it is.
+pub one_refused_is_never_verified : (answered same_texts : Bool) (sources : List Source)
+    → Somewhere is_refused sources
+    → outcome answered same_texts sources ≡ Verified
+    → ⊥
+one_refused_is_never_verified answered same_texts sources somewhere is =
+    grind_qf (somewhere_is_found is_refused sources somewhere)

@@ -1,0 +1,74 @@
+-- Whether a session is an answer of the model or an incident of its provider.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.session_incident.types use
+    Authentication, Incident, NoIncident, NoModelMessage, RateLimit, Refused, Stream, Upstream
+from Rattle.row_rules.specs use each, is_over
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+-- A request that the provider refuses after an answer of the model comes from the session itself, a context too long for one: it is
+-- a replay that misses, and it is not played again until it passes.
+abbrev pub incident : Stream → Incident
+incident it =
+    cond it.account Authentication
+      (cond it.limited RateLimit
+        (cond it.down Upstream (cond it.served NoIncident (cond it.refused Refused NoModelMessage))))
+
+abbrev pub is_replay : Stream → Bool
+is_replay it =
+    elim (incident it)
+    [ Authentication ↦ false
+    | RateLimit ↦ false
+    | Upstream ↦ false
+    | Refused ↦ false
+    | NoModelMessage ↦ false
+    | NoIncident ↦ true ]
+
+abbrev pub is_unserved : Stream → Bool
+is_unserved it = cond it.served false true
+
+-- A replay was made: one of the sessions is one.
+abbrev pub has_replay : (sessions : List Stream) → Bool
+has_replay sessions = is_over 0 (each is_replay sessions)
+
+-- ---- The table
+
+abbrev pub incident_name : Incident → List ℕ
+incident_name Authentication = ascii "authentication"
+incident_name RateLimit = ascii "rate-limit"
+incident_name Upstream = ascii "upstream"
+incident_name Refused = ascii "refused"
+incident_name NoModelMessage = ascii "no-model-message"
+incident_name NoIncident = ascii "none"
+
+abbrev pub incident_cells : Stream → List Bool
+incident_cells it = [ it.account, it.limited, it.down, it.served, it.refused ]
+
+abbrev pub incident_of : (cells : List Bool) → Stream
+incident_of cells = record {
+  account = get_or cells 0 false;
+  limited = get_or cells 1 false;
+  down = get_or cells 2 false;
+  served = get_or cells 3 false;
+  refused = get_or cells 4 false;
+}
+
+abbrev pub incident_answer : (cells : List Bool) → List ℕ
+incident_answer cells = incident_name (incident (incident_of cells))
+
+abbrev pub incident_section : Section
+incident_section = record {
+  name = ascii "incident\t";
+  title = ascii "account\tlimited\tdown\tserved\trefused\tanswer";
+  columns = 5;
+  answer = incident_answer;
+}
+
+abbrev pub table : List ℕ
+table =
+    tables
+      [ incident_section ]

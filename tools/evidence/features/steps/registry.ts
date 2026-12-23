@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { provedIn } from '@architect-os/sandbox/proved-decisions';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Lookup, Registry } from '../../src/domain/ports.js';
@@ -81,20 +82,25 @@ const scene = (state: Record<string, unknown>): Scene => state['registry'] as Sc
 Given('the evidence registry adapter {string}', function (adapter: string) {
   const fake = new FakeFetch();
   const registry =
-    adapter === 'doi-org' ? new DoiOrgRegistry(fake.fetch, fake.timeout) : new InMemoryRegistry(KNOWN);
+    adapter === 'doi-org'
+      ? new DoiOrgRegistry(provedIn('evidence_desk'), fake.fetch, fake.timeout)
+      : new InMemoryRegistry(KNOWN);
   this.state['registry'] = { fake, registry } satisfies Scene;
 });
 
 Given('the evidence doi.org adapter over the recorded fetch', function () {
   const fake = new FakeFetch();
-  this.state['registry'] = { fake, registry: new DoiOrgRegistry(fake.fetch, fake.timeout) } satisfies Scene;
+  this.state['registry'] = {
+    fake,
+    registry: new DoiOrgRegistry(provedIn('evidence_desk'), fake.fetch, fake.timeout),
+  } satisfies Scene;
 });
 
 Given(
   'the evidence doi.org adapter over the recorded fetch, for texts of {int} bytes at most',
   function (longest: number) {
     const fake = new FakeFetch();
-    const registry = new DoiOrgRegistry(fake.fetch, fake.timeout, longest);
+    const registry = new DoiOrgRegistry(provedIn('evidence_desk'), fake.fetch, fake.timeout, longest);
     this.state['registry'] = { fake, registry } satisfies Scene;
   },
 );

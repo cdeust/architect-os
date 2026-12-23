@@ -1,4 +1,5 @@
 import { constants } from 'node:buffer';
+import type { Decide } from '@architect-os/contracts';
 import { z } from 'zod';
 import { registryAnswer } from '../domain/decide.js';
 import type { Lookup, Registry } from '../domain/ports.js';
@@ -55,6 +56,7 @@ export class DoiOrgRegistry implements Registry {
    * lists its authors and its references, thousands of them for a collaboration.
    */
   constructor(
+    private readonly decide: Decide,
     private readonly fetchUrl: typeof fetch,
     private readonly timeout: (ms: number) => AbortSignal,
     private readonly longest = constants.MAX_STRING_LENGTH,
@@ -63,7 +65,7 @@ export class DoiOrgRegistry implements Registry {
   async lookup(doi: string): Promise<Lookup> {
     const address = addressOf(doi);
     const { status, detail, found }: Reply = address === undefined ? {} : await this.ask(address);
-    const kind = registryAnswer({
+    const kind = registryAnswer(this.decide, {
       askable: address !== undefined,
       absent: status === 404,
       titled: found !== undefined,

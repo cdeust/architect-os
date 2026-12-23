@@ -129,7 +129,7 @@ Refus (`out/<id>.rejected.json`) : `{ "id", "rejected_at", "answer_sha256", "rea
 
 ## 5. Ce que le vérificateur prouve, et ce qu'il ne prouve pas
 
-Pour chaque source, dans cet ordre ; tous les refus d'une réponse sont rendus ensemble.
+Pour chaque source, dans cet ordre ; tous les refus d'une réponse sont rendus ensemble. Ce que chaque fait décide est prouvé, pour un nombre quelconque de sources, par `rattle/evidence_desk`, dont le vérificateur lit la table (journal §427).
 
 | Code | Refus | Preuve |
 |---|---|---|

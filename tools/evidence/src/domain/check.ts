@@ -1,3 +1,4 @@
+import type { Decide } from '@architect-os/contracts';
 import type { ReasonCode, Source } from './contract.js';
 import { sourceRefusals } from './decide.js';
 import { normalizePassage, normalizeTitle, passagePieces, titlePieces } from './normalize.js';
@@ -47,6 +48,7 @@ export function readText(text: string, titles: readonly string[], quotes: readon
  * use case defers the whole answer before checking.
  */
 export function checkSource(
+  decide: Decide,
   source: Source,
   lookup: Exclude<Lookup, { kind: 'unavailable' }>,
   held: Held | undefined,
@@ -62,7 +64,7 @@ export function checkSource(
     TEXT_NOT_OF_DOI: `${source.text} does not contain the registry title`,
     QUOTE_ABSENT: `the quote is not in ${source.text}`,
   };
-  return sourceRefusals({
+  return sourceRefusals(decide, {
     known: lookup.kind === 'found',
     sameTitle: normalizeTitle(source.title) === title,
     retracted: retracted === true,

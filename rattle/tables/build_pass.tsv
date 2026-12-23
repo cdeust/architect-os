@@ -1,0 +1,126 @@
+pause	host_failed	finished	model_away	account_refused	machine_ended	answer
+pause	0	0	0	0	0	none
+pause	0	0	0	0	1	STEP_TIME_SPENT
+pause	0	0	0	1	0	STEP_ACCOUNT_REFUSED
+pause	0	0	0	1	1	STEP_ACCOUNT_REFUSED
+pause	0	0	1	0	0	STEP_MODEL_UNAVAILABLE
+pause	0	0	1	0	1	STEP_MODEL_UNAVAILABLE
+pause	0	0	1	1	0	STEP_MODEL_UNAVAILABLE
+pause	0	0	1	1	1	STEP_MODEL_UNAVAILABLE
+pause	0	1	0	0	0	none
+pause	0	1	0	0	1	none
+pause	0	1	0	1	0	none
+pause	0	1	0	1	1	none
+pause	0	1	1	0	0	none
+pause	0	1	1	0	1	none
+pause	0	1	1	1	0	none
+pause	0	1	1	1	1	none
+pause	1	0	0	0	0	STEP_HOST_UNAVAILABLE
+pause	1	0	0	0	1	STEP_HOST_UNAVAILABLE
+pause	1	0	0	1	0	STEP_HOST_UNAVAILABLE
+pause	1	0	0	1	1	STEP_HOST_UNAVAILABLE
+pause	1	0	1	0	0	STEP_HOST_UNAVAILABLE
+pause	1	0	1	0	1	STEP_HOST_UNAVAILABLE
+pause	1	0	1	1	0	STEP_HOST_UNAVAILABLE
+pause	1	0	1	1	1	STEP_HOST_UNAVAILABLE
+pause	1	1	0	0	0	STEP_HOST_UNAVAILABLE
+pause	1	1	0	0	1	STEP_HOST_UNAVAILABLE
+pause	1	1	0	1	0	STEP_HOST_UNAVAILABLE
+pause	1	1	0	1	1	STEP_HOST_UNAVAILABLE
+pause	1	1	1	0	0	STEP_HOST_UNAVAILABLE
+pause	1	1	1	0	1	STEP_HOST_UNAVAILABLE
+pause	1	1	1	1	0	STEP_HOST_UNAVAILABLE
+pause	1	1	1	1	1	STEP_HOST_UNAVAILABLE
+start	same_pass	same_work	answer
+start	0	0	starts_over
+start	0	1	starts_over
+start	1	0	starts_over
+start	1	1	resumes
+use_of	same_input	whole	answer
+use_of	0	0	played_again
+use_of	0	1	played_again
+use_of	1	0	played_again
+use_of	1	1	serves
+next	first	changed	better	passes_spent	cost_unknown	cost_spent	answer
+next	0	0	0	0	0	0	STEP_NEXT_NO_PROGRESS
+next	0	0	0	0	0	1	STEP_NEXT_NO_PROGRESS
+next	0	0	0	0	1	0	STEP_NEXT_NO_PROGRESS
+next	0	0	0	0	1	1	STEP_NEXT_NO_PROGRESS
+next	0	0	0	1	0	0	STEP_NEXT_NO_PROGRESS
+next	0	0	0	1	0	1	STEP_NEXT_NO_PROGRESS
+next	0	0	0	1	1	0	STEP_NEXT_NO_PROGRESS
+next	0	0	0	1	1	1	STEP_NEXT_NO_PROGRESS
+next	0	0	1	0	0	0	STEP_NEXT_NO_PROGRESS
+next	0	0	1	0	0	1	STEP_NEXT_NO_PROGRESS
+next	0	0	1	0	1	0	STEP_NEXT_NO_PROGRESS
+next	0	0	1	0	1	1	STEP_NEXT_NO_PROGRESS
+next	0	0	1	1	0	0	STEP_NEXT_NO_PROGRESS
+next	0	0	1	1	0	1	STEP_NEXT_NO_PROGRESS
+next	0	0	1	1	1	0	STEP_NEXT_NO_PROGRESS
+next	0	0	1	1	1	1	STEP_NEXT_NO_PROGRESS
+next	0	1	0	0	0	0	STEP_NEXT_NO_PROGRESS
+next	0	1	0	0	0	1	STEP_NEXT_NO_PROGRESS
+next	0	1	0	0	1	0	STEP_NEXT_NO_PROGRESS
+next	0	1	0	0	1	1	STEP_NEXT_NO_PROGRESS
+next	0	1	0	1	0	0	STEP_NEXT_NO_PROGRESS
+next	0	1	0	1	0	1	STEP_NEXT_NO_PROGRESS
+next	0	1	0	1	1	0	STEP_NEXT_NO_PROGRESS
+next	0	1	0	1	1	1	STEP_NEXT_NO_PROGRESS
+next	0	1	1	0	0	0	another
+next	0	1	1	0	0	1	STEP_NEXT_COST_LIMIT
+next	0	1	1	0	1	0	STEP_NEXT_COST_UNKNOWN
+next	0	1	1	0	1	1	STEP_NEXT_COST_UNKNOWN
+next	0	1	1	1	0	0	STEP_NEXT_PASS_LIMIT
+next	0	1	1	1	0	1	STEP_NEXT_PASS_LIMIT
+next	0	1	1	1	1	0	STEP_NEXT_PASS_LIMIT
+next	0	1	1	1	1	1	STEP_NEXT_PASS_LIMIT
+next	1	0	0	0	0	0	another
+next	1	0	0	0	0	1	STEP_NEXT_COST_LIMIT
+next	1	0	0	0	1	0	STEP_NEXT_COST_UNKNOWN
+next	1	0	0	0	1	1	STEP_NEXT_COST_UNKNOWN
+next	1	0	0	1	0	0	STEP_NEXT_PASS_LIMIT
+next	1	0	0	1	0	1	STEP_NEXT_PASS_LIMIT
+next	1	0	0	1	1	0	STEP_NEXT_PASS_LIMIT
+next	1	0	0	1	1	1	STEP_NEXT_PASS_LIMIT
+next	1	0	1	0	0	0	another
+next	1	0	1	0	0	1	STEP_NEXT_COST_LIMIT
+next	1	0	1	0	1	0	STEP_NEXT_COST_UNKNOWN
+next	1	0	1	0	1	1	STEP_NEXT_COST_UNKNOWN
+next	1	0	1	1	0	0	STEP_NEXT_PASS_LIMIT
+next	1	0	1	1	0	1	STEP_NEXT_PASS_LIMIT
+next	1	0	1	1	1	0	STEP_NEXT_PASS_LIMIT
+next	1	0	1	1	1	1	STEP_NEXT_PASS_LIMIT
+next	1	1	0	0	0	0	another
+next	1	1	0	0	0	1	STEP_NEXT_COST_LIMIT
+next	1	1	0	0	1	0	STEP_NEXT_COST_UNKNOWN
+next	1	1	0	0	1	1	STEP_NEXT_COST_UNKNOWN
+next	1	1	0	1	0	0	STEP_NEXT_PASS_LIMIT
+next	1	1	0	1	0	1	STEP_NEXT_PASS_LIMIT
+next	1	1	0	1	1	0	STEP_NEXT_PASS_LIMIT
+next	1	1	0	1	1	1	STEP_NEXT_PASS_LIMIT
+next	1	1	1	0	0	0	another
+next	1	1	1	0	0	1	STEP_NEXT_COST_LIMIT
+next	1	1	1	0	1	0	STEP_NEXT_COST_UNKNOWN
+next	1	1	1	0	1	1	STEP_NEXT_COST_UNKNOWN
+next	1	1	1	1	0	0	STEP_NEXT_PASS_LIMIT
+next	1	1	1	1	0	1	STEP_NEXT_PASS_LIMIT
+next	1	1	1	1	1	0	STEP_NEXT_PASS_LIMIT
+next	1	1	1	1	1	1	STEP_NEXT_PASS_LIMIT
+turn	passed	refused	waits	answer
+turn	0	0	0	stop
+turn	0	0	1	wait
+turn	0	1	0	relaunch
+turn	0	1	1	relaunch
+turn	1	0	0	deliver
+turn	1	0	1	deliver
+turn	1	1	0	deliver
+turn	1	1	1	deliver
+take_up	paid	kept	person	answer
+take_up	0	0	0	start
+take_up	0	0	1	start
+take_up	0	1	0	start
+take_up	0	1	1	start
+take_up	1	0	0	refuse
+take_up	1	0	1	start
+take_up	1	1	0	resume
+take_up	1	1	1	resume

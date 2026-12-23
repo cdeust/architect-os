@@ -44,6 +44,7 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | REVIEW.md                                           |
       | packages/contracts/src/decision-table.ts            |
       | packages/sandbox/src/hosted-specimens.ts            |
+      | packages/sandbox/src/proved-decisions.ts            |
       | rattle                                              |
       | scripts/ci_job_retry.py                             |
       | scripts/ci_review_budget.py                         |
@@ -53,6 +54,9 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | scripts/ci_review_runs.py                           |
       | scripts/ci_review_shown.py                          |
       | scripts/hosted-specimens.mjs                        |
+      | tools/deliver/src/domain/trial.ts                   |
+      | tools/evidence/src/domain/decide.ts                 |
+      | tools/test-gate/src/domain/finding.ts               |
       | tools/watch/src                                     |
       | tools/workflow-programs/package.json                |
       | tools/workflow-programs/src                         |

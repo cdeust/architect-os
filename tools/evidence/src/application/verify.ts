@@ -1,3 +1,4 @@
+import type { Decide } from '@architect-os/contracts';
 import { checkSource, readText } from '../domain/check.js';
 import { afterRegistry, answerRefusals, beforeRegistry } from '../domain/decide.js';
 import {
@@ -17,6 +18,8 @@ export interface VerifyDependencies {
   readonly clock: Clock;
   /** Hexadecimal SHA-256 of a text. */
   readonly sha256: (text: string) => string;
+  /** The proved decisions of the desk. */
+  readonly decide: Decide;
 }
 
 /** Identifiers, each list sorted (the store lists them sorted and they are taken in that order). */
@@ -53,7 +56,7 @@ function citations(sources: readonly Source[]): Map<string, Source[]> {
  * §5 and §7). One lookup per DOI for the whole run, made one after the other.
  */
 export async function verify(deps: VerifyDependencies): Promise<VerifyReport> {
-  const { store, registry, clock, sha256 } = deps;
+  const { store, registry, clock, sha256, decide } = deps;
   const alreadyVerified = new Set(store.verifiedIds());
   const answered = store.answerIds();
   const lookups = new Map<string, Lookup>();
@@ -90,12 +93,12 @@ export async function verify(deps: VerifyDependencies): Promise<VerifyReport> {
       ANSWER_ID_MISMATCH: `the answer is for ${value?.id}`,
       QUESTION_UNKNOWN: `${id} was never asked`,
     };
-    const whole: Reasons = answerRefusals({
+    const whole: Reasons = answerRefusals(decide, {
       valid: parsed.ok,
       ownId: value?.id === id,
       asked: question !== undefined,
     }).map((code) => ({ code, claim: null, source: null, detail: details[code] as string }));
-    const before = beforeRegistry({
+    const before = beforeRegistry(decide, {
       rejectedAsIs: store.rejection(id)?.answer_sha256 === fingerprint,
       refused: whole.length > 0,
     });
@@ -136,6 +139,7 @@ export async function verify(deps: VerifyDependencies): Promise<VerifyReport> {
       claims.forEach((claim, claimRank) =>
         claim.sources.forEach((source, sourceRank) => {
           for (const { code, detail } of checkSource(
+            decide,
             source,
             lookupOf(source.doi) as Reachable,
             held.get(source.text),
@@ -144,7 +148,7 @@ export async function verify(deps: VerifyDependencies): Promise<VerifyReport> {
         }),
       );
     }
-    const fate = () => afterRegistry({ answered: reached, sameTexts, sound: reasons.length === 0 });
+    const fate = () => afterRegistry(decide, { answered: reached, sameTexts, sound: reasons.length === 0 });
     if (fate() === 'verified')
       for (const name of names) again(name, (text) => store.saveText(hashOf(name), text as string));
     const after = fate();
