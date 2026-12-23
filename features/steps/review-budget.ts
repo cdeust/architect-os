@@ -177,6 +177,10 @@ const SITUATIONS: Record<string, [string, Record<string, string>]> = {
     REVIEW,
     answers(REVIEW, [pull()], [HEAD], (run) => ({ ...run, id: 99, run_attempt: 2 })),
   ],
+  'its own run, which was filed in an earlier attempt and reviewed nothing': [
+    REVIEW,
+    answers(REVIEW, [pull()], [HEAD], (run) => ({ ...run, id: 99, run_attempt: 2 }), failed),
+  ],
   'a review of this head bound to another head branch': [
     REVIEW,
     answers(REVIEW, [pull()], [HEAD], (run, { title }) => ({
@@ -366,9 +370,14 @@ Then('the budget names the pull request {string}', function (number: string) {
 });
 
 Then(
-  'the budget gives the pull request, no skip and the name its run is filed under, and nothing else',
-  function () {
-    assert.deepEqual(budgetOf(this), { pr: 7, skip: 'false', filed: `claude-review-of-${HEAD}` });
+  /^the budget gives the pull request, (skip|no skip), (the head|the pull request|nothing) to file its run under, and nothing else$/,
+  function (skip: string, under: string) {
+    const names: Record<string, string> = {
+      'the head': `claude-review-of-${HEAD}`,
+      'the pull request': 'claude-security-review-of-7',
+      nothing: '',
+    };
+    assert.deepEqual(budgetOf(this), { pr: 7, skip: String(skip === 'skip'), filed: names[under] });
   },
 );
 
@@ -546,11 +555,10 @@ Then(
     assert.deepEqual(
       { if: left?.if, ...left?.with },
       {
-        if: "steps.count.outputs.skip == 'false'",
+        if: "steps.count.outputs.filed != ''",
         name: '${{ steps.count.outputs.filed }}',
         path: 'scripts/ci_review_runs.py',
         'if-no-files-found': 'error',
-        overwrite: true,
       },
     );
     assert.match(String(left?.uses), /^actions\/upload-artifact@[0-9a-f]{40}$/);

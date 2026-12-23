@@ -737,11 +737,11 @@ export class SpecimenRefusal extends Error {}
  * enregistrement dû qui n'est pas le premier de son spécimen et de son modèle ; deux rejeux d'un même run pour un même
  * spécimen et un même modèle ; deux rejeux d'une même preuve.
  */
-export function validateRecords(specimens: SpecimensFile, results: ResultsFile): void {
+export function validateRecords(specimens: SpecimensFile, { records }: Pick<ResultsFile, 'records'>): void {
   const seen = new Set<string>();
   const runs = new Set<string>();
   const evidence = new Set<string>();
-  for (const record of results.records) {
+  for (const record of records) {
     const named = specimens.specimens.find(({ id }) => id === record.specimen);
     if (!named?.models.includes(record.model))
       throw new SpecimenRefusal(`SPECIMENS_RECORD_UNKNOWN ${record.specimen} ${record.model}`);
@@ -1461,7 +1461,7 @@ function ordinaryFolder(root: string, path: string): string {
 function place(root: string, file: string, bytes: string | Buffer): void {
   const path = join(ordinaryFolder(root, dirname(file)), basename(file));
   rmSync(path, { force: true });
-  writeFileSync(path, bytes, { flag: 'wx' });
+  writeFileSync(path, bytes);
 }
 
 /** Un chemin que le diff change, et sa version à la tête : les octets de git, jamais ceux du disque. */

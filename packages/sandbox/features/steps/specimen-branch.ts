@@ -127,6 +127,15 @@ const BRANCHES: Record<string, (files: Files) => void> = {
     files.set(BRIEF, Buffer.from([0xff]));
   },
   'the prompt of the reviews changes': edit(at('prompts/review.md'), (text) => `${text}One line more.\n`),
+  'the fresh reads answer in another shape': editJson(at('prompts/fresh-inputs.schema.json'), (schema) => {
+    schema.description = 'Another shape.';
+  }),
+  'the reviews of CI answer in another shape': editJson(
+    '.github/claude-review/review.schema.json',
+    (schema) => {
+      schema.description = 'Another shape.';
+    },
+  ),
   'a scout has one replay fewer': register(
     (specimen, run) => specimen !== 'scout-anchor' || run !== 'rHeld02',
   ),

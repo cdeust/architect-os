@@ -12,7 +12,7 @@ Feature: specimens.yml reads a branch from the checkout of main, and adds to it 
     Examples:
       | what                                              | status | log                                                                                                                            | jobs                                              |
       | nothing changes                                   | 0      | every specimen of the branch is settled                                                                                        | nothing                                           |
-      | the prompt of the reviews changes                 | 0      | owed: review-anchor claude-opus-5-5                                                                                            | 1 review-anchor, 2 review-anchor, 3 review-anchor |
+      | the prompt of the reviews changes                 | 0      | owed: review-anchor claude-opus-5-5, 3 to play                                                                                 | 1 review-anchor, 2 review-anchor, 3 review-anchor |
       | a scout missed                                    | 1      | refused: scout-anchor claude-sonnet-5-5: below-threshold (3/4, 1 échec(s))                                                     | nothing                                           |
       | the reviews start from a commit that main has not | 1      | refused: review-anchor claude-opus-5-5: stale (cases_sha256); ffffffffffffffffffffffffffffffffffffffff is not a commit of main | nothing                                           |
 
@@ -78,7 +78,7 @@ Feature: specimens.yml reads a branch from the checkout of main, and adds to it 
     Given a checkout of main whose remote has a branch where the scouts and the reviews have no replay
     And the jobs left 2 reviews that held and 1 scout that missed
     When the command "deliver" runs for the branch
-    Then it exits 0 and the log says still owed: review-anchor claude-opus-5-5
+    Then it exits 0 and the log says still owed: review-anchor claude-opus-5-5, 1 to play
     And it exits 0 and the log says refused: scout-anchor claude-sonnet-5-5: below-threshold (0/1, 1 échec(s))
     And the branch has one commit more, which adds these 3 lines and their evidence and changes nothing else
     And 2 specimens are owed by the branch, so the job ends red
@@ -86,8 +86,8 @@ Feature: specimens.yml reads a branch from the checkout of main, and adds to it 
   Scenario: Jobs that played nothing leave the branch as it is
     Given a checkout of main whose remote has a branch where the scouts and the reviews have no replay
     When the command "deliver" runs for the branch
-    Then it exits 0 and the log says still owed: scout-anchor claude-sonnet-5-5
-    And 6 specimens are owed by the branch, so the job ends red
+    Then it exits 0 and the log says still owed: scout-anchor claude-sonnet-5-5, 3 to play
+    And 2 specimens are owed by the branch, so the job ends red
     And the branch is where it was
 
   Scenario: A commit that somebody pushes meanwhile is kept, and the replays come after it

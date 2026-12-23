@@ -13,6 +13,7 @@ import {
   parseRecord,
   shapesAnswer,
   SpecimenRefusal,
+  validateRecords,
   verifyEvidence,
   verifySpecimens,
   type SpecimenSources,
@@ -27,13 +28,11 @@ export const EVIDENCE = `${PACKAGE}/specimens/evidence`;
 
 /** What the specimens read, taken from one commit of `checkout` and never from the disk. */
 export function specimensAt(checkout: string, commit: string): SpecimenSources {
-  const tree = committedTree(checkout, ['.'], undefined, commit);
+  const tree = committedTree(checkout, [], undefined, commit);
   const files = new Map(tree.entries.filter(({ regular }) => regular).map((entry) => [entry.path, entry]));
   const decoder = new TextDecoder('utf-8', { fatal: true });
-  // The register names every evidence file there is: they are read by one git process, however many there are. Another
-  // file is read when it is asked for, and once: each line of the register asks for those of its specimen again.
-  const kept = [...files.values()].filter(({ path }) => path.startsWith(`${EVIDENCE}/`));
-  const blobs = new Map(tree.bytes(kept).map((bytes, index) => [kept[index]!.path, bytes]));
+  // Each line of the register asks for the files of its specimen again: one is read when it is asked for, and once.
+  const blobs = new Map<string, Buffer>();
   const read = (path: string): string => {
     const entry = files.get(path);
     if (entry === undefined) throw new SpecimenRefusal(`SPECIMEN_FILE_ABSENT ${path}`);
@@ -41,11 +40,18 @@ export function specimensAt(checkout: string, commit: string): SpecimenSources {
     blobs.set(path, bytes);
     return decoder.decode(bytes);
   };
+  // The register names every evidence file there is: one git process reads the folder, however many it holds.
+  const folder = committedTree(checkout, [], undefined, `${commit}:${EVIDENCE}`);
+  const proofs = folder.entries.filter(({ regular }) => regular);
+  const evidence = new Map(folder.bytes(proofs).map((bytes, index) => [proofs[index]!.path, bytes]));
   const own = (file: string): string => read(posix.join(PACKAGE, file));
   return {
     readSpecimens: () => own('specimens/specimens.json'),
     readResults: () => read(REGISTER),
-    readEvidence: (file) => (files.has(`${EVIDENCE}/${file}`) ? read(`${EVIDENCE}/${file}`) : undefined),
+    readEvidence: (file) => {
+      const bytes = evidence.get(file);
+      return bytes && decoder.decode(bytes);
+    },
     readInput: (file) => own(`specimens/${file}`),
     readLauncher: own,
     claudeCodePin: () => claudeCodePinOf(read('package-lock.json')),
@@ -78,6 +84,10 @@ const kindOf = (path: readonly string[]): Kind | undefined => {
   return kinds[key.join('.')];
 };
 
+/** Whether a value has the shape of its kind, a text or a list of words; a key that is not there has any. */
+const isShapedAs = (kind: Kind | undefined, value: unknown): boolean =>
+  value === undefined || (kind === 'is_text' ? typeof value === 'string' : Array.isArray(value));
+
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -88,7 +98,7 @@ function keepsWords(kept: readonly unknown[], words: readonly unknown[]): boolea
   return kept[0] === words[0] && at === kept.length;
 }
 
-/** The entries of a list; a value that is no list has none, and `moved` tells it apart. */
+/** The entries of a list; a key that is not there has none. */
 const entriesOf = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : []);
 const missing = (from: readonly unknown[], entries: readonly unknown[]) =>
   entries.some((entry) => !from.includes(entry));
@@ -100,11 +110,13 @@ export function openedKeys(
   branch: unknown,
   path: readonly string[] = [],
 ): string[] {
-  const kind = kindOf(path);
-  if (kind === undefined && isObject(main) && isObject(branch))
+  if (isObject(main) && isObject(branch))
     return [...new Set([...Object.keys(main), ...Object.keys(branch)])].flatMap((key) =>
       openedKeys(decide, main[key], branch[key], [...path, key]),
     );
+  // A value of another shape says nothing that its kind can read: its key is to be the one of `main`.
+  const known = kindOf(path);
+  const kind = isShapedAs(known, main) && isShapedAs(known, branch) ? known : undefined;
   const [before, after] = [entriesOf(main), entriesOf(branch)];
   const answer = decide('bound', {
     is_text: kind === 'is_text',
@@ -118,13 +130,14 @@ export function openedKeys(
   return answer === 'kept' ? [] : [path.join(' > ')];
 }
 
-/** One session to play. The replays of one specimen do not depend on each other. */
+/** The sessions that a specimen lacks for a model. They do not depend on each other. */
 export interface OwedReplay {
   readonly specimen: string;
   readonly model: string;
+  readonly sessions: number;
 }
 
-/** What a branch gets: the sessions to play, one entry each, and what no session would settle, by its reason. */
+/** What a branch gets: the sessions to play, and what no session would settle, by its reason. */
 export interface BranchReplays {
   readonly plays: readonly OwedReplay[];
   readonly refused: readonly string[];
@@ -219,9 +232,7 @@ export function replaysOf(
   return {
     plays: statuses
       .filter((status) => turnOf(status) === 'plays')
-      .flatMap(({ specimen, model, standing }) =>
-        Array.from({ length: standing.short }, () => ({ specimen, model })),
-      ),
+      .map(({ specimen, model, standing }) => ({ specimen, model, sessions: standing.short })),
     refused: statuses
       .filter((status) => turnOf(status) === 'refused')
       .map(({ specimen, model, state, detail }) =>
@@ -246,18 +257,22 @@ export interface Delivery {
   readonly evidence: Readonly<Record<string, string>>;
 }
 
-/** What the register reads of `replay`, and whether its evidence gives it back at the bytes of `branch`. */
-function readReplay({ line, evidence }: PlayedReplay, { specimens, binding }: VerifiedSpecimens) {
+/** The file that the evidence of `replay` goes to, or why the register cannot take its line. */
+function readReplay(
+  { line, evidence }: PlayedReplay,
+  { specimens, binding }: VerifiedSpecimens,
+): { readonly file?: string; readonly refused?: string } {
   try {
     const record = parseRecord(line);
-    if (record.state !== 'replayed') return undefined;
-    const specimen = specimens.specimens.find(({ id }) => id === record.specimen);
-    return specimen !== undefined && verifyEvidence(record, specimen, binding(specimen), evidence)
-      ? evidenceFile(record.run, record.specimen, record.model)
-      : undefined;
-  } catch {
-    // Not a line of the register, or evidence of something else.
-    return undefined;
+    validateRecords(specimens, { records: [record] });
+    const { specimen: id, model } = record;
+    if (record.state !== 'replayed') return { refused: `SPECIMEN_NOT_PLAYED ${id} ${model}` };
+    const specimen = specimens.specimens.find((one) => one.id === id)!;
+    verifyEvidence(record, specimen, binding(specimen), evidence);
+    return { file: evidenceFile(record.run, id, model) };
+  } catch (error) {
+    // The words of a parser are not ours to print: they hold what it read.
+    return { refused: error instanceof SpecimenRefusal ? error.message : 'SPECIMEN_NOT_A_LINE' };
   }
 }
 
@@ -274,12 +289,12 @@ export function deliveryOf(
   const evidence: Record<string, string> = {};
   let register = branch.readResults();
   for (const replay of played) {
-    const file = readReplay(replay, verified);
+    const { file, refused } = readReplay(replay, verified);
     const fate = decide('fate', {
       held: register.split('\n').includes(replay.line),
       gives_back: file !== undefined,
     });
-    if (fate === 'forged') throw new SpecimenRefusal(`SPECIMEN_LINE_REFUSED ${replay.line}`);
+    if (fate === 'forged') throw new SpecimenRefusal(`SPECIMEN_LINE_REFUSED ${refused}: ${replay.line}`);
     if (fate === 'known') continue;
     register += `${replay.line}\n`;
     evidence[file!] = replay.evidence;

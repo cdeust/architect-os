@@ -101,11 +101,21 @@ Feature: the Claude reviews call the model once per head of a trusted pull reque
       | another App under the login of the delivery App            |
       | another App under the number of the delivery App           |
 
-  Scenario: the budget tells a review the pull request, whether to run and what files its run, and nothing else
+  Scenario Outline: the budget tells a review the pull request, whether to run and what files its run, and nothing else: <situation>
     Every review reads the whole pull request (journal §201, § 4) and a head is reviewed once whatever came before it
-    (journal §232): neither the commit an earlier review read, nor a round, nor a cap has a reader.
-    When the budget of the Claude review counts a pull request with "four earlier heads reviewed and this head new"
-    Then the budget gives the pull request, no skip and the name its run is filed under, and nothing else
+    (journal §232): neither the commit an earlier review read, nor a round, nor a cap has a reader. A run that an earlier
+    attempt filed is not filed again: GitHub takes an artifact away before it puts another in its place, and a failure
+    between the two would leave the review without a name (journal §435).
+    When the budget of the Claude review counts a pull request with "<situation>"
+    Then the budget gives the pull request, <skip>, <under> to file its run under, and nothing else
+
+    Examples:
+      | situation                                                               | skip    | under            |
+      | four earlier heads reviewed and this head new                           | no skip | the head         |
+      | no security review yet                                                  | no skip | the pull request |
+      | one review of this head                                                 | skip    | nothing          |
+      | its own run, which reviewed this head in an earlier attempt             | no skip | nothing          |
+      | its own run, which was filed in an earlier attempt and reviewed nothing | no skip | nothing          |
 
   Scenario: what one model call is spent on, and who may start one, is the table of the reader of the review runs
     Then the reader of the review runs spends one call per head on the review, one per pull request on the security review, and trusts the owner, members, collaborators and the delivery App alone
