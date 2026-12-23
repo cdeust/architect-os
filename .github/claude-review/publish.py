@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publish the answer of the Claude review as one pull request comment, and say its verdict to the workflow.
+"""Publish the answer of the Claude review on its pull request, and say its verdict to the workflow.
 
 Runs in the job `Claude review verdict` of .github/workflows/claude-review.yml, after the review, with no model, no
 identity token and no secret but the job's token, from the files of the default branch's commit
@@ -8,9 +8,9 @@ untrusted, since a prompt injected by the diff can shape it. This script
 
   - checks it against review.schema.json (beside this file), with the checker of the security review's publisher;
   - writes every field of it as one code span on one line, where GitHub renders no link, image, HTML or mention;
-  - gives the whole comment to the guard of the comments (comment-guard.py, beside this file), which refuses a
+  - gives the whole text to the guard of the comments (comment-guard.py, beside this file), which refuses a
     mention, a line `Verdict:` anywhere but the last one after the link of this run, and the shape of a credential;
-  - posts it, and only then writes the verdict to $GITHUB_OUTPUT.
+  - posts it, in as many comments as GitHub needs for it, and only then writes the verdict to $GITHUB_OUTPUT.
 
 The verdict the merge resolver reads is not this comment: it is the step of the workflow that GitHub marks in
 success for the value written here (`Verdict approve`, `Verdict block`). A verdict is `block` whenever the answer
@@ -22,12 +22,16 @@ whole input, and nothing else lets an `approve` through. A cut, a missing value 
 words gives `block` with the fixed line `review input incomplete: <what was cut>`: an author who hides a file behind
 a large one obtains no approval, and the rule asks nothing of the model (docs/design/journal/201.md, § 4).
 
-  publish.py render    reads the JSON on stdin and HEAD_SHA, INPUT_COMPLETE, INPUT_CUT; prints the comment;
+  publish.py render    reads the JSON on stdin and HEAD_SHA, INPUT_COMPLETE, INPUT_CUT; prints the text of the comments;
                        exit 0, or 2 when refused
-  publish.py post      reads REVIEW, PR, HEAD_SHA, INPUT_COMPLETE, INPUT_CUT, INPUT_REFUSED, GITHUB_REPOSITORY; posts the
-                       comment with gh and writes
-                       `verdict`; a refused answer posts a fixed notice, writes the reason to GITHUB_STEP_SUMMARY and
-                       no verdict; exit 0, 2 when PR is not a number (nothing posted), or 3 when gh fails (no verdict)
+  publish.py post      reads PARTS, the parts of the pull request, and ANSWERS, the directory with the answer about each
+                       (.github/claude/answer.py), then PR, HEAD_SHA, INPUT_COMPLETE, INPUT_CUT, INPUT_REFUSED,
+                       GITHUB_REPOSITORY; posts the comments with gh and writes `verdict`; an answer refused, or a part
+                       without one, posts a fixed notice, writes the reason to GITHUB_STEP_SUMMARY and no verdict; exit
+                       0, 2 when PR is not a number (nothing posted), or 3 when gh fails (no verdict)
+
+A pull request larger than one session reads is reviewed in parts (scripts/ci_review_parts.py). Its review is the sum of
+theirs: every blocker and every note, and `approve` only when each part is approved (docs/design/journal/429.md).
 
 Only the standard library: the job installs nothing.
 """
@@ -60,8 +64,6 @@ guard = _load("comment_guard", HERE / "comment-guard.py")
 
 SCHEMA = HERE / "review.schema.json"
 Refused = shared.Refused
-# source: GitHub refuses an issue comment body above 65,536 characters; the margin keeps the header and the last lines.
-MAX_BODY = 60_000
 REFUSED = (
     "### Claude review\n\nThe review returned an output that failed validation; "
     "nothing of it is published and it gives no verdict. The job summary says why.\n"
@@ -91,6 +93,27 @@ def parse(raw: str) -> dict[str, Any]:
     return data
 
 
+def merged(reviews: list[dict[str, Any]]) -> dict[str, Any]:
+    """The review of the whole pull request, from those of its parts."""
+    return {
+        "verdict": "approve" if all(review["verdict"] == "approve" for review in reviews) else "block",
+        "summaries": [review["summary"] for review in reviews],
+        "blockers": [blocker for review in reviews for blocker in review["blockers"]],
+        "notes": [note for review in reviews for note in review["notes"]],
+    }
+
+
+def review_of(env) -> dict[str, Any]:
+    """The review the sessions handed over, whole: a part without an answer, or with one that is refused, refuses it."""
+    reviews = []
+    for where, raw in shared.answers(env):
+        try:
+            reviews.append(parse(raw))
+        except Refused as error:
+            raise Refused(f"{where}: {error}" if where else str(error)) from None
+    return merged(reviews)
+
+
 def incomplete(env) -> str | None:
     """What was cut of the input of the review, in the writer's words; None for an input said to be whole."""
     complete, cut = env.get("INPUT_COMPLETE", ""), env.get("INPUT_CUT", "")
@@ -106,7 +129,8 @@ def verdict_of(review: dict[str, Any], env) -> str:
     return "block" if review["blockers"] or incomplete(env) is not None else review["verdict"]
 
 
-def render(review: dict[str, Any], env) -> str:
+def render(review: dict[str, Any], env) -> tuple[str, str]:
+    """The text of the review, and its last lines, which no comment may cut: the link of the run and the verdict."""
     link = guard.run_link()
     if link is None:
         raise Refused("no run to link the verdict to")
@@ -114,30 +138,28 @@ def render(review: dict[str, Any], env) -> str:
     if not SHA.fullmatch(head):
         raise Refused("the head of the review is not what the workflow writes")
     blockers, notes = review["blockers"], review["notes"]
-    parts = [f"### Claude review\n\nReview of commit `{head}`.\n\n{span(review['summary'])}\n"]
+    parts = [f"### Claude review\n\nReview of commit `{head}`.\n\n"]
+    summaries = [span(summary) for summary in review["summaries"]]
+    if len(summaries) == 1:
+        parts.append(f"{summaries[0]}\n")
+    else:
+        parts.extend(f"- Part {part} of {len(summaries)}: {said}\n" for part, said in enumerate(summaries, start=1))
     parts.append("\n**Blockers**\n" if blockers else "\nNo blocker.\n")
-    size = sum(len(part) for part in parts)
     for index, blocker in enumerate(blockers, start=1):
-        part = (
+        parts.append(
             f"\n{index}. {span(blocker['file'] + ':' + str(blocker['line']))} {span(blocker['title'])}\n\n"
             f"   {span(blocker['description'])}\n"
         )
-        if size + len(part) > MAX_BODY:
-            parts.append(f"\n(cut: {len(blockers) - index + 1} more blockers did not fit in one comment)\n")
-            break
-        parts.append(part)
-        size += len(part)
     if notes:
         parts.append("\n**Notes, no action before merge**\n\n" + "".join(f"- {span(note)}\n" for note in notes))
     cut = incomplete(env)
     if cut is not None:
         parts.append(f"\nreview input incomplete: {cut}\n\nThe reviewer did not read the whole pull request.\n")
-    parts.append(f"\n{link}\nVerdict: {verdict_of(review, env)}\n")
-    body = "".join(parts)
-    reason = guard.decide({"tool_name": guard.TRACKING, "tool_input": {"body": body}})
-    if reason is not None:
+    text, last = "".join(parts), f"\n{link}\nVerdict: {verdict_of(review, env)}\n"
+    # The whole text, so that no cut between two comments hides a credential from the guard.
+    if guard.decide({"tool_name": guard.TRACKING, "tool_input": {"body": text + last}}) is not None:
         raise Refused("the guard of the comments refused the comment")
-    return body
+    return text, last
 
 
 # The comment of a pull request the writer of the input refused (terminal control characters, journal §232): no model
@@ -168,7 +190,7 @@ def main(argv: list[str]) -> int:
     env = os.environ
     if argv == ["render"]:
         try:
-            sys.stdout.write(render(parse(sys.stdin.read()), env))
+            sys.stdout.write("".join(render(merged([parse(sys.stdin.read())]), env)))
         except (Refused, OSError, re.error) as error:
             sys.stderr.write(f"refused: {error}\n")
             return 2
@@ -190,8 +212,8 @@ def main(argv: list[str]) -> int:
                 write_verdict("block")
             return code
         try:
-            review = parse(env.get("REVIEW", ""))
-            body = render(review, env)
+            review = review_of(env)
+            text, last = render(review, env)
         except (Refused, OSError, re.error) as error:
             reason = str(error) if isinstance(error, Refused) else type(error).__name__
             shared.summary(f"The output of the review was refused: `{reason}`.")
@@ -199,7 +221,7 @@ def main(argv: list[str]) -> int:
         cut = incomplete(env)
         if cut is not None:
             shared.summary(f"review input incomplete: {cut}")
-        code = shared.post(body)
+        code = shared.post(*shared.comments(text, last))
         if code == 0:
             write_verdict(verdict_of(review, env))
         return code

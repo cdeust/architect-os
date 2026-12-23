@@ -119,11 +119,12 @@ def prepare(env, target):
     out = Path("review-input")
     if target["pr"]:
         reader = runpy.run_path(str(HERE.parents[1] / "scripts" / "ci_review_input.py"))
-        cuts = reader["write_input"](reader["gh_api"], {
+        written = reader["write_input"](reader["gh_api"], {
             "GH_REPO": target["repository"], "PR": str(target["issue"]),
             "HEAD_SHA": target["head"], "HEAD_FILES": "1",
+            "GITHUB_SERVER_URL": env["GITHUB_SERVER_URL"], "GH_TOKEN": env["GH_TOKEN"],
         }, out)
-        require(not cuts)
+        require(not written.cuts)
     else:
         out.mkdir()
     with (out / "request.json").open("x", encoding="utf-8") as handle:

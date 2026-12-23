@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
-"""Publish the findings of the Claude security review as one pull request comment.
+"""Publish the findings of the Claude security review on its pull request.
 
 Runs in the job `publish` of .github/workflows/claude-security-review.yml, after the review, with no model and no
 secret but the job's token. The reviewer posts nothing itself: it returns JSON (`--json-schema`), which is untrusted,
 since a prompt injected by the diff can shape it. This script checks it against findings.schema.json (beside this
 file), neutralises what a reader could act on (an @mention, which an app such as Codex obeys whoever writes it; a
 line `Verdict:`, which a merge resolver reads; a link, an image, HTML: each field is one code span on one line
-after a prefix), refuses an answer that holds the shape of a credential, and writes one comment.
+after a prefix), refuses an answer that holds the shape of a credential, and writes one comment, or as many as GitHub
+needs for the whole answer (docs/design/journal/426.md).
 
-  publish.py render    reads the JSON on stdin, prints the comment; exit 0, or 2 when the JSON is refused
-  publish.py post      reads FINDINGS, PR, INPUT_REFUSED, GITHUB_REPOSITORY, RUN_URL; posts the comment with gh; a refused JSON
-                       posts a fixed notice instead and writes the reason to GITHUB_STEP_SUMMARY; exit 0, 2 when
-                       PR is not a number (nothing posted), or 3 when gh fails
+  publish.py render    reads the JSON on stdin, prints the text of the comments; exit 0, or 2 when the JSON is refused
+  publish.py post      reads PARTS, the parts of the pull request, and ANSWERS, the directory with the answer about each
+                       (.github/claude/answer.py), then PR, INPUT_REFUSED, GITHUB_REPOSITORY, RUN_URL; posts the
+                       comments with gh. A part whose JSON is refused, or that has none, is named, and the findings of
+                       the others are posted; when every one is refused, a fixed notice is. The reason goes to
+                       GITHUB_STEP_SUMMARY; exit 0, 2 when PR is not a number (nothing posted), or 3 when gh fails
 
 Only the standard library: the job installs nothing.
 """
@@ -26,11 +29,11 @@ import sys
 import tempfile
 import unicodedata
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable, Iterator
 
 SCHEMA = Path(__file__).with_name("findings.schema.json")
-# source: GitHub refuses an issue comment body above 65,536 characters; the margin keeps the header and the cut line.
-MAX_BODY = 60_000
+# source: what the REST API of GitHub answers to a longer comment: "body is too long (maximum is 65536 characters)".
+COMMENT_MAX = 65_536
 HEADER = "### Claude security review\n\nAdvisory: these findings block no merge (docs/infrastructure.md).\n"
 REFUSED = (
     "### Claude security review\n\nThe review returned an output that failed validation; "
@@ -172,31 +175,96 @@ def parse(raw: str) -> list[dict[str, Any]]:
     return data["findings"]
 
 
-def render(findings: list[dict[str, Any]], run_url: str = "") -> str:
+def findings_of(env: Any) -> tuple[list[dict[str, Any]], list[str]]:
+    """The findings about the parts of the pull request, in order, and the places of the parts without an answer."""
+    found, unread = [], []
+    for where, raw in answers(env):
+        try:
+            found.extend(parse(raw))
+        except Refused as error:
+            summary(f"The output of the review was refused{where and f' for {where}'}: `{error}`.")
+            unread.append(where)
+    if len(unread) == len(answers(env)):
+        raise Refused("no part of the pull request has an answer")
+    return found, unread
+
+
+def render(findings: list[dict[str, Any]], run_url: str = "", unread: Iterable[str] = ()) -> str:
     parts = [HEADER]
     if RUN_URL.fullmatch(run_url):
         parts.append(f"[Run]({run_url})\n")
+    for where in unread:
+        parts.append(f"\nNo answer could be published for {where} of the pull request: its files are not reviewed.\n")
     if not findings:
         parts.append("\nNo security finding passed the filter.\n")
-    size = sum(len(part) for part in parts)
     for index, finding in enumerate(findings, start=1):
-        part = (
+        parts.append(
             f"\n**{index}. {finding['severity']}** {span(finding['category'])} "
             f"{span(finding['file'] + ':' + str(finding['line']))} (confidence {finding['confidence']:.2f})\n\n"
             f"- Description: {span(finding['description'])}\n"
             f"- Exploit scenario: {span(finding['exploit_scenario'])}\n"
             f"- Recommendation: {span(finding['recommendation'])}\n"
         )
-        if size + len(part) > MAX_BODY:
-            parts.append(f"\n(cut: {len(findings) - index + 1} more findings did not fit in one comment)\n")
-            break
-        parts.append(part)
-        size += len(part)
     body = "".join(parts)
     # Every byte of the answer reaches the body through span(), which already removed what renders as nothing.
     if CREDENTIAL.search(body):
         raise Refused("the answer holds the shape of a credential")
     return body
+
+
+def pieces(line: str, room: int) -> Iterator[str]:
+    """A line, in pieces of at most `room` characters. A code span is closed where it is cut and opened again after, and
+    no cut leaves two backticks side by side, which Markdown reads as another span. Outside a span, the cut comes after
+    the last one, or at `room` where there is none."""
+    while len(line) > room:
+        at = room - 1
+        while "`" in line[at - 1 : at + 1]:
+            at -= 1
+        inside = "`" if line.count("`", 0, at) % 2 else ""
+        if not inside:
+            at = line.rfind("`", 0, at) + 1 or room
+        yield line[:at] + inside
+        line = inside + line[at:]
+    yield line
+
+
+def comments(text: str, last: str = "", each: str = "") -> list[str]:
+    """The text in as many comments as GitHub needs, cut between two lines. `last` ends the last one, unbroken, and
+    `each` ends every one. More than one says its place among them."""
+    room = COMMENT_MAX - len(each) - len(place(len(text), len(text)))
+    held = [""]
+    for line in [*(piece for line in re.findall(r".*\n|.+$", text) for piece in pieces(line, room)), last]:
+        if len(held[-1]) + len(line) > room:
+            held.append("")
+        held[-1] += line
+    return [(place(rank, len(held)) if len(held) > 1 else "") + part + each for rank, part in enumerate(held, start=1)]
+
+
+def place(rank: int, count: int) -> str:
+    return f"Part {rank} of {count}.\n\n"
+
+
+def answer(env: Any, name: str = "ANSWER") -> str:
+    """The answer the job of the model handed over, or what another job did, as the file the variable names; empty when
+    there is none, which no schema takes."""
+    file = Path(env.get(name, ""))
+    return file.read_text(encoding="utf-8") if file.is_file() else ""
+
+
+def answers(env: Any) -> list[tuple[str, str]]:
+    """The answer about each part of the pull request, in order, with the place of the part, empty when it is the whole
+    one. PARTS is what the writer of the input said (scripts/ci_review_input.py), so a part without an answer is here."""
+    try:
+        parts = json.loads(env.get("PARTS", ""))
+    except ValueError:
+        parts = None
+    if not isinstance(parts, list) or parts != list(range(1, len(parts) + 1)) or not parts:
+        raise Refused("the writer of the input did not say its parts")
+    held = Path(env.get("ANSWERS", ""))
+    return [
+        (f"part {part} of {len(parts)}" if len(parts) > 1 else "", answer({"ANSWER": str(held / f"{part}.json")}))
+        for part in parts
+    ]
 
 
 def summary(line: str) -> None:
@@ -206,7 +274,12 @@ def summary(line: str) -> None:
             handle.write(line + "\n")
 
 
-def post(body: str) -> int:
+def post(*bodies: str) -> int:
+    """Posts each comment, in order. The first one GitHub refuses ends it."""
+    return next((code for code in map(post_one, bodies) if code != 0), 0)
+
+
+def post_one(body: str) -> int:
     pr = os.environ["PR"]
     with tempfile.TemporaryDirectory() as scratch:
         file = Path(scratch) / "body.md"
@@ -249,11 +322,12 @@ def main(argv: list[str]) -> int:
             summary("review input refused: the pull request carries terminal control bytes")
             return post(REFUSED_INPUT)
         try:
-            body = render(parse(os.environ.get("FINDINGS", "")), os.environ.get("RUN_URL", ""))
+            found, unread = findings_of(os.environ)
+            text = render(found, os.environ.get("RUN_URL", ""), unread)
         except Refused as error:
-            summary(f"The output of the review was refused: `{error}`.")
+            summary(f"The review was not published: `{error}`.")
             return post(REFUSED)
-        return post(body)
+        return post(*comments(text))
     sys.stderr.write("usage: publish.py render | post\n")
     return 2
 

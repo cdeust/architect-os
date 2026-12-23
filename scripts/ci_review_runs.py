@@ -196,21 +196,26 @@ def pull_of(gh: Gh, repo: str, head: str) -> Record | None:
     return pull
 
 
+def of_job(file: str) -> str:
+    """The condition, for jq, on a job that runs the model of this review: one for each part of the pull request, whose
+    name says which part of how many ("Claude review (2 of 5)"); the job of a run before journal §429 says none."""
+    job = REVIEWS[file]["job"]
+    return f'.name == "{job}" or (.name | startswith("{job} ("))'
+
+
 def ran_the_model(gh: Gh, repo: str, file: str, run: Record) -> bool:
-    """True when the job of this review ran its model step in success, in any attempt of the run.
+    """True when this review ran its model step in success for each part of the pull request.
 
     `filter=all` gives the jobs of every attempt: a model call paid in a first attempt is paid, whatever a later
-    attempt of the same run did. A model step that failed (a rate limit, an error of the action) paid for no review.
+    attempt of the same run did. A model step that failed (a rate limit, an error of the action) paid for no review,
+    and a part without its review leaves the pull request without one.
     source: https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run
     """
-    names = REVIEWS[file]
-    # One id per line, whatever the number of pages.
-    jq = (
-        f'.jobs[] | select(.name == "{names["job"]}") '
-        f'| select(any(.steps[]?; .name == "{names["step"]}" and .conclusion == "success")) | .id'
-    )
+    # One job per line, whatever the number of pages.
+    ran = f'any(.steps[]?; .name == "{REVIEWS[file]["step"]}" and .conclusion == "success")'
+    jq = f".jobs[] | select({of_job(file)}) | {{name, ran: {ran}}}"
     text = gh([f"repos/{repo}/actions/runs/{run['id']}/jobs?filter=all&per_page={PER_PAGE}", "--paginate", "--jq", jq])
-    jobs = [json.loads(line) for line in text.splitlines() if line.strip()]
-    if any(type(job) is not int for job in jobs):
+    jobs = rows(text)
+    if any(not isinstance(job.get("name"), str) or type(job.get("ran")) is not bool for job in jobs):
         raise RunsError("protocol")
-    return bool(jobs)
+    return bool(jobs) and {job["name"] for job in jobs} == {job["name"] for job in jobs if job["ran"]}

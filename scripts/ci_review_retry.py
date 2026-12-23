@@ -13,7 +13,7 @@ which the review does not run for), it reads the newest claude-review.yml run of
 the head: a run of the default branch's file, bound to the head by its title
 (ci_review_runs.py, the one reader of those runs; docs/design/journal/201.md). When that run failed and the step "Classify review failure" of its
 job "Claude review" wrote the category RATE_LIMIT, it asks GitHub to run the
-failed jobs again (the budget job keeps its outputs: the head it admitted is the one run again),
+failed jobs again (the jobs before them keep their outputs: the head admitted, and the parts of its input),
 and writes the wait on the head as a commit status, visible on the PR. The
 bound is GitHub's own count, `run_attempt`, which no PR can write: a run is
 started again until its attempt MAX_ATTEMPTS, then the status says the attempts
@@ -51,7 +51,6 @@ REVIEW_FILE = "claude-review.yml"
 
 # source: the step of claude-review.yml that writes the category of a failure;
 # the scenario pins these names against the committed workflow.
-REVIEW_JOB = runs_module.REVIEWS[REVIEW_FILE]["job"]
 FAILURE_TITLE = "Claude review failure"
 RATE_LIMIT = "RATE_LIMIT"
 # The status this script writes on the head: the wait, named, on the PR.
@@ -111,9 +110,10 @@ def newest_review(gh: Gh, repo: str, head: str, since: str) -> Record | None:
 
 
 def rate_limited(gh: Gh, repo: str, run: Record) -> bool:
-    """True when the failed job of the review wrote the category RATE_LIMIT."""
-    jq = f'.jobs[] | select(.name == "{REVIEW_JOB}") | {{id, conclusion}}'
-    jobs = _rows(gh([f"repos/{repo}/actions/runs/{run['id']}/jobs", "--jq", jq]))
+    """True when a failed job of the review, one for each part of the pull request, wrote the category RATE_LIMIT."""
+    jq = f".jobs[] | select({runs_module.of_job(REVIEW_FILE)}) | {{id, conclusion}}"
+    text = gh([f"repos/{repo}/actions/runs/{run['id']}/jobs?per_page={PER_PAGE}", "--paginate", "--jq", jq])
+    jobs = _rows(text)
     failed = [job for job in jobs if job.get("conclusion") == "failure"]
     for job in failed:
         if type(job.get("id")) is not int:

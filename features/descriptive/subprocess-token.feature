@@ -62,6 +62,9 @@ Feature: which forge token a subprocess of a Claude session in CI can see
     Examples:
       | case                      | result                 |
       | answer only               | published as expected  |
+      | hundred files             | published as expected  |
+      | file of 300 kB            | published as expected  |
+      | answer of 200000 characters | published as expected |
       | two replacements          | published as expected  |
       | issue creation            | published as expected  |
       | closed request            | refused before writing |
@@ -79,15 +82,14 @@ Feature: which forge token a subprocess of a Claude session in CI can see
       | ambiguous source          | refused before writing |
       | overlapping edits         | refused before writing |
       | missing source            | refused before writing |
-      | too many changes          | refused before writing |
       | hidden control file       | refused before writing |
       | executable file           | refused before writing |
       | incomplete tree           | refused before writing |
       | review label              | refused before writing |
       | empty answer              | refused before writing |
+      | credential between two comments | refused before writing |
       | duplicate key             | refused before writing |
       | missing result            | refused before writing |
-      | oversize                  | refused before writing |
       | different actor           | refused before writing |
       | changed title             | refused before writing |
       | file deletion             | refused before writing |

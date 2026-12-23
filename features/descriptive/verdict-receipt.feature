@@ -100,7 +100,7 @@ Feature: the review signs the receipt of its verdict, and the resolver says what
         | approve | 0        | 0     | 0      | {"codex":0,"head_sha":"1111111111111111111111111111111111111111","pull_request":7,"repository":"o/r","run_attempt":3,"run_id":81,"severity":{"blocker":0,"note":0},"verdict":"approve"}     |
         | approve | 0        | 3     | 2      | {"codex":2,"head_sha":"1111111111111111111111111111111111111111","pull_request":7,"repository":"o/r","run_attempt":3,"run_id":81,"severity":{"blocker":0,"note":3},"verdict":"approve"}     |
         | block   | 20       | 1     | unread | {"codex":null,"head_sha":"1111111111111111111111111111111111111111","pull_request":7,"repository":"o/r","run_attempt":3,"run_id":81,"severity":{"blocker":20,"note":1},"verdict":"block"} |
-        | block   | 0        | 0     | 999    | {"codex":999,"head_sha":"1111111111111111111111111111111111111111","pull_request":7,"repository":"o/r","run_attempt":3,"run_id":81,"severity":{"blocker":0,"note":0},"verdict":"block"}   |
+        | block   | 1000     | 1000  | 1000   | {"codex":1000,"head_sha":"1111111111111111111111111111111111111111","pull_request":7,"repository":"o/r","run_attempt":3,"run_id":81,"severity":{"blocker":1000,"note":1000},"verdict":"block"} |
 
     Scenario Outline: no receipt is written for <situation>
       Given the committed workflow "claude-review.yml"
@@ -112,12 +112,9 @@ Feature: the review signs the receipt of its verdict, and the resolver says what
         | an approval that counts a blocker          | 7  | head  | approve | 1        | 0     | 0      |
         | a verdict of another word                  | 7  | head  | merge   | 0        | 0     | 0      |
         | a verdict in capitals                      | 7  | head  | Approve | 0        | 0     | 0      |
-        | more blockers than the shape holds         | 7  | head  | block   | 21       | 0     | 0      |
         | a count of blockers with a sign            | 7  | head  | block   | -1       | 0     | 0      |
-        | more notes than the shape holds            | 7  | head  | approve | 0        | 4     | 0      |
         | a Codex count that is a word               | 7  | head  | approve | 0        | 0     | none   |
         | a Codex count with a leading zero          | 7  | head  | approve | 0        | 0     | 01     |
-        | a Codex count of four digits               | 7  | head  | approve | 0        | 0     | 1000   |
         | fields the reader did not write            | 7  | head  | approve |          |       |        |
         | a pull request that is not a number        | x7 | head  | approve | 0        | 0     | 0      |
         | a pull request numbered zero               | 0  | head  | approve | 0        | 0     | 0      |
@@ -198,6 +195,7 @@ Feature: the review signs the receipt of its verdict, and the resolver says what
         | as committed | approves | signed by the file of main                    | approve  | receipt of review run 61 attempt 2 verified: approve, 0 blockers, 1 notes, Codex reviews of the head 1; agrees with the step; observed, not required            |
         | required     | approves | signed by the file of main                    | approve  | receipt of review run 61 attempt 2 verified: approve, 0 blockers, 1 notes, Codex reviews of the head 1; agrees with the step                                    |
         | required     | approves | signed by the file of main, after another one | approve  | receipt of review run 61 attempt 2 verified: approve, 0 blockers, 1 notes, Codex reviews of the head 1; agrees with the step                                    |
+        | required     | approves | one of 1000 notes and 1000 Codex reviews      | approve  | receipt of review run 61 attempt 2 verified: approve, 0 blockers, 1000 notes, Codex reviews of the head 1000; agrees with the step                              |
         | required     | approves | one whose Codex count was unread              | approve  | receipt of review run 61 attempt 2 verified: approve, 0 blockers, 1 notes, Codex reviews of the head unread; agrees with the step                               |
         | as committed | approves | one that says block                           | approve  | receipt of review run 61 attempt 2 verified: block, 2 blockers, 0 notes, Codex reviews of the head 1; disagrees with the step (approve); observed, not required |
         | as committed | approves | absent                                        | approve  | refused (gh attestation verify refused the receipt); observed, not required                                                                                     |
@@ -246,12 +244,9 @@ Feature: the review signs the receipt of its verdict, and the resolver says what
         | whose severity holds a third level               |
         | whose severity is not an object                  |
         | whose blockers are a truth value                 |
-        | with more blockers than the shape holds          |
         | with a negative count of notes                   |
-        | with more notes than the shape holds             |
         | whose Codex count is a word                      |
         | whose Codex count is negative                    |
-        | whose Codex count is above the bound             |
         | whose predicate is a list                        |
         | without its certificate                          |
         | whose verification is not an object              |

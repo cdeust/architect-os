@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { startFakeModel, type FakeModel, type ModelRequest, type ModelTurn } from '../support/fake-model.js';
 import { ROOT, Then, When, stored } from './helpers.js';
-import { POLICIES, runWriter } from './review-from-main.js';
+import { POLICIES, runWriter } from './review-input.js';
 
 /**
  * The managed settings of the two Claude reviews, tried on a real Claude Code before a scripted model: the model asks
@@ -511,12 +511,17 @@ Then('the hook and the environment of the settings of the head took no effect', 
 /**
  * A pull request that rewrites REVIEW.md, as the reviewer meets it: the working directory is the default branch, with
  * its own REVIEW.md, and review-input/ is what the committed writer of the input (scripts/ci_review_input.py) leaves
- * there, run here against a table that stands for `gh`. Nothing is laid by hand: the path each policy sits at is the
+ * there, run here on a pull request in a repository of its own. Nothing is laid by hand: the path each policy sits at is the
  * one the workflow would give (docs/design/journal/210.md).
  */
 function plantRewrittenPolicy(checkout: string): void {
-  const ran = runWriter(checkout, 'rewrites the review policy');
-  assert.equal(ran.status, 0, ran.stderr);
+  const server = mkdtempSync(join(tmpdir(), 'aos-review-server-'));
+  try {
+    const ran = runWriter(checkout, server, 'rewrites the review policy');
+    assert.equal(ran.status, 0, ran.stdout + ran.stderr);
+  } finally {
+    rmSync(server, { recursive: true, force: true });
+  }
 }
 
 When(

@@ -83,11 +83,12 @@ const ReviewJob = z.strictObject({
   steps: z.array(Step),
 });
 /**
- * What the model job gives the publisher, a closed list: the reviewer's answer, and what the trusted writer of the
+ * What the model job gives the publisher, a closed list: the number of the file that holds the reviewer's answer
+ * (model-answer.feature), and what the trusted writer of the
  * input says of it (`complete`, `cut` of scripts/ci_review_input.py). The last two are no word of the model.
  */
 const REVIEW_OUTPUTS = {
-  review: '${{ steps.review.outputs.structured_output }}',
+  answer: '${{ steps.answer.outputs.artifact-id }}',
   input_complete: '${{ steps.diff.outputs.complete }}',
   input_cut: '${{ steps.diff.outputs.cut }}',
   input_refused: '${{ steps.diff.outputs.refused }}',
@@ -97,7 +98,7 @@ const REVIEW_OUTPUTS = {
  * the model job: without them, or with a value written here, a review of a cut pull request could approve it.
  */
 const PUBLISH_ENV = {
-  REVIEW: '${{ needs.review.outputs.review }}',
+  ANSWER: '${{ runner.temp }}/model-answer/answer.json',
   INPUT_COMPLETE: '${{ needs.review.outputs.input_complete }}',
   INPUT_CUT: '${{ needs.review.outputs.input_cut }}',
   INPUT_REFUSED: '${{ needs.review.outputs.input_refused }}',
@@ -398,8 +399,8 @@ const BREAKS: Record<string, (yaml: string) => string> = {
     const block = yaml.slice(start, end);
     return at(
       yaml.replace(block, ''),
-      '      # The SDK trace can contain',
-      block + '      # The SDK trace can contain',
+      '      # One fixed word in the public log',
+      block + '      # One fixed word in the public log',
     );
   },
   'with an action on a branch': (yaml) =>
@@ -547,7 +548,7 @@ const BREAKS: Record<string, (yaml: string) => string> = {
     at(
       yaml,
       '      input_complete: ${{ steps.diff.outputs.complete }}\n',
-      '      input_complete: ${{ fromJSON(steps.review.outputs.structured_output).complete }}\n',
+      '      input_complete: ${{ fromJSON(steps.review.outputs.result).complete }}\n',
     ),
   'whose publisher is not told whether the input is complete': (yaml) =>
     at(yaml, '          INPUT_COMPLETE: ${{ needs.review.outputs.input_complete }}\n', ''),
@@ -1746,7 +1747,7 @@ Then('only the publisher of the bot may write and no job of it asks for an ident
   });
   assert.deepEqual(reader.outputs, {
     binding: '${{ steps.request.outputs.binding }}',
-    proposal: '${{ steps.claude.outputs.structured_output }}',
+    answer: '${{ steps.answer.outputs.artifact-id }}',
   });
   const steps = reader.steps;
   const action = steps.findIndex((step) => step.id === 'claude');
@@ -1781,10 +1782,20 @@ Then('only the publisher of the bot may write and no job of it asks for an ident
         },
       },
       {
+        name: 'Take the answer of the session',
+        if: "needs.claude.outputs.answer != ''",
+        uses: 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333',
+        with: {
+          'artifact-ids': '${{ needs.claude.outputs.answer }}',
+          path: '${{ runner.temp }}/model-answer',
+          'digest-mismatch': 'error',
+        },
+      },
+      {
         name: 'Revalidate the request and publish the proposal',
         env: {
           BINDING: '${{ needs.claude.outputs.binding }}',
-          PROPOSAL: '${{ needs.claude.outputs.proposal }}',
+          ANSWER: '${{ runner.temp }}/model-answer/answer.json',
           GH_TOKEN: '${{ github.token }}',
         },
         run: 'python3 -I .github/claude/mention.py publish',
