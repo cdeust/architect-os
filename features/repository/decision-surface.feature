@@ -4,9 +4,9 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
   on one side while a program changes on the other, and nothing would hold the merge.
 
   A file has a part in a decision when it names the programs, their tables, one of the scripts that read or ask them, or the
-    workflow that proves them. So has a workflow that calls one of the list: the entries of the gate choose which one judges,
-    and give its verdict its name. What describes them has none: the documents, the features with their steps, and the
-    areas of the scan, which name every folder.
+  workflow that proves them. So has a workflow that calls one of the list: the entries of the gate choose which one judges,
+  and give its verdict its name. What describes them has none: the documents, the features with their steps, and the
+  areas of the scan, which name every folder.
 
   Scenario: every committed file with a part in a decision is under a path of the list
     Then each committed file that has a part in a decision is under a path of rattle/surface.json
