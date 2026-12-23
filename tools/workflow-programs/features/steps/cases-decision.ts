@@ -1,7 +1,16 @@
 // The cases on the environment of a step, the check posted and the merge made.
 
 import { block, merged, withPr } from './changes.js';
-import { JOBS_OF, MERGED, REVIEWS, type Scenario, pullRequest, reviewRun, verdictJobs } from './fixtures.js';
+import {
+  JOBS_OF,
+  MERGED,
+  REVIEWS,
+  type Scenario,
+  filedReviews,
+  pullRequest,
+  reviewRun,
+  verdictJobs,
+} from './fixtures.js';
 
 /** Each case: the base scenario with one change. */
 export const DECISION_CASES: Readonly<Record<string, (s: Scenario) => void>> = {
@@ -26,7 +35,7 @@ export const DECISION_CASES: Readonly<Record<string, (s: Scenario) => void>> = {
   },
   'a failure whose read is refused': (s) => {
     s.environment['DECISION'] = 'block';
-    s.answers['GET /repos/o/r/pulls/7'] = { '(http status)': 500 };
+    s.answers[REVIEWS] = { '(http status)': 500 };
   },
   'a failure whose review is not named': (s) => {
     s.environment['DECISION'] = 'block';
@@ -42,12 +51,12 @@ export const DECISION_CASES: Readonly<Record<string, (s: Scenario) => void>> = {
   },
   'a failure under a newer approval': (s) => {
     s.environment['DECISION'] = 'block';
-    s.answers[REVIEWS] = { workflow_runs: [reviewRun(12), reviewRun(13)] };
+    Object.assign(s.answers, filedReviews(reviewRun(12), reviewRun(13)));
     s.answers[JOBS_OF(13)] = verdictJobs('Verdict approve');
   },
   'a failure under the same review run again and approving': (s) => {
     s.environment['DECISION'] = 'block';
-    s.answers[REVIEWS] = { workflow_runs: [reviewRun(12, { run_attempt: 2 })] };
+    Object.assign(s.answers, filedReviews(reviewRun(12, { run_attempt: 2 })));
   },
   'a failure judged on a later attempt': (s) => {
     s.environment['DECISION'] = 'block';
@@ -56,7 +65,7 @@ export const DECISION_CASES: Readonly<Record<string, (s: Scenario) => void>> = {
   'a failure under a newer block': (s) => {
     s.environment['DECISION'] = 'block';
     block(s);
-    s.answers[REVIEWS] = { workflow_runs: [reviewRun(12), reviewRun(13)] };
+    Object.assign(s.answers, filedReviews(reviewRun(12), reviewRun(13)));
     s.answers[JOBS_OF(13)] = verdictJobs('Verdict block');
   },
   'a success judged on another review': (s) => {
@@ -66,7 +75,7 @@ export const DECISION_CASES: Readonly<Record<string, (s: Scenario) => void>> = {
     s.environment['REVIEW'] = '';
   },
   'a success whose read is refused': (s) => {
-    s.answers['GET /repos/o/r/pulls/7'] = { '(http status)': 500 };
+    s.answers[REVIEWS] = { '(http status)': 500 };
   },
   'a pull request that is not an object': (s) => {
     s.answers['GET /repos/o/r/pulls/7'] = [pullRequest()];

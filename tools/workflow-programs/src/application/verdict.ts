@@ -47,10 +47,8 @@ export async function post(environment: Environment, reader: Forge, writer: Forg
   let unread: unknown;
   try {
     demand(isReview(review), 'the decision names no review');
-    const pr = await reader.request('GET', `/repos/${repository}/pulls/${number}`);
-    demand(isRecord(pr), 'GitHub returned no pull request');
     // The last read before the post: nothing between it and the POST but this process.
-    const latest = await latestReview(reader, pr, head, repository);
+    const latest = await latestReview(reader, head, repository);
     if (conclusion === 'success') {
       demand(reviewOf(latest.run) === review, STALE);
       demand(!latest.unsettled, UNSETTLED);

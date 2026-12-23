@@ -115,14 +115,6 @@ Feature: a decision of the host is a whole table of yes and no
       | no       | no     | yes           | other  |
       | no       | no     | no            | first  |
 
-  Scenario: older review runs are searched while GitHub says which they are
-    Then the decision afterSearch is, for every yes and no:
-      | full | dated | older | answer |
-      | no   | -     | -     | end    |
-      | yes  | yes   | yes   | older  |
-      | yes  | yes   | no    | refuse |
-      | yes  | no    | -     | refuse |
-
   Scenario: what the registry of the DOIs says
     Then the decision registryAnswer is, for every yes and no:
       | askable | absent | titled | answer      |

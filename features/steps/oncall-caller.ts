@@ -37,6 +37,7 @@ export function checkLiveCaller(doc: Document, main: string): void {
   assert.deepEqual(doc.concurrency, { group: 'live', 'cancel-in-progress': false });
   assert.deepEqual(doc.permissions, {});
   assert.deepEqual(shapeOf(doc.jobs), {
+    rules: [[], main, read()],
     read: [[], main, read()],
     try: [['read'], "needs.read.outputs.tag != ''", read()],
     judge: [['read', 'try'], "!cancelled() && needs.read.outputs.tag != ''", read('actions', 'issues')],

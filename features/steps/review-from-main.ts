@@ -1213,7 +1213,7 @@ Then('a resolver {} is refused by the rule of the one reader', function (kind: s
   assert.throws(() => assertResolver(broken), assert.AssertionError);
 });
 
-/** One run, as the list of the runs of claude-review.yml gives it after the reader's own filter. */
+/** One run, as GitHub gives it after the reader's own filter. */
 const HEAD = 'a'.repeat(40);
 const LISTED = {
   id: 5,
@@ -1245,7 +1245,8 @@ const KEEPS = [
   'import json, os, sys',
   'sys.path.insert(0, os.environ["SCRIPTS"])',
   'import ci_review_runs as m',
-  'kept = m.review_runs(lambda args: os.environ["LISTED"] + "\\n", "o/r", "claude-review.yml", "2026-12-01T00:00:00Z")',
+  'answers = {"actions/artifacts?name=claude-review-of-7&per_page=100": json.dumps({"run": 5}), "actions/runs/5": os.environ["LISTED"]}',
+  'kept = m.review_runs(lambda args: answers[args[0].removeprefix("repos/o/r/")], "o/r", "claude-review.yml", 7)',
   'print(json.dumps([[run["branch"], run["head"]] for run in kept]))',
 ].join('\n');
 

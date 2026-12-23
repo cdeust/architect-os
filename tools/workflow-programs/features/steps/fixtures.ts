@@ -33,11 +33,10 @@ export const REVIEW_PREDICATE = 'https://github.com/cdeust/architect-os/review-v
 export const page = (path: string, number = 1): string =>
   `GET /repos/o/r${path}${path.includes('?') ? '&' : '?'}per_page=100&page=${number}`;
 
-const REVIEW_SEARCH = '/actions/workflows/claude-review.yml/runs?event=workflow_run&branch=main&created=';
-export const REVIEW_LIST = `${REVIEW_SEARCH}%3E%3D${CREATED}`;
-/** The review runs from the creation of the pull request to `until`, as a second search asks for them. */
-export const reviewsUntil = (until: string): string => `${REVIEW_SEARCH}${CREATED}..${until}`;
+/** The artifacts of the name under which each review of this head files itself. */
+export const REVIEW_LIST = `/actions/artifacts?name=claude-review-of-${HEAD}`;
 export const REVIEWS = page(REVIEW_LIST);
+export const RUN_OF = (id: number): string => `GET /repos/o/r/actions/runs/${id}`;
 export const JOBS_OF = (id: number): string => page(`/actions/runs/${id}/jobs`);
 export const GATE_LIST = page(
   `/actions/workflows/gate.yml/runs?head_sha=${HEAD}&event=pull_request&status=success`,
@@ -71,6 +70,12 @@ export const reviewRun = (id: number, more: Json = {}): Json => ({
   conclusion: 'success',
   head_repository: { full_name: 'o/r' },
   ...more,
+});
+
+/** What GitHub answers of the reviews of this head: the artifact each left under it, then each run. */
+export const filedReviews = (...runs: Json[]): Json => ({
+  [REVIEWS]: { artifacts: runs.map(({ id }) => ({ workflow_run: { id } })) },
+  ...Object.fromEntries(runs.map((run) => [RUN_OF(run['id'] as number), run])),
 });
 
 export const verdictJobs = (step: string, conclusion = 'success'): Json => ({
@@ -213,7 +218,7 @@ export function baseScenario(): Scenario {
     event: gateWoken(),
     answers: {
       'GET /repos/o/r/pulls/7': pullRequest(),
-      [REVIEWS]: { workflow_runs: [reviewRun(12)] },
+      ...filedReviews(reviewRun(12)),
       [JOBS_OF(12)]: verdictJobs('Verdict approve'),
       'GET /repos/o/r/actions/runs/50': gateRun(),
       [GATE_JOBS]: { jobs: [gateJob(1, 'gate-linux'), gateJob(2, 'gate-macos')] },

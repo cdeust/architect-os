@@ -41,12 +41,11 @@ Feature: What the programs of the merge chain read (domain)
 
     Examples: the latest verdict of the review runs of a head, and whether a newer one is unsettled
       | reader                | input                                                                                                                       | answer                                                                 |
-      | the latest verdict of | [{"run":{"id":12,"conclusion":"success"},"verdict":"approve"},{"run":{"id":12,"conclusion":"failure"},"verdict":"block"}]   | {"id":12,"conclusion":"success","verdict":"block","unsettled":false}   |
-      | the latest verdict of | [{"run":{"id":12,"conclusion":"failure"},"verdict":"block"},{"run":{"id":12,"conclusion":"success"},"verdict":"approve"}]   | {"id":12,"conclusion":"failure","verdict":"block","unsettled":false}   |
+      | the latest verdict of | [{"run":{"id":12,"conclusion":"success"},"verdict":"approve"},{"run":{"id":13,"conclusion":"failure"},"verdict":"block"}]   | {"id":13,"conclusion":"failure","verdict":"block","unsettled":false}   |
       | the latest verdict of | [{"run":{"id":13,"conclusion":"cancelled"},"verdict":"block"},{"run":{"id":12,"conclusion":"success"},"verdict":"approve"}] | {"id":13,"conclusion":"cancelled","verdict":"block","unsettled":false} |
       | the latest verdict of | [{"run":{"id":12,"conclusion":"success"},"verdict":"approve"},{"run":{"id":13,"status":"completed","run_attempt":1}}]       | {"id":12,"conclusion":"success","verdict":"approve","unsettled":false} |
       | the latest verdict of | [{"run":{"id":12,"conclusion":"success"},"verdict":"approve"},{"run":{"id":13,"status":"queued","run_attempt":1}}]          | {"id":12,"conclusion":"success","verdict":"approve","unsettled":true}  |
-      | the latest verdict of | [{"run":{"id":12,"conclusion":"success"},"verdict":"approve"},{"run":{"id":12,"status":"queued","run_attempt":3}}]          | {"id":12,"conclusion":"success","verdict":"approve","unsettled":false} |
+      | the latest verdict of | [{"run":{"id":12,"conclusion":"success","run_attempt":2},"verdict":"approve"}]                                              | {"id":12,"conclusion":"success","verdict":"approve","unsettled":false} |
       | the latest verdict of | [{"run":{"id":12,"conclusion":"failure"},"verdict":"approve"}]                                                              | refused: merge held: Claude has given no verdict on this head          |
 
     Examples: whether the latest verdict approves the head since the review a block judged

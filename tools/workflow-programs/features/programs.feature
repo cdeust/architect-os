@@ -119,12 +119,10 @@ Feature: The programs of the merge chain (application and composition root, over
         | a base of another repository                                 | PR base is not this main                                                                                                                                                                                  |
         | a head that is null                                          | the field repo of an answer that is not an object                                                                                                                                                         |
         | a pull request refused                                       | GitHub GET /repos/o/r/pulls/7: HTTP 403                                                                                                                                                                   |
-        | a review list refused                                        | GitHub GET /repos/o/r/actions/workflows/claude-review.yml/runs?event=workflow_run&branch=main&created=%3E%3D2026-12-01T09:00:00Z&per_page=100&page=1: HTTP 500                                            |
+        | a review list refused                                        | GitHub GET /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1: HTTP 500                                                                      |
         | a review list that is not a list                             | GitHub returned an invalid record list                                                                                                                                                                    |
-        | a creation date that is not a date                           | invalid PR creation date                                                                                                                                                                                  |
-        | a creation date that is a number                             | invalid PR creation date                                                                                                                                                                                  |
-        | a pull request without its creation date                     | invalid PR creation date                                                                                                                                                                                  |
-        | a creation date that adds to the query                       | invalid PR creation date                                                                                                                                                                                  |
+        | a review list whose artifact names no run                    | an artifact of the Claude review names no run                                                                                                                                                             |
+        | a review run refused                                         | GitHub GET /repos/o/r/actions/runs/12: HTTP 500                                                                                                                                                           |
         | another repository in the event                              | event repository differs                                                                                                                                                                                  |
         | an event without its run                                     | missing workflow_run                                                                                                                                                                                      |
         | a repository that is not a name                              | invalid repository                                                                                                                                                                                        |
@@ -178,12 +176,13 @@ Feature: The programs of the merge chain (application and composition root, over
     Scenario: an approval woken by the gate reads the pull request, the reviews, the gate run and its jobs, then the approval of the owner
       When the program "resolve" runs on "the base"
       Then the forge was asked, with the token of each call, in this order:
-        | job-token | GET | /repos/o/r/pulls/7                                                                                                                        |
-        | job-token | GET | /repos/o/r/actions/workflows/claude-review.yml/runs?event=workflow_run&branch=main&created=%3E%3D2026-12-01T09:00:00Z&per_page=100&page=1 |
-        | job-token | GET | /repos/o/r/actions/runs/12/jobs?per_page=100&page=1                                                                                       |
-        | job-token | GET | /repos/o/r/actions/runs/50                                                                                                                |
-        | job-token | GET | /repos/o/r/actions/runs/50/jobs?filter=all&per_page=100&page=1                                                                            |
-        | job-token | GET | /repos/o/r/pulls/7/reviews?per_page=100&page=1                                                                                            |
+        | job-token | GET | /repos/o/r/pulls/7                                                                                              |
+        | job-token | GET | /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1 |
+        | job-token | GET | /repos/o/r/actions/runs/12                                                                                      |
+        | job-token | GET | /repos/o/r/actions/runs/12/jobs?per_page=100&page=1                                                             |
+        | job-token | GET | /repos/o/r/actions/runs/50                                                                                      |
+        | job-token | GET | /repos/o/r/actions/runs/50/jobs?filter=all&per_page=100&page=1                                                  |
+        | job-token | GET | /repos/o/r/pulls/7/reviews?per_page=100&page=1                                                                  |
       And the verifier was asked, in this order:
         | https://github.com/cdeust/architect-os/review-verdict/v1 | https://github.com/o/r/.github/workflows/claude-review.yml@refs/heads/main | {"head_sha":"1111111111111111111111111111111111111111","pull_request":7,"repository":"o/r","run_attempt":1,"run_id":12}                                                                                |
         | https://github.com/cdeust/architect-os/gate-receipt/v2   | https://github.com/o/r/.github/workflows/gate-run.yml@refs/heads/main      | {"base_ref":"main","event":"pull_request","head_sha":"1111111111111111111111111111111111111111","jobs":{"gate-linux":"success","gate-macos":"success"},"repository":"o/r","run_attempt":1,"run_id":50} |
@@ -191,9 +190,10 @@ Feature: The programs of the merge chain (application and composition root, over
     Scenario: a block whose gate run is refused reads the review alone and verifies no gate receipt
       When the program "resolve" runs on "a block whose gate run is refused"
       Then the forge was asked, with the token of each call, in this order:
-        | job-token | GET | /repos/o/r/pulls/7                                                                                                                        |
-        | job-token | GET | /repos/o/r/actions/workflows/claude-review.yml/runs?event=workflow_run&branch=main&created=%3E%3D2026-12-01T09:00:00Z&per_page=100&page=1 |
-        | job-token | GET | /repos/o/r/actions/runs/12/jobs?per_page=100&page=1                                                                                       |
+        | job-token | GET | /repos/o/r/pulls/7                                                                                              |
+        | job-token | GET | /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1 |
+        | job-token | GET | /repos/o/r/actions/runs/12                                                                                      |
+        | job-token | GET | /repos/o/r/actions/runs/12/jobs?per_page=100&page=1                                                             |
 
     Scenario: an approval woken by its review reads the run again, finds its pull request, then the newest green gate run
       When the program "resolve" runs on "a review woken after two gate runs"
@@ -201,7 +201,8 @@ Feature: The programs of the merge chain (application and composition root, over
         | job-token | GET | /repos/o/r/actions/runs/12                                                                                                                         |
         | job-token | GET | /repos/o/r/commits/1111111111111111111111111111111111111111/pulls?per_page=100&page=1                                                              |
         | job-token | GET | /repos/o/r/pulls/7                                                                                                                                 |
-        | job-token | GET | /repos/o/r/actions/workflows/claude-review.yml/runs?event=workflow_run&branch=main&created=%3E%3D2026-12-01T09:00:00Z&per_page=100&page=1          |
+        | job-token | GET | /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1                                    |
+        | job-token | GET | /repos/o/r/actions/runs/12                                                                                                                         |
         | job-token | GET | /repos/o/r/actions/runs/12/jobs?per_page=100&page=1                                                                                                |
         | job-token | GET | /repos/o/r/actions/workflows/gate.yml/runs?head_sha=1111111111111111111111111111111111111111&event=pull_request&status=success&per_page=100&page=1 |
         | job-token | GET | /repos/o/r/actions/runs/50                                                                                                                         |
@@ -214,7 +215,8 @@ Feature: The programs of the merge chain (application and composition root, over
         | job-token | GET | /repos/o/r/actions/runs/70                                                                                                                         |
         | job-token | GET | /repos/o/r/commits/1111111111111111111111111111111111111111/pulls?per_page=100&page=1                                                              |
         | job-token | GET | /repos/o/r/pulls/7                                                                                                                                 |
-        | job-token | GET | /repos/o/r/actions/workflows/claude-review.yml/runs?event=workflow_run&branch=main&created=%3E%3D2026-12-01T09:00:00Z&per_page=100&page=1          |
+        | job-token | GET | /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1                                    |
+        | job-token | GET | /repos/o/r/actions/runs/12                                                                                                                         |
         | job-token | GET | /repos/o/r/actions/runs/12/jobs?per_page=100&page=1                                                                                                |
         | job-token | GET | /repos/o/r/actions/workflows/gate.yml/runs?head_sha=1111111111111111111111111111111111111111&event=pull_request&status=success&per_page=100&page=1 |
       And the verifier was asked 1 times
@@ -222,37 +224,6 @@ Feature: The programs of the merge chain (application and composition root, over
     Scenario: a pull request merged and already tested on main stops at the first push run that covers its commit
       When the program "resolve" runs on "a merged pull request already tested on main"
       Then the forge was asked 4 times
-
-  Rule: today the reads of the reviews grow with the review runs of other pull requests since the pull request opened
-
-    The list of the review runs of claude-review.yml, filtered by date only, is read to its last page: one GET per
-    100 runs of any pull request since #7 opened, then one GET of the jobs of each run of this head. Linear in the
-    history: these rows are the measure of that cost, which journal 407 names and leaves open. GitHub gives a thousand
-    runs of one search and nothing past them: the reader asks for the older ones in a search of their own.
-
-    Scenario Outline: an approval among <foreign> review runs of other pull requests reads <pages> pages of the review list
-      When the program "resolve" runs on "<foreign> review runs of other pull requests"
-      Then the program ends with 0, its last line "PR #7: Claude approves this head: the check of the verdict, then the merge; head 1111111111111111111111111111111111111111", its error "(none)" and its outputs "pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=approve\nreview=12/1\nmerge=true\nproved_surface={\"gate.yml\":\"100644 8888888888888888888888888888888888888888\",\"rattle\":\"040000 5555555555555555555555555555555555555555\"}\nreason=Claude approves this head: the check of the verdict, then the merge\n"
-      And the forge was asked <calls> times
-
-      Examples:
-        | foreign | pages | calls |
-        | 99      | 2     | 7     |
-        | 199     | 3     | 8     |
-        | 998     | 10    | 15    |
-        | 999     | 12    | 18    |
-        | 1099    | 13    | 18    |
-        | 2199    | 25    | 30    |
-
-    Scenario Outline: a search GitHub cuts at a thousand runs is not taken for the whole list: <case>
-      When the program "resolve" runs on "<case>"
-      Then the program ends with 1, its last line "(none)", its error "post-merge: GitHub does not say which review runs are older" and its outputs "(none)"
-
-      Examples:
-        | case                                                |
-        | a thousand review runs without a date               |
-        | a thousand review runs of one second                |
-        | a thousand review runs whose date adds to the query |
 
   Rule: the receipts are verified and said; the gate's is required, the review's observed until its second time
 
@@ -294,10 +265,10 @@ Feature: The programs of the merge chain (application and composition root, over
       When the program "verdict" runs on "the base"
       Then the program ends with 0, its last line "posted check run 900 by app 6125816: success", its error "(none)" and its outputs "posted=true\n"
       And the forge was asked, with the token of each call, in this order:
-        | job-token | GET  | /repos/o/r/pulls/7                                                                                                                        |
-        | job-token | GET  | /repos/o/r/actions/workflows/claude-review.yml/runs?event=workflow_run&branch=main&created=%3E%3D2026-12-01T09:00:00Z&per_page=100&page=1 |
-        | job-token | GET  | /repos/o/r/actions/runs/12/jobs?per_page=100&page=1                                                                                       |
-        | app-token | POST | /repos/o/r/check-runs                                                                                                                     |
+        | job-token | GET  | /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1 |
+        | job-token | GET  | /repos/o/r/actions/runs/12                                                                                      |
+        | job-token | GET  | /repos/o/r/actions/runs/12/jobs?per_page=100&page=1                                                             |
+        | app-token | POST | /repos/o/r/check-runs                                                                                           |
       And the body of "POST /repos/o/r/check-runs" is:
         """
         {"name":"aos-verdict","head_sha":"1111111111111111111111111111111111111111","status":"completed","conclusion":"success","details_url":"https://github.com/o/r/actions/runs/77","output":{"title":"verdict success","summary":"Pull request #7 at 1111111111111111111111111111111111111111: success, decided by the resolver run https://github.com/o/r/actions/runs/77 on the review run 12/1."}}
@@ -309,39 +280,38 @@ Feature: The programs of the merge chain (application and composition root, over
       Then the program ends with <code>, its last line "<last>", its error "<error>" and its outputs "<outputs>"
 
       Examples:
-        | case                                                    | code | last                                                                                                                | error                                                                                        | outputs       |
-        | a success judged on another review                      | 0    | ::notice title=Check not posted::merge held: a newer review of this head decides                                    | (none)                                                                                       | (none)        |
-        | a newer review running                                  | 0    | ::notice title=Check not posted::merge held: a newer review of this head is running, or ran again without a verdict | (none)                                                                                       | (none)        |
-        | a failure to post                                       | 0    | posted check run 900 by app 6125816: success                                                                        | (none)                                                                                       | posted=true\n |
-        | a failure of a head with no verdict left                | 0    | posted check run 900 by app 6125816: success                                                                        | (none)                                                                                       | posted=true\n |
-        | a failure under a newer block                           | 0    | posted check run 900 by app 6125816: success                                                                        | (none)                                                                                       | posted=true\n |
-        | a failure judged on a later attempt                     | 0    | posted check run 900 by app 6125816: success                                                                        | (none)                                                                                       | posted=true\n |
-        | a failure whose read is refused                         | 1    | posted check run 900 by app 6125816: success                                                                        | verdict: the failure is posted, but its read failed: GitHub GET /repos/o/r/pulls/7: HTTP 500 | posted=true\n |
-        | a failure whose review is not named                     | 1    | posted check run 900 by app 6125816: success                                                                        | verdict: the failure is posted, but its read failed: the decision names no review            | posted=true\n |
-        | a failure under a newer approval                        | 0    | ::notice title=Check not posted::merge held: a newer review of this head decides                                    | (none)                                                                                       | (none)        |
-        | a failure under the same review run again and approving | 0    | ::notice title=Check not posted::merge held: a newer review of this head decides                                    | (none)                                                                                       | (none)        |
-        | a check run without its app                             | 0    | posted check run 901 by app None: failure                                                                           | (none)                                                                                       | posted=true\n |
+        | case                                                    | code | last                                                                                                                | error                                                                                                                                                                                     | outputs       |
+        | a success judged on another review                      | 0    | ::notice title=Check not posted::merge held: a newer review of this head decides                                    | (none)                                                                                                                                                                                    | (none)        |
+        | a newer review running                                  | 0    | ::notice title=Check not posted::merge held: a newer review of this head is running, or ran again without a verdict | (none)                                                                                                                                                                                    | (none)        |
+        | a failure to post                                       | 0    | posted check run 900 by app 6125816: success                                                                        | (none)                                                                                                                                                                                    | posted=true\n |
+        | a failure of a head with no verdict left                | 0    | posted check run 900 by app 6125816: success                                                                        | (none)                                                                                                                                                                                    | posted=true\n |
+        | a failure under a newer block                           | 0    | posted check run 900 by app 6125816: success                                                                        | (none)                                                                                                                                                                                    | posted=true\n |
+        | a failure judged on a later attempt                     | 0    | posted check run 900 by app 6125816: success                                                                        | (none)                                                                                                                                                                                    | posted=true\n |
+        | a failure whose read is refused                         | 1    | posted check run 900 by app 6125816: success                                                                        | verdict: the failure is posted, but its read failed: GitHub GET /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1: HTTP 500 | posted=true\n |
+        | a failure whose review is not named                     | 1    | posted check run 900 by app 6125816: success                                                                        | verdict: the failure is posted, but its read failed: the decision names no review                                                                                                         | posted=true\n |
+        | a failure under a newer approval                        | 0    | ::notice title=Check not posted::merge held: a newer review of this head decides                                    | (none)                                                                                                                                                                                    | (none)        |
+        | a failure under the same review run again and approving | 0    | ::notice title=Check not posted::merge held: a newer review of this head decides                                    | (none)                                                                                                                                                                                    | (none)        |
+        | a check run without its app                             | 0    | posted check run 901 by app None: failure                                                                           | (none)                                                                                                                                                                                    | posted=true\n |
 
     Scenario Outline: the job verdict fails on <case>
       When the program "verdict" runs on "<case>"
       Then the program fails with "verdict: <error>" and writes no output
 
       Examples:
-        | case                                  | error                                     |
-        | a success whose read is refused       | GitHub GET /repos/o/r/pulls/7: HTTP 500   |
-        | a success whose review is not named   | the decision names no review              |
-        | a pull request that is not an object  | GitHub returned no pull request           |
-        | no token                              | GH_TOKEN is required                      |
-        | no token of the App                   | CHECKS_TOKEN is required                  |
-        | a check run answered as a list        | GitHub returned no check run              |
-        | no run id                             | the step sets no GITHUB_RUN_ID            |
-        | no server                             | the step sets no GITHUB_SERVER_URL        |
-        | no head                               | the step sets no HEAD_SHA                 |
-        | a head that is not a commit           | invalid head SHA                          |
-        | a pull request number that is not one | invalid PR number                         |
-        | a merge already made                  | the decision is neither approve nor block |
-        | no decision                           | the decision is neither approve nor block |
-        | a repository that is not a name       | invalid repository                        |
+        | case                                  | error                                                                                                                                |
+        | a success whose read is refused       | GitHub GET /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1: HTTP 500 |
+        | a success whose review is not named   | the decision names no review                                                                                                         |
+        | no token                              | GH_TOKEN is required                                                                                                                 |
+        | no token of the App                   | CHECKS_TOKEN is required                                                                                                             |
+        | a check run answered as a list        | GitHub returned no check run                                                                                                         |
+        | no run id                             | the step sets no GITHUB_RUN_ID                                                                                                       |
+        | no server                             | the step sets no GITHUB_SERVER_URL                                                                                                   |
+        | no head                               | the step sets no HEAD_SHA                                                                                                            |
+        | a head that is not a commit           | invalid head SHA                                                                                                                     |
+        | a pull request number that is not one | invalid PR number                                                                                                                    |
+        | a merge already made                  | the decision is neither approve nor block                                                                                            |
+        | no decision                           | the decision is neither approve nor block                                                                                            |
+        | a repository that is not a name       | invalid repository                                                                                                                   |
 
     Scenario: a failure is posted with its conclusion and the review it judged
       When the program "verdict" runs on "a failure whose review is not named"
@@ -363,12 +333,13 @@ Feature: The programs of the merge chain (application and composition root, over
       When the program "merge" runs on "a merge confirmed"
       Then the program ends with 0, its last line "PR #7: Test the confirmed protected merge commit; SHA 3333333333333333333333333333333333333333", its error "(none)" and its outputs "tested_sha=3333333333333333333333333333333333333333\nrun_tests=true\npr_number=7\nreason=Test the confirmed protected merge commit\n"
       And the forge was asked, with the token of each call, in this order:
-        | job-token | GET | /repos/o/r/pulls/7                                                                                                                        |
-        | job-token | GET | /repos/o/r/pulls/7/reviews?per_page=100&page=1                                                                                            |
-        | job-token | GET | /repos/o/r/actions/workflows/claude-review.yml/runs?event=workflow_run&branch=main&created=%3E%3D2026-12-01T09:00:00Z&per_page=100&page=1 |
-        | job-token | GET | /repos/o/r/actions/runs/12/jobs?per_page=100&page=1                                                                                       |
-        | job-token | PUT | /repos/o/r/pulls/7/merge                                                                                                                  |
-        | job-token | GET | /repos/o/r/pulls/7                                                                                                                        |
+        | job-token | GET | /repos/o/r/pulls/7                                                                                              |
+        | job-token | GET | /repos/o/r/pulls/7/reviews?per_page=100&page=1                                                                  |
+        | job-token | GET | /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1 |
+        | job-token | GET | /repos/o/r/actions/runs/12                                                                                      |
+        | job-token | GET | /repos/o/r/actions/runs/12/jobs?per_page=100&page=1                                                             |
+        | job-token | PUT | /repos/o/r/pulls/7/merge                                                                                        |
+        | job-token | GET | /repos/o/r/pulls/7                                                                                              |
       And the body of "PUT /repos/o/r/pulls/7/merge" is:
         """
         {"sha":"1111111111111111111111111111111111111111","merge_method":"squash"}
@@ -452,43 +423,43 @@ Feature: The programs of the merge chain (application and composition root, over
       Then the program fails with "merge: <error>" and writes no output
 
       Examples:
-        | case                                             | error                                                                                                                                                          |
-        | a step that did not make the merge               | the step sets no MERGED_SURFACE                                                                                                                                |
-        | a step that did not read main                    | invalid surface of main                                                                                                                                        |
-        | a decision that names nothing proved             | invalid proved surface                                                                                                                                         |
-        | the base                                         | PR does not confirm the returned merge commit                                                                                                                  |
-        | a pull request without its title                 | PR does not confirm the returned merge commit                                                                                                                  |
-        | a pull request without its labels                | PR does not confirm the returned merge commit                                                                                                                  |
-        | a label without its name                         | PR does not confirm the returned merge commit                                                                                                                  |
-        | a merge the pull request does not confirm        | PR does not confirm the returned merge commit                                                                                                                  |
-        | a merge the pull request confirms as not merged  | PR does not confirm the returned merge commit                                                                                                                  |
-        | a merge read again as nothing                    | GitHub returned no pull request                                                                                                                                |
-        | a merge GitHub did not make                      | GitHub did not confirm a completed merge                                                                                                                       |
-        | a merge whose commit is short                    | GitHub did not return a full commit SHA                                                                                                                        |
-        | a merge already made, its test unnamed           | the resolver did not say whether to test                                                                                                                       |
-        | a merge already made of a short commit           | invalid tested SHA                                                                                                                                             |
-        | a decision to block                              | the decision is neither approve nor already-merged                                                                                                             |
-        | a pull request number that is not one            | invalid PR number                                                                                                                                              |
-        | a head that is not a commit                      | invalid head SHA                                                                                                                                               |
-        | a pull request that is not an object             | GitHub returned no pull request                                                                                                                                |
-        | no decision                                      | the decision is neither approve nor already-merged                                                                                                             |
-        | a closed pull request                            | PR is closed                                                                                                                                                   |
-        | a closed draft                                   | PR is closed                                                                                                                                                   |
-        | a pull request without its draft state           | PR draft state is not a boolean                                                                                                                                |
-        | a draft state that is text                       | PR draft state is not a boolean                                                                                                                                |
-        | a draft state that is not a boolean              | PR draft state is not a boolean                                                                                                                                |
-        | a title that holds the merge                     | PR title holds merge                                                                                                                                           |
-        | a label that holds the merge                     | PR label holds merge                                                                                                                                           |
-        | a label named hold                               | PR label holds merge                                                                                                                                           |
-        | a title that is not text                         | a title or a label name that is not text                                                                                                                       |
-        | labels that are not a list                       | an answer that is not a list                                                                                                                                   |
-        | the approvals refused                            | GitHub GET /repos/o/r/pulls/7/reviews?per_page=100&page=1: HTTP 403                                                                                            |
-        | a review list refused                            | GitHub GET /repos/o/r/actions/workflows/claude-review.yml/runs?event=workflow_run&branch=main&created=%3E%3D2026-12-01T09:00:00Z&per_page=100&page=1: HTTP 500 |
-        | a re-run on a pull request still open            | a re-run posts no check and merges nothing: approve the head again, or complete its gate or its review again                                                   |
-        | a re-run of a block on a pull request still open | a re-run posts no check and merges nothing: approve the head again, or complete its gate or its review again                                                   |
-        | a re-run without a decision                      | the decision is neither approve nor already-merged                                                                                                             |
-        | a re-run after a merge into another branch       | PR base is not this main                                                                                                                                       |
-        | a re-run after a merge whose commit is short     | GitHub did not return a full commit SHA                                                                                                                        |
-        | no run attempt                                   | the step sets no GITHUB_RUN_ATTEMPT                                                                                                                            |
-        | no token                                         | GH_TOKEN is required                                                                                                                                           |
-        | a repository that is not a name                  | invalid repository                                                                                                                                             |
+        | case                                             | error                                                                                                                                |
+        | a step that did not make the merge               | the step sets no MERGED_SURFACE                                                                                                      |
+        | a step that did not read main                    | invalid surface of main                                                                                                              |
+        | a decision that names nothing proved             | invalid proved surface                                                                                                               |
+        | the base                                         | PR does not confirm the returned merge commit                                                                                        |
+        | a pull request without its title                 | PR does not confirm the returned merge commit                                                                                        |
+        | a pull request without its labels                | PR does not confirm the returned merge commit                                                                                        |
+        | a label without its name                         | PR does not confirm the returned merge commit                                                                                        |
+        | a merge the pull request does not confirm        | PR does not confirm the returned merge commit                                                                                        |
+        | a merge the pull request confirms as not merged  | PR does not confirm the returned merge commit                                                                                        |
+        | a merge read again as nothing                    | GitHub returned no pull request                                                                                                      |
+        | a merge GitHub did not make                      | GitHub did not confirm a completed merge                                                                                             |
+        | a merge whose commit is short                    | GitHub did not return a full commit SHA                                                                                              |
+        | a merge already made, its test unnamed           | the resolver did not say whether to test                                                                                             |
+        | a merge already made of a short commit           | invalid tested SHA                                                                                                                   |
+        | a decision to block                              | the decision is neither approve nor already-merged                                                                                   |
+        | a pull request number that is not one            | invalid PR number                                                                                                                    |
+        | a head that is not a commit                      | invalid head SHA                                                                                                                     |
+        | a pull request that is not an object             | GitHub returned no pull request                                                                                                      |
+        | no decision                                      | the decision is neither approve nor already-merged                                                                                   |
+        | a closed pull request                            | PR is closed                                                                                                                         |
+        | a closed draft                                   | PR is closed                                                                                                                         |
+        | a pull request without its draft state           | PR draft state is not a boolean                                                                                                      |
+        | a draft state that is text                       | PR draft state is not a boolean                                                                                                      |
+        | a draft state that is not a boolean              | PR draft state is not a boolean                                                                                                      |
+        | a title that holds the merge                     | PR title holds merge                                                                                                                 |
+        | a label that holds the merge                     | PR label holds merge                                                                                                                 |
+        | a label named hold                               | PR label holds merge                                                                                                                 |
+        | a title that is not text                         | a title or a label name that is not text                                                                                             |
+        | labels that are not a list                       | an answer that is not a list                                                                                                         |
+        | the approvals refused                            | GitHub GET /repos/o/r/pulls/7/reviews?per_page=100&page=1: HTTP 403                                                                  |
+        | a review list refused                            | GitHub GET /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1: HTTP 500 |
+        | a re-run on a pull request still open            | a re-run posts no check and merges nothing: approve the head again, or complete its gate or its review again                         |
+        | a re-run of a block on a pull request still open | a re-run posts no check and merges nothing: approve the head again, or complete its gate or its review again                         |
+        | a re-run without a decision                      | the decision is neither approve nor already-merged                                                                                   |
+        | a re-run after a merge into another branch       | PR base is not this main                                                                                                             |
+        | a re-run after a merge whose commit is short     | GitHub did not return a full commit SHA                                                                                              |
+        | no run attempt                                   | the step sets no GITHUB_RUN_ATTEMPT                                                                                                  |
+        | no token                                         | GH_TOKEN is required                                                                                                                 |
+        | a repository that is not a name                  | invalid repository                                                                                                                   |

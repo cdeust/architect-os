@@ -106,11 +106,17 @@ function answers(
     ),
   );
   const body = JSON.stringify({ jobs: jobs(names) });
+  const filed = file === 'claude-review.yml' ? `claude-review-of-${HEAD}` : 'claude-security-review-of-7';
   return {
     [`repos/o/r/commits/${HEAD}/pulls?per_page=100`]: JSON.stringify(pulls),
-    [`repos/o/r/actions/workflows/${file}/runs`]: JSON.stringify({ workflow_runs: runs }),
+    [`repos/o/r/actions/artifacts?name=${filed}&per_page=100`]: JSON.stringify({
+      artifacts: runs.map(({ id }) => ({ workflow_run: { id } })),
+    }),
     ...Object.fromEntries(
-      runs.map(({ id }) => [`repos/o/r/actions/runs/${String(id)}/jobs?filter=all&per_page=100`, body]),
+      runs.flatMap((run) => [
+        [`repos/o/r/actions/runs/${String(run['id'])}`, JSON.stringify(run)],
+        [`repos/o/r/actions/runs/${String(run['id'])}/jobs?filter=all&per_page=100`, body],
+      ]),
     ),
   };
 }
@@ -359,9 +365,12 @@ Then('the budget names the pull request {string}', function (number: string) {
   assert.equal(String(budgetOf(this).pr), number);
 });
 
-Then('the budget gives the pull request and no skip, and nothing else', function () {
-  assert.deepEqual(budgetOf(this), { pr: 7, skip: 'false' });
-});
+Then(
+  'the budget gives the pull request, no skip and the name its run is filed under, and nothing else',
+  function () {
+    assert.deepEqual(budgetOf(this), { pr: 7, skip: 'false', filed: `claude-review-of-${HEAD}` });
+  },
+);
 
 /** The table of scripts/ci_review_runs.py: what one model call is spent on, and who may start one. */
 Then(
@@ -514,12 +523,17 @@ Then(
   'the budget job of {string} takes the head commit of the event alone, with read permissions',
   function (file: string) {
     const doc = parse(readFileSync(join(ROOT, '.github/workflows', file), 'utf8')) as {
-      jobs: { budget: { permissions: unknown; steps: { env?: Record<string, string>; run?: string }[] } };
+      jobs: {
+        budget: {
+          permissions: unknown;
+          steps: { env?: object; if?: string; run?: string; uses?: string; with?: object }[];
+        };
+      };
     };
     const { permissions, steps } = doc.jobs.budget;
     // GET .../commits/{sha}/pulls takes "Pull requests" in read; the runs and their jobs, "Actions" in read.
     assert.deepEqual(permissions, { contents: 'read', actions: 'read', 'pull-requests': 'read' });
-    const count = steps.at(-1);
+    const [count, left] = steps.slice(-2);
     assert.equal(count?.run, 'python3 -I scripts/ci_review_budget.py');
     assert.deepEqual(count?.env, {
       GH_TOKEN: '${{ github.token }}',
@@ -528,5 +542,17 @@ Then(
       HEAD_SHA: '${{ github.event.workflow_run.head_sha }}',
       RUN_ID: '${{ github.run_id }}',
     });
+    // A run that calls a model files itself before it does: a review the next reader cannot find gives no verdict.
+    assert.deepEqual(
+      { if: left?.if, ...left?.with },
+      {
+        if: "steps.count.outputs.skip == 'false'",
+        name: '${{ steps.count.outputs.filed }}',
+        path: 'scripts/ci_review_runs.py',
+        'if-no-files-found': 'error',
+        overwrite: true,
+      },
+    );
+    assert.match(String(left?.uses), /^actions\/upload-artifact@[0-9a-f]{40}$/);
   },
 );

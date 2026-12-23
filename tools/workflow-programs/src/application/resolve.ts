@@ -277,7 +277,7 @@ async function awaited(pr: Fields, head: string, context: Resolver): Promise<str
  */
 async function decideOpenPr(pr: Fields, woken: Woken, context: Resolver): Promise<Outputs> {
   // Every pull request merges on the review of its head: no path without one (docs/design/journal/219.md).
-  const latest = await latestReview(context.forge, pr, woken.head, context.repository);
+  const latest = await latestReview(context.forge, woken.head, context.repository);
   await reviewReceipt(latest.run, woken.head, pr, latest.verdict, context);
   const review = reviewOf(latest.run);
   if (latest.verdict === 'block') return { decision: 'block', review, reason: BLOCKED };

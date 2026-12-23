@@ -11,7 +11,6 @@ import {
   sourceRefusals,
 } from '../../tools/evidence/src/domain/decide.js';
 import { joinAnswer, leftOf, lookAnswer, trialAnswer } from '../../tools/test-gate/src/domain/finding.js';
-import { afterSearch } from '../../tools/workflow-programs/src/domain/review.js';
 import { Then } from './helpers.js';
 
 type Facts = Readonly<Record<string, boolean>>;
@@ -21,7 +20,6 @@ type Decide = (facts: Facts) => unknown;
 const decisions: Readonly<Record<string, (facts: never) => unknown>> = {
   afterRefusal,
   afterRegistry,
-  afterSearch,
   answerRefusals,
   asksTrial,
   beforeRegistry,

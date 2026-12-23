@@ -9,6 +9,8 @@ import { answersOf } from './model-answer.js';
 import {
   JOBS_OF,
   REVIEWS,
+  RUN_OF,
+  filedReviews,
   type Scenario,
   baseScenario,
   gateReceipt,
@@ -816,9 +818,7 @@ function judgedBy(run: number, attempt: number | undefined, step: string): Scena
   const name = STEPS[step];
   assert.ok(name !== undefined, `no step named "${step}"`);
   const scenario = baseScenario();
-  scenario.answers[REVIEWS] = {
-    workflow_runs: [reviewRun(60), reviewRun(run, { run_attempt: attempt })],
-  };
+  Object.assign(scenario.answers, filedReviews(reviewRun(60), reviewRun(run, { run_attempt: attempt })));
   scenario.answers[JOBS_OF(60)] = verdictJobs('Verdict approve');
   scenario.answers[JOBS_OF(run)] = verdictJobs(name);
   return scenario;
@@ -869,8 +869,10 @@ Then(
   'it asked for the receipt of that run, that pull request and that head, signed by claude-review.yml of the default branch',
   function () {
     const { calls } = resolved(this);
-    // The runs of the head, then the verdict of each.
-    const reads = [REVIEWS, JOBS_OF(60), JOBS_OF(RUN_ID)].map((read) => `job-token ${read}`);
+    // What the reviews of the head left, then each run and its verdict.
+    const reads = [REVIEWS, RUN_OF(60), JOBS_OF(60), RUN_OF(RUN_ID), JOBS_OF(RUN_ID)].map(
+      (read) => `job-token ${read}`,
+    );
     const start = calls.indexOf(reads[0] as string);
     assert.deepEqual(calls.slice(start, start + reads.length), reads);
     assert.deepEqual(ofReview(resolved(this)), [[SUBJECT_BYTES, SIGNER, VERDICT_PREDICATE]]);

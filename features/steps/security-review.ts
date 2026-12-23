@@ -77,6 +77,17 @@ const BUDGET = {
       },
       run: 'python3 -I scripts/ci_review_budget.py',
     },
+    {
+      name: 'File this run under the pull request it reviews',
+      if: "steps.count.outputs.skip == 'false'",
+      uses: 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02',
+      with: {
+        name: '${{ steps.count.outputs.filed }}',
+        path: 'scripts/ci_review_runs.py',
+        'if-no-files-found': 'error',
+        overwrite: true,
+      },
+    },
   ],
 };
 const ReviewSchema = z.strictObject({

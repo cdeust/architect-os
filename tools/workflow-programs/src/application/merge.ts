@@ -105,7 +105,7 @@ export async function merge(
   demandProved(environment, decide);
   // The last read before the PUT: nothing between it and the PUT but this process. The review is read after the
   // approval, since the ruleset of main checks the approval again at the PUT and nothing there checks the review.
-  const latest = await latestReview(forge, pr, head, repository);
+  const latest = await latestReview(forge, head, repository);
   demand(reviewOf(latest.run) === environment['REVIEW'], STALE);
   demand(!latest.unsettled, UNSETTLED);
   // `sha` pins the head: GitHub refuses the merge when the head is no longer this commit (the REST form of
