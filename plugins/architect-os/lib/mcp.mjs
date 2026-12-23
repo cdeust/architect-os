@@ -26,8 +26,8 @@ export function refusalOf(schema, value, at = 'arguments') {
   if (schema.enum && !schema.enum.includes(value)) return `${at} is not one of ${schema.enum.join(', ')}`;
   if (schema.pattern && !new RegExp(schema.pattern).test(value))
     return `${at} does not match ${schema.pattern}`;
-  if (value.length < (schema.minLength ?? 0)) return `${at} is empty`;
-  if (value < schema.minimum) return `${at} is less than ${schema.minimum}`;
+  if (schema.minLength > 0 && value.length < schema.minLength) return `${at} is empty`;
+  if (schema.minimum !== undefined && value < schema.minimum) return `${at} is less than ${schema.minimum}`;
   if (schema.type === 'array') {
     return value.map((item, index) => refusalOf(schema.items, item, `${at}[${index}]`)).find(Boolean);
   }
@@ -53,10 +53,10 @@ const contentOf = ({ status, stdout, stderr }) => ({
 
 /**
  * An MCP server over two streams, one JSON message a line. `call(tool, input, {say, own})` runs a tool: `say` tells the
- * client where it is, `own` hands over what stops it. A cancelled call and the end of the input stop what still runs.
- * Resolves when the input has ended and every call has.
+ * client where it is, `own` hands over what stops it. A cancelled call, the end of the input and `signal` stop what still
+ * runs. Resolves when the input has ended and every call has.
  */
-export async function serve({ input, output, server, tools, call, every = PROGRESS_MS }) {
+export async function serve({ input, output, server, tools, call, every = PROGRESS_MS, signal }) {
   const running = new Map();
   const send = (message) => output.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
   const fail = (id, code, message) => send({ id, error: { code, message } });
@@ -129,7 +129,7 @@ export async function serve({ input, output, server, tools, call, every = PROGRE
   }
 
   const calls = new Set();
-  for await (const line of createInterface({ input, crlfDelay: Infinity })) {
+  for await (const line of createInterface({ input, signal, crlfDelay: Infinity })) {
     if (!line.trim()) continue;
     let message;
     try {
@@ -142,6 +142,10 @@ export async function serve({ input, output, server, tools, call, every = PROGRE
       // An answer to a request: this server asks none.
       if (!TYPES.object(message) || !('result' in message || 'error' in message))
         fail(null, REQUEST, 'not a request');
+      continue;
+    }
+    if (message.params !== undefined && !TYPES.object(message.params)) {
+      if (message.id !== undefined) fail(message.id, REQUEST, 'params is not an object');
       continue;
     }
     const done = Promise.resolve(receive(message)).finally(() => calls.delete(done));

@@ -526,17 +526,19 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
         """
       And the body of the pull request holds "binds, with one difference: everywhere in this description, a zero-width space"
 
-    Scenario Outline: a short body keeps a list no longer than its count: one file whose name has <length> characters
+    Scenario Outline: a short body keeps a list no longer than its count: <files> file, <length> characters of names
       Given the record of a step that passed, with one check and one review that accepted its criterion
-      And the pass changed one file outside its folder, its name <length> characters long
+      And the pass changed <files> file outside its folder, with <length> characters of names
       And the report of the step has 70000 empty lines
       When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
       Then the body of the pull request holds "<line>"
 
       Examples:
-        | length | line                                                    |
-        | 119    | ### Files changed by this pass outside `steps/step/`\\n\\n- `aaa |
-        | 120    | ### Files changed by this pass outside `steps/step/`\\n\\nFiles: 1. Each is in [this commit]( |
+        | files | length | line                                                    |
+        | 1     | 119    | ### Files changed by this pass outside `steps/step/`\\n\\n- `aaa |
+        | 1     | 120    | ### Files changed by this pass outside `steps/step/`\\n\\nFiles: 1. Each is in [this commit]( |
+        | 2     | 114    | ### Files changed by this pass outside `steps/step/`\\n\\n- `a`\\n- `aaa |
+        | 2     | 115    | ### Files changed by this pass outside `steps/step/`\\n\\nFiles: 2. Each is in [this commit]( |
 
     Scenario: a thousand of each keep the body of a short report within what the forge takes
       Given the record of a step that passed, with one check and one review that accepted its criterion

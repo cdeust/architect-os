@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -132,7 +133,10 @@ export function keepEngine(engine, now = Date.now()) {
     (name) => /^[0-9a-f]{12}$/.test(name) && name !== engine.commit && now - used(name).mtimeMs > UNUSED_MS,
   );
   for (const name of old) {
-    // The Codebase binary is installed read-only, its directory too.
+    // The directory of a Codebase binary is installed read-only: it is opened again so that its files can go.
+    const producers = join(folder, name, '.codebase-producer');
+    if (existsSync(producers))
+      for (const each of readdirSync(producers)) chmodSync(join(producers, each), 0o700);
     rmSync(join(folder, name), { recursive: true, force: true });
     rmSync(join(folder, `${name}.json`), { force: true });
   }

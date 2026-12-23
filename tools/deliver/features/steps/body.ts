@@ -190,9 +190,12 @@ Given('the report of the step is as long as a body of {int} characters leaves', 
 });
 
 Given(
-  'the pass changed one file outside its folder, its name {int} characters long',
-  function (length: number) {
-    scene(this).changedFiles = ['a'.repeat(length)];
+  'the pass changed {int} file outside its folder, with {int} characters of names',
+  function (files: number, length: number) {
+    // Every name but the last is one character long.
+    scene(this).changedFiles = Array.from({ length: files }, (_, index) =>
+      'a'.repeat(index < files - 1 ? 1 : length - files + 1),
+    );
   },
 );
 
