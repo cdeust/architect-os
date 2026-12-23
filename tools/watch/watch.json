@@ -132,7 +132,9 @@
         ".github/workflows/claude.yml",
         ".github/workflows/claude-review.yml",
         ".github/workflows/claude-security-review.yml",
-        ".github/workflows/bands.yml"
+        ".github/workflows/bands.yml",
+        ".github/workflows/codebase-scan-part.yml",
+        ".github/workflows/codebase-scan-report.yml"
       ],
       "relies": "The variables a profile sets: `ANTHROPIC_BASE_URL`, `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_TMPDIR`, `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, `DISABLE_AUTOUPDATER`, `DISABLE_TELEMETRY`. For the six Claude workflows: that `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` removes credentials from the environments of Bash commands, hooks and stdio MCP servers, leaves `GITHUB_TOKEN` and `GH_TOKEN` in place, and on Linux runs Bash subprocesses in an isolated PID namespace; the page promises no namespace for a hook or an MCP server. Claude Code does not start under the scrub on Linux without bubblewrap, so each job has a step that installs and tries it, and its action waits for that step. Read on 10 December 2026 (journal §235): the rows of these variables and the section on the scrub, which also removes `CLAUDE_CONFIG_DIR` from subprocesses and leaves proxy variables and `GIT_CONFIG_*` in place; not the rest of the page.",
       "read": {
@@ -197,7 +199,9 @@
         ".github/workflows/claude.yml",
         ".github/workflows/claude-review.yml",
         ".github/workflows/claude-security-review.yml",
-        ".github/workflows/bands.yml"
+        ".github/workflows/bands.yml",
+        ".github/workflows/codebase-scan-part.yml",
+        ".github/workflows/codebase-scan-report.yml"
       ],
       "relies": "That the managed settings file the six Claude jobs install is the policy their session applies: remote settings rank above a managed settings file and, by default (`first-wins`), a remote source with one policy key makes Claude Code ignore the file; a session fetches remote settings only with an eligible credential (a Team or Enterprise login, `CLAUDE_CODE_OAUTH_TOKEN`, a directly configured API key, a `user_oauth` profile), never with a Workload Identity Federation credential nor a key of an `apiKeyHelper`, and never when `ANTHROPIC_BASE_URL` is not the default. The six jobs authenticate with `CLAUDE_CODE_OAUTH_TOKEN` (journal 420), so their sessions can fetch remote settings. The page gives that service to Team and Enterprise accounts only, and the subscription of the CI is a personal one: the file applies. An account moved to such a plan with a policy key set would make Claude Code ignore the file.",
       "read": {
@@ -334,7 +338,9 @@
         ".github/workflows/claude.yml",
         ".github/workflows/claude-review.yml",
         ".github/workflows/claude-security-review.yml",
-        ".github/workflows/bands.yml"
+        ".github/workflows/bands.yml",
+        ".github/workflows/codebase-scan-part.yml",
+        ".github/workflows/codebase-scan-report.yml"
       ],
       "relies": "Where the CI puts the managed settings of its six Claude jobs, `/etc/claude-code/managed-settings.json` on Linux, and that Claude Code applies them above every other level, so that no user, project, local or `--settings` value, and so nothing a pull request writes in its tree, overrides them, apart from the few security-sensitive exceptions the page names.",
       "read": {

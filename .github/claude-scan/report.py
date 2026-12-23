@@ -152,23 +152,26 @@ def answer(raw: str, name: str) -> Any:
     return data
 
 
-def packed(items: list[dict[str, Any]]) -> str:
-    """A list on one line, as small as it gets. The same list gives the same text."""
-    return base64.b64encode(gzip.compress(json.dumps(items).encode(), mtime=0)).decode()
+def packed(name: str, items: list[dict[str, Any]]) -> str:
+    """A list and its name on one line, as small as it gets. The same list gives the same text, and the two lists never
+    do, even empty: the job of the verdicts holds the candidates as a secret, and "Outputs containing secrets are
+    redacted on the runner and not sent to GitHub Actions" (docs.github.com, "Workflow syntax", `jobs.<job_id>.outputs`).
+    """
+    return base64.b64encode(gzip.compress(json.dumps({name: items}).encode(), mtime=0)).decode()
 
 
 def unpacked(text: str, name: str) -> list[dict[str, Any]]:
     """The `candidates` or the `verdicts` of a packed text, checked again: it comes from the job of a model."""
     raw = gzip.decompress(base64.b64decode(text, validate=True)).decode()
-    return answer(f'{{"{name}": {raw}}}', f"{name}.schema.json")[name]
+    return answer(raw, f"{name}.schema.json")[name]
 
 
-def fitting(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def fitting(name: str, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """As many of the first items as one variable holds."""
     low, high = 0, len(items)
     while low < high:
         middle = (low + high + 1) // 2
-        low, high = (middle, high) if len(packed(items[:middle])) <= VARIABLE_BYTES else (low, middle - 1)
+        low, high = (middle, high) if len(packed(name, items[:middle])) <= VARIABLE_BYTES else (low, middle - 1)
     return items[:low]
 
 
@@ -592,8 +595,10 @@ def prepare(env: dict[str, str]) -> None:
 
 def pack(env: dict[str, str]) -> None:
     found = answer(answered(env["ANSWER"]), "candidates.schema.json")["candidates"]
-    sent = fitting(sorted(found, key=lambda candidate: list(SEVERITY).index(candidate["severity"])))
-    write_outputs(env, candidates=packed(sent), none=json.dumps(not sent), left=json.dumps(len(sent) < len(found)))
+    sent = fitting("candidates", sorted(found, key=lambda candidate: list(SEVERITY).index(candidate["severity"])))
+    write_outputs(
+        env, candidates=packed("candidates", sent), none=json.dumps(not sent), left=json.dumps(len(sent) < len(found))
+    )
 
 
 def unpack(env: dict[str, str]) -> None:
@@ -604,7 +609,7 @@ def unpack(env: dict[str, str]) -> None:
 
 def judge(env: dict[str, str]) -> None:
     given = [] if env["NONE"] == "true" else answer(answered(env["ANSWER"]), "verdicts.schema.json")["verdicts"]
-    write_outputs(env, verdicts=packed(fitting(given)))
+    write_outputs(env, verdicts=packed("verdicts", fitting("verdicts", given)))
 
 
 def publish(env: dict[str, str]) -> None:

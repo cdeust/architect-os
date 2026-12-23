@@ -110,9 +110,11 @@ const verdict = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 const confirmed = (found: readonly unknown[]) => found.map((_, index) => verdict({ candidate: index + 1 }));
-const packed = (items: readonly unknown[]): string => gzipSync(JSON.stringify(items)).toString('base64');
-const unpacked = (text: string): Finding[] =>
-  JSON.parse(gunzipSync(Buffer.from(text, 'base64')).toString()) as Finding[];
+type Name = 'candidates' | 'verdicts';
+const packed = (name: Name, items: readonly unknown[]): string =>
+  gzipSync(JSON.stringify({ [name]: items })).toString('base64');
+const unpacked = (name: Name, text: string): Finding[] =>
+  (JSON.parse(gunzipSync(Buffer.from(text, 'base64')).toString()) as Record<Name, Finding[]>)[name];
 
 const sceneOf = (world: ArchitectWorld): Scene => stored<Scene>(world, 'scan');
 const put = ({ root }: Scene, path: string, text: string): void => {
@@ -150,7 +152,7 @@ function run(scene: Scene, command: string, env: Record<string, string>): void {
   scene.ran = { status, stdout, stderr };
 }
 const report = (scene: Scene, command: string, found: readonly unknown[], judged: readonly unknown[]): void =>
-  run(scene, command, { CANDIDATES: packed(found), VERDICTS: packed(judged) });
+  run(scene, command, { CANDIDATES: packed('candidates', found), VERDICTS: packed('verdicts', judged) });
 
 /** The outputs of the step, one a line. */
 function outputs({ root }: Scene): Record<string, string> {
@@ -411,7 +413,7 @@ When('passes follow one another for as long as one asks for the next', function 
     assert.deepEqual([scene.ran.status, scene.ran.stderr], [0, '']);
     const { candidates, left } = outputs(scene) as { candidates: string; left: string };
     assert.ok(Buffer.byteLength(`CANDIDATES=${candidates}\0`) <= VARIABLE_BYTES);
-    const sent = unpacked(candidates);
+    const sent = unpacked('candidates', candidates);
     run(scene, 'judge', answered(scene, structured({ verdicts: confirmed(sent) })));
     assert.deepEqual([scene.ran.status, scene.ran.stderr], [0, '']);
     run(scene, 'sarif', { CANDIDATES: candidates, VERDICTS: outputs(scene)['verdicts']! });
@@ -451,7 +453,12 @@ function heldBefore(
   by: { GITHUB_RUN_ID?: string; PART?: string } = {},
 ): NonNullable<Scene['earlier']> {
   const found = [finding({ description: 'Said before.', ...over })];
-  const env = { CANDIDATES: packed(found), VERDICTS: packed(confirmed(found)), GITHUB_RUN_ID: '899', ...by };
+  const env = {
+    CANDIDATES: packed('candidates', found),
+    VERDICTS: packed('verdicts', confirmed(found)),
+    GITHUB_RUN_ID: '899',
+    ...by,
+  };
   run(scene, 'sarif', env);
   return { analysis: made(scene).analysis, files: { 'src/run.py': textOf(scene, 'src/run.py') } };
 }
@@ -741,7 +748,8 @@ When('the scan finds nothing, is published, and is published again by the next r
     'forge.json',
     JSON.stringify({ ...forge, 'code-scanning/analyses/3': [ok(givenBack(analysis))] }),
   );
-  run(scene, 'publish', { CANDIDATES: packed([]), VERDICTS: packed([]), GITHUB_RUN_ID: '901' });
+  const none = { CANDIDATES: packed('candidates', []), VERDICTS: packed('verdicts', []) };
+  run(scene, 'publish', { ...none, GITHUB_RUN_ID: '901' });
 });
 Then('the second publication asks nothing of the run that gave the alert', function () {
   const scene = sceneOf(this);
@@ -835,7 +843,7 @@ Then('it is given the files of its part, and of the area the flaw published alre
   assert.match(flaw as string, /^Said before\. .* confidence 1\.00\.$/);
 });
 When('the second session of the scan is prepared for two findings', function () {
-  run(sceneOf(this), 'unpack', { CANDIDATES: packed([finding(), finding({ line: 9 })]) });
+  run(sceneOf(this), 'unpack', { CANDIDATES: packed('candidates', [finding(), finding({ line: 9 })]) });
 });
 Then('it is given both, each with its rank', function () {
   const scene = sceneOf(this);
@@ -846,13 +854,14 @@ Then('it is given both, each with its rank', function () {
   ]);
 });
 
-/** The file as the job `select` writes it, from the files of the last commit: `admit` reads the second of the choice. */
+/** The file as the job `select` writes it, for a repository of one file: `admit` reads the second of the choice. */
 Given('a list of the parts, written by the job "select" of {string}', async function (time: string) {
-  const listed = spawnSync('git', ['ls-tree', '-r', '-l', '-z', 'HEAD'], { cwd: ROOT, encoding: 'utf8' });
   const state = new InMemoryFiles();
-  state.write(COMMITTED, listed.stdout);
+  state.write(COMMITTED, `100644 blob ${SHA} 12\tsrc/run.py\0`);
   const repository = new InMemoryFiles();
-  repository.write(SCANS, readFileSync(join(ROOT, SCANS), 'utf8'));
+  const area = { id: 'steps', files: '^src/', everyDays: 7 };
+  const scans = JSON.parse(readFileSync(join(ROOT, SCANS), 'utf8')) as Record<string, unknown>;
+  repository.write(SCANS, JSON.stringify({ ...scans, areas: [area] }));
   const host = { repository, clock: () => new Date(time), write: () => true, warn: assert.fail };
   assert.equal(await selectJob(host, new InMemoryCi([]), state, () => undefined), 0);
   put(sceneOf(this), 'state/scan-parts.json', state.read(PARTS)!);
@@ -970,7 +979,21 @@ Then('the verdicts are an empty list, without an answer of a second session', fu
   const scene = sceneOf(this);
   run(scene, 'judge', { ANSWER: '', NONE: outputs(scene)['none']! });
   assert.deepEqual([scene.ran.status, scene.ran.stdout, scene.ran.stderr], [0, '', '']);
-  assert.deepEqual(unpacked(outputs(scene)['verdicts']!), []);
+  assert.deepEqual(unpacked('verdicts', outputs(scene)['verdicts']!), []);
+});
+/**
+ * The three jobs in a row, each given what GitHub hands from the one before. The candidates are a secret of the job
+ * that writes the verdicts: an output that holds one is never sent (docs.github.com, "Workflow syntax",
+ * `jobs.<job_id>.outputs`), and the next job reads an empty text in its place.
+ */
+When('its verdicts are written and published, each job given what GitHub hands it', function () {
+  const scene = sceneOf(this);
+  const { candidates, none } = outputs(scene) as { candidates: string; none: string };
+  run(scene, 'judge', { ANSWER: '', NONE: none });
+  assert.deepEqual([scene.ran.status, scene.ran.stderr], [0, '']);
+  const verdicts = outputs(scene)['verdicts']!;
+  rmSync(join(scene.root, 'outputs'));
+  run(scene, 'publish', { CANDIDATES: candidates, VERDICTS: verdicts.includes(candidates) ? '' : verdicts });
 });
 Then(/^it exits 0 and says that the part is (read|not read)$/, function (said: string) {
   const scene = sceneOf(this);

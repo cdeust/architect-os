@@ -230,6 +230,16 @@ Feature: the script that turns what a scan found into code scanning alerts
     Then there is nothing to judge
     And the verdicts are an empty list, without an answer of a second session
 
+  Scenario: a pass that found nothing is published, though the candidates are a secret of the job of the verdicts
+    GitHub withholds the output of a job that holds one of its secrets. Two empty lists written alike would be such an
+    output: no pass without a finding could end, and no corrected flaw would close its alert.
+    Given an area whose file "src/run.py" holds "eval(name)"
+    And a code scanning where the area has an analysis with that alert
+    When the first session of the scan finds nothing
+    And its verdicts are written and published, each job given what GitHub hands it
+    Then it exits 0, gives the alerts "[]" and says that the part is done
+    And GitHub received one analysis of main at the commit of the run, with 1 alert
+
   Scenario: a first session that found something asks for the second one
     Given an area whose file "src/run.py" holds "eval(name)"
     When the first session of the scan finds one flaw
