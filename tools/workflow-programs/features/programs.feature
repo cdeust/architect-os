@@ -187,6 +187,8 @@ Feature: The programs of the merge chain (application and composition root, over
         | the number of the gate run               |
         | the number of the review run             |
         | the number of the notice of the approval |
+        | a number of one digit                    |
+        | a number of eleven digits                |
 
     Scenario: the run is read by its number first, then all that a decision reads
       When the program "resolve" runs on "the number of the gate run"
