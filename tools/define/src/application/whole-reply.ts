@@ -6,11 +6,13 @@ export type Piece = { readonly text_offset?: number };
 
 /** A reply that is a piece of a longer one. Any other is whole, and whoever reads it judges its form. */
 function pieceOf(reply: string) {
+  let read: unknown;
   try {
-    return specTextPage.safeParse(JSON.parse(reply)).data;
+    read = JSON.parse(reply);
   } catch {
-    return undefined;
+    // A text that is no JSON is no piece.
   }
+  return specTextPage.safeParse(read).data;
 }
 
 /**

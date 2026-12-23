@@ -71,6 +71,17 @@ Feature: The managed settings of the Claude reviews hold before a real Claude Co
     When a real Claude Code under the managed settings of the @claude bot is asked by a scripted model to post a verdict, then a fix
     Then the stand-in of GitHub received the fix alone, and the model was told why the verdict was refused
 
+  Scenario Outline: under the managed settings of the @claude bot<copy>, a subprocess of the session is given <what>
+    Journal §439: the action puts the token of the job in GH_TOKEN and GITHUB_TOKEN of Claude Code. The settings empty
+    both for what the session starts. The broken copy shows the witness sees them when they do not.
+    When a real Claude Code under the managed settings of the @claude bot starts its session with the token of the job<copy>
+    Then the step after the session says that a subprocess was given <what>
+
+    Examples:
+      | copy                       | what                   |
+      |                            | none                   |
+      | , its settings without env | GH_TOKEN, GITHUB_TOKEN |
+
   Scenario: when the guard of the @claude bot fails, nothing the bot writes reaches GitHub
     A hook that fails with a code other than 2 lets the call through unless it blocks (code.claude.com/docs/en/hooks,
     "Exit code output"); the hook of the bot blocks (onFailure). Here its interpreter runs a guard that exits 1.

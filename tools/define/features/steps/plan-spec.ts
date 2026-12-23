@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   copyFileSync,
@@ -15,7 +14,6 @@ import {
 import { Readable } from 'node:stream';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { Given, Then, When, type IWorld } from '@cucumber/cucumber';
 import { driveSpec } from '../../src/application/drive-spec.js';
 import { openPlanningJournal } from '../../src/infrastructure/planning-journal.js';
@@ -613,36 +611,6 @@ Then(
     assert.equal(r.stderr, `architect-os plan:spec: ${code}\n`);
   },
 );
-
-When(
-  'the operator launches the entry of plan:spec "start" for the session {string}',
-  { timeout: 30_000 },
-  function (this: World, session: string) {
-    const p = pluginRoot(this);
-    const entry = fileURLToPath(new URL('../../src/plan-spec-cli.ts', import.meta.url));
-    const { status, stdout, stderr } = spawnSync(
-      process.execPath,
-      ['--import', import.meta.resolve('tsx'), entry, 'start', session, p.root, p.requestFile],
-      { encoding: 'utf8' },
-    );
-    this.state['plan:spec'] = {
-      code: status,
-      stdout,
-      stderr,
-      limits: [],
-      turns: 0,
-      written: [],
-    } satisfies Ran;
-  },
-);
-
-Then('the entry of plan:spec refuses with {string} alone', function (this: World, code: string) {
-  const { code: status, stdout, stderr } = ran(this);
-  assert.deepEqual(
-    { status, stdout, stderr },
-    { status: 2, stdout: '', stderr: `architect-os plan:spec: ${code}\n` },
-  );
-});
 
 Given(
   'the dispatcher is billed as the Claude mode of the host, as the entry makes it',

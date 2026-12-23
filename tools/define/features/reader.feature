@@ -26,6 +26,17 @@ Feature: Read a validated Define handoff without answering the gate
     Then the Define reader writes the exact delivery tickets
     And the plugin was asked for "define_handoff_v1" by pieces of 100 characters, each from where the one before it ended
 
+  Scenario Outline: The shipped transport path leaves a reply <form> to the reader, which refuses it
+    Given an isolated Define plugin that returns its planning data <form>
+    When the host invokes the Define reader over stdio
+    Then the Define reader refuses with "DEFINE_REPLY_INVALID"
+
+    Examples:
+      | form                         |
+      | in two halves                |
+      | beside a picture of a ticket |
+      | in no part                   |
+
   Scenario Outline: Invalid ticket data is refused at the Define boundary
     Given a Define reply with valid delivery tickets
     When the host reads the Define reply

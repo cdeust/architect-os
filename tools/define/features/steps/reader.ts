@@ -226,6 +226,23 @@ Given('an isolated Define plugin that returns the delivery planning data', funct
 });
 
 Given(
+  /^an isolated Define plugin that returns its planning data (in two halves|beside a picture of a ticket|in no part)$/,
+  function (this: DefineWorld, form: string) {
+    const [part] = asText({ handoff: delivery }).content as [{ type: 'text'; text: string }];
+    const middle = part.text.length / 2;
+    const forms: Record<string, unknown[]> = {
+      'in two halves': [part.text.slice(0, middle), part.text.slice(middle)].map((text) => ({
+        ...part,
+        text,
+      })),
+      'beside a picture of a ticket': [part, { type: 'image', data: 'AAAA', mimeType: 'image/png' }],
+      'in no part': [],
+    };
+    plugin(this, { isError: false, content: forms[form]! } as Reply);
+  },
+);
+
+Given(
   'a producer that gives its replies by pieces of {int} characters',
   function (this: DefineWorld, size: number) {
     this.state['definePieces'] = size;

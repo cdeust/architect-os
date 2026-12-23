@@ -132,14 +132,15 @@ label = 19 mono
 <rect x="32" y="2392" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-subprocess-token" role="group" aria-label="No forge token in a subprocess · gap C-6" data-status="gap">
 <title>No forge token in a subprocess · gap C-6</title>
-<desc>The model reads. A separate job publishes. Still to prove on a hosted run: no forge token reaches a subprocess.</desc>
+<desc>The model reads, another job publishes. The settings empty the token for each subprocess, and a witness checks it (§439). Owed: its first run on GitHub.</desc>
 <rect x="35" y="2398" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="2392" width="656" height="280" rx="18" fill="#eae4d5" stroke="#dad5ce" stroke-width="1.5"/>
 <rect x="56" y="2415" width="20" height="22" rx="5" fill="#845b00" stroke="#845b00" stroke-width="2"/>
 <text x="88" y="2432" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#845b00">gap C-6</text>
 <text x="56" y="2470" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">No forge token in a subprocess</text>
-<text x="56" y="2502" data-type-role="brick-text" font-size="20" fill="#4b4038">The model reads. A separate job publishes. Still to prove on a</text>
-<text x="56" y="2530" data-type-role="brick-text" font-size="20" fill="#4b4038">hosted run: no forge token reaches a subprocess.</text>
+<text x="56" y="2502" data-type-role="brick-text" font-size="20" fill="#4b4038">The model reads, another job publishes. The settings empty the</text>
+<text x="56" y="2530" data-type-role="brick-text" font-size="20" fill="#4b4038">token for each subprocess, and a witness checks it (§439). Owed:</text>
+<text x="56" y="2558" data-type-role="brick-text" font-size="20" fill="#4b4038">its first run on GitHub.</text>
 <text x="56" y="2648" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Hooks, p. 42</text>
 </g>
 <!-- place foundation 8 -->
