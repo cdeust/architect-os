@@ -48,6 +48,19 @@ Feature: the Claude reviews run from the files of the default branch
       | pipeline-after-merge.yml   | workflow_run                    |
       | pull-request-delivery.yml  | workflow_call workflow_dispatch |
 
+  Scenario: the drawing of the credentials is held to the jobs that receive the subscription
+    README.md shows it (docs/diagrams/explain/credentials.svg): a job added to the list above is added to it.
+    Then the drawing of the credentials names each job that holds the subscription, and counts them
+
+  Scenario Outline: a drawing of the credentials with <change> is refused
+    Then a drawing of the credentials with <change> is refused
+
+    Examples:
+      | change                  |
+      | one job fewer           |
+      | the count of before     |
+      | a file it does not name |
+
   Scenario: only the named jobs may ask for an identity token
     An identity token in a job is what a federation rule exchanges: the job of the broker alone. No model job asks for
     it (journal §420). The Claude review signs its receipt with it in a job without a model (journal §219), and the

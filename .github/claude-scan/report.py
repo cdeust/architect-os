@@ -71,6 +71,7 @@ HELP = (
 CALL_TIMEOUT_SECONDS = 60
 PROCESSING_ATTEMPTS = 30
 PROCESSING_PAUSE_SECONDS = 4
+LISTING_ATTEMPTS = 3
 
 
 class Unavailable(RuntimeError):
@@ -110,10 +111,19 @@ def nearest(text: list[str], quote: str, line: int) -> int | None:
     return min(found, key=lambda number: (abs(number - line), number), default=None)
 
 
-def fingerprint(file: str, quote: str) -> str:
-    """The identity of an alert: its file and the text of its line, so that code added above moves it, not renames it."""
+def fingerprint(file: str, quote: str, category: str) -> str:
+    """The identity of an alert: its file, the text of its line and its category.
+
+    Code added above a line moves its alert and does not rename it, a second flaw of another category on the same line
+    has its own alert, and a severity judged otherwise the next time makes no second one.
+    """
     # source: the form of primaryLocationLineHash, the one fingerprint GitHub reads: 16 hexadecimal digits, `:`, a rank.
-    return hashlib.sha256(f"{file}\0{quote}".encode()).hexdigest()[:16] + ":1"
+    return hashlib.sha256(f"{file}\0{quote}\0{category}".encode()).hexdigest()[:16] + ":1"
+
+
+def category_in(rule: str) -> str:
+    """The category of a finding, from the name of its rule: `<category>-<severity>`."""
+    return rule.rpartition("-")[0]
 
 
 def said(text: str) -> str:
@@ -131,7 +141,7 @@ def result(rule: str, level: str, message: str, file: str, text: list[str], line
         "level": level,
         "message": {"text": message},
         "locations": [{"physicalLocation": {"artifactLocation": {"uri": file}, "region": region}}],
-        "partialFingerprints": {"primaryLocationLineHash": fingerprint(file, held.strip())},
+        "partialFingerprints": {"primaryLocationLineHash": fingerprint(file, held.strip(), category_in(rule))},
     }
 
 
@@ -145,7 +155,7 @@ def carried(root: Path, files: list[str], earlier: dict[str, Any] | None) -> dic
             continue
         text = lines(root, file)
         for number, line in enumerate(text, start=1):
-            if fingerprint(file, line.strip()) == mark:
+            if fingerprint(file, line.strip(), category_in(held["ruleId"])) == mark:
                 level = held.get("level", "warning")
                 kept[mark] = result(held["ruleId"], level, held["message"]["text"], file, text, number)
                 break
@@ -158,7 +168,7 @@ def analysis(root: Path, env: dict[str, str], earlier: dict[str, Any] | None) ->
     candidates = answer(env["CANDIDATES"], "candidates.schema.json")["candidates"]
     kept = confirmed(candidates, answer(env["VERDICTS"], "verdicts.schema.json")["verdicts"])
     results = carried(root, files, earlier)
-    counts = {"candidates": len(candidates), "confirmed": len(kept), "carried": len(results), "unplaced": 0}
+    counts = {"candidates": len(candidates), "confirmed": len(kept), "carried": len(results), "unplaced": 0, "repeated": 0}
     for candidate, confidence in kept:
         file, quote = candidate["file"], candidate["quote"].strip()
         text = lines(root, file) if file in files else []
@@ -166,8 +176,9 @@ def analysis(root: Path, env: dict[str, str], earlier: dict[str, Any] | None) ->
         if line is None:
             counts["unplaced"] += 1
             continue
-        mark = fingerprint(file, quote)
+        mark = fingerprint(file, quote, candidate["category"])
         if mark in results:
+            counts["repeated"] += 1
             continue
         severity = candidate["severity"]
         message = (
@@ -259,6 +270,18 @@ class Forge:
             page += 1
         return numbers
 
+    def alerts_after(self, category: str) -> set[int]:
+        """The open alerts once the analysis is there, asked again when GitHub fails.
+
+        The next run finds the new ones among the old: this one alone can give them an intent.
+        """
+        for _ in range(LISTING_ATTEMPTS):
+            try:
+                return self.open_alerts(category)
+            except (Unavailable, subprocess.TimeoutExpired):
+                time.sleep(PROCESSING_PAUSE_SECONDS)
+        raise Unavailable("the analysis is published, but GitHub did not list its alerts: no intent names the new ones")
+
     def upload(self, sarif: dict[str, Any], sha: str) -> None:
         packed = base64.b64encode(gzip.compress(json.dumps(sarif).encode())).decode()
         sent = self.ask("sarifs", body={"commit_sha": sha, "ref": REF, "sarif": packed, "tool_name": TOOL})
@@ -277,7 +300,7 @@ def publish(env: dict[str, str]) -> int:
     sarif, counts = analysis(Path.cwd(), env, forge.earlier(category))
     before = forge.open_alerts(category)
     forge.upload(sarif, env["GITHUB_SHA"])
-    after = forge.open_alerts(category)
+    after = forge.alerts_after(category)
     new = sorted(after - before)
     print(json.dumps({"event": "scan-published", "area": env["AREA"], **counts, "new": len(new), "open": len(after)}))
     with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:

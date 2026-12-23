@@ -5,7 +5,7 @@
   "properties": {
     "candidates": {
       "type": "array",
-      "maxItems": 20,
+      "maxItems": 10,
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -35,9 +35,9 @@
               "other"
             ]
           },
-          "description": { "type": "string", "minLength": 1, "maxLength": 2000 },
-          "exploit_scenario": { "type": "string", "minLength": 1, "maxLength": 2000 },
-          "recommendation": { "type": "string", "minLength": 1, "maxLength": 2000 }
+          "description": { "type": "string", "minLength": 1, "maxLength": 600 },
+          "exploit_scenario": { "type": "string", "minLength": 1, "maxLength": 600 },
+          "recommendation": { "type": "string", "minLength": 1, "maxLength": 600 }
         }
       }
     }

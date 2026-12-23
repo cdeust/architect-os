@@ -141,6 +141,8 @@ The [owner mention](docs/design/journal/248.md) splits proposal and publication.
 
 A scheduled Watch run can leave a draft for human triage. A failed job alone is never enough. It never opens a pull request. [How to check the run and triage the draft](docs/design/anthropic-watch.md#portée-de-maintain-c-3).
 
+A review reads what a pull request changes. The scan of the codebase reads the rest: each day it checks whether an area is due, one session of Claude looks for flaws in it, and a second one, which has not seen the reasoning of the first, tries to prove each of them wrong. What remains becomes a code scanning alert that only the maintainers can read, and new alerts leave one draft for the same triage. No hosted scan has run yet. [How to run it and answer an alert](docs/infrastructure.md#which-commit-a-run-takes-its-files-from).
+
 ## Which of the playbook's practices does architect-os cover, and where are its gaps?
 
 The standard we align to, in its own structure: the practices of Anthropic's AI-native SDLC playbook, one card each, entry points first. A card says what figure 3 of the playbook (p. 9) requires before its practice and what only helps it, then what our bricks give it: each word of coverage is computed from the brick files that cite the practice. The local replay verified the link between Spec and delivery. It did not commit the planning documents (C-2) or show a breach of the control bands diagnosed and triaged on GitHub (C-3).

@@ -37,14 +37,14 @@ Feature: the hosted part of the recurring scan of the codebase
     Then the analysis of the area holds 1 alert
     And its alert 1 is "injection-high", "error", at line 4 from column 5 to column 30 of "src/run.py"
     And its message says the description, the scenario, the recommendation and "confirmed by a second session, confidence 0.80"
-    And the counts of the scan are 1 found, 1 confirmed, 0 carried over, 0 without their line
+    And the counts of the scan are 1 found, 1 confirmed, 0 carried over, 0 without their line, 0 said twice
     And the analysis is of the category "codebase-scan/steps" and gives a rule to each category and each severity
 
   Scenario Outline: a finding is not published when <case>
     Given an area whose file "src/run.py" holds "eval(name)"
     When the scan found "<quote>" at line 1 of "<file>", <verdict> at <confidence>
     Then the analysis of the area holds 0 alerts
-    And the counts of the scan are 1 found, <confirmed> confirmed, 0 carried over, <unplaced> without their line
+    And the counts of the scan are 1 found, <confirmed> confirmed, 0 carried over, <unplaced> without their line, 0 said twice
 
     Examples:
       | case                                     | quote       | file         | verdict   | confidence | confirmed | unplaced |
@@ -69,6 +69,22 @@ Feature: the hosted part of the recurring scan of the codebase
       | 2     | 1    |
       | 3     | 3    |
       | 900   | 3    |
+
+  Scenario Outline: two flaws on one line are <alerts> when they are <case>
+    Given an area whose file "src/run.py" holds "eval(name)"
+    When the scan found two confirmed flaws on that line, <first> and <second>
+    Then the analysis of the area holds <alerts>
+    And the counts of the scan are 2 found, 2 confirmed, 0 carried over, 0 without their line, <twice> said twice
+
+    Examples:
+      | case                                 | first                   | second                      | alerts   | twice |
+      | of two categories                    | "injection" at "HIGH"   | "authorization" at "HIGH"   | 2 alerts | 0     |
+      | one flaw said with two severities    | "injection" at "HIGH"   | "injection" at "MEDIUM"     | 1 alert  | 1     |
+
+  Scenario: a scan that finds much still reaches the script
+    GitHub gives the candidates to the step in one variable of its environment, whose size Linux bounds.
+    Given an area whose file "src/run.py" holds "eval(name)"
+    Then the longest answer of the scan fits in one variable of the environment, and is read
 
   Scenario: a text of the model reaches the alert without a credential and without a character nobody sees
     Given an area whose file "src/run.py" holds "eval(name)"
@@ -111,7 +127,7 @@ Feature: the hosted part of the recurring scan of the codebase
     And the analysis before held an alert on that line
     When the scan found "eval(name)" at line 1 of "src/run.py", confirmed at 1
     Then the analysis of the area holds 1 alert of the analysis before at line 1
-    And the counts of the scan are 1 found, 1 confirmed, 1 carried over, 0 without their line
+    And the counts of the scan are 1 found, 1 confirmed, 1 carried over, 0 without their line, 1 said twice
 
   Scenario Outline: the analysis is sent to GitHub, and the new alerts are given by their numbers: <case>
     Given an area whose file "src/run.py" holds "eval(name)"
@@ -123,10 +139,11 @@ Feature: the hosted part of the recurring scan of the codebase
 
     Examples:
       | case                                          | new  | sent | said                                                                                                                                      |
-      | nothing was ever sent                         | [7]  | 1    | {"event":"scan-published","area":"steps","candidates":1,"confirmed":1,"carried":0,"unplaced":0,"new":1,"open":1} |
-      | the area has an analysis with that alert      | []   | 1    | {"event":"scan-published","area":"steps","candidates":1,"confirmed":1,"carried":1,"unplaced":0,"new":0,"open":1} |
-      | another tool and another area have alerts     | [7]  | 1    | {"event":"scan-published","area":"steps","candidates":1,"confirmed":1,"carried":0,"unplaced":0,"new":1,"open":1} |
-      | GitHub does not know the upload at once       | [7]  | 1    | {"event":"scan-published","area":"steps","candidates":1,"confirmed":1,"carried":0,"unplaced":0,"new":1,"open":1} |
+      | nothing was ever sent                         | [7]  | 1    | {"event":"scan-published","area":"steps","candidates":1,"confirmed":1,"carried":0,"unplaced":0,"repeated":0,"new":1,"open":1} |
+      | the area has an analysis with that alert      | []   | 1    | {"event":"scan-published","area":"steps","candidates":1,"confirmed":1,"carried":1,"unplaced":0,"repeated":1,"new":0,"open":1} |
+      | another tool and another area have alerts     | [7]  | 1    | {"event":"scan-published","area":"steps","candidates":1,"confirmed":1,"carried":0,"unplaced":0,"repeated":0,"new":1,"open":1} |
+      | GitHub does not know the upload at once       | [7]  | 1    | {"event":"scan-published","area":"steps","candidates":1,"confirmed":1,"carried":0,"unplaced":0,"repeated":0,"new":1,"open":1} |
+      | GitHub fails once to list the alerts of the analysis | [7]  | 1    | {"event":"scan-published","area":"steps","candidates":1,"confirmed":1,"carried":0,"unplaced":0,"repeated":0,"new":1,"open":1} |
 
   Scenario Outline: the publication fails by name, without a text of the finding, when <case>
     Given an area whose file "src/run.py" holds "eval(name)"
@@ -139,5 +156,6 @@ Feature: the hosted part of the recurring scan of the codebase
       | GitHub refuses the token                  | unavailable: GitHub refused a call to code scanning (analyses)        |
       | GitHub refuses the analysis               | unavailable: GitHub refused a call to code scanning (sarifs)          |
       | GitHub cannot process the analysis        | unavailable: GitHub could not process the analysis                    |
+      | GitHub no longer lists the alerts         | unavailable: the analysis is published, but GitHub did not list its alerts: no intent names the new ones |
       | GitHub answers another shape              | unavailable: an answer of GitHub has another shape                    |
       | GitHub answers what is not JSON           | unavailable: an answer of GitHub has another shape                    |

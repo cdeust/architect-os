@@ -241,6 +241,40 @@ When(
   },
 );
 
+When(
+  'the scan found two confirmed flaws on that line, {string} at {string} and {string} at {string}',
+  function (category: string, severity: string, other: string, another: string) {
+    const found = [finding({ category, severity }), finding({ category: other, severity: another })];
+    answers(trialOf(this), 'sarif', found, [verdict(), verdict({ candidate: 2 })]);
+  },
+);
+/** The longest answer the committed schema admits, in the characters that take the most bytes. */
+function longest(): Finding[] {
+  interface Shape {
+    maxItems: number;
+    items: { properties: Record<string, { maxLength?: number }> };
+  }
+  const { properties } = JSON.parse(
+    readFileSync(join(ROOT, '.github/claude-scan/candidates.schema.json'), 'utf8'),
+  ) as { properties: { candidates: Shape } };
+  const { maxItems, items } = properties.candidates;
+  const texts = Object.entries(items.properties).flatMap(([name, { maxLength }]) =>
+    maxLength === undefined ? [] : [[name, '\u{1F9ED}'.repeat(maxLength)]],
+  );
+  return Array.from({ length: maxItems }, () => ({ ...finding(), ...Object.fromEntries(texts) }));
+}
+// source: MAX_ARG_STRLEN, 32 pages of 4096 bytes (include/uapi/linux/binfmts.h): one variable of the environment, its
+// name and its final zero byte included. Past it, the step that holds the candidates cannot start.
+const VARIABLE_BYTES = 32 * 4096;
+Then('the longest answer of the scan fits in one variable of the environment, and is read', function () {
+  const found = longest();
+  const held = Buffer.byteLength(`CANDIDATES=${JSON.stringify({ candidates: found })}\0`);
+  assert.ok(held <= VARIABLE_BYTES, `${held} bytes of ${VARIABLE_BYTES}`);
+  const judged = found.map((_, index) => verdict({ candidate: index + 1 }));
+  answers(trialOf(this), 'sarif', found, judged);
+  assert.deepEqual(made(trialOf(this)).counts['unplaced'], found.length);
+});
+
 Then(/^the analysis of the area holds (\d+) alerts?$/, function (count: string) {
   assert.equal(made(trialOf(this)).alerts.length, Number(count));
 });
@@ -280,9 +314,9 @@ Then(
   },
 );
 Then(
-  'the counts of the scan are {int} found, {int} confirmed, {int} carried over, {int} without their line',
-  function (candidates: number, confirmed: number, carried: number, unplaced: number) {
-    assert.deepEqual(made(trialOf(this)).counts, { candidates, confirmed, carried, unplaced });
+  'the counts of the scan are {int} found, {int} confirmed, {int} carried over, {int} without their line, {int} said twice',
+  function (candidates: number, confirmed: number, carried: number, unplaced: number, repeated: number) {
+    assert.deepEqual(made(trialOf(this)).counts, { candidates, confirmed, carried, unplaced, repeated });
   },
 );
 Then(
@@ -410,6 +444,7 @@ if "refused" in answer:
 print(answer["body"] if isinstance(answer["body"], str) else json.dumps(answer["body"]))
 `;
 const NOT_FOUND: Answer = { refused: 'gh: no analysis found (HTTP 404)' };
+const UNAVAILABLE: Answer = { refused: 'gh: WALRUS (HTTP 502)' };
 const NOTHING: Answer = { body: [] };
 const TOOL = 'Codebase scan of architect-os';
 const alert = (number: number, tool = TOOL, area = 'steps') => ({
@@ -448,6 +483,11 @@ const FORGES: Record<string, (trial: ScanTrial) => Record<string, Answer[]>> = {
     ],
   }),
   'GitHub does not know the upload at once': () => ({ ...first, 'sarifs/one-upload': [NOT_FOUND, COMPLETE] }),
+  'GitHub fails once to list the alerts of the analysis': () => ({
+    ...first,
+    alerts: [NOT_FOUND, UNAVAILABLE, ...listed(alert(7))],
+  }),
+  'GitHub no longer lists the alerts': () => ({ ...first, alerts: [NOT_FOUND, UNAVAILABLE] }),
   'GitHub refuses the token': () => ({
     ...first,
     analyses: [{ refused: `gh: Forbidden ${TOKEN} (HTTP 403)` }],

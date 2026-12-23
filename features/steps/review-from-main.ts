@@ -236,6 +236,53 @@ function assertSubscription(file: string, doc: Workflow): void {
   );
 }
 
+const CREDENTIALS = 'docs/diagrams/architecture/explain/credentials.json';
+interface Card {
+  id: string;
+  parts: {
+    nodes?: { name: string; lines: string[] }[];
+    rows?: { job?: { workflow: string; name: string } }[];
+  }[];
+  paths: string[];
+}
+const COUNTS = ['six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+/** The card of the subscription draws the jobs of MODEL_JOBS, counts them and names their files, and no other. */
+function assertDrawn(text: string): void {
+  const { cards } = JSON.parse(text) as { cards: Card[] };
+  const card = cards.find(({ id }) => id === 'subscription');
+  const drawn = (card?.parts ?? []).flatMap(({ rows }) => rows ?? []).map(({ job }) => job);
+  const held = Object.entries(MODEL_JOBS).flatMap(([file, { jobs }]) =>
+    jobs.map((name) => `${WORKFLOWS}/${file} ${name}`),
+  );
+  assert.deepEqual(drawn.map((job) => `${job?.workflow} ${job?.name}`).sort(), held.sort());
+  const holder = (card?.parts ?? []).flatMap(({ nodes }) => nodes ?? []).find(({ name }) => name === 'Job');
+  assert.equal(holder?.lines[0], `${COUNTS[held.length - 6]} jobs`);
+  assert.deepEqual(
+    [...(card?.paths ?? [])].sort(),
+    Object.keys(MODEL_JOBS)
+      .map((f) => `${WORKFLOWS}/${f}`)
+      .sort(),
+  );
+}
+Then(
+  'the drawing of the credentials names each job that holds the subscription, and counts them',
+  function () {
+    assertDrawn(readFileSync(join(ROOT, CREDENTIALS), 'utf8'));
+  },
+);
+const DRAWN: Record<string, [string, string]> = {
+  'one job fewer': ['"name": "scan"', '"name": "select"'],
+  'the count of before': ['"eight jobs"', '"six jobs"'],
+  'a file it does not name': ['"paths": [\n        ".github/workflows/claude-review.yml",', '"paths": ['],
+};
+Then('a drawing of the credentials with {} is refused', function (change: string) {
+  const [find, replace] = DRAWN[change] ?? [];
+  assert.ok(find !== undefined && replace !== undefined, `no change named "${change}"`);
+  const text = readFileSync(join(ROOT, CREDENTIALS), 'utf8');
+  assert.ok(text.includes(find), `the committed drawing no longer has: ${find}`);
+  assert.throws(() => assertDrawn(text.replace(find, replace)), assert.AssertionError);
+});
+
 const DELIVERY = 'delivery-witness.yml';
 const INTENT_DELIVERY = 'intent-delivery.yml';
 const DELIVERY_KEY = 'AOS_DELIVERY_APP_PRIVATE_KEY';
