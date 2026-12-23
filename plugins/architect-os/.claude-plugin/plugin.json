@@ -1,6 +1,5 @@
 {
   "name": "architect-os",
-  "version": "0.1.1",
   "description": "Verify a local Architect OS installation, capture an intent in its template, preview Plans, and deliver features to audited pull requests.",
   "author": {
     "name": "ai-architect.tools"
