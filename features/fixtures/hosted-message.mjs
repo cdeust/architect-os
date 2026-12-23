@@ -54,10 +54,12 @@ globalThis.fetch = async (url, init) => {
     console.log('proposal');
     return new Response(null, { status: 404 });
   }
-  if (url === 'https://api.github.com/repos/o/r/actions/runs/900/attempts/1/jobs?per_page=100') {
-    console.log('attempt 1');
+  if (url === 'https://api.github.com/repos/o/r/actions/runs/900/jobs?filter=all&per_page=100&page=1') {
+    console.log('jobs of the run');
     const steps = [{ name: 'Generate the reviewed package from the accepted merge', conclusion: 'failure' }];
-    return Response.json({ jobs: [{ name: 'loop / generate and review spec', run_attempt: 1, steps }] });
+    return Response.json({
+      jobs: [{ name: 'loop / generate and review spec', run_attempt: 1, completed_at: null, steps }],
+    });
   }
   if (url === repo + 'trees/' + sha + '?recursive=1') {
     console.log('tree');

@@ -48,13 +48,13 @@ globalThis.fetch = async (url, init) => {
     if (trial === 'an existing proposal') return Response.json({ object: { sha: 'b'.repeat(40) } });
     return new Response('private upstream content', { status: 503 });
   }
-  if (url === 'https://api.github.com/repos/o/r/actions/runs/900/attempts/1/jobs?per_page=100') {
-    console.log('attempt 1');
+  if (url === 'https://api.github.com/repos/o/r/actions/runs/900/jobs?filter=all&per_page=100&page=1') {
+    console.log('jobs of the run');
     if (trial === 'a rerun GitHub cannot explain') return new Response('private', { status: 503 });
     const name = 'Generate the reviewed package from the accepted merge';
     const steps = [{ name, conclusion: 'failure' }];
     return Response.json({
-      jobs: [{ name: 'loop / generate and review ' + command, run_attempt: 1, steps }],
+      jobs: [{ name: 'loop / generate and review ' + command, run_attempt: 1, completed_at: null, steps }],
     });
   }
   console.log('unexpected request');

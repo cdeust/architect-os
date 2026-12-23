@@ -12,12 +12,13 @@ const pausedSchema = z.strictObject({
   /** The name of the session it kept. */
   session: z.string(),
 });
-// https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run-attempt
+// source: https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run
 const jobsSchema = z.object({
   jobs: z.array(
     z.object({
       name: z.string(),
       run_attempt: z.int().positive(),
+      completed_at: z.string().nullable(),
       steps: z.array(z.object({ name: z.string(), conclusion: z.string().nullable() })).default([]),
     }),
   ),
@@ -28,35 +29,43 @@ const NUMBER = /^[1-9][0-9]*$/;
 /** @typedef {Record<string, string | undefined>} Environment */
 
 /**
- * The jobs of one attempt. Their number is the one of the workflow file, far below the page of 100 GitHub serves.
- * @param {Environment} env @param {number} attempt @param {typeof fetch} transport
+ * Every job of every attempt of the run, page after page.
+ * @param {Environment} env @param {typeof fetch} transport
  */
-async function jobsOf(env, attempt, transport) {
+async function jobsOf(env, transport) {
   const { GITHUB_REPOSITORY: repository, GITHUB_RUN_ID: run, GITHUB_TOKEN: token } = env;
-  const url = `https://api.github.com/repos/${repository}/actions/runs/${run}/attempts/${attempt}/jobs?per_page=100`;
-  const response = await transport(url, {
-    redirect: 'error',
-    headers: { accept: 'application/vnd.github+json', authorization: 'Bearer ' + token },
-  });
-  if (!response.ok || response.headers.has('link')) throw Error('STAGE_HISTORY_UNREAD');
-  return jobsSchema.parse(await response.json()).jobs;
+  const url = `https://api.github.com/repos/${repository}/actions/runs/${run}/jobs?filter=all&per_page=100`;
+  const jobs = [];
+  for (let page = 1; ; page++) {
+    const response = await transport(`${url}&page=${page}`, {
+      redirect: 'error',
+      headers: { accept: 'application/vnd.github+json', authorization: 'Bearer ' + token },
+    });
+    if (!response.ok) throw Error('STAGE_HISTORY_UNREAD');
+    jobs.push(...jobsSchema.parse(await response.json()).jobs);
+    if (!response.headers.get('link')?.includes('rel="next"')) return jobs;
+  }
 }
 
 /**
  * The last attempt before this one whose paid step started, or none. A step GitHub skipped never started: the network or
- * the runner failed before it, and nothing was paid.
+ * the runner failed before it, and nothing was paid. An attempt also lists the jobs it did not run, each a copy that has
+ * the number of that attempt and the end of the original (run 51194495549, read on 23 December 2026): a job counts for
+ * the first attempt that lists its end.
  * @param {Environment} env @param {PaidStep} paid @param {number} from @param {number} before
  * @param {typeof fetch} transport
  */
 async function lastStart(env, { job, step }, from, before, transport) {
-  for (let attempt = before - 1; attempt >= from; attempt--) {
-    const started = (await jobsOf(env, attempt, transport)).find(
-      ({ name, steps }) =>
-        name === job && steps.some((entry) => entry.name === step && entry.conclusion !== 'skipped'),
-    );
-    if (started) return started.run_attempt;
+  if (from === before) return undefined;
+  /** @type {Map<string | null, number>} */
+  const firsts = new Map();
+  for (const { name, run_attempt, completed_at, steps } of await jobsOf(env, transport)) {
+    const started = steps.some((entry) => entry.name === step && entry.conclusion !== 'skipped');
+    if (name !== job || !started || run_attempt >= before) continue;
+    firsts.set(completed_at, Math.min(run_attempt, firsts.get(completed_at) ?? run_attempt));
   }
-  return undefined;
+  const last = Math.max(...firsts.values());
+  return last >= from ? last : undefined;
 }
 
 /** @param {string} folder what an earlier attempt kept, as its artifact was downloaded */

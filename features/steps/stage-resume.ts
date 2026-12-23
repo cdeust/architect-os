@@ -44,10 +44,12 @@ const folder = () => mkdtempSync(join(tmpdir(), 'aos-stage-'));
 Given(
   /^a stage reserved by the attempt (\S+), whose paid step ended as "(.*)" in the attempts from the first$/,
   function (reserved: string, ends: string) {
-    const [, end, times] = /^(\w+)\*(\d+)$/.exec(ends) ?? [];
     this.state['stage'] = {
       reserved,
-      ends: end ? Array<string>(Number(times)).fill(end) : ends.split(' '),
+      ends: ends.split(' ').flatMap((part) => {
+        const [end, times = '1'] = part.split('*');
+        return Array<string>(Number(times)).fill(end!);
+      }),
       folder: folder(),
       read: [],
       answer: '',
@@ -61,19 +63,35 @@ Given('the session kept is the one of the attempt {string}', function (kept: str
   writeFileSync(join(at, 'paused.json'), kept === 'cut' ? '{"attempt":1' : paused);
 });
 
-/** The jobs of one attempt, as GitHub lists them: a job that did not run again keeps the number of its own attempt. */
-function jobsOf(end: string, attempt: number): Response {
-  if (end === 'unread') return new Response(null, { status: 503 });
-  const other = {
-    name: 'loop / decide',
-    run_attempt: 1,
-    steps: [{ name: PAID.step, conclusion: 'success' }],
-  };
-  const before = { name: 'Checkout', conclusion: 'success' };
-  const steps = end === 'absent' ? undefined : [before, { name: PAID.step, conclusion: end }];
-  const jobs = [other, { name: PAID.job, run_attempt: attempt, ...(steps && { steps }) }];
-  const headers = end === 'paged' ? { link: '<https://api.github.com/next>; rel="next"' } : undefined;
-  return Response.json({ total_count: jobs.length, jobs }, headers && { headers });
+const ended = (attempt: number): string => `2026-12-23T00:${String(attempt).padStart(2, '0')}:00Z`;
+
+/**
+ * Every job of the run, as GitHub lists them. An attempt that did not run the paid job again lists a copy of it, with its
+ * own number and the end of the original.
+ */
+function jobsOf(ends: string[]) {
+  let original = 0;
+  return ends.flatMap((end, index) => {
+    const attempt = index + 1;
+    if (end !== 'copied') original = attempt;
+    const played = ends[original - 1]!;
+    const before = { name: 'Checkout', conclusion: 'success' };
+    const steps = played === 'absent' ? undefined : [before, { name: PAID.step, conclusion: played }];
+    return [
+      {
+        name: 'loop / decide',
+        run_attempt: attempt,
+        completed_at: ended(0),
+        steps: [{ name: PAID.step, conclusion: 'success' }],
+      },
+      {
+        name: PAID.job,
+        run_attempt: attempt,
+        completed_at: ended(original),
+        ...(steps && { steps }),
+      },
+    ];
+  });
 }
 When(
   'the attempt {int} takes it up, started by {string}',
@@ -89,15 +107,24 @@ When(
     };
     const transport = async (url: string | URL | Request, init?: RequestInit): Promise<Response> => {
       const [, asked] =
-        /^https:\/\/api\.github\.com\/repos\/o\/r\/actions\/runs\/900\/attempts\/(\d+)\/jobs\?per_page=100$/.exec(
+        /^https:\/\/api\.github\.com\/repos\/o\/r\/actions\/runs\/900\/jobs\?filter=all&per_page=100&page=(\d+)$/.exec(
           String(url),
         )!;
       assert.deepEqual(init, {
         redirect: 'error',
         headers: { accept: 'application/vnd.github+json', authorization: 'Bearer fixture-only' },
       });
-      stage.read.push(Number(asked));
-      return jobsOf(stage.ends[Number(asked) - 1]!, Number(asked));
+      const page = Number(asked);
+      stage.read.push(page);
+      if (stage.ends[page - 1] === 'unread') return new Response(null, { status: 503 });
+      // The last attempt first: the order of the pages is not one the reader may rest on.
+      const jobs = jobsOf(stage.ends).reverse();
+      const next = page * 100 < jobs.length;
+      const link = `<https://api.github.com/a>; rel="${next ? 'next' : 'first'}"`;
+      return Response.json(
+        { total_count: jobs.length, jobs: jobs.slice((page - 1) * 100, page * 100) },
+        jobs.length > 100 ? { headers: { link } } : undefined,
+      );
     };
     stage.answer = await takeUp(env, PAID, stage.folder, transport).then(
       (taken) => (taken.mode === 'resume' ? `resume ${taken.session}` : taken.mode),
@@ -105,7 +132,7 @@ When(
     );
   },
 );
-Then('it answers {string} after reading the attempts {string}', function (answer: string, read: string) {
+Then('it answers {string} after reading the pages {string}', function (answer: string, read: string) {
   const stage = stageOf(this);
   assert.deepEqual([stage.answer, stage.read.join(' ')], [answer, read]);
 });

@@ -105,7 +105,11 @@ Then(
         GITHUB_RUN_ATTEMPT: '2',
         GITHUB_TRIGGERING_ACTOR: 'github-actions[bot]',
       });
-      assert.equal(ended.stdout, 'proposal\nattempt 1\nworktree\ntree\nintent\nanswered\n', ended.stderr);
+      assert.equal(
+        ended.stdout,
+        'proposal\njobs of the run\nworktree\ntree\nintent\nanswered\n',
+        ended.stderr,
+      );
       assert.match(ended.stderr, /SPEC_DEFINE_FAILED\n$/);
       const { history } = JSON.parse(readFileSync(join(session, '.host.json'), 'utf8')) as {
         history: { action: { kind: string }; receipts: object[]; waiting?: unknown }[];
@@ -189,7 +193,7 @@ Then(
       trial,
       stage === 'build' || trial === 'a moving reference'
         ? ''
-        : 'proposal' + (trial.startsWith('a rerun') ? '\nattempt 1' : ''),
+        : 'proposal' + (trial.startsWith('a rerun') ? '\njobs of the run' : ''),
       expected,
     );
   },
