@@ -20,6 +20,8 @@
     "features/descriptive/gate-concurrency.feature",
     "features/descriptive/workflows.feature",
     "features/descriptive/rattle-proof.feature",
+    "features/descriptive/rattle-surface.feature",
+    "features/repository/decision-surface.feature",
     "features/descriptive/gate-admission.feature"
   ]
 }
