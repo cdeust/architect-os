@@ -16,12 +16,15 @@ mkdir -p "$scratch/profile" "$scratch/unrelated" "$scratch/linked launcher"
 scratch=$(CDPATH='' cd -P -- "$scratch" && pwd -P)
 export CLAUDE_CONFIG_DIR="$scratch/profile" DISABLE_TELEMETRY=1 DISABLE_ERROR_REPORTING=1
 cd "$scratch/unrelated"
-# The plugin has no version on purpose: Claude Code then names its directory by the commit, which `setup` reads
-# (docs/design/journal/428.md). It is the one warning a validation may give.
+# Two warnings are expected. The plugin has no version on purpose: Claude Code then names its directory by the commit,
+# which `setup` reads (docs/design/journal/428.md). And Claude Code 2.1.326, the pinned one, does not know the field
+# `network` of plugin.json, which 2.1.357 reads (both tried on 23 December 2026). Any other warning is refused.
 validate() {
   "$claude" plugin validate "$1" >"$scratch/validation" 2>&1 || { cat "$scratch/validation"; exit 1; }
-  grep -q 'Found 1 warning' "$scratch/validation"
   grep -q 'version: No version specified' "$scratch/validation"
+  sed -n -E '/Found [0-9]+ warning/,/^Provides:|Validation passed/s/^  > //p' "$scratch/validation" |
+    grep -v -e 'version: No version specified' -e "network: Unknown field 'network'" >"$scratch/unexpected" || true
+  test ! -s "$scratch/unexpected" || { cat "$scratch/validation"; exit 1; }
 }
 validate "$checkout/.claude-plugin/marketplace.json"
 validate "$checkout/plugins/architect-os"
