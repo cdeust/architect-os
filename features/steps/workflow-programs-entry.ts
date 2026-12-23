@@ -66,9 +66,9 @@ const BEFORE: Record<string, string[]> = { merge: [MERGED_IN_GIT] };
 /** The words of the last command of a job, the one that starts a program. */
 function commandOf(job: string): string[] {
   const commands = stepsOf(job).flatMap((step) => (step.run === undefined ? [] : [step.run]));
-  const program = commands.pop();
+  const program = commands.pop() ?? '';
   assert.deepEqual(commands, BEFORE[job] ?? [], `the job ${job} runs another command`);
-  assert.ok(program?.startsWith('node '), `the job ${job} does not start its program with node`);
+  assert.ok(program.startsWith('node '), `the job ${job} does not start its program with node`);
   return program.split(' ').slice(1);
 }
 
