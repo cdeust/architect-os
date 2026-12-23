@@ -66,6 +66,8 @@ Feature: the merge chain posts the verdict as a check of the GitHub App, then me
         | resolve | checks out no table of the decisions           |
         | merge   | checks out no table of the decisions           |
         | merge   | merges on no proof                             |
+        | merge   | merges beside another merge                    |
+        | merge   | loses its place to a later merge               |
         | merge   | takes the proved decisions for those of main   |
         | merge   | reads no review                                |
 

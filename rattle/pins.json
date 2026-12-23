@@ -13,6 +13,10 @@
     "modules": {
       "MODULE.bazel": "bd079a7bdb23214090595774c187efeb9318e9c560c48edaeae5c06266452419",
       "MODULE.bazel.lock": "ab1270dbaae4da1f22824b4839c695249dbcfb6f3d77c4f28d18bc62d2ae35f2"
+    },
+    "claim": {
+      "program": "2533e9f1f0e0983c820826b876b1d909b0495b79053f2b3bcb55db7797212a9c",
+      "printing": "2caaf4e65612b9a64a852f5d078e05462320321f5b941081841d1136f1ae776c"
     }
   }
 ]

@@ -130,6 +130,7 @@ const SHAPES: Record<string, Job> = {
   },
   merge: {
     needs: ['resolve', 'verdict'],
+    concurrency: { group: 'merge-into-main', queue: 'max' },
     'timeout-minutes': 5,
     permissions: { contents: 'write', 'pull-requests': 'read', actions: 'read' },
     outputs: written('merge', ['tested_sha', 'run_tests', 'pr_number']),
@@ -258,6 +259,11 @@ const SHAPE_BREAKS: Record<string, (yaml: string, job: string) => string> = {
     'TESTED_SHA: ${{ needs.resolve.outputs.head_sha }}',
   ),
   'checks out no table of the decisions': shared('            /rattle/tables/\n', ''),
+  'merges beside another merge': once(
+    '    concurrency:\n      group: merge-into-main\n      queue: max\n',
+    '',
+  ),
+  'loses its place to a later merge': once('      queue: max\n', ''),
   'merges on no proof': once('          PROVED_TREE: ${{ needs.resolve.outputs.proved_tree }}\n', ''),
   'takes the proved decisions for those of main': once(
     'DESTINATION_TREE: ${{ needs.resolve.outputs.destination_tree }}',

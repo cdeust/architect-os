@@ -28,8 +28,8 @@ import { Given, ROOT, Then, When, stored } from './helpers.js';
 const RATTLE = join(ROOT, 'rattle');
 const COMMIT = 'a'.repeat(40);
 const PROGRAMS = ['alpha', 'beta'];
-/** What the programs share. */
-const SHARED = 'common';
+/** What the programs share, whose specification says what printing a table may do. */
+const SHARED = 'decision_table';
 /** The program that decides whether the others are proved: its table is the committed one. */
 const RECORD = 'proof_record';
 const READER = '.github/claude/decisions.py';
@@ -105,6 +105,8 @@ exec cat "$BODIES/$body.json"`,
   zstd: `while [ "$#" -gt 0 ]; do [ "$1" = -o ] && out="$2"; shift; done
 echo compiler > "$out"`,
 };
+/** What the build of a program claims of it. */
+const claimOf = (name: string): string => `from Rattle.${name}.specs use table\nit writes the table\n`;
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
 const PINS = {
   bazel: { url: 'https://example.test/bazel', sha256: sha256(BAZEL) },
@@ -115,7 +117,14 @@ const PINS = {
     sha256: sha256('packed'),
   },
   modules: { 'MODULE.bazel': sha256('the modules\n'), 'MODULE.bazel.lock': sha256('their digests\n') },
+  claim: { program: sha256(claimOf('<program>')), printing: sha256('it writes a table\n') },
 };
+/** How the proofs of a program begin, so that its claim is checked. */
+const CHECKED = `from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+mod Guarantee
+`;
 /** The build file of a program, and of what the programs share, with what is added to its rule. */
 const build = (name: string, more = ''): string => {
   const shared = name === SHARED ? '' : `        "//${SHARED}",\n`;
@@ -134,8 +143,8 @@ const FILES: Record<string, string> = {
   'MODULE.bazel.lock': 'their digests\n',
   '.bazelversion': '9.3.1\n',
   [`${SHARED}/src/lib.rt`]: 'shared\n',
+  [`${SHARED}/specs/Lib.antt`]: 'it writes a table\n',
   [`${SHARED}/BUILD.bazel`]: build(SHARED),
-  [`${RECORD}/BUILD.bazel`]: build(RECORD),
   'weakened/rule.patch': WEAKENING,
   [`${RECORD}/src/main.rt`]: 'another\n',
   ...Object.fromEntries(
@@ -147,10 +156,15 @@ const FILES: Record<string, string> = {
   [`../${READER}`]: readFileSync(join(ROOT, READER), 'utf8'),
   '../README.md': 'Not an input.\n',
   ...Object.fromEntries(
+    [...PROGRAMS, RECORD].flatMap((name) => [
+      [`${name}/BUILD.bazel`, build(name)],
+      [`${name}/proofs/Guarantee.antt`, claimOf(name)],
+      [`${name}/proofs/Lib.antt`, CHECKED],
+    ]),
+  ),
+  ...Object.fromEntries(
     PROGRAMS.flatMap((name) => [
       [`${name}/src/main.rt`, 'right\n'],
-      [`${name}/BUILD.bazel`, build(name)],
-      [`${name}/proofs/Lib.antt`, '-- a proof\n'],
       [`tables/${name}.tsv`, 'the table'],
     ]),
   ),
@@ -168,6 +182,8 @@ interface Change {
   before?: (folder: string) => void;
   after?: (folder: string) => void;
   env?: Record<string, string>;
+  /** Run by hand in the repository, and not by the two steps of the job. */
+  byHand?: boolean;
   /** What GitHub answers, by the name of the file it is read from. `tree` is what it says of the commit of the run. */
   github?: Record<string, unknown>;
   tree?: (held: TreeOf) => TreeOf;
@@ -181,8 +197,9 @@ interface Proof {
   stdout: string;
   stderr: string;
   calls: string[];
-  /** What the step gives, and the commit it was run on, with the folder there and in its first parent. */
+  /** What each of the two steps gives, and the commit they were run on, with the folder there and in its first parent. */
   output: string;
+  outputOfProof: string;
   commit: string;
   tree: string;
   destination: string;
@@ -259,7 +276,7 @@ function repositories(root: string, change: Change): { judged: string; tree: str
 }
 
 function prove(world: ArchitectWorld, change: Change): Proof {
-  const { env = {}, github = {}, tree: seen = (held) => held } = change;
+  const { env = {}, github = {}, tree: seen = (held) => held, byHand = false } = change;
   const root = mkdtempSync(join(tmpdir(), 'aos-rattle-'));
   world.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
   const { judged, tree: folder, destination } = repositories(root, change);
@@ -274,33 +291,45 @@ function prove(world: ArchitectWorld, change: Change): Proof {
   }
   mkdirSync(join(root, 'scratch'));
   const held = files(join(judged, 'rattle'));
-  const { status, stdout, stderr } = spawnSync('bash', ['judge/rattle/prove.sh', 'judged'], {
-    encoding: 'utf8',
-    cwd: root,
-    env: {
-      PATH: [join(root, 'bin'), process.env['PATH']].join(delimiter),
-      REAL_PATH: process.env['PATH'],
-      TMPDIR: join(root, 'scratch'),
-      BODIES: join(root, 'bodies'),
-      TOOL_LOG: join(root, 'tools.log'),
-      GITHUB_OUTPUT: join(root, 'output'),
-      GITHUB_RUN_ID: '12',
-      GH_TOKEN: 'the token of the job',
-      ...env,
-    },
-  });
+  const run = (script: string, args: string[], more: Record<string, string>) =>
+    spawnSync('bash', [script, ...args], {
+      encoding: 'utf8',
+      cwd: root,
+      env: {
+        PATH: [join(root, 'bin'), process.env['PATH']].join(delimiter),
+        REAL_PATH: process.env['PATH'],
+        TMPDIR: join(root, 'scratch'),
+        BODIES: join(root, 'bodies'),
+        TOOL_LOG: join(root, 'tools.log'),
+        ...env,
+        ...more,
+      },
+    });
   const read = (path: string): string | undefined =>
     existsSync(join(root, path)) ? readFileSync(join(root, path), 'utf8') : undefined;
+  const work = 'scratch/rattle';
+  // The two steps of gate-proof.yml: the second runs when the first names no run of main, and has no token.
+  const named = byHand
+    ? run('judged/rattle/prove.sh', [], {})
+    : run('judge/rattle/prove.sh', ['name', 'judged', work], {
+        GITHUB_OUTPUT: join(root, 'output'),
+        GH_TOKEN: 'the token of the job',
+      });
+  const proves = !byHand && named.status === 0 && !/^run=/m.test(read('output') ?? '');
+  const proof = proves
+    ? run('judge/rattle/prove.sh', ['prove', work], { GITHUB_OUTPUT: join(root, 'output-of-proof') })
+    : undefined;
   return {
-    status,
-    stdout,
-    stderr,
+    status: (proof ?? named).status,
+    stdout: `${named.stdout}${proof?.stdout ?? ''}`,
+    stderr: `${named.stderr}${proof?.stderr ?? ''}`,
     calls: (read('tools.log') ?? '').split('\n').filter(Boolean),
     output: read('output') ?? '',
+    outputOfProof: read('output-of-proof') ?? '',
     commit: git(judged, 'rev-parse', 'HEAD').trim(),
     tree: folder,
     destination,
-    leftBehind: readdirSync(join(root, 'scratch')),
+    leftBehind: byHand || proves ? readdirSync(join(root, 'scratch')) : [],
     unchanged: JSON.stringify(held) === JSON.stringify(files(join(judged, 'rattle'))),
   };
 }
@@ -308,6 +337,8 @@ function prove(world: ArchitectWorld, change: Change): Proof {
 const ADMITS_ALL = FILES[`tables/${RECORD}.tsv`]!.replaceAll('\trefused\n', '\tcounted\n')
   .replaceAll('\tneeded\n', '\tdone\n')
   .replaceAll('\tpassed_over\n', '\tkept\n');
+/** A change of a weakened set, as `git diff` writes it. */
+const patched = (text: string): Change => ({ files: { 'weakened/rule.patch': `${WEAKENING}${text}` } });
 const REDS: Record<string, Change> = {
   'a proof fails': { env: { PROOF: 'fails' } },
   'a program prints another table': { env: { PRINTS: 'another table' } },
@@ -347,6 +378,34 @@ const REDS: Record<string, Change> = {
   'what the programs share does without its proof': {
     files: { [`${SHARED}/BUILD.bazel`]: build(SHARED, '    proved = False,\n') },
   },
+  'a program claims less than that it prints its table': {
+    files: { 'alpha/proofs/Guarantee.antt': `${claimOf('alpha')}or it does anything\n` },
+  },
+  'a program has the claim of another': { files: { 'alpha/proofs/Guarantee.antt': claimOf('beta') } },
+  'a program has no claim': { files: { 'alpha/proofs/Guarantee.antt': undefined } },
+  'nothing checks the claim of a program': {
+    files: { 'alpha/proofs/Lib.antt': CHECKED.replace('mod Guarantee', '-- mod Guarantee') },
+  },
+  'what printing may do is not that of the toolchain': {
+    files: { [`${SHARED}/specs/Lib.antt`]: 'it does anything\n' },
+  },
+  'a weakened set changes a build file': patched(
+    '--- a/alpha/BUILD.bazel\n+++ b/alpha/BUILD.bazel\n@@ -1 +1,2 @@\n' +
+      ' load("@rattle//bazel:rules.bzl", "rattle_binary")\n+genrule(name = "any", outs = ["out"], cmd = "true")\n',
+  ),
+  'a weakened set adds a source': patched(
+    '--- /dev/null\n+++ b/alpha/src/other.rt\n@@ -0,0 +1 @@\n+another\n',
+  ),
+  'a weakened set removes a source': patched(
+    `--- a/${SHARED}/src/lib.rt\n+++ /dev/null\n@@ -1 +0,0 @@\n-shared\n`,
+  ),
+  'a weakened set renames a source': patched(
+    `diff --git a/${SHARED}/src/lib.rt b/${SHARED}/src/other.rt\nsimilarity index 100%\n` +
+      `rename from ${SHARED}/src/lib.rt\nrename to ${SHARED}/src/other.rt\n`,
+  ),
+  'a weakened set is a script and no diff': {
+    files: { 'weakened/rule.patch': 'Refused: alpha/src/main.rt\n\n1c\nwrong\n.\n' },
+  },
   'a program has no build file': { files: { 'beta/BUILD.bazel': undefined } },
   'a file sets options of Bazel': { files: { '.bazelrc': 'build --keep_going\n' } },
   'a file has no place in the folder': { files: { 'alpha/tool.bzl': '' } },
@@ -374,6 +433,9 @@ const proofOf = (world: ArchitectWorld): Proof => stored<Proof>(world, 'proof');
 
 When('the proof runs', function () {
   this.state['proof'] = prove(this, {});
+});
+When('the script is run by hand in the repository', function () {
+  this.state['proof'] = prove(this, { byHand: true });
 });
 When(/^the proof runs where (.+)$/, function (what: string) {
   const change = REDS[what];
@@ -521,12 +583,14 @@ Then(/^it exits 0 and says "(rattle: .+)"$/, function (said: string) {
   assert.equal(status, 0, stderr);
   assert.ok(stdout.includes(said), stdout);
 });
-Then(/^it exits 1, says "(.+)" and leaves no record$/, function (said: string) {
-  const { status, stdout, stderr, output, leftBehind } = proofOf(this);
+/** The workflow names this run as the one that proved only when the second step succeeded: it takes nothing else of it. */
+Then(/^it exits 1, says "(.+)" and names no run that proved$/, function (said: string) {
+  const { status, stdout, stderr, output, outputOfProof, leftBehind } = proofOf(this);
   assert.equal(status, 1, stderr);
   assert.ok(`${stdout}${stderr}`.includes(said), `${stdout}${stderr}`);
   assert.ok(!stdout.includes('every program proved'));
-  assert.deepEqual([output, leftBehind], ['', []]);
+  assert.doesNotMatch(output, /^run=/m);
+  assert.deepEqual([outputOfProof, leftBehind], ['', []]);
 });
 Then(
   'it proved the programs, then one weakened set, with the pinned Rattle and the modules of the lock alone',
@@ -550,19 +614,25 @@ Then('it left no file, and the folder is as it was', function () {
   const { leftBehind, unchanged } = proofOf(this);
   assert.deepEqual([leftBehind, unchanged], [[], true]);
 });
-/** What the step gives of the commit, and of the run that proved it. */
-const given = ({ commit: at, tree, destination }: Proof, run: number): string =>
-  `run=${run}\ncommit=${at}\ntree=${tree}\ndestination_tree=${destination}\n`;
-Then('it asked GitHub alone, and gives that run and the commit, without a record', function () {
+/** What the first step gives: the name of the record, the commit, and the run that proved it before, if there is one. */
+function assertGiven({ output, outputOfProof, commit: at, tree, destination }: Proof, run: string): string {
+  const [first, name] = /^record=(rattle-proof-[0-9a-f]{64})\n/.exec(output) ?? [];
+  assert.ok(first !== undefined && name !== undefined, output);
+  assert.equal(
+    output.slice(first.length),
+    `commit=${at}\ntree=${tree}\ndestination_tree=${destination}\n${run}`,
+  );
+  assert.equal(outputOfProof, '');
+  return name;
+}
+Then('it asked GitHub alone, and gives the name of the record, the commit and that run', function () {
   const proof = proofOf(this);
   assert.ok(proof.calls.length > 0 && proof.calls.every((call) => call.startsWith('gh ')), proof.stdout);
-  assert.equal(proof.output, given(proof, 7));
+  assertGiven(proof, 'run=7\n');
 });
-Then('it gives its own run, the commit and the name of its record, for which it asked GitHub', function () {
+Then('it gives the name of its record, for which it asked GitHub, the commit and no run', function () {
   const proof = proofOf(this);
-  const [first, name] = /^record=(rattle-proof-[0-9a-f]{64})\n/.exec(proof.output) ?? [];
-  assert.ok(first !== undefined, proof.output);
-  assert.equal(proof.output.slice(first.length), given(proof, 12));
+  const name = assertGiven(proof, '');
   assert.equal(
     proof.calls[0],
     `gh api repos/owner/server/actions/artifacts?name=${name}&per_page=100&page=1`,
@@ -571,7 +641,7 @@ Then('it gives its own run, the commit and the name of its record, for which it 
 Then('it gives the folder of the commit, and none for its parent', function () {
   const proof = proofOf(this);
   assert.equal(proof.destination, '');
-  assert.ok(proof.output.endsWith(given(proof, 12)), proof.output);
+  assertGiven(proof, '');
 });
 Then('it asked GitHub for {int} pages', function (pages: number) {
   assert.equal(proofOf(this).calls.filter((call) => call.startsWith('gh ')).length, pages);
@@ -585,7 +655,7 @@ Then(
         files: { 'tables/alpha.tsv': 'another', 'tables/beta.tsv': 'another' },
         env: { PRINTS: 'another' },
       },
-      'alpha/src/main.rt': { files: { 'alpha/src/main.rt': 'right\nmore\n' } },
+      'proof_record/src/main.rt': { files: { 'proof_record/src/main.rt': 'another\nmore\n' } },
       'pins.json': { files: { 'pins.json': JSON.stringify([PINS], null, 2) } },
       'prove.sh': { files: { 'prove.sh': `${FILES['prove.sh']!}# another\n` } },
       'record.py': { files: { 'record.py': `${FILES['record.py']!}# another\n` } },
@@ -598,7 +668,7 @@ Then(
       'the mode of a file': { before: (folder) => chmodSync(join(folder, 'pins.json'), 0o755) },
       'a new file': { files: { 'alpha/proofs/Other.antt': '-- another\n' } },
       'weakened/rule.patch': { files: { 'weakened/rule.patch': `Also: ${WEAKENING}` } },
-      'alpha/proofs/Lib.antt': { files: { 'alpha/proofs/Lib.antt': '-- another\n' } },
+      'alpha/proofs/Lib.antt': { files: { 'alpha/proofs/Lib.antt': `${CHECKED}-- another\n` } },
     };
     const named = (change: Change): string => {
       const { status, stderr, output } = prove(this, change);
@@ -727,7 +797,7 @@ function assertPins(text: string): void {
     return value;
   };
   const [https, digest] = [/^https:\/\/github\.com\/\S+$/, /^[0-9a-f]{64}$/];
-  for (const { bazel, rattle, modules, ...more } of pins) {
+  for (const { bazel, rattle, modules, claim, ...more } of pins) {
     assert.deepEqual(more, {});
     assert.deepEqual(bazel, { url: held(bazel.url, https), sha256: held(bazel.sha256, digest) });
     assert.deepEqual(rattle, {
@@ -740,6 +810,10 @@ function assertPins(text: string): void {
       'MODULE.bazel': held(modules['MODULE.bazel'], digest),
       'MODULE.bazel.lock': held(modules['MODULE.bazel.lock'], digest),
     });
+    assert.deepEqual(claim, {
+      program: held(claim.program, digest),
+      printing: held(claim.printing, digest),
+    });
   }
 }
 const pinsText = (): string => readFileSync(join(RATTLE, 'pins.json'), 'utf8');
@@ -750,6 +824,7 @@ const PIN_BREAKS: Record<string, (pins: Record<string, Record<string, string>>[]
   'without the digest of the compiler': ([pin]) => void delete pin!['rattle']!['sha256'],
   'with a short digest': ([pin]) => void (pin!['bazel']!['sha256'] = 'abc'),
   'without the digest of the lock': ([pin]) => void delete pin!['modules']!['MODULE.bazel.lock'],
+  'without the digest of what printing may do': ([pin]) => void delete pin!['claim']!['printing'],
   'with a field that nothing reads': ([pin]) => void (pin!['bazel']!['mirror'] = 'https://github.com/x'),
 };
 Then('the committed pins of the toolchain have the form that the proof reads', () => {
@@ -764,25 +839,28 @@ Then(/^a copy of the pins (.+) is refused$/, (fault: string) => {
 });
 
 /** What record.py takes of the committed folder: in a repository of its own, since the suite also runs without git. */
-Then('the proof knows every file of the committed folder, its toolchain and its build files', function () {
-  const root = mkdtempSync(join(tmpdir(), 'aos-committed-'));
-  this.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
-  cpSync(RATTLE, join(root, 'repository/rattle'), { recursive: true });
-  put(join(root, 'repository'), READER, FILES[`../${READER}`]!);
-  git(join(root, 'repository'), 'init', '--quiet', '-b', 'main');
-  commit(join(root, 'repository'), 'The committed folder');
-  const { status, stdout, stderr } = spawnSync(
-    'python3',
-    ['-I', '-B', 'repository/rattle/record.py', 'export', 'repository', 'exported'],
-    { cwd: root, encoding: 'utf8' },
-  );
-  assert.deepEqual([status, stderr], [0, '']);
-  assert.match(stdout, /^rattle-proof-[0-9a-f]{64}\n$/);
-  assert.deepEqual(
-    Object.values(files(join(root, 'exported/rattle'))).sort(),
-    Object.values(files(join(root, 'repository/rattle'))).sort(),
-  );
-});
+Then(
+  'the proof knows every file of the committed folder, its toolchain, its build files and its claims',
+  function () {
+    const root = mkdtempSync(join(tmpdir(), 'aos-committed-'));
+    this.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+    cpSync(RATTLE, join(root, 'repository/rattle'), { recursive: true });
+    put(join(root, 'repository'), READER, FILES[`../${READER}`]!);
+    git(join(root, 'repository'), 'init', '--quiet', '-b', 'main');
+    commit(join(root, 'repository'), 'The committed folder');
+    const { status, stdout, stderr } = spawnSync(
+      'python3',
+      ['-I', '-B', 'repository/rattle/record.py', 'export', 'repository', 'exported'],
+      { cwd: root, encoding: 'utf8' },
+    );
+    assert.deepEqual([status, stderr], [0, '']);
+    assert.match(stdout, /^rattle-proof-[0-9a-f]{64}\n$/);
+    assert.deepEqual(
+      Object.values(files(join(root, 'exported/rattle'))).sort(),
+      Object.values(files(join(root, 'repository/rattle'))).sort(),
+    );
+  },
+);
 
 const FILE = '.github/workflows/gate-proof.yml';
 const OUTPUTS = ['commit', 'run', 'tree', 'destination_tree'];
@@ -821,12 +899,16 @@ function assertProof(text: string): void {
   assert.deepEqual(job, {
     name: 'proof',
     'runs-on': 'ubuntu-24.04',
-    outputs: Object.fromEntries(
-      OUTPUTS.map((output) => [output, expression(`steps.proof.outputs.${output}`)]),
-    ),
+    // Nothing of the step that runs programs of the judged commit, but that it succeeded.
+    outputs: {
+      commit: expression('steps.name.outputs.commit'),
+      run: expression("steps.name.outputs.run || (steps.proof.outcome == 'success' && github.run_id) || ''"),
+      tree: expression('steps.name.outputs.tree'),
+      destination_tree: expression('steps.name.outputs.destination_tree'),
+    },
   });
   assert.ok(Number.isInteger(limit), 'the job of the proof says how long a machine may hang');
-  const [judged, judge, proof, record, ...more] = steps;
+  const [judged, judge, named, proof, record, ...more] = steps;
   assert.deepEqual(more, []);
   for (const checkout of [judged, judge])
     assert.match(String(checkout?.['uses']), /^actions\/checkout@[0-9a-f]{40}$/);
@@ -837,17 +919,23 @@ function assertProof(text: string): void {
     path: 'judge',
     'persist-credentials': false,
   });
+  assert.deepEqual(named, {
+    name: 'Name what is to be proved, and the run of main that proved it',
+    id: 'name',
+    env: { GH_TOKEN: expression('github.token') },
+    run: 'bash judge/rattle/prove.sh name judged "$RUNNER_TEMP/rattle"',
+  });
   assert.deepEqual(proof, {
     name: 'Prove the decisions',
     id: 'proof',
-    env: { GH_TOKEN: expression('github.token') },
-    run: 'bash judge/rattle/prove.sh judged',
+    if: "steps.name.outputs.run == ''",
+    run: 'bash judge/rattle/prove.sh prove "$RUNNER_TEMP/rattle"',
   });
   assert.equal(record?.['name'], KEEPS);
   assert.match(String(record['uses']), /^actions\/upload-artifact@[0-9a-f]{40}$/);
-  assert.equal(record['if'], "github.ref == 'refs/heads/main' && steps.proof.outputs.record != ''");
+  assert.equal(record['if'], "github.ref == 'refs/heads/main' && steps.proof.outcome == 'success'");
   assert.deepEqual(record['with'], {
-    name: expression('steps.proof.outputs.record'),
+    name: expression('steps.name.outputs.record'),
     path: 'judged/rattle/tables/',
     'if-no-files-found': 'error',
   });
@@ -866,22 +954,38 @@ const BREAKS: Record<string, (text: string) => string> = {
   'that does not run for a change of what judges': swap('      - rattle/record.py\n', ''),
   'that judges with the files of the judged commit': swap('          ref: ${{ job.workflow_sha }}\n', ''),
   'that judges with the files of a branch': swap('ref: ${{ job.workflow_sha }}', 'ref: main'),
-  'that runs the script of the judged commit': swap('judge/rattle/prove.sh', 'judged/rattle/prove.sh'),
+  'that names its record by the script of the judged commit': swap(
+    'judge/rattle/prove.sh name',
+    'judged/rattle/prove.sh name',
+  ),
+  'that proves by the script of the judged commit': swap(
+    'judge/rattle/prove.sh prove',
+    'judged/rattle/prove.sh prove',
+  ),
+  'that gives the token to the programs of the judged commit': swap(
+    '        id: proof\n',
+    '        id: proof\n        env:\n          GH_TOKEN: ${{ github.token }}\n',
+  ),
+  'that lets the programs of the judged commit say what was proved': swap(
+    'tree: ${{ steps.name.outputs.tree }}',
+    'tree: ${{ steps.proof.outputs.tree }}',
+  ),
+  'that names a run when the proof failed': swap(
+    "(steps.proof.outcome == 'success' && github.run_id)",
+    'github.run_id',
+  ),
   'that reads the judged commit without its parent': swap('          fetch-depth: 2\n', ''),
   'that keeps the token in the judged repository': swap(
     'persist-credentials: false',
     'persist-credentials: true',
   ),
-  'that does not name the run that proved': swap(
-    'run: ${{ steps.proof.outputs.run }}',
-    'run: ${{ github.run_id }}',
-  ),
+  'that does not name the run that proved': swap('steps.name.outputs.run || (', '('),
   'that takes an input': swap(
     '  workflow_call:\n',
     '  workflow_call:\n    inputs:\n      programs:\n        type: string\n',
   ),
   'that names the commit of the event and not the one it proved': swap(
-    'steps.proof.outputs.commit',
+    'steps.name.outputs.commit',
     'github.sha',
   ),
   'with another permission': swap('  actions: read\n', '  actions: write\n'),
@@ -894,7 +998,10 @@ const BREAKS: Record<string, (text: string) => string> = {
     "    name: proof\n    if: github.event_name == 'push'\n",
   ),
   'that keeps the record of a pull request': swap("github.ref == 'refs/heads/main' && ", ''),
-  'that runs another command': swap('prove.sh judged', 'prove.sh judged || true'),
+  'that runs another command': swap(
+    'prove.sh prove "$RUNNER_TEMP/rattle"',
+    'prove.sh prove "$RUNNER_TEMP/rattle" || true',
+  ),
   'with a second job': swap(
     'jobs:\n',
     "jobs:\n  other:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: 'true'\n",

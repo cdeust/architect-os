@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
-# prove.sh [<repository>]: proves the programs of its folder rattle/ again, and compares what they print with the tables
-# that the hosts read, rattle/tables/*.tsv (docs/design/journal/430.md). Without an operand, those of this repository.
+# Proves the programs of a folder rattle/ again, and compares what they print with the tables that the hosts read,
+# rattle/tables/*.tsv (docs/design/journal/430.md).
+#
+#   prove.sh name <repository> <folder>   writes in <folder> what is to be proved of the repository, and gives the step its
+#                                         name, its commit, and the run of main that proved the very same, if there is one
+#   prove.sh prove <folder>               proves what `name` wrote there, then removes it
+#   prove.sh                              both, for this repository
 #
 # The gate runs the script of main on the commit that it judges (.github/workflows/gate-proof.yml): a change of this file,
 # of record.py or of what they read never judges itself.
@@ -9,8 +14,11 @@
 # byte for byte. The checker is then made to refuse each weakened set of sources, weakened/*.patch: a checker that
 # accepts one would prove nothing here.
 #
-# What is proved is what git holds of the folder at the commit, never a file beside it. record.py writes it to a folder of
-# its own, names it, and asks GitHub for a run of main that proved the very same: then it is not proved again.
+# What is proved is what git holds of the folder at the commit, never a file beside it.
+#
+# The two commands are two steps of the workflow. The first alone has the token of the job, and it runs nothing of the
+# commit that is judged. The second builds and runs its programs: nothing of what the step gives comes from it but whether
+# it succeeded.
 set -euo pipefail
 
 # `isolated`: Python with nothing of the working directory in reach of its imports.
@@ -79,7 +87,8 @@ prove() {
 }
 
 # `compare_tables`: what each proved program prints is the committed table of its name, and there is no table that no
-# program prints.
+# program prints. A program runs only once it is proved, and record.py admits no other claim than this one: it writes its
+# table on the standard output, and makes no other call to the system.
 compare_tables() {
   local source table name programs tables
   programs="$(for source in */src/main.rt; do echo "${source%%/*}"; done | sort)"
@@ -106,9 +115,9 @@ refuse() {
     echo "$patch does not say which files are to be refused" >&2
     return 1
   fi
-  patch --silent --strip=1 --fuzz=0 <"$patch"
+  git apply "$patch"
   output="$(prove --keep_going //... 2>&1)" || status=$?
-  patch --silent --strip=1 --fuzz=0 --reverse <"$patch"
+  git apply --reverse "$patch"
   for file in $names; do
     name="${file%%/*}"
     if [[ "$status" -eq 0 || "$output" != *"--> $file:"* ||
@@ -120,7 +129,7 @@ refuse() {
   done
 }
 
-# `clean_up`: Bazel leaves its server running and its outputs read-only.
+# `clean_up`: the folder goes. Bazel leaves its server running and its outputs read-only.
 clean_up() {
   cd /
   if [[ -x "$scratch/bazel" ]]; then
@@ -130,9 +139,34 @@ clean_up() {
   rm -rf "$scratch"
 }
 
-# `prove_all`: in the folder that record.py wrote, since the weakened sets rewrite it.
+# `name <repository> <folder>`: runs git, record.py and gh, and no file of the commit that is judged.
+name() {
+  local judged="$1" record said
+  mkdir -p "$2"
+  record="$(isolated "$here/record.py" export "$judged" "$2")"
+  output record "$record"
+  output commit "$(git -C "$judged" rev-parse HEAD)"
+  output tree "$(git -C "$judged" rev-parse HEAD:rattle)"
+  # Empty at a first commit, or when the first parent has no such folder.
+  output destination_tree "$(git -C "$judged" rev-parse --quiet --verify HEAD^1:rattle || true)"
+  if [[ -z "${GITHUB_REPOSITORY:-}" ]]; then return; fi
+  said="$(isolated "$here/record.py" ask "$record")"
+  if [[ "$said" =~ ^done\ ([0-9]+)$ ]]; then
+    output run "${BASH_REMATCH[1]}"
+    echo "rattle: the run ${BASH_REMATCH[1]} of main has proved these very files ($record)"
+  fi
+}
+
+# `prove_all <folder>`: in the folder that record.py wrote, since the weakened sets rewrite it.
 prove_all() {
-  local patch
+  local patch system
+  scratch="$(cd "$1" && pwd)"
+  trap clean_up EXIT
+  system="$(uname -s) $(uname -m)"
+  if [[ "$system" != "Linux x86_64" ]]; then
+    echo "Rattle proves programs for Linux x86_64 only, not $system" >&2
+    return 1
+  fi
   install_toolchain
   cd "$scratch/rattle"
   time prove //...
@@ -140,37 +174,21 @@ prove_all() {
   for patch in weakened/*.patch; do
     time refuse "$patch"
   done
+  echo "rattle: every program proved, every table compared, every weakened set refused"
 }
 
-main() {
-  local judged system record said run="${GITHUB_RUN_ID:-}"
-  here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-  judged="$(cd "${1:-$here/..}" && pwd)"
-  scratch="$(mktemp -d "${TMPDIR:-/tmp}/rattle.XXXXXX")"
-  trap clean_up EXIT
-  record="$(isolated "$here/record.py" export "$judged" "$scratch")"
-  said=needed
-  if [[ -n "${GITHUB_REPOSITORY:-}" ]]; then said="$(isolated "$here/record.py" ask "$record")"; fi
-  if [[ "$said" =~ ^done\ ([0-9]+)$ ]]; then
-    run="${BASH_REMATCH[1]}"
-    echo "rattle: the run $run of main has proved these very files ($record)"
-  else
-    system="$(uname -s) $(uname -m)"
-    if [[ "$system" != "Linux x86_64" ]]; then
-      echo "Rattle proves programs for Linux x86_64 only, not $system" >&2
-      return 1
-    fi
-    # The programs are those of the commit that is judged: they build and run without the token of the job.
-    unset GH_TOKEN
-    prove_all
-    output record "$record"
-    echo "rattle: every program proved, every table compared, every weakened set refused"
-  fi
-  output run "$run"
-  output commit "$(git -C "$judged" rev-parse HEAD)"
-  output tree "$(git -C "$judged" rev-parse HEAD:rattle)"
-  # Empty at a first commit, or when the first parent has no such folder.
-  output destination_tree "$(git -C "$judged" rev-parse --quiet --verify HEAD^1:rattle || true)"
-}
-
-main "$@"
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+case "$#:${1:-}" in
+  3:name) name "$2" "$3" ;;
+  2:prove) prove_all "$2" ;;
+  0:)
+    scratch="$(mktemp -d "${TMPDIR:-/tmp}/rattle.XXXXXX")"
+    trap clean_up EXIT
+    name "$here/.." "$scratch"
+    prove_all "$scratch"
+    ;;
+  *)
+    sed -n '2,/^$/s/^# \{0,1\}//p' "${BASH_SOURCE[0]}" | sed -n '/^  prove.sh/,/^$/p' >&2
+    exit 2
+    ;;
+esac

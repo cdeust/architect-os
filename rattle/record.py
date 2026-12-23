@@ -1,7 +1,9 @@
 """What rattle/prove.sh proves, the name of its record, and the run that proved it before (docs/design/journal/430.md).
 
   record.py export <judged> <folder>   writes there what is proved of the repository <judged>, the pins of its toolchain
-                                       included, and prints the name of the record; refuses what it does not know
+                                       included, and prints the name of the record; refuses what it does not know, a
+                                       claim that lets a program do more than print, and a weakened set that changes
+                                       more than sources
   record.py ask <name>                 prints `done <run>` when that run of main proved these very files, else `needed`
 
 Two commits are read. The one that is judged brings the programs. The one that judges brings this script and the four
@@ -41,7 +43,8 @@ decide = runpy.run_path(str(ROOT / READER))["decide"]
 CRATE = r"rattle/(?P<crate>[a-z][a-z0-9_]*)"
 SOURCE = re.compile(rf"{CRATE}/(?:src/.+\.rt|(?:specs|proofs)/.+\.antt)")
 BUILD = re.compile(rf"{CRATE}/BUILD\.bazel")
-BESIDE = re.compile(r"rattle/(?:tables/[a-z][a-z0-9_]*\.tsv|weakened/[a-z][a-z0-9-]*\.patch)")
+TABLE = re.compile(r"rattle/tables/[a-z][a-z0-9_]*\.tsv")
+WEAKENED = re.compile(r"rattle/weakened/[a-z][a-z0-9-]*\.patch")
 # What the toolchain reads of the folder: each pin gives the SHA-256 of the two files.
 MODULES = ("MODULE.bazel", "MODULE.bazel.lock")
 # prove.sh gives Bazel by its digest, and no other wrapper is run.
@@ -67,6 +70,19 @@ rattle_binary(
 {shared}        "@rattle//library/std",
     ],
 )
+"""
+
+# What a program may do is in its claim, and its build fails unless `main` has that very claim: it writes its table on the
+# standard output, and makes no other call to the system. A pin gives the SHA-256 of the two texts that say so, that of
+# the claim with `<program>` for the name of the program, which no source can hold. The proofs of a program begin with these lines, so the claim is checked.
+CLAIM = "rattle/{crate}/proofs/Guarantee.antt"
+PRINTING = "rattle/decision_table/specs/Lib.antt"
+PROOFS = "rattle/{crate}/proofs/Lib.antt"
+CLAIMED = """\
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+mod Guarantee
 """
 
 # The runs of main: a push, or the merge chain (pipeline-after-merge.yml), of the one entry of the gate on that branch.
@@ -124,7 +140,7 @@ class Judged:
         self.blobs = {it.path: it.blob for it in self.entries}
         for path, mode, _ in self.entries:
             facts = {
-                "has_a_place": path in HELD or any(kind.fullmatch(path) for kind in (SOURCE, BUILD, BESIDE)),
+                "has_a_place": path in HELD or any(kind.fullmatch(path) for kind in (SOURCE, BUILD, TABLE, WEAKENED)),
                 "is_file": mode == "100644",
                 "is_program": mode == "100755",
             }
@@ -134,16 +150,45 @@ class Judged:
     def read(self, path: str) -> bytes:
         return git(self.root, "cat-file", "blob", self.blobs[path])
 
-    def check_builds(self) -> None:
+    def text(self, path: str) -> str:
+        """The text of a file, empty when the commit has none."""
+        return self.read(path).decode() if path in self.blobs else ""
+
+    def crates(self) -> tuple[list[str], list[str]]:
+        """The names of the programs, and of what they share."""
         found = (kind.fullmatch(path) for path in self.blobs for kind in (SOURCE, BUILD))
-        crates = {match["crate"] for match in found if match}
-        shared = sorted(crate for crate in crates if f"rattle/{crate}/src/lib.rt" in self.blobs)
+        names = sorted({match["crate"] for match in found if match})
+        shared = [crate for crate in names if f"rattle/{crate}/src/lib.rt" in self.blobs]
+        return [crate for crate in names if crate not in shared], shared
+
+    def check_builds(self) -> None:
+        programs, shared = self.crates()
         listed = "".join(f'        "//{crate}",\n' for crate in shared)
-        for crate in sorted(crates):
-            text = (LIBRARY if crate in shared else BINARY).format(crate=crate, shared=listed)
-            path = f"rattle/{crate}/BUILD.bazel"
-            if path not in self.blobs or self.read(path) != text.encode():
-                sys.exit(f"rattle: {path} must be, and be no more than:\n{text}")
+        for form, crates in ((BINARY, programs), (LIBRARY, shared)):
+            for crate in crates:
+                text, path = form.format(crate=crate, shared=listed), f"rattle/{crate}/BUILD.bazel"
+                if self.text(path) != text:
+                    sys.exit(f"rattle: {path} must be, and be no more than:\n{text}")
+
+    def check_claims(self, claim: dict[str, str]) -> None:
+        said = {PRINTING: (self.text(PRINTING), claim["printing"])}
+        for crate in self.crates()[0]:
+            path = CLAIM.format(crate=crate)
+            said[path] = (self.text(path).replace(f" Rattle.{crate}.", " Rattle.<program>."), claim["program"])
+            if not self.text(PROOFS.format(crate=crate)).startswith(CLAIMED):
+                sys.exit(f"rattle: {PROOFS.format(crate=crate)} must begin with:\n{CLAIMED}")
+        for path, (text, expected) in said.items():
+            if hashlib.sha256(text.encode()).hexdigest() != expected:
+                sys.exit(f"rattle: {path} is not the claim of the toolchain: a program prints its table, and no more")
+
+    def check_weakened(self, folder: Path) -> None:
+        """Whether each weakened set, in the folder that was written, changes sources of the commit and nothing else."""
+        for path in filter(WEAKENED.fullmatch, self.blobs):
+            said = git(folder / "rattle", "apply", "--numstat", "-z", str(folder / path)).decode().split("\0")
+            changed = [f"rattle/{row.rpartition(chr(9))[2]}" for row in said if row]
+            made = git(folder / "rattle", "apply", "--summary", str(folder / path)).decode()
+            if made or not all(it in self.blobs and SOURCE.fullmatch(it) for it in changed):
+                sys.exit(f"rattle: {path} changes more than sources: {' '.join(changed)}\n{made}")
 
     def toolchain(self) -> dict[str, Any]:
         """The first pin of the judged commit, which must be one of those that the judging commit has."""
@@ -160,10 +205,12 @@ def export(root: Path, folder: Path) -> str:
     judged = Judged(root)
     judged.check_builds()
     pin = judged.toolchain()
+    judged.check_claims(pin["claim"])
     for path in judged.blobs:
         file = folder / path
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_bytes(judged.read(path))
+    judged.check_weakened(folder.resolve())
     (folder / "pins.json").write_text(json.dumps(pin), encoding="utf-8")
     return name_of(committed(ROOT, *JUDGE), judged.entries)
 

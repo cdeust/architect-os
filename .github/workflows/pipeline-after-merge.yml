@@ -185,6 +185,12 @@ jobs:
           && needs.verdict.result == 'success' && needs.verdict.outputs.posted == 'true')
         || needs.resolve.outputs.decision == 'already-merged'
         || (github.run_attempt != 1 && needs.resolve.outputs.decision != ''))
+    # One merge at a time, in the order they came: each reads the decisions that the one before it gave main
+    # (docs/design/journal/430.md). Without `queue: max` GitHub cancels the merge that waits when another arrives; with it,
+    # a hundred wait. source: docs.github.com, "Workflow syntax", `jobs.<job_id>.concurrency`.
+    concurrency:
+      group: merge-into-main
+      queue: max
     runs-on: ubuntu-24.04
     timeout-minutes: 5 # source: operational cap; a sparse checkout and a few API calls.
     # source: docs.github.com, the permission each endpoint asks of a fine-grained token: "Merge a pull request",
