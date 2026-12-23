@@ -102,7 +102,7 @@ Review the bindings in the Plan summary. Changing the map requires a new approva
 
 ### Check the files of a Plan against the code graph
 
-Codebase (ai-architect-mcp-codebase) reads the repository and builds its code graph. The host launches it, never Spec. Provision the binary once, on the host. The script downloads the archive that `tools/runtime/codebase-pins` names for this platform, checks its SHA-256, and has `gh attestation verify` check that it was built by the release workflow of Codebase at the tag of the pinned version. It then extracts the binary alone, checks its SHA-256 and installs it read-only in a folder that did not exist:
+Codebase (ai-architect-mcp-codebase) reads the repository and builds its code graph. The host launches it, never Spec. The plugin's `setup` tool installs the binary. From a checkout, provision it once, on the host. The script downloads the archive that `tools/runtime/codebase-pins` names for this platform, checks its SHA-256, and has `gh attestation verify` check that it was built by the release workflow of Codebase at the tag of the pinned version. It then extracts the binary alone, checks its SHA-256 and installs it read-only in a folder that did not exist:
 
 ```sh
 sh tools/runtime/provision-codebase.sh /absolute/tools/codebase-0.16.0
@@ -114,7 +114,7 @@ sh tools/runtime/provision-codebase.sh /absolute/tools/codebase-0.16.0
 ### Preview advisory Codebase impact from Spec
 
 This opt-in preview is separate from the file inventory of `prepare-graph` and from Plan approval. Use the
-[compatible Spec source pin](define.md#pin-the-spec-producer). A caller with a Codebase observation and its
+[pinned Spec server](define.md#pin-the-spec-producer). A caller with a Codebase observation and its
 independently selected snapshot can send them with `start_pipeline.impact_evidence_v1` on that bundle. Record the
 acknowledged `impact_evidence_v1_sha256`, the run ID and the intended Step. Read the corresponding
 `get_pipeline_state` projection in `plan_impact_context_v1`. The current `plan:spec` host does not collect or transmit

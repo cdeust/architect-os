@@ -27,7 +27,7 @@ Use a **trusted full commit SHA** that contains the installer, not the moving `m
 
 To upgrade, extract a new trusted commit into a **separate** directory instead of overwriting the installed launcher. Keep the old directory until the new installation is verified. The runtime lives outside the launcher.
 
-**Scope.** The archive installs the launcher and its locked dependencies. It is not a self-contained offline binary. For contributing, Gate, or Deliver, use a Git checkout. Any Step target remains a separate, admitted Git worktree. The [Claude Code plugin](install-claude-code.md) is a client integration, not a substitute for installing the host runtime. No marketplace package is published by this installation.
+**Scope.** The archive installs the launcher and its locked dependencies. It is not a self-contained offline binary. For contributing, Gate, or Deliver, use a Git checkout. Any Step target remains a separate, admitted Git worktree. The [Claude Code plugin](install-claude-code.md) installs its own engine and does not use this one, unless `ARCHITECT_OS_LAUNCHER` names it. No marketplace package is published by this installation.
 
 ## Desktop app and marketplace distribution
 
@@ -35,4 +35,4 @@ An Architect OS source archive is **not** an Anthropic Claude Artifact. Anthropi
 
 **Proposed Desktop pilot:** an installable Artifact as an operator console over a separately installed engine. Start by proving it can display a real local run result through an explicitly configured, authenticated, read-only connection, without asking for full computer access. Do not grant the Artifact access to provider credentials, arbitrary shell commands or the engine's write paths. Loopback connectivity and authentication from the installed app are test criteria, not claims of compatibility.
 
-**Marketplace:** the [Claude Code plugin](install-claude-code.md) verifies an existing host and prepares a local Plan preview. It does not carry the platform runtime, broker key or a privileged installer. The host admission checks are unchanged. An installable Claude Artifact and a Codex plugin are not shipped here.
+**Marketplace:** the [Claude Code plugin](install-claude-code.md) is the way to give Architect OS to another person. Its `setup` tool installs the engine, the pinned Spec server and the pinned Codebase binary in that person's account, without privileges ([journal §428](design/journal/428.md)). It carries no broker key, and the host admission checks are unchanged. An installable Claude Artifact and a Codex plugin are not shipped here.

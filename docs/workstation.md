@@ -31,6 +31,12 @@ For the usual account home on either disk, use `environment=workstation` instead
 
 `mkdir` refuses an existing path; do not replace it with `mkdir -p`. The parent directory must already exist. After installation, export the path printed by the installer in the shell where you will use Architect OS. To verify again without reinstalling dependencies, run `./aos -- npm run typecheck` from the installation.
 
+## Sign in to Claude
+
+The model sessions use the Claude login of your account, the one Claude Code writes. On macOS the host reads it from the keychain. On Linux, and on macOS when the keychain does not answer, it reads `~/.claude/.credentials.json`, if that file is private: your account owns it, its mode is `0600` and it has a single link. A sandbox never receives it: the host's proxy alone holds it and gives each session a token of its own.
+
+Sign in once with `claude auth login`. A login that `CLAUDE_CONFIG_DIR` moved elsewhere is refused by name. To pay with an API key instead, set `ARCHITECT_OS_CLAUDE_AUTH=api-key` and write the command that gives the key ([journal §197](design/journal/197.md)).
+
 ## Prepare a project for Step
 
 For a separate, trusted Git checkout, install and prepare a Step worktree in one command from the Architect OS **source checkout**:
