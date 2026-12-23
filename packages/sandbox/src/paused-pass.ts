@@ -37,6 +37,38 @@ export class StepPaused extends Error {
   }
 }
 
+/** Ce qui a arrêté une session ou un contrôle, par oui ou par non. */
+export interface StopFacts {
+  /** L'hôte n'a pas pu démarrer le processus. */
+  readonly hostFailed: boolean;
+  /** Il a abouti. */
+  readonly finished: boolean;
+  /** L'API ne sert plus de modèle pour l'instant. */
+  readonly modelAway: boolean;
+  /** Elle refuse le compte. */
+  readonly accountRefused: boolean;
+  /** La fin de la machine l'a arrêté avant sa propre limite, ou ne lui laissait plus de temps. */
+  readonly machineEnded: boolean;
+}
+
+/**
+ * La pause que ces faits demandent, ou `undefined` : la passe continue, ou c'est son travail qui est refusé. La décision
+ * seule, sans lecture ni processus (journal 427).
+ */
+export function pauseOf({
+  hostFailed = false,
+  finished = false,
+  modelAway = false,
+  accountRefused = false,
+  machineEnded = false,
+}: Partial<StopFacts>): PauseCode | undefined {
+  if (hostFailed) return 'STEP_HOST_UNAVAILABLE';
+  if (finished) return undefined;
+  if (modelAway) return 'STEP_MODEL_UNAVAILABLE';
+  if (accountRefused) return 'STEP_ACCOUNT_REFUSED';
+  return machineEnded ? 'STEP_TIME_SPENT' : undefined;
+}
+
 /**
  * Les sessions et les contrôles d'une passe, sur une machine qui sera reprise dans `timeLeft()` secondes. Chacun reçoit
  * sa limite ou ce qui reste, le plus court des deux. Une session que l'API a refusée, un processus que l'hôte n'a pas pu
@@ -57,14 +89,16 @@ export function pausing(
     try {
       return await run();
     } catch (error) {
-      const host = error instanceof SandboxError && error.code !== 'OUTPUT_TOO_LARGE';
-      throw host ? pause('STEP_HOST_UNAVAILABLE', undefined, error.message) : error;
+      const hostFailed = error instanceof SandboxError && error.code !== 'OUTPUT_TOO_LARGE';
+      const code = pauseOf({ hostFailed });
+      throw code === undefined ? error : pause(code, undefined, (error as SandboxError).message);
     }
   };
   const granted = (asked: number): number => {
     if (paused !== undefined) throw paused;
     const left = Math.floor(timeLeft());
-    if (left < 1) throw pause('STEP_TIME_SPENT');
+    const code = pauseOf({ machineEnded: left < 1 });
+    if (code !== undefined) throw pause(code);
     return Math.min(asked, left);
   };
   return {
@@ -79,18 +113,21 @@ export function pausing(
       );
       const stream = Buffer.concat(chunks).toString();
       const measure = measureSession(stream);
-      if (ended.exitCode === 0 && !ended.stopped && measure.completed) return ended;
-      const cut = { ...ended, measure };
       const wait = sessionWait(stream);
-      if (wait !== undefined)
-        throw pause(wait === 'model' ? 'STEP_MODEL_UNAVAILABLE' : 'STEP_ACCOUNT_REFUSED', cut);
-      if (ended.stopped && limit < asked) throw pause('STEP_TIME_SPENT', cut);
+      const code = pauseOf({
+        finished: ended.exitCode === 0 && !ended.stopped && measure.completed,
+        modelAway: wait === 'model',
+        accountRefused: wait === 'account',
+        machineEnded: ended.stopped && limit < asked,
+      });
+      if (code !== undefined) throw pause(code, { ...ended, measure });
       return ended;
     },
     async check(command, asked, inputs) {
       const limit = granted(asked);
       const outcome = await started(() => check(command, limit, inputs));
-      if (outcome.stopped && limit < asked) throw pause('STEP_TIME_SPENT');
+      const code = pauseOf({ machineEnded: outcome.stopped && limit < asked });
+      if (code !== undefined) throw pause(code);
       return outcome;
     },
   };

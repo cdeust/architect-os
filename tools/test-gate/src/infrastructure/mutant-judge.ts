@@ -1,4 +1,4 @@
-import type { Finding } from '../domain/finding.js';
+import { lookAnswer, trialAnswer, type Finding, type TrialFacts } from '../domain/finding.js';
 import { defectOf } from '../domain/replay.js';
 import { detectLimit, type Runner, type Timed } from './replay.js';
 import type { Workspace } from './workspace.js';
@@ -56,10 +56,15 @@ export class MutantJudge {
     const seen = await this.mutated(trial, 'look', trial.scenarios, limit, (tests, bound) =>
       this.runner.discover(tests, bound),
     );
-    const defect = defectOf(seen.result, trial.scenarios.length);
-    if (defect === null) return { outcome: 'passes' };
-    if (seen.result.selectionFailure !== undefined) return broken(seen.result.selectionFailure);
-    if (trial.scenarios.length > 1) {
+    const { selectionFailure } = seen.result;
+    const next = lookAnswer({
+      passes: defectOf(seen.result, trial.scenarios.length) === null,
+      selected: selectionFailure === undefined,
+      several: trial.scenarios.length > 1,
+    });
+    if (next === 'passes') return { outcome: 'passes' };
+    if (next === 'unproven') return broken(selectionFailure as string);
+    if (next === 'one') {
       const stopped = seen.witness?.location ?? seen.last ?? (trial.scenarios[0] as string);
       const alone = await this.alone(trial, [stopped], limit);
       if (alone.outcome === 'detected') return alone;
@@ -86,17 +91,31 @@ export class MutantJudge {
     ran: Timed,
   ): Promise<Finding> {
     const defect = defectOf(ran.result, scenarios.length);
-    if (defect === null) return { outcome: 'passes' };
-    const control = await this.control(trial, scenarios, limit);
-    const refused = defectOf(control.result, scenarios.length);
-    if (refused !== null) return broken(`témoin : ${refused.why}`);
-    if (!defect.failed) {
+    let facts: TrialFacts = {
+      passes: defect === null,
+      failed: defect?.failed === true,
+      controlled: false,
+      sound: false,
+      rechecked: false,
+      stillSound: false,
+    };
+    let why = '';
+    if (trialAnswer(facts) === 'control') {
+      const refused = defectOf((await this.control(trial, scenarios, limit)).result, scenarios.length);
+      why = `témoin : ${refused?.why}`;
+      facts = { ...facts, controlled: true, sound: refused === null };
+    }
+    if (trialAnswer(facts) === 'recheck') {
       const fresh = await this.timed(trial, 'recheck', scenarios, limit, (tests, bound) =>
         this.runner.run(tests, bound),
       );
-      const after = defectOf(fresh.result, scenarios.length);
-      if (after !== null) return broken(`témoin après coup : ${after.why}`);
+      const refused = defectOf(fresh.result, scenarios.length);
+      why = `témoin après coup : ${refused?.why}`;
+      facts = { ...facts, rechecked: true, stillSound: refused === null };
     }
+    const outcome = trialAnswer(facts);
+    if (outcome === 'passes') return { outcome };
+    if (outcome === 'unproven') return broken(why);
     const failed = ran.witness === undefined ? null : [ran.witness.location];
     const how = ran.result.timedOut ? 'Timeout' : failed === null ? 'RuntimeError' : 'Killed';
     // A run that broke names no scenario; when it held one only, that one is it.

@@ -14,6 +14,7 @@ import {
   REVIEW_BRANCH,
   REVIEW_EVENT,
   type Verdict,
+  afterSearch,
   latestOf,
   onlyVerdict,
   reviewedHead,
@@ -60,8 +61,9 @@ async function* reviewRuns(forge: Forge, prefix: string, since: string): AsyncGe
       until = get(run, 'created_at');
       yield run;
     }
-    if (read < SEARCHED) return;
-    demand(isInstant(until) && until !== before, 'GitHub does not say which review runs are older');
+    const next = afterSearch({ full: read >= SEARCHED, dated: isInstant(until), older: until !== before });
+    if (next === 'end') return;
+    demand(next === 'older', 'GitHub does not say which review runs are older');
   }
 }
 

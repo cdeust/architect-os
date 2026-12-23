@@ -84,34 +84,64 @@ export function reached(
 const better = (one: Reached, other: Reached): boolean =>
   one.stage > other.stage || (one.stage === other.stage && one.open < other.open);
 
-/**
- * La passe a-t-elle avancé ? `earlier` porte les passes refusées avant elle ; vide pour la première, que l'hôte renvoie
- * toujours : la construction n'a encore rien reçu de son refus. Une construction qui n'a rien changé n'avance pas, même
- * si ses relecteurs ont dit moins cette fois.
- */
-export function advances(
-  { work }: Pick<StepRecord, 'work'>,
-  now: Reached,
-  earlier: readonly Reached[],
-): boolean {
-  return earlier.length === 0 || (work?.after !== work?.before && earlier.every((past) => better(now, past)));
-}
-
 /** Le coût connu d'une passe en dollars ; `null` si celui d'une de ses sessions est inconnu. */
 export const passCost = ({ sessions }: Pick<StepRecord, 'sessions'>): number | null =>
   totalCost(sessions.map(({ costUsd }) => costUsd));
 
+/** Ce qui décide si une passe refusée est suivie d'une autre, par oui ou par non. */
+export interface RefusedFacts {
+  /** C'est la première : la construction n'a encore rien reçu de son refus. */
+  readonly first: boolean;
+  /** La construction a changé quelque chose. */
+  readonly changed: boolean;
+  /** Elle fait mieux que chacune des passes d'avant. */
+  readonly better: boolean;
+  /** Les limites que l'opérateur a mises dans `step.json` (`relaunch`) ; toutes fausses sans limite. */
+  readonly passesSpent: boolean;
+  readonly costUnknown: boolean;
+  readonly costSpent: boolean;
+}
+
 /**
- * La limite que l'opérateur a mise aux relances dans `step.json` (`relaunch`), si la suite l'a atteinte ; `undefined`
- * sinon, et toujours sans limite. Un coût inconnu ne compte pas pour zéro : avec une limite de coût, il arrête la suite.
+ * Pourquoi rien ne suit une passe refusée, ou `undefined` : une autre part de son commit. La décision seule, sans mesure
+ * ni lecture (journal 427). Une construction qui n'a rien changé n'avance pas, même si ses relecteurs ont dit moins cette
+ * fois. Un coût inconnu ne compte pas pour zéro : avec une limite de coût, il arrête la suite.
  */
-export function relaunchLimit(
+export function afterRefusal({
+  first,
+  changed,
+  better,
+  passesSpent,
+  costUnknown,
+  costSpent,
+}: RefusedFacts):
+  | 'STEP_NEXT_NO_PROGRESS'
+  | 'STEP_NEXT_PASS_LIMIT'
+  | 'STEP_NEXT_COST_UNKNOWN'
+  | 'STEP_NEXT_COST_LIMIT'
+  | undefined {
+  if (!first && !(changed && better)) return 'STEP_NEXT_NO_PROGRESS';
+  if (passesSpent) return 'STEP_NEXT_PASS_LIMIT';
+  if (costUnknown) return 'STEP_NEXT_COST_UNKNOWN';
+  return costSpent ? 'STEP_NEXT_COST_LIMIT' : undefined;
+}
+
+/** Les faits d'une passe refusée : `now` ce qu'elle a atteint, `earlier` les passes refusées avant elle, `cost` le sien. */
+export function refusedFacts(
+  { work }: Pick<StepRecord, 'work'>,
+  now: Reached,
+  earlier: readonly (Reached & { readonly cost_usd: number | null })[],
+  cost: number | null,
   limits: StepFile['relaunch'],
-  costs: readonly (number | null)[],
-): 'STEP_NEXT_PASS_LIMIT' | 'STEP_NEXT_COST_LIMIT' | 'STEP_NEXT_COST_UNKNOWN' | undefined {
-  if (limits?.maxPasses !== undefined && costs.length >= limits.maxPasses) return 'STEP_NEXT_PASS_LIMIT';
-  if (limits?.maxCostUsd === undefined) return undefined;
-  const spent = totalCost(costs);
-  if (spent === null) return 'STEP_NEXT_COST_UNKNOWN';
-  return spent >= limits.maxCostUsd ? 'STEP_NEXT_COST_LIMIT' : undefined;
+): RefusedFacts {
+  const maxCost = limits?.maxCostUsd;
+  const spent = totalCost([...earlier.map(({ cost_usd }) => cost_usd), cost]);
+  return {
+    first: earlier.length === 0,
+    changed: work?.after !== work?.before,
+    better: earlier.every((past) => better(now, past)),
+    passesSpent: limits?.maxPasses !== undefined && earlier.length + 1 >= limits.maxPasses,
+    costUnknown: maxCost !== undefined && spent === null,
+    costSpent: maxCost !== undefined && spent !== null && spent >= maxCost,
+  };
 }

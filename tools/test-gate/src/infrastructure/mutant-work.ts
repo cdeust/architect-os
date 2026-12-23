@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { canaryViolations, type Canary } from '../domain/canary.js';
-import { conclude, type Finding } from '../domain/finding.js';
+import { conclude, leftOf, type Finding } from '../domain/finding.js';
 import { mutatedSource } from '../domain/replay.js';
 import {
   candidates,
@@ -50,8 +50,9 @@ export function unitsAfter(known: Known, found: Findings, policy: WorkPolicy): R
   const left = mutantsOf(known.plan, false).map((planned): Remainder<PlannedMutant> => {
     const { first, rest } = lookAt(known, planned, policy);
     const finding = found.get(planned.key);
-    if (finding === undefined) return { mutant: planned, scenarios: inOrder(known, [...first, ...rest]) };
-    return { mutant: planned, scenarios: finding.outcome === 'passes' ? rest : [] };
+    const left = leftOf({ looked: finding !== undefined, passed: finding?.outcome === 'passes' });
+    const scenarios = { all: () => inOrder(known, [...first, ...rest]), rest: () => rest, none: () => [] };
+    return { mutant: planned, scenarios: scenarios[left]() };
   });
   return units(left, known.durations, policy);
 }

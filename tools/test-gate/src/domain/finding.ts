@@ -13,6 +13,58 @@ export type Finding =
   /** Something failed on the mutant, and nothing shows that the mutant is the cause. */
   | { readonly outcome: 'unproven'; readonly why: string };
 
+/** What the first run of some scenarios on a mutant tells: they pass, or what is run next to know why not. */
+export function lookAnswer(facts: {
+  /** Every scenario passed on the mutant. */
+  readonly passes: boolean;
+  /** cucumber-js ran the scenarios it was given. */
+  readonly selected: boolean;
+  /** There is more than one: the one it stopped at can be run alone. */
+  readonly several: boolean;
+}): 'passes' | 'unproven' | 'one' | 'all' {
+  if (facts.passes) return 'passes';
+  if (!facts.selected) return 'unproven';
+  return facts.several ? 'one' : 'all';
+}
+
+/** What is known of some scenarios that ran on a mutant, by yes or no. A run not made yet is a no. */
+export interface TrialFacts {
+  /** Every one passed on the mutant. */
+  readonly passes: boolean;
+  /** A step failed there, by an assertion or a throw: not a run that broke, which a broken machine gives too. */
+  readonly failed: boolean;
+  /** The same scenarios ran on the original, and passed. */
+  readonly controlled: boolean;
+  readonly sound: boolean;
+  /** They ran on the original once more, after the mutant, and passed. */
+  readonly rechecked: boolean;
+  readonly stillSound: boolean;
+}
+
+/** What these runs prove of the mutant, or the run that is missing: the decision alone (journal 427). */
+export function trialAnswer(facts: TrialFacts): Finding['outcome'] | 'control' | 'recheck' {
+  if (facts.passes) return 'passes';
+  if (!facts.controlled) return 'control';
+  if (!facts.sound) return 'unproven';
+  if (facts.failed) return 'detected';
+  if (!facts.rechecked) return 'recheck';
+  return facts.stillSound ? 'detected' : 'unproven';
+}
+
+/** Which scenarios of a mutant are left once the lanes ended: `rest` are those its first look did not hold. */
+export function leftOf({
+  looked,
+  passed,
+}: {
+  /** A lane reached it, and it was not set aside as equivalent. */
+  readonly looked: boolean;
+  /** Its first look passed. */
+  readonly passed: boolean;
+}): 'all' | 'rest' | 'none' {
+  if (!looked) return 'all';
+  return passed ? 'rest' : 'none';
+}
+
 /**
  * What the parts of the scenarios of one mutant say together. One part that detects it is enough, since its scenarios
  * pass on the original: what another part could not prove changes nothing to that. Without one, a part that proves

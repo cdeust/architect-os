@@ -105,6 +105,17 @@ function leaveRefused(first, refused, temp) {
 }
 
 /**
+ * What follows a pass, by how its Step ended: the decision alone, without a file or a process (journal 427).
+ * @param {{ passed: boolean, refused: boolean, waits: boolean }} facts Step passed the pass, refused it on its work, or
+ * left it waiting for the model, the account or the machine; none of the three when it could not judge it.
+ */
+export function afterPass({ passed, refused, waits }) {
+  if (passed) return 'deliver';
+  if (refused) return 'relaunch';
+  return waits ? 'wait' : 'stop';
+}
+
+/**
  * Play one pass after the other until one is accepted, one waits, or one moved nothing. Answers the exit code of the last,
  * with the pass that was accepted.
  * @param {Admission} first @param {{ admission: Admission, refused: Pass[] }} from
@@ -114,16 +125,15 @@ function leaveRefused(first, refused, temp) {
 async function playPasses(first, { admission, refused }, play, temp) {
   for (;;) {
     const status = await play(admission);
-    if (status === 0) return { status, refused, accepted: verifyHostedCommit(admission, 'passed') };
-    if (status !== 1) {
-      const at = waitingHere(admission.step);
-      if (at === undefined) leaveRefused(first, refused, temp);
-      else {
-        keepBuild(first, refused, join(temp, 'pause'), { step: admission.step, at });
-        console.log('::notice title=Claude session failure::' + PAUSED[at.pause.code]);
-      }
-      return { status, refused };
+    const at = waitingHere(admission.step);
+    const next = afterPass({ passed: status === 0, refused: status === 1, waits: at !== undefined });
+    if (next === 'deliver') return { status, refused, accepted: verifyHostedCommit(admission, 'passed') };
+    if (next === 'stop') leaveRefused(first, refused, temp);
+    if (next === 'wait' && at !== undefined) {
+      keepBuild(first, refused, join(temp, 'pause'), { step: admission.step, at });
+      console.log('::notice title=Claude session failure::' + PAUSED[at.pause.code]);
     }
+    if (next !== 'relaunch') return { status, refused };
     const pass = verifyHostedCommit(admission, 'refused');
     refused = [...refused, pass];
     try {

@@ -43,7 +43,7 @@ import {
   type ParseRecord,
   type StepRecordView,
 } from '../domain/pull-request.js';
-import { trialBranch } from '../domain/trial.js';
+import { asksTrial, trialBranch } from '../domain/trial.js';
 
 /** The two cadences of the questions the delivery asks the forge (`tools/deliver/deliver.json`). */
 export type Pace = Pick<DeliverConfig, 'pollSeconds' | 'pullRequestPolls'>;
@@ -502,7 +502,8 @@ async function play(
     progress.phase("branche d'essai");
     // The name of a hosted trial holds the hash. An earlier attempt that pushed it at that commit already asked for the
     // run this one waits for.
-    if (options.hosted?.again !== true || repository.remoteHead(ci.trial) !== entry.hash) {
+    const again = options.hosted?.again === true;
+    if (asksTrial({ again, there: again && repository.remoteHead(ci.trial) === entry.hash })) {
       const trial = pushTrial(entry.hash, ci.trial, start, repository, start.hosted);
       if (trial !== undefined) return trial;
     }

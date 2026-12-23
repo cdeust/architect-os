@@ -84,6 +84,19 @@ const REVIEW = /^[1-9][0-9]{0,19}\/[1-9][0-9]{0,4}$/;
 /** Whether a text one job hands the next names a review, as `reviewOf` writes it. */
 export const isReview = (value: string): boolean => REVIEW.test(value);
 
+/** What follows one search of the review runs, from yes and no alone: GitHub gives a search a thousand runs at most. */
+export function afterSearch(facts: {
+  /** The search gave as many as it can. */
+  readonly full: boolean;
+  /** The last run it gave says when it was created. */
+  readonly dated: boolean;
+  /** That is before the last run of the search before it. */
+  readonly older: boolean;
+}): 'end' | 'older' | 'refuse' {
+  if (!facts.full) return 'end';
+  return facts.dated && facts.older ? 'older' : 'refuse';
+}
+
 /** A review run of the head, read with the verdict its jobs gave. */
 export interface Judged {
   readonly run: Fields;

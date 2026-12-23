@@ -9,12 +9,12 @@ import { claimLine, parseClaims, type GivenClaim } from './build-claims.js';
 import { findWrittenCredential } from './credential-shapes.js';
 import { quoted } from './quoted.js';
 import {
-  advances,
+  afterRefusal,
   buildItem,
   checkItem,
   passCost,
   reached,
-  relaunchLimit,
+  refusedFacts,
   reviewItems,
 } from './refusal-items.js';
 import { blocks, parseReviewVerdict, type ReviewVerdict } from './review-verdict.js';
@@ -346,10 +346,9 @@ export function nextPass(input: RefusedPass): Record<string, string> {
   if (played > 0 && named.length === 0) refuse('STEP_NEXT_RECORD_INVALID');
   if (played === 0) items.push(buildItem());
   const now = reached(record, blocking, items);
-  if (!advances(record, now, earlier)) refuse('STEP_NEXT_NO_PROGRESS');
   const cost = passCost(record);
-  const limit = relaunchLimit(step.relaunch, [...earlier.map(({ cost_usd }) => cost_usd), cost]);
-  if (limit !== undefined) refuse(limit);
+  const stop = afterRefusal(refusedFacts(record, now, earlier, cost, step.relaunch));
+  if (stop !== undefined) refuse(stop);
   const section = [
     `## Pass ${pass} was refused: what the host recorded`,
     '',

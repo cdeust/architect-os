@@ -78,6 +78,17 @@ function readPaused(folder) {
 }
 
 /**
+ * What an attempt does with the merge its run reserved, from yes and no alone (journal 427).
+ * @param {{ paid: boolean, kept: boolean, person: boolean }} facts an earlier attempt started the paid sessions; what it
+ * kept is here; a person asked for this attempt, not a program
+ */
+export function takeUpOf({ paid, kept, person }) {
+  if (!paid) return 'start';
+  if (kept) return 'resume';
+  return person ? 'start' : 'refuse';
+}
+
+/**
  * What this attempt does with the merge its run reserved: `start` when no attempt spent anything on it; the session to
  * resume when the last that did kept one. When neither holds, the sessions of that attempt are lost. A person who asks
  * GitHub to run it again decides to pay for it again; no program does.
@@ -89,11 +100,16 @@ export async function takeUp(env, paid, folder, transport = fetch) {
   if (!reserved || !attempt || !NUMBER.test(reserved) || !NUMBER.test(attempt) || +reserved > +attempt)
     throw Error('SPEC_ATTEMPT_MISMATCH');
   const spent = await lastStart(env, paid, +reserved, +attempt, transport);
-  if (spent === undefined) return { mode: 'start' };
   const paused = readPaused(folder);
-  if (paused?.attempt === spent) return { mode: 'resume', session: paused.session };
-  if (!actor || actor.endsWith('[bot]')) throw Error('SPEC_ATTEMPT_MISMATCH');
-  return { mode: 'start' };
+  const mode = takeUpOf({
+    paid: spent !== undefined,
+    kept: paused !== undefined && paused.attempt === spent,
+    person: actor !== undefined && actor !== '' && !actor.endsWith('[bot]'),
+  });
+  if (mode === 'refuse') throw Error('SPEC_ATTEMPT_MISMATCH');
+  return mode === 'resume'
+    ? { mode, session: /** @type {{ session: string }} */ (paused).session }
+    : { mode };
 }
 
 /** @param {string} directory @returns {{ path: string, bytes: Buffer }[]} every file under it, none through a link */

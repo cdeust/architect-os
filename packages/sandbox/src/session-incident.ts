@@ -25,14 +25,42 @@ export function sessionIncident(stream: string): string | undefined {
   // Les modèles des messages, lus de chaque ligne de message : une ligne de résultat n'en a pas.
   const models = lines.filter((line) => line.type === 'assistant').map((line) => line.message.model);
   const status = lines.find((line) => line.type === 'result')?.api_error_status;
-  if (status === 401 || status === 403) return 'authentication';
-  if (status === 429) return 'rate-limit';
+  return incidentOf({
+    account: status === 401 || status === 403,
+    limited: status === 429,
+    down: (status ?? 0) >= 500,
+    served: models.some((model) => model !== '<synthetic>'),
+    refused: status !== undefined,
+  });
+}
+
+/** La classe d'une session par ce que son flux en dit : la décision seule, sans lecture (journal 427). */
+export function incidentOf({
+  account,
+  limited,
+  down,
+  served,
+  refused,
+}: {
+  /** L'amont a refusé le compte. */
+  readonly account: boolean;
+  /** Il a dit la limite du compte atteinte. */
+  readonly limited: boolean;
+  /** Il est en panne ou surchargé. */
+  readonly down: boolean;
+  /** Un modèle a répondu au moins une fois. */
+  readonly served: boolean;
+  /** L'amont a refusé la session, pour quelque raison que ce soit. */
+  readonly refused: boolean;
+}): 'authentication' | 'rate-limit' | 'upstream' | 'refused' | 'no-model-message' | undefined {
+  if (account) return 'authentication';
+  if (limited) return 'rate-limit';
   // Un 5xx reste un incident, même après des messages du modèle : la panne est celle de l'amont, pas de la session.
-  if ((status ?? 0) >= 500) return 'upstream';
+  if (down) return 'upstream';
   // Un autre 4xx après un message du modèle vient de la session elle-même (un contexte trop long, une requête qu'elle
   // a mal formée) : c'est un rejeu, qui échoue et dont le coût est gardé ; on ne le rejoue pas jusqu'à ce qu'il passe.
-  if (models.some((model) => model !== '<synthetic>')) return undefined;
-  return status === undefined ? 'no-model-message' : 'refused';
+  if (served) return undefined;
+  return refused ? 'refused' : 'no-model-message';
 }
 
 /** Ce qui manque à une session que l'API a refusée : un modèle qui la serve, ou un compte qu'elle accepte. */
