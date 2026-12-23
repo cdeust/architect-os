@@ -144,7 +144,7 @@ export interface BranchReplays {
 }
 
 /** What a Markdown file has before its text, up to the line that closes it; the whole file when none does. */
-const FRONT_MATTER = /^\s*---(?:[^]*?\n---\s*?(?=\n|$)|[^]*)/;
+const FRONT_MATTER = /^\s*---(?:[^]*?\n---\s*?(?=\n)|[^]*)/;
 /** A command that Claude Code runs when it loads the text, in a line or in a block of its own. */
 // source: https://code.claude.com/docs/en/skills#inject-dynamic-context
 const SHELL = /!`|`{3,}\s*!/;
@@ -154,9 +154,11 @@ const SHELL = /!`|`{3,}\s*!/;
  * would make of them is not what Claude Code makes of them.
  */
 const boundsOfText = (text: string) => ({
-  'front matter': FRONT_MATTER.exec(text)?.[0] ?? '',
-  'shell commands': SHELL.test(text) ? text : '',
+  'front matter': FRONT_MATTER.exec(text)?.[0] ?? null,
+  'shell commands': SHELL.test(text) ? text : null,
 });
+/** What a Markdown file that is not there does. */
+const NO_BOUNDS = { 'front matter': null, 'shell commands': null };
 
 /** What a file says: its keys if it is JSON, else its text; `undefined` for a file that `main` has not. */
 function contentOf(file: string, read: () => string): unknown {
@@ -165,7 +167,7 @@ function contentOf(file: string, read: () => string): unknown {
   try {
     text = read();
   } catch (error) {
-    if (error instanceof SpecimenRefusal) return markdown ? boundsOfText('') : undefined;
+    if (error instanceof SpecimenRefusal) return markdown ? NO_BOUNDS : undefined;
     throw error;
   }
   if (markdown) return boundsOfText(text);
