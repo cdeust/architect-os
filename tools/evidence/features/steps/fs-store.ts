@@ -42,9 +42,9 @@ const mode = (path: string): string => (statSync(path).mode & 0o777).toString(8)
 const json = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
 const inDesk = (world: EvidenceWorld, name: string): string => join(scene(world).desk, name);
 const outside = (world: EvidenceWorld): string => join(scene(world).root, 'outside.txt');
-const open = (world: EvidenceWorld, uid: number, flags: OpenConstants): void => {
+const open = (world: EvidenceWorld, uid: number, flags: OpenConstants, longest?: number): void => {
   const current = scene(world);
-  current.opened = openFsStore(current.ledger, current.desk, uid, flags);
+  current.opened = openFsStore(current.ledger, current.desk, uid, flags, longest);
 };
 
 Given('a throwaway evidence root', function () {
@@ -106,6 +106,10 @@ Given(
 
 When('the evidence file store is opened', function () {
   open(this, scene(this).uid, constants);
+});
+
+When('the evidence file store is opened, for texts of {int} bytes at most', function (longest: number) {
+  open(this, scene(this).uid, constants, longest);
 });
 
 When('the evidence file store is opened again', function () {

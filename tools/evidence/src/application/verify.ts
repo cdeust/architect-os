@@ -26,7 +26,7 @@ type Reasons = Rejection['reasons'];
 type Reachable = Exclude<Lookup, { kind: 'unavailable' }>;
 type Found = Extract<Lookup, { kind: 'found' }>;
 
-const MISSING = 'not a plain file of 1 MiB at most';
+const MISSING = 'not a plain file, or too large to read';
 
 /**
  * Every answer of the desk whose question is not verified yet, in the order of the store (docs/design/evidence-desk.md

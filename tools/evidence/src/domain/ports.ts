@@ -28,7 +28,7 @@ export interface Store {
   answerIds(): string[];
   /** The raw text of in/<id>.answer.json. */
   answer(id: string): string | undefined;
-  /** A file of `in` named like the `text` of a source: a regular file of 5 MiB at most, else undefined. */
+  /** A file of `in` named like the `text` of a source: a regular file one text can hold, else undefined. */
   sourceText(name: string): string | undefined;
   /** out/<id>.rejected.json; a file that does not parse against the contract reads as absent. */
   rejection(id: string): Rejection | undefined;

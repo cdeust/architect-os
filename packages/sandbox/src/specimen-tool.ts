@@ -28,7 +28,12 @@ import { REPOSITORY_FILE_MAX_BYTES } from '@architect-os/contracts';
 import { ClaudeBuilder, type Builder, type StepSession, type ToolFile } from './builder.js';
 import { committedTree } from './committed-tree.js';
 import { PKG, processDependencies, srtOptions } from './code-tool.js';
-import { closedGitOptions, machineIndependentGitEnvironment } from './git-closed.js';
+import {
+  closedGitOptions,
+  machineIndependentGitEnvironment,
+  NO_SIZE_LIMIT,
+  NO_TIME_LIMIT,
+} from './git-closed.js';
 import { measureSession } from './measure.js';
 import { recordedCriteriaRefusal, parseReviewVerdict, verdictJsonSchema } from './review-verdict.js';
 import { hasAdmittedRun } from './runtime-context.js';
@@ -1339,8 +1344,8 @@ function gitBytes(
       cwd,
       env: machineIndependentGitEnvironment(own),
       stdio: [stdin],
-      timeout: 300_000,
-      maxBuffer: 1 << 30,
+      timeout: NO_TIME_LIMIT,
+      maxBuffer: NO_SIZE_LIMIT,
     }),
   );
   if (result.status !== 0) throw new Error(`git ${call.join(' ')}`);

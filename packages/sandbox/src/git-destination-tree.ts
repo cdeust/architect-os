@@ -12,10 +12,10 @@ import { readTargetSkills, recordedTargetSkills, TargetSkillRefusal } from './ta
 import { admittedDescription } from './admitted-target.js';
 import { committedTree } from './committed-tree.js';
 import { parseTargetRefs } from './delivery-target.js';
-import { machineIndependentGitEnvironment } from './git-closed.js';
+import { machineIndependentGitEnvironment, NO_TIME_LIMIT } from './git-closed.js';
 import { ReviewPolicyRefusal, type DestinationTree } from './review-policy.js';
 import type { AdmittedTarget } from './step-admission.js';
-import { hostGit, NO_TIME_LIMIT } from './tree-fingerprint.js';
+import { hostGit } from './tree-fingerprint.js';
 
 // Stryker disable next-line StringLiteral: équivalent: ce texte n'entre que dans le message d'une erreur que `commit` rattrape pour rendre `undefined`.
 const WHAT = 'la lecture de la destination';

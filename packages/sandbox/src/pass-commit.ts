@@ -106,15 +106,12 @@ export class PassRefusal extends Error {
 }
 
 /**
- * Refuse la passe dont un chemin ajouté ou changé porte une forme de secret, dans son nom ou dans ses octets. Le refus
- * nomme la forme, et le fichier tel que `quoted` l'écrit (une session a choisi son nom : aucun saut de ligne ni
- * caractère de format n'atteint la sortie) ; un nom qui porte lui-même la forme n'est pas écrit.
- */
-/**
  * Lit une fois chaque blob que la passe ajoute ou change : refusé si son chemin ou ses octets portent une forme de
- * secret, s'il dépasse ce qu'un dépôt tient dans un fichier (GitHub en refuserait la livraison), ou si c'est un fichier publié dont les octets ne sont pas ceux que
- * l'hôte a publiés (journal, §282 : les documents que l'approbation lie, et tout le dossier, entrent tels quels dans le
- * commit). Un fichier publié qu'aucun blob ne porte est refusé de même.
+ * secret, s'il dépasse ce qu'un dépôt tient dans un fichier (GitHub en refuserait la livraison), ou si c'est un fichier
+ * publié dont les octets ne sont pas ceux que l'hôte a publiés (journal, §282 : les documents que l'approbation lie, et
+ * tout le dossier, entrent tels quels dans le commit). Un fichier publié qu'aucun blob ne porte est refusé de même. Le
+ * refus nomme la forme, et le fichier tel que `quoted` l'écrit (une session a choisi son nom : aucun saut de ligne ni
+ * caractère de format n'atteint la sortie) ; un nom qui porte lui-même la forme n'est pas écrit.
  */
 function refuseBlobs(blobs: readonly PassBlob[], published: ReadonlyMap<string, string>): void {
   let compared = 0;

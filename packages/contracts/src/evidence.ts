@@ -22,10 +22,12 @@ export type EvidenceReasonCode = (typeof EVIDENCE_REASON_CODES)[number];
 
 const identifier = z.string().regex(EVIDENCE_ID);
 const instant = z.iso.datetime({ offset: true });
-const doi = z
-  .string()
-  .max(200)
-  .regex(/^10\.\d{4,9}\/\S+$/);
+/** No length: the DOI system sets none (https://www.doi.org/doi-handbook/HTML/index.html), and the registry knows it or not. */
+const doi = z.string().regex(/^10\.\d{4,9}\/\S+$/);
+/**
+ * What an article says ends in a prompt: the two texts of a claim are short on purpose (docs/design/evidence-desk.md §6,
+ * injection). Nothing is lost past it: a longer claim is written as two, and an answer holds any number of them.
+ */
 const quote = z.string().min(40).max(600);
 const statement = z.string().min(1).max(600);
 const sha256 = z.string().regex(/^[0-9a-f]{64}$/);

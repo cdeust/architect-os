@@ -1,6 +1,15 @@
 // The cases on the pull request read again and the review runs of its head.
 
-import { block, byReview, foreignReviews, merged, refused, withPr, withoutField } from './changes.js';
+import {
+  block,
+  byReview,
+  foreignReviews,
+  merged,
+  refused,
+  undatedReviews,
+  withPr,
+  withoutField,
+} from './changes.js';
 import {
   GATE_JOBS,
   HEAD,
@@ -23,7 +32,12 @@ export const PULL_REQUEST_CASES: Readonly<Record<string, (s: Scenario) => void>>
   '99 review runs of other pull requests': foreignReviews(99),
   '199 review runs of other pull requests': foreignReviews(199),
   '1099 review runs of other pull requests': foreignReviews(1099),
+  '998 review runs of other pull requests': foreignReviews(998),
+  '999 review runs of other pull requests': foreignReviews(999),
   '2199 review runs of other pull requests': foreignReviews(2199),
+  'a thousand review runs without a date': undatedReviews(),
+  'a thousand review runs of one second': undatedReviews('2026-12-20T00:00:00Z'),
+  'a thousand review runs whose date adds to the query': undatedReviews('2026&x=1'),
   'the base': () => undefined,
   'a block': block,
   'a block whose gate run is refused': (s) => {

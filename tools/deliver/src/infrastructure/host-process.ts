@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { closeSync, constants, fstatSync, ftruncateSync, openSync } from 'node:fs';
 import { withInput } from '@architect-os/sandbox/child-input';
+import { NO_SIZE_LIMIT } from '@architect-os/sandbox/git-closed';
 
 /**
  * The only file of tools/deliver that starts processes: named exception of the rule child-process-only-in-sandbox in
@@ -56,7 +57,7 @@ export function runToEndBytes(
       env: environment,
       stdio: [stdin],
       // The lists of a whole tree pass here: the default bound (1 MiB) would end git before its end.
-      maxBuffer: 1 << 30,
+      maxBuffer: NO_SIZE_LIMIT,
     }),
   );
   return result.status === null ? undefined : { status: result.status, out: result.stdout };

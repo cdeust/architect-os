@@ -89,13 +89,21 @@ Feature: The file store
     And Science has made "in/hard.txt" in the desk a hard link to the file outside the desk
     Then the evidence file store source text "hard.txt" is absent
 
-  Scenario: a source of 5 MiB is read and one byte more is not
+  Scenario: a source as large as a text can be is read, and one byte more is not
+    Given a throwaway evidence root
+    And the evidence file store is opened, for texts of 1048576 bytes at most
+    And Science has written "in/exact.txt" in the desk as a text of 1 MiB and 0 bytes
+    And Science has written "in/over.txt" in the desk as a text of 1 MiB and 1 bytes
+    Then the evidence file store source text "exact.txt" has 1 MiB
+    And the evidence file store source text "over.txt" is absent
+
+  Scenario: a book is a source, and an answer of thousands of claims is an answer
     Given a throwaway evidence root
     And the evidence file store is opened
-    And Science has written "in/exact.txt" in the desk as a text of 5 MiB and 0 bytes
-    And Science has written "in/over.txt" in the desk as a text of 5 MiB and 1 bytes
-    Then the evidence file store source text "exact.txt" has 5 MiB
-    And the evidence file store source text "over.txt" is absent
+    And Science has written "in/book.txt" in the desk as a text of 24 MiB and 0 bytes
+    And Science has written "in/long.answer.json" in the desk as a text of 8 MiB and 0 bytes
+    Then the evidence file store source text "book.txt" has 24 MiB
+    And the evidence file store reads an answer "long" of 8 MiB
 
   Scenario: a source that is a folder is not read
     Given a throwaway evidence root
@@ -219,7 +227,7 @@ Feature: The file store
 
   Scenario: an answer that is a link, a hard link, a folder or too large reads as absent
     Given a throwaway evidence root
-    And the evidence file store is opened
+    And the evidence file store is opened, for texts of 1048576 bytes at most
     And a file outside the desk reads "secret"
     And Science has made "in/link.answer.json" in the desk a link to the file outside the desk
     And Science has made "in/hard.answer.json" in the desk a hard link to the file outside the desk
@@ -254,9 +262,9 @@ Feature: The file store
     And the evidence file store reads no rejection "b"
     And the evidence file store reads no rejection "missing"
 
-  Scenario: a rejection that is a link or too large reads as absent, one of 1 MiB is read
+  Scenario: a rejection that is a link or too large reads as absent, one as large as a text can be is read
     Given a throwaway evidence root
-    And the evidence file store is opened
+    And the evidence file store is opened, for texts of 1048576 bytes at most
     And a file outside the desk holds the rejection "a"
     And Science has made "out/a.rejected.json" in the desk a link to the file outside the desk
     And Science has written the rejection "b" padded to 1048577 bytes

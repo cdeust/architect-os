@@ -91,6 +91,34 @@ Given('the evidence doi.org adapter over the recorded fetch', function () {
 });
 
 Given(
+  'the evidence doi.org adapter over the recorded fetch, for texts of {int} bytes at most',
+  function (longest: number) {
+    const fake = new FakeFetch();
+    const registry = new DoiOrgRegistry(fake.fetch, fake.timeout, longest);
+    this.state['registry'] = { fake, registry } satisfies Scene;
+  },
+);
+
+Given(
+  'the evidence fetch answers {string} with a body that breaks with {string}',
+  function (doi: string, message: string) {
+    scene(this.state).fake.answer(
+      `https://doi.org/${doi}`,
+      () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(Buffer.from('{"title":'));
+              controller.error(new Error(message));
+            },
+          }),
+          { status: 200 },
+        ),
+    );
+  },
+);
+
+Given(
   'the evidence fetch answers {string} with status {int} and body {string}',
   function (doi: string, status: number, body: string) {
     scene(this.state).fake.answer(`https://doi.org/${doi}`, () => new Response(body, { status }));

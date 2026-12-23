@@ -6,8 +6,8 @@
 // la porte de la base d'erreurs (features/steps/error-base-gate.ts) et, pour le commit de la destination d'une cible, la
 // politique de revue et les skills de la cible d'une étape (git-destination-tree.ts).
 import { completeReviewTree, REVIEW_ROOT } from '@architect-os/contracts';
-import { machineIndependentGitEnvironment } from './git-closed.js';
-import { hostGit, NO_TIME_LIMIT } from './tree-fingerprint.js';
+import { machineIndependentGitEnvironment, NO_TIME_LIMIT } from './git-closed.js';
+import { hostGit } from './tree-fingerprint.js';
 
 /** Une entrée de l'arbre du commit, telle que `ls-tree -r` l'écrit. */
 export interface CommittedEntry {

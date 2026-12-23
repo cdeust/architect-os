@@ -1,3 +1,4 @@
+import { constants as bufferConstants } from 'node:buffer';
 import { randomBytes } from 'node:crypto';
 import {
   closeSync,
@@ -27,10 +28,6 @@ import { PUBLISHED_NAME, type Store } from '../domain/ports.js';
 
 // Layout of docs/design/evidence-desk.md §3. The ledger is the host's and is authoritative; `out` and `in` are Science's
 // to tamper with: every access to them is by a descriptor opened without following a link.
-
-const MEBIBYTE = 1024 * 1024;
-const MAX_TEXT_BYTES = 5 * MEBIBYTE;
-const MAX_JSON_BYTES = MEBIBYTE;
 
 /** The flags of `node:fs` constants the store uses; `O_NOFOLLOW` and `O_NONBLOCK` are undefined where the platform has none. */
 export interface OpenConstants {
@@ -85,8 +82,18 @@ function checkFolder(folder: string, uid: number): Refusal | undefined {
   return undefined;
 }
 
-/** The ledger and its three folders, the desk and its two, each checked in turn; the first refusal names its folder. */
-export function openFsStore(ledger: string, desk: string, uid: number, constants: OpenConstants): Opened {
+/**
+ * The ledger and its three folders, the desk and its two, each checked in turn; the first refusal names its folder.
+ * `longest` is the size of the largest file read: what Node holds in one text (`buffer.constants.MAX_STRING_LENGTH`,
+ * https://nodejs.org/api/buffer.html#bufferconstantsmax_string_length).
+ */
+export function openFsStore(
+  ledger: string,
+  desk: string,
+  uid: number,
+  constants: OpenConstants,
+  longest = bufferConstants.MAX_STRING_LENGTH,
+): Opened {
   const { O_NOFOLLOW, O_NONBLOCK } = constants;
   if (O_NOFOLLOW === undefined) {
     return {
@@ -108,7 +115,7 @@ export function openFsStore(ledger: string, desk: string, uid: number, constants
       ),
     };
   }
-  const store = new FsStore(ledger, desk, { ...constants, O_NOFOLLOW, O_NONBLOCK });
+  const store = new FsStore(ledger, desk, { ...constants, O_NOFOLLOW, O_NONBLOCK }, longest);
   for (const folder of [
     ledger,
     store.asked,
@@ -145,6 +152,7 @@ export class FsStore implements Store {
     ledger: string,
     desk: string,
     private readonly flags: Flags,
+    private readonly longest: number,
   ) {
     this.asked = join(ledger, 'asked');
     this.verifiedDir = join(ledger, 'verified');
@@ -158,7 +166,7 @@ export class FsStore implements Store {
     this.write(join(this.out, `${question.id}.question.json`), json(question));
   }
   question(id: string): Question | undefined {
-    const raw = this.read(this.asked, id, '.json', MAX_TEXT_BYTES);
+    const raw = this.read(this.asked, id, '.json');
     return raw === undefined ? undefined : QuestionSchema.parse(JSON.parse(raw));
   }
   askedIds(): string[] {
@@ -168,13 +176,13 @@ export class FsStore implements Store {
     return idsIn(this.in, '.answer.json');
   }
   answer(id: string): string | undefined {
-    return this.read(this.in, id, '.answer.json', MAX_JSON_BYTES);
+    return this.read(this.in, id, '.answer.json');
   }
   sourceText(name: string): string | undefined {
-    return SOURCE_TEXT_NAME.test(name) ? this.readFile(join(this.in, name), MAX_TEXT_BYTES) : undefined;
+    return SOURCE_TEXT_NAME.test(name) ? this.readFile(join(this.in, name)) : undefined;
   }
   rejection(id: string): Rejection | undefined {
-    return parseRejection(this.read(this.out, id, '.rejected.json', MAX_JSON_BYTES));
+    return parseRejection(this.read(this.out, id, '.rejected.json'));
   }
   saveRejection(rejection: Rejection): void {
     this.write(join(this.out, `${rejection.id}.rejected.json`), json(rejection));
@@ -192,7 +200,7 @@ export class FsStore implements Store {
     }
   }
   verified(id: string): Verified | undefined {
-    const raw = this.read(this.verifiedDir, id, '.json', MAX_TEXT_BYTES);
+    const raw = this.read(this.verifiedDir, id, '.json');
     return raw === undefined ? undefined : VerifiedSchema.parse(JSON.parse(raw));
   }
   verifiedIds(): string[] {
@@ -203,16 +211,16 @@ export class FsStore implements Store {
     this.write(join(this.out, name), content);
   }
 
-  private read(folder: string, id: string, suffix: string, limit: number): string | undefined {
-    return IDENTIFIER.test(id) ? this.readFile(join(folder, `${id}${suffix}`), limit) : undefined;
+  private read(folder: string, id: string, suffix: string): string | undefined {
+    return IDENTIFIER.test(id) ? this.readFile(join(folder, `${id}${suffix}`)) : undefined;
   }
 
   /**
    * Opened without following a link and without blocking (a FIFO opens at once), then judged on the descriptor itself:
-   * never a check by path followed by a read. The read holds `limit + 1` bytes at most whatever the file grows to after
-   * the `fstat`; more than `limit` bytes is absent.
+   * never a check by path followed by a read. The read holds the size of the `fstat`, whatever the file grows to after
+   * it; a file larger than `longest` is absent.
    */
-  private readFile(file: string, limit: number): string | undefined {
+  private readFile(file: string): string | undefined {
     let descriptor: number;
     try {
       descriptor = openSync(file, this.flags.O_RDONLY | this.flags.O_NOFOLLOW | this.flags.O_NONBLOCK);
@@ -221,11 +229,10 @@ export class FsStore implements Store {
     }
     try {
       const stat = fstatSync(descriptor);
-      if (!stat.isFile() || stat.nlink !== 1) return undefined;
+      if (!stat.isFile() || stat.nlink !== 1 || stat.size > this.longest) return undefined;
       // One read: of a regular file it gives the bytes asked for or all that remain, and never more than the buffer.
-      const buffer = Buffer.alloc(limit + 1);
-      const length = readSync(descriptor, buffer, 0, buffer.length, null);
-      return length > limit ? undefined : buffer.toString('utf8', 0, length);
+      const buffer = Buffer.alloc(stat.size);
+      return buffer.toString('utf8', 0, readSync(descriptor, buffer, 0, buffer.length, null));
     } finally {
       closeSync(descriptor);
     }

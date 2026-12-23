@@ -22,9 +22,10 @@ import { Given as CucumberGiven, Then as CucumberThen, When as CucumberWhen } fr
 import { parseRawDiff } from '../../src/domain/diff.js';
 import { isProduction, mayHoldProduction } from '../../src/domain/layout.js';
 import { CONFIG_PATH, parseGateConfig, type GateConfig } from '../../src/infrastructure/config.js';
-import { changedFiles, runGate } from '../../src/infrastructure/gate.js';
+import { runGate } from '../../src/infrastructure/gate.js';
 import { gitBytesInFixture, gitInFixture } from '../../../../packages/sandbox/features/git-fixture.js';
 import { GitRepository } from '../../src/infrastructure/git.js';
+import { changedFiles } from '../../src/infrastructure/mutation-scope.js';
 
 /** Structural view of the root World (features/support/world.ts); a component cannot import across projects. */
 export interface GateWorld {

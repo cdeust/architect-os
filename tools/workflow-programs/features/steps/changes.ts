@@ -14,6 +14,7 @@ import {
   reviewReceipt,
   reviewRun,
   reviewWoken,
+  reviewsUntil,
   verdictJobs,
 } from './fixtures.js';
 
@@ -62,19 +63,36 @@ export const decisions =
 export const sourceOf = (s: Scenario): Json => (s.event as { workflow_run: Json }).workflow_run;
 
 /**
- * The review runs of other pull requests since #7 opened: `foreign` of them, newest first, then run 12 of this head,
- * paged by 100 as GitHub lists them. What the programs read grows with them.
+ * The review runs of other pull requests since #7 opened: `foreign` of them, one a minute, newest first, then run 12 of
+ * this head. GitHub lists the first thousand of a search by pages of 100, then empty pages, and `A..B` holds both ends
+ * (read on this repository on 23 December 2026: page 11 of a search of 2,500 runs is empty).
  */
 export const foreignReviews =
   (foreign: number) =>
   (s: Scenario): void => {
     const runs = [
       ...Array.from({ length: foreign }, (_, index) =>
-        reviewRun(1000 + index, { display_title: `PR Review other ${'2'.repeat(40)}` }),
+        reviewRun(1000 + index, {
+          display_title: `PR Review other ${'2'.repeat(40)}`,
+          created_at: new Date(Date.UTC(2026, 11, 20) - index * 60_000).toISOString().replace('.000', ''),
+        }),
       ),
-      reviewRun(12),
+      reviewRun(12, { created_at: '2026-12-01T09:05:00Z' }),
     ];
-    for (let start = 0, number = 1; start <= runs.length; start += 100, number += 1) {
-      s.answers[page(REVIEW_LIST, number)] = { workflow_runs: runs.slice(start, start + 100) };
+    for (let from = 0, search = REVIEW_LIST; from < runs.length; from += 999) {
+      const found = runs.slice(from, from + 1000);
+      for (let number = 1; number <= 11; number += 1)
+        s.answers[page(search, number)] = { workflow_runs: found.slice(number * 100 - 100, number * 100) };
+      search = reviewsUntil(found.at(-1)!['created_at'] as string);
     }
+  };
+/** A thousand review runs that `date` each one gives, so that nothing says where an older one would be. */
+export const undatedReviews =
+  (date?: string) =>
+  (s: Scenario): void => {
+    const run = reviewRun(1000, date === undefined ? {} : { created_at: date });
+    const searches = [REVIEW_LIST, reviewsUntil(date ?? '')];
+    for (const search of searches)
+      for (let number = 1; number <= 11; number += 1)
+        s.answers[page(search, number)] = { workflow_runs: number > 10 ? [] : Array(100).fill(run) };
   };

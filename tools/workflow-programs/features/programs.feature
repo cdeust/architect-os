@@ -222,7 +222,8 @@ Feature: The programs of the merge chain (application and composition root, over
 
     The list of the review runs of claude-review.yml, filtered by date only, is read to its last page: one GET per
     100 runs of any pull request since #7 opened, then one GET of the jobs of each run of this head. Linear in the
-    history: these rows are the measure of that cost, which journal 407 names and leaves open.
+    history: these rows are the measure of that cost, which journal 407 names and leaves open. GitHub gives a thousand
+    runs of one search and nothing past them: the reader asks for the older ones in a search of their own.
 
     Scenario Outline: an approval among <foreign> review runs of other pull requests reads <pages> pages of the review list
       When the program "resolve" runs on "<foreign> review runs of other pull requests"
@@ -233,8 +234,20 @@ Feature: The programs of the merge chain (application and composition root, over
         | foreign | pages | calls |
         | 99      | 2     | 7     |
         | 199     | 3     | 8     |
-        | 1099    | 12    | 17    |
-        | 2199    | 23    | 28    |
+        | 998     | 10    | 15    |
+        | 999     | 12    | 18    |
+        | 1099    | 13    | 18    |
+        | 2199    | 25    | 30    |
+
+    Scenario Outline: a search GitHub cuts at a thousand runs is not taken for the whole list: <case>
+      When the program "resolve" runs on "<case>"
+      Then the program ends with 1, its last line "(none)", its error "post-merge: GitHub does not say which review runs are older" and its outputs "(none)"
+
+      Examples:
+        | case                                                |
+        | a thousand review runs without a date               |
+        | a thousand review runs of one second                |
+        | a thousand review runs whose date adds to the query |
 
   Rule: the receipts are verified and said; the gate's is required, the review's observed until its second time
 

@@ -8,7 +8,12 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { closedGitOptions, machineIndependentGitEnvironment } from './git-closed.js';
+import {
+  closedGitOptions,
+  machineIndependentGitEnvironment,
+  NO_SIZE_LIMIT,
+  NO_TIME_LIMIT,
+} from './git-closed.js';
 import { containsGitlink, visibleNestedMarker } from './git-worktree.js';
 import { withInput } from '@architect-os/sandbox/child-input';
 
@@ -28,14 +33,6 @@ export interface TreeFingerprint {
 function hash(): RegExp {
   return /^[0-9a-f]{40}$/;
 }
-
-/**
- * Aucune limite de temps, le défaut de chaque appel git de l'hôte (`timeout: 0` de `spawnSync` n'arme rien). Sa durée
- * suit la taille de l'arbre : une minute choisie refuserait un grand dépôt pour sa taille. Rien ne le fait attendre
- * sans fin : ses options et son environnement fermés (git-closed.ts) ne lui laissent ni question, ni hook, ni réseau.
- * Un appelant qui a une limite de l'opérateur la donne.
- */
-export const NO_TIME_LIMIT = 0;
 
 /**
  * Un appel git de l'hôte dans `worktree`, arrêté à `timeoutMs` quand l'appelant en donne une : celui de l'empreinte, celui du commit d'une passe
@@ -59,8 +56,8 @@ export function hostGit(
       env: environment,
       timeout: timeoutMs,
       stdio: [stdin],
-      // Les deux listes d'un arbre entier passent ici : la borne par défaut (1 Mio) arrêterait git avant sa fin.
-      maxBuffer: 1 << 30,
+      // Les listes d'un arbre entier et ses fichiers passent ici : la borne par défaut (1 Mio) arrêterait git avant sa fin.
+      maxBuffer: NO_SIZE_LIMIT,
     }),
   );
   // La raison voyage dans `cause`, brute : celui qui la montre la borne et l'échappe. Un git qui n'a pas démarré, ou que

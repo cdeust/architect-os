@@ -1,23 +1,8 @@
 import { parseArguments } from '../domain/arguments.js';
 import type { BaseInput } from '../domain/count.js';
-import {
-  changedLines,
-  parseRawDiff,
-  requireSharedLineCoordinates,
-  wholeFile,
-  type ChangedFile,
-} from '../domain/diff.js';
-import {
-  isJobFeature,
-  isProduction,
-  matchesAny,
-  mayHoldProduction,
-  type Job,
-  type Layout,
-} from '../domain/layout.js';
-import { requireLiteralMutationPath } from '../domain/mutate-pattern.js';
-import { retiredFiles } from '../domain/debt.js';
-import { mutationFiles, perimeterOf } from '../domain/mutation.js';
+import { parseRawDiff } from '../domain/diff.js';
+import { isJobFeature, matchesAny, type Job } from '../domain/layout.js';
+import { mutationFiles } from '../domain/mutation.js';
 import { baseOf, renderReport } from '../domain/report.js';
 import type { StaticSet } from '../domain/run.js';
 import { sealedViolations } from '../domain/sealed.js';
@@ -25,12 +10,13 @@ import type { ReadFailure } from '../domain/violation.js';
 import { evaluate } from '../domain/verdict.js';
 import { CONFIG_PATH, jobOf, parseGateBase, parseGateConfig, type GateConfig } from './config.js';
 import { parseCucumberReport, parseCucumberShards } from './cucumber-report.js';
-import { generateDebt, readDebt, realignDebt } from './debt.js';
+import { generateDebt, realignDebt } from './debt.js';
 import type { GateContext, Output } from './gate-context.js';
 import { GitRepository } from './git.js';
 import { compileFeature } from './gherkin.js';
 import { jsonText } from './json.js';
 import { parseMutationReport } from './mutation-report.js';
+import { changedFiles, mutationScope, type MutationScope } from './mutation-scope.js';
 import { literalStrykerPattern } from './stryker-pattern.js';
 import { Workspace } from './workspace.js';
 
@@ -44,75 +30,6 @@ function staticSet(paths: readonly string[], read: (path: string) => string): St
   }
   return { ids, errors };
 }
-
-/**
- * The production files of `layout` that changed: the diff against the first parent (every tracked file without one),
- * plus untracked files as whole additions. Each is read as a mutation source, refused when Stryker could not take it
- * literally or would not count its lines as git does.
- */
-export function changedFiles(
-  repository: GitRepository,
-  workspace: Workspace,
-  firstParent: string | null,
-  layout: Layout,
-): ChangedFile[] {
-  const untracked = repository.untracked();
-  const tracked = firstParent === null ? repository.tracked() : [];
-  const changed = firstParent === null ? [] : parseRawDiff(repository.changedPaths(firstParent));
-  const include = (path: string) => isProduction(layout, path);
-  requireNoSourceLink(workspace, layout);
-  const source = (path: string) => validateMutationSource(path, workspace.requireSource(path));
-  return [
-    ...tracked.filter(include).flatMap((path) => {
-      // A file of the index that the checkout no longer holds is no addition of a root commit.
-      const text = workspace.readSource(path);
-      return text === null ? [] : [wholeFile(path, validateMutationSource(path, text))];
-    }),
-    ...changed
-      .filter(({ path }) => include(path))
-      .map(({ path, deleted }) => {
-        if (!deleted) source(path);
-        return {
-          path,
-          deleted,
-          lines: deleted ? [] : changedLines(path, repository.patch(firstParent as string, path)),
-        };
-      }),
-    ...untracked.filter(include).map((path) => wholeFile(path, source(path))),
-  ];
-}
-
-/**
- * Git lists a link as one path, ignores some, and keeps the others of the first parent out of the diff: Node would load
- * through any of them sources no perimeter holds. The directories that can hold sources are walked on disk.
- */
-function requireNoSourceLink(workspace: Workspace, layout: Layout): void {
-  const [link] = workspace.linksWhere(
-    (path) => isProduction(layout, path) || mayHoldProduction(layout, path),
-  );
-  if (link !== undefined) throw new Error('GATE_SOURCE_LINK : ' + link);
-}
-
-function validateMutationSource(path: string, source: string): string {
-  requireLiteralMutationPath(path);
-  requireSharedLineCoordinates(path, source);
-  return source;
-}
-
-/** The mutation debt registry and the perimeter Stryker must mutate: rule 5's, plus the files of retired entries. */
-export function mutationScope(
-  config: GateConfig,
-  changes: readonly ChangedFile[],
-  workspace: Workspace,
-  repository: GitRepository,
-  firstParent: string | null,
-) {
-  const debt = readDebt(config.debt, workspace, repository, firstParent);
-  const production = workspace.glob(config.production);
-  return { debt, perimeter: perimeterOf(config, changes, retiredFiles(debt, production)) };
-}
-
-type MutationScope = ReturnType<typeof mutationScope>;
 
 /** The mutation report of a job with mutation, checked against the lots of its perimeter, and the canary of rule 7. */
 async function mutationEvidence(

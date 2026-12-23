@@ -764,7 +764,8 @@ const MAIN_BREAKS: Record<string, (yaml: string) => string> = {
   'that ignores the Build digest': (yaml) =>
     at(yaml, 'BUNDLE_SHA256: ${{ inputs.bundle_sha256 }}', 'BUNDLE_SHA256: ignored'),
   'that skips the Build Gate': (yaml) => at(yaml, "needs.gate.result == 'success'", 'true'),
-  'that mixes Build attempts': (yaml) => at(yaml, 'inputs.stage_attempt == github.run_attempt', 'true'),
+  'that mixes Build attempts': (yaml) =>
+    at(yaml, 'BUILD_ATTEMPT: ${{ inputs.build_attempt }}', 'BUILD_ATTEMPT: ${{ github.run_attempt }}'),
   'that delegates the App key to the Gate': (yaml) =>
     at(
       yaml,

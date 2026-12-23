@@ -1496,7 +1496,7 @@ const SHAPE_BREAKS: Record<string, [(doc: RawWorkflow) => void, RegExp]> = {
     /calls a workflow of another repository/,
   ],
   'that calls the jobs of the gate as the default branch holds them': [
-    (doc) => void (doc.jobs['called'] = { uses: GATE_RUN_CALL }),
+    (doc) => void (doc.jobs['called'] = { uses: 'cdeust/architect-os/.github/workflows/gate-run.yml@main' }),
     /calls a workflow of another repository/,
   ],
   'with a local action before its first step': [

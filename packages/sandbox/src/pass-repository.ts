@@ -7,7 +7,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
-import { machineIndependentGitEnvironment } from './git-closed.js';
+import { machineIndependentGitEnvironment, NO_TIME_LIMIT } from './git-closed.js';
 import {
   PASS_IDENTITY,
   type PassBlob,
@@ -16,7 +16,7 @@ import {
   type PassRepository,
 } from './pass-commit.js';
 import { passChangedPaths } from './git-worktree.js';
-import { hostGit, NO_TIME_LIMIT } from './tree-fingerprint.js';
+import { hostGit } from './tree-fingerprint.js';
 
 const WHAT = 'le commit de la passe';
 

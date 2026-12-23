@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArguments } from '../../src/domain/arguments.js';
-import { changedFiles } from '../../src/infrastructure/gate.js';
+import { changedFiles } from '../../src/infrastructure/mutation-scope.js';
 import { jobOf, parseGateConfig } from '../../src/infrastructure/config.js';
 import { GitRepository } from '../../src/infrastructure/git.js';
 import { gateReportPath } from '../../src/infrastructure/report-paths.js';

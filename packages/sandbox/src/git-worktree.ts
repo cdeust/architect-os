@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { withInput } from '@architect-os/sandbox/child-input';
+import { NO_SIZE_LIMIT, NO_TIME_LIMIT } from './git-closed.js';
 
 // Resolve from the launcher package, never from the checkout under inspection.
 const guard = fileURLToPath(
@@ -16,7 +17,7 @@ function inspect(
   mode: 'inspect-clean' | 'inspect-markers',
   accepted: readonly (number | null)[],
   input?: Buffer,
-  timeout = 60_000,
+  timeout = NO_TIME_LIMIT,
 ) {
   const result = withInput(input, (stdin) =>
     spawnSync('/usr/bin/python3', ['-I', guard, mode], {
@@ -26,7 +27,7 @@ function inspect(
       stdio: [stdin],
       encoding: 'utf8',
       timeout,
-      maxBuffer: 1 << 30,
+      maxBuffer: NO_SIZE_LIMIT,
     }),
   );
   if (!accepted.includes(result.status)) throw new Error('GATE_CHECKOUT_UNREADABLE');

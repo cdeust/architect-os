@@ -83,18 +83,9 @@ Feature: The contract of the evidence answer
       $.claims.0.sources.0.doi Invalid string: must match pattern /^10\.\d{4,9}\/\S+$/
       """
 
-  Scenario: a DOI of 201 characters is refused
+  Scenario: a DOI has no length limit
     Given a valid evidence answer
-    And the evidence answer DOI has 201 characters
-    When the evidence answer is parsed
-    Then the evidence answer is refused with:
-      """
-      $.claims.0.sources.0.doi Too big: expected string to have <=200 characters
-      """
-
-  Scenario: a DOI of 200 characters is accepted
-    Given a valid evidence answer
-    And the evidence answer DOI has 200 characters
+    And the evidence answer DOI has 2000 characters
     When the evidence answer is parsed
     Then the evidence answer is accepted
 

@@ -8,9 +8,9 @@ import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, lstatSync, mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { StepNameSchema } from '@architect-os/contracts';
-import { machineIndependentGitEnvironment } from '@architect-os/sandbox/git-closed';
+import { machineIndependentGitEnvironment, NO_TIME_LIMIT } from '@architect-os/sandbox/git-closed';
 import { gitPassRepository, pausedWorkRef } from '../packages/sandbox/dist/src/pass-repository.js';
-import { fingerprintTree, hostGit, NO_TIME_LIMIT } from '../packages/sandbox/dist/src/tree-fingerprint.js';
+import { fingerprintTree, hostGit } from '../packages/sandbox/dist/src/tree-fingerprint.js';
 import { fetchRevision, whileBytesArrive } from './stage-revision.mjs';
 
 /** @typedef {{step: string, commit: string, parent: string}} Candidate */

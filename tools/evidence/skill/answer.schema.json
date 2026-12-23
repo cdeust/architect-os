@@ -15,7 +15,7 @@
             "items": {
               "type": "object",
               "properties": {
-                "doi": { "type": "string", "maxLength": 200, "pattern": "^10\\.\\d{4,9}\\/\\S+$" },
+                "doi": { "type": "string", "pattern": "^10\\.\\d{4,9}\\/\\S+$" },
                 "title": { "type": "string", "minLength": 1 },
                 "quote": { "type": "string", "minLength": 40, "maxLength": 600 },
                 "text": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,120}\\.txt$" }

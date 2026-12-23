@@ -316,7 +316,7 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
       And the delivery command printed nothing on its standard output
       And the delivery command wrote on its standard error:
         """
-        architect-os deliver: the target description is refused: $.requires.ci.polls Too small: expected number to be >=1
+        architect-os deliver: the target description is refused: $.requires.ci.polls Too small: expected number to be >0
         """
       And the remote of the delivery command has no branch "sentinel/gate-1a-step"
 

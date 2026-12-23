@@ -20,6 +20,10 @@ import {
   stepVerdicts,
 } from '#workflow-programs/domain/review.js';
 
+/** A date as GitHub writes one, safe to put in a query. */
+const isInstant = (value: unknown): value is string =>
+  typeof value === 'string' && /^[0-9TZ:-]+$/.test(value);
+
 /** The REST maximum of `per_page`. */
 const PAGE = 100;
 
@@ -35,6 +39,29 @@ export async function* records(forge: Forge, path: string, key?: string): AsyncG
     if (!Array.isArray(rows)) throw new PostMergeError('GitHub returned an invalid record list');
     yield* rows as unknown[];
     if (rows.length < PAGE) return;
+  }
+}
+
+/** The most runs GitHub lists for one search by date, event or branch, whatever its `total_count` says. */
+const SEARCHED = 1000;
+
+/**
+ * Every review run created since `since`, the newest first. GitHub gives the first thousand of a search, then empty
+ * pages: the search goes on with what is older than the last run read. Each one ends earlier than the one before and
+ * none starts before `since`, so they are finite; a run created in the same second as that last one is given twice.
+ */
+async function* reviewRuns(forge: Forge, prefix: string, since: string): AsyncGenerator<unknown> {
+  const listed = `${prefix}/actions/workflows/claude-review.yml/runs?event=${REVIEW_EVENT}&branch=${REVIEW_BRANCH}&created=`;
+  for (let until: unknown, created = `%3E%3D${since}`; ; created = `${since}..${String(until)}`) {
+    const before = until;
+    let read = 0;
+    for await (const run of records(forge, `${listed}${created}`, 'workflow_runs')) {
+      read += 1;
+      until = get(run, 'created_at');
+      yield run;
+    }
+    if (read < SEARCHED) return;
+    demand(isInstant(until) && until !== before, 'GitHub does not say which review runs are older');
   }
 }
 
@@ -61,10 +88,9 @@ export async function latestReview(
 ): Promise<Latest> {
   const prefix = `/repos/${repository}`;
   const since = get(pr, 'created_at');
-  demand(typeof since === 'string' && /^[0-9TZ:-]+$/.test(since), 'invalid PR creation date');
+  demand(isInstant(since), 'invalid PR creation date');
   const runs: Fields[] = [];
-  const listed = `${prefix}/actions/workflows/claude-review.yml/runs?event=${REVIEW_EVENT}&branch=${REVIEW_BRANCH}&created=%3E%3D${since}`;
-  for await (const run of records(forge, listed, 'workflow_runs')) {
+  for await (const run of reviewRuns(forge, prefix, since)) {
     if (reviewedHead(run) === head && isInteger(get(run, 'id'))) runs.push(run as Fields);
   }
   demand(runs.length > 0, 'merge held: no Claude review ran on this head');

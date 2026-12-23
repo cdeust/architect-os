@@ -67,19 +67,31 @@ Feature: The registry of DOIs
 
     Examples:
       | size    | chunk   |
-      | 1048576 | 1048576 |
-      | 1048576 | 4096    |
+      | 1048577 | 1048577 |
+      | 8000000 | 4096    |
 
-  Scenario Outline: a body of <size> bytes sent in chunks of <chunk> bytes is unavailable
+  Scenario: a body that stops before its end is unavailable, and asked again by the next run
     Given the evidence doi.org adapter over the recorded fetch
+    And the evidence fetch answers "10.1234/odd" with a body that breaks with "the operation timed out"
+    When the evidence registry looks up "10.1234/odd"
+    Then the evidence lookup is unavailable with the detail "fetch failed: Error: the operation timed out"
+
+  Scenario: a body of exactly the bytes a text can hold is read
+    Given the evidence doi.org adapter over the recorded fetch, for texts of 100 bytes at most
+    And the evidence fetch answers "10.1234/odd" with a JSON body of 100 bytes sent in chunks of 60 bytes
+    When the evidence registry looks up "10.1234/odd"
+    Then the evidence lookup is found with the title "A title"
+
+  Scenario Outline: a body of <size> bytes sent in chunks of <chunk> bytes is unavailable where a text holds 100
+    Given the evidence doi.org adapter over the recorded fetch, for texts of 100 bytes at most
     And the evidence fetch answers "10.1234/odd" with a JSON body of <size> bytes sent in chunks of <chunk> bytes
     When the evidence registry looks up "10.1234/odd"
-    Then the evidence lookup is unavailable with the detail "body is larger than 1 MiB"
+    Then the evidence lookup is unavailable with the detail "body is larger than 100 bytes"
 
     Examples:
-      | size    | chunk   |
-      | 1048577 | 1048577 |
-      | 1228800 | 614400  |
+      | size | chunk |
+      | 101  | 101   |
+      | 120  | 60    |
 
   Scenario: a thrown fetch is unavailable and names its cause
     Given the evidence doi.org adapter over the recorded fetch

@@ -158,3 +158,14 @@ export function hostConfiguredGitEnvironment(
 ): Record<string, string> {
   return withOwn({ ...taken, ...closed.environment }, own);
 }
+
+/**
+ * No time limit, the default of every git the host runs (`timeout: 0` of `spawnSync` sets none). How long it lasts
+ * follows the size of the repository: a minute somebody chose would refuse a large one for its size. Nothing makes it
+ * wait without an end: its closed options and environment leave it no question, no hook and no network. A caller that
+ * has a limit of the operator gives it.
+ */
+export const NO_TIME_LIMIT = 0;
+
+/** No size limit either (`maxBuffer`): the lists and the files git gives follow the repository. */
+export const NO_SIZE_LIMIT = Number.MAX_SAFE_INTEGER;

@@ -1,4 +1,8 @@
-import { closedGitOptions, machineIndependentGitEnvironment } from '@architect-os/sandbox/git-closed';
+import {
+  closedGitOptions,
+  machineIndependentGitEnvironment,
+  NO_SIZE_LIMIT,
+} from '@architect-os/sandbox/git-closed';
 import { firstGitlinkPath, visibleNestedMarker, type NestedMarker } from '@architect-os/sandbox/git-worktree';
 import { execFileSync } from 'node:child_process';
 import { destinationMessage, judgedParent, type DestinationFacts } from '../domain/destination.js';
@@ -20,7 +24,7 @@ function git(cwd: string, args: readonly string[]): string {
     cwd,
     env: machineIndependentGitEnvironment(),
     encoding: 'utf8',
-    maxBuffer: 1 << 30,
+    maxBuffer: NO_SIZE_LIMIT,
   });
 }
 
@@ -41,7 +45,7 @@ function gitBytes(cwd: string, args: readonly string[]): Buffer {
   return execFileSync('git', [...options(), ...args], {
     cwd,
     env: machineIndependentGitEnvironment(),
-    maxBuffer: 1 << 30,
+    maxBuffer: NO_SIZE_LIMIT,
   });
 }
 

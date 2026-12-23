@@ -14,7 +14,10 @@ export const REVIEW_PREDICATE = 'https://github.com/cdeust/architect-os/review-v
 export const page = (path: string, number = 1): string =>
   `GET /repos/o/r${path}${path.includes('?') ? '&' : '?'}per_page=100&page=${number}`;
 
-export const REVIEW_LIST = `/actions/workflows/claude-review.yml/runs?event=workflow_run&branch=main&created=%3E%3D${CREATED}`;
+const REVIEW_SEARCH = '/actions/workflows/claude-review.yml/runs?event=workflow_run&branch=main&created=';
+export const REVIEW_LIST = `${REVIEW_SEARCH}%3E%3D${CREATED}`;
+/** The review runs from the creation of the pull request to `until`, as a second search asks for them. */
+export const reviewsUntil = (until: string): string => `${REVIEW_SEARCH}${CREATED}..${until}`;
 export const REVIEWS = page(REVIEW_LIST);
 export const JOBS_OF = (id: number): string => page(`/actions/runs/${id}/jobs`);
 export const GATE_LIST = page(
