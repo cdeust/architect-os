@@ -35,6 +35,9 @@ interface Scene {
 }
 
 const scene = (world: EvidenceWorld): Scene => world.state['fs'] as Scene;
+const textOf = (world: EvidenceWorld, name: string): string | undefined =>
+  storeOf(world).sourceText(name, (text) => text);
+
 const storeOf = (world: EvidenceWorld): FsStore => {
   const opened = scene(world).opened as Opened;
   assert.ok(opened.ok);
@@ -138,13 +141,16 @@ Given('Science has made {string} in the desk a file of 8 TiB', function (name: s
 });
 
 Then('the evidence file store reads the source {string} with the error {string}', function (name, code) {
-  assert.throws(() => storeOf(this).sourceText(name as string), { code });
+  assert.throws(() => storeOf(this).sourceText(name as string, (text) => text), { code });
 });
 
 When(
   'the room of a process with {int} bytes free and a heap of {int} bytes is taken',
   function (free: number, heap: number) {
-    const room = roomOf(() => free, heap);
+    const room = roomOf(
+      () => free,
+      () => heap,
+    );
     this.state['room'] = { text: room.text(), json: room.json() };
   },
 );
@@ -295,18 +301,17 @@ When('the evidence file store publishes {string} with {string}', function (name:
   storeOf(this).publish(name, content);
 });
 
-const verify = (store: FsStore, id: string, text: string): void =>
-  store.saveVerified(
-    {
-      id,
-      question: 'q',
-      verified_at: '2026-11-14T12:00:00Z',
-      level: 'quote_in_supplied_text',
-      claims: [],
-      not_found: ['x'],
-    },
-    new Map([['c'.repeat(64), text]]),
-  );
+const verify = (store: FsStore, id: string, text: string): void => {
+  store.saveText('c'.repeat(64), text);
+  store.saveVerified({
+    id,
+    question: 'q',
+    verified_at: '2026-11-14T12:00:00Z',
+    level: 'quote_in_supplied_text',
+    claims: [],
+    not_found: ['x'],
+  });
+};
 
 When('the evidence file store verifies {string} with the text {string}', function (id: string, text: string) {
   verify(storeOf(this), id, text);
@@ -327,18 +332,18 @@ Then('the evidence root has the file {string}', function (name: string) {
 });
 
 Then('the evidence file store source text {string} is absent', function (name: string) {
-  assert.equal(storeOf(this).sourceText(name), undefined);
+  assert.equal(textOf(this, name), undefined);
 });
 
 Then(
   'the evidence file store source text {string} has {int} characters',
   function (name: string, size: number) {
-    assert.equal(storeOf(this).sourceText(name)?.length, size);
+    assert.equal(textOf(this, name)?.length, size);
   },
 );
 
 Then('the evidence file store source text {string} has {int} MiB', function (name: string, mib: number) {
-  assert.equal(storeOf(this).sourceText(name)?.length, mib * MEBIBYTE);
+  assert.equal(textOf(this, name)?.length, mib * MEBIBYTE);
 });
 
 Then('the evidence file store answer identifiers are {string}', function (ids: string) {
@@ -438,7 +443,7 @@ Given(
 Then(
   'the evidence file store source text of a name of {int} characters is {string}',
   function (length: number, text: string) {
-    assert.equal(storeOf(this).sourceText(`${'n'.repeat(length)}.txt`), text === 'absent' ? undefined : text);
+    assert.equal(textOf(this, `${'n'.repeat(length)}.txt`), text === 'absent' ? undefined : text);
   },
 );
 
@@ -450,7 +455,7 @@ When(
   function (source: string, reads: number, published: string, writes: number) {
     const store = storeOf(this);
     this.state['descriptors'] = openDescriptors();
-    for (let i = 0; i < reads; i += 1) assert.equal(store.sourceText(source), 'The text.');
+    for (let i = 0; i < reads; i += 1) assert.equal(textOf(this, source), 'The text.');
     for (let i = 0; i < writes; i += 1) store.publish(published, 'x');
   },
 );

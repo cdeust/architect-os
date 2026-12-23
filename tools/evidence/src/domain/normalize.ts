@@ -17,8 +17,8 @@ const PIECE = 65_536;
 function* cut(parts: Iterable<string>, size: number): Generator<string> {
   let waiting = '';
   for (const part of parts) {
-    for (let at = 0; at < part.length; at += size) {
-      waiting += part.slice(at, at + size);
+    for (let rest = part; rest !== ''; rest = rest.slice(size)) {
+      waiting += rest.slice(0, size);
       if (waiting.length > size) {
         const start = waiting.slice(size).search(/[\0-\x7F\p{Unified_Ideograph}]/u);
         const end = size + Math.max(0, start);
@@ -35,8 +35,8 @@ function* untagged(text: string): Generator<string> {
   let from = 0;
   for (;;) {
     const open = text.indexOf('<', from);
-    const close = open < 0 ? open : text.indexOf('>', open);
-    if (close < 0) break;
+    const close = open === -1 ? open : text.indexOf('>', open);
+    if (close === -1) break;
     yield text.slice(from, open);
     from = close + 1;
   }
@@ -53,7 +53,7 @@ export function* titlePieces(text: string, size = PIECE): Generator<string> {
       .normalize('NFKC')
       .toLowerCase()
       .replaceAll('ς', 'σ')
-      .replace(/[^\p{L}\p{N}]+/gu, '');
+      .replace(/[^\p{L}\p{N}]/gu, '');
   }
 }
 

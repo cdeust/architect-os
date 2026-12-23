@@ -11,15 +11,17 @@ export interface Room {
   json(): number;
 }
 
-/** `available`: the memory free now, in bytes; `heap`: the most the heap of V8 takes, in bytes. */
-export function roomOf(available: () => number, heap: number): Room {
+/** `available`: the memory free now, in bytes; `heap`: what the heap of V8 can still take, in bytes. */
+export function roomOf(available: () => number, heap: () => number): Room {
   // What Node holds in one text, https://nodejs.org/api/buffer.html#bufferconstantsmax_string_length.
   const longest = constants.MAX_STRING_LENGTH;
   return {
-    // Its text, of two bytes a unit at most, and its bytes, when it is read then when it is written: three times.
+    // Its text, of two bytes a unit at most, and its bytes, when it is read then when it is written: three times. Node
+    // holds a large text outside the heap of V8, which does not bound it: a text of 160 million units, of one byte then
+    // of two, left a heap of 196 MB as it was (measured on 23 December 2026, Node 26.11.1).
     text: () => Math.min(longest, available() / 3),
     // Lists of `{}` parsed and refused, answers accepted, a key for every ten bytes: each held in 64 times its size
     // (measured on 23 December 2026, Node 26.11.1, 9 MB of each in a heap of 550 MB).
-    json: () => Math.min(longest, heap / 64),
+    json: () => Math.min(longest, heap() / 64),
   };
 }

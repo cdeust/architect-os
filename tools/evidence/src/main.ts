@@ -148,7 +148,13 @@ export function evidenceDependencies(proc: EvidenceProcess): EvidenceDependencie
     fetch,
     clock: () => new Date(),
     constants,
-    room: roomOf(() => proc.availableMemory(), getHeapStatistics().heap_size_limit),
+    room: roomOf(
+      () => proc.availableMemory(),
+      () => {
+        const { heap_size_limit, used_heap_size } = getHeapStatistics();
+        return heap_size_limit - used_heap_size;
+      },
+    ),
     skillFolder: fileURLToPath(new URL('../skill/', import.meta.url)),
   };
 }

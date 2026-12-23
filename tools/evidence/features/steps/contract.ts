@@ -147,6 +147,14 @@ Then(
   },
 );
 
+Then(
+  'a title and a passage of {int} times {string} have the forms of {int} times {string} and {string}',
+  function (times: number, text: string, same: number, title: string, passage: string) {
+    assert.equal(normalizeTitle(text.repeat(times)), title.repeat(same));
+    assert.equal(normalizePassage(text.repeat(times)), passage.repeat(same));
+  },
+);
+
 /** Every code point of Unicode but the surrogates. */
 function* codePoints(): Generator<string> {
   for (let code = 0; code <= 0x10ffff; code++)

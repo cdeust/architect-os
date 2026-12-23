@@ -86,7 +86,20 @@ Feature: Verifying the answers of the desk
     And the registry was asked for "10.1234/a,10.1234/b"
     And the registry never had two lookups in flight
 
-  Scenario: a text that several sources of an answer cite is read once, and each source is judged on it
+  Scenario: two passages of one text are each found
+    Given the question "a" is in the ledger
+    And the registry knows "10.1234/a" as "Title A" of 2020
+    And the desk holds the text "a.txt" as "Title A. participants answered more comprehension questions correctly. participants answered fewer comprehension questions correctly."
+    And the desk holds the answer "a":
+      """
+      {"id":"a","not_found":[],"claims":[{"statement":"s","sources":[
+        {"doi":"10.1234/a","title":"Title A","quote":"participants answered more comprehension questions correctly","text":"a.txt"},
+        {"doi":"10.1234/a","title":"Title A","quote":"participants answered fewer comprehension questions correctly","text":"a.txt"}]}]}
+      """
+    When the evidence verification runs
+    Then the verification reports verified "a", rejected "", deferred "" and pending ""
+
+  Scenario: a text is read once to be known and once to be judged, whatever the number of sources that cite it
     Given the question "a" is in the ledger
     And the registry knows "10.1234/a" as "Title A" of 2020
     And the registry knows "10.1234/b" as "Title B" of 2021
@@ -104,7 +117,7 @@ Feature: Verifying the answers of the desk
       """
     When the evidence verification runs
     Then the verification reports verified "", rejected "a", deferred "" and pending ""
-    And the texts of the desk were read once each: "a.txt,b.txt"
+    And the texts of the desk were read in turn, one held at a time: "a.txt,b.txt,a.txt,b.txt"
     And the evidence rejection of "a" has the reasons:
       | TEXT_NOT_OF_DOI | 0 | 2 | a.txt does not contain the registry title |
       | QUOTE_ABSENT    | 1 | 0 | the quote is not in a.txt                 |
@@ -334,3 +347,48 @@ Feature: Verifying the answers of the desk
     Then the verification reports verified "a", rejected "", deferred "" and pending ""
     And the evidence desk holds no rejection of "a"
 
+  Rule: the texts of an answer are never held together
+
+    Background:
+      Given the question "a" is in the ledger
+      And the registry knows "10.1234/a" as "Title A" of 2020
+      And the registry knows "10.1234/b" as "Title B" of 2021
+      And the desk holds a text "a.txt" that names "Title A" and quotes the passage
+      And the desk holds a text "b.txt" that names "Title B" and quotes the passage
+      And the desk holds the answer "a":
+        """
+        {"id":"a","not_found":[],"claims":[{"statement":"s","sources":[
+          {"doi":"10.1234/a","title":"Title A","quote":"participants answered more comprehension questions correctly","text":"a.txt"},
+          {"doi":"10.1234/b","title":"Title B","quote":"participants answered more comprehension questions correctly","text":"b.txt"}]}]}
+        """
+
+    Scenario: each is read to be known, to be judged, then to be kept
+      When the evidence verification runs
+      Then the verification reports verified "a", rejected "", deferred "" and pending ""
+      And the texts of the desk were read in turn, one held at a time: "a.txt,b.txt,a.txt,b.txt,a.txt,b.txt"
+
+    Scenario: an answer already rejected as it is reads its texts once
+      Given the desk holds the text "b.txt" as "something else"
+      When the evidence verification runs
+      And the evidence verification runs
+      Then the verification reports verified "", rejected "a", deferred "" and pending ""
+      And the texts of the desk were read in turn, one held at a time: "a.txt,b.txt,a.txt,b.txt,a.txt,b.txt"
+
+    Scenario: a registry that does not answer leaves the texts at their first read
+      Given the registry is unreachable for "10.1234/b"
+      When the evidence verification runs
+      Then the verification reports verified "", rejected "", deferred "a" and pending ""
+      And the texts of the desk were read in turn, one held at a time: "a.txt,b.txt"
+
+    Scenario Outline: a text replaced after <reads> reads defers the answer, which the next run judges whole
+      Given Science replaces the text "b.txt" by "something else" once the host has read <reads> texts
+      When the evidence verification runs
+      Then the verification reports verified "", rejected "", deferred "a" and pending ""
+      And the evidence ledger holds no verified record of "a"
+      When the evidence verification runs
+      Then the verification reports verified "", rejected "a", deferred "" and pending ""
+
+      Examples:
+        | reads |
+        | 2     |
+        | 5     |

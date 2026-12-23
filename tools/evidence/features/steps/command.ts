@@ -269,8 +269,13 @@ Then(
     assert.equal(deps.stderr, proc.stderr);
     assert.equal(deps.fetch, fetch);
     assert.equal(deps.constants, constants);
-    const heap = getHeapStatistics().heap_size_limit;
-    assert.deepEqual([deps.room.text(), deps.room.json()], [1000, roomOf(() => 0, heap).json()]);
+    assert.equal(deps.room.text(), 1000);
+    // The heap this process still has is less than its limit, by all that is loaded here.
+    const whole = roomOf(
+      () => 0,
+      () => getHeapStatistics().heap_size_limit,
+    ).json();
+    assert.ok(deps.room.json() < whole && deps.room.json() > whole / 2);
     const now = deps.clock().getTime();
     assert.ok(now >= before && now <= Date.now());
   },

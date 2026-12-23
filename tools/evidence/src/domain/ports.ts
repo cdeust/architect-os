@@ -28,14 +28,19 @@ export interface Store {
   answerIds(): string[];
   /** The raw text of in/<id>.answer.json. */
   answer(id: string): string | undefined;
-  /** A file of `in` named like the `text` of a source: a regular file one text can hold, else undefined. */
-  sourceText(name: string): string | undefined;
+  /**
+   * Gives `read` a file of `in` named like the `text` of a source: a regular file the host can hold, else undefined.
+   * The text lives as long as `read`: whoever reads several holds one at a time, and keeps what it found, not the text.
+   */
+  sourceText<Found>(name: string, read: (text: string | undefined) => Found): Found;
   /** out/<id>.rejected.json; a file that does not parse against the contract reads as absent. */
   rejection(id: string): Rejection | undefined;
   /** out/<id>.rejected.json. */
   saveRejection(rejection: Rejection): void;
-  /** Ledger verified/<id>.json and sources/<sha256>.txt (texts by sha256), then removes out/<id>.rejected.json. */
-  saveVerified(record: Verified, texts: ReadonlyMap<string, string>): void;
+  /** Ledger sources/<sha256>.txt. */
+  saveText(sha256: string, text: string): void;
+  /** Ledger verified/<id>.json, once its texts are saved, then removes out/<id>.rejected.json. */
+  saveVerified(record: Verified): void;
   /** From the ledger only. */
   verified(id: string): Verified | undefined;
   /** Sorted. */

@@ -119,7 +119,7 @@ Réponse (`in/<id>.answer.json`), objet strict :
 ```
 
 - Une affirmation a au moins une source. `claims` et `not_found` ne sont pas vides tous les deux : « aucune publication ne l'établit » est une réponse valide, et elle se vérifie comme les autres.
-- `text` est le nom d'un fichier de `in/` : `^[A-Za-z0-9._-]{1,120}\.txt$`, fichier ordinaire (ni lien symbolique ni lien physique), que l’hôte peut tenir. Ce que l’hôte tient suit sa mémoire (`tools/evidence/src/infrastructure/room.ts`) : pour un texte, le tiers de la mémoire libre ; pour une réponse, le soixante-quatrième du tas de V8, que l’opérateur règle par `--max-old-space-size` ; jamais plus qu’un texte de Node (`buffer.constants.MAX_STRING_LENGTH`, 512 Mio).
+- `text` est le nom d'un fichier de `in/` : `^[A-Za-z0-9._-]{1,120}\.txt$`, fichier ordinaire (ni lien symbolique ni lien physique), que l’hôte peut tenir. Ce que l’hôte tient suit sa mémoire (`tools/evidence/src/infrastructure/room.ts`) : pour un texte, le tiers de la mémoire libre ; pour une réponse, le soixante-quatrième de ce qui reste au tas de V8, que l’opérateur règle par `--max-old-space-size` ; jamais plus qu’un texte de Node (`buffer.constants.MAX_STRING_LENGTH`, 512 Mio).
 
 Le schéma JSON de la réponse (`answer.schema.json`, dans le skill) est généré du contrat zod ; un scénario compare les deux.
 
@@ -143,7 +143,7 @@ Pour chaque source, dans cet ordre ; tous les refus d'une réponse sont rendus e
 | `TEXT_NOT_OF_DOI` | le texte fourni ne contient pas le titre du registre | recherche normalisée |
 | `QUOTE_ABSENT` | le passage n'est pas dans le texte fourni | recherche après normalisation des blancs |
 
-Normalisations. Titre : balises retirées, NFKC, minuscules (le sigma final et l’autre n’en font qu’un), lettres et chiffres seuls. Passage et texte : NFKC, suites de blancs réduites à une espace, casse conservée. Un texte est lu une fois par réponse, quel que soit le nombre de ses citations, et normalisé par morceaux de 64 Kio : sa taille ne pèse pas sur le tas.
+Normalisations. Titre : balises retirées, NFKC, minuscules (le sigma final et l’autre n’en font qu’un), lettres et chiffres seuls. Passage et texte : NFKC, suites de blancs réduites à une espace, casse conservée. L’hôte ne tient qu’un texte à la fois, normalisé par morceaux de 64 Kio : il le lit pour son empreinte, puis pour le juger, puis pour le garder, quel que soit le nombre de ses citations. Un texte dont l’empreinte a changé entre deux lectures diffère la réponse.
 
 Une liste fausse d’un bout à l’autre donne une ligne par sorte d’erreur, avec le rang de la première et le compte des autres.
 

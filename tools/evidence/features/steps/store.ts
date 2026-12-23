@@ -149,11 +149,17 @@ Given('Science has supplied the text {string} as {string}', function (name: stri
 });
 
 Then('the evidence source text {string} reads {string}', function (name: string, text: string) {
-  assert.equal(harness(this).store.sourceText(name), text);
+  assert.equal(
+    harness(this).store.sourceText(name, (found) => found),
+    text,
+  );
 });
 
 Then('the evidence source text {string} is absent', function (name: string) {
-  assert.equal(harness(this).store.sourceText(name), undefined);
+  assert.equal(
+    harness(this).store.sourceText(name, (found) => found),
+    undefined,
+  );
 });
 
 When('the evidence rejection {string} is saved', function (id: string) {
@@ -169,13 +175,10 @@ Then('the evidence rejection {string} is absent', function (id: string) {
 });
 
 When('the evidence record {string} is verified with its text', function (id: string) {
-  harness(this).store.saveVerified(
-    verifiedOf(id),
-    new Map([
-      [SHA, 'the full text'],
-      [OTHER_SHA, 'another text'],
-    ]),
-  );
+  const { store } = harness(this);
+  store.saveText(SHA, 'the full text');
+  store.saveText(OTHER_SHA, 'another text');
+  store.saveVerified(verifiedOf(id));
 });
 
 Then('the evidence verified record {string} is read back', function (id: string) {

@@ -121,3 +121,12 @@ Feature: The reasons to refuse a source
       | 131040 |
       | 131072 |
       | 300000 |
+
+  Scenario Outline: what is kept of a piece is as long as the longest form looked for
+    Then of "<read>" read for the forms "<forms>", the evidence keeps the end "<end>"
+
+    Examples:
+      | read   | forms   | end    |
+      | abcdef | x,xyz,y | def    |
+      | abcdef | x       | f      |
+      | ab     | xyz     | ab     |

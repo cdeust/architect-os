@@ -28,8 +28,8 @@ export class InMemoryStore implements Store {
   answer(id: string): string | undefined {
     return this.answers.get(id);
   }
-  sourceText(name: string): string | undefined {
-    return this.sources.get(name);
+  sourceText<Found>(name: string, read: (text: string | undefined) => Found): Found {
+    return read(this.sources.get(name));
   }
   rejection(id: string): Rejection | undefined {
     return this.rejections.get(id);
@@ -37,8 +37,10 @@ export class InMemoryStore implements Store {
   saveRejection(rejection: Rejection): void {
     this.rejections.set(rejection.id, rejection);
   }
-  saveVerified(record: Verified, texts: ReadonlyMap<string, string>): void {
-    for (const [sha256, text] of texts) this.ledgerSources.set(sha256, text);
+  saveText(sha256: string, text: string): void {
+    this.ledgerSources.set(sha256, text);
+  }
+  saveVerified(record: Verified): void {
     this.verifiedRecords.set(record.id, record);
     this.rejections.delete(record.id);
   }

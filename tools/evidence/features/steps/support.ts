@@ -16,7 +16,10 @@ export const When = CucumberWhen<EvidenceWorld>;
 export const Then = CucumberThen<EvidenceWorld>;
 
 /** What this process can hold, as the command measures it. */
-export const ROOM = roomOf(() => process.availableMemory(), getHeapStatistics().heap_size_limit);
+export const ROOM = roomOf(
+  () => process.availableMemory(),
+  () => getHeapStatistics().heap_size_limit,
+);
 
 export const FIXTURES = fileURLToPath(new URL('../../fixtures/', import.meta.url));
 

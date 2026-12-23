@@ -1,5 +1,6 @@
 import { constants } from 'node:buffer';
 import { z } from 'zod';
+import { registryAnswer } from '../domain/decide.js';
 import type { Lookup, Registry } from '../domain/ports.js';
 
 // The shape of the CSL JSON of doi.org, recorded in fixtures/doi-org/ (docs/design/evidence-desk.md §5).
@@ -38,6 +39,15 @@ async function readLimited(
   return Buffer.concat(chunks);
 }
 
+type Found = Extract<Lookup, { kind: 'found' }>;
+
+/** What an address gave: the record of an article, or why there is none. */
+interface Reply {
+  readonly status?: number;
+  readonly detail?: string;
+  readonly found?: Found;
+}
+
 export class DoiOrgRegistry implements Registry {
   /**
    * `timeout` is `AbortSignal.timeout`, injected so that the limit can be seen. It covers the body too: a registry that
@@ -52,7 +62,17 @@ export class DoiOrgRegistry implements Registry {
 
   async lookup(doi: string): Promise<Lookup> {
     const address = addressOf(doi);
-    if (address === undefined) return { kind: 'unknown' };
+    const { status, detail, found }: Reply = address === undefined ? {} : await this.ask(address);
+    const kind = registryAnswer({
+      askable: address !== undefined,
+      absent: status === 404,
+      titled: found !== undefined,
+    });
+    if (kind === 'unavailable') return { kind, detail: detail as string };
+    return kind === 'found' ? (found as Found) : { kind };
+  }
+
+  private async ask(address: string): Promise<Reply> {
     let bytes: Buffer | undefined;
     try {
       const response = await this.fetchUrl(address, {
@@ -63,37 +83,36 @@ export class DoiOrgRegistry implements Registry {
         },
         signal: this.timeout(TIMEOUT_MS),
       });
-      if (response.status !== 200) {
+      const { status } = response;
+      if (status !== 200) {
         // The status says it all: the transfer ends here, and a body that breaks changes nothing.
         await response.body?.cancel().catch(() => undefined);
-        return response.status === 404
-          ? { kind: 'unknown' }
-          : { kind: 'unavailable', detail: `status ${response.status}` };
+        return { status, detail: `status ${status}` };
       }
       bytes = await readLimited(response.body, this.longest);
     } catch (error) {
-      return { kind: 'unavailable', detail: `fetch failed: ${String(error)}` };
+      return { detail: `fetch failed: ${String(error)}` };
     }
-    if (bytes === undefined)
-      return { kind: 'unavailable', detail: `body is larger than ${this.longest} bytes` };
+    if (bytes === undefined) return { detail: `body is larger than ${this.longest} bytes` };
     let body: unknown;
     try {
       body = JSON.parse(bytes.toString('utf8'));
     } catch {
-      return { kind: 'unavailable', detail: 'body is not JSON' };
+      return { detail: 'body is not JSON' };
     }
     const record = z.looseObject({}).safeParse(body);
     const fields: Record<string, unknown> = record.success ? record.data : {};
     const title = TITLE.safeParse(fields['title']);
-    if (!title.success)
-      return { kind: 'unavailable', detail: 'title is missing or holds no letter or digit' };
+    if (!title.success) return { detail: 'title is missing or holds no letter or digit' };
     const issued = ISSUED.safeParse(fields['issued']);
     const updatedBy = fields['updated-by'];
     return {
-      kind: 'found',
-      title: title.data,
-      year: issued.success ? issued.data['date-parts'][0][0] : null,
-      retracted: Array.isArray(updatedBy) && updatedBy.some((entry) => RETRACTION.safeParse(entry).success),
+      found: {
+        kind: 'found',
+        title: title.data,
+        year: issued.success ? issued.data['date-parts'][0][0] : null,
+        retracted: Array.isArray(updatedBy) && updatedBy.some((entry) => RETRACTION.safeParse(entry).success),
+      },
     };
   }
 }

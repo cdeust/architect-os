@@ -44,6 +44,7 @@ Feature: The two normalisations
       | a tag that nothing closes            | title   | ab<i>cd< ef                   | abcdef                  | 3    |
       | a mark that follows a tag            | title   | abce<i></i>\u0301fgh          | abcéfgh                 | 4    |
       | a mark at the edge of a piece        | passage | abce\u0301 fgh                | abcé fgh                | 4    |
+      | marks at the edge of a piece         | title   | abe\u0301\u0301xyz           | abéxyz                  | 4    |
       | a syllable at the edge of a piece    | passage | abc\u1100\u1161 d             | abc\uac00 d             | 4    |
       | a capital sigma before a letter      | title   | \u0391\u03a3b c                | ασbc                    | 2    |
       | a capital sigma that ends a word     | title   | \u0391\u03a3 b c               | ασbc                    | 2    |
@@ -51,6 +52,9 @@ Feature: The two normalisations
       | blanks at both ends                  | passage | \u0020\u0020\u0020ab\u0020\u0020\u0020 | \u0020ab\u0020 | 2 |
       | Han without any ASCII                | passage | \u8c61\u8c61\u8c61\u304b\u3099\u8c61\u8c61  | \u8c61\u8c61\u8c61\u304c\u8c61\u8c61 | 4 |
       | letters that no piece may start with | passage | \u0436\u0436\u0436\u0436\u0436\u0436\u0436 | \u0436\u0436\u0436\u0436\u0436\u0436\u0436 | 2 |
+
+  Scenario: a text of several pieces has one form
+    Then a title and a passage of 50000 times "Ab  " have the forms of 50000 times "ab" and "Ab "
 
   Scenario: a piece starts where nothing composes with what is before it, in the Unicode of this Node
     Then no character a piece may start with composes with what is before it

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { checkSource, readText } from '../../src/domain/check.js';
+import { checkSource, endOf, readText } from '../../src/domain/check.js';
 import type { Source } from '../../src/domain/contract.js';
 import type { Lookup } from '../../src/domain/ports.js';
 import { Given, Then, When } from './support.js';
@@ -54,3 +54,10 @@ Then('the evidence reasons are:', function (table: { hashes(): { code: string; d
 Then('the evidence source has no reason', function () {
   assert.deepEqual(this.state['reasons'], []);
 });
+
+Then(
+  'of {string} read for the forms {string}, the evidence keeps the end {string}',
+  function (read: string, forms: string, end: string) {
+    assert.equal(endOf(read, forms.split(',')), end);
+  },
+);

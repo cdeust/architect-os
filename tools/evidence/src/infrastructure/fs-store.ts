@@ -176,8 +176,10 @@ export class FsStore implements Store {
   answer(id: string): string | undefined {
     return this.read(this.in, id, '.answer.json');
   }
-  sourceText(name: string): string | undefined {
-    return SOURCE_TEXT_NAME.test(name) ? this.readFile(join(this.in, name), this.room.text()) : undefined;
+  sourceText<Found>(name: string, read: (text: string | undefined) => Found): Found {
+    return read(
+      SOURCE_TEXT_NAME.test(name) ? this.readFile(join(this.in, name), this.room.text()) : undefined,
+    );
   }
   rejection(id: string): Rejection | undefined {
     return parseRejection(this.read(this.out, id, '.rejected.json'));
@@ -185,8 +187,10 @@ export class FsStore implements Store {
   saveRejection(rejection: Rejection): void {
     this.write(join(this.out, `${rejection.id}.rejected.json`), json(rejection));
   }
-  saveVerified(record: Verified, texts: ReadonlyMap<string, string>): void {
-    for (const [sha256, text] of texts) this.write(join(this.ledgerSources, `${sha256}.txt`), text);
+  saveText(sha256: string, text: string): void {
+    this.write(join(this.ledgerSources, `${sha256}.txt`), text);
+  }
+  saveVerified(record: Verified): void {
     this.write(join(this.verifiedDir, `${record.id}.json`), json(record));
     // The record is written before the rejection goes: if `out/<id>.rejected.json` is a directory, `unlinkSync` throws
     // (EISDIR, EPERM on some platforms) and the error propagates, with the verified record already in the ledger. The

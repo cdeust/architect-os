@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { inspect } from 'node:util';
 import { ask, type Asked } from '../../src/application/ask.js';
 import { verify, type VerifyReport } from '../../src/application/verify.js';
 import type { Lookup, Registry } from '../../src/domain/ports.js';
@@ -15,9 +16,23 @@ const QUOTE = 'participants answered more comprehension questions correctly';
 class DeskStore extends InMemoryStore {
   readonly unreadable = new Set<string>();
   readonly read: string[] = [];
-  override sourceText(name: string): string | undefined {
+  /** What Science writes while the host verifies: a text, and after how many reads it replaces the first. */
+  replaced: { name: string; text: string; after: number } | undefined;
+  private held = 0;
+  mostHeld = 0;
+  override sourceText<Found>(name: string, read: (text: string | undefined) => Found): Found {
+    const { replaced } = this;
+    if (replaced?.after === this.read.length) super.putSource(replaced.name, replaced.text);
     this.read.push(name);
-    return super.sourceText(name);
+    return super.sourceText(name, (text) => {
+      this.held += 1;
+      this.mostHeld = Math.max(this.mostHeld, this.held);
+      const found = read(text);
+      // A text that is in what its reader gave back is not let go.
+      const kept = inspect(found, { depth: null, maxStringLength: null }).includes(text ?? '\0');
+      if (!kept) this.held -= 1;
+      return found;
+    });
   }
   override answer(id: string): string | undefined {
     return this.unreadable.has(id) ? undefined : super.answer(id);
@@ -216,9 +231,18 @@ Then('the registry was asked for {string}', function (list: string) {
   assert.deepEqual(scene(this).registry.calls, ids(list));
 });
 
-Then('the texts of the desk were read once each: {string}', function (list: string) {
-  assert.deepEqual(scene(this).store.read, ids(list));
+Then('the texts of the desk were read in turn, one held at a time: {string}', function (list: string) {
+  const { store } = scene(this);
+  assert.deepEqual(store.read, ids(list));
+  assert.equal(store.mostHeld, 1);
 });
+
+Given(
+  'Science replaces the text {string} by {string} once the host has read {int} texts',
+  function (name: string, text: string, after: number) {
+    scene(this).store.replaced = { name, text, after };
+  },
+);
 
 Then('the registry never had two lookups in flight', function () {
   assert.equal(scene(this).registry.maxInFlight, 1);

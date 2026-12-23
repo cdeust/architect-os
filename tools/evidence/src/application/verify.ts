@@ -1,8 +1,10 @@
 import { checkSource, readText } from '../domain/check.js';
+import { afterRegistry, answerRefusals, beforeRegistry } from '../domain/decide.js';
 import {
   parseAnswer,
   type Answer,
   type Parsed,
+  type Question,
   type Rejection,
   type Source,
   type Verified,
@@ -23,7 +25,7 @@ export interface VerifyReport {
   verified: string[];
   /** Rejected now, whether the rejection is new or unchanged. */
   rejected: string[];
-  /** The registry was unreachable: nothing was written, the next run takes them again. */
+  /** The registry was unreachable, or a text changed while it was judged: the next run takes them again. */
   deferred: string[];
   /** Asked, not verified, and without an answer file. */
   pending: string[];
@@ -31,9 +33,20 @@ export interface VerifyReport {
 
 type Reasons = Rejection['reasons'];
 type Reachable = Exclude<Lookup, { kind: 'unavailable' }>;
-type Found = Extract<Lookup, { kind: 'found' }>;
+type FoundLookup = Extract<Lookup, { kind: 'found' }>;
 
 const MISSING = 'not a plain file, or too large to read';
+
+/** The sources of an answer, by the text they cite. */
+function citations(sources: readonly Source[]): Map<string, Source[]> {
+  const citing = new Map<string, Source[]>();
+  for (const source of sources) {
+    const group = citing.get(source.text);
+    if (group === undefined) citing.set(source.text, [source]);
+    else group.push(source);
+  }
+  return citing;
+}
 
 /**
  * Every answer of the desk whose question is not verified yet, in the order of the store (docs/design/evidence-desk.md
@@ -62,102 +75,97 @@ export async function verify(deps: VerifyDependencies): Promise<VerifyReport> {
     const raw = store.answer(id);
     const parsed: Parsed<Answer> = raw === undefined ? { ok: false, issues: MISSING } : parseAnswer(raw);
     const sources = parsed.ok ? parsed.value.claims.flatMap((claim) => claim.sources) : [];
-    // Each text is read once, whatever the number of its sources. It belongs to the fingerprint of the answer: a
-    // rejection repaired by replacing a text alone, the answer untouched, is looked at again.
-    const citing = new Map<string, Source[]>();
-    for (const source of sources) {
-      const group = citing.get(source.text);
-      if (group === undefined) citing.set(source.text, [source]);
-      else group.push(source);
-    }
-    const texts = new Map(
-      [...citing.keys()].map((name) => {
-        const text = store.sourceText(name);
-        return [name, { text, hash: sha256(text ?? '') }];
-      }),
-    );
-    const textOf = (name: string) => texts.get(name) as { text: string | undefined; hash: string };
-    const fingerprint = sha256([raw ?? '', ...sources.map(({ text }) => textOf(text).hash)].join('\n'));
-    if (store.rejection(id)?.answer_sha256 === fingerprint) {
-      rejected.push(id);
-      continue;
-    }
+    const citing = citations(sources);
+    const names = [...citing.keys()];
+    // A text belongs to the fingerprint of the answer: a rejection repaired by replacing a text alone, the answer
+    // untouched, is looked at again. Each text is let go before the next is read.
+    const hashes = new Map(names.map((name) => [name, store.sourceText(name, (text = '') => sha256(text))]));
+    const hashOf = (name: string) => hashes.get(name) as string;
+    const fingerprint = sha256([raw ?? '', ...sources.map(({ text }) => hashOf(text))].join('\n'));
 
     const question = store.question(id);
-    if (!parsed.ok || parsed.value.id !== id || question === undefined) {
-      const reasons: Reasons = [];
-      const whole = (code: Reasons[number]['code'], detail: string): void => {
-        reasons.push({ code, claim: null, source: null, detail });
-      };
-      if (!parsed.ok) whole('ANSWER_INVALID', parsed.issues);
-      else if (parsed.value.id !== id) whole('ANSWER_ID_MISMATCH', `the answer is for ${parsed.value.id}`);
-      if (question === undefined) whole('QUESTION_UNKNOWN', `${id} was never asked`);
-      reject(id, fingerprint, reasons);
-      continue;
-    }
+    const details: Partial<Record<Reasons[number]['code'], string>> = {
+      ANSWER_INVALID: parsed.ok ? '' : parsed.issues,
+      ANSWER_ID_MISMATCH: `the answer is for ${parsed.ok ? parsed.value.id : ''}`,
+      QUESTION_UNKNOWN: `${id} was never asked`,
+    };
+    const whole: Reasons = answerRefusals({
+      valid: parsed.ok,
+      ownId: parsed.ok && parsed.value.id === id,
+      asked: question !== undefined,
+    }).map((code) => ({ code, claim: null, source: null, detail: details[code] as string }));
+    const before = beforeRegistry({
+      rejectedAsIs: store.rejection(id)?.answer_sha256 === fingerprint,
+      refused: whole.length > 0,
+    });
+    if (before === 'kept') rejected.push(id);
+    if (before === 'rejected') reject(id, fingerprint, whole);
+    if (before !== 'asked') continue;
 
-    const { claims, not_found } = parsed.value;
+    // Nothing refused the answer whole: it was parsed, and its question is in the ledger.
+    const { claims, not_found } = (parsed as Extract<typeof parsed, { ok: true }>).value;
     for (const { doi } of sources) {
       if (!lookups.has(doi)) lookups.set(doi, await registry.lookup(doi));
     }
     const lookupOf = (doi: string): Lookup => lookups.get(doi) as Lookup;
-    if (sources.some(({ doi }) => lookupOf(doi).kind === 'unavailable')) {
-      deferred.push(id);
-      continue;
+    const reached = sources.every(({ doi }) => lookupOf(doi).kind !== 'unavailable');
+    // The titles come from the registry, so each text is read again to be judged, then once more to be kept.
+    let sameTexts = true;
+    const again = <Found>(name: string, use: (text: string | undefined) => Found): Found | undefined =>
+      store.sourceText(name, (text) => {
+        if (sha256(text ?? '') === hashOf(name)) return use(text);
+        sameTexts = false;
+        return undefined;
+      });
+    const reasons: Reasons = [];
+    if (reached) {
+      const held = new Map(
+        [...citing].map(([name, group]) => {
+          const titles = group
+            .map(({ doi }) => lookupOf(doi))
+            .filter((lookup) => lookup.kind === 'found')
+            .map(({ title }) => title);
+          const quotes = group.map(({ quote }) => quote);
+          return [
+            name,
+            again(name, (text) => (text === undefined ? undefined : readText(text, titles, quotes))),
+          ];
+        }),
+      );
+      claims.forEach((claim, claimRank) =>
+        claim.sources.forEach((source, sourceRank) => {
+          for (const { code, detail } of checkSource(
+            source,
+            lookupOf(source.doi) as Reachable,
+            held.get(source.text),
+          ))
+            reasons.push({ code, claim: claimRank, source: sourceRank, detail });
+        }),
+      );
     }
+    const fate = () => afterRegistry({ answered: reached, sameTexts, sound: reasons.length === 0 });
+    if (fate() === 'verified')
+      for (const name of names) again(name, (text) => store.saveText(hashOf(name), text as string));
+    const after = fate();
+    if (after === 'deferred') deferred.push(id);
+    if (after === 'rejected') reject(id, fingerprint, reasons);
+    if (after !== 'verified') continue;
 
-    const held = new Map(
-      [...citing].map(([name, group]) => {
-        const titles = group
-          .map(({ doi }) => lookupOf(doi))
-          .flatMap((it) => (it.kind === 'found' ? it.title : []));
-        const { text } = textOf(name);
-        const quotes = group.map(({ quote }) => quote);
-        return [name, text === undefined ? undefined : readText(text, titles, quotes)];
-      }),
-    );
-    const checked = claims.map((claim, claimRank) => ({
-      statement: claim.statement,
-      sources: claim.sources.map((source, sourceRank) => ({
-        source,
-        claimRank,
-        sourceRank,
-        lookup: lookupOf(source.doi) as Reachable,
-      })),
-    }));
-    const flat = checked.flatMap((claim) => claim.sources);
-    const reasons: Reasons = flat.flatMap(({ source, claimRank, sourceRank, lookup }) =>
-      checkSource(source, lookup, held.get(source.text)).map(({ code, detail }) => ({
-        code,
-        claim: claimRank,
-        source: sourceRank,
-        detail,
-      })),
-    );
-    if (reasons.length > 0) {
-      reject(id, fingerprint, reasons);
-      continue;
-    }
-
-    // No reason: every lookup is a `found` and every text is present.
-    const proofs = new Map<string, string>();
     const record: Verified = {
       id,
-      question: question.question,
+      question: (question as Question).question,
       verified_at: clock().toISOString(),
       level: 'quote_in_supplied_text',
-      claims: checked.map((claim) => ({
+      claims: claims.map((claim) => ({
         statement: claim.statement,
-        sources: claim.sources.map(({ source, lookup }) => {
-          const { title, year } = lookup as Found;
-          const { text, hash } = textOf(source.text);
-          proofs.set(hash, text as string);
-          return { doi: source.doi, title, year, quote: source.quote, text_sha256: hash };
+        sources: claim.sources.map(({ doi, quote, text }) => {
+          const { title, year } = lookupOf(doi) as FoundLookup;
+          return { doi, title, year, quote, text_sha256: hashOf(text) };
         }),
       })),
       not_found,
     };
-    store.saveVerified(record, proofs);
+    store.saveVerified(record);
     verified.push(id);
   }
 
