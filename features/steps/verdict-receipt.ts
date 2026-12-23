@@ -637,6 +637,11 @@ const ISOLATED: [string, string][] = [
  * the same tree does not require the receipt; no other key `continue-on-error` is in the file.
  */
 function assertTimes(review: string, policy: ReceiptPolicy): void {
+  assert.equal(
+    typeof policy.reviewRequired,
+    'boolean',
+    'the resolver does not say whether it requires the receipt',
+  );
   const observed = !policy.reviewRequired;
   const isolations = ISOLATED.map(([job, name]) => stepOf(review, job, name)['continue-on-error']);
   assert.deepEqual(
