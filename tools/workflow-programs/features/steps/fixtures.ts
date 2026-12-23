@@ -200,6 +200,12 @@ export interface Scenario {
 }
 
 export const gateWoken = (): unknown => ({ repository: { full_name: 'o/r' }, workflow_run: gateRun() });
+/** A new run of the file, for the run that woke an earlier one: what GitHub gives a dispatch, its input a text. */
+export const askedAgain = (run: unknown): unknown => ({
+  repository: { full_name: 'o/r' },
+  ref: 'refs/heads/main',
+  inputs: { run },
+});
 export const reviewWoken = (): unknown => ({
   repository: { full_name: 'o/r' },
   workflow_run: { id: 12, event: 'workflow_run' },
@@ -237,6 +243,7 @@ export function baseScenario(): Scenario {
       HEAD_SHA: HEAD,
       DECISION: 'approve',
       REVIEW: '12/1',
+      RUN_SURFACE: JSON.stringify(SURFACE),
       PROVED_SURFACE: JSON.stringify(SURFACE),
       MAIN_SURFACE: JSON.stringify(SURFACE),
       MERGED_SURFACE: JSON.stringify(SURFACE),

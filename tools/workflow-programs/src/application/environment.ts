@@ -36,8 +36,9 @@ export const headOf = (environment: Environment): string =>
 export const testedOf = (environment: Environment): string =>
   checked(environment, 'TESTED_SHA', SHA, 'invalid tested SHA');
 
-/** What decides at the commit that the gate proved, in its receipt; on main as it is now; and after the merge. */
+/** What decides at the commit this run is of; at the one the gate proved, in its receipt; on main now; after the merge. */
 export const surfacesOf = (environment: Environment) => ({
+  run: checked(environment, 'RUN_SURFACE', SURFACE, 'invalid surface of this run'),
   proved: checked(environment, 'PROVED_SURFACE', SURFACE, 'invalid proved surface'),
   main: checked(environment, 'MAIN_SURFACE', SURFACE, 'invalid surface of main'),
   /** Empty when the head conflicts with main. */

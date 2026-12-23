@@ -73,7 +73,7 @@ When(
       asked,
       read: dependencies.read(file),
       written,
-      decided: dependencies.decide('merge', { is_judged: false, is_mains: false }),
+      decided: dependencies.decide('merge', { is_current: true, is_judged: false, is_mains: false }),
       verified: await dependencies.verifier.verify('{}', 'id', 'type'),
       repository: (JSON.parse(readFileSync(join(directory, 'record.json'), 'utf8')) as { argv: string[] })
         .argv[4],

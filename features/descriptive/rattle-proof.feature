@@ -239,6 +239,7 @@ Feature: The decisions of rattle/ are proved in the gate, and a table that is no
       | that does not run for a change of what judges                   |
       | that judges with the files of the judged commit                 |
       | that judges with the files of a branch                          |
+      | that goes on without the commit of its own file                 |
       | that names its record by the script of the judged commit        |
       | that proves by the script of the judged commit                  |
       | that gives the token to the programs of the judged commit       |
