@@ -27,20 +27,20 @@ export function lookAnswer(facts: {
   return facts.several ? 'one' : 'all';
 }
 
-/** What is known of some scenarios that ran on a mutant, by yes or no. A run not made yet is a no. */
+/** What is known of some scenarios that ran on a mutant, by yes or no. A run not made yet says nothing: it is a no. */
 export interface TrialFacts {
   /** Every one passed on the mutant. */
   readonly passes: boolean;
   /** A step failed there, by an assertion or a throw: not a run that broke, which a broken machine gives too. */
   readonly failed: boolean;
   /** The same scenarios ran on the original. */
-  readonly controlled: boolean;
+  readonly controlled?: boolean;
   /** They passed there. */
-  readonly sound: boolean;
+  readonly sound?: boolean;
   /** They ran on the original once more, after the mutant. */
-  readonly rechecked: boolean;
+  readonly rechecked?: boolean;
   /** They passed there again. */
-  readonly stillSound: boolean;
+  readonly stillSound?: boolean;
 }
 
 /** What these runs prove of the mutant, or the run that is missing: the decision alone (journal 427). */

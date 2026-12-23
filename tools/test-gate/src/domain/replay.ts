@@ -45,20 +45,11 @@ export interface RunResult {
 const PASSED = 'PASSED';
 const FAILED = 'FAILED';
 
-export interface FailureWitness {
-  readonly location: string;
-  readonly pickle: string;
-  readonly step: number;
-  readonly name: string;
-}
-
-const isGherkinStep = ({ name }: { name: string }) => name.startsWith('step « ');
-
-/** Messages distinguish Gherkin steps from hooks. A candidate is useful only with a complete, admitted run. */
-export function failureWitness(
-  result: RunResult,
-  locations: readonly (string | null)[],
-): FailureWitness | undefined {
+/**
+ * The scenario a complete, admitted run failed in: one of its steps failed, and no hook did. Undefined when the run does not
+ * say so.
+ */
+export function failureWitness(result: RunResult, locations: readonly (string | null)[]): string | undefined {
   const { run } = result;
   if (
     result.timedOut ||
@@ -79,11 +70,7 @@ export function failureWitness(
     )
       continue;
     if (attempt.steps.some(({ name, status }) => name.startsWith('hook ') && status !== PASSED)) continue;
-    const failed = attempt.steps.findIndex(({ status }) => status !== PASSED);
-    const outcome = attempt.steps[failed];
-    if (outcome?.status !== FAILED || !isGherkinStep(outcome)) continue;
-    const step = attempt.steps.slice(0, failed).filter(isGherkinStep).length;
-    return { location, pickle: pickle.id, step, name: outcome.name };
+    if (attempt.steps.find(({ status }) => status !== PASSED)?.status === FAILED) return location;
   }
   return undefined;
 }

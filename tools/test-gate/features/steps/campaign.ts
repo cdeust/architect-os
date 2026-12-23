@@ -139,7 +139,7 @@ class ModelRunner implements Runner {
     const ended = (result: RunResult, elapsed: number): Timed => {
       this.clock += elapsed;
       const witness = failed && (discover || tests.length === 1) ? failureWitness(result, tests) : undefined;
-      return { result, ms: elapsed, last, ...(witness === undefined ? {} : { witness }) };
+      return { result, ms: elapsed, last, witness };
     };
     for (const test of tests) {
       last = test;

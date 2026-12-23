@@ -62,10 +62,9 @@ export class MutantJudge {
       selected: selectionFailure === undefined,
       several: trial.scenarios.length > 1,
     });
-    if (next === 'passes') return { outcome: 'passes' };
     if (next === 'unproven') return broken(selectionFailure as string);
     if (next === 'one') {
-      const stopped = seen.witness?.location ?? seen.last ?? (trial.scenarios[0] as string);
+      const stopped = seen.witness ?? seen.last ?? (trial.scenarios[0] as string);
       const alone = await this.alone(trial, [stopped], limit);
       if (alone.outcome === 'detected') return alone;
     }
@@ -91,15 +90,8 @@ export class MutantJudge {
     ran: Timed,
   ): Promise<Finding> {
     const defect = defectOf(ran.result, scenarios.length);
-    let facts: TrialFacts = {
-      passes: defect === null,
-      failed: defect?.failed === true,
-      controlled: false,
-      sound: false,
-      rechecked: false,
-      stillSound: false,
-    };
-    let why = '';
+    let facts: TrialFacts = { passes: defect === null, failed: defect?.failed === true };
+    let why: string | undefined;
     if (trialAnswer(facts) === 'control') {
       const refused = defectOf((await this.control(trial, scenarios, limit)).result, scenarios.length);
       why = `témoin : ${refused?.why}`;
@@ -115,8 +107,8 @@ export class MutantJudge {
     }
     const outcome = trialAnswer(facts);
     if (outcome === 'passes') return { outcome };
-    if (outcome === 'unproven') return broken(why);
-    const failed = ran.witness === undefined ? null : [ran.witness.location];
+    if (outcome === 'unproven') return broken(why as string);
+    const failed = ran.witness === undefined ? null : [ran.witness];
     const how = ran.result.timedOut ? 'Timeout' : failed === null ? 'RuntimeError' : 'Killed';
     // A run that broke names no scenario; when it held one only, that one is it.
     return { outcome: 'detected', how, by: failed ?? (scenarios.length === 1 ? scenarios : []) };

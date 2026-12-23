@@ -144,11 +144,9 @@ async function laneCommand(checkout: Checkout, known: Known, lane: number): Prom
   if (lane > lanes) throw new Error(`premier regard : lot ${lane} sur ${lanes}`);
   const { jobMs, runnerRatio } = checkout.policy;
   const mutants = laneMutants(known, lane);
-  const { found } = await judging(checkout, known, laneOf(lane), {}, async (work) => {
-    const started = performance.now();
-    const within = () => performance.now() - started < jobMs * runnerRatio;
-    return [...(await work.looks(mutants, within))];
-  });
+  const { found } = await judging(checkout, known, laneOf(lane), {}, async (work) => [
+    ...(await work.looks(mutants, jobMs * runnerRatio)),
+  ]);
   checkout.job.out.write(`premier regard, lot ${lane} : ${found.length} mutant(s) sur ${mutants.length}\n`);
   return 0;
 }

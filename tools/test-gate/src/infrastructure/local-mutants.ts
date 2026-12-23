@@ -51,7 +51,7 @@ async function mutantsCommand(checkout: Checkout): Promise<number> {
   const known = knownFrom(plan, evidenceText(joinFirstRun(job.root, plan, [files])));
   const mutants = laneMutants(known, 1);
   const { canary, found } = await judging(checkout, known, JUDGED, {}, async (work) => {
-    const looked = await work.looks(mutants, () => true);
+    const looked = await work.looks(mutants, Infinity);
     const units = unitsAfter(known, looked, policy);
     const judged = [];
     for (const pieces of units) judged.push(await work.unit(pieces));

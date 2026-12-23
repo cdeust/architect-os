@@ -357,7 +357,7 @@ Then('the replay of the observed report records:', function (text: string) {
       ...(result.incomplete === undefined ? {} : { incomplete: result.incomplete }),
       ...(result.badExit === undefined ? {} : { badExit: result.badExit }),
       ...(failure === undefined ? {} : { failure }),
-      ...(Object.hasOwn(this.state['timed'] as Timed, 'witness') ? { witness: witness?.location } : {}),
+      ...(witness === undefined ? {} : { witness }),
     },
     JSON.parse(text),
   );
@@ -521,7 +521,7 @@ Then('the replay witness refuses malformed attempts, failing hooks and invalid s
   };
   const pickle = { id: 'runtime', pickleSteps: 1, attempts: [attempt] };
   const valid: RunResult = { timedOut: false, run: { pickles: [pickle], runHooks: [] } };
-  assert.deepEqual(failureWitness(valid, [location]), { location, pickle: 'runtime', step: 0, name });
+  assert.equal(failureWitness(valid, [location]), location);
   const withAttempts = (attempts: ExecutedPickle['attempts']): RunResult => ({
     timedOut: false,
     run: { pickles: [{ ...pickle, attempts }], runHooks: [] },
@@ -556,12 +556,7 @@ Then('the replay witness refuses malformed attempts, failing hooks and invalid s
   assert.equal(failureWitness(valid, [null]), undefined);
   const previous = { name: 'step « before the failure »', status: 'PASSED' };
   const later = { ...attempt, steps: [previous, ...attempt.steps] };
-  assert.deepEqual(failureWitness(withAttempts([later]), [location]), {
-    location,
-    pickle: 'runtime',
-    step: 1,
-    name,
-  });
+  assert.equal(failureWitness(withAttempts([later]), [location]), location);
 });
 
 Then(

@@ -438,7 +438,12 @@ const MACHINES: Record<string, (tests: readonly string[]) => RunResult> = {
 When('{string} runs on a machine where {}', LONG, async function (command: string, fault: string) {
   const own = campaign(this);
   const answer = MACHINES[fault] as (tests: readonly string[]) => RunResult;
-  own.runner.run = async (tests): Promise<Timed> => ({ result: answer(tests), ms: 1 });
+  own.runner.run = async (tests): Promise<Timed> => ({
+    result: answer(tests),
+    ms: 1,
+    witness: undefined,
+    last: undefined,
+  });
   own.runner.discover = own.runner.run;
   this.state['answer'] = await own.hosted(...command.split(' '));
 });

@@ -108,8 +108,7 @@ function scripted(scene: Pick<Scene, 'repo' | 'expected'>): Runner {
       const result = runOf(answers as string);
       // A confirmation runs one scenario: what fails there is that one.
       const at = run === 'confirmation' && answers === 'FAILED' ? tests[0] : stops;
-      const witness = { location: at as string, pickle: 'p', step: 0, name: 's' };
-      return { result, ms: Number(ms), ...(at ? { witness } : {}), ...(last ? { last } : {}) };
+      return { result, ms: Number(ms), witness: at || undefined, last: last || undefined };
     };
   return { run: answer(false), discover: answer(true) };
 }

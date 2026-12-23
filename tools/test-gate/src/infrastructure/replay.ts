@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { basename, extname, join, normalize } from 'node:path';
-import { failureWitness, type FailureWitness, type RunResult } from '../domain/replay.js';
+import { failureWitness, type RunResult } from '../domain/replay.js';
 import { parseCucumberReport } from './cucumber-report.js';
 
 const CUCUMBER = new URL('./replay-cucumber' + extname(fileURLToPath(import.meta.url)), import.meta.url).href;
@@ -29,9 +29,10 @@ export function sha256(text: string): string {
 export interface Timed {
   readonly result: RunResult;
   readonly ms: number;
-  readonly witness?: FailureWitness;
+  /** The scenario it failed in, when the run proves it (`failureWitness`). */
+  readonly witness: string | undefined;
   /** The last scenario the run started, when it started one: the one it was in when it was stopped. */
-  readonly last?: string;
+  readonly last: string | undefined;
 }
 
 /** What the gate needs of cucumber-js: the scenarios run to the end, or up to the first that fails. */
@@ -89,7 +90,8 @@ export class CucumberRunner implements Runner {
     const expected = new Set(tests);
     if (expected.size === 0 || expected.size !== tests.length || !tests.every(scenarioLocation)) {
       const failure = 'sélection de scénarios de rejeu invalide';
-      return { result: { run: { failure }, timedOut: false, selectionFailure: failure }, ms: 0 };
+      const result = { run: { failure }, timedOut: false, selectionFailure: failure };
+      return { result, ms: 0, witness: undefined, last: undefined };
     }
     this.runs++;
     const report = join(this.work, `run-${this.runs}.ndjson`);
@@ -187,7 +189,6 @@ export class CucumberRunner implements Runner {
       code === 1 && executionReport?.completed && (discover || tests.length === 1)
         ? failureWitness(result, executionReport.locations)
         : undefined;
-    const last = executionReport?.locations.at(-1);
-    return { result, ms, ...(witness === undefined ? {} : { witness }), ...(last ? { last } : {}) };
+    return { result, ms, witness, last: executionReport?.locations.at(-1) ?? undefined };
   }
 }

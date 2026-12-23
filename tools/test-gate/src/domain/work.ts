@@ -30,7 +30,8 @@ export interface WorkPolicy {
  */
 export function jobsFor(workMs: number, { jobMs, runners, maxJobs }: WorkPolicy): number {
   const filled = Math.ceil(workMs / jobMs);
-  const asked = filled <= runners ? filled : Math.ceil(filled / runners) * runners;
+  const rounds = Math.ceil(filled / runners);
+  const asked = rounds > 1 ? rounds * runners : filled;
   return Math.max(1, Math.min(maxJobs, asked));
 }
 
@@ -107,9 +108,9 @@ export function look(
   durations: Durations,
   policy: WorkPolicy,
 ): Look {
-  const component = componentOf(file);
-  const rank = (scenario: string) =>
-    (near.has(scenario) ? 0 : 2) + (component !== null && scenario.startsWith(component) ? 0 : 1);
+  // A file of no component is a component of its own: no scenario is in it.
+  const component = componentOf(file) ?? file;
+  const rank = (scenario: string) => (near.has(scenario) ? 0 : 2) + (scenario.startsWith(component) ? 0 : 1);
   const cost = (scenario: string) => durations.get(scenario) as number;
   const all = candidates(coverage, durations);
   const chosen = new Set<string>();
@@ -145,13 +146,12 @@ export function units<Mutant>(
 ): Remainder<Mutant>[][] {
   const cost = (scenario: string) => durations.get(scenario) as number;
   const starts = 3 * policy.runStartMs;
-  const work = remainders
-    .filter(({ scenarios }) => scenarios.length > 0)
-    .reduce((sum, { scenarios }) => sum + starts + recorded(scenarios, durations), 0);
+  const left = remainders.filter(({ scenarios }) => scenarios.length > 0);
+  const work = left.reduce((sum, { scenarios }) => sum + starts + recorded(scenarios, durations), 0);
   const share = work / jobsFor(work, policy);
   const jobs: Remainder<Mutant>[][] = [];
   let held = share;
-  for (const { mutant, scenarios } of remainders) {
+  for (const { mutant, scenarios } of left) {
     let part: string[] | null = null;
     for (const scenario of scenarios) {
       if (held >= share) {
@@ -166,7 +166,7 @@ export function units<Mutant>(
       part.push(scenario);
       held += cost(scenario);
     }
-    if (part !== null) held += starts;
+    held += starts;
   }
   return jobs;
 }

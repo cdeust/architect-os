@@ -99,13 +99,14 @@ export class MutantWork {
   }
 
   /**
-   * The first look at each of `mutants`, in order, while `within` holds. A mutant it does not reach has no finding and
+   * The first look at each of `mutants`, in order, until `limitMs` have passed. A mutant it does not reach has no finding and
    * goes whole to the units: a lane slower than its estimate leaves work, it does not grow.
    */
-  async looks(mutants: readonly PlannedMutant[], within: () => boolean): Promise<Findings> {
+  async looks(mutants: readonly PlannedMutant[], limitMs: number): Promise<Findings> {
     const found = new Map<string, Finding>();
+    const started = performance.now();
     for (const planned of mutants) {
-      if (!within()) break;
+      if (performance.now() - started >= limitMs) break;
       const { first } = lookAt(this.known, planned, this.policy);
       if (first.length > 0) found.set(planned.key, await this.trial(planned, first));
     }
