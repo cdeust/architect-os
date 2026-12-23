@@ -88,6 +88,11 @@ Feature: A planning run is as long as its document, and a limit of the account s
     When 3 requests are made at once and the first session fails
     Then the first request is refused with "SPEC_SESSION_REFUSED" and the 2 others are answered
 
+  Scenario: The one place of a machine serves every request made after the other
+    Given a Claude session that takes a moment, on a machine that holds 1
+    When 3 requests are made one after the other
+    Then never more than 1 session ran at once, and the 3 requests are answered in the order made
+
   Scenario Outline: A machine with <free> MiB free holds <sessions> sessions
     Then a machine with <free> MiB free holds <sessions> sessions
 

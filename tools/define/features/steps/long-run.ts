@@ -289,7 +289,7 @@ When('{int} requests are made at once and the first session fails', function (th
   return ask(machineOf(this), count);
 });
 Then(
-  'never more than {int} sessions ran at once, and the {int} requests are answered in the order made',
+  'never more than {int} session(s) ran at once, and the {int} requests are answered in the order made',
   function (this: World, places: number, count: number) {
     const { most, sessions, replies } = machineOf(this);
     assert.deepEqual([most, sessions], [places, count]);

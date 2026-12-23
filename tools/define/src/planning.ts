@@ -76,7 +76,7 @@ export async function runHostedDefine(
   reader: IntentReader,
   settings: DefineSettings,
   model: ClaudeModelDispatcher,
-  mode: 'start' | 'resume' = 'start',
+  mode: 'start' | 'resume',
 ) {
   return runHosted(node, specRoot, session, decision, reader, settings, model, { resume: mode === 'resume' });
 }

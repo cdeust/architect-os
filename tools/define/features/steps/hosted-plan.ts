@@ -7,7 +7,13 @@ import { INTENT_MAX_BYTES, type SpecHostAction } from '@architect-os/contracts';
 import * as planning from '../../src/planning.js';
 import { withStartupFixture, replacePinnedFixture, type PlanningWorld } from './planning-transport.js';
 import { fixture, passedProducer } from './spec-host-recovery.js';
-import { driveHostedPlan, driveHostedDefine, driveSpec } from '../../src/application/drive-spec.js';
+import {
+  driveHostedPlan,
+  driveHostedDefine,
+  driveSpec,
+  type SpecHost,
+} from '../../src/application/drive-spec.js';
+import type { HostedPlanSource } from '../../src/application/hosted-stage.js';
 
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 const json = (value: unknown) => JSON.stringify(value) + '\n';
@@ -57,7 +63,7 @@ Then<PlanningWorld>('the hosted entry binds the Define packet before reading the
       { define_grounding_sha256 },
     ]) {
       await assert.rejects(
-        planning.runHostedDefine(...args, { ...decision, ...invalid }, unread, p.config, model),
+        planning.runHostedDefine(...args, { ...decision, ...invalid }, unread, p.config, model, 'start'),
         { message: 'SPEC_GROUNDING_INVALID' },
       );
     }
@@ -68,6 +74,7 @@ Then<PlanningWorld>('the hosted entry binds the Define packet before reading the
       reader,
       p.config,
       model,
+      'start',
     );
     assert.equal(result.status, 'needs_attention');
     const start = JSON.parse(readFileSync(join(directory, 'spec-started'), 'utf8'));
@@ -372,32 +379,42 @@ Then<PlanningWorld>(
   },
 );
 
+/** One admitted job, whatever it is asked. */
+const hostedPlan = (
+  host: SpecHost,
+  request: unknown,
+  source: HostedPlanSource,
+  resume = false,
+  expected?: string,
+) =>
+  driveHostedPlan(host, request, source, resume, { binding: 'job', admission_sha256: sha('job') }, expected);
+
 Then('hosted Plan preserves the reviewed files and the original run through a lost projection', async () => {
   const { host, config, source, turns, files, run_id, sourceRun, projection } = exchange('lost');
-  await assert.rejects(driveHostedPlan(host, config, source), { message: 'lost projection' });
+  await assert.rejects(hostedPlan(host, config, source), { message: 'lost projection' });
   assert.equal(host.load()?.run_id, run_id);
   const saved = host.load()!;
   for (const history of [[], [{ ...saved.history.at(-1)!, phase: 'acknowledged' as const }]]) {
     host.save({ ...saved, history });
-    await assert.rejects(driveHostedPlan(host, config, source, true), {
+    await assert.rejects(hostedPlan(host, config, source, true), {
       message: 'SPEC_PLAN_PROJECTION_NOT_PENDING',
     });
   }
   host.save(saved);
-  await assert.rejects(driveHostedPlan(host, { ...config, request_size: 'tiny' }, source, true), {
+  await assert.rejects(hostedPlan(host, { ...config, request_size: 'tiny' }, source, true), {
     message: 'SPEC_RUN_JOURNAL_MISMATCH',
   });
   for (const other of [
     { ...source, define: source.define + ' ' },
     { ...source, review: source.review + ' ' },
   ]) {
-    await assert.rejects(driveHostedPlan(host, config, other, true), {
+    await assert.rejects(hostedPlan(host, config, other, true), {
       message: 'SPEC_RUN_JOURNAL_MISMATCH',
     });
   }
   await assert.rejects(driveHostedDefine(host, config, true), { message: 'SPEC_RUN_JOURNAL_MISMATCH' });
   await assert.rejects(driveSpec(host, config, true), { message: 'SPEC_RUN_JOURNAL_MISMATCH' });
-  assert.deepEqual(await driveHostedPlan(host, config, source, true), {
+  assert.deepEqual(await hostedPlan(host, config, source, true), {
     status: 'plan_reviewed',
     run_id: sourceRun,
     transport_run_id: run_id,
@@ -410,7 +427,7 @@ Then('hosted Plan preserves the reviewed files and the original run through a lo
 
 Then('hosted Plan stops at the failure of its producer', async () => {
   const { host, config, source, files, turns, run_id } = exchange('failed');
-  assert.deepEqual(await driveHostedPlan(host, config, source), {
+  assert.deepEqual(await hostedPlan(host, config, source), {
     status: 'failed',
     run_id,
     activity: { last_batch: 'none', reserved: 0, received: 0, account_refused: 0, receipt_refused: 0 },
@@ -418,14 +435,14 @@ Then('hosted Plan stops at the failure of its producer', async () => {
   });
   assert.deepEqual(turns, []);
   assert.equal(files.size, 0);
-  await assert.rejects(driveHostedPlan(host, config, source, true), {
+  await assert.rejects(hostedPlan(host, config, source, true), {
     message: 'SPEC_PLAN_PROJECTION_NOT_PENDING',
   });
 });
 
 Then('hosted Plan rejects {string} with {string}', async (change: string, code: string) => {
   const { host, config, source, files, started, turns } = exchange(change);
-  await assert.rejects(driveHostedPlan(host, config, source), { message: code });
+  await assert.rejects(hostedPlan(host, config, source), { message: code });
   assert.equal(files.size, 0);
   if (code === 'SPEC_PLAN_SOURCE_INVALID' || code === 'SPEC_PLAN_INPUT_REQUIRED') {
     assert.equal(started(), false);
@@ -438,13 +455,13 @@ Then('hosted Plan rejects {string} with {string}', async (change: string, code: 
 Then('hosted Plan requires independently verified Define grounding', async function () {
   const { host, config, source, started } = exchange('unexpected grounding');
   const digest = sha('grounding');
-  const run = (expected: string) => driveHostedPlan(host, config, source, false, undefined, expected);
+  const run = (expected: string) => hostedPlan(host, config, source, false, expected);
   await assert.rejects(run(sha('other')), /SPEC_PLAN_SOURCE_INVALID/);
   assert.equal(started(), false);
   assert.equal((await run(digest)).status, 'plan_reviewed');
   const missing = exchange('');
   await assert.rejects(
-    driveHostedPlan(missing.host, missing.config, missing.source, false, undefined, digest),
+    hostedPlan(missing.host, missing.config, missing.source, false, digest),
     /SPEC_PLAN_SOURCE_INVALID/,
   );
   assert.equal(missing.started(), false);

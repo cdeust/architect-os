@@ -320,7 +320,7 @@ async function dispatchBatch(
   const turns = action.invocations.map(async (invocation, index) => {
     if (answered.has(invocation.invocation_id)) return;
     const account = checked[index]!;
-    const response: Entry['receipts'][number] | undefined = await Promise.resolve()
+    const response: Entry['receipts'][number] = await Promise.resolve()
       .then(() => host.invoke(invocation, account))
       .then((reply) => {
         const receipt = { ...reply.route, session_id: reply.session_id };
@@ -341,10 +341,10 @@ async function dispatchBatch(
       .catch((error: unknown) => {
         if (!(error instanceof RunPaused))
           return { invocation_id: invocation.invocation_id, error: 'SPEC_NATIVE_RECEIPT_REFUSED' };
+        // Nothing is recorded: the turn waits.
         paused = error;
-        return undefined;
+        throw error;
       });
-    if (response === undefined) return;
     // Judged when it is recorded, in the same turn: every reply recorded before it, of this batch too, is compared.
     const recorded =
       'model_receipt' in response && servedAnotherModel(state, response.model_receipt)
@@ -454,7 +454,7 @@ export async function driveHostedPlan(
   request: unknown,
   { define, review }: HostedPlanSource,
   resume = false,
-  { binding, admission_sha256 }: { binding?: string; admission_sha256?: string } = {},
+  { binding, admission_sha256 }: { binding: string; admission_sha256: string },
   expectedGrounding?: string,
 ) {
   const config = specPlanningConfig.parse(request);
@@ -486,8 +486,8 @@ async function drive(
     | {
         stage: 'plan';
         source: HostedPlanSource;
-        binding: string | undefined;
-        admission_sha256: string | undefined;
+        binding: string;
+        admission_sha256: string;
         expectedGrounding: string | undefined;
       },
   answer?: SpecHostAnswer,
@@ -499,7 +499,7 @@ async function drive(
   const existing = host.load();
   if (Boolean(existing) !== resume || (existing && existing.config_sha256 !== digest))
     throw Error('SPEC_RUN_JOURNAL_MISMATCH');
-  if (stage === 'plan' && existing) {
+  if (input?.stage === 'plan' && existing) {
     // A Plan goes on in two cases. The model had become unavailable, for this runner or another one: only the turns that wait are
     // asked. Or, in the same admitted run, its pending terminal action is replayed: a different producer action fails the
     // pending digest check before authorization, model dispatch or submission.
@@ -509,7 +509,7 @@ async function drive(
         throw Error('SPEC_PLAN_PROJECTION_NOT_PENDING');
       if (existing.admission_sha256 !== admission_sha256) throw Error('SPEC_RUN_JOURNAL_MISMATCH');
     }
-    if (admission_sha256 !== undefined) existing.admission_sha256 = admission_sha256;
+    existing.admission_sha256 = input.admission_sha256;
   }
   const state: SpecHostJournal = existing ?? {
     version: 1,
