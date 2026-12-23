@@ -10,8 +10,8 @@ import { withInput } from '@architect-os/sandbox/child-input';
  * `git add` refuses.
  */
 
-/** The content of a file; the target of a link; the commit of a submodule. */
-export type Held = string | Buffer | { link: string } | { module: string };
+/** The content of a file, and of one that can be run; the target of a link; the commit of a submodule. */
+export type Held = string | Buffer | { program: string | Buffer } | { link: string } | { module: string };
 export type Tree = Record<string, Held>;
 export interface PullCase {
   base: Tree;
@@ -65,13 +65,23 @@ function git(cwd: string, args: string[], input?: string): Buffer {
 
 const isLink = (held: Held): held is { link: string } => typeof held === 'object' && 'link' in held;
 const isModule = (held: Held): held is { module: string } => typeof held === 'object' && 'module' in held;
+const isProgram = (held: Held): held is { program: string | Buffer } =>
+  typeof held === 'object' && 'program' in held;
+const contentOf = (held: Held): string | Buffer => {
+  if (isLink(held)) return held.link;
+  return isProgram(held) ? held.program : (held as string | Buffer);
+};
+const modeOf = (held: Held): string => {
+  if (isLink(held)) return '120000';
+  return isProgram(held) ? '100755' : '100644';
+};
 
 /** The blobs of a tree, written by one process whatever their number, by path. */
 function blobs(repository: string, scratch: string, tree: Tree): Map<string, string> {
   const files = Object.entries(tree).filter(([, held]) => !isModule(held));
   const names = files.map(([, held], rank) => {
     const file = join(scratch, `blob-${rank}`);
-    writeFileSync(file, isLink(held) ? held.link : (held as string | Buffer));
+    writeFileSync(file, contentOf(held));
     return `${file}\n`;
   });
   const ids = git(repository, ['hash-object', '-w', '--no-filters', '--stdin-paths'], names.join(''))
@@ -88,7 +98,7 @@ function treeOf(repository: string, tree: Tree, ids: Map<string, string>, under 
     const held = tree[path];
     if (held === undefined) return `040000 tree ${treeOf(repository, tree, ids, `${path}/`)}\t${name}`;
     if (isModule(held)) return `160000 commit ${held.module}\t${name}`;
-    return `${isLink(held) ? '120000' : '100644'} blob ${ids.get(path)!}\t${name}`;
+    return `${modeOf(held)} blob ${ids.get(path)!}\t${name}`;
   });
   return git(repository, ['mktree', '-z', '--missing'], entries.map((entry) => `${entry}\0`).join(''))
     .toString()

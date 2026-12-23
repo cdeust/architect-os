@@ -364,7 +364,7 @@ client --> gateway --> module (srt, MCP on stdio)      a data tool
 | `tools/test-gate/`    | The CI gate.                                                                                                                                                  |
 | `tools/evidence/`     | The evidence desk.                                                                                                                                            |
 | `tools/watch/`        | The watch of Anthropic.                                                                                                                                       |
-| `rattle/`             | The programs whose decisions are proved in Rattle, and the tables they print, which the recurring scan reads.                                                 |
+| `rattle/`             | The programs whose decisions are proved in Rattle, and the tables they print, which the recurring scan and the reviews read.                                                 |
 | `tools/define/`       | Drives Spec over MCP stdio and checks the Define handoff and independent review.                                                                              |
 | `tools/loop/`         | Checks the first-parent chain, PR approvals and merged paths, then identifies the next stage and its input SHA.                                               |
 | `tools/plan/`         | Verifies the Spec and Plan packages, previews one Step and materializes its inputs after explicit operator approval.                                          |

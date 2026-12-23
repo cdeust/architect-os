@@ -151,33 +151,26 @@ def set_wait(gh: Gh, repo: str, head: str, state: str, description: str) -> None
     )
 
 
-def decide(run: Record | None, limited: bool, wait: tuple[str, str] | None) -> Record:
-    """What to do for one head: rerun or not, and the status to write, if any."""
-    if run is None or run.get("status") != "completed":
-        return {"rerun": False, "status": None}
-    if run.get("conclusion") == "success":
-        # A review that ran after a wait clears the wait; otherwise nothing to say.
-        if wait is not None and wait[0] in ("pending", "failure"):
-            return {"rerun": False, "status": ("success", "the review ran")}
-        return {"rerun": False, "status": None}
-    if run.get("conclusion") != "failure" or not limited:
-        return {"rerun": False, "status": None}
+def decide(run: Record, limited: bool, wait: tuple[str, str] | None) -> Record:
+    """What to do for one head: rerun or not, and the status to write, if any: the decision of rattle/pull_review."""
     attempt = run["run_attempt"]
-    if attempt < MAX_ATTEMPTS:
-        return {
-            "rerun": True,
-            "status": (
-                "pending",
-                f"rate limit: run again, attempt {attempt + 1} of {MAX_ATTEMPTS}",
-            ),
-        }
-    return {
-        "rerun": False,
-        "status": (
-            "failure",
-            f"rate limit: {MAX_ATTEMPTS} attempts spent; push again or rerun",
-        ),
+    answer = runs_module.decisions.decide(
+        "pull_review",
+        "retry",
+        completed=run.get("status") == "completed",
+        succeeded=run.get("conclusion") == "success",
+        failed=run.get("conclusion") == "failure",
+        some_limited=limited,
+        attempts_left=attempt < MAX_ATTEMPTS,
+        waited=wait is not None and wait[0] in ("pending", "failure"),
+    )
+    status = {
+        "again": ("pending", f"rate limit: run again, attempt {attempt + 1} of {MAX_ATTEMPTS}"),
+        "spent": ("failure", f"rate limit: {MAX_ATTEMPTS} attempts spent; push again or rerun"),
+        "clear": ("success", "the review ran"),
+        "leave": None,
     }
+    return {"rerun": answer == "again", "status": status[answer]}
 
 
 def sweep(gh: Gh, repo: str) -> list[str]:
@@ -190,9 +183,10 @@ def sweep(gh: Gh, repo: str) -> list[str]:
         if not isinstance(since, str):
             raise RetryError("protocol")
         run = newest_review(gh, repo, head, since)
-        failed = run is not None and run.get("conclusion") == "failure"
-        limited = failed and rate_limited(gh, repo, run)
-        wait = current_wait(gh, repo, head) if run is not None else None
+        if run is None:
+            continue
+        limited = run.get("conclusion") == "failure" and rate_limited(gh, repo, run)
+        wait = current_wait(gh, repo, head)
         action = decide(run, limited, wait)
         if action["rerun"]:
             gh([f"repos/{repo}/actions/runs/{run['id']}/rerun-failed-jobs", "--method", "POST"])

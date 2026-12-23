@@ -1,7 +1,8 @@
-The same three wrong decisions, in `specs` as well. The code is what they say, and what they say is no longer what a
-caller of GitHub, a publication and the rhythm of the scan have to guarantee.
+The same wrong decisions, in `specs` as well. The code is what they say, and what they say is no longer what a
+caller of GitHub, a review, a publication and the rhythm of the scan have to guarantee.
 
 Refused: github_wait/proofs/Properties.antt
+Refused: pull_review/proofs/Properties.antt
 Refused: scan_report/proofs/Properties.antt
 Refused: scan_rhythm/proofs/Properties.antt
 
@@ -19,6 +20,20 @@ Refused: scan_rhythm/proofs/Properties.antt
 -        return if it.spent { Wait::LaterOfBoth } else { Wait::RetryAfter };
 +        return Wait::RetryAfter;
      }
+--- a/pull_review/specs/Lib.antt
++++ b/pull_review/specs/Lib.antt
+@@ -27,3 +27,3 @@
+       (cond it.has_parts
+-        (cond it.some_unanswered Silent (cond it.some_block Block (cond it.input_whole Approve Block)))
++        (cond it.some_block Block (cond it.input_whole Approve Block))
+         Silent)
+--- a/pull_review/src/main.rt
++++ b/pull_review/src/main.rt
+@@ -156,3 +156,3 @@
+     }
+-    if !it.has_parts || it.some_unanswered {
++    if !it.has_parts {
+         return Verdict::Silent;
 --- a/scan_report/specs/Lib.antt
 +++ b/scan_report/specs/Lib.antt
 @@ -34,3 +34,3 @@

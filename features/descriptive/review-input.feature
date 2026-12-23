@@ -19,7 +19,16 @@ Feature: The input of a Claude review: a pull request of any size, given whole a
     Examples:
       | situation                                                | said                                                 | parts |
       | adds one file and removes another                        | complete                                             | 1     |
-      | adds a binary file whose bytes hold 0x1B and 0x9B        | complete                                             | 1     |
+      | adds an image whose bytes hold 0x1B and 0x9B             | complete                                             | 1     |
+      | removes a program whose bytes hold 0x1B and 0x9B         | complete                                             | 1     |
+      | adds a script with a NUL byte                            | complete                                             | 1     |
+      | adds a program whose bytes hold 0x1B and 0x9B            | 1 file of no known type not displayed                | 1     |
+      | adds a script with the name of an image                  | 1 file of no known type not displayed                | 1     |
+      | adds an image with the name of a script                  | 1 file of no known type not displayed                | 1     |
+      | adds an image that can be run                            | 1 file of no known type not displayed                | 1     |
+      | puts an image in the place of a script                   | 1 file of no known type not displayed                | 1     |
+      | puts a script in the place of an image                   | 1 file of no known type not displayed                | 1     |
+      | adds two such programs, and a file GitHub does not list  | the diff and the list of github differ in 1 file; 2 files of no known type not displayed | 1 |
       | renames a file and changes a line of it                  | complete                                             | 1     |
       | makes a link of a file                                   | complete                                             | 1     |
       | moves a submodule to another commit                      | complete                                             | 1     |
@@ -75,6 +84,32 @@ Feature: The input of a Claude review: a pull request of any size, given whole a
     When the input of a review is written for a pull request that "hides a file behind an attribute"
     Then the diff shows the line the pull request changes in the file it hides
 
+  Scenario Outline: no byte hides a file from the diff: a pull request that <situation>
+    Git shows no line of a file that holds a NUL byte among its first 8,000, and ripgrep, which the sessions search with,
+    none of a file that holds one anywhere. The lines are given all the same, unless they could act on a terminal. A
+    file that is not shown is said not to be, under the line that opens it, where no pull request can write
+    (docs/design/journal/429.md).
+    When the input of a review is written for a pull request that "<situation>"
+    Then the diff says of "<file>": "<note>", and holds "<line>"
+
+    Examples:
+      | situation                                                 | file  | note                                          | line        |
+      | adds a script with a NUL byte                             | a.sh  | each NUL byte of this file is written ␀ here  | +run evil   |
+      | adds a file with a NUL byte that git does not look for    | a.ts  | each NUL byte of this file is written ␀ here  | +run evil   |
+      | adds a script in another encoding                         | a.ps1 | each NUL byte of this file is written ␀ here  | +r␀u␀n␀ ␀e␀v␀i␀l␀ |
+      | makes a link of a script with a NUL byte                  | a.sh  | each NUL byte of this file is written ␀ here  | -run evil   |
+      | renames a script with a NUL byte and changes a line of it | a.sh  | the bytes of this file are shown as text      | +run evil   |
+      | changes a line far from the NUL byte of a script          | a.sh  | the bytes of this file are shown as text      | +run evil   |
+      | removes a script with a NUL byte                          | a.sh  | each NUL byte of this file is written ␀ here  | -run evil   |
+      | adds an image whose bytes hold 0x1B and 0x9B              | a.png | NOT SHOWN: an image or a font, by its first bytes and by its name; its content is not read | Binary files /dev/null and b/a.png differ |
+      | changes an image                                          | a.PNG | NOT SHOWN: an image or a font, by its first bytes and by its name; its content is not read | Binary files a/a.PNG and b/a.PNG differ |
+      | removes a program whose bytes hold 0x1B and 0x9B          | a.bin | NOT SHOWN: the pull request removes this file, and the default branch has it | Binary files a/a.bin and /dev/null differ |
+      | adds a program whose bytes hold 0x1B and 0x9B             | a.bin | NOT READ: a file of no known type, with terminal control characters among its bytes; the review blocks for it | Binary files /dev/null and b/a.bin differ |
+
+  Scenario: a thousand files that git does not show cost no more calls than one
+    When the input of a review is written for a pull request that "adds a thousand scripts with a NUL byte"
+    Then git is called as many times for it as for the pull request that "adds one script with a NUL byte"
+
   Scenario: what the base became since is no part of the pull request
     When the input of a review is written for a pull request that "changes one file and adds another"
     Then the diff says nothing of the file its base was given since
@@ -99,6 +134,13 @@ Feature: The input of a Claude review: a pull request of any size, given whole a
       | that loses the line it cuts at                        | changes 60,000 lines of one file               |
       | that parts a line from what is said of its end        | ends a file larger than a part with no newline |
       | that gives the first part alone                       | adds 1,200 files                               |
+      | that counts no file nobody reads                      | adds a program whose bytes hold 0x1B and 0x9B  |
+      | that knows an image by its name                       | adds a script with the name of an image        |
+      | that knows an image by its first bytes                | adds an image with the name of a script        |
+      | that knows an image by one of its versions            | puts an image in the place of a script         |
+      | that lets an image be run                             | adds an image that can be run                  |
+      | that says nothing of what it leaves out               | adds an image whose bytes hold 0x1B and 0x9B   |
+      | that leaves a NUL byte in the diff                    | adds a script with a NUL byte                  |
 
   Scenario: the writer of the input fails when the job gives it no file for its outputs
     When the input of a review is written for a pull request that "is written where the job reads no output"

@@ -13,6 +13,8 @@
     ".github/workflows/claude-security-review.yml",
     ".github/claude-review",
     "scripts/ci_review_input.py",
+    "scripts/ci_review_git.py",
+    "scripts/ci_review_shown.py",
     "scripts/ci_review_parts.py"
   ],
   "evidence": [

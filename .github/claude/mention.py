@@ -124,7 +124,8 @@ def prepare(env, target):
             "HEAD_SHA": target["head"], "HEAD_FILES": "1",
             "GITHUB_SERVER_URL": env["GITHUB_SERVER_URL"], "GH_TOKEN": env["GH_TOKEN"],
         }, out)
-        require(not written.cuts)
+        # An answer approves nothing: the diff itself tells the model of a file that nobody reads.
+        require(not written.refused and not written.differing)
     else:
         out.mkdir()
     with (out / "request.json").open("x", encoding="utf-8") as handle:

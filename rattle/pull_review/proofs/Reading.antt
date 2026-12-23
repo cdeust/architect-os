@@ -1,0 +1,151 @@
+-- The scripts of the reviews get each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.pull_review.specs use
+    count_name, counted, counted_cells, counted_of, counted_section, display, display_cells,
+    display_name, display_of, display_section, given, given_cells, given_name, given_of,
+    given_section, retry, retry_cells, retry_name, retry_of, retry_section, said, said_cells,
+    said_name, said_of, said_section, table, verdict, verdict_cells, verdict_name, verdict_of,
+    verdict_section
+from Rattle.pull_review.types use
+    Again, Answer, Approve, Approves, Block, Blocks, Bytes, Clear, Count, Display, Ended, Given,
+    Input, Leave, Made, Named, NoAnswer, Nothing, Retry, Review, Said, Sessions, Short, Shown,
+    Silent, Spent, Unmade, Unread, Verdict, Whole
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+display_name_fits : (it : Display) → is_in_line (display_name it) ≡ true
+display_name_fits Shown = refl
+display_name_fits Named = refl
+display_name_fits Unread = refl
+
+given_name_fits : (it : Given) → is_in_line (given_name it) ≡ true
+given_name_fits Whole = refl
+given_name_fits Short = refl
+given_name_fits Nothing = refl
+
+said_name_fits : (it : Said) → is_in_line (said_name it) ≡ true
+said_name_fits Approves = refl
+said_name_fits Blocks = refl
+said_name_fits NoAnswer = refl
+
+verdict_name_fits : (it : Verdict) → is_in_line (verdict_name it) ≡ true
+verdict_name_fits Approve = refl
+verdict_name_fits Block = refl
+verdict_name_fits Silent = refl
+
+retry_name_fits : (it : Retry) → is_in_line (retry_name it) ≡ true
+retry_name_fits Again = refl
+retry_name_fits Spent = refl
+retry_name_fits Clear = refl
+retry_name_fits Leave = refl
+
+count_name_fits : (it : Count) → is_in_line (count_name it) ≡ true
+count_name_fits Made = refl
+count_name_fits Unmade = refl
+
+display_fits : Fits display_section
+display_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      display_name_fits (display (display_of cells)))
+
+given_fits : Fits given_section
+given_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      given_name_fits (given (given_of cells)))
+
+said_fits : Fits said_section
+said_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      said_name_fits (said (said_of cells)))
+
+verdict_fits : Fits verdict_section
+verdict_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      verdict_name_fits (verdict (verdict_of cells)))
+
+counted_fits : Fits counted_section
+counted_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      count_name_fits (counted (counted_of cells)))
+
+retry_fits : Fits retry_section
+retry_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      retry_name_fits (retry (retry_of cells)))
+
+pub reads_display : (it : Bytes)
+    → read display_section.name (display_cells it) table
+      ≡ some (display_name (display it))
+reads_display it =
+    reads_back
+      []
+      display_section
+      [ given_section, said_section, verdict_section, counted_section, retry_section ]
+      (display_cells it)
+      tt
+      display_fits refl
+
+pub reads_given : (it : Input)
+    → read given_section.name (given_cells it) table
+      ≡ some (given_name (given it))
+reads_given it =
+    reads_back
+      [ display_section ]
+      given_section
+      [ said_section, verdict_section, counted_section, retry_section ]
+      (given_cells it)
+      ((refl, display_fits), tt)
+      given_fits refl
+
+pub reads_said : (it : Answer)
+    → read said_section.name (said_cells it) table
+      ≡ some (said_name (said it))
+reads_said it =
+    reads_back
+      [ display_section, given_section ]
+      said_section
+      [ verdict_section, counted_section, retry_section ]
+      (said_cells it)
+      ((refl, display_fits), ((refl, given_fits), tt))
+      said_fits refl
+
+pub reads_verdict : (it : Review)
+    → read verdict_section.name (verdict_cells it) table
+      ≡ some (verdict_name (verdict it))
+reads_verdict it =
+    reads_back
+      [ display_section, given_section, said_section ]
+      verdict_section
+      [ counted_section, retry_section ]
+      (verdict_cells it)
+      ((refl, display_fits), ((refl, given_fits), ((refl, said_fits), tt)))
+      verdict_fits refl
+
+pub reads_counted : (it : Sessions)
+    → read counted_section.name (counted_cells it) table
+      ≡ some (count_name (counted it))
+reads_counted it =
+    reads_back
+      [ display_section, given_section, said_section, verdict_section ]
+      counted_section
+      [ retry_section ]
+      (counted_cells it)
+      ((refl, display_fits), ((refl, given_fits), ((refl, said_fits), ((refl, verdict_fits), tt))))
+      counted_fits refl
+
+pub reads_retry : (it : Ended)
+    → read retry_section.name (retry_cells it) table
+      ≡ some (retry_name (retry it))
+reads_retry it =
+    reads_back
+      [ display_section, given_section, said_section, verdict_section, counted_section ]
+      retry_section
+      []
+      (retry_cells it)
+      ((refl, display_fits), ((refl, given_fits), ((refl, said_fits), ((refl, verdict_fits), ((refl,
+        counted_fits), tt)))))
+      retry_fits refl

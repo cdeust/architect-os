@@ -417,7 +417,7 @@ Feature: the script that turns what a scan found into code scanning alerts
       | the report never said               | success   | false | success |       | due_again |
 
   Scenario: the script finds every line of the committed tables, by the rule the programs prove
-    Then the script gives the answer of each line of "github_wait", "scan_report" and "scan_rhythm"
+    Then the script gives the answer of each line of "github_wait", "pull_review", "scan_report" and "scan_rhythm"
 
   Scenario Outline: the script decides nothing by itself: <case>
     Then with <case> the script exits 3 and says only "<said>"

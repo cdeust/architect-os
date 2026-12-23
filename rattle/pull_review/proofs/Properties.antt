@@ -1,0 +1,108 @@
+-- What a review guarantees. The build fails if an edit of `specs` breaks one of these.
+
+from Rattle.pull_review.specs use
+    counted, display, given, input_with, is_approving, is_blocking, is_said, is_some, is_unanswered, is_unread, retry,
+    review_with, said, verdict
+from Rattle.pull_review.types use
+    Again, Answer, Approve, Approves, Block, Bytes, Ended, Input, Leave, Made, Nothing, Review, Sessions, Shown, Silent,
+    Whole
+from Rattle.row_rules.specs use Everywhere, Somewhere, each, is_over
+from Rattle.row_rules.specs.Lemmas.Rows use left_everywhere, somewhere_is_found
+from std.Bool use Bool, false, true
+from std.List use List
+from std.Path use refl, ◌≡◌
+
+-- A byte that makes git take a script for a binary hides none of its lines.
+pub script_is_shown : (it : Bytes) → it.known_type ≡ false → it.readable ≡ true → display it ≡ Shown
+script_is_shown it unknown readable = grind_qf
+
+said_if_not_unread : (it : Bytes) → is_unread it ≡ false → is_unread it ≡ false → is_said it ≡ true
+said_if_not_unread it is _ = grind_qf
+
+-- Over any number of files: the input is whole only when the sessions are shown each of them, or told of it.
+pub whole_says_every_file : (lists_agree has_controls : Bool) (files : List Bytes)
+    → given (input_with lists_agree has_controls files) ≡ Whole
+    → Everywhere is_said files × (lists_agree ≡ true) × (has_controls ≡ false)
+whole_says_every_file lists_agree has_controls files is =
+    let facts : (is_over 0 (each is_unread files) ≡ false) × (lists_agree ≡ true) × (has_controls ≡ false) =
+      grind_qf in
+    (left_everywhere is_unread is_unread is_said files said_if_not_unread facts.0 facts.0, facts.1, facts.2)
+
+pub unread_is_never_whole : (lists_agree has_controls : Bool) (files : List Bytes)
+    → Somewhere is_unread files
+    → given (input_with lists_agree has_controls files) ≡ Whole
+    → ⊥
+unread_is_never_whole lists_agree has_controls files somewhere is =
+    grind_qf (somewhere_is_found is_unread files somewhere)
+
+pub controls_are_refused : (it : Input) → it.has_controls ≡ true → given it ≡ Nothing
+controls_are_refused it controls = grind_qf
+
+-- A Blocker is a Blocker, whatever else the answer says.
+pub blocker_never_approves : (it : Answer) → said it ≡ Approves → it.names_a_blocker ≡ false
+blocker_never_approves it is = grind_qf
+
+approving_if_neither : (it : Answer)
+    → is_unanswered it ≡ false
+    → is_blocking it ≡ false
+    → is_approving it ≡ true
+approving_if_neither it answered stands = grind_qf
+
+-- Over any number of parts: an approval says that the input was whole, that there was a part to read, and that each
+-- was answered for and approved.
+pub approve_is_of_every_part : (refused input_whole : Bool) (answers : List Answer)
+    → verdict (review_with refused input_whole answers) ≡ Approve
+    → Everywhere is_approving answers × (is_some answers ≡ true) × (input_whole ≡ true) × (refused ≡ false)
+approve_is_of_every_part refused input_whole answers is =
+    let facts : (is_over 0 (each is_unanswered answers) ≡ false) × (is_over 0 (each is_blocking answers) ≡ false)
+        × (is_some answers ≡ true) × (input_whole ≡ true) × (refused ≡ false) =
+      grind_qf in
+    (left_everywhere is_unanswered is_blocking is_approving answers approving_if_neither facts.0 facts.1,
+     facts.2, facts.3, facts.4)
+
+-- One part that blocks is enough, wherever it is.
+pub one_block_never_approves : (refused input_whole : Bool) (answers : List Answer)
+    → Somewhere is_blocking answers
+    → verdict (review_with refused input_whole answers) ≡ Approve
+    → ⊥
+one_block_never_approves refused input_whole answers somewhere is =
+    grind_qf (somewhere_is_found is_blocking answers somewhere)
+
+-- What was not given whole is never approved, whatever the sessions said.
+pub cut_never_approves : (refused : Bool) (answers : List Answer)
+    → verdict (review_with refused false answers) ≡ Approve
+    → ⊥
+cut_never_approves refused answers is = grind_qf
+
+pub refused_is_blocked : (it : Review) → it.refused ≡ true → verdict it ≡ Block
+refused_is_blocked it refused = grind_qf
+
+-- A part without an answer leaves the pull request without a verdict, and never with an approval.
+pub unanswered_is_silent : (input_whole : Bool) (answers : List Answer)
+    → Somewhere is_unanswered answers
+    → verdict (review_with false input_whole answers) ≡ Silent
+unanswered_is_silent input_whole answers somewhere =
+    grind_qf (somewhere_is_found is_unanswered answers somewhere)
+
+-- A head is held to be reviewed only when each part of it was.
+pub made_ran_every_part : (it : Sessions)
+    → counted it ≡ Made
+    → (it.has_parts ≡ true) × (it.some_never_ran ≡ false)
+made_ran_every_part it is = grind_qf
+
+-- What runs again had stopped on the limit, and nothing else.
+pub again_was_limited : (it : Ended)
+    → retry it ≡ Again
+    → (it.completed ≡ true) × (it.succeeded ≡ false) × (it.failed ≡ true) × (it.some_limited ≡ true)
+      × (it.attempts_left ≡ true)
+again_was_limited it is = grind_qf
+
+-- A review that the limit stopped runs again or is said to be given up: it is never left in silence.
+pub limited_is_not_left : (it : Ended)
+    → it.completed ≡ true
+    → it.succeeded ≡ false
+    → it.failed ≡ true
+    → it.some_limited ≡ true
+    → retry it ≡ Leave
+    → ⊥
+limited_is_not_left it completed unsuccessful failed limited is = grind_qf

@@ -1079,9 +1079,9 @@ for program in sys.argv[2:]:
 print(json.dumps([asked, wrong]))
 `;
 Then(
-  'the script gives the answer of each line of {string}, {string} and {string}',
-  (waits: string, report: string, rhythm: string) => {
-    const programs = [waits, report, rhythm];
+  'the script gives the answer of each line of {string}, {string}, {string} and {string}',
+  (waits: string, review: string, report: string, rhythm: string) => {
+    const programs = [waits, review, report, rhythm];
     const script = join(ROOT, '.github/claude/decisions.py');
     const { stdout, stderr } = spawnSync('python3', ['-I', '-B', '-c', ASK, script, ...programs], {
       encoding: 'utf8',

@@ -396,6 +396,8 @@ jobs:
           sparse-checkout: |
             .github/claude-review
             .github/claude-security-review
+            .github/claude/decisions.py
+            rattle/tables
           sparse-checkout-cone-mode: false
       - name: Take the answers of the sessions
         if: needs.input.outputs.refused == 'false'

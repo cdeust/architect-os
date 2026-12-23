@@ -1,0 +1,130 @@
+display	known_type	readable	removed	answer
+display	0	0	0	unread
+display	0	0	1	named
+display	0	1	0	shown
+display	0	1	1	shown
+display	1	0	0	named
+display	1	0	1	named
+display	1	1	0	named
+display	1	1	1	named
+given	lists_agree	some_unread	has_controls	answer
+given	0	0	0	cut
+given	0	0	1	refused
+given	0	1	0	cut
+given	0	1	1	refused
+given	1	0	0	whole
+given	1	0	1	refused
+given	1	1	0	cut
+given	1	1	1	refused
+said	valid	approves	names_a_blocker	answer
+said	0	0	0	none
+said	0	0	1	none
+said	0	1	0	none
+said	0	1	1	none
+said	1	0	0	blocks
+said	1	0	1	blocks
+said	1	1	0	approves
+said	1	1	1	blocks
+verdict	refused	input_whole	has_parts	some_unanswered	some_block	answer
+verdict	0	0	0	0	0	none
+verdict	0	0	0	0	1	none
+verdict	0	0	0	1	0	none
+verdict	0	0	0	1	1	none
+verdict	0	0	1	0	0	block
+verdict	0	0	1	0	1	block
+verdict	0	0	1	1	0	none
+verdict	0	0	1	1	1	none
+verdict	0	1	0	0	0	none
+verdict	0	1	0	0	1	none
+verdict	0	1	0	1	0	none
+verdict	0	1	0	1	1	none
+verdict	0	1	1	0	0	approve
+verdict	0	1	1	0	1	block
+verdict	0	1	1	1	0	none
+verdict	0	1	1	1	1	none
+verdict	1	0	0	0	0	block
+verdict	1	0	0	0	1	block
+verdict	1	0	0	1	0	block
+verdict	1	0	0	1	1	block
+verdict	1	0	1	0	0	block
+verdict	1	0	1	0	1	block
+verdict	1	0	1	1	0	block
+verdict	1	0	1	1	1	block
+verdict	1	1	0	0	0	block
+verdict	1	1	0	0	1	block
+verdict	1	1	0	1	0	block
+verdict	1	1	0	1	1	block
+verdict	1	1	1	0	0	block
+verdict	1	1	1	0	1	block
+verdict	1	1	1	1	0	block
+verdict	1	1	1	1	1	block
+counted	has_parts	some_never_ran	answer
+counted	0	0	unmade
+counted	0	1	unmade
+counted	1	0	made
+counted	1	1	unmade
+retry	completed	succeeded	failed	some_limited	attempts_left	waited	answer
+retry	0	0	0	0	0	0	leave
+retry	0	0	0	0	0	1	leave
+retry	0	0	0	0	1	0	leave
+retry	0	0	0	0	1	1	leave
+retry	0	0	0	1	0	0	leave
+retry	0	0	0	1	0	1	leave
+retry	0	0	0	1	1	0	leave
+retry	0	0	0	1	1	1	leave
+retry	0	0	1	0	0	0	leave
+retry	0	0	1	0	0	1	leave
+retry	0	0	1	0	1	0	leave
+retry	0	0	1	0	1	1	leave
+retry	0	0	1	1	0	0	leave
+retry	0	0	1	1	0	1	leave
+retry	0	0	1	1	1	0	leave
+retry	0	0	1	1	1	1	leave
+retry	0	1	0	0	0	0	leave
+retry	0	1	0	0	0	1	leave
+retry	0	1	0	0	1	0	leave
+retry	0	1	0	0	1	1	leave
+retry	0	1	0	1	0	0	leave
+retry	0	1	0	1	0	1	leave
+retry	0	1	0	1	1	0	leave
+retry	0	1	0	1	1	1	leave
+retry	0	1	1	0	0	0	leave
+retry	0	1	1	0	0	1	leave
+retry	0	1	1	0	1	0	leave
+retry	0	1	1	0	1	1	leave
+retry	0	1	1	1	0	0	leave
+retry	0	1	1	1	0	1	leave
+retry	0	1	1	1	1	0	leave
+retry	0	1	1	1	1	1	leave
+retry	1	0	0	0	0	0	leave
+retry	1	0	0	0	0	1	leave
+retry	1	0	0	0	1	0	leave
+retry	1	0	0	0	1	1	leave
+retry	1	0	0	1	0	0	leave
+retry	1	0	0	1	0	1	leave
+retry	1	0	0	1	1	0	leave
+retry	1	0	0	1	1	1	leave
+retry	1	0	1	0	0	0	leave
+retry	1	0	1	0	0	1	leave
+retry	1	0	1	0	1	0	leave
+retry	1	0	1	0	1	1	leave
+retry	1	0	1	1	0	0	spent
+retry	1	0	1	1	0	1	spent
+retry	1	0	1	1	1	0	again
+retry	1	0	1	1	1	1	again
+retry	1	1	0	0	0	0	leave
+retry	1	1	0	0	0	1	clear
+retry	1	1	0	0	1	0	leave
+retry	1	1	0	0	1	1	clear
+retry	1	1	0	1	0	0	leave
+retry	1	1	0	1	0	1	clear
+retry	1	1	0	1	1	0	leave
+retry	1	1	0	1	1	1	clear
+retry	1	1	1	0	0	0	leave
+retry	1	1	1	0	0	1	clear
+retry	1	1	1	0	1	0	leave
+retry	1	1	1	0	1	1	clear
+retry	1	1	1	1	0	0	leave
+retry	1	1	1	1	0	1	clear
+retry	1	1	1	1	1	0	leave
+retry	1	1	1	1	1	1	clear

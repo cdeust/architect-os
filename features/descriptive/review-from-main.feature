@@ -461,6 +461,23 @@ Feature: the Claude reviews run from the files of the default branch
       | the answer approves an input that carries terminal control bytes | block | 0 |
       | the input was refused for its terminal control bytes | block | 0 |
       | the answer approves an input the writer left empty | block | 0 |
+      | every part of three approves                | approve | 0    |
+      | the last part of three alone blocks         | block   | 0    |
+      | the first part of two alone holds a blocker | block   | 0    |
+      | the last part of two has no answer          |         | 0    |
+      | one part of two blocks and the other has no answer |  | 0    |
+      | one part of two has an answer that is refused |       | 0    |
+      | a part has no answer on an input whose diff was cut | | 0    |
+
+  Scenario Outline: a copy of the publisher <kind> approves what the committed one does not
+    What the facts lead to is proved (rattle/pull_review); that the publisher gives them is shown here.
+    Then a copy of the publisher <kind> approves when "<situation>"
+
+    Examples:
+      | kind                                  | situation                                   |
+      | that forgets a part without an answer | the last part of two has no answer          |
+      | that hears the first part alone       | the last part of three alone blocks         |
+      | that takes a blocker for a remark     | the first part of two alone holds a blocker |
 
   Scenario: a refused answer of the review is replaced by a fixed notice, and nothing of it is published
     When the publisher of the review posts an answer when "the answer is refused"

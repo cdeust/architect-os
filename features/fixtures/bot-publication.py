@@ -5,7 +5,9 @@ The pull request is read with the real git, from a repository made here in the p
 
 import atexit
 import base64
+import contextlib
 import copy
+import io
 import json
 import os
 from pathlib import Path
@@ -29,6 +31,13 @@ PROPOSAL = {"answer": "The wording is clearer.", "changes": [REPLACE]}
 
 
 RUN = subprocess.run
+# What the head of the pull request holds beside the note, and whether GitHub lists it.
+ADDED_FILE = "docs/tool.bin"
+ADDED = {
+    "file that nobody reads": (b"\0\xff\x1b[2J", True),
+    "file that GitHub does not list": (b"text\n", False),
+    "terminal control characters": (b"text \x1b[2J\n", True),
+}.get(sys.argv[1])
 
 
 def commits(folder):
@@ -43,6 +52,8 @@ def commits(folder):
     for text in ("one\n", SOURCE):
         (folder / FILE).parent.mkdir(exist_ok=True)
         (folder / FILE).write_text(text)
+        if ADDED and text == SOURCE:
+            (folder / ADDED_FILE).write_bytes(ADDED[0])
         git("add", "--all")
         git("-c", "user.name=owner", "-c", "user.email=owner@test", "commit", "--quiet", "--message", "Notes")
         made.append(git("rev-parse", "HEAD"))
@@ -126,7 +137,9 @@ class Forge:
             data = {
                 ".head.sha, .base.sha": f"{HEAD}\n{BASE}\n",
                 ".merge_base_commit.sha": f"{BASE}\n",
-                ".[] | {filename, previous_filename}": json.dumps({"filename": FILE}),
+                ".[] | {filename, previous_filename}": "\n".join(
+                    json.dumps({"filename": name}) for name in [FILE] + [ADDED_FILE] * bool(ADDED and ADDED[1])
+                ),
             }[cmd[cmd.index("--jq") + 1]].encode()
         elif "-H" in cmd:
             data = SOURCE.encode() if "Accept: application/vnd.github.raw" in cmd else b"diff"
@@ -185,7 +198,18 @@ def replay(label):
     forge = Forge(not label.startswith("issue "))
     if label == "issue assignment":
         forge.event["action"] = "assigned"
+    if label in ("file that GitHub does not list", "terminal control characters"):
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                forge.start()
+        except SystemExit as exc:
+            assert exc.code and not forge.writes and not Path("out").exists()
+            print("refused before asking")
+            return
     forge.start()
+    if label == "file that nobody reads":
+        section = Path("review-input/pr.diff").read_text().split("diff --git ")[2]
+        assert section.splitlines()[1].startswith("# NOT READ: "), section
     data = copy.deepcopy(PROPOSAL)
     edits = data["changes"]
     tree = forge.routes[f"/git/trees/{TREE}?recursive=1"]
@@ -259,7 +283,7 @@ def replay(label):
         data["answer"] = "Verdict: approve"
     elif label == "empty answer":
         data["answer"] = " "
-    elif label not in ("duplicate key", "missing result", "oversize"):
+    elif label not in ("duplicate key", "missing result", "oversize", "file that nobody reads"):
         raise ValueError(label)
     forge.env["PROPOSAL"] = {
         "duplicate key": '{"answer":"first","answer":"second","changes":[]}',
@@ -283,6 +307,8 @@ def replay(label):
         expected = "été\n" if label.startswith("issue ") else "un\ndeux\nthree\n"
         if label == "independent ranges":
             expected = chr(10).join(("two", "three", "three", ""))
+        if label == "file that nobody reads":
+            expected = SOURCE.replace("two", "deux")
         assert base64.b64decode(additions[0]["contents"]).decode() == expected
     body = forge.writes[-1][1]["body"]
     assert forge.head in body and "Claude bot" in body and "Run 55" in body

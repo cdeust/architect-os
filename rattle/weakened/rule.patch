@@ -1,6 +1,7 @@
 Every program decides one case wrongly. The code is no longer what `specs` say.
 
 Refused: github_wait/src/main.rt
+Refused: pull_review/src/main.rt
 Refused: scan_report/src/main.rt
 Refused: scan_rhythm/src/main.rt
 
@@ -11,6 +12,13 @@ Refused: scan_rhythm/src/main.rt
 -        return if it.spent { Wait::LaterOfBoth } else { Wait::RetryAfter };
 +        return Wait::RetryAfter;
      }
+--- a/pull_review/src/main.rt
++++ b/pull_review/src/main.rt
+@@ -156,3 +156,3 @@
+     }
+-    if !it.has_parts || it.some_unanswered {
++    if !it.has_parts {
+         return Verdict::Silent;
 --- a/scan_report/src/main.rt
 +++ b/scan_report/src/main.rt
 @@ -193,3 +193,3 @@

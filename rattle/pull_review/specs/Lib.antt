@@ -1,0 +1,246 @@
+-- What the Claude review of a pull request says.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.pull_review.types use
+    Again, Answer, Approve, Approves, Block, Blocks, Bytes, Clear, Count, Display, Ended, Given,
+    Input, Leave, Made, Named, NoAnswer, Nothing, Retry, Review, Said, Sessions, Short, Shown,
+    Silent, Spent, Unmade, Unread, Verdict, Whole
+from Rattle.row_rules.specs use each, is_over
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+abbrev pub display : Bytes → Display
+display it = cond it.known_type Named (cond it.readable Shown (cond it.removed Named Unread))
+
+abbrev pub given : Input → Given
+given it = cond it.has_controls Nothing (cond it.lists_agree (cond it.some_unread Short Whole) Short)
+
+abbrev pub said : Answer → Said
+said it = cond it.valid (cond it.approves (cond it.names_a_blocker Blocks Approves) Blocks) NoAnswer
+
+abbrev pub verdict : Review → Verdict
+verdict it =
+    cond it.refused Block
+      (cond it.has_parts
+        (cond it.some_unanswered Silent (cond it.some_block Block (cond it.input_whole Approve Block)))
+        Silent)
+
+abbrev pub counted : Sessions → Count
+counted it = cond it.has_parts (cond it.some_never_ran Unmade Made) Unmade
+
+abbrev pub retry : Ended → Retry
+retry it =
+    cond it.completed
+      (cond it.succeeded
+        (cond it.waited Clear Leave)
+        (cond it.failed (cond it.some_limited (cond it.attempts_left Again Spent) Leave) Leave))
+      Leave
+
+abbrev pub is_unanswered : Answer → Bool
+is_unanswered it = elim (said it) [ Approves ↦ false | Blocks ↦ false | NoAnswer ↦ true ]
+
+abbrev pub is_blocking : Answer → Bool
+is_blocking it = elim (said it) [ Approves ↦ false | Blocks ↦ true | NoAnswer ↦ false ]
+
+abbrev pub is_approving : Answer → Bool
+is_approving it = elim (said it) [ Approves ↦ true | Blocks ↦ false | NoAnswer ↦ false ]
+
+abbrev pub is_unread : Bytes → Bool
+is_unread it = elim (display it) [ Shown ↦ false | Named ↦ false | Unread ↦ true ]
+
+abbrev pub is_said : Bytes → Bool
+is_said it = elim (display it) [ Shown ↦ true | Named ↦ true | Unread ↦ false ]
+
+abbrev pub is_some : {A : Type 0} → List A → Bool
+is_some [] = false
+is_some (_ ∷ _) = true
+
+-- An input with what is known of each file that git takes for binary.
+abbrev pub input_with : (lists_agree has_controls : Bool) → (files : List Bytes) → Input
+input_with lists_agree has_controls files = record {
+  lists_agree = lists_agree;
+  some_unread = is_over 0 (each is_unread files);
+  has_controls = has_controls;
+}
+
+-- A review with the answer about each part.
+abbrev pub review_with : (refused input_whole : Bool) → (answers : List Answer) → Review
+review_with refused input_whole answers = record {
+  refused = refused;
+  input_whole = input_whole;
+  has_parts = is_some answers;
+  some_unanswered = is_over 0 (each is_unanswered answers);
+  some_block = is_over 0 (each is_blocking answers);
+}
+
+-- ---- The table
+
+abbrev pub display_name : Display → List ℕ
+display_name Shown = ascii "shown"
+display_name Named = ascii "named"
+display_name Unread = ascii "unread"
+
+abbrev pub given_name : Given → List ℕ
+given_name Whole = ascii "whole"
+given_name Short = ascii "cut"
+given_name Nothing = ascii "refused"
+
+abbrev pub said_name : Said → List ℕ
+said_name Approves = ascii "approves"
+said_name Blocks = ascii "blocks"
+said_name NoAnswer = ascii "none"
+
+abbrev pub verdict_name : Verdict → List ℕ
+verdict_name Approve = ascii "approve"
+verdict_name Block = ascii "block"
+verdict_name Silent = ascii "none"
+
+abbrev pub retry_name : Retry → List ℕ
+retry_name Again = ascii "again"
+retry_name Spent = ascii "spent"
+retry_name Clear = ascii "clear"
+retry_name Leave = ascii "leave"
+
+abbrev pub count_name : Count → List ℕ
+count_name Made = ascii "made"
+count_name Unmade = ascii "unmade"
+
+abbrev pub display_cells : Bytes → List Bool
+display_cells it = [ it.known_type, it.readable, it.removed ]
+
+abbrev pub display_of : (cells : List Bool) → Bytes
+display_of cells = record {
+  known_type = get_or cells 0 false;
+  readable = get_or cells 1 false;
+  removed = get_or cells 2 false;
+}
+
+abbrev pub display_answer : (cells : List Bool) → List ℕ
+display_answer cells = display_name (display (display_of cells))
+
+abbrev pub display_section : Section
+display_section = record {
+  name = ascii "display\t";
+  title = ascii "known_type\treadable\tremoved\tanswer";
+  columns = 3;
+  answer = display_answer;
+}
+
+abbrev pub given_cells : Input → List Bool
+given_cells it = [ it.lists_agree, it.some_unread, it.has_controls ]
+
+abbrev pub given_of : (cells : List Bool) → Input
+given_of cells = record {
+  lists_agree = get_or cells 0 false;
+  some_unread = get_or cells 1 false;
+  has_controls = get_or cells 2 false;
+}
+
+abbrev pub given_answer : (cells : List Bool) → List ℕ
+given_answer cells = given_name (given (given_of cells))
+
+abbrev pub given_section : Section
+given_section = record {
+  name = ascii "given\t";
+  title = ascii "lists_agree\tsome_unread\thas_controls\tanswer";
+  columns = 3;
+  answer = given_answer;
+}
+
+abbrev pub said_cells : Answer → List Bool
+said_cells it = [ it.valid, it.approves, it.names_a_blocker ]
+
+abbrev pub said_of : (cells : List Bool) → Answer
+said_of cells = record {
+  valid = get_or cells 0 false;
+  approves = get_or cells 1 false;
+  names_a_blocker = get_or cells 2 false;
+}
+
+abbrev pub said_answer : (cells : List Bool) → List ℕ
+said_answer cells = said_name (said (said_of cells))
+
+abbrev pub said_section : Section
+said_section = record {
+  name = ascii "said\t";
+  title = ascii "valid\tapproves\tnames_a_blocker\tanswer";
+  columns = 3;
+  answer = said_answer;
+}
+
+abbrev pub verdict_cells : Review → List Bool
+verdict_cells it = [ it.refused, it.input_whole, it.has_parts, it.some_unanswered, it.some_block ]
+
+abbrev pub verdict_of : (cells : List Bool) → Review
+verdict_of cells = record {
+  refused = get_or cells 0 false;
+  input_whole = get_or cells 1 false;
+  has_parts = get_or cells 2 false;
+  some_unanswered = get_or cells 3 false;
+  some_block = get_or cells 4 false;
+}
+
+abbrev pub verdict_answer : (cells : List Bool) → List ℕ
+verdict_answer cells = verdict_name (verdict (verdict_of cells))
+
+abbrev pub verdict_section : Section
+verdict_section = record {
+  name = ascii "verdict\t";
+  title = ascii "refused\tinput_whole\thas_parts\tsome_unanswered\tsome_block\tanswer";
+  columns = 5;
+  answer = verdict_answer;
+}
+
+abbrev pub counted_cells : Sessions → List Bool
+counted_cells it = [ it.has_parts, it.some_never_ran ]
+
+abbrev pub counted_of : (cells : List Bool) → Sessions
+counted_of cells = record {
+  has_parts = get_or cells 0 false;
+  some_never_ran = get_or cells 1 false;
+}
+
+abbrev pub counted_answer : (cells : List Bool) → List ℕ
+counted_answer cells = count_name (counted (counted_of cells))
+
+abbrev pub counted_section : Section
+counted_section = record {
+  name = ascii "counted\t";
+  title = ascii "has_parts\tsome_never_ran\tanswer";
+  columns = 2;
+  answer = counted_answer;
+}
+
+abbrev pub retry_cells : Ended → List Bool
+retry_cells it =
+    [ it.completed, it.succeeded, it.failed, it.some_limited, it.attempts_left, it.waited ]
+
+abbrev pub retry_of : (cells : List Bool) → Ended
+retry_of cells = record {
+  completed = get_or cells 0 false;
+  succeeded = get_or cells 1 false;
+  failed = get_or cells 2 false;
+  some_limited = get_or cells 3 false;
+  attempts_left = get_or cells 4 false;
+  waited = get_or cells 5 false;
+}
+
+abbrev pub retry_answer : (cells : List Bool) → List ℕ
+retry_answer cells = retry_name (retry (retry_of cells))
+
+abbrev pub retry_section : Section
+retry_section = record {
+  name = ascii "retry\t";
+  title = ascii "completed\tsucceeded\tfailed\tsome_limited\tattempts_left\twaited\tanswer";
+  columns = 6;
+  answer = retry_answer;
+}
+
+abbrev pub table : List ℕ
+table =
+    tables
+      [ display_section, given_section, said_section, verdict_section, counted_section,
+        retry_section ]

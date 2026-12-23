@@ -1471,10 +1471,13 @@ Then('the comment of the review says of its input: {string}', function (said: st
   assertSaidOfTheInput(stored<Rendered>(this, 'rendered'), said);
 });
 
-/** The two directories the publisher loads its files from, copied, with a publisher changed. */
+/** What the publisher loads its files from, copied, with a publisher changed. */
 function publisherWith(world: Parameters<typeof stored>[0], change: (text: string) => string): string {
-  const dir = mkdtempSync(join(tmpdir(), 'aos-review-publisher-'));
-  world.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+  const root = mkdtempSync(join(tmpdir(), 'aos-review-publisher-'));
+  world.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+  const dir = join(root, '.github');
+  cpSync(join(ROOT, 'rattle/tables'), join(root, 'rattle/tables'), { recursive: true });
+  cpSync(join(ROOT, '.github/claude/decisions.py'), join(dir, 'claude/decisions.py'));
   for (const name of ['claude-review', 'claude-security-review']) {
     mkdirSync(join(dir, name));
     for (const file of readdirSync(join(ROOT, '.github', name), { withFileTypes: true })) {
@@ -1490,7 +1493,7 @@ function publisherWith(world: Parameters<typeof stored>[0], change: (text: strin
 
 const PUBLISHER_BREAKS: Record<string, (text: string) => string> = {
   'that ignores what the writer said of the input': (text) =>
-    text.replace(' or incomplete(env) is not None else', ' else'),
+    text.replace('input_whole=incomplete(env) is None', 'input_whole=True'),
   'that takes an input the writer said nothing of for a whole one': (text) =>
     text.replace('    return UNSAID\n', '    return None\n'),
   'that takes any word of the writer for a whole input': (text) =>
@@ -1542,7 +1545,32 @@ Then('the publisher of the review refuses it and prints nothing', function () {
   assert.deepEqual([rendered.code, rendered.out], [2, '']);
 });
 
-const POSTS: Record<string, { review: string; gh?: number; env?: Record<string, string> }> = {
+interface Post {
+  /** The answer about each part of the pull request, or the one about a pull request of one part. */
+  review: string | (string | null)[];
+  gh?: number;
+  env?: Record<string, string>;
+}
+const APPROVES = ANSWERS['that approves']!;
+const POSTS: Record<string, Post> = {
+  'every part of three approves': { review: [APPROVES, APPROVES, APPROVES] },
+  'the last part of three alone blocks': {
+    review: [APPROVES, APPROVES, ANSWERS['that blocks without a blocker']!],
+  },
+  'the first part of two alone holds a blocker': {
+    review: [ANSWERS['that approves and yet holds a blocker']!, APPROVES],
+  },
+  'the last part of two has no answer': { review: [APPROVES, null] },
+  'one part of two blocks and the other has no answer': {
+    review: [ANSWERS['that blocks without a blocker']!, null],
+  },
+  'one part of two has an answer that is refused': {
+    review: [ANSWERS['that holds the shape of a credential']!, APPROVES],
+  },
+  'a part has no answer on an input whose diff was cut': {
+    review: [APPROVES, null],
+    env: { INPUT_COMPLETE: 'false', INPUT_CUT: DIFF_CUT },
+  },
   'the answer approves': { review: ANSWERS['that approves']! },
   'the answer blocks': { review: ANSWERS['that approves and yet holds a blocker']! },
   'the answer is refused': { review: ANSWERS['that holds the shape of a credential']! },
@@ -1592,11 +1620,12 @@ interface Posted {
   args: string[];
 }
 
-When('the publisher of the review posts an answer when {string}', function (situation: string) {
+/** What the publisher of the review does with the answers of that situation, by its file. */
+function postFor(world: Parameters<typeof stored>[0], situation: string, file: string): Posted {
   const given = POSTS[situation];
   assert.ok(given !== undefined, `no situation named "${situation}"`);
   const dir = mkdtempSync(join(tmpdir(), 'aos-review-publish-'));
-  this.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+  world.cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, 'bin'));
   // The stand-in of gh: it records its arguments and the body it was given, and exits as told.
   writeFileSync(
@@ -1615,12 +1644,12 @@ When('the publisher of the review posts an answer when {string}', function (situ
   chmodSync(join(dir, 'bin/gh'), 0o755);
   writeFileSync(join(dir, 'output'), '');
   writeFileSync(join(dir, 'summary'), '');
-  const ran = spawnSync('python3', ['-I', join(ROOT, PUBLISHER), 'post'], {
+  const ran = spawnSync('python3', ['-I', file, 'post'], {
     encoding: 'utf8',
     env: {
       PATH: `${join(dir, 'bin')}:${process.env['PATH'] ?? ''}`,
       ...RUN_ENV,
-      ...answersOf(this, given.review),
+      ...answersOf(world, ...[given.review].flat()),
       PR: '7',
       GH_TOKEN: 'token-of-the-job',
       GITHUB_OUTPUT: join(dir, 'output'),
@@ -1628,13 +1657,32 @@ When('the publisher of the review posts an answer when {string}', function (situ
       ...given.env,
     },
   });
-  this.state['posted'] = {
+  return {
     code: ran.status,
     output: readFileSync(join(dir, 'output'), 'utf8'),
     bodies: existsSync(join(dir, 'body')) ? [readFileSync(join(dir, 'body'), 'utf8')] : [],
     summary: readFileSync(join(dir, 'summary'), 'utf8'),
     args: existsSync(join(dir, 'args')) ? readFileSync(join(dir, 'args'), 'utf8').split('\n') : [],
-  } satisfies Posted;
+  };
+}
+
+When('the publisher of the review posts an answer when {string}', function (situation: string) {
+  this.state['posted'] = postFor(this, situation, join(ROOT, PUBLISHER));
+});
+
+const VERDICT_BREAKS: Record<string, (text: string) => string> = {
+  'that forgets a part without an answer': (text) =>
+    text.replace('some_unanswered="none" in review["said"]', 'some_unanswered=False'),
+  'that hears the first part alone': (text) =>
+    text.replace('some_block="blocks" in review["said"]', 'some_block=review["said"][0] == "blocks"'),
+  'that takes a blocker for a remark': (text) =>
+    text.replace('names_a_blocker=review is not None and bool(review["blockers"])', 'names_a_blocker=False'),
+};
+Then('a copy of the publisher {} approves when {string}', function (kind: string, situation: string) {
+  const breakIt = VERDICT_BREAKS[kind];
+  assert.ok(breakIt !== undefined, `no broken publisher named "${kind}"`);
+  assert.notEqual(postFor(this, situation, join(ROOT, PUBLISHER)).output, 'verdict=approve\n');
+  assert.equal(postFor(this, situation, publisherWith(this, breakIt)).output, 'verdict=approve\n');
 });
 
 Then(

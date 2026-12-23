@@ -19,11 +19,22 @@ https://docs.github.com/en/rest/commits/commits#list-pull-requests-associated-wi
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import re
 import subprocess
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
+
+# Python runs the readers of this file with -I, which leaves no directory where `import` looks: the reader of the proved
+# decisions is loaded by its path.
+_spec = importlib.util.spec_from_file_location(
+    "decisions", Path(__file__).resolve().parents[1] / ".github" / "claude" / "decisions.py"
+)
+assert _spec is not None and _spec.loader is not None
+decisions = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(decisions)
 
 Record = dict[str, Any]
 Gh = Callable[[list[str]], str]
@@ -208,7 +219,7 @@ def ran_the_model(gh: Gh, repo: str, file: str, run: Record) -> bool:
 
     `filter=all` gives the jobs of every attempt: a model call paid in a first attempt is paid, whatever a later
     attempt of the same run did. A model step that failed (a rate limit, an error of the action) paid for no review,
-    and a part without its review leaves the pull request without one.
+    and a part without its review leaves the pull request without one: the decision `counted` of rattle/pull_review.
     source: https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run
     """
     # One job per line, whatever the number of pages.
@@ -218,4 +229,6 @@ def ran_the_model(gh: Gh, repo: str, file: str, run: Record) -> bool:
     jobs = rows(text)
     if any(not isinstance(job.get("name"), str) or type(job.get("ran")) is not bool for job in jobs):
         raise RunsError("protocol")
-    return bool(jobs) and {job["name"] for job in jobs} == {job["name"] for job in jobs if job["ran"]}
+    parts, ran_for = {job["name"] for job in jobs}, {job["name"] for job in jobs if job["ran"]}
+    facts = {"has_parts": bool(parts), "some_never_ran": parts != ran_for}
+    return bool(decisions.decide("pull_review", "counted", **facts) == "made")

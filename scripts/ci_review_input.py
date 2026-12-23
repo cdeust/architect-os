@@ -14,13 +14,14 @@ writes under `review-input/` (docs/design/journal/201.md).
 
 A pull request of any size is given whole, in parts, and one session answers for each part
 (docs/design/journal/429.md). GitHub presents no diff over 300 files or 20,000 lines, and gives the content of one
-file for each request of the thousand a job may make in an hour. So git reads both: the two commits GitHub compares
-for this pull request, its head and the merge base with the base GitHub recorded, are fetched into a bare repository
-outside the checkout. No attribute of the pull request is read, so no `.gitattributes` hides a file from the diff.
+file for each request of the thousand a job may make in an hour. So git reads both (ci_review_git.py): the two commits
+GitHub compares for this pull request, its head and the merge base with the base GitHub recorded, are fetched into a
+bare repository outside the checkout. No attribute of the pull request is read, so no `.gitattributes` hides a file from
+the diff, and a file that git takes for binary is shown, or said not to be (ci_review_shown.py).
 
 The diff is held against the list of the files GitHub gives for the pull request. A file that only one of the two
-has is a cut, said to the job in `complete` and `cut` in fixed words and numbers: no path, no byte a pull request
-chose. The job that publishes renders `block` for a cut, whatever the reviewers answered
+has is a cut, and so is a file that nobody reads: what the job is told of it is the decision `given` of the program
+rattle/pull_review, in `complete` and `cut`, in fixed words and numbers: no path, no byte a pull request chose. The job that publishes renders `block` for a cut, whatever the reviewers answered
 (.github/claude-review/publish.py), so an author obtains no approval of what was not read. That list stops at 3,000
 files: past them it is held to be in the diff, which has no such end.
 
@@ -53,7 +54,8 @@ A pull request that carries a terminal control character (ESC, or a C1 control s
 a file name or in a text file of its head is refused, by name and closed: nothing of it is given, `refused=true`
 tells the job to run no model, and the cut says `the pull request carries terminal control bytes; strip them; no
 review was made`, which the publisher renders as `block`: a diff that holds them is something a reader of a terminal
-must not receive silently. A binary file of the head is data and is not searched (docs/design/journal/232.md).
+must not receive silently (docs/design/journal/232.md). A file that git takes for binary and that holds one is not
+shown: that is a cut, unless it is an image or a font.
 
 A failure of `gh` or of `git` exits non-zero with one named line, `CI_REVIEW_GH_FAILED` or `CI_REVIEW_GIT_FAILED`,
 its exit code and no byte of its output: no traceback. Only the standard library.
@@ -66,7 +68,6 @@ https://docs.github.com/en/repositories/creating-and-managing-repositories/repos
 
 from __future__ import annotations
 
-import base64
 import importlib.util
 import json
 import os
@@ -79,11 +80,16 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple
 
-# Python runs this file with -I, which keeps its directory off the import path: the file beside it is loaded by its path.
-_spec = importlib.util.spec_from_file_location("ci_review_parts", Path(__file__).with_name("ci_review_parts.py"))
+# Python runs this file with -I, which keeps its directory off the import path: the files beside it are loaded by their
+# path, the first here and the others by it.
+_spec = importlib.util.spec_from_file_location("ci_review_shown", Path(__file__).with_name("ci_review_shown.py"))
 assert _spec is not None and _spec.loader is not None
-parts_module = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(parts_module)
+shown_module = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(shown_module)
+parts_module = shown_module.loaded("ci_review_parts", Path(__file__).with_name("ci_review_parts.py"))
+decisions, git_module = shown_module.decisions, shown_module.git_module
+controls, text_of = shown_module.controls, git_module.text_of
+Failed, Change, Git = git_module.Failed, git_module.Change, git_module.Git
 
 Gh = Callable[[list[str]], bytes]
 
@@ -96,20 +102,11 @@ MAX_LISTED_FILES = 3000
 POLICY = "REVIEW.md"
 REMOVED = "removed by the pull request: no version at the head"
 SUBMODULE = "a submodule: a commit of another repository, named in the diff"
-# source: git's object model: the mode of a submodule in a tree, and the tree that holds nothing.
-SUBMODULE_MODE = "160000"
-EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 STATUS = {"A": "added", "D": "removed", "M": "modified", "R": "renamed", "T": "changed"}
 # The cut said for a pull request that carries terminal control bytes, in the publisher's alphabet; and the one line
 # the reviewer is given in place of its diff.
 ESCAPES = "the pull request carries terminal control bytes; strip them; no review was made"
 REFUSED_DIFF = b"# REFUSED: the pull request carries terminal control bytes; nothing of it is given.\n"
-# The characters that start a terminal control: ESC, and the C1 controls U+0080 to U+009F, the one-character forms
-# of ESC Fe (CSI U+009B, OSC U+009D, DCS U+0090, ...), which a terminal may act on too.
-# source: ECMA-48 (5th edition, 1991), 5.3 "Control functions" and 8.3, the C1 set; Unicode, General Category Cc.
-# They are looked for as characters of the text, never as bytes: the byte 0x9B occurs inside ordinary UTF-8
-# characters (ě, ś, ⚛, much CJK), which are no control.
-CONTROL = frozenset(["\x1b", *(chr(code) for code in range(0x80, 0xA0))])
 # source: operational bound on one `gh api` call, far above its usual second. A fetch has the limit of its job.
 GH_TIMEOUT_SECONDS = 120
 
@@ -118,40 +115,29 @@ class Refused(Exception):
     """The pull request carries terminal control bytes: nothing of it is given."""
 
 
-class Failed(Exception):
-    """gh or git failed; only the program and its exit code are kept."""
-
-    def __init__(self, program: str, code: int) -> None:
-        super().__init__(program, code)
-        self.program = program
-        self.code = code
-
-
-class Change(NamedTuple):
-    """One file the pull request changes: its path, the one it had, its status, and its version at the head."""
-
-    path: str
-    was: str
-    status: str
-    mode: str
-    blob: str
-
-
 class Written(NamedTuple):
-    """How many parts the input has, and what was cut of the pull request, nothing when it is whole."""
+    """What was written of a pull request: its parts, how many of its files only the diff or the list of GitHub has,
+    how many nobody reads, and whether it was refused."""
 
     parts: int
-    cuts: list[str]
+    differing: int = 0
+    unread: int = 0
+    refused: bool = False
 
+    def given(self) -> str:
+        """`whole`, `cut` or `refused`: the decision of rattle/pull_review."""
+        facts = {"lists_agree": self.differing == 0, "some_unread": self.unread > 0, "has_controls": self.refused}
+        return decisions.decide("pull_review", "given", **facts)
 
-def controls(text: str) -> bool:
-    """True when a text holds a character that starts a terminal control."""
-    return not CONTROL.isdisjoint(text)
-
-
-def text_of(data: bytes) -> str:
-    """Bytes as text. A byte that is not UTF-8 is no character, so it is never taken for a control."""
-    return data.decode("utf-8", errors="surrogateescape")
+    def cut(self) -> str:
+        """What was cut, in the publisher's alphabet; empty when nothing was."""
+        if self.refused:
+            return ESCAPES
+        cuts = [
+            (self.differing, "the diff and the list of github differ in {}"),
+            (self.unread, "{} of no known type not displayed"),
+        ]
+        return "; ".join(said.format(f"{count} file{'s' if count > 1 else ''}") for count, said in cuts if count)
 
 
 def binary(data: bytes) -> bool:
@@ -170,78 +156,6 @@ def gh_api(args: list[str]) -> bytes:
     if done.returncode != 0:
         raise Failed("gh", done.returncode)
     return done.stdout
-
-
-class Git:
-    """A bare repository that holds the two commits compared, and reads no configuration of the machine."""
-
-    def __init__(self, directory: Path) -> None:
-        self.directory = directory
-        self.env = {
-            "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
-            "HOME": str(directory),
-            "GIT_CONFIG_NOSYSTEM": "1",
-            "GIT_CONFIG_GLOBAL": os.devnull,
-            "GIT_TERMINAL_PROMPT": "0",
-        }
-        self.run("init", "--quiet", "--bare", str(directory))
-
-    def run(self, *args: str, given: bytes = b"", **more: str) -> bytes:
-        # The attributes of the empty tree, none: those of the pull request would choose what the diff shows.
-        command = ["git", f"--git-dir={self.directory}", f"--attr-source={EMPTY_TREE}", *args]
-        try:
-            done = subprocess.run(command, input=given, capture_output=True, env={**self.env, **more})
-        except OSError:
-            raise Failed("git", -1) from None
-        if done.returncode != 0:
-            raise Failed("git", done.returncode)
-        return done.stdout
-
-    def fetch(self, server: str, repo: str, token: str, commits: list[str]) -> None:
-        """The commits with their files and without their history. The token goes by the environment, as a header."""
-        basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()
-        header = {
-            "GIT_CONFIG_COUNT": "1",
-            "GIT_CONFIG_KEY_0": f"http.{server}/.extraheader",
-            "GIT_CONFIG_VALUE_0": f"AUTHORIZATION: basic {basic}",
-        }
-        self.run("fetch", "--quiet", "--no-tags", "--depth=1", f"{server}/{repo}", *commits, **header)
-
-    def changes(self, base: str, head: str) -> list[Change]:
-        """The files that differ, in the order of the diff."""
-        fields = self.run("diff", "--raw", "--no-abbrev", "-z", "-M", base, head).split(b"\0")[:-1]
-        found = []
-        while fields:
-            _, mode, _, blob, status = fields.pop(0).decode().split(" ")
-            was = text_of(fields.pop(0))
-            path = text_of(fields.pop(0)) if status[0] == "R" else was
-            found.append(Change(path, was, status[0], mode, blob))
-        return found
-
-    def diff(self, base: str, head: str) -> bytes:
-        shown = ["-M", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/"]
-        return self.run("-c", "core.quotePath=false", "diff", *shown, base, head)
-
-    def blobs(self, names: list[str]) -> dict[str, bytes]:
-        """The content of each blob."""
-        answer = self.run("cat-file", "--batch", given="".join(name + "\n" for name in names).encode())
-        found, at = {}, 0
-        for name in names:
-            end = answer.index(b"\n", at)
-            size = int(answer[at:end].split(b" ")[2])
-            found[name] = answer[end + 1 : end + 1 + size]
-            at = end + 1 + size + 1
-        return found
-
-
-def sections(diff: bytes, changes: list[Change]) -> list[bytes]:
-    """The diff of each file. A line of a file never begins as the line that opens one: it has its mark before it."""
-    found = [section for section in re.split(rb"^(?=diff --git )", diff, flags=re.MULTILINE) if section]
-    # A file that changes of type, into a link for instance, is shown as removed, then as added.
-    counts = [2 if change.status == "T" else 1 for change in changes]
-    if len(found) != sum(counts):
-        raise SystemExit("the diff does not have one section for each file it changes")
-    return [b"".join(found.pop(0) for _ in range(count)) for count in counts]
 
 
 def pull_of(gh: Gh, repo: str, pr: int) -> tuple[str, str]:
@@ -283,7 +197,7 @@ def write_head(git: Git, changes: list[Change], out: Path) -> None:
     """The head version of each file the pull request leaves in the tree, under a name made here; the index."""
     out.mkdir()
     index = []
-    kept = [change for change in changes if change.status != "D" and change.mode != SUBMODULE_MODE]
+    kept = [change for change in changes if change.status != "D" and change.mode != git_module.SUBMODULE_MODE]
     contents = git.blobs([change.blob for change in kept])
     names = {change: f"{number:04d}" for number, change in enumerate(kept, start=1)}
     for change in changes:
@@ -323,12 +237,12 @@ def shown(path: str) -> str:
     return path if path.isprintable() else json.dumps(path)
 
 
-def write_diff(diff: bytes, changes: list[Change], out: Path) -> int:
+def write_diff(changes: list[Change], sections: list[bytes], out: Path) -> int:
     """The whole diff and the list of its files, then those of each part; how many parts there are."""
     names = [shown(change.path) for change in changes]
     (out / "files.txt").write_text("".join(name + "\n" for name in names), encoding="utf-8")
-    (out / "pr.diff").write_bytes(diff)
-    files = [(change.path, section) for change, section in zip(changes, sections(diff, changes))]
+    (out / "pr.diff").write_bytes(b"".join(sections))
+    files = [(change.path, section) for change, section in zip(changes, sections)]
     return parts_module.write(files, names, out)
 
 
@@ -342,7 +256,7 @@ def refuse(out: Path) -> Written:
     (out / "pr.diff").write_bytes(REFUSED_DIFF)
     (out / "files.txt").write_text("", encoding="utf-8")
     print(f"::error title=Claude review input::CI_REVIEW_DIFF_HAS_TERMINAL_ESCAPES: {ESCAPES}")
-    return Written(0, [ESCAPES])
+    return Written(0, refused=True)
 
 
 def write_pull(gh: Gh, git: Git, env, out: Path) -> Written:
@@ -351,16 +265,15 @@ def write_pull(gh: Gh, git: Git, env, out: Path) -> Written:
     listed = listed_files(gh, repo, pr)
     base = merge_base(gh, repo, pull_of(gh, repo, pr)[1], head)
     git.fetch(env["GITHUB_SERVER_URL"], repo, env["GH_TOKEN"], [base, head])
-    changes, diff = git.changes(base, head), git.diff(base, head)
+    changes, sections, unread = shown_module.compared(git, base, head)
     # A name is looked at as it is: the diff shows a control byte of a name as an escape of printable characters.
-    if any(controls(name) for change in changes for name in (change.path, change.was)) or controls(text_of(diff)):
+    names = [name for change in changes for name in (change.path, change.was)]
+    if any(controls(text) for text in [*names, *map(text_of, sections)]):
         raise Refused()
-    parts = write_diff(diff, changes, out)
+    parts = write_diff(changes, sections, out)
     if env.get("HEAD_FILES") == "1":
         write_head(git, changes, out / "head")
-    count = differing(listed, changes)
-    files = f"{count} file{'s' if count > 1 else ''}"
-    return Written(parts, [f"the diff and the list of github differ in {files}"] if count else [])
+    return Written(parts, differing(listed, changes), unread)
 
 
 def write_input(gh: Gh, env, out: Path) -> Written:
@@ -391,20 +304,24 @@ def main() -> int:
     if not output:
         raise SystemExit("GITHUB_OUTPUT is not set: the job could not be told whether the input is complete")
     try:
-        parts, cuts = write_input(gh_api, os.environ, Path("review-input"))
+        written = write_input(gh_api, os.environ, Path("review-input"))
     except Failed as failed:
         name = f"CI_REVIEW_{failed.program.upper()}_FAILED"
         print(f"::error title=Claude review input::{name}: {failed.program} exited {failed.code}")
         return 1
-    said = "; ".join(cuts)
+    given, cut = written.given(), written.cut()
     # `refused`: nothing of the pull request was given, so the job runs no model on this input and its run is no
     # review the budget counts (journal §232).
-    refused = "true" if cuts == [ESCAPES] else "false"
-    ranks = json.dumps(list(range(1, parts + 1)))
+    told = {
+        "complete": json.dumps(given == "whole"),
+        "cut": cut,
+        "refused": json.dumps(given == "refused"),
+        "parts": json.dumps(list(range(1, written.parts + 1))),
+    }
     with open(output, "a", encoding="utf-8") as handle:
-        handle.write(f"complete={'false' if cuts else 'true'}\ncut={said}\nrefused={refused}\nparts={ranks}\n")
-    if cuts:
-        note = f"review input incomplete: {said}"
+        handle.writelines(f"{key}={value}\n" for key, value in told.items())
+    if cut:
+        note = f"review input incomplete: {cut}"
         print(f"::notice title=Claude review input::{note}")
         summary = os.environ.get("GITHUB_STEP_SUMMARY")
         if summary:

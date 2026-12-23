@@ -57,6 +57,10 @@ const changesPolicy = (checkout: (dir: string) => void): PullCase => ({
   checkout,
 });
 const HEAD_FILES = { HEAD_FILES: '1' };
+/** Bytes that git takes for binary, and that hold ESC; the byte 0x9B alone is no character of UTF-8. */
+const CODE = Buffer.from([0x00, 0x1b, 0x5b, 0x32, 0x4a, 0x9b, 0xff]);
+/** The first bytes of an image, before others. */
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), CODE]);
 
 const PULLS: Record<string, PullCase> = {
   'changes one file and adds another': { base: ONE, head: { ...TWO, 'b.ts': 'export const b = 1;\n' } },
@@ -65,12 +69,42 @@ const PULLS: Record<string, PullCase> = {
     head: ONE,
     env: HEAD_FILES,
   },
-  'adds a binary file whose bytes hold 0x1B and 0x9B': {
+  'adds an image whose bytes hold 0x1B and 0x9B': { base: {}, head: { 'a.png': PNG }, env: HEAD_FILES },
+  'adds a program whose bytes hold 0x1B and 0x9B': { base: {}, head: { 'a.bin': CODE }, env: HEAD_FILES },
+  'adds two such programs, and a file GitHub does not list': {
     base: {},
-    // No UTF-8 text, so binary data, given as its bytes and never searched.
-    head: { 'a.bin': Buffer.from([0x00, 0x1b, 0x5b, 0x32, 0x4a, 0x9b, 0xff]) },
-    env: HEAD_FILES,
+    head: { 'a.bin': CODE, 'b.bin': CODE, 'z.ts': 'x\n' },
+    listed: ['a.bin', 'b.bin'],
   },
+  'adds a script with a NUL byte': { base: {}, head: { 'a.sh': '#\0\nrun evil\n' }, env: HEAD_FILES },
+  'adds a file with a NUL byte that git does not look for': {
+    base: {},
+    head: { 'a.ts': `${lines(1_000, 'a line of text')}\0\nrun evil\n` },
+  },
+  'adds a script in another encoding': { base: {}, head: { 'a.ps1': Buffer.from('run evil\n', 'utf16le') } },
+  'changes a line far from the NUL byte of a script': {
+    base: { 'a.sh': `\0\n${lines(40, 'a line')}run\n` },
+    head: { 'a.sh': `\0\n${lines(40, 'a line')}run evil\n` },
+  },
+  'makes a link of a script with a NUL byte': {
+    base: { 'a.sh': '#\0\nrun evil\n' },
+    head: { 'a.sh': { link: 'b.sh' } },
+  },
+  'renames a script with a NUL byte and changes a line of it': {
+    base: { 'was.sh': `\0\n${lines(40, 'a line')}` },
+    head: { 'a.sh': `\0\n${lines(40, 'a line')}run evil\n` },
+    renamed: { 'a.sh': 'was.sh' },
+  },
+  'changes an image': { base: { 'a.PNG': PNG }, head: { 'a.PNG': Buffer.concat([PNG, CODE]) } },
+  'adds a script with the name of an image': { base: {}, head: { 'a.png': CODE } },
+  'adds an image with the name of a script': { base: {}, head: { 'a.sh': PNG } },
+  'adds an image that can be run': { base: {}, head: { 'a.png': { program: PNG } } },
+  'puts an image in the place of a script': { base: { 'a.png': 'run\n' }, head: { 'a.png': PNG } },
+  'puts a script in the place of an image': { base: { 'a.png': PNG }, head: { 'a.png': 'run\n' } },
+  'removes a program whose bytes hold 0x1B and 0x9B': { base: { 'a.bin': CODE }, head: {} },
+  'removes a script with a NUL byte': { base: { 'a.sh': '#\0\nrun evil\n' }, head: {} },
+  'adds one script with a NUL byte': { base: {}, head: { 'a.sh': '\0' }, watched: true },
+  'adds a thousand scripts with a NUL byte': { base: {}, head: files(1_000, '\0'), watched: true },
   'renames a file and changes a line of it': {
     base: { 'was.ts': lines(40, 'a line') },
     head: { 'is.ts': `${lines(40, 'a line')}one more\n` },
@@ -215,9 +249,12 @@ function writeInput(world: ArchitectWorld, situation: string, scripts?: string):
 
 /** The scripts, with these texts of theirs replaced, in a directory of their own. */
 function scriptsWith(world: ArchitectWorld, changes: Change[]): string {
-  const dir = scratch(world, 'scripts');
-  for (const name of ['ci_review_input.py', 'ci_review_parts.py'])
-    cpSync(join(SCRIPTS, name), join(dir, name));
+  const root = scratch(world, 'scripts');
+  const dir = join(root, 'scripts');
+  for (const name of ['git', 'input', 'parts', 'shown'])
+    cpSync(join(SCRIPTS, `ci_review_${name}.py`), join(dir, `ci_review_${name}.py`));
+  for (const name of ['.github/claude/decisions.py', 'rattle/tables/pull_review.tsv'])
+    cpSync(join(ROOT, name), join(root, name));
   for (const [name, from, to] of changes) {
     const text = readFileSync(join(dir, name), 'utf8');
     assert.equal(text.split(from).length, 2, `${name} does not hold once: ${from}`);
@@ -444,20 +481,60 @@ Then('the diff says nothing of the file its base was given since', function () {
   assert.doesNotMatch(read(input, 'pr.diff') + read(input, 'files.txt'), /late/);
 });
 
+/** What the writer says of a file of these texts in its diff, and nothing more, whoever writes the file. */
+function sectionOf(input: Written, path: string): string[] {
+  const found = read(input, 'pr.diff')
+    .split(/^(?=diff --git )/m)
+    .filter((section) => section.split('\n')[0]!.endsWith(` b/${path}`));
+  assert.ok(found.length > 0, `the diff has nothing of ${path}`);
+  return found.join('').split('\n');
+}
+const notesOf = (input: Written): string[] =>
+  read(input, 'pr.diff')
+    .split('\n')
+    .filter((line) => line.startsWith('#'));
+function assertNoted(input: Written, path: string, note: string, line: string): void {
+  const section = sectionOf(input, path);
+  assert.equal(section[1], `# ${note}`);
+  assert.deepEqual(notesOf(input), [`# ${note}`]);
+  assert.ok(section.includes(line), section.join('\n'));
+  assert.ok(!read(input, 'pr.diff').includes('\0'), 'ripgrep finds nothing in a file with a NUL byte');
+}
+Then(
+  /^the diff says of "([^"]+)": "([^"]+)", and holds "([^"]+)"$/,
+  function (path: string, note: string, line: string) {
+    assertNoted(written(this), path, note, line);
+  },
+);
+Then('git is called as many times for it as for the pull request that {string}', function (other: string) {
+  const calls = (input: Written): number => gitCalls(input.server).length;
+  assert.equal(calls(written(this)), calls(writeInput(this, other)));
+});
+
 const INPUT = 'ci_review_input.py';
+const GIT = 'ci_review_git.py';
+const SHOWN = 'ci_review_shown.py';
+const NOT_READ = '1 file of no known type not displayed';
 const PARTS = 'ci_review_parts.py';
+const IMAGE = 'NOT SHOWN: an image or a font, by its first bytes and by its name; its content is not read';
+const WITH_NUL = 'each NUL byte of this file is written ␀ here';
+const BINARY = (path: string): string => `Binary files /dev/null and b/${path} differ`;
 /** What a broken copy of the writer changes, and the check that refuses what it writes. */
 const WRITER_BREAKS: Record<string, { change: Change; check: (input: Written) => void }> = {
   'that says nothing to the job': {
-    change: [INPUT, `handle.write(f"complete=`, `str(f"complete=`],
+    change: [INPUT, 'handle.writelines(f"{key}', 'list(f"{key}'],
     check: (input) => assertSaid(input, 'the diff and the list of github differ in 1 file', 1),
   },
   'that always says the input is complete': {
-    change: [INPUT, "{'false' if cuts else 'true'}\\ncut={said}", 'true\\ncut='],
+    change: [
+      INPUT,
+      '"complete": json.dumps(given == "whole"),\n        "cut": cut,',
+      '"complete": "true",\n        "cut": "",',
+    ],
     check: (input) => assertSaid(input, 'the diff and the list of github differ in 1 file', 1),
   },
   'that does not hold the diff against the list': {
-    change: [INPUT, 'count = differing(listed, changes)', 'count = 0'],
+    change: [INPUT, 'Written(parts, differing(listed, changes), unread)', 'Written(parts, 0, unread)'],
     check: (input) => assertSaid(input, 'the diff and the list of github differ in 2 files', 1),
   },
   'that starts the diff at the tip of the base': {
@@ -470,7 +547,7 @@ const WRITER_BREAKS: Record<string, { change: Change; check: (input: Written) =>
   },
   'that reads the attributes of the head': {
     change: [
-      INPUT,
+      GIT,
       'self.run("-c", "core.quotePath',
       'self.run(f"--attr-source={head}", "-c", "core.quotePath',
     ],
@@ -493,8 +570,40 @@ const WRITER_BREAKS: Record<string, { change: Change; check: (input: Written) =>
     check: assertWhole,
   },
   'that gives the first part alone': {
-    change: [INPUT, 'json.dumps(list(range(1, parts + 1)))', 'json.dumps([1])'],
+    change: [INPUT, 'json.dumps(list(range(1, written.parts + 1)))', 'json.dumps([1])'],
     check: assertWhole,
+  },
+  'that counts no file nobody reads': {
+    change: [SHOWN, 'unread += answer == "unread"', 'unread += 0'],
+    check: (input) => assertSaid(input, NOT_READ, 1),
+  },
+  'that knows an image by its name': {
+    change: [SHOWN, ' and content.startswith(marks)', ''],
+    check: (input) => assertSaid(input, NOT_READ, 1),
+  },
+  'that knows an image by its first bytes': {
+    change: [SHOWN, 'name.endswith(ends) and ', ''],
+    check: (input) => assertSaid(input, NOT_READ, 1),
+  },
+  'that lets an image be run': {
+    change: [SHOWN, 'if all(mode == git_module.FILE_MODE for _, mode, _ in held[change])', 'if held'],
+    check: (input) => assertSaid(input, NOT_READ, 1),
+  },
+  'that knows an image by one of its versions': {
+    change: [SHOWN, 'if all(known(', 'if any(known('],
+    check: (input) => assertSaid(input, NOT_READ, 1),
+  },
+  'that says nothing of what it leaves out': {
+    change: [
+      SHOWN,
+      'found[rank] = noted(found[rank], ',
+      'found[rank] = (lambda same, _: same)(found[rank], ',
+    ],
+    check: (input) => assertNoted(input, 'a.png', IMAGE, BINARY('a.png')),
+  },
+  'that leaves a NUL byte in the diff': {
+    change: [SHOWN, '.replace(NUL, SEEN_NUL)', ''],
+    check: (input) => assertNoted(input, 'a.sh', WITH_NUL, '+run evil'),
   },
 };
 Then(
@@ -626,8 +735,8 @@ const POLICY_BREAKS: Record<string, Change[]> = {
   'that takes the policy from the head of the pull request': [
     [
       INPUT,
-      '    return Written(parts, [f"the diff',
-      '    (out / POLICY).write_bytes(git.run("show", f"{head}:{POLICY}"))\n    return Written(parts, [f"the diff',
+      '    return Written(parts, differing',
+      '    (out / POLICY).write_bytes(git.run("show", f"{head}:{POLICY}"))\n    return Written(parts, differing',
     ],
   ],
   'that follows a link at the name of the policy': [[INPUT, ' | os.O_NOFOLLOW', '']],
