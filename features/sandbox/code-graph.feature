@@ -35,3 +35,4 @@ Feature: Codebase under srt, through the production code graph of plan (journal 
       | signal  |
       | SIGINT  |
       | SIGTERM |
+      | SIGHUP  |

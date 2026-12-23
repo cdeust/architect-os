@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
+import { finished } from 'node:stream/promises';
 import { z } from 'zod';
 import { defineGrounding, type DefineGrounding } from '@architect-os/contracts';
 import { quoted, type Sandbox, type SandboxRunner } from '@architect-os/sandbox';
@@ -66,6 +67,13 @@ class Refusal extends Error {
     message: string,
   ) {
     super(message);
+  }
+}
+
+/** The process closed its stdout before it answered; what it wrote last on its stderr is read once it is stopped. */
+class Ended extends Refusal {
+  constructor(readonly lastWords: () => Promise<string>) {
+    super('CODE_GRAPH_UNAVAILABLE', 'the process ended before it answered');
   }
 }
 
@@ -146,17 +154,10 @@ class LineClient {
   constructor(
     private readonly input: Readable,
     private readonly output: Writable,
-    stderrTail: () => string,
+    lastWords: () => Promise<string>,
   ) {
     input.on('data', this.onData);
-    input.on('close', () =>
-      this.fail(
-        new Refusal(
-          'CODE_GRAPH_UNAVAILABLE',
-          `the process ended before it answered; its stderr ends with ${quoted(stderrTail())}`,
-        ),
-      ),
-    );
+    input.on('close', () => this.fail(new Ended(lastWords)));
   }
 
   /** Ends the reading at once, with the refusal given: an interruption by the operator. */
@@ -216,7 +217,7 @@ class LineClient {
 
   /** The first refusal ends the reading; the client stops listening to the process, whose output is no longer kept. */
   private fail(refusal: Refusal): void {
-    this.failure = refusal;
+    this.failure ??= refusal;
     this.input.off('data', this.onData);
     this.wake();
   }
@@ -313,11 +314,18 @@ async function graphFiles(client: LineClient, graph: string): Promise<string[]> 
   }
 }
 
-/** Reads `stream` to its end and keeps its last `bytes` bytes: the pipe never fills, the diagnostic stays bounded. */
-function tail(stream: Readable, bytes: number): () => string {
+/**
+ * Reads `stream` as it comes and keeps its last `bytes` bytes: the pipe never fills, the diagnostic stays bounded. What
+ * is kept is given once the stream ended, or at once when the operator interrupts: the end of the stdout of a process
+ * can reach the host before the last piece of its stderr.
+ */
+function tail(stream: Readable, bytes: number, interruption: AbortSignal): () => Promise<string> {
   let kept = Buffer.alloc(0);
   stream.on('data', (chunk: Buffer) => (kept = Buffer.concat([kept, chunk]).subarray(-bytes)));
-  return () => kept.toString('utf8');
+  return async () => {
+    await Promise.allSettled([finished(stream, { signal: interruption })]);
+    return kept.toString('utf8');
+  };
 }
 
 /**
@@ -334,6 +342,18 @@ async function release(sandbox: Sandbox | undefined, graph: string): Promise<str
     left.push(`the graph folder ${graph} was not removed: ${String(error)}`);
   }
   return left;
+}
+
+/** The failure of a reading; of a process that ended, with what it wrote last on its stderr, once it is stopped. */
+async function failureOf(error: unknown): Promise<CodeGraphResult<never>> {
+  if (error instanceof Ended)
+    return codeGraphFailure(
+      error.code,
+      `${error.message}; its stderr ends with ${quoted(await error.lastWords())}`,
+    );
+  return error instanceof Refusal
+    ? codeGraphFailure(error.code, error.message)
+    : codeGraphFailure('CODE_GRAPH_UNAVAILABLE', String(error));
 }
 
 /**
@@ -406,23 +426,19 @@ export class SandboxCodeGraph implements CodeGraph {
       return codeGraphFailure('CODE_GRAPH_UNAVAILABLE', `no private graph folder: ${String(error)}`);
     }
     let sandbox: Sandbox | undefined;
-    let result: CodeGraphResult<T>;
+    let read: { readonly graph: T } | { readonly error: unknown };
     try {
       sandbox = await this.options
         .runner({ graph })
         .start({ profile: CODEBASE_PROFILE, cwd: repo, command: [binary] });
       const producer = { version: pin.version, binary_sha256: digest };
-      result = {
-        status: 'ok',
-        graph: await this.read(sandbox, realpathSync(repo), graph, producer, interruption, project),
-      };
+      read = { graph: await this.read(sandbox, realpathSync(repo), graph, producer, interruption, project) };
     } catch (error) {
-      result =
-        error instanceof Refusal
-          ? codeGraphFailure(error.code, error.message)
-          : codeGraphFailure('CODE_GRAPH_UNAVAILABLE', String(error));
+      read = { error };
     }
     const left = await release(sandbox, graph);
+    const result: CodeGraphResult<T> =
+      'error' in read ? await failureOf(read.error) : { status: 'ok', graph: read.graph };
     return left.length === 0
       ? result
       : { ...result, leftover: { code: 'CODE_GRAPH_LEFTOVER', message: left.join('; ') } };
@@ -436,12 +452,26 @@ export class SandboxCodeGraph implements CodeGraph {
     interruption: AbortSignal,
     project: Projection<T>,
   ): Promise<T> {
-    const { version } = producer;
-    const client = new LineClient(sandbox.stdout, sandbox.stdin, tail(sandbox.stderr, STDERR_TAIL_BYTES));
+    const client = new LineClient(
+      sandbox.stdout,
+      sandbox.stdin,
+      tail(sandbox.stderr, STDERR_TAIL_BYTES, interruption),
+    );
     // An abort before or during the start of the sandbox is seen here; one during the reading ends it at once.
     const stop = () => client.interrupt(new Refusal('CODE_GRAPH_INTERRUPTED', interruptedBy(interruption)));
     if (interruption.aborted) stop();
     interruption.addEventListener('abort', stop);
+    try {
+      await this.analyze(client, repo, graph, producer.version);
+      return await project(client, graph, producer);
+    } finally {
+      // The signal can outlive the reading: nothing of it is held by a reading that is over.
+      interruption.removeEventListener('abort', stop);
+    }
+  }
+
+  /** The server says the pinned version, then analyzes the repository into the private folder. */
+  private async analyze(client: LineClient, repo: string, graph: string, version: string): Promise<void> {
     const hello = Initialized.safeParse(
       await client.request('initialize', {
         protocolVersion: PROTOCOL_VERSION,
@@ -457,6 +487,5 @@ export class SandboxCodeGraph implements CodeGraph {
       );
     client.notify('notifications/initialized');
     await callTool(client, 'analyze_codebase', { path: repo, output_dir: graph });
-    return project(client, graph, producer);
   }
 }

@@ -50,6 +50,8 @@ const result = new WeakMap<object, { code: number; err: string }>();
 const feature = 'Render Unicode accents: épreuve';
 /** The account the descriptor names: no billing, which the host derives from its Claude mode (journal 283). */
 const account = { account: 'fixture', quota: 17 };
+/** The reviewer's own account: the panel judges under it, and never under the drafter's. */
+const reviewing = { account: 'fixture-reviewer', quota: 9 };
 /** The Claude mode of the host per scenario: `ARCHITECT_OS_CLAUDE_AUTH`, as `hostBilling` reads it. */
 const claudeMode = new WeakMap<object, Record<string, string>>();
 const CLAUDE_MODES: Record<string, Record<string, string>> = {
@@ -149,7 +151,7 @@ function intakeWith(this: object, variant: string) {
       verdict_cap: 20,
       session_limit_seconds: 30,
       drafter: variant === 'billing in the descriptor' ? { ...account, billing: 'subscription' } : account,
-      reviewer: account,
+      reviewer: reviewing,
     },
     buildLimit: 31,
     reviewLimit: variant === 'invalid limits' ? 0 : 32,
@@ -207,6 +209,21 @@ function intakeWith(this: object, variant: string) {
         worktree: '/path',
         proof: { target_sha256: pin, commit: 'a'.repeat(40), skills: [{ name: 'iso', sha256: pin }] },
       };
+      break;
+    case 'supplied panel and routes':
+      descriptor.input['panel_reviewer'] = reviewing;
+      descriptor.input['drafter'] = { ...account, route: loadModelPreset().planning.drafter };
+      descriptor.input['reviewer'] = {
+        ...reviewing,
+        billing: 'api-key',
+        route: loadModelPreset().planning.reviewer,
+      };
+      break;
+    case 'no account':
+      delete descriptor.input['drafter'];
+      break;
+    case 'text input':
+      (descriptor as Record<string, unknown>)['input'] = 'feature';
       break;
     case 'intent with supplied source':
       descriptor.input['intent_source'] = { path: intentPath, source_sha256: 'a'.repeat(64) };
@@ -360,14 +377,22 @@ function intakeWith(this: object, variant: string) {
       break;
     case 'custom normal':
     case 'uppercase preset':
+    case 'preset without a panel':
+    case 'preset of another shape':
     case 'extra preset key': {
       const preset = loadModelPreset();
       args[6] = join(root, 'models.json');
+      if (variant === 'preset without a panel')
+        delete (preset.planning as Partial<typeof preset.planning>).panel_reviewer;
       if (variant === 'uppercase preset') preset.planning.drafter.model = 'Uppercase';
       if (variant === 'custom normal') preset.planning.drafter.model = 'claude-local-drafter';
       writeFileSync(
         args[6],
-        JSON.stringify({ ...preset, ...(variant === 'extra preset key' ? { note: 'informational' } : {}) }),
+        JSON.stringify(
+          variant === 'preset of another shape'
+            ? [preset]
+            : { ...preset, ...(variant === 'extra preset key' && { note: 'x', '\u001b[2J': 'x' }) },
+        ),
       );
       break;
     }
@@ -509,8 +534,8 @@ Then('Plan feature intake produces the normal binding in new private files', fun
     verdict_cap: 20,
     session_limit_seconds: 30,
     drafter: { ...account, billing: 'subscription', route: preset.planning.drafter },
-    reviewer: { ...account, billing: 'subscription', route: preset.planning.reviewer },
-    panel_reviewer: { ...account, billing: 'subscription', route: preset.planning.panel_reviewer },
+    reviewer: { ...reviewing, billing: 'subscription', route: preset.planning.reviewer },
+    panel_reviewer: { ...reviewing, billing: 'subscription', route: preset.planning.panel_reviewer },
   });
   const step = {
     build: { ...preset.execution.build, limitSeconds: 31 },
@@ -536,7 +561,7 @@ Then('Plan feature intake produces the normal binding in new private files', fun
   });
 });
 
-Then('Plan feature intake refuses with {string} and no files of its own', function (code: string) {
+Then(/^Plan feature intake refuses with "(.+)" and no files of its own$/, function (code: string) {
   const state = intake.get(this)!;
   assert.equal(state.result, 2);
   assert.equal(state.stdout, '');

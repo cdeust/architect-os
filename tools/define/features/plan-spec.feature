@@ -110,6 +110,10 @@ Feature: npm run plan:spec drives Spec planning through the dispatcher port
     When the operator runs plan:spec "start" on the stand-in request
     Then plan:spec exits with 1 and prints the "needs_attention" outcome "fixture complete"
 
+  Scenario: The entry of plan:spec makes its sessions, its journals and its pricing, then refuses a session by its name
+    When the operator launches the entry of plan:spec "start" for the session "stand-in/.lease-9"
+    Then the entry of plan:spec refuses with "SPEC_SESSION_INVALID" alone
+
   Scenario: An unknown Claude mode of the host is refused by name before any model turn
     Given a bound run for the runtime entry check
     And the dispatcher is billed as the Claude mode of the host, as the entry makes it

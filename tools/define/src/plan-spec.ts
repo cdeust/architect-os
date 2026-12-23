@@ -45,7 +45,9 @@ export async function runPlanSpec(
   const [mode, name, root, requestFile, answerFile, ...extra] = proc.argv.slice(2);
   if ((mode !== 'start' && mode !== 'resume') || !name || !root || !requestFile || extra.length > 0)
     return refuse(USAGE, 2);
-  // Nothing is written for a run the host refuses: not its journal, not its cost (journal 283).
+  // Nothing is written, no journal and no cost, for a run refused before its acceptance: by the name of its session,
+  // its request, the host's Claude mode or its billing (journal 283). What follows the acceptance writes: the resume of
+  // a session that never started is refused by its journal, in a folder made for it, with a cost of nothing.
   try {
     admittedSession(name);
   } catch (error) {

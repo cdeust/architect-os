@@ -35,6 +35,8 @@ Feature: The cost of a planning, estimated at the public API price (tools/define
         | a key unknown           | "invoice" is true                                            |
         | no model                | "models" is {}                                               |
         | a model id of capitals  | "models" is {"Claude-Fable":{"input":1,"cache_write_5m":1,"cache_write_1h":1,"cache_read":1,"output":1}} |
+        | a model id no usage names | "models" is {"claude_fable:5":{"input":1,"cache_write_5m":1,"cache_write_1h":1,"cache_read":1,"output":1}} |
+        | a model id of 65 letters | "models" is {"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa":{"input":1,"cache_write_5m":1,"cache_write_1h":1,"cache_read":1,"output":1}} |
         | a column missing        | "models" is {"claude-fable-5-2":{"input":1,"cache_write_5m":1,"cache_write_1h":1,"output":1}} |
         | a column unknown        | "models" is {"claude-fable-5-2":{"input":1,"cache_write_5m":1,"cache_write_1h":1,"cache_read":1,"output":1,"batch":1}} |
         | a negative price        | "models" is {"claude-fable-5-2":{"input":-1,"cache_write_5m":1,"cache_write_1h":1,"cache_read":1,"output":1}} |

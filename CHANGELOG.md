@@ -30,6 +30,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- A refused request names the fields to correct ([journal 438](docs/design/journal/438.md)): `MODEL_PRESET_INVALID: "planning.panel_reviewer"`, never a value. A route, a panel or a billing written in the request is refused instead of lost, and a target without its worktree says so. `plan prepare-graph` also ends cleanly when the terminal closes, keeps the first refusal, and quotes the stderr of a process that ended to its last byte.
 - The relay reads the usage of an answer as it passes and holds none of it: an answer longer than the longest string of Node no longer stops it, and a token count that is not a whole number from zero up is not written ([journal 432](docs/design/journal/432.md), issue 333). The checkout of the launcher is found from the package file, also from a build (issue 307).
 - The host reads each file a session cites once, by pieces of 64 KiB, whatever the number of citations ([journal 427](docs/design/journal/427.md)). It read and split the whole file again for each citation, so a session that cited one large file many times could hold the launcher.
 

@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { unlinkSync, writeFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
-import { specPlanningConfig, type IntentForm } from '@architect-os/contracts';
-import { hostBilling, parseStepPolicy, readPlanningTarget } from '@architect-os/sandbox';
+import { refusedFields, specPlanningConfig, type IntentForm } from '@architect-os/contracts';
+import { hostBilling, parseStepPolicy, quoted, readPlanningTarget } from '@architect-os/sandbox';
 import { preflightStepPolicy } from './infrastructure/admission.js';
 import { loadModelPreset } from './infrastructure/model-preset.js';
 import { IntentFileRefusal, loadIntentForm, readIntentFile } from './infrastructure/forms.js';
@@ -16,6 +16,28 @@ interface RequestProcess {
   readonly stdout: { write(s: string): unknown };
   readonly stderr: { write(s: string): unknown };
 }
+
+/**
+ * What the host alone gives a request, never its descriptor: the sources it reads itself, and for each account who pays
+ * (its Claude mode, journal 283) and the route (the preset). A value there would be lost, so it is refused by its name.
+ */
+const HOST_FIELDS = [
+  'intent_source',
+  'policy_source',
+  'panel_reviewer',
+  'drafter.billing',
+  'drafter.route',
+  'reviewer.billing',
+  'reviewer.route',
+];
+
+/** The value at a path of names, `undefined` when one of them is missing. */
+const at = (value: unknown, path: string): unknown =>
+  path.split('.').reduce((held, name) => (held as Record<string, unknown> | undefined)?.[name], value);
+
+/** `CODE: "a.b", "c"`, naming the fields refused; the code alone when nothing says which. */
+const naming = (code: string, fields: readonly string[]) =>
+  [code, fields.map((field) => quoted(field)).join(', ')].filter(Boolean).join(': ');
 
 const serialize = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 
@@ -70,26 +92,21 @@ export function runFeatureRequest(
   let preset: ReturnType<typeof loadModelPreset>;
   try {
     preset = loadModelPreset(presetPath === '' ? undefined : presetPath);
-  } catch {
-    return fail('MODEL_PRESET_INVALID');
+  } catch (error) {
+    return fail(naming('MODEL_PRESET_INVALID', refusedFields(error)));
   }
   const selected = mode === 'fast' ? preset.execution.build_fast : preset.execution.build;
   // The descriptor is checked below, field by field and by `specPlanningConfig`.
   let parsed: ReturnType<typeof JSON.parse>;
   try {
     parsed = JSON.parse(descriptor);
-    // Only the canonical reader below may derive the source pointer, never the descriptor; only the host's Claude mode
-    // gives the billing of an account, never the descriptor (journal 283).
-    if (
-      parsed.input.intent_source !== undefined ||
-      parsed.input.policy_source !== undefined ||
-      parsed.input.drafter?.billing !== undefined ||
-      parsed.input.reviewer?.billing !== undefined
-    )
-      return fail('FEATURE_REQUEST_INVALID');
   } catch {
     return fail('FEATURE_REQUEST_INVALID');
   }
+  if (typeof parsed?.input !== 'object' || parsed.input === null)
+    return fail(naming('FEATURE_REQUEST_INVALID', ['input']));
+  const given = HOST_FIELDS.filter((field) => at(parsed.input, field) !== undefined);
+  if (given.length > 0) return fail(naming('FEATURE_REQUEST_INVALID', given));
   // The size of the change is the operator's choice, never a default: Spec's default, standard, drafts an eleven-section
   // PRD, and a tiny change asks four questions instead of eight (docs/design/journal/280.md, from §278). The contract keeps it optional so that a request written before still
   // resumes; only a new request must name it.
@@ -98,8 +115,10 @@ export function runFeatureRequest(
     Pick<ReturnType<typeof specPlanningConfig.parse>, 'feature_description' | 'intent_source'> | undefined;
   if (parsed.intent !== undefined) {
     const { intent } = parsed;
-    if (typeof intent !== 'string' || !isAbsolute(intent) || parsed.input.feature_description !== undefined)
-      return fail('FEATURE_REQUEST_INVALID');
+    if (typeof intent !== 'string' || !isAbsolute(intent))
+      return fail(naming('FEATURE_REQUEST_INVALID', ['intent']));
+    if (parsed.input.feature_description !== undefined)
+      return fail(naming('FEATURE_REQUEST_INVALID', ['intent', 'feature_description']));
     let form: IntentForm;
     try {
       form = readForm();
@@ -124,7 +143,8 @@ export function runFeatureRequest(
   }
   // Admission binds the Step to a target, so the request reads it first: what the target requires is known before any
   // model runs, never after the approval (docs/design/journal/280.md).
-  if (parsed.target === undefined && parsed.worktree === undefined) return fail('FEATURE_TARGET_REQUIRED');
+  const missing = ['target', 'worktree'].filter((name) => parsed[name] === undefined);
+  if (missing.length > 0) return fail(naming('FEATURE_TARGET_REQUIRED', missing));
   let policy_source: ReturnType<typeof specPlanningConfig.parse>['policy_source'];
   let current: ReturnType<typeof readPlanningTarget>;
   {
@@ -162,8 +182,8 @@ export function runFeatureRequest(
       // The checks the target declares, as it writes them: admission compares the Step's to these.
       checks: declared,
     });
-  } catch {
-    return fail('FEATURE_REQUEST_INVALID');
+  } catch (error) {
+    return fail(naming('FEATURE_REQUEST_INVALID', refusedFields(error)));
   }
   try {
     check(step);
@@ -186,7 +206,7 @@ export function runFeatureRequest(
       models: {
         drafter: request.drafter.route.model,
         plan_reviewer: request.reviewer.route.model,
-        plan_panel_reviewer: preset.planning.panel_reviewer.model,
+        plan_panel_reviewer: request.panel_reviewer!.route.model,
         build: selected.model,
         review: preset.execution.review.model,
       },

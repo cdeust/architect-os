@@ -76,11 +76,12 @@ export function parseTargetDemands(
   };
 }
 
-/** What admission binds from the launcher's own committed target description: never its gate command. */
+/** What admission reads of the launcher's own committed target description: that a gate judges it, never its command. */
 export interface AdmittedTargetMetadata {
   readonly repository: string;
   readonly destination: string;
   readonly checks: readonly string[] | 'none';
+  readonly gated: boolean;
 }
 
 /**
@@ -93,5 +94,8 @@ export function parseLauncherTargetForAdmission(
   const parsed = parseLauncherDeliveryTarget(raw);
   if (!parsed.ok) return parsed;
   const { repository, destination, requires } = parsed.target;
-  return { ok: true, target: { repository, destination, checks: requires.step.checks } };
+  return {
+    ok: true,
+    target: { repository, destination, checks: requires.step.checks, gated: requires.gate !== 'none' },
+  };
 }
