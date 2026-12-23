@@ -44,9 +44,10 @@ const FIRST_LAUNCH = Date.UTC(2026, 10, 18, 9, 30);
 interface Incident {
   /**
    * The error of the API; or `time` when the machine is taken back, `silence` when no model says a word, `host` when the
-   * sandbox does not start.
+   * sandbox does not start; `limit` when the session is stopped at its own limit.
    */
-  readonly what: 'rate_limit' | 'overloaded' | 'authentication_failed' | 'time' | 'silence' | 'host';
+  readonly what:
+    'rate_limit' | 'overloaded' | 'authentication_failed' | 'time' | 'limit' | 'silence' | 'host';
   readonly costUsd?: number;
   /** What the session did in the worktree before. */
   readonly before?: (worktree: string) => void;
@@ -68,7 +69,7 @@ interface PausedWorld {
   /** Of the last launch: what it started, the limits its sessions had, and how it ended. */
   started: string[];
   limits: { name: string; seconds: number }[];
-  ended?: { code: number; stdout: string; stderr: string };
+  ended?: { code: number; stdout: string; stderr: string; progress: string[] };
   builds: { files: string[]; brief: string }[];
   /** The scout "map" gives a full page, then a last one. */
   pages: boolean;
@@ -76,8 +77,14 @@ interface PausedWorld {
   generated?: string;
   /** What someone changes as soon as the work set aside is back. */
   meddled?: string | undefined;
+  /** What a session gives, when it is not the answer that passes; the checks that fail; how long each takes. */
+  gives: Map<string, unknown>;
+  failing: Set<string>;
+  seconds: Map<string, number>;
+  /** The last line of progress when each session or check of the last launch began. */
+  heard: Map<string, string | undefined>;
 }
-const paused = (world: SandboxWorld) => stored<PausedWorld>(world, 'pausedPass');
+export const paused = (world: SandboxWorld) => stored<PausedWorld>(world, 'pausedPass');
 
 const REVIEW_MODELS: Readonly<Record<string, string>> = {
   'claude-opus-5-5': 'quality',
@@ -126,6 +133,7 @@ function newMachine(world: SandboxWorld, from?: string): Machine {
     write(repo, '.gitignore', '*.log\n');
     write(repo, 'gone.txt');
     write(repo, 'runner.json', '{}\n');
+    write(repo, 'features/cited.feature', 'Feature: Cited\n\n  Scenario: One\n    Given it holds\n');
     write(repo, 'src/long.ts', Array.from({ length: 50 }, (_, n) => `line ${n + 1}\n`).join(''));
     fixtureGit(repo, 'add', '-A');
     fixtureGit(repo, 'commit', '-q', '-m', 'first');
@@ -152,6 +160,10 @@ const newWorld = (machine: Machine): PausedWorld => ({
   limits: [],
   builds: [],
   pages: false,
+  gives: new Map(),
+  failing: new Set(),
+  seconds: new Map(),
+  heard: new Map(),
 });
 
 /** The stream of a session, as Claude Code 2.1.326 writes one (tools/define/features/fixtures/account-limit.jsonl). */
@@ -194,6 +206,7 @@ const lines = (from: number, to: number) =>
 
 /** What each session gives when nothing stops it. */
 function answerOf(p: PausedWorld, name: string, brief: string): unknown {
+  if (p.gives.has(name)) return p.gives.get(name);
   if (name === 'scout.map' && p.pages)
     return { facts: brief.includes('Facts already given') ? lines(41, 45) : lines(1, 40), open: [] };
   if (name.startsWith('scout.')) return { facts: [], open: [] };
@@ -247,7 +260,13 @@ async function launch(world: SandboxWorld, p = paused(world)): Promise<void> {
     return { ...outputs, run };
   });
   const repository = gitPassRepository(root);
+  const progress: string[] = [];
   let clock = 0;
+  const begins = (name: string): void => {
+    p.started.push(name);
+    p.heard.set(name, progress.at(-1));
+    clock += 1000 * (p.seconds.get(name) ?? 0);
+  };
   let left = Infinity;
   let incident: Incident | undefined;
   const provider = pausing(
@@ -256,7 +275,7 @@ async function launch(world: SandboxWorld, p = paused(world)): Promise<void> {
         const name = nameOf(tool, argv, brief);
         const met = incident;
         if (met?.what === 'host') throw new SandboxError('ISOLATION_UNAVAILABLE', 'no sandbox');
-        p.started.push(name);
+        begins(name);
         p.limits.push({ name, seconds: limitSeconds });
         if (name === 'build') {
           const files = ['src/part.ts', 'src/done.ts', 'gone.txt'].filter((path) =>
@@ -276,14 +295,18 @@ async function launch(world: SandboxWorld, p = paused(world)): Promise<void> {
             ? { subtype: 'success', is_error: false, structured_output: answerOf(p, name, brief) }
             : { subtype: 'success', is_error: true };
         onOutput(Buffer.from(stream(served, result, costUsd, met?.what)));
-        return { exitCode: met === undefined ? 0 : 1, stopped: met?.what === 'time' };
+        return {
+          exitCode: met === undefined ? 0 : 1,
+          stopped: met?.what === 'time' || met?.what === 'limit',
+        };
       },
       async check(command) {
         if (incident?.what === 'host') throw new SandboxError('ISOLATION_UNAVAILABLE', 'no sandbox');
-        p.started.push(checkName(command));
+        const name = checkName(command);
+        begins(name);
         if (command[0] === 'unit' && p.generated !== undefined) write(worktree, p.generated);
         return {
-          exitCode: incident === undefined ? 0 : null,
+          exitCode: incident === undefined ? Number(p.failing.has(name)) : null,
           stopped: incident !== undefined,
           output: '',
           cut: false,
@@ -351,10 +374,11 @@ async function launch(world: SandboxWorld, p = paused(world)): Promise<void> {
     },
     stdout: new PassThrough().on('data', (chunk: Buffer) => (stdout += chunk.toString())),
     stderr: new PassThrough().on('data', (chunk: Buffer) => (stderr += chunk.toString())),
+    progress: (line) => void progress.push(line),
   };
   const code = await runStep(deps);
   await new Promise((resolve) => setImmediate(resolve));
-  p.ended = { code, stdout, stderr };
+  p.ended = { code, stdout, stderr, progress };
 }
 
 const headOf = ({ worktree }: Machine): string => fixtureGit(worktree, 'rev-parse', 'HEAD');
@@ -396,6 +420,9 @@ Given('the machine is taken back during {string}', function (name: string) {
 });
 Given('the host cannot start {string}: its sandbox is not there', function (name: string) {
   meets(this, name, { what: 'host' });
+});
+Given('the session {string} is stopped at its own limit', function (name: string) {
+  meets(this, name, { what: 'limit' });
 });
 Given('the session {string} ends without a word of any model', function (name: string) {
   meets(this, name, { what: 'silence' });
@@ -451,6 +478,27 @@ Given(
   },
 );
 
+Given(
+  'one review at a time, and {string} cites {string}, which fails when it is replayed',
+  function (name: string, target: string) {
+    const { machine, gives, failing } = paused(this);
+    const replay = { command: ['replay'], limitSeconds: 60, maxPerReview: 5 };
+    write(folderOf(machine), 'step.json', `${JSON.stringify({ ...STEP, parallel: 1, replay })}\n`);
+    const [file, line] = target.split(':');
+    const finding = { level: 'correctness', file: 'src/long.ts', line: 3, quote: 'line 3', reason: 'wrong' };
+    gives.set(name, {
+      verdict: 'request_changes',
+      findings: [{ ...finding, scenario: { file, line: Number(line), step: 'Given it holds' } }],
+      not_checked: [],
+      criteria: [],
+      claims: [],
+    });
+    failing.add(basename(target));
+  },
+);
+Then('it replayed {string} {int} time', function (name: string, times: number) {
+  assert.equal(paused(this).started.filter((one) => one === name).length, times);
+});
 When('what the build gave is lost', function () {
   const { machine } = paused(this);
   rmSync(join(statesOf(machine), journals(machine)[0]!, PASS, 'journal', 'effect.build.json'));
@@ -514,7 +562,7 @@ When(
 
 Then('it exits 2 with {string}, and nothing is published or committed', function (code: string) {
   const { machine, ended, first } = paused(this);
-  assert.deepEqual(ended, { code: 2, stdout: '', stderr: `architect-os step: ${code}\n` });
+  assert.deepEqual([ended!.code, ended!.stdout, ended!.stderr], [2, '', `architect-os step: ${code}\n`]);
   assert.equal(fixtureGit(machine.worktree, 'rev-parse', BRANCH), first);
   assert.equal(existsSync(join(machine.worktree, 'steps', PASS)), false);
 });

@@ -593,6 +593,7 @@ async function playProductionStep(
       cwd: () => item.worktree,
       stdout,
       stderr,
+      progress: new PassThrough().resume(),
       stdin: new PassThrough(),
     } as unknown as Parameters<typeof stepDependencies>[0]);
     played.code = await runStep({

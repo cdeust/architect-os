@@ -121,8 +121,8 @@ Given('the final tree stores a second newline in {string}', function (file: stri
   repository.snapshot = () => {
     const key = 'steps/demo/' + file;
     const value = repository.files.get(key);
-    assert.ok(value);
-    repository.files.set(key, value + '\n');
+    // The step reads its tree before it publishes the file too: that tree does not hold it yet.
+    if (value !== undefined) repository.files.set(key, value + '\n');
     return snapshot();
   };
 });

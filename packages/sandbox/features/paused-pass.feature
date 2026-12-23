@@ -180,6 +180,25 @@ Feature: A pass that cannot finish now waits, and goes on from what it had finis
       Then it exits 0, published and committed
       And it started "build check.unit check.lint fresh valid-1 fresh-1 valid-2 fresh-2 review.quality review.security"
 
+    Scenario: a scenario that a review cited is not replayed twice on the same tree
+      Given one review at a time, and "review.quality" cites "features/cited.feature:3", which fails when it is replayed
+      And the provider answers the session "review.security" with the limit of the account
+      When the pass is launched
+      Then it exits 2 with "STEP_MODEL_UNAVAILABLE", and nothing is published or committed
+      And it replayed "cited.feature:3" 1 time
+      When the pass is launched again
+      Then it exits 1, published and committed
+      And it started "review.security"
+
+    Scenario: a replay that is cut is played again, and the session that cited it is not
+      Given one review at a time, and "review.quality" cites "features/cited.feature:3", which fails when it is replayed
+      And the machine is taken back during "cited.feature:3"
+      When the pass is launched
+      Then it exits 2 with "STEP_TIME_SPENT", and nothing is published or committed
+      When the pass is launched again
+      Then it exits 1, published and committed
+      And it started "cited.feature:3 review.security"
+
     Scenario: a check that changes the worktree runs again on what it left, and what followed it does not
       Given the check "unit" writes "src/generated.ts"
       And the provider answers the session "review.quality" with the limit of the account

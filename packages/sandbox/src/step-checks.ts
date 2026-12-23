@@ -53,6 +53,16 @@ export function outputTail(maxBytes: number): {
 export const passed = (result: { exitCode: number | null; stopped: boolean }): boolean =>
   result.exitCode === 0 && !result.stopped;
 
+/** La forme de ce qu'un rejeu a rendu, relu tel quel après une pause (`paused-pass.ts`). */
+export const checkOutcomeSchema = (): z.ZodType<CheckOutcome> => z.strictObject(checkOutcomeShape());
+
+const checkOutcomeShape = () => ({
+  exitCode: z.number().nullable(),
+  stopped: z.boolean(),
+  cut: z.boolean(),
+  output: z.string(),
+});
+
 /** Un contrôle joué, tel que les revues le lisent. */
 export interface CheckReport extends CheckOutcome {
   name: string;
@@ -65,11 +75,8 @@ export const checkReportSchema = (): z.ZodType<CheckReport> =>
   z.strictObject({
     name: z.string(),
     command: z.array(z.string()),
-    exitCode: z.number().nullable(),
-    stopped: z.boolean(),
     durationSeconds: z.number(),
-    cut: z.boolean(),
-    output: z.string(),
+    ...checkOutcomeShape(),
   });
 
 /**

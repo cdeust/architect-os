@@ -193,6 +193,8 @@ interface Step {
   run?: Promise<void>;
   stdout: string;
   stderr: string;
+  /** The lines of progress, in order. */
+  progress: string[];
   code?: number;
 }
 const gate = (gates: Map<number, Deferred>, n: number): Deferred => {
@@ -334,6 +336,7 @@ export function adoptStepFolder(world: SandboxWorld, folder: string, parent: str
     finished: false,
     stdout: '',
     stderr: '',
+    progress: [],
   } satisfies Step;
 }
 
@@ -873,6 +876,7 @@ const start = (s: Step, args: string): Promise<void> => {
     },
     stdout,
     stderr,
+    progress: (line) => void s.progress.push(line),
   };
   s.run = runStep(deps).then((code) => {
     s.code = code;

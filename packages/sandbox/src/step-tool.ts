@@ -123,6 +123,7 @@ import { freshStage, type FreshStage } from './fresh-stage.js';
 import { SrtSandboxRunner } from './srt-runner.js';
 import type { SandboxRunner } from './port.js';
 import {
+  checkOutcomeSchema,
   checkReportSchema,
   outputTail,
   passed,
@@ -131,6 +132,7 @@ import {
   type CheckReport,
   type StepCheck,
 } from './step-checks.js';
+import { ranOutcome, tellParts, type Part } from './step-progress.js';
 import { DEFAULT_SESSION_PROVIDER, parseStepFile, type StepFile } from './step-file.js';
 import {
   observedTokens,
@@ -264,6 +266,8 @@ export interface StepDependencies {
   readonly repository: PassRepository;
   readonly stdout: Writable;
   readonly stderr: Writable;
+  /** Une ligne de l'avancement de l'étape (`step-progress.ts`), écrite dès qu'elle est connue. */
+  readonly progress: (line: string) => void;
 }
 
 /** Le refus d'une étape avant toute session. */
@@ -371,6 +375,8 @@ interface StepOutputs {
    * et l'arbre du worktree. Un résultat d'un autre arbre, ou d'une autre construction, n'est jamais repris.
    */
   judged: () => readonly string[];
+  /** Joue une partie de l'étape en disant quand elle démarre et finit. */
+  part: Part;
 }
 
 /** Joue une session ; celle qu'une pause coupe est comptée, et la pause continue d'arrêter la passe. */
@@ -451,6 +457,7 @@ async function play(
   config: StepSessionConfig,
   extra: readonly string[],
   brief: string,
+  start: () => void,
   page = 1,
 ): Promise<PlayedPage> {
   const prefix = session.name === undefined ? session.role : `${session.role}.${session.name}`;
@@ -458,6 +465,7 @@ async function play(
   const argv = [...SESSION_ARGUMENTS, '--model', config.model, '--effort', config.effort, ...extra];
   const given = [outputs.judged(), tool, argv, brief];
   return once(outputs.journal, effect, given, playedPageSchema, async () => {
+    start();
     const streamFile = join(outputs.streams, `${effect}.stream.jsonl`);
     deps.writeFile(streamFile, '');
     const chunks: Buffer[] = [];
@@ -535,14 +543,16 @@ async function playCheck(
   deps: StepDependencies,
   outputs: StepOutputs,
   config: CheckConfig,
+  start: () => void,
   kind: 'check' | 'fresh' | 'fresh.validate' = 'check',
   fresh?: { readonly folder: string; readonly command: readonly string[]; readonly text: string },
 ): Promise<CheckReport> {
   const asked = fresh === undefined ? [config.command] : [fresh.command, fresh.text];
   const given = [outputs.judged(), ...asked];
-  const report = await once(outputs.journal, `${kind}.${config.name}`, given, checkReportSchema, () =>
-    runCheck(deps.check, deps.now, config, fresh?.folder),
-  );
+  const report = await once(outputs.journal, `${kind}.${config.name}`, given, checkReportSchema, () => {
+    start();
+    return runCheck(deps.check, deps.now, config, fresh?.folder);
+  });
   const { command, exitCode, stopped, durationSeconds, cut, output } = report;
   retain(
     deps,
@@ -579,6 +589,12 @@ interface ReviewOutcome extends PlayedSession {
   verdict: Awaited<ReturnType<typeof verdictOf>>;
 }
 
+/** Le rejeu d'un scénario cité : l'argv de `target` (`fichier:ligne`), et ce que cet argv, joué, a rendu. */
+interface Replayer {
+  readonly command: (target: string) => readonly string[];
+  readonly play: (command: readonly string[]) => Promise<CheckOutcome>;
+}
+
 /**
  * Ce qui juge le verdict d'une revue : les critères de l'étape, les écarts déclarés par la construction, la lecture du
  * worktree et celle du commit de départ de la passe, le nombre de scénarios que l'hôte rejoue par revue, et le rejeu d'un
@@ -590,8 +606,7 @@ interface VerdictContext {
   /** Le worktree que la construction a laissé, et le commit de départ de la passe. */
   readonly trees: CitedTrees;
   readonly cap: number;
-  readonly replay:
-    ((target: string) => Promise<{ command: readonly string[]; outcome: CheckOutcome }>) | undefined;
+  readonly replay: Replayer | undefined;
 }
 
 /**
@@ -605,6 +620,7 @@ async function review(
   common: string,
   rubric: Rubric | undefined,
   context: VerdictContext,
+  start: () => void,
 ): Promise<ReviewOutcome> {
   const brief = rubric === undefined ? common : `${common.trimEnd()}\n\n${renderRubric(rubric)}`;
   if (rubric !== undefined) retain(deps, outputs, 'review.dimension', config.name, brief);
@@ -616,6 +632,7 @@ async function review(
     config,
     ['--json-schema', verdictJsonSchema()],
     brief,
+    start,
   );
   retainMeasure(deps, outputs, 'review.measure', config.name, [session]);
   const recordedReplays: {
@@ -633,7 +650,13 @@ async function review(
         replay:
           context.replay &&
           (async (finding, target) => {
-            const { command, outcome } = await context.replay!(target);
+            const command = context.replay!.command(target);
+            const effect = `review.${config.name}.replay.${finding}`;
+            const given = [outputs.judged(), command];
+            const outcome = await once(outputs.journal, effect, given, checkOutcomeSchema, () => {
+              start();
+              return context.replay!.play(command);
+            });
             const { exitCode, stopped, cut, output } = outcome;
             recordedReplays.push({ finding, command, exitCode, stopped, cut, output });
             return outcome;
@@ -717,6 +740,7 @@ async function inventedInputs(
   brief: string,
   commit: string,
   schema: string,
+  start: () => void,
 ): Promise<{ sessions: PlayedPage[]; received: FreshInputs | string }> {
   const sessions: PlayedPage[] = [];
   let received: FreshInputs = { inputs: [], open: [] };
@@ -732,6 +756,7 @@ async function inventedInputs(
       config,
       ['--json-schema', JSON.stringify(JSON.parse(schema))],
       request,
+      start,
       sessions.length + 1,
     );
     sessions.push(session);
@@ -776,7 +801,11 @@ async function freshInputs(
     retain(deps, outputs, 'fresh.runner', undefined, json({ changed }));
     return { config, sessions: [], runnerChanged: true, received: false, played: [] };
   }
-  const { sessions, received } = await inventedInputs(deps, outputs, config, brief, commit, schema);
+  const { sessions, received } = await outputs.part(
+    'fresh inputs',
+    (start) => inventedInputs(deps, outputs, config, brief, commit, schema, start),
+    (invented) => (typeof invented.received === 'string' ? 'refused' : 'done'),
+  );
   retainMeasure(deps, outputs, 'fresh.measure', undefined, sessions);
   if (typeof received === 'string') {
     retain(deps, outputs, 'fresh.inputs', undefined, json({ invalid: received }));
@@ -800,44 +829,34 @@ async function freshInputs(
         command,
         text: scenarios[index]![1],
       });
-      // Le validateur d'abord, s'il y en a un : une entrée qu'il ne laisse pas passer n'est pas jouée.
-      const validation =
-        config.validate === undefined
-          ? undefined
-          : await playCheck(
-              deps,
-              outputs,
-              {
-                name: id,
-                command: [...config.validate.command, path],
-                limitSeconds: config.validate.limitSeconds,
-              },
-              'fresh.validate',
-              posed(config.validate.command),
-            );
-      const refused = validation === undefined ? undefined : validationOutcome(validation);
-      const run =
-        refused === undefined
-          ? await playCheck(
-              deps,
-              outputs,
-              {
-                name: id,
-                command: [...config.runner.command, path],
-                limitSeconds: config.runner.limitSeconds,
-              },
-              'fresh',
-              posed(config.runner.command),
-            )
-          : undefined;
-      const { input, expected } = received.inputs[index]!;
-      played.push({
-        id,
-        outcome: run === undefined ? refused! : runOutcome(run),
-        durationSeconds: (validation?.durationSeconds ?? 0) + (run?.durationSeconds ?? 0),
-        title: input.title,
-        expected,
+      const command = ({ command, limitSeconds }: { command: readonly string[]; limitSeconds: number }) => ({
+        name: id,
+        command: [...command, path],
+        limitSeconds,
       });
+      const { input, expected } = received.inputs[index]!;
+      played.push(
+        await outputs.part(
+          `fresh input ${id}`,
+          async (start) => {
+            // Le validateur d'abord, s'il y en a un : une entrée qu'il ne laisse pas passer n'est pas jouée.
+            const check = (kind: 'fresh' | 'fresh.validate', config: Parameters<typeof command>[0]) =>
+              playCheck(deps, outputs, command(config), start, kind, posed(config.command));
+            const validation =
+              config.validate === undefined ? undefined : await check('fresh.validate', config.validate);
+            const refused = validation === undefined ? undefined : validationOutcome(validation);
+            const run = refused === undefined ? await check('fresh', config.runner) : undefined;
+            return {
+              id,
+              outcome: run === undefined ? refused! : runOutcome(run),
+              durationSeconds: (validation?.durationSeconds ?? 0) + (run?.durationSeconds ?? 0),
+              title: input.title,
+              expected,
+            };
+          },
+          ({ outcome }) => outcome,
+        ),
+      );
     }
   } finally {
     stage.remove();
@@ -880,6 +899,7 @@ async function scout(
   outputs: StepOutputs,
   config: ScoutConfig,
   question: string,
+  start: () => void,
 ): Promise<ScoutOutcome> {
   let left = config.limitSeconds;
   const sessions: PlayedPage[] = [];
@@ -896,6 +916,7 @@ async function scout(
       { ...config, limitSeconds: Math.ceil(left) },
       ['--json-schema', factsJsonSchema()],
       withBlocks(question, [verified.length === 0 ? undefined : renderGivenFacts(verified)]),
+      start,
       sessions.length + 1,
     );
     sessions.push(session);
@@ -1178,19 +1199,15 @@ function readRubrics(launcher: Readonly<Record<string, string>>, step: StepFile)
  * `fichier:ligne`, que l'hôte a formé depuis le chemin nommé par le disque et un entier. Les rejeux de toutes les revues
  * passent un à un, comme les contrôles.
  */
-function replayer(
-  deps: StepDependencies,
-  policy: NonNullable<StepFile['replay']>,
-): (target: string) => Promise<{ command: readonly string[]; outcome: CheckOutcome }> {
+function replayer(deps: StepDependencies, policy: NonNullable<StepFile['replay']>): Replayer {
   let queue: Promise<unknown> = Promise.resolve();
-  return (target) => {
-    const run = queue.then(async () => {
-      const command = [...policy.command, target];
-      const outcome = await deps.check(command, policy.limitSeconds);
-      return { command, outcome };
-    });
-    queue = run.catch(() => undefined);
-    return run;
+  return {
+    command: (target) => [...policy.command, target],
+    play(command) {
+      const run = queue.then(() => deps.check(command, policy.limitSeconds));
+      queue = run.catch(() => undefined);
+      return run;
+    },
   };
 }
 
@@ -1226,10 +1243,15 @@ function frozenRunnerFiles(deps: StepDependencies, step: StepFile): Record<strin
   );
 }
 
+const always =
+  <Word>(word: Word) =>
+  () =>
+    word;
+
 /** Une étape ; son code de sortie : 0, 1 (l'étape ne passe pas) ou 2 (refus, échec de l'outil). */
 export async function runStep(deps: StepDependencies): Promise<number> {
   // Ce que la passe fait d'une pause, dès qu'elle a un journal où la garder.
-  let wait = (paused: StepPaused): unknown => paused;
+  let wait = (_paused: StepPaused): Promise<void> => Promise.resolve();
   try {
     const { folder, step, raw, brief, questions, inputs } = readStep(deps);
     // Avant le nom de l'étape et avant toute session : une étape se lance de la racine de son worktree, ou se refuse.
@@ -1271,8 +1293,16 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     const reporting = reportInputs(deps);
     if (typeof reporting === 'string') throw new Refusal(reporting);
     const startingTree = readStartingTree(deps, tree.commit);
-    deps.steps.prepare();
-    const state = deps.store.reserve(name, { intake: folder, worktree });
+    const part = tellParts(deps.progress, deps.now);
+    const state = await part(
+      'reservation',
+      async (start) => {
+        start();
+        deps.steps.prepare();
+        return deps.store.reserve(name, { intake: folder, worktree });
+      },
+      always('done'),
+    );
     const held = deps.repository.pausedWork(name);
     const journal = deps.journal(name, passIdentity({ step: name, start: tree, inputs, launcher }), held);
     const { earlier } = journal;
@@ -1281,17 +1311,28 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     const startedAt = earlier === undefined ? now : new Date(earlier.startedAt);
     const seconds = Math.floor(startedAt.getTime() / 1000);
     const cut = [...(earlier?.cut ?? [])];
-    const outputs: StepOutputs = { state, streams: deps.streams(name), journal, cut, judged: () => [] };
+    const outputs: StepOutputs = { state, streams: deps.streams(name), journal, cut, judged: () => [], part };
     // Le travail d'avant la pause, tant qu'il n'est pas revenu dans le worktree.
     let aside = earlier?.work;
-    wait = ({ code }) => {
-      const pass = { name, branch, start: tree, seconds };
-      aside ??= setWorkAside(deps.repository, { ...pass, end: deps.fingerprint(true) });
-      journal.pause({ code, startedAt: startedAt.toISOString(), work: aside, cut });
-    };
-    const scoutOutcomes = await playBounded(step.scouts, step.parallel, (config, index) =>
-      scout(deps, outputs, config, withBlocks(questions[index] as string, [errors('scout')])),
-    );
+    wait = ({ code }) =>
+      part(
+        'pause',
+        async (start) => {
+          start();
+          const pass = { name, branch, start: tree, seconds };
+          aside ??= setWorkAside(deps.repository, { ...pass, end: deps.fingerprint(true) });
+          journal.pause({ code, startedAt: startedAt.toISOString(), work: aside, cut });
+        },
+        always('kept'),
+      );
+    const scoutOutcomes = await playBounded(step.scouts, step.parallel, (config, index) => {
+      const question = withBlocks(questions[index] as string, [errors('scout')]);
+      return part(
+        `scout ${config.name}`,
+        (start) => scout(deps, outputs, config, question, start),
+        ({ sessions, completed }) => ranOutcome(sessions.at(-1)!, completed, 'done'),
+      );
+    });
     const scouts = Object.fromEntries(
       scoutOutcomes.map(({ config, sessions, completed, verified, rejected, open, incomplete }) => [
         config.name,
@@ -1324,16 +1365,21 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     const definition = parseTool(JSON.parse(launcher['code.json']!));
     const systemPrompt = launcher[definition.launcherPromptFile]!;
     const received = [step.build, systemPrompt, forBuild];
-    const { build, run: builtBy } = await once(journal, 'build', received, playedBuildSchema, async () => {
-      const stream = join(outputs.streams, 'build.stream.jsonl');
-      deps.writeFile(stream, '');
-      const request = { config: step.build, systemPrompt, worktree, brief: forBuild };
-      const onOutput = (chunk: Uint8Array) => deps.appendFile(stream, chunk);
-      const build = await counted(outputs, { role: 'build', config: step.build, provider: 'anthropic' }, () =>
-        deps.builder.build({ ...request, onOutput }),
-      );
-      return { build, run: deps.run(name) };
-    });
+    const { build, run: builtBy } = await part(
+      'build',
+      (start) =>
+        once(journal, 'build', received, playedBuildSchema, async () => {
+          start();
+          const stream = join(outputs.streams, 'build.stream.jsonl');
+          deps.writeFile(stream, '');
+          const request = { config: step.build, systemPrompt, worktree, brief: forBuild };
+          const onOutput = (chunk: Uint8Array) => deps.appendFile(stream, chunk);
+          const session = { role: 'build', config: step.build, provider: 'anthropic' } as const;
+          const build = await counted(outputs, session, () => deps.builder.build({ ...request, onOutput }));
+          return { build, run: deps.run(name) };
+        }),
+      (played) => ranOutcome(played.build, sessionSucceeded(played.build), 'done'),
+    );
     outputs.judged = () => [builtBy, deps.fingerprint().tree];
     if (build.provider !== (step.build.provider ?? DEFAULT_SESSION_PROVIDER)) throw Error('BUILDER_PROVIDER');
     const { report, structuredOutput: _structured, ...metrics } = build.measure;
@@ -1373,7 +1419,11 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     const checkedTree = built && step.acceptanceChecks ? deps.fingerprint().tree : undefined;
     if (built) {
       for (const config of step.checks) {
-        const report = await playCheck(deps, outputs, config);
+        const report = await part(
+          `check ${config.name}`,
+          (start) => playCheck(deps, outputs, config, start),
+          (played) => ranOutcome(played, passed(played), 'passed'),
+        );
         if (checkedTree !== undefined && deps.fingerprint().tree !== checkedTree)
           throw new PassRefusal('PASS_CHECKED_TREE_CHANGED');
         played.push(report);
@@ -1418,7 +1468,12 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     };
     const outcomes = verified
       ? await playBounded(step.reviews, step.parallel, (config) =>
-          review(deps, outputs, config, forReviews, rubrics.get(config.name), context),
+          part(
+            `review ${config.name}`,
+            (start) => review(deps, outputs, config, forReviews, rubrics.get(config.name), context, start),
+            ({ verdict }) =>
+              verdict.verdict === 'invalid' ? 'invalid' : verdict.blocks ? 'refused' : 'passed',
+          ),
         )
       : [];
     const checks = Object.fromEntries(
@@ -1651,7 +1706,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     let error = thrown;
     if (thrown instanceof StepPaused)
       try {
-        wait(thrown);
+        await wait(thrown);
       } catch (refused) {
         error = refused;
       }
@@ -1831,9 +1886,10 @@ export function checkVariables(inputs: string | undefined): Record<string, strin
 /**
  * Les dépendances réelles : les fichiers du disque, les sessions sous srt, les flux du processus. `endsAt` est l'heure à
  * laquelle la machine est reprise, en millisecondes depuis l'époque : un job hébergé en a une, un poste non.
+ * `proc.progress` reçoit les lignes d'avancement ; par défaut la sortie d'erreur, où une session écrit aussi.
  */
 export function stepDependencies(
-  proc: CodeProcess,
+  proc: CodeProcess & { readonly progress?: Writable },
   buildSubscription = buildSbxStep,
   launcherCredential?: CodeToolDependencies['credential'],
   endsAt = Infinity,
@@ -1933,5 +1989,6 @@ export function stepDependencies(
     repository: gitPassRepository(root),
     stdout: proc.stdout,
     stderr: proc.stderr,
+    progress: (line) => void (proc.progress ?? proc.stderr).write(line),
   };
 }

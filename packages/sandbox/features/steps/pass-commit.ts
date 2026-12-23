@@ -460,6 +460,7 @@ async function play(
     repository: gitPassRepository(root),
     stdout: out,
     stderr: err,
+    progress: () => {},
   };
   const code = await runStep(deps);
   p.played.set(name, { code, stdout, stderr, brief, step: STEP_JSON });
