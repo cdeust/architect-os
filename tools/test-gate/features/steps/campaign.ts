@@ -7,6 +7,7 @@ import { failureWitness, type RunResult } from '../../src/domain/replay.js';
 import type { ExecutedPickle } from '../../src/domain/run.js';
 import { numbered, partOf } from '../../src/domain/work.js';
 import { CONFIG_PATH } from '../../src/infrastructure/config.js';
+import { ANNOUNCEMENT } from '../../src/infrastructure/hosted-gate.js';
 import { readPartIgnorer } from '../../src/infrastructure/first-run-plugin.js';
 import { FIRST_RUN } from '../../src/infrastructure/first-run.js';
 import type { GatePlan } from '../../src/infrastructure/gate-plan.js';
@@ -192,6 +193,7 @@ export class Campaign {
   readonly runner: ModelRunner;
   /** The answer of each command, by its words. */
   readonly answers = new Map<string, Answer>();
+  private readonly lists: Record<string, string> = {};
   private rows: { file: string; row: object; line: number }[] | undefined;
 
   /** Commits, on a first parent that holds the canary alone, the files of `suite` and the policy `policy`. */
@@ -219,13 +221,21 @@ export class Campaign {
     repo.commit('head');
   }
 
+  /** The scenarios of a profile: the functional suite holds one that may see no mutant. */
+  private scenariosOf(profile: 'default' | 'mutation'): readonly string[] {
+    const { scenarios } = this.suite;
+    if (profile === 'default') return [...scenarios, 'features/of-no-mutant.feature:3'];
+    assert.equal(profile, 'mutation');
+    return scenarios;
+  }
+
   /** What every command of the campaign is given: the model in the place of Cucumber. */
   job(out: { write(text: string): unknown }) {
     return {
       root: this.repo.dir,
       out,
       workspace: this.repo.workspace(),
-      scenarios: async () => this.suite.scenarios,
+      scenarios: async (_root: string, profile: 'default' | 'mutation') => this.scenariosOf(profile),
       runner: () => this.runner,
     };
   }
@@ -249,10 +259,12 @@ export class Campaign {
     return this.timed(args.join(' '), (job) => runHostedGate(args, job));
   }
 
-  /** A hosted command that must succeed. */
+  /** A hosted command that must succeed. What it announces to the jobs after it is kept, as the workflow does. */
   async done(...args: readonly string[]): Promise<Answer> {
     const answer = await this.hosted(...args);
     assert.equal(answer.code, 0, answer.output);
+    if (args[0] === 'plan' || args[0] === 'units')
+      Object.assign(this.lists, JSON.parse(this.repo.read(ANNOUNCEMENT)));
     return answer;
   }
 
@@ -343,20 +355,22 @@ export class Campaign {
     return units.length;
   }
 
+  /** The lists the plan job and the job of the units announced, in the order the judge takes them. */
+  announced(): string[] {
+    return ['suite', 'first', 'lanes', 'units'].map((list) => this.lists[list] as string);
+  }
+
   /** The judge, told what the jobs of the campaign announced. */
-  async judge(units: number): Promise<Answer> {
-    const { suite, first, lanes } = this.plan().jobs;
+  async judge(): Promise<Answer> {
     await this.done('plan');
-    return this.hosted(
-      'collect',
-      ...[suite, first, lanes, units].map((jobs) => JSON.stringify(numbered(jobs))),
-    );
+    return this.hosted('collect', ...this.announced());
   }
 
   async whole(): Promise<Answer> {
     await this.known();
     await this.lanes();
-    return this.judge(await this.units());
+    await this.units();
+    return this.judge();
   }
 
   /** The status of each mutant of the change in the report the judge wrote, with the scenarios that killed it. */

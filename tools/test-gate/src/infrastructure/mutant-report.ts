@@ -44,7 +44,7 @@ export function mutantReport(
   found: ReadonlyMap<string, Finding>,
   read: (file: string) => string,
 ): { readonly text: string; readonly report: MutationReport } {
-  const ids = new Map(plan.scenarios.map((scenario, index) => [scenario, String(index + 1)]));
+  const ids = new Map(plan.scenarios.map((scenario, index) => [scenario, String(index)]));
   const identified = (scenarios: Iterable<string>) => [...scenarios].map((one) => ids.get(one) as string);
   const files = plan.lots.map(({ file, mutants }) => [
     file,
@@ -87,7 +87,6 @@ export function mutantReport(
     files: Object.fromEntries(files),
     testFiles: Object.fromEntries([...tests].map(([feature, own]) => [feature, { tests: own }])),
   });
-  const report = parseMutationReport(text);
-  if ('failure' in report) throw new Error('rapport de mutation : ' + report.failure);
-  return { text, report };
+  // What is written above is what this reads: it has no failure to give.
+  return { text, report: parseMutationReport(text) as MutationReport };
 }

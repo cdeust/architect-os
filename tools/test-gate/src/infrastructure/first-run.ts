@@ -99,7 +99,7 @@ export function joinFirstRun(
   if (parts.length !== plan.jobs.first)
     throw new Error(`premier run : ${parts.length} lot(s) sur ${plan.jobs.first}`);
   const place = new Map(plan.scenarios.map((scenario, index) => [scenario, index]));
-  const costs = plan.scenarios.map(() => 0);
+  const costs = new Map<string, number>();
   const patterns = plan.lots.map(({ file }) => literalStrykerPattern(root, file));
   const keys = new Map(plan.lots.map((lot) => [lot.file, keysOf(lot)]));
   const coverage = new Map(
@@ -109,13 +109,12 @@ export function joinFirstRun(
   );
   parts.forEach(({ native, times }, index) => {
     const scenarios = partOf(plan.scenarios, index + 1, parts.length);
-    for (const [scenario, cost] of costsOf(scenarios, times)) costs[place.get(scenario) as number] = cost;
+    for (const [scenario, cost] of costsOf(scenarios, times)) costs.set(scenario, cost);
     const report = requireNativeMutationReport(native);
     const ran = new Set(report.tests.values());
     if (ran.size !== scenarios.length || scenarios.some((scenario) => !ran.has(scenario)))
       throw new Error(`premier run : le lot ${index + 1} n'a pas joué ses scénarios`);
-    const outside = new Set<string>();
-    const mismatch = verifyMutationLots(plan.lots, report, (id) => outside.add(id), patterns);
+    const mismatch = verifyMutationLots(plan.lots, report, () => {}, patterns);
     if (mismatch !== null) throw new Error(mismatch.failure);
     for (const [file, { mutants }] of report.files) {
       for (const mutant of mutants) {
@@ -137,7 +136,7 @@ export function joinFirstRun(
   });
   return {
     plan: hash,
-    costs,
+    costs: plan.scenarios.map((scenario) => costs.get(scenario) as number),
     coverage: Object.fromEntries(
       [...coverage].map(([key, { atLoad, scenarios }]) => [
         key,
@@ -157,7 +156,7 @@ export interface Known extends NamedPlan {
   readonly near: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
-export const evidenceText = (evidence: Evidence) => JSON.stringify(evidence) + '\n';
+export const evidenceText = (evidence: Evidence) => JSON.stringify(evidence);
 
 /** The evidence of `text`, refused when it is that of another plan. */
 export function knownFrom(named: NamedPlan, text: string): Known {

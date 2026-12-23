@@ -79,6 +79,7 @@ Feature: The hosted gate judges every mutant of a change in jobs of about the sa
         | unreached | BlockStatement | NoCoverage   |                      |
         | unreached | BooleanLiteral | NoCoverage   |                      |
       And the judge answers "mutants : 12 jugé(s), 1 lot(s) de regards, 0 de restes"
+      And the report of the judge is one of Stryker
 
   Rule: the plan is derived where it must be trusted, by the job that announces it and by the judge, and nowhere else
 
@@ -101,6 +102,24 @@ Feature: The hosted gate judges every mutant of a change in jobs of about the sa
       When every job of the hosted gate runs
       Then the judge answers "mutants : 8 jugé(s), 2 lot(s) de regards, 2 de restes"
       And every mutant of the change is Killed, by one scenario that sees it
+
+    Scenario: every job says what it holds
+      When every job of the hosted gate runs
+      Then the plan said "suite fonctionnelle, 203 scénario(s) : 2 job(s), 12 s chacun"
+      And the plan said "premier run, 202 scénario(s) : 2 job(s), 12 s chacun"
+      And the plan said "premier regard, 4 mutant(s) : 2 job(s), 13 s chacun"
+      And the jobs of the hosted gate said:
+        | command  | said                                     |
+        | first 1  | premier run : lot 1 sur 2                |
+        | evidence | premier run : 2 lot(s) réunis            |
+        | lane 2   | premier regard, lot 2 : 2 mutant(s) sur 2 |
+        | units    | restes : 4 mutant(s) en 2 lot(s)         |
+        | unit 1   | restes, lot 1 : 2 mutant(s)              |
+
+    Scenario: a job reads no report an earlier run of Cucumber left
+      Given an earlier run of a job left what Cucumber reported
+      When the jobs of the hosted gate run up to the units
+      Then no job read what the earlier run left
 
     Scenario Outline: the judge refuses <fault>
       When every job of the hosted gate runs
@@ -125,6 +144,7 @@ Feature: The hosted gate judges every mutant of a change in jobs of about the sa
         | the answers of lane 1 behind a byte-order mark        | reports/lanes/1/found.json JSON invalide                   |
         | the answers of lane 1 with a byte outside UTF-8       | The encoded data was not valid for encoding utf-8          |
         | a canary of lane 2 whose asserted function passes     | canari refusé :                                            |
+        | the answers of lane 1 without its canary              | mutant sans réponse : modules/probe/src/probe.mjs#1        |
 
       Examples: the first run
         | fault                                                 | refusal                                                    |
@@ -134,10 +154,10 @@ Feature: The hosted gate judges every mutant of a change in jobs of about the sa
 
       Examples: what the jobs announced
         | fault                              | refusal                                           |
-        | another list of Cucumber jobs      | lots annoncés différents de ceux de ce checkout : |
-        | another list of first runs         | lots annoncés différents de ceux de ce checkout : |
-        | another list of lanes              | lots annoncés différents de ceux de ce checkout : |
-        | another list of units              | lots annoncés différents de ceux de ce checkout : |
+        | another list of Cucumber jobs      | lots annoncés différents de ceux de ce checkout : [1,2] [1,2] [1,2] [1,2] |
+        | another list of first runs         | lots annoncés différents de ceux de ce checkout : [1,2] [1,2] [1,2] [1,2] |
+        | another list of lanes              | lots annoncés différents de ceux de ce checkout : [1,2] [1,2] [1,2] [1,2] |
+        | another list of units              | lots annoncés différents de ceux de ce checkout : [1,2] [1,2] [1,2] [1,2] |
 
     Scenario Outline: a job refuses <given>
       When the jobs of the hosted gate run up to the units
@@ -155,6 +175,13 @@ Feature: The hosted gate judges every mutant of a change in jobs of about the sa
         | the first run of another plan        | lane 1   | premier run d’un autre plan                 |
         | a first run with a cost missing      | lane 1   | premier run d’un autre plan                 |
         | no first run                         | units    | reports/first-run.json absent               |
+        | no plan                              | evidence | reports/mutation-plan.json absent           |
+        | a configuration that is no JSON      | plan     | JSON invalide                               |
+        | a configuration without a canary     | plan     | configuration Linux sans canari ou sans mutation |
+        | a configuration that judges no mutant | plan    | configuration Linux sans canari ou sans mutation |
+        | a Linux job without mutation         | plan     | configuration Linux sans canari ou sans mutation |
+        | no registry of debt                  | plan     | registre de dette illisible : mutation-debt.json |
+        | a registry of debt no commit before could read | plan | registre de dette illisible au premier parent : JSON invalide |
         | a first run that is no JSON          | lane 1   | premier run JSON invalide                   |
         | the units of another plan            | unit 1   | restes d’un autre plan                      |
         | units with a mutant of no plan       | unit 1   | restes : mutant ou scénario hors du plan modules/m1/src/m.mjs#99 |

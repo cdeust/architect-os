@@ -13,16 +13,15 @@ export function unitsText(
   units: Units,
 ): { readonly text: string; readonly hash: string } {
   const place = new Map(plan.scenarios.map((scenario, index) => [scenario, index]));
-  const text =
-    JSON.stringify({
-      plan: hash,
-      units: units.map((pieces) =>
-        pieces.map(({ mutant, scenarios }) => ({
-          mutant: mutant.key,
-          scenarios: scenarios.map((scenario) => place.get(scenario)),
-        })),
-      ),
-    }) + '\n';
+  const text = JSON.stringify({
+    plan: hash,
+    units: units.map((pieces) =>
+      pieces.map(({ mutant, scenarios }) => ({
+        mutant: mutant.key,
+        scenarios: scenarios.map((scenario) => place.get(scenario)),
+      })),
+    ),
+  });
   return { text, hash: sha256(text) };
 }
 

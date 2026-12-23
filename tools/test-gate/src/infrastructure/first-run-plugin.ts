@@ -20,12 +20,12 @@ import { gateReportPath } from './report-paths.js';
  * (mutant-judge.ts).
  */
 export function firstRunOnly(
-  runner: Pick<TestRunner, 'init' | 'dryRun'>,
+  runner: Pick<Required<TestRunner>, 'init' | 'dryRun'>,
   record: (times: { elapsedMs: number; scenarios: Record<string, number> }) => void,
 ): TestRunner {
   return {
     capabilities: () => ({ reloadEnvironment: true }),
-    init: async () => runner.init?.(),
+    init: async () => runner.init(),
     async dryRun(options: DryRunOptions): Promise<DryRunResult> {
       const started = performance.now();
       const result = await runner.dryRun(options);
@@ -44,7 +44,7 @@ function gateFirstRun(injector: Injector) {
   const path = gateReportPath(process.env, FIRST_RUN_TIMES);
   // The one plugin @stryker-mutator/cucumber-runner declares, its test runner (dist/src/index.js).
   const [cucumber] = cucumberPlugins;
-  return firstRunOnly(cucumber!.factory(injector as never) as TestRunner, (times) => {
+  return firstRunOnly(cucumber!.factory(injector as never) as Required<TestRunner>, (times) => {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, JSON.stringify(times));
   });

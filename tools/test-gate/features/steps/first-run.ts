@@ -6,14 +6,23 @@ import {
   type DryRunOptions,
   type DryRunResult,
   type MutantRunOptions,
+  type TestRunner,
 } from '@stryker-mutator/api/test-runner';
+import { PluginKind } from '@stryker-mutator/api/plugin';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { numbered, partOf } from '../../src/domain/work.js';
-import { firstRunOnly } from '../../src/infrastructure/first-run-plugin.js';
-import { firstRunText, joinFirstRun, type Evidence } from '../../src/infrastructure/first-run.js';
+import { firstRunOnly, strykerPlugins } from '../../src/infrastructure/first-run-plugin.js';
+import {
+  FIRST_RUN_TIMES,
+  firstRunText,
+  joinFirstRun,
+  type Evidence,
+} from '../../src/infrastructure/first-run.js';
 import type { GatePlan } from '../../src/infrastructure/gate-plan.js';
 import { sha256 } from '../../src/infrastructure/replay.js';
-import { Given, Then, When, type GateWorld } from './repository.js';
+import { gateReportPath } from '../../src/infrastructure/report-paths.js';
+import { Given, Then, When, repository, type GateWorld } from './repository.js';
 import { workPolicy } from './work.js';
 
 // Steps of features/first-run.feature: what Stryker leaves of each part, made here from two tables, then joined.
@@ -307,6 +316,43 @@ Then('what each scenario took is recorded, and the run around them', function ()
   assert.deepEqual(scenarios, { 'a.feature:3': 3, 'a.feature:7': 4.5 });
   // A timer of Node may fire up to a millisecond before its delay.
   assert.ok(elapsedMs >= 19 && elapsedMs < 10_000, String(elapsedMs));
+});
+
+// The factory of a test runner is given the injector of Stryker (typed-inject): a value, then the class to build.
+When('Stryker asks the plugin {string} for a first run', async function (name: string) {
+  const given = RUNS['Complete'] as DryRunResult;
+  const asked: unknown[] = [];
+  const cucumber = {
+    init: async () => void asked.push('init'),
+    dryRun: async (options: DryRunOptions) => {
+      asked.push(options);
+      return given;
+    },
+  };
+  const injector = { provideValue: () => injector, injectClass: () => cucumber };
+  const plugin = strykerPlugins.find((one) => one.name === name);
+  assert.equal(plugin?.kind, PluginKind.TestRunner);
+  const factory = plugin.factory as unknown as { (given: unknown): TestRunner; inject: readonly string[] };
+  assert.deepEqual(factory.inject, ['$injector']);
+  const previous = process.env;
+  process.env = { ...previous, ...repository(this).admittedEnvironment() };
+  try {
+    const runner = factory(injector);
+    const options = { timeout: 7 } as DryRunOptions;
+    await runner.init?.();
+    const answer = await runner.dryRun(options);
+    assert.deepEqual(asked, ['init', options]);
+    this.state['plugin'] = { given, answer, asked, recorded: [] } satisfies Plugin;
+    this.state['times'] = JSON.parse(readFileSync(gateReportPath(process.env, FIRST_RUN_TIMES), 'utf8'));
+  } finally {
+    process.env = previous;
+  }
+});
+
+Then('its times are left for the job that joins the parts', function () {
+  const { elapsedMs, scenarios } = this.state['times'] as Plugin['recorded'][number];
+  assert.deepEqual(scenarios, { 'a.feature:3': 3, 'a.feature:7': 4.5 });
+  assert.ok(elapsedMs >= 0);
 });
 
 Then('nothing is recorded', function () {

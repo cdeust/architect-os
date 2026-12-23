@@ -71,7 +71,7 @@ export async function runHostedGate(args: readonly string[], given: HostedJob): 
         'usage : hosted-gate plan | first <n> | evidence | lane <n> | units | unit <n> | ' +
           'collect <suite> <premier run> <regards> <restes>',
       );
-    clearEarlier(job, command as string, Number(selected));
+    if (command !== 'collect') clearEarlier(job, command as string, Number(selected));
     const checkout = checkoutOf(job);
     if (command === 'plan') return await planCommand(checkout);
     const plan = planGiven(checkout, checkout.read(PLAN));
@@ -98,7 +98,7 @@ function clearEarlier({ workspace }: Job, command: string, number: number): void
     lane: receiptsOf(laneOf(number)),
     unit: receiptsOf(unitOf(number)),
   };
-  for (const path of written[command] ?? []) workspace.remove(path);
+  for (const path of written[command] as readonly string[]) workspace.remove(path);
 }
 
 async function planCommand(checkout: Checkout): Promise<number> {
@@ -198,10 +198,7 @@ async function unitCommand(checkout: Checkout, known: Known, number: number): Pr
   const { units, hash } = parseUnits(known, checkout.read(UNITS));
   const pieces = units[number - 1];
   if (pieces === undefined) throw new Error(`restes : lot ${number} sur ${units.length}`);
-  await judging(checkout, known, unitOf(number), { units: hash }, async (work) => {
-    const found = await work.unit(pieces);
-    return found.map((finding, piece) => [pieces[piece]!.mutant.key, finding] as const);
-  });
+  await judging(checkout, known, unitOf(number), { units: hash }, (work) => work.unit(pieces));
   checkout.job.out.write(`restes, lot ${number} : ${pieces.length} mutant(s)\n`);
   return 0;
 }
@@ -218,14 +215,14 @@ function collectCommand(checkout: Checkout, own: NamedPlan, announced: readonly 
   if (derived.some((jobs, index) => jobs !== announced[index]))
     throw new Error('lots annoncés différents de ceux de ce checkout : ' + derived.join(' '));
   const { hash } = unitsText(known, units);
-  const judged = units.map((pieces, index) => {
+  const judged = units.flatMap((pieces, index) => {
     const { found } = receiptOf(checkout, known, unitOf(index + 1), hash);
     if (found.length !== pieces.length || found.some(([key], piece) => key !== pieces[piece]!.mutant.key))
       throw new Error(`restes, lot ${index + 1} : réponses d’autres mutants`);
-    return found.map(([, finding]) => finding);
+    return found;
   });
   const canary = receiptOf(checkout, known, laneOf(1), undefined).canary;
-  const found = new Map([...canary, ...concluded(known, looked, units, judged)]);
+  const found = new Map([...canary, ...concluded(looked, judged)]);
   job.workspace.write(config.reports.mutation, mutantReport(known, found, read).text);
   job.out.write(`mutants : ${found.size} jugé(s), ${lanes} lot(s) de regards, ${units.length} de restes\n`);
   return 0;

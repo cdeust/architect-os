@@ -16,7 +16,8 @@ import {
   type ModelFunction,
   type ModelSuite,
 } from './campaign.js';
-import { Given, Then, When, repository, type GateWorld } from './repository.js';
+import { CONFIG_PATH } from '../../src/infrastructure/config.js';
+import { DEBT_PATH, Given, Then, When, repository, type GateWorld } from './repository.js';
 
 // Steps of features/hosted-gate.feature: the commands of the jobs of .github/workflows/gate-run.yml, one after the
 // other, on a model of a suite (campaign.ts).
@@ -104,7 +105,7 @@ When('every job of the hosted gate runs', LONG, async function () {
   await own.lanes();
   const units = await own.units();
   this.state['units'] = units;
-  this.state['judged'] = await own.judge(units);
+  this.state['judged'] = await own.judge();
 });
 
 Then('the judge answers {string}', function (output: string) {
@@ -301,6 +302,7 @@ const FAULTS: Record<string, (own: Campaign) => void> = {
     writeFileSync(repo.path(found(lane(1))), Buffer.from([0xff])),
   'a canary of lane 2 whose asserted function passes': (own) =>
     edit(own, found(lane(2)), ({ canary }) => ((canary as unknown[][])[0]![1] = { outcome: 'passes' })),
+  'the answers of lane 1 without its canary': (own) => edit(own, found(lane(1)), field('canary', [])),
   'no report of part 2 of the first run': ({ repo }) => repo.remove(first(2) + '/native.json'),
   'the report of part 1 of the first run as that of part 2': ({ repo }) =>
     repo.write(first(2) + '/native.json', repo.read(first(1) + '/native.json')),
@@ -322,10 +324,7 @@ const ANNOUNCED: Record<string, number> = {
 
 When('the judge is given {}', async function (fault: string) {
   const own = campaign(this);
-  const { suite, first: parts, lanes } = own.plan().jobs;
-  const lists = [suite, parts, lanes, this.state['units'] as number].map((jobs) =>
-    JSON.stringify(numbered(jobs)),
-  );
+  const lists = own.announced();
   const announced = ANNOUNCED[fault];
   if (announced === undefined) (FAULTS[fault] as (given: Campaign) => void)(own);
   else lists[announced] = '[1,2,3,4,5,6,7,8,9,10,11,12]';
@@ -336,6 +335,47 @@ Then('the hosted gate refuses it: {string}', function (refusal: string) {
   const { code, output } = this.state['answer'] as Answer;
   assert.ok(output.replaceAll('\n', ' ').startsWith(`porte de test hébergée : ${refusal}`), output);
   assert.equal(code, 1);
+});
+
+Then('the jobs of the hosted gate said:', function (table: DataTable) {
+  const own = campaign(this);
+  assert.deepEqual(
+    table.hashes().map(({ command }) => ({ command, said: own.answers.get(command as string)?.output })),
+    table.hashes().map(({ command, said }) => ({ command, said: (said as string) + '\n' })),
+  );
+});
+
+Then('the report of the judge is one of Stryker', function () {
+  const report = JSON.parse(repository(this).read('reports/mutation/mutation.json')) as Fields;
+  const { schemaVersion, thresholds, files, testFiles } = report;
+  const tests = Object.values(testFiles as Record<string, { tests: { id: string; name: string }[] }>);
+  // mutation-testing-report-schema: the version, the thresholds and the language of each file are required.
+  assert.deepEqual(
+    {
+      schemaVersion,
+      thresholds,
+      languages: Object.values(files as Record<string, Fields>).map(({ language }) => language),
+      tests: tests.flatMap((own) => own.tests.map(({ id, name }) => [id, name])),
+    },
+    {
+      schemaVersion: '2',
+      thresholds: { high: 100, low: 100 },
+      languages: Object.keys(files as Fields).map(() => 'typescript'),
+      tests: campaign(this)
+        .plan()
+        .scenarios.map((name, index) => [String(index), name]),
+    },
+  );
+});
+
+const LEFT_BY_A_RUN = 'reports/mutants/run-1.ndjson';
+
+Given('an earlier run of a job left what Cucumber reported', function () {
+  repository(this).write(LEFT_BY_A_RUN, '{}');
+});
+
+Then('no job read what the earlier run left', function () {
+  assert.equal(repository(this).exists(LEFT_BY_A_RUN), false);
 });
 
 Then('no mutation report is left', function () {
@@ -371,6 +411,19 @@ const GIVEN: Record<string, (own: Campaign) => void> = {
     edit(own, LEFT, (fields) => (unitsOf(fields)[0]![0]!.mutant = 'modules/m1/src/m.mjs#99')),
   'units with a scenario of no plan': (own) =>
     edit(own, LEFT, (fields) => unitsOf(fields)[0]![0]!.scenarios.push(100_000)),
+  'a configuration that is no JSON': ({ repo }) => repo.write(CONFIG_PATH, '{'),
+  'a configuration without a canary': (own) => edit(own, CONFIG_PATH, field('canary', undefined)),
+  'a configuration that judges no mutant': (own) => edit(own, CONFIG_PATH, field('mutants', undefined)),
+  'a Linux job without mutation': (own) =>
+    edit(own, CONFIG_PATH, ({ jobs }) => ((jobs as Record<string, Fields>)['linux']!['mutation'] = false)),
+  'no registry of debt': ({ repo }) => repo.remove(DEBT_PATH),
+  'a registry of debt no commit before could read': ({ repo }) => {
+    const readable = repo.read(DEBT_PATH);
+    repo.write(DEBT_PATH, '{');
+    repo.commit('first parent');
+    repo.write(DEBT_PATH, readable);
+    repo.commit('head');
+  },
   'a unit that holds nothing': (own) => edit(own, LEFT, (fields) => (unitsOf(fields)[0] = [])),
 };
 
@@ -382,6 +435,8 @@ When('{} is given to {string}', LONG, async function (given: string, command: st
 
 /** The files each command leaves for the others. */
 const LEAVES: Record<string, readonly string[]> = {
+  plan: [MUTATION_PLAN, 'reports/gate-jobs.json'],
+  evidence: [FIRST],
   'first 1': ['reports/first-run/part.json'],
   'lane 1': [found(lane(1)), lane(1) + '/timings.json', lane(1) + '/timings.ndjson'],
   units: [LEFT, 'reports/gate-jobs.json'],
@@ -397,8 +452,7 @@ Then('{string} leaves none of its files', function (command: string) {
 });
 
 Given('the jobs of a run left their files', function () {
-  for (const path of [MUTATION_PLAN, FIRST, ...Object.values(LEAVES).flat()])
-    repository(this).write(path, `left at ${path}`);
+  for (const path of Object.values(LEAVES).flat()) repository(this).write(path, `left at ${path}`);
 });
 
 /** Every file the jobs hand to one another, with its text. */

@@ -108,5 +108,11 @@ Feature: The first run of the suite is divided by its scenarios, and says which 
         | Error   |
         | Timeout |
 
+    Scenario: the plugin Stryker loads plays the scenarios of Cucumber and leaves what each took
+      Given a gate repository
+      When Stryker asks the plugin "gate-first-run" for a first run
+      Then Stryker is given that run
+      And its times are left for the job that joins the parts
+
     Scenario: no mutant is run
       Then the runner of the first run answers for a mutant without a run, and says that it reloads its environment

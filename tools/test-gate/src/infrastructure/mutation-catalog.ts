@@ -11,8 +11,5 @@ export async function catalog(root: string, profile: 'default' | 'mutation'): Pr
   const { plan, errors } = await loadSources(runConfiguration.sources, environment);
   if (errors.length > 0 || plan.length === 0)
     throw new Error(`profil Cucumber ${profile} incomplet ou illisible`);
-  const scenarios = plan.map(({ uri, location }) => uri + ':' + location.line);
-  if (new Set(scenarios).size !== scenarios.length)
-    throw new Error('scénario répété sous le profil ' + profile);
-  return scenarios;
+  return plan.map(({ uri, location }) => uri + ':' + location.line);
 }

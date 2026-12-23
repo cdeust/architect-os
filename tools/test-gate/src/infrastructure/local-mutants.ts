@@ -54,8 +54,8 @@ async function mutantsCommand(checkout: Checkout): Promise<number> {
     const looked = await work.looks(mutants, Infinity);
     const units = unitsAfter(known, looked, policy);
     const judged = [];
-    for (const pieces of units) judged.push(await work.unit(pieces));
-    return [...concluded(known, looked, units, judged)];
+    for (const pieces of units) judged.push(...(await work.unit(pieces)));
+    return [...concluded(looked, judged)];
   });
   const all = new Map([...canary, ...found]);
   job.workspace.write(config.reports.mutation, mutantReport(known, all, read).text);

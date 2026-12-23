@@ -114,9 +114,9 @@ export class MutantWork {
   }
 
   /** The finding of each piece of a unit, in its order. */
-  async unit(pieces: readonly Remainder<PlannedMutant>[]): Promise<Finding[]> {
-    const found: Finding[] = [];
-    for (const { mutant, scenarios } of pieces) found.push(await this.trial(mutant, scenarios));
+  async unit(pieces: readonly Remainder<PlannedMutant>[]): Promise<Receipt['found']> {
+    const found: (readonly [string, Finding])[] = [];
+    for (const { mutant, scenarios } of pieces) found.push([mutant.key, await this.trial(mutant, scenarios)]);
     return found;
   }
 }
@@ -134,26 +134,10 @@ export function requireCanary(
     throw new Error('canari refusé :\n' + violations.map(({ text }) => '- ' + text).join('\n'));
 }
 
-/**
- * The finding of each mutant of the change, once every unit is judged: that of its look with those of its pieces.
- * `judged` are the findings of the units, piece by piece.
- */
-export function concluded(
-  known: Known,
-  looked: Findings,
-  planned: readonly (readonly Remainder<PlannedMutant>[])[],
-  judged: readonly (readonly Finding[])[],
-): Findings {
-  const parts = new Map<string, Finding[]>([...looked].map(([key, finding]) => [key, [finding]]));
-  planned.forEach((pieces, unit) => {
-    if (judged[unit]?.length !== pieces.length)
-      throw new Error(
-        `lot de reste ${unit + 1} : ${judged[unit]?.length ?? 0} réponse(s) sur ${pieces.length}`,
-      );
-    pieces.forEach(({ mutant: { key } }, piece) => {
-      parts.set(key, [...(parts.get(key) ?? []), (judged[unit] as Finding[])[piece] as Finding]);
-    });
-  });
+/** The finding of each mutant, once every unit is judged: that of its look with those of its pieces. */
+export function concluded(looked: Findings, judged: Receipt['found']): Findings {
+  const parts = new Map([...looked].map(([key, finding]) => [key, [finding]]));
+  for (const [key, finding] of judged) parts.set(key, [...(parts.get(key) ?? []), finding]);
   return new Map([...parts].map(([key, findings]) => [key, conclude(findings)]));
 }
 
