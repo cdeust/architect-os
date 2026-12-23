@@ -82,7 +82,7 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[]}}                                     |
         | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":{"prefix":"p-","suffixes":["x"]}}}       |
         | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[{"prefix":"p-","suffixes":[1]}]}}       |
-        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[{"prefix":"p-","suffixes":["x"],"mayBeEmpty":false}]}} |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[{"prefix":"p-","suffixes":["x"],"mayBeEmpty":true}]}} |
         | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[{"prefix":"p-","suffixes":["x"]},{"prefix":"p-q-","suffixes":["x"]}]}} |
         | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[{"prefix":"p-"}]}}                         |
         | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[{"suffixes":["x"]}]}}                      |
@@ -194,7 +194,7 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
         | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[{"prefix":"p-","suffixes":["a","b","c","d"]}]}} |
         | {"gate-linux":{"admissionStep":"Check","producers":["a-p-"],"plannedProducers":[{"prefix":"p-","suffixes":["x"]}]}} |
         | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[{"prefix":"p-","suffixes":[""]}]}} |
-        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[{"prefix":"p-","suffixes":["x"]},{"prefix":"q-","suffixes":["x"],"mayBeEmpty":true}]}} |
+        | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[{"prefix":"p-","suffixes":["x"]},{"prefix":"q-","suffixes":["x"]}]}} |
         | {"gate-linux":{"admissionStep":"Check","producers":["a"],"plannedProducers":[{"prefix":"lane-","suffixes":["x"]}]},"gate-macos":{"admissionStep":"Check","producers":["pre-lane-check"]}} |
 
   Rule: a copy at the edge of a rule is accepted

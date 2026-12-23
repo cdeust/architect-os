@@ -34,7 +34,7 @@ export function parseUnits(
     mutant: z.string(),
     scenarios: z.array(z.number().int().nonnegative()).min(1),
   });
-  const read = parseJson(z.strictObject({ plan: z.string(), units: z.array(z.array(piece).min(1)) }), text);
+  const read = parseJson(z.strictObject({ plan: z.string(), units: z.array(z.array(piece)).min(1) }), text);
   if ('failure' in read) throw new Error('restes ' + read.failure);
   if (read.plan !== hash) throw new Error('restes d’un autre plan');
   const mutants = new Map(mutantsOf(plan, false).map((planned) => [planned.key, planned]));

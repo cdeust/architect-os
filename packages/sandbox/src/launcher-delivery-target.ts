@@ -62,7 +62,6 @@ function plannedFamilySchema() {
   return z.strictObject({
     prefix: labelSchema(),
     suffixes: z.array(z.string()).min(1).refine(different, 'the suffixes are all different'),
-    mayBeEmpty: z.literal(true).optional(),
   });
 }
 

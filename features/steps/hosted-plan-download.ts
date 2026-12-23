@@ -94,7 +94,7 @@ const SITUATIONS: Record<string, Situation> = {
     plan: plan({ lanes: 15 }),
     chosen: { ...RUN, lane: 15 },
   },
-  'a run whose lanes left nothing': {
+  'a run whose units GitHub skipped': {
     // GitHub reports the matrix that did not start as one job, whose name keeps the expression of its number.
     jobs: (rows) => [
       ...noUnit(rows),
@@ -107,8 +107,7 @@ const SITUATIONS: Record<string, Situation> = {
       },
     ],
     artifacts: noUnit,
-    units: '[]',
-    chosen: { ...RUN, unit: 0 },
+    units: '[1]',
   },
   'a plan of fewer lanes than the run started': { plan: plan({ lanes: 15 }) },
   'a plan of more lanes than the run started': { plan: plan({ lanes: 17 }) },

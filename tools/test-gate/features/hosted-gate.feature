@@ -18,11 +18,11 @@ Feature: The hosted gate judges every mutant of a change in jobs of about the sa
 
       Examples:
         | mutants | scenarios | suite | first | lanes | rest | longest | minutes |
-        | 20      | 1000      | 1     | 1     | 1     | 0    | 125     | 7.0     |
-        | 20      | 16000     | 8     | 8     | 1     | 0    | 231     | 8.9     |
-        | 1000    | 16000     | 8     | 8     | 40    | 0    | 231     | 14.3    |
-        | 1668    | 16000     | 8     | 8     | 60    | 0    | 231     | 19.8    |
-        | 1000    | 40000     | 18    | 18    | 40    | 0    | 256     | 20.5    |
+        | 20      | 1000      | 1     | 1     | 1     | 1    | 125     | 8.7     |
+        | 20      | 16000     | 8     | 8     | 1     | 1    | 231     | 10.6    |
+        | 1000    | 16000     | 8     | 8     | 40    | 1    | 231     | 16.0    |
+        | 1668    | 16000     | 8     | 8     | 60    | 1    | 231     | 21.4    |
+        | 1000    | 40000     | 18    | 18    | 40    | 1    | 256     | 22.1    |
 
     Scenario: past the jobs of a matrix, each job holds more, the plan says so, and nothing is refused
       Given a change of 1200 mutants in a suite of 1000 scenarios, with jobs of 20 s
@@ -78,7 +78,7 @@ Feature: The hosted gate judges every mutant of a change in jobs of about the sa
         | unnoticed | BooleanLiteral | Survived     |                      |
         | unreached | BlockStatement | NoCoverage   |                      |
         | unreached | BooleanLiteral | NoCoverage   |                      |
-      And the judge answers "mutants : 12 jugé(s), 1 lot(s) de regards, 0 de restes"
+      And the judge answers "mutants : 12 jugé(s), 1 lot(s) de regards, 1 de restes"
       And the report of the judge is one of Stryker
 
   Rule: the plan is derived where it must be trusted, by the job that announces it and by the judge, and nowhere else
@@ -186,7 +186,7 @@ Feature: The hosted gate judges every mutant of a change in jobs of about the sa
         | the units of another plan            | unit 1   | restes d’un autre plan                      |
         | units with a mutant of no plan       | unit 1   | restes : mutant ou scénario hors du plan modules/m1/src/m.mjs#99 |
         | units with a scenario of no plan     | unit 1   | restes : mutant ou scénario hors du plan    |
-        | a unit that holds nothing            | unit 1   | restes hors schéma : ✖ Too small: expected array to have >=1 items   → at units[0] |
+        | no unit at all                       | unit 1   | restes hors schéma : ✖ Too small: expected array to have >=1 items   → at units |
 
     Scenario: a first run that says nothing of a mutant leaves it no look
       When the jobs of the hosted gate run up to the units

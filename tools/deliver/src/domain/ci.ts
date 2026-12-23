@@ -48,9 +48,8 @@ export function ciState(
       for (const family of group.plannedProducers ?? []) {
         const members = membersOf(run.jobs, family);
         if (members === undefined) return 'failed';
-        // A green aggregate judged a job of each family that is never empty: a run that shows none is not the gate.
-        if (members.length === 0 && family.mayBeEmpty !== true && job.conclusion === 'success')
-          return 'failed';
+        // A green aggregate judged a job of each family: a run that shows none is not the gate.
+        if (members.length === 0 && job.conclusion === 'success') return 'failed';
         planned.push(...members);
       }
       let producerDidNotSucceed = false;

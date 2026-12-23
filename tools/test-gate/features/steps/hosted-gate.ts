@@ -424,7 +424,7 @@ const GIVEN: Record<string, (own: Campaign) => void> = {
     repo.write(DEBT_PATH, readable);
     repo.commit('head');
   },
-  'a unit that holds nothing': (own) => edit(own, LEFT, (fields) => (unitsOf(fields)[0] = [])),
+  'no unit at all': (own) => edit(own, LEFT, field('units', [])),
 };
 
 When('{} is given to {string}', LONG, async function (given: string, command: string) {

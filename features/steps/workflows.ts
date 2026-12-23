@@ -535,8 +535,6 @@ const LIMITS: Record<string, number> = {
   'gate-linux-units': 15,
   'gate-macos': 60,
 };
-/** The condition of the units: a matrix holds one job at least, so a run whose looks left nothing starts none. */
-const SOME_UNIT = "${{ needs.gate-linux-units.outputs.units != '[]' }}";
 const ADMITTED = 'sh tools/runtime/gate-job.sh -- ';
 const HOSTED = ADMITTED + 'node --import tsx tools/test-gate/src/hosted.ts ';
 const CHOOSE = ADMITTED + 'sh tools/test-gate/fetch-ci-artifacts.sh ';
@@ -643,7 +641,7 @@ function assertDivisions(doc: Workflow): void {
       { 'fail-fast': false, matrix: { [variable]: `\${{ fromJSON(${list}) }}` } },
       `the matrix of ${id} is not the list the run derived`,
     );
-    assert.equal(job?.if, id === 'gate-linux-unit' ? SOME_UNIT : undefined, `the condition of ${id}`);
+    assert.equal(job?.if, undefined, `the condition of ${id}`);
     if (called === undefined) continue;
     assert.equal(job?.uses, GATE_LANE_CALL, `the job ${id} does not call gate-lane.yml`);
     assert.deepEqual(
@@ -718,20 +716,15 @@ function assertGate(text: string, file: string): void {
       LANES_RESULT: '${{ needs.gate-linux-lane.result }}',
       UNITS_RESULT: '${{ needs.gate-linux-units.result }}',
       UNIT_RESULT: '${{ needs.gate-linux-unit.result }}',
-      UNITS: '${{ needs.gate-linux-units.outputs.units }}',
     },
     'the admission does not read the result of every job it waits for',
   );
   assert.equal(
     linuxSteps[0]?.run,
     [
-      'for result in "$PLAN_RESULT" "$CUCUMBER_RESULT" "$FIRST_RESULT" "$EVIDENCE_RESULT" "$LANES_RESULT" "$UNITS_RESULT"; do',
+      'for result in "$PLAN_RESULT" "$CUCUMBER_RESULT" "$FIRST_RESULT" "$EVIDENCE_RESULT" "$LANES_RESULT" "$UNITS_RESULT" "$UNIT_RESULT"; do',
       '  test "$result" = success',
       'done',
-      'case "$UNIT_RESULT $UNITS" in',
-      "  'success '*|'skipped []') ;;",
-      '  *) exit 1 ;;',
-      'esac',
       '',
     ].join('\n'),
     'the admission does not require the success of every job it waits for',
@@ -1131,7 +1124,11 @@ const DIVISION_FAULTS: [string, string, RegExp][] = [
     'unit: ${{ fromJSON(needs.gate-linux-plan.outputs.lanes) }}',
     /^the matrix of gate-linux-unit is not the list the run derived$/,
   ],
-  [SOME_UNIT, "${{ github.event_name == 'push' }}", /^the condition of gate-linux-unit$/],
+  [
+    '    name: gate-linux-unit-${{ matrix.unit }}\n',
+    "    name: gate-linux-unit-${{ matrix.unit }}\n    if: github.event_name == 'push'\n",
+    /^the condition of gate-linux-unit$/,
+  ],
   ['AOS_SHARDS: ${{ strategy.job-total }}', "AOS_SHARDS: '2'", /^a shard does not read their count$/],
   ['--shard "$AOS_SHARD/$AOS_SHARDS"', '--shard "$AOS_SHARD/2"', /^a shard plays another part of the suite$/],
   [
@@ -1141,11 +1138,10 @@ const DIVISION_FAULTS: [string, string, RegExp][] = [
   ],
   ['      - gate-linux-unit\n    if:', '    if:', /^the job gate-linux waits for other jobs$/],
   [
-    '"$LANES_RESULT" "$UNITS_RESULT"; do',
-    '"$LANES_RESULT"; do',
+    '"$UNITS_RESULT" "$UNIT_RESULT"; do',
+    '"$UNITS_RESULT"; do',
     /^the admission does not require the success/,
   ],
-  ["'skipped []') ;;", "'skipped '*) ;;", /^the admission does not require the success/],
   [
     'PLAN_RESULT: ${{ needs.gate-linux-plan.result }}',
     'PLAN_RESULT: success',
@@ -1241,9 +1237,7 @@ Then(
   function (others: string, outcome: string) {
     const step = workflow(text(this)).jobs['gate-linux']?.steps[0];
     assert.equal(step?.id, 'admission');
-    const results = Object.fromEntries(
-      Object.keys(step?.env ?? {}).map((name) => [name, name === 'UNITS' ? '[1,2]' : 'success']),
-    );
+    const results = Object.fromEntries(Object.keys(step?.env ?? {}).map((name) => [name, 'success']));
     for (const one of others === '' ? [] : others.split(', ')) {
       const [name, value] = one.split('=') as [string, string];
       assert.ok(name in results, name);

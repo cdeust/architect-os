@@ -251,8 +251,7 @@ Then(
           { prefix: 'gate / gate-linux-cucumber-', suffixes: [''] },
           { prefix: 'gate / gate-linux-first-', suffixes: [' / work'] },
           { prefix: 'gate / gate-linux-lane-', suffixes: [' / work'] },
-          // The first looks can leave nothing to divide.
-          { prefix: 'gate / gate-linux-unit-', suffixes: [' / work'], mayBeEmpty: true },
+          { prefix: 'gate / gate-linux-unit-', suffixes: [' / work'] },
         ],
         admissionStep: step,
       },

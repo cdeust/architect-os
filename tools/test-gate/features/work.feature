@@ -121,17 +121,17 @@ Feature: The hosted gate divides its work by the measured size of the work, so a
 
   Rule: what the first looks leave is cut into units of about one job, a mutant's scenarios among several when they fill more
 
-    Scenario Outline: <mutants> mutants with <each> scenarios of <ms> ms each left are <jobs> units
+    Scenario Outline: <mutants> mutants with <each> scenarios of <ms> ms each left are <jobs> unit(s)
       Given jobs of 260 s, 20 at once, 256 at most in a matrix
       When <mutants> mutants each have <each> scenarios of <ms> ms left, and a run costs 1940 ms before its first scenario
       Then they are cut into <jobs> units
       And every scenario of every mutant is in one unit and one only, in its order
-      And no unit is empty, and none passes its share by more than one scenario and the runs of one mutant
+      And no unit is empty but the only one of nothing left, and none passes its share by more than one scenario and the runs of one mutant
 
       Examples:
         | mutants | each   | ms  | jobs |
-        | 0       | 0      | 114 | 0    |
-        | 3       | 0      | 114 | 0    |
+        | 0       | 0      | 114 | 1    |
+        | 3       | 0      | 114 | 1    |
         | 1       | 1      | 114 | 1    |
         | 40      | 100    | 114 | 3    |
         | 1       | 20000  | 114 | 9    |
@@ -144,4 +144,4 @@ Feature: The hosted gate divides its work by the measured size of the work, so a
       When mutants have "0, 3000, 0, 1, 2500, 0" scenarios of 114 ms left, and a run costs 1940 ms before its first scenario
       Then they are cut into 3 units
       And every scenario of every mutant is in one unit and one only, in its order
-      And no unit is empty, and none passes its share by more than one scenario and the runs of one mutant
+      And no unit is empty but the only one of nothing left, and none passes its share by more than one scenario and the runs of one mutant

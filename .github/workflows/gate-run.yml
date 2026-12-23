@@ -455,8 +455,6 @@ jobs:
   gate-linux-unit:
     name: gate-linux-unit-${{ matrix.unit }}
     needs: [gate-linux-plan, gate-linux-evidence, gate-linux-units]
-    # A matrix holds one job at least: nothing left is no job, which GitHub reports as skipped.
-    if: ${{ needs.gate-linux-units.outputs.units != '[]' }}
     strategy:
       fail-fast: false
       matrix:
@@ -495,17 +493,11 @@ jobs:
           LANES_RESULT: ${{ needs.gate-linux-lane.result }}
           UNITS_RESULT: ${{ needs.gate-linux-units.result }}
           UNIT_RESULT: ${{ needs.gate-linux-unit.result }}
-          UNITS: ${{ needs.gate-linux-units.outputs.units }}
-        # A job that failed or was cancelled leaves the jobs after it skipped: every result but success is red here. The
-        # units alone may be skipped, when the job that cuts them said there is none.
+        # A job that failed or was cancelled leaves the jobs after it skipped: every result but success is red here.
         run: |
-          for result in "$PLAN_RESULT" "$CUCUMBER_RESULT" "$FIRST_RESULT" "$EVIDENCE_RESULT" "$LANES_RESULT" "$UNITS_RESULT"; do
+          for result in "$PLAN_RESULT" "$CUCUMBER_RESULT" "$FIRST_RESULT" "$EVIDENCE_RESULT" "$LANES_RESULT" "$UNITS_RESULT" "$UNIT_RESULT"; do
             test "$result" = success
           done
-          case "$UNIT_RESULT $UNITS" in
-            'success '*|'skipped []') ;;
-            *) exit 1 ;;
-          esac
 
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0

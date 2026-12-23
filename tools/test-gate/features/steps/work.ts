@@ -169,7 +169,7 @@ Then('every scenario of every mutant is in one unit and one only, in its order',
 });
 
 Then(
-  'no unit is empty, and none passes its share by more than one scenario and the runs of one mutant',
+  'no unit is empty but the only one of nothing left, and none passes its share by more than one scenario and the runs of one mutant',
   function () {
     const { left, units: cutUnits, durations, policy } = division(this);
     const own = cutUnits as Remainder<string>[][];
@@ -181,7 +181,7 @@ Then(
     const longest = Math.max(0, ...durations.values());
     assert.ok(own.length <= jobsFor(work, policy), String(own.length));
     for (const pieces of own) {
-      assert.ok(pieces.length > 0);
+      assert.ok(pieces.length > 0 || (own.length === 1 && work === 0));
       assert.ok(cost(pieces) <= share + longest + starts, `${cost(pieces)} for a share of ${share}`);
     }
   },

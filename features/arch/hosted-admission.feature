@@ -70,13 +70,13 @@ Feature: Hosted runtime admission
       | situation                                                         |
       | the plan the run followed                                         |
       | a run that started fewer lanes, the plan being its lanes          |
-      | a run whose lanes left nothing                                    |
       | a plan of fewer lanes than the run started                        |
       | a plan of more lanes than the run started                         |
       | a plan of fewer Cucumber shards than the run started              |
       | a plan of fewer parts of the first run than the run started       |
       | fewer units announced than the run started                        |
       | more units announced than the run started                         |
+      | a run whose units GitHub skipped                                 |
       | no unit announced by a run that started two                       |
       | units announced that skip one                                     |
       | units announced that are no list                                  |

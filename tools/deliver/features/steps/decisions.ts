@@ -83,7 +83,7 @@ Then(
 );
 
 Then(
-  'the completed gate with the lanes of {string}, the units that may be none of {string} and jobs {string} is {string}',
+  'the completed gate with the lanes of {string}, the units of {string} and jobs {string} is {string}',
   function (lanes: string, units: string, jobs: string, state: string) {
     assert.equal(
       ciState(parseRun('completed', jobs), ['linux'], {
@@ -91,7 +91,7 @@ Then(
           producers: ['plan'],
           plannedProducers: [
             { prefix: lanes, suffixes: [''] },
-            { prefix: units, suffixes: [''], mayBeEmpty: true },
+            { prefix: units, suffixes: [''] },
           ],
           admissionStep: 'Require all producers',
         },

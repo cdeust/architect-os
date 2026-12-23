@@ -2,7 +2,7 @@
 # Which artifacts of this run the job that asks must read (docs/design/platform-v3-srt.md §7, « Lots hébergés »):
 #   first           the parts of the first run, for the job that joins them
 #   lanes           what the lanes found, for the job that cuts the units
-#   judge <units>   every producer, for the judge; <units> is the list the units job announced, `[]` for none
+#   judge <units>   every producer, for the judge; <units> is the list the units job announced, one at least
 # It writes their numbers as the output `ids` of the step, for actions/download-artifact, and what each one must hold
 # in reports/downloads.json, for `report-files.mjs place`. Only pages of REST are read here, 100 rows each: a token of
 # a job has 1,000 requests an hour for the whole repository, and a run can hold 256 jobs of each kind.
@@ -18,7 +18,7 @@ case "$head" in
   ''|*[!0-9a-f]*) exit 1 ;;
 esac
 test "${#head}" -eq 40
-units='[]'
+units='[1]'
 case "$#:${1:-}" in
   1:first) kinds='["first"]' ;;
   1:lanes) kinds='["lane"]' ;;
@@ -38,16 +38,16 @@ esac
 # workflow `<caller job> / <job>`. A run whose producers are under another caller is not a run of the gate.
 plan_file=$(report mutation-plan.json)
 producers=$(jq -ce --argjson kinds "$kinds" --argjson units "$units" '
-  def count($least): if type == "number" and floor == . and . >= $least and . <= 256 then . else error("plan absent or invalid") end;
+  def count: if type == "number" and floor == . and . >= 1 and . <= 256 then . else error("plan absent or invalid") end;
   def judging: {suffix: " / work", files: ["head", "found.json", "timings.json"]};
-  ($units | if type == "array" and . == [range(1; length + 1)] then length else error("units invalid") end | count(0)) as $left
+  ($units | if type == "array" and . == [range(1; length + 1)] then length else error("units invalid") end | count) as $left
   | .jobs as {$suite, $first, $lanes}
   | {
-      cucumber: {count: ($suite | count(1)), suffix: "", target: "cucumber-shards",
+      cucumber: {count: ($suite | count), suffix: "", target: "cucumber-shards",
         files: ["cucumber-head", "cucumber.ndjson"]},
-      first: {count: ($first | count(1)), suffix: " / work", target: "first-runs",
+      first: {count: ($first | count), suffix: " / work", target: "first-runs",
         files: ["head", "native.json", "times.json"]},
-      lane: (judging + {count: ($lanes | count(1)), target: "lanes"}),
+      lane: (judging + {count: ($lanes | count), target: "lanes"}),
       unit: (judging + {count: $left, target: "units"})
     } as $all
   | [$kinds[] as $kind | $all[$kind] as $family | range(1; $family.count + 1) as $number | {

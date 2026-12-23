@@ -153,16 +153,16 @@ Feature: The decisions of the delivery command (pure: the trial branch, the stat
         | -1x, x   | p-1x=success/runner, p-1-1x=success/runner   | green |
         | x, 1x    | p-1x=success/runner, p-111x=success/runner   | failed |
 
-    Scenario Outline: an aggregate over lanes and over units, which a run can plan none of, <case>
+    Scenario Outline: an aggregate over lanes and over units, <case>
       GitHub reports a matrix that did not start as one skipped job, whose name keeps the expression of its number.
 
-      Then the completed gate with the lanes of "lane-", the units that may be none of "unit-" and jobs "linux=<aggregate>, plan=<plan><members>" is "<state>"
+      Then the completed gate with the lanes of "lane-", the units of "unit-" and jobs "linux=<aggregate>, plan=<plan><members>" is "<state>"
 
       Examples:
         | case                                  | aggregate                            | plan               | members                                                                                                            | state     |
         | both green                            | success/runner                       | success/runner     | , lane-1=success/runner, unit-1=success/runner, unit-2=success/runner                                               | green     |
-        | no unit left                          | success/runner                       | success/runner     | , lane-1=success/runner, unit-${{ matrix.unit }}=skipped/norunner                                                   | green     |
-        | no trace of the units                 | success/runner                       | success/runner     | , lane-1=success/runner                                                                                            | green     |
+        | no unit under a green aggregate       | success/runner                       | success/runner     | , lane-1=success/runner, unit-${{ matrix.unit }}=skipped/norunner                                                   | failed    |
+        | no trace of the units                 | success/runner                       | success/runner     | , lane-1=success/runner                                                                                            | failed    |
         | no lane under a green aggregate       | success/runner                       | success/runner     | , lane-${{ matrix.lane }}=skipped/norunner, unit-1=success/runner                                                   | failed    |
         | a unit that failed, aggregate green   | success/runner                       | success/runner     | , lane-1=success/runner, unit-1=failure/runner/failed-step                                                          | failed    |
         | a unit that failed                    | failure/runner/Require all producers | success/runner     | , lane-1=success/runner, unit-1=failure/runner/failed-step                                                          | failed    |

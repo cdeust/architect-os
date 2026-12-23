@@ -138,6 +138,9 @@ export interface Remainder<Mutant> {
  * closes once it holds its share, so it passes it by one scenario at most; since every job but the last holds a whole
  * share, there are never more of them than `jobsFor` gave. A mutant is counted for the three runs that detecting it
  * takes: its scenarios, then the one that failed, alone, on the original and on the mutant.
+ *
+ * There is one job at least, which holds nothing when nothing is left: a run has the same stages whatever the looks
+ * found, so that a stage that did not run is always a failure.
  */
 export function units<Mutant>(
   remainders: readonly Remainder<Mutant>[],
@@ -149,8 +152,8 @@ export function units<Mutant>(
   const left = remainders.filter(({ scenarios }) => scenarios.length > 0);
   const work = left.reduce((sum, { scenarios }) => sum + starts + recorded(scenarios, durations), 0);
   const share = work / jobsFor(work, policy);
-  const jobs: Remainder<Mutant>[][] = [];
-  let held = share;
+  const jobs: Remainder<Mutant>[][] = [[]];
+  let held = 0;
   for (const { mutant, scenarios } of left) {
     let part: string[] | null = null;
     for (const scenario of scenarios) {

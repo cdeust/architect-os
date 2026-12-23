@@ -87,6 +87,4 @@ export interface JobDependency {
 export interface PlannedFamily {
   prefix: string;
   suffixes: string[];
-  /** Whether a green aggregate can have judged no job of it: a division whose work the run itself can find empty. */
-  mayBeEmpty?: true;
 }

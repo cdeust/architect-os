@@ -308,21 +308,18 @@ Feature: GitHub workflows
       | gate-run.yml |
 
   Scenario Outline: the Linux verdict is <outcome> at its admission when every job before it succeeded but for "<others>"
-    The units alone may be skipped, and only when the job that cuts them announced none.
     Given the committed workflow "gate-run.yml"
     Then its Linux admission step, every job before the judge ending in success but for "<others>", exits "<outcome>"
 
     Examples:
       | others                                                                                         | outcome |
       |                                                                                                | green   |
-      | UNIT_RESULT=skipped, UNITS=[]                                                                  | green   |
       | UNIT_RESULT=skipped                                                                            | red     |
-      | UNIT_RESULT=skipped, UNITS=                                                                    | red     |
       | UNIT_RESULT=failure                                                                            | red     |
-      | UNIT_RESULT=cancelled, UNITS=[]                                                                | red     |
+      | UNIT_RESULT=cancelled                                                                          | red     |
       | UNIT_RESULT=                                                                                   | red     |
       | PLAN_RESULT=failure                                                                            | red     |
-      | PLAN_RESULT=cancelled, CUCUMBER_RESULT=skipped, FIRST_RESULT=skipped, EVIDENCE_RESULT=skipped, LANES_RESULT=skipped, UNITS_RESULT=skipped, UNIT_RESULT=skipped, UNITS= | red |
+      | PLAN_RESULT=cancelled, CUCUMBER_RESULT=skipped, FIRST_RESULT=skipped, EVIDENCE_RESULT=skipped, LANES_RESULT=skipped, UNITS_RESULT=skipped, UNIT_RESULT=skipped | red |
       | CUCUMBER_RESULT=failure                                                                        | red     |
       | FIRST_RESULT=failure                                                                           | red     |
       | EVIDENCE_RESULT=cancelled                                                                      | red     |
