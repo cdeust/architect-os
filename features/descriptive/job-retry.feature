@@ -1,8 +1,9 @@
-Feature: A job whose Claude session stopped for want of the model or of time is run again, until it is done
+Feature: A job that stopped for want of the model, of time or of a machine is run again, until it is done
   From 28 to 29 November 2026, 22 of 42 runs of the Claude review failed on the limit of their account, and nothing ran
-  them again: the event of a run is past. scripts/ci_claude_retry.py, on the schedule of claude-retry.yml, reads the word
-  the failed job left and runs it again. The wait doubles, so no limit is too long and no number of attempts is written
-  anywhere (docs/design/journal/426.md). It runs here against a GitHub in memory.
+  them again: the event of a run is past. scripts/ci_job_retry.py, started by job-retry.yml, reads the word the failed
+  job left and runs it again. The wait doubles, so no limit is too long and no number of attempts is chosen here
+  (docs/design/journal/426.md). From 21 to 23 December 2026, nine runs of the gate on main were red because GitHub found
+  no macOS machine: such a job starts again at once. It runs here against a GitHub in memory.
 
   Scenario Outline: a run of <file> that says <word>, swept at <now>
     Given a run of "<file>" created at "2026-12-20T00:00:00Z" whose attempt 1 failed at "2026-12-20T01:00:00Z", saying "<word>"
@@ -45,6 +46,60 @@ Feature: A job whose Claude session stopped for want of the model or of time is 
       | it succeeded, its wait written     |       | success: the review ran                              |
       | it succeeded, no wait written      |       |                                                      |
 
+  Scenario Outline: a run of the gate where <change>
+    Given a run of "gate.yml" created at "2026-12-20T00:00:00Z" whose attempt 1 failed at "2026-12-20T01:00:00Z", saying "AUTH"
+    And <change>, for that run
+    When the retry sweeps at "2026-12-20T01:00:09Z", the last sweep having run at "2026-12-20T00:59:59Z"
+    Then it runs "<again>" again, and the pull request reads ""
+
+    Examples: GitHub found no machine, and the job that waited for one starts again at once with those that depend on it
+      | change                                              | again   |
+      | a job met no machine                                | job 410 |
+      | a job met no machine and another failed             | job 411 |
+      | two jobs met no machine                             | 41      |
+      | a job of a pull request met no machine              | job 410 |
+      | a job of a draft met no machine                     | job 410 |
+      | a job of a pull request into a stage met no machine | job 410 |
+      | a job of a pull request from a fork met no machine  | job 410 |
+
+    Examples: a job that ran, or whose result nobody waits for any more
+      | change                                                     | again |
+      | a person cancelled a job in the queue                      |       |
+      | a job cancelled on its machine wrote those words           |       |
+      | a job cancelled on its machine before its first step       |       |
+      | a job that failed wrote those words                        |       |
+      | a job that succeeded wrote those words                     |       |
+      | a job of a closed pull request met no machine              |       |
+      | a job of a pull request met no machine, under a newer head |       |
+
+  Scenario Outline: a job without a machine is asked for once per attempt: <change>, seen by the last sweep
+    Given a run of "gate.yml" created at "2026-12-20T00:00:00Z" whose attempt 1 failed at "2026-12-20T01:00:00Z", saying "AUTH"
+    And <change>, for that run
+    When the retry sweeps at "2026-12-20T02:17:00Z", the last sweep having run at "2026-12-20T01:17:00Z"
+    Then it runs "" again, and the pull request reads ""
+
+    Examples:
+      | change                                 |
+      | a job met no machine                   |
+      | a job of a pull request met no machine |
+
+  Scenario Outline: GitHub runs a run again fifty times, and this says when it is over: attempt <attempt>
+    Given a run of "gate.yml" created at "2026-12-20T00:00:00Z" whose attempt <attempt> failed at "2026-12-20T01:00:00Z", saying "AUTH"
+    And a job met no machine, for that run
+    When the retry sweeps at "2026-12-20T01:17:00Z", the last sweep having run at "2026-12-20T00:17:00Z"
+    Then it runs "<again>" again, and the pull request reads ""
+    And it says "<line>"
+
+    Examples:
+      | attempt | again   | line                                                                                |
+      | 50      | job 410 | run 41: attempt 51 started, GitHub gave a job no machine                            |
+      | 51      |         | run 41: no machine, GitHub runs it again no more, a person starts a new run |
+
+  Scenario: a review at its last attempt says on its pull request that a person starts a new run
+    Given a run of "claude-review.yml" created at "2026-12-20T00:00:00Z" whose attempt 51 failed at "2026-12-20T01:00:00Z", saying "RATE_LIMIT"
+    When the retry sweeps at "2026-12-20T02:17:00Z", the last sweep having run at "2026-12-20T01:17:00Z"
+    Then it runs "" again, and the pull request reads "failure: the model did not answer: GitHub runs it again no more, a person starts a new run"
+
   Scenario: the first sweep ever looks at the thirty days GitHub runs a run again
     Given a run of "claude-review.yml" created at "2026-12-01T00:00:00Z" whose attempt 1 failed at "2026-12-01T01:00:00Z", saying "RATE_LIMIT"
     When the retry sweeps at "2026-12-20T05:17:00Z", the last sweep having run at ""
@@ -86,15 +141,30 @@ Feature: A job whose Claude session stopped for want of the model or of time is 
   Scenario: every job that calls the model says why it failed, by the one program that names it
     Then every job that calls the model says why it failed, by the one program that names it
 
-  Scenario: claude-retry.yml runs on its schedule alone, from main, with the permissions it names
-    Then the retry workflow runs on its schedule alone, with the permissions it names
+  Scenario: job-retry.yml runs from main, when a run it may start again ends and on its schedule, with the permissions it names
+    Then the retry workflow runs from main alone, with the permissions it names
+    And it listens to every workflow that runs a session or asks for a macOS machine, and to no other
 
-  Scenario Outline: a copy of claude-retry.yml <kind> is rejected
+  Scenario Outline: a run that ended in <conclusion> at attempt <attempt> <wakes> the retry
+    Then a run that ended in "<conclusion>" at attempt <attempt> "<wakes>" the retry
+
+    Examples:
+      | conclusion | attempt | wakes         |
+      | failure    | 1       | wakes         |
+      | failure    | 2       | wakes         |
+      | success    | 2       | wakes         |
+      | success    | 1       | does not wake |
+      | cancelled  | 1       | does not wake |
+      | skipped    | 1       | does not wake |
+
+  Scenario Outline: a copy of job-retry.yml <kind> is rejected
     Then a copy of the retry workflow <kind> is rejected
 
     Examples:
       | kind                                       |
       | triggered by a pull request too            |
+      | woken by the start of a run                |
+      | that reads the event of the run            |
       | with a write permission on the contents    |
       | with a secret                              |
       | running the script of the pull request     |

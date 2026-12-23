@@ -4,11 +4,12 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'yaml';
+import { jobsOf, runs } from '../support/merge-chain.js';
 import type { ArchitectWorld } from '../support/world.js';
 import { Given, ROOT, Then, When } from './helpers.js';
 
 /**
- * scripts/ci_claude_retry.py against a GitHub in memory: it lists the runs by branch, conclusion and period, at most
+ * scripts/ci_job_retry.py against a GitHub in memory: it lists the runs by branch, conclusion and period, at most
  * 1,000 for one search as GitHub does, and a job run again is one more attempt that starts at the time of the sweep.
  */
 const DRIVER = `
@@ -16,11 +17,12 @@ import json, os, re, sys
 from datetime import datetime, timedelta
 from urllib.parse import parse_qs
 sys.path.insert(0, os.environ["SCRIPTS"])
-import ci_claude_retry as retry
+import ci_job_retry as retry
 
 with open(os.environ["HUB"], encoding="utf-8") as held:
     hub = json.load(held)
 calls, reran, waits = [], [], []
+RAN = {"conclusion": "failure", "runner_id": 7, "steps": 3}
 
 def gh(args):
     calls.append(args[0])
@@ -33,13 +35,16 @@ def gh(args):
             raise retry.subprocess.CalledProcessError(1, "gh")
         reran.append(run)
         return ""
+    if path.endswith("/rerun"):
+        reran.append("job " + path.split("/")[2])
+        return ""
     if path.startswith("statuses/"):
         fields = dict(part.split("=", 1) for part in args if "=" in part)
         waits.append([path.split("/")[1], fields["state"], fields["description"]])
         return ""
     if path.endswith("/status"):
         return "".join(json.dumps({"state": state}) for state in hub["waits"].get(path.split("/")[1], []))
-    if path.endswith("claude-retry.yml/runs"):
+    if path.endswith("job-retry.yml/runs"):
         return json.dumps({"created_at": hub["last"]}) if hub["last"] else ""
     if path.endswith("/runs"):
         file = path.split("/")[2] if "workflows" in path else None
@@ -47,6 +52,8 @@ def gh(args):
         found = [
             run for run in hub["runs"]
             if run["conclusion"] == query["status"] and since <= run["created_at"] <= until
+            and query.get("branch", run["head_branch"]) == run["head_branch"]
+            and query.get("event", run["event"]) == run["event"]
             and (file is None or run["path"].endswith("/" + file))
         ]
         if args[-1] == ".total_count":
@@ -54,7 +61,8 @@ def gh(args):
         return "\\n".join(json.dumps(run) for run in found[:1000])
     if path.endswith("/jobs"):
         run = int(path.split("/")[2])
-        return "\\n".join(json.dumps({"id": run * 10 + place}) for place in range(len(hub["words"][str(run)])))
+        ended = [hub["ended"].get(title, RAN) for title, _ in hub["words"][str(run)]]
+        return "\\n".join(json.dumps({"id": run * 10 + place, **how}) for place, how in enumerate(ended))
     if path.endswith("/annotations"):
         job = int(path.split("/")[1])
         title, word = hub["words"][str(job // 10)][job % 10]
@@ -101,13 +109,16 @@ interface Run {
   created_at: string;
   updated_at: string;
   display_title: string;
+  head_sha: string;
 }
 interface Hub {
   now: string;
   last: string;
   runs: Run[];
-  /** By run: the title and the message of the annotation of each failed job. */
+  /** By run: the title and the message of the annotation of each job. */
   words: Record<string, [string, string][]>;
+  /** By that title: how the job ended, when it is not a failure on a machine. */
+  ended: Record<string, { conclusion: string; runner_id: number; steps: number }>;
   pulls: Record<string, object[]>;
   waits: Record<string, string[]>;
   refused: number[];
@@ -115,13 +126,24 @@ interface Hub {
 interface Swept {
   lines: [boolean, string][];
   calls: string[];
-  reran: number[];
+  reran: (number | string)[];
   waits: [string, string, string][];
 }
 
 const DAY = '2026-12-20T';
 const HEAD = 'a'.repeat(40);
 const FAILURE = 'Claude session failure';
+/** The annotation GitHub writes on a job it found no machine for (run 51252698831, 23 December 2026). */
+const NO_MACHINE = 'The job was not acquired by Runner of type hosted even after multiple attempts';
+const NEVER_RAN = { conclusion: 'cancelled', runner_id: 0, steps: 0 };
+/** How a job ended, by the title its annotation has here. GitHub gives the first two an empty title. */
+const ENDED: Hub['ended'] = {
+  'in the queue': NEVER_RAN,
+  'in the queue too': NEVER_RAN,
+  'on a machine': { conclusion: 'cancelled', runner_id: 7, steps: 2 },
+  'with no step': { conclusion: 'cancelled', runner_id: 7, steps: 0 },
+  'in success': { conclusion: 'success', runner_id: 7, steps: 3 },
+};
 const hubOf = (world: ArchitectWorld) => world.state['hub'] as Hub;
 const sweptOf = (world: ArchitectWorld) => world.state['swept'] as Swept;
 
@@ -136,6 +158,7 @@ const runOf = (id: number, changed: Partial<Run> = {}): Run => ({
   created_at: DAY + '00:00:00Z',
   updated_at: DAY + '01:00:00Z',
   display_title: 'Claude on call',
+  head_sha: HEAD,
   ...changed,
 });
 const pullOf = (changed: object = {}) => ({
@@ -158,7 +181,7 @@ const pullOf = (changed: object = {}) => ({
 /** What the driver prints: one sweep, or the hours of the sweeps that ran it again when the hub has a limit. */
 function drive(hub: Hub & { limit?: number }): unknown {
   // A file: the runs of a month are longer than a variable of the environment may be.
-  const folder = mkdtempSync(join(tmpdir(), 'aos-claude-retry-'));
+  const folder = mkdtempSync(join(tmpdir(), 'aos-job-retry-'));
   try {
     writeFileSync(join(folder, 'hub.json'), JSON.stringify(hub));
     const run = spawnSync('python3', ['-c', DRIVER], {
@@ -200,12 +223,48 @@ Given(
       last: '',
       runs: [run],
       words: { 41: [[FAILURE, word]] },
+      ended: ENDED,
       pulls: { [HEAD]: [pullOf()] },
       waits: {},
       refused: [],
     } satisfies Hub;
   },
 );
+
+/** The runs whose jobs met no machine, or look like it. */
+function machines(): Record<string, (hub: Hub) => void> {
+  const jobs =
+    (...words: [string, string][]) =>
+    (hub: Hub) =>
+      void (hub.words['41'] = words);
+  const queued: [string, string] = ['in the queue', NO_MACHINE];
+  const pulled =
+    (pull: object, run: Partial<Run> = {}) =>
+    (hub: Hub) => {
+      jobs(queued)(hub);
+      Object.assign(hub.runs[0]!, { event: 'pull_request', head_branch: 'feature', ...run });
+      hub.pulls[HEAD] = [pullOf(pull)];
+    };
+  return {
+    'a job met no machine': jobs(queued),
+    'a job met no machine and another failed': jobs([FAILURE, 'AUTH'], queued),
+    'two jobs met no machine': jobs(queued, ['in the queue too', NO_MACHINE]),
+    'a person cancelled a job in the queue': jobs(['in the queue', 'The run was canceled by @owner.']),
+    'a job cancelled on its machine wrote those words': jobs(['on a machine', NO_MACHINE]),
+    'a job cancelled on its machine before its first step': jobs(['with no step', NO_MACHINE]),
+    'a job that failed wrote those words': jobs(['another title', NO_MACHINE]),
+    'a job that succeeded wrote those words': jobs(['in success', NO_MACHINE]),
+    'a job of a pull request met no machine': pulled({}),
+    'a job of a draft met no machine': pulled({ draft: true }),
+    'a job of a pull request into a stage met no machine': pulled({ base: 'step/one' }),
+    'a job of a pull request from a fork met no machine': pulled(
+      { repo: 'fork/r', association: 'NONE' },
+      { head_repository: 'fork/r', head_branch: 'main' },
+    ),
+    'a job of a closed pull request met no machine': pulled({ state: 'closed' }),
+    'a job of a pull request met no machine, under a newer head': pulled({ head: 'b'.repeat(40) }),
+  };
+}
 
 const CHANGES: Record<string, (hub: Hub) => void> = {
   'the note has another title': ({ words }) => (words['41'] = [['Another note', 'RATE_LIMIT']]),
@@ -222,6 +281,7 @@ const CHANGES: Record<string, (hub: Hub) => void> = {
     hub.waits[HEAD] = ['pending'];
   },
   'it succeeded, no wait written': ({ runs }) => (runs[0]!.conclusion = 'success'),
+  ...machines(),
 };
 Given(/^(.*), for that run$/, function (this: ArchitectWorld, change: string) {
   CHANGES[change]!(hubOf(this));
@@ -246,6 +306,10 @@ Then(
     );
   },
 );
+
+Then('it says {string}', function (this: ArchitectWorld, line: string) {
+  assert.deepEqual(sweptOf(this).lines, [[true, line]]);
+});
 
 Then(
   'swept every hour, a limit that lasts {int} hours is met by the attempts that start at the hours {string}',
@@ -298,7 +362,7 @@ Then('it runs {int} again and names the one it could not', function (this: Archi
   assert.equal(reran.length, count);
   assert.deepEqual(
     lines.filter(([done]) => !done),
-    [[false, '::error title=Claude retry::run 41: CalledProcessError']],
+    [[false, '::error title=Job retry::run 41: CalledProcessError']],
   );
 });
 
@@ -328,7 +392,14 @@ Then('every job that calls the model says why it failed, by the one program that
     );
 });
 
-/** The workflow of the retry: a schedule alone, from main, the permissions it names and no secret. */
+const RETRY = '.github/workflows/job-retry.yml';
+interface Workflow {
+  name: string;
+  on: Record<string, { workflows?: string[]; types?: string[] }>;
+  jobs: Record<string, { uses?: string }>;
+}
+
+/** The workflow of the retry: two events GitHub serves from main alone, the permissions it names and no secret. */
 function assertRetryWorkflow(text: string): void {
   const doc = parse(text) as {
     on: Record<string, unknown>;
@@ -338,7 +409,22 @@ function assertRetryWorkflow(text: string): void {
       { permissions?: unknown; steps: { run?: string; with?: Record<string, unknown> }[] }
     >;
   };
-  assert.deepEqual(Object.keys(doc.on), ['schedule'], 'the retry runs on another event than its schedule');
+  assert.deepEqual(
+    Object.keys(doc.on),
+    ['workflow_run', 'schedule'],
+    'the retry runs on another event than the end of a run and its schedule',
+  );
+  assert.deepEqual(
+    (doc.on as unknown as Workflow['on'])['workflow_run']?.types,
+    ['completed'],
+    'the retry is woken by something else than the end of a run',
+  );
+  // The run that ended may be one of a fork: what its event holds decides whether the retry looks, and nothing else.
+  assert.deepEqual(
+    [...new Set(text.match(/github\.event\.[a-z_.]+/g))],
+    ['github.event.workflow_run.conclusion', 'github.event.workflow_run.run_attempt'],
+    'the retry reads something else of the event',
+  );
   assert.deepEqual(doc.permissions, {}, 'the retry grants permissions at the level of the workflow');
   assert.deepEqual(Object.keys(doc.jobs), ['retry'], 'the retry has another job');
   assert.deepEqual(
@@ -348,21 +434,62 @@ function assertRetryWorkflow(text: string): void {
   );
   assert.ok(!text.includes('secrets.'), 'the retry uses a secret');
   const steps = doc.jobs['retry']?.steps ?? [];
-  // A schedule runs from the default branch, whose last commit is the commit of the run (journal §201).
+  // Both events run from the default branch, whose last commit is the commit of the run (journal §201).
   assert.equal(
     steps[0]?.with?.['ref'],
     '${{ github.sha }}',
     'the retry runs a script that is not the one of the commit of its run',
   );
-  assert.equal(steps.at(-1)?.run, 'python3 -I scripts/ci_claude_retry.py', 'the retry runs another command');
+  assert.equal(steps.at(-1)?.run, 'python3 -I scripts/ci_job_retry.py', 'the retry runs another command');
 }
 
-Then('the retry workflow runs on its schedule alone, with the permissions it names', function () {
-  assertRetryWorkflow(readFileSync(join(ROOT, '.github/workflows/claude-retry.yml'), 'utf8'));
+Then('the retry workflow runs from main alone, with the permissions it names', function () {
+  assertRetryWorkflow(readFileSync(join(ROOT, RETRY), 'utf8'));
 });
+
+Then(
+  'it listens to every workflow that runs a session or asks for a macOS machine, and to no other',
+  function () {
+    const directory = join(ROOT, '.github/workflows');
+    const texts = new Map(
+      readdirSync(directory).map((file) => [file, readFileSync(join(directory, file), 'utf8')]),
+    );
+    const read = (file: string) => parse(texts.get(file) ?? '') as Workflow;
+    // A file it calls asks in its name. The words are looked for in the code, not in its comments.
+    const asks = (file: string): boolean =>
+      /CLAUDE_CODE_OAUTH_TOKEN|macos-\d/.test(JSON.stringify(read(file))) ||
+      Object.values(read(file).jobs).some(({ uses }) => {
+        const called = uses?.split('@')[0]?.split('/').at(-1);
+        return called !== undefined && called !== file && asks(called);
+      });
+    const asking = [...texts.keys()].filter(
+      (file) => Object.keys(read(file).on).join() !== 'workflow_call' && asks(file),
+    );
+    assert.deepEqual(
+      parse(readFileSync(join(ROOT, RETRY), 'utf8')).on.workflow_run.workflows,
+      asking.map((file) => read(file).name).sort(),
+    );
+  },
+);
+
+Then(
+  'a run that ended in {string} at attempt {int} {string} the retry',
+  function (conclusion: string, run_attempt: number, wakes: string) {
+    const jobs = jobsOf(readFileSync(join(ROOT, RETRY), 'utf8'));
+    const github = { event_name: 'workflow_run', event: { workflow_run: { conclusion, run_attempt } } };
+    assert.equal(runs(jobs, 'retry', github, {}), wakes === 'wakes');
+    assert.ok(runs(jobs, 'retry', { event_name: 'schedule', event: {} }, {}), 'its schedule does not run it');
+  },
+);
 
 const RETRY_BREAKS: Record<string, (yaml: string) => string> = {
   'triggered by a pull request too': (yaml) => yaml.replace('on:\n', 'on:\n  pull_request_target:\n'),
+  'woken by the start of a run': (yaml) => yaml.replace('types: [completed]', 'types: [requested]'),
+  'that reads the event of the run': (yaml) =>
+    yaml.replace(
+      '          GH_REPO: ${{ github.repository }}\n',
+      () => '          GH_REPO: ${{ github.event.workflow_run.head_repository.full_name }}\n',
+    ),
   'with a write permission on the contents': (yaml) =>
     yaml.replace('      contents: read\n', '      contents: write\n'),
   'with a secret': (yaml) => yaml.replace('${{ github.token }}', '${{ secrets.PAT }}'),
@@ -375,7 +502,7 @@ const RETRY_BREAKS: Record<string, (yaml: string) => string> = {
 Then('a copy of the retry workflow {} is rejected', function (kind: string) {
   const breakIt = RETRY_BREAKS[kind];
   assert.ok(breakIt !== undefined, `no broken retry named "${kind}"`);
-  const committed = readFileSync(join(ROOT, '.github/workflows/claude-retry.yml'), 'utf8');
+  const committed = readFileSync(join(ROOT, RETRY), 'utf8');
   const broken = breakIt(committed);
   assert.notEqual(broken, committed);
   assert.throws(() => assertRetryWorkflow(broken));

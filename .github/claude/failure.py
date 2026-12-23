@@ -3,7 +3,7 @@
 
 The trace of the action can hold prompts and tool output. It is read here, on the runner, and two facts alone reach the
 public log: a category, and the HTTP status of the refused request (docs/design/journal/252.md). Every job of the CI
-that runs a session ends with this one program (docs/design/journal/426.md); scripts/ci_claude_retry.py reads the
+that runs a session ends with this one program (docs/design/journal/426.md); scripts/ci_job_retry.py reads the
 category and runs the job again when the model was what failed.
 
 Source: https://code.claude.com/docs/en/agent-sdk/typescript#sdkassistantmessage and

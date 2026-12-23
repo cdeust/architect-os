@@ -1,0 +1,68 @@
+name: Job retry
+
+# A job that stopped for want of the model (a limit of the account, an overload), of time, or of a machine is run again
+# (scripts/ci_job_retry.py; docs/design/journal/426.md). GitHub serves both events from the default branch only, with
+# this file and the script as they are there; nothing of the run that woke this one is read from its event.
+on:
+  # Each workflow that asks for a macOS machine or runs a session: the end of its run is what may need this.
+  # source: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run
+  workflow_run:
+    workflows:
+      - Claude Code
+      - Claude security review
+      - Loop stage
+      - PR Review
+      - Preview bundle smoke
+      - bands
+      - bench-sandbox
+      - codebase-scan
+      - gate
+      - gate-push
+      - live
+      - oncall
+      - release
+    types: [completed]
+  # The waits that end while nothing else runs. Every hour, at minute 17: off the hour, when the schedules of GitHub
+  # crowd. GitHub delays or drops some; the shortest window of the subscription is five hours.
+  # source: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule
+  schedule:
+    - cron: '17 * * * *'
+
+permissions: {}
+
+# One sweep at a time: the next one reads what this one did. One that waits gives its place to a newer one, which reads
+# everything since the last that succeeded.
+concurrency:
+  group: job-retry
+
+jobs:
+  retry:
+    name: Job retry
+    # A run that failed may be started again; one that succeeded at a later attempt may have left a wait to clear.
+    if: >-
+      github.event_name == 'schedule'
+      || github.event.workflow_run.conclusion == 'failure'
+      || github.event.workflow_run.run_attempt != 1
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      # Read the runs and their jobs, and run the failed jobs again.
+      actions: write
+      # Read the annotation of the failed job, where the category of the failure is written.
+      checks: read
+      # Find the pull request of a run.
+      pull-requests: read
+      # Write the wait on the head of that pull request.
+      statuses: write
+    steps:
+      - name: Checkout trusted default branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Run again the jobs that stopped for want of the model, of time or of a machine
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python3 -I scripts/ci_job_retry.py

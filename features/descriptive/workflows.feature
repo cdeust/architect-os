@@ -19,7 +19,7 @@ Feature: GitHub workflows
       | bench-sandbox.yml          |
       | broker-live.yml            |
       | claude-review.yml          |
-      | claude-retry.yml           |
+      | job-retry.yml           |
       | claude-security-review.yml |
       | claude.yml                 |
       | delivery-witness.yml       |
