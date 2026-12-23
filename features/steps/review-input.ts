@@ -14,6 +14,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type PullCase, type Ran, TOKEN, gitCalls, runWriterFor } from '../support/pull-on-github.js';
+import { assertParts, breakParts } from '../support/review-parts.js';
 import type { ArchitectWorld } from '../support/world.js';
 import { ROOT, Then, When, stored } from './helpers.js';
 
@@ -696,3 +697,13 @@ Then(
     assert.equal(input.output, '', 'the job was told something of an input that was not written');
   },
 );
+
+const workflow = (file: string): string => readFileSync(join(ROOT, '.github/workflows', file), 'utf8');
+Then('{string} gives each part to one session and publishes when they all answered', function (file: string) {
+  assertParts(file, workflow(file));
+});
+Then('a copy of {string} {} is refused by the rule of the parts', function (file: string, kind: string) {
+  const text = workflow(file);
+  assertParts(file, text);
+  assert.throws(() => assertParts(file, breakParts(file, text, kind)), assert.AssertionError);
+});

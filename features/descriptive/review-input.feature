@@ -187,3 +187,39 @@ Feature: The input of a Claude review: a pull request of any size, given whole a
       | has another head than the one asked for  | the head of the pull request is no longer the commit this review was asked for |
       | moves its head while the diff is written | the head of the pull request moved while its diff was written                  |
       | is named by something else than a number | PR is not a number or HEAD_SHA is not a commit                                 |
+
+  Scenario Outline: one session of "<file>" answers for each part, and the review is that of all of them
+    Then "<file>" gives each part to one session and publishes when they all answered
+
+    Examples:
+      | file                       |
+      | claude-review.yml          |
+      | claude-security-review.yml |
+
+  Scenario Outline: a copy of "<file>" <kind> is refused by the rule of the parts
+    Then a copy of "<file>" <kind> is refused by the rule of the parts
+
+    Examples:
+      | file                       | kind                                                             |
+      | claude-review.yml          | whose writer of the input is given the token of the subscription |
+      | claude-security-review.yml | whose writer of the input is given the token of the subscription |
+      | claude-review.yml          | that writes the diff with commands of its own                    |
+      | claude-security-review.yml | that writes the diff with commands of its own                    |
+      | claude-review.yml          | whose sessions start on an input that was refused                |
+      | claude-security-review.yml | whose sessions start on an input that was refused                |
+      | claude-review.yml          | that reviews the first part alone                                |
+      | claude-security-review.yml | that reviews the first part alone                                |
+      | claude-review.yml          | that stops the other sessions when one fails                     |
+      | claude-security-review.yml | that stops the other sessions when one fails                     |
+      | claude-review.yml          | whose sessions all take the first part                           |
+      | claude-security-review.yml | whose sessions all take the first part                           |
+      | claude-review.yml          | whose model does not wait for its part                           |
+      | claude-security-review.yml | whose model does not wait for its part                           |
+      | claude-review.yml          | whose answers all have one name                                  |
+      | claude-security-review.yml | whose answers all have one name                                  |
+      | claude-review.yml          | that publishes the answers another input had                     |
+      | claude-security-review.yml | that publishes the answers another input had                     |
+      | claude-review.yml          | that publishes whatever became of its sessions                   |
+      | claude-security-review.yml | that publishes whatever became of its sessions                   |
+      | claude-review.yml          | that tells its publisher of one part                             |
+      | claude-security-review.yml | that tells its publisher of one part                             |

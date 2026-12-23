@@ -25,7 +25,7 @@ Feature: The Claude security review
       | that cancels a review in progress             |
       | with a permission for the whole workflow      |
       | without the fork condition                    |
-      | whose model job runs whatever the budget says |
+      | whose input is written whatever the budget says |
       | whose budget counts under the cap of the other review |
       | whose budget takes the head from the pull request of the request |
       | with broader contents                         |
@@ -42,7 +42,7 @@ Feature: The Claude security review
       | without its skip notice                       |
       | without the restriction                       |
       | with the restriction taken from the working directory |
-      | with the diff after the engine                |
+      | whose part is taken after the engine          |
       | with an event expression in a command         |
       | with a secret in the environment of a step    |
       | with a second secret for the engine           |
