@@ -983,6 +983,25 @@ When('the record gives {int} claims, each with its status', function (count: num
   );
 });
 
+When(
+  'the record gives {int} target skills and shows {int} entries of the base of errors',
+  function (skills: number, entries: number) {
+    const record = stored<Record<string, unknown>>(this, 'schemaRecord');
+    record['targetSkills'] = {
+      commit: 'd'.repeat(40),
+      skills: Array.from({ length: skills }, (_, index) => ({ name: `skill-${index + 1}`, sha256: DIGEST })),
+    };
+    record['errors'] = {
+      sha256: DIGEST,
+      shown: {
+        scout: [],
+        build: Array.from({ length: entries }, (_, index) => `E-${String(index + 1).padStart(4, '0')}`),
+        review: [],
+      },
+    };
+  },
+);
+
 When('the record gives the claims {string}, each with its status', function (ids: string) {
   giveClaims(stored(this, 'schemaRecord'), ids.split(' '));
 });

@@ -32,6 +32,7 @@ Feature: the step leaves its brief and its record in the worktree
           "startedAt": "2026-11-18T09:30:00.000Z",
           "tree": { "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "tree": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "clean": true },
           "inputs": "the hashes",
+          "work": { "before": "1111111111111111111111111111111111111111", "after": "2222222222222222222222222222222222222222" },
           "reviewPolicy": { "commit": "dddddddddddddddddddddddddddddddddddddddd", "sha256": "none" },
           "targetSkills": "none",
           "sessions": [
@@ -653,7 +654,9 @@ Feature: the step leaves its brief and its record in the worktree
         | errors                       | {"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","shown":{"scout":["E-001"],"build":[],"review":[]}} |
         | errors                       | {"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","shown":{"scout":["xE-0001"],"build":[],"review":[]}} |
         | errors                       | {"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","shown":{"scout":["E-0001x"],"build":[],"review":[]}} |
-        | errors                       | {"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","shown":{"scout":["E-0001","E-0002","E-0003","E-0004","E-0005","E-0006","E-0007"],"build":[],"review":[]}} |
+        | work                         | {"before":"1111111111111111111111111111111111111111"} |
+        | work                         | {"before":"1111111111111111111111111111111111111111","after":"2222222222222222222222222222222222222222","by":"me"} |
+        | work                         | {"before":"1111111111111111111111111111111111111111","after":"x"} |
 
     Scenario Outline: the models of the tokens are those of the costs, whatever the order of either: <case>
       Given a record of a step that the schema accepts
@@ -826,15 +829,15 @@ Feature: the step leaves its brief and its record in the worktree
         | {"runnerChanged":false,"received":false,"reasons":["FRESH_OUTPUT_REFUSED"],"inputs":[]} |
         | {"runnerChanged":true,"received":false,"reasons":["FRESH_RUNNER_CHANGED"],"inputs":[]} |
 
-    Scenario Outline: the fresh inputs of a record hold <count> inputs, from fresh-1 in order: <result>
+    Scenario Outline: the fresh inputs of a record hold <count> inputs, whatever their number, from fresh-1 in order: <result>
       Given a record of a step that the schema accepts
       When its fresh inputs become <count> inputs that passed, from fresh-1 in order
       Then the schema of the record <result> it
 
       Examples:
         | count | result  |
-        | 16    | accepts |
-        | 17    | refuses |
+        | 1     | accepts |
+        | 1000  | accepts |
 
     Scenario Outline: a record of a refused step, accepted: <field> becomes <value>
       Given a record of a step that was refused, which the schema accepts
@@ -935,12 +938,11 @@ Feature: the step leaves its brief and its record in the worktree
         | xCL-1          | refuses |
         | CL-1x          | refuses |
 
-    Scenario: twenty claims are accepted, twenty-one refused
+    Scenario: a thousand claims, a thousand target skills and a thousand entries of the base of errors are accepted
       Given a record of a step with two claims that the schema accepts
-      When the record gives 20 claims, each with its status
+      When the record gives 1000 claims, each with its status
+      And the record gives 1000 target skills and shows 10000 entries of the base of errors
       Then the schema of the record accepts it
-      When the record gives 21 claims, each with its status
-      Then the schema of the record refuses it
 
     Scenario Outline: a record with claims, accepted: <field> becomes <value>
       Given a record of a step with two claims that the schema accepts

@@ -193,11 +193,17 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
     Then the deliver tool exits with code 0
     And the run-step output reports status "passed" after 2 passes with automatic relaunch
 
-  Scenario: architect-os-deliver run-step escalates cleanly when host passes are exhausted
-    Given a stubbed Architect OS deliver workspace where step:next refuses with "STEP_NEXT_PASSES_EXHAUSTED"
+  Scenario: architect-os-deliver run-step has no number of passes: it relaunches until the host says otherwise
+    Given a stubbed Architect OS deliver workspace where the pass 12 is the first that passes
+    When architect-os-deliver runs "run-step"
+    Then the deliver tool exits with code 0
+    And the run-step output reports status "passed" after 12 passes with automatic relaunch
+
+  Scenario: architect-os-deliver run-step goes back to the person when the passes no longer advance
+    Given a stubbed Architect OS deliver workspace where step:next refuses with "STEP_NEXT_NO_PROGRESS"
     When architect-os-deliver runs "run-step"
     Then the deliver tool exits with code 1
-    And the run-step output reports status "exhausted" with reason "STEP_NEXT_PASSES_EXHAUSTED"
+    And the run-step output reports status "no_progress" with reason "STEP_NEXT_NO_PROGRESS"
 
   Scenario: architect-os-deliver run-step refuses unsafe kept.run path traversal in record.json
     Given a stubbed Architect OS deliver workspace where record.json carries a traversal kept.run

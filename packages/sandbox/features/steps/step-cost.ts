@@ -421,7 +421,13 @@ Given('that repository is broken with {}', function (defect: string) {
   else if (defect === 'the record of a copied into steps/b')
     copyFileSync(join(root, 'steps', 'a', 'record.json'), join(root, 'steps', 'b', 'record.json'));
   else if (defect === 'a pass c after a citing another record')
-    writeStep(root, 'c', 'passed', { number: 2, after: 'a', record_sha256: 'f'.repeat(64) });
+    writeStep(root, 'c', 'passed', {
+      number: 2,
+      after: 'a',
+      record_sha256: 'f'.repeat(64),
+      brief_bytes: 1,
+      refused: [{ step: 'a', items: ['e'.repeat(64)] }],
+    });
   else if (defect === 'a file steps/x') writeFileSync(join(root, 'steps', 'x'), '');
   else assert.fail(defect);
   commitAllInFixture(root, defect);

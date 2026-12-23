@@ -120,7 +120,12 @@ import {
   type AdmittedTarget,
   type StepAdmissionSubject,
 } from './step-admission.js';
-import { fingerprintTree, writeTreeFingerprint, type TreeFingerprint } from './tree-fingerprint.js';
+import {
+  fingerprintTree,
+  fingerprintWork,
+  writeTreeFingerprint,
+  type TreeFingerprint,
+} from './tree-fingerprint.js';
 import { quoted } from './quoted.js';
 import { resolveWorktree } from './worktree.js';
 import { readPlanFormText } from './intent-source.js';
@@ -184,6 +189,8 @@ export interface StepDependencies {
    * `writeObjects: true` écrit les objets dans le magasin du dépôt pour le commit de la passe.
    */
   readonly fingerprint: (writeObjects?: boolean) => TreeFingerprint;
+  /** L'arbre du worktree sans `steps/`, en lecture seule (`fingerprintWork`) : le travail que la passe laisse. */
+  readonly work: () => string;
   /** Le texte d'un fichier du lanceur, chemin relatif à `packages/sandbox` ; lève s'il manque. */
   readonly readLauncher: (file: string) => string;
   /** Le texte du formulaire du Plan et ce que la cible admise demande à la livraison, pour le rapport (journal, §287). */
@@ -1030,6 +1037,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     if (deps.steps.exists(name)) throw new Refusal(`l'étape ${name} a déjà un dossier dans steps/`);
     // Pris avant toute session, et les textes lus ici sont ceux que l'hôte publiera : jamais relus à la fin.
     const tree = deps.fingerprint();
+    const workBefore = deps.work();
     // La branche que la passe avancera, et un départ propre : refusés avant toute session.
     const branch = admitPass(deps.repository, tree);
     const { base, text: baseText } = readBase(deps);
@@ -1111,6 +1119,8 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     );
     retain(deps, outputs, 'build.report', undefined, report);
     const built = sessionSucceeded(build);
+    // Ce que la construction a changé, qu'elle ait abouti ou non : une passe qui n'a rien changé n'est pas relancée.
+    const work = { before: workBefore, after: deps.work() };
     // Le rapport d'une session qui n'a pas abouti ne donne rien ; un bloc invalide ne donne aucune revendication.
     const claims: Claims = built ? claimsOf(report) : { state: 'absent' };
     if (claims.state !== 'absent')
@@ -1222,6 +1232,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       inputs,
       tickets: step.tickets,
       checked_tree: checkedTree,
+      work,
       // Ni le texte ni la raison d'un refus : l'identifiant de chaque revendication et l'empreinte de la ligne citée.
       ...(claims.state === 'absent'
         ? {}
@@ -1648,6 +1659,7 @@ export function stepDependencies(
     date: () => new Date(),
     root,
     fingerprint: (writeObjects) => (writeObjects ? writeTreeFingerprint(root()) : fingerprintTree(root())),
+    work: () => fingerprintWork(root()),
     readLauncher,
     planForm: () => readPlanFormText(),
     deliveryDemands: () => {

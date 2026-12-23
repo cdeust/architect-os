@@ -10,7 +10,7 @@ Feature: step.json, the descriptive file of a step
     When I parse the step file example without reviews
     Then the step has 0 review sessions
 
-  Scenario Outline: a number of reviews up to eight is accepted: <count>
+  Scenario Outline: any number of reviews is accepted: <count>
     When I parse the step file example with <count> reviews
     Then the step has <count> review sessions
 
@@ -18,7 +18,7 @@ Feature: step.json, the descriptive file of a step
       | count |
       | 0     |
       | 1     |
-      | 8     |
+      | 1000  |
 
   Scenario Outline: a review name is accepted: <name>
     When I parse the step file example with the review name "<name>"
@@ -47,7 +47,7 @@ Feature: step.json, the descriptive file of a step
     When I parse the step file example without scouts
     Then the step has 0 scout sessions
 
-  Scenario Outline: a number of scouts up to eight is accepted: <count>
+  Scenario Outline: any number of scouts is accepted: <count>
     When I parse the step file example with <count> scouts
     Then the step has <count> scout sessions
 
@@ -55,7 +55,7 @@ Feature: step.json, the descriptive file of a step
       | count |
       | 0     |
       | 1     |
-      | 8     |
+      | 1000  |
 
   Scenario Outline: a scout name is accepted: <name>
     When I parse the step file example with the scout name "<name>"
@@ -108,15 +108,15 @@ Feature: step.json, the descriptive file of a step
 
     Examples:
       | edge                                             | count |
-      | eight checks                                     | 8     |
+      | a thousand checks                                | 1000  |
       | a check name of 32 characters                    | 1     |
       | a check argv of one argument                     | 1     |
-      | a check argv of 32 arguments                     | 1     |
+      | a check argv of 1000 arguments                     | 1     |
       | a check argument of one character                | 1     |
-      | a check argument of 300 characters               | 1     |
+      | a check argument of 131071 bytes               | 1     |
       | a check argument with a space, a quote and a tab | 1     |
       | a check limit of 1                               | 1     |
-      | a check limit of 7200                            | 1     |
+      | a check limit of 1000000                            | 1     |
       | a security review and a conformity review        | 0     |
 
   Scenario Outline: the replay of the cited scenarios is kept at the edge of its rules: <edge> (O.3d)
@@ -126,7 +126,7 @@ Feature: step.json, the descriptive file of a step
     Examples:
       | edge                                                  |
       | a replay of one argument, one second and one replay   |
-      | a replay of 32 arguments, 7200 seconds and 16 replays |
+      | a replay of 1000 arguments, 1000000 seconds and 1000 replays |
 
   Scenario: each review keeps its dimension, and a review without one has none (O.3d)
     When I parse a copy of the step file example holding a security review and a conformity review
@@ -146,14 +146,14 @@ Feature: step.json, the descriptive file of a step
     When I make a broken copy of the step file example with the checks named "pair, solo, pair, twin, twin, pair"
     Then parsing the broken step file fails with "checks: duplicate check name: pair, twin"
 
-  Scenario Outline: a parallel from 1 to 8 is accepted: <parallel>
+  Scenario Outline: any parallel from 1 is accepted: <parallel>
     When I parse the step file example with the parallel <parallel>
     Then the step parallel is <parallel>
 
     Examples:
       | parallel |
       | 1        |
-      | 8        |
+      | 1000     |
 
   Scenario: two reviews with the same name are refused, and the refusal names it
     When I make a broken copy of the step file example with two reviews both named "twin"
@@ -168,9 +168,9 @@ Feature: step.json, the descriptive file of a step
     Then the step build limit is <limit> seconds
 
     Examples:
-      | limit |
-      | 1     |
-      | 7200  |
+      | limit   |
+      | 1       |
+      | 1000000 |
 
   Scenario Outline: every effort of the list is accepted: <effort>
     When I parse the step file example with the build effort "<effort>"
@@ -206,20 +206,17 @@ Feature: step.json, the descriptive file of a step
       | the singular review key                |
       | an effort not in the list              |
       | a limit of 0                           |
-      | a limit of 7201                        |
       | a non-integer limit                    |
       | an empty model                         |
       | no build                               |
       | a review effort not in list            |
       | a review limit of 0                    |
-      | a review limit of 7201                 |
       | an empty review model                  |
       | a review without a name                |
       | a review name that starts with a digit |
       | a review name with an underscore       |
       | a review name that ends with a newline |
       | a review name that is not a string     |
-      | nine reviews                           |
       | reviews that is not a list             |
       | an unknown key in a scout              |
       | the singular scout key                 |
@@ -228,19 +225,15 @@ Feature: step.json, the descriptive file of a step
       | a scout name with an underscore        |
       | a scout name that ends with a newline  |
       | a scout name that is not a string      |
-      | nine scouts                            |
       | scouts that is not a list              |
       | a scout effort not in list             |
       | a scout limit of 0                     |
-      | a scout limit of 7201                  |
       | an empty scout model                   |
       | a scout without a model                |
       | a parallel of 0                        |
-      | a parallel of 9                        |
       | a non-integer parallel                 |
       | a parallel that is a string            |
       | empty acceptance check list |
-      | nine checks |
       | checks that is not a list |
       | the singular check key |
       | an unknown key in a check |
@@ -253,32 +246,26 @@ Feature: step.json, the descriptive file of a step
       | a check without a command |
       | a check command that is a string |
       | an empty check argv |
-      | a check argv of 33 arguments |
       | an empty check argument |
       | a check argument that is not a string |
-      | a check argument of 301 characters |
+      | a check argument of 131072 bytes |
       | a check argument with a NUL |
       | a check argument with a line feed |
       | a check argument with a carriage return |
       | a check argument that starts with a line feed |
       | a check limit of 0 |
-      | a check limit of 7201 |
       | a non-integer check limit |
       | a check without a limit |
       | a review dimension that has no rubric |
       | a replay without a command |
       | a replay of an empty command |
-      | a replay of 33 arguments |
       | a replay argument with a line feed |
       | a replay limit of 0 |
-      | a replay limit of 7201 |
       | a replay cap of 0 |
-      | a replay cap of 17 |
       | a replay without a cap |
       | a replay with an unknown key |
       | a check that declares what it runs |
       | a tag twice |
-      | nine tags |
       | a tag with an upper-case letter |
       | a tag of 33 characters |
       | tags that is not a list |
@@ -289,6 +276,15 @@ Feature: step.json, the descriptive file of a step
   Scenario: two equal tags are refused, and the refusal says so
     When I break a copy of the step file example with a tag twice
     Then parsing the broken step file fails with "tags: duplicate tag"
+
+  Scenario Outline: what the operator writes in a step file has no ceiling of the host: <edge>
+    When I parse a copy of the step file example holding <edge>
+    Then the step file keeps what the copy holds
+
+    Examples:
+      | edge                                                                            |
+      | a session limit of 1000000 in the build, a scout, a review and the fresh inputs |
+      | a thousand tags                                                                 |
 
   Scenario: a step file may carry eight tags of 32 characters and the session of its reflection
     When I parse the step file example with eight tags and a reflection
@@ -350,16 +346,16 @@ Feature: step.json, the descriptive file of a step
         | edge                          |
         | fresh inputs turned off       |
         | a count of 1 fresh input      |
-        | a count of 16 fresh inputs    |
+        | a count of 1000 fresh inputs    |
         | a fresh runner of one argument |
-        | a fresh runner of 32 arguments |
-        | a fresh runner limit of 7200  |
+        | a fresh runner of 1000 arguments |
+        | a fresh runner limit of 1000000  |
         | a fresh session effort of max |
         | a fresh validator             |
         | one runner file               |
-        | sixteen runner files          |
-        | a runner file of 300 characters |
-        | a fresh validator of 32 arguments and a limit of 7200 |
+        | a thousand runner files          |
+        | a runner file of 1000 characters |
+        | a fresh validator of 1000 arguments and a limit of 1000000 |
 
     Scenario Outline: a copy of the step file with <defect> is refused
       When I break a copy of the step file example with <defect>
@@ -374,23 +370,19 @@ Feature: step.json, the descriptive file of a step
         | an enabled that is a string              |
         | fresh inputs without a count             |
         | a count of 0 fresh inputs                |
-        | a count of 17 fresh inputs               |
         | a fractional count of fresh inputs       |
         | fresh inputs without a model             |
         | an empty fresh model                     |
         | a fresh effort not in the list           |
         | a fresh session limit of 0               |
-        | a fresh session limit of 7201            |
         | fresh inputs without a runner            |
         | a fresh runner that is a string          |
         | an unknown key in the fresh runner       |
         | an empty fresh runner                    |
-        | a fresh runner of 33 arguments           |
         | a fresh runner argument with a line feed |
         | an empty fresh runner argument           |
         | a fresh runner without a limit           |
         | a fresh runner limit of 0                |
-        | a fresh runner limit of 7201             |
         | a fresh validator that is a string       |
         | an unknown key in the fresh validator    |
         | an empty fresh validator                 |
@@ -399,9 +391,7 @@ Feature: step.json, the descriptive file of a step
         | a fresh validator limit of 0             |
         | fresh inputs without runner files        |
         | no runner file                           |
-        | seventeen runner files                   |
         | an empty runner file                     |
-        | a runner file of 301 characters          |
         | an absolute runner file                  |
         | a runner file outside the worktree       |
         | a runner file under .git                 |

@@ -87,6 +87,7 @@ function makeRefusedRecord(
     startedAt: '2026-12-06T20:00:00.000Z',
     tree,
     inputs: Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, hash(v)])),
+    work: { before: '1'.repeat(40), after: '2'.repeat(40) },
     ...(admissionSha === undefined ? {} : { admission_sha256: admissionSha }),
     launcher: { 'code.json': hash('code') },
     sessions: [
@@ -141,7 +142,10 @@ function writePublishedAndRetained(
   stepName: string,
   inputs: Record<string, string>,
   admissionSha: string,
-  verdictReason = 'Missing edge case check.',
+  refusal: { reason: string; quote: string } = {
+    reason: 'Missing edge case check.',
+    quote: 'export const x = 1;',
+  },
 ) {
   const tree = fingerprintTree(worktree);
   const published = join(worktree, 'steps', stepName);
@@ -164,12 +168,12 @@ function writePublishedAndRetained(
         level: 'rule',
         file: 'src/index.ts',
         line: 1,
-        quote: 'export const x = 1;',
-        reason: verdictReason,
+        quote: refusal.quote,
+        reason: refusal.reason,
       },
     ],
     not_checked: [],
-    criteria: [{ id: 'AC-001', status: 'unmet', evidence: [], reason: verdictReason }],
+    criteria: [{ id: 'AC-001', status: 'unmet', evidence: [], reason: refusal.reason }],
     claims: [],
   });
   const record = {
@@ -423,7 +427,7 @@ function refusedFirstPass(
   } satisfies NextIssuance;
 }
 
-const prepareRefusedStep = (version: 1 | 2, verdictReason?: () => string, before282 = false) =>
+const prepareRefusedStep = (version: 1 | 2, reason?: () => string, before282 = false) =>
   function (this: SandboxWorld, nextName: string) {
     const admitted = admitFirstPass(this, version, 'delivery', {
       build: { model: 'claude-sonnet-5-5', effort: 'medium', limitSeconds: 600 },
@@ -446,7 +450,7 @@ const prepareRefusedStep = (version: 1 | 2, verdictReason?: () => string, before
       'delivery',
       first.files,
       first.receipt.approved_sha256,
-      verdictReason?.(),
+      reason && { reason: reason(), quote: 'export const x = 1;' },
     );
     const nextFolder = join(first.root, 'intake', nextName);
     runStepNextFixture(first.env, published, retained, nextFolder);
@@ -1073,7 +1077,8 @@ When(
       prevName,
       inputs,
       item.issued.approved_sha256,
-      'Second pass still missing edge case.',
+      // Another line than the first pass: the series goes on because something was lifted (journal, §427).
+      { reason: 'Second pass still missing edge case.', quote: 'export const x = 2;' },
     );
     const nextFolder = join(item.root, 'intake', nextName);
     runStepNextFixture(item.env, published, retained, nextFolder);

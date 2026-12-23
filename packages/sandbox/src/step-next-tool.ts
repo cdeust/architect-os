@@ -67,6 +67,8 @@ export function runStepNext(deps: StepNextDependencies): number {
         ),
       check: (check) =>
         guarded('STEP_NEXT_RETAINED_REFUSED', () => deps.readRetained(retained, `check.${check}.json`)),
+      claims: () =>
+        guarded('STEP_NEXT_RETAINED_REFUSED', () => deps.readRetained(retained, 'build.claims.json')),
     });
   } catch (error) {
     // Chaque lecture est gardée : ce qui sort de `nextPass` est un `NextPassRefusal`, dont le message est le code.

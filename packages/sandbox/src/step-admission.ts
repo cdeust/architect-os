@@ -81,7 +81,7 @@ const admittedTarget = z.strictObject({
   destination: z.string().min(1),
 });
 const relaunch = z.strictObject({
-  pass: z.number().int().min(2).max(3),
+  pass: z.number().int().min(2),
   after: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/),
   previous_admission_sha256: sha,
   record_sha256: sha,

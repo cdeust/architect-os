@@ -303,7 +303,7 @@ cd "$W" && "$AOS" run-step --launcher "$L" --worktree "$W" --step-folder "$P/int
 Expected: `{"status":"passed","step":"<name>","passes_run":1,"record":"steps/<name>/record.json","commit":"…","costUsd":…,"durationSeconds":…}`.
 On 6 December 2026 this took 59 s and $0.2359: build `claude-sonnet-5-5` in 17 s, three checks without a model in
 1 s each, review `claude-opus-5-5` in 42 s, 16 criteria out of 16 met. A refused pass is relaunched by the host with
-its refusal brief, at most three passes; the output then says `passes_run`.
+its refusal brief, as long as each pass brings something new; the output then says `passes_run`.
 
 ```sh
 cd "$W" && "$AOS" deliver --launcher "$L" --worktree "$W" --step "$NAME"

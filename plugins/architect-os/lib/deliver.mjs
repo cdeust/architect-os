@@ -414,10 +414,10 @@ function handleRunStep(flags) {
     ]);
     if (stepNext.status !== 0) {
       const reason = extractRefusalCode(stepNext.stderr);
-      if (reason === 'STEP_NEXT_PASSES_EXHAUSTED') {
+      if (reason === 'STEP_NEXT_NO_PROGRESS') {
         process.stdout.write(
           `${JSON.stringify({
-            status: 'exhausted',
+            status: 'no_progress',
             step: currentStep,
             passes_run: passNumber,
             record: recordRel,
