@@ -25,6 +25,7 @@ import type { Readable, Writable } from 'node:stream';
 import { isatty } from 'node:tty';
 import { z } from 'zod';
 import { REPOSITORY_FILE_MAX_BYTES } from '@architect-os/contracts';
+import type { CredentialSource } from './auth-proxy.js';
 import { ClaudeBuilder, type Builder, type StepSession, type ToolFile } from './builder.js';
 import { committedTree } from './committed-tree.js';
 import { processDependencies, srtOptions } from './code-tool.js';
@@ -328,6 +329,9 @@ export interface ResultsFile {
   readonly records: readonly SpecimenRecord[];
 }
 
+/** Un enregistrement de `results.jsonl`, de sa ligne ; lève sur une ligne refusée. */
+export const parseRecord = (line: string): SpecimenRecord => recordSchema().parse(JSON.parse(line));
+
 /**
  * `results.jsonl` : une ligne d'en-tête, puis un enregistrement par ligne, chaque ligne finie par un saut de ligne. Un
  * rejeu ajoute une ligne et n'en change aucune : la livraison refuse un commit qui retire une ligne de ce fichier
@@ -337,10 +341,10 @@ export function parseResults(text: string): ResultsFile {
   const lines = text.split('\n');
   // Le dernier saut de ligne laisse une ligne vide en fin de découpe ; sans elle, le fichier est refusé.
   if (lines.pop() !== '') throw new Error();
-  const [header, ...records] = lines.map((line) => JSON.parse(line) as unknown);
+  const [header, ...records] = lines;
   return {
-    description: resultsHeaderSchema().parse(header).description,
-    records: records.map((record) => recordSchema().parse(record)),
+    description: resultsHeaderSchema().parse(JSON.parse(header!)).description,
+    records: records.map(parseRecord),
   };
 }
 
@@ -481,7 +485,11 @@ const CI_SETTINGS = '.github/claude-review/managed-settings.json';
 /** Le mode et les outils que `claude-review.yml` donne à la session (`claude_args`), hors du modèle et du schéma. */
 export const CI_SESSION_OPTIONS = ['--permission-mode', 'default', '--allowedTools', 'Read,Grep,Glob'];
 /** Un fichier du dépôt parmi les octets du lanceur : sa clé, sous laquelle la copie figée le garde. */
-export const repositoryKey = (file: string) => `repository/${file}`;
+const REPOSITORY = 'repository/';
+export const repositoryKey = (file: string) => `${REPOSITORY}${file}`;
+/** Où `readLauncher` lit le fichier de cette clé : le chemin d'un fichier du dépôt part de `packages/sandbox`. */
+export const launcherPath = (key: string) =>
+  key.startsWith(REPOSITORY) ? key.replace(REPOSITORY, '../../') : key;
 
 /** Le fichier du lanceur qui porte le schéma de la sortie des entrées inventées, celui qu'une étape passe. */
 const FRESH_SCHEMA = 'prompts/fresh-inputs.schema.json';
@@ -539,6 +547,10 @@ export function launcherFilesOf(
       files[repositoryKey(file)] = readLauncher(`../../${file}`);
   return files;
 }
+
+/** Ce fichier du lanceur donne sa forme à la réponse : une branche peut le réécrire, il n'ouvre rien. */
+export const shapesAnswer = (file: string): boolean =>
+  file === FRESH_SCHEMA || file === repositoryKey(CI_SCHEMA);
 
 /** Les entrées d'un spécimen, lues dans son dossier. */
 export interface SpecimenInputs {
@@ -636,6 +648,16 @@ export interface SpecimenStatus {
   readonly model: string;
   readonly state: SpecimenState;
   readonly detail: string;
+  /** Ce que ses rejeux aux empreintes actuelles sont, par des faits seuls : la décision `replay` les lit. */
+  readonly standing: {
+    readonly retired: boolean;
+    /** Un rejeu a échoué : une réponse, que d'autres rejeux n'effacent pas. */
+    readonly missed: boolean;
+    /** La preuve d'un rejeu manque sur cet hôte. */
+    readonly unproven: boolean;
+    /** Les rejeux qui manquent pour atteindre le seuil. */
+    readonly short: number;
+  };
   /**
    * Les enregistrements de ce spécimen et de ce modèle liés à d'autres empreintes que celles de l'arbre, dans l'ordre du
    * registre : le run de chaque rejeu suivi de `:held` ou `:missed`, jugé par `isHeld` contre l'attendu actuel du
@@ -676,20 +698,27 @@ export function stateOf(
         ? `${record.run}:${isHeld(record, expected) ? 'held' : 'missed'}`
         : record.state,
     );
+  const failures = now.filter((record) => !isHeld(record, expected)).length;
+  // Un seuil tenu sur des rejeux dont la preuve manque ici n'est jamais tenu en silence.
+  const absent = now.filter((record) => !proven(record)).length;
+  const standing = {
+    retired: specimen.retired !== undefined,
+    missed: failures > 0,
+    unproven: absent > 0,
+    short: Math.max(0, wanted - now.length),
+  };
   const status = (state: SpecimenState, detail: string): SpecimenStatus => ({
     specimen: specimen.id,
     model,
     state,
     detail,
+    standing,
     others,
   });
   if (specimen.retired !== undefined) return status('retired', specimen.retired);
-  const failures = now.filter((record) => !isHeld(record, expected)).length;
   if (failures > 0)
     return status('below-threshold', `${now.length - failures}/${now.length}, ${failures} échec(s)`);
   if (now.length >= wanted) {
-    // Un seuil tenu sur des rejeux dont la preuve manque ici n'est jamais tenu en silence.
-    const absent = now.filter((record) => !proven(record)).length;
     if (absent > 0)
       return status('unverified', `${now.length}/${wanted}, ${absent} sans preuve sur cet hôte`);
     return status('held', `${now.length}/${wanted}`);
@@ -1388,7 +1417,7 @@ export function gitSpecimenWorkspace(checkout: string, env: Readonly<NodeJS.Proc
         git(repo, ['add', '-A', '-f']);
         const identity = ['-c', 'user.name=architect-os', '-c', 'user.email=specimen@localhost'];
         git(repo, [...identity, 'commit', '-q', '-m', `specimen ${id} at ${base}`]);
-        const root = join(repo, '.claude', 'worktrees', 'specimen');
+        const root = join(ordinaryFolder(repo, '.claude/worktrees'), 'specimen');
         git(repo, ['worktree', 'add', '-q', '--detach', root, 'HEAD']);
         if (patch !== undefined) git(root, ['apply', '-'], {}, patch);
         // Ce que la session change ensuite : les chemins que git voit changés ou nouveaux, sans renommage.
@@ -1412,16 +1441,64 @@ export function gitSpecimenWorkspace(checkout: string, env: Readonly<NodeJS.Proc
   };
 }
 
-/** Ce que l'index de `head/` dit d'un fichier que la pull request retire, mot pour mot celui du script de la CI. */
+/** Ce que l'index de `head/` dit d'un chemin sans version à la tête, mot pour mot ce que dit le script de la CI. */
 const REMOVED = 'removed by the pull request: no version at the head';
+const SUBMODULE = 'a submodule: a commit of another repository, named in the diff';
+/** Le mode d'un sous-module dans un arbre de git. */
+// source: https://git-scm.com/docs/git-fast-import, « 160000 »: a gitlink, l'objet est un commit
+const SUBMODULE_MODE = '160000';
+
+/**
+ * Crée les dossiers de `path` sous `root`. Un lien parmi eux mènerait l'écriture hors de l'arbre : il est refusé, comme
+ * tout ce qui n'est pas un dossier.
+ */
+function ordinaryFolder(root: string, path: string): string {
+  return path.split('/').reduce((parent, name) => {
+    const folder = join(parent, name);
+    const found = lstatSync(folder, { throwIfNoEntry: false });
+    if (found === undefined) mkdirSync(folder);
+    else if (!found.isDirectory()) throw new SpecimenRefusal(`SPECIMEN_TREE_REFUSED ${path}`);
+    return folder;
+  }, root);
+}
+
+/** Pose un fichier sous `root` : un fichier ou un lien déjà à ce nom est retiré, jamais suivi. */
+function place(root: string, file: string, bytes: string | Buffer): void {
+  const path = join(ordinaryFolder(root, dirname(file)), basename(file));
+  rmSync(path, { force: true });
+  writeFileSync(path, bytes, { flag: 'wx' });
+}
+
+/** Un chemin que le diff change, et sa version à la tête : les octets de git, jamais ceux du disque. */
+function changedFiles(root: string) {
+  // Les options fermées taisent les sous-modules : celui que le diff ajoute est nommé ici, comme le script le nomme.
+  const options = ['--raw', '--no-abbrev', '-M', '-z', '--ignore-submodules=none'];
+  const raw = git(root, ['diff', '--cached', ...options]);
+  const names: Record<string, string> = {
+    A: 'added',
+    D: 'removed',
+    M: 'modified',
+    R: 'renamed',
+    T: 'changed',
+  };
+  // Chaque entrée : les deux modes, les deux objets et la lettre, puis le chemin, chacun fini par un NUL ; un fichier
+  // renommé a une note après sa lettre, et son ancien chemin avant le nouveau.
+  const entry = /:\d+ (\d+) [0-9a-f]+ ([0-9a-f]+) ([A-Z])(?:\d+\0[^\0]+)?\0([^\0]+)\0/gy;
+  return [...raw.matchAll(entry)].map(([, mode, blob, letter, path]) => {
+    const why = letter === 'D' ? REMOVED : mode === SUBMODULE_MODE ? SUBMODULE : null;
+    // La version d'un lien est le chemin qu'il nomme : le suivre donnerait à la session un fichier de l'hôte.
+    const bytes = why === null ? gitBytes(root, ['cat-file', 'blob', blob!]) : undefined;
+    return { path: path!, status: names[letter!]!, why, bytes };
+  });
+}
 
 /**
  * Le dossier de travail de la revue de la CI, dans le worktree `root` du spécimen, extrait à sa base sans le changement :
  * les fichiers qui orientent la revue posés comme la branche par défaut les tient, puis `review-input/` à la forme que
  * l'étape de confiance du workflow écrit (`scripts/ci_review_input.py`, `HEAD_FILES=1`, `REVIEW_POLICY=1`) : le diff,
  * les chemins qu'il change, la version de la tête de chacun sous un nom fait ici et son index, la politique. La version
- * de la tête est prise en appliquant le diff, puis en le retirant ; le scénario de `prompt-specimens.feature` tient
- * cette forme égale à celle du script.
+ * de la tête est prise en appliquant le diff, puis en le retirant ; les scénarios de `prompt-specimens.feature` tiennent
+ * cette forme égale à celle du script. La base et le diff peuvent porter des liens : aucun n'est suivi.
  */
 export function writeCiReviewInput(
   root: string,
@@ -1431,35 +1508,21 @@ export function writeCiReviewInput(
   // Par l'index : sous `--attr-source` (`git-closed.json`), `git apply` sans lui s'arrête sur un signal quand le diff
   // modifie un fichier (git 2.54 d'Apple, journal §223).
   git(root, ['apply', '--index', '-'], {}, patch);
-  const status = git(root, ['diff', '--cached', '--name-status', '--no-renames', '-z']);
-  // Chaque entrée : sa lettre, puis son chemin, chacun fini par un NUL.
-  const files = [...status.matchAll(/([A-Z])\0([^\0]+)\0/g)]
-    .map(([, letter, path]) => ({
-      path: path!,
-      status: letter === 'A' ? 'added' : letter === 'D' ? 'removed' : 'modified',
-    }))
-    .map((file) => ({
-      ...file,
-      bytes: file.status === 'removed' ? undefined : readFileSync(join(root, file.path)),
-    }));
+  const files = changedFiles(root);
   git(root, ['apply', '--index', '-R', '-'], {}, patch);
-  for (const [file, text] of Object.entries(steering)) {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), text);
-  }
-  const input = join(root, 'review-input');
-  mkdirSync(join(input, 'head'), { recursive: true });
-  writeFileSync(join(input, POLICY), steering[POLICY]!);
-  writeFileSync(join(input, 'files.txt'), files.map(({ path }) => `${path}\n`).join(''));
-  writeFileSync(join(input, 'pr.diff'), patch);
+  for (const [file, text] of Object.entries(steering)) place(root, file, text);
+  const input = 'review-input';
+  place(root, `${input}/${POLICY}`, steering[POLICY]!);
+  place(root, `${input}/files.txt`, files.map(({ path }) => `${path}\n`).join(''));
+  place(root, `${input}/pr.diff`, patch);
   let number = 0;
-  const index = files.map(({ path, status: state, bytes }) => {
-    if (bytes === undefined) return { path, status: state, file: null, why: REMOVED };
-    const name = String(++number).padStart(4, '0');
-    writeFileSync(join(input, 'head', name), bytes);
-    return { path, status: state, file: `review-input/head/${name}`, why: null };
+  const index = files.map(({ path, status, why, bytes }) => {
+    if (bytes === undefined) return { path, status, file: null, why };
+    const file = `${input}/head/${String(++number).padStart(4, '0')}`;
+    place(root, file, bytes);
+    return { path, status, file, why };
   });
-  writeFileSync(join(input, 'head', 'index.json'), JSON.stringify(index, null, 1) + '\n');
+  place(root, `${input}/head/index.json`, JSON.stringify(index, null, 1) + '\n');
 }
 
 /** Ce que la commande lit du processus. */
@@ -1575,11 +1638,18 @@ export function specimensCommitted(root = PKG): boolean {
  * sous srt sur une copie figée des octets lus (`freezeStepLauncher`), comme une étape ; la preuve commitée sous
  * `specimens/evidence/`, lue sans rien de l'hôte, comme en CI. Un rejeu demande un run admis (`RUNTIME_ENTRY_REQUIRED`).
  */
-export function specimenDependencies(proc: SpecimenProcess, root = PKG): SpecimenDependencies {
+export function specimenDependencies(
+  proc: SpecimenProcess,
+  root = PKG,
+  /** L'identifiant que le lanceur donne au proxy ; celui de l'hôte par défaut. */
+  credential?: CredentialSource,
+): SpecimenDependencies {
   const folder = join(root, 'specimens');
   const results = join(folder, 'results.jsonl');
   const checkout = resolve(root, '..', '..');
   const evidence = join(folder, 'evidence');
+  const launched = (tool: string, dir: string) =>
+    processDependencies(proc, isatty, tool, dir, undefined, credential);
   return {
     ...specimenSources(root),
     arguments: proc.argv.slice(2),
@@ -1596,7 +1666,7 @@ export function specimenDependencies(proc: SpecimenProcess, root = PKG): Specime
     workspace: gitSpecimenWorkspace(checkout, proc.env),
     session: (cwd, launcher) => (tool, argv, brief, limitSeconds, onOutput) =>
       onFrozen(launcher, cwd, (dir) =>
-        codeToolSession((name) => ({ ...processDependencies(proc, isatty, name, dir), cwd }))(
+        codeToolSession((name) => ({ ...launched(name, dir), cwd }))(
           tool,
           argv,
           brief,
@@ -1621,9 +1691,7 @@ export function specimenDependencies(proc: SpecimenProcess, root = PKG): Specime
     builder: (cwd, launcher) => ({
       build: (request) =>
         onFrozen(launcher, cwd, (dir) =>
-          new ClaudeBuilder(
-            codeToolSession((tool) => ({ ...processDependencies(proc, isatty, tool, dir), cwd })),
-          ).build(request),
+          new ClaudeBuilder(codeToolSession((tool) => ({ ...launched(tool, dir), cwd }))).build(request),
         ),
     }),
     ciReviewInput: writeCiReviewInput,

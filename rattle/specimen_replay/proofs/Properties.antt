@@ -1,0 +1,76 @@
+-- What a branch cannot get from the launcher of the default branch. The build fails if an edit of `specs` breaks one of
+-- these.
+
+from Rattle.row_rules.specs use Somewhere
+from Rattle.row_rules.specs.Lemmas.Rows use found_somewhere, somewhere_is_found
+from Rattle.specimen_replay.specs use bound, fate, is_opened, opens, turn
+from Rattle.specimen_replay.types use Added, Key, Kept, Line, Plays, Refused, Settled, Standing
+from std.Bool use false, true
+from std.List use List
+from std.Logic use ◌⊎◌
+from std.Path use refl, ◌≡◌
+
+-- A list of what is allowed gains nothing,
+pub nothing_more_is_allowed : (it : Key)
+    → bound it ≡ Kept
+    → it.is_text ≡ false
+    → it.is_command ≡ false
+    → it.denies ≡ false
+    → it.allows ≡ true
+    → it.gained ≡ false
+nothing_more_is_allowed it kept text command denies allows = grind_qf
+
+-- a list of what is denied loses nothing,
+pub nothing_less_is_denied : (it : Key)
+    → bound it ≡ Kept
+    → it.is_text ≡ false
+    → it.denies ≡ true
+    → it.lost ≡ false
+nothing_less_is_denied it kept text denies = grind_qf
+
+-- a command keeps each word that the default branch gives it,
+pub command_is_kept : (it : Key)
+    → bound it ≡ Kept
+    → it.is_text ≡ false
+    → it.is_command ≡ true
+    → it.lost ≡ false
+command_is_kept it kept text command = grind_qf
+
+-- and a key that has no rule is the one of the default branch.
+pub unknown_key_is_the_same : (it : Key)
+    → bound it ≡ Kept
+    → it.is_text ≡ false
+    → it.is_command ≡ false
+    → it.denies ≡ false
+    → it.allows ≡ false
+    → it.moved ≡ false
+unknown_key_is_the_same it kept text command denies allows = grind_qf
+
+-- Over any number of keys, a specimen is opened exactly when one of them is.
+pub opened_by_a_key : (keys : List Key) → opens keys ≡ true → Somewhere is_opened keys
+opened_by_a_key keys is = found_somewhere is_opened keys is
+
+pub one_key_opens : (keys : List Key) → Somewhere is_opened keys → opens keys ≡ true
+one_key_opens keys somewhere = somewhere_is_found is_opened keys somewhere
+
+-- A session is started only for what is asked for, under the bounds of the default branch and in a tree of it, and never
+-- to pass at last.
+pub session_is_owed : (it : Standing)
+    → turn it ≡ Plays
+    → (it.retired ≡ false) × (it.missed ≡ false) × (it.unproven ≡ false) × (it.short ≡ true)
+      × (it.opened ≡ false) × (it.unmerged ≡ false)
+session_is_owed it is = grind_qf
+
+-- A miss is an answer, whatever else the register holds.
+pub miss_is_final : (it : Standing) → it.retired ≡ false → it.missed ≡ true → turn it ≡ Refused
+miss_is_final it retired missed = grind_qf
+
+-- What is settled holds, with each of its proofs, or is no longer played.
+pub settled_holds : (it : Standing)
+    → turn it ≡ Settled
+    → (it.retired ≡ true) ⊎ ((it.missed ≡ false) × (it.unproven ≡ false) × (it.short ≡ false))
+settled_holds it is = grind_qf
+
+-- What is added is new, and its evidence gives it back.
+pub added_is_proven : (it : Line) → fate it ≡ Added → (it.held ≡ false) × (it.gives_back ≡ true)
+added_is_proven it is = grind_qf

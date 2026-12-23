@@ -11,9 +11,7 @@ import {
   baseScenario,
   gateJob,
   gateRun,
-  MAIN_TREE,
-  TREE,
-  mainTree,
+  SURFACE,
   page,
   reviewReceipt,
 } from '../../tools/workflow-programs/features/steps/fixtures.js';
@@ -53,11 +51,22 @@ interface Written {
 /** The outputs of the job that proves, as the step that writes the receipt gets them. */
 interface Proof {
   commit: string;
+  judge: string;
+  record: string;
   run: string;
-  tree: string;
-  destination: string;
+  attempt: string;
+  surface: string;
 }
-const PROOF: Proof = { commit: MERGE, run: String(RUN_ID), tree: TREE, destination: '6'.repeat(40) };
+const JUDGE = 'a'.repeat(40);
+const RECORD = 'b'.repeat(64);
+const PROOF: Proof = {
+  commit: MERGE,
+  judge: JUDGE,
+  record: RECORD,
+  run: String(RUN_ID),
+  attempt: String(ATTEMPT),
+  surface: JSON.stringify(SURFACE),
+};
 
 /** Runs the step that writes the receipt as GitHub runs a step (bash -e), with the variables of a runner. */
 function writeReceipt(
@@ -89,9 +98,11 @@ function writeReceipt(
         LINUX_RESULT: linux,
         MACOS_RESULT: macos,
         PROVED_COMMIT: proof.commit,
+        PROOF_JUDGE: proof.judge,
+        PROOF_RECORD: proof.record,
         PROOF_RUN: proof.run,
-        PROVED_TREE: proof.tree,
-        DESTINATION_TREE: proof.destination,
+        PROOF_ATTEMPT: proof.attempt,
+        PROVED_SURFACE: proof.surface,
       },
     });
     const read = (name: string): string | undefined =>
@@ -156,9 +167,9 @@ Then('the resolver of the merge chain rebuilds the same bytes for that run', fun
 
 const PROOFS: Record<string, Partial<Proof>> = {
   'proved by this run': {},
-  'proved by a former run of main': { run: '7' },
-  'the first decisions of the repository': { destination: '' },
-  'whose proof failed': { commit: '', run: '', tree: '', destination: '' },
+  'proved by a former run': { run: '7', attempt: '1' },
+  'whose proof failed': { commit: MERGE, run: '', attempt: '' },
+  'whose proof named nothing': { commit: '', judge: '', record: '', run: '', attempt: '', surface: '' },
 };
 When('its job sign writes the receipt of a green run of a pull request {string}', function (what: string) {
   const proof = PROOFS[what];
@@ -191,7 +202,14 @@ const SUBJECT = {
 const SIGNED = {
   ...SUBJECT,
   tested_sha: MERGE,
-  proof: { commit: MERGE, run_id: RUN_ID, tree: TREE, destination_tree: TREE },
+  proof: {
+    commit: MERGE,
+    judge: JUDGE,
+    record: RECORD,
+    run_attempt: ATTEMPT,
+    run_id: RUN_ID,
+    surface: SURFACE,
+  },
 };
 const SUBJECT_BYTES =
   `{"base_ref":"main","event":"pull_request","head_sha":"${HEAD}","jobs":{"gate-linux":"success","gate-macos":"success"},` +

@@ -454,6 +454,9 @@ Then('each job that repeats what others came to is red for them at the step the 
   const called = waiting('gate-run.yml', 'gate / ').filter(
     ([name]) => name !== 'gate / gate-linux-admission',
   );
+  // Red at its last step for what the replays of its run did not settle, once it has kept what they played.
+  const { name: delivery, steps: delivering = [] } = jobsIn('specimens.yml')['deliver']!;
+  called.push([delivery!, delivering.at(-1)!.name]);
   for (const entry of ['gate.yml', 'gate-push.yml'])
     assert.deepEqual(Object.fromEntries([...waiting(entry, ''), ...called]), known, entry);
 });

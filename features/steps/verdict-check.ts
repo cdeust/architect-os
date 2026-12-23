@@ -40,7 +40,8 @@ const KEY = '${{ secrets.AOS_VERDICT_APP_PRIVATE_KEY }}';
 const MINT = 'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc';
 
 /** What the three jobs begin with: the programs of the commit GitHub serves the workflow from, and Node. */
-const PROGRAMS: Step[] = [
+/** What each job checks out and sets up, with the files it needs beside the programs. */
+const programs = (more = ''): Step[] => [
   {
     name: 'Checkout the programs of the merge chain',
     uses: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',
@@ -48,7 +49,7 @@ const PROGRAMS: Step[] = [
       ref: '${{ github.sha }}',
       'fetch-depth': 1,
       'persist-credentials': false,
-      'sparse-checkout': '/.nvmrc\n/rattle/tables/\n/tools/workflow-programs/\n',
+      'sparse-checkout': `/.nvmrc\n${more}/rattle/tables/\n/tools/workflow-programs/\n`,
       'sparse-checkout-cone-mode': false,
     },
   },
@@ -83,13 +84,12 @@ const SHAPES: Record<string, Job> = {
       'pr_number',
       'head_sha',
       'review',
-      'proved_tree',
-      'destination_tree',
+      'proved_surface',
       'tested_sha',
       'run_tests',
     ]),
     steps: [
-      ...PROGRAMS,
+      ...programs(),
       {
         name: 'Decide on the pull request of the completed run',
         id: 'resolve',
@@ -105,7 +105,7 @@ const SHAPES: Record<string, Job> = {
     permissions: { contents: 'read', 'pull-requests': 'read', actions: 'read' },
     outputs: written('post', ['posted']),
     steps: [
-      ...PROGRAMS,
+      ...programs(),
       {
         name: 'Mint the installation token, checks only',
         id: 'token',
@@ -135,15 +135,23 @@ const SHAPES: Record<string, Job> = {
     permissions: { contents: 'write', 'pull-requests': 'read', actions: 'read' },
     outputs: written('merge', ['tested_sha', 'run_tests', 'pr_number']),
     steps: [
-      ...PROGRAMS,
+      ...programs('/rattle/surface.py\n'),
+      {
+        name: 'Merge the head into main as it is now, in git alone',
+        id: 'merged',
+        if: "needs.resolve.outputs.decision == 'approve' && github.run_attempt == 1",
+        env: { GH_TOKEN: '${{ github.token }}', HEAD_SHA: resolved('head_sha') },
+        run: 'python3 -I rattle/surface.py merged "$HEAD_SHA"',
+      },
       {
         name: 'Merge the pull request, its head pinned',
         id: 'merge',
         env: {
           GH_TOKEN: '${{ github.token }}',
           ...DECIDED,
-          PROVED_TREE: resolved('proved_tree'),
-          DESTINATION_TREE: resolved('destination_tree'),
+          PROVED_SURFACE: resolved('proved_surface'),
+          MAIN_SURFACE: '${{ steps.merged.outputs.main_surface }}',
+          MERGED_SURFACE: '${{ steps.merged.outputs.merged_surface }}',
           TESTED_SHA: resolved('tested_sha'),
           RUN_TESTS: resolved('run_tests'),
         },
@@ -191,10 +199,13 @@ const SHAPE_BREAKS: Record<string, (yaml: string, job: string) => string> = {
     'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',
     'actions/checkout@v7',
   ),
-  'checks out the whole repository': shared(
-    '          sparse-checkout: |\n            /.nvmrc\n            /rattle/tables/\n            /tools/workflow-programs/\n',
-    '',
-  ),
+  'checks out the whole repository': (yaml, job) => {
+    const [head = '', ...rest] = yaml.split(/ {10}sparse-checkout: \|\n(?: {12}\/.+\n)+/);
+    assert.equal(rest.length, 3, 'the three jobs no longer check out a part of the repository each');
+    const lists = [...yaml.matchAll(/ {10}sparse-checkout: \|\n(?: {12}\/.+\n)+/g)].map(([list]) => list);
+    const joined = (kept: string[]): string => rest.reduce((text, part, at) => text + kept[at] + part, head);
+    return joined(lists.map((list, at) => (at + 1 === ORDER[job] ? '' : list)));
+  },
   'restores a cache of packages': shared('package-manager-cache: false', 'package-manager-cache: true'),
   'installs the packages': shared(
     '          package-manager-cache: false\n',
@@ -264,10 +275,22 @@ const SHAPE_BREAKS: Record<string, (yaml: string, job: string) => string> = {
     '',
   ),
   'loses its place to a later merge': once('      queue: max\n', ''),
-  'merges on no proof': once('          PROVED_TREE: ${{ needs.resolve.outputs.proved_tree }}\n', ''),
+  'merges on no proof': once('          PROVED_SURFACE: ${{ needs.resolve.outputs.proved_surface }}\n', ''),
   'takes the proved decisions for those of main': once(
-    'DESTINATION_TREE: ${{ needs.resolve.outputs.destination_tree }}',
-    'DESTINATION_TREE: ${{ needs.resolve.outputs.proved_tree }}',
+    'MAIN_SURFACE: ${{ steps.merged.outputs.main_surface }}',
+    'MAIN_SURFACE: ${{ needs.resolve.outputs.proved_surface }}',
+  ),
+  'merges what the gate proved, whatever git makes of it': once(
+    'MERGED_SURFACE: ${{ steps.merged.outputs.merged_surface }}',
+    'MERGED_SURFACE: ${{ needs.resolve.outputs.proved_surface }}',
+  ),
+  'makes the merge in reach of the modules of its directory': once(
+    'python3 -I rattle/surface.py merged',
+    'python3 rattle/surface.py merged',
+  ),
+  'goes on when git does not make the merge': once(
+    '        id: merged\n',
+    '        id: merged\n        continue-on-error: true\n',
   ),
   'reads no review': (yaml) =>
     copyWith(yaml, '          REVIEW: ${{ needs.resolve.outputs.review }}\n', '', 2),
@@ -456,6 +479,14 @@ When(
     this.state['played'] = await play(text(this), scenario, policyOf(scenario), {
       [job]: (now) => changesOf(meanwhile).forEach((change) => change(now)),
     });
+  },
+);
+
+When(
+  'the chain runs on {string}, and GitHub cancels its job {word}',
+  async function (situation: string, job: string) {
+    const scenario = scenarioOf(situation);
+    this.state['played'] = await play(text(this), scenario, policyOf(scenario), {}, [job]);
   },
 );
 

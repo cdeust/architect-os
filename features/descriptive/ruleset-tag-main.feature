@@ -5,7 +5,7 @@ Feature: The committed description of the ruleset that forbids a tag named main
   account with write access that pushed a tag `main` would have the entries run the file of that tag. The ruleset
   forbids creating, moving and deleting that tag, and no actor bypasses it (docs/design/journal/218.md, line S;
   docs/design/journal/259.md). The scenarios read the committed file, not the setting of the repository: a copy that
-  weakens it is refused here, and a change of the setting itself is seen by whoever compares the two.
+  weakens it is refused here, and a change of the setting itself is seen the next day (live-rules.feature).
 
   Scenario: the committed ruleset of the tag main has no bypass and forbids creating the tag
     Given the committed description of the ruleset of the tag main

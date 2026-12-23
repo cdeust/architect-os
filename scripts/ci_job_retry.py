@@ -90,6 +90,7 @@ AGGREGATES = {
     "gate-linux": "Repeat the Linux verdict of the called gate",
     "gate-macos": "Repeat the macOS verdict of the called gate",
     "gate / gate-linux": "Require all producers",
+    "Add the replays to the branch": "Require that the branch owes nothing",
 }
 # What is said of a run, by the cause for which it starts again.
 CAUSES = {

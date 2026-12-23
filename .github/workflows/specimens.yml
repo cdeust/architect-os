@@ -1,0 +1,185 @@
+name: specimens
+
+# A change of a prompt, of a tool or of a case leaves the recorded sessions of its specimens behind: the gate asks for new
+# ones (docs/design/journal/433.md). The owner starts this for a branch, from the page Actions of GitHub:
+#   gh workflow run specimens.yml --ref main -f branch=<branch>
+# It plays each session that the branch owes, one job each, and adds their lines and their evidence to the branch. The
+# files of the branch are read from its commit as text. Every program here is that of main, and a tool or a profile of the
+# branch that opens what main closes is refused before any session.
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Pushed branch of this repository
+        type: string
+        required: true
+
+permissions: {}
+
+# One run at a time for a branch: the next one plays what is still owed then.
+concurrency:
+  group: specimens-${{ inputs.branch }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Read what the branch owes
+    if: >-
+      github.repository == 'cdeust/architect-os'
+      && github.ref == 'refs/heads/main'
+      && github.actor == github.repository_owner
+      && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15 # source: job-time-limits.feature; an install, a build and the read of one commit.
+    permissions:
+      contents: read
+    outputs:
+      head: ${{ steps.plan.outputs.head }}
+      jobs: ${{ steps.plan.outputs.jobs }}
+    steps:
+      - name: Checkout the launcher from main
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Provision the job runtime root
+        run: sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: ./aos -- npm ci --ignore-scripts
+      - run: ./aos -- npm exec --no -- tsc -b packages/sandbox tools/deliver tools/loop
+      - name: Read what the branch owes
+        id: plan
+        env:
+          BRANCH: ${{ inputs.branch }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./aos -- node --import tsx scripts/hosted-specimens.mjs plan
+
+  replay:
+    name: Replay ${{ matrix.job.name }}
+    needs: plan
+    if: needs.plan.outputs.jobs != '[]'
+    strategy:
+      # A session that misses, or that no model serves, says nothing of the others.
+      fail-fast: false
+      matrix:
+        job: ${{ fromJSON(needs.plan.outputs.jobs) }}
+    runs-on: ubuntu-24.04
+    # The token of the subscription, given by GitHub to a job of main alone (journal 420).
+    environment: claude-bot
+    # No limit of ours: each session has the one of its specimen. GitHub ends a job after six hours.
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout the launcher from main
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Provision the job runtime root
+        run: sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: ./aos -- npm ci --ignore-scripts
+      - run: ./aos -- npm exec --no -- tsc -b packages/sandbox tools/deliver tools/loop
+      # The tools of the gate too: a specimen that builds runs the checks of its own repository.
+      - name: Provision the sandbox of the sessions
+        run: |
+          ./aos -- sh tools/runtime/install-host-packages.sh gate
+          bwrap --version
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          echo "PG_BIN=/usr/lib/postgresql/17/bin" >> "$GITHUB_ENV"
+      # The version is the branch's, since it is one of the things a specimen holds; npm checks the digest it pins.
+      - name: Name the Claude Code that the branch pins
+        env:
+          BRANCH: ${{ inputs.branch }}
+          HEAD_SHA: ${{ needs.plan.outputs.head }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./aos -- node --import tsx scripts/hosted-specimens.mjs claude-code
+      - name: Install it
+        run: ./aos -- npm ci --ignore-scripts --prefix "$RUNNER_TEMP/claude-code"
+      # What an earlier attempt of this job played is an answer already, whichever it is.
+      - name: Read what an earlier attempt played
+        if: github.run_attempt != 1
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: replays-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/replays
+      - name: Play the sessions
+        env:
+          BRANCH: ${{ inputs.branch }}
+          HEAD_SHA: ${{ needs.plan.outputs.head }}
+          REPLAYS: ${{ toJSON(matrix.job.replays) }}
+          GITHUB_TOKEN: ${{ github.token }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        # One run for each session, which its line names. The first that no model answers ends the job: the next would
+        # find the same.
+        run: |
+          for index in $(jq -r 'keys[]' <<< "$REPLAYS"); do
+            ./aos -- node --import tsx scripts/hosted-specimens.mjs replay "$index"
+          done
+      - name: Keep what was played
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: replays-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/replays
+          overwrite: true
+          if-no-files-found: ignore
+
+  deliver:
+    name: Add the replays to the branch
+    needs: [plan, replay]
+    # What was played is kept even when another session could not be.
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    environment: delivery
+    timeout-minutes: 15 # source: job-time-limits.feature; an install, a build and one commit.
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout the launcher from main
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Provision the job runtime root
+        run: sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: ./aos -- npm ci --ignore-scripts
+      - run: ./aos -- npm exec --no -- tsc -b packages/sandbox tools/deliver tools/loop
+      - name: Read what was played
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: replays-*
+          path: ${{ runner.temp }}/replays
+      # The commit is the App's: a push made with the token of the job starts no gate.
+      # source: https://docs.github.com/en/actions/concepts/security/github_token
+      - name: Mint a token that writes the branch
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.AOS_DELIVERY_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}
+          owner: cdeust
+          repositories: architect-os
+          permission-contents: write
+      - name: Add the replays to the branch
+        id: deliver
+        env:
+          BRANCH: ${{ inputs.branch }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: ./aos -- node --import tsx scripts/hosted-specimens.mjs deliver
+      # Red while a specimen of the branch is not settled, once what was played is kept.
+      - name: Require that the branch owes nothing
+        env:
+          OWED: ${{ steps.deliver.outputs.owed }}
+        run: test "$OWED" = 0

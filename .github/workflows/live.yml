@@ -2,6 +2,7 @@
 # without a model reads which version that is, release-try.yml installs it on a clean machine of each system, and the
 # answer of the machines is the measure. A failure opens an incident at once, the thread its owner decides in. One session
 # of Claude, which only reads, then explains it there. The end of the failure is said in the same thread.
+# Beside it, the rules GitHub applies to this repository are compared with the ones it holds (docs/design/journal/434.md).
 name: live
 
 on:
@@ -18,6 +19,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Red as long as they differ: the owner alone can change a ruleset, and GitHub writes to them of a red scheduled run.
+  rules:
+    name: Rules
+    if: github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read # the committed rules, and the metadata GitHub gives the rulesets with
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Compare the rules GitHub applies with the committed ones
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/ci_rulesets.py
+
   read:
     name: Read
     if: github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/main'

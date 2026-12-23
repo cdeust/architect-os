@@ -807,6 +807,13 @@ Feature: the prompts of the launcher, replayed on specimens
         | a change that does not apply | git apply -   |
         | a base that does not exist   | git read-tree |
 
+    Scenario: the git workspace refuses a base whose .claude leads out of its tree, where the session would work
+      Given a "git" specimen workspace over a repository with one commit
+      When I try to open the specimen workspace with a base whose .claude is a link
+      Then opening the specimen workspace fails with "SPECIMEN_TREE_REFUSED .claude/worktrees"
+      And the folder that the link names is empty
+      And the folder of the specimen is gone
+
     Scenario: the git workspace refuses a folder of the specimen that already exists, and leaves it as it was
       Given a "git" specimen workspace over a repository with one commit
       When I try to open the specimen workspace with a folder of the specimen that already exists
@@ -1277,10 +1284,35 @@ Feature: the prompts of the launcher, replayed on specimens
       And the session ran "ci-review.json" with the prompt of the workflow as its brief, and the arguments of the workflow
       And the results gained one replay of "ci-review-defect-2" on "claude-sonnet-5-5" bound to its current hashes, observed "refuse" with "D1,N1,N2", 0.5 USD, 99 seconds, dated "2026-11-26T10:00:00.000Z"
 
-    Scenario: the input the host writes for a CI review is the one the script of the workflow writes
-      When the host writes the input of a CI review for a change that modifies, adds and removes a file
+    Scenario Outline: the input the host writes for a CI review is the one the script of the workflow writes: a change that <change>
+      The version of a link is the path it names: followed, it would give the session a file of the host (journal §433).
+      When the host writes the input of a CI review for a change that <change>
       Then the review input the host wrote is, byte for byte, the one the script of the workflow writes
+      And its versions of the head are <versions>
       And the worktree holds the base without the change, what steers the review, and the review input, nothing else
+
+      Examples:
+        | change                                       | versions                                                                                         |
+        | modifies, adds and removes a file            | modified 20 bytes, removed (removed by the pull request: no version at the head), added 24 bytes |
+        | renames a file and modifies it               | renamed 523 bytes                                                                                |
+        | adds a link to a file of the host            | added the path it names                                                                          |
+        | makes of a file a link to a file of the host | changed the path it names                                                                        |
+        | adds a submodule                             | added (a submodule: a commit of another repository, named in the diff)                           |
+
+    Scenario Outline: the host writes the input of a CI review in the tree of the base, and nowhere a link of it leads: a base <base>
+      When the host writes the input of a CI review in a base <base>
+      Then it is refused with "SPECIMEN_TREE_REFUSED <path>", and nothing of the host is written
+
+      Examples:
+        | base                                                 | path           |
+        | whose .claude is a link to a folder of the host      | .claude/agents |
+        | whose .claude is a file                              | .claude/agents |
+        | whose review-input is a link to a folder of the host | review-input   |
+
+    Scenario: a link of the base at the name of a file of the host is replaced, not followed
+      When the host writes the input of a CI review in a base whose REVIEW.md is a link to a file of the host
+      Then it is refused with "nothing", and nothing of the host is written
+      And the policy of the review is a file of its own, the one of the default branch
 
     Scenario: the files of the repository the committed specimens bind, which a launcher checkout and its fixtures hold
       A launcher checkout is the whole repository: the CI review specimens bind REVIEW.md and the shape and settings of

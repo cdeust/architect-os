@@ -15,7 +15,7 @@ import { firstDifference } from './ruleset-main.js';
  * are those of docs.github.com/en/rest/repos/rules ("Create a repository ruleset"), and the file was written from the
  * ruleset read through that API on 16 December 2026. The schema is strict, so a key it does not know is refused; the
  * rules below it name what a weakened copy lets through, then every value is held to the one decided.
- * It reads the committed file, never the setting GitHub applies: docs/infrastructure.md says who compares them.
+ * It reads the committed file, never the setting GitHub applies: live.yml compares the two each day (journal, §434).
  */
 const RuleSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('creation') }),

@@ -1,0 +1,199 @@
+bound	is_text	is_command	allows	denies	gained	lost	moved	answer
+bound	0	0	0	0	0	0	0	kept
+bound	0	0	0	0	0	0	1	opened
+bound	0	0	0	0	0	1	0	kept
+bound	0	0	0	0	0	1	1	opened
+bound	0	0	0	0	1	0	0	kept
+bound	0	0	0	0	1	0	1	opened
+bound	0	0	0	0	1	1	0	kept
+bound	0	0	0	0	1	1	1	opened
+bound	0	0	0	1	0	0	0	kept
+bound	0	0	0	1	0	0	1	kept
+bound	0	0	0	1	0	1	0	opened
+bound	0	0	0	1	0	1	1	opened
+bound	0	0	0	1	1	0	0	kept
+bound	0	0	0	1	1	0	1	kept
+bound	0	0	0	1	1	1	0	opened
+bound	0	0	0	1	1	1	1	opened
+bound	0	0	1	0	0	0	0	kept
+bound	0	0	1	0	0	0	1	kept
+bound	0	0	1	0	0	1	0	kept
+bound	0	0	1	0	0	1	1	kept
+bound	0	0	1	0	1	0	0	opened
+bound	0	0	1	0	1	0	1	opened
+bound	0	0	1	0	1	1	0	opened
+bound	0	0	1	0	1	1	1	opened
+bound	0	0	1	1	0	0	0	kept
+bound	0	0	1	1	0	0	1	kept
+bound	0	0	1	1	0	1	0	opened
+bound	0	0	1	1	0	1	1	opened
+bound	0	0	1	1	1	0	0	kept
+bound	0	0	1	1	1	0	1	kept
+bound	0	0	1	1	1	1	0	opened
+bound	0	0	1	1	1	1	1	opened
+bound	0	1	0	0	0	0	0	kept
+bound	0	1	0	0	0	0	1	kept
+bound	0	1	0	0	0	1	0	opened
+bound	0	1	0	0	0	1	1	opened
+bound	0	1	0	0	1	0	0	kept
+bound	0	1	0	0	1	0	1	kept
+bound	0	1	0	0	1	1	0	opened
+bound	0	1	0	0	1	1	1	opened
+bound	0	1	0	1	0	0	0	kept
+bound	0	1	0	1	0	0	1	kept
+bound	0	1	0	1	0	1	0	opened
+bound	0	1	0	1	0	1	1	opened
+bound	0	1	0	1	1	0	0	kept
+bound	0	1	0	1	1	0	1	kept
+bound	0	1	0	1	1	1	0	opened
+bound	0	1	0	1	1	1	1	opened
+bound	0	1	1	0	0	0	0	kept
+bound	0	1	1	0	0	0	1	kept
+bound	0	1	1	0	0	1	0	opened
+bound	0	1	1	0	0	1	1	opened
+bound	0	1	1	0	1	0	0	kept
+bound	0	1	1	0	1	0	1	kept
+bound	0	1	1	0	1	1	0	opened
+bound	0	1	1	0	1	1	1	opened
+bound	0	1	1	1	0	0	0	kept
+bound	0	1	1	1	0	0	1	kept
+bound	0	1	1	1	0	1	0	opened
+bound	0	1	1	1	0	1	1	opened
+bound	0	1	1	1	1	0	0	kept
+bound	0	1	1	1	1	0	1	kept
+bound	0	1	1	1	1	1	0	opened
+bound	0	1	1	1	1	1	1	opened
+bound	1	0	0	0	0	0	0	kept
+bound	1	0	0	0	0	0	1	kept
+bound	1	0	0	0	0	1	0	kept
+bound	1	0	0	0	0	1	1	kept
+bound	1	0	0	0	1	0	0	kept
+bound	1	0	0	0	1	0	1	kept
+bound	1	0	0	0	1	1	0	kept
+bound	1	0	0	0	1	1	1	kept
+bound	1	0	0	1	0	0	0	kept
+bound	1	0	0	1	0	0	1	kept
+bound	1	0	0	1	0	1	0	kept
+bound	1	0	0	1	0	1	1	kept
+bound	1	0	0	1	1	0	0	kept
+bound	1	0	0	1	1	0	1	kept
+bound	1	0	0	1	1	1	0	kept
+bound	1	0	0	1	1	1	1	kept
+bound	1	0	1	0	0	0	0	kept
+bound	1	0	1	0	0	0	1	kept
+bound	1	0	1	0	0	1	0	kept
+bound	1	0	1	0	0	1	1	kept
+bound	1	0	1	0	1	0	0	kept
+bound	1	0	1	0	1	0	1	kept
+bound	1	0	1	0	1	1	0	kept
+bound	1	0	1	0	1	1	1	kept
+bound	1	0	1	1	0	0	0	kept
+bound	1	0	1	1	0	0	1	kept
+bound	1	0	1	1	0	1	0	kept
+bound	1	0	1	1	0	1	1	kept
+bound	1	0	1	1	1	0	0	kept
+bound	1	0	1	1	1	0	1	kept
+bound	1	0	1	1	1	1	0	kept
+bound	1	0	1	1	1	1	1	kept
+bound	1	1	0	0	0	0	0	kept
+bound	1	1	0	0	0	0	1	kept
+bound	1	1	0	0	0	1	0	kept
+bound	1	1	0	0	0	1	1	kept
+bound	1	1	0	0	1	0	0	kept
+bound	1	1	0	0	1	0	1	kept
+bound	1	1	0	0	1	1	0	kept
+bound	1	1	0	0	1	1	1	kept
+bound	1	1	0	1	0	0	0	kept
+bound	1	1	0	1	0	0	1	kept
+bound	1	1	0	1	0	1	0	kept
+bound	1	1	0	1	0	1	1	kept
+bound	1	1	0	1	1	0	0	kept
+bound	1	1	0	1	1	0	1	kept
+bound	1	1	0	1	1	1	0	kept
+bound	1	1	0	1	1	1	1	kept
+bound	1	1	1	0	0	0	0	kept
+bound	1	1	1	0	0	0	1	kept
+bound	1	1	1	0	0	1	0	kept
+bound	1	1	1	0	0	1	1	kept
+bound	1	1	1	0	1	0	0	kept
+bound	1	1	1	0	1	0	1	kept
+bound	1	1	1	0	1	1	0	kept
+bound	1	1	1	0	1	1	1	kept
+bound	1	1	1	1	0	0	0	kept
+bound	1	1	1	1	0	0	1	kept
+bound	1	1	1	1	0	1	0	kept
+bound	1	1	1	1	0	1	1	kept
+bound	1	1	1	1	1	0	0	kept
+bound	1	1	1	1	1	0	1	kept
+bound	1	1	1	1	1	1	0	kept
+bound	1	1	1	1	1	1	1	kept
+turn	retired	missed	unproven	short	opened	unmerged	answer
+turn	0	0	0	0	0	0	settled
+turn	0	0	0	0	0	1	settled
+turn	0	0	0	0	1	0	settled
+turn	0	0	0	0	1	1	settled
+turn	0	0	0	1	0	0	plays
+turn	0	0	0	1	0	1	refused
+turn	0	0	0	1	1	0	refused
+turn	0	0	0	1	1	1	refused
+turn	0	0	1	0	0	0	refused
+turn	0	0	1	0	0	1	refused
+turn	0	0	1	0	1	0	refused
+turn	0	0	1	0	1	1	refused
+turn	0	0	1	1	0	0	refused
+turn	0	0	1	1	0	1	refused
+turn	0	0	1	1	1	0	refused
+turn	0	0	1	1	1	1	refused
+turn	0	1	0	0	0	0	refused
+turn	0	1	0	0	0	1	refused
+turn	0	1	0	0	1	0	refused
+turn	0	1	0	0	1	1	refused
+turn	0	1	0	1	0	0	refused
+turn	0	1	0	1	0	1	refused
+turn	0	1	0	1	1	0	refused
+turn	0	1	0	1	1	1	refused
+turn	0	1	1	0	0	0	refused
+turn	0	1	1	0	0	1	refused
+turn	0	1	1	0	1	0	refused
+turn	0	1	1	0	1	1	refused
+turn	0	1	1	1	0	0	refused
+turn	0	1	1	1	0	1	refused
+turn	0	1	1	1	1	0	refused
+turn	0	1	1	1	1	1	refused
+turn	1	0	0	0	0	0	settled
+turn	1	0	0	0	0	1	settled
+turn	1	0	0	0	1	0	settled
+turn	1	0	0	0	1	1	settled
+turn	1	0	0	1	0	0	settled
+turn	1	0	0	1	0	1	settled
+turn	1	0	0	1	1	0	settled
+turn	1	0	0	1	1	1	settled
+turn	1	0	1	0	0	0	settled
+turn	1	0	1	0	0	1	settled
+turn	1	0	1	0	1	0	settled
+turn	1	0	1	0	1	1	settled
+turn	1	0	1	1	0	0	settled
+turn	1	0	1	1	0	1	settled
+turn	1	0	1	1	1	0	settled
+turn	1	0	1	1	1	1	settled
+turn	1	1	0	0	0	0	settled
+turn	1	1	0	0	0	1	settled
+turn	1	1	0	0	1	0	settled
+turn	1	1	0	0	1	1	settled
+turn	1	1	0	1	0	0	settled
+turn	1	1	0	1	0	1	settled
+turn	1	1	0	1	1	0	settled
+turn	1	1	0	1	1	1	settled
+turn	1	1	1	0	0	0	settled
+turn	1	1	1	0	0	1	settled
+turn	1	1	1	0	1	0	settled
+turn	1	1	1	0	1	1	settled
+turn	1	1	1	1	0	0	settled
+turn	1	1	1	1	0	1	settled
+turn	1	1	1	1	1	0	settled
+turn	1	1	1	1	1	1	settled
+fate	held	gives_back	answer
+fate	0	0	forged
+fate	0	1	added
+fate	1	0	known
+fate	1	1	known

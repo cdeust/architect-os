@@ -7,8 +7,8 @@ from Rattle.gate_admission.specs use
     merge_name, merge_of, merge_section, receipt, receipt_cells, receipt_name, receipt_of,
     receipt_section, table
 from Rattle.gate_admission.types use
-    Accepted, Admission, Admitted, Answer, Decisions, Merge, PassedOver, Producers, Proved, Receipt,
-    Refused, Stale
+    Accepted, Admission, Admitted, Answer, Merge, PassedOver, Producers, Proved, Receipt, Refused,
+    Result, Stale
 from std.Bool use Bool, true
 from std.List use List, [], ◌∷◌
 from std.Option use some
@@ -65,7 +65,7 @@ reads_receipt it =
       ((refl, admission_fits), tt)
       receipt_fits refl
 
-pub reads_merge : (it : Decisions)
+pub reads_merge : (it : Result)
     → read merge_section.name (merge_cells it) table
       ≡ some (merge_name (merge it))
 reads_merge it =

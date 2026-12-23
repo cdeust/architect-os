@@ -2,7 +2,7 @@
 
 from Rattle.gate_admission.specs use admission, has_receipt, is_accepted, merge, receipt
 from Rattle.gate_admission.types use
-    Accepted, Admitted, Answer, Decisions, PassedOver, Producers, Proved, Refused, Stale
+    Accepted, Admitted, Answer, PassedOver, Producers, Proved, Refused, Result, Stale
 from Rattle.row_rules.specs use Somewhere
 from Rattle.row_rules.specs.Lemmas.Rows use found_somewhere, somewhere_is_found
 from std.Bool use false, true
@@ -65,16 +65,18 @@ pub without_an_answer_is_none : has_receipt [] ≡ false
 without_an_answer_is_none = refl
 
 -- What a merge gives to main was proved: it is what was judged, or what main has already.
-pub proved_is_judged_or_main : (it : Decisions)
+pub proved_is_judged_or_main : (it : Result)
     → merge it ≡ Proved
-    → (it.main_moved ≡ false) ⊎ (it.brings_decisions ≡ false)
+    → (it.is_judged ≡ true) ⊎ (it.is_mains ≡ true)
 proved_is_judged_or_main it is = grind_qf
 
--- Only two changes that nobody proved together wait: every other merge goes on, however far main has moved.
-pub stale_is_both : (it : Decisions)
-    → merge it ≡ Stale
-    → (it.brings_decisions ≡ true) × (it.main_moved ≡ true)
-stale_is_both it is = grind_qf
+-- Each of the two is enough: a merge waits for nothing else, however far main has moved.
+pub judged_is_proved : (it : Result) → it.is_judged ≡ true → merge it ≡ Proved
+judged_is_proved it judged = grind_qf
 
-pub both_is_stale : (it : Decisions) → it.brings_decisions ≡ true → it.main_moved ≡ true → merge it ≡ Stale
-both_is_stale it brings moved = grind_qf
+pub mains_is_proved : (it : Result) → it.is_mains ≡ true → merge it ≡ Proved
+mains_is_proved it mains = grind_qf
+
+-- Files that nobody judged together wait.
+pub neither_is_stale : (it : Result) → it.is_judged ≡ false → it.is_mains ≡ false → merge it ≡ Stale
+neither_is_stale it judged mains = grind_qf

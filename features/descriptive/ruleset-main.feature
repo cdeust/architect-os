@@ -4,7 +4,7 @@ Feature: The committed description of the ruleset of main
   commits it merges (docs/design/journal/404.md), both jobs of the gate are required, and so is the verdict of the
   GitHub App (docs/design/journal/419.md), the branch is neither deleted nor rewritten, and no actor bypasses. The
   scenarios read the committed file, not the setting of the repository: a copy that weakens it is refused here, and a
-  change of the setting itself is seen by whoever compares the two (same section).
+  change of the setting itself is seen the next day (live-rules.feature).
 
   Scenario: the committed ruleset of main has no bypass and requires a pull request, the approval of the code owner, the gate and the verdict of the App
     Given the committed description of the ruleset of main

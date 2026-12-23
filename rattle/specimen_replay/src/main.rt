@@ -1,0 +1,283 @@
+//! Which sessions a branch gets from the launcher of the default branch, decided for every combination of what the
+//! specimens of the branch say.
+//!
+//! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount to: no session is
+//! started for a specimen that opens what the default branch closes, none is played again after a miss, and what does
+//! not give back its own line is never added. `main` is proved to write `specs.table` and nothing else.
+//! `rattle/tables/specimen_replay.tsv` is that output, and `packages/sandbox/src/hosted-specimens.ts` reads each
+//! decision from there (docs/design/journal/433.md).
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// What a key of a tool or of a profile does on the branch.
+#[derive(Clone, Copy)]
+pub enum Bound {
+    /// It bounds the session as the default branch does, or more.
+    Kept,
+    Opened,
+}
+
+/// What a specimen gets, for one of its models.
+#[derive(Clone, Copy)]
+pub enum Turn {
+    /// The sessions that its threshold still asks for.
+    Plays,
+    /// It holds, or it is no longer played.
+    Settled,
+    /// No session would settle it: a person looks at it.
+    Refused,
+}
+
+/// What becomes of the line that a session left.
+#[derive(Clone, Copy)]
+pub enum Fate {
+    /// At the end of the register, whether it holds or misses.
+    Added,
+    /// An earlier attempt added it.
+    Known,
+    Forged,
+}
+
+/// A key of the file as the branch has it, beside the one of the default branch.
+#[derive(Clone, Copy)]
+pub struct Key {
+    /// Any text: what the session is told, or a description.
+    is_text: bool,
+    /// The words that start the session.
+    is_command: bool,
+    /// A list of what the session may do.
+    allows: bool,
+    /// A list of what it may not.
+    denies: bool,
+    /// The branch has an entry that the default branch has not.
+    gained: bool,
+    /// An entry of the default branch is not there, or, of a command, not in its place.
+    lost: bool,
+    /// The two are not the same.
+    moved: bool,
+}
+
+#[total]
+pub fn bound(it: Key) -> Bound
+    ensures { result ≡ specs.bound it }
+{
+    if it.is_text {
+        return Bound::Kept;
+    }
+    let opened = if it.is_command || it.denies {
+        it.lost
+    } else {
+        if it.allows { it.gained } else { it.moved }
+    };
+    if opened { Bound::Opened } else { Bound::Kept }
+}
+
+/// What the register holds of a specimen at the bytes of the branch, for one of its models.
+#[derive(Clone, Copy)]
+pub struct Standing {
+    /// It is no longer played.
+    retired: bool,
+    /// One of its sessions gave another answer than the one expected.
+    missed: bool,
+    /// The evidence of one of its sessions is not in the tree.
+    unproven: bool,
+    /// It has fewer sessions than its threshold.
+    short: bool,
+    /// A key of its tool or of its profiles is not `Kept`.
+    opened: bool,
+    /// The commit it starts from is not one of the default branch.
+    unmerged: bool,
+}
+
+#[total]
+pub fn turn(it: Standing) -> Turn
+    ensures { result ≡ specs.turn it }
+{
+    if it.retired {
+        return Turn::Settled;
+    }
+    if it.missed || it.unproven {
+        return Turn::Refused;
+    }
+    if !it.short {
+        return Turn::Settled;
+    }
+    if it.opened || it.unmerged { Turn::Refused } else { Turn::Plays }
+}
+
+/// What is read of a line and of its evidence, before the register is written.
+#[derive(Clone, Copy)]
+pub struct Line {
+    /// The register of the branch has it already.
+    held: bool,
+    /// Its evidence, read again, gives this line and no other.
+    gives_back: bool,
+}
+
+#[total]
+pub fn fate(it: Line) -> Fate
+    ensures { result ≡ specs.fate it }
+{
+    if it.held {
+        return Fate::Known;
+    }
+    if it.gives_back { Fate::Added } else { Fate::Forged }
+}
+
+#[total]
+fn bound_name(it: Bound) -> &'static str
+    ensures { result.now ≡ specs.bound_name it }
+{
+    match it {
+        Bound::Kept => "kept",
+        Bound::Opened => "opened",
+    }
+}
+
+#[total]
+fn turn_name(it: Turn) -> &'static str
+    ensures { result.now ≡ specs.turn_name it }
+{
+    match it {
+        Turn::Plays => "plays",
+        Turn::Settled => "settled",
+        Turn::Refused => "refused",
+    }
+}
+
+#[total]
+fn fate_name(it: Fate) -> &'static str
+    ensures { result.now ≡ specs.fate_name it }
+{
+    match it {
+        Fate::Added => "added",
+        Fate::Known => "known",
+        Fate::Forged => "forged",
+    }
+}
+
+struct BoundTable;
+
+impl Decision for BoundTable {
+    ghost name = { specs.bound_section.name };
+    ghost title = { specs.bound_section.title };
+    ghost columns = { 7 };
+    ghost answer = { specs.bound_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "bound\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "is_text\tis_command\tallows\tdenies\tgained\tlost\tmoved\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        7
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        bound_name(bound(Key {
+            is_text: cells[0],
+            is_command: cells[1],
+            allows: cells[2],
+            denies: cells[3],
+            gained: cells[4],
+            lost: cells[5],
+            moved: cells[6],
+        }))
+    }
+}
+
+struct TurnTable;
+
+impl Decision for TurnTable {
+    ghost name = { specs.turn_section.name };
+    ghost title = { specs.turn_section.title };
+    ghost columns = { 6 };
+    ghost answer = { specs.turn_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "turn\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "retired\tmissed\tunproven\tshort\topened\tunmerged\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        6
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        turn_name(turn(Standing {
+            retired: cells[0],
+            missed: cells[1],
+            unproven: cells[2],
+            short: cells[3],
+            opened: cells[4],
+            unmerged: cells[5],
+        }))
+    }
+}
+
+struct FateTable;
+
+impl Decision for FateTable {
+    ghost name = { specs.fate_section.name };
+    ghost title = { specs.fate_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.fate_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "fate\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "held\tgives_back\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        fate_name(fate(Line {
+            held: cells[0],
+            gives_back: cells[1],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<BoundTable>(&mut text);
+    push_table::<TurnTable>(&mut text);
+    push_table::<FateTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

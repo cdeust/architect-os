@@ -48,8 +48,8 @@ receipt	1	1	0	0	passed_over
 receipt	1	1	0	1	passed_over
 receipt	1	1	1	0	passed_over
 receipt	1	1	1	1	accepted
-merge	brings_decisions	main_moved	answer
-merge	0	0	proved
+merge	is_judged	is_mains	answer
+merge	0	0	stale
 merge	0	1	proved
 merge	1	0	proved
-merge	1	1	stale
+merge	1	1	proved

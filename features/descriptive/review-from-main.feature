@@ -48,6 +48,7 @@ Feature: the Claude reviews run from the files of the default branch
       | intent-delivery.yml        | workflow_dispatch               |
       | live.yml                   | schedule workflow_dispatch      |
       | oncall.yml                 | issue_comment issues            |
+      | specimens.yml              | workflow_dispatch               |
       | stage-delivery.yml         | workflow_call                   |
       | build-delivery.yml         | workflow_call                   |
       | loop-stage.yml             | workflow_run                    |
@@ -71,14 +72,14 @@ Feature: the Claude reviews run from the files of the default branch
     An identity token in a job is what a federation rule exchanges: the job of the broker alone. No model job asks for
     it (journal §420). The Claude review signs its receipt with it in a job without a model (journal §219), and the
     gate signs its own and exchanges nothing (journal §206): the job of gate.yml and of gate-push.yml that calls
-    gate-run.yml, and the one job of gate-run.yml that signs. A job replaces the permissions of its workflow, and `write-all` grants
+    gate-run.yml, and the two jobs of gate-run.yml that sign. A job replaces the permissions of its workflow, and `write-all` grants
     the token too.
     Then the jobs that ask for an identity token are exactly:
-      | broker-live.yml            | broker-live     |
-      | claude-review.yml          | attest          |
-      | gate-push.yml              | gate            |
-      | gate-run.yml               | sign            |
-      | gate.yml                   | gate            |
+      | broker-live.yml   | broker-live            |
+      | claude-review.yml | attest                 |
+      | gate-push.yml     | gate                   |
+      | gate-run.yml      | gate-linux-record sign |
+      | gate.yml          | gate                   |
 
   Scenario Outline: a copy of "<file>" <kind> is refused by the list of the jobs
     Then a copy of "<file>" <kind> is refused by the list of the jobs
@@ -203,6 +204,15 @@ Feature: the Claude reviews run from the files of the default branch
       | oncall.yml                 | that names the subscription token                       |
       | oncall.yml                 | that checks out the default branch by its name          |
       | oncall.yml                 | whose model job names another environment               |
+      | specimens.yml              | that anyone may ask to replay a branch                  |
+      | specimens.yml              | that replays a branch from another branch than main     |
+      | specimens.yml              | that runs the programs of the branch it replays         |
+      | specimens.yml              | that makes the name of the branch a part of a command   |
+      | specimens.yml              | that gives the subscription to the job that writes the branch |
+      | specimens.yml              | that writes more than files with the App                |
+      | specimens.yml              | that may replay one branch twice at once                |
+      | specimens.yml              | that names the subscription token                       |
+      | specimens.yml              | whose model job names another environment               |
       | pull-request-delivery.yml  | that anyone who starts the thread of an incident may ask for |
       | codebase-scan-report.yml   | that puts the verdicts in the environment of a step     |
       | codebase-scan-report.yml   | that puts every output of the judge in the environment of a step |

@@ -163,6 +163,7 @@ function planGreenRun(command: Command): void {
       MACOS,
       'gate / gate-linux-plan',
       'gate / gate-linux-proof / proof',
+      'gate / gate-linux-record',
       'gate / gate-linux-admission',
       'gate / gate-linux-evidence',
       'gate / gate-linux-units',

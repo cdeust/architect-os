@@ -1,0 +1,126 @@
+-- Which sessions a branch gets from the launcher of the default branch, and what is kept of them.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.specimen_replay.types use
+    Added, Bound, Fate, Forged, Kept, Key, Known, Line, Opened, Plays, Refused, Settled, Standing,
+    Turn
+from Rattle.row_rules.specs use each, is_over
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+-- A key that no rule names is the one of the default branch.
+abbrev pub bound : Key → Bound
+bound it = cond it.is_text Kept (cond opened Opened Kept) where
+  opened : Bool
+  opened =
+      cond it.is_command it.lost (cond it.denies it.lost (cond it.allows it.gained it.moved))
+
+abbrev pub turn : Standing → Turn
+turn it =
+    cond it.retired Settled
+      (cond it.missed Refused
+        (cond it.unproven Refused
+          (cond it.short (cond it.opened Refused (cond it.unmerged Refused Plays)) Settled)))
+
+abbrev pub fate : Line → Fate
+fate it = cond it.held Known (cond it.gives_back Added Forged)
+
+abbrev pub is_opened : Key → Bool
+is_opened it = elim (bound it) [ Kept ↦ false | Opened ↦ true ]
+
+-- What `opened` says of a specimen, from every key of its tool and of its profiles.
+abbrev pub opens : (keys : List Key) → Bool
+opens keys = is_over 0 (each is_opened keys)
+
+-- ---- The table
+
+abbrev pub bound_name : Bound → List ℕ
+bound_name Kept = ascii "kept"
+bound_name Opened = ascii "opened"
+
+abbrev pub turn_name : Turn → List ℕ
+turn_name Plays = ascii "plays"
+turn_name Settled = ascii "settled"
+turn_name Refused = ascii "refused"
+
+abbrev pub fate_name : Fate → List ℕ
+fate_name Added = ascii "added"
+fate_name Known = ascii "known"
+fate_name Forged = ascii "forged"
+
+abbrev pub bound_cells : Key → List Bool
+bound_cells it = [ it.is_text, it.is_command, it.allows, it.denies, it.gained, it.lost, it.moved ]
+
+abbrev pub bound_of : (cells : List Bool) → Key
+bound_of cells = record {
+  is_text = get_or cells 0 false;
+  is_command = get_or cells 1 false;
+  allows = get_or cells 2 false;
+  denies = get_or cells 3 false;
+  gained = get_or cells 4 false;
+  lost = get_or cells 5 false;
+  moved = get_or cells 6 false;
+}
+
+abbrev pub bound_answer : (cells : List Bool) → List ℕ
+bound_answer cells = bound_name (bound (bound_of cells))
+
+abbrev pub bound_section : Section
+bound_section = record {
+  name = ascii "bound\t";
+  title = ascii "is_text\tis_command\tallows\tdenies\tgained\tlost\tmoved\tanswer";
+  columns = 7;
+  answer = bound_answer;
+}
+
+abbrev pub turn_cells : Standing → List Bool
+turn_cells it = [ it.retired, it.missed, it.unproven, it.short, it.opened, it.unmerged ]
+
+abbrev pub turn_of : (cells : List Bool) → Standing
+turn_of cells = record {
+  retired = get_or cells 0 false;
+  missed = get_or cells 1 false;
+  unproven = get_or cells 2 false;
+  short = get_or cells 3 false;
+  opened = get_or cells 4 false;
+  unmerged = get_or cells 5 false;
+}
+
+abbrev pub turn_answer : (cells : List Bool) → List ℕ
+turn_answer cells = turn_name (turn (turn_of cells))
+
+abbrev pub turn_section : Section
+turn_section = record {
+  name = ascii "turn\t";
+  title = ascii "retired\tmissed\tunproven\tshort\topened\tunmerged\tanswer";
+  columns = 6;
+  answer = turn_answer;
+}
+
+abbrev pub fate_cells : Line → List Bool
+fate_cells it = [ it.held, it.gives_back ]
+
+abbrev pub fate_of : (cells : List Bool) → Line
+fate_of cells = record {
+  held = get_or cells 0 false;
+  gives_back = get_or cells 1 false;
+}
+
+abbrev pub fate_answer : (cells : List Bool) → List ℕ
+fate_answer cells = fate_name (fate (fate_of cells))
+
+abbrev pub fate_section : Section
+fate_section = record {
+  name = ascii "fate\t";
+  title = ascii "held\tgives_back\tanswer";
+  columns = 2;
+  answer = fate_answer;
+}
+
+abbrev pub table : List ℕ
+table =
+    tables
+      [ bound_section, turn_section, fate_section ]

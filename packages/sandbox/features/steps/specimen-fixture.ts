@@ -205,8 +205,14 @@ export function evidenceFor(specimen: Specimen, model: string, run: string, miss
   const binding = bind(specimen);
   const build = specimen.tool === 'code.json';
   // One date per run: two replays never share their evidence.
-  const replayedAt =
-    { rHeld01: '2026-11-26T09:00:00.000Z', rHeld03: '2026-11-26T11:00:00.000Z' }[run] ?? DATE;
+  const dates: Record<string, string> = {
+    rHeld01: '2026-11-26T09:00:00.000Z',
+    rHeld03: '2026-11-26T11:00:00.000Z',
+    rPlay01: '2026-11-27T09:00:00.000Z',
+    rPlay02: '2026-11-27T10:00:00.000Z',
+    rPlay03: '2026-11-27T11:00:00.000Z',
+  };
+  const replayedAt = dates[run] ?? DATE;
   const evidence = {
     specimen: specimen.id,
     model,
