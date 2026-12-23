@@ -25,7 +25,7 @@ import { Given, ROOT, Then, When, stored } from './helpers.js';
 
 const FOLDER = join(ROOT, '.github/claude-scan');
 const SCRIPT = join(FOLDER, 'report.py');
-/** What the program of the rhythm prints: `select` and the script read the same (docs/design/journal/430.md). */
+/** What the program of the rhythm prints: `select` and the script read the same (docs/design/journal/431.md). */
 const RHYTHM = 'rattle/tables/scan_rhythm.tsv';
 
 interface Alert {

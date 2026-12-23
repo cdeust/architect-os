@@ -8,7 +8,7 @@
 //! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount to: a time that
 //! GitHub names is never passed over, the later of two is the one waited for, and an answer that is no is never asked
 //! again. `main` is proved to write `specs.table` and nothing else. `rattle/tables/github_wait.tsv` is that output:
-//! `tools/watch` and `.github/claude-scan/report.py` read each decision from there (docs/design/journal/430.md).
+//! `tools/watch` and `.github/claude-scan/report.py` read each decision from there (docs/design/journal/431.md).
 
 #![targets("x86_64-linux")]
 

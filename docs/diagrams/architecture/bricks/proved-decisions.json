@@ -3,14 +3,13 @@
   "slot": 11,
   "title": "Decisions of the scan, proved",
   "status": "ready",
-  "text": "Three programs proved in Rattle print the tables the scan reads its decisions from. The gate proves them again when they change.",
+  "text": "Three programs proved in Rattle print the tables that the scan reads its decisions from. The gate requires their proof.",
   "practice": {
     "name": "none",
     "reason": "the playbook asks for no proof"
   },
-  "paths": ["rattle", ".github/workflows/gate-proof.yml"],
+  "paths": ["rattle/scan_rhythm", "rattle/scan_report", "rattle/github_wait"],
   "evidence": [
-    "features/descriptive/rattle-proof.feature",
     "tools/watch/features/decision-table.feature",
     "features/descriptive/codebase-scan-report.feature"
   ]
