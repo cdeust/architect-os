@@ -70,7 +70,7 @@ The tools run the two executables of the plugin's `cli/` directory, and so can y
 ## Maintainer smoke test
 
 ```sh
-sh scripts/test-claude-marketplace /absolute/path/to/trusted/architect-os
+./aos -- npm run test:files -- features/repository/marketplace.feature
 ```
 
-It uses a fresh Claude Code profile, installs the real marketplace package, checks that the skills and the MCP server are found, reads the tools through the server, and runs the packaged executables against the selected engine. It starts no model. To remove the plugin, run `claude plugin uninstall architect-os@architect-os`.
+The gate plays it on each pull request, with the Claude Code the lockfile pins. It uses a fresh Claude Code profile, installs the real marketplace package, checks that the skills and the MCP server are found, reads the tools through the server, and runs the packaged executables against the selected engine. It starts no model. To remove the plugin, run `claude plugin uninstall architect-os@architect-os`.

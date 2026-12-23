@@ -3,7 +3,7 @@
   "slot": 0,
   "title": "A feature request in plain words",
   "status": "ready",
-  "text": "Select a Spec revision or digest, a size and a target that declares its acceptance checks. Without proven Step routes or a declared check, the host refuses to plan.",
+  "text": "Give a size and a target that declares its acceptance checks. Without proven Step routes or a declared check, the host refuses to plan.",
   "practice": {
     "name": "Capture intent",
     "pages": "p. 11-13"

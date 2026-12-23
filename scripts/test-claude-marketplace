@@ -1,5 +1,6 @@
 #!/bin/sh
-# Intentionally opt-in: a real Claude Code binary is not a build dependency.
+# Plays the marketplace of this checkout with the `claude` found first on the PATH: the one the lockfile pins, in
+# features/repository/marketplace.feature. No model session starts.
 set -eu
 if [ "$#" -ne 1 ]; then
   printf '%s\n' 'Usage: sh scripts/test-claude-marketplace /absolute/path/to/trusted/architect-os' >&2
