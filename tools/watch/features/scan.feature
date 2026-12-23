@@ -27,6 +27,7 @@ Feature: The recurring scan reads every part that is due, and its new alerts bec
       | not before its number of days                           |                                        |                      |
       | at once when its last pass found something new          | isolation/1:again:30                   | isolation 1          |
       | at once when its alerts did not reach the repository    | steps/2:unpublished:30                 | steps 2              |
+      | at once when its flaws were not judged, main had moved  | steps/2:unjudged:30                    | steps 2              |
       | at once when the model failed                           | steps/1:failed:30                      | steps 1              |
       | not because of a job whose model was never asked        | steps/1:skipped:30                     |                      |
       | not because of a job that ended before its model        | steps/1:absent:30                      |                      |

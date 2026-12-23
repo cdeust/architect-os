@@ -188,24 +188,39 @@ Feature: the script that turns what a scan found into code scanning alerts
     And nothing it printed is a text of the finding
 
     Examples:
-      | case                                          | new    | next       |
-      | nothing was ever sent                         | [7]    | read again |
-      | the area has an analysis with that alert      | []     | done       |
-      | the area has that alert as MEDIUM             | [7]    | read again |
-      | a maintainer dismissed that alert as MEDIUM   | []     | done       |
-      | this run sent that alert and stopped there    | [7]    | read again |
-      | another tool and another area have alerts     | [7]    | read again |
-      | the area has 1000 alerts                      | [1001] | read again |
-      | GitHub does not know the upload at once       | [7]    | read again |
-      | GitHub answers each call later                | [7]    | read again |
+      | case                                                          | new    | next       |
+      | nothing was ever sent                                         | [7]    | read again |
+      | the area has an analysis with that alert                      | []     | done       |
+      | the area has that alert as MEDIUM                             | [7]    | read again |
+      | a maintainer dismissed that alert as MEDIUM                   | []     | done       |
+      | this run sent that alert and stopped there                    | [7]    | read again |
+      | another part of this run gave that alert                      | []     | done       |
+      | the run that gave that alert could not tell the owner         | [7]    | read again |
+      | the run that gave that alert stopped before it told the owner | [7]    | read again |
+      | GitHub no longer has the run that gave that alert             | [7]    | read again |
+      | another tool and another area have alerts                     | [7]    | read again |
+      | the area has 1000 alerts                                      | [1001] | read again |
+      | GitHub does not know the upload at once                       | [7]    | read again |
+      | GitHub answers each call later                                | [7]    | read again |
 
-  Scenario: a publication started again after main moved on is made on the commit of the analysis before
-    The commit of the run no longer has the line of an alert found since: its text would close that alert.
+  Scenario: a publication started again after a later commit was published sends nothing, and the part is read again
+    A verdict says something of the text it was given on. At the later commit, what stops the flaw may be there; and the
+    commit of the run no longer has the line of an alert found since, which its text would close.
     Given an area whose file "src/run.py" holds "eval(name)"
     And a code scanning where the area has an analysis of a later commit, with a flaw on a line this one has not
     When the scan is published with one confirmed finding
-    Then it exits 0, gives the alerts "[7]" and says that the part is read again
-    And GitHub received one analysis of main at that later commit, with both alerts at their lines there
+    Then it exits 0, sends GitHub nothing, gives no alert and says that the part is read again
+
+  Scenario: a first session that found nothing asks for no second one
+    Given an area whose file "src/run.py" holds "eval(name)"
+    When the first session of the scan finds nothing
+    Then there is nothing to judge
+    And the verdicts are an empty list, without an answer of a second session
+
+  Scenario: a first session that found something asks for the second one
+    Given an area whose file "src/run.py" holds "eval(name)"
+    When the first session of the scan finds one flaw
+    Then there is something to judge
 
   Scenario Outline: a session is asked only while no other run asked one about the part: <case>
     GitHub starts a run again for 30 days, without the job that chose its parts: what was due then may be read since.
@@ -230,6 +245,22 @@ Feature: the script that turns what a scan found into code scanning alerts
       | the run that asked one is the last of 101                  | not read |
       | the job that asked one is the last of 101                  | not read |
 
+  Scenario Outline: a session of attempt <attempt> is <read> when <case>
+    An old commit would count as read today what is no longer there. The first attempt reads the commit its run was made
+    for, wherever main goes meanwhile: on a busy day, no reading would ever be made.
+    Given an area whose file "src/run.py" holds "eval(name)"
+    And a list of the parts, written by the job "select" of "2026-03-31T05:43:00Z"
+    And a scan of main where <case>
+    When a session about the part "steps 2" is asked for, in attempt <attempt> of its run
+    Then it exits 0 and says that the part is <read>
+
+    Examples:
+      | attempt | case                                   | read     |
+      | 1       | main is at a later commit              | read     |
+      | 2       | main is still at the commit of the run | read     |
+      | 2       | main is at a later commit              | not read |
+      | 10      | main is at a later commit              | not read |
+
   Scenario Outline: no session is asked when GitHub does not say what the other runs did: <case>
     Given an area whose file "src/run.py" holds "eval(name)"
     And a list of the parts, written by the job "select" of "2026-03-31T05:43:00Z"
@@ -241,6 +272,14 @@ Feature: the script that turns what a scan found into code scanning alerts
       | case                                 | said                                             |
       | GitHub refuses the list of the runs  | unavailable: GitHub refused a call to workflows  |
       | GitHub does not know the workflow    | unavailable: an answer has another shape         |
+
+  Scenario: a run is asked once whether it told the owner of an alert
+    An area keeps its open alerts for as long as nobody closes them: to ask about each of them at each publication would
+    take longer every week.
+    Given an area whose file "src/run.py" holds "eval(name)"
+    And a code scanning where the area has an analysis with that alert
+    When the scan finds nothing, is published, and is published again by the next run
+    Then the second publication asks nothing of the run that gave the alert
 
   Scenario: a finding nobody judged asks for another pass though nothing new is published
     Given an area whose file "src/run.py" holds "eval(name)"

@@ -7,15 +7,18 @@ docs.github.com, "Assessing code scanning alerts"): so no text of a candidate is
 and every message of this script is fixed text.
 
   report.py admit     before each session: writes the output `read`, false when another run asked a model about the part
-                      since this one chose it
+                      since this one chose it, or when this is a rerun and main has left the commit of the run
   report.py prepare   for the first session: .scan/files.txt, the files of the part, and .scan/known.json, the flaws of
                       the area that are published already, so that a pass looks for the others
   report.py pack      reads the answer of that session where the action left it, ANSWER; writes the outputs
-                      `candidates`, packed, and `left`, true when not all of it fits
+                      `candidates`, packed, `none`, true when there is none to judge, and `left`, true when not all of
+                      it fits
   report.py unpack    for the second session: .scan/candidates.json, one object for each candidate, with its rank
-  report.py judge     the same as `pack`, for the answer of the second session; writes the output `verdicts`, packed
+  report.py judge     the same as `pack`, for the answer of the second session; writes the output `verdicts`, packed. With
+                      NONE, true when there was nothing to judge, no session was asked and the list is empty
   report.py publish   uploads the analysis of the area to GitHub, waits, and writes the outputs `alerts`, the numbers of
-                      those this run opened or raised, and `again`, true when the part has to be read again
+                      those this reading opened, raised, or found that no reading told the owner of, and `again`, true
+                      when the part has to be read again
   report.py sarif     prints the analysis `publish` would upload; EARLIER names a file with what GitHub would answer:
                       the analysis before, and the files it was made of
 
@@ -37,9 +40,10 @@ not it. The alert closes when its line changes or when a maintainer dismisses it
 An alert keeps its identity when it is found again. Confirmed with a higher severity, it takes that severity and what
 shows it, and says what it said before; the lower one of the two never replaces the higher.
 
-A run can be started again for thirty days. A session that did not answer is asked again only while no other run took
-the part up. A publication is made again without a model, on the commit of the analysis before when that one is newer:
-an older text would close the alerts of the lines it does not have.
+A run can be started again for thirty days. A session that did not answer is asked again only while main is still at the
+commit of the run and no other run took the part up. A publication is made again without a model, at that same commit
+alone: a verdict says something of the text it was given on. When the analysis of the area is of a later commit, nothing
+is sent, and the part is read again.
 
 Only the standard library: the job installs nothing.
 """
@@ -114,13 +118,17 @@ LIMITED_SECONDS = 60
 # "GitHub returns a subset of the analysis data that was uploaded" ("REST API endpoints for code scanning"): its example
 # shows the text of a result and the line it starts on, neither its fingerprint nor its level. What the next pass has to
 # know is therefore the end of the text, which this script writes and reads.
-TRAILER = re.compile(r" \[(HIGH|MEDIUM), run (\d+), identity ([0-9a-f]{16}:\d+)\]\Z")
+TRAILER = re.compile(r" \[(HIGH|MEDIUM), run (\d+ of [^\]]+), identity ([0-9a-f]{16}:\d+)\]\Z")
+# After the reading of an alert, once the alert was seen in the queue of the owner: it is looked for there no more.
+TOLD = ", told"
 # The names of the workflow, of the job and of the step that ask a model to read a part: codebase-scan-part.yml, as
 # tools/watch/src/application/scan.ts counts them.
 WORKFLOW = "codebase-scan.yml"
 EVENTS = ("schedule", "workflow_dispatch")
 SCAN = "Scan"
 SCAN_STEP = "Ask Claude to read the part"
+# The job that leaves the numbers of the alerts of a reading in the queue of the owner.
+HOLD = "Hold"
 # "You can re-run a workflow run [...] up to 30 days after its initial run."
 # source: https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs
 REOPENED = timedelta(days=30)
@@ -238,22 +246,27 @@ def said(text: str) -> str:
 
 
 def published(text: str) -> tuple[str, str, str, str]:
-    """What an alert says, its severity, the run that gave it both, and its identity: from its text alone."""
+    """What an alert says, its severity, the reading that gave it both, and its identity: from its text alone."""
     found = TRAILER.search(text)
     if found is None:
         raise Unavailable("an alert of the analysis before has no identity")
-    severity, run, mark = found.groups()
-    return text[: found.start()], severity, run, mark
+    severity, by, mark = found.groups()
+    return text[: found.start()], severity, by, mark
 
 
-def result(flaw: str, severity: str, run: str, mark: str, place: Place, held: str) -> dict[str, Any]:
+def reading(env: dict[str, str]) -> str:
+    """The name of a reading: its run and its part, since the parts of one run add to one analysis."""
+    return f"{env['GITHUB_RUN_ID']} of {env['PART']}"
+
+
+def result(flaw: str, severity: str, by: str, mark: str, place: Place, held: str) -> dict[str, Any]:
     file, line, category = place
     start = len(held) - len(held.lstrip()) + 1
     region = {"startLine": line, "startColumn": start, "endLine": line, "endColumn": len(held.rstrip()) + 1}
     return {
         "ruleId": category,
         "level": SEVERITY[severity],
-        "message": {"text": f"{flaw} [{severity}, run {run}, identity {mark}]"},
+        "message": {"text": f"{flaw} [{severity}, run {by}, identity {mark}]"},
         "locations": [{"physicalLocation": {"artifactLocation": {"uri": file}, "region": region}}],
         "partialFingerprints": {"primaryLocationLineHash": mark},
     }
@@ -326,7 +339,7 @@ def analysis(
         else:
             mark = fingerprint(file, quote, category, marks)
             marks.add(mark)
-        results[place] = result(flaw, severity, env["GITHUB_RUN_ID"], mark, place, text[line - 1])
+        results[place] = result(flaw, severity, reading(env), mark, place, text[line - 1])
     rules = [
         {
             "id": category,
@@ -346,6 +359,25 @@ def analysis(
     }
     sarif = {"$schema": "https://json.schemastore.org/sarif-2.1.0.json", "version": "2.1.0", "runs": [run]}
     return sarif, len(verdicts) < len(candidates)
+
+
+def settled(results: Results, forge: Forge, own: str) -> None:
+    """Marks each alert the owner was told of, and takes over those of a reading that ended before it told them.
+
+    A reading is looked up once: what this one takes over, it tells itself, or the next one takes over in its turn.
+    """
+    run, _, _ = own.partition(" of ")
+    told: dict[str, set[str]] = {}
+    for held in results.values():
+        flaw, severity, by, mark = published(held["message"]["text"])
+        its_run, _, part = by.partition(" of ")
+        # The other parts of this run tell their own.
+        if by.endswith(TOLD) or its_run == run:
+            continue
+        if its_run not in told:
+            told[its_run] = forge.told(its_run)
+        now = f"{by}{TOLD}" if part in told[its_run] else own
+        held["message"]["text"] = f"{flaw} [{severity}, run {now}, identity {mark}]"
 
 
 def category_of(area: str) -> str:
@@ -379,9 +411,7 @@ class Forge:
             "GH_PROMPT_DISABLED": "1",
         }
 
-    def call(
-        self, path: str, options: tuple[str, ...], body: dict[str, Any] | None
-    ) -> tuple[int, dict[str, str], str]:
+    def call(self, path: str, options: tuple[str, ...], body: dict[str, Any] | None) -> tuple[int, dict[str, str], str]:
         """One call: the status, the headers and the text of the answer; status 0 when none came."""
         with tempfile.TemporaryDirectory() as scratch:
             command = ["gh", "api", "--include", f"{self.base}/{path}", *options]
@@ -484,6 +514,15 @@ class Forge:
             and published(alert["most_recent_instance"]["message"]["text"])[3] in marks
         }
 
+    def told(self, run: str) -> set[str]:
+        """The parts of a run whose alerts are in the queue of the owner: the job that puts them there ended well. None
+        when the run is no longer on GitHub: to say an alert twice is better than never."""
+        if self.ask(f"actions/runs/{run}") is None:
+            return set()
+        jobs = self.actions(f"runs/{run}/jobs?filter=all", "jobs")
+        ended = [job["name"].partition(" / ") for job in jobs if job["conclusion"] == "success"]
+        return {part for part, _, job in ended if job == HOLD}
+
     def upload(self, sarif: dict[str, Any], sha: str) -> None:
         """Sends the analysis and waits until GitHub made its alerts of it: it says so, or the job reaches its end."""
         body = {"commit_sha": sha, "ref": REF, "sarif": squeezed(sarif), "tool_name": TOOL}
@@ -522,10 +561,13 @@ def checkout(file: str) -> list[str]:
 
 
 def admit(env: dict[str, str]) -> None:
+    forge = Forge(env)
     since = datetime.fromisoformat(json.loads(Path(env["PARTS"]).read_text(encoding="utf-8"))["at"])
-    taken = Forge(env).taken_since(env["PART"], env["GITHUB_RUN_ID"], since)
-    print(json.dumps({"event": "scan-admitted", "part": env["PART"], "read": not taken}))
-    write_outputs(env, read=json.dumps(not taken))
+    # A first attempt reads the commit its run was made for, wherever main goes meanwhile: or a busy day has no reading.
+    left = env["GITHUB_RUN_ATTEMPT"] != "1" and forge.ask("commits/main")["sha"] != env["GITHUB_SHA"]
+    read = not left and not forge.taken_since(env["PART"], env["GITHUB_RUN_ID"], since)
+    print(json.dumps({"event": "scan-admitted", "part": env["PART"], "read": read}))
+    write_outputs(env, read=json.dumps(read))
 
 
 def prepare(env: dict[str, str]) -> None:
@@ -542,7 +584,7 @@ def prepare(env: dict[str, str]) -> None:
 def pack(env: dict[str, str]) -> None:
     found = answer(answered(env["ANSWER"]), "candidates.schema.json")["candidates"]
     sent = fitting(sorted(found, key=lambda candidate: list(SEVERITY).index(candidate["severity"])))
-    write_outputs(env, candidates=packed(sent), left=json.dumps(len(sent) < len(found)))
+    write_outputs(env, candidates=packed(sent), none=json.dumps(not sent), left=json.dumps(len(sent) < len(found)))
 
 
 def unpack(env: dict[str, str]) -> None:
@@ -552,22 +594,25 @@ def unpack(env: dict[str, str]) -> None:
 
 
 def judge(env: dict[str, str]) -> None:
-    write_outputs(env, verdicts=packed(fitting(answer(answered(env["ANSWER"]), "verdicts.schema.json")["verdicts"])))
+    given = [] if env["NONE"] == "true" else answer(answered(env["ANSWER"]), "verdicts.schema.json")["verdicts"]
+    write_outputs(env, verdicts=packed(fitting(given)))
 
 
 def publish(env: dict[str, str]) -> None:
     forge, category = Forge(env), category_of(env["AREA"])
+    commit, own = env["GITHUB_SHA"], reading(env)
     earlier, before, made_of = forge.earlier(category)
-    now, commit = checkout, env["GITHUB_SHA"]
     if made_of is not None and forge.ahead(made_of, commit):
-        now, commit = before, made_of
-    results = carried(now, earlier, before)
-    sarif, unjudged = analysis(now, env, results, unpacked(env["CANDIDATES"], "candidates"))
+        print(json.dumps({"event": "scan-late", "part": env["PART"]}))
+        write_outputs(env, alerts="[]", again="true")
+        return
+    results = carried(checkout, earlier, before)
+    settled(results, forge, own)
+    sarif, unjudged = analysis(checkout, env, results, unpacked(env["CANDIDATES"], "candidates"))
     forge.upload(sarif, commit)
-    told = [published(held["message"]["text"]) for held in results.values()]
-    # By the run each alert names, not by what was open before: a publication made again gives the same numbers.
-    own = {mark for _, _, run, mark in told if run == env["GITHUB_RUN_ID"]}
-    new = sorted(forge.open_alerts(category, own))
+    # By the reading each alert names, not by what was open before: a publication made again gives the same numbers.
+    names = [published(held["message"]["text"]) for held in results.values()]
+    new = sorted(forge.open_alerts(category, {mark for _, _, by, mark in names if by == own}))
     print(json.dumps({"event": "scan-published", "part": env["PART"], "new": len(new)}))
     write_outputs(env, alerts=json.dumps(new), again=json.dumps(unjudged or bool(new)))
 

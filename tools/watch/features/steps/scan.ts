@@ -85,6 +85,7 @@ const OUTCOMES: Record<string, { model?: Ended; publication: Ended; again: Ended
   finished: { model: 'success', publication: 'success', again: 'skipped' },
   again: { model: 'success', publication: 'success', again: 'success' },
   unpublished: { model: 'success', publication: 'failure', again: 'skipped' },
+  unjudged: { model: 'success', publication: 'skipped', again: 'skipped' },
   failed: { model: 'failure', publication: 'skipped', again: 'skipped' },
   skipped: { model: 'skipped', publication: 'skipped', again: 'skipped' },
   absent: { publication: 'skipped', again: 'skipped' },

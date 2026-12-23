@@ -45,6 +45,7 @@ jobs:
     outputs:
       read: ${{ steps.due.outputs.read }}
       candidates: ${{ steps.pack.outputs.candidates }}
+      none: ${{ steps.pack.outputs.none }}
       left: ${{ steps.pack.outputs.left }}
     steps:
       # Under the debug logging of a rerun, the action prints the whole answer (parse-sdk-options.ts at 92108e37), and
@@ -63,9 +64,9 @@ jobs:
         with:
           name: ${{ inputs.list }}
           path: ${{ runner.temp }}/scan
-      # A run can be started again for thirty days without its first job, which had
-      # chosen the part. The model is asked again only when no other run read the part since: this one is then late.
-      - name: Ask whether another run read the part since
+      # A run can be started again for thirty days without its first job, which had chosen the part. The model is asked
+      # again only when main has not moved and no other run read the part since: this one is then late.
+      - name: Ask whether the part is still to read
         id: due
         env:
           GH_TOKEN: ${{ github.token }}
@@ -171,6 +172,7 @@ jobs:
       part: ${{ inputs.part }}
       area: ${{ inputs.area }}
       list: ${{ inputs.list }}
+      none: ${{ needs.scan.outputs.none }}
     secrets:
       CANDIDATES: ${{ needs.scan.outputs.candidates }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -181,6 +183,7 @@ jobs:
     needs: [scan, report]
     if: needs.scan.outputs.left == 'true' || needs.report.outputs.again == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 5 # one line of shell: past that, the machine is lost
     permissions: {}
     steps:
       - name: Ask for another pass over the part
@@ -194,6 +197,7 @@ jobs:
     # Empty when nothing was published: another run read the part since.
     if: needs.report.outputs.alerts != '' && needs.report.outputs.alerts != '[]'
     runs-on: ubuntu-24.04
+    timeout-minutes: 30 # over ten times what the same install and build take in watch.yml, 1.5 minutes
     permissions:
       contents: read
     steps:

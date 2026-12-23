@@ -29,7 +29,7 @@ interface Step {
 }
 interface Workflow {
   concurrency?: unknown;
-  jobs: Record<string, { name?: string; steps?: Step[] }>;
+  jobs: Record<string, { name?: string; 'timeout-minutes'?: number; steps?: Step[] }>;
 }
 const QUEUE = 'watch-intent-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.part }}';
 const LIST = { name: '${{ inputs.list }}', path: '${{ runner.temp }}/scan' };
@@ -65,6 +65,16 @@ function assertAgrees(texts: Texts): void {
   assert.deepEqual(
     models.map(({ name }) => name),
     [SCAN_STEP],
+  );
+  // `report.py publish` looks for the job that left the alerts of a reading in the queue, by its name.
+  const script = readFileSync(join(ROOT, FOLDER, 'report.py'), 'utf8');
+  assert.equal(hold?.name, /^HOLD = "(.+)"$/m.exec(script)?.[1], 'the job the script looks for');
+  // GitHub's own limit is six hours. A job with no model says how long it may last: a call GitHub never answers would
+  // hold it, and with it the publications of the area that wait.
+  const own = [select, publish, again, hold].map((job) => job?.['timeout-minutes']);
+  assert.ok(
+    own.every((minutes) => Number.isInteger(minutes)),
+    `a job without a model has no time limit: ${own.join(', ')}`,
   );
   assert.deepEqual([entries(select?.steps, 'select'), entries(hold?.steps, 'hold')], [1, 1]);
   const lists = (select?.steps ?? []).map(({ run }) => run ?? '').join('\n');
@@ -144,6 +154,8 @@ const CHANGES: Record<string, [string, string, string, 'last'?]> = {
   'another name for the job that reports': [SCAN_PART, 'name: Report\n', 'name: Publish\n'],
   'another name for the job that publishes': [SCAN_REPORT, 'name: Publish\n', 'name: Alerts\n'],
   'another name for the job that asks for another pass': [SCAN_PART, `name: ${AGAIN}\n`, 'name: Once more\n'],
+  'another name for the job that tells the owner': [SCAN_PART, 'name: Hold\n', 'name: Tell\n'],
+  'a publication that may wait for ever': [SCAN_REPORT, '    timeout-minutes: 120\n', ''],
   'another name for the queue': [SCAN_PART, 'name: watch-intent-', 'name: scan-intent-'],
   'one name for the intents of all its parts': [SCAN_PART, 'attempt }}-${{ inputs.part }}', 'attempt }}'],
   'a list of files under another name': [WORKFLOW, `state/${COMMITTED}`, 'state/files.txt'],

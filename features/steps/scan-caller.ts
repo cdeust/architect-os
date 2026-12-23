@@ -13,7 +13,14 @@ interface Job {
   permissions?: unknown;
   concurrency?: unknown;
   secrets?: unknown;
-  steps?: { name?: string; id?: string; if?: string; run?: string; uses?: string; env?: unknown }[];
+  steps?: {
+    name?: string;
+    id?: string;
+    if?: string;
+    run?: string;
+    uses?: string;
+    env?: Record<string, string>;
+  }[];
 }
 interface Document {
   on: Record<string, unknown>;
@@ -41,9 +48,16 @@ const fromScan = (main: string): string =>
   `${main} && github.workflow_ref == 'cdeust/architect-os/.github/workflows/${SCAN}@refs/heads/main'`;
 
 const READ = "steps.due.outputs.read == 'true'";
+const ASKED = "inputs.none == 'false'";
+/** The second session is asked only when the first one found something: a workflow input of type string. */
+const NONE = {
+  description: 'Whether the first session found nothing, true or false',
+  type: 'string',
+  required: true,
+};
 /**
  * GitHub starts a run again for 30 days, without the job that chose the part. So each job of a model first asks whether
- * another run read the part since, reads nothing then, and says so to the job after it. No condition skips the question.
+ * the part is still to read, reads nothing if not, and says so to the job after it. No condition skips the question.
  */
 function assertAdmitted(job: Job): void {
   const steps = job.steps ?? [];
@@ -128,6 +142,7 @@ export function checkScanPart(doc: Document, main: string): void {
   assert.deepEqual(scan.outputs, {
     read: '${{ steps.due.outputs.read }}',
     candidates: `\${{ ${ANSWER} }}`,
+    none: '${{ steps.pack.outputs.none }}',
     left: '${{ steps.pack.outputs.left }}',
   });
   assert.deepEqual(
@@ -138,7 +153,7 @@ export function checkScanPart(doc: Document, main: string): void {
       if: "needs.scan.outputs.read == 'true'",
       permissions: { actions: 'read', contents: 'read', 'security-events': 'write' },
       uses: callOf(SCAN_REPORT),
-      with: PASSED,
+      with: { ...PASSED, none: '${{ needs.scan.outputs.none }}' },
       secrets: { CANDIDATES, CLAUDE_CODE_OAUTH_TOKEN: TOKEN },
     },
   );
@@ -156,9 +171,11 @@ export function checkScanPart(doc: Document, main: string): void {
     // The path of the file the action wrote, for the step that packs what it holds, is no text of it.
     [
       ANSWER,
+      'steps.pack.outputs.none',
       'steps.pack.outputs.left',
       'steps.scan.outputs.execution_file',
       report!.if,
+      'needs.scan.outputs.none',
       'needs.scan.outputs.candidates',
       again!.if,
     ],
@@ -175,7 +192,7 @@ export function checkScanPart(doc: Document, main: string): void {
 export function checkScanReport(doc: Document, main: string): void {
   assert.deepEqual(doc.on, {
     workflow_call: {
-      inputs: INPUTS,
+      inputs: { ...INPUTS, none: NONE },
       secrets: { CANDIDATES: { required: true }, CLAUDE_CODE_OAUTH_TOKEN: { required: true } },
       outputs: {
         alerts: {
@@ -194,6 +211,11 @@ export function checkScanReport(doc: Document, main: string): void {
   assert.equal(validate?.if, fromScan(main), 'another workflow may ask for the report');
   assert.deepEqual([validate.name, publish?.name, publish?.needs], ['Validate', 'Publish', 'validate']);
   assertAdmitted(validate);
+  const [session, judged] = ['validation', 'judge'].map((id) =>
+    validate.steps?.find((step) => step.id === id),
+  );
+  assert.ok(session?.if?.startsWith(`${READ} && ${ASKED}`), 'the second session is asked about nothing');
+  assert.equal(judged?.env?.['NONE'], '${{ inputs.none }}', 'an answer nobody asked for is waited for');
   assert.deepEqual(validate.outputs, {
     read: '${{ steps.due.outputs.read }}',
     verdicts: '${{ steps.judge.outputs.verdicts }}',
@@ -238,7 +260,12 @@ export const SCAN_BREAKS: Record<string, (yaml: string) => string> = {
   'whose rerun of all its jobs may read an old commit': (yaml) =>
     at(yaml, 'if: github.run_attempt > 1', 'if: github.run_attempt > 2'),
   'that asks the model again though another run read the part': (yaml) =>
-    at(yaml, `          ${READ}\n          && steps`, '          steps'),
+    yaml.includes(ASKED)
+      ? at(yaml, `${READ} && ${ASKED}`, ASKED)
+      : at(yaml, `          ${READ}\n          && steps`, '          steps'),
+  'that asks the second session about nothing': (yaml) => at(yaml, ` && ${ASKED}`, ''),
+  'that waits for an answer when there is nothing to judge': (yaml) =>
+    at(yaml, '          NONE: ${{ inputs.none }}\n', ''),
   'that may leave out the question whether another run read the part': (yaml) =>
     at(yaml, '        id: due\n', '        id: due\n        if: github.run_attempt > 1\n'),
   'that publishes without a verdict': (yaml) =>

@@ -18,6 +18,10 @@ on:
       list:
         type: string
         required: true
+      none:
+        description: Whether the first session found nothing, true or false
+        type: string
+        required: true
     secrets:
       CANDIDATES:
         required: true
@@ -68,9 +72,9 @@ jobs:
         with:
           name: ${{ inputs.list }}
           path: ${{ runner.temp }}/scan
-      # A run can be started again for thirty days without its first job, which had
-      # chosen the part. The model is asked again only when no other run read the part since: the candidates are then old.
-      - name: Ask whether another run read the part since
+      # A run can be started again for thirty days without its first job, which had chosen the part. The model is asked
+      # again only when main has not moved and no other run read the part since: the candidates are then old.
+      - name: Ask whether the part is still to read
         id: due
         env:
           GH_TOKEN: ${{ github.token }}
@@ -117,10 +121,11 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           bwrap --version
           bwrap --unshare-user --unshare-pid --ro-bind / / --proc /proc true
+      # With nothing to judge, the list of the verdicts is empty and no model is asked.
       - name: Ask Claude to prove each finding wrong
         id: validation
         if: >-
-          steps.due.outputs.read == 'true'
+          steps.due.outputs.read == 'true' && inputs.none == 'false'
           && steps.settings.outcome == 'success' && steps.bubblewrap.outcome == 'success'
         uses: anthropics/claude-code-action@92108e372b32161ccd627db3f850fe4b36e58a10 # main of 2026-12-21, Claude Code 2.1.354; no release tag holds it yet
         env:
@@ -142,7 +147,6 @@ jobs:
             - refuted: you found what stops it, or an exclusion or a precedent covers it.
             - unproven: you could not follow it to its end.
             - confidence: how sure you are of the verdict, from 0 to 1.
-            An empty list of candidates has an empty list of verdicts.
           claude_args: |
             --strict-mcp-config
             --permission-mode default
@@ -155,16 +159,20 @@ jobs:
         if: steps.due.outputs.read == 'true'
         env:
           ANSWER: ${{ steps.validation.outputs.execution_file }}
+          NONE: ${{ inputs.none }}
         run: python3 -I .github/claude-scan/report.py judge
 
   # The only job that writes: no model, and a script of the commit of the run that trusts neither answer. Started again
-  # alone, it asks no model and gives the same alerts.
+  # alone, it asks no model and gives the same alerts, or sends nothing when the area was published at a later commit.
   publish:
     name: Publish
     needs: validate
     if: needs.validate.outputs.read == 'true'
     runs-on: ubuntu-24.04
+    # A limit of GitHub lasts an hour at most, and is waited for ("Rate limits for the REST API", docs.github.com).
+    timeout-minutes: 120
     permissions:
+      actions: read # whether an earlier reading left its alerts in the queue of the owner
       contents: read
       security-events: write # the alerts of code scanning
     outputs:

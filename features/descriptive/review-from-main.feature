@@ -170,6 +170,8 @@ Feature: the Claude reviews run from the files of the default branch
       | codebase-scan-report.yml   | that asks the model again though another run read the part |
       | codebase-scan-report.yml   | that may leave out the question whether another run read the part |
       | codebase-scan-report.yml   | that publishes without a verdict                        |
+      | codebase-scan-report.yml   | that asks the second session about nothing              |
+      | codebase-scan-report.yml   | that waits for an answer when there is nothing to judge |
       | pull-request-delivery.yml  | that exposes the delivery key to the shell              |
       | pull-request-delivery.yml  | that grants content writes to the stage App             |
       | pull-request-delivery.yml  | that covers every installed repository                  |
