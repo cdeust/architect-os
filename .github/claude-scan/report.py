@@ -275,8 +275,10 @@ def fingerprint(file: str, quote: str, category: str, taken: set[str]) -> str:
 
 
 def said(text: str) -> str:
-    """A text of the model as an alert may carry it: what a person sees, with no credential in it."""
-    return review.CREDENTIAL.sub("[credential]", " ".join(review.visible(text).split()))
+    """A text of the model as an alert may carry it: what a person sees, with no credential in it and no link."""
+    seen = review.CREDENTIAL.sub("[credential]", " ".join(review.visible(text).split()))
+    # source: SARIF 2.1.0, §3.11.6: `[text](destination)` is a link in a message. The two halves are kept apart.
+    return seen.replace("](", "] (")
 
 
 def published(text: str) -> tuple[str, str, str, str]:
@@ -587,6 +589,9 @@ class Forge:
                 raw = "Accept: application/vnd.github.raw+json"
                 sha = held["commit_sha"]
                 sarif = self.ask(f"code-scanning/analyses/{held['id']}", "-H", "Accept: application/sarif+json")
+                if sarif is None:
+                    # Without it, the upload would close every alert of the area.
+                    raise Unavailable("the analysis before is not on GitHub")
                 return sarif, lambda file: lines_of(self.text(at(file, sha), "-H", raw) or ""), sha
         return None, lambda file: [], None
 

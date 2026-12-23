@@ -39,12 +39,14 @@ export interface Waiting {
   readonly decide: Decide;
 }
 
-/** What GitHub answered in place of a body; undefined when nothing came that could be read. */
+/** What GitHub answered in place of a body. */
 interface Refused {
   readonly status: number;
   readonly headers: Headers;
   readonly text: string;
 }
+/** What one request gave: a body, or how to name its absence, with the refusal unless nothing came that could be read. */
+type Answer = { readonly body: unknown } | { readonly said: string; readonly refused?: Refused };
 const SILENCE = { status: 0, headers: new Headers() };
 
 /** How long one call still waits for GitHub. */
@@ -237,15 +239,14 @@ export class GithubCi implements CiRuns {
     const patience = this.waiting && new Patience(this.waiting);
     for (;;) {
       const answer = await this.ask(path);
-      if (answer && 'body' in answer) return answer.body;
-      const ms = patience?.pause(answer);
-      if (ms === undefined)
-        throw new BandsRefusal('METRIC_UNREAD', answer ? `status ${answer.status}` : 'network');
+      if ('body' in answer) return answer.body;
+      const ms = patience?.pause(answer.refused);
+      if (ms === undefined) throw new BandsRefusal('METRIC_UNREAD', answer.said);
       await this.waiting!.wait(ms);
     }
   }
 
-  private async ask(path: string): Promise<{ readonly body: unknown } | Refused | undefined> {
+  private async ask(path: string): Promise<Answer> {
     try {
       const response = await this.fetchFn(REPOSITORY + path, {
         redirect: 'error',
@@ -256,12 +257,13 @@ export class GithubCi implements CiRuns {
         },
         signal: AbortSignal.timeout(this.timeoutMs),
       });
-      if (response.status === 200) return { body: await response.json() };
+      const { status, headers } = response;
+      if (status === 200) return { body: await response.json() };
       // The message is read to know a limit from a refusal, and is not repeated.
-      return { status: response.status, headers: response.headers, text: await response.text() };
+      return { said: `status ${status}`, refused: { status, headers, text: await response.text() } };
     } catch {
       // The text of the error is not kept: it can carry the address and what the network answered.
-      return undefined;
+      return { said: 'network' };
     }
   }
 }

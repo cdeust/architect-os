@@ -107,10 +107,17 @@ Feature: the script that turns what a scan found into code scanning alerts
       | nothing   | nothing   |
       | one flaw  | something |
 
-  Scenario: a text of the model reaches the alert without a credential and without a character nobody sees
+  Scenario Outline: a text of the model reaches the alert as text: <case>
     Given an area whose file "src/run.py" holds "eval(name)"
-    When the scan describes its finding with a credential, a line break and a character nobody sees
-    Then the message of its alert shows "[credential]" in the place of the credential, on one line
+    When the scan describes its finding with <case>
+    Then the message of its alert starts with "<message>"
+
+    Examples:
+      | case                                                      | message                                                 |
+      | a credential, a line break and a character nobody sees    | The key [credential] is sent.                           |
+      | a link                                                    | See [the fix] (https://example.com/fix).                |
+      | a link whose two halves a character nobody sees separates | See [the fix] (https://example.com/fix).                |
+      | a link whose text is a credential                         | See [the [credential]] (https://example.com/fix).       |
 
   Scenario Outline: an answer of a model is refused whole when it is <case>
     Given an area whose file "src/run.py" holds "eval(name)"
@@ -347,6 +354,7 @@ Feature: the script that turns what a scan found into code scanning alerts
     Examples:
       | case                                      | said                                                    |
       | GitHub refuses the token                  | unavailable: GitHub refused a call to analyses          |
+      | GitHub lists an analysis it has not       | unavailable: the analysis before is not on GitHub       |
       | GitHub refuses the analysis               | unavailable: GitHub refused a call to sarifs            |
       | GitHub cannot process the analysis        | unavailable: GitHub could not process the analysis      |
       | GitHub answers another shape              | unavailable: an answer has another shape                |

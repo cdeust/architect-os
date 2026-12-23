@@ -315,23 +315,24 @@ Then(
 );
 
 const CREDENTIAL = 'ghp_' + 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8';
-When(
-  'the scan describes its finding with a credential, a line break and a character nobody sees',
-  function () {
-    const description = `The key ${CREDENTIAL} is\nsent\u200b.`;
-    report(sceneOf(this), 'sarif', [finding({ description })], [verdict()]);
-  },
-);
-Then(
-  'the message of its alert shows {string} in the place of the credential, on one line',
-  function (mark: string) {
-    const { ran } = sceneOf(this);
-    const { text } = made(sceneOf(this)).alerts[0]!.message;
-    assert.ok(!ran.stdout.includes(CREDENTIAL));
-    assert.ok(text.startsWith(`The key ${mark} is sent`), text);
-    assert.doesNotMatch(text, /[\n\u200b]/);
-  },
-);
+const DESCRIPTIONS: Record<string, string> = {
+  'a credential, a line break and a character nobody sees': `The key ${CREDENTIAL} is\nsent\u200b.`,
+  'a link': 'See [the fix](https://example.com/fix).',
+  'a link whose two halves a character nobody sees separates':
+    'See [the fix]\u200b(https://example.com/fix).',
+  'a link whose text is a credential': `See [the ${CREDENTIAL}](https://example.com/fix).`,
+};
+When('the scan describes its finding with {}', function (what: string) {
+  const description = DESCRIPTIONS[what];
+  assert.ok(description !== undefined, `no description with "${what}"`);
+  report(sceneOf(this), 'sarif', [finding({ description })], [verdict()]);
+});
+Then('the message of its alert starts with {string}', function (message: string) {
+  const { ran } = sceneOf(this);
+  const { text } = made(sceneOf(this)).alerts[0]!.message;
+  assert.ok(!ran.stdout.includes(CREDENTIAL));
+  assert.ok(text.startsWith(`${message} Exploit scenario: `), text);
+});
 
 /** The file where the action writes the messages of a session: its answer is in the last one. */
 const answered = (scene: Scene, answer: unknown): Record<string, string> => {
@@ -718,6 +719,10 @@ const FORGES: Record<string, (scene: Scene) => Record<string, Answer[]>> = {
   'GitHub refuses the token': () => ({
     ...first,
     'code-scanning/analyses': [{ status: 403, body: `Forbidden ${TOKEN}` }],
+  }),
+  'GitHub lists an analysis it has not': (scene) => ({
+    ...withEarlier(scene),
+    'code-scanning/analyses/3': [NOT_FOUND],
   }),
   'GitHub refuses the analysis': () => ({
     ...first,
