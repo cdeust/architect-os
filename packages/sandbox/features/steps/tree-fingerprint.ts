@@ -18,12 +18,13 @@ import { machineIndependentGitEnvironment } from '../../src/git-closed.js';
 import { checkoutIsClean, firstGitlinkPath, visibleNestedMarker } from '../../src/git-worktree.js';
 import {
   fingerprintTree,
+  fingerprintWork,
   hostGit,
   writeTreeFingerprint,
   type TreeFingerprint,
 } from '../../src/tree-fingerprint.js';
 import { commitDistinctIgnorePaths, gitBytesInFixture, gitInFixture } from '../git-fixture.js';
-import { Given, ROOT, Then, When } from './helpers.js';
+import { Given, ROOT, Then, When, stored } from './helpers.js';
 import { withInput } from '../../src/child-input.js';
 
 // Where throwaway directories go, whatever TMPDIR a scenario sets for the fingerprint.
@@ -430,6 +431,32 @@ Then('the two fingerprints are the same', function () {
   const { results } = fp(this);
   assert.equal(results.length, 2);
   assert.deepEqual(results[0], results[1]);
+});
+
+When('I take the tree of the work of the repository', function () {
+  const trees = (this.state['workTrees'] ??= []) as string[];
+  trees.push(fingerprintWork(fp(this).directory));
+});
+
+When('the changes of the repository are committed', function () {
+  const { directory } = fp(this);
+  git(directory, 'add', '-A');
+  git(directory, 'commit', '-q', '-m', 'the folder of a pass');
+});
+
+Then(
+  /^the trees of the work are the same, and the first (is|is not) the tree of HEAD$/,
+  function (head: string) {
+    const trees = stored<string[]>(this, 'workTrees');
+    assert.equal(trees.length, 2);
+    assert.equal(trees[0], trees[1]);
+    assert.equal(trees[0] === git(fp(this).directory, 'rev-parse', 'HEAD^{tree}'), head === 'is');
+  },
+);
+
+Then('the last tree of the work is another one', function () {
+  const trees = stored<string[]>(this, 'workTrees');
+  assert.notEqual(trees.at(-1), trees.at(-2));
 });
 
 Then('the two fingerprints have two different trees', function () {

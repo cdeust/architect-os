@@ -242,6 +242,10 @@ Feature: the code tool of 1a.0, composed from code.json (host side, fake runner,
   Scenario: the real timer fires after its delay and the function it returns cancels it
     Then the real timer fires after its delay, and not once cancelled
 
+  Scenario: a limit longer than the platform can wait for is waited for, and does not fire at once
+    Node arms a delay above 2147483647 ms after 1 ms: an operator limit of a month would end the session at its start.
+    Then the real timer waits 90 days in waits the platform accepts, fires once at the end, and is cancelled during its last wait
+
   Scenario: in api-key scheme, the session passes x-api-key to the proxy
     Given a code tool session with the session token "tok" and the arguments "-p hi"
     And the session uses the "x-api-key" scheme

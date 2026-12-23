@@ -87,6 +87,7 @@ function makeRefusedRecord(
     startedAt: '2026-12-06T20:00:00.000Z',
     tree,
     inputs: Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, hash(v)])),
+    work: { before: '1'.repeat(40), after: '2'.repeat(40) },
     ...(admissionSha === undefined ? {} : { admission_sha256: admissionSha }),
     launcher: { 'code.json': hash('code') },
     sessions: [
@@ -141,7 +142,10 @@ function writePublishedAndRetained(
   stepName: string,
   inputs: Record<string, string>,
   admissionSha: string,
-  verdictReason = 'Missing edge case check.',
+  refusal: { reason: string; quoted: readonly string[] } = {
+    reason: 'Missing edge case check.',
+    quoted: ['export const x = 1;'],
+  },
 ) {
   const tree = fingerprintTree(worktree);
   const published = join(worktree, 'steps', stepName);
@@ -159,21 +163,21 @@ function writePublishedAndRetained(
   });
   privateJson(join(retained, 'review.quality.verdict.json'), {
     verdict: 'request_changes',
-    findings: [
-      {
-        level: 'rule',
-        file: 'src/index.ts',
-        line: 1,
-        quote: 'export const x = 1;',
-        reason: verdictReason,
-      },
-    ],
+    findings: refusal.quoted.map((quote) => ({
+      level: 'rule',
+      file: 'src/index.ts',
+      line: 1,
+      quote,
+      reason: refusal.reason,
+    })),
     not_checked: [],
-    criteria: [{ id: 'AC-001', status: 'unmet', evidence: [], reason: verdictReason }],
+    criteria: [{ id: 'AC-001', status: 'unmet', evidence: [], reason: refusal.reason }],
     claims: [],
   });
+  const recorded = makeRefusedRecord(stepName, inputs, tree, admissionSha);
   const record = {
-    ...makeRefusedRecord(stepName, inputs, tree, admissionSha),
+    ...recorded,
+    reviews: recorded.reviews.map((review) => ({ ...review, findings: refusal.quoted.length })),
     kept: {
       run: runId,
       files: Object.fromEntries(
@@ -423,7 +427,7 @@ function refusedFirstPass(
   } satisfies NextIssuance;
 }
 
-const prepareRefusedStep = (version: 1 | 2, verdictReason?: () => string, before282 = false) =>
+const prepareRefusedStep = (version: 1 | 2, reason?: () => string, before282 = false) =>
   function (this: SandboxWorld, nextName: string) {
     const admitted = admitFirstPass(this, version, 'delivery', {
       build: { model: 'claude-sonnet-5-5', effort: 'medium', limitSeconds: 600 },
@@ -446,7 +450,7 @@ const prepareRefusedStep = (version: 1 | 2, verdictReason?: () => string, before
       'delivery',
       first.files,
       first.receipt.approved_sha256,
-      verdictReason?.(),
+      reason && { reason: reason(), quoted: ['export const x = 1;'] },
     );
     const nextFolder = join(first.root, 'intake', nextName);
     runStepNextFixture(first.env, published, retained, nextFolder);
@@ -1073,7 +1077,8 @@ When(
       prevName,
       inputs,
       item.issued.approved_sha256,
-      'Second pass still missing edge case.',
+      // The finding of the first pass is lifted and the criterion stays unmet: one refusal less (journal, §427).
+      { reason: 'Second pass still missing edge case.', quoted: [] },
     );
     const nextFolder = join(item.root, 'intake', nextName);
     runStepNextFixture(item.env, published, retained, nextFolder);

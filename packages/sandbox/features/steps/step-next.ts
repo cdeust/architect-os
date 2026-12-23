@@ -134,9 +134,21 @@ Then(
   'the published step.json of {string} names the pass {int} after {string} and the hash of its record',
   function (name: string, pass: number, after: string) {
     const { published } = playedStep(this);
-    const step = JSON.parse(published.get(name)!['step.json']!) as { pass: unknown };
+    const step = JSON.parse(published.get(name)!['step.json']!) as {
+      pass: { refused: { step: string; open: number }[] };
+    };
     const record = readFileSync(join(next(this).places.published, 'record.json'), 'utf8');
-    assert.deepEqual(step.pass, { number: pass, after, record_sha256: sha256(record) });
+    const { refused, ...rest } = step.pass;
+    assert.deepEqual(rest, {
+      number: pass,
+      after,
+      record_sha256: sha256(record),
+      brief_bytes: Buffer.byteLength('Build the thing.\n'),
+    });
+    assert.deepEqual(
+      refused.map(({ step: name, open }) => [name, open]),
+      [[after, 1]],
+    );
   },
 );
 

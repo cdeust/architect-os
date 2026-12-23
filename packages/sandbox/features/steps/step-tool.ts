@@ -718,6 +718,8 @@ const start = (s: Step, args: string): Promise<void> => {
       // The first is the one the scenario gives; the one after the publication is the tree the folder made.
       return s.fingerprints === 1 ? s.fingerprint : s.repository.snapshot();
     },
+    // The tree of the work: one before any build, another once a build ran.
+    work: () => (s.calls.some(({ tool }) => tool === 'code.json') ? '2' : '1').repeat(40),
     readLauncher: launcherFile(s),
     planForm: () => {
       if (s.formRefusal !== undefined) throw s.formRefusal;

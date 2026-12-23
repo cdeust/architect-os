@@ -138,30 +138,41 @@ const AT_LINE = {
   base: say`, at this line of the commit the build started from, not in the worktree it left:`,
 };
 
-function findings(source: ReportSource, name: string, verdict: ReviewVerdict): PageLine[] {
+/** Whether the host replayed the scenario a finding cites: it does, in their order, up to what the step file allows. */
+const REPLAYED = {
+  yes: say`  The scenario it says fails, which the host replayed and saw fail:`,
+  no: say`  The scenario it says fails, which the host did not replay, past the replays the step allows a review:`,
+};
+
+function findings(source: ReportSource, verdict: ReviewVerdict, unplayed: number): PageLine[] {
   if (verdict.findings.length === 0) return host([say`No finding.`]);
+  const cited = verdict.findings.filter(({ scenario }) => scenario !== undefined);
+  const left = new Set(cited.slice(cited.length - unplayed));
   return [
     ...host([say`Its findings (${verdict.findings.length}):`]),
-    ...verdict.findings.flatMap(({ level, file, line, quote, reason, scenario }) => [
-      ...host([
-        say``,
-        say`- ${LEVEL[level]}${AT_LINE[atBase(source, { file, line, quote }) ? 'base' : 'built']}`,
-        say``,
-      ]),
-      ...textBlock(file + ':' + line + (quote === '' ? '' : '\n' + quote), '  '),
-      ...host([say``, say`  Its reason:`, say``]),
-      ...textBlock(reason, '  '),
-      ...(scenario === undefined
-        ? []
-        : [
-            ...host([say``, say`  The scenario it says fails, which the host replayed and saw fail:`, say``]),
-            ...textBlock(scenario.file + ':' + scenario.line + '\n' + scenario.step, '  '),
-          ]),
-    ]),
+    ...verdict.findings.flatMap((finding) => {
+      const { level, file, line, quote, reason, scenario } = finding;
+      return [
+        ...host([
+          say``,
+          say`- ${LEVEL[level]}${AT_LINE[atBase(source, { file, line, quote }) ? 'base' : 'built']}`,
+          say``,
+        ]),
+        ...textBlock(file + ':' + line + (quote === '' ? '' : '\n' + quote), '  '),
+        ...host([say``, say`  Its reason:`, say``]),
+        ...textBlock(reason, '  '),
+        ...(scenario === undefined
+          ? []
+          : [
+              ...host([say``, REPLAYED[left.has(finding) ? 'no' : 'yes'], say``]),
+              ...textBlock(scenario.file + ':' + scenario.line + '\n' + scenario.step, '  '),
+            ]),
+      ];
+    }),
   ];
 }
 
-function review(source: ReportSource, { name, dimension, verdict }: Review): PageLine[] {
+function review(source: ReportSource, { name, dimension, verdict, unplayed = 0 }: Review): PageLine[] {
   const ran = source.record.sessions.find((entry) => entry.role === 'review' && entry.name === name)!;
   const kept = source.verdicts[name]!;
   const on = dimension === undefined ? say`on every dimension` : say`on the dimension ${codeSpan(dimension)}`;
@@ -175,7 +186,7 @@ function review(source: ReportSource, { name, dimension, verdict }: Review): Pag
     ];
   return [
     ...host([head, say``]),
-    ...findings(source, name, kept),
+    ...findings(source, kept, unplayed),
     ...host([say``]),
     ...(kept.not_checked.length
       ? [

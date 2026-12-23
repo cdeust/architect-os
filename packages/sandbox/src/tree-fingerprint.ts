@@ -101,7 +101,12 @@ function throwawayObjects(
   return { GIT_OBJECT_DIRECTORY: objects, GIT_ALTERNATE_OBJECT_DIRECTORIES: store };
 }
 
-function computeFingerprint(worktree: string, timeoutMs: number, writeObjects: boolean): TreeFingerprint {
+function computeFingerprint(
+  worktree: string,
+  timeoutMs: number,
+  writeObjects: boolean,
+  leftOut: readonly string[] = [],
+): TreeFingerprint {
   const host = machineIndependentGitEnvironment();
   const commit = gitHash(worktree, ['rev-parse', 'HEAD'], host, timeoutMs);
   const folder = mkdtempSync(join(tmpdir(), 'aos-tree-'));
@@ -128,6 +133,13 @@ function computeFingerprint(worktree: string, timeoutMs: number, writeObjects: b
           : "l'empreinte de l'arbre a échoué : dépôt imbriqué dans l'arbre, sous un dossier qu'écarte un fichier d'exclusion suivi qui n'est plus celui enregistré : ses règles ne sont pas appliquées",
       );
     git(worktree, ['add', '-A'], env, timeoutMs);
+    if (leftOut.length > 0)
+      git(
+        worktree,
+        ['rm', '-r', '-f', '-q', '--cached', '--ignore-unmatch', '--', ...leftOut],
+        env,
+        timeoutMs,
+      );
     const tree = gitHash(worktree, ['write-tree'], env, timeoutMs);
     const committed = gitHash(worktree, ['rev-parse', 'HEAD^{tree}'], host, timeoutMs);
     return { commit, tree, clean: tree === committed };
@@ -142,6 +154,14 @@ function computeFingerprint(worktree: string, timeoutMs: number, writeObjects: b
  */
 export function fingerprintTree(worktree: string, timeoutMs = 60_000): TreeFingerprint {
   return computeFingerprint(worktree, timeoutMs, false);
+}
+
+/**
+ * L'arbre de `worktree` sans son dossier `steps/`, où l'hôte publie le dossier de chaque passe : ce que la construction
+ * a fait, qu'une passe d'avant ait publié ou non. Deux passes qui laissent le même travail ont le même arbre.
+ */
+export function fingerprintWork(worktree: string, timeoutMs = 60_000): string {
+  return computeFingerprint(worktree, timeoutMs, false, ['steps']).tree;
 }
 
 /**

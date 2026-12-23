@@ -7,7 +7,7 @@ import { ticketsSchema } from '@architect-os/contracts';
 import { reviewDimensionSchema } from './review-rubric.js';
 import { codexModelSchema, type StepFile } from './step-file.js';
 import { skillNameSchema } from './target-skills.js';
-import { freshInputsMax, freshInputId, freshReasons, type FreshInputOutcome } from './fresh-inputs.js';
+import { freshInputId, freshReasons, type FreshInputOutcome } from './fresh-inputs.js';
 import type { TreeFingerprint } from './tree-fingerprint.js';
 import { cacheReadShare, type ModelTokens } from './measure.js';
 import { keptFiles } from './kept-files.js';
@@ -61,7 +61,7 @@ export function stepRecordSchema() {
   const digest = () => z.string().regex(/^[0-9a-f]{64}$/);
   const seconds = () => z.number().int().min(0);
   const count = () => z.number().int().min(0);
-  const ids = () => z.array(z.string().regex(/^E-\d{4}$/)).max(6);
+  const ids = () => z.array(z.string().regex(/^E-\d{4,}$/));
   const record = z.strictObject({
     step: z.string().regex(stepName()),
     startedAt: z.iso.datetime(),
@@ -71,13 +71,17 @@ export function stepRecordSchema() {
     tickets: ticketsSchema().optional(),
     // Candidate Git tree before the host adds the Step folder. Bound checks only.
     checked_tree: commit().optional(),
+    // L'arbre du worktree sans `steps/`, où l'hôte publie, pris avant toute session puis après la construction
+    // (`fingerprintWork`) : égaux, la passe n'a rien changé et aucune relance ne la suit (`refusal-items.ts`). Absent
+    // des enregistrements publiés avant lui (journal §427).
+    work: z.strictObject({ before: commit(), after: commit() }).optional(),
     // Les écarts que la construction a déclarés (`src/build-claims.ts`), absent quand son rapport n'en porte aucun
     // bloc : un bloc refusé (`valid` faux) n'en donne aucun ; sinon l'identifiant que l'hôte a donné à chacun, dans
     // l'ordre, et l'empreinte de la ligne que les revues ont reçue. Jamais leur texte.
     claims: z
       .strictObject({
         valid: z.boolean(),
-        given: z.array(z.strictObject({ id: z.string(), sha256: digest() })).max(20),
+        given: z.array(z.strictObject({ id: z.string(), sha256: digest() })),
       })
       .optional(),
     admission_sha256: digest().optional(),
@@ -102,10 +106,7 @@ export function stepRecordSchema() {
         z.literal('none'),
         z.strictObject({
           commit: commit(),
-          skills: z
-            .array(z.strictObject({ name: skillNameSchema(), sha256: digest() }))
-            .min(1)
-            .max(8),
+          skills: z.array(z.strictObject({ name: skillNameSchema(), sha256: digest() })).min(1),
         }),
       ])
       .optional(),
@@ -206,7 +207,7 @@ export function stepRecordSchema() {
             'FRESH_VALIDATOR_STOPPED',
           ]),
         ),
-        // L'identifiant d'une entrée est sa place : `fresh-1`, `fresh-2`, … dans l'ordre, seize au plus.
+        // L'identifiant d'une entrée est sa place : `fresh-1`, `fresh-2`, … dans l'ordre.
         inputs: z
           .array(
             z.strictObject({
@@ -215,7 +216,6 @@ export function stepRecordSchema() {
               durationSeconds: seconds(),
             }),
           )
-          .max(freshInputsMax())
           .refine((inputs) => inputs.every(({ id }, index) => id === freshInputId(index))),
       })
       .optional(),
@@ -238,6 +238,9 @@ export function stepRecordSchema() {
             })
             .optional(),
           scenarios: seconds().optional(),
+          // Combien de constats citent un scénario que l'hôte n'a pas rejoué, au-delà de `maxPerReview` ; absent quand
+          // tous l'ont été.
+          unplayed: seconds().min(1).optional(),
           // Le statut de chaque critère d'acceptation qu'un verdict valide a rendu (R2) ; absent sans critère.
           criteria: z
             .array(
@@ -262,14 +265,16 @@ export function stepRecordSchema() {
         .refine(
           // Les comptes par niveau sont ceux des constats : leur somme est `findings`, et un scénario cité est celui
           // d'un constat. Ils vont avec la dimension, et seulement avec un verdict valide.
-          ({ dimension, verdict, findings, levels, scenarios }) =>
+          ({ dimension, verdict, findings, levels, scenarios, unplayed = 0 }) =>
             levels === undefined
-              ? scenarios === undefined && (dimension === undefined || verdict === 'invalid')
+              ? scenarios === undefined &&
+                unplayed <= (verdict === 'invalid' ? 0 : findings) &&
+                (dimension === undefined || verdict === 'invalid')
               : dimension !== undefined &&
                 verdict !== 'invalid' &&
-                // Stryker disable next-line ConditionalExpression: équivalent: un compte absent rend `scenarios <= findings` faux à la ligne suivante.
+                // Stryker disable next-line ConditionalExpression: équivalent: un compte absent rend `scenarios + unplayed <= findings` faux à la ligne suivante.
                 scenarios !== undefined &&
-                scenarios <= findings &&
+                scenarios + unplayed <= findings &&
                 Object.values(levels).reduce((sum, count) => sum + count, 0) === findings,
         ),
     ),
@@ -469,6 +474,7 @@ export interface RecordParts {
   inputs: Readonly<Record<string, string>>;
   tickets?: StepFile['tickets'];
   checked_tree?: string;
+  work?: StepRecord['work'];
   claims?: StepRecord['claims'];
   /** Le commit de la destination et l'empreinte de sa politique de revue, `"none"` sans politique. */
   reviewPolicy?: StepRecord['reviewPolicy'];
@@ -501,6 +507,7 @@ export function buildRecord(parts: RecordParts): StepRecord {
     inputs: digests(parts.inputs),
     ...(parts.tickets ? { tickets: parts.tickets } : {}),
     ...(parts.checked_tree === undefined ? {} : { checked_tree: parts.checked_tree }),
+    ...(parts.work === undefined ? {} : { work: parts.work }),
     ...(parts.claims ? { claims: parts.claims } : {}),
     ...(parts.reviewPolicy ? { reviewPolicy: parts.reviewPolicy } : {}),
     ...(parts.targetSkills ? { targetSkills: parts.targetSkills } : {}),

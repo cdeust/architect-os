@@ -325,6 +325,12 @@ Then('the step replay is the one of the copy', function () {
   assert.deepEqual(stored<StepFile>(this, 'step').replay, stored<Record<string, any>>(this, 'raw')['replay']);
 });
 
+Then('the step file keeps what the copy holds', function () {
+  const step = stored<Record<string, unknown>>(this, 'step');
+  for (const [key, value] of Object.entries(stored<Record<string, unknown>>(this, 'raw')))
+    assert.deepEqual(step[key], value, key);
+});
+
 Then('the step reviews have the dimensions {string}', function (dimensions: string) {
   assert.deepEqual(
     stored<StepFile>(this, 'step').reviews.map(({ dimension }) => dimension ?? 'none'),

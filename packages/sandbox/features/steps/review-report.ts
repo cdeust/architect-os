@@ -260,7 +260,7 @@ Then('the host receives each verdict the page shows, against the worktree its li
       );
     assert.equal(refused, undefined, name);
     based.push(...baseLines(kept, { built: read, base }));
-    assert.ok(!('refused' in findingsReplays(kept, context, 1)), name);
+    assert.ok(!('refused' in findingsReplays(kept, context)), name);
   }
   // The lines the page says the host found before the build are those the host finds there, and no other.
   assert.deepEqual(shown.based, based);

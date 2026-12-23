@@ -233,7 +233,7 @@ if (scriptName === 'step') {
   }
   const retainedDir = path.join(process.env.ARCHITECT_OS_RUNTIME_ROOT, 'state', 'steps', runId, stepName);
   fs.mkdirSync(retainedDir, { recursive: true });
-  if (mode.startsWith('relaunch-pass-2') && !stepName.endsWith('-p2')) {
+  if ((mode.startsWith('relaunch-pass-2') && !stepName.endsWith('-p2')) || (mode === 'relaunch-pass-12' && !stepName.endsWith('-p12'))) {
     fs.writeFileSync(recordAbs, JSON.stringify({ outcome: 'refused', kept: { run: runId, files: {} } }));
     process.stdout.write(JSON.stringify({
       outcome: 'refused',
@@ -243,7 +243,7 @@ if (scriptName === 'step') {
     }) + '\\n');
     process.exit(1);
   }
-  if (mode === 'relaunch-exhausted') {
+  if (mode.startsWith('relaunch-STEP_NEXT_')) {
     fs.writeFileSync(recordAbs, JSON.stringify({ outcome: 'refused', kept: { run: runId, files: {} } }));
     process.stdout.write(JSON.stringify({
       outcome: 'refused',
@@ -266,8 +266,8 @@ if (scriptName === 'step') {
   process.exit(0);
 }
 if (scriptName === 'step:next') {
-  if (mode === 'relaunch-exhausted') {
-    process.stderr.write('architect-os step:next: STEP_NEXT_PASSES_EXHAUSTED\\n');
+  if (mode.startsWith('relaunch-STEP_NEXT_')) {
+    process.stderr.write('architect-os step:next: ' + mode.slice('relaunch-'.length) + '\\n');
     process.exit(2);
   }
   if (mode === 'relaunch-pass-2-null-prepared') { process.stdout.write('null\\n'); process.exit(0); }
@@ -276,7 +276,7 @@ if (scriptName === 'step:next') {
   process.stdout.write(JSON.stringify({
     status: mode === 'relaunch-pass-2-not-written' ? 'unknown' : 'written',
     step: path.basename(nextFolder),
-    pass: mode === 'relaunch-pass-2-wrong-pass' ? 3 : 2,
+    pass: mode === 'relaunch-pass-2-wrong-pass' ? 3 : Number(path.basename(nextFolder).split('-p')[1]),
     after: path.basename(subArgs[0]),
     folder: mode === 'relaunch-pass-2-wrong-folder' ? '/tmp/other' : nextFolder,
   }) + '\\n');
@@ -441,11 +441,14 @@ Given('a stubbed Architect OS deliver workspace where pass 1 is refused and pass
   this.state['deliverWs'] = createWorkspace('relaunch-pass-2');
 });
 
+Given('a stubbed Architect OS deliver workspace where the pass 12 is the first that passes', function () {
+  this.state['deliverWs'] = createWorkspace('relaunch-pass-12');
+});
+
 Given(
   'a stubbed Architect OS deliver workspace where step:next refuses with {string}',
   function (code: string) {
-    assert.equal(code, 'STEP_NEXT_PASSES_EXHAUSTED');
-    this.state['deliverWs'] = createWorkspace('relaunch-exhausted');
+    this.state['deliverWs'] = createWorkspace(`relaunch-${code}`);
   },
 );
 
@@ -936,22 +939,24 @@ Then(
   function (expectedStatus: string, expectedPasses: number) {
     const ws = stored<DeliverWorkspace>(this, 'deliverWs');
     const result = stored<DeliverRunResult>(this, 'deliverResult');
-    const payload = JSON.parse(result.stdout) as { status: string; passes_run: number; step: string };
+    const payload = JSON.parse(result.stdout) as { status: string; passes_run: number; costUsd: number };
     assert.equal(payload.status, expectedStatus);
     assert.equal(payload.passes_run, expectedPasses);
-    assert.equal(payload.step, 'add-widget-p2');
+    const last = `add-widget-p${expectedPasses}`;
     assert.deepEqual(
-      { ...payload, durationSeconds: 0 },
+      { ...payload, costUsd: 0, durationSeconds: 0 },
       {
         status: 'passed',
-        step: 'add-widget-p2',
-        passes_run: 2,
-        record: 'steps/add-widget-p2/record.json',
+        step: last,
+        passes_run: expectedPasses,
+        record: `steps/${last}/record.json`,
         commit: '2'.repeat(40),
-        costUsd: 0.46,
+        costUsd: 0,
         durationSeconds: 0,
       },
     );
+    // 0.12 for each refused pass, 0.34 for the one that passed.
+    assert.equal(payload.costUsd.toFixed(2), (0.12 * (expectedPasses - 1) + 0.34).toFixed(2));
     assert.ok(
       'durationSeconds' in payload &&
         typeof payload.durationSeconds === 'number' &&
@@ -961,7 +966,8 @@ Then(
       .trim()
       .split('\n')
       .map((line) => JSON.parse(line) as { args: string[]; receipt: string | null });
-    assert.equal(lines.length, 4);
+    // The first pass, then step:next, admit next and step for each pass after it.
+    assert.equal(lines.length, 1 + 3 * (expectedPasses - 1));
     assert.ok(lines[0]!.args.includes('step') && lines[0]!.receipt === ws.receiptFile);
     assert.ok(lines[1]!.args.includes('step:next'));
     assert.ok(lines[2]!.args.includes('admit') && lines[2]!.args.includes('next'));
@@ -978,12 +984,10 @@ Then(
   function (expectedStatus: string, expectedReason: string) {
     const result = stored<DeliverRunResult>(this, 'deliverResult');
     const payload = JSON.parse(result.stdout) as { status: string; reason: string };
-    assert.equal(payload.status, expectedStatus);
-    assert.equal(payload.reason, expectedReason);
     assert.deepEqual(
       { ...payload, durationSeconds: 0 },
       {
-        status: 'exhausted',
+        status: expectedStatus,
         reason: expectedReason,
         step: 'add-widget',
         passes_run: 1,

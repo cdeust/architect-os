@@ -853,6 +853,42 @@ Then('the real timer fires after its delay, and not once cancelled', function ()
   cancel();
 });
 
+Then(
+  'the real timer waits {int} days in waits the platform accepts, fires once at the end, and is cancelled during its last wait',
+  function (days: number) {
+    mock.timers.enable({ apis: ['setTimeout'] });
+    this.cleanups.push(() => mock.timers.reset());
+    const armed = mock.method(globalThis, 'setTimeout');
+    this.cleanups.push(() => armed.mock.restore());
+    const longest = 2_147_483_647;
+    const delay = days * 86_400_000;
+    let fired = 0;
+    timer(() => void fired++, delay);
+    for (let waited = 0; waited + longest < delay; waited += longest) mock.timers.tick(longest);
+    mock.timers.tick((delay % longest) - 1);
+    assert.equal(fired, 0);
+    mock.timers.tick(1);
+    assert.equal(fired, 1);
+    const waits = armed.mock.calls.map(({ arguments: [, wait] }) => wait!);
+    assert.ok(waits.length > 1 && waits.every((wait) => wait <= longest), String(waits));
+    assert.equal(
+      waits.reduce((sum, wait) => sum + wait, 0),
+      delay,
+    );
+    const cancel = timer(() => void fired++, delay);
+    for (let waited = 0; waited + longest < delay; waited += longest) mock.timers.tick(longest);
+    cancel();
+    mock.timers.tick(longest);
+    assert.equal(fired, 1);
+    // Exactly one wait of the platform is one wait.
+    armed.mock.resetCalls();
+    timer(() => void fired++, longest);
+    mock.timers.tick(longest);
+    assert.equal(fired, 2);
+    assert.equal(armed.mock.callCount(), 1);
+  },
+);
+
 Given('the session uses the {string} scheme', function (scheme: string) {
   const s = session(this);
   s.deps = { ...s.deps, scheme: scheme as 'bearer' | 'x-api-key' };

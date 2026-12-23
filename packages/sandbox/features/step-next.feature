@@ -37,7 +37,7 @@ Feature: npm run step:next, the next pass of a refused step, written by the host
 
       ### Review `quality`: request_changes
 
-      Each blocking finding (`level`, `file`, `line`, `quote`, `reason`), then each criterion that is not met:
+      Each blocking finding (`level`, `file`, `line`, `quote`, `reason`), then each criterion that is not met, then each claim of the build that is not verified:
 
       ```json
       {"level":"rule","file":"src/a.ts","line":3,"quote":"x","reason":"wrong"}

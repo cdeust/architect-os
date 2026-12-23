@@ -774,6 +774,7 @@ function deriveNextPassFiles(
       read: (file) => guarded('ADMIT_NEXT_INPUTS_MISMATCH', () => readPublished(published, file)),
       verdict: (review) => read(`review.${review}.verdict.json`),
       check: (check) => read(`check.${check}.json`),
+      claims: () => read('build.claims.json'),
     });
   } catch (error) {
     if (error instanceof NextPassRefusal) return refuse('ADMIT_' + error.code.slice(5));

@@ -62,6 +62,17 @@ Feature: the report of a step, once its last review is over (journal, §287)
       Then the report holds the line "- `lint`: runs `npm run lint`, for at most 5 minutes: was stopped at its time limit, after 75 seconds."
       And the report holds the line "- The check `lint` was stopped at its time limit."
 
+    Scenario Outline: a review that cites 1,000 scenarios of which the host left <left> says which it did not replay
+      Given the report source "refused", whose review "correctness" cites 1000 scenarios, <left> of them not replayed
+      When the host lays out its report
+      Then the report says of the first <replayed> scenarios that the host saw them fail, and of the last <left> that it did not replay them
+
+      Examples:
+        | left | replayed |
+        | 0    | 1000     |
+        | 1    | 999      |
+        | 984  | 16       |
+
   Rule: the page says what the admitted target asks of the delivery, from its fields, and promises nothing else
 
     Scenario Outline: a target that asks for <case>

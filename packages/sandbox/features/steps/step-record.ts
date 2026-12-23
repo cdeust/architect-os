@@ -214,6 +214,9 @@ Then('the fingerprint was taken {int} times', function (count: number) {
   assert.equal(step(this).fingerprints, count);
 });
 
+/** The report the one published pass left. */
+export const publishedReport = (world: SandboxWorld): string => only(world)['report.md']!;
+
 Then('the published files are exactly {string}', function (names: string) {
   assert.equal(Object.keys(only(this)).sort().join(' '), names);
 });
@@ -982,6 +985,25 @@ When('the record gives {int} claims, each with its status', function (count: num
     Array.from({ length: count }, (_, index) => `CL-${index + 1}`),
   );
 });
+
+When(
+  'the record gives {int} target skills and shows {int} entries of the base of errors',
+  function (skills: number, entries: number) {
+    const record = stored<Record<string, unknown>>(this, 'schemaRecord');
+    record['targetSkills'] = {
+      commit: 'd'.repeat(40),
+      skills: Array.from({ length: skills }, (_, index) => ({ name: `skill-${index + 1}`, sha256: DIGEST })),
+    };
+    record['errors'] = {
+      sha256: DIGEST,
+      shown: {
+        scout: [],
+        build: Array.from({ length: entries }, (_, index) => `E-${String(index + 1).padStart(4, '0')}`),
+        review: [],
+      },
+    };
+  },
+);
 
 When('the record gives the claims {string}, each with its status', function (ids: string) {
   giveClaims(stored(this, 'schemaRecord'), ids.split(' '));

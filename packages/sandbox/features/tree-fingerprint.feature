@@ -41,6 +41,27 @@ Feature: the fingerprint of the tree of a worktree
     And I take the fingerprint of the repository again
     Then the two fingerprints have two different trees
 
+  Scenario: the tree of the work leaves out the folder of the passes: what a pass published does not change it
+    Given a throwaway repository with one commit
+    When I take the tree of the work of the repository
+    And the file "steps/demo/record.json" of the repository holds "{}\n"
+    And I take the tree of the work of the repository
+    Then the trees of the work are the same, and the first is the tree of HEAD
+    When the file "a.txt" of the repository holds "two\n"
+    And I take the tree of the work of the repository
+    Then the last tree of the work is another one
+
+  Scenario: a committed folder of the passes is left out of the tree of the work too, at the root alone
+    Given a throwaway repository with one commit
+    When I take the tree of the work of the repository
+    And the file "steps/demo/record.json" of the repository holds "{}\n"
+    And the changes of the repository are committed
+    And I take the tree of the work of the repository
+    Then the trees of the work are the same, and the first is not the tree of HEAD
+    When the file "docs/steps/a.md" of the repository holds "text\n"
+    And I take the tree of the work of the repository
+    Then the last tree of the work is another one
+
   Scenario: the index and the object store of the worktree are not touched, and no temporary directory is left
     Given a throwaway repository with one commit
     And the file "a.txt" of the repository holds "changed\n"
