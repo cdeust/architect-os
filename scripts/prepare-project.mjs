@@ -32,8 +32,8 @@ function prepare(path, name) {
   const repo = realpathSync(path);
   const separate = repo !== launcher && !repo.startsWith(launcher + sep) && !launcher.startsWith(repo + sep);
   require(separate, 'the project and launcher must be separate checkouts');
-  const bundle = lstatSync(join(launcher, '.aos-bundle'), { throwIfNoEntry: false });
-  require(!bundle, 'project preparation is unavailable in the preview archive');
+  const source = lstatSync(join(launcher, '.git'), { throwIfNoEntry: false });
+  require(source, 'project preparation is unavailable in the preview archive');
   const gitEntry = lstatSync(join(repo, '.git'), { throwIfNoEntry: false });
   require(gitEntry?.isDirectory(), 'select the root of a normal Git checkout');
   // What each call sets for itself goes through machineIndependentGitEnvironment, which refuses a name it fixes.

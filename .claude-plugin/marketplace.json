@@ -10,7 +10,7 @@
     {
       "name": "architect-os",
       "source": "./plugins/architect-os",
-      "description": "Verify a local Architect OS installation, capture an intent in its template, preview Plans, and deliver features to audited pull requests."
+      "description": "Take a change from an intent to an audited pull request with Architect OS: install its engine, plan with the pinned Spec and Codebase servers, build in sandboxes, deliver. A person approves each Plan."
     }
   ]
 }
