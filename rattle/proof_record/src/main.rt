@@ -9,7 +9,7 @@
 
 use decision_table::{Decision, print, push_table};
 
-/// What becomes of a path that the proof depends on.
+/// What becomes of a path of the folder that is proved.
 #[derive(Clone, Copy)]
 pub enum Entry {
     /// Its mode and its bytes are part of the name of the record.
@@ -33,9 +33,11 @@ pub enum Proof {
     Needed,
 }
 
-/// The mode of the path in the tree of git.
+/// The path in the tree of git, and its mode.
 #[derive(Clone, Copy)]
 pub struct Mode {
+    /// What it is for is known: the source of a program, its build file, a table, a weakened set, or the scripts.
+    has_a_place: bool,
     /// 100644.
     is_file: bool,
     /// 100755.
@@ -46,7 +48,7 @@ pub struct Mode {
 pub fn entry(it: Mode) -> Entry
     ensures { result ≡ specs.entry it }
 {
-    if it.is_file || it.is_program { Entry::Counted } else { Entry::Refused }
+    if it.has_a_place && (it.is_file || it.is_program) { Entry::Counted } else { Entry::Refused }
 }
 
 /// What GitHub says of a run that left a record, the cheapest to ask first.
@@ -59,7 +61,7 @@ pub struct Run {
     known_event: bool,
     /// The one that runs the proof on that branch.
     known_workflow: bool,
-    /// Its job of the proof succeeded.
+    /// Its job of the proof succeeded, and proved: one that found a record proved nothing itself.
     proved: bool,
     /// The paths, the modes and the bytes at its commit are those of this one.
     same_files: bool,
@@ -125,7 +127,7 @@ struct EntryTable;
 impl Decision for EntryTable {
     ghost name = { specs.entry_section.name };
     ghost title = { specs.entry_section.title };
-    ghost columns = { 2 };
+    ghost columns = { 3 };
     ghost answer = { specs.entry_answer };
 
     #[total]
@@ -135,19 +137,20 @@ impl Decision for EntryTable {
 
     #[total]
     fn title() -> &'static str {
-        "is_file\tis_program\tanswer"
+        "has_a_place\tis_file\tis_program\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        2
+        3
     }
 
     #[total]
     fn answer(cells: &[bool]) -> &'static str {
         entry_name(entry(Mode {
-            is_file: cells[0],
-            is_program: cells[1],
+            has_a_place: cells[0],
+            is_file: cells[1],
+            is_program: cells[2],
         }))
     }
 }

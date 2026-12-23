@@ -3,7 +3,7 @@
   "slot": 6,
   "title": "Gates: receipt, ruleset, resolver",
   "status": "ready",
-  "text": "No builder session without a sealed receipt; main by pull request its code owner approved, no bypass; gate-run.yml signs each run; the resolver merges.",
+  "text": "No builder session without a sealed receipt; main by pull request its code owner approved, no bypass; gate-run.yml signs each run with its proof; the resolver merges.",
   "practice": {
     "name": "Hooks",
     "pages": "p. 40-43"

@@ -1,12 +1,27 @@
 The same wrong decisions, in `specs` as well. The code is what they say, and what they say is no longer what the
 properties of each program have to guarantee.
 
+Refused: gate_admission/proofs/Properties.antt
 Refused: github_wait/proofs/Properties.antt
 Refused: proof_record/proofs/Properties.antt
 Refused: pull_review/proofs/Properties.antt
 Refused: scan_report/proofs/Properties.antt
 Refused: scan_rhythm/proofs/Properties.antt
 
+--- a/gate_admission/specs/Lib.antt
++++ b/gate_admission/specs/Lib.antt
+@@ -17,3 +17,3 @@
+       (cond it.plan
+-        (cond it.lanes (cond it.proof (cond it.same_commit Admitted Refused) Refused) Refused)
++        (cond it.lanes (cond it.proof Admitted Refused) Refused)
+         Refused)
+--- a/gate_admission/src/main.rt
++++ b/gate_admission/src/main.rt
+@@ -51,3 +51,3 @@
+ {
+-    if it.suite && it.plan && it.lanes && it.proof && it.same_commit { Admission::Admitted } else { Admission::Refused }
++    if it.suite && it.plan && it.lanes && it.proof { Admission::Admitted } else { Admission::Refused }
+ }
 --- a/github_wait/specs/Lib.antt
 +++ b/github_wait/specs/Lib.antt
 @@ -20,3 +20,3 @@
@@ -23,14 +38,14 @@ Refused: scan_rhythm/proofs/Properties.antt
      }
 --- a/proof_record/specs/Lib.antt
 +++ b/proof_record/specs/Lib.antt
-@@ -23,3 +23,3 @@
+@@ -24,3 +24,3 @@
            (cond it.known_workflow
 -            (cond it.proved (cond it.same_files Kept PassedOver) PassedOver)
 +            (cond it.proved Kept PassedOver)
              PassedOver)
 --- a/proof_record/src/main.rt
 +++ b/proof_record/src/main.rt
-@@ -71,3 +71,3 @@
+@@ -73,3 +73,3 @@
  {
 -    if it.same_repository && it.same_branch && it.known_event && it.known_workflow && it.proved && it.same_files {
 +    if it.same_repository && it.same_branch && it.known_event && it.known_workflow && it.proved {
