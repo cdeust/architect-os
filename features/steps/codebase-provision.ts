@@ -35,17 +35,23 @@ interface Provision {
 const ASSET = 'ai-architect-mcp-codebase-scenario.tar.gz';
 const BINARY = 'scenario codebase binary\n';
 
-/** gh as the script calls it: `release download` copies the served files to `--dir`, `attestation verify` answers. */
-const STAND_IN_GH = `#!/bin/sh
-printf '%s\\n' "$*" >> "$GH_LOG"
-case "$1 $2" in
-  "release download")
-    if [ "$GH_DOWNLOAD" = refuse ]; then exit 1; fi
-    while [ "$#" -gt 0 ]; do [ "$1" = --dir ] && dir=$2; shift; done
-    cp "$GH_SERVED"/* "$dir"/ ;;
-  "attestation verify") if [ "$GH_ATTEST" = refuse ]; then exit 1; fi ;;
-  *) exit 2 ;;
+/** curl as the script calls it: the file its address names, copied to `--output`. */
+const STAND_IN_CURL = `#!/bin/sh
+for url in "$@"; do :; done
+printf 'curl %s\\n' "$url" >> "$LOG"
+case "$DOWNLOAD" in
+  refuse) exit 22 ;;
+  "without \${url##*.}") exit 22 ;;
 esac
+while [ "$#" -gt 0 ]; do [ "$1" = --output ] && output=$2; shift; done
+cp "$SERVED/\${url##*/}" "$output"
+`;
+
+/** gh as the script calls it: `attestation verify` answers as the scenario says. */
+const STAND_IN_GH = `#!/bin/sh
+printf 'gh %s\\n' "$*" >> "$LOG"
+[ "$1 $2" = "attestation verify" ] || exit 2
+[ "$ATTEST" = accept ]
 `;
 
 const sha256 = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex');
@@ -56,7 +62,9 @@ type Case =
   | 'the binary differs from its pin'
   | 'the archive holds another file'
   | 'the pin names another platform'
-  | 'the download is refused';
+  | 'the download is refused'
+  | 'its attestation is not served'
+  | 'the machine has no gh';
 
 function arrange(world: World, change?: Case): Provision {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'aos-cb-prov-')));
@@ -91,8 +99,10 @@ function arrange(world: World, change?: Case): Provision {
   );
   const bin = join(root, 'bin');
   mkdirSync(bin);
-  writeFileSync(join(bin, 'gh'), STAND_IN_GH, { mode: 0o755 });
-  const log = join(root, 'gh.log');
+  writeFileSync(join(bin, 'curl'), STAND_IN_CURL, { mode: 0o755 });
+  // A machine without the client of GitHub has everything else.
+  if (change !== 'the machine has no gh') writeFileSync(join(bin, 'gh'), STAND_IN_GH, { mode: 0o755 });
+  const log = join(root, 'calls.log');
   writeFileSync(log, '');
   return {
     root,
@@ -103,34 +113,43 @@ function arrange(world: World, change?: Case): Provision {
       PATH: `${bin}:/usr/bin:/bin`,
       HOME: root,
       TMPDIR: root,
-      GH_LOG: log,
-      GH_SERVED: served,
-      GH_ATTEST: change === 'the attestation is refused' ? 'refuse' : 'accept',
-      GH_DOWNLOAD: change === 'the download is refused' ? 'refuse' : 'serve',
+      LOG: log,
+      SERVED: served,
+      ATTEST: change === 'the attestation is refused' ? 'refuse' : 'accept',
+      DOWNLOAD:
+        change === 'the download is refused'
+          ? 'refuse'
+          : change === 'its attestation is not served'
+            ? 'without json'
+            : 'serve',
     },
   };
 }
 
-Given('a Codebase archive pinned for this platform, served by a stand-in gh', function (this: World) {
+Given('a Codebase archive pinned for this platform, served by stand-ins', function (this: World) {
   this.state['provision'] = arrange(this);
 });
 
 Given(
-  /^a Codebase archive pinned for this platform, served by a stand-in gh, except that (.+)$/,
+  /^a Codebase archive pinned for this platform, served by stand-ins, except that (.+)$/,
   function (this: World, change: Case) {
     this.state['provision'] = arrange(this, change);
   },
 );
 
-function provision(world: World, dest: string): void {
+function provision(world: World, dest: string, ...options: string[]): void {
   const p = world.state['provision'] as Provision;
   p.dest = dest;
-  const run = spawnSync('/bin/sh', [p.script, dest], { env: p.env, encoding: 'utf8' });
+  const run = spawnSync('/bin/sh', [p.script, ...options, dest], { env: p.env, encoding: 'utf8' });
   p.run = { code: run.status, stdout: run.stdout, stderr: run.stderr };
 }
 
 When('the operator provisions Codebase into a new directory', function (this: World) {
   provision(this, join((this.state['provision'] as Provision).root, 'installed'));
+});
+
+When('the engine provisions its pinned Codebase', function (this: World) {
+  provision(this, join((this.state['provision'] as Provision).root, 'installed'), '--pinned');
 });
 
 When('the operator provisions Codebase into a directory that exists', function (this: World) {
@@ -162,18 +181,24 @@ Then(
   function (this: World, tag: string) {
     const p = this.state['provision'] as Provision;
     const calls = readFileSync(p.log, 'utf8').trim().split('\n');
-    assert.equal(calls.length, 2);
-    assert.match(calls[0]!, new RegExp(`^release download ${tag} --repo cdeust/ai-architect-mcp-codebase `));
-    const dir = /--dir (\S+)$/.exec(calls[0]!)![1]!;
-    assert.equal(
-      calls[1],
-      `attestation verify ${dir}/${ASSET} --repo cdeust/ai-architect-mcp-codebase --signer-workflow ` +
+    const from = `curl https://github.com/cdeust/ai-architect-mcp-codebase/releases/download/${tag}/${ASSET}`;
+    assert.deepEqual(calls.slice(0, 2), [from, `${from}.sigstore.json`]);
+    const dir = /--bundle (\S+)\/[^/]+$/.exec(calls[2]!)![1]!;
+    assert.deepEqual(calls.slice(2), [
+      `gh attestation verify ${dir}/${ASSET} --repo cdeust/ai-architect-mcp-codebase --signer-workflow ` +
         `cdeust/ai-architect-mcp-codebase/.github/workflows/release.yml --source-ref refs/tags/${tag} ` +
         `--bundle ${dir}/${ASSET}.sigstore.json`,
-    );
+    ]);
     assert.equal(existsSync(dir), false, 'the download folder is removed');
   },
 );
+
+Then('the archive alone was downloaded, and nothing asked GitHub about it', function (this: World) {
+  const p = this.state['provision'] as Provision;
+  const calls = readFileSync(p.log, 'utf8').trim().split('\n');
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0]!.endsWith(`/v0.15.0/${ASSET}`), calls[0]);
+});
 
 function failed(world: World, said: string): Provision {
   const p = world.state['provision'] as Provision;

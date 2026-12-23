@@ -25,7 +25,11 @@ function call(tool, input, { say, own }) {
     throw new Error(`ENGINE_NOT_READY: call setup first (missing: ${missing.join(', ')})`);
   if (!tool.early) keepEngine(engine);
   const run = (file, args, options) => {
-    const { done, stop } = start(file, args, { ...options, heard: say });
+    const { done, stop } = start(file, args, {
+      ...options,
+      group: true,
+      heard: (line) => line.trim() && say(line),
+    });
     own(stop);
     return done;
   };
@@ -41,10 +45,12 @@ function call(tool, input, { say, own }) {
   return tool.call({ pluginRoot, dataRoot, env, engine, run, deliver, say }, input);
 }
 
-for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => process.stdin.destroy());
+const stopped = new AbortController();
+for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => stopped.abort());
 await serve({
   input: process.stdin,
   output: process.stdout,
+  signal: stopped.signal,
   server: {
     serverInfo: { name: manifest.name, title: 'Architect OS', version: basename(pluginRoot) },
     instructions: read('libexec', 'instructions.md'),
@@ -52,3 +58,5 @@ await serve({
   tools: TOOLS,
   call: async (...args) => call(...args),
 });
+// After a signal the client may keep its end open.
+process.stdin.destroy();
