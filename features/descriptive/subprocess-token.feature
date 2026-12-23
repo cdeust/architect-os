@@ -14,8 +14,8 @@ Feature: which forge token a subprocess of a Claude session in CI can see
       | claude-review.yml          | review          | contents:read pull-requests:read                         | denied | off                        | none                                |
       | claude-security-review.yml | security-review | contents:read pull-requests:read                         | denied | off                        | none                                |
       | claude.yml                 | claude          | contents:read issues:read pull-requests:read | denied | managed, empty environment | none                                |
+      | codebase-scan-part.yml     | scan            | contents:read security-events:read | denied | off                        | none                                |
       | codebase-scan-report.yml   | validate        | contents:read | denied | off                        | none                                |
-      | codebase-scan.yml          | scan            | contents:read | denied | off                        | none                                |
       | live.yml                   | diagnose        | actions:read contents:read | denied | off                        | none                                |
       | oncall.yml                 | draft           | contents:read issues:read | denied | off                        | none                                |
 
@@ -30,8 +30,8 @@ Feature: which forge token a subprocess of a Claude session in CI can see
       | claude-review.yml          | attest  | attestations                 | no  |
       | claude-security-review.yml | publish | pull-requests                | no  |
       | claude.yml                 | publish | contents issues               | no  |
+      | codebase-scan-part.yml     | report  | security-events              | no  |
       | codebase-scan-report.yml   | publish | security-events              | no  |
-      | codebase-scan.yml          | report  | security-events              | no  |
       | live.yml                   | report  | issues                       | no  |
       | oncall.yml                 | rollback | contents deployments        | no  |
       | oncall.yml                 | confirm | issues                       | no  |

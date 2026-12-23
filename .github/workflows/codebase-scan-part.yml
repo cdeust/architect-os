@@ -1,0 +1,219 @@
+# One part of the recurring scan (codebase-scan.yml, docs/design/journal/421.md and 426.md): a session of Claude reads
+# it, a second one judges what it found, a script publishes the rest, and the new alerts leave one intent in the queue
+# of Maintain, which names their numbers.
+#
+# This repository is public and an alert is not: only who may write to the repository reads it. So no job prints a
+# finding: it goes to the report as a secret, which GitHub masks in every log, and never through an `if`, an `env` of
+# this file or an artifact. The jobs of the model hold no write permission and one secret, the token of the
+# subscription (journal 420).
+name: codebase-scan-part
+
+on:
+  workflow_call:
+    inputs:
+      part:
+        type: string
+        required: true
+      area:
+        type: string
+        required: true
+      list:
+        type: string
+        required: true
+    secrets:
+      # A job with an environment reads the secret of that environment, never this one, which the caller cannot see
+      # ("Reuse workflows", docs.github.com); it is declared as the delivery key is in stage-delivery.yml.
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: true
+
+permissions: {}
+
+jobs:
+  scan:
+    name: Scan
+    if: >-
+      github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/main'
+      && github.workflow_ref == 'cdeust/architect-os/.github/workflows/codebase-scan.yml@refs/heads/main'
+    runs-on: ubuntu-24.04
+    # The token of the subscription, given by GitHub to a job of main alone (journal 420).
+    environment: claude-bot
+    # The model reads.
+    permissions:
+      contents: read
+      security-events: read # the flaws of the area that are published already
+    outputs:
+      candidates: ${{ steps.pack.outputs.candidates }}
+      left: ${{ steps.pack.outputs.left }}
+    steps:
+      # Under the debug logging of a rerun, the action prints the whole answer (parse-sdk-options.ts at 92108e37), and
+      # this repository is public.
+      - name: Refuse a run with debug logging
+        if: runner.debug == '1'
+        run: exit 1
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Read the files of the part
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.list }}
+          path: ${{ runner.temp }}/scan
+      - name: Write down the files of the part and the flaws already published
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PARTS: ${{ runner.temp }}/scan/scan-parts.json
+          PART: ${{ inputs.part }}
+          AREA: ${{ inputs.area }}
+        run: python3 -I .github/claude-scan/report.py prepare
+      # The managed settings of the security review, from the commit of the run: no Bash, no web, no write, no hook, no
+      # read outside the checkout. Installed by root where Claude Code reads them above every other source.
+      - name: Checkout the settings of this run
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: scan-config
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: .github/claude-security-review
+          sparse-checkout-cone-mode: false
+      - name: Restrict Claude Code to reading the checkout
+        id: settings
+        run: |
+          set -euo pipefail
+          sudo install -D -m 0644 -o root -g root scan-config/.github/claude-security-review/managed-settings.json /etc/claude-code/managed-settings.json
+          rm -rf scan-config
+      - name: Read the model of the scan
+        id: model
+        run: echo "name=$(python3 -I .github/claude/model.py scan)" >> "$GITHUB_OUTPUT"
+      - name: Read the shape of the answer
+        id: schema
+        run: echo "json=$(jq -c . .github/claude-scan/candidates.schema.json)" >> "$GITHUB_OUTPUT"
+      # Same proof, for the same reason, as in claude.yml.
+      - name: Prove bubblewrap before the scrub of subprocesses
+        id: bubblewrap
+        run: |
+          set -euo pipefail
+          ubuntu=/etc/apt/sources.list.d/ubuntu.sources
+          test -s "$ubuntu"
+          apt=(sudo apt-get -o "Dir::Etc::sourcelist=$ubuntu" -o Dir::Etc::sourceparts=/dev/null)
+          "${apt[@]}" update --error-on=any
+          "${apt[@]}" install -y --no-install-recommends bubblewrap socat
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          bwrap --version
+          bwrap --unshare-user --unshare-pid --ro-bind / / --proc /proc true
+      - name: Ask Claude to read the part
+        id: scan
+        if: steps.settings.outcome == 'success' && steps.bubblewrap.outcome == 'success'
+        uses: anthropics/claude-code-action@92108e372b32161ccd627db3f850fe4b36e58a10 # main of 2026-12-21, Claude Code 2.1.354; no release tag holds it yet
+        env:
+          CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1'
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # The job's own token, which only reads, not the OIDC exchange of the Claude app.
+          github_token: ${{ github.token }}
+          prompt: |
+            Scan a part of the area "${{ inputs.area }}" of architect-os for vulnerabilities.
+            With the Read tool, read these three files to their end:
+            - .github/claude-scan/instructions.txt: the scan you run.
+            - .scan/files.txt: the files of the part, one path a line, computed from the committed files.
+            - .scan/known.json: the flaws of the area that are published already. Leave them out and look for the others.
+            Read each file of the part. Then follow what leaves it.
+            Return the structured output: one candidate for each flaw whose path you followed to its end, all of them, an
+            empty list when there is none. For each:
+            - file and line: where it is corrected, in a file of the area.
+            - quote: that whole line of the file, copied exactly, one line only. A script looks for it: a candidate whose
+              quote is not a line of its file is dropped.
+            - severity, category, description, exploit_scenario, recommendation. Start the description with one sentence
+              that names the flaw. Never copy a credential.
+            A second session, which will not see your reasoning, will try to prove each candidate wrong.
+          claude_args: |
+            --strict-mcp-config
+            --permission-mode default
+            --tools "Read,Grep,Glob"
+            --allowedTools "Read,Grep,Glob"
+            --model "${{ steps.model.outputs.name }}"
+            --json-schema '${{ steps.schema.outputs.json }}'
+      # From the file where the action writes the messages of the session, never from its output `structured_output`: a
+      # variable of the environment could not hold a long one.
+      - name: Pack the candidates for the report
+        id: pack
+        env:
+          ANSWER: ${{ steps.scan.outputs.execution_file }}
+        run: python3 -I .github/claude-scan/report.py pack
+
+  report:
+    name: Report
+    needs: scan
+    permissions:
+      contents: read
+      security-events: write # the alerts of code scanning, in the job that runs no model
+    uses: ./.github/workflows/codebase-scan-report.yml
+    with:
+      part: ${{ inputs.part }}
+      area: ${{ inputs.area }}
+      list: ${{ inputs.list }}
+    secrets:
+      CANDIDATES: ${{ needs.scan.outputs.candidates }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  # No model, no secret and no permission: that this job ran is what the next run reads, and the part is due again.
+  again:
+    name: Again
+    needs: [scan, report]
+    if: needs.scan.outputs.left == 'true' || needs.report.outputs.again == 'true'
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Ask for another pass over the part
+        run: echo 'the next run reads this part again'
+
+  # No model, no secret and no permission to write: the numbers of the new alerts, in the form of the Plan, left with
+  # this run under the name Maintain gives its intents.
+  hold:
+    name: Hold
+    needs: report
+    if: needs.report.outputs.alerts != '[]'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Provision the job runtime root
+        run: sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Install (lockfile, scripts disabled)
+        run: ./aos -- npm ci --ignore-scripts
+
+      - name: Build Watch and its workspace dependencies
+        run: ./aos -- npm exec --no -- tsc -b tools/watch
+
+      - name: Hold the intent for the triage of the owner
+        id: hold
+        env:
+          PART: ${{ inputs.part }}
+          ALERTS: ${{ needs.report.outputs.alerts }}
+        run: |
+          ./aos -- bash -e -o pipefail <<'ADMITTED'
+          node --import tsx tools/watch/src/scan-hosted.ts hold
+          printf 'queue=%s\n' "$ARCHITECT_OS_RUN_DIR/state/watch-intents" >> "$GITHUB_OUTPUT"
+          ADMITTED
+
+      - name: Leave the intent with this run, not in the repository
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: watch-intent-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.part }}
+          path: ${{ steps.hold.outputs.queue }}
+          if-no-files-found: error

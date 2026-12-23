@@ -14,6 +14,7 @@ Feature: GitHub workflows
       | file                       |
       | bands.yml                  |
       | codebase-scan.yml          |
+      | codebase-scan-part.yml     |
       | codebase-scan-report.yml   |
       | bench-sandbox.yml          |
       | broker-live.yml            |
@@ -588,6 +589,7 @@ Feature: GitHub workflows
       | broker-live.yml   |
       | bands.yml         |
       | codebase-scan.yml |
+      | codebase-scan-part.yml |
       | codebase-scan-report.yml |
       | release.yml       |
       | release-try.yml   |

@@ -1,62 +1,70 @@
-Feature: The recurring scan picks one area a day, and its new alerts become one intent (journal §421)
+Feature: The recurring scan reads every part that is due, and its new alerts become one intent (journal §421, §426)
   The two jobs of codebase-scan.yml that hold no model run through their composition root, over a copy of the committed
   files and a GitHub that answers from a list of runs. The clock says 2026-03-31, 05:43 UTC. No scenario asks a model.
-  In the lists below, "steps:published:25" is a scan of the area "steps" on the 25th whose alerts were published.
+  An area is read in parts, as many as its size asks for: here "steps" has two, every other area one. In the lists below,
+  "steps/2:again:25" is a pass over the second part of "steps" on the 25th whose alerts were published, one of them new.
 
   Scenario: the intent of a scan is in the form the Plan reads
     That each committed file is in one area is in features/repository/scan-areas.feature, which asks git.
     Then every part of the intent of a scan is a part of the form of the Plan
 
-  Scenario: the first pass takes the areas in the order of the file, which is the baseline
+  Scenario: the first run reads every part of every area, in the order of the file, which is the baseline
     Given a repository that was scanned as ""
     When the job "select" of the scan runs
-    Then it exits 0, reads the area "isolation" and gives its files
-    And the files it gives are "packages/sandbox/profiles/reviewer.json packages/sandbox/src/builder.ts"
+    Then it exits 0 and gives the parts "isolation 1, steps 1, steps 2, workflows 1, credentials 1, data 1, delivery 1, planning 1, gate 1, maintain 1"
+    And the files of its parts are, for each area, all its files, and for each part:
+      | isolation 1 | packages/sandbox/profiles/reviewer.json, packages/sandbox/src/builder.ts |
+      | steps 1     | packages/sandbox/prompts/build.md.txt, packages/sandbox/src/start.ts     |
+      | steps 2     | packages/sandbox/src/step.ts                                             |
 
-  Scenario Outline: the area read is the due one whose last call is the oldest: <case>
-    Given a repository that was scanned as "<calls>"
+  Scenario Outline: a part is read again <case>
+    Given a repository whose parts were all read on the 25 with nothing new, then "<calls>"
     When the job "select" of the scan runs
-    Then it exits 0, reads the area "<area>" and gives its files
+    Then it exits 0 and gives the parts "<parts>"
 
     Examples:
-      | case                                              | area        | calls                                                                                                                                                                                                    |
-      | an area never read comes before one read long ago | steps       | isolation:published:05                                                                                                                                                                                   |
-      | an area that failed takes its turn after the others | steps     | isolation:failed:30                                                                                                                                                                                      |
-      | published is what counts, not read                | steps       | isolation:unpublished:30                                                                                                                                                                                 |
-      | a scan no model answered is no scan               | isolation   | isolation:skipped:30                                                                                                                                                                                     |
-      | a job that never reached its model is no scan     | isolation   | isolation:absent:30                                                                                                                                                                                      |
-      | the oldest call of those that are due             | workflows   | isolation:published:24 steps:published:23 workflows:published:22 credentials:published:24 data:published:21 delivery:published:21 planning:published:21 gate:published:21 maintain:published:21           |
-      | the seventh day after, an area is due again       | isolation   | isolation:published:24 steps:published:25 workflows:published:25 credentials:published:25 data:published:21 delivery:published:21 planning:published:21 gate:published:21 maintain:published:21           |
-      | the last call of an area, not its first           | steps       | isolation:published:18 isolation:published:23 steps:published:21 workflows:published:25 credentials:published:25 data:published:20 delivery:published:20 planning:published:20 gate:published:20 maintain:published:20 |
+      | case                                                    | calls                                  | parts                |
+      | not before its number of days                           |                                        |                      |
+      | at once when its last pass found something new          | isolation/1:again:30                   | isolation 1          |
+      | at once when its alerts did not reach the repository    | steps/2:unpublished:30                 | steps 2              |
+      | at once when the model failed                           | steps/1:failed:30                      | steps 1              |
+      | not because of a job whose model was never asked        | steps/1:skipped:30                     |                      |
+      | not because of a job that ended before its model        | steps/1:absent:30                      |                      |
+      | the one that waits for the longest time first           | steps/2:again:29 isolation/1:again:30  | steps 2, isolation 1 |
+      | not once its last pass found nothing, whatever came before | steps/2:again:29 steps/2:finished:30 |                      |
+      | once its last pass found something, whatever came before | steps/2:finished:29 steps/2:again:30  | steps 2              |
+
+  Scenario: the seventh day after, a part of a weekly area is due again, and no part of a monthly one
+    Given a repository whose parts were all read on the 24 with nothing new, then ""
+    When the job "select" of the scan runs
+    Then it exits 0 and gives the parts "isolation 1, steps 1, steps 2, workflows 1, credentials 1"
 
   Scenario: a call is on the log with what became of it, then the choice
-    Given a repository that was scanned as "isolation:published:29 steps:failed:30"
+    Given a repository that was scanned as "isolation/1:finished:29 steps/2:failed:30"
     When the job "select" of the scan runs
     Then the log of the scan says:
-      | {"event":"scan-call","area":"steps","day":"2026-03-30","published":false}    |
-      | {"event":"scan-call","area":"isolation","day":"2026-03-29","published":true} |
-      | {"event":"scan-choice","choice":"scan","area":"workflows"}                   |
+      | {"event":"scan-call","part":"steps 2","day":"2026-03-30","finished":false}    |
+      | {"event":"scan-call","part":"isolation 1","day":"2026-03-29","finished":true} |
+      | {"event":"scan-choice","parts":["steps 1","workflows 1","credentials 1","data 1","delivery 1","planning 1","gate 1","maintain 1","steps 2"],"waiting":0} |
 
-  Scenario Outline: no area is read when <case>
-    Given a repository that was scanned as "<calls>"
+  Scenario: a repository of 1,000 parts is read whole, as many at a time as a run of GitHub holds
+    Given a repository that was scanned as ""
+    And 1000 files as large as a session in the area "workflows"
+    When the scan runs until no part is due
+    Then its runs read 256, 256, 256, 242 parts, no part twice
+
+  Scenario: an area that grows by a part has that part read, and not the others again
+    Given a repository whose parts were all read on the 30 with nothing new, then ""
+    And 1 file as large as a session in the area "workflows"
     When the job "select" of the scan runs
-    Then it exits 0, reads no area and says <choice>
-
-    Examples:
-      | case                              | choice                                                             | calls |
-      | none is due                       | {"event":"scan-choice","choice":"nothing-due"}                     | isolation:published:25 steps:published:25 workflows:published:25 credentials:published:25 data:published:21 delivery:published:21 planning:published:21 gate:published:21 maintain:published:21 |
-      | seven days hold six calls already | {"event":"scan-choice","choice":"budget-spent","area":"steps"}     | isolation:failed:25 isolation:failed:26 isolation:failed:27 isolation:failed:28 isolation:failed:29 isolation:failed:30 |
-
-  Scenario: a call of the seventh day before is out of the budget
-    Given a repository that was scanned as "isolation:failed:24 isolation:failed:26 isolation:failed:27 isolation:failed:28 isolation:failed:29 isolation:failed:30"
-    When the job "select" of the scan runs
-    Then it exits 0, reads the area "steps" and gives its files
+    Then it exits 0 and gives the parts "workflows 2"
 
   Scenario Outline: a scan <origin> counts for nothing
-    A pull request may rewrite the workflow and name its jobs as it likes: such a run must not keep an area unread.
-    Given a repository that was scanned <origin> as "isolation:published:30"
+    A pull request may rewrite the workflow and name its jobs as it likes: such a run must not keep a part unread.
+    Given a repository that was scanned <origin> as "isolation/1:finished:30"
     When the job "select" of the scan runs
-    Then it exits 0, reads the area "isolation" and gives its files
+    Then the log of the scan says:
+      | {"event":"scan-choice","parts":["isolation 1","steps 1","steps 2","workflows 1","credentials 1","data 1","delivery 1","planning 1","gate 1","maintain 1"],"waiting":0} |
 
     Examples:
       | origin              |
@@ -77,17 +85,32 @@ Feature: The recurring scan picks one area a day, and its new alerts become one 
 
     Examples:
       | case                                       | refusal                                                                   |
-      | GitHub does not give the runs of the scan  | architect-os watch: METRIC_UNREAD: status 404                                     |
+      | GitHub does not give the runs of the scan  | architect-os watch: METRIC_UNREAD: status 404                             |
       | the file of the areas is gone              | architect-os watch: BANDS_FILE_MISSING: tools/watch/scans.json            |
       | the list of the committed files is gone    | architect-os watch: BANDS_FILE_MISSING: committed.txt                     |
-      | no committed file is in the area           | architect-os watch: SCAN_AREA_EMPTY: isolation                            |
+      | no committed file is in the first area     | architect-os watch: SCAN_AREA_EMPTY: isolation                            |
+      | the only file of an area is a link         | architect-os watch: SCAN_AREA_EMPTY: isolation                            |
+      | a committed file has no size               | architect-os watch: SCAN_FILES_REFUSED                                    |
+      | the list of the committed files is cut     | architect-os watch: SCAN_FILES_REFUSED                                    |
+
+  Scenario: a link and a module are no file to read
+    Then of a file, a program, a link and a module, the list of the committed files keeps the first two
+
+  Scenario Outline: a list of committed files <broken> is no list
+    Then a list of committed files "<broken>" is refused
+
+    Examples:
+      | broken                    |
+      | with an empty entry       |
+      | with a word before a mode |
+      | with a file of no name    |
 
   Scenario: new alerts leave one intent that names them by their numbers alone
     Given a repository that was scanned as ""
-    When the job "hold" of the scan runs for the area "steps" with the alerts "[4,12]"
-    Then it exits 0 and its one intent "codebase-scan-steps.intent.md" is one the Plan reads, whose problem ends with:
+    When the job "hold" of the scan runs for the part "steps 2" with the alerts "[4,12]"
+    Then it exits 0 and its one intent "codebase-scan-steps-2.intent.md" is one the Plan reads, whose problem ends with:
       """
-      Area steps, read at commit 0123456789abcdef0123456789abcdef01234567 by codebase-scan.yml, run 900, attempt 2.
+      Part steps 2, read at commit 0123456789abcdef0123456789abcdef01234567 by codebase-scan.yml, run 900, attempt 2.
 
       The new alerts:
 
@@ -95,19 +118,23 @@ Feature: The recurring scan picks one area a day, and its new alerts become one 
       - alert 12: https://github.com/cdeust/architect-os/security/code-scanning/12
       """
     And the log of the scan says:
-      | {"event":"scan-held","area":"steps","alerts":[4,12],"path":"codebase-scan-steps.intent.md"} |
+      | {"event":"scan-held","part":"steps 2","alerts":[4,12],"path":"codebase-scan-steps-2.intent.md"} |
 
   Scenario Outline: no intent is held for <case>
     Given a repository that was scanned as ""
-    When the job "hold" of the scan runs for the area "<area>" with the alerts "<alerts>"
+    When the job "hold" of the scan runs for the part "<part>" with the alerts "<alerts>"
     Then it exits 2, warns "<refusal>" and outputs nothing
 
     Examples:
-      | case                        | area   | alerts      | refusal                                      |
-      | an area nobody declared     | others | [4]         | architect-os watch: SCAN_AREA_UNKNOWN        |
-      | a text for a number         | steps  | ["a flaw"]  | architect-os watch: SCAN_ALERTS_REFUSED: 0   |
-      | an alert numbered zero      | steps  | [0]         | architect-os watch: SCAN_ALERTS_REFUSED: 0   |
-      | a list that is not JSON     | steps  | 4,12        | architect-os watch: SCAN_ALERTS_REFUSED: not JSON |
+      | case                                | part        | alerts      | refusal                                           |
+      | a part of an area nobody declared   | others 1    | [4]         | architect-os watch: SCAN_PART_UNKNOWN             |
+      | an area without its part            | steps       | [4]         | architect-os watch: SCAN_PART_UNKNOWN             |
+      | a part numbered zero                | steps 0     | [4]         | architect-os watch: SCAN_PART_UNKNOWN             |
+      | a part with a path after it         | steps 1/x   | [4]         | architect-os watch: SCAN_PART_UNKNOWN             |
+      | a part with a word before it        | a steps 1   | [4]         | architect-os watch: SCAN_PART_UNKNOWN             |
+      | a text for a number                 | steps 1     | ["a flaw"]  | architect-os watch: SCAN_ALERTS_REFUSED: 0        |
+      | an alert numbered zero              | steps 1     | [0]         | architect-os watch: SCAN_ALERTS_REFUSED: 0        |
+      | a list that is not JSON             | steps 1     | 4,12        | architect-os watch: SCAN_ALERTS_REFUSED: not JSON |
 
   Scenario Outline: the jobs of the scan run nowhere but in codebase-scan.yml of main: <case>
     Given a repository that was scanned as ""
@@ -130,13 +157,11 @@ Feature: The recurring scan picks one area a day, and its new alerts become one 
       | another branch                      | branch           | "next"                                                       | SCANS_REFUSED: branch              |
       | the event of a pull request         | events.0         | "pull_request"                                               | SCANS_REFUSED: events.0            |
       | another second event                | events.1         | "push"                                                       | SCANS_REFUSED: events.1            |
-      | a budget of nothing                 | perWeek          | 0                                                            | SCANS_REFUSED: perWeek             |
-      | a budget under the rhythm           | perWeek          | 5                                                            | SCANS_REFUSED: perWeek             |
+      | a session that reads nothing        | sessionBytes     | 0                                                            | SCANS_REFUSED: sessionBytes        |
       | no area                             | areas            | []                                                           | SCANS_REFUSED: areas               |
       | two areas of one name               | areas.1.id       | "isolation"                                                  | SCANS_REFUSED: areas               |
       | a name in capitals                  | areas.0.id       | "Isolation"                                                  | SCANS_REFUSED: areas.0.id          |
       | a name with a slash                 | areas.0.id       | "a/b"                                                        | SCANS_REFUSED: areas.0.id          |
-      | a name of 41 letters                | areas.0.id       | "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"                  | SCANS_REFUSED: areas.0.id          |
       | an expression that cannot be read   | areas.0.files    | "("                                                          | SCANS_REFUSED: areas.0.files       |
       | an area read every zero days        | areas.0.everyDays | 0                                                           | SCANS_REFUSED: areas.0.everyDays   |
       | a key the schema does not know      | areas.0.owner    | "me"                                                         | SCANS_REFUSED: areas.0             |
@@ -150,7 +175,6 @@ Feature: The recurring scan picks one area a day, and its new alerts become one 
 
     Examples:
       | change                         | path       | value                                        |
-      | a larger budget                | perWeek    | 7                                            |
-      | a name of 40 letters           | areas.0.id | "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"   |
+      | a smaller session              | sessionBytes | 1                                          |
       | a name of one letter           | areas.0.id | "a"                                          |
-      | the rhythm of its whole budget | areas      | [{"id":"a","files":"a","everyDays":2},{"id":"b","files":"b","everyDays":7},{"id":"c","files":"c","everyDays":7},{"id":"d","files":"d","everyDays":14}] |
+      | one area                       | areas      | [{"id":"a","files":"a","everyDays":1}]       |
