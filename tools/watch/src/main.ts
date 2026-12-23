@@ -236,17 +236,16 @@ export const runBandsJob = (
     },
   });
 
-/** The two jobs of `codebase-scan.yml` that run this tool. The first reads the committed paths its step wrote. */
+/** The two jobs of `codebase-scan.yml` that run this tool. The first reads the committed files its step listed. */
 export const runScanJob = (
   proc: WatchProcess & { readonly env: NodeJS.ProcessEnv },
   deps: WatchDependencies = watchDependencies(proc),
 ): Promise<number> =>
   hosted(proc, deps, 'codebase-scan.yml', {
-    select: ({ env, host, output }) =>
-      selectJob(host, ciOf(deps), required(new FsFiles(stateOf(env)), 'committed.txt'), output),
+    select: ({ env, host, output }) => selectJob(host, ciOf(deps), new FsFiles(stateOf(env)), output),
     hold: ({ env, host, queue }) =>
       holdAlertsJob(host, queue(), {
-        area: env.AREA!,
+        part: env.PART!,
         alerts: env.ALERTS!,
         run: env.GITHUB_RUN_ID!,
         attempt: env.GITHUB_RUN_ATTEMPT!,

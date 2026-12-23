@@ -4,7 +4,7 @@
   "repository": "cdeust/architect-os",
   "branch": "main",
   "events": ["schedule", "workflow_dispatch"],
-  "perWeek": 6,
+  "sessionBytes": 524288,
   "areas": [
     {
       "id": "isolation",

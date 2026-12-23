@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
-- A recurring scan of the codebase ([journal 421](docs/design/journal/421.md)), the playbook's "Recurring codebase scans". Each day `codebase-scan.yml` reads the area of `tools/watch/scans.json` that is due, a second session tries to prove each finding wrong, and a script without a model publishes the rest as code scanning alerts, which only the maintainers read. New alerts leave one intent for the owner's triage. No hosted scan has run yet: it needs the subscription token of journal 420 on `main`.
+- A recurring scan of the codebase ([journal 421](docs/design/journal/421.md)), the playbook's "Recurring codebase scans". Each day `codebase-scan.yml` reads side by side the parts of the repository that are due, as many as its size asks for (`tools/watch/scans.json`); a second session tries to prove each finding wrong, and a script without a model publishes the rest as code scanning alerts, which only the maintainers read. New alerts leave one intent for the owner's triage, and their part is read again until a pass finds nothing new. No hosted scan has run yet: GitHub starts this workflow from `main` alone.
 
 ### Changed
 

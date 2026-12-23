@@ -3,11 +3,15 @@
   "slot": 5,
   "title": "Recurring codebase scans",
   "status": "ready",
-  "text": "Each day one due area is read, a second session doubts each finding, a script makes alerts of the rest. The first hosted scan is owed.",
+  "text": "Each day the parts that are due are read, a second session doubts each finding, a script makes alerts of the rest. The first hosted scan is owed.",
   "practice": {
     "name": "none",
     "reason": "in the web edition, not in the PDF"
   },
   "paths": [".github/workflows/codebase-scan.yml", ".github/claude-scan", "tools/watch/scans.json"],
-  "evidence": ["tools/watch/features/scan.feature", "features/descriptive/codebase-scan-workflow.feature"]
+  "evidence": [
+    "tools/watch/features/scan.feature",
+    "features/descriptive/codebase-scan-workflow.feature",
+    "features/descriptive/codebase-scan-report.feature"
+  ]
 }

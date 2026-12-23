@@ -827,8 +827,8 @@ export const ACTIONS: Record<string, ActionShape> = {
       ),
     },
   },
-  // The two sessions of the recurring scan (journal §421), under the managed settings of the security review.
-  'codebase-scan.yml': scanSession('scan', 'Ask Claude to read the area'),
+  // The two sessions of the recurring scan (journal §421, §426), under the managed settings of the security review.
+  'codebase-scan-part.yml': scanSession('scan', 'Ask Claude to read the part'),
   'codebase-scan-report.yml': scanSession('validation', 'Ask Claude to prove each finding wrong'),
   'claude.yml': {
     names: [

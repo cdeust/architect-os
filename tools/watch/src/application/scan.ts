@@ -1,20 +1,37 @@
-// The choice of the area a run reads, and the intent its new alerts become (journal, §421). No model takes part, and no
+// The choice of the parts a run reads, and the intent their new alerts become (journal, §421). No model takes part, and no
 // text of an alert comes through here: an alert is named by its number, which says nothing to who cannot open it.
-import { dayAfter } from '../domain/bands.js';
+import { BandsRefusal, dayAfter } from '../domain/bands.js';
 import { jobsThatRan, madeBy } from '../domain/gate-runs.js';
 import { queuedIntent, type FormView } from '../domain/maintain.js';
 import type { CiRuns, Files } from '../domain/ports.js';
-import { lookBackOf, nextArea, type ScanCall, type ScanChoice, type Scans } from '../domain/scan.js';
+import {
+  dayOf,
+  dueParts,
+  lookBackOf,
+  partsOf,
+  type CommittedFile,
+  type Part,
+  type ScanCall,
+  type Scans,
+} from '../domain/scan.js';
 import type { Log } from './detect.js';
 
-/** The names of the jobs and of the step of `codebase-scan.yml` that the rhythm is counted from. */
-export const SCAN = 'Scan ';
-export const SCAN_STEP = 'Ask Claude to read the area';
-export const publishedBy = (area: string): string => `Report ${area} / Publish`;
+/** The names of the jobs and of the step that the rhythm is counted from, after the name of the part and ` / `. */
+export const SCAN = 'Scan';
+export const SCAN_STEP = 'Ask Claude to read the part';
+export const PUBLISH = 'Report / Publish';
+/** The job that runs when a pass found something new, or could not hand over all it found. */
+export const AGAIN = 'Again';
+/**
+ * source: "A matrix will generate a maximum of 256 jobs per workflow run" (docs.github.com, "Running variations of jobs
+ * in a workflow"). The parts past it are read by the next run, which begins with them.
+ */
+export const MATRIX_JOBS = 256;
 
 export interface ScanRun {
   readonly ci: CiRuns;
   readonly scans: Scans;
+  readonly committed: readonly CommittedFile[];
   readonly today: string;
   readonly log: Log;
 }
@@ -26,32 +43,51 @@ async function callsOf({ ci, scans, today }: ScanRun): Promise<ScanCall[]> {
   const calls: ScanCall[] = [];
   for (const run of runs) {
     const jobs = await ci.jobs(run.id);
+    const ended = (name: string): boolean =>
+      jobs.some((job) => job.name === name && job.conclusion === 'success');
     for (const { name, steps } of jobsThatRan(jobs)) {
       const step = steps.find((candidate) => candidate.name === SCAN_STEP);
-      if (!name.startsWith(SCAN) || step === undefined || step.conclusion === 'skipped') continue;
-      const area = name.slice(SCAN.length);
-      const published = jobs.some((job) => job.name === publishedBy(area) && job.conclusion === 'success');
-      calls.push({ area, day: run.createdAt.slice(0, 10), published });
+      const [part, job, ...others] = name.split(' / ');
+      if (job !== SCAN || others.length > 0 || step === undefined || step.conclusion === 'skipped') continue;
+      const finished = ended(`${part} / ${PUBLISH}`) && !ended(`${part} / ${AGAIN}`);
+      calls.push({ part: part!, at: run.createdAt, finished });
     }
   }
   return calls;
 }
 
-/** The area this run reads, once every call already made is on the log. */
-export async function chooseArea(run: ScanRun): Promise<ScanChoice> {
-  const calls = await callsOf(run);
-  for (const call of calls) run.log('scan-call', { ...call });
-  const choice = nextArea(run.scans, calls, run.today);
-  run.log('scan-choice', {
-    choice: choice.kind,
-    ...(choice.kind === 'nothing-due' ? {} : { area: choice.area.id }),
-  });
-  return choice;
+export interface ScanChoice {
+  /** Every file of each area, whichever part is due: where a flaw may be reported. */
+  readonly areas: Record<string, readonly string[]>;
+  readonly parts: readonly Part[];
 }
 
-/** The new alerts of one area, by their numbers, and the run that published them. */
+/** The parts this run reads, once every call already made is on the log. */
+export async function chooseParts(run: ScanRun): Promise<ScanChoice> {
+  const all = run.scans.areas.map((area) => ({ area, parts: partsOf(area, run.scans, run.committed) }));
+  const empty = all.find(({ parts }) => parts.length === 0);
+  if (empty !== undefined) throw new BandsRefusal('SCAN_AREA_EMPTY', empty.area.id);
+  const calls = await callsOf(run);
+  for (const call of calls)
+    run.log('scan-call', { part: call.part, day: dayOf(call), finished: call.finished });
+  const due = dueParts(
+    all.flatMap(({ parts }) => parts),
+    calls,
+    run.today,
+  );
+  const parts = due.slice(0, MATRIX_JOBS);
+  run.log('scan-choice', { parts: parts.map(({ name }) => name), waiting: due.length - parts.length });
+  return {
+    areas: Object.fromEntries(
+      all.map(({ area, parts: own }) => [area.id, own.flatMap(({ files }) => files)]),
+    ),
+    parts,
+  };
+}
+
+/** The new alerts of one part, by their numbers, and the run that published them. */
 export interface NewAlerts {
-  readonly area: string;
+  readonly part: string;
   readonly alerts: readonly number[];
   readonly run: string;
   readonly attempt: string;
@@ -68,15 +104,15 @@ export interface HoldAlerts {
 
 /** Leaves one intent in the queue of Maintain for the alerts that are new, for the owner's triage. */
 export function holdAlerts({ queue, scans, form, found, log }: HoldAlerts): void {
-  const { area, alerts, run, attempt, sha } = found;
+  const { part, alerts, run, attempt, sha } = found;
   const links = alerts.map(
     (alert) => `- alert ${alert}: https://github.com/${scans.repository}/security/code-scanning/${alert}`,
   );
   const evidence = [
-    `Area ${area}, read at commit ${sha} by ${scans.workflow}, run ${run}, attempt ${attempt}.`,
+    `Part ${part}, read at commit ${sha} by ${scans.workflow}, run ${run}, attempt ${attempt}.`,
     ['The new alerts:', '', ...links].join('\n'),
   ].join('\n\n');
-  const path = `codebase-scan-${area}.intent.md`;
+  const path = `codebase-scan-${part.replaceAll(' ', '-')}.intent.md`;
   queue.write(path, queuedIntent(form, scans.intent, evidence));
-  log('scan-held', { area, alerts, path });
+  log('scan-held', { part, alerts, path });
 }

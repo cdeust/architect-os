@@ -19,7 +19,7 @@ import type { DataTable } from '@cucumber/cucumber';
 import { parse } from 'yaml';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 import { BANDS_BREAKS, checkBandsCaller } from './bands-caller.js';
-import { SCAN, SCAN_BREAKS, SCAN_REPORT, checkScanCaller, checkScanReport } from './scan-caller.js';
+import { SCAN_BREAKS, SCAN_CHECKS, SCAN_REPORT } from './scan-caller.js';
 import { assertBuildCaller, assertBuildDelivery } from './build-jobs.js';
 import {
   type ReviewResolver,
@@ -53,8 +53,8 @@ const MODEL_JOBS: Record<string, { on: string[]; jobs: string[] }> = {
   'claude-review.yml': { on: ['workflow_run'], jobs: ['review'] },
   'claude-security-review.yml': { on: ['workflow_run'], jobs: ['security-review'] },
   'claude.yml': { on: ['issue_comment', 'issues'], jobs: ['claude'] },
+  'codebase-scan-part.yml': { on: ['workflow_call'], jobs: ['scan'] },
   'codebase-scan-report.yml': { on: ['workflow_call'], jobs: ['validate'] },
-  'codebase-scan.yml': { on: ['schedule', 'workflow_dispatch'], jobs: ['scan'] },
   'loop-stage.yml': { on: ['workflow_run'], jobs: ['build', 'generate-spec'] },
 };
 /** The names under which the action, or Claude Code, is given a credential of the model that is stored. */
@@ -634,14 +634,13 @@ function eventsOfPrivileged(files: Record<string, string>): Record<string, strin
     const events = Object.keys(doc.on).sort();
     if (file === 'loop-stage.yml') checkSpecCaller(doc);
     if (file === BANDS) checkBandsCaller(doc.on, doc.jobs, MAIN, DELIVERY_SECRET);
-    if (file === SCAN) checkScanCaller(doc, MAIN);
-    if (file === SCAN_REPORT) checkScanReport(doc, MAIN);
+    SCAN_CHECKS[file]?.(doc, MAIN);
     assertSubscription(file, doc);
     const secrets = secretsOf(doc);
-    // A run by hand names its branch: the checks above hold the control bands and the scan to main, and the report to
-    // the scan of main, so they follow the same rules.
+    // A run by hand names its branch: the checks above hold the control bands and the scan to main,
+    // and the files the scan calls to the scan of main, so they follow the same rules.
     const fromDefault =
-      [BANDS, SCAN, SCAN_REPORT].includes(file) ||
+      [BANDS, ...Object.keys(SCAN_CHECKS)].includes(file) ||
       events.every((event) => DEFAULT_BRANCH_EVENTS.includes(event));
     const credentials = [
       ...secrets.filter(
@@ -1863,8 +1862,8 @@ const SESSIONS: Record<string, string> = {
   'claude.yml': 'bot',
   'claude-review.yml': 'review',
   'claude-security-review.yml': 'security-review',
+  'codebase-scan-part.yml': 'scan',
   'codebase-scan-report.yml': 'scan',
-  'codebase-scan.yml': 'scan',
 };
 
 function readModel(models: string, session: string): { code: number | null; out: string } {

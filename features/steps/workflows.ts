@@ -87,15 +87,17 @@ const GATE_LANE_CALL = './.github/workflows/gate-lane.yml';
  * The workflow each file may call, a closed list by file name: the jobs of the gate from its two entries, the lane
  * from those jobs. A file that is not named calls no workflow.
  */
-const CALLED: Record<string, string> = {
-  'intent-delivery.yml': './.github/workflows/stage-delivery.yml',
-  'gate.yml': GATE_RUN_CALL,
-  'gate-push.yml': GATE_RUN_CALL,
-  'gate-run.yml': GATE_LANE_CALL,
+const CALLED: Record<string, readonly string[]> = {
+  'intent-delivery.yml': ['./.github/workflows/stage-delivery.yml'],
+  'gate.yml': [GATE_RUN_CALL],
+  'gate-push.yml': [GATE_RUN_CALL],
+  'gate-run.yml': [GATE_LANE_CALL],
   // The draft that reverts a commit (docs/design/journal/406.md).
-  'bands.yml': './.github/workflows/pull-request-delivery.yml',
-  // The confirmation and the publication of what a scan found (docs/design/journal/421.md).
-  'codebase-scan.yml': './.github/workflows/codebase-scan-report.yml',
+  'bands.yml': ['./.github/workflows/pull-request-delivery.yml'],
+  // Each part of the scan, then the confirmation and the publication of what it found (docs/design/journal/421.md).
+  'codebase-scan.yml': ['./.github/workflows/codebase-scan-part.yml'],
+  'codebase-scan-part.yml': ['./.github/workflows/codebase-scan-report.yml'],
+  // The trial of a version on a clean machine, before a deployment and after a return (docs/design/journal/422.md).
 };
 
 export function workflow(text: string): Workflow {
@@ -1554,6 +1556,8 @@ const TREELESS: Record<string, string[]> = {
   'gate-push.yml': ['gate-linux', 'gate-macos'],
   'gate-run.yml': ['sign'],
   'stage-delivery.yml': ['publish'],
+  // Its name on the run is all it says: the part is read again (docs/design/journal/421.md).
+  'codebase-scan-part.yml': ['again'],
 };
 /**
  * The jobs that check out a tree to read it, for a model or for a script of the standard library of Python, and run no
@@ -1561,7 +1565,7 @@ const TREELESS: Record<string, string[]> = {
  */
 const READ_ONLY: Record<string, string[]> = {
   'bands.yml': ['diagnose'],
-  'codebase-scan.yml': ['scan'],
+  'codebase-scan-part.yml': ['scan'],
   'codebase-scan-report.yml': ['validate', 'publish'],
 };
 const PACKAGE_COMMAND = /(?:^|[\s;&|])(?:npm|npx|node)(?=\s)/m;

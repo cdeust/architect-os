@@ -117,7 +117,7 @@ Feature: The Claude review
       | claude.yml                 |
       | claude-review.yml          |
       | claude-security-review.yml |
-      | codebase-scan.yml          |
+      | codebase-scan-part.yml     |
       | codebase-scan-report.yml   |
 
   Scenario Outline: "<file>" <kind> is rejected
@@ -134,8 +134,8 @@ Feature: The Claude review
       | bands.yml                  | with managed settings from the default branch |
       | bands.yml                  | with its settings checked out in cone mode    |
       | bands.yml                  | without the guard of its one command          |
-      | codebase-scan.yml          | in auto mode                                  |
-      | codebase-scan.yml          | with managed settings from the default branch |
+      | codebase-scan-part.yml     | in auto mode                                  |
+      | codebase-scan-part.yml     | with managed settings from the default branch |
       | codebase-scan-report.yml   | in auto mode                                  |
       | codebase-scan-report.yml   | without the scrub of its subprocesses         |
       | codebase-scan-report.yml   | without its managed settings                  |
@@ -222,7 +222,7 @@ Feature: The Claude review
       | claude-review.yml          |
       | claude-security-review.yml |
       | claude.yml                 |
-      | codebase-scan.yml          |
+      | codebase-scan-part.yml     |
       | codebase-scan-report.yml   |
 
   Scenario Outline: "<file>" <kind> is refused
@@ -233,7 +233,7 @@ Feature: The Claude review
       | claude.yml                 | without the proof of bubblewrap                                                                        |
       | bands.yml                  | without the proof of bubblewrap                                                                        |
       | bands.yml                  | with an action that does not wait for the proof of bubblewrap                                          |
-      | codebase-scan.yml          | without the proof of bubblewrap                                                                        |
+      | codebase-scan-part.yml     | without the proof of bubblewrap                                                                        |
       | codebase-scan-report.yml   | with an action that does not wait for the proof of bubblewrap                                          |
       | claude-review.yml          | without the proof of bubblewrap                                                                        |
       | claude-security-review.yml | without the proof of bubblewrap                                                                        |
@@ -322,7 +322,7 @@ Feature: The Claude review
     Examples:
       | file                       | changes | prompts |
       | bands.yml                  | 131     | 2       |
-      | codebase-scan.yml          | 131     | 2       |
+      | codebase-scan-part.yml     | 131     | 2       |
       | codebase-scan-report.yml   | 131     | 2       |
       | claude.yml                 | 131     | 2       |
       | claude-review.yml          | 136     | 2       |
