@@ -14,6 +14,7 @@ import {
   bound,
   decision,
   gateJob,
+  gateReceipt,
   gateRun,
   notice,
   page,
@@ -105,17 +106,17 @@ export const APPROVAL_RECEIPT_CASES: Readonly<Record<string, (s: Scenario) => vo
   },
   'a block whose required receipt is refused': (s) => {
     block(s);
-    s.required = { gate: true, review: true };
+    s.reviewRequired = true;
     s.receipts[REVIEW_PREDICATE] = { '(refusal)': 'gh attestation verify did not complete' };
   },
   'a block whose required receipt disagrees': (s) => {
     block(s);
-    s.required = { gate: true, review: true };
+    s.reviewRequired = true;
     s.receipts[REVIEW_PREDICATE] = [reviewReceipt()];
   },
   'a block whose required receipt agrees': (s) => {
     block(s);
-    s.required = { gate: true, review: true };
+    s.reviewRequired = true;
   },
   'a gate whose macOS job failed': (s) => {
     s.answers[GATE_JOBS] = {
@@ -136,12 +137,12 @@ export const APPROVAL_RECEIPT_CASES: Readonly<Record<string, (s: Scenario) => vo
   'a gate receipt the verifier did not complete': (s) => {
     s.receipts[GATE_PREDICATE] = { '(refusal)': 'gh attestation verify did not complete' };
   },
-  'a gate receipt only observed and refused': (s) => {
-    s.receipts[GATE_PREDICATE] = [];
-    s.required = { gate: false, review: false };
+  'a gate receipt from before the proof': (s) => {
+    const predicateType = 'https://github.com/cdeust/architect-os/gate-receipt/v1';
+    s.receipts[GATE_PREDICATE] = [gateReceipt({}, {}, { predicateType })];
   },
-  'a gate receipt only observed and verified': (s) => {
-    s.required = { gate: false, review: false };
+  'a gate receipt without the proof of the commit': (s) => {
+    s.receipts[GATE_PREDICATE] = [gateReceipt({ tested_sha: '9'.repeat(40) })];
   },
   'a review woken on a review not completed': (s) => {
     byReview(s);
@@ -195,14 +196,14 @@ export const APPROVAL_RECEIPT_CASES: Readonly<Record<string, (s: Scenario) => vo
     ];
   },
   'a review receipt required and verified': (s) => {
-    s.required = { gate: true, review: true };
+    s.reviewRequired = true;
   },
   'a review receipt required and refused': (s) => {
-    s.required = { gate: true, review: true };
+    s.reviewRequired = true;
     s.receipts[REVIEW_PREDICATE] = [];
   },
   'a review receipt required that disagrees': (s) => {
-    s.required = { gate: true, review: true };
+    s.reviewRequired = true;
     s.receipts[REVIEW_PREDICATE] = [reviewReceipt({ verdict: 'block', severity: { blocker: 1, note: 0 } })];
   },
   'a review run that names no attempt': (s) => {

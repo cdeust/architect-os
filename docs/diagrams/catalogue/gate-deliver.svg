@@ -42,14 +42,14 @@ label = 19 mono
 <rect x="32" y="536" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-hosted-ci" role="group" aria-label="Sharded hosted CI · ready" data-status="ready">
 <title>Sharded hosted CI · ready</title>
-<desc>Lanes planned from the commit, derived again by the judge. Decisions proved in Rattle before the verdict.</desc>
+<desc>Lanes planned from the commit, derived again by the judge. Decisions proved in Rattle by the script of main before the verdict.</desc>
 <rect x="35" y="542" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="536" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <rect x="56" y="559" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 <text x="88" y="576" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
 <text x="56" y="614" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Sharded hosted CI</text>
 <text x="56" y="646" data-type-role="brick-text" font-size="20" fill="#4b4038">Lanes planned from the commit, derived again by the judge.</text>
-<text x="56" y="674" data-type-role="brick-text" font-size="20" fill="#4b4038">Decisions proved in Rattle before the verdict.</text>
+<text x="56" y="674" data-type-role="brick-text" font-size="20" fill="#4b4038">Decisions proved in Rattle by the script of main before the verdict.</text>
 <text x="56" y="792" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: CI/CD, p. 44-46</text>
 </g>
 <!-- place gate-deliver 2 -->

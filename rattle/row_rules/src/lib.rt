@@ -1,7 +1,7 @@
 //! Whether more rows count than a limit allows, whatever their number.
 //!
-//! The server compiles this text less its contracts: `scripts/proved_sources.py` copies it from
-//! `rattle/row_rules/src/lib.rt` to `src/decisions/rows.rs` (ADR-0062).
+//! What the programs share: a list of any length is asked whether more than a limit of its rows count. Whether one of
+//! them does is the limit 0 (docs/design/journal/430.md).
 
 #![targets("x86_64-linux")]
 

@@ -73,14 +73,21 @@
                 "workflow": ".github/workflows/gate-proof.yml",
                 "name": "proof"
               },
-              "to": "proves the decisions of rattle/ again when they changed"
+              "to": "proves the decisions of rattle/ with the script of main"
+            },
+            {
+              "job": {
+                "workflow": ".github/workflows/gate-run.yml",
+                "name": "gate-linux-admission"
+              },
+              "to": "lets Linux judge only when all of these succeeded"
             },
             {
               "job": {
                 "workflow": ".github/workflows/gate-run.yml",
                 "name": "sign"
               },
-              "to": "signs the result"
+              "to": "signs the result and names the proof"
             }
           ]
         },
@@ -90,7 +97,7 @@
         },
         {
           "kind": "text",
-          "text": "These jobs are main's. The scripts they run are the pull request's.",
+          "text": "These jobs are main's. The scripts they run are the pull request's, except for the proof.",
           "strong": true
         }
       ],
@@ -192,7 +199,7 @@
                 "workflow": ".github/workflows/pipeline-after-merge.yml",
                 "name": "merge"
               },
-              "to": "merges that commit, and no other"
+              "to": "merges that commit alone, if its proof still holds on main"
             }
           ]
         }

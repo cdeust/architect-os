@@ -2,12 +2,25 @@
 // review run (12) that approves it, one gate run (50) of that head with its two jobs and its receipt, and the approval of
 // that head by the owner, `o`. Each case of a feature is the base answer with one change, named in its Examples (cases.ts). The
 // words are written here as GitHub writes them, never imported from the tool: a scenario that read them from src would
-// judge a mutant with its own words.
+// judge a mutant with its own words. The decisions alone are read from the committed table, which rattle/prove.sh holds
+// against its proved program.
+
+import { readFileSync } from 'node:fs';
+import { decisionsOf } from '../../src/infrastructure/decision-table.js';
+import type { Decide } from '../../src/domain/ports.js';
+
+const TABLE = new URL('../../../../rattle/tables/gate_admission.tsv', import.meta.url);
+export const decide: Decide = decisionsOf(() => readFileSync(TABLE, 'utf8'));
 
 export const HEAD = '1'.repeat(40);
 export const MERGED = '3'.repeat(40);
+/** The merge commit of the pull request that gate run 50 judged, and proved. */
+const TESTED = '4'.repeat(40);
+/** The folder rattle/ of main, as git names it, which the base pull request leaves as it is; and another. */
+export const TREE = '5'.repeat(40);
+export const OTHER_TREE = '6'.repeat(40);
 const CREATED = '2026-12-01T09:00:00Z';
-export const GATE_PREDICATE = 'https://github.com/cdeust/architect-os/gate-receipt/v1';
+export const GATE_PREDICATE = 'https://github.com/cdeust/architect-os/gate-receipt/v2';
 export const REVIEW_PREDICATE = 'https://github.com/cdeust/architect-os/review-verdict/v1';
 
 /** The key of the first page of a list, as the programs read it. */
@@ -107,7 +120,7 @@ export const gateJob = (id: number, name: string, more: Json = {}): Json => ({
   ...more,
 });
 
-export const gateReceipt = (predicate: Json = {}, certificate: Json = {}): Json => ({
+export const gateReceipt = (predicate: Json = {}, certificate: Json = {}, statement: Json = {}): Json => ({
   verificationResult: {
     statement: {
       predicateType: GATE_PREDICATE,
@@ -119,8 +132,11 @@ export const gateReceipt = (predicate: Json = {}, certificate: Json = {}): Json 
         run_id: 50,
         run_attempt: 1,
         jobs: { 'gate-linux': 'success', 'gate-macos': 'success' },
+        tested_sha: TESTED,
+        proof: { commit: TESTED, run_id: 50, tree: TREE, destination_tree: TREE },
         ...predicate,
       },
+      ...statement,
     },
     signature: {
       certificate: {
@@ -159,13 +175,29 @@ export const reviewReceipt = (predicate: Json = {}, certificate: Json = {}, stat
   },
 });
 
+/** The receipt of a gate run that proved this folder rattle/, on a main that had that one, or none. */
+export const receiptOf = (tree: string, destination: string | null): Json =>
+  gateReceipt({ proof: { commit: TESTED, run_id: 50, tree, destination_tree: destination } });
+
+/** The root of main as GitHub lists it, with this folder rattle/, or without one. */
+export const mainTree = (tree?: string): Json => ({
+  sha: '7'.repeat(40),
+  tree: [
+    { path: 'README.md', mode: '100644', type: 'blob', sha: '8'.repeat(40) },
+    ...(tree === undefined ? [] : [{ path: 'rattle', mode: '040000', type: 'tree', sha: tree }]),
+  ],
+  truncated: false,
+});
+export const MAIN_TREE = 'GET /repos/o/r/git/trees/main';
+
 /** One run of a program: what wakes it, what GitHub and the verifier answer, and what its step sets. */
 export interface Scenario {
   event: unknown;
   answers: Record<string, unknown>;
   receipts: Record<string, unknown>;
   environment: Record<string, string | undefined>;
-  required: { gate: boolean; review: boolean } | undefined;
+  /** Whether the policy requires the receipt of the review; the policy of the tool unless told. */
+  reviewRequired: boolean | undefined;
 }
 
 export const gateWoken = (): unknown => ({ repository: { full_name: 'o/r' }, workflow_run: gateRun() });
@@ -189,6 +221,7 @@ export function baseScenario(): Scenario {
       [PULLS_OF_HEAD]: [pullRequest()],
       [GATE_LIST]: { workflow_runs: [gateRun()] },
       [PUSH_RUNS]: { workflow_runs: [] },
+      [MAIN_TREE]: mainTree(TREE),
       'POST /repos/o/r/check-runs': { id: 900, app: { id: 6125816 }, conclusion: 'success' },
       'PUT /repos/o/r/pulls/7/merge': { merged: true, sha: MERGED },
     },
@@ -206,7 +239,9 @@ export function baseScenario(): Scenario {
       HEAD_SHA: HEAD,
       DECISION: 'approve',
       REVIEW: '12/1',
+      PROVED_TREE: TREE,
+      DESTINATION_TREE: TREE,
     },
-    required: undefined,
+    reviewRequired: undefined,
   };
 }

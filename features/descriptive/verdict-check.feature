@@ -11,7 +11,7 @@ Feature: the merge chain posts the verdict as a check of the GitHub App, then me
 
   Rule: the jobs that decide, post and merge run the programs of the commit GitHub serves the workflow from
 
-    Each checks out github.sha, for a workflow_run the commit of main, two paths of it, no credentials left on the
+    Each checks out github.sha, for a workflow_run the commit of main, three paths of it, no credentials left on the
     disk, and starts its program with plain Node: no install, and never a file of a pull request. The job of the key
     mints its token once the program is in place, for the write of checks alone, and hands it to the next step alone.
 
@@ -63,6 +63,12 @@ Feature: the merge chain posts the verdict as a check of the GitHub App, then me
         | merge   | may write the pull requests                    |
         | merge   | reads the token of the App                     |
         | merge   | passes on the head as the tested commit        |
+        | resolve | checks out no table of the decisions           |
+        | merge   | checks out no table of the decisions           |
+        | merge   | merges on no proof                             |
+        | merge   | merges beside another merge                    |
+        | merge   | loses its place to a later merge               |
+        | merge   | takes the proved decisions for those of main   |
         | merge   | reads no review                                |
 
   Rule: the jobs after the resolver run on what it decided, and only a first attempt posts or merges
@@ -171,6 +177,7 @@ Feature: the merge chain posts the verdict as a check of the GitHub App, then me
         | an approval of an older head                    | success | no     | resolve verdict                         | posted check run 900 by app 6125816: success                                                                                                                                              |
         | a pull request the owner opened                 | success | no     | resolve verdict                         | posted check run 900 by app 6125816: success                                                                                                                                              |
         | a draft                                         | success | no     | resolve verdict                         | posted check run 900 by app 6125816: success                                                                                                                                              |
+        | decisions changed here and on main              | success | no     | resolve verdict                         | posted check run 900 by app 6125816: success                                                                                                                                              |
         | a label that holds the merge                    | success | no     | resolve verdict merge                   | merge: PR label holds merge                                                                                                                                                               |
         | a title that holds the merge                    | success | no     | resolve verdict merge                   | merge: PR title holds merge                                                                                                                                                               |
         | a closed pull request                           | success | no     | resolve verdict merge                   | merge: PR is closed                                                                                                                                                                       |
@@ -187,7 +194,7 @@ Feature: the merge chain posts the verdict as a check of the GitHub App, then me
         | a block whose gate run is refused               | failure | no     | resolve verdict                         | posted check run 900 by app 6125816: failure                                                                                                                                              |
         | a block whose required receipt is refused       | failure | no     | resolve verdict                         | posted check run 900 by app 6125816: failure                                                                                                                                              |
         | a review receipt required and refused           | nothing | no     | resolve                                 | post-merge: the review run 12 has no receipt signed by .github/workflows/claude-review.yml of the default branch: no receipt of the review binds this run, attempt, pull request and head |
-        | a gate run without a receipt                    | nothing | no     | resolve                                 | post-merge: the gate run 50 attempt 1 has no receipt signed by .github/workflows/gate-run.yml of the default branch: no verified receipt                                                  |
+        | a gate run without a receipt                    | nothing | no     | resolve                                 | post-merge: the gate run 50 attempt 1 has no receipt signed by .github/workflows/gate-run.yml of the default branch that names the proof of its decisions: no verified receipt            |
         | no review run                                   | nothing | no     | resolve                                 | ::notice title=Merge not made::merge held: no Claude review ran on this head                                                                                                              |
         | a newer review running                          | nothing | no     | resolve                                 | ::notice title=Merge not made::merge held: a newer review of this head is running, or ran again without a verdict                                                                         |
         | an approval that came before the gate succeeded | nothing | no     | resolve                                 | ::notice title=Merge not made::merge held: Pipeline has not succeeded on this head                                                                                                        |

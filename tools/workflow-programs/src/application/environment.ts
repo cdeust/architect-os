@@ -1,4 +1,5 @@
 // What a job hands its program: the variables of its step.
+import type { Proved } from '#workflow-programs/domain/receipt.js';
 import { ShapeError, demand } from '#workflow-programs/domain/refusal.js';
 
 export type Environment = Readonly<Record<string, string | undefined>>;
@@ -6,6 +7,7 @@ export type Environment = Readonly<Record<string, string | undefined>>;
 export const REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const NUMBER = /^[1-9][0-9]{0,9}$/;
 const SHA = /^[0-9a-f]{40}$/;
+const TREE = /^(?:[0-9a-f]{40})?$/;
 const ATTEMPT = /^[1-9][0-9]{0,4}$/;
 
 /** A variable the step must set; without it the program fails, it never waits. */
@@ -33,6 +35,12 @@ export const headOf = (environment: Environment): string =>
 
 export const testedOf = (environment: Environment): string =>
   checked(environment, 'TESTED_SHA', SHA, 'invalid tested SHA');
+
+/** What the resolver read of the proof, in the receipt of the gate run. */
+export const provedOf = (environment: Environment): Proved => ({
+  tree: checked(environment, 'PROVED_TREE', SHA, 'invalid proved tree'),
+  destination: checked(environment, 'DESTINATION_TREE', TREE, 'invalid destination tree'),
+});
 
 /** Whether this is a re-run: the runner numbers the attempts of a run from 1. */
 export const isRerun = (environment: Environment): boolean =>
