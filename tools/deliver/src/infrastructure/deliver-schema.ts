@@ -27,7 +27,7 @@ function hostVariables() {
 
 function configSchema(): z.ZodType<DeliverConfig> {
   const different = (values: string[]): boolean => new Set(values).size === values.length;
-  const count = (max: number): z.ZodNumber => z.number().int().min(1).max(max);
+  const count = (): z.ZodNumber => z.number().int().min(1);
 
   // Strict: a key of a target description (`packages/sandbox/src/delivery-target.ts`) is refused here.
   return z.strictObject({
@@ -40,8 +40,10 @@ function configSchema(): z.ZodType<DeliverConfig> {
       .startsWith('${state}/', 'the log path starts with ${state}/')
       .refine(isStateLogTemplate, 'the log path has only ordinary components'),
     environment: z.array(z.enum(hostVariables())).min(1).refine(different, 'the variables are all different'),
-    pollSeconds: count(300),
-    pullRequestPolls: count(20),
+    // The longest wait of a Node timer, 2^31 - 1 milliseconds: a longer one fires at once.
+    // source: https://nodejs.org/api/timers.html#settimeoutcallback-delay-args
+    pollSeconds: count().max(2_147_483),
+    pullRequestPolls: count(),
   });
 }
 

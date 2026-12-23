@@ -32,9 +32,9 @@ Feature: The descriptive file tools/deliver/deliver.json (its schema, the commit
         | log            | "${state}/a"                                            |
         | log            | "${state}/a.b/c"                                        |
         | pollSeconds    | 1                                                      |
-        | pollSeconds    | 300                                                    |
+        | pollSeconds    | 2147483                                                |
         | pullRequestPolls | 1                                                    |
-        | pullRequestPolls | 20                                                   |
+        | pullRequestPolls | 1000                                                 |
         | environment    | ["PATH"]                                               |
         | environment    | ["GITHUB_TOKEN","SSH_AUTH_SOCK","XDG_CONFIG_HOME","TMPDIR"] |
         | environment    | ["PATH","HOME","LANG","LC_ALL","LC_CTYPE","TMPDIR","SSH_AUTH_SOCK","XDG_CONFIG_HOME","GH_TOKEN","GITHUB_TOKEN"] |
@@ -107,9 +107,8 @@ Feature: The descriptive file tools/deliver/deliver.json (its schema, the commit
         | environment    | ["PATH","GIT_"]                | $.environment.1                                    |
         | environment    | ["PATH","GIT_CONFIG_COUNT"]    | $.environment.1                                    |
         | pollSeconds    | 0                              | $.pollSeconds                                      |
-        | pollSeconds    | 301                            | $.pollSeconds                                      |
+        | pollSeconds    | 2147484                        | $.pollSeconds                                      |
         | pullRequestPolls | 0                            | $.pullRequestPolls                                 |
-        | pullRequestPolls | 21                           | $.pullRequestPolls                                 |
         | pullRequestPolls | 1.5                          | $.pullRequestPolls                                 |
 
   Rule: the reason of a copy with two faults holds both, one after the other

@@ -140,20 +140,15 @@ Then('hosted delivery with {string} leaves {string}', async function (kind: stri
   const trial = 'sentinel/gate-1a-' + commit + '-step';
   if (kind === 'occupied trial')
     git.git(git.work, 'push', '--quiet', git.bare, commit + ':refs/heads/' + trial);
-  gh.answers('runs', commit, {
-    stdout: JSON.stringify({
-      workflow_runs: [
-        {
-          id: 42,
-          name: target.requires.ci.workflow,
-          head_sha: commit,
-          event: 'push',
-          head_branch: trial,
-          status: 'completed',
-        },
-      ],
-    }),
-  });
+  const trialRun = {
+    id: 42,
+    name: target.requires.ci.workflow,
+    head_sha: commit,
+    event: 'push',
+    head_branch: trial,
+    status: 'completed',
+  };
+  gh.answers('runs', `${commit} ${trial}`, { stdout: JSON.stringify([{ workflow_runs: [trialRun] }]) });
   const hash = kind === 'other build' ? parent : commit;
   const execution = kind === 'other parent' ? commit : parent;
   const deps = commandDependencies(c, '', 'launcher');
