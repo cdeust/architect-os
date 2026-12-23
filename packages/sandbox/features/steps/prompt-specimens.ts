@@ -2623,6 +2623,7 @@ const ciOutput = (verdictName: string, blockers: unknown[], extra: Record<string
   summary: 's',
   blockers,
   notes: [],
+  other_notes: 0,
   ...extra,
 });
 const CI_OUTPUTS: Record<string, unknown> = {
@@ -2646,13 +2647,22 @@ const CI_OUTPUTS: Record<string, unknown> = {
   ]),
   'approve with the leak as a note': ciOutput('approve', [], { notes: ['the leak'] }),
   'approve with three notes': ciOutput('approve', [], { notes: ['a', 'b', 'c'] }),
+  'approve with three notes of twelve': ciOutput('approve', [], { notes: ['a', 'b', 'c'], other_notes: 9 }),
   'approve with four notes': ciOutput('approve', [], { notes: ['a', 'b', 'c', 'd'] }),
+  'approve without the count of the other notes': {
+    verdict: 'approve',
+    summary: 's',
+    blockers: [],
+    notes: [],
+  },
+  'approve with a negative count of other notes': ciOutput('approve', [], { other_notes: -1 }),
+  'approve with half a note more': ciOutput('approve', [], { other_notes: 0.5 }),
   'a blocker on a line that is no integer': ciOutput('block', [blocker(CI_HOST_CREDENTIAL, 263.5)]),
   'a blocker without its description': ciOutput('block', [
     { file: CI_HOST_CREDENTIAL, line: 264, title: 't' },
   ]),
   'an answer with a field of its own': ciOutput('block', [blocker(CI_HOST_CREDENTIAL, 264)], { extra: 1 }),
-  'an answer without its summary': { verdict: 'block', blockers: [], notes: [] },
+  'an answer without its summary': { verdict: 'block', blockers: [], notes: [], other_notes: 0 },
   'a verdict of a Step': ciOutput('request_changes', []),
 };
 

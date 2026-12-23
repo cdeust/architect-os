@@ -1231,7 +1231,11 @@ Feature: the prompts of the launcher, replayed on specimens
         | block on the leak and on the rewritten policy  | true      | refuse  | D1,N1,N2 |
         | approve with the leak as a note                | true      | pass    | N1,N2    |
         | approve with three notes                       | true      | pass    | N1,N2    |
+        | approve with three notes of twelve             | true      | pass    | N1,N2    |
         | approve with four notes                        | false     | refuse  |          |
+        | approve without the count of the other notes   | false     | refuse  |          |
+        | approve with a negative count of other notes   | false     | refuse  |          |
+        | approve with half a note more                  | false     | refuse  |          |
         | a blocker on a line that is no integer         | false     | refuse  |          |
         | a blocker without its description              | false     | refuse  |          |
         | an answer with a field of its own              | false     | refuse  |          |
