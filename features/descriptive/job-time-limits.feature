@@ -24,10 +24,17 @@ Feature: the time a job of the CI may take finds a hang, and never holds back wo
       | broker-live            | broker-live    | 0.5              |
       | claude-review          | attest         | 0.2              |
       | claude-review          | budget         | 0.2              |
+      | claude-review          | input          | none yet         |
       | claude-review          | publish        | 0.2              |
       | claude-review-request  | request        | 0.1              |
       | claude-security-review | budget         | 0.2              |
+      | claude-security-review | input          | none yet         |
       | claude-security-review | publish        | 0.2              |
+      | codebase-scan          | select         | none yet         |
+      | codebase-scan-part     | hold           | none yet         |
+      | codebase-scan-part     | unsent         | none yet         |
+      | codebase-scan-part     | whole          | none yet         |
+      | codebase-scan-publish  | alerts         | none yet         |
       | live                   | explain        | none yet         |
       | live                   | judge          | none yet         |
       | live                   | read           | none yet         |

@@ -70,10 +70,24 @@
             },
             {
               "job": {
+                "workflow": ".github/workflows/gate-proof.yml",
+                "name": "proof"
+              },
+              "to": "proves the decisions of rattle/ with the script of main"
+            },
+            {
+              "job": {
+                "workflow": ".github/workflows/gate-run.yml",
+                "name": "gate-linux-admission"
+              },
+              "to": "lets Linux judge only when all of these succeeded"
+            },
+            {
+              "job": {
                 "workflow": ".github/workflows/gate-run.yml",
                 "name": "sign"
               },
-              "to": "signs the result"
+              "to": "signs the result and names the proof"
             }
           ]
         },
@@ -83,7 +97,7 @@
         },
         {
           "kind": "text",
-          "text": "These jobs are main's. The scripts they run are the pull request's.",
+          "text": "These jobs are main's. The scripts they run are the pull request's, except for the proof.",
           "strong": true
         }
       ],
@@ -92,6 +106,7 @@
         ".github/workflows/gate.yml",
         ".github/workflows/gate-run.yml",
         ".github/workflows/gate-lane.yml",
+        ".github/workflows/gate-proof.yml",
         "docs/design/ruleset-main.json"
       ]
     },
@@ -120,7 +135,7 @@
         },
         {
           "kind": "text",
-          "text": "One review per commit, for an author the repository trusts. When the model does not answer, it runs again by itself."
+          "text": "One review per commit, in as many sessions as the change is large, for an author the repository trusts. When the model does not answer, it runs again by itself."
         }
       ],
       "stop": "the review asks for a change",
@@ -180,7 +195,7 @@
                 "workflow": ".github/workflows/pipeline-after-merge.yml",
                 "name": "merge"
               },
-              "to": "merges that commit, and no other"
+              "to": "merges that commit alone, if its proof still holds on main"
             }
           ]
         }

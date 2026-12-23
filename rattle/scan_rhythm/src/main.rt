@@ -1,0 +1,583 @@
+//! When a part of the codebase is read again, decided for every combination of what GitHub says of the runs.
+//!
+//! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount to over any
+//! number of jobs: a part waits only after a call whose reading ended whole, and a reading is whole only when each
+//! job before it said so. `main` is proved to write `specs.table` and nothing else. `rattle/tables/scan_rhythm.tsv`
+//! is that output, and the scan reads each decision from there (docs/design/journal/431.md).
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// Where the workflow file of a run comes from.
+#[derive(Clone, Copy)]
+pub enum Origin {
+    Counted,
+    /// Its author chose what its jobs are called.
+    PassedOver,
+}
+
+/// What a job says of a session of the model.
+#[derive(Clone, Copy)]
+pub enum Reading {
+    /// A session was asked to read a part.
+    Call,
+    NoCall,
+}
+
+/// What a part was left with.
+#[derive(Clone, Copy)]
+pub enum End {
+    /// Nothing of it is left to look for.
+    Whole,
+    DueAgain,
+}
+
+/// What a job says of the end of a call.
+#[derive(Clone, Copy)]
+pub enum Ending {
+    /// The part was read whole.
+    Ended,
+    NoEnd,
+}
+
+/// What a part does today.
+#[derive(Clone, Copy)]
+pub enum Turn {
+    Due,
+    Waits,
+}
+
+/// What a job says of a part since a run chose it.
+#[derive(Clone, Copy)]
+pub enum Request {
+    /// The model was asked to read it.
+    Asked,
+    NotAsked,
+}
+
+/// What a run does to the part that another one chose.
+#[derive(Clone, Copy)]
+pub enum Claim {
+    /// One of its jobs asked the model to read it since.
+    Taken,
+    Free,
+}
+
+/// Whether a session is asked.
+#[derive(Clone, Copy)]
+pub enum Admission {
+    Read,
+    Leave,
+}
+
+/// What GitHub says of where a run comes from.
+#[derive(Clone, Copy)]
+pub struct Run {
+    /// And not a fork, which can have a branch of the same name.
+    same_repository: bool,
+    same_branch: bool,
+    /// A pull request runs a workflow file that it can change.
+    known_event: bool,
+}
+
+#[total]
+pub fn origin(it: Run) -> Origin
+    ensures { result ≡ specs.origin it }
+{
+    if it.same_repository && it.same_branch && it.known_event {
+        Origin::Counted
+    } else {
+        Origin::PassedOver
+    }
+}
+
+/// What GitHub says of a job.
+#[derive(Clone, Copy)]
+pub struct Job {
+    /// Its name is that of a part and of the job that reads it.
+    reads_a_part: bool,
+    /// Its step of the model began, whatever its end.
+    asked: bool,
+}
+
+#[total]
+pub fn call(it: Job) -> Reading
+    ensures { result ≡ specs.call it }
+{
+    if it.reads_a_part && it.asked { Reading::Call } else { Reading::NoCall }
+}
+
+/// What the jobs of a part said, each fact true only when it was said.
+#[derive(Clone, Copy)]
+pub struct Evidence {
+    /// The job of the first session succeeded.
+    read: bool,
+    /// It said that all it found went on.
+    handed_over: bool,
+    /// The jobs that judge and publish succeeded.
+    published: bool,
+    /// They said that each flaw was judged and none is new.
+    nothing_new: bool,
+}
+
+#[total]
+pub fn end(it: Evidence) -> End
+    ensures { result ≡ specs.end it }
+{
+    if it.read && it.handed_over && it.published && it.nothing_new { End::Whole } else { End::DueAgain }
+}
+
+/// What GitHub says of a job, beside a call.
+#[derive(Clone, Copy)]
+pub struct Closing {
+    /// Its name is that of the part and of the job that takes `end`.
+    closes_the_part: bool,
+    /// Its step that says so succeeded.
+    said_whole: bool,
+    /// It started at the time of the call or later.
+    since: bool,
+}
+
+#[total]
+pub fn ending(it: Closing) -> Ending
+    ensures { result ≡ specs.ending it }
+{
+    if it.closes_the_part && it.said_whole && it.since { Ending::Ended } else { Ending::NoEnd }
+}
+
+/// What is known of a part.
+#[derive(Clone, Copy)]
+pub struct Part {
+    /// It was called, and the last call was followed by the end of a whole reading.
+    ended: bool,
+    /// As many days as its area waits have gone by since that call.
+    days_over: bool,
+}
+
+#[total]
+pub fn turn(it: Part) -> Turn
+    ensures { result ≡ specs.turn it }
+{
+    if it.ended && !it.days_over { Turn::Waits } else { Turn::Due }
+}
+
+/// What GitHub says of a job, beside a part that a run chose.
+#[derive(Clone, Copy)]
+pub struct Asking {
+    /// It is a call for that very part.
+    calls_the_part: bool,
+    /// It started when the part was chosen or later.
+    since: bool,
+}
+
+#[total]
+pub fn request(it: Asking) -> Request
+    ensures { result ≡ specs.request it }
+{
+    if it.calls_the_part && it.since { Request::Asked } else { Request::NotAsked }
+}
+
+/// What GitHub says of a run of the scan, beside one that chose a part. What costs a request is last.
+#[derive(Clone, Copy)]
+pub struct Rival {
+    /// Its workflow file is one of the branch itself.
+    counted: bool,
+    another_run: bool,
+    /// It changed when the part was chosen or later. A job that starts changes its run.
+    moved_since: bool,
+    /// Some job of it asked for the part since.
+    asked: bool,
+}
+
+#[total]
+pub fn claim(it: Rival) -> Claim
+    ensures { result ≡ specs.claim it }
+{
+    if it.counted && it.another_run && it.moved_since && it.asked { Claim::Taken } else { Claim::Free }
+}
+
+/// What is known before a session is asked.
+#[derive(Clone, Copy)]
+pub struct Attempt {
+    /// The run was started again.
+    again: bool,
+    /// Main is no longer at the commit of the run.
+    main_moved: bool,
+    /// Some other run took the part.
+    taken: bool,
+}
+
+#[total]
+pub fn admission(it: Attempt) -> Admission
+    ensures { result ≡ specs.admission it }
+{
+    if it.taken || (it.again && it.main_moved) { Admission::Leave } else { Admission::Read }
+}
+
+#[total]
+fn origin_name(it: Origin) -> &'static str
+    ensures { result.now ≡ specs.origin_name it }
+{
+    match it {
+        Origin::Counted => "counted",
+        Origin::PassedOver => "passed_over",
+    }
+}
+
+#[total]
+fn reading_name(it: Reading) -> &'static str
+    ensures { result.now ≡ specs.reading_name it }
+{
+    match it {
+        Reading::Call => "call",
+        Reading::NoCall => "none",
+    }
+}
+
+#[total]
+fn end_name(it: End) -> &'static str
+    ensures { result.now ≡ specs.end_name it }
+{
+    match it {
+        End::Whole => "whole",
+        End::DueAgain => "due_again",
+    }
+}
+
+#[total]
+fn ending_name(it: Ending) -> &'static str
+    ensures { result.now ≡ specs.ending_name it }
+{
+    match it {
+        Ending::Ended => "ended",
+        Ending::NoEnd => "none",
+    }
+}
+
+#[total]
+fn turn_name(it: Turn) -> &'static str
+    ensures { result.now ≡ specs.turn_name it }
+{
+    match it {
+        Turn::Due => "due",
+        Turn::Waits => "waits",
+    }
+}
+
+#[total]
+fn request_name(it: Request) -> &'static str
+    ensures { result.now ≡ specs.request_name it }
+{
+    match it {
+        Request::Asked => "asked",
+        Request::NotAsked => "none",
+    }
+}
+
+#[total]
+fn claim_name(it: Claim) -> &'static str
+    ensures { result.now ≡ specs.claim_name it }
+{
+    match it {
+        Claim::Taken => "taken",
+        Claim::Free => "none",
+    }
+}
+
+#[total]
+fn admission_name(it: Admission) -> &'static str
+    ensures { result.now ≡ specs.admission_name it }
+{
+    match it {
+        Admission::Read => "read",
+        Admission::Leave => "leave",
+    }
+}
+
+struct OriginTable;
+
+impl Decision for OriginTable {
+    ghost name = { specs.origin_section.name };
+    ghost title = { specs.origin_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.origin_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "origin\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "same_repository\tsame_branch\tknown_event\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        origin_name(origin(Run {
+            same_repository: cells[0],
+            same_branch: cells[1],
+            known_event: cells[2],
+        }))
+    }
+}
+
+struct CallTable;
+
+impl Decision for CallTable {
+    ghost name = { specs.call_section.name };
+    ghost title = { specs.call_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.call_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "call\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "reads_a_part\tasked\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        reading_name(call(Job {
+            reads_a_part: cells[0],
+            asked: cells[1],
+        }))
+    }
+}
+
+struct EndTable;
+
+impl Decision for EndTable {
+    ghost name = { specs.end_section.name };
+    ghost title = { specs.end_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.end_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "end\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "read\thanded_over\tpublished\tnothing_new\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        end_name(end(Evidence {
+            read: cells[0],
+            handed_over: cells[1],
+            published: cells[2],
+            nothing_new: cells[3],
+        }))
+    }
+}
+
+struct EndingTable;
+
+impl Decision for EndingTable {
+    ghost name = { specs.ending_section.name };
+    ghost title = { specs.ending_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.ending_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "ending\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "closes_the_part\tsaid_whole\tsince\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        ending_name(ending(Closing {
+            closes_the_part: cells[0],
+            said_whole: cells[1],
+            since: cells[2],
+        }))
+    }
+}
+
+struct TurnTable;
+
+impl Decision for TurnTable {
+    ghost name = { specs.turn_section.name };
+    ghost title = { specs.turn_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.turn_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "turn\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "ended\tdays_over\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        turn_name(turn(Part {
+            ended: cells[0],
+            days_over: cells[1],
+        }))
+    }
+}
+
+struct RequestTable;
+
+impl Decision for RequestTable {
+    ghost name = { specs.request_section.name };
+    ghost title = { specs.request_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.request_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "request\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "calls_the_part\tsince\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        request_name(request(Asking {
+            calls_the_part: cells[0],
+            since: cells[1],
+        }))
+    }
+}
+
+struct ClaimTable;
+
+impl Decision for ClaimTable {
+    ghost name = { specs.claim_section.name };
+    ghost title = { specs.claim_section.title };
+    ghost columns = { 4 };
+    ghost answer = { specs.claim_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "claim\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "counted\tanother_run\tmoved_since\tasked\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        4
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        claim_name(claim(Rival {
+            counted: cells[0],
+            another_run: cells[1],
+            moved_since: cells[2],
+            asked: cells[3],
+        }))
+    }
+}
+
+struct AdmissionTable;
+
+impl Decision for AdmissionTable {
+    ghost name = { specs.admission_section.name };
+    ghost title = { specs.admission_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.admission_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "admission\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "again\tmain_moved\ttaken\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        admission_name(admission(Attempt {
+            again: cells[0],
+            main_moved: cells[1],
+            taken: cells[2],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<OriginTable>(&mut text);
+    push_table::<CallTable>(&mut text);
+    push_table::<EndTable>(&mut text);
+    push_table::<EndingTable>(&mut text);
+    push_table::<TurnTable>(&mut text);
+    push_table::<RequestTable>(&mut text);
+    push_table::<ClaimTable>(&mut text);
+    push_table::<AdmissionTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

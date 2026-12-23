@@ -516,7 +516,7 @@ Feature: Deploy, status and rollback, one environment at a time (journal §422; 
   Scenario: an error nobody foresaw says nothing of the host
     Given the github forge
     When the job "plan" runs with GITHUB_OUTPUT set to "/nowhere/output"
-    Then it exits 3 and says "RELEASE_ERROR"
+    Then the release exits 3 and says "RELEASE_ERROR"
 
   Scenario: the real host reads the clock and waits three seconds
     Then the host of the process reads the time, then waits 3 s

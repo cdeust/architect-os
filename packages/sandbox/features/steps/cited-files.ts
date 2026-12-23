@@ -379,7 +379,7 @@ When('an answer quotes {string} on the line {int} of it', function (quote: strin
   cite(this, [{ file: 'a.txt', line, quote: spelled(quote) }]);
 });
 
-Then('the answer is {string}', function (answer: string) {
+Then('the quote is judged {string}', function (answer: string) {
   const { cited, answers } = scene(this);
   assert.equal(answers.line(cited[0]!) ?? 'found', answer);
 });

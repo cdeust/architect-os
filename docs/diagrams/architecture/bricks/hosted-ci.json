@@ -3,16 +3,23 @@
   "slot": 1,
   "title": "Sharded hosted CI",
   "status": "ready",
-  "text": "Lanes planned from the commit, derived again by the judge; a new commit cancels the run it supersedes.",
+  "text": "Lanes planned from the commit, derived again by the judge. Decisions proved in Rattle by the script of main before the verdict.",
   "practice": {
     "name": "CI/CD",
     "pages": "p. 44-46"
   },
-  "paths": [".github/workflows/gate.yml", ".github/workflows/gate-lane.yml"],
+  "paths": [
+    ".github/workflows/gate.yml",
+    ".github/workflows/gate-lane.yml",
+    ".github/workflows/gate-proof.yml",
+    "rattle"
+  ],
   "evidence": [
     "tools/test-gate/features/hosted-plan.feature",
     "tools/test-gate/features/hosted.feature",
     "features/descriptive/gate-concurrency.feature",
-    "features/descriptive/workflows.feature"
+    "features/descriptive/workflows.feature",
+    "features/descriptive/rattle-proof.feature",
+    "features/descriptive/gate-admission.feature"
   ]
 }

@@ -1,0 +1,243 @@
+import assert from 'node:assert/strict';
+import { parse } from 'yaml';
+
+/**
+ * How a workflow of a Claude review gives a pull request of any size to its sessions (docs/design/journal/429.md): the
+ * job `input` writes it once, without a model and without a secret; one session answers for each part; the publisher
+ * waits for all of them. Closed forms: a key more or less is another workflow.
+ */
+interface Shape {
+  /** The name of the job of the sessions, and the one its check runs start with. */
+  job: string;
+  title: string;
+  /** What starts the names of the files the jobs hand to each other. */
+  files: string;
+  /** What the step that writes the input is told beyond the pull request. */
+  env: Record<string, string>;
+  /** What the writer says of the input that this review tells its publisher, beside the parts and `refused`. */
+  said: string[];
+  /** When the publisher has what it publishes: every session answered, or there was nothing to answer. */
+  published: string;
+}
+export const REVIEWS: Record<string, Shape> = {
+  'claude-review.yml': {
+    job: 'review',
+    title: 'Claude review',
+    files: 'claude-review',
+    env: { HEAD_FILES: '1', REVIEW_POLICY: '1' },
+    said: ['complete', 'cut'],
+    published: "needs.review.result == 'success'",
+  },
+  'claude-security-review.yml': {
+    job: 'security-review',
+    title: 'Claude security review',
+    files: 'claude-security-review',
+    env: {},
+    said: [],
+    // Advisory: without the token of the subscription its sessions review nothing, and succeed.
+    published: "needs.security-review.outputs.present == 'true'",
+  },
+};
+const CHECKOUT = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1';
+const UPLOAD = 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02';
+const DOWNLOAD = 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333';
+const ANSWERS = '${{ runner.temp }}/model-answer';
+
+const inputJob = ({ title, files, env, said }: Shape): object => ({
+  name: `${title} input`,
+  needs: 'budget',
+  // `skip` is `false` only for a pull request the budget of the default branch found and admitted.
+  if: "needs.budget.outputs.skip == 'false'",
+  'runs-on': 'ubuntu-24.04',
+  'timeout-minutes': 30,
+  // No environment, so no token of the subscription; the token of the job reads.
+  permissions: { contents: 'read', 'pull-requests': 'read' },
+  outputs: Object.fromEntries([
+    ['artifact', '${{ steps.input.outputs.artifact-id }}'],
+    ...['parts', ...said, 'refused'].map((name) => [name, `\${{ steps.diff.outputs.${name} }}`]),
+  ]),
+  steps: [
+    {
+      name: "Checkout the default branch's commit of this run",
+      uses: CHECKOUT,
+      with: { ref: '${{ github.sha }}', 'fetch-depth': 1, 'persist-credentials': false },
+    },
+    {
+      // From the head commit of the event and the pull request the budget found: no value a pull request writes.
+      name: 'Write the diff of the pull request',
+      id: 'diff',
+      env: {
+        GH_TOKEN: '${{ github.token }}',
+        GH_REPO: '${{ github.repository }}',
+        PR: '${{ needs.budget.outputs.pr }}',
+        HEAD_SHA: '${{ github.event.workflow_run.head_sha }}',
+        ...env,
+      },
+      run: 'python3 -I scripts/ci_review_input.py',
+    },
+    {
+      name: 'Hand the input to the sessions',
+      id: 'input',
+      uses: UPLOAD,
+      with: {
+        name: `${files}-input-\${{ github.run_id }}-\${{ github.run_attempt }}`,
+        path: 'review-input/',
+        'if-no-files-found': 'error',
+        'retention-days': 30,
+      },
+    },
+  ],
+});
+
+/** The keys of the job of the sessions that say how many there are and when they start. */
+const sessions = ({ title }: Shape): object => ({
+  name: `${title} (\${{ matrix.part }} of \${{ strategy.job-total }})`,
+  needs: ['budget', 'input'],
+  if: "needs.input.outputs.refused == 'false'",
+  // One session that failed leaves the others their work: it alone is started again.
+  strategy: { 'fail-fast': false, matrix: { part: '${{ fromJSON(needs.input.outputs.parts) }}' } },
+});
+const TAKES = [
+  {
+    name: 'Take the input of the review',
+    uses: DOWNLOAD,
+    with: {
+      'artifact-ids': '${{ needs.input.outputs.artifact }}',
+      path: 'review-input',
+      'digest-mismatch': 'error',
+    },
+  },
+  {
+    name: 'Take the part this session answers for',
+    id: 'part',
+    env: { PART: '${{ matrix.part }}' },
+    run: 'python3 -I scripts/ci_review_parts.py take "$PART"',
+  },
+];
+/** The last word of a session: its answer, in a file named by its part, which a session started again replaces. */
+const handsOver = ({ files }: Shape): object => ({
+  name: 'Hand the answer over',
+  if: "steps.kept.outputs.file != ''",
+  uses: UPLOAD,
+  with: {
+    name: `${files}-answer-\${{ needs.input.outputs.artifact }}-\${{ matrix.part }}`,
+    path: '${{ steps.kept.outputs.file }}',
+    'if-no-files-found': 'error',
+    overwrite: true,
+  },
+});
+const collects = ({ files }: Shape): object => ({
+  name: 'Take the answers of the sessions',
+  if: "needs.input.outputs.refused == 'false'",
+  uses: DOWNLOAD,
+  with: {
+    pattern: `${files}-answer-\${{ needs.input.outputs.artifact }}-*`,
+    path: ANSWERS,
+    'merge-multiple': true,
+    'digest-mismatch': 'error',
+  },
+});
+
+interface Job {
+  needs?: unknown;
+  if?: string;
+  environment?: unknown;
+  steps?: Record<string, unknown>[];
+  [key: string]: unknown;
+}
+/** The steps with the name each of `expected` has, which are these, once each and in this order. */
+function assertSteps(job: Job | undefined, expected: { name?: string }[], label: string): void {
+  const names = expected.map(({ name }) => name);
+  const found = (job?.steps ?? []).filter((step) => names.includes(step['name'] as string));
+  assert.deepEqual(found, expected, label);
+}
+
+/** A review of a pull request is that of all its parts, each read by one session; throws when a text is another one. */
+export function assertParts(file: string, text: string): void {
+  const shape = REVIEWS[file];
+  assert.ok(shape !== undefined, `${file} is no workflow of a review`);
+  const { jobs } = parse(text) as { jobs: Record<string, Job | undefined> };
+  const { input, publish, [shape.job]: session } = jobs;
+  assert.deepEqual(input, inputJob(shape), 'the job that writes the input');
+  const { name, needs, if: starts, strategy } = session ?? {};
+  assert.deepEqual({ name, needs, if: starts, strategy }, sessions(shape), 'the sessions of the review');
+  assertSteps(session, TAKES, 'what gives a session its part');
+  const kept = session?.steps?.find((step) => step['id'] === 'kept');
+  const { PART: part } = (kept?.['env'] ?? {}) as Record<string, string>;
+  assert.equal(part, '${{ matrix.part }}', 'the part the answer is named by');
+  assertSteps(session, [handsOver(shape)], 'what hands the answer over');
+  const model = session?.steps?.find((step) => String(step['uses']).startsWith('anthropics/'));
+  assert.match(
+    String(model?.['if']),
+    /(^| && )steps\.part\.outcome == 'success'$/,
+    'the model waits for its part',
+  );
+  assert.deepEqual(publish?.needs, ['budget', 'input', shape.job], 'the jobs the publisher waits for');
+  assert.equal(
+    publish?.if?.replaceAll(/\s+/g, ' ').trim(),
+    `!cancelled() && needs.input.result == 'success' && (${shape.published} || needs.input.outputs.refused == 'true')`,
+    'the condition of the publisher',
+  );
+  assertSteps(publish, [collects(shape)], 'what brings the answers together');
+  const publishers = (publish?.steps ?? []).filter((step) => String(step['run']).endsWith('publish.py post'));
+  assert.equal(publishers.length, 1, 'the one step that publishes');
+  const given = publishers[0]?.['env'] as Record<string, string>;
+  for (const [variable, value] of Object.entries({
+    PARTS: '${{ needs.input.outputs.parts }}',
+    ANSWERS,
+    INPUT_REFUSED: '${{ needs.input.outputs.refused }}',
+    ...Object.fromEntries(
+      shape.said.map((one) => [`INPUT_${one.toUpperCase()}`, `\${{ needs.input.outputs.${one} }}`]),
+    ),
+  }))
+    assert.equal(given[variable], value, `${variable} of the publisher`);
+}
+
+/** A text of the workflow of a review, and what a copy has in its place. */
+const LINES: Record<string, (shape: Shape) => [from: string, to: string]> = {
+  'whose writer of the input is given the token of the subscription': ({ title }) => [
+    `    name: ${title} input\n`,
+    `    name: ${title} input\n    environment: claude-bot\n`,
+  ],
+  'that writes the diff with commands of its own': () => [
+    '        run: python3 -I scripts/ci_review_input.py\n',
+    '        run: gh pr diff "$PR" > review-input/pr.diff\n',
+  ],
+  'whose sessions start on an input that was refused': () => [
+    "    if: needs.input.outputs.refused == 'false'\n    strategy:",
+    '    if: always()\n    strategy:',
+  ],
+  'that reviews the first part alone': () => [
+    '        part: ${{ fromJSON(needs.input.outputs.parts) }}\n',
+    '        part: [1]\n',
+  ],
+  'that stops the other sessions when one fails': () => [
+    '      fail-fast: false\n',
+    '      fail-fast: true\n',
+  ],
+  'whose sessions all take the first part': () => [
+    '          PART: ${{ matrix.part }}\n        run: python3 -I scripts/ci_review_parts.py',
+    "          PART: '1'\n        run: python3 -I scripts/ci_review_parts.py",
+  ],
+  'whose model does not wait for its part': () => [" && steps.part.outcome == 'success'", ''],
+  'whose answers all have one name': () => [
+    '          PART: ${{ matrix.part }}\n        run: python3 -I .github/claude/answer.py\n',
+    '        run: python3 -I .github/claude/answer.py\n',
+  ],
+  'that publishes the answers another input had': ({ files }) => [
+    `          pattern: ${files}-answer-\${{ needs.input.outputs.artifact }}-*\n`,
+    `          pattern: ${files}-answer-*\n`,
+  ],
+  'that publishes whatever became of its sessions': ({ published }) => [published, 'always()'],
+  'that tells its publisher of one part': () => [
+    '          PARTS: ${{ needs.input.outputs.parts }}\n',
+    "          PARTS: '[1]'\n",
+  ],
+};
+export function breakParts(file: string, text: string, kind: string): string {
+  const line = LINES[kind];
+  assert.ok(line !== undefined, `no copy of a review named "${kind}"`);
+  const [from, to] = line(REVIEWS[file]!);
+  assert.ok(text.includes(from), `${file} no longer has: ${from}`);
+  return text.replace(from, () => to);
+}

@@ -1,0 +1,125 @@
+-- What the proof of the decisions is worth to the gate and to a merge.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.gate_admission.types use
+    Accepted, Admission, Admitted, Answer, Decisions, Merge, PassedOver, Producers, Proved, Receipt,
+    Refused, Stale
+from Rattle.row_rules.specs use each, is_over
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+abbrev pub admission : Producers → Admission
+admission it =
+    cond it.suite
+      (cond it.plan
+        (cond it.lanes (cond it.proof (cond it.same_commit Admitted Refused) Refused) Refused)
+        Refused)
+      Refused
+
+-- The kind of a receipt says which gate wrote it: one from before the proof is of another kind.
+abbrev pub receipt : Answer → Receipt
+receipt it =
+    cond it.this_kind
+      (cond it.this_run
+        (cond it.this_signer (cond it.proof Accepted PassedOver) PassedOver)
+        PassedOver)
+      PassedOver
+
+-- When main has the decisions that the gate judged against, a merge gives the ones that were judged. When the pull request
+-- changes none, it gives those of main. Otherwise it gives a third set that nobody proved.
+abbrev pub merge : Decisions → Merge
+merge it = cond it.brings_decisions (cond it.main_moved Stale Proved) Proved
+
+abbrev pub is_accepted : Answer → Bool
+is_accepted it = elim (receipt it) [ Accepted ↦ true | PassedOver ↦ false ]
+
+-- The gate run has its receipt when one of the verified answers is accepted.
+abbrev pub has_receipt : (answers : List Answer) → Bool
+has_receipt answers = is_over 0 (each is_accepted answers)
+
+-- ---- The table
+
+abbrev pub admission_name : Admission → List ℕ
+admission_name Admitted = ascii "admitted"
+admission_name Refused = ascii "refused"
+
+abbrev pub receipt_name : Receipt → List ℕ
+receipt_name Accepted = ascii "accepted"
+receipt_name PassedOver = ascii "passed_over"
+
+abbrev pub merge_name : Merge → List ℕ
+merge_name Proved = ascii "proved"
+merge_name Stale = ascii "stale"
+
+abbrev pub admission_cells : Producers → List Bool
+admission_cells it = [ it.suite, it.plan, it.lanes, it.proof, it.same_commit ]
+
+abbrev pub admission_of : (cells : List Bool) → Producers
+admission_of cells = record {
+  suite = get_or cells 0 false;
+  plan = get_or cells 1 false;
+  lanes = get_or cells 2 false;
+  proof = get_or cells 3 false;
+  same_commit = get_or cells 4 false;
+}
+
+abbrev pub admission_answer : (cells : List Bool) → List ℕ
+admission_answer cells = admission_name (admission (admission_of cells))
+
+abbrev pub admission_section : Section
+admission_section = record {
+  name = ascii "admission\t";
+  title = ascii "suite\tplan\tlanes\tproof\tsame_commit\tanswer";
+  columns = 5;
+  answer = admission_answer;
+}
+
+abbrev pub receipt_cells : Answer → List Bool
+receipt_cells it = [ it.this_kind, it.this_run, it.this_signer, it.proof ]
+
+abbrev pub receipt_of : (cells : List Bool) → Answer
+receipt_of cells = record {
+  this_kind = get_or cells 0 false;
+  this_run = get_or cells 1 false;
+  this_signer = get_or cells 2 false;
+  proof = get_or cells 3 false;
+}
+
+abbrev pub receipt_answer : (cells : List Bool) → List ℕ
+receipt_answer cells = receipt_name (receipt (receipt_of cells))
+
+abbrev pub receipt_section : Section
+receipt_section = record {
+  name = ascii "receipt\t";
+  title = ascii "this_kind\tthis_run\tthis_signer\tproof\tanswer";
+  columns = 4;
+  answer = receipt_answer;
+}
+
+abbrev pub merge_cells : Decisions → List Bool
+merge_cells it = [ it.brings_decisions, it.main_moved ]
+
+abbrev pub merge_of : (cells : List Bool) → Decisions
+merge_of cells = record {
+  brings_decisions = get_or cells 0 false;
+  main_moved = get_or cells 1 false;
+}
+
+abbrev pub merge_answer : (cells : List Bool) → List ℕ
+merge_answer cells = merge_name (merge (merge_of cells))
+
+abbrev pub merge_section : Section
+merge_section = record {
+  name = ascii "merge\t";
+  title = ascii "brings_decisions\tmain_moved\tanswer";
+  columns = 2;
+  answer = merge_answer;
+}
+
+abbrev pub table : List ℕ
+table =
+    tables
+      [ admission_section, receipt_section, merge_section ]

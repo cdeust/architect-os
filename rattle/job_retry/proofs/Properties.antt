@@ -1,0 +1,248 @@
+-- What a sweep does for a run of any number of jobs. The build fails if an edit of `specs` breaks one of these.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌, ◌<◌
+from Rattle.job_retry.specs use
+    Ends, Run, cause, does, failed_of, finds, is_cause, is_for, is_model, is_other, job, moment_of, named, note,
+    request, stopped_of, turn, why
+from Rattle.job_retry.types use
+    AllFailed, Broken, Cause, Clear, Done, Job, Kind, Leave, Machine, Model, Moment, NoCause, OneJob, Passed, Person,
+    Queued, Spent, Start, Stopped, Time, Turn, Unanswered, Wait, Waited, Failed
+from Rattle.row_rules.specs use Among
+from Rattle.row_rules.specs.Lemmas.Members use found_is_some_row, none_counts, some_row_is_found
+from std.Bool use Bool, cond, false, false≢true, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr
+from std.Option use Option, none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- ---- One job
+
+-- Only a job that GitHub gave no machine starts again for that: one that a person cancelled in the queue does not.
+pub a_queued_job_ran_nowhere : (it : Job)
+    → job it ≡ Queued
+    → (it.passed ≡ false) × (it.cancelled ≡ true) × (it.has_no_runner ≡ true) × (it.has_no_step ≡ true)
+      × (it.no_machine ≡ true)
+a_queued_job_ran_nowhere it is = grind_qf
+
+-- A job starts again for the model or for the time only if it failed and wrote that very word: a failure of the code
+-- stays one.
+pub an_unanswered_job_said_so : (it : Job)
+    → job it ≡ Unanswered
+    → (it.passed ≡ false) × (it.failed ≡ true) × (it.says_unreached ≡ true)
+an_unanswered_job_said_so it is = grind_qf
+
+pub a_spent_job_said_so : (it : Job)
+    → job it ≡ Spent
+    → (it.passed ≡ false) × (it.failed ≡ true) × (it.says_time ≡ true)
+a_spent_job_said_so it is = grind_qf
+
+pub a_silent_failure_is_broken : (it : Job)
+    → it.passed ≡ false
+    → it.failed ≡ true
+    → it.cancelled ≡ false
+    → it.only_waited ≡ false
+    → it.says_time ≡ false
+    → it.says_unreached ≡ false
+    → job it ≡ Broken
+a_silent_failure_is_broken it unsuccessful failed uncancelled alone untimed answered = grind_qf
+
+-- ---- What the facts of a run say
+
+machine_if : (it : Stopped) → cause it ≡ Machine → it.some_queued ≡ true
+machine_if it is = grind_qf
+
+time_if : (it : Stopped) → cause it ≡ Time → (it.some_spent ≡ true) × (it.of_main ≡ true)
+time_if it is = grind_qf
+
+model_if : (it : Stopped) → cause it ≡ Model → (it.some_unanswered ≡ true) × (it.of_main ≡ true)
+model_if it is = grind_qf
+
+none_if : (it : Stopped)
+    → cause it ≡ NoCause
+    → it.of_main ≡ true
+    → (it.some_queued ≡ false) × (it.some_spent ≡ false) × (it.some_unanswered ≡ false)
+none_if it is of_main = grind_qf
+
+no_machine_if : (it : Stopped) → cause it ≡ NoCause → it.some_queued ≡ false
+no_machine_if it is = grind_qf
+
+start_only_if : (it : Moment)
+    → turn it ≡ Start
+    → (it.has_cause ≡ true) × (it.awaited ≡ true) × (it.closed ≡ false) × (cond it.waits it.wait_over true ≡ true)
+start_only_if it is = grind_qf
+
+all_only_if : (it : Failed) → request it ≡ AllFailed → it.some_other ≡ false
+all_only_if it is = grind_qf
+
+-- ---- The run
+
+-- Whatever the cause, a job of the run has it.
+the_cause_is_of_a_job : (it : Run)
+    → is_cause (why it) ≡ true
+    → (one : Job) × Among one it.jobs × (is_for (why it) one ≡ true)
+the_cause_is_of_a_job it has = by_cause (why it) refl has where
+  by_cause : (this : Cause)
+      → why it ≡ this
+      → is_cause this ≡ true
+      → (one : Job) × Among one it.jobs × (is_for this one ≡ true)
+  by_cause Machine is _ = found_is_some_row (is_for Machine) it.jobs (machine_if (stopped_of it) is)
+  by_cause Time is _ = found_is_some_row (is_for Time) it.jobs (time_if (stopped_of it) is).0
+  by_cause Model is _ = found_is_some_row (is_for Model) it.jobs (model_if (stopped_of it) is).0
+  by_cause NoCause _ causeless = absurd (false≢true causeless)
+
+-- A run starts again only if somebody waits for it, GitHub still runs it, its wait is over, and one of its jobs has the
+-- cause.
+pub started_run_has_a_cause : (ends : Ends) (it : Run)
+    → does ends it ≡ Start
+    → (it.awaited ≡ true) × ((moment_of ends it).closed ≡ false)
+      × (cond (is_model (why it)) (moment_of ends it).wait_over true ≡ true)
+      × (one : Job) × Among one it.jobs × (is_for (why it) one ≡ true)
+started_run_has_a_cause ends it is =
+    let (has, awaited, running, waited) = start_only_if (moment_of ends it) is in
+    let one = the_cause_is_of_a_job it has in
+    (awaited, running, waited, one.0, one.1, one.2)
+
+-- What the jobs of a pull request write starts nothing: GitHub alone says that it had no machine.
+pub a_pull_request_starts_by_its_machines : (it : Run)
+    → it.of_main ≡ false
+    → is_cause (why it) ≡ true
+    → why it ≡ Machine
+a_pull_request_starts_by_its_machines it of_pull has = by_cause (why it) refl has where
+  by_cause : (this : Cause) → why it ≡ this → is_cause this ≡ true → this ≡ Machine
+  by_cause Machine _ _ = refl
+  by_cause Time is _ = absurd (false≢true (sym of_pull ∙ (time_if (stopped_of it) is).1))
+  by_cause Model is _ = absurd (false≢true (sym of_pull ∙ (model_if (stopped_of it) is).1))
+  by_cause NoCause _ causeless = absurd (false≢true causeless)
+
+-- The request for every failed job starts none that failed by itself for another reason.
+pub all_failed_have_the_cause : (it : Run) (one : Job)
+    → request (failed_of it) ≡ AllFailed
+    → Among one it.jobs
+    → is_other (why it) one ≡ false
+all_failed_have_the_cause it one is among =
+    none_counts (is_other (why it)) it.jobs one (all_only_if (failed_of it) is) among
+
+pub another_job_is_not_broken : (this : Cause) (it : Job)
+    → is_other this it ≡ false
+    → is_for this it ≡ false
+    → (job it ≡ Broken → ⊥)
+another_job_is_not_broken this it kept without broken = grind_qf
+
+others_hold_it : (rule : Job → Bool) (first : Job) (later : List Job)
+    → rule first ≡ false
+    → finds rule (first ∷ later) ≡ true
+    → finds rule later ≡ true
+others_hold_it rule first later quiet found =
+    let one = found_is_some_row rule (first ∷ later) found in
+    by_place one.0 one.1 one.2 where
+  by_place : (one : Job)
+      → Among one (first ∷ later)
+      → rule one ≡ true
+      → finds rule later ≡ true
+  by_place one (inl is) counts = absurd (false≢true (sym quiet ∙ sym (ap rule is) ∙ counts))
+  by_place one (inr among) counts = some_row_is_found rule later one among counts
+
+-- A request for one job names one, and that one has the cause.
+named_if_found : (rule : Job → Bool) (jobs : List Job)
+    → finds rule jobs ≡ true
+    → (one : Job) × (named rule jobs ≡ some one) × Among one jobs × (rule one ≡ true)
+named_if_found rule [] is = absurd grind_qf
+named_if_found rule (first ∷ later) is =
+    by_first (rule first) refl is (named_if_found rule later) where
+  by_first : (this : Bool)
+      → rule first ≡ this
+      → finds rule (first ∷ later) ≡ true
+      → (finds rule later ≡ true
+        → (one : Job) × (named rule later ≡ some one) × Among one later × (rule one ≡ true))
+      → (one : Job) × (named rule (first ∷ later) ≡ some one) × Among one (first ∷ later)
+        × (rule one ≡ true)
+  by_first true counts _ _ =
+      (first, ap (λ this. cond this (some first) (named rule later)) counts, inl refl, counts)
+  by_first false counts found rest =
+      let one = rest (others_hold_it rule first later counts found) in
+      (one.0, ap (λ this. cond this (some first) (named rule later)) counts ∙ one.1, inr one.2, one.3)
+
+pub the_named_job_has_the_cause : (ends : Ends) (it : Run)
+    → does ends it ≡ Start
+    → (one : Job) × (named (is_for (why it)) it.jobs ≡ some one) × Among one it.jobs
+      × (is_for (why it) one ≡ true)
+the_named_job_has_the_cause ends it is =
+    let one =
+      the_cause_is_of_a_job it (start_only_if (moment_of ends it) is).0 in
+    named_if_found (is_for (why it)) it.jobs
+      (some_row_is_found (is_for (why it)) it.jobs one.0 one.1 one.2)
+
+-- ---- Nothing is forgotten
+
+-- If the default branch has no cause, none of the jobs of the run could start again.
+pub no_job_is_forgotten : (it : Run) (one : Job)
+    → it.of_main ≡ true
+    → why it ≡ NoCause
+    → Among one it.jobs
+    → (is_for Machine one ≡ false) × (is_for Time one ≡ false) × (is_for Model one ≡ false)
+no_job_is_forgotten it one of_main is among =
+    let quiet = none_if (stopped_of it) is of_main in
+    (none_counts (is_for Machine) it.jobs one quiet.0 among, none_counts (is_for Time) it.jobs one quiet.1 among,
+     none_counts (is_for Model) it.jobs one quiet.2 among)
+
+pub no_queued_job_is_forgotten : (it : Run) (one : Job)
+    → why it ≡ NoCause
+    → Among one it.jobs
+    → is_for Machine one ≡ false
+no_queued_job_is_forgotten it one is among =
+    none_counts (is_for Machine) it.jobs one (no_machine_if (stopped_of it) is) among
+
+due_is_not_left : (it : Moment)
+    → it.has_cause ≡ true
+    → it.awaited ≡ true
+    → it.ended_since ≡ true
+    → turn it ≡ Leave
+    → ⊥
+due_is_not_left it has awaited ended is = grind_qf
+
+-- A run that ended since the last sweep and has a cause starts, says until when it waits, or asks for a person.
+pub an_ended_run_is_dealt_with : (ends : Ends) (it : Run)
+    → is_cause (why it) ≡ true
+    → it.awaited ≡ true
+    → (moment_of ends it).ended_since ≡ true
+    → does ends it ≡ Leave
+    → ⊥
+an_ended_run_is_dealt_with ends it has awaited ended is =
+    due_is_not_left (moment_of ends it) has awaited ended is
+
+quiet_is_left : (it : Moment)
+    → it.ended_since ≡ false
+    → it.wait_ended_since ≡ false
+    → turn it ≡ Leave
+quiet_is_left it ended waited = grind_qf
+
+-- And one that a sweep before dealt with to the end is left alone: nothing starts twice.
+pub nothing_starts_twice : (ends : Ends) (it : Run)
+    → it.ended < it.last
+    → it.ended + it.ended ≤ it.last
+    → does ends it ≡ Leave
+nothing_starts_twice ends it ended waited =
+    quiet_is_left (moment_of ends it) grind_qf grind_qf
+
+-- ---- The wait
+
+-- A run that the model left without an answer starts at twice the age at which it ended, or later.
+pub the_wait_doubles : (ends : Ends) (it : Run)
+    → does ends it ≡ Start
+    → is_model (why it) ≡ true
+    → it.ended + it.ended ≤ it.now
+the_wait_doubles ends it is of_model =
+    let over = (started_run_has_a_cause ends it is).2 in
+    over_in_time (is_model (why it)) of_model over where
+  over_in_time : (waits : Bool)
+      → waits ≡ true
+      → cond waits (moment_of ends it).wait_over true ≡ true
+      → it.ended + it.ended ≤ it.now
+  over_in_time waits is over = grind_qf
+
+-- ---- The note of a review
+
+pub a_note_is_cleared_after_a_success : (it : Passed)
+    → note it ≡ Clear
+    → (it.ran_again ≡ true) × (it.said_to_wait ≡ true)
+a_note_is_cleared_after_a_success it is = grind_qf

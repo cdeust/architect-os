@@ -1,0 +1,134 @@
+-- What the rhythm of the scan guarantees. The build fails if an edit of `specs` breaks one of these.
+
+from Rattle.row_rules.specs use Somewhere, each, is_over
+from Rattle.row_rules.specs.Lemmas.Rows use found_somewhere, somewhere_is_found
+from Rattle.scan_rhythm.specs use
+    admission, attempt_with, call, claim, end, ending, is_a_claim, is_a_request, is_an_end, origin, part_with,
+    request, rival_with, turn
+from Rattle.scan_rhythm.types use
+    Asked, Asking, Attempt, Call, Closing, Counted, Due, DueAgain, Ended, Evidence, Free, Job, Leave, Part, Read,
+    Rival, Run, Taken, Waits, Whole
+from std.Bool use Bool, false, true
+from std.List use List, []
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use refl, ◌≡◌
+
+-- Only a run of the branch itself counts, and each such run does.
+pub counted_is_ours : (it : Run)
+    → origin it ≡ Counted
+    → (it.same_repository ≡ true) × (it.same_branch ≡ true) × (it.known_event ≡ true)
+counted_is_ours it is = grind_qf
+
+pub ours_is_counted : (it : Run)
+    → it.same_repository ≡ true
+    → it.same_branch ≡ true
+    → it.known_event ≡ true
+    → origin it ≡ Counted
+ours_is_counted it repository branch event = grind_qf
+
+-- A call is a job that reads a part and whose session was asked, whatever became of it.
+pub call_was_asked : (it : Job) → call it ≡ Call → (it.reads_a_part ≡ true) × (it.asked ≡ true)
+call_was_asked it is = grind_qf
+
+pub asked_is_a_call : (it : Job) → it.reads_a_part ≡ true → it.asked ≡ true → call it ≡ Call
+asked_is_a_call it reads asked = grind_qf
+
+-- A part is whole exactly when each of the four was said.
+pub whole_was_said : (it : Evidence)
+    → end it ≡ Whole
+    → (it.read ≡ true) × (it.handed_over ≡ true) × (it.published ≡ true) × (it.nothing_new ≡ true)
+whole_was_said it is = grind_qf
+
+pub said_is_whole : (it : Evidence)
+    → it.read ≡ true
+    → it.handed_over ≡ true
+    → it.published ≡ true
+    → it.nothing_new ≡ true
+    → end it ≡ Whole
+said_is_whole it read handed_over published nothing_new = grind_qf
+
+-- One that is missing, whichever it is, has the part read again.
+pub unsaid_is_due_again : (it : Evidence)
+    → (it.read ≡ false) ⊎ (it.handed_over ≡ false) ⊎ (it.published ≡ false) ⊎ (it.nothing_new ≡ false)
+    → end it ≡ DueAgain
+unsaid_is_due_again it missing = grind_qf
+
+-- What a job of another part, or an earlier reading, says is not the end of this call.
+pub ended_is_this_call : (it : Closing)
+    → ending it ≡ Ended
+    → (it.closes_the_part ≡ true) × (it.said_whole ≡ true) × (it.since ≡ true)
+ended_is_this_call it is = grind_qf
+
+-- Over any number of jobs: a part waits exactly when one of them, since its last call, said that it was read whole,
+-- and its days are not over.
+pub waiting_was_read_whole : (jobs : List Closing) (days_over : Bool)
+    → turn (part_with jobs days_over) ≡ Waits
+    → (days_over ≡ false) × Somewhere is_an_end jobs
+waiting_was_read_whole jobs days_over is =
+    let facts : (days_over ≡ false) × (is_over 0 (each is_an_end jobs) ≡ true) = grind_qf in
+    (facts.0, found_somewhere is_an_end jobs facts.1)
+
+pub read_whole_waits : (jobs : List Closing)
+    → Somewhere is_an_end jobs
+    → turn (part_with jobs false) ≡ Waits
+read_whole_waits jobs somewhere = grind_qf (somewhere_is_found is_an_end jobs somewhere)
+
+-- One that was never called has no such job.
+pub never_called_is_due : (days_over : Bool) → turn (part_with [] days_over) ≡ Due
+never_called_is_due days_over = refl
+
+pub not_ended_is_due : (it : Part) → it.ended ≡ false → turn it ≡ Due
+not_ended_is_due it unfinished = grind_qf
+
+pub over_is_due : (it : Part) → it.days_over ≡ true → turn it ≡ Due
+over_is_due it over = grind_qf
+
+-- A job asks for the part only when it calls the model for that part, and did so since.
+pub asked_is_since : (it : Asking) → request it ≡ Asked → (it.calls_the_part ≡ true) × (it.since ≡ true)
+asked_is_since it is = grind_qf
+
+pub since_is_asked : (it : Asking) → it.calls_the_part ≡ true → it.since ≡ true → request it ≡ Asked
+since_is_asked it calls since = grind_qf
+
+-- Over any number of jobs: a run takes the part exactly when it counts, is another one, and one of its jobs asked.
+pub taken_was_asked : (counted another_run moved_since : Bool) (jobs : List Asking)
+    → claim (rival_with counted another_run moved_since jobs) ≡ Taken
+    → (counted ≡ true) × (another_run ≡ true) × (moved_since ≡ true) × Somewhere is_a_request jobs
+taken_was_asked counted another_run moved_since jobs is =
+    let facts : (counted ≡ true) × (another_run ≡ true) × (moved_since ≡ true)
+        × (is_over 0 (each is_a_request jobs) ≡ true) = grind_qf in
+    (facts.0, facts.1, facts.2, found_somewhere is_a_request jobs facts.3)
+
+pub asked_is_taken : (jobs : List Asking)
+    → Somewhere is_a_request jobs
+    → claim (rival_with true true true jobs) ≡ Taken
+asked_is_taken jobs somewhere = grind_qf (somewhere_is_found is_a_request jobs somewhere)
+
+-- A run that does not count, the run itself and one that has not changed take nothing, whatever their jobs say: they
+-- need not be listed.
+pub unlisted_takes_nothing : (it : Rival)
+    → (it.counted ≡ false) ⊎ (it.another_run ≡ false) ⊎ (it.moved_since ≡ false)
+    → claim it ≡ Free
+unlisted_takes_nothing it missing = grind_qf
+
+-- Over any number of runs: a session is asked for exactly when none of them took the part, and the run is at its first
+-- attempt or main is still at its commit.
+pub left_for_a_reason : (again main_moved : Bool) (runs : List Rival)
+    → admission (attempt_with again main_moved runs) ≡ Leave
+    → ((again ≡ true) × (main_moved ≡ true)) ⊎ Somewhere is_a_claim runs
+left_for_a_reason again main_moved runs is =
+    by_taken (is_over 0 (each is_a_claim runs)) refl where
+  by_taken : (taken : Bool)
+      → is_over 0 (each is_a_claim runs) ≡ taken
+      → ((again ≡ true) × (main_moved ≡ true)) ⊎ Somewhere is_a_claim runs
+  by_taken true found = inr (found_somewhere is_a_claim runs found)
+  by_taken false free = inl grind_qf
+
+pub taken_is_left : (again main_moved : Bool) (runs : List Rival)
+    → Somewhere is_a_claim runs
+    → admission (attempt_with again main_moved runs) ≡ Leave
+taken_is_left again main_moved runs somewhere = grind_qf (somewhere_is_found is_a_claim runs somewhere)
+
+-- What a first attempt leaves unread changes nothing.
+pub first_whatever_main : (it : Attempt) → it.again ≡ false → it.taken ≡ false → admission it ≡ Read
+first_whatever_main it first free = grind_qf

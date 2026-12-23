@@ -1,0 +1,300 @@
+handover	each_fits_alone	all_that_fit_sent	answer
+handover	0	0	flaw_unsent
+handover	0	1	flaw_unsent
+handover	1	0	rest_waits
+handover	1	1	all
+verdicts	one_each	all_known	answer
+verdicts	0	0	refused
+verdicts	0	1	refused
+verdicts	1	0	refused
+verdicts	1	1	taken
+fate	judged	confirmed	refuted	sure	in_the_area	line_found	known	more_serious	answer
+fate	0	0	0	0	0	0	0	0	unjudged
+fate	0	0	0	0	0	0	0	1	unjudged
+fate	0	0	0	0	0	0	1	0	unjudged
+fate	0	0	0	0	0	0	1	1	unjudged
+fate	0	0	0	0	0	1	0	0	unjudged
+fate	0	0	0	0	0	1	0	1	unjudged
+fate	0	0	0	0	0	1	1	0	unjudged
+fate	0	0	0	0	0	1	1	1	unjudged
+fate	0	0	0	0	1	0	0	0	unjudged
+fate	0	0	0	0	1	0	0	1	unjudged
+fate	0	0	0	0	1	0	1	0	unjudged
+fate	0	0	0	0	1	0	1	1	unjudged
+fate	0	0	0	0	1	1	0	0	unjudged
+fate	0	0	0	0	1	1	0	1	unjudged
+fate	0	0	0	0	1	1	1	0	unjudged
+fate	0	0	0	0	1	1	1	1	unjudged
+fate	0	0	0	1	0	0	0	0	unjudged
+fate	0	0	0	1	0	0	0	1	unjudged
+fate	0	0	0	1	0	0	1	0	unjudged
+fate	0	0	0	1	0	0	1	1	unjudged
+fate	0	0	0	1	0	1	0	0	unjudged
+fate	0	0	0	1	0	1	0	1	unjudged
+fate	0	0	0	1	0	1	1	0	unjudged
+fate	0	0	0	1	0	1	1	1	unjudged
+fate	0	0	0	1	1	0	0	0	unjudged
+fate	0	0	0	1	1	0	0	1	unjudged
+fate	0	0	0	1	1	0	1	0	unjudged
+fate	0	0	0	1	1	0	1	1	unjudged
+fate	0	0	0	1	1	1	0	0	unjudged
+fate	0	0	0	1	1	1	0	1	unjudged
+fate	0	0	0	1	1	1	1	0	unjudged
+fate	0	0	0	1	1	1	1	1	unjudged
+fate	0	0	1	0	0	0	0	0	unjudged
+fate	0	0	1	0	0	0	0	1	unjudged
+fate	0	0	1	0	0	0	1	0	unjudged
+fate	0	0	1	0	0	0	1	1	unjudged
+fate	0	0	1	0	0	1	0	0	unjudged
+fate	0	0	1	0	0	1	0	1	unjudged
+fate	0	0	1	0	0	1	1	0	unjudged
+fate	0	0	1	0	0	1	1	1	unjudged
+fate	0	0	1	0	1	0	0	0	unjudged
+fate	0	0	1	0	1	0	0	1	unjudged
+fate	0	0	1	0	1	0	1	0	unjudged
+fate	0	0	1	0	1	0	1	1	unjudged
+fate	0	0	1	0	1	1	0	0	unjudged
+fate	0	0	1	0	1	1	0	1	unjudged
+fate	0	0	1	0	1	1	1	0	unjudged
+fate	0	0	1	0	1	1	1	1	unjudged
+fate	0	0	1	1	0	0	0	0	unjudged
+fate	0	0	1	1	0	0	0	1	unjudged
+fate	0	0	1	1	0	0	1	0	unjudged
+fate	0	0	1	1	0	0	1	1	unjudged
+fate	0	0	1	1	0	1	0	0	unjudged
+fate	0	0	1	1	0	1	0	1	unjudged
+fate	0	0	1	1	0	1	1	0	unjudged
+fate	0	0	1	1	0	1	1	1	unjudged
+fate	0	0	1	1	1	0	0	0	unjudged
+fate	0	0	1	1	1	0	0	1	unjudged
+fate	0	0	1	1	1	0	1	0	unjudged
+fate	0	0	1	1	1	0	1	1	unjudged
+fate	0	0	1	1	1	1	0	0	unjudged
+fate	0	0	1	1	1	1	0	1	unjudged
+fate	0	0	1	1	1	1	1	0	unjudged
+fate	0	0	1	1	1	1	1	1	unjudged
+fate	0	1	0	0	0	0	0	0	unjudged
+fate	0	1	0	0	0	0	0	1	unjudged
+fate	0	1	0	0	0	0	1	0	unjudged
+fate	0	1	0	0	0	0	1	1	unjudged
+fate	0	1	0	0	0	1	0	0	unjudged
+fate	0	1	0	0	0	1	0	1	unjudged
+fate	0	1	0	0	0	1	1	0	unjudged
+fate	0	1	0	0	0	1	1	1	unjudged
+fate	0	1	0	0	1	0	0	0	unjudged
+fate	0	1	0	0	1	0	0	1	unjudged
+fate	0	1	0	0	1	0	1	0	unjudged
+fate	0	1	0	0	1	0	1	1	unjudged
+fate	0	1	0	0	1	1	0	0	unjudged
+fate	0	1	0	0	1	1	0	1	unjudged
+fate	0	1	0	0	1	1	1	0	unjudged
+fate	0	1	0	0	1	1	1	1	unjudged
+fate	0	1	0	1	0	0	0	0	unjudged
+fate	0	1	0	1	0	0	0	1	unjudged
+fate	0	1	0	1	0	0	1	0	unjudged
+fate	0	1	0	1	0	0	1	1	unjudged
+fate	0	1	0	1	0	1	0	0	unjudged
+fate	0	1	0	1	0	1	0	1	unjudged
+fate	0	1	0	1	0	1	1	0	unjudged
+fate	0	1	0	1	0	1	1	1	unjudged
+fate	0	1	0	1	1	0	0	0	unjudged
+fate	0	1	0	1	1	0	0	1	unjudged
+fate	0	1	0	1	1	0	1	0	unjudged
+fate	0	1	0	1	1	0	1	1	unjudged
+fate	0	1	0	1	1	1	0	0	unjudged
+fate	0	1	0	1	1	1	0	1	unjudged
+fate	0	1	0	1	1	1	1	0	unjudged
+fate	0	1	0	1	1	1	1	1	unjudged
+fate	0	1	1	0	0	0	0	0	unjudged
+fate	0	1	1	0	0	0	0	1	unjudged
+fate	0	1	1	0	0	0	1	0	unjudged
+fate	0	1	1	0	0	0	1	1	unjudged
+fate	0	1	1	0	0	1	0	0	unjudged
+fate	0	1	1	0	0	1	0	1	unjudged
+fate	0	1	1	0	0	1	1	0	unjudged
+fate	0	1	1	0	0	1	1	1	unjudged
+fate	0	1	1	0	1	0	0	0	unjudged
+fate	0	1	1	0	1	0	0	1	unjudged
+fate	0	1	1	0	1	0	1	0	unjudged
+fate	0	1	1	0	1	0	1	1	unjudged
+fate	0	1	1	0	1	1	0	0	unjudged
+fate	0	1	1	0	1	1	0	1	unjudged
+fate	0	1	1	0	1	1	1	0	unjudged
+fate	0	1	1	0	1	1	1	1	unjudged
+fate	0	1	1	1	0	0	0	0	unjudged
+fate	0	1	1	1	0	0	0	1	unjudged
+fate	0	1	1	1	0	0	1	0	unjudged
+fate	0	1	1	1	0	0	1	1	unjudged
+fate	0	1	1	1	0	1	0	0	unjudged
+fate	0	1	1	1	0	1	0	1	unjudged
+fate	0	1	1	1	0	1	1	0	unjudged
+fate	0	1	1	1	0	1	1	1	unjudged
+fate	0	1	1	1	1	0	0	0	unjudged
+fate	0	1	1	1	1	0	0	1	unjudged
+fate	0	1	1	1	1	0	1	0	unjudged
+fate	0	1	1	1	1	0	1	1	unjudged
+fate	0	1	1	1	1	1	0	0	unjudged
+fate	0	1	1	1	1	1	0	1	unjudged
+fate	0	1	1	1	1	1	1	0	unjudged
+fate	0	1	1	1	1	1	1	1	unjudged
+fate	1	0	0	0	0	0	0	0	unproven
+fate	1	0	0	0	0	0	0	1	unproven
+fate	1	0	0	0	0	0	1	0	unproven
+fate	1	0	0	0	0	0	1	1	unproven
+fate	1	0	0	0	0	1	0	0	unproven
+fate	1	0	0	0	0	1	0	1	unproven
+fate	1	0	0	0	0	1	1	0	unproven
+fate	1	0	0	0	0	1	1	1	unproven
+fate	1	0	0	0	1	0	0	0	unproven
+fate	1	0	0	0	1	0	0	1	unproven
+fate	1	0	0	0	1	0	1	0	unproven
+fate	1	0	0	0	1	0	1	1	unproven
+fate	1	0	0	0	1	1	0	0	unproven
+fate	1	0	0	0	1	1	0	1	unproven
+fate	1	0	0	0	1	1	1	0	unproven
+fate	1	0	0	0	1	1	1	1	unproven
+fate	1	0	0	1	0	0	0	0	unproven
+fate	1	0	0	1	0	0	0	1	unproven
+fate	1	0	0	1	0	0	1	0	unproven
+fate	1	0	0	1	0	0	1	1	unproven
+fate	1	0	0	1	0	1	0	0	unproven
+fate	1	0	0	1	0	1	0	1	unproven
+fate	1	0	0	1	0	1	1	0	unproven
+fate	1	0	0	1	0	1	1	1	unproven
+fate	1	0	0	1	1	0	0	0	unproven
+fate	1	0	0	1	1	0	0	1	unproven
+fate	1	0	0	1	1	0	1	0	unproven
+fate	1	0	0	1	1	0	1	1	unproven
+fate	1	0	0	1	1	1	0	0	unproven
+fate	1	0	0	1	1	1	0	1	unproven
+fate	1	0	0	1	1	1	1	0	unproven
+fate	1	0	0	1	1	1	1	1	unproven
+fate	1	0	1	0	0	0	0	0	refuted
+fate	1	0	1	0	0	0	0	1	refuted
+fate	1	0	1	0	0	0	1	0	refuted
+fate	1	0	1	0	0	0	1	1	refuted
+fate	1	0	1	0	0	1	0	0	refuted
+fate	1	0	1	0	0	1	0	1	refuted
+fate	1	0	1	0	0	1	1	0	refuted
+fate	1	0	1	0	0	1	1	1	refuted
+fate	1	0	1	0	1	0	0	0	refuted
+fate	1	0	1	0	1	0	0	1	refuted
+fate	1	0	1	0	1	0	1	0	refuted
+fate	1	0	1	0	1	0	1	1	refuted
+fate	1	0	1	0	1	1	0	0	refuted
+fate	1	0	1	0	1	1	0	1	refuted
+fate	1	0	1	0	1	1	1	0	refuted
+fate	1	0	1	0	1	1	1	1	refuted
+fate	1	0	1	1	0	0	0	0	refuted
+fate	1	0	1	1	0	0	0	1	refuted
+fate	1	0	1	1	0	0	1	0	refuted
+fate	1	0	1	1	0	0	1	1	refuted
+fate	1	0	1	1	0	1	0	0	refuted
+fate	1	0	1	1	0	1	0	1	refuted
+fate	1	0	1	1	0	1	1	0	refuted
+fate	1	0	1	1	0	1	1	1	refuted
+fate	1	0	1	1	1	0	0	0	refuted
+fate	1	0	1	1	1	0	0	1	refuted
+fate	1	0	1	1	1	0	1	0	refuted
+fate	1	0	1	1	1	0	1	1	refuted
+fate	1	0	1	1	1	1	0	0	refuted
+fate	1	0	1	1	1	1	0	1	refuted
+fate	1	0	1	1	1	1	1	0	refuted
+fate	1	0	1	1	1	1	1	1	refuted
+fate	1	1	0	0	0	0	0	0	doubted
+fate	1	1	0	0	0	0	0	1	doubted
+fate	1	1	0	0	0	0	1	0	doubted
+fate	1	1	0	0	0	0	1	1	doubted
+fate	1	1	0	0	0	1	0	0	doubted
+fate	1	1	0	0	0	1	0	1	doubted
+fate	1	1	0	0	0	1	1	0	doubted
+fate	1	1	0	0	0	1	1	1	doubted
+fate	1	1	0	0	1	0	0	0	doubted
+fate	1	1	0	0	1	0	0	1	doubted
+fate	1	1	0	0	1	0	1	0	doubted
+fate	1	1	0	0	1	0	1	1	doubted
+fate	1	1	0	0	1	1	0	0	doubted
+fate	1	1	0	0	1	1	0	1	doubted
+fate	1	1	0	0	1	1	1	0	doubted
+fate	1	1	0	0	1	1	1	1	doubted
+fate	1	1	0	1	0	0	0	0	unplaced
+fate	1	1	0	1	0	0	0	1	unplaced
+fate	1	1	0	1	0	0	1	0	unplaced
+fate	1	1	0	1	0	0	1	1	unplaced
+fate	1	1	0	1	0	1	0	0	unplaced
+fate	1	1	0	1	0	1	0	1	unplaced
+fate	1	1	0	1	0	1	1	0	unplaced
+fate	1	1	0	1	0	1	1	1	unplaced
+fate	1	1	0	1	1	0	0	0	unplaced
+fate	1	1	0	1	1	0	0	1	unplaced
+fate	1	1	0	1	1	0	1	0	unplaced
+fate	1	1	0	1	1	0	1	1	unplaced
+fate	1	1	0	1	1	1	0	0	new
+fate	1	1	0	1	1	1	0	1	new
+fate	1	1	0	1	1	1	1	0	repeated
+fate	1	1	0	1	1	1	1	1	raised
+fate	1	1	1	0	0	0	0	0	refuted
+fate	1	1	1	0	0	0	0	1	refuted
+fate	1	1	1	0	0	0	1	0	refuted
+fate	1	1	1	0	0	0	1	1	refuted
+fate	1	1	1	0	0	1	0	0	refuted
+fate	1	1	1	0	0	1	0	1	refuted
+fate	1	1	1	0	0	1	1	0	refuted
+fate	1	1	1	0	0	1	1	1	refuted
+fate	1	1	1	0	1	0	0	0	refuted
+fate	1	1	1	0	1	0	0	1	refuted
+fate	1	1	1	0	1	0	1	0	refuted
+fate	1	1	1	0	1	0	1	1	refuted
+fate	1	1	1	0	1	1	0	0	refuted
+fate	1	1	1	0	1	1	0	1	refuted
+fate	1	1	1	0	1	1	1	0	refuted
+fate	1	1	1	0	1	1	1	1	refuted
+fate	1	1	1	1	0	0	0	0	refuted
+fate	1	1	1	1	0	0	0	1	refuted
+fate	1	1	1	1	0	0	1	0	refuted
+fate	1	1	1	1	0	0	1	1	refuted
+fate	1	1	1	1	0	1	0	0	refuted
+fate	1	1	1	1	0	1	0	1	refuted
+fate	1	1	1	1	0	1	1	0	refuted
+fate	1	1	1	1	0	1	1	1	refuted
+fate	1	1	1	1	1	0	0	0	refuted
+fate	1	1	1	1	1	0	0	1	refuted
+fate	1	1	1	1	1	0	1	0	refuted
+fate	1	1	1	1	1	0	1	1	refuted
+fate	1	1	1	1	1	1	0	0	refuted
+fate	1	1	1	1	1	1	0	1	refuted
+fate	1	1	1	1	1	1	1	0	refuted
+fate	1	1	1	1	1	1	1	1	refuted
+age	made	of_a_later_commit	answer
+age	0	0	current
+age	0	1	current
+age	1	0	current
+age	1	1	late
+pass	some_unjudged	some_new	answer
+pass	0	0	clean
+pass	0	1	again
+pass	1	0	again
+pass	1	1	again
+notice	held	published	held_last	answer
+notice	0	0	0	untold
+notice	0	0	1	untold
+notice	0	1	0	untold
+notice	0	1	1	untold
+notice	1	0	0	untold
+notice	1	0	1	untold
+notice	1	1	0	untold
+notice	1	1	1	told
+owner	marked	of_this_run	told	answer
+owner	0	0	0	take_over
+owner	0	0	1	mark
+owner	0	1	0	leave
+owner	0	1	1	leave
+owner	1	0	0	leave
+owner	1	0	1	leave
+owner	1	1	0	leave
+owner	1	1	1	leave
+upload	complete	failed	answer
+upload	0	0	pending
+upload	0	1	failed
+upload	1	0	made
+upload	1	1	failed

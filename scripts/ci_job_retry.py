@@ -21,9 +21,14 @@ A job can also end without having started: GitHub looks for a machine for a quar
 cancels the job. From 21 to 23 December 2026 nine runs of the gate on main were red for that alone, and each waited for
 a person. Such a job is one no machine ran, which GitHub says in an annotation (NO_MACHINE); no other job can say it,
 since it ran on one. It is started again at once, with the jobs that depend on it and no other: it waited already, and
-a place in the queue costs nothing. Beside a job that failed on its machine, those without one start one at a time, the
-end of each attempt waking this program for the next: GitHub's other request starts every failed job. This holds for the runs of the default branch and for those of a pull request that
+a place in the queue costs nothing. GitHub takes one request for a run that has ended, for one job or for every failed
+one: so the jobs that start again start together when each other one passed, or failed only for the jobs it waits for
+(AGGREGATES), and one at a time beside a job that failed by itself, the end of each attempt waking this program for the
+next. This holds for the runs of the default branch and for those of a pull request that
 is open on that head, a fork's too: nothing of its author decides here.
+
+What a job came to, why a run starts again, when, and what is asked for it are proved decisions (rattle/job_retry,
+docs/design/journal/426.md): this program reads the facts, and the answers from the table it printed.
 
 Who starts this program: the completion of the run it may start again, and a schedule for the waits that end while
 nothing runs. The schedule alone is not enough: asked for every two hours, GitHub gave 51 sweeps from 2 to 23 December
@@ -52,6 +57,7 @@ import subprocess
 import sys
 from collections.abc import Callable, Iterator
 from datetime import datetime, timedelta, timezone
+from functools import cache
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -65,6 +71,7 @@ _spec.loader.exec_module(runs_module)
 Record = dict[str, Any]
 Gh = Callable[[list[str]], str]
 gh_api = runs_module.gh_api
+decisions = runs_module.decisions
 
 SELF = "job-retry.yml"
 REVIEW = ".github/workflows/claude-review.yml"
@@ -74,9 +81,22 @@ FAILURE_TITLE = "Claude session failure"
 # the credential, the account, the request.
 UNREACHED = frozenset({"RATE_LIMIT", "PROVIDER", "UNREACHED"})
 # The word of a hosted stage longer than the six hours GitHub gives a job.
-TIME_SPENT = "TIME_SPENT"
+TIME_SPENT = frozenset({"TIME_SPENT"})
 # How the annotation of a job that GitHub gave no machine begins, read on the run 51252698831 of 23 December 2026.
 NO_MACHINE = "The job was not acquired by Runner"
+# The jobs that repeat what others came to, and the step with which each is red for them. Failed there and nowhere else,
+# it failed for the others and not for the commit. job-retry.feature holds this table to the workflows.
+AGGREGATES = {
+    "gate-linux": "Repeat the Linux verdict of the called gate",
+    "gate-macos": "Repeat the macOS verdict of the called gate",
+    "gate / gate-linux": "Require all producers",
+}
+# What is said of a run, by the cause for which it starts again.
+CAUSES = {
+    "machine": "GitHub gave a job no machine",
+    "time": "a stage is longer than a job",
+    "model": "the model did not answer",
+}
 # Which runs a sweep reads: those of the default branch, and those of the pull requests.
 MAIN_RUNS = {"branch": runs_module.MAIN}
 PULL_RUNS = {"event": "pull_request"}
@@ -147,7 +167,9 @@ def ended_runs(gh: Gh, repo: str, asked: Asked, since: datetime, until: datetime
     else:
         kept = dict(PULL_RUNS)
     kept["conclusion"] = asked.conclusion
-    return [run for run in found if kept.items() <= run.items()]
+    of_pull = asked.of is PULL_RUNS
+    # A pull request may come from the default branch itself: its run is one of the pull requests, and read once.
+    return [run for run in found if kept.items() <= run.items() and (run.get("event") in PULL_RUNS.values()) == of_pull]
 
 
 def last_sweep(gh: Gh, repo: str) -> datetime | None:
@@ -156,20 +178,12 @@ def last_sweep(gh: Gh, repo: str) -> datetime | None:
     return moment(found[0].get("created_at")) if found else None
 
 
-class Stopped(NamedTuple):
-    """What is wrong with the last attempt of a run."""
-
-    # The jobs GitHub found no machine for, the one that has waited longest first.
-    queued: list[Record]
-    # By the word it left, the jobs whose session gave no answer.
-    words: dict[str, list[Record]]
-    # How many jobs did not pass, those above and any other.
-    bad: int
-
-
 def jobs_of(gh: Gh, repo: str, run: Record, attempts: str) -> list[Record]:
     """The jobs of the run: of its last attempt ("latest"), or of every one ("all")."""
-    jq = ".jobs[] | {id, name, conclusion, runner_id, completed_at, steps: (.steps | length)}"
+    # `steps` is optional in the answer of GitHub: a job without them has none that failed.
+    # source: https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run, response schema
+    fields = "id, name, conclusion, runner_id, completed_at, steps: (.steps | length)"
+    jq = f'.jobs[] | {{{fields}, failed: [.steps[]? | select(.conclusion == "failure") | .name]}}'
     where = f"repos/{repo}/actions/runs/{run['id']}/jobs?filter={attempts}&per_page={PER_PAGE}"
     found = rows(gh([where, "--paginate", "--jq", jq]))
     if any(type(job.get("id")) is not int for job in found):
@@ -181,81 +195,91 @@ def notes_of(gh: Gh, repo: str, job: Record) -> list[Record]:
     return rows(gh([f"repos/{repo}/check-runs/{job['id']}/annotations", "--jq", ".[] | {title, message}"]))
 
 
-def notes_by_job(gh: Gh, repo: str, run: Record, bad: list[Record]) -> list[tuple[Record, list[Record]]]:
-    """Each job with what was written on it.
+def kinds_of(gh: Gh, repo: str, run: Record) -> list[tuple[str, Record]]:
+    """What each job of the last attempt came to, by the table.
 
     An attempt lists the jobs it did not run too, each a copy with another id, the times of the original and none of its
     annotations (run 51194495549, attempts 1 and 2, read on 23 December 2026). The original has them.
     """
-    found = [(job, notes_of(gh, repo, job)) for job in bad]
-    if run["run_attempt"] == 1 or all(notes for _, notes in found):
-        return found
-    every = jobs_of(gh, repo, run, "all")
+    every = cache(lambda: jobs_of(gh, repo, run, "all"))
     same = ("name", "completed_at", "conclusion")
-    for job, notes in found:
-        if not notes:
-            originals = [one for one in every if one["id"] != job["id"] and all(one[key] == job[key] for key in same)]
-            notes += [note for one in originals for note in notes_of(gh, repo, one)]
-    return found
+
+    def kind(job: Record) -> str:
+        @cache
+        def notes() -> list[Record]:
+            found = notes_of(gh, repo, job)
+            if found or run["run_attempt"] == 1:
+                return found
+            originals = [one for one in every() if one["id"] != job["id"] and all(one[key] == job[key] for key in same)]
+            return [note for one in originals for note in notes_of(gh, repo, one)]
+
+        def says(words: frozenset[str]) -> bool:
+            return any(note.get("title") == FAILURE_TITLE and note.get("message") in words for note in notes())
+
+        return decisions.decide(
+            "job_retry",
+            "job",
+            passed=job["conclusion"] in PASSED,
+            failed=job["conclusion"] == "failure",
+            only_waited=job["failed"] == [AGGREGATES.get(job["name"])],
+            cancelled=job["conclusion"] == "cancelled",
+            has_no_runner=job["runner_id"] == 0,
+            has_no_step=job["steps"] == 0,
+            # A job a person or a newer commit cancelled in the queue ran on no machine either: the annotation tells them.
+            no_machine=lambda: any(str(note.get("message")).startswith(NO_MACHINE) for note in notes()),
+            says_time=lambda: says(TIME_SPENT),
+            says_unreached=lambda: says(UNREACHED),
+        )
+
+    return [(kind(job), job) for job in jobs_of(gh, repo, run, "latest")]
 
 
-def stopped(gh: Gh, repo: str, run: Record) -> Stopped:
-    """Why the jobs that did not pass in the last attempt did not."""
-    bad = [job for job in jobs_of(gh, repo, run, "latest") if job.get("conclusion") not in PASSED]
-    queued: list[Record] = []
-    words: dict[str, list[Record]] = {}
-    for job, notes in notes_by_job(gh, repo, run, bad):
-        # A job a person or a newer commit cancelled in the queue ran on no machine either: the annotation tells them.
-        if {"conclusion": "cancelled", "runner_id": 0, "steps": 0}.items() <= job.items():
-            if any(str(note.get("message")).startswith(NO_MACHINE) for note in notes):
-                queued.append(job)
-        elif job.get("conclusion") == "failure":
-            for word in {str(note.get("message")) for note in notes if note.get("title") == FAILURE_TITLE}:
-                words.setdefault(word, []).append(job)
-    return Stopped(sorted(queued, key=lambda job: moment(job["completed_at"])), words, len(bad))
+class Again(NamedTuple):
+    """Why a run starts again, and what is asked for it."""
+
+    cause: str
+    # The jobs that have this cause, the one that has waited longest first.
+    jobs: list[Record]
+    # Whether one request starts them all, and no other job.
+    together: bool
 
 
-def closed(run: Record, again: datetime) -> bool:
-    """True when GitHub will not run this run again at that time."""
-    return again >= moment(run.get("created_at")) + REOPENED or run["run_attempt"] > RERUNS
+def again_of(gh: Gh, repo: str, run: Record) -> Again:
+    kinds = kinds_of(gh, repo, run)
+    some = {kind for kind, _ in kinds}
+    cause = decisions.decide(
+        "job_retry",
+        "cause",
+        # What a job writes in a pull request is the word of its author.
+        of_main=run["event"] != PULL_RUNS["event"],
+        some_queued="queued" in some,
+        some_spent="spent" in some,
+        some_unanswered="unanswered" in some,
+    )
+    wanted = {"machine": "queued", "time": "spent", "model": "unanswered"}.get(cause)
+    jobs = sorted((job for kind, job in kinds if kind == wanted), key=lambda job: moment(job["completed_at"]))
+    others = some - {"done", "waited", wanted}
+    asked = decisions.decide("job_retry", "request", several=len(jobs) > 1, some_other=bool(others))
+    return Again(cause, jobs, asked == "all_failed")
 
 
-def start(gh: Gh, repo: str, run: Record, jobs: list[Record], bad: int) -> str:
-    """Start these jobs again, with those that depend on them and no other that failed.
-
-    GitHub takes one request for a run that has ended: for one job, or for every one that failed. So they start together
-    when nothing else is wrong with the run, and one at a time otherwise: the end of each attempt wakes this program.
-    """
-    together = 1 < len(jobs) == bad
-    again = f"runs/{run['id']}/rerun-failed-jobs" if together else f"jobs/{jobs[0]['id']}/rerun"
-    gh([f"repos/{repo}/actions/{again}", "--method", "POST"])
+def start(gh: Gh, repo: str, run: Record, again: Again) -> str:
+    """Start these jobs again, with those that depend on them."""
+    jobs, together = again.jobs, again.together
+    asked = f"runs/{run['id']}/rerun-failed-jobs" if together else f"jobs/{jobs[0]['id']}/rerun"
+    gh([f"repos/{repo}/actions/{asked}", "--method", "POST"])
     left = 0 if together else len(jobs) - 1
     return f"attempt {run['run_attempt'] + 1} started" + (f", {left} more after it" if left else "")
 
 
-def queue_again(gh: Gh, repo: str, run: Record, found: Stopped, now: datetime) -> str:
-    """Ask for a machine again."""
-    if closed(run, now):
-        return f"run {run['id']}: no machine, {NO_MORE}"
-    return f"run {run['id']}: GitHub gave a job no machine: {start(gh, repo, run, found.queued, found.bad)}"
-
-
 def on_open_pull(gh: Gh, repo: str, run: Record) -> bool:
-    """True when a pull request is open on the head of this run: no one waits for another one."""
+    """True when a pull request is open on the head of this run."""
     head = run.get("head_sha")
     if not isinstance(head, str) or not runs_module.SHA.fullmatch(head):
         raise runs_module.RunsError("protocol")
     jq = ".[] | {state, head: .head.sha}"
     pulls = rows(gh([f"repos/{repo}/commits/{head}/pulls?per_page={PER_PAGE}", "--paginate", "--jq", jq]))
     return any({"state": "open", "head": head}.items() <= pull.items() for pull in pulls)
-
-
-def requeued(gh: Gh, repo: str, run: Record, last: datetime, now: datetime) -> str | None:
-    """Start the job of a pull request that GitHub gave no machine again."""
-    if moment(run.get("updated_at")) < last:
-        return None
-    found = stopped(gh, repo, run)
-    return queue_again(gh, repo, run, found, now) if found.queued and on_open_pull(gh, repo, run) else None
 
 
 def reviewed_head(run: Record) -> str | None:
@@ -265,6 +289,14 @@ def reviewed_head(run: Record) -> str | None:
         return None
     bound = runs_module.bound_to(file, run.get("display_title"))
     return bound[1] if bound else None
+
+
+def awaited(gh: Gh, repo: str, run: Record) -> bool:
+    """False for a run of a pull request, or the review of one, that has another head now or none open."""
+    if run["event"] == PULL_RUNS["event"]:
+        return on_open_pull(gh, repo, run)
+    head = reviewed_head(run)
+    return head is None or runs_module.pull_of(gh, repo, head) is not None
 
 
 def set_wait(gh: Gh, repo: str, head: str, state: str, description: str) -> None:
@@ -280,43 +312,53 @@ def waiting(gh: Gh, repo: str, head: str) -> bool:
 
 
 def retry(gh: Gh, repo: str, run: Record, last: datetime, now: datetime) -> str | None:
-    """Start one failed run again if its wait is over, or say on its pull request that it waits."""
+    """Start one failed run again, or say when it starts, or that a person has to. None when nothing is to do."""
     created, ended = moment(run.get("created_at")), moment(run.get("updated_at"))
-    again = ended + (ended - created)
-    # GitHub gives its times to the second: a run that ended in the second the last sweep began may have been too late for
-    # it. One it started again is no failure now, so nothing is started twice. The end of a wait is computed, and that
-    # sweep saw the one of its own second.
-    if not (last <= ended or last < again <= now):
+    wait_end = ended + (ended - created)
+    again = cache(lambda: again_of(gh, repo, run))
+
+    def closed() -> bool:
+        """True when GitHub will not run this run again at the moment it would start."""
+        at = wait_end if again().cause == "model" else now
+        return at >= created + REOPENED or run["run_attempt"] > RERUNS
+
+    turn = decisions.decide(
+        "job_retry",
+        "turn",
+        # GitHub gives its times to the second: a run that ended in the second the last sweep began may have been too late
+        # for it. One it started again is no failure now, so nothing is started twice. The end of a wait is computed, and
+        # that sweep saw the one of its own second.
+        ended_since=last <= ended,
+        wait_ended_since=last < wait_end <= now,
+        has_cause=lambda: again().cause != "none",
+        waits=lambda: again().cause == "model",
+        awaited=lambda: awaited(gh, repo, run),
+        wait_over=wait_end <= now,
+        closed=closed,
+    )
+    if turn == "leave":
         return None
-    found = stopped(gh, repo, run)
-    if found.queued:
-        return queue_again(gh, repo, run, found, now) if last <= ended else None
-    jobs = found.words.get(TIME_SPENT, [])
-    if jobs:
-        again = ended
+    if turn == "start":
+        step = start(gh, repo, run, again())
     else:
-        jobs = [job for word in sorted(UNREACHED) for job in found.words.get(word, [])]
-    if not jobs:
-        return None
+        step = NO_MORE if turn == "person" else f"runs again after {written(wait_end)}"
     head = reviewed_head(run)
-    if head is not None and runs_module.pull_of(gh, repo, head) is None:
-        return None
-    state, next_step = "pending", f"runs again after {written(again)}"
-    if closed(run, again):
-        state, next_step = "failure", NO_MORE
-    elif again <= now:
-        next_step = start(gh, repo, run, jobs, found.bad)
-    if head is not None and run.get("path") == REVIEW:
-        set_wait(gh, repo, head, state, f"the model did not answer: {next_step}")
-    return f"run {run['id']}: {next_step}"
+    if again().cause == "model" and head is not None and run.get("path") == REVIEW:
+        set_wait(gh, repo, head, "failure" if turn == "person" else "pending", f"{CAUSES['model']}: {step}")
+    return f"run {run['id']}: {CAUSES[again().cause]}: {step}"
 
 
 def cleared(gh: Gh, repo: str, run: Record, last: datetime) -> str | None:
     """Clear the wait of a review that succeeded in a later attempt."""
-    if run["run_attempt"] == 1 or moment(run.get("updated_at")) < last:
-        return None
     head = reviewed_head(run)
-    if head is None or not waiting(gh, repo, head):
+    note = decisions.decide(
+        "job_retry",
+        "note",
+        ran_again=run["run_attempt"] > 1,
+        ended_since=last <= moment(run.get("updated_at")),
+        said_to_wait=lambda: head is not None and waiting(gh, repo, head),
+    )
+    if head is None or note == "keep":
         return None
     set_wait(gh, repo, head, "success", "the review ran")
     return f"run {run['id']}: the review ran"
@@ -330,14 +372,14 @@ def sweep(gh: Gh, repo: str, now: datetime) -> Iterator[tuple[bool, str]]:
     # Each kind of run, and what is done for one of them.
     kinds: list[tuple[Asked, Callable[[Record], str | None]]] = [
         (Asked(MAIN_RUNS, "failure"), lambda run: retry(gh, repo, run, last, now)),
-        (Asked(PULL_RUNS, "failure"), lambda run: requeued(gh, repo, run, last, now)),
+        (Asked(PULL_RUNS, "failure"), lambda run: retry(gh, repo, run, last, now)),
         (Asked(MAIN_RUNS, "success", review), lambda run: cleared(gh, repo, run, last)),
     ]
     for asked, act in kinds:
         for run in ended_runs(gh, repo, asked, since, now):
             try:
                 done = act(run)
-            except (runs_module.RunsError, subprocess.SubprocessError) as error:
+            except (runs_module.RunsError, decisions.Undecided, subprocess.SubprocessError) as error:
                 yield False, f"::error title=Job retry::run {run['id']}: {type(error).__name__}"
             else:
                 if done:

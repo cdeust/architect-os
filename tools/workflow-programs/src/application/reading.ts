@@ -2,9 +2,11 @@
 // Sources: https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api,
 // https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow,
 // https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run,
-// https://docs.github.com/en/rest/pulls/reviews#list-reviews-for-a-pull-request.
-import { type Fields, get, isInteger, item } from '#workflow-programs/domain/json.js';
-import type { Forge } from '#workflow-programs/domain/ports.js';
+// https://docs.github.com/en/rest/pulls/reviews#list-reviews-for-a-pull-request,
+// https://docs.github.com/en/rest/git/trees#get-a-tree.
+import { type Fields, get, isInteger, isRecord, item } from '#workflow-programs/domain/json.js';
+import type { Decide, Forge } from '#workflow-programs/domain/ports.js';
+import type { Proved } from '#workflow-programs/domain/receipt.js';
 import { approves, decidesForOwner, notOpenedByOwner } from '#workflow-programs/domain/approval.js';
 import { hold } from '#workflow-programs/domain/gate-run.js';
 import { PostMergeError, demand } from '#workflow-programs/domain/refusal.js';
@@ -73,15 +75,44 @@ export async function latestReview(
   return latestOf(judged);
 }
 
+/** A merge that would give main decisions that no run proved together: the next gate run of the branch proves them. */
+export const UNPROVED =
+  'merge held: main has other decisions of rattle/ than those this pull request was proved with; merge main into its ' +
+  'branch, and its gate proves both together';
+
+/** The folder `rattle/` that main has now, as git names it; empty without one. */
+async function decisionsOfMain(forge: Forge, repository: string): Promise<string> {
+  const root = await forge.request('GET', `/repos/${repository}/git/trees/main`);
+  const entries = get(root, 'tree');
+  demand(Array.isArray(entries) && get(root, 'truncated') === false, 'GitHub gave no whole tree of main');
+  const folder = (entries as unknown[]).find((entry) => isRecord(entry) && entry['path'] === 'rattle');
+  return folder === undefined ? '' : String(item(folder as Fields, 'sha'));
+}
+
+/** What a merge reads: GitHub, the repository, and the decisions that `rattle/gate_admission` proves. */
+export interface Merging {
+  readonly forge: Forge;
+  readonly repository: string;
+  readonly decide: Decide;
+}
+
 /**
- * What a merge needs of its pull request beyond the gate and the review: nothing on it holds the merge, and the last
- * decision of the owner approves this exact head (docs/design/journal/404.md). The ruleset of main requires that
- * approval too and refuses the merge without it: read first, a missing one is a wait and not a refused call. The
- * resolver reads it to know whether to start the job merge, and that job again before the PUT: one function for both.
+ * What a merge needs of its pull request beyond the gate and the review: nothing on it holds the merge, the decisions
+ * it gives main were proved together (docs/design/journal/430.md), and the last decision of the owner approves this
+ * exact head (docs/design/journal/404.md). The ruleset of main requires that approval too and refuses the merge without
+ * it: read first, a missing one is a wait and not a refused call. The resolver reads it to know whether to start the job
+ * merge, and that job again before the PUT: one function for both.
  */
-export async function admitMerge(forge: Forge, pr: Fields, head: string, repository: string): Promise<void> {
+export async function admitMerge(pr: Fields, head: string, proved: Proved, context: Merging): Promise<void> {
+  const { forge, repository, decide } = context;
   hold(pr);
   notOpenedByOwner(pr, repository);
+  const now = await decisionsOfMain(forge, repository);
+  const merged = decide('merge', {
+    brings_decisions: proved.tree !== proved.destination,
+    main_moved: now !== proved.destination,
+  });
+  demand(merged === 'proved', UNPROVED);
   // The list is chronological: the last decision stands.
   let decision: unknown;
   for await (const review of records(

@@ -1,0 +1,284 @@
+-- When a part of the codebase is read again.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.scan_rhythm.types use
+    Admission, Asked, Asking, Attempt, Call, Claim, Closing, Counted, Due, DueAgain, End, Ended,
+    Ending, Evidence, Free, Job, Leave, NoCall, NoEnd, NotAsked, Origin, Part, PassedOver, Read,
+    Reading, Request, Rival, Run, Taken, Turn, Waits, Whole
+from Rattle.row_rules.specs use each, is_over
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+abbrev pub origin : Run → Origin
+origin it =
+    cond it.same_repository (cond it.same_branch (cond it.known_event Counted PassedOver) PassedOver) PassedOver
+
+abbrev pub call : Job → Reading
+call it = cond it.reads_a_part (cond it.asked Call NoCall) NoCall
+
+-- What a job did not say is not said: an absent output is no evidence.
+abbrev pub end : Evidence → End
+end it =
+    cond it.read
+      (cond it.handed_over (cond it.published (cond it.nothing_new Whole DueAgain) DueAgain) DueAgain)
+      DueAgain
+
+abbrev pub ending : Closing → Ending
+ending it = cond it.closes_the_part (cond it.said_whole (cond it.since Ended NoEnd) NoEnd) NoEnd
+
+abbrev pub turn : Part → Turn
+turn it = cond it.ended (cond it.days_over Due Waits) Due
+
+abbrev pub request : Asking → Request
+request it = cond it.calls_the_part (cond it.since Asked NotAsked) NotAsked
+
+abbrev pub claim : Rival → Claim
+claim it =
+    cond it.counted (cond it.another_run (cond it.moved_since (cond it.asked Taken Free) Free) Free) Free
+
+-- A first attempt reads the commit that its run was made for, wherever main goes meanwhile.
+abbrev pub admission : Attempt → Admission
+admission it = cond it.taken Leave (cond it.again (cond it.main_moved Leave Read) Read)
+
+abbrev pub is_an_end : Closing → Bool
+is_an_end it = elim (ending it) [ Ended ↦ true | NoEnd ↦ false ]
+
+abbrev pub is_a_claim : Rival → Bool
+is_a_claim it = elim (claim it) [ Taken ↦ true | Free ↦ false ]
+
+-- A part with the jobs that GitHub kept beside its last call, none when it was never called.
+abbrev pub part_with : (jobs : List Closing) → (days_over : Bool) → Part
+part_with jobs days_over = record {
+  ended = is_over 0 (each is_an_end jobs);
+  days_over = days_over;
+}
+
+abbrev pub is_a_request : Asking → Bool
+is_a_request it = elim (request it) [ Asked ↦ true | NotAsked ↦ false ]
+
+-- A run with all of its jobs.
+abbrev pub rival_with : (counted another_run moved_since : Bool) → (jobs : List Asking) → Rival
+rival_with counted another_run moved_since jobs = record {
+  counted = counted;
+  another_run = another_run;
+  moved_since = moved_since;
+  asked = is_over 0 (each is_a_request jobs);
+}
+
+-- An attempt with every run that GitHub names.
+abbrev pub attempt_with : (again main_moved : Bool) → (runs : List Rival) → Attempt
+attempt_with again main_moved runs = record {
+  again = again;
+  main_moved = main_moved;
+  taken = is_over 0 (each is_a_claim runs);
+}
+
+-- ---- The table
+
+abbrev pub origin_name : Origin → List ℕ
+origin_name Counted = ascii "counted"
+origin_name PassedOver = ascii "passed_over"
+
+abbrev pub reading_name : Reading → List ℕ
+reading_name Call = ascii "call"
+reading_name NoCall = ascii "none"
+
+abbrev pub end_name : End → List ℕ
+end_name Whole = ascii "whole"
+end_name DueAgain = ascii "due_again"
+
+abbrev pub ending_name : Ending → List ℕ
+ending_name Ended = ascii "ended"
+ending_name NoEnd = ascii "none"
+
+abbrev pub turn_name : Turn → List ℕ
+turn_name Due = ascii "due"
+turn_name Waits = ascii "waits"
+
+abbrev pub request_name : Request → List ℕ
+request_name Asked = ascii "asked"
+request_name NotAsked = ascii "none"
+
+abbrev pub claim_name : Claim → List ℕ
+claim_name Taken = ascii "taken"
+claim_name Free = ascii "none"
+
+abbrev pub admission_name : Admission → List ℕ
+admission_name Read = ascii "read"
+admission_name Leave = ascii "leave"
+
+abbrev pub origin_cells : Run → List Bool
+origin_cells it = [ it.same_repository, it.same_branch, it.known_event ]
+
+abbrev pub origin_of : (cells : List Bool) → Run
+origin_of cells = record {
+  same_repository = get_or cells 0 false;
+  same_branch = get_or cells 1 false;
+  known_event = get_or cells 2 false;
+}
+
+abbrev pub origin_answer : (cells : List Bool) → List ℕ
+origin_answer cells = origin_name (origin (origin_of cells))
+
+abbrev pub origin_section : Section
+origin_section = record {
+  name = ascii "origin\t";
+  title = ascii "same_repository\tsame_branch\tknown_event\tanswer";
+  columns = 3;
+  answer = origin_answer;
+}
+
+abbrev pub call_cells : Job → List Bool
+call_cells it = [ it.reads_a_part, it.asked ]
+
+abbrev pub call_of : (cells : List Bool) → Job
+call_of cells = record {
+  reads_a_part = get_or cells 0 false;
+  asked = get_or cells 1 false;
+}
+
+abbrev pub call_answer : (cells : List Bool) → List ℕ
+call_answer cells = reading_name (call (call_of cells))
+
+abbrev pub call_section : Section
+call_section = record {
+  name = ascii "call\t";
+  title = ascii "reads_a_part\tasked\tanswer";
+  columns = 2;
+  answer = call_answer;
+}
+
+abbrev pub end_cells : Evidence → List Bool
+end_cells it = [ it.read, it.handed_over, it.published, it.nothing_new ]
+
+abbrev pub end_of : (cells : List Bool) → Evidence
+end_of cells = record {
+  read = get_or cells 0 false;
+  handed_over = get_or cells 1 false;
+  published = get_or cells 2 false;
+  nothing_new = get_or cells 3 false;
+}
+
+abbrev pub end_answer : (cells : List Bool) → List ℕ
+end_answer cells = end_name (end (end_of cells))
+
+abbrev pub end_section : Section
+end_section = record {
+  name = ascii "end\t";
+  title = ascii "read\thanded_over\tpublished\tnothing_new\tanswer";
+  columns = 4;
+  answer = end_answer;
+}
+
+abbrev pub ending_cells : Closing → List Bool
+ending_cells it = [ it.closes_the_part, it.said_whole, it.since ]
+
+abbrev pub ending_of : (cells : List Bool) → Closing
+ending_of cells = record {
+  closes_the_part = get_or cells 0 false;
+  said_whole = get_or cells 1 false;
+  since = get_or cells 2 false;
+}
+
+abbrev pub ending_answer : (cells : List Bool) → List ℕ
+ending_answer cells = ending_name (ending (ending_of cells))
+
+abbrev pub ending_section : Section
+ending_section = record {
+  name = ascii "ending\t";
+  title = ascii "closes_the_part\tsaid_whole\tsince\tanswer";
+  columns = 3;
+  answer = ending_answer;
+}
+
+abbrev pub turn_cells : Part → List Bool
+turn_cells it = [ it.ended, it.days_over ]
+
+abbrev pub turn_of : (cells : List Bool) → Part
+turn_of cells = record {
+  ended = get_or cells 0 false;
+  days_over = get_or cells 1 false;
+}
+
+abbrev pub turn_answer : (cells : List Bool) → List ℕ
+turn_answer cells = turn_name (turn (turn_of cells))
+
+abbrev pub turn_section : Section
+turn_section = record {
+  name = ascii "turn\t";
+  title = ascii "ended\tdays_over\tanswer";
+  columns = 2;
+  answer = turn_answer;
+}
+
+abbrev pub request_cells : Asking → List Bool
+request_cells it = [ it.calls_the_part, it.since ]
+
+abbrev pub request_of : (cells : List Bool) → Asking
+request_of cells = record {
+  calls_the_part = get_or cells 0 false;
+  since = get_or cells 1 false;
+}
+
+abbrev pub request_answer : (cells : List Bool) → List ℕ
+request_answer cells = request_name (request (request_of cells))
+
+abbrev pub request_section : Section
+request_section = record {
+  name = ascii "request\t";
+  title = ascii "calls_the_part\tsince\tanswer";
+  columns = 2;
+  answer = request_answer;
+}
+
+abbrev pub claim_cells : Rival → List Bool
+claim_cells it = [ it.counted, it.another_run, it.moved_since, it.asked ]
+
+abbrev pub claim_of : (cells : List Bool) → Rival
+claim_of cells = record {
+  counted = get_or cells 0 false;
+  another_run = get_or cells 1 false;
+  moved_since = get_or cells 2 false;
+  asked = get_or cells 3 false;
+}
+
+abbrev pub claim_answer : (cells : List Bool) → List ℕ
+claim_answer cells = claim_name (claim (claim_of cells))
+
+abbrev pub claim_section : Section
+claim_section = record {
+  name = ascii "claim\t";
+  title = ascii "counted\tanother_run\tmoved_since\tasked\tanswer";
+  columns = 4;
+  answer = claim_answer;
+}
+
+abbrev pub admission_cells : Attempt → List Bool
+admission_cells it = [ it.again, it.main_moved, it.taken ]
+
+abbrev pub admission_of : (cells : List Bool) → Attempt
+admission_of cells = record {
+  again = get_or cells 0 false;
+  main_moved = get_or cells 1 false;
+  taken = get_or cells 2 false;
+}
+
+abbrev pub admission_answer : (cells : List Bool) → List ℕ
+admission_answer cells = admission_name (admission (admission_of cells))
+
+abbrev pub admission_section : Section
+admission_section = record {
+  name = ascii "admission\t";
+  title = ascii "again\tmain_moved\ttaken\tanswer";
+  columns = 3;
+  answer = admission_answer;
+}
+
+abbrev pub table : List ℕ
+table =
+    tables
+      [ origin_section, call_section, end_section, ending_section, turn_section, request_section,
+        claim_section, admission_section ]

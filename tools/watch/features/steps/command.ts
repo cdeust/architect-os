@@ -167,6 +167,7 @@ function dependencies(
     stderr: { write: (text: string) => void (out.stderr += text) },
     fetch: fakeFetch(answers.answers, answers.requests),
     clock: () => NOW,
+    wait: () => assert.fail('nothing here waits'),
     limits: answers.limits,
   };
 }
@@ -338,13 +339,17 @@ Then(
 
 Then(
   'the watch dependencies write to the streams of that process and use the clock and the fetch of node, with the limits of the design',
-  function () {
+  async function () {
     const { deps, proc, before } = built(this);
     assert.equal(deps.stdout, proc.stdout);
     assert.equal(deps.stderr, proc.stderr);
     assert.equal(deps.fetch, fetch);
     const now = deps.clock().getTime();
     assert.ok(now >= before && now <= Date.now());
+    const start = performance.now();
+    await deps.wait(20);
+    // source: "as close as possible to the time specified" (nodejs.org/api/timers.html): half of it is no doubt.
+    assert.ok(performance.now() - start >= 10, 'the wait is over before its time');
     assert.deepEqual(deps.limits, { timeoutMs: 30_000, maxBytes: 8 * 1024 * 1024 });
   },
 );

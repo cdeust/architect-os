@@ -116,15 +116,15 @@ label = 19 mono
 <rect x="32" y="2092" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-approval-gates" role="group" aria-label="Gates: receipt, ruleset, resolver · ready" data-status="ready">
 <title>Gates: receipt, ruleset, resolver · ready</title>
-<desc>No builder session without a sealed receipt; main by pull request its code owner approved, no bypass; gate-run.yml signs each run; the resolver merges.</desc>
+<desc>No builder session without a sealed receipt; main by pull request its code owner approved, no bypass; gate-run.yml signs each run with its proof; the resolver merges.</desc>
 <rect x="35" y="2098" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="2092" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <rect x="56" y="2115" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 <text x="88" y="2132" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
 <text x="56" y="2170" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Gates: receipt, ruleset, resolver</text>
 <text x="56" y="2202" data-type-role="brick-text" font-size="20" fill="#4b4038">No builder session without a sealed receipt; main by pull request its</text>
-<text x="56" y="2230" data-type-role="brick-text" font-size="20" fill="#4b4038">code owner approved, no bypass; gate-run.yml signs each run; the</text>
-<text x="56" y="2258" data-type-role="brick-text" font-size="20" fill="#4b4038">resolver merges.</text>
+<text x="56" y="2230" data-type-role="brick-text" font-size="20" fill="#4b4038">code owner approved, no bypass; gate-run.yml signs each run with</text>
+<text x="56" y="2258" data-type-role="brick-text" font-size="20" fill="#4b4038">its proof; the resolver merges.</text>
 <text x="56" y="2348" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Hooks, p. 40-43</text>
 </g>
 <!-- place foundation 7 -->

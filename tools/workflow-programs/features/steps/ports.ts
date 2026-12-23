@@ -4,7 +4,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { DataTable } from '@cucumber/cucumber';
-import type { AttestationVerifier, Forge } from '../../src/domain/ports.js';
+import type { AttestationVerifier, Decide, Forge } from '../../src/domain/ports.js';
+import { ShapeError } from '../../src/domain/refusal.js';
+import { decisionsOf } from '../../src/infrastructure/decision-table.js';
 import { GhAttestation } from '../../src/infrastructure/gh-attestation.js';
 import { MemoryAttestation } from '../../src/infrastructure/memory-attestation.js';
 import { MemoryForge } from '../../src/infrastructure/memory-forge.js';
@@ -29,6 +31,60 @@ async function settle(call: () => Promise<unknown>): Promise<string> {
     return `refused: ${(error as Error).message}`;
   }
 }
+
+const ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
+
+Then('the reader of the table answers what each line of {string} says', function (path: string) {
+  const table = readFileSync(join(ROOT, path), 'utf8');
+  const decide = decisionsOf(() => table);
+  const titles = new Map<string, string[]>();
+  let asked = 0;
+  for (const line of table.split('\n').filter(Boolean)) {
+    const [decision, ...cells] = line.split('\t') as [string, ...string[]];
+    const answer = cells.pop();
+    const title = titles.get(decision);
+    if (title === undefined) {
+      titles.set(decision, cells);
+      continue;
+    }
+    const facts = Object.fromEntries(title.map((name, index) => [name, cells[index] === '1']));
+    assert.equal(decide(decision, facts), answer, line);
+    asked += 1;
+  }
+  assert.ok(asked > 0, 'the table has no line');
+});
+
+Given(
+  'the table of {string} with the facts {string} and {string}, whose lines are {string}',
+  function (this: ProgramsWorld, decision: string, one: string, two: string, lines: string) {
+    const rows = lines
+      .split(' ')
+      .filter(Boolean)
+      .map((cells) => [...cells, cells === '10' ? 'waits' : 'due']);
+    const table = [[one, two, 'answer'], ...rows].map((cells) => `${[decision, ...cells].join('\t')}\n`);
+    this.state['decide'] = decisionsOf(() => table.join(''));
+  },
+);
+
+When(
+  'the decision {string} is asked with the facts {string}',
+  function (this: ProgramsWorld, decision: string, facts: string) {
+    const said = facts.split(' ').map((fact) => fact.split('=') as [string, string]);
+    try {
+      this.state['answer'] = kept<Decide>(this, 'decide')(
+        decision,
+        Object.fromEntries(said.map(([name, held]) => [name, held === '1'])),
+      );
+    } catch (error) {
+      assert.ok(error instanceof ShapeError);
+      this.state['answer'] = `failed: ${error.message}`;
+    }
+  },
+);
+
+Then('the decision is {string}', function (this: ProgramsWorld, expected: string) {
+  assert.equal(kept<string>(this, 'answer'), expected);
+});
 
 Given(
   'the forge {string} answers {string} with {int} and {string}',

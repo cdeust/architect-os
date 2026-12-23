@@ -38,6 +38,7 @@ Feature: The entry of the programs of the merge chain (composition root and entr
         "asked": ["https://api.github.com/x Bearer t0ken"],
         "read": "the event and more",
         "written": ["out a line\n", "err an error\n"],
+        "decided": "stale",
         "verified": [1],
         "repository": "o/r",
         "gh": ["gh"]
@@ -56,6 +57,7 @@ Feature: The entry of the programs of the merge chain (composition root and entr
         "asked": ["https://api.github.com/x Bearer t0ken"],
         "read": "the event and more",
         "written": ["out a line\n", "err an error\n"],
+        "decided": "stale",
         "verified": [1],
         "repository": "",
         "gh": ["gh"]

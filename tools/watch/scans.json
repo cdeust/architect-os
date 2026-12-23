@@ -43,16 +43,16 @@
     },
     {
       "id": "gate",
-      "files": "^tools/(test-gate|workflow-programs)/|^(stryker\\.config|cucumber|cucumber-paths)\\.mjs$|^package\\.json$|^\\.dependency-cruiser\\.cjs$",
+      "files": "^(tools/test-gate|tools/workflow-programs|rattle)/|^(stryker\\.config|cucumber|cucumber-paths)\\.mjs$|^package\\.json$|^\\.dependency-cruiser\\.cjs$",
       "everyDays": 28
     },
     {
       "id": "maintain",
-      "files": "^(tools/watch|plugins|\\.claude|\\.claude-plugin|\\.agents|agents|reflection)/",
+      "files": "^(tools/watch|plugins|\\.claude|\\.claude-plugin|\\.agents|agents|reflection)/|^(CLAUDE|REVIEW)\\.md$",
       "everyDays": 28
     }
   ],
-  "unscanned": "\\.(md|svg|png)$|(^|/)(features|fixtures)/|^(docs|steps|tasks|bench|baseline|packages/sandbox/specimens)/|^(package-lock|tsconfig[a-z.]*)\\.json$|^(LICENSE|\\.gitignore|\\.nvmrc|\\.prettier[a-z.]*)$|/LICENSE$",
+  "unscanned": "\\.(svg|png)$|(^|/)README\\.md$|^(CHANGELOG|CONTRIBUTING|JOURNAL-[A-Z-]+|SECURITY|SPEC-PLUG-PRODUCER)\\.md$|(^|/)(features|fixtures)/|^(docs|steps|tasks|bench|baseline|packages/sandbox/specimens)/|^(package-lock|tsconfig[a-z.]*)\\.json$|^rattle/MODULE\\.bazel\\.lock$|^(LICENSE|\\.gitignore|\\.nvmrc|\\.prettier[a-z.]*)$|/LICENSE$",
   "intent": {
     "title": "Correct the alerts of one scan of the codebase",
     "fields": {

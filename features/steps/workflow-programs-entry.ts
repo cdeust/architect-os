@@ -251,7 +251,7 @@ Then('gh was asked to verify the receipt of the review, then the receipt of the 
   assert.equal(
     readFileSync(join(directory, 'verified'), 'utf8'),
     'https://github.com/cdeust/architect-os/review-verdict/v1\n' +
-      'https://github.com/cdeust/architect-os/gate-receipt/v1\n',
+      'https://github.com/cdeust/architect-os/gate-receipt/v2\n',
   );
 });
 

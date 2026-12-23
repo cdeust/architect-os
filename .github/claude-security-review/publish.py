@@ -7,13 +7,14 @@ since a prompt injected by the diff can shape it. This script checks it against 
 file), neutralises what a reader could act on (an @mention, which an app such as Codex obeys whoever writes it; a
 line `Verdict:`, which a merge resolver reads; a link, an image, HTML: each field is one code span on one line
 after a prefix), refuses an answer that holds the shape of a credential, and writes one comment, or as many as GitHub
-needs for the whole answer (docs/design/journal/426.md).
+needs for the whole answer (docs/design/journal/429.md).
 
   publish.py render    reads the JSON on stdin, prints the text of the comments; exit 0, or 2 when the JSON is refused
-  publish.py post      reads ANSWER, the file of the answer (.github/claude/answer.py), then PR, INPUT_REFUSED,
-                       GITHUB_REPOSITORY, RUN_URL; posts the comments with gh; a refused JSON posts a fixed notice
-                       instead and writes the reason to GITHUB_STEP_SUMMARY; exit 0, 2 when PR is not a number (nothing
-                       posted), or 3 when gh fails
+  publish.py post      reads PARTS, the parts of the pull request, and ANSWERS, the directory with the answer about each
+                       (.github/claude/answer.py), then PR, INPUT_REFUSED, GITHUB_REPOSITORY, RUN_URL; posts the
+                       comments with gh. A part whose JSON is refused, or that has none, is named, and the findings of
+                       the others are posted; when every one is refused, a fixed notice is. The reason goes to
+                       GITHUB_STEP_SUMMARY; exit 0, 2 when PR is not a number (nothing posted), or 3 when gh fails
 
 Only the standard library: the job installs nothing.
 """
@@ -23,14 +24,21 @@ from __future__ import annotations
 import json
 import os
 import re
+import runpy
 import subprocess
 import sys
 import tempfile
-import unicodedata
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Iterable, Iterator
 
-SCHEMA = Path(__file__).with_name("findings.schema.json")
+HERE = Path(__file__).resolve().parent
+SCHEMA = HERE / "findings.schema.json"
+# How a text reads, and the shapes of a credential that no comment may carry, whatever the reviewer was made to return:
+# both are written once, for the guard of the comments of the Claude review and for the host. A file of shapes that its
+# rules refuse stops this script before it posts anything.
+guard = runpy.run_path(str(HERE.parent / "claude-review" / "comment-guard.py"))
+visible = guard["visible"]
+CREDENTIALS = guard["credential_shapes"]()
 # source: what the REST API of GitHub answers to a longer comment: "body is too long (maximum is 65536 characters)".
 COMMENT_MAX = 65_536
 HEADER = "### Claude security review\n\nAdvisory: these findings block no merge (docs/infrastructure.md).\n"
@@ -105,41 +113,6 @@ def check(value: Any, schema: dict[str, Any], where: str = "$") -> None:
         raise Refused(f"{where}: schema type not supported: {kind}")
 
 
-# What renders as nothing, written once in packages/contracts/src/text.ts (`unseenCharacters`, journal §285): the
-# general categories below, then the default-ignorable code points outside them and the blank Braille pattern. Python's
-# unicodedata has no Default_Ignorable_Code_Point property: those ranges are written out as Unicode 17 lists them, and
-# features/descriptive/unseen-guards.feature compares them with the class of the contract. A Python older than the Node
-# of the repository reads more code points as unassigned (Cn), so it removes more, never less.
-UNSEEN_CATEGORIES = frozenset({"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"})
-UNSEEN_RANGES = (
-    (0x034F, 0x034F),
-    (0x115F, 0x1160),
-    (0x17B4, 0x17B5),
-    (0x180B, 0x180D),
-    (0x180F, 0x180F),
-    (0x2800, 0x2800),
-    (0x3164, 0x3164),
-    (0xFE00, 0xFE0F),
-    (0xFFA0, 0xFFA0),
-    (0xE0100, 0xE01EF),
-)
-# The line endings of Markdown, as GitHub reads them: CR LF, then a CR alone.
-LINE_ENDING = re.compile(r"\r\n?")
-
-
-def unseen(char: str) -> bool:
-    """Whether a character is of the class: it renders as nothing a reader can tell apart."""
-    code = ord(char)
-    return unicodedata.category(char) in UNSEEN_CATEGORIES or any(low <= code <= high for low, high in UNSEEN_RANGES)
-
-
-def visible(text: str) -> str:
-    """The text as it reads: each line ending of Markdown one line feed, every other character of the class removed (a
-    character that renders as nothing does not cut a key or a word), compatibility forms folded (NFKC)."""
-    text = LINE_ENDING.sub("\n", text)
-    return unicodedata.normalize("NFKC", "".join(c for c in text if c == "\n" or not unseen(c)))
-
-
 def span(text: str) -> str:
     """Text a reader cannot act on, as one code span on one line.
 
@@ -153,10 +126,6 @@ def span(text: str) -> str:
     return "`" + flat.replace("`", "'").replace("@", "\uff20") + "`"
 
 
-# What the comment must never carry, whatever the reviewer was made to return: a credential of Anthropic or of GitHub.
-# source: the prefixes of the keys and OAuth tokens of the Claude Console (sk-ant-) and of GitHub tokens
-# (https://github.blog/engineering/platform-security/behind-githubs-new-authentication-token-formats/).
-CREDENTIAL = re.compile(r"sk-ant-[A-Za-z0-9_-]{8,}|gh[opsur]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}")
 RUN_URL = re.compile(r"https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/actions/runs/[0-9]+")
 
 
@@ -174,10 +143,26 @@ def parse(raw: str) -> list[dict[str, Any]]:
     return data["findings"]
 
 
-def render(findings: list[dict[str, Any]], run_url: str = "") -> str:
+def findings_of(env: Any) -> tuple[list[dict[str, Any]], list[str]]:
+    """The findings about the parts of the pull request, in order, and the places of the parts without an answer."""
+    found, unread = [], []
+    for where, raw in answers(env):
+        try:
+            found.extend(parse(raw))
+        except Refused as error:
+            summary(f"The output of the review was refused{where and f' for {where}'}: `{error}`.")
+            unread.append(where)
+    if len(unread) == len(answers(env)):
+        raise Refused("no part of the pull request has an answer")
+    return found, unread
+
+
+def render(findings: list[dict[str, Any]], run_url: str = "", unread: Iterable[str] = ()) -> str:
     parts = [HEADER]
     if RUN_URL.fullmatch(run_url):
         parts.append(f"[Run]({run_url})\n")
+    for where in unread:
+        parts.append(f"\nNo answer could be published for {where} of the pull request: its files are not reviewed.\n")
     if not findings:
         parts.append("\nNo security finding passed the filter.\n")
     for index, finding in enumerate(findings, start=1):
@@ -190,7 +175,7 @@ def render(findings: list[dict[str, Any]], run_url: str = "") -> str:
         )
     body = "".join(parts)
     # Every byte of the answer reaches the body through span(), which already removed what renders as nothing.
-    if CREDENTIAL.search(body):
+    if any(shape.search(body) for shape in CREDENTIALS):
         raise Refused("the answer holds the shape of a credential")
     return body
 
@@ -232,6 +217,22 @@ def answer(env: Any, name: str = "ANSWER") -> str:
     there is none, which no schema takes."""
     file = Path(env.get(name, ""))
     return file.read_text(encoding="utf-8") if file.is_file() else ""
+
+
+def answers(env: Any) -> list[tuple[str, str]]:
+    """The answer about each part of the pull request, in order, with the place of the part, empty when it is the whole
+    one. PARTS is what the writer of the input said (scripts/ci_review_input.py), so a part without an answer is here."""
+    try:
+        parts = json.loads(env.get("PARTS", ""))
+    except ValueError:
+        parts = None
+    if not isinstance(parts, list) or parts != list(range(1, len(parts) + 1)) or not parts:
+        raise Refused("the writer of the input did not say its parts")
+    held = Path(env.get("ANSWERS", ""))
+    return [
+        (f"part {part} of {len(parts)}" if len(parts) > 1 else "", answer({"ANSWER": str(held / f"{part}.json")}))
+        for part in parts
+    ]
 
 
 def summary(line: str) -> None:
@@ -289,9 +290,10 @@ def main(argv: list[str]) -> int:
             summary("review input refused: the pull request carries terminal control bytes")
             return post(REFUSED_INPUT)
         try:
-            text = render(parse(answer(os.environ)), os.environ.get("RUN_URL", ""))
+            found, unread = findings_of(os.environ)
+            text = render(found, os.environ.get("RUN_URL", ""), unread)
         except Refused as error:
-            summary(f"The output of the review was refused: `{error}`.")
+            summary(f"The review was not published: `{error}`.")
             return post(REFUSED)
         return post(*comments(text))
     sys.stderr.write("usage: publish.py render | post\n")
