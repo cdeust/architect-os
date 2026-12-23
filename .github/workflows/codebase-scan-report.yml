@@ -46,8 +46,10 @@ jobs:
     environment: claude-bot
     # The model reads.
     permissions:
+      actions: read # whether another run read the part since
       contents: read
     outputs:
+      read: ${{ steps.due.outputs.read }}
       verdicts: ${{ steps.judge.outputs.verdicts }}
     steps:
       # Under the debug logging of a rerun, the action prints the whole answer (parse-sdk-options.ts at 92108e37), and
@@ -61,6 +63,20 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 1
           persist-credentials: false
+      - name: Read the files of the part
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.list }}
+          path: ${{ runner.temp }}/scan
+      # A run can be started again for thirty days, by claude-retry.yml or by hand, without its first job, which had
+      # chosen the part. The model is asked again only when no other run read the part since: the candidates are then old.
+      - name: Ask whether another run read the part since
+        id: due
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PARTS: ${{ runner.temp }}/scan/scan-parts.json
+          PART: ${{ inputs.part }}
+        run: python3 -I .github/claude-scan/report.py admit
       - name: Write down the candidates
         env:
           CANDIDATES: ${{ secrets.CANDIDATES }}
@@ -103,7 +119,9 @@ jobs:
           bwrap --unshare-user --unshare-pid --ro-bind / / --proc /proc true
       - name: Ask Claude to prove each finding wrong
         id: validation
-        if: steps.settings.outcome == 'success' && steps.bubblewrap.outcome == 'success'
+        if: >-
+          steps.due.outputs.read == 'true'
+          && steps.settings.outcome == 'success' && steps.bubblewrap.outcome == 'success'
         uses: anthropics/claude-code-action@92108e372b32161ccd627db3f850fe4b36e58a10 # main of 2026-12-21, Claude Code 2.1.354; no release tag holds it yet
         env:
           CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1'
@@ -134,14 +152,17 @@ jobs:
             --json-schema '${{ steps.schema.outputs.json }}'
       - name: Pack the verdicts for the publication
         id: judge
+        if: steps.due.outputs.read == 'true'
         env:
           ANSWER: ${{ steps.validation.outputs.execution_file }}
         run: python3 -I .github/claude-scan/report.py judge
 
-  # The only job that writes: no model, and a script of the commit of the run that trusts neither answer.
+  # The only job that writes: no model, and a script of the commit of the run that trusts neither answer. Started again
+  # alone, it asks no model and gives the same alerts.
   publish:
     name: Publish
     needs: validate
+    if: needs.validate.outputs.read == 'true'
     runs-on: ubuntu-24.04
     permissions:
       contents: read

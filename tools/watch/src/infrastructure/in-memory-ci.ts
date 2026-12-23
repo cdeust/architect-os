@@ -20,13 +20,14 @@ export class InMemoryCi implements CiRuns {
         const day = createdAt.slice(0, 10);
         return day >= from && day <= to;
       })
-      .map(({ id, sha, repository, branch, event, createdAt, status, conclusion, attempts }) => ({
+      .map(({ id, sha, repository, branch, event, createdAt, updatedAt, status, conclusion, attempts }) => ({
         id,
         sha,
         repository,
         branch,
         event,
         createdAt,
+        updatedAt,
         status,
         conclusion,
         attempts,
