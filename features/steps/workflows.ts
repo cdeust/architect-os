@@ -1771,11 +1771,7 @@ function assertHostedAdmission(source: string, file: string): void {
     if (file !== 'bench-sandbox.yml') assert.equal(list[setup]?.with?.['package-manager-cache'], false, id);
     const isGate = ['gate-run.yml', 'gate-lane.yml'].includes(file);
     const capture = './aos -- node tools/runtime/gate-job.mjs capture';
-    const entry = isGate
-      ? 'sh tools/runtime/gate-job.sh -- '
-      : file === 'bench-sandbox.yml'
-        ? '../aos -- '
-        : './aos -- ';
+    const entry = isGate ? 'sh tools/runtime/gate-job.sh -- ' : './aos -- ';
     if (isGate) {
       assert.equal(list.filter((step) => step.id === 'runtime' && step.run === capture).length, 1, id);
       for (const step of list.filter((step) => step.uses?.startsWith('actions/upload-artifact@'))) {

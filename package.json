@@ -23,7 +23,8 @@
     "tools/deliver",
     "tools/define",
     "tools/plan",
-    "tools/release"
+    "tools/release",
+    "bench"
   ],
   "scripts": {
     "code": "node scripts/require-run.mjs && node --import tsx packages/sandbox/src/code.ts",

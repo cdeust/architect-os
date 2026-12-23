@@ -26,9 +26,6 @@ jobs:
       matrix:
         # Pinned images, as in gate.yml: macos-latest moves without notice.
         os: [ubuntu-24.04, macos-26]
-    defaults:
-      run:
-        working-directory: bench
     steps:
       - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -70,27 +67,25 @@ jobs:
 
       - name: PostgreSQL 17 (Linux, PGDG) pour T-45
         if: runner.os == 'Linux'
-        working-directory: .
         run: |
           echo "PG_BIN=/usr/lib/postgresql/17/bin" >> "$GITHUB_ENV"
           /usr/lib/postgresql/17/bin/postgres --version
 
       - name: PostgreSQL 17 (macOS, Homebrew) pour T-45
         if: runner.os == 'macOS'
-        working-directory: .
         run: |
           brew install postgresql@17
           echo "PG_BIN=$(brew --prefix postgresql@17)/bin" >> "$GITHUB_ENV"
           "$(brew --prefix postgresql@17)/bin/postgres" --version
 
       - name: Install (lockfile, scripts disabled)
-        run: ../aos -- npm ci --ignore-scripts
+        run: ./aos -- npm ci --ignore-scripts
 
       - name: Typecheck
-        run: ../aos -- npm run typecheck
+        run: ./aos -- npm run typecheck --workspace bench
 
       - name: Bench
-        run: ../aos -- npm run bench:sandbox
+        run: ./aos -- npm run bench:sandbox --workspace bench
 
       - name: Upload report
         if: always()
