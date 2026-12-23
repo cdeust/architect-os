@@ -1,0 +1,12 @@
+[
+  ".github/claude-scan/report.py",
+  ".github/claude/admit.py",
+  ".github/claude/decisions.py",
+  ".github/workflows/gate-proof.yml",
+  ".github/workflows/gate-run.yml",
+  ".github/workflows/pipeline-after-merge.yml",
+  "rattle",
+  "tools/watch/src",
+  "tools/workflow-programs/package.json",
+  "tools/workflow-programs/src"
+]

@@ -165,6 +165,7 @@ function planGreenRun(command: Command): void {
       'gate / gate-linux-cucumber-2',
       'gate / gate-linux-plan',
       'gate / gate-linux-proof / proof',
+      'gate / gate-linux-record',
       'gate / gate-linux-admission',
       ...Array.from({ length: 3 }, (_, i) => i + 1).flatMap((lane) => [
         'gate / gate-linux-lane-' + lane + ' / mutation',

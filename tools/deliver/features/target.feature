@@ -90,8 +90,8 @@ Feature: The target description of this repository, tools/deliver/targets/archit
     Scenario: the committed Linux and macOS checks ignore an unrelated job but reserve the complete Linux lane prefix
       When the committed target description is loaded
       Then the target description is accepted
-      And the accepted target description judges the names "gate / gate-linux, gate / gate-macos, gate / gate-linux-cucumber-1, gate / gate-linux-cucumber-2, gate / gate-linux-plan, gate / gate-linux-proof / proof, gate / gate-linux-admission, gate / gate-linux-lane-1 / mutation, gate / gate-linux-lane-1 / replay, gate / sign, gate-linux, gate-macos, custom" with "custom" failing as "green"
-      And the accepted target description judges the names "gate / gate-linux, gate / gate-macos, gate / gate-linux-cucumber-1, gate / gate-linux-cucumber-2, gate / gate-linux-plan, gate / gate-linux-proof / proof, gate / gate-linux-admission, gate / gate-linux-lane-1 / mutation, gate / gate-linux-lane-1 / replay, gate / gate-linux-lane-custom, gate / sign, gate-linux, gate-macos, custom" with "custom" failing as "failed"
+      And the accepted target description judges the names "gate / gate-linux, gate / gate-macos, gate / gate-linux-cucumber-1, gate / gate-linux-cucumber-2, gate / gate-linux-plan, gate / gate-linux-proof / proof, gate / gate-linux-record, gate / gate-linux-admission, gate / gate-linux-lane-1 / mutation, gate / gate-linux-lane-1 / replay, gate / sign, gate-linux, gate-macos, custom" with "custom" failing as "green"
+      And the accepted target description judges the names "gate / gate-linux, gate / gate-macos, gate / gate-linux-cucumber-1, gate / gate-linux-cucumber-2, gate / gate-linux-plan, gate / gate-linux-proof / proof, gate / gate-linux-record, gate / gate-linux-admission, gate / gate-linux-lane-1 / mutation, gate / gate-linux-lane-1 / replay, gate / gate-linux-lane-custom, gate / sign, gate-linux, gate-macos, custom" with "custom" failing as "failed"
 
     Scenario: the committed aggregate binds the Linux producers and the family of its planned lanes to its admission step
       When the committed target description is loaded

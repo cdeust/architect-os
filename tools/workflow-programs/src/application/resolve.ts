@@ -18,6 +18,7 @@ import {
 } from '#workflow-programs/domain/gate-run.js';
 import {
   type Fields,
+  canonical,
   get,
   isInteger,
   isPositive,
@@ -25,7 +26,7 @@ import {
   item,
   repositoryName,
 } from '#workflow-programs/domain/json.js';
-import type { AttestationVerifier, Log } from '#workflow-programs/domain/ports.js';
+import type { AttestationVerifier, Decide, Forge, Log } from '#workflow-programs/domain/ports.js';
 import {
   type Proved,
   RECEIPT_PREDICATE,
@@ -47,16 +48,14 @@ import {
   headOfReview,
   reviewOf,
 } from '#workflow-programs/domain/review.js';
-import {
-  type Merging,
-  UNSETTLED,
-  admitMerge,
-  latestReview,
-  records,
-} from '#workflow-programs/application/reading.js';
+import { UNSETTLED, admitMerge, latestReview, records } from '#workflow-programs/application/reading.js';
 
 /** What the resolver reads with, and how it says what it found. */
-export interface Resolver extends Merging {
+export interface Resolver {
+  readonly forge: Forge;
+  readonly repository: string;
+  /** The decisions that `rattle/gate_admission` proves. */
+  readonly decide: Decide;
   readonly verifier: AttestationVerifier;
   readonly log: Log;
   readonly policy: ReceiptPolicy;
@@ -261,14 +260,9 @@ async function reviewReceipt(
 }
 
 /** What the merge of an approved head waits for, or nothing. */
-async function awaited(
-  pr: Fields,
-  head: string,
-  proved: Proved,
-  context: Resolver,
-): Promise<string | undefined> {
+async function awaited(pr: Fields, head: string, context: Resolver): Promise<string | undefined> {
   try {
-    await admitMerge(pr, head, proved, context);
+    await admitMerge(pr, head, context.forge, context.repository);
     return undefined;
   } catch (error) {
     // What is no wait (a hold a person put, a read refused) is said by the job merge, which reads it again and fails.
@@ -290,13 +284,12 @@ async function decideOpenPr(pr: Fields, woken: Woken, context: Resolver): Promis
   const proved = await sourceRun(woken, context);
   // A newer review that has not settled may block the head: the check waits for it, and the merge with it.
   demand(!latest.unsettled, UNSETTLED);
-  const wait = await awaited(pr, woken.head, proved, context);
+  const wait = await awaited(pr, woken.head, context);
   return {
     decision: 'approve',
     review,
     merge: String(wait === undefined),
-    proved_tree: proved.tree,
-    destination_tree: proved.destination,
+    proved_surface: canonical(proved.surface),
     reason: wait ?? 'Claude approves this head: the check of the verdict, then the merge',
   };
 }

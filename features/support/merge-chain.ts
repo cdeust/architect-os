@@ -79,18 +79,8 @@ function ancestors(jobs: Record<string, Job>, name: string): string[] {
 const atPath = (from: unknown, path: string[]): unknown =>
   path.reduce<unknown>((at, key) => (at as Record<string, unknown> | undefined)?.[key], from);
 
-/**
- * Whether a job runs. Without a function of status in its condition, GitHub adds `success()`, which it decides over
- * every job before it in the chain of `needs`, not over the jobs it names alone: a job skipped two links up skips a
- * job with no function of status, even when the job it needs succeeded (actions/runner#2205; "Using conditions to
- * control job execution", docs.github.com). `!cancelled()` holds: no run here is cancelled. A job reads only the jobs
- * it needs. `==` compares two texts as they are, and a number with a text as numbers ("Operators", docs.github.com);
- * an output a job did not write is the empty text.
- */
-export function runs(jobs: Record<string, Job>, name: string, github: unknown, done: Results): boolean {
-  const job = jobs[name] as Job;
-  const needs = needsOf(job);
-  const condition = (job.if ?? '').trim();
+/** Whether the condition of a job, or of one of its steps, holds. It reads only the jobs that the job needs. */
+function holds(condition: string, needs: readonly string[], github: unknown, done: Results): boolean {
   let js = '';
   WORD.lastIndex = 0;
   while (WORD.lastIndex < condition.length) {
@@ -111,10 +101,24 @@ export function runs(jobs: Record<string, Job>, name: string, github: unknown, d
       js += JSON.stringify(kind === 'result' ? need.result : (need.outputs[output as string] ?? ''));
     } else js += word === '==' || word === '!=' ? ` ${word} ` : word;
   }
-  const implicit = !/\b(?:success|failure|always|cancelled)\(\)/.test(condition);
-  if (implicit && !ancestors(jobs, name).every((before) => done[before]?.result === 'success')) return false;
   // Loose equality is GitHub's: a text and a number compare as numbers; two texts compare as they are.
   return condition === '' || new Function(`return (${js});`)() === true;
+}
+
+/**
+ * Whether a job runs. Without a function of status in its condition, GitHub adds `success()`, which it decides over
+ * every job before it in the chain of `needs`, not over the jobs it names alone: a job skipped two links up skips a
+ * job with no function of status, even when the job it needs succeeded (actions/runner#2205; "Using conditions to
+ * control job execution", docs.github.com). `!cancelled()` holds: no run here is cancelled. A job reads only the jobs
+ * it needs. `==` compares two texts as they are, and a number with a text as numbers ("Operators", docs.github.com);
+ * an output a job did not write is the empty text.
+ */
+export function runs(jobs: Record<string, Job>, name: string, github: unknown, done: Results): boolean {
+  const job = jobs[name] as Job;
+  const condition = (job.if ?? '').trim();
+  const implicit = !/\b(?:success|failure|always|cancelled)\(\)/.test(condition);
+  if (implicit && !ancestors(jobs, name).every((before) => done[before]?.result === 'success')) return false;
+  return holds(condition, needsOf(job), github, done);
 }
 
 /** How a job ends, given what the jobs before it wrote. */
@@ -167,6 +171,8 @@ const pickConclusion = (body: unknown): { conclusion: unknown } => ({
   conclusion: (body as { conclusion: unknown }).conclusion,
 });
 
+/** The step that makes the merge in git (features/descriptive/rattle-surface.feature): what it gives is in the scenario. */
+const MERGED_IN_GIT = 'python3 -I rattle/surface.py merged "$HEAD_SHA"';
 const COMMAND = /^node tools\/workflow-programs\/src\/cli\.ts ([a-z]+)$/;
 
 /** Runs the program a job names, in process, with the variables of its step. */
@@ -244,13 +250,15 @@ const NEED_OUTPUT = /^needs\.([a-z-]+)\.outputs\.([a-z_]+)$/;
 
 /**
  * Plays one run of the chain on a scenario. `before` changes what GitHub answers just before a job runs: the races
- * between the decision and the jobs that act on it.
+ * between the decision and the jobs that act on it. `cancelled` holds the jobs that GitHub cancels before they start: their
+ * queue is full, or a person stops them.
  */
 export async function play(
   workflow: string,
   scenario: Scenario,
   given: Given = {},
   before: Readonly<Record<string, (scenario: Scenario) => void>> = {},
+  cancelled: readonly string[] = [],
 ): Promise<Played> {
   const programs: Record<string, Ran> = {};
   const runner = Object.fromEntries(
@@ -259,9 +267,18 @@ export async function play(
   const github = { run_attempt: runner['GITHUB_RUN_ATTEMPT'], event: scenario.event };
   const { ran, done } = await chain(workflow, github, {}, async (name, job, results) => {
     before[name]?.(scenario);
+    if (cancelled.includes(name)) return { result: 'cancelled', outputs: {} };
     const started = (job.steps ?? []).find((step) => COMMAND.test(step.run ?? ''));
     if (started === undefined) return { result: 'success', outputs: {} };
     const stepOutputs: Record<string, Record<string, string>> = { token: { token: 'app-token' } };
+    const inGit = (job.steps ?? []).find((step) => step.run === MERGED_IN_GIT);
+    if (inGit !== undefined)
+      stepOutputs[inGit.id ?? ''] = holds(inGit.if ?? '', needsOf(job), github, results)
+        ? {
+            main_surface: scenario.environment['MAIN_SURFACE'] ?? '',
+            merged_surface: scenario.environment['MERGED_SURFACE'] ?? '',
+          }
+        : {};
     const read = (path: string): string | undefined => {
       if (path === 'github.token') return 'job-token';
       const [, step, output] = STEP_OUTPUT.exec(path) ?? [];

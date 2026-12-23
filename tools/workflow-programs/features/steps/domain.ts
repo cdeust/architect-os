@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
-import { headOf, isRerun, provedOf, pullRequestOf, repositoryOf } from '../../src/application/environment.js';
+import {
+  headOf,
+  isRerun,
+  pullRequestOf,
+  repositoryOf,
+  surfacesOf,
+} from '../../src/application/environment.js';
 import { EffectiveJobs, pushCoversCommit, validateRun } from '../../src/domain/gate-run.js';
-import { type Fields, canonical, get, isEmpty, same, show } from '../../src/domain/json.js';
+import { type Fields, canonical, get, isEmpty, isRecord, same, show } from '../../src/domain/json.js';
 import { provedBy, receiptSubject, reviewReceiptOf, reviewSubject } from '../../src/domain/receipt.js';
 import { PostMergeError, ShapeError } from '../../src/domain/refusal.js';
 import {
@@ -14,7 +20,7 @@ import {
   reviewedHead,
   stepVerdicts,
 } from '../../src/domain/review.js';
-import { HEAD, decide } from './fixtures.js';
+import { HEAD, decide, gateReceipt } from './fixtures.js';
 import { Then, When, kept, type ProgramsWorld } from './support.js';
 
 const RUN_50 = { id: 50, run_attempt: 1, event: 'pull_request', head_sha: HEAD };
@@ -32,6 +38,8 @@ const READERS: Readonly<Record<string, (input: never) => unknown>> = {
   },
   'the gate run': (run: unknown) => (validateRun(run, 'o/r'), 'valid'),
   'what run 50 proved, by the receipt among': (answers: unknown) => provedBy(answers, 'o/r', RUN_50, decide),
+  'what run 50 proved, by a receipt whose proof is': (proof: unknown) =>
+    provedBy([gateReceipt({ proof })], 'o/r', RUN_50, decide),
   'the receipt subject of the gate run': (run: Fields) => receiptSubject('o/r', run),
   'the review receipt of run 12 among': (answers: unknown) =>
     reviewReceiptOf(answers, 'o/r', RUN_12, HEAD, 7),
@@ -53,7 +61,15 @@ const READERS: Readonly<Record<string, (input: never) => unknown>> = {
   'the repository of the step': (value: string) => repositoryOf({ GITHUB_REPOSITORY: value }),
   'the pull request of the step': (value: string) => pullRequestOf({ PR_NUMBER: value }),
   'the head of the step': (value: string) => headOf({ HEAD_SHA: value }),
-  'what the step says was proved': (environment: Record<string, string>) => provedOf(environment),
+  // A surface is a text of the step: an object is written here as rattle/surface.py writes it.
+  'what decides, by the step': (step: Record<string, unknown>) => {
+    const texts = Object.entries(step).map(([name, value]) => [
+      name,
+      isRecord(value) ? canonical(value) : value,
+    ]);
+    const said = surfacesOf(Object.fromEntries(texts) as Record<string, string>);
+    return `proved ${said.proved}, main ${said.main}, merged ${said.merged}`.trimEnd();
+  },
   'whether this attempt is a re-run': (value: string) => isRerun({ GITHUB_RUN_ATTEMPT: value }),
   'whether this names a review': (value: string) => isReview(value),
   'whether this value is empty': (value: unknown) => isEmpty(value),
