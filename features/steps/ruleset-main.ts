@@ -12,7 +12,7 @@ import { Given, ROOT, Then, stored } from './helpers.js';
  * below it refuse a copy that weakens what the owner decided on that day and on 22 December 2026 (docs/infrastructure.md,
  * "How a pull request reaches main"): no actor bypasses, a pull request is required, the code owner approves what
  * is merged, both jobs of the gate and the verdict of the App are required, no deletion, no rewrite.
- * It reads the committed file, never the setting GitHub applies: docs/infrastructure.md says who compares them.
+ * It reads the committed file, never the setting GitHub applies: live.yml compares the two each day (journal, §434).
  */
 const RuleSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('deletion') }),

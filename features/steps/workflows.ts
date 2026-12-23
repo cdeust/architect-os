@@ -1631,7 +1631,7 @@ const READ_ONLY: Record<string, string[]> = {
   'codebase-scan-publish.yml': ['alerts'],
   'release.yml': ['build'],
   'release-try.yml': ['install'],
-  'live.yml': ['read', 'judge', 'diagnose', 'report', 'explain'],
+  'live.yml': ['rules', 'read', 'judge', 'diagnose', 'report', 'explain'],
   'oncall.yml': ['decide', 'confirm', 'draft', 'learn'],
 };
 /** specimens.yml plays its sessions one after the other, each in a run of its own (docs/design/journal/433.md). */

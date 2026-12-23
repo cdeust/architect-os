@@ -39,6 +39,7 @@ Feature: the time a job of the CI may take finds a hang, and never holds back wo
       | live                   | judge          | none yet         |
       | live                   | read           | none yet         |
       | live                   | report         | none yet         |
+      | live                   | rules          | none yet         |
       | loop-entry             | enter          | 0.1              |
       | oncall                 | confirm        | none yet         |
       | oncall                 | decide         | none yet         |
