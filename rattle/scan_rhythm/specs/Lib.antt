@@ -4,9 +4,9 @@ from Prim.Native.Nat use ℕ
 pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
 from Rattle.decision_table.specs use Section, ascii, tables
 from Rattle.scan_rhythm.types use
-    Admission, Attempt, Call, Claim, Closing, Counted, Due, DueAgain, End, Ended, Ending, Evidence,
-    Free, Job, Leave, NoCall, NoEnd, Origin, Part, PassedOver, Read, Reading, Rival, Run, Taken,
-    Turn, Waits, Whole
+    Admission, Asked, Asking, Attempt, Call, Claim, Closing, Counted, Due, DueAgain, End, Ended,
+    Ending, Evidence, Free, Job, Leave, NoCall, NoEnd, NotAsked, Origin, Part, PassedOver, Read,
+    Reading, Request, Rival, Run, Taken, Turn, Waits, Whole
 from Rattle.row_rules.specs use each, is_over
 from native.List use get_or
 from std.Bool use Bool, cond, false, true
@@ -32,8 +32,12 @@ ending it = cond it.closes_the_part (cond it.said_whole (cond it.since Ended NoE
 abbrev pub turn : Part → Turn
 turn it = cond it.ended (cond it.days_over Due Waits) Due
 
+abbrev pub request : Asking → Request
+request it = cond it.calls_the_part (cond it.since Asked NotAsked) NotAsked
+
 abbrev pub claim : Rival → Claim
-claim it = cond it.another_run (cond it.calls_the_part (cond it.since Taken Free) Free) Free
+claim it =
+    cond it.counted (cond it.another_run (cond it.moved_since (cond it.asked Taken Free) Free) Free) Free
 
 -- A first attempt reads the commit that its run was made for, wherever main goes meanwhile.
 abbrev pub admission : Attempt → Admission
@@ -52,12 +56,24 @@ part_with jobs days_over = record {
   days_over = days_over;
 }
 
--- An attempt with the jobs of the other runs.
-abbrev pub attempt_with : (again main_moved : Bool) → (jobs : List Rival) → Attempt
-attempt_with again main_moved jobs = record {
+abbrev pub is_a_request : Asking → Bool
+is_a_request it = elim (request it) [ Asked ↦ true | NotAsked ↦ false ]
+
+-- A run with all of its jobs.
+abbrev pub rival_with : (counted another_run moved_since : Bool) → (jobs : List Asking) → Rival
+rival_with counted another_run moved_since jobs = record {
+  counted = counted;
+  another_run = another_run;
+  moved_since = moved_since;
+  asked = is_over 0 (each is_a_request jobs);
+}
+
+-- An attempt with every run that GitHub names.
+abbrev pub attempt_with : (again main_moved : Bool) → (runs : List Rival) → Attempt
+attempt_with again main_moved runs = record {
   again = again;
   main_moved = main_moved;
-  taken = is_over 0 (each is_a_claim jobs);
+  taken = is_over 0 (each is_a_claim runs);
 }
 
 -- ---- The table
@@ -81,6 +97,10 @@ ending_name NoEnd = ascii "none"
 abbrev pub turn_name : Turn → List ℕ
 turn_name Due = ascii "due"
 turn_name Waits = ascii "waits"
+
+abbrev pub request_name : Request → List ℕ
+request_name Asked = ascii "asked"
+request_name NotAsked = ascii "none"
 
 abbrev pub claim_name : Claim → List ℕ
 claim_name Taken = ascii "taken"
@@ -194,14 +214,35 @@ turn_section = record {
   answer = turn_answer;
 }
 
+abbrev pub request_cells : Asking → List Bool
+request_cells it = [ it.calls_the_part, it.since ]
+
+abbrev pub request_of : (cells : List Bool) → Asking
+request_of cells = record {
+  calls_the_part = get_or cells 0 false;
+  since = get_or cells 1 false;
+}
+
+abbrev pub request_answer : (cells : List Bool) → List ℕ
+request_answer cells = request_name (request (request_of cells))
+
+abbrev pub request_section : Section
+request_section = record {
+  name = ascii "request\t";
+  title = ascii "calls_the_part\tsince\tanswer";
+  columns = 2;
+  answer = request_answer;
+}
+
 abbrev pub claim_cells : Rival → List Bool
-claim_cells it = [ it.another_run, it.calls_the_part, it.since ]
+claim_cells it = [ it.counted, it.another_run, it.moved_since, it.asked ]
 
 abbrev pub claim_of : (cells : List Bool) → Rival
 claim_of cells = record {
-  another_run = get_or cells 0 false;
-  calls_the_part = get_or cells 1 false;
-  since = get_or cells 2 false;
+  counted = get_or cells 0 false;
+  another_run = get_or cells 1 false;
+  moved_since = get_or cells 2 false;
+  asked = get_or cells 3 false;
 }
 
 abbrev pub claim_answer : (cells : List Bool) → List ℕ
@@ -210,8 +251,8 @@ claim_answer cells = claim_name (claim (claim_of cells))
 abbrev pub claim_section : Section
 claim_section = record {
   name = ascii "claim\t";
-  title = ascii "another_run\tcalls_the_part\tsince\tanswer";
-  columns = 3;
+  title = ascii "counted\tanother_run\tmoved_since\tasked\tanswer";
+  columns = 4;
   answer = claim_answer;
 }
 
@@ -239,5 +280,5 @@ admission_section = record {
 abbrev pub table : List ℕ
 table =
     tables
-      [ origin_section, call_section, end_section, ending_section, turn_section, claim_section,
-        admission_section ]
+      [ origin_section, call_section, end_section, ending_section, turn_section, request_section,
+        claim_section, admission_section ]

@@ -25,7 +25,7 @@ import { Given, ROOT, Then, When, stored } from './helpers.js';
 
 const FOLDER = join(ROOT, '.github/claude-scan');
 const SCRIPT = join(FOLDER, 'report.py');
-/** What the program of the rhythm prints: `select` and the script read the same (docs/design/journal/430.md). */
+/** What the program of the rhythm prints: `select` and the script read the same (docs/design/journal/431.md). */
 const RHYTHM = 'rattle/tables/scan_rhythm.tsv';
 
 interface Alert {
@@ -1039,6 +1039,12 @@ When('its verdicts are written and published, each job given what GitHub hands i
   rmSync(join(scene.root, 'outputs'));
   run(scene, 'publish', { CANDIDATES: candidates, VERDICTS: verdicts.includes(candidates) ? '' : verdicts });
 });
+Then('it listed the jobs of {int} of the runs', function (runs: number) {
+  const listings = callsOf(sceneOf(this)).flatMap(
+    ({ path }) => /\/runs\/(\d+)\/jobs\?/.exec(path)?.[1] ?? [],
+  );
+  assert.equal(new Set(listings).size, runs, listings.join(' '));
+});
 Then(/^it exits 0 and says that the part is (read|not read)$/, function (said: string) {
   const scene = sceneOf(this);
   const read = said === 'read';
@@ -1058,43 +1064,6 @@ Then(
   },
 );
 
-/** Each line of the tables asked of the reader by its facts: what it does not answer as the line does. */
-const ASK = `
-import importlib.util, json, pathlib, sys
-spec = importlib.util.spec_from_file_location("decisions", sys.argv[1])
-decisions = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(decisions)
-asked, wrong = 0, []
-for program in sys.argv[2:]:
-    titles = {}
-    for line in (decisions.TABLES / f"{program}.tsv").read_text().splitlines():
-        name, *cells, answer = line.split("\\t")
-        if name not in titles:
-            titles[name] = cells
-            continue
-        asked += 1
-        facts = {fact: cell == "1" for fact, cell in zip(titles[name], cells, strict=True)}
-        if decisions.decide(program, name, **facts) != answer:
-            wrong.append(line)
-print(json.dumps([asked, wrong]))
-`;
-Then(
-  'the script gives the answer of each line of {string}, {string}, {string} and {string}',
-  (waits: string, review: string, report: string, rhythm: string) => {
-    const programs = [waits, review, report, rhythm];
-    const script = join(ROOT, '.github/claude/decisions.py');
-    const { stdout, stderr } = spawnSync('python3', ['-I', '-B', '-c', ASK, script, ...programs], {
-      encoding: 'utf8',
-    });
-    assert.equal(stderr, '');
-    const lines = programs.flatMap((program) =>
-      readFileSync(join(ROOT, `rattle/tables/${program}.tsv`), 'utf8')
-        .split('\n')
-        .filter((line) => line !== '' && !line.endsWith('\tanswer')),
-    );
-    assert.deepEqual(JSON.parse(stdout), [lines.length, []]);
-  },
-);
 /** What becomes of the table of the rhythm in a copy of the script and of what it reads. */
 const TABLES_CHANGED: Record<string, (table: string) => string | undefined> = {
   'no table of the rhythm': () => undefined,

@@ -244,6 +244,12 @@ jobs:
             workflow_dispatch) test "$GITHUB_REF" = refs/heads/main && test "$DISPATCHED_SHA" = "$GITHUB_SHA" && test "$(git rev-parse HEAD)" = "$GITHUB_SHA" ;;
           esac
 
+      - name: Refuse the proof of another commit
+        env:
+          PROVED_COMMIT: ${{ needs.gate-linux-proof.outputs.commit }}
+        # An output that the proof did not set is empty: it is no commit.
+        run: test "$PROVED_COMMIT" = "$(git rev-parse HEAD)"
+
       - name: Point the destination of the gate at the first parent of the commit this event judges
         # tools/test-gate/src/domain/destination.ts: the gate takes as first parent the reference `destination` of
         # tools/test-gate/gate.json. In CI the head is the commit GitHub judges (its merge commit for a pull request,

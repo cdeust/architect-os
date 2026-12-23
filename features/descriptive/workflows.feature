@@ -323,6 +323,17 @@ Feature: GitHub workflows
       | gate-run.yml | failure  | success   | success   | success   | red     |
       | gate-run.yml | success  |           |           |           | red     |
 
+  Scenario Outline: the Linux verdict of <workflow> is <outcome> when the proof is that of <commit>
+    The proof and the verdict check out the commit each on its own machine. A proof that is not of this one proves nothing.
+    Given the committed workflow "<workflow>"
+    Then its Linux judge, told that the proof is that of <commit>, exits "<outcome>"
+
+    Examples:
+      | workflow     | commit               | outcome |
+      | gate-run.yml | the commit it judges | green   |
+      | gate-run.yml | its first parent     | red     |
+      | gate-run.yml | no commit            | red     |
+
   Scenario: every job of every workflow file runs on an image named with its version
     The files are found in their directory: a new workflow needs no row here to be judged.
     Then every job of every workflow file runs on an image named with its version

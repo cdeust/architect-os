@@ -4,7 +4,7 @@
 //! published only for a flaw that the second session confirmed on a line of the area, one that is known never loses
 //! its severity, and over any number of candidates a part is clean only when each has a verdict. `main` is proved to
 //! write `specs.table` and nothing else. `rattle/tables/scan_report.tsv` is that output, and
-//! `.github/claude-scan/report.py` reads each decision from there (docs/design/journal/430.md).
+//! `.github/claude-scan/report.py` reads each decision from there (docs/design/journal/431.md).
 
 #![targets("x86_64-linux")]
 

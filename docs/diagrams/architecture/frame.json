@@ -82,7 +82,7 @@
       "number": 5,
       "name": "Gate and deliver",
       "commands": ["gate", "deliver"],
-      "owners": ["tools/test-gate", "tools/deliver"],
+      "owners": ["tools/test-gate", "tools/deliver", "rattle"],
       "practices": [
         {
           "name": "CI/CD",

@@ -282,26 +282,28 @@ Feature: the script that turns what a scan found into code scanning alerts
 
   Scenario Outline: a session is asked only while no other run asked one about the part: <case>
     GitHub starts a run again for 30 days, without the job that chose its parts: what was due then may be read since.
+    The jobs of a run that can take nothing are not listed: each part of a scan would list them again.
     Given an area whose file "src/run.py" holds "eval(name)"
     And a list of the parts, written by the job "select" of "2026-03-31T05:43:00Z", where "steps 2" is one
     And a scan of main where <case>
     When a session about the part "steps 2" is asked for
     Then it exits 0 and says that the part is <read>
+    And it listed the jobs of <listed> of the runs
 
     Examples:
-      | case                                                       | read     |
-      | no other run was made                                      | read     |
-      | this run asked one, in an attempt before                   | read     |
-      | a run asked one before the choice                          | read     |
-      | a run asked one after the choice                           | not read |
-      | a run asked one after the choice, and it failed            | not read |
-      | an older run was started again after it, and asked one     | not read |
-      | a run came to the part after the choice, and asked none    | read     |
-      | a run asked one about another part                         | read     |
-      | a run of a pull request asked one after the choice         | read     |
-      | a run of a fork asked one after the choice                 | read     |
-      | the run that asked one is the last of 101                  | not read |
-      | the job that asked one is the last of 101                  | not read |
+      | case                                                    | read     | listed |
+      | no other run was made                                   | read     | 0      |
+      | this run asked one, in an attempt before                | read     | 0      |
+      | a run asked one before the choice                       | read     | 0      |
+      | a run asked one after the choice                        | not read | 1      |
+      | a run asked one after the choice, and it failed         | not read | 1      |
+      | an older run was started again after it, and asked one  | not read | 1      |
+      | a run came to the part after the choice, and asked none | read     | 1      |
+      | a run asked one about another part                      | read     | 1      |
+      | a run of a pull request asked one after the choice      | read     | 0      |
+      | a run of a fork asked one after the choice              | read     | 0      |
+      | the run that asked one is the last of 101               | not read | 1      |
+      | the job that asked one is the last of 101               | not read | 1      |
 
   Scenario Outline: a session of attempt <attempt> is <read> when <case>
     An old commit would count as read today what is no longer there. The first attempt reads the commit its run was made
@@ -415,9 +417,6 @@ Feature: the script that turns what a scan found into code scanning alerts
       | another run read the part           | success   |       | skipped |       | due_again |
       | something new was found             | success   | false | success | true  | due_again |
       | the report never said               | success   | false | success |       | due_again |
-
-  Scenario: the script finds every line of the committed tables, by the rule the programs prove
-    Then the script gives the answer of each line of "github_wait", "pull_review", "scan_report" and "scan_rhythm"
 
   Scenario Outline: the script decides nothing by itself: <case>
     Then with <case> the script exits 3 and says only "<said>"

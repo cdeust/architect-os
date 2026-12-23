@@ -1,6 +1,7 @@
 Every program decides one case wrongly. The code is no longer what `specs` say.
 
 Refused: github_wait/src/main.rt
+Refused: proof_record/src/main.rt
 Refused: pull_review/src/main.rt
 Refused: scan_report/src/main.rt
 Refused: scan_rhythm/src/main.rt
@@ -12,6 +13,13 @@ Refused: scan_rhythm/src/main.rt
 -        return if it.spent { Wait::LaterOfBoth } else { Wait::RetryAfter };
 +        return Wait::RetryAfter;
      }
+--- a/proof_record/src/main.rt
++++ b/proof_record/src/main.rt
+@@ -71,3 +71,3 @@
+ {
+-    if it.same_repository && it.same_branch && it.known_event && it.known_workflow && it.proved && it.same_files {
++    if it.same_repository && it.same_branch && it.known_event && it.known_workflow && it.proved {
+         Receipt::Kept
 --- a/pull_review/src/main.rt
 +++ b/pull_review/src/main.rt
 @@ -156,3 +156,3 @@
@@ -28,7 +36,7 @@ Refused: scan_rhythm/src/main.rt
  }
 --- a/scan_rhythm/src/main.rt
 +++ b/scan_rhythm/src/main.rt
-@@ -119,3 +119,3 @@
+@@ -127,3 +127,3 @@
  {
 -    if it.read && it.handed_over && it.published && it.nothing_new { End::Whole } else { End::DueAgain }
 +    if it.read && it.handed_over && it.nothing_new { End::Whole } else { End::DueAgain }
