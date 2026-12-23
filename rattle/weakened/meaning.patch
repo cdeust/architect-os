@@ -1,7 +1,8 @@
-The same three wrong decisions, in `specs` as well. The code is what they say, and what they say is no longer what a
-caller of GitHub, a publication and the rhythm of the scan have to guarantee.
+The same wrong decisions, in `specs` as well. The code is what they say, and what they say is no longer what the
+properties of each program have to guarantee.
 
 Refused: github_wait/proofs/Properties.antt
+Refused: proof_record/proofs/Properties.antt
 Refused: scan_report/proofs/Properties.antt
 Refused: scan_rhythm/proofs/Properties.antt
 
@@ -19,6 +20,20 @@ Refused: scan_rhythm/proofs/Properties.antt
 -        return if it.spent { Wait::LaterOfBoth } else { Wait::RetryAfter };
 +        return Wait::RetryAfter;
      }
+--- a/proof_record/specs/Lib.antt
++++ b/proof_record/specs/Lib.antt
+@@ -23,3 +23,3 @@
+           (cond it.known_workflow
+-            (cond it.proved (cond it.same_files Kept PassedOver) PassedOver)
++            (cond it.proved Kept PassedOver)
+             PassedOver)
+--- a/proof_record/src/main.rt
++++ b/proof_record/src/main.rt
+@@ -71,3 +71,3 @@
+ {
+-    if it.same_repository && it.same_branch && it.known_event && it.known_workflow && it.proved && it.same_files {
++    if it.same_repository && it.same_branch && it.known_event && it.known_workflow && it.proved {
+         Receipt::Kept
 --- a/scan_report/specs/Lib.antt
 +++ b/scan_report/specs/Lib.antt
 @@ -34,3 +34,3 @@
@@ -42,7 +57,7 @@ Refused: scan_rhythm/proofs/Properties.antt
        DueAgain
 --- a/scan_rhythm/src/main.rt
 +++ b/scan_rhythm/src/main.rt
-@@ -119,3 +119,3 @@
+@@ -127,3 +127,3 @@
  {
 -    if it.read && it.handed_over && it.published && it.nothing_new { End::Whole } else { End::DueAgain }
 +    if it.read && it.handed_over && it.nothing_new { End::Whole } else { End::DueAgain }

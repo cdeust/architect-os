@@ -6,7 +6,7 @@ Feature: The watch reads each decision from the table that its proved program pr
     Then each answer of these programs is found from its cells:
       | program     | decisions | answers |
       | github_wait | 2         | 132     |
-      | scan_rhythm | 7         | 56      |
+      | scan_rhythm | 8         | 68      |
 
   Scenario Outline: a decision <decision> is refused as "<refusal>"
     Given a table that holds:

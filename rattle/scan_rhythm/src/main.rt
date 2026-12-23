@@ -48,10 +48,18 @@ pub enum Turn {
     Waits,
 }
 
-/// What a job of another run does to the part of this one.
+/// What a job says of a part since a run chose it.
+#[derive(Clone, Copy)]
+pub enum Request {
+    /// The model was asked to read it.
+    Asked,
+    NotAsked,
+}
+
+/// What a run does to the part that another one chose.
 #[derive(Clone, Copy)]
 pub enum Claim {
-    /// The model was asked to read it since this run chose it.
+    /// One of its jobs asked the model to read it since.
     Taken,
     Free,
 }
@@ -154,10 +162,9 @@ pub fn turn(it: Part) -> Turn
     if it.ended && !it.days_over { Turn::Waits } else { Turn::Due }
 }
 
-/// What GitHub says of a job of the scan, beside a run that chose a part.
+/// What GitHub says of a job, beside a part that a run chose.
 #[derive(Clone, Copy)]
-pub struct Rival {
-    another_run: bool,
+pub struct Asking {
     /// It is a call for that very part.
     calls_the_part: bool,
     /// It started when the part was chosen or later.
@@ -165,10 +172,29 @@ pub struct Rival {
 }
 
 #[total]
+pub fn request(it: Asking) -> Request
+    ensures { result ≡ specs.request it }
+{
+    if it.calls_the_part && it.since { Request::Asked } else { Request::NotAsked }
+}
+
+/// What GitHub says of a run of the scan, beside one that chose a part. What costs a request is last.
+#[derive(Clone, Copy)]
+pub struct Rival {
+    /// Its workflow file is one of the branch itself.
+    counted: bool,
+    another_run: bool,
+    /// It changed when the part was chosen or later. A job that starts changes its run.
+    moved_since: bool,
+    /// Some job of it asked for the part since.
+    asked: bool,
+}
+
+#[total]
 pub fn claim(it: Rival) -> Claim
     ensures { result ≡ specs.claim it }
 {
-    if it.another_run && it.calls_the_part && it.since { Claim::Taken } else { Claim::Free }
+    if it.counted && it.another_run && it.moved_since && it.asked { Claim::Taken } else { Claim::Free }
 }
 
 /// What is known before a session is asked.
@@ -178,7 +204,7 @@ pub struct Attempt {
     again: bool,
     /// Main is no longer at the commit of the run.
     main_moved: bool,
-    /// Some job of another run took the part.
+    /// Some other run took the part.
     taken: bool,
 }
 
@@ -236,6 +262,16 @@ fn turn_name(it: Turn) -> &'static str
     match it {
         Turn::Due => "due",
         Turn::Waits => "waits",
+    }
+}
+
+#[total]
+fn request_name(it: Request) -> &'static str
+    ensures { result.now ≡ specs.request_name it }
+{
+    match it {
+        Request::Asked => "asked",
+        Request::NotAsked => "none",
     }
 }
 
@@ -423,12 +459,44 @@ impl Decision for TurnTable {
     }
 }
 
+struct RequestTable;
+
+impl Decision for RequestTable {
+    ghost name = { specs.request_section.name };
+    ghost title = { specs.request_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.request_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "request\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "calls_the_part\tsince\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        request_name(request(Asking {
+            calls_the_part: cells[0],
+            since: cells[1],
+        }))
+    }
+}
+
 struct ClaimTable;
 
 impl Decision for ClaimTable {
     ghost name = { specs.claim_section.name };
     ghost title = { specs.claim_section.title };
-    ghost columns = { 3 };
+    ghost columns = { 4 };
     ghost answer = { specs.claim_answer };
 
     #[total]
@@ -438,20 +506,21 @@ impl Decision for ClaimTable {
 
     #[total]
     fn title() -> &'static str {
-        "another_run\tcalls_the_part\tsince\tanswer"
+        "counted\tanother_run\tmoved_since\tasked\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        3
+        4
     }
 
     #[total]
     fn answer(cells: &[bool]) -> &'static str {
         claim_name(claim(Rival {
-            another_run: cells[0],
-            calls_the_part: cells[1],
-            since: cells[2],
+            counted: cells[0],
+            another_run: cells[1],
+            moved_since: cells[2],
+            asked: cells[3],
         }))
     }
 }
@@ -499,6 +568,7 @@ fn table() -> Vec<u8>
     push_table::<EndTable>(&mut text);
     push_table::<EndingTable>(&mut text);
     push_table::<TurnTable>(&mut text);
+    push_table::<RequestTable>(&mut text);
     push_table::<ClaimTable>(&mut text);
     push_table::<AdmissionTable>(&mut text);
     text

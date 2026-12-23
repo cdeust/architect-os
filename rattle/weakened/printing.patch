@@ -1,12 +1,22 @@
 Every program reports success, whatever it wrote.
 
 Refused: github_wait/proofs/Lib.antt
+Refused: proof_record/proofs/Lib.antt
 Refused: scan_report/proofs/Lib.antt
 Refused: scan_rhythm/proofs/Lib.antt
 
 --- a/github_wait/src/main.rt
 +++ b/github_wait/src/main.rt
 @@ -203,3 +203,4 @@
+ {
+-    print(&table())
+-}
++    print(&table());
++    0
++}
+--- a/proof_record/src/main.rt
++++ b/proof_record/src/main.rt
+@@ -237,3 +237,4 @@
  {
 -    print(&table())
 -}
@@ -24,7 +34,7 @@ Refused: scan_rhythm/proofs/Lib.antt
 +}
 --- a/scan_rhythm/src/main.rt
 +++ b/scan_rhythm/src/main.rt
-@@ -511,3 +511,4 @@
+@@ -581,3 +581,4 @@
  {
 -    print(&table())
 -}

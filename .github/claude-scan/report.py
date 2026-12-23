@@ -70,6 +70,7 @@ import urllib.parse
 import zlib
 from collections.abc import Callable, Iterator
 from datetime import datetime, timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -554,7 +555,8 @@ class Forge:
     def taken_since(self, part: str, own: str, since: datetime) -> bool:
         """Whether another run of the scan asked a model to read the part since that time.
 
-        A run of a pull request may name its jobs as it likes: only those of main count, as in tools/watch.
+        A run of a pull request may name its jobs as it likes: only those of main count, as in tools/watch. The jobs of a
+        run are listed only when its claim depends on them.
         """
         first = (since - REOPENED).strftime("%Y-%m-%dT%H:%M:%SZ")
         for run in self.actions(f"workflows/{WORKFLOW}/runs?branch=main&created=%3E%3D{first}", "workflow_runs"):
@@ -565,21 +567,27 @@ class Forge:
                 same_branch=run["head_branch"] == "main",
                 known_event=run["event"] in EVENTS,
             )
-            # No job of a run started after its last change: an older run has none to read.
-            if origin != "counted" or datetime.fromisoformat(run["updated_at"]) < since:
-                continue
-            for job in self.actions(f"runs/{run['id']}/jobs?filter=all", "jobs"):
-                asked = any(step["name"] == SCAN_STEP and step["conclusion"] != "skipped" for step in job["steps"])
-                call = decisions.decide(
-                    "scan_rhythm", "call", reads_a_part=job["name"] == f"{part} / {SCAN}", asked=asked
-                )
-                facts = {
-                    "another_run": str(run["id"]) != own,
-                    "calls_the_part": call == "call",
-                    "since": datetime.fromisoformat(job["started_at"]) >= since,
-                }
-                if decisions.decide("scan_rhythm", "claim", **facts) == "taken":
-                    return True
+            claim = decisions.decide(
+                "scan_rhythm",
+                "claim",
+                counted=origin == "counted",
+                another_run=str(run["id"]) != own,
+                # No job of a run started after its last change.
+                moved_since=datetime.fromisoformat(run["updated_at"]) >= since,
+                asked=partial(self.asked_since, part, run["id"], since),
+            )
+            if claim == "taken":
+                return True
+        return False
+
+    def asked_since(self, part: str, run: int, since: datetime) -> bool:
+        """Whether a job of the run asked a model to read the part since that time."""
+        for job in self.actions(f"runs/{run}/jobs?filter=all", "jobs"):
+            asked = any(step["name"] == SCAN_STEP and step["conclusion"] != "skipped" for step in job["steps"])
+            call = decisions.decide("scan_rhythm", "call", reads_a_part=job["name"] == f"{part} / {SCAN}", asked=asked)
+            facts = {"calls_the_part": call == "call", "since": datetime.fromisoformat(job["started_at"]) >= since}
+            if decisions.decide("scan_rhythm", "request", **facts) == "asked":
+                return True
         return False
 
     def earlier(self, category: str) -> tuple[dict[str, Any] | None, Text, str | None]:
@@ -682,7 +690,7 @@ def admit(env: dict[str, str]) -> None:
     facts = {
         "again": again,
         "main_moved": again and forge.ask("commits/main")["sha"] != env["GITHUB_SHA"],
-        "taken": forge.taken_since(env["PART"], env["GITHUB_RUN_ID"], since),
+        "taken": partial(forge.taken_since, env["PART"], env["GITHUB_RUN_ID"], since),
     }
     read = decisions.decide("scan_rhythm", "admission", **facts) == "read"
     print(json.dumps({"event": "scan-admitted", "part": env["PART"], "read": read}))

@@ -6,14 +6,19 @@
 # byte for byte. The checker is then made to refuse each weakened set of sources, weakened/*.patch: a checker that
 # accepts one would prove nothing here.
 #
-# Nothing but the files of this folder can change that answer: the script, what it fetches and the tables are among them.
-# A green run on main leaves a record under their digest, and a run that finds one does not prove them again.
+# What is proved is what git holds of this folder at the commit, never a file beside it. record.py writes it to a folder of
+# its own, names it, and asks GitHub whether a run of main has proved the very same: then it is not proved again.
 set -euo pipefail
+
+# `isolated`: Python with nothing of the working directory in reach of its imports.
+isolated() {
+  python3 -I "$@"
+}
 
 # `pinned <name> <field>`: one field of pins.json, a text that is not empty. Assign it to a variable before use: a
 # command that fails inside an argument stops nothing under `set -e`.
 pinned() {
-  python3 -c '
+  isolated -c '
 import json, sys
 value = json.load(open(sys.argv[1]))[sys.argv[2]][sys.argv[3]]
 if not isinstance(value, str) or not value:
@@ -30,56 +35,16 @@ fetch() {
   expected="$(pinned "$1" sha256)"
   curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 3 \
     --output "$2" "$url"
-  actual="$(python3 -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$2")"
+  actual="$(isolated -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$2")"
   if [[ "$actual" != "$expected" ]]; then
     echo "the pinned file changed: $url has the SHA-256 $actual, not $expected" >&2
     return 1
   fi
 }
 
-# `digest`: one SHA-256 of the name, the size and the bytes of every file of this folder.
-digest() {
-  python3 - "$here" <<'PY'
-import hashlib
-import pathlib
-import sys
-
-root = pathlib.Path(sys.argv[1])
-total = hashlib.sha256()
-for name, path in sorted((path.relative_to(root).as_posix(), path) for path in root.rglob("*")):
-    # Bazel leaves links to its outputs in the folder of a developer.
-    if path.is_file() and not path.is_symlink():
-        body = path.read_bytes()
-        total.update(f"{name}\0{len(body)}\0".encode() + body)
-print(total.hexdigest())
-PY
-}
-
-# `is_recorded <record>`: whether a run on main has left it. A pull request can leave an artifact of any name, so that
-# the run counts and not the name: one of the main of this repository, not of a fork; started by a push or by the merge
-# chain, not by a pull request from main.
-is_recorded() {
-  local record="$1" api run runs event
-  [[ -n "${GITHUB_REPOSITORY:-}" ]] || return 1
-  api="repos/$GITHUB_REPOSITORY/actions"
-  if ! runs="$(gh api "$api/artifacts?name=$record" --jq '.artifacts[]
-      | select(.expired == false) | .workflow_run
-      | select(.head_branch == "main" and .head_repository_id == .repository_id) | .id')"; then
-    echo "rattle: GitHub does not say whether $record is there, so everything is proved" >&2
-    return 1
-  fi
-  for run in $runs; do
-    event="$(gh api "$api/runs/$run" --jq .event)" || continue
-    case "$event" in push | workflow_dispatch) return 0 ;; esac
-  done
-  return 1
-}
-
-# `leave_record <record>`: what the workflow uploads when this run is on main.
-leave_record() {
-  [[ -n "${GITHUB_OUTPUT:-}" ]] || return 0
-  echo "$1: proved at ${GITHUB_SHA:-an unknown commit}" >"$RUNNER_TEMP/record.txt"
-  echo "record=$1" >>"$GITHUB_OUTPUT"
+# `output <name> <value>`: what the step of the workflow gives to the ones after it.
+output() {
+  [[ -z "${GITHUB_OUTPUT:-}" ]] || echo "$1=$2" >>"$GITHUB_OUTPUT"
 }
 
 # `install_toolchain`: Bazel, and the sources of Rattle with their compiler where MODULE.bazel looks for them.
@@ -147,15 +112,20 @@ refuse() {
   done
 }
 
-# `prove_all`: in a copy, since the weakened sets rewrite it.
+# `clean_up`: Bazel leaves its server running and its outputs read-only.
+clean_up() {
+  cd /
+  if [[ -x "$scratch/bazel" ]]; then
+    (cd "$scratch/rattle" && "$scratch/bazel" --output_user_root="$scratch/bazel-root" shutdown) || true
+  fi
+  chmod -R u+w "$scratch"
+  rm -rf "$scratch"
+}
+
+# `prove_all`: in the folder that record.py wrote, since the weakened sets rewrite it.
 prove_all() {
   local patch
-  scratch="$(mktemp -d "${TMPDIR:-/tmp}/rattle.XXXXXX")"
-  # Bazel leaves its server running and its outputs read-only.
-  # shellcheck disable=SC2064 # expand now: the paths do not change.
-  trap "(cd '$scratch/rattle' && '$scratch/bazel' --output_user_root='$scratch/bazel-root' shutdown) || true; cd /; chmod -R u+w '$scratch'; rm -rf '$scratch'" EXIT
   install_toolchain
-  cp -R "$here" "$scratch/rattle"
   cd "$scratch/rattle"
   time prove //...
   compare_tables
@@ -165,21 +135,26 @@ prove_all() {
 }
 
 main() {
-  local system record
+  local system record said
   here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-  record="rattle-proof-$(digest)"
-  if is_recorded "$record"; then
-    echo "rattle: a run on main has proved these very files ($record)"
-    return 0
+  scratch="$(mktemp -d "${TMPDIR:-/tmp}/rattle.XXXXXX")"
+  trap clean_up EXIT
+  record="$(isolated "$here/record.py" export "$scratch")"
+  said=needed
+  if [[ -n "${GITHUB_REPOSITORY:-}" ]]; then said="$(isolated "$here/record.py" ask "$record")"; fi
+  if [[ "$said" == "done" ]]; then
+    echo "rattle: a run of main has proved these very files ($record)"
+  else
+    system="$(uname -s) $(uname -m)"
+    if [[ "$system" != "Linux x86_64" ]]; then
+      echo "Rattle proves programs for Linux x86_64 only, not $system" >&2
+      return 1
+    fi
+    prove_all
+    output record "$record"
+    echo "rattle: every program proved, every table compared, every weakened set refused"
   fi
-  system="$(uname -s) $(uname -m)"
-  if [[ "$system" != "Linux x86_64" ]]; then
-    echo "Rattle proves programs for Linux x86_64 only, not $system" >&2
-    return 1
-  fi
-  prove_all
-  leave_record "$record"
-  echo "rattle: every program proved, every table compared, every weakened set refused"
+  output commit "$(git -C "$here" rev-parse HEAD)"
 }
 
 main "$@"

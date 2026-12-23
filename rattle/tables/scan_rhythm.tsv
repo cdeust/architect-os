@@ -43,15 +43,28 @@ turn	0	0	due
 turn	0	1	due
 turn	1	0	waits
 turn	1	1	due
-claim	another_run	calls_the_part	since	answer
-claim	0	0	0	none
-claim	0	0	1	none
-claim	0	1	0	none
-claim	0	1	1	none
-claim	1	0	0	none
-claim	1	0	1	none
-claim	1	1	0	none
-claim	1	1	1	taken
+request	calls_the_part	since	answer
+request	0	0	none
+request	0	1	none
+request	1	0	none
+request	1	1	asked
+claim	counted	another_run	moved_since	asked	answer
+claim	0	0	0	0	none
+claim	0	0	0	1	none
+claim	0	0	1	0	none
+claim	0	0	1	1	none
+claim	0	1	0	0	none
+claim	0	1	0	1	none
+claim	0	1	1	0	none
+claim	0	1	1	1	none
+claim	1	0	0	0	none
+claim	1	0	0	1	none
+claim	1	0	1	0	none
+claim	1	0	1	1	none
+claim	1	1	0	0	none
+claim	1	1	0	1	none
+claim	1	1	1	0	none
+claim	1	1	1	1	taken
 admission	again	main_moved	taken	answer
 admission	0	0	0	read
 admission	0	0	1	leave

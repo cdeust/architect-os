@@ -84,6 +84,8 @@ export const GATE_RUN_CALL = 'cdeust/architect-os/.github/workflows/gate-run.yml
 const GATE_LANE_CALL = './.github/workflows/gate-lane.yml';
 /** How it calls the proof of rattle/ (docs/design/journal/430.md), by the same rule. */
 const GATE_PROOF_CALL = './.github/workflows/gate-proof.yml';
+/** The step that holds the verdict of the gate to the commit that was proved. */
+const PROOF_STEP = 'Refuse the proof of another commit';
 
 /**
  * The workflows each file may call, a closed list by file name: the jobs of the gate from its two entries, the lane and
@@ -612,12 +614,22 @@ function assertGate(text: string, file: string): void {
   // The judge derives the plan from its own checkout before it downloads, and judges on that plan alone.
   const hosted = 'sh tools/runtime/gate-job.sh -- node --import tsx tools/test-gate/src/hosted.ts ';
   const at = (name: string) => linuxSteps.findIndex((step) => step.name === name);
+  const proof = at(PROOF_STEP);
+  assert.deepEqual(
+    linuxSteps[proof],
+    {
+      name: PROOF_STEP,
+      env: { PROVED_COMMIT: '${{ needs.gate-linux-proof.outputs.commit }}' },
+      run: 'test "$PROVED_COMMIT" = "$(git rev-parse HEAD)"',
+    },
+    'the judge does not refuse the proof of another commit',
+  );
   const derive = at('Derive the mutation plan again from this checkout');
   const fetch = at('Fetch reports from the effective producer jobs');
   const collect = at('Verify and collect independent replay lots');
   const verdict = at('Gate');
   assert.ok(
-    0 < derive && derive < fetch && fetch < collect && collect < verdict,
+    at('Checkout') < proof && proof < derive && derive < fetch && fetch < collect && collect < verdict,
     `${file}: order of the judge`,
   );
   assert.equal(linuxSteps[derive]?.run, hosted + 'lanes', 'the judge does not derive the plan again');
@@ -944,6 +956,21 @@ Then('a gate workflow that starts or judges lanes outside the plan it derives is
       /^the admission does not read the results of the shards, the plan, the lanes and the proof$/,
     ],
     [
+      'PROVED_COMMIT: ${{ needs.gate-linux-proof.outputs.commit }}',
+      'PROVED_COMMIT: ${{ github.sha }}',
+      /^the judge does not refuse the proof of another commit$/,
+    ],
+    [
+      'run: test "$PROVED_COMMIT" = "$(git rev-parse HEAD)"',
+      'run: test -n "$PROVED_COMMIT"',
+      /^the judge does not refuse the proof of another commit$/,
+    ],
+    [
+      `      - name: ${PROOF_STEP}\n`,
+      `      - name: ${PROOF_STEP}\n        continue-on-error: true\n`,
+      / must not let a job or a step fail unseen$/,
+    ],
+    [
       '    name: gate-linux-proof\n',
       "    name: gate-linux-proof\n    if: github.event_name == 'push'\n",
       /^the proof is not a call of gate-proof.yml, with no condition$/,
@@ -1055,6 +1082,35 @@ Then(
         LANES_RESULT: lanes,
         PROOF_RESULT: proof,
       },
+      encoding: 'utf8',
+    });
+    assert.equal(result.status === 0 ? 'green' : 'red', outcome, result.stderr);
+  },
+);
+
+Then(
+  'its Linux judge, told that the proof is that of {}, exits {string}',
+  function (which: string, outcome: string) {
+    const step = workflow(text(this)).jobs['gate-linux']?.steps.find(({ name }) => name === PROOF_STEP);
+    const folder = mkdtempSync(join(tmpdir(), 'aos-proved-'));
+    this.cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
+    const env = { PATH: '/usr/bin:/bin', HOME: folder, GIT_CONFIG_NOSYSTEM: '1' };
+    const git = (...args: string[]): string => {
+      const { status, stdout, stderr } = spawnSync('git', args, { cwd: folder, encoding: 'utf8', env });
+      assert.equal(status, 0, stderr);
+      return stdout.trim();
+    };
+    git('init', '--quiet');
+    const commits = ['its first parent', 'the commit it judges'].map((message) => {
+      const author = ['-c', 'user.name=a', '-c', 'user.email=a@test'];
+      git(...author, 'commit', '--quiet', '--allow-empty', '-m', message);
+      return [message, git('rev-parse', 'HEAD')] as const;
+    });
+    const proved = { ...Object.fromEntries(commits), 'no commit': '' }[which];
+    assert.ok(proved !== undefined, `no commit named "${which}"`);
+    const result = spawnSync('/bin/sh', ['-e', '-c', step?.run as string], {
+      cwd: folder,
+      env: { ...env, PROVED_COMMIT: proved },
       encoding: 'utf8',
     });
     assert.equal(result.status === 0 ? 'green' : 'red', outcome, result.stderr);

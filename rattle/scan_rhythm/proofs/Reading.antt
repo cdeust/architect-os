@@ -6,12 +6,13 @@ from Rattle.scan_rhythm.specs use
     admission, admission_cells, admission_name, admission_of, admission_section, call, call_cells,
     call_of, call_section, claim, claim_cells, claim_name, claim_of, claim_section, end, end_cells,
     end_name, end_of, end_section, ending, ending_cells, ending_name, ending_of, ending_section,
-    origin, origin_cells, origin_name, origin_of, origin_section, reading_name, table, turn,
-    turn_cells, turn_name, turn_of, turn_section
+    origin, origin_cells, origin_name, origin_of, origin_section, reading_name, request,
+    request_cells, request_name, request_of, request_section, table, turn, turn_cells, turn_name,
+    turn_of, turn_section
 from Rattle.scan_rhythm.types use
-    Admission, Attempt, Call, Claim, Closing, Counted, Due, DueAgain, End, Ended, Ending, Evidence,
-    Free, Job, Leave, NoCall, NoEnd, Origin, Part, PassedOver, Read, Reading, Rival, Run, Taken,
-    Turn, Waits, Whole
+    Admission, Asked, Asking, Attempt, Call, Claim, Closing, Counted, Due, DueAgain, End, Ended,
+    Ending, Evidence, Free, Job, Leave, NoCall, NoEnd, NotAsked, Origin, Part, PassedOver, Read,
+    Reading, Request, Rival, Run, Taken, Turn, Waits, Whole
 from std.Bool use Bool, true
 from std.List use List, [], ◌∷◌
 from std.Option use some
@@ -36,6 +37,10 @@ ending_name_fits NoEnd = refl
 turn_name_fits : (it : Turn) → is_in_line (turn_name it) ≡ true
 turn_name_fits Due = refl
 turn_name_fits Waits = refl
+
+request_name_fits : (it : Request) → is_in_line (request_name it) ≡ true
+request_name_fits Asked = refl
+request_name_fits NotAsked = refl
 
 claim_name_fits : (it : Claim) → is_in_line (claim_name it) ≡ true
 claim_name_fits Taken = refl
@@ -70,6 +75,11 @@ turn_fits =
     (refl, refl, refl, λ (cells : List Bool).
       turn_name_fits (turn (turn_of cells)))
 
+request_fits : Fits request_section
+request_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      request_name_fits (request (request_of cells)))
+
 claim_fits : Fits claim_section
 claim_fits =
     (refl, refl, refl, λ (cells : List Bool).
@@ -87,7 +97,8 @@ reads_origin it =
     reads_back
       []
       origin_section
-      [ call_section, end_section, ending_section, turn_section, claim_section, admission_section ]
+      [ call_section, end_section, ending_section, turn_section, request_section, claim_section,
+        admission_section ]
       (origin_cells it)
       tt
       origin_fits refl
@@ -99,7 +110,8 @@ reads_call it =
     reads_back
       [ origin_section ]
       call_section
-      [ end_section, ending_section, turn_section, claim_section, admission_section ]
+      [ end_section, ending_section, turn_section, request_section, claim_section, admission_section
+        ]
       (call_cells it)
       ((refl, origin_fits), tt)
       call_fits refl
@@ -111,7 +123,7 @@ reads_end it =
     reads_back
       [ origin_section, call_section ]
       end_section
-      [ ending_section, turn_section, claim_section, admission_section ]
+      [ ending_section, turn_section, request_section, claim_section, admission_section ]
       (end_cells it)
       ((refl, origin_fits), ((refl, call_fits), tt))
       end_fits refl
@@ -123,7 +135,7 @@ reads_ending it =
     reads_back
       [ origin_section, call_section, end_section ]
       ending_section
-      [ turn_section, claim_section, admission_section ]
+      [ turn_section, request_section, claim_section, admission_section ]
       (ending_cells it)
       ((refl, origin_fits), ((refl, call_fits), ((refl, end_fits), tt)))
       ending_fits refl
@@ -135,22 +147,35 @@ reads_turn it =
     reads_back
       [ origin_section, call_section, end_section, ending_section ]
       turn_section
-      [ claim_section, admission_section ]
+      [ request_section, claim_section, admission_section ]
       (turn_cells it)
       ((refl, origin_fits), ((refl, call_fits), ((refl, end_fits), ((refl, ending_fits), tt))))
       turn_fits refl
+
+pub reads_request : (it : Asking)
+    → read request_section.name (request_cells it) table
+      ≡ some (request_name (request it))
+reads_request it =
+    reads_back
+      [ origin_section, call_section, end_section, ending_section, turn_section ]
+      request_section
+      [ claim_section, admission_section ]
+      (request_cells it)
+      ((refl, origin_fits), ((refl, call_fits), ((refl, end_fits), ((refl, ending_fits), ((refl,
+        turn_fits), tt)))))
+      request_fits refl
 
 pub reads_claim : (it : Rival)
     → read claim_section.name (claim_cells it) table
       ≡ some (claim_name (claim it))
 reads_claim it =
     reads_back
-      [ origin_section, call_section, end_section, ending_section, turn_section ]
+      [ origin_section, call_section, end_section, ending_section, turn_section, request_section ]
       claim_section
       [ admission_section ]
       (claim_cells it)
       ((refl, origin_fits), ((refl, call_fits), ((refl, end_fits), ((refl, ending_fits), ((refl,
-        turn_fits), tt)))))
+        turn_fits), ((refl, request_fits), tt))))))
       claim_fits refl
 
 pub reads_admission : (it : Attempt)
@@ -158,10 +183,11 @@ pub reads_admission : (it : Attempt)
       ≡ some (admission_name (admission it))
 reads_admission it =
     reads_back
-      [ origin_section, call_section, end_section, ending_section, turn_section, claim_section ]
+      [ origin_section, call_section, end_section, ending_section, turn_section, request_section,
+        claim_section ]
       admission_section
       []
       (admission_cells it)
       ((refl, origin_fits), ((refl, call_fits), ((refl, end_fits), ((refl, ending_fits), ((refl,
-        turn_fits), ((refl, claim_fits), tt))))))
+        turn_fits), ((refl, request_fits), ((refl, claim_fits), tt)))))))
       admission_fits refl
