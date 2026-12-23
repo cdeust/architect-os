@@ -45,7 +45,7 @@ export interface ScanRun {
 async function callsOf({ ci, scans, today }: ScanRun): Promise<ScanCall[]> {
   const since = dayAfter(today, -lookBackOf(scans));
   const runs = (await ci.runs(scans.workflow, dayAfter(since, -REOPENED_DAYS), today)).filter(
-    (run) => madeBy(run, scans, scans.events) && run.updatedAt >= since,
+    (run) => madeBy(run, scans, scans.events) && dayOf({ at: run.updatedAt }) >= since,
   );
   const calls: ScanCall[] = [];
   for (const run of runs) {
