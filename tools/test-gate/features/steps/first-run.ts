@@ -10,16 +10,22 @@ import {
 } from '@stryker-mutator/api/test-runner';
 import { PluginKind } from '@stryker-mutator/api/plugin';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import type { Detection, Finding } from '../../src/domain/finding.js';
 import { numbered, partOf } from '../../src/domain/work.js';
 import { firstRunOnly, strykerPlugins } from '../../src/infrastructure/first-run-plugin.js';
 import {
+  evidenceText,
+  FIRST_RUN,
   FIRST_RUN_TIMES,
   firstRunText,
   joinFirstRun,
+  knownFrom,
   type Evidence,
 } from '../../src/infrastructure/first-run.js';
 import type { GatePlan } from '../../src/infrastructure/gate-plan.js';
+import { mutantReport } from '../../src/infrastructure/mutant-report.js';
 import { sha256 } from '../../src/infrastructure/replay.js';
 import { gateReportPath } from '../../src/infrastructure/report-paths.js';
 import { Given, Then, When, repository, type GateWorld } from './repository.js';
@@ -213,6 +219,51 @@ Then('its mutants are run by:', function (table: DataTable) {
   );
 });
 
+/** The first run as the jobs that judge read it. */
+function knownOf({ plan, joined }: Scene) {
+  return knownFrom({ plan, hash: 'the plan' }, evidenceText(joined as Evidence));
+}
+
+Then('the scenarios that ran {string} at all are {string}', function (file: string, scenarios: string) {
+  assert.deepEqual([...knownOf(sceneOf(this)).near], [[file, new Set(listed(scenarios))]]);
+});
+
+Then('the report says of the mutants, once the gate found:', function (table: DataTable) {
+  const found = new Map<string, Finding>();
+  for (const row of table.hashes()) {
+    const by = listed(row['by'] as string);
+    const finding = row['found'] as Detection | 'passes' | '';
+    if (finding === '') continue;
+    found.set(
+      `${FILE}#${row['mutant']}`,
+      finding === 'passes' ? { outcome: 'passes' } : { outcome: 'detected', how: finding, by },
+    );
+  }
+  const known = knownOf(sceneOf(this));
+  const { files } = JSON.parse(mutantReport(known, found, () => SOURCE).text) as {
+    files: Record<string, { mutants: (NativeMutant & { killedBy: string[] })[] }>;
+  };
+  const named = (ids: string[]) => ids.map((id) => known.plan.scenarios[Number(id)]).join(', ');
+  assert.deepEqual(
+    files[FILE]?.mutants.map((mutant, index) => ({
+      mutant: String(index + 1),
+      status: mutant.status,
+      reason: mutant.statusReason,
+      killedBy: named(mutant.killedBy),
+      coveredBy: named(mutant.coveredBy),
+      atLoad: mutant.static,
+    })),
+    table.hashes().map((row) => ({
+      mutant: row['mutant'],
+      status: row['status'],
+      reason: row['reason'] || undefined,
+      killedBy: row['by'],
+      coveredBy: row['covered by'],
+      atLoad: row['at load'] === 'yes',
+    })),
+  );
+});
+
 const extra = (status: string, reason?: string): NativeMutant => ({
   id: 'extra',
   mutatorName: 'StringLiteral',
@@ -337,6 +388,8 @@ When('Stryker asks the plugin {string} for a first run', async function (name: s
   const previous = process.env;
   process.env = { ...previous, ...repository(this).admittedEnvironment() };
   try {
+    // Where the job wrote the part of this run.
+    mkdirSync(dirname(gateReportPath(process.env, FIRST_RUN)), { recursive: true });
     const runner = factory(injector);
     const options = { timeout: 7 } as DryRunOptions;
     await runner.init?.();

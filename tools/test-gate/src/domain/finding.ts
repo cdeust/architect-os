@@ -67,14 +67,30 @@ export function leftOf({
   return passed ? 'rest' : 'none';
 }
 
+/** Which of two parts of the scenarios of one mutant answers for both: the decision alone (journal 427). */
+export function joinAnswer(facts: {
+  /** The first part detects the mutant. */
+  readonly detected: boolean;
+  /** The first part passes. */
+  readonly passes: boolean;
+  /** The other part detects the mutant. */
+  readonly otherDetected: boolean;
+}): 'first' | 'other' {
+  if (facts.detected) return 'first';
+  return facts.passes || facts.otherDetected ? 'other' : 'first';
+}
+
 /**
- * What the parts of the scenarios of one mutant say together. One part that detects it is enough, since its scenarios
- * pass on the original: what another part could not prove changes nothing to that. Without one, a part that proves
- * nothing leaves the mutant unproven. It passes only when every part passes, so when every scenario does.
+ * What two parts of the scenarios of one mutant say together, so what any number of them say, two by two. One part that
+ * detects it is enough, since its scenarios pass on the original: what another part could not prove changes nothing to
+ * that. Without one, a part that proves nothing leaves the mutant unproven. It passes only when both pass, so when every
+ * scenario does.
  */
-export function conclude(findings: readonly Finding[]): Finding {
-  return (
-    findings.find(({ outcome }) => outcome === 'detected') ??
-    findings.find(({ outcome }) => outcome === 'unproven') ?? { outcome: 'passes' }
-  );
+export function conclude(first: Finding, other: Finding): Finding {
+  const answer = joinAnswer({
+    detected: first.outcome === 'detected',
+    passes: first.outcome === 'passes',
+    otherDetected: other.outcome === 'detected',
+  });
+  return { first, other }[answer];
 }

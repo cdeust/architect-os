@@ -10,7 +10,7 @@ import {
   registryAnswer,
   sourceRefusals,
 } from '../../tools/evidence/src/domain/decide.js';
-import { leftOf, lookAnswer, trialAnswer } from '../../tools/test-gate/src/domain/finding.js';
+import { joinAnswer, leftOf, lookAnswer, trialAnswer } from '../../tools/test-gate/src/domain/finding.js';
 import { afterSearch } from '../../tools/workflow-programs/src/domain/review.js';
 import { Then } from './helpers.js';
 
@@ -27,6 +27,7 @@ const decisions: Readonly<Record<string, (facts: never) => unknown>> = {
   beforeRegistry,
   holdsLauncher,
   incidentOf,
+  joinAnswer,
   leftOf,
   lookAnswer,
   pauseOf,

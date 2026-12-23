@@ -107,6 +107,14 @@ Feature: a decision of the host is a whole table of yes and no
       | yes    | yes    | rest   |
       | yes    | no     | none   |
 
+  Scenario: two parts of the scenarios of a mutant say one thing
+    Then the decision joinAnswer is, for every yes and no:
+      | detected | passes | otherDetected | answer |
+      | yes      | -      | -             | first  |
+      | no       | yes    | -             | other  |
+      | no       | no     | yes           | other  |
+      | no       | no     | no            | first  |
+
   Scenario: older review runs are searched while GitHub says which they are
     Then the decision afterSearch is, for every yes and no:
       | full | dated | older | answer |

@@ -1,5 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { commonTokens, declareFactoryPlugin, PluginKind, type Injector } from '@stryker-mutator/api/plugin';
 import {
   DryRunStatus,
@@ -45,7 +44,7 @@ function gateFirstRun(injector: Injector) {
   // The one plugin @stryker-mutator/cucumber-runner declares, its test runner (dist/src/index.js).
   const [cucumber] = cucumberPlugins;
   return firstRunOnly(cucumber!.factory(injector as never) as Required<TestRunner>, (times) => {
-    mkdirSync(dirname(path), { recursive: true });
+    // Beside the part this run was given (FIRST_RUN), so in a directory that exists.
     writeFileSync(path, JSON.stringify(times));
   });
 }

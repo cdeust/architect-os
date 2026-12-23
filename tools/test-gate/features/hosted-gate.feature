@@ -215,6 +215,7 @@ Feature: The hosted gate judges every mutant of a change in jobs of about the sa
         | command                 |
         |                         |
         | plan 1                  |
+        | plan 1 1 1 1            |
         | evidence 1              |
         | units 1                 |
         | first                   |
@@ -239,15 +240,17 @@ Feature: The hosted gate judges every mutant of a change in jobs of about the sa
 
   Rule: every job proves its machine on the canary before anything it judges
 
+    Scenario: the runs of a job are those of cucumber-js
+      Then a job given no runner runs cucumber-js in the checkout it judges
+
     Scenario Outline: a machine where <fault> judges nothing: <command>
       Given a change of 4 mutants in a suite of 200 scenarios, with jobs of 13 s and a first look of one scenario
       When the jobs of the hosted gate run up to the units
       And "<command>" runs on a machine where <fault>
-      Then the hosted gate refuses it: "canari refusé :"
-      And the refusal names "<why>"
+      Then the hosted gate refuses it: "canari refusé : <why>"
       And "<command>" leaves the time of its runs and no answer
 
       Examples:
         | command | fault                    | why                                                     |
-        | lane 1  | every scenario fails     | BlockStatement #modules/probe/src/probe.mjs#1 : Pending, Killed attendu (asserted) |
-        | unit 1  | no scenario ever fails   | BlockStatement #modules/probe/src/probe.mjs#1 : Survived, Killed attendu (asserted) |
+        | lane 1  | every scenario fails     | - canari modules/probe/src/probe.mjs:1 BlockStatement #modules/probe/src/probe.mjs#1 : Pending, Killed attendu (asserted) - canari modules/probe/src/probe.mjs:2 BooleanLiteral #modules/probe/src/probe.mjs#2 : Pending, Killed attendu (asserted) - canari modules/probe/src/probe.mjs:4 BlockStatement #modules/probe/src/probe.mjs#3 : Pending, Survived attendu (ran) - canari modules/probe/src/probe.mjs:5 BooleanLiteral #modules/probe/src/probe.mjs#4 : Pending, Survived attendu (ran) |
+        | unit 1  | no scenario ever fails   | - canari modules/probe/src/probe.mjs:1 BlockStatement #modules/probe/src/probe.mjs#1 : Survived, Killed attendu (asserted) - canari modules/probe/src/probe.mjs:2 BooleanLiteral #modules/probe/src/probe.mjs#2 : Survived, Killed attendu (asserted) |

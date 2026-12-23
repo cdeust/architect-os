@@ -6,7 +6,9 @@ import type { RunResult } from '../../src/domain/replay.js';
 import { numbered } from '../../src/domain/work.js';
 import { mutationLots } from '../../src/infrastructure/mutation-inventory.js';
 import { runHostedGate } from '../../src/infrastructure/hosted-gate.js';
-import type { Timed } from '../../src/infrastructure/replay.js';
+import { settled } from '../../src/infrastructure/hosted-job.js';
+import { CucumberRunner, type Timed } from '../../src/infrastructure/replay.js';
+import { Workspace } from '../../src/infrastructure/workspace.js';
 import {
   Campaign,
   filesOf,
@@ -502,9 +504,13 @@ When('{string} runs on a machine where {}', LONG, async function (command: strin
   this.state['answer'] = await own.hosted(...command.split(' '));
 });
 
-Then('the refusal names {string}', function (why: string) {
-  const { output } = this.state['answer'] as Answer;
-  assert.ok(output.includes(why), output);
+Then('a job given no runner runs cucumber-js in the checkout it judges', function () {
+  const { runner } = settled({
+    root: '/checkout',
+    out: { write: () => undefined },
+    workspace: new Workspace('/checkout'),
+  });
+  assert.ok(runner('/checkout', 'default', '/work') instanceof CucumberRunner);
 });
 
 Then('{string} leaves the time of its runs and no answer', function (command: string) {

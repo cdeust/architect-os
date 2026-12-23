@@ -2,10 +2,11 @@ import type { DataTable } from '@cucumber/cucumber';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import type { Finding } from '../../src/domain/finding.js';
+import type { Detection, Finding } from '../../src/domain/finding.js';
 import { defectOf, mutatedSource, type RunResult } from '../../src/domain/replay.js';
 import type { Attempt, ExecutedPickle } from '../../src/domain/run.js';
 import { MutantJudge, type JudgeRun } from '../../src/infrastructure/mutant-judge.js';
+import { concluded } from '../../src/infrastructure/mutant-work.js';
 import { CucumberRunner, type Runner, type Timed } from '../../src/infrastructure/replay.js';
 import { Workspace } from '../../src/infrastructure/workspace.js';
 import { FIXTURES, GateRepository, Then, When, repository, type GateWorld } from './repository.js';
@@ -175,6 +176,34 @@ const said = (finding: Finding): string => {
 Then('its finding is {string}', function (finding: string) {
   assert.equal(said(sceneOf(this).finding as Finding), finding);
 });
+
+/** The findings written as `said` writes them, separated by commas. */
+const findingsOf = (list: string): Finding[] =>
+  list === ''
+    ? []
+    : list.split(', ').map((text) => {
+        const [kind, detail] = text.split(/ : | by /) as [string, string | undefined];
+        if (kind === 'passes') return { outcome: 'passes' };
+        return kind === 'unproven'
+          ? { outcome: 'unproven', why: String(detail) }
+          : { outcome: 'detected', how: kind as Detection, by: [String(detail)] };
+      });
+
+Then(
+  'a look {string} and the parts {string} of a mutant say together {string}',
+  function (look: string, parts: string, together: string) {
+    const looked = new Map(findingsOf(look).map((finding) => ['the mutant', finding]));
+    const judged = findingsOf(parts).map((finding) => ['the mutant', finding] as const);
+    const found = concluded(looked, [['another', { outcome: 'passes' }], ...judged]);
+    assert.deepEqual([...found.keys()].sort(), ['another', 'the mutant']);
+    assert.equal(said(found.get('the mutant') as Finding), together);
+    assert.deepEqual(
+      [...looked.values()],
+      findingsOf(look),
+      'the findings of the lanes are read, never written',
+    );
+  },
+);
 
 When('the runner throws on a mutant', async function () {
   const scene = sceneOf(this);

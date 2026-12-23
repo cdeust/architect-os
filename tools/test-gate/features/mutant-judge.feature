@@ -142,6 +142,30 @@ Feature: How the gate judges one mutant: its scenarios on its text, then on the 
         | look | mutant | s1, s2    | 10600 | selection | 50 |
       Then its finding is "unproven : sélection refusée"
 
+  Rule: the scenarios of a mutant may be judged in parts, by several jobs, and their findings are one
+
+    Scenario Outline: a first look that found "<look>", then parts that found "<parts>"
+      Then a look "<look>" and the parts "<parts>" of a mutant say together "<together>"
+
+      Examples:
+        | look         | parts                                    | together     |
+        | passes       |                                          | passes       |
+        | Killed by s1 |                                          | Killed by s1 |
+        | passes       | passes, passes                           | passes       |
+        | passes       | Killed by s2, passes                     | Killed by s2 |
+        | passes       | passes, Killed by s2                     | Killed by s2 |
+        | passes       | unproven : a, passes                     | unproven : a |
+        | passes       | passes, unproven : a                     | unproven : a |
+        | passes       | unproven : a, unproven : b               | unproven : a |
+        | passes       | unproven : a, Killed by s2               | Killed by s2 |
+        | passes       | Killed by s2, unproven : a, Killed by s3 | Killed by s2 |
+
+      Examples: a mutant no look reached
+        | look | parts                      | together     |
+        |      | passes                     | passes       |
+        |      | Killed by s2, passes       | Killed by s2 |
+        |      | unproven : a, Killed by s2 | Killed by s2 |
+
   Rule: two mutants of one part share the controls of the original
 
     Scenario: the second mutant asks nothing of the original again

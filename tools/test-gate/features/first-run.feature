@@ -47,6 +47,10 @@ Feature: The first run of the suite is divided by its scenarios, and says which 
       | 2      | a.feature:3, a.feature:7, b.feature:3 |
       | 3      | a.feature:3, a.feature:7, b.feature:3 |
 
+  Scenario: the scenarios that ran one of the mutants of a file ran the file
+    When the parts of the first run are joined
+    Then the scenarios that ran "src/a.mjs" at all are "a.feature:3, a.feature:7, b.feature:3"
+
   Scenario Outline: a mutant that runs as its file loads, in part <part>, may be seen by any scenario
     Given mutant 1 runs at load in part <part>
     When the parts of the first run are joined
@@ -90,6 +94,24 @@ Feature: The first run of the suite is divided by its scenarios, and says which 
     Given the first run left a mutant out of the plan, set aside
     When the parts of the first run are joined
     Then its scenarios cost "10, 21, 0, 5" ms
+
+  Rule: the report says of each mutant what the gate found, and which scenarios ran it
+
+    Scenario Outline: a mutant set aside as equivalent stays so only when no scenario sees it: <found>
+      Given mutant 1 runs at load in part 2
+      When the parts of the first run are joined
+      Then the report says of the mutants, once the gate found:
+        | mutant | found   | by          | status   | reason   | covered by                            | at load |
+        | 1      | passes  |             | Survived |          | a.feature:7                           | yes     |
+        | 2      | Killed  | a.feature:3 | Killed   |          | a.feature:3, a.feature:7, b.feature:3 |         |
+        | 3      | Timeout |             | Timeout  |          | a.feature:3, a.feature:7, b.feature:3 |         |
+        | 4      | <found> | <by>        | <status> | <reason> |                                       |         |
+
+      Examples:
+        | found   | by                       | status  | reason                                                         |
+        | passes  |                          | Ignored | équivalent: aucun                                              |
+        | Timeout |                          | Pending | équivalence annoncée, mais Timeout                             |
+        | Killed  | a.feature:3, b.feature:9 | Pending | équivalence annoncée, mais Killed a.feature:3, b.feature:9     |
 
   Rule: the runner of Stryker plays the first run and answers for no mutant
 

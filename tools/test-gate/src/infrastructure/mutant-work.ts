@@ -2,16 +2,7 @@ import { z } from 'zod';
 import { canaryViolations, type Canary } from '../domain/canary.js';
 import { conclude, leftOf, type Finding } from '../domain/finding.js';
 import { mutatedSource } from '../domain/replay.js';
-import {
-  candidates,
-  look,
-  partOf,
-  recorded,
-  units,
-  type Look,
-  type Remainder,
-  type WorkPolicy,
-} from '../domain/work.js';
+import { look, partOf, recorded, units, type Look, type Remainder, type WorkPolicy } from '../domain/work.js';
 import type { Known } from './first-run.js';
 import { activeOf, mutantsOf, type PlannedMutant } from './gate-plan.js';
 import { parseJson } from './json.js';
@@ -30,8 +21,7 @@ const NOWHERE = { atLoad: true, scenarios: new Set<string>() };
 
 /** The scenarios that answer for a mutant, and how the first look divides them. */
 function lookAt(known: Known, { key, file, mutant }: PlannedMutant, policy: WorkPolicy): Look {
-  if (mutant.ignored !== null) return { first: [], rest: candidates(NOWHERE, known.durations) };
-  const coverage = known.coverage.get(key);
+  const coverage = mutant.ignored === null ? known.coverage.get(key) : NOWHERE;
   if (coverage === undefined) throw new Error('premier run sans le mutant ' + key);
   return look(file, coverage, known.near.get(file) as ReadonlySet<string>, known.durations, policy);
 }
@@ -136,9 +126,12 @@ export function requireCanary(
 
 /** The finding of each mutant, once every unit is judged: that of its look with those of its pieces. */
 export function concluded(looked: Findings, judged: Receipt['found']): Findings {
-  const parts = new Map([...looked].map(([key, finding]) => [key, [finding]]));
-  for (const [key, finding] of judged) parts.set(key, [...(parts.get(key) ?? []), finding]);
-  return new Map([...parts].map(([key, findings]) => [key, conclude(findings)]));
+  const found = new Map(looked);
+  for (const [key, finding] of judged) {
+    const before = found.get(key);
+    found.set(key, before === undefined ? finding : conclude(before, finding));
+  }
+  return found;
 }
 
 /** Schema of a finding in the file a job leaves. */
