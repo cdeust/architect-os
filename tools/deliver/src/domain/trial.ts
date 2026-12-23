@@ -9,6 +9,19 @@ export const asksTrial = (facts: {
   readonly there: boolean;
 }): boolean => !(facts.again && facts.there);
 
+/**
+ * Whether main still holds the commit of the launcher, from yes and no alone. Others merge while a Build runs, and that
+ * stops nothing: only a main that lost this commit does.
+ */
+export const holdsLauncher = (main: {
+  /** The forge names a commit for it. */
+  readonly read: boolean;
+  /** It is the one of the launcher. */
+  readonly same: boolean;
+  /** It descends from the one of the launcher. */
+  readonly descends: boolean;
+}): boolean => main.read && (main.same || main.descends);
+
 /** The branch of a prefix for a name, or undefined when it is not the name of a Step. */
 export function trialBranch(prefix: string, name: string): string | undefined {
   return StepNameSchema.safeParse(name).success ? `${prefix}${name}` : undefined;

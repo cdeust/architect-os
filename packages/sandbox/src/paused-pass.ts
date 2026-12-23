@@ -175,6 +175,20 @@ export interface PassJournal {
 }
 
 /**
+ * Une passe reprend-elle une pause ? Seulement si c'est la même passe (`passIdentity`), et si le worktree garde le travail
+ * que cette pause a mis de côté. La décision seule, sans lecture (journal 427).
+ */
+export const takesUp = (pause: { readonly samePass: boolean; readonly sameWork: boolean }): boolean =>
+  pause.samePass && pause.sameWork;
+
+/**
+ * Ce qu'une session ou un contrôle a rendu avant la pause vaut-il encore ? Seulement s'il vient des mêmes entrées, et si
+ * sa forme est entière. La décision seule, sans lecture (journal 427).
+ */
+export const stillServes = (kept: { readonly sameInput: boolean; readonly whole: boolean }): boolean =>
+  kept.sameInput && kept.whole;
+
+/**
  * Ouvre le journal de la passe `step`. `identity` est ce qui fait que deux lancements sont la même passe
  * (`passIdentity`), et `work` le commit du travail que le worktree garde pour elle : une pause dont le travail n'est pas
  * là ne se reprend pas.
@@ -211,7 +225,9 @@ export async function once<Value>(
   const given = sha256(JSON.stringify(input));
   const kept = journal.read(effect);
   // Le schéma juge la valeur sans la remplacer : zod écarterait une clé `__proto__` venue du flux d'une session.
-  if (kept?.given === given && schema().safeParse(kept.value).success) return kept.value as Value;
+  const whole = schema().safeParse(kept?.value).success;
+  if (kept !== undefined && stillServes({ sameInput: kept.given === given, whole }))
+    return kept.value as Value;
   const value = await run();
   if (findWrittenCredential(JSON.stringify(value)) === undefined) journal.keep(effect, { given, value });
   return value;
@@ -234,7 +250,8 @@ export class InMemoryPassJournals {
   readonly open: PassJournals = (step, identity, work) => {
     const key = JSON.stringify([step, identity]);
     const found = this.waiting.get(key);
-    const earlier = found?.pause.work === work ? found : undefined;
+    const samePass = found !== undefined;
+    const earlier = takesUp({ samePass, sameWork: found?.pause.work === work }) ? found : undefined;
     const effects = new Map(earlier?.effects);
     return {
       earlier: earlier?.pause,

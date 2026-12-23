@@ -33,11 +33,13 @@ export interface TrialFacts {
   readonly passes: boolean;
   /** A step failed there, by an assertion or a throw: not a run that broke, which a broken machine gives too. */
   readonly failed: boolean;
-  /** The same scenarios ran on the original, and passed. */
+  /** The same scenarios ran on the original. */
   readonly controlled: boolean;
+  /** They passed there. */
   readonly sound: boolean;
-  /** They ran on the original once more, after the mutant, and passed. */
+  /** They ran on the original once more, after the mutant. */
   readonly rechecked: boolean;
+  /** They passed there again. */
   readonly stillSound: boolean;
 }
 

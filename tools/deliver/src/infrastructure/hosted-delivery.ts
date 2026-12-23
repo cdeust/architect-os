@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import type { Gate, GateVerdict } from '../domain/ports.js';
 import type { Target } from '../domain/target.js';
+import { holdsLauncher } from '../domain/trial.js';
 import { GitRepository } from './git-repository.js';
 import type { GhForge } from './gh-forge.js';
 
@@ -107,9 +108,10 @@ export class HostedRepository extends GitRepository {
     // Others merge while a Build runs. The Gate judged this commit against the launcher's, which main still holds; the
     // gate of the pull request judges the merge with the main of its day.
     const main = this.remoteHead('main');
+    const same = main === destination;
+    const descends = main !== undefined && !same && this.isAncestor(destination, main);
     if (
-      main === undefined ||
-      !this.isAncestor(destination, main) ||
+      !holdsLauncher({ read: main !== undefined, same, descends }) ||
       !isDeepStrictEqual([this.head(), this.remoteHead(branch)], [hash, head])
     )
       throw new Error();

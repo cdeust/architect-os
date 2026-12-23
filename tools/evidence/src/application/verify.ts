@@ -84,14 +84,15 @@ export async function verify(deps: VerifyDependencies): Promise<VerifyReport> {
     const fingerprint = sha256([raw ?? '', ...sources.map(({ text }) => hashOf(text))].join('\n'));
 
     const question = store.question(id);
-    const details: Partial<Record<Reasons[number]['code'], string>> = {
-      ANSWER_INVALID: parsed.ok ? '' : parsed.issues,
-      ANSWER_ID_MISMATCH: `the answer is for ${parsed.ok ? parsed.value.id : ''}`,
+    const { value, issues }: { value?: { id: string }; issues?: string } = parsed;
+    const details: Partial<Record<Reasons[number]['code'], string | undefined>> = {
+      ANSWER_INVALID: issues,
+      ANSWER_ID_MISMATCH: `the answer is for ${value?.id}`,
       QUESTION_UNKNOWN: `${id} was never asked`,
     };
     const whole: Reasons = answerRefusals({
       valid: parsed.ok,
-      ownId: parsed.ok && parsed.value.id === id,
+      ownId: value?.id === id,
       asked: question !== undefined,
     }).map((code) => ({ code, claim: null, source: null, detail: details[code] as string }));
     const before = beforeRegistry({

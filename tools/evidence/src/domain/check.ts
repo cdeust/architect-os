@@ -48,22 +48,23 @@ export function checkSource(
   lookup: Exclude<Lookup, { kind: 'unavailable' }>,
   held: Held | undefined,
 ): Reason[] {
-  const known = lookup.kind === 'found';
-  const title = known ? normalizeTitle(lookup.title) : '';
+  // What the registry gave of a DOI it knows; nothing of one it does not.
+  const { title: registered, retracted } = lookup as Partial<Extract<Lookup, { kind: 'found' }>>;
+  const title = registered === undefined ? undefined : normalizeTitle(registered);
   const details: Partial<Record<ReasonCode, string>> = {
     DOI_UNKNOWN: `${source.doi} is not registered`,
-    TITLE_MISMATCH: `registry title: ${known ? lookup.title : ''}`,
+    TITLE_MISMATCH: `registry title: ${registered}`,
     RETRACTED: 'the registry lists a retraction',
     SOURCE_TEXT_MISSING: `${source.text} is absent, not a regular file or too large`,
     TEXT_NOT_OF_DOI: `${source.text} does not contain the registry title`,
     QUOTE_ABSENT: `the quote is not in ${source.text}`,
   };
   return sourceRefusals({
-    known,
+    known: lookup.kind === 'found',
     sameTitle: normalizeTitle(source.title) === title,
-    retracted: known && lookup.retracted,
+    retracted: retracted === true,
     textRead: held !== undefined,
-    titleHeld: held?.titles.has(title) === true,
+    titleHeld: title !== undefined && held?.titles.has(title) === true,
     quoteHeld: held?.quotes.has(normalizePassage(source.quote)) === true,
   }).map((code) => ({ code, detail: details[code] as string }));
 }

@@ -6,7 +6,7 @@
 import { mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { pauseSchema, type PassJournals, type Pause } from './paused-pass.js';
+import { pauseSchema, takesUp, type PassJournals, type Pause } from './paused-pass.js';
 import { readPrivateText } from './private-text.js';
 
 const JOURNAL = 'journal';
@@ -62,7 +62,9 @@ export const filePassJournals =
     mkdirSync(folder, { mode: 0o700 });
     const waiting = journalsOf(states, step).flatMap((from) => {
       const kept = readKept(join(from, PAUSE), waitingSchema());
-      return kept?.identity === identity && kept.pause.work === work ? [{ from, pause: kept.pause }] : [];
+      if (kept === undefined) return [];
+      const facts = { samePass: kept.identity === identity, sameWork: kept.pause.work === work };
+      return takesUp(facts) ? [{ from, pause: kept.pause }] : [];
     });
     // Un arrêt entre l'écriture d'une pause et le retrait de celle d'avant en laisse deux : la dernière a compté le plus
     // de sessions coupées.
