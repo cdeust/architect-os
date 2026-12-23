@@ -7,6 +7,7 @@ Feature: Host the pinned planning server over MCP stdio
       | panel         |
       | with panel    |
       | without panel |
+      | without a cap of verdicts |
 
   Scenario Outline: A tool response must be a single successful text part
     Then the planning transport refuses the "<reply>" response

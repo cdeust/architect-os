@@ -47,13 +47,18 @@ const publicCodes = new Set([
   'SPEC_STAGE_INVALID',
   'SPEC_INTENT_CHANGED',
   'SPEC_INTENT_FILE_INVALID',
+  'SPEC_MODEL_UNAVAILABLE',
   'SPEC_PROPOSAL_EXISTS',
   'SPEC_TARGET_UNSUPPORTED',
+  'SPEC_TIME_SPENT',
   'SPEC_UNEXPECTED_QUESTION',
   'SPEC_WORKTREE_FAILED',
+  'STAGE_HISTORY_UNREAD',
+  'STAGE_SESSION_WITHHELD',
 ]);
 
 export function publicGenerationError(error) {
-  const code = error?.message;
+  // What follows the code in a message of the host is for the operator of a workstation.
+  const [code] = String(error?.message).split(': ');
   return publicCodes.has(code) ? code : 'SPEC_GENERATION_FAILED';
 }

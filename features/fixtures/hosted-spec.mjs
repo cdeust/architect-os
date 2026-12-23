@@ -1,3 +1,4 @@
+import { hash } from 'node:crypto';
 import producer from '../../tools/define/producer.json' with { type: 'json' };
 
 const [, , command, trial, work] = process.argv;
@@ -31,9 +32,30 @@ globalThis.fetch = async (url, init) => {
       ).toString('base64');
       return new Response(null, { status: 404 });
     }
+    if (trial.startsWith('a rerun')) {
+      const grounding = JSON.stringify({
+        commit: 'a'.repeat(40),
+        tree: 'b'.repeat(40),
+        producer: { version: '0.15.0', binary_sha256: 'c'.repeat(64) },
+        graph_stats: { nodes: 1, edges: 0, communities: 0, processes: 0 },
+        matched_symbols: [],
+      });
+      process.env.DEFINE_GROUNDING = Buffer.from(grounding).toString('base64');
+      process.env.DEFINE_GROUNDING_SHA256 = hash('sha256', grounding);
+      return new Response(null, { status: 404 });
+    }
     if (trial === 'missing grounding') return new Response(null, { status: 404 });
     if (trial === 'an existing proposal') return Response.json({ object: { sha: 'b'.repeat(40) } });
     return new Response('private upstream content', { status: 503 });
+  }
+  if (url === 'https://api.github.com/repos/o/r/actions/runs/900/attempts/1/jobs?per_page=100') {
+    console.log('attempt 1');
+    if (trial === 'a rerun GitHub cannot explain') return new Response('private', { status: 503 });
+    const name = 'Generate the reviewed package from the accepted merge';
+    const steps = [{ name, conclusion: 'failure' }];
+    return Response.json({
+      jobs: [{ name: 'loop / generate and review ' + command, run_attempt: 1, steps }],
+    });
   }
   console.log('unexpected request');
   throw Error('unexpected request');

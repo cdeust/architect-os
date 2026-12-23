@@ -1,14 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parse } from 'yaml';
 import { ROOT, Then, When, stored } from './helpers.js';
 
 /**
- * The step "Classify review failure" of claude-review.yml, run as the runner runs it: its `run` text under bash, with
- * RUNNER_TEMP the folder of the trace the action keeps (claude-execution-output.json, a JSON list of the messages of the
+ * .github/claude/failure.py, run as the last step of every job that calls the model runs it, with RUNNER_TEMP the folder of the trace the action keeps (claude-execution-output.json, a JSON list of the messages of the
  * Agent SDK). The messages below have the shapes of node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts (0.3.326):
  * an assistant message and its `error` (l. 3889), an api_retry system message and its `error` (l. 3860-3868), a
  * result and its `api_error_status` (l. 6383).
@@ -123,16 +121,7 @@ interface Classified {
   stderr: string;
 }
 
-function classifyStep(): string {
-  const review = parse(readFileSync(join(ROOT, '.github/workflows/claude-review.yml'), 'utf8')) as {
-    jobs: { review: { steps: { name: string; run?: string }[] } };
-  };
-  const run = review.jobs.review.steps.find((step) => step.name === 'Classify review failure')?.run;
-  assert.ok(run !== undefined, 'claude-review.yml holds no step "Classify review failure"');
-  return run;
-}
-
-When('the failure of the Claude review is classified on a trace that/whose {}', function (situation: string) {
+When('the failure of a Claude session is classified on a trace that/whose {}', function (situation: string) {
   const name = situation.startsWith('holds ')
     ? situation.slice('holds '.length)
     : `a trace whose ${situation}`;
@@ -141,7 +130,7 @@ When('the failure of the Claude review is classified on a trace that/whose {}', 
   try {
     const trace = TRACES[name];
     if (trace !== undefined) writeFileSync(join(temp, 'claude-execution-output.json'), trace);
-    const ran = spawnSync('bash', ['-e', '-c', classifyStep()], {
+    const ran = spawnSync('python3', ['-I', join(ROOT, '.github/claude/failure.py')], {
       encoding: 'utf8',
       env: { PATH: process.env['PATH'] ?? '/usr/bin:/bin', RUNNER_TEMP: temp },
     });
@@ -160,8 +149,8 @@ Then(
   function (category: string, status: string) {
     const ran = stored<Classified>(this, 'classified');
     assert.equal(ran.status, 0, ran.stderr);
-    const expected = [`::notice title=Claude review failure::${category}`];
-    if (status !== '') expected.push(`::notice title=Claude review status::${status}`);
+    const expected = [`::notice title=Claude session failure::${category}`];
+    if (status !== '') expected.push(`::notice title=Claude session status::${status}`);
     assert.deepEqual(ran.stdout.trimEnd().split('\n'), expected);
   },
 );

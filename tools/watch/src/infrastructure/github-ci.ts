@@ -2,7 +2,7 @@
 // job. It only sends GET requests to one host, follows no redirect, and gives back typed fields. An answer it cannot
 // read whole is a refusal by name, never a shorter list: a missing page would read as fewer failures.
 import { z } from 'zod';
-import { BandsRefusal, dayAfter } from '../domain/bands.js';
+import { BandsRefusal } from '../domain/bands.js';
 import type { GateJob, GateRun } from '../domain/gate-runs.js';
 import type { CiRuns } from '../domain/ports.js';
 
@@ -10,8 +10,6 @@ const REPOSITORY = 'https://api.github.com/repos/cdeust/architect-os/actions';
 /** source: docs.github.com/en/rest/actions/workflow-runs: 100 entries a page, 1,000 results for a filtered search. */
 const PAGE = 100;
 const SEARCH_MAX = 1000;
-/** Days asked for in one search, so that a busy month stays under that ceiling. */
-const SEARCH_DAYS = 15;
 
 const id = () => z.int().positive().transform(String);
 const nullable = () => z.string().nullable();
@@ -25,6 +23,7 @@ const runSchema = () =>
       head_repository: z.object({ full_name: z.string() }).nullable(),
       event: z.string(),
       created_at: z.iso.datetime(),
+      updated_at: z.iso.datetime(),
       status: z.string(),
       conclusion: nullable(),
       run_attempt: z.int().min(1),
@@ -36,6 +35,7 @@ const runSchema = () =>
       branch: run.head_branch ?? '',
       event: run.event,
       createdAt: run.created_at,
+      updatedAt: run.updated_at,
       status: run.status,
       conclusion: run.conclusion,
       attempts: run.run_attempt,
@@ -48,6 +48,7 @@ const jobSchema = () =>
       run_attempt: z.int().min(1),
       conclusion: nullable(),
       runner_id: z.int().nullable(),
+      started_at: z.iso.datetime(),
       completed_at: z.iso.datetime().nullable(),
       steps: z.array(z.object({ name: z.string(), conclusion: nullable() })),
     })
@@ -56,9 +57,14 @@ const jobSchema = () =>
       attempt: job.run_attempt,
       conclusion: job.conclusion,
       runner: job.runner_id ?? 0,
+      startedAt: job.started_at,
       completedAt: job.completed_at,
       steps: job.steps,
     }));
+
+const secondOf = (day: string, time: string): number => Date.parse(`${day}T${time}Z`) / 1000;
+/** The time of a second, as GitHub writes and compares it. */
+const timeOf = (second: number): string => new Date(second * 1000).toISOString().replace('.000Z', 'Z');
 
 export class GithubCi implements CiRuns {
   constructor(
@@ -68,14 +74,20 @@ export class GithubCi implements CiRuns {
   ) {}
 
   async runs(workflow: string, from: string, to: string): Promise<readonly GateRun[]> {
-    const found: GateRun[] = [];
-    for (let start = from; start <= to; start = dayAfter(start, SEARCH_DAYS)) {
-      // The earlier of the two days.
-      const [last] = [dayAfter(start, SEARCH_DAYS - 1), to].sort();
-      const path = `/workflows/${workflow}/runs?created=${start}..${last}`;
-      found.push(...(await this.all(path, 'workflow_runs', runSchema())));
-    }
-    return found;
+    const found = await this.search(workflow, secondOf(from, '00:00:00'), secondOf(to, '23:59:59'));
+    // A run created while the pages are read moves the others by one: the last of a page is the first of the next too.
+    return [...new Map(found.map((run) => [run.id, run])).values()];
+  }
+
+  /** The runs created from one second to another: in two halves when they are more than one search gives, and so on. */
+  private async search(workflow: string, first: number, last: number): Promise<GateRun[]> {
+    const path = `/workflows/${workflow}/runs?created=${timeOf(first)}..${timeOf(last)}`;
+    const found = await this.all(path, 'workflow_runs', runSchema(), SEARCH_MAX);
+    if (found !== undefined) return found;
+    if (first === last) throw new BandsRefusal('METRIC_UNREAD', 'too many results');
+    const middle = Math.floor((first + last) / 2);
+    const earlier = await this.search(workflow, first, middle);
+    return [...earlier, ...(await this.search(workflow, middle + 1, last))];
   }
 
   async conclusion(run: string, attempt: number): Promise<string | null> {
@@ -84,16 +96,21 @@ export class GithubCi implements CiRuns {
   }
 
   async jobs(run: string): Promise<readonly GateJob[]> {
-    return this.all(`/runs/${run}/jobs?filter=all`, 'jobs', jobSchema());
+    return (await this.all(`/runs/${run}/jobs?filter=all`, 'jobs', jobSchema(), Infinity))!;
   }
 
-  /** Every page of a list, whose length must be the one GitHub announces. */
-  private async all<T>(path: string, key: string, schema: z.ZodType<T>): Promise<T[]> {
+  /** Every page of a list, whose length must be the one GitHub announces; undefined when it announces more than `most`. */
+  private async all<T>(
+    path: string,
+    key: string,
+    schema: z.ZodType<T>,
+    most: number,
+  ): Promise<T[] | undefined> {
     const entries: T[] = [];
     for (let page = 1; ; page++) {
       const answer = await this.get(`${path}&per_page=${PAGE}&page=${page}`);
       const { total_count: total } = this.read(z.object({ total_count: z.int().min(0) }), answer);
-      if (total > SEARCH_MAX) throw new BandsRefusal('METRIC_UNREAD', 'too many results');
+      if (total > most) return undefined;
       const read = this.read(z.object({ [key]: z.array(schema) }), answer)[key] as T[];
       entries.push(...read);
       if (read.length === PAGE && entries.length < total) continue;

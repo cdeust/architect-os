@@ -3,6 +3,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -36,7 +37,10 @@ function exercise(command: string, trial: string, output: string, expected: stri
           GITHUB_TOKEN: 'fixture-only',
           GITHUB_RUN_ATTEMPT: '2',
           STAGE: command === 'provision' ? 'spec' : command,
-          STAGE_ATTEMPT: trial === 'a partial rerun' ? '1' : '2',
+          GITHUB_REPOSITORY: 'o/r',
+          GITHUB_RUN_ID: '900',
+          GITHUB_TRIGGERING_ACTOR: 'github-actions[bot]',
+          STAGE_ATTEMPT: trial.startsWith('a rerun') ? '1' : '2',
           STEP: 'demo',
           EXECUTION_SHA: trial === 'a moving reference' ? 'main' : 'a'.repeat(40),
           RUNNER_TEMP: work,
@@ -55,6 +59,72 @@ function exercise(command: string, trial: string, output: string, expected: stri
   }
 }
 
+/** One attempt of the job, before an API, a session and a producer that are simulated. */
+const message = (fault: string, sha: string, env: Record<string, string>) =>
+  spawnSync(
+    process.execPath,
+    [
+      '--experimental-test-module-mocks',
+      '--disable-warning=ExperimentalWarning',
+      '--import',
+      'tsx',
+      'features/fixtures/hosted-message.mjs',
+      fault,
+      sha,
+    ],
+    { encoding: 'utf8', cwd: ROOT, env: { ...process.env, ...env } },
+  );
+
+Then(
+  'a job stopped by {string} keeps its session with {string}, and the job run again ends it by one turn',
+  (fault: string, refusal: string) => {
+    const parent = privateStateDirectory(process.env.ARCHITECT_OS_RUNTIME_ROOT!, ['spec-planning']);
+    const sha = randomBytes(20).toString('hex');
+    const session = join(parent, 'define-' + sha);
+    const [first, second] = [1, 2].map(() => mkdtempSync(join(tmpdir(), 'spec-pause-'))) as [string, string];
+    try {
+      mkdirSync(session, { mode: 0o700 });
+      const stopped = message(fault, sha, { RUNNER_TEMP: first });
+      assert.equal(stopped.status, 1, stopped.stderr);
+      assert.equal(
+        stopped.stdout,
+        'proposal\nworktree\ntree\nintent\nmessages\n::notice title=Claude session failure::UNREACHED\n',
+      );
+      const [status, type] = refusal.split(' ');
+      assert.deepEqual(stopped.stderr.trimEnd().split('\n'), [
+        JSON.stringify({ message_refusal: { status: Number(status), type } }),
+        JSON.stringify({ paused: 'define-' + sha }),
+        'SPEC_MODEL_UNAVAILABLE',
+      ]);
+      assert.ok(!existsSync(join(first, 'refused-spec')));
+      // Another runner: nothing of the first is there but the artifact.
+      rmSync(session, { recursive: true });
+      mkdirSync(session, { mode: 0o700 });
+      cpSync(join(first, 'pause'), join(second, 'paused-session'), { recursive: true });
+      const ended = message('answered', sha, {
+        RUNNER_TEMP: second,
+        GITHUB_RUN_ATTEMPT: '2',
+        GITHUB_TRIGGERING_ACTOR: 'github-actions[bot]',
+      });
+      assert.equal(ended.stdout, 'proposal\nattempt 1\nworktree\ntree\nintent\nanswered\n', ended.stderr);
+      assert.match(ended.stderr, /SPEC_DEFINE_FAILED\n$/);
+      const { history } = JSON.parse(readFileSync(join(session, '.host.json'), 'utf8')) as {
+        history: { action: { kind: string }; receipts: object[]; waiting?: unknown }[];
+      };
+      // The batch of the first attempt, answered, then what the producer said of it.
+      assert.deepEqual(
+        history.map(({ action, receipts, waiting }) => [action.kind, receipts.length, waiting]),
+        [
+          ['spawn_subagents', 1, undefined],
+          ['failed', 0, undefined],
+        ],
+      );
+    } finally {
+      for (const folder of [session, first, second]) rmSync(folder, { recursive: true, force: true });
+    }
+  },
+);
+
 Then(
   'the generation entry point reports {string} for {string} and leaves no proposal',
   (refusal: string, fault: string) => {
@@ -66,19 +136,7 @@ Then(
     let work: string | undefined;
     try {
       work = mkdtempSync(join(tmpdir(), 'spec-refusal-'));
-      const run = spawnSync(
-        process.execPath,
-        [
-          '--experimental-test-module-mocks',
-          '--disable-warning=ExperimentalWarning',
-          '--import',
-          'tsx',
-          'features/fixtures/hosted-message.mjs',
-          fault,
-          sha,
-        ],
-        { encoding: 'utf8', cwd: ROOT, env: { ...process.env, RUNNER_TEMP: work } },
-      );
+      const run = message(fault, sha, { RUNNER_TEMP: work });
       assert.ifError(run.error);
       assert.equal(run.status, 1, run.stderr);
       const answered = refusal !== 'none';
@@ -130,23 +188,30 @@ Then(
     exercise(
       stage,
       trial,
-      stage === 'build' || trial === 'a moving reference' || trial === 'a partial rerun' ? '' : 'proposal',
+      stage === 'build' || trial === 'a moving reference'
+        ? ''
+        : 'proposal' + (trial.startsWith('a rerun') ? '\nattempt 1' : ''),
       expected,
     );
   },
 );
 
+const launcher = async () =>
+  (await import(pathToFileURL(join(ROOT, 'scripts/planning-launcher.mjs')).href)) as {
+    sessionsSeconds: number;
+    settingsForLauncher(): { settings: Record<string, { account: string; quota?: number }> };
+  };
 Then(
-  'the planning roles of the launcher share one account of at least {int} turns',
-  async (turns: number) => {
-    const { settingsForLauncher } = (await import(
-      pathToFileURL(join(ROOT, 'scripts/planning-launcher.mjs')).href
-    )) as { settingsForLauncher(): { settings: Record<string, { account: string; quota: number }> } };
-    const { settings } = settingsForLauncher();
+  'the planning roles of the launcher share one account, with no quota and no cap of verdicts',
+  async () => {
+    const { settings } = (await launcher()).settingsForLauncher();
     const roles = ['drafter', 'reviewer', 'panel_reviewer'].map((role) => settings[role]!);
-    assert.equal(new Set(roles.map(({ account, quota }) => account + ' ' + quota)).size, 1);
-    assert.ok(roles[0]!.quota >= turns, `${roles[0]!.quota} turns for a Define that can take ${turns}`);
+    assert.equal(new Set(roles.map(({ account }) => account)).size, 1);
+    assert.ok(roles.every((role) => !('quota' in role)) && !('verdict_cap' in settings));
   },
+);
+Then('the sessions of the launcher end a quarter of an hour before the six hours of a job', async () =>
+  assert.equal((await launcher()).sessionsSeconds, 6 * 3600 - 15 * 60),
 );
 
 Then(

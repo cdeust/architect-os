@@ -14,9 +14,7 @@
   "lookBackDays": 7,
   "diagnoses": {
     "workflow": "bands.yml",
-    "events": ["schedule", "workflow_dispatch"],
-    "perBreach": 2,
-    "perLookBack": 3
+    "events": ["schedule", "workflow_dispatch"]
   },
   "intent": {
     "title": "Bring the failure rate of the gate on main back inside its bands",

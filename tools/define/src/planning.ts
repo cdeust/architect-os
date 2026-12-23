@@ -64,7 +64,10 @@ export async function runSpecPlanning(
   );
 }
 
-/** The trusted job supplies the decision and settings separately. There is no terminal or interactive resume. */
+/**
+ * The trusted job supplies the decision and settings separately. There is no terminal. A run that paused (`RunPaused`)
+ * resumes with the turns that wait.
+ */
 export async function runHostedDefine(
   node: string,
   specRoot: string,
@@ -73,11 +76,15 @@ export async function runHostedDefine(
   reader: IntentReader,
   settings: DefineSettings,
   model: ClaudeModelDispatcher,
+  mode: 'start' | 'resume',
 ) {
-  return runHosted(node, specRoot, session, decision, reader, settings, model, 'define');
+  return runHosted(node, specRoot, session, decision, reader, settings, model, { resume: mode === 'resume' });
 }
 
-/** Only this admitted job can explicitly reread the projection after a completed Plan review. */
+/**
+ * Only this admitted job can explicitly reread the projection after a completed Plan review. Another job goes on with a
+ * run that had stopped because the model was unavailable.
+ */
 export async function runHostedPlan(
   node: string,
   specRoot: string,
@@ -87,19 +94,12 @@ export async function runHostedPlan(
   settings: DefineSettings,
   model: ClaudeModelDispatcher,
   { define, review }: HostedPlanSource,
-  mode: 'start' | 'resume_projection' = 'start',
+  mode: 'start' | 'resume' = 'start',
 ) {
-  if (mode !== 'start' && mode !== 'resume_projection') throw Error('SPEC_PLAN_MODE_INVALID');
-  const binding = actionDigest([
-    process.env.ARCHITECT_OS_ADMISSION_BINDING,
-    decision.execution_sha,
-    node,
-    specRoot,
-  ]);
+  if (mode !== 'start' && mode !== 'resume') throw Error('SPEC_PLAN_MODE_INVALID');
   return runHosted(node, specRoot, session, decision, reader, settings, model, {
     source: { define, review },
-    binding,
-    resume: mode === 'resume_projection',
+    resume: mode === 'resume',
   });
 }
 
@@ -111,12 +111,12 @@ async function runHosted(
   reader: IntentReader,
   settings: DefineSettings,
   model: ClaudeModelDispatcher,
-  input: 'define' | { source: HostedPlanSource; binding: string; resume: boolean },
+  { source: plan, resume }: { source?: HostedPlanSource; resume: boolean },
 ) {
   admittedSession(session);
   const expected = decision.define_grounding_sha256;
   const packet = decision.grounding && defineGrounding.parse(decision.grounding);
-  if (input === 'define') {
+  if (!plan) {
     if (packet && packet.commit !== decision.execution_sha) throw Error('SPEC_GROUNDING_INVALID');
     if ((packet && actionDigest(packet)) !== expected) throw Error('SPEC_GROUNDING_INVALID');
   } else if (packet !== undefined) throw Error('SPEC_GROUNDING_INVALID');
@@ -141,11 +141,19 @@ async function runHosted(
     async (host, journal) => {
       journal.storeMergedIntent(source);
       const verified = { ...host, verifyIntent: async () => accepted };
-      return input === 'define'
-        ? driveHostedDefine({ ...verified, ...(packet && { readGrounding: async () => packet }) }, config)
-        : driveHostedPlan(verified, config, input.source, input.resume, input.binding, expected);
+      if (!plan)
+        return driveHostedDefine(
+          { ...verified, ...(packet && { readGrounding: async () => packet }) },
+          config,
+          resume,
+        );
+      const bound = {
+        binding: actionDigest([decision.execution_sha, node, specRoot]),
+        admission_sha256: actionDigest(process.env.ARCHITECT_OS_ADMISSION_BINDING),
+      };
+      return driveHostedPlan(verified, config, plan, resume, bound, expected);
     },
-    input === 'define' ? 'define' : 'plan',
+    plan ? 'plan' : 'define',
   );
 }
 

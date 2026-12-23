@@ -35,21 +35,51 @@ Feature: The runs the CI system kept (the CiRuns port, journal §406)
   Scenario: 1000 results, the most GitHub gives to one search, are read whole
     Given a CI of the GitHub adapter that kept 1000 runs on "2026-03-02"
     Then it gives 1000 different runs of "gate-push.yml" from "2026-03-01" to "2026-03-20"
+    And its searches were:
+      | 2026-03-01T00:00:00Z | 2026-03-20T23:59:59Z |
+
+  Scenario: a time with more runs than one search gives is searched by halves that share no second
+    Given a CI of the GitHub adapter that kept 1001 runs on "2026-03-02"
+    Then it gives 1001 different runs of "gate-push.yml" from "2026-03-02" to "2026-03-02"
+    And its searches were:
+      | 2026-03-02T00:00:00Z | 2026-03-02T23:59:59Z |
+      | 2026-03-02T00:00:00Z | 2026-03-02T11:59:59Z |
+      | 2026-03-02T00:00:00Z | 2026-03-02T05:59:59Z |
+      | 2026-03-02T06:00:00Z | 2026-03-02T11:59:59Z |
+      | 2026-03-02T06:00:00Z | 2026-03-02T08:59:59Z |
+      | 2026-03-02T09:00:00Z | 2026-03-02T11:59:59Z |
+      | 2026-03-02T09:00:00Z | 2026-03-02T10:29:59Z |
+      | 2026-03-02T09:00:00Z | 2026-03-02T09:44:59Z |
+      | 2026-03-02T09:45:00Z | 2026-03-02T10:29:59Z |
+      | 2026-03-02T09:45:00Z | 2026-03-02T10:07:29Z |
+      | 2026-03-02T10:07:30Z | 2026-03-02T10:29:59Z |
+      | 2026-03-02T10:30:00Z | 2026-03-02T11:59:59Z |
+      | 2026-03-02T12:00:00Z | 2026-03-02T23:59:59Z |
+
+  Scenario: more runs than one search gives are read whole, by halves of the time asked for
+    Given a CI of the GitHub adapter that kept 2500 runs on "2026-03-02"
+    Then it gives 2500 different runs of "gate-push.yml" from "2026-03-01" to "2026-03-20"
+
+  Scenario: a list that grows while it is read
+    Then a run created while the pages of 150 are read is not in the list, and none of them is there twice
+
+  Scenario: more jobs than a search gives are read whole, since they are no search
+    Given a CI of the GitHub adapter that kept a run of 1300 jobs
+    Then it gives the 1300 jobs of that run
 
   Scenario: what the GitHub adapter asks
     Given a CI of the GitHub adapter that kept 230 runs on "2026-03-02"
     When it is asked for the runs of "gate-push.yml" from "2026-03-01" to "2026-03-20"
     Then it sent only these GET requests, each with the token and no redirect followed:
-      | /workflows/gate-push.yml/runs?created=2026-03-01..2026-03-15&per_page=100&page=1 |
-      | /workflows/gate-push.yml/runs?created=2026-03-01..2026-03-15&per_page=100&page=2 |
-      | /workflows/gate-push.yml/runs?created=2026-03-01..2026-03-15&per_page=100&page=3 |
-      | /workflows/gate-push.yml/runs?created=2026-03-16..2026-03-20&per_page=100&page=1 |
+      | /workflows/gate-push.yml/runs?created=2026-03-01T00:00:00Z..2026-03-20T23:59:59Z&per_page=100&page=1 |
+      | /workflows/gate-push.yml/runs?created=2026-03-01T00:00:00Z..2026-03-20T23:59:59Z&per_page=100&page=2 |
+      | /workflows/gate-push.yml/runs?created=2026-03-01T00:00:00Z..2026-03-20T23:59:59Z&per_page=100&page=3 |
 
   Scenario: a last page that is full is known to be the last
     Given a CI of the GitHub adapter that kept 100 runs on "2026-03-02"
     When it is asked for the runs of "gate-push.yml" from "2026-03-01" to "2026-03-15"
     Then it sent only these GET requests, each with the token and no redirect followed:
-      | /workflows/gate-push.yml/runs?created=2026-03-01..2026-03-15&per_page=100&page=1 |
+      | /workflows/gate-push.yml/runs?created=2026-03-01T00:00:00Z..2026-03-15T23:59:59Z&per_page=100&page=1 |
 
   Scenario Outline: an answer that is <answer> is refused by name, never read as fewer failures
     Then GitHub answering <answer> is refused as "<refusal>"
@@ -70,4 +100,4 @@ Feature: The runs the CI system kept (the CiRuns port, journal §406)
       | with fewer runs than announced | METRIC_UNREAD: incomplete list      |
       | with more runs than announced  | METRIC_UNREAD: incomplete list      |
       | with a full page, 50 announced | METRIC_UNREAD: incomplete list      |
-      | with 1001 results              | METRIC_UNREAD: too many results     |
+      | with 1001 results for one second | METRIC_UNREAD: too many results     |

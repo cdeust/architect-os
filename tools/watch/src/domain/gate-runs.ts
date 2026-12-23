@@ -11,6 +11,8 @@ export interface GateRun {
   readonly branch: string;
   readonly event: string;
   readonly createdAt: string;
+  /** When its last change was: a run can be started again long after it was created. */
+  readonly updatedAt: string;
   readonly status: string;
   /** The conclusion of the latest attempt; null while it runs. */
   readonly conclusion: string | null;
@@ -23,6 +25,7 @@ export interface GateJob {
   readonly conclusion: string | null;
   /** 0 when no runner took the job. */
   readonly runner: number;
+  readonly startedAt: string;
   readonly completedAt: string | null;
   readonly steps: readonly { readonly name: string; readonly conclusion: string | null }[];
 }

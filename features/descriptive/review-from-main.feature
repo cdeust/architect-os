@@ -17,8 +17,9 @@ Feature: the Claude reviews run from the files of the default branch
     serves the file from; any other place or shape of that key is refused.
     The reviews and the loop (§350) each require workflow_run. The control bands (§406) start from their schedule or
     by hand, on main alone, and hand the delivery key to the session's entry to the App for a draft.
-    The recurring scan (§421) starts as the bands do; its findings reach the file that confirms and publishes them as a
-    secret, which GitHub masks in the public logs, and in no other way.
+    The recurring scan (§421) starts as the bands do, in codebase-scan.yml, which reads no secret: it declares the token
+    to the file it calls, as GitHub asks, and its rule compares that call whole. The findings reach the file that
+    confirms and publishes them as a secret, which GitHub masks in the public logs, and in no other way.
     The trial of the live version (§423) starts as the bands do. The thread of an incident starts from a comment of the
     owner or from the owner closing it, and hands the delivery key to the session's entry to the App for a lesson.
     The @claude bot accepts only issue_comment and issues. GitHub serves those events
@@ -37,8 +38,8 @@ Feature: the Claude reviews run from the files of the default branch
       | claude-review.yml          | workflow_run                    |
       | claude-security-review.yml | workflow_run                    |
       | claude.yml                 | issue_comment issues            |
+      | codebase-scan-part.yml     | workflow_call                   |
       | codebase-scan-report.yml   | workflow_call                   |
-      | codebase-scan.yml          | schedule workflow_dispatch      |
       | delivery-witness.yml       | workflow_dispatch               |
       | gate-push.yml              | push workflow_dispatch          |
       | gate-run.yml               | workflow_call                   |
@@ -138,7 +139,7 @@ Feature: the Claude reviews run from the files of the default branch
       | bands.yml                  | started by a push too                                   |
       | bands.yml                  | that runs on another branch                             |
       | bands.yml                  | that diagnoses without a breach                         |
-      | bands.yml                  | that asks the model again when its failed jobs alone are run again |
+      | bands.yml                  | that never asks again about a breach the model did not answer |
       | bands.yml                  | whose diagnosis names another environment              |
       | bands.yml                  | that checks out the default branch by its name          |
       | bands.yml                  | that proposes a request ready to merge                  |
@@ -150,18 +151,32 @@ Feature: the Claude reviews run from the files of the default branch
       | bands.yml                  | that names the subscription token                       |
       | codebase-scan.yml          | started by a push too                                   |
       | codebase-scan.yml          | that scans another branch                               |
-      | codebase-scan.yml          | that scans when no area is due                          |
-      | codebase-scan.yml          | that scans again when its failed jobs alone are run again |
-      | codebase-scan.yml          | that puts the findings in the environment of a step     |
-      | codebase-scan.yml          | that puts every output of the scan in the environment of a step |
-      | codebase-scan.yml          | that decides a job on the findings                      |
-      | codebase-scan.yml          | that gives the findings as an input                     |
+      | codebase-scan.yml          | that scans when no part is due                          |
+      | codebase-scan.yml          | that reads the parts one after the other                |
+      | codebase-scan.yml          | whose failed part stops the others                      |
+      | codebase-scan.yml          | whose rerun of one part reads the list of another attempt |
+      | codebase-scan.yml          | whose rerun of all its jobs may read an old commit      |
       | codebase-scan.yml          | that names the subscription token                       |
-      | codebase-scan.yml          | that checks out the default branch by its name          |
+      | codebase-scan-part.yml     | started by a pull request event too                     |
+      | codebase-scan-part.yml     | that any workflow of main may ask for                   |
+      | codebase-scan-part.yml     | that puts the findings in the environment of a step     |
+      | codebase-scan-part.yml     | that puts every output of the scan in the environment of a step |
+      | codebase-scan-part.yml     | that decides a job on the findings                      |
+      | codebase-scan-part.yml     | that gives the findings as an input                     |
+      | codebase-scan-part.yml     | that forgets what a pass left out                       |
+      | codebase-scan-part.yml     | that asks the model again though another run read the part |
+      | codebase-scan-part.yml     | that may leave out the question whether another run read the part |
+      | codebase-scan-part.yml     | that holds an intent when nothing was published         |
+      | codebase-scan-part.yml     | that checks out the default branch by its name          |
       | codebase-scan-report.yml   | started by a pull request event too                     |
       | codebase-scan-report.yml   | that any workflow of main may ask for                   |
       | codebase-scan-report.yml   | that takes the findings as an input                     |
       | codebase-scan-report.yml   | whose verdicts leave with the findings                  |
+      | codebase-scan-report.yml   | that publishes two parts of an area at once             |
+      | codebase-scan-report.yml   | that drops a part that waits to be published            |
+      | codebase-scan-report.yml   | that asks the model again though another run read the part |
+      | codebase-scan-report.yml   | that may leave out the question whether another run read the part |
+      | codebase-scan-report.yml   | that publishes without a verdict                        |
       | live.yml                   | started by a push too                                   |
       | live.yml                   | that tries the live version from another branch         |
       | live.yml                   | that asks the model about a failure already said        |
@@ -202,28 +217,28 @@ Feature: the Claude reviews run from the files of the default branch
       | claude-review.yml          | that checks out the default branch by its name          |
       | claude-review.yml          | that checks out the head commit of the request          |
       | claude-security-review.yml | that checks out the head branch of the request          |
-      | claude-review-retry.yml    | that checks out the default branch by its name          |
+      | claude-retry.yml           | that checks out the default branch by its name          |
       | claude.yml                 | that checks out the default branch by its name          |
       | claude-review.yml          | whose model job names another environment               |
       | claude-security-review.yml | whose model job names another environment               |
       | claude.yml                 | whose model job names another environment               |
       | loop-stage.yml             | whose model job names another environment               |
       | bands.yml                  | whose model job names another environment               |
-      | codebase-scan.yml          | whose model job names another environment               |
+      | codebase-scan-part.yml     | whose model job names another environment               |
       | codebase-scan-report.yml   | whose model job names another environment               |
       | claude-review.yml          | whose model job names no environment                    |
       | claude-security-review.yml | whose model job names no environment                    |
       | claude.yml                 | whose model job names no environment                    |
       | loop-stage.yml             | whose model job names no environment                    |
       | bands.yml                  | whose model job names no environment                    |
-      | codebase-scan.yml          | whose model job names no environment                    |
+      | codebase-scan-part.yml     | whose model job names no environment                    |
       | codebase-scan-report.yml   | whose model job names no environment                    |
       | claude-review.yml          | whose model job asks for an identity token              |
       | claude-security-review.yml | whose model job asks for an identity token              |
       | claude.yml                 | whose model job asks for an identity token              |
       | loop-stage.yml             | whose model job asks for an identity token              |
       | bands.yml                  | whose model job asks for an identity token              |
-      | codebase-scan.yml          | whose model job asks for an identity token              |
+      | codebase-scan-part.yml     | whose model job asks for an identity token              |
       | codebase-scan-report.yml   | whose model job asks for an identity token              |
       | claude-review.yml          | whose model is paid by a token of a variable            |
       | claude-security-review.yml | whose model is paid by a token of a variable            |
@@ -493,7 +508,7 @@ Feature: the Claude reviews run from the files of the default branch
       | claude.yml                 |
       | claude-review.yml          |
       | claude-security-review.yml |
-      | codebase-scan.yml          |
+      | codebase-scan-part.yml     |
       | codebase-scan-report.yml   |
 
   Scenario Outline: the publisher of the review renders an answer <answer> with the verdict <verdict>

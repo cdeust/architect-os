@@ -25,6 +25,7 @@ export function heldRun(
     id,
     workflow,
     createdAt,
+    updatedAt: completedAt,
     sha: shaOf(id),
     repository: 'cdeust/architect-os',
     branch: 'main',
@@ -38,6 +39,7 @@ export function heldRun(
       attempt: index + 1,
       conclusion,
       runner: 7,
+      startedAt: createdAt,
       completedAt,
       steps: [{ name: 'Gate', conclusion }],
     })),
@@ -52,6 +54,7 @@ const wireRun = (run: GateRun) => ({
   head_repository: run.repository === '' ? null : { full_name: run.repository, id: 7 },
   event: run.event,
   created_at: run.createdAt,
+  updated_at: run.updatedAt,
   status: run.status,
   conclusion: run.conclusion,
   run_attempt: run.attempts,
@@ -62,6 +65,7 @@ const wireJob = (job: GateJob) => ({
   run_attempt: job.attempt,
   conclusion: job.conclusion,
   runner_id: job.runner === 0 ? null : job.runner,
+  started_at: job.startedAt,
   completed_at: job.completedAt,
   steps: job.steps.map((step) => ({ ...step, number: 1 })),
 });
@@ -83,8 +87,9 @@ export function fakeGithub(runs: readonly HeldRun[], requests: Request[] = []): 
     const list = /^\/workflows\/([a-z-]+\.yml)\/runs$/.exec(path);
     if (list !== null) {
       const [from, to] = url.searchParams.get('created')!.split('..') as [string, string];
-      const day = (run: HeldRun) => run.createdAt.slice(0, 10);
-      const kept = runs.filter((run) => run.workflow === list[1] && day(run) >= from && day(run) <= to);
+      const kept = runs.filter(
+        ({ workflow, createdAt }) => workflow === list[1] && createdAt >= from && createdAt <= to,
+      );
       return page('workflow_runs', kept.map(wireRun).reverse());
     }
     const one = /^\/runs\/(\d+)\/(?:attempts\/(\d+)|jobs)$/.exec(path);
@@ -96,6 +101,21 @@ export function fakeGithub(runs: readonly HeldRun[], requests: Request[] = []): 
     return page('jobs', run.jobs.map(wireJob));
   }) as typeof fetch;
 }
+
+const JOB = heldRun('1', 'codebase-scan.yml', '2026-03-02T10:00:00Z', ['success']).jobs[0]!;
+Given('a CI of the {word} adapter that kept a run of {int} jobs', function (adapter: string, count: number) {
+  const jobs = Array.from({ length: count }, (_, index) => ({ ...JOB, name: `part ${index}` }));
+  this.state['ci'] = build(adapter, [
+    heldRun('1', 'codebase-scan.yml', '2026-03-02T10:00:00Z', ['success'], { jobs }),
+  ]);
+});
+Then('it gives the {int} jobs of that run', async function (count: number) {
+  const jobs = await sceneOf(this).ci.jobs('1');
+  assert.deepEqual([jobs.length, new Set(jobs.map(({ name }) => name)).size], [count, count]);
+});
+
+const secondsAfter = (time: string, seconds: number): string =>
+  new Date(Date.parse(time) + seconds * 1000).toISOString().replace('.000Z', 'Z');
 
 interface CiScene {
   ci: CiRuns;
@@ -134,6 +154,7 @@ Given('a CI of the {word} adapter that kept these runs:', function (adapter: str
     attempt: 2,
     conclusion: 'cancelled',
     runner: 0,
+    startedAt: '2026-03-01T00:30:00Z',
     completedAt: null,
     steps: [],
   };
@@ -145,7 +166,7 @@ Given('a CI of the {word} adapter that kept these runs:', function (adapter: str
 
 Given('a CI of the {word} adapter that kept {int} runs on {string}', function (adapter, count: number, day) {
   const held = Array.from({ length: count }, (_, index) =>
-    heldRun(String(index + 1), 'gate-push.yml', `${day}T10:00:00Z`, ['success']),
+    heldRun(String(index + 1), 'gate-push.yml', secondsAfter(`${day}T10:00:00Z`, index), ['success']),
   );
   this.state['ci'] = build(adapter as string, held);
 });
@@ -170,8 +191,8 @@ Then(
       table.raw(),
     );
     assert.deepEqual(
-      runs.map(({ sha }) => sha),
-      runs.map(({ id }) => shaOf(id)),
+      runs.map(({ sha, updatedAt }) => [sha, updatedAt]),
+      runs.map(({ id, createdAt }) => [shaOf(id), secondsAfter(createdAt, 3600)]),
     );
   },
 );
@@ -191,6 +212,7 @@ Then(
   'the jobs of the run {int} are those of its two attempts, with their steps and their runners',
   async function (run: number) {
     const { ci } = sceneOf(this);
+    const startedAt = '2026-03-01T00:00:00Z';
     const completedAt = '2026-03-01T01:00:00Z';
     assert.deepEqual(await ci.jobs(String(run)), [
       {
@@ -198,6 +220,7 @@ Then(
         attempt: 1,
         conclusion: 'failure',
         runner: 7,
+        startedAt,
         completedAt,
         steps: [{ name: 'Gate', conclusion: 'failure' }],
       },
@@ -206,13 +229,31 @@ Then(
         attempt: 2,
         conclusion: 'success',
         runner: 7,
+        startedAt,
         completedAt,
         steps: [{ name: 'Gate', conclusion: 'success' }],
       },
-      { name: 'gate-macos', attempt: 2, conclusion: 'cancelled', runner: 0, completedAt: null, steps: [] },
+      {
+        name: 'gate-macos',
+        attempt: 2,
+        conclusion: 'cancelled',
+        runner: 0,
+        startedAt: '2026-03-01T00:30:00Z',
+        completedAt: null,
+        steps: [],
+      },
     ]);
   },
 );
+
+Then('its searches were:', function (table: DataTable) {
+  const asked = sceneOf(this).requests.map(({ url }) => new URL(url).searchParams);
+  const searches = asked.filter((query) => query.get('page') === '1').map((query) => query.get('created'));
+  assert.deepEqual(
+    searches,
+    table.raw().map((ends) => ends.join('..')),
+  );
+});
 
 Then(
   'it gives {int} different runs of {string} from {string} to {string}',
@@ -253,6 +294,27 @@ Then(
   },
 );
 
+Then(
+  'a run created while the pages of 150 are read is not in the list, and none of them is there twice',
+  async () => {
+    const held = Array.from({ length: 151 }, (_, index) =>
+      heldRun(String(index + 1), 'gate-push.yml', secondsAfter('2026-03-02T10:00:00Z', index), ['success']),
+    );
+    let asked = 0;
+    const growing = ((input: string, init: RequestInit) =>
+      fakeGithub(held.slice(0, asked++ === 0 ? 150 : 151))(input, init)) as typeof fetch;
+    const runs = await new GithubCi(growing, 'fixture', 1000).runs(
+      'gate-push.yml',
+      '2026-03-02',
+      '2026-03-02',
+    );
+    assert.deepEqual(
+      runs.map(({ id }) => Number(id)).sort((a, b) => a - b),
+      held.slice(0, 150).map(({ id }) => Number(id)),
+    );
+  },
+);
+
 const list = (total: unknown, runs: readonly unknown[]) => () =>
   Promise.resolve(new Response(JSON.stringify({ total_count: total, workflow_runs: runs })));
 const RUN = wireRun(heldRun('1', 'gate-push.yml', '2026-03-01T00:00:00Z', ['success']));
@@ -272,7 +334,7 @@ const ANSWERS: Record<string, (init: RequestInit) => Promise<Response>> = {
   'with fewer runs than announced': list(2, [RUN]),
   'with more runs than announced': list(1, [RUN, RUN]),
   'with a full page, 50 announced': list(50, Array<unknown>(100).fill(RUN)),
-  'with 1001 results': list(1001, [RUN]),
+  'with 1001 results for one second': list(1001, [RUN]),
 };
 
 Then(/^GitHub answering (.+) is refused as "([^"]+)"$/, async (answer: string, refusal: string) => {

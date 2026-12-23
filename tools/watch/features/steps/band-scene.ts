@@ -73,10 +73,14 @@ export function newScene(world: WatchWorld): BandScene {
   return scene;
 }
 
+/** The number of the next run. GitHub never gives one twice, even after a run is deleted. */
+export const nextRun = ({ runs }: Pick<BandScene, 'runs'>): string =>
+  String(Math.max(0, ...runs.map(({ id }) => Number(id))) + 1);
+
 /** Adds the runs of one day: one commit an hour, the first ones refused, and the first of these the last to end. */
 export function judge(scene: BandScene, day: string, refused: number, judged: number): void {
   for (let hour = 0; hour < judged; hour++) {
-    const id = String(scene.runs.length + 1);
+    const id = nextRun(scene);
     const conclusion = hour < refused ? 'failure' : 'success';
     const made = heldRun(id, 'gate-push.yml', `${day}T0${hour}:00:00Z`, [conclusion]);
     const completedAt = `${day}T${hour === 0 ? '10' : '09'}:00:00Z`;

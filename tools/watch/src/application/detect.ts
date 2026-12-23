@@ -143,7 +143,7 @@ export async function detect(run: DetectRun): Promise<Detection> {
   return { breaches, latest };
 }
 
-/** The names of the jobs and of the step of `bands.yml` that the budget is counted from. */
+/** The names of the jobs and of the step of `bands.yml` that the calls are counted from. */
 export const DIAGNOSE = 'Diagnose ';
 export const HOLD = 'Hold ';
 export const MODEL_STEP = 'Ask Claude for a read-only diagnosis';
@@ -181,7 +181,7 @@ export async function decide(
   for (const { breach, held } of invocations)
     if (held && !ledger.some((entry) => entry.breach === breach)) run.log('triage-owed', { breach });
   for (const { breach } of ledger.filter(evalOwed)) run.log('eval-owed', { breach });
-  const choice = choose(breaches, invocations, run.bands, run.metric.diagnoses);
+  const choice = choose(breaches, invocations, run.bands);
   run.log('choice', {
     choice: choice.kind,
     ...(choice.kind === 'nothing-due' ? {} : { breach: choice.breach.id }),

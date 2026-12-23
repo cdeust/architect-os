@@ -66,7 +66,6 @@ Feature: The files of the control bands are read strictly, and a faulty copy is 
       | no derived step                      | derived                   | []                 | METRIC_REFUSED: derived                    |
       | no minimum of points                 | minimumPoints             | 0                  | METRIC_REFUSED: minimumPoints              |
       | half a day to look back              | lookBackDays              | 0.5                | METRIC_REFUSED: lookBackDays               |
-      | an unbounded breach                  | diagnoses.perBreach       | 0                  | METRIC_REFUSED: diagnoses.perBreach        |
       | another workflow to count            | diagnoses.workflow        | "watch.yml"        | METRIC_REFUSED: diagnoses.workflow         |
       | markup in the title                  | intent.title              | "A <b>title</b>"   | METRIC_REFUSED: intent.title               |
       | a title that opens with a mark       | intent.title              | "- title"          | METRIC_REFUSED: intent.title               |

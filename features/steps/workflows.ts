@@ -96,8 +96,9 @@ const CALLED: Record<string, readonly string[]> = {
   'gate-run.yml': [GATE_LANE_CALL],
   // The draft that reverts a commit (docs/design/journal/406.md), and the return to the version before (journal 422).
   'bands.yml': [PULL_REQUEST_CALL, RELEASE_CALL],
-  // The confirmation and the publication of what a scan found (docs/design/journal/421.md).
-  'codebase-scan.yml': ['./.github/workflows/codebase-scan-report.yml'],
+  // Each part of the scan, then the confirmation and the publication of what it found (docs/design/journal/421.md).
+  'codebase-scan.yml': ['./.github/workflows/codebase-scan-part.yml'],
+  'codebase-scan-part.yml': ['./.github/workflows/codebase-scan-report.yml'],
   // The trial of a version on a clean machine, before a deployment and after a return (docs/design/journal/422.md).
   'release.yml': [RELEASE_TRY_CALL],
   // The trial of the live version, the return the owner decides in a thread, and the lesson of it (journal 423).
@@ -1566,6 +1567,8 @@ const TREELESS: Record<string, string[]> = {
   'stage-delivery.yml': ['publish'],
   // One publishes the archives of the job before it, the other waits for the owner (docs/design/journal/422.md).
   'release.yml': ['publish', 'authorise'],
+  // Its name on the run is all it says: the part is read again (docs/design/journal/426.md).
+  'codebase-scan-part.yml': ['again'],
 };
 /**
  * The jobs that check out a tree to read it, for a model, for a script of the standard library of Python or for one of
@@ -1573,7 +1576,7 @@ const TREELESS: Record<string, string[]> = {
  */
 const READ_ONLY: Record<string, string[]> = {
   'bands.yml': ['diagnose', 'report', 'returned'],
-  'codebase-scan.yml': ['scan'],
+  'codebase-scan-part.yml': ['scan'],
   'codebase-scan-report.yml': ['validate', 'publish'],
   'release.yml': ['build'],
   'release-try.yml': ['install'],

@@ -37,7 +37,6 @@ jobs:
     # Empty unless one breach is due a diagnosis.
     outputs:
       breach: ${{ steps.detect.outputs.breach }}
-      attempt: ${{ github.run_attempt }}
       tools: ${{ steps.detect.outputs.tools }}
       alert: ${{ steps.detect.outputs.alert }}
       reading: ${{ steps.detect.outputs.reading }}
@@ -84,8 +83,8 @@ jobs:
   diagnose:
     name: Diagnose ${{ needs.detect.outputs.breach }}
     needs: detect
-    # A rerun of the failed jobs alone keeps the old outputs of `detect`: it would call the model without a new count.
-    if: needs.detect.outputs.breach != '' && needs.detect.outputs.attempt == github.run_attempt
+    # A rerun of the failed jobs alone keeps the outputs of `detect`: it asks again about the breach nobody answered.
+    if: needs.detect.outputs.breach != ''
     runs-on: ubuntu-24.04
     # source: operational cap; it also bounds the cost of one call.
     timeout-minutes: 20
@@ -179,6 +178,10 @@ jobs:
             --allowedTools "${{ needs.detect.outputs.tools }}"
             --model "${{ steps.model.outputs.name }}"
             --json-schema '${{ steps.schema.outputs.json }}'
+      # One fixed word in the public log, never the trace: claude-retry.yml reads it (.github/claude/failure.py).
+      - name: Say why the session failed
+        if: failure() && steps.diagnosis.outcome == 'failure'
+        run: python3 -I .github/claude/failure.py
 
   # No model, no secret and no permission to write: the answer is checked, quoted in the form of the Plan, and left with
   # this run under the name Maintain gives its intents.

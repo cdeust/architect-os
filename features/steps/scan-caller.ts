@@ -1,25 +1,67 @@
 import assert from 'node:assert/strict';
 
-/** Who starts the recurring scan, and the one way a finding travels (docs/design/journal/421.md); and its broken copies. */
+/**
+ * Who starts the recurring scan, and the one way a finding travels (docs/design/journal/421.md and 426.md); and the
+ * broken copies of its three files: the choice of the parts, the reading of one, the publication of what it found.
+ */
 
 interface Job {
   name?: string;
   if?: string;
   needs?: string | string[];
   outputs?: Record<string, string>;
+  permissions?: unknown;
+  concurrency?: unknown;
   secrets?: unknown;
+  steps?: { name?: string; id?: string; if?: string; run?: string; uses?: string; env?: unknown }[];
 }
 interface Document {
   on: Record<string, unknown>;
+  concurrency?: unknown;
   jobs: Record<string, Job>;
 }
 export const SCAN = 'codebase-scan.yml';
+export const SCAN_PART = 'codebase-scan-part.yml';
 export const SCAN_REPORT = 'codebase-scan-report.yml';
-export const SCAN_REPORT_CALL = `./.github/workflows/${SCAN_REPORT}`;
-/** The answer of the model that names the flaws. The repository is public, so the logs of its runs are. */
-const ANSWER = 'steps.scan.outputs.structured_output';
+/** The step of the choice that a rerun of all the jobs has more than the first attempt. */
+export const OLD_COMMIT = 'Refuse to read again a commit main has left';
+export const callOf = (file: string): string => `./.github/workflows/${file}`;
+/** What names the flaws. The repository is public, so the logs of its runs are. */
+const ANSWER = 'steps.pack.outputs.candidates';
 const CANDIDATES = '${{ needs.scan.outputs.candidates }}';
 const TOKEN = '${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}';
+/** What the caller gives: the part, its area, and the artifact that lists the paths of both. */
+const INPUTS = {
+  part: { type: 'string', required: true },
+  area: { type: 'string', required: true },
+  list: { type: 'string', required: true },
+};
+const PASSED = { part: '${{ inputs.part }}', area: '${{ inputs.area }}', list: '${{ inputs.list }}' };
+const fromScan = (main: string): string =>
+  `${main} && github.workflow_ref == 'cdeust/architect-os/.github/workflows/${SCAN}@refs/heads/main'`;
+
+const READ = "steps.due.outputs.read == 'true'";
+/**
+ * GitHub starts a run again for 30 days, without the job that chose the part. So each job of a model first asks whether
+ * another run read the part since, reads nothing then, and says so to the job after it. No condition skips the question.
+ */
+function assertAdmitted(job: Job): void {
+  const steps = job.steps ?? [];
+  assert.equal(job.outputs?.['read'], '${{ steps.due.outputs.read }}');
+  const asks = steps.findIndex(({ id }) => id === 'due');
+  const model = steps.findIndex(({ uses }) => uses?.startsWith('anthropics/') === true);
+  assert.ok(asks !== -1 && asks < model, 'the model is asked before the question is');
+  const { name: _, id: __, ...asked } = steps[asks]!;
+  assert.deepEqual(asked, {
+    env: {
+      GH_TOKEN: '${{ github.token }}',
+      PARTS: '${{ runner.temp }}/scan/scan-parts.json',
+      PART: '${{ inputs.part }}',
+    },
+    run: 'python3 -I .github/claude-scan/report.py admit',
+  });
+  assert.ok(steps[model]!.if?.startsWith(`${READ} && `), 'the model is asked whatever the answer is');
+}
 
 /** Every expression of the document: between its markers in any text, and the whole of a condition. */
 function expressions(value: unknown, key = ''): string[] {
@@ -31,52 +73,99 @@ function expressions(value: unknown, key = ''): string[] {
 }
 /** Those that read the job or the step that found the flaws, or a whole context that holds them. */
 const naming = (doc: Document): string[] =>
-  expressions(doc).filter((text) => /\b(?:needs|steps)\b\s*(?:\.\s*scan\b|(?!\s*\.))/i.test(text));
+  expressions(doc).filter((text) => /\b(?:needs|steps)\b\s*(?:\.\s*(?:scan|pack)\b|(?!\s*\.))/i.test(text));
 
-/**
- * From main alone, by its schedule or by hand. The answer is named twice: as the output of its job and as the secret
- * given to the called workflow; nowhere in an `if`, an `env`, a `with` or a command of this file.
- */
+/** From main alone, by its schedule or by hand; every part that is due, side by side, each by the same called file. */
 export function checkScanCaller(doc: Document, main: string): void {
   assert.deepEqual(Object.keys(doc.on).sort(), ['schedule', 'workflow_dispatch']);
   assert.equal(doc.on['workflow_dispatch'], null, 'a run by hand takes no input');
-  const { select, ...others } = doc.jobs;
-  assert.equal(select?.if, main, 'the choice of the area runs elsewhere than on main');
-  assert.equal(select?.outputs?.['attempt'], '${{ github.run_attempt }}');
+  const { select, part, ...others } = doc.jobs;
+  assert.deepEqual(others, {}, 'the scan holds another job');
+  assert.equal(select?.if, main, 'the choice of the parts runs elsewhere than on main');
+  const old = select.steps?.find(({ name }) => name === OLD_COMMIT);
+  assert.equal(old?.if, 'github.run_attempt > 1', 'a rerun may read a commit main has left');
+  // The list belongs to the attempt that made it: a rerun of the failed parts alone reads the one they were given.
+  assert.deepEqual(select.outputs, {
+    parts: '${{ steps.select.outputs.parts }}',
+    list: 'scan-parts-${{ github.run_attempt }}',
+  });
   assert.deepEqual(
-    Object.entries(others).map(([id, job]) => [id, [job.needs].flat(), job.if]),
-    [
-      [
-        'scan',
-        ['select'],
-        "needs.select.outputs.area != '' && needs.select.outputs.attempt == github.run_attempt",
-      ],
-      ['report', ['select', 'scan'], "needs.scan.result == 'success'"],
-      [
-        'hold',
-        ['select', 'report'],
-        "needs.report.outputs.alerts != '' && needs.report.outputs.alerts != '[]'",
-      ],
-    ],
+    { ...part },
+    {
+      name: '${{ matrix.part.name }}',
+      needs: 'select',
+      if: "needs.select.outputs.parts != '[]'",
+      // No `max-parallel`: the parts run side by side, so that a run lasts what one part does.
+      strategy: {
+        'fail-fast': false,
+        matrix: { part: '${{ fromJSON(needs.select.outputs.parts) }}' },
+      },
+      permissions: { actions: 'read', contents: 'read', 'security-events': 'write' },
+      uses: callOf(SCAN_PART),
+      with: {
+        part: '${{ matrix.part.name }}',
+        area: '${{ matrix.part.area }}',
+        list: '${{ needs.select.outputs.list }}',
+      },
+      secrets: { CLAUDE_CODE_OAUTH_TOKEN: TOKEN },
+    },
   );
-  const { report } = doc.jobs;
+  delete part!.secrets;
+}
+
+/**
+ * Started by the scan of main alone. What names the flaws is named twice: as the output of its job and as the secret
+ * given to the called file; nowhere in an `if`, an `env`, a `with` or a command of this one.
+ */
+export function checkScanPart(doc: Document, main: string): void {
+  assert.deepEqual(doc.on, {
+    workflow_call: { inputs: INPUTS, secrets: { CLAUDE_CODE_OAUTH_TOKEN: { required: true } } },
+  });
+  const { scan, report, again, hold, ...others } = doc.jobs;
+  assert.deepEqual(others, {}, 'the part holds another job');
+  assert.equal(scan?.if, fromScan(main), 'another workflow may ask for the reading of a part');
+  assertAdmitted(scan);
+  assert.deepEqual(scan.outputs, {
+    read: '${{ steps.due.outputs.read }}',
+    candidates: `\${{ ${ANSWER} }}`,
+    left: '${{ steps.pack.outputs.left }}',
+  });
   assert.deepEqual(
     { ...report },
     {
-      name: 'Report ${{ needs.select.outputs.area }}',
-      needs: ['select', 'scan'],
-      if: "needs.scan.result == 'success'",
-      permissions: { contents: 'read', 'security-events': 'write' },
-      uses: SCAN_REPORT_CALL,
-      with: { area: '${{ needs.select.outputs.area }}', files: '${{ needs.select.outputs.files }}' },
+      name: 'Report',
+      needs: 'scan',
+      if: "needs.scan.outputs.read == 'true'",
+      permissions: { actions: 'read', contents: 'read', 'security-events': 'write' },
+      uses: callOf(SCAN_REPORT),
+      with: PASSED,
       secrets: { CANDIDATES, CLAUDE_CODE_OAUTH_TOKEN: TOKEN },
     },
   );
   assert.deepEqual(
+    [again?.needs, again?.if, again?.permissions],
+    [['scan', 'report'], "needs.scan.outputs.left == 'true' || needs.report.outputs.again == 'true'", {}],
+  );
+  // Empty when nothing was published.
+  assert.deepEqual(
+    [hold?.needs, hold?.if],
+    ['report', "needs.report.outputs.alerts != '' && needs.report.outputs.alerts != '[]'"],
+  );
+  assert.deepEqual(
     naming(doc),
-    [ANSWER, "needs.scan.result == 'success'", 'needs.scan.outputs.candidates'],
+    // How the session ended, and the path of the file the action wrote, for the step that packs it, are no text of it.
+    [
+      ANSWER,
+      'steps.pack.outputs.left',
+      "failure() && steps.scan.outcome == 'failure'",
+      'steps.scan.outputs.execution_file',
+      report!.if,
+      'needs.scan.outputs.candidates',
+      again!.if,
+    ],
     'a finding travels another way than the masked one',
   );
+  delete (doc.on['workflow_call'] as Record<string, unknown>)['secrets'];
   delete report!.secrets;
 }
 
@@ -87,53 +176,85 @@ export function checkScanCaller(doc: Document, main: string): void {
 export function checkScanReport(doc: Document, main: string): void {
   assert.deepEqual(doc.on, {
     workflow_call: {
-      inputs: { area: { type: 'string', required: true }, files: { type: 'string', required: true } },
+      inputs: INPUTS,
       secrets: { CANDIDATES: { required: true }, CLAUDE_CODE_OAUTH_TOKEN: { required: true } },
       outputs: {
         alerts: {
           description: 'The numbers of the new alerts, as a JSON list',
           value: '${{ jobs.publish.outputs.alerts }}',
         },
+        again: {
+          description: 'Whether the part has to be read again, true or false',
+          value: '${{ jobs.publish.outputs.again }}',
+        },
       },
     },
   });
   const { validate, publish, ...others } = doc.jobs;
   assert.deepEqual(others, {}, 'the report holds another job');
-  assert.equal(
-    validate?.if,
-    `${main} && github.workflow_ref == 'cdeust/architect-os/.github/workflows/${SCAN}@refs/heads/main'`,
-    'another workflow may ask for the report',
-  );
+  assert.equal(validate?.if, fromScan(main), 'another workflow may ask for the report');
   assert.deepEqual([validate.name, publish?.name, publish?.needs], ['Validate', 'Publish', 'validate']);
-  assert.deepEqual(validate.outputs, { verdicts: '${{ steps.validation.outputs.structured_output }}' });
-  assert.deepEqual(publish?.outputs, { alerts: '${{ steps.publish.outputs.alerts }}' });
+  assertAdmitted(validate);
+  assert.deepEqual(validate.outputs, {
+    read: '${{ steps.due.outputs.read }}',
+    verdicts: '${{ steps.judge.outputs.verdicts }}',
+  });
+  assert.equal(publish?.if, "needs.validate.outputs.read == 'true'");
+  assert.deepEqual(publish?.outputs, {
+    alerts: '${{ steps.publish.outputs.alerts }}',
+    again: '${{ steps.publish.outputs.again }}',
+  });
+  // Two parts of an area write the same analysis: one after the other, and none of those that wait is dropped.
+  assert.deepEqual(publish.concurrency, {
+    group: 'codebase-scan-publish-${{ inputs.area }}',
+    'cancel-in-progress': false,
+    queue: 'max',
+  });
   // Held above to the letter: what is left names the subscription in the job of the model alone.
   delete (doc.on['workflow_call'] as Record<string, unknown>)['secrets'];
 }
+
+/** The check of each file of the scan, by its name. */
+export const SCAN_CHECKS: Record<string, (doc: Document, main: string) => void> = {
+  [SCAN]: checkScanCaller,
+  [SCAN_PART]: checkScanPart,
+  [SCAN_REPORT]: checkScanReport,
+};
 
 const at = (yaml: string, find: string, replace: string): string => {
   assert.ok(yaml.includes(find), `the committed file no longer has: ${find}`);
   return yaml.replace(find, () => replace);
 };
-const HOLD_ENV = '          AREA: ${{ needs.select.outputs.area }}\n';
+const HOLD_ENV = '          ALERTS: ${{ needs.report.outputs.alerts }}\n';
+const PART_INPUT = '    with:\n      part: ${{ inputs.part }}\n';
 
 export const SCAN_BREAKS: Record<string, (yaml: string) => string> = {
   'that scans another branch': (yaml) => at(yaml, " && github.ref == 'refs/heads/main'", ''),
-  'that scans when no area is due': (yaml) => at(yaml, "needs.select.outputs.area != '' && ", ''),
-  'that scans again when its failed jobs alone are run again': (yaml) =>
-    at(yaml, ' && needs.select.outputs.attempt == github.run_attempt', ''),
+  'that scans when no part is due': (yaml) => at(yaml, "    if: needs.select.outputs.parts != '[]'\n", ''),
+  'that reads the parts one after the other': (yaml) =>
+    at(yaml, '      fail-fast: false\n', '      fail-fast: false\n      max-parallel: 1\n'),
+  'whose failed part stops the others': (yaml) => at(yaml, '      fail-fast: false\n', ''),
+  'whose rerun of one part reads the list of another attempt': (yaml) =>
+    at(yaml, 'list: scan-parts-${{ github.run_attempt }}', 'list: scan-parts'),
+  'whose rerun of all its jobs may read an old commit': (yaml) =>
+    at(yaml, 'if: github.run_attempt > 1', 'if: github.run_attempt > 2'),
+  'that asks the model again though another run read the part': (yaml) =>
+    at(yaml, `          ${READ}\n          && steps`, '          steps'),
+  'that may leave out the question whether another run read the part': (yaml) =>
+    at(yaml, '        id: due\n', '        id: due\n        if: github.run_attempt > 1\n'),
+  'that publishes without a verdict': (yaml) =>
+    at(yaml, "    if: needs.validate.outputs.read == 'true'\n", ''),
+  'that holds an intent when nothing was published': (yaml) =>
+    at(yaml, "needs.report.outputs.alerts != '' && ", ''),
   'that puts the findings in the environment of a step': (yaml) =>
     at(yaml, HOLD_ENV, `${HOLD_ENV}          FOUND: \${{ needs.scan.outputs.candidates }}\n`),
   'that puts every output of the scan in the environment of a step': (yaml) =>
     at(yaml, HOLD_ENV, `${HOLD_ENV}          FOUND: \${{ toJSON(needs.scan.outputs) }}\n`),
   'that decides a job on the findings': (yaml) =>
-    at(yaml, "if: needs.scan.result == 'success'", "if: needs.scan.outputs.candidates != ''"),
+    at(yaml, "if: needs.scan.outputs.left == 'true'", "if: needs.scan.outputs.candidates != ''"),
   'that gives the findings as an input': (yaml) =>
-    at(
-      yaml,
-      '      area: ${{ needs.select.outputs.area }}\n      files',
-      '      area: ${{ needs.scan.outputs.candidates }}\n      files',
-    ),
+    at(yaml, PART_INPUT, PART_INPUT.replace('inputs.part', 'needs.scan.outputs.candidates')),
+  'that forgets what a pass left out': (yaml) => at(yaml, "needs.scan.outputs.left == 'true' || ", ''),
   'that any workflow of main may ask for': (yaml) =>
     at(
       yaml,
@@ -141,7 +262,10 @@ export const SCAN_BREAKS: Record<string, (yaml: string) => string> = {
       '',
     ),
   'whose verdicts leave with the findings': (yaml) =>
-    at(yaml, 'steps.validation.outputs.structured_output', 'secrets.CANDIDATES'),
+    at(yaml, 'steps.judge.outputs.verdicts', 'secrets.CANDIDATES'),
+  'that publishes two parts of an area at once': (yaml) =>
+    at(yaml, '-publish-${{ inputs.area }}', '-publish-${{ inputs.part }}'),
+  'that drops a part that waits to be published': (yaml) => at(yaml, '      queue: max\n', ''),
   'that takes the findings as an input': (yaml) =>
     at(
       yaml,

@@ -14,11 +14,12 @@ Feature: GitHub workflows
       | file                       |
       | bands.yml                  |
       | codebase-scan.yml          |
+      | codebase-scan-part.yml     |
       | codebase-scan-report.yml   |
       | bench-sandbox.yml          |
       | broker-live.yml            |
       | claude-review.yml          |
-      | claude-review-retry.yml    |
+      | claude-retry.yml           |
       | claude-security-review.yml |
       | claude.yml                 |
       | delivery-witness.yml       |
@@ -588,6 +589,7 @@ Feature: GitHub workflows
       | broker-live.yml   |
       | bands.yml         |
       | codebase-scan.yml |
+      | codebase-scan-part.yml |
       | codebase-scan-report.yml |
       | release.yml       |
       | release-try.yml   |

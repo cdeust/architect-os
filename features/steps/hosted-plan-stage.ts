@@ -170,18 +170,10 @@ async function exercise(world: PlanningWorld, trial?: string, code?: string) {
     assert.deepEqual(reads.slice().sort(), [page, handoff, receipt, intent].sort());
     assert.deepEqual(turns, [drafter.model, reviewer.model]);
     await assert.rejects(
-      generateHostedPlan(
-        { ...options, policy: Buffer.concat([policy, Buffer.from('\n')]) },
-        'resume_projection',
-      ),
+      generateHostedPlan({ ...options, policy: Buffer.concat([policy, Buffer.from('\n')]) }, 'resume'),
       { message: 'SPEC_RUN_JOURNAL_MISMATCH' },
     );
-    const {
-      files,
-      run_id,
-      transport_run_id,
-      step: returned,
-    } = await generateHostedPlan(options, 'resume_projection');
+    const { files, run_id, transport_run_id, step: returned } = await generateHostedPlan(options, 'resume');
     assert.equal(run_id, result.run_id);
     assert.equal(transport_run_id, 'run_fixture_native');
     assert.equal(returned, step);

@@ -31,6 +31,7 @@ const series = (text: string): Point[] =>
         failures: Array.from({ length: refused }, () => ({
           ...commit,
           attempt: 1,
+          startedAt: '',
           completedAt: '',
           first: false,
         })),
@@ -101,6 +102,7 @@ const jobsOf = (text: string): GateJob[] =>
           attempt: 1,
           conclusion: conclusion!,
           runner: Number(runner),
+          startedAt: `${FIRST}T00:00:00Z`,
           completedAt: runner === '0' ? null : `${FIRST}T0${runner}:00:00Z`,
           steps: steps!
             .split(',')

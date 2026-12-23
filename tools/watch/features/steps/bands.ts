@@ -24,6 +24,7 @@ import {
   logOf,
   outputsOf,
   newScene,
+  nextRun,
   judge,
   replaceDay,
   edit,
@@ -50,7 +51,7 @@ Given('on {string} the gate also had these runs:', function (day: string, table:
   const scene = sceneOf(this);
   table.hashes().forEach(({ commit, conclusions, what }, hour) => {
     const ended = conclusions!.split(' ').map((word) => (word === 'null' ? null : word));
-    const id = String(scene.runs.length + 1);
+    const id = nextRun(scene);
     const made = heldRun(id, 'gate-push.yml', `${day}T${String(hour).padStart(2, '0')}:00:00Z`, ended, {
       sha: shaOf(commit!),
     });
@@ -148,14 +149,6 @@ Then('it outputs the breach {string} with the tools {string}', function (breach:
   assert.deepEqual(rest, { breach, tools });
   assert.equal(parseAlert(alert!).breach, breach);
 });
-Then('it outputs the alert {string} and no breach to diagnose', function (breach: string) {
-  const { alert, reading, ...rest } = outputsOf(sceneOf(this));
-  assert.deepEqual(
-    [parseAlert(alert!).breach, JSON.parse(reading!), rest],
-    [breach, parseAlert(alert!).reading, {}],
-  );
-});
-
 Then(
   'its alert lists the {int} refused runs and the {int} commits of the day, and is read back',
   function (refused: number, judged: number) {
@@ -205,6 +198,7 @@ function attemptOf(breach: string, day: string, attempt: number, model: Ended, h
     attempt,
     conclusion,
     runner: 7,
+    startedAt: `${day}T0${4 + attempt}:${minute}:00Z`,
     completedAt: conclusion === null ? null : `${day}T0${5 + attempt}:${minute}:00Z`,
     steps,
   });
@@ -253,7 +247,7 @@ Given(
     for (const call of calls.split(' ').filter((entry) => entry !== '')) {
       const [breach, outcome, day] = call.split(':') as [string, string, string];
       scene.runs.push(
-        heldRun(String(scene.runs.length + 1), 'bands.yml', `2026-03-${day}T05:43:00Z`, ['success'], {
+        heldRun(nextRun(scene), 'bands.yml', `2026-03-${day}T05:43:00Z`, ['success'], {
           ...origin,
           jobs: CALLS[outcome]!(PREFIX + breach, `2026-03-${day}`),
         }),
@@ -282,8 +276,7 @@ Then('it exits {int} and chose {string} after counting {int} calls', function (c
       jobs.some((job) => job.name === `Hold ${of}` && job.conclusion === 'success'),
     );
   }
-  const spent = `::error title=Control bands::budget spent, no diagnosis of ${line['breach']}\n`;
-  assert.equal(scene.err, code === 1 ? spent : '');
+  assert.equal(scene.err, '');
   assert.equal(outputsOf(scene)['breach'], line['choice'] === 'diagnose' ? line['breach'] : undefined);
 });
 

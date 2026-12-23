@@ -23,11 +23,13 @@ Feature: A hosted Define starts only for a new proposal
       | spec  | missing grounding      | SPEC_GROUNDING_INVALID  |
       | plan  | missing grounding      | SPEC_GROUNDING_INVALID  |
       | spec  | a moving reference     | SPEC_DECISION_INVALID   |
-      | spec  | a partial rerun        | SPEC_ATTEMPT_MISMATCH   |
+      | spec  | a rerun by a program, whose sessions are lost | SPEC_ATTEMPT_MISMATCH |
+      | spec  | a rerun GitHub cannot explain | STAGE_HISTORY_UNREAD |
       | spec  | an existing proposal   | SPEC_PROPOSAL_EXISTS    |
       | spec  | an unreadable proposal | SPEC_GENERATION_FAILED  |
       | plan  | an existing proposal   | SPEC_PROPOSAL_EXISTS    |
-      | plan  | a partial rerun        | SPEC_ATTEMPT_MISMATCH   |
+      | plan  | a rerun by a program, whose sessions are lost | SPEC_ATTEMPT_MISMATCH |
+      | plan  | a rerun GitHub cannot explain | STAGE_HISTORY_UNREAD |
       | plan  | a moving reference     | SPEC_DECISION_INVALID   |
       | plan  | an unreadable proposal | SPEC_GENERATION_FAILED  |
       | build | an existing proposal   | SPEC_DECISION_INVALID   |
@@ -39,12 +41,19 @@ Feature: A hosted Define starts only for a new proposal
 
     Examples:
       | fault                | refusal                   |
-      | rate limit           | 429 rate_limit_error      |
       | account              | 400 invalid_request_error |
       | expired subscription | 401 authentication_error  |
-      | overload             | 529 overloaded_error      |
       | another model        | none                      |
       | cut session          | none                      |
+
+  # journal 426: the retry of the CI reads the word, and runs the job again on another runner
+  Scenario Outline: The job the model did not answer keeps its session, and the job run again goes on from it: <fault>
+    Then a job stopped by "<fault>" keeps its session with "<refusal>", and the job run again ends it by one turn
+
+    Examples:
+      | fault      | refusal              |
+      | rate limit | 429 rate_limit_error |
+      | overload   | 529 overloaded_error |
 
   # The flag is read by Claude Code, so the pinned program answers: the one the launcher selects, before a local server
   # that refuses its request, with the settings of the reviewer profile and no credential.
@@ -56,9 +65,10 @@ Feature: A hosted Define starts only for a new proposal
       | spec.json   | none             |
       | review.json | Bash, Edit, Read |
 
-  # journal 425: 17 turns for a Define its review accepts, and 15 more for each of the two repairs of the producer
-  Scenario: The launcher reserves the turns of a Define that its producer repairs twice
-    Then the planning roles of the launcher share one account of at least 47 turns
+  # journal 426: the sections and the claims of a document decide its turns, and the machine is the one bound
+  Scenario: The launcher counts no turn, and its sessions end before GitHub takes the machine back
+    Then the planning roles of the launcher share one account, with no quota and no cap of verdicts
+    And the sessions of the launcher end a quarter of an hour before the six hours of a job
 
   Scenario Outline: Only a reviewed result can proceed and no private text enters a public log
     Then the hosted Define outcome "<case>" emits only "<code>" and "<categories>"

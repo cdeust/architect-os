@@ -63,6 +63,7 @@ Then('the pinned planning server sees the intended request {string}', async (pan
         ...p.config.reviewer,
         route: { provider: 'anthropic', model: 'fixture-panel' },
       };
+    if (panel === 'without a cap of verdicts') delete p.config.verdict_cap;
     await withPlanningSpec(process.execPath, p.root, p.home, p.temporary, p.config, async (call) => {
       for (const sequence of [1, 2]) {
         const args = { sequence };
@@ -78,7 +79,7 @@ Then('the pinned planning server sees the intended request {string}', async (pan
           skill: join(p.root, 'packages/skill/skill-config.json'),
           drafter: 'openai/fixture-author',
           reviewer: 'google/fixture-reviewer',
-          verdict_cap: '30',
+          ...(panel === 'without a cap of verdicts' ? {} : { verdict_cap: '30' }),
           ...(panel === 'with panel' ? { panel: 'anthropic/fixture-panel' } : {}),
         });
       }
@@ -501,7 +502,8 @@ async function exerciseHosted(context: PlanningWorld, change?: string, code?: st
       },
     };
     const session = change === 'unsafe session' ? '../other' : 'startup-check';
-    const run = () => runHostedDefine(process.execPath, p.root, session, decision, reader, p.config, model);
+    const run = (mode: 'start' | 'resume' = 'start') =>
+      runHostedDefine(process.execPath, p.root, session, decision, reader, p.config, model, mode);
     if (code) {
       const observed = await run().catch((error: unknown) => error);
       assert.ok(observed instanceof Error);
@@ -512,6 +514,8 @@ async function exerciseHosted(context: PlanningWorld, change?: string, code?: st
       if (code === 'SPEC_DECISION_INVALID') assert.deepEqual(reads, []);
       return;
     }
+    await assert.rejects(run('resume'), { message: 'SPEC_RUN_JOURNAL_MISMATCH' });
+    reads.length = 0;
     const outcome = await run().catch((error: unknown) => error);
     assert.deepEqual(outcome, {
       status: 'needs_attention',

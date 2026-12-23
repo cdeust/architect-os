@@ -20,10 +20,11 @@ export interface Job {
 
 export function assertSpecJob(job: Job, decision: Job) {
   const steps = job.steps!;
-  assert.equal(steps.length, 11);
-  const generate = steps[7]!;
-  const seal = steps[8]!;
-  const upload = steps[9]!;
+  assert.equal(steps.length, 13);
+  const restore = steps[7]!;
+  const generate = steps[8]!;
+  const seal = steps[9]!;
+  const upload = steps[10]!;
   const name = '${{ needs.decide.outputs.step_name }}';
   const sha = '${{ needs.decide.outputs.execution_sha }}';
   assert.deepEqual(job, {
@@ -32,8 +33,7 @@ export function assertSpecJob(job: Job, decision: Job) {
     if: "${{ !cancelled() && needs.decide.result == 'success' && (needs.decide.outputs.stage == 'spec' || needs.decide.outputs.stage == 'plan') && needs.decide.outputs.step_name != '' }}",
     'runs-on': 'ubuntu-24.04',
     environment: 'claude-bot',
-    'timeout-minutes': 90,
-    permissions: { contents: 'read' },
+    permissions: { contents: 'read', actions: 'read' },
     outputs: {
       artifact_id: '${{ steps.upload.outputs.artifact-id }}',
       files_sha256: '${{ steps.seal.outputs.files_sha256 }}',
@@ -61,6 +61,18 @@ export function assertSpecJob(job: Job, decision: Job) {
   assert.deepEqual(steps[6], {
     name: 'Read the pinned non-interactive producer',
     run: './aos -- node --import tsx scripts/provision-spec.mjs',
+  });
+  // Only a later attempt has a session to read, and an attempt that kept none leaves the choice to the launcher (§426).
+  assert.match(restore.uses!, /^actions\/download-artifact@[0-9a-f]{40}$/);
+  assert.deepEqual(restore, {
+    name: 'Read the session an earlier attempt kept',
+    if: 'needs.decide.outputs.stage_attempt != github.run_attempt',
+    'continue-on-error': true,
+    uses: restore.uses,
+    with: {
+      name: 'paused-${{ needs.decide.outputs.stage }}',
+      path: '${{ runner.temp }}/paused-session',
+    },
   });
   assert.deepEqual(generate, {
     name: 'Generate the reviewed package from the accepted merge',
@@ -106,14 +118,28 @@ export function assertSpecJob(job: Job, decision: Job) {
       'if-no-files-found': 'error',
     },
   });
+  assert.deepEqual(steps[11], {
+    name: 'Keep the session that waits for the model',
+    if: 'failure()',
+    uses: upload.uses,
+    with: {
+      name: 'paused-${{ needs.decide.outputs.stage }}',
+      path: '${{ runner.temp }}/pause/',
+      'include-hidden-files': true,
+      overwrite: true,
+      'retention-days': 30,
+      'if-no-files-found': 'ignore',
+    },
+  });
   // A separate name: the publisher asks for the reviewed package by its own, so a refused text cannot be published.
-  assert.deepEqual(steps[10], {
+  assert.deepEqual(steps[12], {
     name: 'Keep the refused text and the reasons of its reviews',
     if: 'failure()',
     uses: upload.uses,
     with: {
       name: 'refused-${{ needs.decide.outputs.stage }}-' + name + '-' + sha,
       path: '${{ runner.temp }}/refused-${{ needs.decide.outputs.stage }}/',
+      overwrite: true,
       'if-no-files-found': 'ignore',
     },
   });

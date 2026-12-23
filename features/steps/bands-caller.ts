@@ -11,8 +11,8 @@ interface Job {
 /** The return to the version before (docs/design/journal/422.md): never a deployment, and only from the commit named. */
 export const RELEASE_CALL = './.github/workflows/release.yml';
 export const PULL_REQUEST_CALL = './.github/workflows/pull-request-delivery.yml';
-/** A breach due a diagnosis, chosen by a count made in this very attempt of the run. */
-const DUE = "needs.detect.outputs.breach != '' && needs.detect.outputs.attempt == github.run_attempt";
+/** A breach due a diagnosis. GitHub runs this job again alone when it failed, never when it answered. */
+const DUE = "needs.detect.outputs.breach != ''";
 
 /**
  * The control bands: from main alone, by its schedule or by hand, and every job after the detection, whose condition
@@ -29,7 +29,6 @@ export function checkBandsCaller(
   assert.equal(events['workflow_dispatch'], null, 'a run by hand takes no input');
   const { detect, ...others } = jobs;
   const { propose, rollback } = jobs;
-  assert.deepEqual(detect?.outputs?.['attempt'], '${{ github.run_attempt }}');
   assert.equal(detect?.if, main, 'the detection runs elsewhere than on main');
   assert.deepEqual(
     Object.entries(others).map(([id, job]) => [id, [job.needs].flat(), job.if]),
@@ -93,8 +92,8 @@ export const BANDS_BREAKS: Record<string, (yaml: string) => string> = {
       'KEY: ${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}',
     ),
   'that runs on another branch': (yaml) => at(yaml, " && github.ref == 'refs/heads/main'", ''),
-  'that asks the model again when its failed jobs alone are run again': (yaml) =>
-    at(yaml, ' && needs.detect.outputs.attempt == github.run_attempt', ''),
+  'that never asks again about a breach the model did not answer': (yaml) =>
+    at(yaml, `    if: ${DUE}\n`, `    if: ${DUE} && github.run_attempt == 1\n`),
   'that diagnoses without a breach': (yaml) => at(yaml, `    if: ${DUE}\n`, '    if: always()\n'),
   'whose diagnosis names another environment': (yaml) =>
     at(yaml, '    environment: claude-bot\n', '    environment: delivery\n'),

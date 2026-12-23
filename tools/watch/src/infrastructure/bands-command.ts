@@ -1,6 +1,6 @@
 // The commands of the control bands (journal, §406): the detection, replayed by anyone or run by `bands.yml`; the
-// job that holds the intent; and the record of the owner's triage. Exit codes: 0 done, 1 the owner must look (a flat
-// baseline the rate left, a budget spent with a breach waiting), 2 a refusal by name.
+// job that holds the intent; and the record of the owner's triage. Exit codes: 0 done, 1 the owner must look (the rate
+// left a flat baseline), 2 a refusal by name.
 import { alertOf, holdDiagnosis } from '../application/diagnosis.js';
 import {
   decide,
@@ -130,13 +130,7 @@ export async function detectJob(host: BandsHost, ci: CiRuns, output: Outputs): P
   const choice = await decide(run, found.breaches, ledger);
   if (choice.kind === 'nothing-due') return code;
   const alert = alertOf(run.metric, choice.band, choice.breach);
-  // The thread says a breach nobody is asked about too: `breach` alone starts the model.
-  output({ alert: JSON.stringify(alert) });
-  if (choice.kind === 'budget-spent') {
-    host.warn(`::error title=Control bands::budget spent, no diagnosis of ${choice.breach.id}\n`);
-    return 1;
-  }
-  output({ breach: alert.breach, tools: choice.band.tools });
+  output({ alert: JSON.stringify(alert), breach: alert.breach, tools: choice.band.tools });
   return code;
 }
 

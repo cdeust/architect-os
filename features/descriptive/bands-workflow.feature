@@ -7,7 +7,7 @@ Feature: the hosted part of the control bands
   review-from-main.feature and subprocess-token.feature.
 
   Scenario: the workflow and the detection name the same jobs, the same step, the same tools and the same queue
-    The budget counts the calls of the model by these names: a job renamed on one side alone would be counted as none.
+    The calls of the model are counted by these names: a job renamed on one side alone would be counted as none.
     Then the control bands and their workflow agree on every name they share
 
   Scenario Outline: a workflow of the control bands with <change> no longer agrees with the detection

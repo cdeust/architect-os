@@ -1,29 +1,22 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, dirname, join } from 'node:path';
-import { gunzipSync } from 'node:zlib';
+import { join } from 'node:path';
 import { parse } from 'yaml';
-import { SCAN, SCAN_STEP, publishedBy } from '../../tools/watch/src/application/scan.js';
-import type { ArchitectWorld } from '../support/world.js';
+import { AGAIN, PUBLISH, SCAN, SCAN_STEP } from '../../tools/watch/src/application/scan.js';
 import { filesOf } from '../../tools/watch/src/domain/scan.js';
-import { SCANS } from '../../tools/watch/src/infrastructure/scan-command.js';
+import { COMMITTED, PARTS, SCANS } from '../../tools/watch/src/infrastructure/scan-command.js';
 import { parseScans } from '../../tools/watch/src/infrastructure/scan-schema.js';
-import { Given, ROOT, Then, When, stored } from './helpers.js';
-import { SCAN as WORKFLOW, SCAN_REPORT } from './scan-caller.js';
+import { ROOT, Then } from './helpers.js';
+import { OLD_COMMIT, SCAN as WORKFLOW, SCAN_PART, SCAN_REPORT } from './scan-caller.js';
 
-/** The hosted part of the recurring scan (docs/design/journal/421.md): its two workflows and its script. */
+/**
+ * The hosted part of the recurring scan (docs/design/journal/421.md and 426.md): the names its three workflows share with
+ * the code that counts them, and the instructions its first session reads. Its script is in scan-report.ts.
+ */
 
-const SCRIPT = join(ROOT, '.github/claude-scan/report.py');
+const FOLDER = '.github/claude-scan';
 const committed = (file: string): string => readFileSync(join(ROOT, '.github/workflows', file), 'utf8');
 
 interface Step {
@@ -31,45 +24,112 @@ interface Step {
   if?: string;
   run?: string;
   uses?: string;
+  env?: Record<string, string>;
   with?: Record<string, unknown>;
 }
 interface Workflow {
   concurrency?: unknown;
   jobs: Record<string, { name?: string; steps?: Step[] }>;
 }
-const AREA = '${{ needs.select.outputs.area }}';
-const QUEUE = 'watch-intent-${{ github.run_id }}-${{ github.run_attempt }}';
+const QUEUE = 'watch-intent-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.part }}';
+const LIST = { name: '${{ inputs.list }}', path: '${{ runner.temp }}/scan' };
 const DEBUG = { name: 'Refuse a run with debug logging', if: "runner.debug == '1'", run: 'exit 1' };
 
-const entries = (steps: Step[] | undefined, entry: string): number =>
+type Steps = Step[] | undefined;
+const entries = (steps: Steps, entry: string): number =>
   (steps ?? []).filter((step) => step.run?.includes(`tools/watch/src/scan-hosted.ts ${entry}`)).length;
+/** The commands of the script a job runs, in their order. */
+const commands = (steps: Steps): string[] =>
+  (steps ?? []).flatMap(
+    ({ run }) => /^python3 -I \.github\/claude-scan\/report\.py (\w+)$/.exec(run ?? '')?.[1] ?? [],
+  );
+const artifacts = (steps: Steps, action: string): unknown[] =>
+  (steps ?? [])
+    .filter(({ uses }) => uses?.startsWith(`actions/${action}-artifact@`))
+    .map((step) => step.with);
 
-function assertAgrees(caller: string, called: string): void {
-  const { jobs, concurrency } = parse(caller) as Workflow;
-  const { validate, publish } = (parse(called) as Workflow).jobs;
-  // One run at a time: two of them would each pick the same area.
-  assert.deepEqual(concurrency, { group: 'codebase-scan', 'cancel-in-progress': false });
-  assert.equal(jobs['scan']?.name, SCAN + AREA);
-  const models = (jobs['scan']?.steps ?? []).filter((step) => step.uses?.startsWith('anthropics/') === true);
+type Texts = Record<string, string>;
+function assertAgrees(texts: Texts): void {
+  const [caller, part, report] = [WORKFLOW, SCAN_PART, SCAN_REPORT].map(
+    (file) => parse(texts[file]!) as Workflow,
+  ) as [Workflow, Workflow, Workflow];
+  const { select } = caller.jobs;
+  const { scan, again, hold } = part.jobs;
+  const { validate, publish } = report.jobs;
+  // One run at a time: two of them would each pick the same parts.
+  assert.deepEqual(caller.concurrency, { group: 'codebase-scan', 'cancel-in-progress': false });
+  // The name GitHub gives a job of a called workflow: that of the calling job, then its own.
+  const names = [scan?.name, `${part.jobs['report']?.name} / ${publish?.name}`, again?.name];
+  assert.deepEqual(names, [SCAN, PUBLISH, AGAIN]);
+  const models = (scan?.steps ?? []).filter((step) => step.uses?.startsWith('anthropics/') === true);
   assert.deepEqual(
     models.map(({ name }) => name),
     [SCAN_STEP],
   );
-  // The name GitHub gives a job of a called workflow: that of the calling job, then its own.
-  assert.equal(`${jobs['report']?.name} / ${publish?.name}`, publishedBy(AREA));
-  assert.deepEqual([entries(jobs['select']?.steps, 'select'), entries(jobs['hold']?.steps, 'hold')], [1, 1]);
-  const kept = (jobs['hold']?.steps ?? []).filter((step) =>
-    step.uses?.startsWith('actions/upload-artifact@'),
+  assert.deepEqual([entries(select?.steps, 'select'), entries(hold?.steps, 'hold')], [1, 1]);
+  const lists = (select?.steps ?? []).map(({ run }) => run ?? '').join('\n');
+  assert.ok(
+    lists.includes(`git ls-tree -r -l -z HEAD > "$ARCHITECT_OS_RUN_DIR/state/${COMMITTED}"`),
+    'the files',
+  );
+  assert.ok(
+    lists.includes(`"$ARCHITECT_OS_RUN_DIR/state/${PARTS}" >> "$GITHUB_OUTPUT"`),
+    'the list of the parts',
   );
   assert.deepEqual(
-    kept.map((step) => step.with?.['name']),
-    [QUEUE],
+    [...artifacts(select?.steps, 'upload'), ...artifacts(hold?.steps, 'upload')].map(
+      (given) => (given as Step).name,
+    ),
+    ['scan-parts-${{ github.run_attempt }}', QUEUE],
   );
-  for (const job of [jobs['scan'], validate, publish]) assert.deepEqual(job?.steps?.[0], DEBUG);
+  assert.deepEqual(
+    [scan, validate, publish].map((job) => artifacts(job?.steps, 'download')),
+    [[LIST], [LIST], [LIST]],
+  );
+  // What reads the list: `admit` twice, `prepare` and `publish`.
+  const reads = [scan, validate, publish]
+    .flatMap((job) => job?.steps ?? [])
+    .flatMap(({ env }) => env?.['PARTS'] ?? []);
+  assert.deepEqual(reads, Array<string>(4).fill(`${LIST.path}/${PARTS}`));
+  assert.deepEqual(
+    [scan, validate, publish].map((job) => commands(job?.steps)),
+    [['admit', 'prepare', 'pack'], ['admit', 'unpack', 'judge'], ['publish']],
+  );
+  for (const job of [scan, validate, publish]) assert.deepEqual(job?.steps?.[0], DEBUG);
 }
+const texts = (): Texts =>
+  Object.fromEntries([WORKFLOW, SCAN_PART, SCAN_REPORT].map((file) => [file, committed(file)]));
 
 Then('the workflows of the scan agree with its code on every name they share', function () {
-  assertAgrees(committed(WORKFLOW), committed(SCAN_REPORT));
+  assertAgrees(texts());
+});
+
+/** The step alone, in a repository whose remote is another one of this machine. */
+Then('a rerun of all the jobs of the scan is {} when main is {}', function (outcome: string, state: string) {
+  const root = mkdtempSync(join(tmpdir(), 'aos-scan-rerun-'));
+  this.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+  const git = (...args: string[]): string => {
+    const { status, stdout, stderr } = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+    assert.equal(status, 0, stderr);
+    return stdout.trim();
+  };
+  const commit = (): string => {
+    git('-c', 'user.name=a', '-c', 'user.email=a@b', 'commit', '-q', '--allow-empty', '-m', 'one more');
+    return git('rev-parse', 'HEAD');
+  };
+  git('init', '-q', '-b', state === 'not there' ? 'other' : 'main');
+  git('remote', 'add', 'origin', root);
+  const sha = commit();
+  if (state === 'at a later commit') commit();
+  const { select } = (parse(committed(WORKFLOW)) as Workflow).jobs;
+  const step = select?.steps?.find(({ name }) => name === OLD_COMMIT);
+  const { status, stdout } = spawnSync('bash', ['-e', '-c', step!.run!], {
+    cwd: root,
+    encoding: 'utf8',
+    env: { PATH: process.env['PATH'], GITHUB_SHA: sha },
+  });
+  assert.equal(status === 0 ? 'made' : 'refused', outcome);
+  assert.equal(stdout.startsWith('::error title=Old commit::'), state === 'at a later commit');
 });
 
 const REFUSAL = '      - name: Refuse a run with debug logging\n';
@@ -79,14 +139,21 @@ const last = (text: string, find: string, replace: string): string => {
 };
 /** The file changed, and the change: the first place that holds the text unless it says the last. */
 const CHANGES: Record<string, [string, string, string, 'last'?]> = {
-  'another name for the job of the model': [WORKFLOW, `name: ${SCAN}\${{`, 'name: Read ${{'],
-  'another name for the step of the model': [WORKFLOW, `name: ${SCAN_STEP}`, 'name: Ask Claude'],
-  'another name for the job that reports': [WORKFLOW, 'name: Report ${{', 'name: Publish ${{'],
+  'another name for the job of the model': [SCAN_PART, `name: ${SCAN}\n`, 'name: Read\n'],
+  'another name for the step of the model': [SCAN_PART, `name: ${SCAN_STEP}`, 'name: Ask Claude'],
+  'another name for the job that reports': [SCAN_PART, 'name: Report\n', 'name: Publish\n'],
   'another name for the job that publishes': [SCAN_REPORT, 'name: Publish\n', 'name: Alerts\n'],
-  'another name for the queue': [WORKFLOW, 'name: watch-intent-', 'name: scan-intent-'],
-  'a step that runs another entry': [WORKFLOW, 'scan-hosted.ts hold', 'scan-hosted.ts select'],
+  'another name for the job that asks for another pass': [SCAN_PART, `name: ${AGAIN}\n`, 'name: Once more\n'],
+  'another name for the queue': [SCAN_PART, 'name: watch-intent-', 'name: scan-intent-'],
+  'one name for the intents of all its parts': [SCAN_PART, 'attempt }}-${{ inputs.part }}', 'attempt }}'],
+  'a list of files under another name': [WORKFLOW, `state/${COMMITTED}`, 'state/files.txt'],
+  'a list of files that quotes a path': [WORKFLOW, 'ls-tree -r -l -z', 'ls-tree -r -l'],
+  'a list of parts nobody reads': [SCAN_PART, `scan/${PARTS}`, 'scan/parts.json'],
+  'a step that runs another entry': [SCAN_PART, 'scan-hosted.ts hold', 'scan-hosted.ts select'],
+  'a session that is not told what is published': [SCAN_PART, 'report.py prepare', 'report.py unpack'],
+  'a validation that does not ask what other runs read': [SCAN_REPORT, 'report.py admit', 'report.py unpack'],
   'the two runs side by side': [WORKFLOW, '  cancel-in-progress: false\n', ''],
-  'a session that goes on under debug logging': [WORKFLOW, REFUSAL, '      - name: Go on\n'],
+  'a session that goes on under debug logging': [SCAN_PART, REFUSAL, '      - name: Go on\n'],
   'a publisher that goes on under debug logging': [SCAN_REPORT, REFUSAL, '      - name: Go on\n', 'last'],
 };
 Then('a workflow of the scan with {} is refused', function (change: string) {
@@ -95,9 +162,81 @@ Then('a workflow of the scan with {} is refused', function (change: string) {
   const text = committed(file);
   assert.ok(text.includes(find), `the committed workflow no longer has: ${find}`);
   const changed = place === 'last' ? last(text, find, replace) : text.replace(find, () => replace);
-  const [caller, called] =
-    file === WORKFLOW ? [changed, committed(SCAN_REPORT)] : [committed(WORKFLOW), changed];
-  assert.throws(() => assertAgrees(caller, called), assert.AssertionError);
+  assert.throws(() => assertAgrees({ ...texts(), [file]: changed }), assert.AssertionError);
+});
+
+const INSTRUCTIONS = `${FOLDER}/instructions.txt`;
+/**
+ * The instructions are text a session reads with Read: UTF-8 with a final newline and no GitHub expression, which would
+ * be read as text. Every file they send it to is committed or written by the script before the session, every heading they
+ * name is in the file they name it for, and the categories they explain are those the schema of the answer accepts.
+ */
+function assertInstructions(text: string): void {
+  assert.ok(text.endsWith('\n') && !/[\0\ufffd]/.test(text), 'text with a final newline');
+  assert.ok(!text.includes('${{'), 'a GitHub expression');
+  const named = [
+    ...text.matchAll(/(?<![\w/])\.?[\w-]+(?:\/[\w.-]+)*\/[\w-]+(?:\.[a-z]+)+|\b[A-Z]+\.md\b/g),
+  ].map(([path]) => path);
+  assert.deepEqual([...new Set(named)].sort(), [
+    '.github/claude-security-review/false-positive-filtering.txt',
+    '.github/claude-security-review/scan-instructions.txt',
+    '.scan/files.txt',
+    '.scan/known.json',
+    'CLAUDE.md',
+    'docs/architecture.md',
+  ]);
+  for (const path of named.filter((name) => !name.startsWith('.scan/')))
+    assert.ok(
+      existsSync(join(ROOT, path)),
+      `the instructions send the session to ${path}, which is not there`,
+    );
+  const guide = readFileSync(join(ROOT, '.github/claude-security-review/scan-instructions.txt'), 'utf8');
+  const bounds = /from "([^"]+)" to "([^"]+)"/.exec(text)?.slice(1) ?? [];
+  assert.equal(bounds.length, 2, 'the headings between which the categories are');
+  const [from, to] = bounds.map((heading) => guide.search(new RegExp(`^\\W*${heading}`, 'm'))) as [
+    number,
+    number,
+  ];
+  assert.ok(from !== -1 && from < to, `the headings ${bounds.join(' and ')} are not in their file`);
+  const { category } = (
+    JSON.parse(readFileSync(join(ROOT, FOLDER, 'candidates.schema.json'), 'utf8')) as {
+      properties: { candidates: { items: { properties: Record<string, { enum: string[] }> } } };
+    }
+  ).properties.candidates.items.properties;
+  const [, categories] = text.split('\nTHE CATEGORIES OF THE OUTPUT\n');
+  assert.deepEqual(
+    [...(categories ?? '').matchAll(/^- ([a-z-]+): \S/gm)].map(([, name]) => name),
+    category!.enum,
+  );
+}
+Then(
+  'the first session of the scan is sent to read its instructions, which lead only to what exists',
+  function () {
+    assert.ok(committed(SCAN_PART).includes(`- ${INSTRUCTIONS}: the scan you run.\n`));
+    assertInstructions(readFileSync(join(ROOT, INSTRUCTIONS), 'utf8'));
+  },
+);
+const INSTRUCTION_BREAKS: Record<string, [find: string, replace: string]> = {
+  empty: ['[^]+', ''],
+  'without a final newline': ['\n$', ''],
+  'with a GitHub expression': ['\nRULES\n', '\nRULES ${{ github.sha }}\n'],
+  'that name a file that is not there': ['docs/architecture\\.md', 'docs/architecture-of-old.md'],
+  'that forget what is already published': ['\\.scan/known\\.json', 'the known flaws'],
+  'that name a heading its file does not have': ['"CI and supply chain"', '"Continuous integration"'],
+  'that name the headings in the other order': [
+    '"SECURITY CATEGORIES TO EXAMINE" to "CI and supply chain"',
+    '"CI and supply chain" to "SECURITY CATEGORIES TO EXAMINE"',
+  ],
+  'without one of the categories of the answer': ['\n- isolation: .*', ''],
+  'with a category the answer refuses': ['\n- isolation: ', '\n- container: '],
+};
+Then('a copy of the instructions of the scan {} is refused', function (kind: string) {
+  const [find, replace] = INSTRUCTION_BREAKS[kind] ?? [];
+  assert.ok(find !== undefined && replace !== undefined, `no broken instructions named "${kind}"`);
+  const text = readFileSync(join(ROOT, INSTRUCTIONS), 'utf8');
+  const broken = text.replace(new RegExp(find), () => replace);
+  assert.notEqual(broken, text);
+  assert.throws(() => assertInstructions(broken), assert.AssertionError);
 });
 
 Then(
@@ -111,7 +250,11 @@ Then(
     assert.equal(status, 0);
     const files = stdout.split('\0').filter(Boolean);
     const read = areas.flatMap((area) => {
-      const own = filesOf(area, unscanned, files);
+      const own = filesOf(
+        area,
+        unscanned,
+        files.map((path) => ({ path })),
+      ).map(({ path }) => path);
       assert.notDeepEqual(own, [], `no file is in the area ${area.id}`);
       return own;
     });
@@ -119,445 +262,3 @@ Then(
     assert.deepEqual([...read, ...out].sort(), files.sort());
   },
 );
-
-interface Alert {
-  ruleId: string;
-  level: string;
-  message: { text: string };
-  locations: [{ physicalLocation: { artifactLocation: { uri: string }; region: Record<string, number> } }];
-  partialFingerprints: Record<string, string>;
-}
-interface Analysis {
-  runs: [
-    {
-      tool: { driver: { name: string; rules: { id: string }[] } };
-      automationDetails: { id: string };
-      results: Alert[];
-    },
-  ];
-}
-interface Finding {
-  file: string;
-  line: number;
-  quote: string;
-  [name: string]: unknown;
-}
-interface ScanTrial {
-  root: string;
-  files: string[];
-  earlier?: Analysis;
-  /** What GitHub answers, by the path asked: the answers in their order, the last one again. */
-  forge: Record<string, Answer[]>;
-  ran: { status: number | null; stdout: string; stderr: string };
-}
-/** An answer of `gh api`: its body, or what it says when it exits 1. */
-type Answer = { body: unknown } | { refused: string };
-
-const SHA = '0123456789abcdef0123456789abcdef01234567';
-const TOKEN = 'gho_' + 'F4k3T0k3nOfTh3J0bThatPubl1sh3s0000000';
-/** Words no log may hold: one in each text of the finding. */
-const TEXTS = {
-  description: 'An argument named WALRUS reaches the interpreter.',
-  exploit_scenario: 'A caller sends OSPREY.',
-  recommendation: 'Parse it with LEMMING.',
-};
-const finding = (over: Partial<Finding> = {}): Finding => ({
-  file: 'src/run.py',
-  line: 1,
-  quote: 'eval(name)',
-  severity: 'HIGH',
-  category: 'injection',
-  ...TEXTS,
-  ...over,
-});
-const verdict = (over: Record<string, unknown> = {}) => ({
-  candidate: 1,
-  verdict: 'confirmed',
-  confidence: 1,
-  ...over,
-});
-const trialOf = (world: ArchitectWorld): ScanTrial => stored<ScanTrial>(world, 'scan');
-const put = ({ root }: ScanTrial, path: string, text: string): void => {
-  mkdirSync(dirname(join(root, path)), { recursive: true });
-  writeFileSync(join(root, path), text);
-};
-
-function run(trial: ScanTrial, command: string, candidates: string, verdicts: string): void {
-  const { root, files, earlier } = trial;
-  const { status, stdout, stderr } = spawnSync('python3', ['-I', SCRIPT, command], {
-    cwd: root,
-    encoding: 'utf8',
-    env: {
-      PATH: [join(root, 'bin'), process.env['PATH']].join(delimiter),
-      CANDIDATES: candidates,
-      VERDICTS: verdicts,
-      AREA: 'steps',
-      FILES: JSON.stringify(files),
-      ...(earlier === undefined ? {} : { EARLIER: JSON.stringify(earlier) }),
-      GITHUB_REPOSITORY: 'cdeust/architect-os',
-      GITHUB_SHA: SHA,
-      GITHUB_RUN_ID: '900',
-      GITHUB_OUTPUT: join(root, 'outputs'),
-      GH_TOKEN: TOKEN,
-    },
-  });
-  trial.ran = { status, stdout, stderr };
-}
-const answers = (trial: ScanTrial, command: string, found: Finding[], judged: unknown[]): void =>
-  run(trial, command, JSON.stringify({ candidates: found }), JSON.stringify({ verdicts: judged }));
-
-/** The analysis `report.py sarif` made, once it exited 0 without a word on stderr. */
-function made(trial: ScanTrial): { counts: Record<string, number>; analysis: Analysis; alerts: Alert[] } {
-  assert.deepEqual([trial.ran.status, trial.ran.stderr], [0, '']);
-  const { counts, sarif } = JSON.parse(trial.ran.stdout) as {
-    counts: Record<string, number>;
-    sarif: Analysis;
-  };
-  return { counts, analysis: sarif, alerts: sarif.runs[0].results };
-}
-
-function newTrial(world: ArchitectWorld, text: string): void {
-  const root = mkdtempSync(join(tmpdir(), 'aos-scan-'));
-  world.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
-  const files = ['src/run.py', 'src/link.py', 'src/gone.py'];
-  const trial: ScanTrial = { root, files, forge: {}, ran: { status: null, stdout: '', stderr: '' } };
-  world.state['scan'] = trial;
-  put(trial, 'src/run.py', `${text}\n`);
-  put(trial, 'other/run.py', `${text}\n`);
-  symlinkSync('../other/run.py', join(root, 'src/link.py'));
-}
-Given(/^an area whose file "src\/run\.py" holds:$/, function (text: string) {
-  newTrial(this, text);
-});
-Given(/^an area whose file "src\/run\.py" holds "(.+)"$/, function (text: string) {
-  newTrial(this, text.replaceAll('\\n', '\n'));
-});
-
-When(
-  /^the scan found "(.+)" at line (\d+) of "([^"]+)", (\w+) at ([\d.]+)$/,
-  function (quote: string, line: string, file: string, judged: string, confidence: string) {
-    const found = finding({ quote: quote.replace('\\u0020', ' '), line: Number(line), file });
-    answers(trialOf(this), 'sarif', [found], [verdict({ verdict: judged, confidence: Number(confidence) })]);
-  },
-);
-
-When(
-  'the scan found two confirmed flaws on that line, {string} at {string} and {string} at {string}',
-  function (category: string, severity: string, other: string, another: string) {
-    const found = [finding({ category, severity }), finding({ category: other, severity: another })];
-    answers(trialOf(this), 'sarif', found, [verdict(), verdict({ candidate: 2 })]);
-  },
-);
-/** The longest answer the committed schema admits, in the characters that take the most bytes. */
-function longest(): Finding[] {
-  interface Shape {
-    maxItems: number;
-    items: { properties: Record<string, { maxLength?: number }> };
-  }
-  const { properties } = JSON.parse(
-    readFileSync(join(ROOT, '.github/claude-scan/candidates.schema.json'), 'utf8'),
-  ) as { properties: { candidates: Shape } };
-  const { maxItems, items } = properties.candidates;
-  const texts = Object.entries(items.properties).flatMap(([name, { maxLength }]) =>
-    maxLength === undefined ? [] : [[name, '\u{1F9ED}'.repeat(maxLength)]],
-  );
-  return Array.from({ length: maxItems }, () => ({ ...finding(), ...Object.fromEntries(texts) }));
-}
-// source: MAX_ARG_STRLEN, 32 pages of 4096 bytes (include/uapi/linux/binfmts.h): one variable of the environment, its
-// name and its final zero byte included. Past it, the step that holds the candidates cannot start.
-const VARIABLE_BYTES = 32 * 4096;
-Then('the longest answer of the scan fits in one variable of the environment, and is read', function () {
-  const found = longest();
-  const held = Buffer.byteLength(`CANDIDATES=${JSON.stringify({ candidates: found })}\0`);
-  assert.ok(held <= VARIABLE_BYTES, `${held} bytes of ${VARIABLE_BYTES}`);
-  const judged = found.map((_, index) => verdict({ candidate: index + 1 }));
-  answers(trialOf(this), 'sarif', found, judged);
-  assert.deepEqual(made(trialOf(this)).counts['unplaced'], found.length);
-});
-
-Then(/^the analysis of the area holds (\d+) alerts?$/, function (count: string) {
-  assert.equal(made(trialOf(this)).alerts.length, Number(count));
-});
-Then(
-  'its alert {int} is {string}, {string}, at line {int} from column {int} to column {int} of {string}',
-  function (
-    rank: number,
-    rule: string,
-    level: string,
-    line: number,
-    start: number,
-    end: number,
-    file: string,
-  ) {
-    const alert = made(trialOf(this)).alerts[rank - 1]!;
-    assert.deepEqual([alert.ruleId, alert.level], [rule, level]);
-    assert.deepEqual(alert.locations, [
-      {
-        physicalLocation: {
-          artifactLocation: { uri: file },
-          region: { startLine: line, startColumn: start, endLine: line, endColumn: end },
-        },
-      },
-    ]);
-    assert.deepEqual(Object.keys(alert.partialFingerprints), ['primaryLocationLineHash']);
-    assert.match(alert.partialFingerprints['primaryLocationLineHash']!, /^[0-9a-f]{16}:1$/);
-  },
-);
-Then(
-  'its message says the description, the scenario, the recommendation and {string}',
-  function (validation: string) {
-    const { description, exploit_scenario, recommendation } = TEXTS;
-    assert.equal(
-      made(trialOf(this)).alerts[0]!.message.text,
-      `${description} Exploit scenario: ${exploit_scenario} Recommendation: ${recommendation} Validation: ${validation}.`,
-    );
-  },
-);
-Then(
-  'the counts of the scan are {int} found, {int} confirmed, {int} carried over, {int} without their line, {int} said twice',
-  function (candidates: number, confirmed: number, carried: number, unplaced: number, repeated: number) {
-    assert.deepEqual(made(trialOf(this)).counts, { candidates, confirmed, carried, unplaced, repeated });
-  },
-);
-Then(
-  'the analysis is of the category {string} and gives a rule to each category and each severity',
-  function (category: string) {
-    const [{ tool, automationDetails }] = made(trialOf(this)).analysis.runs;
-    // GitHub reads the category before the last slash.
-    assert.equal(automationDetails.id, `${category}/900`);
-    const schema = JSON.parse(
-      readFileSync(join(ROOT, '.github/claude-scan/candidates.schema.json'), 'utf8'),
-    ) as { properties: { candidates: { items: { properties: Record<string, { enum: string[] }> } } } };
-    const { category: categories, severity } = schema.properties.candidates.items.properties;
-    assert.deepEqual(
-      tool.driver.rules.map(({ id }) => id).sort(),
-      categories!.enum
-        .flatMap((name) => severity!.enum.map((level) => `${name}-${level.toLowerCase()}`))
-        .sort(),
-    );
-  },
-);
-
-const CREDENTIAL = 'ghp_' + 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8';
-When(
-  'the scan describes its finding with a credential, a line break and a character nobody sees',
-  function () {
-    const description = `The key ${CREDENTIAL} is\nsent\u200b.`;
-    answers(trialOf(this), 'sarif', [finding({ description })], [verdict()]);
-  },
-);
-Then(
-  'the message of its alert shows {string} in the place of the credential, on one line',
-  function (mark: string) {
-    const { ran } = trialOf(this);
-    const { text } = made(trialOf(this)).alerts[0]!.message;
-    assert.ok(!ran.stdout.includes(CREDENTIAL));
-    assert.ok(text.startsWith(`The key ${mark} is sent`), text);
-    assert.doesNotMatch(text, /[\n\u200b]/);
-  },
-);
-
-const REFUSED: Record<string, [string | Finding[], unknown[]]> = {
-  'candidates that are not JSON': ['{"candidates": [WALRUS', [verdict()]],
-  'a candidate with a key nobody asked for': [[finding({ note: 'WALRUS' })], [verdict()]],
-  'a candidate of another severity': [[finding({ severity: 'LOW' })], [verdict()]],
-  'a candidate without its quote': [[finding({ quote: '' })], [verdict()]],
-  'verdicts for fewer candidates': [[finding(), finding()], [verdict()]],
-  'verdicts in another order': [
-    [finding(), finding()],
-    [verdict({ candidate: 2 }), verdict()],
-  ],
-  'a verdict with a text': [[finding()], [verdict({ reason: 'WALRUS' })]],
-  'a confidence that is not a number': [[finding()], [verdict({ confidence: 'high' })]],
-};
-When('the scan answers {}', function (answer: string) {
-  const [found, judged] = REFUSED[answer] ?? [];
-  assert.ok(found !== undefined && judged !== undefined, `no answer named "${answer}"`);
-  const candidates = typeof found === 'string' ? found : JSON.stringify({ candidates: found });
-  run(trialOf(this), 'sarif', candidates, JSON.stringify({ verdicts: judged }));
-});
-/** The script printed no text of the finding and no token. */
-function assertSilent({ ran }: ScanTrial): void {
-  for (const word of ['WALRUS', 'OSPREY', 'LEMMING', 'eval(name)', 'src/run.py', TOKEN, 'Traceback'])
-    assert.ok(!`${ran.stdout}${ran.stderr}`.includes(word), `the log shows ${word}`);
-}
-Then('the script refuses it, exits 2 and prints nothing of the finding', function () {
-  const trial = trialOf(this);
-  assert.deepEqual([trial.ran.status, trial.ran.stdout], [2, '']);
-  assert.match(trial.ran.stderr, /^refused: \$.*\n$/);
-  assertSilent(trial);
-});
-
-/** The analysis GitHub gives back: the one the script makes of the confirmed finding. */
-function heldBefore(trial: ScanTrial): Analysis {
-  answers(trial, 'sarif', [finding({ description: 'Said before.' })], [verdict()]);
-  return made(trial).analysis;
-}
-Given('the analysis before held an alert on that line', function () {
-  const trial = trialOf(this);
-  trial.earlier = heldBefore(trial);
-});
-const TREES: Record<string, (trial: ScanTrial) => void> = {
-  'nothing changes': () => undefined,
-  'a line is added above': (trial) => put(trial, 'src/run.py', '# added\neval(name)\n'),
-  'the line is corrected': (trial) => put(trial, 'src/run.py', 'parse(name)\n'),
-  'the file is removed': ({ root }) => rmSync(join(root, 'src/run.py')),
-  'the file leaves the area': (trial) => (trial.files = ['src/link.py']),
-};
-When('{} and the scan finds nothing', function (change: string) {
-  const trial = trialOf(this);
-  const apply = TREES[change];
-  assert.ok(apply !== undefined, `no change named "${change}"`);
-  apply(trial);
-  answers(trial, 'sarif', [], []);
-});
-Then(
-  /^the analysis of the area holds (\d) alerts? (?:at line (\d) )?of the analysis before(?: at line (\d))?$/,
-  function (count: string, first: string | null, second: string | null) {
-    const { alerts } = made(trialOf(this));
-    const before = trialOf(this).earlier!.runs[0].results[0]!;
-    assert.equal(alerts.length, Number(count));
-    for (const { message, partialFingerprints, ruleId, level, locations } of alerts) {
-      const { text } = before.message;
-      assert.deepEqual([message.text, ruleId, level], [text, before.ruleId, before.level]);
-      assert.deepEqual(partialFingerprints, before.partialFingerprints);
-      assert.equal(locations[0].physicalLocation.region['startLine'], Number(first ?? second));
-    }
-  },
-);
-
-/** A `gh` that answers from `forge.json` and writes down each call with the body it was given. */
-const GH = `#!/usr/bin/env python3
-import json, os, pathlib, sys
-root = pathlib.Path(__file__).resolve().parent.parent
-asked = sys.argv[2].split("/code-scanning/", 1)[1]
-body = json.loads(pathlib.Path(sys.argv[sys.argv.index("--input") + 1]).read_text()) if "--input" in sys.argv else None
-said = {"path": sys.argv[2], "options": sys.argv[3:], "body": body, "names": sorted(os.environ)}
-with open(root / "calls", "a") as calls:
-    calls.write(json.dumps(said) + "\\n")
-forge = json.loads((root / "forge.json").read_text())
-key = next(name for name in sorted(forge, key=len, reverse=True) if asked.startswith(name))
-answer = forge[key].pop(0) if len(forge[key]) > 1 else forge[key][0]
-(root / "forge.json").write_text(json.dumps(forge))
-if "refused" in answer:
-    sys.exit(answer["refused"])
-print(answer["body"] if isinstance(answer["body"], str) else json.dumps(answer["body"]))
-`;
-const NOT_FOUND: Answer = { refused: 'gh: no analysis found (HTTP 404)' };
-const UNAVAILABLE: Answer = { refused: 'gh: WALRUS (HTTP 502)' };
-const NOTHING: Answer = { body: [] };
-const TOOL = 'Codebase scan of architect-os';
-const alert = (number: number, tool = TOOL, area = 'steps') => ({
-  number,
-  tool: { name: tool },
-  most_recent_instance: { category: `codebase-scan/${area}` },
-});
-/** Each list is read page by page until an empty one. */
-const listed = (...items: unknown[]): Answer[] => [{ body: items }, NOTHING];
-const COMPLETE: Answer = { body: { processing_status: 'complete' } };
-const first = {
-  analyses: [NOT_FOUND],
-  alerts: [NOT_FOUND, ...listed(alert(7))],
-  sarifs: [{ body: { id: 'one-upload' } }],
-  'sarifs/one-upload': [COMPLETE],
-};
-const FORGES: Record<string, (trial: ScanTrial) => Record<string, Answer[]>> = {
-  'nothing was ever sent': () => first,
-  'the area has an analysis with that alert': (trial) => ({
-    ...first,
-    analyses: listed(
-      { id: 1, category: 'codebase-scan/data', tool: { name: TOOL } },
-      { id: 2, category: 'codebase-scan/steps', tool: { name: 'Another tool' } },
-      { id: 3, category: 'codebase-scan/steps', tool: { name: TOOL } },
-      { id: 4, category: 'codebase-scan/steps', tool: { name: TOOL } },
-    ),
-    'analyses/3': [{ body: heldBefore(trial) }],
-    alerts: [...listed(alert(7)), ...listed(alert(7))],
-  }),
-  'another tool and another area have alerts': () => ({
-    ...first,
-    analyses: [NOTHING],
-    alerts: [
-      ...listed(alert(5, 'Another tool'), alert(6, TOOL, 'data')),
-      ...listed(alert(5, 'Another tool'), alert(6, TOOL, 'data'), alert(7), alert(8, TOOL, 'data')),
-    ],
-  }),
-  'GitHub does not know the upload at once': () => ({ ...first, 'sarifs/one-upload': [NOT_FOUND, COMPLETE] }),
-  'GitHub fails once to list the alerts of the analysis': () => ({
-    ...first,
-    alerts: [NOT_FOUND, UNAVAILABLE, ...listed(alert(7))],
-  }),
-  'GitHub no longer lists the alerts': () => ({ ...first, alerts: [NOT_FOUND, UNAVAILABLE] }),
-  'GitHub refuses the token': () => ({
-    ...first,
-    analyses: [{ refused: `gh: Forbidden ${TOKEN} (HTTP 403)` }],
-  }),
-  'GitHub refuses the analysis': () => ({ ...first, sarifs: [{ refused: 'gh: WALRUS (HTTP 422)' }] }),
-  'GitHub cannot process the analysis': () => ({
-    ...first,
-    'sarifs/one-upload': [{ body: { processing_status: 'failed', errors: ['WALRUS'] } }],
-  }),
-  'GitHub answers another shape': () => ({ ...first, sarifs: [{ body: { message: 'WALRUS' } }] }),
-  'GitHub answers what is not JSON': () => ({ ...first, sarifs: [{ body: '<html>WALRUS' }] }),
-};
-Given('a code scanning where {}', function (what: string) {
-  const trial = trialOf(this);
-  const forge = FORGES[what];
-  assert.ok(forge !== undefined, `no code scanning where "${what}"`);
-  trial.forge = forge(trial);
-  mkdirSync(join(trial.root, 'bin'));
-  writeFileSync(join(trial.root, 'bin/gh'), GH, { mode: 0o755 });
-  writeFileSync(join(trial.root, 'forge.json'), JSON.stringify(trial.forge));
-});
-When('the scan is published with one confirmed finding', function () {
-  answers(trialOf(this), 'publish', [finding()], [verdict()]);
-});
-
-interface Call {
-  path: string;
-  options: string[];
-  body: { commit_sha: string; ref: string; sarif: string; tool_name: string } | null;
-  names: string[];
-}
-const callsOf = ({ root }: ScanTrial): Call[] =>
-  readFileSync(join(root, 'calls'), 'utf8')
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => JSON.parse(line) as Call);
-const outputs = ({ root }: ScanTrial): string =>
-  existsSync(join(root, 'outputs')) ? readFileSync(join(root, 'outputs'), 'utf8') : '';
-
-Then(/^it exits 0, gives the alerts "([^"]+)" and says (.+)$/, function (alerts: string, said: string) {
-  const trial = trialOf(this);
-  assert.deepEqual([trial.ran.status, trial.ran.stderr], [0, '']);
-  assert.deepEqual(JSON.parse(trial.ran.stdout), JSON.parse(said));
-  assert.equal(outputs(trial), `alerts=${alerts}\n`);
-});
-Then(
-  'GitHub received one analysis of main at the commit of the run, with {int} alert',
-  function (alerts: number) {
-    const trial = trialOf(this);
-    const calls = callsOf(trial);
-    const sent = calls.filter(({ body }) => body !== null);
-    assert.equal(sent.length, 1);
-    const { sarif, ...rest } = sent[0]!.body!;
-    assert.deepEqual(rest, { commit_sha: SHA, ref: 'refs/heads/main', tool_name: TOOL });
-    const analysis = JSON.parse(gunzipSync(Buffer.from(sarif, 'base64')).toString()) as Analysis;
-    assert.equal(analysis.runs[0].results.length, alerts);
-    assert.equal(analysis.runs[0].tool.driver.name, TOOL);
-    for (const { path, names } of calls) {
-      assert.ok(path.startsWith('repos/cdeust/architect-os/code-scanning/'), path);
-      // No answer of the model is in the environment of `gh`.
-      for (const name of ['CANDIDATES', 'VERDICTS']) assert.ok(!names.includes(name), name);
-    }
-  },
-);
-Then('nothing it printed is a text of the finding', function () {
-  assertSilent(trialOf(this));
-});
-Then('it exits 3, gives no alert and says only {string}', function (said: string) {
-  const trial = trialOf(this);
-  assert.deepEqual([trial.ran.status, trial.ran.stdout, trial.ran.stderr], [3, '', `${said}\n`]);
-  assert.equal(outputs(trial), '');
-  assertSilent(trial);
-});
