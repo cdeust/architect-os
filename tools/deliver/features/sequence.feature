@@ -1461,7 +1461,7 @@ Feature: The delivery command over in-memory ports (the six phases, each reason,
         """
         ### Files changed by this pass outside `steps/step/`
 
-        1000 files, each in [this commit](https://github.com/cdeust/architect-os/commit/1111111111111111111111111111111111111111).
+        Files: 1000. Each is in [this commit](https://github.com/cdeust/architect-os/commit/1111111111111111111111111111111111111111).
         """
 
     Scenario: decoding the inert names recovers the exact Git paths, even for closing words
