@@ -46,6 +46,7 @@ Feature: Repository commands require admission before their payload begins
       | tools/define/src/plan-spec-cli.ts    |
       | tools/test-gate/src/main.ts          |
       | tools/test-gate/src/hosted.ts        |
+      | tools/test-gate/src/failures.ts      |
       | features/scripts/isolation-diagram.ts |
       | baseline/run.ts                      |
       | baseline/analyze.ts                  |

@@ -8,8 +8,9 @@ import {
   type PickleStep,
   type TestCase,
   type TestCaseStarted,
+  type TestStepResult,
 } from '@cucumber/messages';
-import type { Attempt, CucumberRun, StepOutcome } from '../domain/run.js';
+import type { Attempt, CucumberRun, ExecutedPickle, StepOutcome } from '../domain/run.js';
 import type { ReadFailure } from '../domain/violation.js';
 import { identitiesOf } from './gherkin.js';
 
@@ -29,8 +30,8 @@ function index(envelopes: readonly Envelope[]) {
   const hooks = new Map<string, Hook>();
   const started: TestCaseStarted[] = [];
   const willBeRetried = new Map<string, boolean>();
-  const stepStatus = new Map<string, string>();
-  const runHooks = new Map<string, { hookId: string; status: string }>();
+  const results = new Map<string, TestStepResult>();
+  const runHooks = new Map<string, { hookId: string; result?: TestStepResult }>();
   for (const envelope of envelopes) {
     const { gherkinDocument, pickle, testCase, hook, testCaseStarted, testCaseFinished, testStepFinished } =
       envelope;
@@ -45,18 +46,24 @@ function index(envelopes: readonly Envelope[]) {
     }
     if (testStepFinished !== undefined) {
       const { testCaseStartedId, testStepId, testStepResult } = testStepFinished;
-      stepStatus.set(`${testCaseStartedId} ${testStepId}`, testStepResult.status);
+      results.set(`${testCaseStartedId} ${testStepId}`, testStepResult);
     }
     if (testRunHookStarted !== undefined) {
-      runHooks.set(testRunHookStarted.id, { hookId: testRunHookStarted.hookId, status: 'MISSING' });
+      runHooks.set(testRunHookStarted.id, { hookId: testRunHookStarted.hookId });
     }
     if (testRunHookFinished !== undefined) {
-      (runHooks.get(testRunHookFinished.testRunHookStartedId) as { status: string }).status =
-        testRunHookFinished.result.status;
+      (runHooks.get(testRunHookFinished.testRunHookStartedId) as { result: TestStepResult }).result =
+        testRunHookFinished.result;
     }
   }
-  return { documents, pickles, testCases, hooks, started, willBeRetried, stepStatus, runHooks };
+  return { documents, pickles, testCases, hooks, started, willBeRetried, results, runHooks };
 }
+
+/** How a step or a hook ended; it is missing when the report does not say. */
+const ended = (result: TestStepResult | undefined): Pick<StepOutcome, 'status' | 'message'> => ({
+  status: result?.status ?? 'MISSING',
+  message: result?.message,
+});
 
 /**
  * The executed pickles of a Cucumber Messages NDJSON report, restricted to the job scope (`inScope` on the uri).
@@ -104,7 +111,7 @@ export function parseCucumberReport(
         completed = true;
       }
     }
-    const { documents, pickles, testCases, hooks, started, willBeRetried, stepStatus, runHooks } =
+    const { documents, pickles, testCases, hooks, started, willBeRetried, results, runHooks } =
       index(envelopes);
     const byUri = new Map<string, Pickle[]>();
     for (const pickle of pickles.values()) byUri.set(pickle.uri, [...(byUri.get(pickle.uri) ?? []), pickle]);
@@ -113,7 +120,7 @@ export function parseCucumberReport(
       for (const [id, identity] of identitiesOf(documents.get(uri) as GherkinDocument, list))
         identities.set(id, identity);
     }
-    const executed = new Map<string, { id: string; pickleSteps: number; attempts: Attempt[] }>();
+    const executed = new Map<string, ExecutedPickle & { readonly attempts: Attempt[] }>();
     const locations: (string | null)[] = [];
     for (const start of started) {
       const testCase = testCases.get(start.testCaseId) as TestCase;
@@ -123,10 +130,14 @@ export function parseCucumberReport(
           step.pickleStepId === undefined
             ? hookName(hooks.get(step.hookId as string))
             : `step « ${(pickle.steps.find((pickleStep) => pickleStep.id === step.pickleStepId) as PickleStep).text} »`,
-        status: stepStatus.get(`${start.id} ${step.id}`) ?? 'MISSING',
+        ...ended(results.get(`${start.id} ${step.id}`)),
       }));
+      const line = pickle.location?.line;
+      const at = line === undefined ? null : pickle.uri + ':' + line;
       const entry = executed.get(pickle.id) ?? {
         id: identities.get(pickle.id) as string,
+        at,
+        name: pickle.name,
         pickleSteps: pickle.steps.length,
         attempts: [],
       };
@@ -136,8 +147,7 @@ export function parseCucumberReport(
         steps,
       });
       if (inScope(pickle.uri)) {
-        const line = pickle.location?.line;
-        locations.push(line === undefined ? null : pickle.uri + ':' + line);
+        locations.push(at);
         executed.set(pickle.id, entry);
       }
     }
@@ -145,9 +155,9 @@ export function parseCucumberReport(
     if (invalid !== undefined) throw invalid;
     return {
       pickles: [...executed.values()],
-      runHooks: [...runHooks.values()].map(({ hookId, status }) => ({
+      runHooks: [...runHooks.values()].map(({ hookId, result }) => ({
         name: hookName(hooks.get(hookId)),
-        status,
+        ...ended(result),
       })),
     };
   } catch (error) {

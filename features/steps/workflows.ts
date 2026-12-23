@@ -623,6 +623,32 @@ function assertDivisions(doc: Workflow): void {
 }
 
 /**
+ * A part of the suite stays green when its scenarios fail, so the same job names them (journal §427): right after the
+ * suite, whatever it ended in, before its report leaves. What the summary cannot hold is whole in the artifact.
+ */
+function assertFailuresTold(doc: Workflow): void {
+  const steps = doc.jobs['gate-linux-cucumber']?.steps ?? [];
+  const suite = steps.findIndex(({ run }) => /cucumber-js --shard/.test(run ?? ''));
+  assert.deepEqual(
+    steps[suite + 1],
+    {
+      name: 'Name the failing scenarios',
+      if: "always() && steps.runtime.outcome == 'success'",
+      env: { AOS_GATE_CONTEXT_SHA: '${{ steps.runtime.outputs.context_sha }}' },
+      run: 'sh tools/runtime/gate-job.sh -- node --import tsx tools/test-gate/src/failures.ts',
+    },
+    'a part of the suite does not name its failing scenarios',
+  );
+  const reports = '${{ steps.exports.outputs.reports }}/';
+  const files = ['cucumber.ndjson', 'cucumber-head', 'suite-failures.md'];
+  assert.equal(
+    steps.at(-1)?.with?.['path'],
+    files.map((name) => `${reports}${name}\n`).join(''),
+    'a part of the suite leaves other files',
+  );
+}
+
+/**
  * The job that signs the record of a proof (docs/design/journal/430.md), whole: it runs when this run proved, reads the two
  * commits, and runs the script of the one that judges. A job that runs programs of the judged commit has no such right.
  */
@@ -764,6 +790,7 @@ function assertGate(text: string, file: string): void {
     for (const { run } of job.steps)
       assert.ok(!(run ?? '').includes('${{'), `${file}: expression in a command`);
   assertDivisions(doc);
+  assertFailuresTold(doc);
   assert.deepEqual(
     doc.jobs['gate-linux-proof'],
     {
@@ -1176,6 +1203,7 @@ const ON_THE_RESULTS =
 const AT_ITS_OWN_COMMIT = /^the admission does not read the decision at the commit of its own file$/;
 const TO_THE_SCRIPT =
   /^the admission does not hand each result and the proved commit to the script that decides$/;
+const UNTOLD = /^a part of the suite does not name its failing scenarios$/;
 /** Each edit of gate-run.yml that starts, skips or judges another division than the plan derives, and its refusal. */
 const DIVISION_FAULTS: Edit[] = [
   [
@@ -1340,6 +1368,17 @@ const DIVISION_FAULTS: Edit[] = [
     /^the job gate-linux-unit does not give gate-lane.yml its part$/,
   ],
   ['    timeout-minutes: 20\n', '', /^the job gate-linux-cucumber has another time limit$/],
+  ['src/failures.ts', 'src/main.ts', UNTOLD],
+  [
+    "      - name: Name the failing scenarios\n        if: always() && steps.runtime.outcome == 'success'\n",
+    '      - name: Name the failing scenarios\n',
+    UNTOLD,
+  ],
+  [
+    '            ${{ steps.exports.outputs.reports }}/suite-failures.md\n',
+    '',
+    /^a part of the suite leaves other files$/,
+  ],
 ];
 
 Then('a gate workflow that starts or judges lanes outside the plan it derives is rejected', function () {

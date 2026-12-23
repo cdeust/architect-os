@@ -82,6 +82,8 @@ function placedIn(file: ModelFile): Placed[] {
 
 const pickle = (location: string, status: string): ExecutedPickle => ({
   id: location,
+  at: location,
+  name: 'holds',
   pickleSteps: 1,
   attempts: [{ attempt: 0, willBeRetried: false, steps: [{ name: 'step « holds »', status }] }],
 });

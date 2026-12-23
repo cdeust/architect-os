@@ -4,6 +4,8 @@ import type { Violation } from './violation.js';
 export interface StepOutcome {
   readonly name: string;
   readonly status: string;
+  /** What the step threw, as Cucumber wrote it. */
+  readonly message?: string | undefined;
 }
 
 export interface Attempt {
@@ -17,6 +19,9 @@ export interface Attempt {
 /** A pickle that was started at least once, with its identity text. */
 export interface ExecutedPickle {
   readonly id: string;
+  /** `<path>:<line>`, null when the report gives no line. */
+  readonly at: string | null;
+  readonly name: string;
   /** Number of steps of the pickle itself (hooks excluded). */
   readonly pickleSteps: number;
   readonly attempts: readonly Attempt[];
@@ -36,7 +41,7 @@ export interface StaticSet {
   readonly errors: readonly string[];
 }
 
-const PASSED = 'PASSED';
+export const PASSED = 'PASSED';
 
 /** Rule 1: an identity present twice in the static set makes the count ambiguous. */
 export function duplicateIdentities(set: StaticSet): Violation[] {

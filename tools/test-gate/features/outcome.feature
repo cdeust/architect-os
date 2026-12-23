@@ -233,5 +233,5 @@ Feature: Test gate, rule 2: one attempt, at least one step, every step PASSED
     Then the gate verdict is red
     And the gate violations are:
       """
-      2: rapport Cucumber illisible : rapport Cucumber invalide : Cannot read properties of undefined (reading 'id')
+      2: rapport Cucumber illisible : rapport Cucumber invalide : Cannot read properties of undefined (reading 'location')
       """

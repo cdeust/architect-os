@@ -17,6 +17,7 @@ if (command === 'path' && args.length === 1) {
 } else if (command === 'clean' && args.length === 0) {
   const names = [
     'cucumber.ndjson',
+    'suite-failures.md',
     'first-run',
     'mutation',
     'mutants',

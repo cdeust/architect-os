@@ -53,6 +53,8 @@ function pickleOf(text: string, index: number): ExecutedPickle {
   const attempts = ATTEMPTS[kind ?? ''] ?? [{ attempt: 0, willBeRetried: false }];
   return {
     id: `p${index + 1}`,
+    at: null,
+    name: 'a scenario',
     pickleSteps: steps.length,
     attempts: attempts.map((attempt) => ({ ...attempt, steps })),
   };

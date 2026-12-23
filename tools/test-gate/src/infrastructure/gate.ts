@@ -11,6 +11,7 @@ import { evaluate } from '../domain/verdict.js';
 import { CONFIG_PATH, jobOf, parseGateBase, parseGateConfig, type GateConfig } from './config.js';
 import { parseCucumberReport, parseCucumberShards } from './cucumber-report.js';
 import { generateDebt, realignDebt } from './debt.js';
+import { summarize } from './failures.js';
 import type { GateContext, Output } from './gate-context.js';
 import { GitRepository } from './git.js';
 import { compileFeature } from './gherkin.js';
@@ -138,8 +139,7 @@ async function gate(
   });
   const report = renderReport(verdict);
   workspace.write(reports.report, report);
-  const summary = env['GITHUB_STEP_SUMMARY'];
-  if (summary !== undefined && summary !== '') workspace.append(summary, report);
+  summarize(workspace, env, report, reports.report);
   if (verdict.green) workspace.write(reports.baseOut, jsonText(baseOf(verdict)));
   else workspace.remove(reports.baseOut);
   out.write(report);

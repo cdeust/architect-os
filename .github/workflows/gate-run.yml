@@ -183,6 +183,14 @@ jobs:
           git rev-parse --verify HEAD > "$ARCHITECT_OS_RUN_DIR/reports/cucumber-head"
           ADMITTED
 
+      # The lot is green when it left a report, whatever its scenarios did: gate-linux judges them. This names the ones
+      # that failed, each with its place and its first error, in the summary of the job and as annotations (issue #332).
+      - name: Name the failing scenarios
+        if: always() && steps.runtime.outcome == 'success'
+        env:
+          AOS_GATE_CONTEXT_SHA: ${{ steps.runtime.outputs.context_sha }}
+        run: sh tools/runtime/gate-job.sh -- node --import tsx tools/test-gate/src/failures.ts
+
       - name: Verify the report tree for upload
         id: exports
         if: always() && steps.runtime.outcome == 'success'
@@ -197,6 +205,7 @@ jobs:
           path: |
             ${{ steps.exports.outputs.reports }}/cucumber.ndjson
             ${{ steps.exports.outputs.reports }}/cucumber-head
+            ${{ steps.exports.outputs.reports }}/suite-failures.md
           if-no-files-found: error
 
   # One run of the suite on the original code, by Stryker, divided by its scenarios: it says what each scenario costs and
