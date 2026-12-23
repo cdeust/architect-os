@@ -6,7 +6,7 @@ import type { ForgeReader, LoopDecision } from '../../src/domain/ports.js';
 import { GitHubForge, GitHubPublisher } from '../../src/infrastructure/github-forge.js';
 import { InMemoryForge, InMemoryPublisher } from '../../src/infrastructure/in-memory-forge.js';
 import { startGitHub, type GitHubServer } from './github-server.js';
-import { BRANCH, documentPath, REPOSITORY, Story } from './story.js';
+import { BRANCH, documentPath, MANY, REPOSITORY, Story } from './story.js';
 import { Given, Then, When, type LoopWorld } from './support.js';
 
 interface Scene {
@@ -29,7 +29,7 @@ const reader = (server: GitHubServer): GitHubForge =>
   new GitHubForge({ api: server.api, repository: REPOSITORY, token: server.token });
 
 Given(
-  'a history that holds merges, a squash, a rebase, a revert, a fork, an open pull request and a cut tree',
+  'a history that holds merges, a squash, a rebase, a revert, a fork, an open pull request and lists the API cuts',
   function () {
     const told = new Story();
     told.artifact('intent');
@@ -43,9 +43,12 @@ Given(
     told.open(BRANCH, told.refs[BRANCH]!, { paths: [documentPath('spec')], approval: 'earlier' });
     delete told.pullFiles[told.pulls.length - 1];
     told.push('main', ['src/moved.ts']);
-    told.push(BRANCH, ['src/huge.ts']);
-    const head = told.refs[BRANCH]!;
-    told.commits[head] = { ...told.commits[head]!, paths: 'truncated', tree: 'truncated' };
+    const many = told.push(BRANCH, MANY);
+    // The next one removes the first files, changes the others and adds one: past what GitHub lists too.
+    const added = 'zz/added.md';
+    const tree = [...told.treeOf(many).filter((path) => !MANY.slice(0, 100).includes(path)), added];
+    told.refs[BRANCH] = told.write([many], [...MANY, added], tree);
+    told.write([], MANY, MANY);
     told.pullFiles[told.pulls.length] = 'truncated';
     this.state['forgeContract'] = { story: told } satisfies Scene;
   },
@@ -122,7 +125,6 @@ const UNKNOWN = 'f'.repeat(40);
 Then('the GitHub forge lists only ordinary non-executable blobs of the requested commit', async function () {
   const story = new Story();
   const head = story.write([], [], []);
-  const cut = story.write([], [], 'truncated');
   const server = await startGitHub(this, REPOSITORY, () => story.history());
   const treePath = '/repos/' + REPOSITORY + '/git/trees/';
   const blob = { path: 'report', type: 'blob', mode: '100644', sha: head };
@@ -139,16 +141,18 @@ Then('the GitHub forge lists only ordinary non-executable blobs of the requested
     tree.map((entry) => entry.path),
   );
   assert.deepEqual(await forge.regularFiles(head), ['report']);
-  assert.equal(await forge.regularFiles(cut), 'truncated');
   assert.deepEqual(
     server.requests.map((item) => item.path),
-    [treePath + head + '?recursive=1', treePath + cut + '?recursive=1'],
+    [treePath + head + '?recursive=1'],
   );
   server.faults.set(treePath + head, {
     status: 200,
     body: JSON.stringify({ truncated: false, tree: [blob, blob] }),
   });
-  await assert.rejects(forge.regularFiles(head), { message: 'LOOP_FORGE_UNREADABLE: tree ambiguous' });
+  // A second reader: the first keeps the tree of the last commit it read.
+  await assert.rejects(reader(server).regularFiles(head), {
+    message: 'LOOP_FORGE_UNREADABLE: tree ambiguous',
+  });
 });
 
 Then('both forges read only the bytes of a regular file within the requested limit', async function () {
@@ -159,8 +163,6 @@ Then('both forges read only the bytes of a regular file within the requested lim
   // Bytes that the tree does not list are not evidence of a file at this commit.
   story.commits[commit] = { ...story.commits[commit]!, files: { [path]: bytes, missing: bytes } };
   const absent = story.write([], [path], [path]);
-  const cut = story.write([], [], 'truncated');
-  story.commits[cut] = { ...story.commits[cut]!, files: { [path]: bytes } };
   const server = await startGitHub(this, REPOSITORY, () => story.history());
   const root = '/repos/' + REPOSITORY + '/git/';
   // printf 'abc' | git hash-object --stdin
@@ -180,7 +182,6 @@ Then('both forges read only the bytes of a regular file within the requested lim
     const read = await forge.file(commit, path, bytes.length);
     assert.ok(read);
     assert.deepEqual(Array.from(read), Array.from(bytes));
-    assert.equal(await forge.file(cut, path, bytes.length), undefined);
     assert.equal(await forge.file(absent, path, bytes.length), undefined);
   }
   assert.deepEqual(
@@ -188,10 +189,38 @@ Then('both forges read only the bytes of a regular file within the requested lim
     [
       root + 'trees/' + commit + '?recursive=1',
       root + 'blobs/' + sha,
-      root + 'trees/' + cut + '?recursive=1',
       root + 'trees/' + absent + '?recursive=1',
     ],
   );
+});
+
+Then('both forges read a file of a tree the API cuts, and every path of it', async function () {
+  const story = new Story();
+  const path = MANY.at(-1)!;
+  const bytes = Buffer.from('abc');
+  const cut = story.write([], [...MANY, 'last.md'], [...MANY, 'last.md']);
+  story.commits[cut] = { ...story.commits[cut]!, files: { [path]: bytes } };
+  const server = await startGitHub(this, REPOSITORY, () => story.history());
+  const api = reader(server);
+  for (const forge of [new InMemoryForge(story.history()), api]) {
+    assert.deepEqual([...(await forge.file(cut, path, bytes.length))!], [...bytes]);
+    assert.deepEqual([...(await forge.tree(cut))].sort(), [...MANY, 'last.md'].sort());
+  }
+  assert.deepEqual([...(await api.regularFiles(cut))].sort(), [...MANY, 'last.md'].sort());
+  // The commit and its folder `many` are cut; each folder below is listed at once. The tree is read once for all.
+  const trees = server.requests.filter((item) => item.path.includes('/git/trees/'));
+  assert.equal(trees.length, 2 + 2 + 4);
+});
+
+Then('a folder the API cannot list alone is refused by name', async function () {
+  const story = new Story();
+  const cut = story.write([], ['one.md'], ['one.md']);
+  const server = await startGitHub(this, REPOSITORY, () => story.history());
+  server.faults.set(`/repos/${REPOSITORY}/git/trees/${cut}`, {
+    status: 200,
+    body: JSON.stringify({ truncated: true, tree: [] }),
+  });
+  await assert.rejects(reader(server).tree(cut), { message: `LOOP_FORGE_UNREADABLE: tree ${cut} cut` });
 });
 
 /** Each read of what the forge does not hold: a refusal by name, or the answer the port gives for it. */
@@ -266,8 +295,10 @@ async function readAll(forge: ForgeReader, told: Story): Promise<Record<string, 
     record[`into ${branch}`] = await forge.pullsInto(branch);
   }
   for (const sha of shas) {
-    record[`commit ${sha}`] = await forge.commit(sha);
-    record[`tree ${sha}`] = await forge.tree(sha);
+    // No reader depends on the order of a list of paths.
+    const commit = await forge.commit(sha);
+    record[`commit ${sha}`] = { ...commit, paths: [...commit.paths].sort() };
+    record[`tree ${sha}`] = [...(await forge.tree(sha))].sort();
     record[`below main ${sha}`] = await forge.descends(sha, told.refs['main']!);
     record[`descends ${sha}`] = await forge.descends(sha, told.refs[BRANCH]!);
   }
@@ -288,7 +319,7 @@ Then(
     const memory = await readAll(new InMemoryForge(told.history()), told);
     const remote = await readAll(reader(await github(this)), told);
     assert.deepEqual(remote, memory);
-    assert.ok(Object.values(memory).includes('truncated'), 'the history holds a cut list');
+    assert.ok(Object.values(memory).includes('truncated'), 'the history holds a pull request past the bound');
   },
 );
 

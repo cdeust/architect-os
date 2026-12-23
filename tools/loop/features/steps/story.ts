@@ -36,6 +36,9 @@ export function artifactFiles(document: LoopDocument): string[] {
   return [documentPath(document)];
 }
 
+/** More files than GitHub lists of a commit, in folders of a tree it cuts too. */
+export const MANY = Array.from({ length: 3200 }, (_, index) => `many/${index % 4}/${index}.md`);
+
 /** The commit before a branch exists, as the forge writes it in the record of its creation. */
 const NO_COMMIT = '0'.repeat(40);
 
@@ -93,13 +96,13 @@ export class Story {
   }
 
   treeOf(sha: string): string[] {
-    const tree = this.commits[sha]!.tree;
-    return tree === 'truncated' ? [] : [...tree];
+    return [...this.commits[sha]!.tree];
   }
 
   /** A commit on top of `from` that adds or removes `paths`. */
   change(from: string, paths: readonly string[], remove = false): string {
-    const kept = this.treeOf(from).filter((path) => !paths.includes(path));
+    const changed = new Set(paths);
+    const kept = this.treeOf(from).filter((path) => !changed.has(path));
     const tree = remove ? kept : [...kept, ...paths].sort();
     return this.write([from], [...paths], tree);
   }

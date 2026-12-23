@@ -44,7 +44,6 @@ Feature: the job decides the stage of a push and publishes it
       | symlink             | FILE_INVALID |
       | submodule           | FILE_INVALID |
       | wrong path          | FILE_INVALID |
-      | cut tree            | FILE_INVALID |
       | over limit          | FILE_INVALID |
       | missing size        | FILE_INVALID |
       | wrong blob          | FILE_INVALID |

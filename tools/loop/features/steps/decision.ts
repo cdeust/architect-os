@@ -11,6 +11,7 @@ import {
   artifactFiles,
   BRANCH,
   documentPath,
+  MANY,
   NAME,
   OPERATOR,
   REPOSITORY,
@@ -123,8 +124,9 @@ function play(world: LoopWorld, action: string): void {
     'open the pull request of the build from a fork': () => openBuild(told, 'stranger/architect-os'),
     'force push the commit below the head': () =>
       (told.refs[BRANCH] = told.commits[told.refs[BRANCH]!]!.parents[0]!),
-    'the forge truncates the tree of the head': () => truncate(told, 'tree'),
-    'the forge truncates the files of the head': () => truncate(told, 'paths'),
+    'push more files than GitHub lists': () => told.push(BRANCH, MANY),
+    'push more files than GitHub lists with the intent': () =>
+      told.push(BRANCH, [...MANY, documentPath('intent')]),
     'close it': () => (told.pulls[told.pulls.length - 1] = { ...told.pulls.at(-1)!, open: false }),
     'cut its files': () => (told.pullFiles[told.pulls.length] = 'truncated'),
     'open a pull request into main from another branch': () =>
@@ -170,11 +172,6 @@ function claimTwice(told: Story): void {
   told.pulls.push({ ...first, number, headRef: `artifact-${number}` });
   told.pullFiles[number] = told.pullFiles[first.number]!;
   told.reviews[number] = told.reviews[first.number]!;
-}
-
-function truncate(told: Story, key: 'tree' | 'paths'): void {
-  const head = told.refs[BRANCH]!;
-  told.commits[head] = { ...told.commits[head]!, [key]: 'truncated' };
 }
 
 Given('a step branch cut from main', function () {
@@ -228,14 +225,6 @@ function contextOf(world: LoopWorld): LoopContext {
     operators: [OPERATOR, SECOND_OPERATOR],
   };
 }
-
-Then(
-  'the loop triggers a refusal of the truncated head, in memory and through the API of GitHub',
-  async function () {
-    const context = contextOf(this);
-    await bothDecide(this, context, `nothing: LOOP_COMMIT_TRUNCATED: ${context.head}`);
-  },
-);
 
 const shown = (decision: LoopDecision): string =>
   'stage' in decision ? decision.stage : `nothing: ${decision.refusal}`;

@@ -267,17 +267,17 @@ Feature: the merge of an artifact into step/<name> decides the stage it triggers
 
   Rule: what the forge cannot give whole, and a branch that does not descend from main, trigger nothing
 
-    # expected because: journal §336, a tree or a list of files the API cuts is never read as complete
-    Scenario: a tree the forge cuts triggers nothing
+    # expected because: journal §426, GitHub lists 3000 files of a commit and cuts a long tree: the loop then compares
+    # the two trees, folder by folder, and a step in a large repository goes on
+    Scenario: a commit and a tree past what GitHub lists hold back no stage
       Given a step branch cut from main
-      And the step branch then plays "merge intent, then the forge truncates the tree of the head"
-      Then the loop triggers "nothing: LOOP_TREE_TRUNCATED", in memory and through the API of GitHub
+      And the step branch then plays "merge intent, then push more files than GitHub lists"
+      Then the loop triggers "spec", in memory and through the API of GitHub
 
-    # expected because: journal §336, a list of the files of a commit the API cuts names the commit
-    Scenario: a commit whose files the forge cuts triggers nothing
+    Scenario: a commit past what GitHub lists is read to its last file
       Given a step branch cut from main
-      And the step branch then plays "merge intent, then the forge truncates the files of the head"
-      Then the loop triggers a refusal of the truncated head, in memory and through the API of GitHub
+      And the step branch then plays "merge intent, then push more files than GitHub lists with the intent"
+      Then the loop triggers "nothing: LOOP_DOCUMENT_UNVALIDATED: intent: NOT_A_PULL_REQUEST", in memory and through the API of GitHub
 
     # expected because: journal §336, the branch descends from main by its first parent: a branch cut from a history
     # main does not share, merged with main or not, is refused; a document the branch holds from main is never its own
