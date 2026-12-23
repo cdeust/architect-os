@@ -15,13 +15,21 @@ mkdir -p "$scratch/profile" "$scratch/unrelated" "$scratch/linked launcher"
 scratch=$(CDPATH='' cd -P -- "$scratch" && pwd -P)
 export CLAUDE_CONFIG_DIR="$scratch/profile" DISABLE_TELEMETRY=1 DISABLE_ERROR_REPORTING=1
 cd "$scratch/unrelated"
-"$claude" plugin validate --strict "$checkout/.claude-plugin/marketplace.json"
-"$claude" plugin validate --strict --profile directory "$checkout/plugins/architect-os"
+# The plugin has no version on purpose: Claude Code then names its directory by the commit, which `setup` reads
+# (docs/design/journal/428.md). It is the one warning a validation may give.
+validate() {
+  "$claude" plugin validate "$1" >"$scratch/validation" 2>&1 || { cat "$scratch/validation"; exit 1; }
+  grep -q 'Found 1 warning' "$scratch/validation"
+  grep -q 'version: No version specified' "$scratch/validation"
+}
+validate "$checkout/.claude-plugin/marketplace.json"
+validate "$checkout/plugins/architect-os"
 "$claude" plugin marketplace add "$checkout"
 "$claude" plugin install architect-os@architect-os
 inventory=$("$claude" plugin details architect-os@architect-os)
 printf '%s\n' "$inventory"
 printf '%s\n' "$inventory" | grep -q 'capture-intent, deliver-feature, plan-preview, verify'
+printf '%s\n' "$inventory" | grep -Eq 'MCP servers.*architect-os'
 installed=$("$claude" plugin list --json | node --input-type=module -e '
   import { readFileSync } from "node:fs";
   const found = JSON.parse(readFileSync(0, "utf8")).filter(
@@ -30,6 +38,20 @@ installed=$("$claude" plugin list --json | node --input-type=module -e '
   if (found.length !== 1 || !found[0].installPath?.startsWith(process.env.CLAUDE_CONFIG_DIR + "/")) process.exit(1);
   console.log(found[0].installPath);
 ')
+# The installed server, over its two streams: its tools, and the engine it finds from the commit that names its directory.
+printf '%s\n' \
+  '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"smoke","version":"1"}}}' \
+  '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
+  '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"status","arguments":{}}}' |
+  env -u ARCHITECT_OS_LAUNCHER CLAUDE_PLUGIN_DATA="$scratch/data" node "$installed/libexec/mcp-entry.mjs" >"$scratch/answers"
+node --input-type=module -e '
+  import { readFileSync } from "node:fs";
+  const [, answers, installed] = process.argv;
+  const [initialized, listed, called] = readFileSync(answers, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  const status = JSON.parse(called.result.content[0].text);
+  if (initialized.result.serverInfo.name !== "architect-os" || listed.result.tools[0].name !== "status" ||
+    status.engine.from !== "installed" || !installed.endsWith("/" + status.engine.commit) || status.next !== "setup") process.exit(1);
+' "$scratch/answers" "$installed"
 check=$installed/cli/architect-os-check
 deliver=$installed/cli/architect-os-deliver
 test -x "$check"
@@ -50,15 +72,27 @@ assert_refused "symbolic links are not accepted" "$check" "$scratch/linked launc
 assert_refused "RUNTIME_ROOT_REQUIRED" env -u ARCHITECT_OS_RUNTIME_ROOT "$check" "$host"
 "$check" "$host"
 
+# A project of its own, its Step worktree and its target, as docs/workstation.md prepares them.
+project=$scratch/project
+mkdir "$project"
+git -C "$project" init --quiet --initial-branch=main
+printf '%s\n' '{"name":"smoke","private":true,"scripts":{"test":"true"}}' >"$project/package.json"
+git -C "$project" add package.json
+git -C "$project" -c user.name=Smoke -c user.email=smoke@invalid commit --quiet --no-gpg-sign -m 'A project'
+(cd "$host" && ./aos -- node scripts/prepare-project.mjs "$project" check-heading)
+worktree=$project/.claude/worktrees/check-heading
+target=$scratch/target.json
+cp "$checkout/tools/deliver/examples/third-party-target.json" "$target"
+
 # Exercise the packaged entry through the real Plan/Admit preflight, without a model session.
 mkdir -m 700 "$scratch/normal" "$scratch/fast"
-pin=$(printf '%064d' 0)
-feature_request() {
+request() {
   intake=$1
   shift
-  "$deliver" request --launcher "$host" --step check-heading --feature 'Render a readable heading' \
-    --bundle-sha256 "$pin" --request-out "$intake/request.json" --policy-out "$intake/policy.json" "$@"
+  "$deliver" request --launcher "$host" --step check-heading --target "$target" --worktree "$worktree" \
+    --request-size tiny --request-out "$intake/request.json" --policy-out "$intake/policy.json" "$@"
 }
+feature_request() { request "$@" --feature 'Render a readable heading'; }
 feature_request "$scratch/normal"
 node --input-type=module -e '
   import { readFileSync, statSync } from "node:fs";
@@ -69,6 +103,7 @@ node --input-type=module -e '
     read(request).plan_step !== "check-heading" || build.model !== "claude-sonnet-5-5" || review.name !== "acceptance" ||
     review.model !== "claude-opus-5-5" || Object.hasOwn(review, "dimension")) process.exit(1);
 ' "$scratch/normal/request.json" "$scratch/normal/policy.json"
+assert_refused SPEC_PIN_ARGUMENT_REFUSED feature_request "$scratch/fast" --spec-revision main
 assert_refused ADMIT_SPECIMENS_NOT_HELD feature_request "$scratch/fast" --fast
 test ! -e "$scratch/fast/request.json"
 test ! -e "$scratch/fast/policy.json"
@@ -79,20 +114,14 @@ mkdir -m 700 "$scratch/intent" "$scratch/no-problem"
 printf '%s\n' '# Intent: Readable heading' 'Author: smoke test' 'Status: ready' '## Problem' 'The heading is unreadable.' \
   '## Proposed outcome' 'The heading reads well.' '## Affected users and systems' 'Readers.' \
   '## Constraints' 'No new dependency.' >"$scratch/intent/intent.md"
-intent_request() {
-  intake=$1
-  shift
-  "$deliver" request --launcher "$host" --step check-heading --bundle-sha256 "$pin" \
-    --request-out "$intake/request.json" --policy-out "$intake/policy.json" "$@"
-}
-intent_request "$scratch/intent" --intent "$scratch/intent/intent.md"
+request "$scratch/intent" --intent "$scratch/intent/intent.md"
 node --input-type=module -e '
   import { readFileSync } from "node:fs";
   const text = JSON.parse(readFileSync(process.argv[1], "utf8")).feature_description;
   if (!text.startsWith("# Intent: Readable heading\n\nAuthor: smoke test\n") || !text.includes("\n## Problem\n\nThe heading is unreadable.")) process.exit(1);
 ' "$scratch/intent/request.json"
 grep -v -e '^## Problem$' -e '^The heading is unreadable.$' "$scratch/intent/intent.md" >"$scratch/no-problem/intent.md"
-assert_refused 'INTENT_SECTION_MISSING: Problem' intent_request "$scratch/no-problem" --intent "$scratch/no-problem/intent.md"
+assert_refused 'INTENT_SECTION_MISSING: Problem' request "$scratch/no-problem" --intent "$scratch/no-problem/intent.md"
 test ! -e "$scratch/no-problem/request.json"
 
 assert_refused PLAN_APPROVAL_TERMINAL_REQUIRED "$deliver" plan-approve --launcher "$host" \

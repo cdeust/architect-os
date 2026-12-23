@@ -197,7 +197,7 @@ Then('the archive alone was downloaded, and nothing asked GitHub about it', func
   const p = this.state['provision'] as Provision;
   const calls = readFileSync(p.log, 'utf8').trim().split('\n');
   assert.equal(calls.length, 1);
-  assert.ok(calls[0]!.endsWith(`/v0.15.0/${ASSET}`), calls[0]);
+  assert.ok(calls[0]!.endsWith(`/v0.15.0/${ASSET}`));
 });
 
 function failed(world: World, said: string): Provision {
