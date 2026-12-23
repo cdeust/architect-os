@@ -66,16 +66,18 @@ export class MutantJudge {
     if (next === 'one') {
       const stopped = seen.witness ?? seen.last ?? (trial.scenarios[0] as string);
       const alone = await this.alone(trial, [stopped], limit);
-      if (alone.outcome === 'detected') return alone;
+      if (alone?.outcome === 'detected') return alone;
     }
     return this.against(trial, trial.scenarios, limit, seen);
   }
 
-  /** One scenario of the part: on the original, then on the mutant within three times what the original took. */
-  private async alone(trial: Trial, one: readonly string[], limit: number): Promise<Finding> {
+  /**
+   * One scenario of the part: on the original, then on the mutant within three times what the original took. Undefined when it
+   * does not pass alone on the original: it says nothing of the mutant.
+   */
+  private async alone(trial: Trial, one: readonly string[], limit: number): Promise<Finding | undefined> {
     const control = await this.control(trial, one, limit);
-    const refused = defectOf(control.result, 1);
-    if (refused !== null) return broken(`témoin : ${refused.why}`);
+    if (defectOf(control.result, 1) !== null) return undefined;
     const ran = await this.mutated(trial, 'confirmation', one, detectLimit(control.ms), (tests, bound) =>
       this.runner.run(tests, bound),
     );
