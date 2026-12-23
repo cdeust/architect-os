@@ -171,6 +171,49 @@ Feature: The programs of the merge chain (application and composition root, over
         | no output file                                               | the step sets no GITHUB_OUTPUT                                                                                                                                                                            |
         | no event file                                                | the step sets no GITHUB_EVENT_PATH                                                                                                                                                                        |
 
+  Rule: a new run of the file is given the run that woke an earlier one, and decides on it as on that of an event
+
+    The job `decide-again` starts one when another merge changed what decides, and a person can (journal 430). What GitHub
+    says of the run now is judged by the same rules as an event: a number opens nothing that its own completion would not.
+
+    Scenario Outline: the resolver is given <case>, and decides as if it had just ended
+      When the program "resolve" runs on "<case>"
+      Then the program ends with 0, its last line "PR #7: Claude approves this head: the check of the verdict, then the merge; head 1111111111111111111111111111111111111111", its error "(none)" and its outputs "pr_number=7\nhead_sha=1111111111111111111111111111111111111111\ndecision=approve\nreview=12/1\nmerge=true\nproved_surface={\"gate.yml\":\"100644 8888888888888888888888888888888888888888\",\"rattle\":\"040000 5555555555555555555555555555555555555555\"}\nreason=Claude approves this head: the check of the verdict, then the merge\n"
+
+      Examples:
+        | case                                     |
+        | the number of the gate run               |
+        | the number of the review run             |
+        | the number of the notice of the approval |
+
+    Scenario: the run is read by its number first, then all that a decision reads
+      When the program "resolve" runs on "the number of the gate run"
+      Then the forge was asked, with the token of each call, in this order:
+        | job-token | GET | /repos/o/r/actions/runs/50                                                                                                                |
+        | job-token | GET | /repos/o/r/pulls/7                                                                                                                        |
+        | job-token | GET | /repos/o/r/actions/workflows/claude-review.yml/runs?event=workflow_run&branch=main&created=%3E%3D2026-12-01T09:00:00Z&per_page=100&page=1 |
+        | job-token | GET | /repos/o/r/actions/runs/12/jobs?per_page=100&page=1                                                                                       |
+        | job-token | GET | /repos/o/r/actions/runs/50                                                                                                                |
+        | job-token | GET | /repos/o/r/actions/runs/50/jobs?filter=all&per_page=100&page=1                                                                            |
+        | job-token | GET | /repos/o/r/pulls/7/reviews?per_page=100&page=1                                                                                            |
+
+    Scenario Outline: the resolver refuses <case>
+      When the program "resolve" runs on "<case>"
+      Then the program fails with "post-merge: <error>" and writes no output
+
+      Examples:
+        | case                                      | error                                            |
+        | a number that is not a text               | invalid source run ID                            |
+        | a number with a zero before it            | invalid source run ID                            |
+        | a number with a word before it            | invalid source run ID                            |
+        | a number with a word after it             | invalid source run ID                            |
+        | no number                                 | invalid source run ID                            |
+        | inputs that are not an object             | the field run of an answer that is not an object |
+        | a number that GitHub answers with another | source run identity changed                      |
+        | a number that GitHub answers with a list  | source run identity changed                      |
+        | the number of a gate run that failed      | source Pipeline did not complete successfully    |
+        | the number of a run of another repository | event repository differs                         |
+
   Rule: a block reads no gate run; a merge reads the gate run of the head, its jobs and its receipt, after the review
 
     Scenario: an approval woken by the gate reads the pull request, the reviews, the gate run and its jobs, then the approval of the owner
@@ -354,6 +397,28 @@ Feature: The programs of the merge chain (application and composition root, over
         | decisions changed here alone    |
         | decisions changed on main alone |
 
+    Scenario Outline: nothing that this run decided is taken once <case>
+      When the program "merge" runs on "<case>"
+      Then the program ends with 0, its last line "::notice title=Merge not made::merge held: what decides (rattle/surface.json) changed on main since this run decided; a new run decides with what main has now", its error "(none)" and its outputs "again=true\nreason=merge held: what decides (rattle/surface.json) changed on main since this run decided; a new run decides with what main has now\n"
+      And the forge was asked, with the token of each call, in this order:
+        | job-token | GET | /repos/o/r/pulls/7                             |
+        | job-token | GET | /repos/o/r/pulls/7/reviews?per_page=100&page=1 |
+
+      Examples:
+        | case                                                                |
+        | another merge changed what decides, and this one brings none of it  |
+        | another merge changed what decides, and this one was judged with it |
+        | another merge changed what decides, and nobody judged the two       |
+
+    Scenario Outline: no new run is asked for while <case>: what is missing starts its own
+      When the program "merge" runs on "<case>"
+      Then the program ends with 0, its last line "::notice title=Merge not made::<wait>", its error "(none)" and its outputs "(none)"
+
+      Examples:
+        | case                                                                      | wait                                                                               |
+        | another merge changed what decides, on a head that conflicts with it      | merge held: this head conflicts with main as it is now; merge main into its branch |
+        | another merge changed what decides, on a head that waits for its approval | merge held: the owner has not approved this head                                   |
+
     Scenario: a head that moved is asked for nothing more, neither its reviews nor its merge
       When the program "merge" runs on "a head that moved"
       Then the forge was asked 1 times
@@ -403,63 +468,64 @@ Feature: The programs of the merge chain (application and composition root, over
       Then the program ends with 0, its last line "::notice title=Merge not made::<wait>", its error "(none)" and its outputs "(none)"
 
       Examples:
-        | case                                      | wait                                                                                                                                                                                                 |
-        | decisions changed here and on main        | merge held: with main as it is now, what decides (rattle/surface.json) is neither what the gate of this head proved nor what main has; merge main into its branch, and its gate proves both together |
-        | a head that conflicts with main           | merge held: this head conflicts with main as it is now; merge main into its branch                                                                                                                   |
-        | a merge made meanwhile                    | PR merged since the decision                                                                                                                                                                         |
-        | a draft                                   | merge held: PR is a draft                                                                                                                                                                            |
-        | a draft with a label that holds the merge | merge held: PR is a draft                                                                                                                                                                            |
-        | a head that moved                         | PR head advanced after testing                                                                                                                                                                       |
-        | no approval                               | merge held: the owner has not approved this head                                                                                                                                                     |
-        | an approval of an older head              | merge held: the owner has not approved this head                                                                                                                                                     |
-        | an approval, then dismissed               | merge held: the owner has not approved this head                                                                                                                                                     |
-        | a pull request the owner opened           | merge held: the owner cannot approve their own pull request, open it with pull-request-delivery.yml                                                                                                  |
-        | a success judged on another review        | merge held: a newer review of this head decides                                                                                                                                                      |
-        | a newer review running                    | merge held: a newer review of this head is running, or ran again without a verdict                                                                                                                   |
-        | a merge read again on a moved head        | PR head advanced after testing                                                                                                                                                                       |
+        | case                                      | wait                                                                                                                                                                                                                                                              |
+        | decisions changed here and on main        | merge held: with main as it is now, what decides (rattle/surface.json) is neither what the gate of this head proved nor what main has; merge main into its branch: the gate of that new head proves both together, and with its review and its approval it merges |
+        | a head that conflicts with main           | merge held: this head conflicts with main as it is now; merge main into its branch                                                                                                                                                                                |
+        | a merge made meanwhile                    | PR merged since the decision                                                                                                                                                                                                                                      |
+        | a draft                                   | merge held: PR is a draft                                                                                                                                                                                                                                         |
+        | a draft with a label that holds the merge | merge held: PR is a draft                                                                                                                                                                                                                                         |
+        | a head that moved                         | PR head advanced after testing                                                                                                                                                                                                                                    |
+        | no approval                               | merge held: the owner has not approved this head                                                                                                                                                                                                                  |
+        | an approval of an older head              | merge held: the owner has not approved this head                                                                                                                                                                                                                  |
+        | an approval, then dismissed               | merge held: the owner has not approved this head                                                                                                                                                                                                                  |
+        | a pull request the owner opened           | merge held: the owner cannot approve their own pull request, open it with pull-request-delivery.yml                                                                                                                                                               |
+        | a success judged on another review        | merge held: a newer review of this head decides                                                                                                                                                                                                                   |
+        | a newer review running                    | merge held: a newer review of this head is running, or ran again without a verdict                                                                                                                                                                                |
+        | a merge read again on a moved head        | PR head advanced after testing                                                                                                                                                                                                                                    |
 
     Scenario Outline: the job merge fails on <case>
       When the program "merge" runs on "<case>"
       Then the program fails with "merge: <error>" and writes no output
 
       Examples:
-        | case                                             | error                                                                                                                                |
-        | a step that did not make the merge               | the step sets no MERGED_SURFACE                                                                                                      |
-        | a step that did not read main                    | invalid surface of main                                                                                                              |
-        | a decision that names nothing proved             | invalid proved surface                                                                                                               |
-        | the base                                         | PR does not confirm the returned merge commit                                                                                        |
-        | a pull request without its title                 | PR does not confirm the returned merge commit                                                                                        |
-        | a pull request without its labels                | PR does not confirm the returned merge commit                                                                                        |
-        | a label without its name                         | PR does not confirm the returned merge commit                                                                                        |
-        | a merge the pull request does not confirm        | PR does not confirm the returned merge commit                                                                                        |
-        | a merge the pull request confirms as not merged  | PR does not confirm the returned merge commit                                                                                        |
-        | a merge read again as nothing                    | GitHub returned no pull request                                                                                                      |
-        | a merge GitHub did not make                      | GitHub did not confirm a completed merge                                                                                             |
-        | a merge whose commit is short                    | GitHub did not return a full commit SHA                                                                                              |
-        | a merge already made, its test unnamed           | the resolver did not say whether to test                                                                                             |
-        | a merge already made of a short commit           | invalid tested SHA                                                                                                                   |
-        | a decision to block                              | the decision is neither approve nor already-merged                                                                                   |
-        | a pull request number that is not one            | invalid PR number                                                                                                                    |
-        | a head that is not a commit                      | invalid head SHA                                                                                                                     |
-        | a pull request that is not an object             | GitHub returned no pull request                                                                                                      |
-        | no decision                                      | the decision is neither approve nor already-merged                                                                                   |
-        | a closed pull request                            | PR is closed                                                                                                                         |
-        | a closed draft                                   | PR is closed                                                                                                                         |
-        | a pull request without its draft state           | PR draft state is not a boolean                                                                                                      |
-        | a draft state that is text                       | PR draft state is not a boolean                                                                                                      |
-        | a draft state that is not a boolean              | PR draft state is not a boolean                                                                                                      |
-        | a title that holds the merge                     | PR title holds merge                                                                                                                 |
-        | a label that holds the merge                     | PR label holds merge                                                                                                                 |
-        | a label named hold                               | PR label holds merge                                                                                                                 |
-        | a title that is not text                         | a title or a label name that is not text                                                                                             |
-        | labels that are not a list                       | an answer that is not a list                                                                                                         |
-        | the approvals refused                            | GitHub GET /repos/o/r/pulls/7/reviews?per_page=100&page=1: HTTP 403                                                                  |
+        | case                                             | error                                                                                                                                                          |
+        | a step that did not make the merge               | the step sets no MERGED_SURFACE                                                                                                                                |
+        | a step that does not say what this run decides with | invalid surface of this run                                                                                                                                    |
+        | a step that did not read main                    | invalid surface of main                                                                                                                                        |
+        | a decision that names nothing proved             | invalid proved surface                                                                                                                                         |
+        | the base                                         | PR does not confirm the returned merge commit                                                                                                                  |
+        | a pull request without its title                 | PR does not confirm the returned merge commit                                                                                                                  |
+        | a pull request without its labels                | PR does not confirm the returned merge commit                                                                                                                  |
+        | a label without its name                         | PR does not confirm the returned merge commit                                                                                                                  |
+        | a merge the pull request does not confirm        | PR does not confirm the returned merge commit                                                                                                                  |
+        | a merge the pull request confirms as not merged  | PR does not confirm the returned merge commit                                                                                                                  |
+        | a merge read again as nothing                    | GitHub returned no pull request                                                                                                                                |
+        | a merge GitHub did not make                      | GitHub did not confirm a completed merge                                                                                                                       |
+        | a merge whose commit is short                    | GitHub did not return a full commit SHA                                                                                                                        |
+        | a merge already made, its test unnamed           | the resolver did not say whether to test                                                                                                                       |
+        | a merge already made of a short commit           | invalid tested SHA                                                                                                                                             |
+        | a decision to block                              | the decision is neither approve nor already-merged                                                                                                             |
+        | a pull request number that is not one            | invalid PR number                                                                                                                                              |
+        | a head that is not a commit                      | invalid head SHA                                                                                                                                               |
+        | a pull request that is not an object             | GitHub returned no pull request                                                                                                                                |
+        | no decision                                      | the decision is neither approve nor already-merged                                                                                                             |
+        | a closed pull request                            | PR is closed                                                                                                                                                   |
+        | a closed draft                                   | PR is closed                                                                                                                                                   |
+        | a pull request without its draft state           | PR draft state is not a boolean                                                                                                                                |
+        | a draft state that is text                       | PR draft state is not a boolean                                                                                                                                |
+        | a draft state that is not a boolean              | PR draft state is not a boolean                                                                                                                                |
+        | a title that holds the merge                     | PR title holds merge                                                                                                                                           |
+        | a label that holds the merge                     | PR label holds merge                                                                                                                                           |
+        | a label named hold                               | PR label holds merge                                                                                                                                           |
+        | a title that is not text                         | a title or a label name that is not text                                                                                                                       |
+        | labels that are not a list                       | an answer that is not a list                                                                                                                                   |
+        | the approvals refused                            | GitHub GET /repos/o/r/pulls/7/reviews?per_page=100&page=1: HTTP 403                                                                                            |
         | a review list refused                            | GitHub GET /repos/o/r/actions/artifacts?name=claude-review-of-1111111111111111111111111111111111111111&per_page=100&page=1: HTTP 500 |
-        | a re-run on a pull request still open            | a re-run posts no check and merges nothing: approve the head again, or complete its gate or its review again                         |
-        | a re-run of a block on a pull request still open | a re-run posts no check and merges nothing: approve the head again, or complete its gate or its review again                         |
-        | a re-run without a decision                      | the decision is neither approve nor already-merged                                                                                   |
-        | a re-run after a merge into another branch       | PR base is not this main                                                                                                             |
-        | a re-run after a merge whose commit is short     | GitHub did not return a full commit SHA                                                                                              |
-        | no run attempt                                   | the step sets no GITHUB_RUN_ATTEMPT                                                                                                  |
-        | no token                                         | GH_TOKEN is required                                                                                                                 |
-        | a repository that is not a name                  | invalid repository                                                                                                                   |
+        | a re-run on a pull request still open               | a re-run posts no check and merges nothing: start pipeline-after-merge.yml on main with the number of the run that woke it, or approve the head again          |
+        | a re-run of a block on a pull request still open    | a re-run posts no check and merges nothing: start pipeline-after-merge.yml on main with the number of the run that woke it, or approve the head again          |
+        | a re-run without a decision                      | the decision is neither approve nor already-merged                                                                                                             |
+        | a re-run after a merge into another branch       | PR base is not this main                                                                                                                                       |
+        | a re-run after a merge whose commit is short     | GitHub did not return a full commit SHA                                                                                                                        |
+        | no run attempt                                   | the step sets no GITHUB_RUN_ATTEMPT                                                                                                                            |
+        | no token                                         | GH_TOKEN is required                                                                                                                                           |
+        | a repository that is not a name                  | invalid repository                                                                                                                                             |

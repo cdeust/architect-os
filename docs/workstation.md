@@ -54,6 +54,7 @@ This option needs a source checkout; the [preview bundle](preview-bundle.md) sto
 ## If the check stops
 
 - **`RUNTIME_NODE_MISSING` or `RUNTIME_NODE_UNSUPPORTED`:** check the first executable in the trusted location list and compare its version with `.nvmrc`. Changing only `PATH` does not fix the host check.
+- **`RUNTIME_ACCOUNT_UNBOUND`:** you started the command as the superuser, whom file modes do not bind, so refusals that rest on a mode would let everything through. On Linux, the launcher first tries to give that exemption up with `/usr/bin/setpriv`; it refuses when it cannot. On macOS, it always refuses. Use your own account ([journal §436](design/journal/436.md)).
 - **`RUNTIME_ROOT_REQUIRED`:** set `ARCHITECT_OS_RUNTIME_ROOT` in this shell, using the path from the successful installation.
 - **Existing directory without a valid marker:** choose a different, new runtime directory. The installer will not adopt or overwrite a preexisting unmarked directory.
 - **Not enough space:** move the runtime to a local volume with enough room and check both reserves against the filesystems chosen by the marker.

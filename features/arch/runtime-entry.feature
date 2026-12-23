@@ -111,6 +111,45 @@ Feature: The shell entry aos, witnessed from outside (docs/design/orchestration-
       And the spy npm was never entered
       And nothing was written under the runtime root of the launcher
 
+  Rule: the modes of files bind an admitted launch, whoever starts it
+
+    # A refusal of the host that rests on a mode (a closed directory, a file of mode 000) says nothing to an account that
+    # the modes do not bind. Such a launch gives its exemption up before anything else, or it is refused.
+
+    Scenario Outline: the account check answers <answer> for the account <account>, whose process has <status>
+      When the account check reads the account <account>, whose process has "<status>"
+      Then the account check answers "<answer>"
+
+      Examples:
+        | account | status                                                 | answer  |
+        | 501     | no status                                              | bound   |
+        | 0       | no status                                              | unbound |
+        | 0       | CapInh:\t0000000000000000\nCapEff:\t000001ffffffffff    | exempt  |
+        | 0       | CapEff:\t0000000000000002                              | exempt  |
+        | 0       | CapEff:\t0000000000000004                              | exempt  |
+        | 0       | CapEff:\t000001fffefffff9                              | bound   |
+        | 0       | CapEff:\t000000000000000a                              | exempt  |
+        | 0       | CapEff:\t0000000000000000\nCapBnd:\t000001ffffffffff    | bound   |
+        | 1000    | CapEff:\t0000000000000000                              | bound   |
+        | 1000    | CapEff:\t0000000000000002                              | exempt  |
+        | 0       | CapPrm:\t000001ffffffffff                              | unbound |
+        | 0       | CapEff:\tnot a number                                  | unbound |
+
+    # `unshare --map-root-user` makes any account the superuser of its own user namespace: user_namespaces(7). macOS has no
+    # `unshare`: its superuser has no exemption to give up, and the first scenario above refuses it.
+    Scenario: started by a superuser, the launcher gives up its exemption, and what it starts cannot read a closed file
+      Given the working directory of the launcher holds the file "closed" of mode 000
+      When a superuser of Linux runs "cat closed" through the launcher copy
+      Then the command could not read the closed file
+      When a superuser of Linux runs "cat closed" without the launcher
+      Then the command read the closed file
+
+    Scenario: a superuser whose exemption cannot be given up is refused before npm
+      When a superuser of Linux that may not change its own privileges runs "npm run gate" through the launcher copy
+      Then the launcher refused that superuser with "RUNTIME_ACCOUNT_UNBOUND"
+      And the spy npm was never entered
+      And nothing was written under the runtime root of the launcher
+
   Rule: the Node of the admission comes from a trusted location, never from the caller's PATH
 
     Scenario: a release uses the pinned bundled Node with no trusted system Node available
@@ -340,21 +379,21 @@ Feature: The shell entry aos, witnessed from outside (docs/design/orchestration-
 
   Rule: after the admission, the scripts that start a sandbox stop at a root too long for the socket of a sandbox
 
-    # Every runtime root of these scenarios lies below the temporary folder of this suite's own run: under it, the
-    # temporary folder of a new run is too long for the socket of a sandbox (packages/sandbox/features/socket-room.feature).
-
     Scenario: the committed entry of this checkout refuses, after admitting the run, a root too long for the socket of a sandbox
       Given the runtime root of the launcher is marked "architect-os-runtime-root/v2\nenvironment=hosted-runner\n"
+      And the runtime root of the launcher leaves no room for the socket of a sandbox
       When the committed launcher of this checkout runs its socket room check from the working directory
       Then the launcher exits 2 with "aos: RUNTIME_ROOT_TOO_LONG" alone on stderr
 
     Scenario: the committed gateway entry of this checkout refuses, after admitting the run, a root too long for the socket of a sandbox
       Given the runtime root of the launcher is marked "architect-os-runtime-root/v2\nenvironment=hosted-runner\n"
+      And the runtime root of the launcher leaves no room for the socket of a sandbox
       When the committed launcher of this checkout runs the gateway entry from the working directory
       Then the launcher exits 2 with "aos: RUNTIME_ROOT_TOO_LONG" alone on stderr
 
     Scenario: the socket room check, loaded by plain Node from a copy with no node_modules, refuses the same root
       Given the launcher copy holds the socket room check of this checkout
+      And the runtime root of the launcher leaves no room for the socket of a sandbox
       When the launcher copy runs its socket room check from the working directory
       Then the launcher exits 2 with "aos: RUNTIME_ROOT_TOO_LONG" alone on stderr
 

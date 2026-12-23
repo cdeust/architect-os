@@ -29,6 +29,8 @@ pub enum Merge {
     Proved,
     /// The gate has to run on both together.
     Stale,
+    /// Whether to merge has to be decided again, by the files that main has now.
+    Outdated,
 }
 
 /// How the producers of gate-linux ended. Only success counts.
@@ -72,12 +74,15 @@ pub fn receipt(it: Answer) -> Receipt
     if it.this_kind && it.this_run && it.this_signer && it.proof { Receipt::Accepted } else { Receipt::PassedOver }
 }
 
-/// What git gives when it merges the head into main as it is now: the files that decide, and those that ask them.
+/// The files that decide, and those that ask them, when the turn of a merge comes: of main as it is now, and of what git
+/// gives when it merges the head into it.
 #[derive(Clone, Copy)]
 pub struct Result {
-    /// They are those of the commit that the gate judged.
+    /// Those by which this merge was admitted are those of main.
+    is_current: bool,
+    /// Those of the result are those of the commit that the gate judged.
     is_judged: bool,
-    /// They are those that main has already.
+    /// Those of the result are those that main has already.
     is_mains: bool,
 }
 
@@ -85,7 +90,13 @@ pub struct Result {
 pub fn merge(it: Result) -> Merge
     ensures { result ≡ specs.merge it }
 {
-    if it.is_judged || it.is_mains { Merge::Proved } else { Merge::Stale }
+    if !it.is_current {
+        Merge::Outdated
+    } else if it.is_judged || it.is_mains {
+        Merge::Proved
+    } else {
+        Merge::Stale
+    }
 }
 
 #[total]
@@ -115,6 +126,7 @@ fn merge_name(it: Merge) -> &'static str
     match it {
         Merge::Proved => "proved",
         Merge::Stale => "stale",
+        Merge::Outdated => "outdated",
     }
 }
 
@@ -192,7 +204,7 @@ struct MergeTable;
 impl Decision for MergeTable {
     ghost name = { specs.merge_section.name };
     ghost title = { specs.merge_section.title };
-    ghost columns = { 2 };
+    ghost columns = { 3 };
     ghost answer = { specs.merge_answer };
 
     #[total]
@@ -202,19 +214,20 @@ impl Decision for MergeTable {
 
     #[total]
     fn title() -> &'static str {
-        "is_judged\tis_mains\tanswer"
+        "is_current\tis_judged\tis_mains\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        2
+        3
     }
 
     #[total]
     fn answer(cells: &[bool]) -> &'static str {
         merge_name(merge(Result {
-            is_judged: cells[0],
-            is_mains: cells[1],
+            is_current: cells[0],
+            is_judged: cells[1],
+            is_mains: cells[2],
         }))
     }
 }

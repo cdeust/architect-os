@@ -203,6 +203,7 @@ Feature: the identity a delivery acts under is a requirement of its target (docs
     Scenario: a target that requires an application, on a host that gives no token, is refused before any act
       Given a delivery command over a throwaway repository, the commit "h1" ahead of the destination at "p0"
       And the target description of the delivery command has "requires.identity" set to '{"app":"aos-livraison-cdeust"}'
+      And the process of the delivery command has no variable "GH_TOKEN" nor "GITHUB_TOKEN"
       When I run the delivery command with "step"
       Then the delivery command exited 2
       And the delivery command printed nothing on its standard output

@@ -256,9 +256,9 @@ Then('the refusal codes of the admission are, in their order of checking:', func
 });
 
 Then(
-  'the shell entry aos refuses with {string}, {string}, {string} and {string}, the first four of that list, in its order',
-  function (first: string, second: string, third: string, fourth: string) {
-    const codes = [first, second, third, fourth];
+  'the shell entry aos refuses with {string}, {string}, {string}, {string} and {string}, the first five of that list, in its order',
+  function (first: string, second: string, third: string, fourth: string, fifth: string) {
+    const codes = [first, second, third, fourth, fifth];
     const entry = readFileSync(fileURLToPath(new URL('../../../../aos', import.meta.url)), 'utf8');
     // In the order of their first place in the text of aos, which checks from the top down.
     const refused = [...entry.matchAll(/\brefuse ([A-Z_]+)/g)].map((match) => match[1] as string);
