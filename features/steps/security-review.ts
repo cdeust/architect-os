@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
@@ -12,6 +12,7 @@ import {
   WAITS_AFTER_CREDENTIAL,
   runsTheAction,
 } from './claude-review-workflow.js';
+import { assertParts } from '../support/review-parts.js';
 import { Given, ROOT, Then, stored } from './helpers.js';
 import { committedMainRuleset, requiredChecks } from './ruleset-main.js';
 import { withInput } from '@architect-os/sandbox/child-input';
@@ -30,8 +31,6 @@ const SCHEMA = `${REVIEW_DIR}/findings.schema.json`;
 const PUBLISHER = `${REVIEW_DIR}/publish.py`;
 const INSTRUCTIONS = [`${REVIEW_DIR}/scan-instructions.txt`, `${REVIEW_DIR}/false-positive-filtering.txt`];
 const PRESENT = "steps.credential.outputs.present == 'true'";
-/** The bound of the diff the reviewer reads (operational: 4 MiB). */
-const MAX_DIFF_BYTES = 4 * 1024 * 1024;
 const PINNED = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.\/-]+@[0-9a-f]{40}$/;
 const EXPRESSION = /\$\{\{(.*?)\}\}/g;
 const SECRET = /\bsecrets\.([A-Za-z_][A-Za-z0-9_]*)/g;
@@ -102,10 +101,13 @@ const ReviewSchema = z.strictObject({
   }),
   jobs: z.strictObject({
     budget: z.looseObject({ if: z.string() }),
+    // The job that writes the input, how many sessions there are and what each is given: ../support/review-parts.ts.
+    input: z.unknown(),
     'security-review': z.strictObject({
-      name: z.literal('Claude security review'),
-      needs: z.literal('budget'),
-      if: z.literal(ADMITTED),
+      name: z.string(),
+      needs: z.unknown(),
+      if: z.string(),
+      strategy: z.unknown(),
       'runs-on': z.literal('ubuntu-24.04'),
       // The environment that gives the token of the subscription; the token of the job reads.
       environment: z.literal('claude-bot'),
@@ -115,17 +117,15 @@ const ReviewSchema = z.strictObject({
       }),
       outputs: z.strictObject({
         present: z.literal('${{ steps.credential.outputs.present }}'),
-        answer: z.literal('${{ steps.answer.outputs.artifact-id }}'),
-        refused: z.literal('${{ steps.diff.outputs.refused }}'),
       }),
       steps: z.array(StepSchema),
     }),
     publish: z.strictObject({
       name: z.literal('Publish the security review'),
-      needs: z.tuple([z.literal('budget'), z.literal('security-review')]),
-      if: z.literal("always() && needs.security-review.outputs.present == 'true'"),
+      needs: z.unknown(),
+      if: z.string(),
       'runs-on': z.literal('ubuntu-24.04'),
-      'timeout-minutes': z.number().int().positive().max(10),
+      'timeout-minutes': z.literal(30),
       permissions: z.strictObject({ 'pull-requests': z.literal('write') }),
       steps: z.array(StepSchema),
     }),
@@ -142,6 +142,12 @@ const REVIEW_FILES = {
   'persist-credentials': false,
   'sparse-checkout': '.github/claude-security-review',
   'sparse-checkout-cone-mode': false,
+};
+/** The files of the job that publishes: with the publisher, the guard of the comments and the shapes it reads. */
+const PUBLISH_FILES = {
+  ...REVIEW_FILES,
+  'sparse-checkout':
+    '/.github/claude-security-review/\n/.github/claude-review/comment-guard.py\n/.github/claude-review/credential-shapes.json\n',
 };
 
 /** The trust rule of the Claude review: the condition of the budget job of claude-review.yml. */
@@ -173,6 +179,7 @@ function strings(value: unknown): string[] {
 
 export function assertSecurityReview(text: string): void {
   const doc = ReviewSchema.parse(parse(text));
+  assertParts('claude-security-review.yml', text);
   const job = doc.jobs['security-review'];
   const { if: sieve, ...budget } = doc.jobs.budget;
   assert.equal(sieve, trustRule(), 'the budget keeps the trust rule of claude-review.yml');
@@ -202,14 +209,14 @@ export function assertSecurityReview(text: string): void {
   const restrict = stepIndex(steps, 'installs the managed settings', (step) =>
     (step.run ?? '').includes('/etc/claude-code/managed-settings.json'),
   );
-  const diff = stepIndex(steps, 'writes the diff', (step) => step.id === 'diff');
+  const part = stepIndex(steps, 'takes the part of the session', (step) => step.id === 'part');
   const shape = stepIndex(steps, 'reads the shape of the findings', (step) => step.id === 'schema');
   const engine = stepIndex(steps, 'runs the engine', (step) => step.id === 'engine');
-  assert.ok(diff < shape && shape < engine, 'the shape is read before the engine');
+  assert.ok(part < shape && shape < engine, 'the shape is read before the engine');
   assert.equal(steps[shape]?.if, PRESENT);
   assert.equal(steps[shape]?.run, `echo "json=$(jq -c . ${CONFIG_PATH}/${SCHEMA})" >> "$GITHUB_OUTPUT"`);
   assert.ok(
-    credential < skipped && skipped < restrict && restrict < diff && diff < engine,
+    credential < skipped && skipped < restrict && restrict < part && part < engine,
     'the order of the guards',
   );
 
@@ -222,24 +229,12 @@ export function assertSecurityReview(text: string): void {
   assert.deepEqual(guard?.env, { PRESENT: `\${{ secrets.${secret} != '' }}` });
 
   assert.equal(steps[restrict]?.run, ACTIONS['claude-security-review.yml']?.run);
-  for (const at of [restrict, diff])
-    assert.equal(steps[at]?.if, PRESENT, `${steps[at]?.name} waits for the credential`);
+  assert.equal(steps[restrict]?.if, PRESENT, 'the settings wait for the credential');
   assert.equal(
     steps[engine]?.if,
     SECURITY_WAITS,
-    'the engine waits for the credential, its settings, its proof and an input its writer did not refuse',
+    'the engine waits for the credential, its settings, its proof and its part of the input',
   );
-
-  // Written by the script of the default branch, from the head commit of the event and the pull request the budget
-  // found: no value a pull request writes, and no secret (features/descriptive/review-input.feature holds its bound).
-  const diffStep = steps[diff];
-  assert.deepEqual(diffStep?.env, {
-    GH_TOKEN: '${{ github.token }}',
-    GH_REPO: '${{ github.repository }}',
-    PR: '${{ needs.budget.outputs.pr }}',
-    HEAD_SHA: EVENT_HEAD,
-  });
-  assert.equal(diffStep?.run, 'python3 -I scripts/ci_review_input.py');
 
   const reviewer = steps[engine];
   const inputs = Object.values(reviewer?.with ?? {}).map(String);
@@ -284,19 +279,18 @@ export function assertSecurityReview(text: string): void {
  */
 function assertPublish(job: z.infer<typeof ReviewSchema>['jobs']['publish']): void {
   assert.equal(job.steps.length, 3);
-  const [checkout, take, post] = job.steps;
+  const [checkout, , post] = job.steps;
   assert.match(checkout?.uses ?? '', /^actions\/checkout@[0-9a-f]{40}$/);
-  assert.deepEqual(checkout?.with, REVIEW_FILES);
-  assert.match(take?.uses ?? '', /^actions\/download-artifact@[0-9a-f]{40}$/);
-  assert.equal(take?.if, "needs.security-review.outputs.answer != ''");
+  assert.deepEqual(checkout?.with, PUBLISH_FILES);
   assert.equal(post?.uses, undefined);
   assert.equal(post?.if, undefined);
   assert.equal(post?.run, `python3 -I ${CONFIG_PATH}/${PUBLISHER} post`);
   assert.deepEqual(post?.env, {
-    ANSWER: '${{ runner.temp }}/model-answer/answer.json',
+    PARTS: '${{ needs.input.outputs.parts }}',
+    ANSWERS: '${{ runner.temp }}/model-answer',
     GH_TOKEN: '${{ github.token }}',
     PR: '${{ needs.budget.outputs.pr }}',
-    INPUT_REFUSED: '${{ needs.security-review.outputs.refused }}',
+    INPUT_REFUSED: '${{ needs.input.outputs.refused }}',
     RUN_URL: '${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}',
   });
 }
@@ -366,7 +360,7 @@ const REVIEW_BREAKS: Record<string, (yaml: string) => string> = {
   'with a permission for the whole workflow': (yaml) => at(yaml, 'permissions: {}', 'permissions: write-all'),
   'without the fork condition': (yaml) =>
     without(yaml, '\n      && github.event.workflow_run.head_repository.full_name == github.repository'),
-  'whose model job runs whatever the budget says': (yaml) =>
+  'whose input is written whatever the budget says': (yaml) =>
     at(yaml, `    if: ${ADMITTED}\n`, "    if: needs.budget.outputs.skip != 'true'\n"),
   'whose budget counts under the cap of the other review': (yaml) =>
     at(
@@ -399,12 +393,14 @@ const REVIEW_BREAKS: Record<string, (yaml: string) => string> = {
     at(yaml, 'sparse-checkout-cone-mode: false', 'sparse-checkout-cone-mode: true'),
   'that checks out the whole run commit': (yaml) =>
     without(yaml, '          sparse-checkout: .github/claude-security-review\n'),
+  'that publishes without the shapes of a credential': (yaml) =>
+    without(yaml, '            /.github/claude-review/credential-shapes.json\n'),
   // From the parsed document: a condition folded across lines is the same condition, and is still broken here.
   'without the credential guard on the engine': (yaml) => {
     const doc = parse(yaml) as { jobs: Record<string, { steps: Step[] }> };
     const engine = doc.jobs['security-review']?.steps.find((step) => step.id === 'engine');
     assert.equal(engine?.if, SECURITY_WAITS, 'the committed engine no longer waits for the credential');
-    engine.if = `${WAITS} && steps.diff.outputs.refused == 'false'`;
+    engine.if = `${WAITS} && steps.part.outcome == 'success'`;
     return stringify(doc);
   },
   'without its skip notice': (yaml) => without(yaml, stepBlock(yaml, 'Say the review was skipped')),
@@ -416,8 +412,8 @@ const REVIEW_BREAKS: Record<string, (yaml: string) => string> = {
       ' review-config/.github/claude-security-review/managed-settings.json',
       ' .github/claude-security-review/managed-settings.json',
     ),
-  'with the diff after the engine': (yaml) => {
-    const block = stepBlock(yaml, 'Write the diff of the pull request');
+  'whose part is taken after the engine': (yaml) => {
+    const block = stepBlock(yaml, 'Take the part this session answers for');
     return at(
       without(yaml, block),
       '      - name: Report the review\n',
@@ -484,8 +480,8 @@ const REVIEW_BREAKS: Record<string, (yaml: string) => string> = {
   'with a publish job that holds the secret': (yaml) =>
     at(
       yaml,
-      '          ANSWER: ${{ runner.temp }}/model-answer/answer.json\n',
-      '          ANSWER: ${{ runner.temp }}/model-answer/answer.json\n          KEY: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n',
+      '          ANSWERS: ${{ runner.temp }}/model-answer\n',
+      '          ANSWERS: ${{ runner.temp }}/model-answer\n          KEY: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n',
     ),
   'with a publish job that may write contents': (yaml) =>
     at(
@@ -864,7 +860,8 @@ interface Posted {
 function publishPost({ FINDINGS, ...env }: Record<string, string>, ghExit = 0): Posted {
   const dir = mkdtempSync(join(tmpdir(), 'publish-'));
   try {
-    writeFileSync(join(dir, 'answer.json'), FINDINGS ?? '');
+    mkdirSync(join(dir, 'answers'));
+    writeFileSync(join(dir, 'answers/1.json'), FINDINGS ?? '');
     const fake = join(dir, 'gh');
     writeFileSync(
       fake,
@@ -890,7 +887,8 @@ function publishPost({ FINDINGS, ...env }: Record<string, string>, ghExit = 0): 
         GITHUB_REPOSITORY: 'owner/repo',
         GITHUB_STEP_SUMMARY: summary,
         RUN_URL: 'https://github.com/owner/repo/actions/runs/42',
-        ANSWER: join(dir, 'answer.json'),
+        PARTS: '[1]',
+        ANSWERS: join(dir, 'answers'),
         ...env,
       },
     });
@@ -916,7 +914,7 @@ Then('the publisher posts one comment with the findings, and gives gh nothing bu
   assert.match(posted.body, /^### Claude security review\n/);
   assert.match(posted.body, /\n\[Run\]\(https:\/\/github\.com\/owner\/repo\/actions\/runs\/42\)\n/);
   assert.match(posted.env, /^GH_TOKEN=token-of-the-job$/m);
-  assert.ok(!/^ANSWER=/m.test(posted.env), 'gh is given the answer');
+  assert.ok(!/^ANSWERS=/m.test(posted.env), 'gh is given the answers');
   assert.ok(!/^GITHUB_STEP_SUMMARY=/m.test(posted.env), 'gh is given the environment of the step');
 });
 
@@ -988,7 +986,10 @@ Then('a refused answer {} reaches neither the comment nor the job summary', func
   assert.ok(answer !== undefined, `no trapped answer named "${where}"`);
   const posted = publishPost({ PR: '141', FINDINGS: answer });
   assert.equal(posted.status, 0);
-  assert.match(posted.summary, /^The output of the review was refused: `\$[^`]*: 1 unexpected keys`\.\n$/);
+  assert.match(
+    posted.summary,
+    /^The output of the review was refused: `\$[^`]*: 1 unexpected keys`\.\nThe review was not published: `no part of the pull request has an answer`\.\n$/,
+  );
   for (const text of [posted.summary, posted.body]) {
     for (const piece of ['attacker', 'sk-ant', '![']) assert.ok(!text.includes(piece), `published: ${piece}`);
   }

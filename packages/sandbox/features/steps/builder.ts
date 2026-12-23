@@ -7,7 +7,7 @@ import { linkSync, mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } 
 import { mock } from 'node:test';
 import type { SbxPolicy } from '../../src/sbx-vm.js';
 import { SbxBuilder } from '../../src/sbx-builder.js';
-import { PKG } from '../../src/code-tool.js';
+import { PKG } from '../../src/package-root.js';
 import { After } from '@cucumber/cucumber';
 import { Given, Then, type SandboxWorld } from './helpers.js';
 import { fixtureVm } from './builder-vm.js';

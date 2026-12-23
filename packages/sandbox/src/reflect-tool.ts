@@ -6,7 +6,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Writable } from 'node:stream';
-import { PKG, failureReporter, type CodeProcess } from './code-tool.js';
+import { failureReporter, type CodeProcess } from './code-tool.js';
+import { PKG } from './package-root.js';
 import type { StepSession } from './builder.js';
 import { ERROR_BASE_PATH, readErrorBase, serializeErrorBase } from './error-base.js';
 import { measureSession, sessionCost } from './measure.js';

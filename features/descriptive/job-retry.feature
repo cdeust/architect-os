@@ -34,20 +34,21 @@ Feature: A job that stopped for want of the model, of time or of a machine is ru
     Then it runs "<again>" again, and the pull request reads "<wait>"
 
     Examples:
-      | change                                  | again   | wait                                                                  |
-      | another failed job says it              | job 411 | pending: the model did not answer: attempt 3 started                  |
-      | two failed jobs say it                  | 41      | pending: the model did not answer: attempt 3 started                  |
-      | two failed jobs say it beside another   | job 412 | pending: the model did not answer: attempt 3 started, 1 more after it |
-      | its note is on the attempt before       | job 410 | pending: the model did not answer: attempt 3 started                  |
-      | the note has another title              |         |                                                                       |
-      | the run is of another branch            |         |                                                                       |
-      | the run is of the main branch of a fork |         |                                                                       |
-      | its pull request is a draft             |         |                                                                       |
-      | its pull request is closed              |         |                                                                       |
-      | its pull request has another head       |         |                                                                       |
-      | its pull request comes from a fork      |         |                                                                       |
-      | it succeeded, its wait written          |         | success: the review ran                                               |
-      | it succeeded, no wait written           |         |                                                                       |
+      | change                                             | again   | wait                                                                  |
+      | another failed job says it                         | job 411 | pending: the model did not answer: attempt 3 started                  |
+      | two failed jobs say it                             | 41      | pending: the model did not answer: attempt 3 started                  |
+      | two failed jobs say it beside another              | job 411 | pending: the model did not answer: attempt 3 started, 1 more after it |
+      | two failed jobs say it and another waited for them | 41      | pending: the model did not answer: attempt 3 started                  |
+      | its note is on the attempt before                  | job 410 | pending: the model did not answer: attempt 3 started                  |
+      | the note has another title                         |         |                                                                       |
+      | the run is of another branch                       |         |                                                                       |
+      | the run is of the main branch of a fork            |         |                                                                       |
+      | its pull request is a draft                        |         |                                                                       |
+      | its pull request is closed                         |         |                                                                       |
+      | its pull request has another head                  |         |                                                                       |
+      | its pull request comes from a fork                 |         |                                                                       |
+      | it succeeded, its wait written                     |         | success: the review ran                                               |
+      | it succeeded, no wait written                      |         |                                                                       |
 
   Scenario Outline: a run of the gate where <change>
     Given a run of "gate.yml" created at "2026-12-20T00:00:00Z" whose attempt 1 failed at "2026-12-20T01:00:00Z", saying "AUTH"
@@ -56,18 +57,21 @@ Feature: A job that stopped for want of the model, of time or of a machine is ru
     Then it runs "<again>" again, and the pull request reads ""
 
     Examples: GitHub found no machine, and the job that waited for one starts again at once with those that depend on it
-      | change                                                      | again   |
-      | a job met no machine                                        | job 410 |
-      | a job met no machine and another failed                     | job 411 |
-      | two jobs met no machine                                     | 41      |
-      | two jobs met no machine and another failed                  | job 411 |
-      | two jobs met no machine and a person cancelled another      | job 410 |
-      | the job that met no machine is a copy of the attempt before | job 410 |
-      | one of the two that met no machine is a copy                | 41      |
-      | a job of a pull request met no machine                      | job 410 |
-      | a job of a draft met no machine                             | job 410 |
-      | a job of a pull request into a stage met no machine         | job 410 |
-      | a job of a pull request from a fork met no machine          | job 410 |
+      | change                                                       | again   |
+      | a job met no machine                                         | job 410 |
+      | a job met no machine and another failed                      | job 411 |
+      | two jobs met no machine                                      | 41      |
+      | two jobs met no machine and another failed                   | job 411 |
+      | two jobs met no machine and a person cancelled another       | job 410 |
+      | two jobs met no machine and another waited for them          | 41      |
+      | two jobs met no machine and one that waited failed by itself | job 411 |
+      | two jobs met no machine and one that waits failed before     | job 411 |
+      | the job that met no machine is a copy of the attempt before  | job 410 |
+      | one of the two that met no machine is a copy                 | 41      |
+      | a job of a pull request met no machine                       | job 410 |
+      | a job of a draft met no machine                              | job 410 |
+      | a job of a pull request into a stage met no machine          | job 410 |
+      | a job of a pull request from a fork met no machine           | job 410 |
 
     Examples: a job that ran, or whose result nobody waits for any more
       | change                                                     | again |
@@ -113,9 +117,9 @@ Feature: A job that stopped for want of the model, of time or of a machine is ru
     And it says "<line>"
 
     Examples:
-      | attempt | again   | line                                                                        |
-      | 50      | job 410 | run 41: GitHub gave a job no machine: attempt 51 started                    |
-      | 51      |         | run 41: no machine, GitHub runs it again no more, a person starts a new run |
+      | attempt | again   | line                                                                                          |
+      | 50      | job 410 | run 41: GitHub gave a job no machine: attempt 51 started                                      |
+      | 51      |         | run 41: GitHub gave a job no machine: GitHub runs it again no more, a person starts a new run |
 
   Scenario: a review at its last attempt says on its pull request that a person starts a new run
     Given a run of "claude-review.yml" created at "2026-12-20T00:00:00Z" whose attempt 51 failed at "2026-12-20T01:00:00Z", saying "RATE_LIMIT"
@@ -159,6 +163,9 @@ Feature: A job that stopped for want of the model, of time or of a machine is ru
     And 1000 other runs like it, the first of which GitHub refuses
     When the retry sweeps at "2026-12-20T02:17:00Z", the last sweep having run at "2026-12-20T01:17:00Z"
     Then it runs 1000 again and names the one it could not
+
+  Scenario: a job that repeats what others came to is no failure of its own
+    Then each job that repeats what others came to is red for them at the step the retry knows
 
   Scenario: every job that calls the model says why it failed, by the one program that names it
     Then every job that calls the model says why it failed, by the one program that names it

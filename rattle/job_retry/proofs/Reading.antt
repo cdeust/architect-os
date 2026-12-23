@@ -1,0 +1,130 @@
+-- `scripts/ci_job_retry.py` gets each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.job_retry.specs use
+    cause, cause_cells, cause_name, cause_of, cause_section, job, job_cells, job_of, job_section,
+    kind_name, note, note_cells, note_name, note_of, note_section, request, request_cells,
+    request_name, request_of, request_section, table, turn, turn_cells, turn_name, turn_of,
+    turn_section
+from Rattle.job_retry.types use
+    AllFailed, Broken, Cause, Clear, Done, Failed, Job, Keep, Kind, Leave, Machine, Model, Moment,
+    NoCause, Note, OneJob, Passed, Person, Queued, Request, Spent, Start, Stopped, Time, Turn,
+    Unanswered, Wait, Waited
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+kind_name_fits : (it : Kind) → is_in_line (kind_name it) ≡ true
+kind_name_fits Done = refl
+kind_name_fits Waited = refl
+kind_name_fits Queued = refl
+kind_name_fits Spent = refl
+kind_name_fits Unanswered = refl
+kind_name_fits Broken = refl
+
+cause_name_fits : (it : Cause) → is_in_line (cause_name it) ≡ true
+cause_name_fits Machine = refl
+cause_name_fits Time = refl
+cause_name_fits Model = refl
+cause_name_fits NoCause = refl
+
+turn_name_fits : (it : Turn) → is_in_line (turn_name it) ≡ true
+turn_name_fits Start = refl
+turn_name_fits Wait = refl
+turn_name_fits Person = refl
+turn_name_fits Leave = refl
+
+request_name_fits : (it : Request) → is_in_line (request_name it) ≡ true
+request_name_fits AllFailed = refl
+request_name_fits OneJob = refl
+
+note_name_fits : (it : Note) → is_in_line (note_name it) ≡ true
+note_name_fits Clear = refl
+note_name_fits Keep = refl
+
+job_fits : Fits job_section
+job_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      kind_name_fits (job (job_of cells)))
+
+cause_fits : Fits cause_section
+cause_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      cause_name_fits (cause (cause_of cells)))
+
+turn_fits : Fits turn_section
+turn_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      turn_name_fits (turn (turn_of cells)))
+
+request_fits : Fits request_section
+request_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      request_name_fits (request (request_of cells)))
+
+note_fits : Fits note_section
+note_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      note_name_fits (note (note_of cells)))
+
+pub reads_job : (it : Job)
+    → read job_section.name (job_cells it) table
+      ≡ some (kind_name (job it))
+reads_job it =
+    reads_back
+      []
+      job_section
+      [ cause_section, turn_section, request_section, note_section ]
+      (job_cells it)
+      tt
+      job_fits refl
+
+pub reads_cause : (it : Stopped)
+    → read cause_section.name (cause_cells it) table
+      ≡ some (cause_name (cause it))
+reads_cause it =
+    reads_back
+      [ job_section ]
+      cause_section
+      [ turn_section, request_section, note_section ]
+      (cause_cells it)
+      ((refl, job_fits), tt)
+      cause_fits refl
+
+pub reads_turn : (it : Moment)
+    → read turn_section.name (turn_cells it) table
+      ≡ some (turn_name (turn it))
+reads_turn it =
+    reads_back
+      [ job_section, cause_section ]
+      turn_section
+      [ request_section, note_section ]
+      (turn_cells it)
+      ((refl, job_fits), ((refl, cause_fits), tt))
+      turn_fits refl
+
+pub reads_request : (it : Failed)
+    → read request_section.name (request_cells it) table
+      ≡ some (request_name (request it))
+reads_request it =
+    reads_back
+      [ job_section, cause_section, turn_section ]
+      request_section
+      [ note_section ]
+      (request_cells it)
+      ((refl, job_fits), ((refl, cause_fits), ((refl, turn_fits), tt)))
+      request_fits refl
+
+pub reads_note : (it : Passed)
+    → read note_section.name (note_cells it) table
+      ≡ some (note_name (note it))
+reads_note it =
+    reads_back
+      [ job_section, cause_section, turn_section, request_section ]
+      note_section
+      []
+      (note_cells it)
+      ((refl, job_fits), ((refl, cause_fits), ((refl, turn_fits), ((refl, request_fits), tt))))
+      note_fits refl

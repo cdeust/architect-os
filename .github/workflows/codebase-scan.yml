@@ -1,4 +1,4 @@
-# The recurring scan of the codebase (docs/design/journal/421.md and 426.md; the playbook, "Recurring codebase
+# The recurring scan of the codebase (docs/design/journal/421.md; the playbook, "Recurring codebase
 # scans"). Each day, a script without a model picks every part of tools/watch/scans.json that is due, from the runs
 # GitHub kept. For each, one session of Claude reads the part, a second one tries to prove each finding wrong, and a
 # script publishes what is left as code scanning alerts (codebase-scan-part.yml). A part that gave a new alert is read
@@ -26,6 +26,8 @@ jobs:
     name: Select
     if: github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
+    # A limit of GitHub lasts an hour at most, and is waited for ("Rate limits for the REST API", docs.github.com).
+    timeout-minutes: 120
     permissions:
       contents: read
       actions: read # the runs and the jobs of this workflow

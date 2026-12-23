@@ -24,10 +24,17 @@ a large one obtains no approval, and the rule asks nothing of the model (docs/de
 
   publish.py render    reads the JSON on stdin and HEAD_SHA, INPUT_COMPLETE, INPUT_CUT; prints the text of the comments;
                        exit 0, or 2 when refused
-  publish.py post      reads ANSWER, the file of the answer (.github/claude/answer.py), then PR, HEAD_SHA,
-                       INPUT_COMPLETE, INPUT_CUT, INPUT_REFUSED, GITHUB_REPOSITORY; posts the comments with gh and writes
-                       `verdict`; a refused answer posts a fixed notice, writes the reason to GITHUB_STEP_SUMMARY and
-                       no verdict; exit 0, 2 when PR is not a number (nothing posted), or 3 when gh fails (no verdict)
+  publish.py post      reads PARTS, the parts of the pull request, and ANSWERS, the directory with the answer about each
+                       (.github/claude/answer.py), then PR, HEAD_SHA, INPUT_COMPLETE, INPUT_CUT, INPUT_REFUSED,
+                       GITHUB_REPOSITORY; posts the comments with gh and writes `verdict`; an answer refused, or a part
+                       without one, posts a fixed notice, writes the reason to GITHUB_STEP_SUMMARY and no verdict; exit
+                       0, 2 when PR is not a number (nothing posted), or 3 when gh fails (no verdict)
+
+A pull request larger than one session reads is reviewed in parts (scripts/ci_review_parts.py). Its review is the sum of
+theirs: every blocker and every note, and `approve` only when each part is approved (docs/design/journal/429.md).
+
+What an answer amounts to and what the review says are the decisions `said` and `verdict` of the program
+rattle/pull_review, proved for any number of parts and read from the table it printed (.github/claude/decisions.py).
 
 Only the standard library: the job installs nothing.
 """
@@ -57,6 +64,7 @@ def _load(name: str, path: Path) -> Any:
 # One checker of a schema, one code span and one way to post for the two publishers; one guard for every comment.
 shared = _load("security_publish", HERE.parent / "claude-security-review" / "publish.py")
 guard = _load("comment_guard", HERE / "comment-guard.py")
+decisions = _load("decisions", HERE.parent / "claude" / "decisions.py")
 
 SCHEMA = HERE / "review.schema.json"
 Refused = shared.Refused
@@ -89,6 +97,46 @@ def parse(raw: str) -> dict[str, Any]:
     return data
 
 
+def said(review: dict[str, Any] | None) -> str:
+    """What the answer about one part amounts to: `approves`, `blocks`, or `none` for one that is not there."""
+    return decisions.decide(
+        "pull_review",
+        "said",
+        valid=review is not None,
+        approves=review is not None and review["verdict"] == "approve",
+        names_a_blocker=review is not None and bool(review["blockers"]),
+    )
+
+
+def merged(answered: list[dict[str, Any] | None]) -> dict[str, Any]:
+    """The review of the whole pull request, from those of its parts; None is a part without one."""
+    reviews = [review for review in answered if review is not None]
+    return {
+        "said": [said(review) for review in answered],
+        "summaries": [review["summary"] for review in reviews],
+        "blockers": [blocker for review in reviews for blocker in review["blockers"]],
+        "notes": [note for review in reviews for note in review["notes"]],
+    }
+
+
+def review_of(env) -> dict[str, Any]:
+    """The review the sessions handed over, whole: one that gives no verdict is refused, with the reason of the first
+    part without an answer. An input that was refused has no part."""
+    if env.get("INPUT_REFUSED") == "true":
+        return merged([])
+    answered, reasons = [], []
+    for where, raw in shared.answers(env):
+        try:
+            answered.append(parse(raw))
+        except Refused as error:
+            answered.append(None)
+            reasons.append(f"{where}: {error}" if where else str(error))
+    review = merged(answered)
+    if verdict_of(review, env) == "none":
+        raise Refused(reasons[0])
+    return review
+
+
 def incomplete(env) -> str | None:
     """What was cut of the input of the review, in the writer's words; None for an input said to be whole."""
     complete, cut = env.get("INPUT_COMPLETE", ""), env.get("INPUT_CUT", "")
@@ -100,8 +148,17 @@ def incomplete(env) -> str | None:
 
 
 def verdict_of(review: dict[str, Any], env) -> str:
-    """`block` for a blocker or for an input that is not the whole pull request; else what the reviewer answered."""
-    return "block" if review["blockers"] or incomplete(env) is not None else review["verdict"]
+    """`approve`, `block`, or `none` when the answers give none. Only the writer's own word, `true`, says that the input
+    was refused and that no model ran."""
+    return decisions.decide(
+        "pull_review",
+        "verdict",
+        refused=env.get("INPUT_REFUSED") == "true",
+        input_whole=incomplete(env) is None,
+        has_parts=bool(review["said"]),
+        some_unanswered="none" in review["said"],
+        some_block="blocks" in review["said"],
+    )
 
 
 def render(review: dict[str, Any], env) -> tuple[str, str]:
@@ -113,7 +170,12 @@ def render(review: dict[str, Any], env) -> tuple[str, str]:
     if not SHA.fullmatch(head):
         raise Refused("the head of the review is not what the workflow writes")
     blockers, notes = review["blockers"], review["notes"]
-    parts = [f"### Claude review\n\nReview of commit `{head}`.\n\n{span(review['summary'])}\n"]
+    parts = [f"### Claude review\n\nReview of commit `{head}`.\n\n"]
+    summaries = [span(summary) for summary in review["summaries"]]
+    if len(summaries) == 1:
+        parts.append(f"{summaries[0]}\n")
+    else:
+        parts.extend(f"- Part {part} of {len(summaries)}: {said}\n" for part, said in enumerate(summaries, start=1))
     parts.append("\n**Blockers**\n" if blockers else "\nNo blocker.\n")
     for index, blocker in enumerate(blockers, start=1):
         parts.append(
@@ -145,7 +207,7 @@ def refused_input(env) -> str:
     link = guard.run_link()
     if link is None:
         raise Refused("no run to link the verdict to")
-    body = f"{REFUSED_INPUT}\n{link}\nVerdict: block\n"
+    body = f"{REFUSED_INPUT}\n{link}\nVerdict: {verdict_of(review_of(env), env)}\n"
     if guard.decide({"tool_name": guard.TRACKING, "tool_input": {"body": body}}) is not None:
         raise Refused("the guard of the comments refused the comment")
     return body
@@ -160,7 +222,7 @@ def main(argv: list[str]) -> int:
     env = os.environ
     if argv == ["render"]:
         try:
-            sys.stdout.write("".join(render(parse(sys.stdin.read()), env)))
+            sys.stdout.write("".join(render(merged([parse(sys.stdin.read())]), env)))
         except (Refused, OSError, re.error) as error:
             sys.stderr.write(f"refused: {error}\n")
             return 2
@@ -169,7 +231,6 @@ def main(argv: list[str]) -> int:
         if not env.get("PR", "").isdigit():
             shared.summary("The review was not posted: PR is not a number.")
             return 2
-        # Only the writer's own word, `true`, says that no model ran: the verdict is then `block`, whatever else.
         if env.get("INPUT_REFUSED") == "true":
             try:
                 body = refused_input(env)
@@ -179,10 +240,10 @@ def main(argv: list[str]) -> int:
             shared.summary("review input refused: the pull request carries terminal control bytes")
             code = shared.post(body)
             if code == 0:
-                write_verdict("block")
+                write_verdict(verdict_of(review_of(env), env))
             return code
         try:
-            review = parse(shared.answer(env))
+            review = review_of(env)
             text, last = render(review, env)
         except (Refused, OSError, re.error) as error:
             reason = str(error) if isinstance(error, Refused) else type(error).__name__

@@ -1,21 +1,26 @@
 #!/usr/bin/env python3
 """What the jobs of a scan do without a model: hand a session its files, carry what it found, publish what is confirmed.
 
-Runs in the jobs of .github/workflows/codebase-scan-part.yml and codebase-scan-report.yml, for one part of one area.
+Runs in the jobs of .github/workflows/codebase-scan-part.yml, codebase-scan-report.yml and codebase-scan-publish.yml.
 The repository is public and an alert is read by its maintainers alone ("You need write permission to view",
 docs.github.com, "Assessing code scanning alerts"): so no text of a candidate is ever printed, nor how many there were,
 and every message of this script is fixed text.
 
   report.py admit     before each session: writes the output `read`, false when another run asked a model about the part
-                      since this one chose it
+                      since this one chose it, or when this is a rerun and main has left the commit of the run
   report.py prepare   for the first session: .scan/files.txt, the files of the part, and .scan/known.json, the flaws of
                       the area that are published already, so that a pass looks for the others
   report.py pack      reads the answer of that session where the action left it, ANSWER; writes the outputs
-                      `candidates`, packed, and `left`, true when not all of it fits
+                      `candidates`, packed, `none`, true when there is none to judge, and `left`, true when not all of
+                      it fits
   report.py unpack    for the second session: .scan/candidates.json, one object for each candidate, with its rank
-  report.py judge     the same as `pack`, for the answer of the second session; writes the output `verdicts`, packed
+  report.py judge     the same as `pack`, for the answer of the second session; writes the output `verdicts`, packed. With
+                      NONE, true when there was nothing to judge, no session was asked and the list is empty
+  report.py end       decides whether the part was read whole, from what the jobs before it said; writes the output `end`,
+                      `whole` or `due_again`
   report.py publish   uploads the analysis of the area to GitHub, waits, and writes the outputs `alerts`, the numbers of
-                      those this run opened or raised, and `again`, true when the part has to be read again
+                      those this reading opened, raised, or found that no reading told the owner of, and `again`, true
+                      when the part has to be read again
   report.py sarif     prints the analysis `publish` would upload; EARLIER names a file with what GitHub would answer:
                       the analysis before, and the files it was made of
 
@@ -25,6 +30,8 @@ and every message of this script is fixed text.
   GITHUB_REPOSITORY, GITHUB_SHA, GITHUB_RUN_ID, GITHUB_OUTPUT, GH_TOKEN
 
 Exit 0, 2 when an answer of a model is refused, 3 when GitHub is.
+
+What each of these decides is in a table of rattle/tables, which a proved program printed: no rule of it is written here.
 
 Both answers are untrusted. A candidate is published when the second session confirmed it with a confidence of 0.8 or
 more, its file is one of the area, and the line it quotes is in that file: the script finds the line again itself.
@@ -37,9 +44,10 @@ not it. The alert closes when its line changes or when a maintainer dismisses it
 An alert keeps its identity when it is found again. Confirmed with a higher severity, it takes that severity and what
 shows it, and says what it said before; the lower one of the two never replaces the higher.
 
-A run can be started again for thirty days. A session that did not answer is asked again only while no other run took
-the part up. A publication is made again without a model, on the commit of the analysis before when that one is newer:
-an older text would close the alerts of the lines it does not have.
+A run can be started again for thirty days. A session that did not answer is asked again only while main is still at the
+commit of the run and no other run took the part up. A publication is made again without a model, at that same commit
+alone: a verdict says something of the text it was given on. When the analysis of the area is of a later commit, nothing
+is sent, and the part is read again.
 
 Only the standard library: the job installs nothing.
 """
@@ -62,14 +70,24 @@ import urllib.parse
 import zlib
 from collections.abc import Callable, Iterator
 from datetime import datetime, timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 HERE = Path(__file__).resolve().parent
-_SPEC = importlib.util.spec_from_file_location("security_review", HERE.parent / "claude-security-review" / "publish.py")
-assert _SPEC is not None and _SPEC.loader is not None
-review = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(review)
+
+
+def _loaded(name: str, file: Path) -> Any:
+    """A script of another folder: `-I` leaves none of them where `import` looks."""
+    spec = importlib.util.spec_from_file_location(name, file)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+review = _loaded("security_review", HERE.parent / "claude-security-review" / "publish.py")
+decisions = _loaded("decisions", HERE.parent / "claude" / "decisions.py")
 Refused = review.Refused
 
 TOOL = "Codebase scan of architect-os"
@@ -107,20 +125,34 @@ CALL_TIMEOUT_SECONDS = 60
 # source: "Rate limits for the REST API", docs.github.com: 1,000 requests an hour for each repository with the token of
 # a job, 3.6 seconds each, so that one job that asks again at this pace never spends them.
 PAUSE_SECONDS = 4
-# source: the same page: "Otherwise, wait for at least one minute before retrying", for a limit that gives no time.
-LIMITED_SECONDS = 60
+# How long one call waits for GitHub, an hour, whatever GitHub says and however often: as long as the longest limit that
+# gives its end. The limit of the hour is waited for beside it, for an hour too: a call lasts two of them at most.
+WAIT_SECONDS = 3600
+# The first wait for a limit that gives no time; each one after it is twice as long. The number of them is that of the
+# waits that end within the hour.
+# source: the same page: "Otherwise, wait for at least one minute before retrying. If your request continues to fail due
+# to a secondary rate limit, wait for an exponentially increasing amount of time between retries, and throw an error
+# after a specific number of retries."
+UNSAID_SECONDS = 60
+# source: the test of GitHub's own client, @octokit/plugin-throttling 11.0.5 (dist-src/index.js).
+SECONDARY = re.compile(r"\bsecondary rate\b", re.IGNORECASE)
 
 
 # "GitHub returns a subset of the analysis data that was uploaded" ("REST API endpoints for code scanning"): its example
 # shows the text of a result and the line it starts on, neither its fingerprint nor its level. What the next pass has to
 # know is therefore the end of the text, which this script writes and reads.
-TRAILER = re.compile(r" \[(HIGH|MEDIUM), run (\d+), identity ([0-9a-f]{16}:\d+)\]\Z")
+TRAILER = re.compile(r" \[(HIGH|MEDIUM), run (\d+ of [^\[\]]+), identity ([0-9a-f]{16}:\d+)\]\Z")
+# After the reading of an alert, once the alert was seen in the queue of the owner: it is looked for there no more.
+TOLD = ", told"
 # The names of the workflow, of the job and of the step that ask a model to read a part: codebase-scan-part.yml, as
 # tools/watch/src/application/scan.ts counts them.
 WORKFLOW = "codebase-scan.yml"
 EVENTS = ("schedule", "workflow_dispatch")
 SCAN = "Scan"
 SCAN_STEP = "Ask Claude to read the part"
+# The job that publishes, and the one that leaves the numbers of its alerts in the queue of the owner.
+PUBLISH = "Report / Publish / Alerts"
+HOLD = "Hold"
 # "You can re-run a workflow run [...] up to 30 days after its initial run."
 # source: https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs
 REOPENED = timedelta(days=30)
@@ -143,23 +175,31 @@ def answer(raw: str, name: str) -> Any:
     return data
 
 
-def packed(items: list[dict[str, Any]]) -> str:
-    """A list on one line, as small as it gets. The same list gives the same text."""
-    return base64.b64encode(gzip.compress(json.dumps(items).encode(), mtime=0)).decode()
+def packed(name: str, items: list[dict[str, Any]]) -> str:
+    """A list and its name on one line, as small as it gets. The same list gives the same text, and the two lists never
+    do, even empty: the job of the verdicts holds the candidates as a secret, and "Outputs containing secrets are
+    redacted on the runner and not sent to GitHub Actions" (docs.github.com, "Workflow syntax", `jobs.<job_id>.outputs`).
+    """
+    return base64.b64encode(gzip.compress(json.dumps({name: items}).encode(), mtime=0)).decode()
 
 
 def unpacked(text: str, name: str) -> list[dict[str, Any]]:
     """The `candidates` or the `verdicts` of a packed text, checked again: it comes from the job of a model."""
     raw = gzip.decompress(base64.b64decode(text, validate=True)).decode()
-    return answer(f'{{"{name}": {raw}}}', f"{name}.schema.json")[name]
+    return answer(raw, f"{name}.schema.json")[name]
 
 
-def fitting(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def fits(name: str, items: list[dict[str, Any]]) -> bool:
+    """Whether one variable holds them all."""
+    return len(packed(name, items)) <= VARIABLE_BYTES
+
+
+def fitting(name: str, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """As many of the first items as one variable holds."""
     low, high = 0, len(items)
     while low < high:
         middle = (low + high + 1) // 2
-        low, high = (middle, high) if len(packed(items[:middle])) <= VARIABLE_BYTES else (low, middle - 1)
+        low, high = (middle, high) if fits(name, items[:middle]) else (low, middle - 1)
     return items[:low]
 
 
@@ -175,7 +215,8 @@ def answered(execution: str) -> str:
 def judged(count: int, verdicts: list[dict[str, Any]]) -> dict[int, dict[str, Any]]:
     """The verdicts by the rank of their candidate. Two for one, or one for a candidate nobody sent, is refused."""
     ranks = [verdict["candidate"] for verdict in verdicts]
-    if len(set(ranks)) != len(ranks) or any(rank > count for rank in ranks):
+    facts = {"one_each": len(set(ranks)) == len(ranks), "all_known": all(rank <= count for rank in ranks)}
+    if decisions.decide("scan_report", "verdicts", **facts) == "refused":
         raise Refused("$.verdicts: two verdicts for a candidate, or one for none")
     return dict(zip(ranks, verdicts))
 
@@ -189,7 +230,9 @@ def lines(root: Path, file: str) -> list[str]:
     path = root / file
     if path.is_symlink() or not path.is_file():
         return []
-    return lines_of(path.read_text(encoding="utf-8", errors="replace"))
+    # `newline=""`: Python would make a line feed of each carriage return too, and count more lines than GitHub.
+    with path.open(encoding="utf-8", errors="replace", newline="") as held:
+        return lines_of(held.read())
 
 
 def nearest(numbers: list[int], line: int) -> int | None:
@@ -233,27 +276,36 @@ def fingerprint(file: str, quote: str, category: str, taken: set[str]) -> str:
 
 
 def said(text: str) -> str:
-    """A text of the model as an alert may carry it: what a person sees, with no credential in it."""
-    return review.CREDENTIAL.sub("[credential]", " ".join(review.visible(text).split()))
+    """A text of the model as an alert may carry it: what a person sees, with no credential in it and no link."""
+    seen = " ".join(review.visible(text).split())
+    for shape in review.CREDENTIALS:
+        seen = shape.sub("[credential]", seen)
+    # source: SARIF 2.1.0, §3.11.6: `[text](destination)` is a link in a message. The two halves are kept apart.
+    return seen.replace("](", "] (")
 
 
 def published(text: str) -> tuple[str, str, str, str]:
-    """What an alert says, its severity, the run that gave it both, and its identity: from its text alone."""
+    """What an alert says, its severity, the reading that gave it both, and its identity: from its text alone."""
     found = TRAILER.search(text)
     if found is None:
         raise Unavailable("an alert of the analysis before has no identity")
-    severity, run, mark = found.groups()
-    return text[: found.start()], severity, run, mark
+    severity, by, mark = found.groups()
+    return text[: found.start()], severity, by, mark
 
 
-def result(flaw: str, severity: str, run: str, mark: str, place: Place, held: str) -> dict[str, Any]:
+def reading(env: dict[str, str]) -> str:
+    """The name of a reading: its run and its part, since the parts of one run add to one analysis."""
+    return f"{env['GITHUB_RUN_ID']} of {env['PART']}"
+
+
+def result(flaw: str, severity: str, by: str, mark: str, place: Place, held: str) -> dict[str, Any]:
     file, line, category = place
     start = len(held) - len(held.lstrip()) + 1
     region = {"startLine": line, "startColumn": start, "endLine": line, "endColumn": len(held.rstrip()) + 1}
     return {
         "ruleId": category,
         "level": SEVERITY[severity],
-        "message": {"text": f"{flaw} [{severity}, run {run}, identity {mark}]"},
+        "message": {"text": f"{flaw} [{severity}, run {by}, identity {mark}]"},
         "locations": [{"physicalLocation": {"artifactLocation": {"uri": file}, "region": region}}],
         "partialFingerprints": {"primaryLocationLineHash": mark},
     }
@@ -293,40 +345,43 @@ def analysis(
     """
     files = set(json.loads(Path(env["PARTS"]).read_text(encoding="utf-8"))["areas"][env["AREA"]])
     verdicts = judged(len(candidates), unpacked(env["VERDICTS"], "verdicts"))
-    counts = dict.fromkeys(("confirmed", "refuted", "unproven", "doubted", "unplaced", "repeated", "raised"), 0)
-    counts = {"candidates": len(candidates), "carried": len(results), **counts}
+    fates = ("unjudged", "refuted", "unproven", "doubted", "unplaced", "repeated", "raised", "new")
+    counts = {"candidates": len(candidates), "carried": len(results), **dict.fromkeys(fates, 0)}
     marks = {held["partialFingerprints"]["primaryLocationLineHash"] for held in results.values()}
     for rank, candidate in enumerate(candidates, start=1):
-        verdict = verdicts.get(rank)
-        if verdict is None:
-            continue
-        if verdict["verdict"] != "confirmed" or verdict["confidence"] < CONFIDENCE:
-            counts["doubted" if verdict["verdict"] == "confirmed" else verdict["verdict"]] += 1
-            continue
-        counts["confirmed"] += 1
+        verdict = verdicts.get(rank, {"verdict": None, "confidence": 0})
         file, quote, category = candidate["file"], candidate["quote"].strip(), candidate["category"]
-        text = now(file) if file in files else []
+        severity, text = candidate["severity"], now(file) if file in files else []
         line = quoted(text, quote, candidate["line"])
-        if line is None:
-            counts["unplaced"] += 1
+        place = (file, line or 0, category)
+        known = published(results[place]["message"]["text"]) if place in results else None
+        fate = decisions.decide(
+            "scan_report",
+            "fate",
+            judged=rank in verdicts,
+            confirmed=verdict["verdict"] == "confirmed",
+            refuted=verdict["verdict"] == "refuted",
+            sure=verdict["confidence"] >= CONFIDENCE,
+            in_the_area=file in files,
+            line_found=line is not None,
+            known=known is not None,
+            more_serious=known is not None and list(SEVERITY).index(severity) < list(SEVERITY).index(known[1]),
+        )
+        counts[fate] += 1
+        if fate not in ("raised", "new"):
             continue
-        severity, place = candidate["severity"], (file, line, category)
         flaw = (
             f"{said(candidate['description'])} Exploit scenario: {said(candidate['exploit_scenario'])} "
             f"Recommendation: {said(candidate['recommendation'])} "
             f"Validation: confirmed by a second session, confidence {verdict['confidence']:.2f}."
         )
-        if place in results:
-            said_before, held_severity, _, mark = published(results[place]["message"]["text"])
-            if list(SEVERITY).index(severity) >= list(SEVERITY).index(held_severity):
-                counts["repeated"] += 1
-                continue
-            counts["raised"] += 1
+        if known is not None:
+            said_before, held_severity, _, mark = known
             flaw = f"{flaw} Published before as {held_severity}: {said_before}"
         else:
             mark = fingerprint(file, quote, category, marks)
             marks.add(mark)
-        results[place] = result(flaw, severity, env["GITHUB_RUN_ID"], mark, place, text[line - 1])
+        results[place] = result(flaw, severity, reading(env), mark, place, text[place[1] - 1])
     rules = [
         {
             "id": category,
@@ -345,26 +400,82 @@ def analysis(
         "results": list(results.values()),
     }
     sarif = {"$schema": "https://json.schemastore.org/sarif-2.1.0.json", "version": "2.1.0", "runs": [run]}
-    return sarif, len(verdicts) < len(candidates)
+    return sarif, counts["unjudged"] > 0
+
+
+def settled(results: Results, forge: Forge, own: str) -> None:
+    """Marks each alert the owner was told of, and takes over those of a reading that ended before it told them.
+
+    A reading is looked up once: what this one takes over, it tells itself, or the next one takes over in its turn.
+    """
+    run, _, _ = own.partition(" of ")
+    told: dict[str, set[str]] = {}
+    for held in results.values():
+        flaw, severity, by, mark = published(held["message"]["text"])
+        its_run, _, part = by.partition(" of ")
+        marked, ours = by.endswith(TOLD), its_run == run
+        # The queue is read for the others alone: for these two, the decision does not depend on it.
+        if not (marked or ours) and its_run not in told:
+            told[its_run] = forge.told(its_run)
+        facts = {"marked": marked, "of_this_run": ours, "told": part in told.get(its_run, ())}
+        now = {"leave": by, "mark": f"{by}{TOLD}", "take_over": own}[decisions.decide("scan_report", "owner", **facts)]
+        held["message"]["text"] = f"{flaw} [{severity}, run {now}, identity {mark}]"
 
 
 def category_of(area: str) -> str:
     return f"codebase-scan/{area}"
 
 
-def pause(status: int, headers: dict[str, str]) -> float | None:
-    """The seconds to wait before a call is asked again; None when GitHub answered no, which asking does not change.
+def seconds_of(headers: dict[str, str], name: str) -> int | None:
+    """A header that is a whole number of seconds."""
+    text = headers.get(name, "")
+    return int(text) if text.isascii() and text.isdigit() else None
 
-    source: "Rate limits for the REST API", docs.github.com: a limit is a 403 or a 429, with `retry-after`, or with
-    `x-ratelimit-remaining: 0` and the time of `x-ratelimit-reset`, or with neither.
-    """
-    if "retry-after" in headers:
-        return int(headers["retry-after"])
-    if status in (403, 429) and headers.get("x-ratelimit-remaining") == "0":
-        return max(int(headers["x-ratelimit-reset"]) - time.time(), 0) + 1
-    if status == 429:
-        return LIMITED_SECONDS
-    return PAUSE_SECONDS if status == 0 or status >= 500 else None
+
+class Patience:
+    """How long one call still waits for GitHub, as tools/watch/src/infrastructure/github-ci.ts does."""
+
+    def __init__(self) -> None:
+        self.until = time.monotonic() + WAIT_SECONDS
+        self.beside: float = WAIT_SECONDS
+        self.unsaid = UNSAID_SECONDS
+
+    def pause(self, status: int, headers: dict[str, str], text: str) -> float | None:
+        """The seconds to wait before the call is asked again; None when GitHub answered no, or when that wait, which is
+        never made shorter, would pass the time of this call.
+        """
+        after, reset = seconds_of(headers, "retry-after"), seconds_of(headers, "x-ratelimit-reset")
+        kind = decisions.decide(
+            "github_wait",
+            "wait",
+            answered=status != 0,
+            server_error=status >= 500,
+            limit=status in (403, 429),
+            too_many=status == 429,
+            retry_after=after is not None,
+            spent=headers.get("x-ratelimit-remaining") == "0" and reset is not None,
+            names_a_limit=SECONDARY.search(text) is not None,
+        )
+        seconds = max(PAUSE_SECONDS, self.asked(kind, after or 0, (reset or 0) - time.time()))
+        facts = {"asked_again": kind != "never", "fits": time.monotonic() + seconds <= self.until}
+        return seconds if decisions.decide("github_wait", "patience", **facts) == "waits" else None
+
+    def asked(self, kind: str, after: int, left: float) -> float:
+        """The wait of each kind, from the one GitHub names and from the time left until the second it names."""
+        if kind == "retry_after":
+            return after
+        if kind in ("reset", "later_of_both"):
+            # A second more: the one it names has to be over. This limit ends by itself: its wait is added to the time of
+            # the call, for an hour of them in all.
+            reset = max(left + 1, PAUSE_SECONDS)
+            added = min(reset, self.beside)
+            self.beside -= added
+            self.until += added
+            return max(after, reset) if kind == "later_of_both" else reset
+        if kind == "longer":
+            self.unsaid *= 2
+            return self.unsaid / 2
+        return PAUSE_SECONDS
 
 
 class Forge:
@@ -379,9 +490,7 @@ class Forge:
             "GH_PROMPT_DISABLED": "1",
         }
 
-    def call(
-        self, path: str, options: tuple[str, ...], body: dict[str, Any] | None
-    ) -> tuple[int, dict[str, str], str]:
+    def call(self, path: str, options: tuple[str, ...], body: dict[str, Any] | None) -> tuple[int, dict[str, str], str]:
         """One call: the status, the headers and the text of the answer; status 0 when none came."""
         with tempfile.TemporaryDirectory() as scratch:
             command = ["gh", "api", "--include", f"{self.base}/{path}", *options]
@@ -394,32 +503,33 @@ class Forge:
                     command,
                     env={**self.env, "GH_CONFIG_DIR": scratch},
                     capture_output=True,
-                    encoding="utf-8",
-                    errors="replace",
                     timeout=CALL_TIMEOUT_SECONDS,
                     check=False,
                 )
             except subprocess.TimeoutExpired:
                 return 0, {}, ""
-        # `HTTP/2.0 200 OK`, a header on each line, an empty line, the text.
-        head, _, text = done.stdout.partition("\n\n")
-        first, *rest = head.split("\n")
+        # `HTTP/2.0 200 OK`, a header on each line, an empty line, then the text as GitHub holds it. gh 2.89.0 ends the
+        # first line with a line feed, and each other line of the head with a carriage return too. When no answer came, it
+        # writes its error on the other stream and nothing here.
+        head, _, text = done.stdout.decode("utf-8", "replace").partition("\n\r\n")
+        first, *rest = head.splitlines() or [""]
         status = [*first.split(" "), ""][1]
         headers = {name.lower(): value.strip() for name, _, value in (line.partition(":") for line in rest)}
         return int(status) if status.isdecimal() else 0, headers, text
 
     def text(self, path: str, *options: str, body: dict[str, Any] | None = None) -> str | None:
-        """The text of an answer, None for a 404. What GitHub did not answer is asked again, when it says to.
+        """The text of an answer, None for a 404. What GitHub did not answer is asked again, for an hour.
 
         An analysis sent twice for one commit is the same analysis: a call that writes is asked again like the others.
         """
+        patience = Patience()
         while True:
             status, headers, text = self.call(path, options, body)
             if 200 <= status < 300:
                 return text
             if status == 404:
                 return None
-            wait = pause(status, headers)
+            wait = patience.pause(status, headers, text)
             if wait is None:
                 kind, name = path.split("?")[0].split("/")[:2]
                 raise Unavailable(f"GitHub refused a call to {name if kind in ('code-scanning', 'actions') else kind}")
@@ -447,17 +557,39 @@ class Forge:
     def taken_since(self, part: str, own: str, since: datetime) -> bool:
         """Whether another run of the scan asked a model to read the part since that time.
 
-        A run of a pull request may name its jobs as it likes: only those of main count, as in tools/watch.
+        A run of a pull request may name its jobs as it likes: only those of main count, as in tools/watch. The jobs of a
+        run are listed only when its claim depends on them.
         """
         first = (since - REOPENED).strftime("%Y-%m-%dT%H:%M:%SZ")
         for run in self.actions(f"workflows/{WORKFLOW}/runs?branch=main&created=%3E%3D{first}", "workflow_runs"):
-            ours = (run["head_repository"] or {}).get("full_name") == self.name and run["event"] in EVENTS
-            if not ours or str(run["id"]) == own or datetime.fromisoformat(run["updated_at"]) < since:
-                continue
-            for job in self.actions(f"runs/{run['id']}/jobs?filter=all", "jobs"):
-                asked = any(step["name"] == SCAN_STEP and step["conclusion"] != "skipped" for step in job["steps"])
-                if job["name"] == f"{part} / {SCAN}" and asked and datetime.fromisoformat(job["started_at"]) >= since:
-                    return True
+            origin = decisions.decide(
+                "scan_rhythm",
+                "origin",
+                same_repository=(run["head_repository"] or {}).get("full_name") == self.name,
+                same_branch=run["head_branch"] == "main",
+                known_event=run["event"] in EVENTS,
+            )
+            claim = decisions.decide(
+                "scan_rhythm",
+                "claim",
+                counted=origin == "counted",
+                another_run=str(run["id"]) != own,
+                # No job of a run started after its last change.
+                moved_since=datetime.fromisoformat(run["updated_at"]) >= since,
+                asked=partial(self.asked_since, part, run["id"], since),
+            )
+            if claim == "taken":
+                return True
+        return False
+
+    def asked_since(self, part: str, run: int, since: datetime) -> bool:
+        """Whether a job of the run asked a model to read the part since that time."""
+        for job in self.actions(f"runs/{run}/jobs?filter=all", "jobs"):
+            asked = any(step["name"] == SCAN_STEP and step["conclusion"] != "skipped" for step in job["steps"])
+            call = decisions.decide("scan_rhythm", "call", reads_a_part=job["name"] == f"{part} / {SCAN}", asked=asked)
+            facts = {"calls_the_part": call == "call", "since": datetime.fromisoformat(job["started_at"]) >= since}
+            if decisions.decide("scan_rhythm", "request", **facts) == "asked":
+                return True
         return False
 
     def earlier(self, category: str) -> tuple[dict[str, Any] | None, Text, str | None]:
@@ -467,6 +599,9 @@ class Forge:
                 raw = "Accept: application/vnd.github.raw+json"
                 sha = held["commit_sha"]
                 sarif = self.ask(f"code-scanning/analyses/{held['id']}", "-H", "Accept: application/sarif+json")
+                if sarif is None:
+                    # Without it, the upload would close every alert of the area.
+                    raise Unavailable("the analysis before is not on GitHub")
                 return sarif, lambda file: lines_of(self.text(at(file, sha), "-H", raw) or ""), sha
         return None, lambda file: [], None
 
@@ -484,6 +619,33 @@ class Forge:
             and published(alert["most_recent_instance"]["message"]["text"])[3] in marks
         }
 
+    def told(self, run: str) -> set[str]:
+        """The parts of a run whose alerts are in the queue of the owner: the job that puts them there ended well after
+        the last one that published, whatever the attempt. None when the run is no longer on GitHub: to say an alert
+        twice is better than never."""
+        if self.ask(f"actions/runs/{run}") is None:
+            return set()
+        published_at: dict[str, str] = {}
+        held_at: dict[str, str] = {}
+        for job in self.actions(f"runs/{run}/jobs?filter=all", "jobs"):
+            part, _, name = job["name"].partition(" / ")
+            # A publication that failed may have sent its analysis.
+            if name == PUBLISH and job["conclusion"] != "skipped":
+                published_at[part] = max(published_at.get(part, ""), job["started_at"])
+            if name == HOLD and job["conclusion"] == "success":
+                held_at[part] = max(held_at.get(part, ""), job["started_at"])
+        return {part for part in {*held_at, *published_at} if self.is_told(held_at.get(part), published_at.get(part))}
+
+    @staticmethod
+    def is_told(held: str | None, published: str | None) -> bool:
+        """Whether alerts put in the queue at the first of these times are those published at the second."""
+        facts = {
+            "held": held is not None,
+            "published": published is not None,
+            "held_last": (held or "") >= (published or ""),
+        }
+        return bool(decisions.decide("scan_report", "notice", **facts) == "told")
+
     def upload(self, sarif: dict[str, Any], sha: str) -> None:
         """Sends the analysis and waits until GitHub made its alerts of it: it says so, or the job reaches its end."""
         body = {"commit_sha": sha, "ref": REF, "sarif": squeezed(sarif), "tool_name": TOOL}
@@ -492,9 +654,10 @@ class Forge:
             # A 404, for a moment: GitHub does not know its own upload at once.
             held = self.ask(f"code-scanning/sarifs/{sent['id']}") or {"processing_status": "pending"}
             status = held["processing_status"]
-            if status == "complete":
+            made = decisions.decide("scan_report", "upload", complete=status == "complete", failed=status == "failed")
+            if made == "made":
                 return
-            if status == "failed":
+            if made == "failed":
                 raise Unavailable("GitHub could not process the analysis")
             time.sleep(PAUSE_SECONDS)
 
@@ -522,10 +685,18 @@ def checkout(file: str) -> list[str]:
 
 
 def admit(env: dict[str, str]) -> None:
+    forge = Forge(env)
     since = datetime.fromisoformat(json.loads(Path(env["PARTS"]).read_text(encoding="utf-8"))["at"])
-    taken = Forge(env).taken_since(env["PART"], env["GITHUB_RUN_ID"], since)
-    print(json.dumps({"event": "scan-admitted", "part": env["PART"], "read": not taken}))
-    write_outputs(env, read=json.dumps(not taken))
+    # A first attempt reads the commit its run was made for, wherever main goes meanwhile: or a busy day has no reading.
+    again = env["GITHUB_RUN_ATTEMPT"] != "1"
+    facts = {
+        "again": again,
+        "main_moved": again and forge.ask("commits/main")["sha"] != env["GITHUB_SHA"],
+        "taken": partial(forge.taken_since, env["PART"], env["GITHUB_RUN_ID"], since),
+    }
+    read = decisions.decide("scan_rhythm", "admission", **facts) == "read"
+    print(json.dumps({"event": "scan-admitted", "part": env["PART"], "read": read}))
+    write_outputs(env, read=json.dumps(read))
 
 
 def prepare(env: dict[str, str]) -> None:
@@ -541,8 +712,19 @@ def prepare(env: dict[str, str]) -> None:
 
 def pack(env: dict[str, str]) -> None:
     found = answer(answered(env["ANSWER"]), "candidates.schema.json")["candidates"]
-    sent = fitting(sorted(found, key=lambda candidate: list(SEVERITY).index(candidate["severity"])))
-    write_outputs(env, candidates=packed(sent), left=json.dumps(len(sent) < len(found)))
+    # One that no variable holds, even alone, would stop those after it, and at each pass again. It is set aside, and the
+    # job `unsent` ends the run red: a part where a flaw was found is not a clean one.
+    short = [candidate for candidate in found if fits("candidates", [candidate])]
+    sent = fitting("candidates", sorted(short, key=lambda candidate: list(SEVERITY).index(candidate["severity"])))
+    facts = {"each_fits_alone": len(short) == len(found), "all_that_fit_sent": len(sent) == len(short)}
+    handover = decisions.decide("scan_report", "handover", **facts)
+    write_outputs(
+        env,
+        candidates=packed("candidates", sent),
+        none=json.dumps(not sent),
+        left=json.dumps(handover != "all"),
+        unsent=json.dumps(handover == "flaw_unsent"),
+    )
 
 
 def unpack(env: dict[str, str]) -> None:
@@ -552,24 +734,43 @@ def unpack(env: dict[str, str]) -> None:
 
 
 def judge(env: dict[str, str]) -> None:
-    write_outputs(env, verdicts=packed(fitting(answer(answered(env["ANSWER"]), "verdicts.schema.json")["verdicts"])))
+    given = [] if env["NONE"] == "true" else answer(answered(env["ANSWER"]), "verdicts.schema.json")["verdicts"]
+    write_outputs(env, verdicts=packed("verdicts", fitting("verdicts", given)))
 
 
 def publish(env: dict[str, str]) -> None:
     forge, category = Forge(env), category_of(env["AREA"])
+    commit, own = env["GITHUB_SHA"], reading(env)
     earlier, before, made_of = forge.earlier(category)
-    now, commit = checkout, env["GITHUB_SHA"]
-    if made_of is not None and forge.ahead(made_of, commit):
-        now, commit = before, made_of
-    results = carried(now, earlier, before)
-    sarif, unjudged = analysis(now, env, results, unpacked(env["CANDIDATES"], "candidates"))
+    facts = {"made": made_of is not None, "of_a_later_commit": made_of is not None and forge.ahead(made_of, commit)}
+    if decisions.decide("scan_report", "age", **facts) == "late":
+        print(json.dumps({"event": "scan-late", "part": env["PART"]}))
+        write_outputs(env, alerts="[]", again="true")
+        return
+    results = carried(checkout, earlier, before)
+    settled(results, forge, own)
+    sarif, unjudged = analysis(checkout, env, results, unpacked(env["CANDIDATES"], "candidates"))
     forge.upload(sarif, commit)
-    told = [published(held["message"]["text"]) for held in results.values()]
-    # By the run each alert names, not by what was open before: a publication made again gives the same numbers.
-    own = {mark for _, _, run, mark in told if run == env["GITHUB_RUN_ID"]}
-    new = sorted(forge.open_alerts(category, own))
+    # By the reading each alert names, not by what was open before: a publication made again gives the same numbers.
+    names = [published(held["message"]["text"]) for held in results.values()]
+    new = sorted(forge.open_alerts(category, {mark for _, _, by, mark in names if by == own}))
     print(json.dumps({"event": "scan-published", "part": env["PART"], "new": len(new)}))
-    write_outputs(env, alerts=json.dumps(new), again=json.dumps(unjudged or bool(new)))
+    facts = {"some_unjudged": unjudged, "some_new": bool(new)}
+    again = decisions.decide("scan_report", "pass", **facts) == "again"
+    write_outputs(env, alerts=json.dumps(new), again=json.dumps(again))
+
+
+def end(env: dict[str, str]) -> None:
+    """What a job did not say, because it failed or never ran, is an empty text: it is no evidence."""
+    facts = {
+        "read": env["SCAN"] == "success",
+        "handed_over": env["LEFT"] == "false",
+        "published": env["REPORT"] == "success",
+        "nothing_new": env["AGAIN"] == "false",
+    }
+    ended = decisions.decide("scan_rhythm", "end", **facts)
+    print(json.dumps({"event": "scan-ended", "part": env["PART"], "end": ended}))
+    write_outputs(env, end=ended)
 
 
 def show(env: dict[str, str]) -> None:
@@ -586,6 +787,7 @@ COMMANDS = {
     "unpack": unpack,
     "judge": judge,
     "publish": publish,
+    "end": end,
     "sarif": show,
 }
 
@@ -601,6 +803,9 @@ def main(argv: list[str]) -> int:
         return 2
     except Unavailable as error:
         sys.stderr.write(f"unavailable: {error}\n")
+        return 3
+    except decisions.Undecided as error:
+        sys.stderr.write(f"unavailable: no table decides {error}\n")
         return 3
     except (KeyError, IndexError, TypeError, ValueError, AttributeError, OSError, EOFError, zlib.error):
         # An answer of another shape. A traceback could show a line of it.

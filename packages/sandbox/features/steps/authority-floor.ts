@@ -4,11 +4,20 @@
 // §172 load this file beside earlier sources of the reader, which do not export its launcher checkout.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import fs, { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { syncBuiltinESMExports } from 'node:module';
+import fs, {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { stripTypeScriptTypes, syncBuiltinESMExports } from 'node:module';
 import os, { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mock } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import type { PlanApprovalDecision } from '@architect-os/contracts';
 import { accountHome, hostAuthority } from '../../src/account-home.js';
 import * as admission from '../../src/step-admission.js';
@@ -71,6 +80,25 @@ Then('the launcher checkout of the reader of a Step receipt is the checkout of t
   // read this package from the checkout that launches them.
   assert.equal(admission.LAUNCHER_CHECKOUT, join(PKG, '..', '..'));
 });
+
+Then(
+  'the module that finds the package names it from {string} and from {string}',
+  async function (source: string, build: string) {
+    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'aos-package-root-')));
+    try {
+      writeFileSync(join(root, 'package.json'), '{"type":"module"}');
+      const code = stripTypeScriptTypes(readFileSync(join(PKG, 'src/package-root.ts'), 'utf8'));
+      for (const folder of [source, build]) {
+        mkdirSync(join(root, folder), { recursive: true });
+        const file = join(root, folder, 'package-root.js');
+        writeFileSync(file, code);
+        assert.equal(((await import(pathToFileURL(file).href)) as { PKG: string }).PKG, root);
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
 
 Then(
   'the home of an account written in another case than the disk is the place the system resolves, and an approval is recorded and read under it',

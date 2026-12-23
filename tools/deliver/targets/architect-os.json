@@ -19,7 +19,13 @@
       "jobs": ["gate / gate-linux", "gate / gate-macos"],
       "dependencies": {
         "gate / gate-linux": {
-          "producers": ["gate / gate-linux-plan", "gate / gate-linux-evidence", "gate / gate-linux-units"],
+          "producers": [
+            "gate / gate-linux-plan",
+            "gate / gate-linux-evidence",
+            "gate / gate-linux-units",
+            "gate / gate-linux-proof / proof",
+            "gate / gate-linux-admission"
+          ],
           "plannedProducers": [
             { "prefix": "gate / gate-linux-cucumber-", "suffixes": [""] },
             { "prefix": "gate / gate-linux-first-", "suffixes": [" / work"] },

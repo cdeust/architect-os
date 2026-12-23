@@ -13,5 +13,11 @@ export interface AttestationVerifier {
   verify(subject: string, identity: string, predicateType: string): Promise<unknown>;
 }
 
+/**
+ * One decision of a program of `rattle/` (docs/design/journal/430.md): its answer to facts, each by the name its table
+ * gives it, in the order of the table; a ShapeError when no line of the table answers them.
+ */
+export type Decide = (decision: string, facts: Readonly<Record<string, boolean>>) => string;
+
 /** A line of the log of the step: a notice, or what the program decided. */
 export type Log = (line: string) => void;

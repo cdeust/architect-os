@@ -30,8 +30,10 @@ const WORKFLOW = 'codebase-scan.yml';
 /** As the workflow writes them, and not as the code under test says: `codebase-scan-workflow.feature` holds both to it. */
 const SCAN = 'Scan';
 const SCAN_STEP = 'Ask Claude to read the part';
-const PUBLISH = 'Report / Publish';
-const AGAIN = 'Again';
+const PUBLISH = 'Report / Publish / Alerts';
+const UNSENT = 'Unsent';
+const WHOLE = 'Whole';
+const WHOLE_STEP = 'Say that the part was read whole';
 const HOSTED = {
   GITHUB_WORKFLOW_REF: `cdeust/architect-os/.github/workflows/${WORKFLOW}@refs/heads/main`,
   GITHUB_SHA: '0123456789abcdef0123456789abcdef01234567',
@@ -68,7 +70,7 @@ const entry = (path: string, size: number | string, mode = '100644', type = 'blo
 const list = ({ root }: BandScene, ...entries: string[]): void =>
   writeFileSync(join(root, COMMITTED), entries.join(''));
 
-type Ended = 'success' | 'failure' | 'skipped';
+type Ended = 'success' | 'failure' | 'cancelled' | 'skipped';
 const jobOf =
   (attempt: number, startedAt: string) =>
   (name: string, conclusion: Ended, steps: GateJob['steps']): GateJob => ({
@@ -80,20 +82,30 @@ const jobOf =
     completedAt: startedAt,
     steps,
   });
-/** The jobs of a part by what became of it: how its step of the model, the publication and the wish for a pass ended. */
-const OUTCOMES: Record<string, { model?: Ended; publication: Ended; again: Ended }> = {
-  finished: { model: 'success', publication: 'success', again: 'skipped' },
-  again: { model: 'success', publication: 'success', again: 'success' },
-  unpublished: { model: 'success', publication: 'failure', again: 'skipped' },
-  failed: { model: 'failure', publication: 'skipped', again: 'skipped' },
-  skipped: { model: 'skipped', publication: 'skipped', again: 'skipped' },
-  absent: { publication: 'skipped', again: 'skipped' },
+/**
+ * The jobs of a part by what became of it: how its step of the model, the publication and the step that says it was read
+ * whole ended. The job of that last step has none when it was lost or stopped.
+ */
+const OUTCOMES: Record<string, { model?: Ended; publication: Ended; unsent?: Ended; whole: Ended }> = {
+  finished: { model: 'success', publication: 'success', whole: 'success' },
+  again: { model: 'success', publication: 'success', whole: 'skipped' },
+  unsent: { model: 'success', publication: 'success', unsent: 'failure', whole: 'skipped' },
+  stopped: { model: 'success', publication: 'success', unsent: 'cancelled', whole: 'cancelled' },
+  lost: { model: 'success', publication: 'success', whole: 'failure' },
+  unpublished: { model: 'success', publication: 'failure', whole: 'skipped' },
+  unjudged: { model: 'success', publication: 'skipped', whole: 'skipped' },
+  failed: { model: 'failure', publication: 'skipped', whole: 'skipped' },
+  skipped: { model: 'skipped', publication: 'skipped', whole: 'skipped' },
+  absent: { publication: 'skipped', whole: 'skipped' },
 };
 function jobsOf(part: string, outcome: string, at: string, attempt = 1): GateJob[] {
   const job = jobOf(attempt, at);
-  const { model, publication, again } = OUTCOMES[outcome]!;
+  const { model, publication, unsent = 'skipped', whole } = OUTCOMES[outcome]!;
   const asked = model === undefined ? [] : [{ name: SCAN_STEP, conclusion: model }];
   const answered = [{ name: SCAN_STEP, conclusion: 'success' }];
+  const taken = { name: 'Decide whether the part was read whole', conclusion: 'success' };
+  const said = (conclusion: Ended) => [taken, { name: WHOLE_STEP, conclusion }];
+  const ran = whole === 'success' || whole === 'skipped';
   return [
     // No other job with a step of that name, and no other part, is a scan of this one.
     job('Select', 'success', answered),
@@ -101,9 +113,10 @@ function jobsOf(part: string, outcome: string, at: string, attempt = 1): GateJob
     job(`${part} / Report / Validate`, 'success', answered),
     job(`${part} / ${SCAN}`, model ?? 'failure', [{ name: 'Checkout', conclusion: 'success' }, ...asked]),
     job(`${part} / ${PUBLISH}`, publication, []),
-    job(`${part} / ${AGAIN}`, again, []),
+    job(`${part} / ${UNSENT}`, unsent, []),
+    job(`${part} / ${WHOLE}`, ran ? 'success' : whole, ran ? said(whole) : [taken]),
     job(`another 1 / ${PUBLISH}`, 'success', []),
-    job(`another 1 / ${AGAIN}`, 'success', []),
+    job(`another 1 / ${WHOLE}`, 'success', said('success')),
   ];
 }
 /** One run that read some parts, each of which ended the same way. */
@@ -168,6 +181,14 @@ Given(/^(\d+) files? as large as a session in the area "workflows"$/, function (
 
 Given('GitHub does not give the runs of the scan', function () {
   sceneOf(this).missing = WORKFLOW;
+});
+Given('GitHub asks for {int} seconds before it gives the runs of the scan', function (seconds: number) {
+  sceneOf(this).limited = [seconds];
+});
+Then('it waited {int} seconds, exits 0 and gives the parts of a first pass', function (seconds: number) {
+  const scene = sceneOf(this);
+  assert.deepEqual([scene.waited, scene.code, scene.err], [[seconds * 1000], 0, '']);
+  assert.equal(given(scene).length, 10);
 });
 Given('the file of the areas is gone', function () {
   rmSync(join(sceneOf(this).root, SCANS));

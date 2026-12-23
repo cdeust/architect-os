@@ -67,25 +67,69 @@ jobs:
           RUN_ID: ${{ github.run_id }}
         run: python3 -I scripts/ci_review_budget.py
 
-  security-review:
-    name: Claude security review
+  # The diff the reviewer reads, written once, before any model, with the job's read token: without Bash, Claude cannot
+  # run gh. It is the PR diff as GitHub presents it (CLAUDE.md, Conventions), whole, in as many parts as its size asks
+  # for: one session answers for each (scripts/ci_review_input.py, scripts/ci_review_parts.py, docs/design/journal/429.md).
+  input:
+    name: Claude security review input
     needs: budget
     # `skip` is `false` only for a pull request the budget found and admitted.
     if: needs.budget.outputs.skip == 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30 # finds a hang: a pull request of 60 files takes 5 seconds (journal §429).
+    permissions:
+      contents: read # the checkout, and the two commits compared
+      pull-requests: read
+    outputs:
+      artifact: ${{ steps.input.outputs.artifact-id }}
+      parts: ${{ steps.diff.outputs.parts }}
+      # `true` when the writer refused the pull request (terminal control characters): no model runs (journal §232).
+      refused: ${{ steps.diff.outputs.refused }}
+    steps:
+      - name: Checkout the default branch's commit of this run
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Write the diff of the pull request
+        id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ needs.budget.outputs.pr }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: python3 -I scripts/ci_review_input.py
+      - name: Hand the input to the sessions
+        id: input
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: claude-security-review-input-${{ github.run_id }}-${{ github.run_attempt }}
+          path: review-input/
+          if-no-files-found: error
+          retention-days: 30 # as long as GitHub lets a session of this run be started again
+
+  security-review:
+    name: Claude security review (${{ matrix.part }} of ${{ strategy.job-total }})
+    needs: [budget, input]
+    if: needs.input.outputs.refused == 'false'
+    # One session for each part, side by side. A part that fails does not end the others: it alone is run again.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.input.outputs.parts) }}
     runs-on: ubuntu-24.04
     environment: claude-bot
     permissions:
       contents: read # the two checkouts
       pull-requests: read # the diff; the reviewer posts nothing
+    # The same for every part.
     outputs:
       present: ${{ steps.credential.outputs.present }}
-      answer: ${{ steps.answer.outputs.artifact-id }}
-      # `true` when the writer refused the pull request (terminal control characters): no model ran (journal §232).
-      refused: ${{ steps.diff.outputs.refused }}
     steps:
       # Claude's working directory is the default branch, never the head of the PR: Claude Code loads the
       # settings, CLAUDE.md and .mcp.json of its working directory, and a PR's .claude/settings.json could
-      # set its env (ANTHROPIC_BASE_URL) or a hook. The PR reaches Claude as a diff (step `diff`).
+      # set its env (ANTHROPIC_BASE_URL) or a hook. The PR reaches Claude as a diff (job `input`).
       - name: Checkout trusted default branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -136,20 +180,18 @@ jobs:
         id: model
         if: steps.credential.outputs.present == 'true'
         run: echo "name=$(python3 -I .github/claude/model.py security-review)" >> "$GITHUB_OUTPUT"
-      # The diff the reviewer reads, written by this trusted step with the job's read token, no model and no
-      # other secret: without Bash, Claude cannot run gh. It is the PR diff as GitHub presents it (CLAUDE.md,
-      # Conventions), read by the API from the head commit of the event (scripts/ci_review_input.py). Above its
-      # bound the file keeps its first bytes behind a line that says so, and the job summary says it too; a diff
-      # GitHub refuses to produce (too large) fails this step.
-      - name: Write the diff of the pull request
-        id: diff
-        if: steps.credential.outputs.present == 'true'
+      # The diff the reviewer reads, from the job `input`.
+      - name: Take the input of the review
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.input.outputs.artifact }}
+          path: review-input
+          digest-mismatch: error
+      - name: Take the part this session answers for
+        id: part
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          PR: ${{ needs.budget.outputs.pr }}
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-        run: python3 -I scripts/ci_review_input.py
+          PART: ${{ matrix.part }}
+        run: python3 -I scripts/ci_review_parts.py take "$PART"
       # The shape of the reviewer's answer, from the commit of the run (findings.schema.json), on one line.
       - name: Read the shape of the findings
         id: schema
@@ -178,7 +220,7 @@ jobs:
           bwrap --unshare-user --unshare-pid --ro-bind / / --proc /proc true
       - name: Security review
         id: engine
-        if: steps.credential.outputs.present == 'true' && steps.settings.outcome == 'success' && steps.bubblewrap.outcome == 'success' && steps.diff.outputs.refused == 'false'
+        if: steps.credential.outputs.present == 'true' && steps.settings.outcome == 'success' && steps.bubblewrap.outcome == 'success' && steps.part.outcome == 'success'
         uses: anthropics/claude-code-action@92108e372b32161ccd627db3f850fe4b36e58a10 # main of 2026-12-21, Claude Code 2.1.354; no release tag holds it yet
         env:
           CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1'
@@ -212,15 +254,18 @@ jobs:
         if: steps.engine.outcome == 'success'
         env:
           EXECUTION_FILE: ${{ steps.engine.outputs.execution_file }}
+          PART: ${{ matrix.part }}
         run: python3 -I .github/claude/answer.py
+      # Named by the input it answers for: a part run again gives its answer in the place of the one before, and the
+      # answers of another input are never taken.
       - name: Hand the answer over
-        id: answer
         if: steps.kept.outputs.file != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: claude-security-review-answer-${{ github.run_id }}-${{ github.run_attempt }}
+          name: claude-security-review-answer-${{ needs.input.outputs.artifact }}-${{ matrix.part }}
           path: ${{ steps.kept.outputs.file }}
           if-no-files-found: error
+          overwrite: true
       - name: Report the review
         if: always() && steps.engine.outcome != 'skipped'
         env:
@@ -236,11 +281,15 @@ jobs:
   # commit of the run that trusts nothing of the reviewer's JSON.
   publish:
     name: Publish the security review
-    needs: [budget, security-review]
-    if: always() && needs.security-review.outputs.present == 'true'
+    needs: [budget, input, security-review]
+    # Whatever the end of a session: what the others found is published, and the part without an answer is named.
+    if: >-
+      !cancelled()
+      && needs.input.result == 'success'
+      && (needs.security-review.outputs.present == 'true' || needs.input.outputs.refused == 'true')
     runs-on: ubuntu-24.04
-    # source: job-time-limits.feature; one validation and one comment.
-    timeout-minutes: 5
+    # Finds a hang: a review of one part takes 12 seconds. The longest takes a second for each comment it needs.
+    timeout-minutes: 30
     permissions:
       pull-requests: write # the one comment of the findings
     steps:
@@ -251,20 +300,25 @@ jobs:
           path: review-config
           fetch-depth: 1
           persist-credentials: false
-          sparse-checkout: .github/claude-security-review
+          sparse-checkout: |
+            /.github/claude-security-review/
+            /.github/claude-review/comment-guard.py
+            /.github/claude-review/credential-shapes.json
           sparse-checkout-cone-mode: false
-      - name: Take the answer of the session
-        if: needs.security-review.outputs.answer != ''
+      - name: Take the answers of the sessions
+        if: needs.input.outputs.refused == 'false'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          artifact-ids: ${{ needs.security-review.outputs.answer }}
+          pattern: claude-security-review-answer-${{ needs.input.outputs.artifact }}-*
           path: ${{ runner.temp }}/model-answer
+          merge-multiple: true
           digest-mismatch: error
       - name: Post the findings
         env:
-          ANSWER: ${{ runner.temp }}/model-answer/answer.json
+          PARTS: ${{ needs.input.outputs.parts }}
+          ANSWERS: ${{ runner.temp }}/model-answer
           GH_TOKEN: ${{ github.token }}
           PR: ${{ needs.budget.outputs.pr }}
-          INPUT_REFUSED: ${{ needs.security-review.outputs.refused }}
+          INPUT_REFUSED: ${{ needs.input.outputs.refused }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: python3 -I review-config/.github/claude-security-review/publish.py post

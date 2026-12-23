@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
 import { z } from 'zod';
+import { assertParts } from '../support/review-parts.js';
 import { Given, ROOT, Then, stored } from './helpers.js';
 import { GATE_ENTRIES, GATE_RUN_CALL } from './workflows.js';
 
@@ -67,10 +68,11 @@ const workflowTexts = (): { file: string; text: string }[] => {
 };
 
 const ReviewJob = z.strictObject({
-  name: z.literal('Claude review'),
-  needs: z.literal('budget'),
-  // `skip` is `false` only for a pull request the budget of the default branch found and admitted.
-  if: z.literal("needs.budget.outputs.skip == 'false'"),
+  // How many sessions there are, when they start and what each is given: ../support/review-parts.ts.
+  name: z.string(),
+  needs: z.unknown(),
+  if: z.string(),
+  strategy: z.unknown(),
   'runs-on': z.string(),
   // The environment that gives the token of the subscription to a job of main alone (journal §420).
   environment: z.literal('claude-bot'),
@@ -79,29 +81,20 @@ const ReviewJob = z.strictObject({
     contents: z.literal('read'),
     'pull-requests': z.literal('read'),
   }),
-  outputs: z.unknown(),
   steps: z.array(Step),
 });
+/** What the job of the input says of it, a closed list: no word of the model (scripts/ci_review_input.py). */
+const INPUT_OUTPUTS = ['artifact', 'parts', 'complete', 'cut', 'refused'];
 /**
- * What the model job gives the publisher, a closed list: the number of the file that holds the reviewer's answer
- * (model-answer.feature), and what the trusted writer of the
- * input says of it (`complete`, `cut` of scripts/ci_review_input.py). The last two are no word of the model.
- */
-const REVIEW_OUTPUTS = {
-  answer: '${{ steps.answer.outputs.artifact-id }}',
-  input_complete: '${{ steps.diff.outputs.complete }}',
-  input_cut: '${{ steps.diff.outputs.cut }}',
-  input_refused: '${{ steps.diff.outputs.refused }}',
-};
-/**
- * What the publisher is given, a closed list. INPUT_COMPLETE and INPUT_CUT come from the writer of the input through
- * the model job: without them, or with a value written here, a review of a cut pull request could approve it.
+ * What the publisher is given, a closed list. INPUT_COMPLETE and INPUT_CUT come from the writer of the input, in a job
+ * without a model: without them, or with a value written here, a review of a cut pull request could approve it.
  */
 const PUBLISH_ENV = {
-  ANSWER: '${{ runner.temp }}/model-answer/answer.json',
-  INPUT_COMPLETE: '${{ needs.review.outputs.input_complete }}',
-  INPUT_CUT: '${{ needs.review.outputs.input_cut }}',
-  INPUT_REFUSED: '${{ needs.review.outputs.input_refused }}',
+  PARTS: '${{ needs.input.outputs.parts }}',
+  ANSWERS: '${{ runner.temp }}/model-answer',
+  INPUT_COMPLETE: '${{ needs.input.outputs.complete }}',
+  INPUT_CUT: '${{ needs.input.outputs.cut }}',
+  INPUT_REFUSED: '${{ needs.input.outputs.refused }}',
   GH_TOKEN: '${{ github.token }}',
   PR: '${{ needs.budget.outputs.pr }}',
   HEAD_SHA: '${{ github.event.workflow_run.head_sha }}',
@@ -160,14 +153,11 @@ export function assertClaudeReview(text: string): void {
     jobs: Record<string, { outputs?: unknown; needs?: unknown; if?: unknown; steps?: StepT[] } | undefined>;
   };
   assert.deepEqual(doc.jobs['budget']?.outputs, BUDGET_OUTPUTS, 'the outputs of the budget');
+  // What the reviewer reads of the pull request, and how what the writer says of it reaches the verdict.
+  assertParts('claude-review.yml', text);
   const job = ReviewJob.parse(doc.jobs['review']);
   const steps = job.steps;
-  // Whether the reviewer was given the whole pull request reaches the verdict from the writer of the input, and
-  // from it alone: its two outputs through the model job, into the one step that publishes (journal §201, § 4).
-  assert.deepEqual(job.outputs, REVIEW_OUTPUTS, 'the outputs of the model job');
   const publish = doc.jobs['publish'];
-  assert.deepEqual(publish?.needs, ['budget', 'review'], 'the jobs the publisher waits for');
-  assert.equal(publish?.if, "needs.review.result == 'success'", 'the condition of the publisher');
   const publishers = (publish?.steps ?? []).filter((step) => step.id === 'publish');
   assert.equal(publishers.length, 1, 'the one step that publishes');
   assert.deepEqual(publishers[0]?.env, PUBLISH_ENV, 'what the publisher is given');
@@ -196,23 +186,9 @@ export function assertClaudeReview(text: string): void {
   );
   assert.equal(steps[restrict]?.run, ACTIONS['claude-review.yml']?.run);
   assert.equal(steps[restrict]?.if, undefined, 'the restriction is conditional');
-  const diff = index(steps, 'writes the diff', (step) => step.id === 'diff');
-  assert.equal(steps[diff]?.if, undefined, 'the writer of the input is conditional');
+  const part = index(steps, 'takes the part of the session', (step) => step.id === 'part');
   const review = index(steps, 'runs the action', (step) => step.id === 'review');
-  assert.ok(main < files && files < restrict && restrict < diff && diff < review, 'the order of the guards');
-
-  // What the reviewer reads of the pull request is written by the script of the default branch, from the head commit
-  // GitHub gives in the event and the pull request the budget found: no value a pull request writes, and no secret.
-  assert.deepEqual(steps[diff]?.env, {
-    GH_TOKEN: '${{ github.token }}',
-    GH_REPO: '${{ github.repository }}',
-    PR: '${{ needs.budget.outputs.pr }}',
-    HEAD_SHA: EVENT_HEAD,
-    HEAD_FILES: '1',
-    // The policy is copied from the checkout of the step, the default branch's commit: no value says where from.
-    REVIEW_POLICY: '1',
-  });
-  assert.equal(steps[diff]?.run, 'python3 -I scripts/ci_review_input.py');
+  assert.ok(main < files && files < restrict && restrict < part && part < review, 'the order of the guards');
 
   const action = steps[review]!;
   assert.equal(action.name, 'PR Review', 'scripts/ci_review_runs.py and the resolver read this name');
@@ -297,22 +273,13 @@ Then('the review job holds the guards of the Claude review', function () {
 Then('the completeness of the input reaches the publisher from the writer of the input alone', function () {
   const text = stored<string>(this, 'claude-review');
   assertClaudeReview(text);
-  // In the whole file: the three outputs of the writer, read by the model job, `refused` also by the condition of the
-  // action; the three outputs that are the answer and its completeness, each read twice, by the publisher and by the
-  // reader of the fields of the receipt (journal §219); `input_refused` once, by the publisher (journal §232).
+  // In the whole file: the outputs of the writer are read by its own job alone, and those of that job by the jobs that
+  // wait for it. The sessions, where the model is, give no output: the publisher reads the files they leave.
   const read = (pattern: RegExp): string[] =>
     [...text.matchAll(pattern)].map((found) => String(found[1])).sort();
-  assert.deepEqual(read(/steps\.diff\.outputs\.([A-Za-z0-9_-]+)/g), [
-    'complete',
-    'cut',
-    'refused',
-    'refused',
-  ]);
-  const outputs = Object.keys(REVIEW_OUTPUTS).filter((name) => name !== 'input_refused');
-  assert.deepEqual(
-    read(/needs\.review\.outputs\.([A-Za-z0-9_-]+)/g),
-    [...outputs, ...outputs, 'input_refused'].sort(),
-  );
+  assert.deepEqual(read(/steps\.diff\.outputs\.([A-Za-z0-9_-]+)/g), ['complete', 'cut', 'parts', 'refused']);
+  assert.deepEqual([...new Set(read(/needs\.input\.outputs\.([A-Za-z0-9_-]+)/g))], [...INPUT_OUTPUTS].sort());
+  assert.deepEqual(read(/needs\.review\.outputs\.([A-Za-z0-9_-]+)/g), []);
 });
 
 Then(
@@ -345,6 +312,7 @@ const inReviewJob = (yaml: string, find: string, replace: string): string => {
   return yaml.slice(0, job) + at(yaml.slice(job, next), find, replace) + yaml.slice(next);
 };
 
+const COMPLETE = '          INPUT_COMPLETE: ${{ needs.input.outputs.complete }}\n';
 const BREAKS: Record<string, (yaml: string) => string> = {
   'that allows Bash': (yaml) =>
     at(yaml, '--allowedTools "Read,Grep,Glob"', '--allowedTools "Read,Grep,Glob,Bash(gh pr comment:*)"'),
@@ -388,15 +356,14 @@ const BREAKS: Record<string, (yaml: string) => string> = {
       '        run: gh pr diff "$PR" > review-input/pr.diff\n',
     ),
   'that takes the number of the pull request from the request': (yaml) =>
-    inReviewJob(
+    at(
       yaml,
       '          PR: ${{ needs.budget.outputs.pr }}\n',
       '          PR: ${{ github.event.workflow_run.pull_requests[0].number }}\n',
     ),
-  'with the diff after the action': (yaml) => {
-    const start = yaml.indexOf('      - name: Write the diff of the pull request\n');
-    const end = yaml.indexOf('      - name: PR Review\n');
-    const block = yaml.slice(start, end);
+  'whose part is taken after the action': (yaml) => {
+    const start = yaml.indexOf('      - name: Take the part this session answers for\n');
+    const block = yaml.slice(start, yaml.indexOf('      - name: ', start + 1));
     return at(
       yaml.replace(block, ''),
       '      # One fixed word in the public log',
@@ -452,7 +419,7 @@ const BREAKS: Record<string, (yaml: string) => string> = {
       '    permissions:\n      contents: read\n      pull-requests: read\n',
       '    permissions:\n      contents: read\n      pull-requests: write\n',
     ),
-  'whose model job runs whatever the budget says': (yaml) =>
+  'whose input is written whatever the budget says': (yaml) =>
     at(
       yaml,
       "    if: needs.budget.outputs.skip == 'false'\n",
@@ -542,35 +509,17 @@ const BREAKS: Record<string, (yaml: string) => string> = {
       "          PR: ${{ needs.budget.outputs.pr }}\n          ROUND: '1'\n          CAP: '3'\n          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}\n        run: python3 -I review-config/.github/claude-review/publish.py post\n",
     ),
   // The ways an approval could be given on a cut input (journal §201, § 4), each refused by its own guard.
-  'whose model job does not say whether its input is complete': (yaml) =>
-    at(yaml, '      input_complete: ${{ steps.diff.outputs.complete }}\n', ''),
-  'whose model job takes the completeness of its input from the reviewer': (yaml) =>
-    at(
-      yaml,
-      '      input_complete: ${{ steps.diff.outputs.complete }}\n',
-      '      input_complete: ${{ fromJSON(steps.review.outputs.result).complete }}\n',
-    ),
-  'whose publisher is not told whether the input is complete': (yaml) =>
-    at(yaml, '          INPUT_COMPLETE: ${{ needs.review.outputs.input_complete }}\n', ''),
+  'whose writer of the input does not say whether it is complete': (yaml) =>
+    at(yaml, '      complete: ${{ steps.diff.outputs.complete }}\n', ''),
+  'whose publisher takes the completeness of the input from the reviewer': (yaml) =>
+    at(yaml, COMPLETE, '          INPUT_COMPLETE: ${{ fromJSON(needs.review.outputs.result).complete }}\n'),
+  'whose publisher is not told whether the input is complete': (yaml) => at(yaml, COMPLETE, ''),
   'whose publisher is told the input is complete whatever the writer said': (yaml) =>
-    at(
-      yaml,
-      '          INPUT_COMPLETE: ${{ needs.review.outputs.input_complete }}\n',
-      "          INPUT_COMPLETE: 'true'\n",
-    ),
+    at(yaml, COMPLETE, "          INPUT_COMPLETE: 'true'\n"),
   'whose publisher is not told what was cut': (yaml) =>
-    at(yaml, '          INPUT_CUT: ${{ needs.review.outputs.input_cut }}\n', ''),
-  // A refused input, on which a model would run or which the publisher would not know (journal §232).
-  'whose model runs on a refused input': (yaml) =>
-    at(
-      yaml,
-      " && steps.diff.outputs.refused == 'false'\n        uses: anthropics",
-      '\n        uses: anthropics',
-    ),
+    at(yaml, '          INPUT_CUT: ${{ needs.input.outputs.cut }}\n', ''),
   'whose publisher is not told the input was refused': (yaml) =>
-    at(yaml, '          INPUT_REFUSED: ${{ needs.review.outputs.input_refused }}\n', ''),
-  'whose model job does not say the input was refused': (yaml) =>
-    at(yaml, '      input_refused: ${{ steps.diff.outputs.refused }}\n', ''),
+    at(yaml, '          INPUT_REFUSED: ${{ needs.input.outputs.refused }}\n', ''),
   'whose publisher runs another command': (yaml) =>
     at(
       yaml,
@@ -581,15 +530,13 @@ const BREAKS: Record<string, (yaml: string) => string> = {
 
 /** The refusal each of these copies must meet: a copy refused for another reason proves nothing. */
 const REFUSALS: Record<string, RegExp> = {
-  'whose model job does not say whether its input is complete': /the outputs of the model job/,
-  'whose model job takes the completeness of its input from the reviewer': /the outputs of the model job/,
-  'whose publisher is not told whether the input is complete': /what the publisher is given/,
-  'whose publisher is told the input is complete whatever the writer said': /what the publisher is given/,
-  'whose publisher is not told what was cut': /what the publisher is given/,
-  'whose publisher runs another command': /the command of the publisher/,
-  'whose model runs on a refused input': /the condition of the action is not the one written for this file/,
-  'whose publisher is not told the input was refused': /what the publisher is given/,
-  'whose model job does not say the input was refused': /the outputs of the model job/,
+  'whose writer of the input does not say whether it is complete': /the job that writes the input/,
+  'whose publisher takes the completeness of the input from the reviewer': /INPUT_COMPLETE of the publisher/,
+  'whose publisher is not told whether the input is complete': /INPUT_COMPLETE of the publisher/,
+  'whose publisher is told the input is complete whatever the writer said': /INPUT_COMPLETE of the publisher/,
+  'whose publisher is not told what was cut': /INPUT_CUT of the publisher/,
+  'whose publisher runs another command': /the one step that publishes/,
+  'whose publisher is not told the input was refused': /INPUT_REFUSED of the publisher/,
   'whose budget tells which commit an earlier review read': /the outputs of the budget/,
   'whose budget tells a round and a cap again': /the outputs of the budget/,
   'that tells the reviewer its round of a cap': /the prompt tells the reviewer a count of reviews/,
@@ -713,6 +660,7 @@ const JOB_KEYS = [
   'name',
   'needs',
   'if',
+  'strategy',
   'runs-on',
   'environment',
   'timeout-minutes',
@@ -725,12 +673,14 @@ const PRESENT = "steps.credential.outputs.present == 'true'";
 export const WAITS = "steps.settings.outcome == 'success' && steps.bubblewrap.outcome == 'success'";
 /** The two conditions of an action: after its settings and its proof; and, in a job that looks for a credential, after it. */
 export const WAITS_AFTER_CREDENTIAL = `${PRESENT} && ${WAITS}`;
-/** The model of a review runs only on an input its writer did not refuse (terminal control characters, journal §232). */
-const READ = "steps.diff.outputs.refused == 'false'";
-/** The condition of the engine of the security review: after the credential, its settings, its proof and a read input. */
+/** The model of a review runs only on the part of the input its session answers for (journal §429). */
+const READ = "steps.part.outcome == 'success'";
+/** The condition of the engine of the security review: after the credential, its settings, its proof and its part. */
 export const SECURITY_WAITS = `${WAITS_AFTER_CREDENTIAL} && ${READ}`;
-/** The condition of the two sessions of the scan: a part another run read since is not read again (journal §426). */
-const SCAN_WAITS = `steps.due.outputs.read == 'true' && ${WAITS}`;
+/** The conditions of the two sessions of the scan: a part still to read, and something to judge (journal §421). */
+const SCAN_DUE = "steps.due.outputs.read == 'true'";
+const SCAN_WAITS = `${SCAN_DUE} && ${WAITS}`;
+const JUDGE_WAITS = `${SCAN_DUE} && inputs.none == 'false' && ${WAITS}`;
 const PROOF = {
   id: 'bubblewrap',
   name: 'Prove bubblewrap before the scrub of subprocesses',
@@ -767,7 +717,10 @@ interface ActionShape {
   waits: string;
   inputs: Record<string, unknown>;
 }
-/** A session that only reads (the recurring scan, the thread of an incident): it reads the checkout and returns one JSON value, as the security review does. */
+/**
+ * A session that only reads (the recurring scan, the thread of an incident): it reads the checkout and returns one JSON
+ * value, as the security review does.
+ */
 const scanSession = (id: string, name: string, waits = WAITS): ActionShape => ({
   names: ['Checkout the settings of this run', 'Restrict Claude Code to reading the checkout', id, name],
   directory: '.github/claude-security-review',
@@ -830,9 +783,13 @@ export const ACTIONS: Record<string, ActionShape> = {
       ),
     },
   },
-  // The two sessions of the recurring scan (journal §421, §426), under the managed settings of the security review.
+  // The two sessions of the recurring scan (journal §421), under the managed settings of the security review.
   'codebase-scan-part.yml': scanSession('scan', 'Ask Claude to read the part', SCAN_WAITS),
-  'codebase-scan-report.yml': scanSession('validation', 'Ask Claude to prove each finding wrong', SCAN_WAITS),
+  'codebase-scan-report.yml': scanSession(
+    'validation',
+    'Ask Claude to prove each finding wrong',
+    JUDGE_WAITS,
+  ),
   // The two sessions on call (journal §423), under the same settings.
   'live.yml': scanSession('diagnosis', 'Ask Claude why it does not install'),
   'oncall.yml': scanSession('lesson', 'Ask Claude what the incident taught'),

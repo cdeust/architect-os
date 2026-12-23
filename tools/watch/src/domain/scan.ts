@@ -1,7 +1,8 @@
-// The recurring scan of the codebase (journal, §421 and §426; the playbook, "Recurring codebase scans"). The repository is
+// The recurring scan of the codebase (journal, §421; the playbook, "Recurring codebase scans"). The repository is
 // cut into areas, each read again after its own number of days, and an area into parts, as many as its size asks for:
 // one part is what one session reads. Which parts are due is a function of the runs GitHub kept.
 import { dayAfter, type BandIntent } from './bands.js';
+import type { Decide } from './decision.js';
 
 export interface Area {
   readonly id: string;
@@ -83,7 +84,12 @@ export const lookBackOf = ({ areas }: Scans): number => Math.max(...areas.map(({
  * its number of days once a pass over it found nothing new; until then it is due at the next run. This ends: a pass
  * asks for another one by a new alert, which is a line of a file and a category, and both are finite.
  */
-export function dueParts(parts: readonly Part[], calls: readonly ScanCall[], today: string): Part[] {
+export function dueParts(
+  decide: Decide,
+  parts: readonly Part[],
+  calls: readonly ScanCall[],
+  today: string,
+): Part[] {
   const lastCall = ({ name }: Part): ScanCall | undefined =>
     calls
       .filter(({ part }) => part === name)
@@ -91,7 +97,11 @@ export function dueParts(parts: readonly Part[], calls: readonly ScanCall[], tod
       .at(-1);
   const waits = (part: Part): boolean => {
     const last = lastCall(part);
-    return last?.finished === true && dayAfter(dayOf(last), part.area.everyDays) > today;
+    const facts = {
+      ended: last?.finished === true,
+      days_over: last !== undefined && dayAfter(dayOf(last), part.area.everyDays) <= today,
+    };
+    return decide('turn', facts) === 'waits';
   };
   const since = (part: Part): string => lastCall(part)?.at ?? '';
   return parts.filter((part) => !waits(part)).sort((a, b) => since(a).localeCompare(since(b)));

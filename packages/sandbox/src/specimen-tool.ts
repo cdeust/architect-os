@@ -27,7 +27,8 @@ import { z } from 'zod';
 import { REPOSITORY_FILE_MAX_BYTES } from '@architect-os/contracts';
 import { ClaudeBuilder, type Builder, type StepSession, type ToolFile } from './builder.js';
 import { committedTree } from './committed-tree.js';
-import { PKG, processDependencies, srtOptions } from './code-tool.js';
+import { processDependencies, srtOptions } from './code-tool.js';
+import { PKG } from './package-root.js';
 import {
   closedGitOptions,
   machineIndependentGitEnvironment,

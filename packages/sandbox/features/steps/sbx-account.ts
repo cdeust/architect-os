@@ -390,7 +390,7 @@ import fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildSbxStep, signInCommand } from '../../src/sbx-step.js';
-import { PKG } from '../../src/code-tool.js';
+import { PKG } from '../../src/package-root.js';
 import { measureSession } from '../../src/measure.js';
 Then(
   'the SBX Step host uses {string} and opens the fixture account {int} times',

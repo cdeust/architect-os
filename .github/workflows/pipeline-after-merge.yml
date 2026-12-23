@@ -18,8 +18,13 @@ name: Pipeline after merge
 # waits for one of these, so the owner sees a complete state before they approve. Those four hold the merge alone, and
 # `merge` reads them again just before it merges.
 #
+# The receipt also names the folder rattle/ that the gate proved, and the one of the main it was judged against. When the
+# pull request changes the decisions and main has changed them too since, the merge would give main decisions that no run
+# proved together: it waits for a gate run of the branch with main in it (docs/design/journal/430.md).
+#
 # The programs are tools/workflow-programs, one source for what they share, run by plain Node from a checkout of
 # `github.sha`: for a workflow_run, the commit of main GitHub serves this file from. No job runs a file of a pull request.
+# They take the decisions of rattle/gate_admission from its table, rattle/tables/gate_admission.tsv, of that same commit.
 #
 # The verdict is read from the review run itself, never from a comment: a run of the default branch's claude-review.yml
 # (its path, the event workflow_run, the branch main), bound to the head by its title, whose job `Claude review verdict`
@@ -75,6 +80,8 @@ jobs:
       pr_number: ${{ steps.resolve.outputs.pr_number }}
       head_sha: ${{ steps.resolve.outputs.head_sha }}
       review: ${{ steps.resolve.outputs.review }}
+      proved_tree: ${{ steps.resolve.outputs.proved_tree }}
+      destination_tree: ${{ steps.resolve.outputs.destination_tree }}
       tested_sha: ${{ steps.resolve.outputs.tested_sha }}
       run_tests: ${{ steps.resolve.outputs.run_tests }}
     steps:
@@ -88,6 +95,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             /.nvmrc
+            /rattle/tables/
             /tools/workflow-programs/
           sparse-checkout-cone-mode: false
       - name: Setup Node.js
@@ -131,6 +139,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             /.nvmrc
+            /rattle/tables/
             /tools/workflow-programs/
           sparse-checkout-cone-mode: false
       - name: Setup Node.js
@@ -176,6 +185,12 @@ jobs:
           && needs.verdict.result == 'success' && needs.verdict.outputs.posted == 'true')
         || needs.resolve.outputs.decision == 'already-merged'
         || (github.run_attempt != 1 && needs.resolve.outputs.decision != ''))
+    # One merge at a time, in the order they came: each reads the decisions that the one before it gave main
+    # (docs/design/journal/430.md). Without `queue: max` GitHub cancels the merge that waits when another arrives; with it,
+    # a hundred wait. source: docs.github.com, "Workflow syntax", `jobs.<job_id>.concurrency`.
+    concurrency:
+      group: merge-into-main
+      queue: max
     runs-on: ubuntu-24.04
     timeout-minutes: 5 # source: job-time-limits.feature; a sparse checkout and a few API calls.
     # source: docs.github.com, the permission each endpoint asks of a fine-grained token: "Merge a pull request",
@@ -198,6 +213,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             /.nvmrc
+            /rattle/tables/
             /tools/workflow-programs/
           sparse-checkout-cone-mode: false
       - name: Setup Node.js
@@ -213,6 +229,8 @@ jobs:
           PR_NUMBER: ${{ needs.resolve.outputs.pr_number }}
           HEAD_SHA: ${{ needs.resolve.outputs.head_sha }}
           REVIEW: ${{ needs.resolve.outputs.review }}
+          PROVED_TREE: ${{ needs.resolve.outputs.proved_tree }}
+          DESTINATION_TREE: ${{ needs.resolve.outputs.destination_tree }}
           TESTED_SHA: ${{ needs.resolve.outputs.tested_sha }}
           RUN_TESTS: ${{ needs.resolve.outputs.run_tests }}
         run: node tools/workflow-programs/src/cli.ts merge

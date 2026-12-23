@@ -1,0 +1,106 @@
+-- What the publication guarantees. The build fails if an edit of `specs` breaks one of these.
+
+from Rattle.row_rules.specs use Everywhere, Somewhere, each, is_over
+from Rattle.row_rules.specs.Lemmas.Rows use left_everywhere, somewhere_is_found
+from Rattle.scan_report.specs use
+    age, fate, found_among, handover, is_judged, is_unjudged, is_written, notice, owner, pass, upload, verdicts
+from Rattle.scan_report.types use
+    Again, Alert, All, Candidate, Clean, Current, Earlier, FlawUnsent, Late, Leave, Made, Mark, Packing, Queue,
+    Ranks, Repeated, Status, TakeOver, Taken, Told, Unjudged
+from std.Bool use Bool, false, true
+from std.List use List
+from std.Path use refl, ◌≡◌
+
+-- All went on only if there is no flaw that stayed behind, whatever its reason.
+pub all_went_on : (it : Packing)
+    → handover it ≡ All
+    → (it.each_fits_alone ≡ true) × (it.all_that_fit_sent ≡ true)
+all_went_on it is = grind_qf
+
+pub too_long_is_said : (it : Packing) → it.each_fits_alone ≡ false → handover it ≡ FlawUnsent
+too_long_is_said it long = grind_qf
+
+pub taken_are_in_order : (it : Ranks) → verdicts it ≡ Taken → (it.one_each ≡ true) × (it.all_known ≡ true)
+taken_are_in_order it is = grind_qf
+
+-- What is written was judged, confirmed and not refuted, with enough confidence, on a line of a file of the area.
+pub written_was_confirmed : (it : Candidate)
+    → is_written (fate it) ≡ true
+    → (it.judged ≡ true) × (it.refuted ≡ false) × (it.confirmed ≡ true) × (it.sure ≡ true)
+      × (it.in_the_area ≡ true) × (it.line_found ≡ true)
+written_was_confirmed it is = grind_qf
+
+-- Such a flaw is left out only when the alert that is there is as serious.
+pub confirmed_is_written : (it : Candidate)
+    → it.judged ≡ true
+    → it.refuted ≡ false
+    → it.confirmed ≡ true
+    → it.sure ≡ true
+    → it.in_the_area ≡ true
+    → it.line_found ≡ true
+    → is_written (fate it) ≡ false
+    → (it.known ≡ true) × (it.more_serious ≡ false)
+confirmed_is_written it judged stands confirmed sure inside found unwritten = grind_qf
+
+-- The lower severity of two never replaces the higher.
+pub severity_only_rises : (it : Candidate)
+    → it.known ≡ true
+    → is_written (fate it) ≡ true
+    → it.more_serious ≡ true
+severity_only_rises it known is = grind_qf
+
+-- What a verdict leaves unread changes nothing.
+pub unjudged_whatever_it_says : (it : Candidate) → it.judged ≡ false → fate it ≡ Unjudged
+unjudged_whatever_it_says it unjudged = grind_qf
+
+-- Nothing is sent over an analysis of a later commit.
+pub current_is_not_behind : (it : Earlier)
+    → age it ≡ Current
+    → it.made ≡ true
+    → it.of_a_later_commit ≡ false
+current_is_not_behind it is made = grind_qf
+
+pub first_is_current : (it : Earlier) → it.made ≡ false → age it ≡ Current
+first_is_current it none = grind_qf
+
+judged_if_not_unjudged : (it : Candidate)
+    → is_unjudged it ≡ false
+    → is_unjudged it ≡ false
+    → is_judged it ≡ true
+judged_if_not_unjudged it is _ = grind_qf
+
+-- Over any number of candidates: a part is clean only when each has a verdict and nothing is new.
+pub clean_was_judged : (candidates : List Candidate) (some_new : Bool)
+    → pass (found_among candidates some_new) ≡ Clean
+    → Everywhere is_judged candidates × (some_new ≡ false)
+clean_was_judged candidates some_new is =
+    let facts : (is_over 0 (each is_unjudged candidates) ≡ false) × (some_new ≡ false) = grind_qf in
+    (left_everywhere is_unjudged is_unjudged is_judged candidates judged_if_not_unjudged facts.0 facts.0, facts.1)
+
+pub one_unjudged_is_again : (candidates : List Candidate) (some_new : Bool)
+    → Somewhere is_unjudged candidates
+    → pass (found_among candidates some_new) ≡ Again
+one_unjudged_is_again candidates some_new somewhere =
+    grind_qf (somewhere_is_found is_unjudged candidates somewhere)
+
+-- The owner is told of an alert that no reading told: it is left alone only when one did, or when this run does.
+pub told_after_it_was_published : (it : Queue)
+    → notice it ≡ Told
+    → (it.held ≡ true) × (it.published ≡ true) × (it.held_last ≡ true)
+told_after_it_was_published it is = grind_qf
+
+pub untold_is_taken_over : (it : Alert)
+    → it.marked ≡ false
+    → it.of_this_run ≡ false
+    → it.told ≡ false
+    → owner it ≡ TakeOver
+untold_is_taken_over it unmarked other untold = grind_qf
+
+pub marked_was_told : (it : Alert) → owner it ≡ Mark → it.told ≡ true
+marked_was_told it is = grind_qf
+
+pub left_was_told : (it : Alert) → owner it ≡ Leave → it.marked ≡ false → it.of_this_run ≡ true
+left_was_told it is unmarked = grind_qf
+
+pub made_is_complete : (it : Status) → upload it ≡ Made → (it.complete ≡ true) × (it.failed ≡ false)
+made_is_complete it is = grind_qf

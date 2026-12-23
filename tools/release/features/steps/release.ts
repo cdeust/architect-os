@@ -242,7 +242,7 @@ Then('it exits {int}, says {string} and changes nothing', function (code: number
     [],
   );
 });
-Then('it exits {int} and says {string}', function (code: number, warning: string) {
+Then('the release exits {int} and says {string}', function (code: number, warning: string) {
   const outcome = outcomeOf(this);
   assert.deepEqual([outcome.code, outcome.err], [code, `architect-os release: ${warning}\n`]);
 });

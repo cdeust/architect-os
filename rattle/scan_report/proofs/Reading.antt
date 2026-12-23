@@ -1,0 +1,203 @@
+-- The script that publishes gets each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.scan_report.specs use
+    age, age_cells, age_name, age_of, age_section, fate, fate_cells, fate_name, fate_of,
+    fate_section, handover, handover_cells, handover_name, handover_of, handover_section, notice,
+    notice_cells, notice_name, notice_of, notice_section, owner, owner_cells, owner_name, owner_of,
+    owner_section, pass, pass_cells, pass_name, pass_of, pass_section, table, upload, upload_cells,
+    upload_name, upload_of, upload_section, verdicts, verdicts_cells, verdicts_name, verdicts_of,
+    verdicts_section
+from Rattle.scan_report.types use
+    Again, Age, Alert, All, Candidate, Clean, Current, Doubted, Earlier, Failed, Fate, FlawUnsent,
+    Found, Handover, Late, Leave, Made, Mark, New, Notice, Owner, Packing, Pass, Pending, Queue,
+    Raised, Ranks, Refused, Refuted, Repeated, RestWaits, Status, TakeOver, Taken, Told, Unjudged,
+    Unplaced, Unproven, Untold, Upload, Verdicts
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+handover_name_fits : (it : Handover) → is_in_line (handover_name it) ≡ true
+handover_name_fits All = refl
+handover_name_fits RestWaits = refl
+handover_name_fits FlawUnsent = refl
+
+verdicts_name_fits : (it : Verdicts) → is_in_line (verdicts_name it) ≡ true
+verdicts_name_fits Taken = refl
+verdicts_name_fits Refused = refl
+
+fate_name_fits : (it : Fate) → is_in_line (fate_name it) ≡ true
+fate_name_fits Unjudged = refl
+fate_name_fits Refuted = refl
+fate_name_fits Unproven = refl
+fate_name_fits Doubted = refl
+fate_name_fits Unplaced = refl
+fate_name_fits Repeated = refl
+fate_name_fits Raised = refl
+fate_name_fits New = refl
+
+age_name_fits : (it : Age) → is_in_line (age_name it) ≡ true
+age_name_fits Current = refl
+age_name_fits Late = refl
+
+pass_name_fits : (it : Pass) → is_in_line (pass_name it) ≡ true
+pass_name_fits Clean = refl
+pass_name_fits Again = refl
+
+notice_name_fits : (it : Notice) → is_in_line (notice_name it) ≡ true
+notice_name_fits Told = refl
+notice_name_fits Untold = refl
+
+owner_name_fits : (it : Owner) → is_in_line (owner_name it) ≡ true
+owner_name_fits Leave = refl
+owner_name_fits Mark = refl
+owner_name_fits TakeOver = refl
+
+upload_name_fits : (it : Upload) → is_in_line (upload_name it) ≡ true
+upload_name_fits Pending = refl
+upload_name_fits Made = refl
+upload_name_fits Failed = refl
+
+handover_fits : Fits handover_section
+handover_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      handover_name_fits (handover (handover_of cells)))
+
+verdicts_fits : Fits verdicts_section
+verdicts_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      verdicts_name_fits (verdicts (verdicts_of cells)))
+
+fate_fits : Fits fate_section
+fate_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      fate_name_fits (fate (fate_of cells)))
+
+age_fits : Fits age_section
+age_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      age_name_fits (age (age_of cells)))
+
+pass_fits : Fits pass_section
+pass_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      pass_name_fits (pass (pass_of cells)))
+
+notice_fits : Fits notice_section
+notice_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      notice_name_fits (notice (notice_of cells)))
+
+owner_fits : Fits owner_section
+owner_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      owner_name_fits (owner (owner_of cells)))
+
+upload_fits : Fits upload_section
+upload_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      upload_name_fits (upload (upload_of cells)))
+
+pub reads_handover : (it : Packing)
+    → read handover_section.name (handover_cells it) table
+      ≡ some (handover_name (handover it))
+reads_handover it =
+    reads_back
+      []
+      handover_section
+      [ verdicts_section, fate_section, age_section, pass_section, notice_section, owner_section,
+        upload_section ]
+      (handover_cells it)
+      tt
+      handover_fits refl
+
+pub reads_verdicts : (it : Ranks)
+    → read verdicts_section.name (verdicts_cells it) table
+      ≡ some (verdicts_name (verdicts it))
+reads_verdicts it =
+    reads_back
+      [ handover_section ]
+      verdicts_section
+      [ fate_section, age_section, pass_section, notice_section, owner_section, upload_section ]
+      (verdicts_cells it)
+      ((refl, handover_fits), tt)
+      verdicts_fits refl
+
+pub reads_fate : (it : Candidate)
+    → read fate_section.name (fate_cells it) table
+      ≡ some (fate_name (fate it))
+reads_fate it =
+    reads_back
+      [ handover_section, verdicts_section ]
+      fate_section
+      [ age_section, pass_section, notice_section, owner_section, upload_section ]
+      (fate_cells it)
+      ((refl, handover_fits), ((refl, verdicts_fits), tt))
+      fate_fits refl
+
+pub reads_age : (it : Earlier)
+    → read age_section.name (age_cells it) table
+      ≡ some (age_name (age it))
+reads_age it =
+    reads_back
+      [ handover_section, verdicts_section, fate_section ]
+      age_section
+      [ pass_section, notice_section, owner_section, upload_section ]
+      (age_cells it)
+      ((refl, handover_fits), ((refl, verdicts_fits), ((refl, fate_fits), tt)))
+      age_fits refl
+
+pub reads_pass : (it : Found)
+    → read pass_section.name (pass_cells it) table
+      ≡ some (pass_name (pass it))
+reads_pass it =
+    reads_back
+      [ handover_section, verdicts_section, fate_section, age_section ]
+      pass_section
+      [ notice_section, owner_section, upload_section ]
+      (pass_cells it)
+      ((refl, handover_fits), ((refl, verdicts_fits), ((refl, fate_fits), ((refl, age_fits), tt))))
+      pass_fits refl
+
+pub reads_notice : (it : Queue)
+    → read notice_section.name (notice_cells it) table
+      ≡ some (notice_name (notice it))
+reads_notice it =
+    reads_back
+      [ handover_section, verdicts_section, fate_section, age_section, pass_section ]
+      notice_section
+      [ owner_section, upload_section ]
+      (notice_cells it)
+      ((refl, handover_fits), ((refl, verdicts_fits), ((refl, fate_fits), ((refl, age_fits), ((refl,
+        pass_fits), tt)))))
+      notice_fits refl
+
+pub reads_owner : (it : Alert)
+    → read owner_section.name (owner_cells it) table
+      ≡ some (owner_name (owner it))
+reads_owner it =
+    reads_back
+      [ handover_section, verdicts_section, fate_section, age_section, pass_section, notice_section
+        ]
+      owner_section
+      [ upload_section ]
+      (owner_cells it)
+      ((refl, handover_fits), ((refl, verdicts_fits), ((refl, fate_fits), ((refl, age_fits), ((refl,
+        pass_fits), ((refl, notice_fits), tt))))))
+      owner_fits refl
+
+pub reads_upload : (it : Status)
+    → read upload_section.name (upload_cells it) table
+      ≡ some (upload_name (upload it))
+reads_upload it =
+    reads_back
+      [ handover_section, verdicts_section, fate_section, age_section, pass_section, notice_section,
+        owner_section ]
+      upload_section
+      []
+      (upload_cells it)
+      ((refl, handover_fits), ((refl, verdicts_fits), ((refl, fate_fits), ((refl, age_fits), ((refl,
+        pass_fits), ((refl, notice_fits), ((refl, owner_fits), tt)))))))
+      upload_fits refl

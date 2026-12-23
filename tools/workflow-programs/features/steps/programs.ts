@@ -4,7 +4,7 @@ import { type ProgramDependencies, runMerge, runResolve, runVerdict } from '../.
 import { MemoryAttestation } from '../../src/infrastructure/memory-attestation.js';
 import { MemoryForge } from '../../src/infrastructure/memory-forge.js';
 import { CASES } from './cases.js';
-import { type Scenario, baseScenario } from './fixtures.js';
+import { type Scenario, baseScenario, decide } from './fixtures.js';
 import { Then, When, cell, kept, type ProgramsWorld } from './support.js';
 
 /** What a program did: its exit code, its lines, what it appended to each file, and what it asked. */
@@ -46,6 +46,7 @@ export async function runProgramOn(program: string, scenario: Scenario): Promise
       },
     }),
     verifier,
+    decide,
     read: (path) => {
       assert.equal(path, '/runner/event.json', 'the program read a file other than the event');
       return typeof scenario.event === 'string' ? scenario.event : JSON.stringify(scenario.event);
@@ -53,9 +54,7 @@ export async function runProgramOn(program: string, scenario: Scenario): Promise
     append: (path, text) => ran.appended.set(path, (ran.appended.get(path) ?? '') + text),
     stdout: (line) => ran.stdout.push(line),
     stderr: (line) => ran.stderr.push(line),
-    ...(scenario.required === undefined
-      ? {}
-      : { policy: { gateRequired: scenario.required.gate, reviewRequired: scenario.required.review } }),
+    ...(scenario.reviewRequired === undefined ? {} : { policy: { reviewRequired: scenario.reviewRequired } }),
   };
   const runner = RUNNERS[program];
   assert.ok(runner !== undefined, `no program ${program}`);

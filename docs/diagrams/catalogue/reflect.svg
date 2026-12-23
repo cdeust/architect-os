@@ -180,4 +180,17 @@ label = 19 mono
 <text x="56" y="3492" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Closing the loop, p. 48-50</text>
 </g>
 <!-- place reflect 11 -->
+<rect x="32" y="3536" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
+<g id="brick-proved-decisions" role="group" aria-label="Decisions of the CI, proved · ready" data-status="ready">
+<title>Decisions of the CI, proved · ready</title>
+<desc>Five programs proved in Rattle print the tables the scan, the reviews and the retry read their decisions from. The gate requires their proof.</desc>
+<rect x="35" y="3542" width="656" height="280" rx="18" fill="#e2ddd6"/>
+<rect x="32" y="3536" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
+<rect x="56" y="3559" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
+<text x="88" y="3576" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
+<text x="56" y="3614" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Decisions of the CI, proved</text>
+<text x="56" y="3646" data-type-role="brick-text" font-size="20" fill="#4b4038">Five programs proved in Rattle print the tables the scan, the reviews</text>
+<text x="56" y="3674" data-type-role="brick-text" font-size="20" fill="#4b4038">and the retry read their decisions from. The gate requires their proof.</text>
+<text x="56" y="3792" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: none, the playbook asks for no proof</text>
+</g>
 </svg>

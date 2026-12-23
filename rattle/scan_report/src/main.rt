@@ -1,0 +1,628 @@
+//! What becomes of what a scan found, decided for every combination of what the two sessions and GitHub say.
+//!
+//! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount to: an alert is
+//! published only for a flaw that the second session confirmed on a line of the area, one that is known never loses
+//! its severity, and over any number of candidates a part is clean only when each has a verdict. `main` is proved to
+//! write `specs.table` and nothing else. `rattle/tables/scan_report.tsv` is that output, and
+//! `.github/claude-scan/report.py` reads each decision from there (docs/design/journal/431.md).
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// What the first session hands to the second.
+#[derive(Clone, Copy)]
+pub enum Handover {
+    All,
+    /// What does not fit is looked for by the next pass.
+    RestWaits,
+    /// One that never fits is in no alert, so the run ends red.
+    FlawUnsent,
+}
+
+/// What is done with the answer of the second session.
+#[derive(Clone, Copy)]
+pub enum Verdicts {
+    Taken,
+    Refused,
+}
+
+/// What becomes of a candidate.
+#[derive(Clone, Copy)]
+pub enum Fate {
+    /// The part is read again.
+    Unjudged,
+    Refuted,
+    Unproven,
+    /// Confirmed, and with too little confidence.
+    Doubted,
+    /// No line of a file of the area is the one it quotes.
+    Unplaced,
+    /// The alert that is there says as much.
+    Repeated,
+    /// The alert that is there takes the higher severity.
+    Raised,
+    New,
+}
+
+/// What a reading is beside the analysis that GitHub holds.
+#[derive(Clone, Copy)]
+pub enum Age {
+    Current,
+    /// It says something of a text that is no longer there: nothing is sent.
+    Late,
+}
+
+/// What a published reading says of its part.
+#[derive(Clone, Copy)]
+pub enum Pass {
+    Clean,
+    Again,
+}
+
+/// Whether the owner has the alerts of a reading in the queue.
+#[derive(Clone, Copy)]
+pub enum Notice {
+    Told,
+    Untold,
+}
+
+/// Which reading tells the owner of an alert.
+#[derive(Clone, Copy)]
+pub enum Owner {
+    Leave,
+    /// It is in the queue: it is looked for there no more.
+    Mark,
+    /// This reading tells it.
+    TakeOver,
+}
+
+/// What became of an analysis that was sent.
+#[derive(Clone, Copy)]
+pub enum Upload {
+    Pending,
+    /// GitHub made its alerts of it.
+    Made,
+    Failed,
+}
+
+/// What one variable of an environment holds of the candidates.
+#[derive(Clone, Copy)]
+pub struct Packing {
+    each_fits_alone: bool,
+    all_that_fit_sent: bool,
+}
+
+#[total]
+pub fn handover(it: Packing) -> Handover
+    ensures { result ≡ specs.handover it }
+{
+    if !it.each_fits_alone {
+        return Handover::FlawUnsent;
+    }
+    if it.all_that_fit_sent { Handover::All } else { Handover::RestWaits }
+}
+
+/// What the ranks of the verdicts are.
+#[derive(Clone, Copy)]
+pub struct Ranks {
+    /// No candidate has two.
+    one_each: bool,
+    /// Each is the rank of a candidate.
+    all_known: bool,
+}
+
+#[total]
+pub fn verdicts(it: Ranks) -> Verdicts
+    ensures { result ≡ specs.verdicts it }
+{
+    if it.one_each && it.all_known { Verdicts::Taken } else { Verdicts::Refused }
+}
+
+/// What is known of a candidate. The first four facts are of its verdict.
+#[derive(Clone, Copy)]
+pub struct Candidate {
+    judged: bool,
+    confirmed: bool,
+    refuted: bool,
+    /// The confidence is that of the security review or more.
+    sure: bool,
+    /// Its file is one of the area.
+    in_the_area: bool,
+    /// The line that it quotes is in that file.
+    line_found: bool,
+    /// An alert of its category is on that line.
+    known: bool,
+    /// It is more serious than that alert says.
+    more_serious: bool,
+}
+
+#[total]
+pub fn fate(it: Candidate) -> Fate
+    ensures { result ≡ specs.fate it }
+{
+    if !it.judged {
+        return Fate::Unjudged;
+    }
+    if it.refuted {
+        return Fate::Refuted;
+    }
+    if !it.confirmed {
+        return Fate::Unproven;
+    }
+    if !it.sure {
+        return Fate::Doubted;
+    }
+    if !it.in_the_area || !it.line_found {
+        return Fate::Unplaced;
+    }
+    if !it.known {
+        return Fate::New;
+    }
+    if it.more_serious { Fate::Raised } else { Fate::Repeated }
+}
+
+/// The analysis of the area that GitHub holds.
+#[derive(Clone, Copy)]
+pub struct Earlier {
+    /// There is one.
+    made: bool,
+    /// Its commit comes after the one of this reading.
+    of_a_later_commit: bool,
+}
+
+#[total]
+pub fn age(it: Earlier) -> Age
+    ensures { result ≡ specs.age it }
+{
+    if it.made && it.of_a_later_commit { Age::Late } else { Age::Current }
+}
+
+/// What a published reading found.
+#[derive(Clone, Copy)]
+pub struct Found {
+    /// A candidate has no verdict.
+    some_unjudged: bool,
+    /// An alert is new, raised or taken over.
+    some_new: bool,
+}
+
+#[total]
+pub fn pass(it: Found) -> Pass
+    ensures { result ≡ specs.pass it }
+{
+    if it.some_unjudged || it.some_new { Pass::Again } else { Pass::Clean }
+}
+
+/// What the jobs of a reading say, whatever the attempt.
+#[derive(Clone, Copy)]
+pub struct Queue {
+    /// The job that puts its alerts in the queue succeeded.
+    held: bool,
+    /// The job that publishes them ran.
+    published: bool,
+    /// The last of the first started after the last of the second.
+    held_last: bool,
+}
+
+#[total]
+pub fn notice(it: Queue) -> Notice
+    ensures { result ≡ specs.notice it }
+{
+    if it.held && it.published && it.held_last { Notice::Told } else { Notice::Untold }
+}
+
+/// What is known of an alert that was there before.
+#[derive(Clone, Copy)]
+pub struct Alert {
+    /// It says that the owner was told.
+    marked: bool,
+    /// Another part of this run found it, and tells it.
+    of_this_run: bool,
+    /// Its reading is told in the queue.
+    told: bool,
+}
+
+#[total]
+pub fn owner(it: Alert) -> Owner
+    ensures { result ≡ specs.owner it }
+{
+    if it.marked || it.of_this_run {
+        return Owner::Leave;
+    }
+    if it.told { Owner::Mark } else { Owner::TakeOver }
+}
+
+/// What GitHub says of an analysis that was sent.
+#[derive(Clone, Copy)]
+pub struct Status {
+    complete: bool,
+    failed: bool,
+}
+
+#[total]
+pub fn upload(it: Status) -> Upload
+    ensures { result ≡ specs.upload it }
+{
+    if it.failed {
+        return Upload::Failed;
+    }
+    if it.complete { Upload::Made } else { Upload::Pending }
+}
+
+#[total]
+fn handover_name(it: Handover) -> &'static str
+    ensures { result.now ≡ specs.handover_name it }
+{
+    match it {
+        Handover::All => "all",
+        Handover::RestWaits => "rest_waits",
+        Handover::FlawUnsent => "flaw_unsent",
+    }
+}
+
+#[total]
+fn verdicts_name(it: Verdicts) -> &'static str
+    ensures { result.now ≡ specs.verdicts_name it }
+{
+    match it {
+        Verdicts::Taken => "taken",
+        Verdicts::Refused => "refused",
+    }
+}
+
+#[total]
+fn fate_name(it: Fate) -> &'static str
+    ensures { result.now ≡ specs.fate_name it }
+{
+    match it {
+        Fate::Unjudged => "unjudged",
+        Fate::Refuted => "refuted",
+        Fate::Unproven => "unproven",
+        Fate::Doubted => "doubted",
+        Fate::Unplaced => "unplaced",
+        Fate::Repeated => "repeated",
+        Fate::Raised => "raised",
+        Fate::New => "new",
+    }
+}
+
+#[total]
+fn age_name(it: Age) -> &'static str
+    ensures { result.now ≡ specs.age_name it }
+{
+    match it {
+        Age::Current => "current",
+        Age::Late => "late",
+    }
+}
+
+#[total]
+fn pass_name(it: Pass) -> &'static str
+    ensures { result.now ≡ specs.pass_name it }
+{
+    match it {
+        Pass::Clean => "clean",
+        Pass::Again => "again",
+    }
+}
+
+#[total]
+fn notice_name(it: Notice) -> &'static str
+    ensures { result.now ≡ specs.notice_name it }
+{
+    match it {
+        Notice::Told => "told",
+        Notice::Untold => "untold",
+    }
+}
+
+#[total]
+fn owner_name(it: Owner) -> &'static str
+    ensures { result.now ≡ specs.owner_name it }
+{
+    match it {
+        Owner::Leave => "leave",
+        Owner::Mark => "mark",
+        Owner::TakeOver => "take_over",
+    }
+}
+
+#[total]
+fn upload_name(it: Upload) -> &'static str
+    ensures { result.now ≡ specs.upload_name it }
+{
+    match it {
+        Upload::Pending => "pending",
+        Upload::Made => "made",
+        Upload::Failed => "failed",
+    }
+}
+
+struct HandoverTable;
+
+impl Decision for HandoverTable {
+    ghost name = { specs.handover_section.name };
+    ghost title = { specs.handover_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.handover_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "handover\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "each_fits_alone\tall_that_fit_sent\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        handover_name(handover(Packing {
+            each_fits_alone: cells[0],
+            all_that_fit_sent: cells[1],
+        }))
+    }
+}
+
+struct VerdictsTable;
+
+impl Decision for VerdictsTable {
+    ghost name = { specs.verdicts_section.name };
+    ghost title = { specs.verdicts_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.verdicts_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "verdicts\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "one_each\tall_known\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        verdicts_name(verdicts(Ranks {
+            one_each: cells[0],
+            all_known: cells[1],
+        }))
+    }
+}
+
+struct FateTable;
+
+impl Decision for FateTable {
+    ghost name = { specs.fate_section.name };
+    ghost title = { specs.fate_section.title };
+    ghost columns = { 8 };
+    ghost answer = { specs.fate_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "fate\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "judged\tconfirmed\trefuted\tsure\tin_the_area\tline_found\tknown\tmore_serious\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        8
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        fate_name(fate(Candidate {
+            judged: cells[0],
+            confirmed: cells[1],
+            refuted: cells[2],
+            sure: cells[3],
+            in_the_area: cells[4],
+            line_found: cells[5],
+            known: cells[6],
+            more_serious: cells[7],
+        }))
+    }
+}
+
+struct AgeTable;
+
+impl Decision for AgeTable {
+    ghost name = { specs.age_section.name };
+    ghost title = { specs.age_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.age_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "age\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "made\tof_a_later_commit\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        age_name(age(Earlier {
+            made: cells[0],
+            of_a_later_commit: cells[1],
+        }))
+    }
+}
+
+struct PassTable;
+
+impl Decision for PassTable {
+    ghost name = { specs.pass_section.name };
+    ghost title = { specs.pass_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.pass_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "pass\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "some_unjudged\tsome_new\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        pass_name(pass(Found {
+            some_unjudged: cells[0],
+            some_new: cells[1],
+        }))
+    }
+}
+
+struct NoticeTable;
+
+impl Decision for NoticeTable {
+    ghost name = { specs.notice_section.name };
+    ghost title = { specs.notice_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.notice_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "notice\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "held\tpublished\theld_last\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        notice_name(notice(Queue {
+            held: cells[0],
+            published: cells[1],
+            held_last: cells[2],
+        }))
+    }
+}
+
+struct OwnerTable;
+
+impl Decision for OwnerTable {
+    ghost name = { specs.owner_section.name };
+    ghost title = { specs.owner_section.title };
+    ghost columns = { 3 };
+    ghost answer = { specs.owner_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "owner\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "marked\tof_this_run\ttold\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        3
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        owner_name(owner(Alert {
+            marked: cells[0],
+            of_this_run: cells[1],
+            told: cells[2],
+        }))
+    }
+}
+
+struct UploadTable;
+
+impl Decision for UploadTable {
+    ghost name = { specs.upload_section.name };
+    ghost title = { specs.upload_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.upload_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "upload\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "complete\tfailed\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        upload_name(upload(Status {
+            complete: cells[0],
+            failed: cells[1],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<HandoverTable>(&mut text);
+    push_table::<VerdictsTable>(&mut text);
+    push_table::<FateTable>(&mut text);
+    push_table::<AgeTable>(&mut text);
+    push_table::<PassTable>(&mut text);
+    push_table::<NoticeTable>(&mut text);
+    push_table::<OwnerTable>(&mut text);
+    push_table::<UploadTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

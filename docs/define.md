@@ -63,33 +63,19 @@ The [hosted Plan](plan.md#hosted-plan-on-github) uses the same [pinned producer]
 
 ## Pin the Spec producer
 
-The workstation delivery plugin identifies a reviewed source revision. The following installation is for the interactive workstation commands. GitHub uses the hosted manifest above. [Spec #489](https://github.com/cdeust/ai-architect-mcp-spec/pull/489) merged at [`2ef5006e`](https://github.com/cdeust/ai-architect-mcp-spec/tree/2ef5006e3575d58d1e522b448583ac000561327d). From that commit, an intent already accepted (`accepted_intent_v1`) receives no scope question (`feasibility_focus`, the epic question) from Spec, and still receives its clarification questions, and Spec reads the request through markdown-it. The digest below is that of its bundled server, computed on the exact commit by the procedure that follows; no end-to-end replay at this commit has run yet ([journal §324](design/journal/324.md)). The [v0.9.0 release](https://github.com/cdeust/ai-architect-mcp-spec/releases/tag/v0.9.0) predates the reviewed Plan. Neither a plugin version nor a moving branch identifies the tested bytes.
+The Spec server has one pin, [`tools/define/producer.json`](../tools/define/producer.json), for the workstation and for GitHub. It names a commit of `ai-architect-mcp-spec` and the size and SHA-256 of the three files the host reads there. A test that needs another version changes that file, in a pull request.
 
-**Once, as the operator.** After [workstation setup](workstation.md), use a trusted installation directory outside the launcher and target checkouts, writable only by you. Run the following from that directory with Git, Bash, Node, npm and shasum installed. This explicit provisioning step fetches the exact commit, verifies its bundled server, then runs Spec's own staging script against its committed lockfile. It needs network access to GitHub and npm. Stop on any failure.
+**With the plugin**, there is nothing to do: its `setup` tool installs it ([the plugin guide](install-claude-code.md)).
+
+**From a checkout**, run this once at its root, after [workstation setup](workstation.md). It needs access to GitHub:
 
 ```sh
-SPEC_REVISION=2ef5006e3575d58d1e522b448583ac000561327d
-SPEC_SHA256=9593d12890b6a87b1f4d7412d30acbd2cfd1e23000bf9db698d39379cd84905c
-SPEC_ROOT="$(pwd -P)/spec-$SPEC_REVISION"
-(
-  set -eu
-  umask 077
-  mkdir "$SPEC_ROOT" "$SPEC_ROOT-source"
-  cd "$SPEC_ROOT-source"
-  git init -q
-  git fetch --depth=1 --no-tags https://github.com/cdeust/ai-architect-mcp-spec.git "$SPEC_REVISION"
-  git checkout --detach FETCH_HEAD
-  test "$(git rev-parse HEAD)" = "$SPEC_REVISION"
-  printf '%s  mcp-server/index.js\n' "$SPEC_SHA256" | shasum -a 256 -c -
-  npm_config_ignore_scripts=true bash scripts/release/stage-mcpb.sh "$SPEC_ROOT"
-  cd "$SPEC_ROOT"
-  printf '%s  mcp-server/index.js\n' "$SPEC_SHA256" | shasum -a 256 -c -
-)
+./aos -- node --import tsx scripts/provision-spec.mjs
 ```
 
-**When planning.** Give the installed `architect-os-deliver request` **one** option: `--spec-revision "$SPEC_REVISION"` for this pair, or the existing `--bundle-sha256 "$SPEC_SHA256"` for an independently pinned bundle. The plugin resolves the full revision once to the identical `bundle_sha256` in the request. It rejects an unknown revision (`SPEC_REVISION_UNKNOWN`), duplicate or combined pins (`SPEC_PIN_CONFLICT`) and reselection on later commands (`SPEC_PIN_REQUEST_ONLY`). Give `plan-start` and `plan-resume` the saved request and the same explicit `--spec-root "$SPEC_ROOT"`. No scan, download, automatic upgrade or replacement pin at execution time. For the lower-level `define` command, keep using the digest.
+It downloads the three files at that commit, compares each with the pin and leaves them in `.spec-producer/`, which git ignores. It installs no dependency and runs nothing of Spec. That directory is the `<prd-gen-plugin-root>` of the commands of this page, and the plugin's `architect-os-deliver` finds it by itself.
 
-A different digest stops before launch (`SPEC_BUNDLE_MISMATCH`). A matching but older bundle can still lack the required projections or inputs (`SPEC_REVIEWED_PROJECTION_UNAVAILABLE`, `SPEC_ACCEPTED_INTENT_UNAVAILABLE` or `SPEC_POLICY_UNAVAILABLE`). Install the compatible producer; never drop an intent or a policy to proceed. This is a staged source installation, not a new public release, marketplace installation or live model evaluation.
+A server with another digest is refused before it starts (`SPEC_BUNDLE_MISMATCH`). A server that lacks a projection or an input the host asks for is refused by name (`SPEC_REVIEWED_PROJECTION_UNAVAILABLE`, `SPEC_ACCEPTED_INTENT_UNAVAILABLE` or `SPEC_POLICY_UNAVAILABLE`): never drop an intent or a policy to proceed. No version is chosen by hand any more: `--spec-revision`, `--bundle-sha256` and `--spec-root` are refused (`SPEC_PIN_ARGUMENT_REFUSED`), and so is a moving branch.
 
 ## Drive Spec planning
 

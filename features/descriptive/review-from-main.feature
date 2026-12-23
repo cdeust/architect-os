@@ -39,6 +39,7 @@ Feature: the Claude reviews run from the files of the default branch
       | claude-security-review.yml | workflow_run                    |
       | claude.yml                 | issue_comment issues            |
       | codebase-scan-part.yml     | workflow_call                   |
+      | codebase-scan-publish.yml  | workflow_call                   |
       | codebase-scan-report.yml   | workflow_call                   |
       | delivery-witness.yml       | workflow_dispatch               |
       | gate-push.yml              | push workflow_dispatch          |
@@ -165,6 +166,10 @@ Feature: the Claude reviews run from the files of the default branch
       | codebase-scan-part.yml     | that decides a job on the findings                      |
       | codebase-scan-part.yml     | that gives the findings as an input                     |
       | codebase-scan-part.yml     | that forgets what a pass left out                       |
+      | codebase-scan-part.yml     | that counts a part as read whole after a job that failed |
+      | codebase-scan-part.yml     | that counts a part as read whole though something new was found |
+      | codebase-scan-part.yml     | that ends green with a flaw in no alert                 |
+      | codebase-scan-part.yml     | that says a flaw is in no alert only when none was published |
       | codebase-scan-part.yml     | that asks the model again though another run read the part |
       | codebase-scan-part.yml     | that may leave out the question whether another run read the part |
       | codebase-scan-part.yml     | that holds an intent when nothing was published         |
@@ -173,8 +178,6 @@ Feature: the Claude reviews run from the files of the default branch
       | codebase-scan-report.yml   | that any workflow of main may ask for                   |
       | codebase-scan-report.yml   | that takes the findings as an input                     |
       | codebase-scan-report.yml   | whose verdicts leave with the findings                  |
-      | codebase-scan-report.yml   | that publishes two parts of an area at once             |
-      | codebase-scan-report.yml   | that drops a part that waits to be published            |
       | codebase-scan-report.yml   | that asks the model again though another run read the part |
       | codebase-scan-report.yml   | that may leave out the question whether another run read the part |
       | codebase-scan-report.yml   | that publishes without a verdict                        |
@@ -201,6 +204,17 @@ Feature: the Claude reviews run from the files of the default branch
       | oncall.yml                 | that checks out the default branch by its name          |
       | oncall.yml                 | whose model job names another environment               |
       | pull-request-delivery.yml  | that anyone who starts the thread of an incident may ask for |
+      | codebase-scan-report.yml   | that puts the verdicts in the environment of a step     |
+      | codebase-scan-report.yml   | that puts every output of the judge in the environment of a step |
+      | codebase-scan-report.yml   | that gives the verdicts as an input                     |
+      | codebase-scan-report.yml   | that asks the second session about nothing              |
+      | codebase-scan-report.yml   | that waits for an answer when there is nothing to judge |
+      | codebase-scan-publish.yml  | started by a pull request event too                     |
+      | codebase-scan-publish.yml  | that any workflow of main may ask for                   |
+      | codebase-scan-publish.yml  | that takes the findings as an input                     |
+      | codebase-scan-publish.yml  | that takes the verdicts as an input                     |
+      | codebase-scan-publish.yml  | that publishes two parts of an area at once             |
+      | codebase-scan-publish.yml  | that drops a part that waits to be published            |
       | pull-request-delivery.yml  | that exposes the delivery key to the shell              |
       | pull-request-delivery.yml  | that grants content writes to the stage App             |
       | pull-request-delivery.yml  | that covers every installed repository                  |
@@ -361,130 +375,6 @@ Feature: the Claude reviews run from the files of the default branch
       | whose title holds a third word after the head   | no   |
       | whose title is that of the security review      | no   |
 
-  Scenario: the input of a review is written from the head commit asked for, the diff bounded
-    When the input of a review is written for a pull request that "changes two files"
-    Then the input holds the diff as GitHub gives it, the paths it changes, and no file of the head
-    And the writer says to the job that the input is "complete"
-    When the input of a review is written for a pull request that "has a diff above the bound"
-    Then the diff of the input keeps its first bytes behind a line that says what was cut
-
-  Scenario Outline: the writer says to the job that the input of a pull request that <situation> is "<said>"
-    Whether the reviewer was given the whole pull request is computed by the writer, by a closed rule that asks
-    nothing of the model: the diff not cut, the list of the files below the number GitHub stops at, and every file the
-    pull request leaves in the tree given under head/. A removed file has no version at the head; a binary below the
-    bound is given as its bytes. A cut is said in the writer's fixed words and numbers, never with a path.
-    When the input of a review is written for a pull request that "<situation>"
-    Then the writer says to the job that the input is "<said>"
-
-    Examples:
-      | situation                                                          | said                                                             |
-      | adds one file and removes another                                  | complete                                                         |
-      | adds a binary file below the bound                                 | complete                                                         |
-      | changes two files                                                  | complete                                                         |
-      | has a diff above the bound                                         | pr.diff cut at 10 of 46 bytes                                    |
-      | hides z.ts behind a huge file and more files than the review reads | pr.diff cut at 10 of 46 bytes; 1 of 3 files of the head not given |
-      | changes a file above the bound of one file                         | 1 of 2 files of the head not given                               |
-      | changes files above the bound of the whole head                    | 1 of 2 files of the head not given                               |
-      | changes a file GitHub does not give                                | 1 of 1 files of the head not given                               |
-      | changes files Claude Code would load by their name                 | 2 of 8 files of the head not given                               |
-      | changes as many files as GitHub lists                              | the list of the files stops at 2                                 |
-      | writes Czech, a symbol and CJK in its diff                         | complete                                                         |
-      | adds a binary file whose bytes hold 0x1B and 0x9B                  | complete                                                         |
-
-  Scenario Outline: a copy of the writer <kind> does not pass
-    Then a copy of the writer <kind> does not pass for the pull request that "<situation>"
-
-    Examples:
-      | kind                                                   | situation                                                          |
-      | that says nothing to the job                           | has a diff above the bound                                         |
-      | that always says the input is complete                 | hides z.ts behind a huge file and more files than the review reads |
-      | that does not count a cut diff                         | has a diff above the bound                                         |
-      | that does not count a file of the head it did not give | changes a file above the bound of one file                         |
-      | that counts a file as given once it is listed          | hides z.ts behind a huge file and more files than the review reads |
-
-  Scenario: the writer of the input fails when the job gives it no file for its outputs
-    When the input of a review is written for a pull request that "is written where the job reads no output"
-    Then the writer of the input fails with "GITHUB_OUTPUT is not set: the job could not be told whether the input is complete"
-
-  Scenario: the input of a later review is the whole pull request again
-    The reviewer is given nothing of an earlier review, so a diff narrowed to the last push would hide the commit an
-    earlier Blocker sits in. The writer reads no commit of an earlier review, even one its environment names: the
-    table that stands for `gh` has no answer for a comparison of two commits, and none is asked.
-    When the input of a review is written for a pull request that "was reviewed before"
-    Then the input holds the whole diff of the pull request again, and no diff since an earlier review
-
-  Scenario: no file of the head is written under a name the pull request chose
-    A CLAUDE.md, a .claude directory, a .mcp.json, a path that climbs out: Claude Code loads some by their name, and a
-    list of the names to refuse would be open. The names are made by the script; the index says which path each holds.
-    When the input of a review is written, with the files of the head, for a pull request that "changes files Claude Code would load by their name"
-    Then every file of the input is one the script names, and the index gives the path of each file of the head
-    And a file the pull request removes, one GitHub does not give and one above the bound are in the index without a file, each with its reason
-
-  Scenario: a pull request that rewrites the review policy is given the policy of the default branch
-    The action restores CLAUDE.md and the .claude directory from the base of a pull request, and not REVIEW.md
-    (src/github/operations/restore-config.ts at the pinned commit): read in a tree of the head, the policy would be
-    the one the author of the pull request wrote. The writer copies REVIEW.md from the checkout it runs in, which is
-    the default branch's commit of the run, before it asks anything of the pull request, and never asks the API for
-    it. The REVIEW.md of the head is one of the files under head/, to review like any other (journal §210).
-    When the input of a review is written, with the files of the head, for a pull request that "rewrites the review policy"
-    Then the policy of the input is the one of the default branch, and the one the pull request wrote is a file of its head
-    And the writer says to the job that the input is "complete"
-    When the input of a review is written, with the files of the head, for a pull request that "changes files Claude Code would load by their name"
-    Then no policy is written for a review that does not ask for one
-
-  Scenario Outline: no review input is written when the default branch <holds> its policy
-    Without a whole policy the step fails and no review runs: the copy of the head is never a fallback.
-    When the input of a review is written for a pull request that "rewrites the policy of a default branch <holds>"
-    Then the writer of the input fails for want of a policy, and nothing of the pull request was asked for
-
-    Examples:
-      | holds                       |
-      | that holds none             |
-      | where it is a link          |
-      | where it is a directory     |
-      | where it is above its bound |
-      | where it is not UTF-8       |
-
-  Scenario Outline: a copy of the writer <kind> gives a policy the default branch does not hold
-    Then a copy of the writer <kind> writes another policy, or one where none is due, for the pull request that "<situation>"
-
-    Examples:
-      | kind                                                             | situation                                                           |
-      | that takes the policy from the head of the pull request          | rewrites the review policy                                          |
-      | that follows a link at the name of the policy                    | rewrites the policy of a default branch where it is a link          |
-      | that goes on without a policy when the default branch holds none | rewrites the policy of a default branch that holds none             |
-      | that takes a policy above its bound                              | rewrites the policy of a default branch where it is above its bound |
-      | that takes a policy that is not UTF-8                            | rewrites the policy of a default branch where it is not UTF-8       |
-
-  Scenario Outline: the writer refuses a pull request that <situation>, by name, and gives nothing of it
-    Terminal control bytes in a pull request are refused, never let through (gh 2.101 refuses them by itself, and the
-    writer never passes --allow-escape-sequences): the reviewer is given one fixed line, the job the cut that says
-    why, and the publisher renders block with it (journal §232).
-    When the input of a review is written for a pull request that "<situation>"
-    Then the writer gives nothing of that pull request, says why, and the job is told it is refused
-
-    Examples:
-      | situation                                               |
-      | carries terminal control bytes in its diff              |
-      | carries the C1 control CSI, U+009B, in its diff         |
-      | has a diff gh refuses for its terminal escape sequences |
-      | carries terminal control bytes in a file of its head    |
-      | names a file with a terminal control byte               |
-
-  Scenario: the writer stops with a named line when GitHub fails to give the diff
-    When the input of a review is written for a pull request that "has a diff GitHub fails to give"
-    Then the writer stops with one named line and no traceback
-
-  Scenario Outline: the input of a review is not written for a pull request that <situation>
-    When the input of a review is written for a pull request that "<situation>"
-    Then the writer of the input fails with "<refusal>"
-
-    Examples:
-      | situation                              | refusal                                                                            |
-      | has another head than the one asked for | the head of the pull request is no longer the commit this review was asked for    |
-      | moves its head while the diff is written | the head of the pull request moved while its diff was written                    |
-      | is named by something else than a number | PR is not a number or HEAD_SHA is not a commit                                   |
-
   Scenario: the model of each Claude session is one descriptive file, read by every workflow that runs the action
     Given the committed models of the Claude sessions
     Then the reader of the models gives a model for each session, and every action takes its model from it
@@ -602,6 +492,23 @@ Feature: the Claude reviews run from the files of the default branch
       | the answer approves an input that carries terminal control bytes | block | 0 |
       | the input was refused for its terminal control bytes | block | 0 |
       | the answer approves an input the writer left empty | block | 0 |
+      | every part of three approves                | approve | 0    |
+      | the last part of three alone blocks         | block   | 0    |
+      | the first part of two alone holds a blocker | block   | 0    |
+      | the last part of two has no answer          |         | 0    |
+      | one part of two blocks and the other has no answer |  | 0    |
+      | one part of two has an answer that is refused |       | 0    |
+      | a part has no answer on an input whose diff was cut | | 0    |
+
+  Scenario Outline: a copy of the publisher <kind> approves what the committed one does not
+    What the facts lead to is proved (rattle/pull_review); that the publisher gives them is shown here.
+    Then a copy of the publisher <kind> approves when "<situation>"
+
+    Examples:
+      | kind                                  | situation                                   |
+      | that forgets a part without an answer | the last part of two has no answer          |
+      | that hears the first part alone       | the last part of three alone blocks         |
+      | that takes a blocker for a remark     | the first part of two alone holds a blocker |
 
   Scenario: a refused answer of the review is replaced by a fixed notice, and nothing of it is published
     When the publisher of the review posts an answer when "the answer is refused"

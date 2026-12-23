@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { Before, Then } from '@cucumber/cucumber';
 import { SbxBuilder } from '../../src/sbx-builder.js';
 import { sbxPolicySchema } from '../../src/sbx-vm.js';
-import { PKG } from '../../src/code-tool.js';
+import { PKG } from '../../src/package-root.js';
 import type { ResponseReceipt } from '../../src/responses-proxy.js';
 
 // The native client can reach its fixture relay. A broken host fixture must never contact an external provider.

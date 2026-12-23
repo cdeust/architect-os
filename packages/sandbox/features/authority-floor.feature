@@ -102,5 +102,9 @@ Feature: One floor judges the host authority directory, for every writer and eve
   Scenario: The reader of a receipt takes as its launcher the checkout this package is read from
     Then the launcher checkout of the reader of a Step receipt is the checkout of this package
 
+  # expected because: « Loaded from `dist`, that would give `packages` » (issue 307)
+  Scenario: the package is found at one place from its source and from its build
+    Then the module that finds the package names it from "src" and from "dist/src"
+
   Scenario: The home of the account is the place the system resolves, the one the floor of the authority judges by
     Then the home of an account written in another case than the disk is the place the system resolves, and an approval is recorded and read under it

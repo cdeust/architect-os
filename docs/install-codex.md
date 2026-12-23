@@ -21,9 +21,8 @@ after installation and invoke `$architect-os-start` or `$review-sdlc-evidence` e
 itself for users. For a CLI-only installation smoke test with an isolated profile, run
 `sh scripts/test-codex-marketplace` from the checkout. The smoke does not invoke a skill or a model.
 
-The [Claude Code plugin](install-claude-code.md) keeps the existing workstation, intent, Plan, and delivery
-entry points. It requires a separately installed, trusted workstation. Its bundled command-line helpers are
-for Claude Code; this is not a Claude chat or Cowork package.
+The [Claude Code plugin](install-claude-code.md) installs the engine and serves intent, Plan and delivery over MCP.
+It is for Claude Code; this is not a Claude chat or Cowork package.
 
 ## Prepare release bundles
 
@@ -39,7 +38,7 @@ Architect OS runtime, credentials, or personal settings. The command does not up
   with the public repository, reviewed ref, and plugin folder `plugins/architect-os`. See the
   [pre-submission checklist](https://claude.com/docs/plugins/pre-submission-checklist). Validate the
   directory profile with Claude Code, then verify the cached Git install with the
-  [existing marketplace smoke test](install-claude-code.md). Local validation is not directory approval.
+  [marketplace smoke test](install-claude-code.md#maintainer-smoke-test). Local validation is not directory approval.
 - **OpenAI directory:** use the Codex ZIP and the [submission dashboard flow](https://developers.openai.com/plugins/deploy/submission).
   This is a skills-only package. Verify the publisher identity, listing information, and artwork before submitting.
   Do not publish this listing as a placeholder for a future MCP integration; the current directory flow

@@ -5,8 +5,9 @@ that another model reviews, the operator approving the Plan at a terminal, the h
 session writing the change, checks without a model and an independent review, then a pull request opened on the
 target repository. It was rehearsed on 18 December 2026 against `cdeust/clsx-aos-demo`
 ([journal §278](design/journal/278.md)); the figures below are those of that rehearsal, which ran a Spec producer
-that still asked clarifying questions and took a plain description. The producer is now pinned at Spec #489
-([journal §324](design/journal/324.md)): the steps below follow it, and no run at that pin has played them yet.
+that still asked clarifying questions and took a plain description. The steps below follow the producer that
+[`tools/define/producer.json`](../tools/define/producer.json) pins ([journal §428](design/journal/428.md)); no run at
+that pin has played them yet.
 
 **The reliable path.** Of the two tiny planning runs of the rehearsal, which shared the same launcher, intent and size, one reached a reviewed Plan and
 one stopped at Spec's own review. Planning live in front of the client therefore succeeds about one time in two, as
@@ -33,16 +34,16 @@ Two acts belong to the operator. No session, script or assistant may perform the
 
 ## Prerequisites (the day before)
 
-| What                                                                   | How                                                                                                                         | Check                                                                    |
-| ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| The launcher holds the panel route of journal §279 (pull request #294) | a clean checkout of `main` that contains §279, at one commit from step 3 to step 7                                          | `tools/plan/models.json` names `panel_reviewer`                          |
-| Node of `.nvmrc`, Git 2.40 or later                                    | [Workstation](workstation.md)                                                                                               | `./aos` refuses a Node that is not admitted (`RUNTIME_NODE_UNSUPPORTED`) |
-| A runtime root of 43 bytes or fewer                                    | `D=$(mktemp -d /short/path/on/a/large/volume/dmo-XXXX)`, then `mkdir "$D/r"` and its marker ([Workstation](workstation.md)) | `./aos -- npm ci --ignore-scripts` exits 0                               |
-| The launcher type-checks (a prerequisite)                              | `./aos -- npm ci --ignore-scripts`, then `./aos -- npm run typecheck`                                                       | the typecheck exits 0                                                    |
-| The API key command, for `ARCHITECT_OS_CLAUDE_AUTH=api-key`            | `~/.config/architect-os/api-key-command.json`, mode 0600, written by the owner ([journal §197](design/journal/197.md))      | the smoke test below answers `OK`                                        |
-| The Spec producer pinned at `2ef5006e`                                 | [Pin the Spec producer](define.md#pin-the-spec-producer), run from `$D`                                                     | `mcp-server/index.js: OK` twice, in about 5 s                            |
-| GitHub CLI signed in as an account that can push to the target         | `gh auth status`                                                                                                            | `gh pr list -R cdeust/clsx-aos-demo` answers                             |
-| The target repository cloned once, as `TARGET_CLONE`                   | `git clone https://github.com/cdeust/clsx-aos-demo.git`, remote `origin`                                                    | `git -C "$TARGET_CLONE" fetch origin` exits 0                            |
+| What                                                                   | How                                                                                                                                | Check                                                                    |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| The launcher holds the panel route of journal §279 (pull request #294) | a clean checkout of `main` that contains §279, at one commit from step 3 to step 7                                                 | `tools/plan/models.json` names `panel_reviewer`                          |
+| Node of `.nvmrc`, Git 2.40 or later                                    | [Workstation](workstation.md)                                                                                                      | `./aos` refuses a Node that is not admitted (`RUNTIME_NODE_UNSUPPORTED`) |
+| A runtime root of 43 bytes or fewer                                    | `D=$(mktemp -d /short/path/on/a/large/volume/dmo-XXXX)`, then `mkdir "$D/r"` and its marker ([Workstation](workstation.md))        | `./aos -- npm ci --ignore-scripts` exits 0                               |
+| The launcher type-checks (a prerequisite)                              | `./aos -- npm ci --ignore-scripts`, then `./aos -- npm run typecheck`                                                              | the typecheck exits 0                                                    |
+| The API key command, for `ARCHITECT_OS_CLAUDE_AUTH=api-key`            | `~/.config/architect-os/api-key-command.json`, mode 0600, written by the owner ([journal §197](design/journal/197.md))             | the smoke test below answers `OK`                                        |
+| The pinned Spec producer                                               | `./aos -- node --import tsx scripts/provision-spec.mjs` in the launcher ([Pin the Spec producer](define.md#pin-the-spec-producer)) | it exits 0, and `.spec-producer/mcp-server/index.js` is there            |
+| GitHub CLI signed in as an account that can push to the target         | `gh auth status`                                                                                                                   | `gh pr list -R cdeust/clsx-aos-demo` answers                             |
+| The target repository cloned once, as `TARGET_CLONE`                   | `git clone https://github.com/cdeust/clsx-aos-demo.git`, remote `origin`                                                           | `git -C "$TARGET_CLONE" fetch origin` exits 0                            |
 
 The smoke test costs a few cents. It proves that the host proxy reads the key without anyone seeing it:
 
@@ -63,15 +64,14 @@ same launcher commit. A launcher whose rendering of the Plan changed since the a
 
 ## The run, command by command
 
-Set once per shell. `L` is the trusted launcher checkout, `P` a private directory of mode 0700 outside every checkout,
-`S` the staged Spec producer and `W` the Step worktree of the target:
+Set once per shell. `L` is the trusted launcher checkout, `P` a private directory of mode 0700 outside every checkout
+and `W` the Step worktree of the target:
 
 ```sh
 export ARCHITECT_OS_RUNTIME_ROOT="$D/r" ARCHITECT_OS_CLAUDE_AUTH=api-key
 L=/absolute/path/of/the/launcher/checkout
 AOS="$L/plugins/architect-os/cli/architect-os-deliver"
 P="$D/p"; mkdir -m 700 "$P"
-S="$D/spec-2ef5006e3575d58d1e522b448583ac000561327d"
 NAME=map-entries-demo   # a new name for every run: a delivered branch aos/<name> is never reused
 TARGET_CLONE=/absolute/path/of/the/clsx-aos-demo/clone
 ```
@@ -141,11 +141,10 @@ The lite build (src/lite.js) must not change. Keep the code as small as the exis
 EOF
 ```
 
-Then the request, with the pinned revision and the intent in place of a description:
+Then the request, with the intent in place of a description:
 
 ```sh
 "$AOS" request --launcher "$L" --step "$NAME" --intent "$P/intent.md" \
-  --spec-revision 2ef5006e3575d58d1e522b448583ac000561327d \
   --request-out "$P/request.json" --policy-out "$P/policy.gen.json" \
   --target "$P/target.json" --worktree "$W" --quota 60 --request-size tiny
 ```
@@ -176,7 +175,7 @@ What the client sees: the five models of the run and who pays them, named before
 
 ```sh
 cd "$W" && "$AOS" plan-start --launcher "$L" --worktree "$W" --session "$NAME" \
-  --spec-root "$S" --request "$P/request.json"
+  --request "$P/request.json"
 ```
 
 Run it in the operator's own terminal. The host prints the intent as Define will read it and its two digests, then
@@ -188,7 +187,7 @@ answer to a new file and give it back. `plan-resume` asks no terminal, so it run
 ```sh
 printf '%s\n' '{"run_id":"<run_id>","action_sha256":"<action_sha256>","selected":["<exact label of the option>"],"freeform":""}' > "$P/answer-1.json"
 cd "$W" && "$AOS" plan-resume --launcher "$L" --worktree "$W" --session "$NAME" \
-  --spec-root "$S" --request "$P/request.json" --answer "$P/answer-1.json" </dev/null
+  --request "$P/request.json" --answer "$P/answer-1.json" </dev/null
 ```
 
 After the clarification rounds Spec asks `Asked 4 questions. Proceed?`. Answer `proceed`, then wait for the drafting by
@@ -324,7 +323,7 @@ $0.20 cache read; Opus 5.5 at $4, $20, $5 and $0.20; Sonnet 5.5 at $2, $10, $2.5
 They price every cache write at the 5-minute rate (the replay above gives $12.94 for the four runs, the table's
 rounded rows $12.92); at the 1-hour rate they would cost $16.31. Since §283 `plan:spec` prints this estimate itself, from `tools/define/pricing.json`.
 
-The four runs ran the producer pinned before §324, with a plain description and Spec's clarifications (the column below). Their figures are the only ones measured; none is a run of the producer pinned at `2ef5006e`.
+The four runs ran the producer pinned before §324, with a plain description and Spec's clarifications (the column below). Their figures are the only ones measured; none is a run of the producer pinned today.
 
 | Run | Launcher           | Size     | Clarifications | Outcome                                               | Wall time   | Model calls                | Estimated cost |
 | --- | ------------------ | -------- | -------------- | ----------------------------------------------------- | ----------- | -------------------------- | -------------- |

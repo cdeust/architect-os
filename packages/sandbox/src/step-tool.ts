@@ -23,7 +23,6 @@ import { isatty } from 'node:tty';
 import { z } from 'zod';
 import {
   failureReporter,
-  PKG,
   processDependencies,
   runCodeTool,
   srtOptions,
@@ -31,6 +30,7 @@ import {
   type CodeProcess,
   type CodeToolDependencies,
 } from './code-tool.js';
+import { PKG } from './package-root.js';
 import { buildSbxStep } from './sbx-step.js';
 import {
   buildOutcomeSchema,

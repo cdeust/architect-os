@@ -73,7 +73,7 @@ Feature: What an answer cites is read once per file, whatever it cites
     Scenario Outline: the bytes <bytes> cut every <size> hold "<quote>" on the line <line>: <answer>
       Given a file of the bytes "<bytes>" given in pieces of <size>
       When an answer quotes "<quote>" on the line <line> of it
-      Then the answer is "<answer>"
+      Then the quote is judged "<answer>"
 
       Examples: a character of several bytes, a mark at the head, bytes that are not text, the ends of lines
         | bytes              | size | quote      | line | answer                         |

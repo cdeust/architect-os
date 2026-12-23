@@ -35,7 +35,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { accountHome } from './account-home.js';
 import { authorityFloor as floorOfAuthority, judgeable } from './authority-floor.js';
 import { basename, dirname, isAbsolute, join, normalize, resolve } from 'node:path';
-import { PKG } from './code-tool.js';
+import { PKG } from './package-root.js';
 import {
   committedLauncherTarget,
   insideOrUnreadable,

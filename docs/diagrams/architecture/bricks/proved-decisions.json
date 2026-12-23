@@ -1,0 +1,24 @@
+{
+  "anchor": "reflect",
+  "slot": 11,
+  "title": "Decisions of the CI, proved",
+  "status": "ready",
+  "text": "Five programs proved in Rattle print the tables the scan, the reviews and the retry read their decisions from. The gate requires their proof.",
+  "practice": {
+    "name": "none",
+    "reason": "the playbook asks for no proof"
+  },
+  "paths": [
+    "rattle/scan_rhythm",
+    "rattle/scan_report",
+    "rattle/github_wait",
+    "rattle/pull_review",
+    "rattle/job_retry"
+  ],
+  "evidence": [
+    "tools/watch/features/decision-table.feature",
+    "features/descriptive/codebase-scan-report.feature",
+    "features/descriptive/review-input.feature",
+    "features/descriptive/job-retry.feature"
+  ]
+}
