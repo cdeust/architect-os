@@ -354,12 +354,18 @@ interface Waited {
   runs?: readonly GateRun[];
   refusal?: unknown;
 }
+const LIMIT = JSON.stringify({
+  message: 'You have exceeded a secondary rate limit. Please wait a few minutes.',
+});
 When(
-  /^GitHub answers (\d+) with "([^"]*)", twice, to a job that waits$/,
-  async function (status: string, headers: string) {
+  /^GitHub answers (\d+) with "([^"]*)"( and a message that names the limit)?, (?:twice|(\d+) times), to a job that waits$/,
+  async function (status: string, headers: string, named: string | null, times: string | null) {
     const said =
       headers === '' ? [] : headers.split(', ').map((line) => line.split(': ') as [string, string]);
-    const answers = [1, 2].map(() => new Response('{}', { status: Number(status), headers: said }));
+    const answers = Array.from(
+      { length: Number(times ?? 2) },
+      () => new Response(named ? LIMIT : '{}', { status: Number(status), headers: said }),
+    );
     const waited: Waited = { waits: [] };
     const waiting = {
       clock: () => new Date('2026-03-31T05:43:00Z'),
@@ -383,6 +389,23 @@ Then('the job waited {int} seconds twice, and has the run', function (seconds: n
     ['1'],
   );
 });
+Then(
+  /^the job waited "(.*)" seconds, and has (?:the run|the refusal of status (\d+))$/,
+  function (seconds: string, status: string | null) {
+    const { waits, runs, refusal } = this.state['waited'] as Waited;
+    assert.deepEqual(
+      waits,
+      seconds
+        .split(' ')
+        .filter(Boolean)
+        .map((second) => Number(second) * 1000),
+    );
+    assert.deepEqual(
+      [runs?.map(({ id }) => id), (refusal as Error | undefined)?.message],
+      status === null ? [['1'], undefined] : [undefined, `METRIC_UNREAD: status ${status}`],
+    );
+  },
+);
 Then('the job did not wait, and the refusal is {string}', function (refusal: string) {
   const { waits, refusal: error } = this.state['waited'] as Waited;
   assert.deepEqual(waits, []);

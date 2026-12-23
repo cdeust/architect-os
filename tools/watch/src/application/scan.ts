@@ -19,9 +19,8 @@ import type { Log } from './detect.js';
 /** The names of the jobs and of the step that the rhythm is counted from, after the name of the part and ` / `. */
 export const SCAN = 'Scan';
 export const SCAN_STEP = 'Ask Claude to read the part';
-export const PUBLISH = 'Report / Publish';
-/** The job that runs when a pass found something new, or could not hand over all it found. */
-export const AGAIN = 'Again';
+/** The job that runs only when a reading was published whole and found nothing new: without it, the part is due. */
+export const WHOLE = 'Whole';
 /**
  * source: "A matrix will generate a maximum of 256 jobs per workflow run" (docs.github.com, "Running variations of jobs
  * in a workflow"). The parts past it are read by the next run, which begins with them.
@@ -57,8 +56,7 @@ async function callsOf({ ci, scans, today }: ScanRun): Promise<ScanCall[]> {
       const step = steps.find((candidate) => candidate.name === SCAN_STEP);
       const [part, job, ...others] = name.split(' / ');
       if (job !== SCAN || others.length > 0 || step === undefined || step.conclusion === 'skipped') continue;
-      const finished = ended(`${part} / ${PUBLISH}`, at) && !ended(`${part} / ${AGAIN}`, at);
-      calls.push({ part: part!, at, finished });
+      calls.push({ part: part!, at, finished: ended(`${part} / ${WHOLE}`, at) });
     }
   }
   return calls;

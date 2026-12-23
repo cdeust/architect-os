@@ -117,9 +117,19 @@ Feature: The runs the CI system kept (the CiRuns port, journal §406)
       | 403 with "x-ratelimit-remaining: 0, x-ratelimit-reset: 1774937580" | 1801    |
       | 429 with "x-ratelimit-remaining: 0, x-ratelimit-reset: 1774937580" | 1801    |
       | 403 with "x-ratelimit-remaining: 0, x-ratelimit-reset: 1774935000" | 1       |
-      | 429 with ""                                                        | 60      |
-      | 429 with "retry-after: in 30"                                      | 60      |
-      | 429 with "retry-after: 30 s"                                       | 60      |
+
+  Scenario Outline: a limit that gives no time is waited for twice as long each time, for an hour: <answer>
+    When GitHub answers <answer> and a message that names the limit, <times> times, to a job that waits
+    Then the job waited "<seconds>" seconds, and has <what>
+
+    Examples:
+      | answer                              | times | seconds                 | what                      |
+      | 403 with ""                         | 6     | 60 120 240 480 960 1920 | the run                   |
+      | 403 with "x-ratelimit-remaining: 9" | 7     | 60 120 240 480 960 1920 | the refusal of status 403 |
+      | 429 with ""                         | 7     | 60 120 240 480 960 1920 | the refusal of status 429 |
+      | 429 with "retry-after: in 30"       | 2     | 60 120                  | the run                   |
+      | 429 with "retry-after: 30 s"        | 2     | 60 120                  | the run                   |
+      | 500 with ""                         | 1     |                         | the refusal of status 500 |
 
   Scenario Outline: a job that has the time does not wait for what waiting does not change: <answer>
     When GitHub answers <answer>, twice, to a job that waits

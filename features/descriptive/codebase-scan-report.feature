@@ -364,6 +364,14 @@ Feature: the script that turns what a scan found into code scanning alerts
       | a limit that says when            | 403    | {"retry-after": "12", "x-ratelimit-remaining": "9"}          | 12      |
       | a limit that says nothing         | 429    | {}                                                           | 60      |
 
+  Scenario Outline: a limit that gives no time is waited for twice as long each time, for an hour: status <status>
+    Then a call that meets a limit without a time, with status <status>, is made again after "60 120 240 480 960 1920" seconds, then no more
+
+    Examples:
+      | status |
+      | 403    |
+      | 429    |
+
   Scenario Outline: a call GitHub refused is not made again: <case>
     Then a call that ends with status <status> and <headers> is not made again
 

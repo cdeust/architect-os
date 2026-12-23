@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'yaml';
-import { AGAIN, PUBLISH, SCAN, SCAN_STEP } from '../../tools/watch/src/application/scan.js';
+import { SCAN, SCAN_STEP, WHOLE } from '../../tools/watch/src/application/scan.js';
 import { filesOf } from '../../tools/watch/src/domain/scan.js';
 import { COMMITTED, PARTS, SCANS } from '../../tools/watch/src/infrastructure/scan-command.js';
 import { parseScans } from '../../tools/watch/src/infrastructure/scan-schema.js';
@@ -54,13 +54,12 @@ function assertAgrees(texts: Texts): void {
     (file) => parse(texts[file]!) as Workflow,
   ) as [Workflow, Workflow, Workflow];
   const { select } = caller.jobs;
-  const { scan, again, unsent, hold } = part.jobs;
+  const { scan, whole, unsent, hold } = part.jobs;
   const { validate, publish } = report.jobs;
   // One run at a time: two of them would each pick the same parts.
   assert.deepEqual(caller.concurrency, { group: 'codebase-scan', 'cancel-in-progress': false });
   // The name GitHub gives a job of a called workflow: that of the calling job, then its own.
-  const names = [scan?.name, `${part.jobs['report']?.name} / ${publish?.name}`, again?.name];
-  assert.deepEqual(names, [SCAN, PUBLISH, AGAIN]);
+  assert.deepEqual([scan?.name, whole?.name], [SCAN, WHOLE]);
   const models = (scan?.steps ?? []).filter((step) => step.uses?.startsWith('anthropics/') === true);
   assert.deepEqual(
     models.map(({ name }) => name),
@@ -69,10 +68,14 @@ function assertAgrees(texts: Texts): void {
   // `report.py publish` looks for the jobs that published a reading and told the owner of it, by their names.
   const script = readFileSync(join(ROOT, FOLDER, 'report.py'), 'utf8');
   const named = (name: string): string | undefined => new RegExp(`^${name} = "(.+)"$`, 'm').exec(script)?.[1];
-  assert.deepEqual([named('PUBLISH'), named('HOLD')], [PUBLISH, hold?.name], 'the jobs the script looks for');
+  assert.deepEqual(
+    [named('PUBLISH'), named('HOLD')],
+    [`${part.jobs['report']?.name} / ${publish?.name}`, hold?.name],
+    'the jobs the script looks for',
+  );
   // GitHub's own limit is six hours. A job with no model says how long it may last: a call GitHub never answers would
   // hold it, and with it the publications of the area that wait.
-  const own = [select, publish, again, unsent, hold].map((job) => job?.['timeout-minutes']);
+  const own = [select, publish, whole, unsent, hold].map((job) => job?.['timeout-minutes']);
   assert.ok(
     own.every((minutes) => Number.isInteger(minutes)),
     `a job without a model has no time limit: ${own.join(', ')}`,
@@ -154,7 +157,7 @@ const CHANGES: Record<string, [string, string, string, 'last'?]> = {
   'another name for the step of the model': [SCAN_PART, `name: ${SCAN_STEP}`, 'name: Ask Claude'],
   'another name for the job that reports': [SCAN_PART, 'name: Report\n', 'name: Publish\n'],
   'another name for the job that publishes': [SCAN_REPORT, 'name: Publish\n', 'name: Alerts\n'],
-  'another name for the job that asks for another pass': [SCAN_PART, `name: ${AGAIN}\n`, 'name: Once more\n'],
+  'another name for the job that says a part was read whole': [SCAN_PART, `name: ${WHOLE}\n`, 'name: Done\n'],
   'another name for the job that tells the owner': [SCAN_PART, 'name: Hold\n', 'name: Tell\n'],
   'a publication that may wait for ever': [SCAN_REPORT, '    timeout-minutes: 120\n', ''],
   'another name for the queue': [SCAN_PART, 'name: watch-intent-', 'name: scan-intent-'],

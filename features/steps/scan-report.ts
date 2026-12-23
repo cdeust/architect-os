@@ -1039,21 +1039,36 @@ spec = importlib.util.spec_from_file_location("report", sys.argv[1])
 report = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(report)
 time.time = lambda: 1000
-print(json.dumps(report.pause(int(sys.argv[2]), json.loads(sys.argv[3]))))
+rest = iter(report.UNSAID_SECONDS)
+asked = [report.pause(int(sys.argv[2]), json.loads(sys.argv[3]), sys.argv[4], rest) for _ in range(int(sys.argv[5]))]
+print(json.dumps(asked))
 `;
 Then(
   /^a call that ends with status (\d+) and (.+) is made again after (\d+) seconds$/,
   function (status: string, headers: string, seconds: string) {
-    assert.equal(pauseOf(status, headers), Number(seconds));
+    assert.deepEqual(pausesOf(status, headers), [Number(seconds)]);
+  },
+);
+const LIMIT = JSON.stringify({
+  message: 'You have exceeded a secondary rate limit. Please wait a few minutes.',
+});
+Then(
+  /^a call that meets a limit without a time, with status (\d+), is made again after "(.+)" seconds, then no more$/,
+  function (status: string, seconds: string) {
+    const waits = seconds.split(' ').map(Number);
+    assert.deepEqual(pausesOf(status, '{"x-ratelimit-remaining": "9"}', LIMIT, waits.length + 1), [
+      ...waits,
+      null,
+    ]);
   },
 );
 Then(/^a call that ends with status (\d+) and (.+) is not made again$/, function (status, headers) {
-  assert.equal(pauseOf(status as string, headers as string), null);
+  assert.deepEqual(pausesOf(status as string, headers as string), [null]);
 });
-function pauseOf(status: string, headers: string): unknown {
-  const { stdout, stderr } = spawnSync('python3', ['-I', '-B', '-c', PAUSE, SCRIPT, status, headers], {
-    encoding: 'utf8',
-  });
+/** The pause after each of `count` answers alike. */
+function pausesOf(status: string, headers: string, text = '{}', count = 1): unknown {
+  const args = ['-I', '-B', '-c', PAUSE, SCRIPT, status, headers, text, String(count)];
+  const { stdout, stderr } = spawnSync('python3', args, { encoding: 'utf8' });
   assert.equal(stderr, '');
   return JSON.parse(stdout);
 }

@@ -111,8 +111,14 @@ CALL_TIMEOUT_SECONDS = 60
 # source: "Rate limits for the REST API", docs.github.com: 1,000 requests an hour for each repository with the token of
 # a job, 3.6 seconds each, so that one job that asks again at this pace never spends them.
 PAUSE_SECONDS = 4
-# source: the same page: "Otherwise, wait for at least one minute before retrying", for a limit that gives no time.
-LIMITED_SECONDS = 60
+# The waits for a limit that gives no time, one after the other. They end once they have lasted an hour, which is the
+# longest a limit that gives its time lasts.
+# source: the same page: "Otherwise, wait for at least one minute before retrying. If your request continues to fail due
+# to a secondary rate limit, wait for an exponentially increasing amount of time between retries, and throw an error
+# after a specific number of retries."
+UNSAID_SECONDS = [60, 120, 240, 480, 960, 1920]
+# source: the test of GitHub's own client, @octokit/plugin-throttling 11.0.5 (dist-src/index.js).
+SECONDARY = re.compile(r"\bsecondary rate\b", re.IGNORECASE)
 
 
 # "GitHub returns a subset of the analysis data that was uploaded" ("REST API endpoints for code scanning"): its example
@@ -395,18 +401,19 @@ def category_of(area: str) -> str:
     return f"codebase-scan/{area}"
 
 
-def pause(status: int, headers: dict[str, str]) -> float | None:
+def pause(status: int, headers: dict[str, str], text: str, rest: Iterator[int]) -> float | None:
     """The seconds to wait before a call is asked again; None when GitHub answered no, which asking does not change.
 
+    `rest` are the waits this call has left for a limit that gives no time.
     source: "Rate limits for the REST API", docs.github.com: a limit is a 403 or a 429, with `retry-after`, or with
-    `x-ratelimit-remaining: 0` and the time of `x-ratelimit-reset`, or with neither.
+    `x-ratelimit-remaining: 0` and the time of `x-ratelimit-reset`, or with neither and a message that names it.
     """
     if "retry-after" in headers:
         return int(headers["retry-after"])
     if status in (403, 429) and headers.get("x-ratelimit-remaining") == "0":
         return max(int(headers["x-ratelimit-reset"]) - time.time(), 0) + 1
-    if status == 429:
-        return LIMITED_SECONDS
+    if status == 429 or (status == 403 and SECONDARY.search(text)):
+        return next(rest, None)
     return PAUSE_SECONDS if status == 0 or status >= 500 else None
 
 
@@ -453,13 +460,14 @@ class Forge:
 
         An analysis sent twice for one commit is the same analysis: a call that writes is asked again like the others.
         """
+        rest = iter(UNSAID_SECONDS)
         while True:
             status, headers, text = self.call(path, options, body)
             if 200 <= status < 300:
                 return text
             if status == 404:
                 return None
-            wait = pause(status, headers)
+            wait = pause(status, headers, text, rest)
             if wait is None:
                 kind, name = path.split("?")[0].split("/")[:2]
                 raise Unavailable(f"GitHub refused a call to {name if kind in ('code-scanning', 'actions') else kind}")

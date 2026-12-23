@@ -18,7 +18,7 @@ Feature: the hosted part of the recurring scan of the codebase
       | another name for the step of the model              |
       | another name for the job that reports               |
       | another name for the job that publishes             |
-      | another name for the job that asks for another pass |
+      | another name for the job that says a part was read whole |
       | another name for the job that tells the owner       |
       | a publication that may wait for ever                |
       | another name for the queue                          |

@@ -178,17 +178,19 @@ jobs:
       CANDIDATES: ${{ needs.scan.outputs.candidates }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
-  # No model, no secret and no permission: that this job ran is what the next run reads, and the part is due again.
-  again:
-    name: Again
+  # No model, no secret and no permission. The success of this job is the one thing the next run counts the rhythm of the
+  # part from: it runs when every job before it succeeded, all that was found was handed over and judged, and nothing of
+  # it was new. After any other end, a job that failed or was cancelled among them, the part is due again.
+  whole:
+    name: Whole
     needs: [scan, report]
-    if: needs.scan.outputs.left == 'true' || needs.report.outputs.again == 'true'
+    if: needs.scan.outputs.left == 'false' && needs.report.outputs.again == 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 5 # one line of shell: past that, the machine is lost
     permissions: {}
     steps:
-      - name: Ask for another pass over the part
-        run: echo 'the next run reads this part again'
+      - name: Say that the part was read whole
+        run: echo 'the part was read whole, and nothing new was found'
 
   # No model, no secret and no permission. A flaw whose text no variable of an environment holds (VARIABLE_BYTES in
   # report.py) stays in the job that found it. The others went on, and the part is due again. This run ends red, because
