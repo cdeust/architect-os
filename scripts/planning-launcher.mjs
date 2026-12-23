@@ -9,8 +9,11 @@ import { loadModelPreset } from '../tools/plan/dist/src/infrastructure/model-pre
 
 // All roles reserve against one account (§366): the subscription of the hosted jobs (§420).
 const account = 'spec-ci';
+// source: replay of 23 December 2026 on the pinned producer (journal 425): 17 turns for a Define its review accepts, 32
+// after one repair, 47 after the two the producer allows. The other 13 pay the sections drafted again and the retries.
+const quota = 60;
 /** @param {import('@architect-os/contracts').SpecRoute} route */
-const role = (route) => ({ route, account, billing: 'subscription', quota: 24 });
+const role = (route) => ({ route, account, billing: 'subscription', quota });
 
 export function settingsForLauncher() {
   const path = resolve('tools/deliver/targets/architect-os.json');

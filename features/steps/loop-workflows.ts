@@ -251,8 +251,8 @@ const STAGE_BREAKS: Record<string, (yaml: string) => string> = {
   'whose generation asks for an identity token': (yaml) =>
     at(
       yaml,
-      '    timeout-minutes: 45\n    permissions:\n',
-      '    timeout-minutes: 45\n    permissions:\n      id-token: write\n',
+      '    timeout-minutes: 90\n    permissions:\n',
+      '    timeout-minutes: 90\n    permissions:\n      id-token: write\n',
     ),
   'whose generation has no sandbox for its sessions': (yaml) =>
     at(yaml, '      - name: Provision the sandbox of the sessions\n', '      - name: Another step\n'),

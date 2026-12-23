@@ -18,6 +18,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- A hosted Define can be repaired from its review, and a sound one is no longer refused for the word "minimal" ([journal 425](docs/design/journal/425.md)). The pinned Spec drafts a refused document again, twice at most, and the job had 24 turns where the first repair alone needs 32: it now has 60, and 90 minutes instead of 45.
+
 - A synchronous launch of Node could wait for ever on macOS for a program given an input longer than 65536 bytes ([journal 417](docs/design/journal/417.md)). `withInput` now gives the input of every synchronous launch as a private file without a name, and a rule refuses the option `input` in every TypeScript and JavaScript file but `bench/child-input/measure.mjs`, which measures the wait. The guard of the checkout, the git calls of the host, the state journal, the specimens, the delivery and the lease of the gate were exposed.
 
 - A rerun of the merge chain no longer ends green when it posted no check and merged nothing: whichever job had failed, its job `merge` is red and names what starts a new run ([journal §416](docs/design/journal/416.md)). A review or an approval that ends on a head a newer commit has replaced is a wait, where the resolver failed with "source run must identify exactly one PR".
