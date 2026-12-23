@@ -142,9 +142,10 @@ jobs:
       && (needs.decide.outputs.stage == 'spec' || needs.decide.outputs.stage == 'plan') && needs.decide.outputs.step_name != '' }}
     runs-on: ubuntu-24.04
     environment: claude-bot
-    # source: operational cap. The generation of runs 50690829018 and 50848092562 took eleven minutes; each request now
-    # starts a session of its own, bounded by session_limit_seconds (scripts/planning-launcher.mjs).
-    timeout-minutes: 45
+    # source: operational cap. The generation of runs 50690829018 and 50848092562 took eleven minutes, and a
+    # Define takes 17 turns (journal 425): at that pace the 60 turns of scripts/planning-launcher.mjs take 39. Twice that
+    # covers the sessions each turn now starts.
+    timeout-minutes: 90
     permissions:
       contents: read
     outputs:

@@ -56,6 +56,10 @@ Feature: A hosted Define starts only for a new proposal
       | spec.json   | none             |
       | review.json | Bash, Edit, Read |
 
+  # journal 425: 17 turns for a Define its review accepts, and 15 more for each of the two repairs of the producer
+  Scenario: The launcher reserves the turns of a Define that its producer repairs twice
+    Then the planning roles of the launcher share one account of at least 47 turns
+
   Scenario Outline: Only a reviewed result can proceed and no private text enters a public log
     Then the hosted Define outcome "<case>" emits only "<code>" and "<categories>"
 
@@ -64,6 +68,7 @@ Feature: A hosted Define starts only for a new proposal
       | budget             | SPEC_DEFINE_FAILED          | verdict_budget                                                 |
       | capacity           | SPEC_DEFINE_FAILED          | review_capacity                                                |
       | route              | SPEC_DEFINE_FAILED          | model_route                                                    |
+      | turns              | SPEC_DEFINE_FAILED          | host_limit                                                     |
       | unknown failure    | SPEC_DEFINE_FAILED          | unclassified                                                   |
       | scope and sections | SPEC_DEFINE_NEEDS_ATTENTION | scope_review,section_validation,critical_violation,hard_output |
       | judgments          | SPEC_DEFINE_NEEDS_ATTENTION | blocked_verdict,judge_disagreement,judge_coverage,unclassified |

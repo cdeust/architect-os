@@ -1,12 +1,19 @@
 import { publicGenerationError, requireReviewedDefine } from '../../scripts/define-refusal.mjs';
 
 const trial = process.argv[2];
-const activity = { last_batch: 'judge', reserved: 4, received: 3, account_refused: 2, receipt_refused: 1 };
+const activity = {
+  last_batch: 'judge',
+  reserved: 4,
+  received: 3,
+  account_refused: trial === 'route' ? 0 : 2,
+  receipt_refused: 1,
+};
 const secret = 'SPEC_PRIVATE_CONTENT';
 const failure = {
   budget: 'review_budget_exceeded: ' + secret,
   capacity: 'review_share: ' + secret,
   route: 'route_refused (reply_error): ' + secret,
+  turns: 'route_refused (reply_error): ' + secret,
   'unknown failure': secret,
 }[trial];
 const claim = {

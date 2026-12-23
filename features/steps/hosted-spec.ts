@@ -137,6 +137,19 @@ Then(
 );
 
 Then(
+  'the planning roles of the launcher share one account of at least {int} turns',
+  async (turns: number) => {
+    const { settingsForLauncher } = (await import(
+      pathToFileURL(join(ROOT, 'scripts/planning-launcher.mjs')).href
+    )) as { settingsForLauncher(): { settings: Record<string, { account: string; quota: number }> } };
+    const { settings } = settingsForLauncher();
+    const roles = ['drafter', 'reviewer', 'panel_reviewer'].map((role) => settings[role]!);
+    assert.equal(new Set(roles.map(({ account, quota }) => account + ' ' + quota)).size, 1);
+    assert.ok(roles[0]!.quota >= turns, `${roles[0]!.quota} turns for a Define that can take ${turns}`);
+  },
+);
+
+Then(
   'the hosted Define outcome {string} emits only {string} and {string}',
   (trial: string, code: string, categories: string) => {
     const run = spawnSync(process.execPath, ['features/fixtures/define-refusal.mjs', trial], {
@@ -151,7 +164,13 @@ Then(
     if (code.startsWith('SPEC_DEFINE_'))
       lines.push(
         JSON.stringify({
-          activity: { last_batch: 'judge', reserved: 4, received: 3, account_refused: 2, receipt_refused: 1 },
+          activity: {
+            last_batch: 'judge',
+            reserved: 4,
+            received: 3,
+            account_refused: trial === 'route' ? 0 : 2,
+            receipt_refused: 1,
+          },
           categories: categories === 'none' ? [] : categories.split(','),
           define_refusal_v1:
             trial === 'blocked claims'
