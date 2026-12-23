@@ -90,6 +90,19 @@ Feature: Test gate, rule 5: no surviving mutant in the perimeter
       | Timeout    | green   |                                                                                                             | |
       | Ignored    | red     | 5: src/math.mjs:7 EqualityOperator #5 : Ignored sans justification « équivalent » sur la ligne précédente  | 5: src/math.mjs : mutant du lot répété ou motif d’ignorance différent : 5 |
 
+  Scenario: a mutant the gate could not judge is red, with the reason it gave
+    Given the gate repository holds "src/math.mjs" of the mutation fixture "survivor" with line 7 changed
+    And the gate first parent is committed
+    And the gate repository holds "src/math.mjs" of the mutation fixture "survivor"
+    And the gate head is committed
+    And the gate mutation report is the fixture "survivor"
+    And mutant "5" of the gate mutation report has the status "Pending" because "the original fails too"
+    When the gate checks the "linux" job
+    Then the gate violations are:
+      """
+      5: src/math.mjs:7 EqualityOperator #5 : Pending, the original fails too
+      """
+
   Scenario Outline: a mutant the tool could not compile, in the perimeter, is red: <status>
     Given the gate repository holds "src/math.mjs" of the mutation fixture "survivor" with line 7 changed
     And the gate first parent is committed

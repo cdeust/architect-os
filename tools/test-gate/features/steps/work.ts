@@ -14,6 +14,8 @@ import {
   type Remainder,
   type WorkPolicy,
 } from '../../src/domain/work.js';
+import { named, planOf, type GatePlan } from '../../src/infrastructure/gate-plan.js';
+import type { Lot } from '../../src/infrastructure/mutation-lot-proof.js';
 import { Given, Then, When, type GateWorld } from './repository.js';
 
 // Steps of features/work.feature: how the work of the hosted gate is divided, on numbers of the scenario's choosing.
@@ -153,6 +155,58 @@ When(
     cut(this, listed(counts).map(Number), ms, start);
   },
 );
+
+Given('a scenario takes {int} ms and a mutant {int} ms', function (scenarioMs: number, mutantMs: number) {
+  const scene = division(this);
+  scene.policy = { ...scene.policy, scenarioMs, mutantMs };
+});
+
+When(
+  'a change of {int} mutant\\(s), {int} of them set aside, is planned with the canary {string}, a functional suite of {int} scenarios and the scenarios {string}',
+  function (mutants: number, aside: number, canary: string, suite: number, scenarios: string) {
+    const lot = (file: string, reasons: readonly (string | null)[]): Lot => ({
+      file,
+      sourceSha256: '',
+      whole: false,
+      nativeMutants: reasons.length,
+      lines: [],
+      mutants: reasons.map((ignored) => ({ ignored }) as Lot['mutants'][number]),
+    });
+    const reasons = numbered(mutants).map((n) => (n > aside ? null : 'équivalent'));
+    const lots = [lot(canary, [null, null, null, null, null, null]), lot('src/m.ts', reasons)];
+    const judged = {
+      head: 'head',
+      firstParent: null,
+      destination: { reference: 'main', commit: null, commits: 1 },
+    };
+    this.state['plan'] = planOf(judged, { canary, lots }, suite, listed(scenarios), division(this).policy);
+  },
+);
+
+Then('its first run plays {string}', function (scenarios: string) {
+  assert.deepEqual((this.state['plan'] as GatePlan).scenarios, listed(scenarios));
+});
+
+Then(
+  'the plan opens {int} job\\(s) for the suite, {int} for the first run and {int} for the looks',
+  function (suite: number, first: number, lanes: number) {
+    assert.deepEqual((this.state['plan'] as GatePlan).jobs, { suite, first, lanes });
+  },
+);
+
+Then('a plan with a lot that names no file and no mutants is refused: {string}', function (refusal: string) {
+  const plan = {
+    canary: 'c',
+    lots: [{}],
+    suite: 1,
+    scenarios: ['s'],
+    jobs: { suite: 1, first: 1, lanes: 1 },
+  };
+  assert.throws(
+    () => named(JSON.stringify(plan)),
+    (error: Error) => error.message.replaceAll('\n', ' ') === refusal,
+  );
+});
 
 Then('they are cut into {int} units', function (count: number) {
   assert.equal(division(this).units?.length, count);

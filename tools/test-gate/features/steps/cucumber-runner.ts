@@ -491,6 +491,10 @@ When('the replay runner is given the following scenario list:', async function (
   this.state['timed'] = await run;
 });
 
+Then('the replay run last began {string}', function (scenario: string) {
+  assert.equal((this.state['timed'] as Timed).last, scenario);
+});
+
 Then('the invalid replay selection creates no run artifacts', function () {
   const { result, ms } = this.state['timed'] as Timed;
   const diagnostic = 'sélection de scénarios de rejeu invalide';

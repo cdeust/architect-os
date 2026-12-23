@@ -119,6 +119,26 @@ Feature: The hosted gate divides its work by the measured size of the work, so a
       Then its first look plays ""
       And nothing is left
 
+  Rule: the first run plays what the change needs, or what the canary needs when the change holds no mutant
+
+    Scenario Outline: <mutants> mutant(s), of which <aside> set aside, with the canary in "<canary>"
+      Given jobs of 1 s, 20 at once, 256 at most in a matrix
+      And a scenario takes 200 ms and a mutant 400 ms
+      When a change of <mutants> mutant(s), <aside> of them set aside, is planned with the canary "<canary>", a functional suite of 11 scenarios and the scenarios "features/a.feature:1, modules/m/features/a.feature:1, modules/m/features/a.feature:2, modules/n/features/m.feature:1, features/modules/m/b.feature:1, modules/m/features/c.feature:1"
+      Then its first run plays "<played>"
+      And the plan opens 3 job(s) for the suite, <first> for the first run and <lanes> for the looks
+
+      Examples:
+        | mutants | aside | canary             | first | lanes | played |
+        | 0       | 0     | modules/m/src/c.ts | 1     | 1     | modules/m/features/a.feature:1, modules/m/features/a.feature:2, modules/m/features/c.feature:1 |
+        | 0       | 0     | src/c.ts           | 2     | 1     | features/a.feature:1, modules/m/features/a.feature:1, modules/m/features/a.feature:2, modules/n/features/m.feature:1, features/modules/m/b.feature:1, modules/m/features/c.feature:1 |
+        | 1       | 1     | modules/m/src/c.ts | 2     | 1     | features/a.feature:1, modules/m/features/a.feature:1, modules/m/features/a.feature:2, modules/n/features/m.feature:1, features/modules/m/b.feature:1, modules/m/features/c.feature:1 |
+        | 6       | 0     | modules/m/src/c.ts | 2     | 3     | features/a.feature:1, modules/m/features/a.feature:1, modules/m/features/a.feature:2, modules/n/features/m.feature:1, features/modules/m/b.feature:1, modules/m/features/c.feature:1 |
+        | 6       | 4     | modules/m/src/c.ts | 2     | 1     | features/a.feature:1, modules/m/features/a.feature:1, modules/m/features/a.feature:2, modules/n/features/m.feature:1, features/modules/m/b.feature:1, modules/m/features/c.feature:1 |
+
+    Scenario: a plan with a file and no mutants listed for it is no plan
+      Then a plan with a lot that names no file and no mutants is refused: "plan de la porte hors schéma : ✖ Invalid input: expected string, received undefined   → at lots[0].file ✖ Invalid input: expected array, received undefined   → at lots[0].mutants"
+
   Rule: what the first looks leave is cut into units of about one job, a mutant's scenarios among several when they fill more
 
     Scenario Outline: <mutants> mutants with <each> scenarios of <ms> ms each left are <jobs> unit(s)

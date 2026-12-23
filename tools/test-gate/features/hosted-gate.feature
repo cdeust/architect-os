@@ -108,6 +108,7 @@ Feature: The hosted gate judges every mutant of a change in jobs of about the sa
       Then the plan said "suite fonctionnelle, 203 scénario(s) : 2 job(s), 12 s chacun"
       And the plan said "premier run, 202 scénario(s) : 2 job(s), 12 s chacun"
       And the plan said "premier regard, 4 mutant(s) : 2 job(s), 13 s chacun"
+      And the plan said nothing else
       And the jobs of the hosted gate said:
         | command  | said                                     |
         | first 1  | premier run : lot 1 sur 2                |
@@ -145,6 +146,7 @@ Feature: The hosted gate judges every mutant of a change in jobs of about the sa
         | the answers of lane 1 with a byte outside UTF-8       | The encoded data was not valid for encoding utf-8          |
         | a canary of lane 2 whose asserted function passes     | canari refusé :                                            |
         | the answers of lane 1 without its canary              | mutant sans réponse : modules/probe/src/probe.mjs#1        |
+        | an answer of lane 1 that proves nothing and says no reason | reports/lanes/1/found.json hors schéma : ✖ Too small: expected string to have >=1 characters |
 
       Examples: the first run
         | fault                                                 | refusal                                                    |
@@ -158,6 +160,15 @@ Feature: The hosted gate judges every mutant of a change in jobs of about the sa
         | another list of first runs         | lots annoncés différents de ceux de ce checkout : [1,2] [1,2] [1,2] [1,2] |
         | another list of lanes              | lots annoncés différents de ceux de ce checkout : [1,2] [1,2] [1,2] [1,2] |
         | another list of units              | lots annoncés différents de ceux de ce checkout : [1,2] [1,2] [1,2] [1,2] |
+
+    Scenario: a mutant that a lane could not prove has no verdict in the report, and the reason of the lane
+      When every job of the hosted gate runs, and lane 1 proves nothing of its first mutant, because "the original fails too"
+      Then the mutants of the change are:
+        | of | mutator        | status  | killed by              | reason                 |
+        | f1 | BlockStatement | Pending |                        | the original fails too |
+        | f1 | BooleanLiteral | Killed  | features/f1.feature:76 |                        |
+        | f2 | BlockStatement | Killed  | features/f2.feature:7  |                        |
+        | f2 | BooleanLiteral | Killed  | features/f2.feature:7  |                        |
 
     Scenario Outline: a job refuses <given>
       When the jobs of the hosted gate run up to the units
@@ -180,6 +191,7 @@ Feature: The hosted gate judges every mutant of a change in jobs of about the sa
         | a configuration without a canary     | plan     | configuration Linux sans canari ou sans mutation |
         | a configuration that judges no mutant | plan    | configuration Linux sans canari ou sans mutation |
         | a Linux job without mutation         | plan     | configuration Linux sans canari ou sans mutation |
+        | a configuration without a Linux job  | plan     | configuration Linux sans canari ou sans mutation |
         | no registry of debt                  | plan     | registre de dette illisible : mutation-debt.json |
         | a registry of debt no commit before could read | plan | registre de dette illisible au premier parent : JSON invalide |
         | a first run that is no JSON          | lane 1   | premier run JSON invalide                   |
@@ -237,6 +249,11 @@ Feature: The hosted gate judges every mutant of a change in jobs of about the sa
       When every job of the hosted gate runs
       Then the lanes left 91 of the 100 mutants to the rest
       And every mutant of the change is Killed, by one scenario that sees it
+
+    Scenario: a lane whose time is just up begins no other mutant
+      Given a change of 4 mutants no scenario sees, each run by one, with lanes that last exactly as long as 3 runs
+      When the jobs of the hosted gate run up to the units
+      Then the lanes left 1 of the 4 mutants to the rest
 
   Rule: every job proves its machine on the canary before anything it judges
 

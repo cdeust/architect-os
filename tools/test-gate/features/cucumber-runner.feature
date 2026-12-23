@@ -70,6 +70,13 @@ Feature: The runs of cucumber-js that judge the mutants are the gate's own, and 
     And the child process left behind is gone
     And the replay runner left no file descriptor open
 
+  Scenario: a run says the last scenario it began, so that a mutant that stops it is laid to that one
+    When the replay runner is given the following scenario list:
+      """
+      ["specs/green.feature:4", "specs/green.feature:12", "specs/green.feature:13"]
+      """
+    Then the replay run last began "specs/green.feature:13"
+
   Scenario: a run that writes a megabyte to its standard output is not blocked by it
     Given the gate repository holds a scenario that writes a megabyte to its standard output
     When the replay runner runs "specs/chatty.feature:3" once within 20000 ms

@@ -100,14 +100,27 @@ Given(
   },
 );
 
-When('every job of the hosted gate runs', LONG, async function () {
-  const own = campaign(this);
+async function everyJob(world: GateWorld, afterLanes: (own: Campaign) => void = () => undefined) {
+  const own = campaign(world);
   await own.known();
   await own.lanes();
+  afterLanes(own);
   const units = await own.units();
-  this.state['units'] = units;
-  this.state['judged'] = await own.judge();
+  world.state['units'] = units;
+  world.state['judged'] = await own.judge();
+}
+
+When('every job of the hosted gate runs', LONG, function () {
+  return everyJob(this);
 });
+
+When(
+  'every job of the hosted gate runs, and lane 1 proves nothing of its first mutant, because {string}',
+  LONG,
+  function (why: string) {
+    return everyJob(this, (own) => unproven(own, why));
+  },
+);
 
 Then('the judge answers {string}', function (output: string) {
   const { code, output: said } = this.state['judged'] as Answer;
@@ -118,6 +131,12 @@ Then('the judge answers {string}', function (output: string) {
 Then('the plan said {string}', function (line: string) {
   const { output } = campaign(this).answers.get('plan') as Answer;
   assert.ok(output.split('\n').includes(line), output);
+});
+
+/** The three divisions of the plan, a line each. */
+Then('the plan said nothing else', function () {
+  const { output } = campaign(this).answers.get('plan') as Answer;
+  assert.match(output, /^(?:.+\n){3}$/);
 });
 
 Then(
@@ -253,6 +272,18 @@ Given(
   },
 );
 
+Given(
+  'a change of {int} mutants no scenario sees, each run by one, with lanes that last exactly as long as {int} runs',
+  function (mutants: number, runs: number) {
+    const [scenarios, runStartMs, scenarioMs] = [suiteOf(8), 60_000, 1000];
+    const functions = numbered(mutants / 2).map((n): ModelFunction => {
+      return { name: `f${n}`, runBy: scenarios.slice(0, 1), seenBy: [] };
+    });
+    const suite = { files: [{ path: 'modules/m/src/m.mjs', functions }], scenarios, runStartMs, scenarioMs };
+    open(this, suite, { jobMs: runs * (runStartMs + scenarioMs), runnerRatio: 1 });
+  },
+);
+
 When('the jobs of the hosted gate run up to the units', LONG, async function () {
   const own = campaign(this);
   await own.known();
@@ -279,6 +310,10 @@ const field =
     else fields[name] = value;
   };
 
+/** Lane 1 proves nothing of its first mutant, and says `why`. */
+const unproven = (own: Campaign, why: string) =>
+  edit(own, found(lane(1)), ({ found }) => ((found as unknown[][])[0]![1] = { outcome: 'unproven', why }));
+
 /** What the judge is given in the place of what a job left, by its name in the feature. */
 const FAULTS: Record<string, (own: Campaign) => void> = {
   'the answers of lane 2 as those of lane 1': ({ repo }) =>
@@ -304,6 +339,7 @@ const FAULTS: Record<string, (own: Campaign) => void> = {
   'a canary of lane 2 whose asserted function passes': (own) =>
     edit(own, found(lane(2)), ({ canary }) => ((canary as unknown[][])[0]![1] = { outcome: 'passes' })),
   'the answers of lane 1 without its canary': (own) => edit(own, found(lane(1)), field('canary', [])),
+  'an answer of lane 1 that proves nothing and says no reason': (own) => unproven(own, ''),
   'no report of part 2 of the first run': ({ repo }) => repo.remove(first(2) + '/native.json'),
   'the report of part 1 of the first run as that of part 2': ({ repo }) =>
     repo.write(first(2) + '/native.json', repo.read(first(1) + '/native.json')),
@@ -417,6 +453,8 @@ const GIVEN: Record<string, (own: Campaign) => void> = {
   'a configuration that judges no mutant': (own) => edit(own, CONFIG_PATH, field('mutants', undefined)),
   'a Linux job without mutation': (own) =>
     edit(own, CONFIG_PATH, ({ jobs }) => ((jobs as Record<string, Fields>)['linux']!['mutation'] = false)),
+  'a configuration without a Linux job': (own) =>
+    edit(own, CONFIG_PATH, ({ jobs }) => delete (jobs as Fields)['linux']),
   'no registry of debt': ({ repo }) => repo.remove(DEBT_PATH),
   'a registry of debt no commit before could read': ({ repo }) => {
     const readable = repo.read(DEBT_PATH);
