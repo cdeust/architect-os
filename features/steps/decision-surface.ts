@@ -34,7 +34,7 @@ const committed = (): Files =>
 /** The files that a program or a workflow with a part in a decision takes, itself. */
 function takenBy(file: string, text: string): string[] {
   const all = (pattern: RegExp): string[] => [...text.matchAll(pattern)].map(([, found]) => found!);
-  if (file.startsWith('.github/workflows/')) return all(STARTS);
+  if (file.startsWith('.github/workflows/')) return [...all(STARTS), ...all(CALLS)];
   if (!file.endsWith('.py')) return all(BELIEVES);
   const named = [...text.matchAll(NAMED)].map(([names]) =>
     names.replace(/["']\s*\/\s*["']/g, '/').slice(1, -1),

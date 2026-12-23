@@ -7,6 +7,7 @@
   ".github/claude/model.py",
   ".github/claude/models.json",
   ".github/workflows/claude-review.yml",
+  ".github/workflows/gate-lane.yml",
   ".github/workflows/gate-proof.yml",
   ".github/workflows/gate-push.yml",
   ".github/workflows/gate-run.yml",

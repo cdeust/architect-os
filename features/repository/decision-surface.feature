@@ -6,8 +6,9 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
   A file has a part in a decision when it names the programs, their tables, one of the scripts that read or ask them, or the
   workflow that proves them. So has a workflow that calls one of the list: the entries of the gate choose which one judges,
   and give its verdict its name. So have the workflows whose run is evidence for the merge, that of the review and that of
-  the approval, the programs that a workflow of the list starts from main, and each file that one of these loads or reads:
-  they say what a decision is told. What describes them has none: the documents, and the features with their steps.
+  the approval; the workflows that one of the list calls, and the programs that it starts from main; and each file that one
+  of these loads or reads: they say what a decision is told. What describes them has none: the documents, and the features
+  with their steps.
 
   Scenario: every committed file with a part in a decision is under a path of the list
     Then each committed file that has a part in a decision is under a path of rattle/surface.json
@@ -25,6 +26,7 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | .github/claude/model.py                             |
       | .github/claude/models.json                          |
       | .github/workflows/claude-review.yml                 |
+      | .github/workflows/gate-lane.yml                     |
       | .github/workflows/gate-proof.yml                    |
       | .github/workflows/gate-push.yml                     |
       | .github/workflows/gate-run.yml                      |
@@ -61,12 +63,13 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | .github/claude/admit.py                            | GUARD = HERE.parent / 'claude-bands' / 'run-view-guard.py' | .github/claude-bands/run-view-guard.py             |
       | scripts/ci_review_input.py                         | POLICY = 'CONTRIBUTING.md'                                 | CONTRIBUTING.md                                    |
       | scripts/__pycache__/ci_review_runs.cpython-312.pyc | compiled                                                   | scripts/__pycache__/ci_review_runs.cpython-312.pyc |
+      | .github/workflows/gate-run.yml                     | uses: ./.github/workflows/build-delivery.yml               | .github/workflows/build-delivery.yml               |
 
     Examples: it has none
       | file                           | line                                              | left out |
       | docs/new.md                    | uses: ./.github/workflows/gate-run.yml            | nothing  |
       | features/steps/new.ts          | const TABLE = 'rattle/tables/new.tsv';            | nothing  |
-      | .github/workflows/new.yml      | uses: ./.github/workflows/gate-lane.yml           | nothing  |
+      | .github/workflows/new.yml      | uses: ./.github/workflows/build-delivery.yml      | nothing  |
       | .github/workflows/new.yml      | # The gate is gate.yml, which calls another       | nothing  |
       | .github/workflows/gate-run.yml | run: python3 -I tools/test-gate/with-tree-lock.py | nothing  |
 
