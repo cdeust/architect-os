@@ -61,7 +61,7 @@ label = 19 mono
 </g>
 <g transform="translate(0 684)">
 <desc>.github/workflows/gate.yml .github/workflows/gate-run.yml .github/workflows/gate-lane.yml docs/design/ruleset-main.json</desc>
-<g id="card-gate" role="group" aria-label="2. Main&apos;s rules, on your change. gate-linux-cucumber. plays every scenario. mutation. breaks each changed production line, to see a scenario fail. replay. replays the mutation verdicts it can check. sign. signs the result. gate-linux. gate-macos. aos-verdict. These jobs are main&apos;s. The scripts they run are the pull request&apos;s.. Stops if Linux or macOS is not green.">
+<g id="card-gate" role="group" aria-label="2. Main&apos;s rules, on your change. gate-linux-cucumber. plays every scenario. gate-linux-first. finds which scenarios run each changed line. gate-linux-lane. breaks each changed production line, to see one fail. sign. signs the result. gate-linux. gate-macos. aos-verdict. These jobs are main&apos;s. The scripts they run are the pull request&apos;s.. Stops if Linux or macOS is not green.">
 <rect x="125" y="7" width="574" height="541" rx="22" fill="#e2ddd6"/>
 <rect x="122" y="0" width="574" height="541" rx="22" fill="#e4ebeb" stroke="#dad5ce" stroke-width="1.5"/>
 <circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#006894" stroke-width="3.5"/>
@@ -74,17 +74,17 @@ label = 19 mono
 <path d="M376 116L412 116" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M403 107L414 116L403 125" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="426" y="123" data-type-role="brick-text" font-size="20" fill="#261d17">plays every scenario</text>
-<text x="146" y="163" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">mutation</text>
+<text x="146" y="163" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">gate-linux-first</text>
 <path d="M376 156L412 156" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M403 147L414 156L403 165" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="426" y="163" data-type-role="brick-text" font-size="20" fill="#261d17">breaks each changed</text>
-<text x="426" y="188" data-type-role="brick-text" font-size="20" fill="#261d17">production line, to see a</text>
-<text x="426" y="213" data-type-role="brick-text" font-size="20" fill="#261d17">scenario fail</text>
-<text x="146" y="253" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">replay</text>
-<path d="M376 246L412 246" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M403 237L414 246L403 255" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="426" y="253" data-type-role="brick-text" font-size="20" fill="#261d17">replays the mutation</text>
-<text x="426" y="278" data-type-role="brick-text" font-size="20" fill="#261d17">verdicts it can check</text>
+<text x="426" y="163" data-type-role="brick-text" font-size="20" fill="#261d17">finds which scenarios run</text>
+<text x="426" y="188" data-type-role="brick-text" font-size="20" fill="#261d17">each changed line</text>
+<text x="146" y="228" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">gate-linux-lane</text>
+<path d="M376 221L412 221" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M403 212L414 221L403 230" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="426" y="228" data-type-role="brick-text" font-size="20" fill="#261d17">breaks each changed</text>
+<text x="426" y="253" data-type-role="brick-text" font-size="20" fill="#261d17">production line, to see one</text>
+<text x="426" y="278" data-type-role="brick-text" font-size="20" fill="#261d17">fail</text>
 <text x="146" y="318" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006894">sign</text>
 <path d="M376 311L412 311" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M403 302L414 311L403 320" fill="none" stroke="#006894" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>

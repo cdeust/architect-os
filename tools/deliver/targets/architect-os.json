@@ -19,15 +19,13 @@
       "jobs": ["gate / gate-linux", "gate / gate-macos"],
       "dependencies": {
         "gate / gate-linux": {
-          "producers": [
-            "gate / gate-linux-cucumber-1",
-            "gate / gate-linux-cucumber-2",
-            "gate / gate-linux-plan"
+          "producers": ["gate / gate-linux-plan", "gate / gate-linux-evidence", "gate / gate-linux-units"],
+          "plannedProducers": [
+            { "prefix": "gate / gate-linux-cucumber-", "suffixes": [""] },
+            { "prefix": "gate / gate-linux-first-", "suffixes": [" / work"] },
+            { "prefix": "gate / gate-linux-lane-", "suffixes": [" / work"] },
+            { "prefix": "gate / gate-linux-unit-", "suffixes": [" / work"], "mayBeEmpty": true }
           ],
-          "plannedProducers": {
-            "prefix": "gate / gate-linux-lane-",
-            "suffixes": [" / mutation", " / replay"]
-          },
           "admissionStep": "Require all producers"
         }
       },

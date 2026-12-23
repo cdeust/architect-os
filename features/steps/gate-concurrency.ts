@@ -369,11 +369,11 @@ const FAULTS: Record<string, (root: string) => void> = {
   ),
   'gate-lane.yml declares a group': edits(
     LANE,
-    before('permissions:\n', 'concurrency:\n  group: lane-${{ inputs.lane }}\n'),
+    before('permissions:\n', 'concurrency:\n  group: lane-${{ inputs.number }}\n'),
   ),
-  'the replay job of gate-lane.yml declares a group': edits(
+  'the job of gate-lane.yml declares a group': edits(
     LANE,
-    after('  replay:\n', '    concurrency: replay-${{ inputs.lane }}\n'),
+    after('  work:\n', '    concurrency: lane-${{ inputs.number }}\n'),
   ),
   // The other workflow files.
   'another workflow names a group of the gate': adds(

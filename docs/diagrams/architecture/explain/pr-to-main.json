@@ -56,17 +56,17 @@
             },
             {
               "job": {
-                "workflow": ".github/workflows/gate-lane.yml",
-                "name": "mutation"
+                "workflow": ".github/workflows/gate-run.yml",
+                "name": "gate-linux-first"
               },
-              "to": "breaks each changed production line, to see a scenario fail"
+              "to": "finds which scenarios run each changed line"
             },
             {
               "job": {
-                "workflow": ".github/workflows/gate-lane.yml",
-                "name": "replay"
+                "workflow": ".github/workflows/gate-run.yml",
+                "name": "gate-linux-lane"
               },
-              "to": "replays the mutation verdicts it can check"
+              "to": "breaks each changed production line, to see one fail"
             },
             {
               "job": {

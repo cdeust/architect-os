@@ -127,26 +127,16 @@ Then('its scratch and JSON reporter belong to the admitted run', function () {
     .parse(stored(this, 'stryker'));
   const run = process.env.ARCHITECT_OS_RUN_DIR!;
   assert.equal(config.tempDirName, join(run, 'tmp', 'stryker'));
-  assert.equal(
-    config.jsonReporter.fileName,
-    join(
-      run,
-      'reports/mutation',
-      process.env.AOS_NATIVE_MUTATION_LOTS === '1' ? 'native.json' : 'mutation.json',
-    ),
-  );
+  assert.equal(config.jsonReporter.fileName, join(run, 'reports/by-hand/mutation.json'));
 });
 
 Then(
-  'its first run is bounded at the {int} minutes of replay.limitMs of the committed gate.json',
+  'its first run is bounded at {int} minutes, which a timer of Node holds and one more does not',
   function (minutes: number) {
     const config = z.object({ dryRunTimeoutMinutes: z.number() }).parse(stored(this, 'stryker'));
-    const gate = z
-      .object({ replay: z.object({ limitMs: z.number() }) })
-      .parse(JSON.parse(readFileSync(join(ROOT, 'tools/test-gate/gate.json'), 'utf8')));
-    // The number is written here so that a change of the ceiling is a decision read in the scenario too.
-    assert.equal(gate.replay.limitMs, minutes * 60_000);
     assert.equal(config.dryRunTimeoutMinutes, minutes);
+    // Past 2^31 - 1 ms, Node fires a timer at once (nodejs.org/api/timers.html, "setTimeout").
+    assert.ok(minutes * 60_000 < 2 ** 31 && (minutes + 1) * 60_000 >= 2 ** 31);
   },
 );
 
@@ -178,53 +168,6 @@ Then('a mutation profile that also drops features\\/integration is rejected', fu
   assert.notEqual(broken.paths.length, mutation.paths.length);
   assert.throws(() => assertMutationScope(base, broken));
 });
-
-Then(
-  'prioritizing mutated components preserves every scenario of the independent catalogue',
-  async function () {
-    const { mutation } = profiles(this);
-    const { mutationFeaturesFor } = (await import(pathToFileURL(join(ROOT, 'cucumber-paths.mjs')).href)) as {
-      mutationFeaturesFor(files: string[]): string[];
-    };
-    const paths = mutationFeaturesFor([
-      'tools/test-gate/canary/canary.ts',
-      'tools/test-gate/src/infrastructure/gate.ts',
-      'tools/test-gate/src/infrastructure/hosted-gate.ts',
-      'tools/deliver/src/infrastructure/gh-forge.ts',
-      'features/arch/should-not-enter.ts',
-      'tools/.hidden/src/should-not-enter.ts',
-    ]);
-    assert.deepEqual(paths.slice(0, 7), [
-      'tools/test-gate/features/configuration.feature',
-      'tools/test-gate/features/replay-judgement.feature',
-      'tools/test-gate/features/replay-admission.feature',
-      'tools/test-gate/features/hosted.feature',
-      'tools/test-gate/features/mutation-inventory.feature',
-      'tools/test-gate/features/**/*.feature',
-      'tools/deliver/features/**/*.feature',
-    ]);
-    assert.equal(
-      paths.some((path) => path.includes('/.hidden/')),
-      false,
-    );
-    const env = { cwd: ROOT };
-    const { runConfiguration } = await loadConfiguration({ profiles: ['mutation'] }, env);
-    const identities = async (scope: string[]) => {
-      const { plan, errors } = await loadSources({ ...runConfiguration.sources, paths: scope }, env);
-      assert.deepEqual(errors, []);
-      return plan.map(({ uri, location }) => uri + ':' + location.line);
-    };
-    const standard = await identities(mutation.paths);
-    const ordered = await identities(paths);
-    assert.ok(ordered[0]?.startsWith('tools/test-gate/features/configuration.feature:'));
-    const firstOf = (feature: string) =>
-      ordered.findIndex((location) => location.startsWith(`tools/test-gate/features/${feature}.feature:`));
-    assert.ok(firstOf('replay-admission') >= 0 && firstOf('replay-admission') < firstOf('hosted'));
-    assert.ok(firstOf('hosted') < firstOf('replay'));
-    assert.equal(new Set(ordered).size, ordered.length);
-    assert.deepEqual(ordered.sort(), standard.sort());
-  },
-);
 
 Then('only a Cucumber profile that writes a Gate report resolves its path', async function () {
   const directory = join(process.env.ARCHITECT_OS_RUN_DIR!, 'reports');

@@ -2,32 +2,34 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
   existsSync,
+  linkSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { CALLER, providerFixture } from './hosted-download.js';
+import { CALLER, download, producer, providerFixture, RUN } from './hosted-download.js';
 import { ROOT, Then } from './helpers.js';
 import type { ArchitectWorld } from '../support/world.js';
 
 type Row = { name: string };
-const lanesUpTo = (count: number) => JSON.stringify(Array.from({ length: count }, (_, i) => i + 1));
-const ofLane = (lane: number) => (name: string) =>
-  name === `${CALLER}gate-linux-lane-${lane} / mutation` ||
-  name === `${CALLER}gate-linux-lane-${lane} / replay` ||
-  new RegExp(`^gate-(mutation|replay)-linux-[0-9]+-${lane}$`).test(name);
+const upTo = (count: number) => JSON.stringify(Array.from({ length: count }, (_, i) => i + 1));
+/** The job and the artifact of one producer, whatever the attempt that ran it. */
+const of = (kind: string, number: number) => (name: string) =>
+  name === producer(kind, number) || new RegExp(`^gate-${kind}-linux-[0-9]+-${number}$`).test(name);
 
 function runReader(
   world: ArchitectWorld,
   dir: string,
   provider: ReturnType<typeof providerFixture>,
   plan: string | null,
-  mutationLane?: number,
+  args: readonly string[],
 ) {
   const root = join(dir, 'runtime');
   mkdirSync(root);
@@ -38,132 +40,163 @@ function runReader(
   const admitted = world.admitFixture(root);
   const reports = join(admitted.ARCHITECT_OS_RUN_DIR!, 'reports');
   mkdirSync(reports, { recursive: true });
-  if (plan !== null) writeFileSync(join(reports, 'mutation-lanes.json'), plan + '\n');
-  const args = mutationLane === undefined ? [] : ['mutation', String(mutationLane)];
+  if (plan !== null) writeFileSync(join(reports, 'mutation-plan.json'), plan + '\n');
+  const output = join(dir, 'output');
   const result = spawnSync('/bin/sh', [join(ROOT, 'tools/test-gate/fetch-ci-artifacts.sh'), ...args], {
     cwd: dir,
     encoding: 'utf8',
-    env: { ...admitted, ...provider },
+    env: { ...admitted, ...provider, GITHUB_OUTPUT: output },
   });
-  return { result, reports };
+  /** The names of the artifacts it chose, or null when it refused, which leaves nothing for the steps after it. */
+  const chosen = (): string[] | null => {
+    if (result.status !== 0) {
+      assert.ok(!existsSync(output));
+      assert.ok(!existsSync(join(reports, 'downloads.json')));
+      return null;
+    }
+    const uploaded = JSON.parse(readFileSync(provider.ARTIFACTS, 'utf8')) as { id: number; name: string }[];
+    const ids = /^ids=(.+)$/m.exec(readFileSync(output, 'utf8'))![1]!.split(',');
+    const names = ids.map((id) => uploaded.find((one) => String(one.id) === id)!.name);
+    const { artifacts } = JSON.parse(readFileSync(join(reports, 'downloads.json'), 'utf8')) as {
+      artifacts: Row[];
+    };
+    assert.deepEqual(
+      artifacts.map(({ name }) => name),
+      names,
+    );
+    return names;
+  };
+  return { result, chosen };
 }
 
-/**
- * The run of the fixture holds the jobs and the artifacts of sixteen lanes (features/steps/hosted-download.ts). The
- * judge downloads with the plan it derived, written where `hosted-gate lanes` leaves it.
- */
-Then(
-  'the Gate downloads the producers of the plan of the judge alone, for {string}',
-  function (situation: string) {
-    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'gate-plan-download-')));
-    try {
-      const provider = providerFixture(dir);
-      const edit = (file: string, change: (rows: Row[]) => Row[]) =>
-        writeFileSync(file, JSON.stringify(change(JSON.parse(readFileSync(file, 'utf8')) as Row[])));
-      let plan: string | null = lanesUpTo(16);
-      let accepted = false;
-      let downloaded = 16;
-      switch (situation) {
-        case 'the plan the run followed':
-          accepted = true;
-          break;
-        case 'a plan of fewer lanes than the run started':
-          plan = lanesUpTo(15);
-          break;
-        case 'a plan of more lanes than the run started':
-          plan = lanesUpTo(17);
-          break;
-        case 'a run that started fewer lanes, the plan being its lanes':
-          edit(provider.JOBS, (rows) => rows.filter(({ name }) => !ofLane(16)(name)));
-          edit(provider.ARTIFACTS, (rows) => rows.filter(({ name }) => !ofLane(16)(name)));
-          plan = lanesUpTo(15);
-          accepted = true;
-          downloaded = 15;
-          break;
-        case 'an artifact of a lane outside the plan, without its job':
-          edit(provider.JOBS, (rows) => rows.filter(({ name }) => !ofLane(16)(name)));
-          plan = lanesUpTo(15);
-          break;
-        case 'a job of a lane outside the plan, without its artifact':
-          edit(provider.ARTIFACTS, (rows) => rows.filter(({ name }) => !ofLane(16)(name)));
-          plan = lanesUpTo(15);
-          break;
-        case 'a lane job under a name no plan gives':
-          edit(provider.JOBS, (rows) => [
-            ...rows,
-            { ...rows[5]!, id: 30000, name: CALLER + 'gate-linux-lane-01 / mutation' },
-          ]);
-          break;
-        case 'a lane artifact under a name no plan gives':
-          edit(provider.ARTIFACTS, (rows) => [
-            ...rows,
-            { ...rows[5]!, id: 30000, name: 'gate-replay-linux-2-x' },
-          ]);
-          break;
-        // The producers are jobs of gate-run.yml, named under the job that calls it: the same jobs under another
-        // name are not the producers of the gate.
-        case 'a run whose producers are jobs of the entry itself':
-          edit(provider.JOBS, (rows) => rows.map((row) => ({ ...row, name: row.name.slice(CALLER.length) })));
-          break;
-        case 'a run whose producers are under another calling job':
-          edit(provider.JOBS, (rows) =>
-            rows.map((row) => ({ ...row, name: 'other / ' + row.name.slice(CALLER.length) })),
-          );
-          break;
-        case 'a run whose Cucumber producers alone are jobs of the entry itself':
-          edit(provider.JOBS, (rows) =>
-            rows.map((row) =>
-              row.name.startsWith(CALLER + 'gate-linux-cucumber-')
-                ? { ...row, name: row.name.slice(CALLER.length) }
-                : row,
-            ),
-          );
-          break;
-        case 'no plan':
-          plan = null;
-          break;
-        case 'an empty plan':
-          plan = '[]';
-          break;
-        case 'a plan that skips a lane':
-          plan = '[1,3]';
-          break;
-        case 'a plan that does not start at the first lane':
-          plan = '[2,3]';
-          break;
-        case 'a plan that is no list':
-          plan = '16';
-          break;
-        case 'a plan longer than a matrix':
-          plan = lanesUpTo(257);
-          break;
-        default:
-          throw new Error(situation);
-      }
-      const { result, reports } = runReader(this, dir, provider, plan);
-      const lane = (kind: string, number: number) => join(reports, kind + '-shards', String(number));
-      if (accepted) {
-        assert.equal(result.status, 0, result.stderr);
-        for (let number = 1; number <= downloaded; number++) {
-          assert.ok(existsSync(join(lane('mutation', number), 'mutation-inventory.json')));
-          assert.ok(existsSync(join(lane('replay', number), 'replay.json')));
-        }
-        assert.ok(!existsSync(lane('mutation', downloaded + 1)));
-        assert.ok(!existsSync(lane('replay', downloaded + 1)));
-        assert.ok(existsSync(join(reports, 'cucumber-shards', '2', 'cucumber.ndjson')));
-      } else {
-        assert.notEqual(result.status, 0);
-        // Refused before any download: no archive was asked for, and no lot was written.
-        assert.ok(!readFileSync(provider.CALLS, 'utf8').includes('/zip'));
-        assert.ok(!existsSync(join(reports, 'mutation-shards')));
-        assert.ok(!existsSync(join(reports, 'replay-shards')));
-        assert.ok(!existsSync(join(reports, 'cucumber-shards')));
-      }
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+/** What a run of the fixture holds that its own plan does not, or the other way round, by the situation. */
+type Situation = {
+  jobs?: (rows: Row[]) => Row[];
+  artifacts?: (rows: Row[]) => Row[];
+  plan?: string | null;
+  units?: string;
+  /** How many producers of each kind it chooses; none when it refuses. */
+  chosen?: Record<keyof typeof RUN, number>;
+};
+const plan = (jobs: Record<string, unknown>) =>
+  JSON.stringify({ jobs: { suite: RUN.cucumber, first: RUN.first, lanes: RUN.lane, ...jobs } });
+const without = (kind: string, number: number) => (rows: Row[]) =>
+  rows.filter(({ name }) => !of(kind, number)(name));
+const added = (name: string) => (rows: Row[]) => [...rows, { ...rows[5]!, id: 30000, name }];
+const renamed = (rename: (name: string) => string) => (rows: Row[]) =>
+  rows.map((row) => ({ ...row, name: rename(row.name) }));
+const noUnit = (rows: Row[]) => without('unit', 2)(without('unit', 1)(rows));
+const SITUATIONS: Record<string, Situation> = {
+  'the plan the run followed': { chosen: RUN },
+  'a run that started fewer lanes, the plan being its lanes': {
+    jobs: without('lane', 16),
+    artifacts: without('lane', 16),
+    plan: plan({ lanes: 15 }),
+    chosen: { ...RUN, lane: 15 },
   },
-);
+  'a run whose lanes left nothing': {
+    // GitHub reports the matrix that did not start as one job, whose name keeps the expression of its number.
+    jobs: (rows) => [
+      ...noUnit(rows),
+      {
+        ...rows[5]!,
+        id: 30000,
+        name: CALLER + 'gate-linux-unit-${{ matrix.unit }}',
+        conclusion: 'skipped',
+        steps: [],
+      },
+    ],
+    artifacts: noUnit,
+    units: '[]',
+    chosen: { ...RUN, unit: 0 },
+  },
+  'a plan of fewer lanes than the run started': { plan: plan({ lanes: 15 }) },
+  'a plan of more lanes than the run started': { plan: plan({ lanes: 17 }) },
+  'a plan of fewer Cucumber shards than the run started': { plan: plan({ suite: 1 }) },
+  'a plan of fewer parts of the first run than the run started': { plan: plan({ first: 2 }) },
+  'fewer units announced than the run started': { units: '[1]' },
+  'more units announced than the run started': { units: '[1,2,3]' },
+  'no unit announced by a run that started two': { units: '[]' },
+  'units announced that skip one': { units: '[2]' },
+  'units announced that are no list': { units: '2' },
+  'more units announced than a matrix holds': { units: upTo(257) },
+  'an artifact of a lane outside the plan, without its job': {
+    jobs: without('lane', 16),
+    plan: plan({ lanes: 15 }),
+  },
+  'a job of a lane outside the plan, without its artifact': {
+    artifacts: without('lane', 16),
+    plan: plan({ lanes: 15 }),
+  },
+  'a job under a number no plan gives': { jobs: added(producer('lane', '01')) },
+  'an artifact under a number no plan gives': { artifacts: added('gate-unit-linux-2-x') },
+  'a planned producer that GitHub skipped': {
+    jobs: (rows) => rows.map((row) => (of('lane', 16)(row.name) ? { ...row, conclusion: 'skipped' } : row)),
+  },
+  'an artifact that is expired': {
+    artifacts: (rows) => rows.map((row) => (of('lane', 16)(row.name) ? { ...row, expired: true } : row)),
+  },
+  // The producers are jobs of gate-run.yml, named under the job that calls it: the same jobs under another name are
+  // not the producers of the gate.
+  'a run whose producers are jobs of the entry itself': {
+    jobs: renamed((name) => name.slice(CALLER.length)),
+  },
+  'a run whose producers are under another calling job': {
+    jobs: renamed((name) => 'other / ' + name.slice(CALLER.length)),
+  },
+  'a run whose Cucumber producers alone are jobs of the entry itself': {
+    jobs: renamed((name) =>
+      name.startsWith(CALLER + 'gate-linux-cucumber-') ? name.slice(CALLER.length) : name,
+    ),
+  },
+  'no plan': { plan: null },
+  'a plan without lanes': { plan: plan({ lanes: 0 }) },
+  'a plan whose lanes are a list': { plan: plan({ lanes: [1, 2] }) },
+  'a plan of a lane and a half': { plan: plan({ lanes: 1.5 }) },
+  'a plan that does not count the first run': { plan: '{"jobs":{"suite":2,"lanes":16}}' },
+  'a plan larger than a matrix': { plan: plan({ lanes: 257 }) },
+};
+
+/**
+ * The run of the fixture holds the jobs and the artifacts of two Cucumber shards, three parts of the first run,
+ * sixteen lanes and two units (features/steps/hosted-download.ts). The judge reads them with the plan it derived,
+ * written where `hosted-gate plan` leaves it, and the units the job before it announced.
+ */
+Then('the judge chooses the producers of its own plan alone, for {string}', function (situation: string) {
+  const { jobs, artifacts, plan: own = plan({}), units = '[1,2]', chosen } = SITUATIONS[situation]!;
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'gate-plan-download-')));
+  try {
+    const provider = providerFixture(dir);
+    const edit = (file: string, change: (rows: Row[]) => Row[] = (rows) => rows) =>
+      writeFileSync(file, JSON.stringify(change(JSON.parse(readFileSync(file, 'utf8')) as Row[])));
+    edit(provider.JOBS, jobs);
+    edit(provider.ARTIFACTS, artifacts);
+    const read = runReader(this, dir, provider, own, ['judge', units]);
+    if (chosen === undefined) assert.notEqual(read.result.status, 0);
+    else assert.equal(read.result.status, 0, read.result.stderr);
+    const expected = Object.entries(chosen ?? {}).flatMap(([kind, count]) =>
+      Array.from(
+        { length: count },
+        (_, i) => `gate-${kind}-linux-${kind === 'lane' && i === 0 ? 1 : 2}-${i + 1}`,
+      ),
+    );
+    assert.deepEqual(read.chosen(), chosen === undefined ? null : expected);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+Then('the choice of the artifacts to read refuses {string}', function (words: string) {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'gate-plan-words-')));
+  try {
+    const read = runReader(this, dir, providerFixture(dir), plan({}), words === '' ? [] : words.split(' '));
+    assert.equal(read.result.status, 1);
+    assert.match(read.result.stderr, /^expected first, lanes or judge <units>$/m);
+    assert.equal(read.chosen(), null);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 Then(
   'the Gate reader sees {string} for {string} and {string} its evidence',
@@ -181,13 +214,14 @@ Then(
       const read = (file: string): Evidence[] => JSON.parse(readFileSync(file, 'utf8'));
       const jobs = read(provider.JOBS);
       const artifacts = read(provider.ARTIFACTS);
-      const planned = (row: Evidence) => row.name.includes('cucumber') || ofLane(1)(row.name);
+      const planned = ({ name }: Evidence) =>
+        ['cucumber', 'first', 'lane', 'unit'].some((k) => of(k, 1)(name));
       writeFileSync(provider.JOBS, JSON.stringify(jobs.filter(planned)));
       writeFileSync(provider.ARTIFACTS, JSON.stringify(artifacts.filter(planned)));
       const key = source === 'run artifacts' ? 'artifacts' : 'jobs';
       const attempt = source === 'historical jobs' ? 1 : 2;
-      const mutationReader = source === 'current mutation lane jobs';
-      const targetName = CALLER + 'gate-linux-lane-1 / ' + (mutationReader ? 'mutation' : 'replay');
+      const cutting = source === 'current jobs of the lanes';
+      const targetName = producer('lane', 1);
       const rows =
         key === 'artifacts'
           ? read(provider.ARTIFACTS)
@@ -249,8 +283,7 @@ Then(
           };
           break;
         case 'an omitted outside-plan entry':
-          rows[100]!.name =
-            key === 'jobs' ? CALLER + 'gate-linux-lane-2 / mutation' : 'gate-mutation-linux-1-2';
+          rows[100]!.name = key === 'jobs' ? producer('lane', 2) : 'gate-lane-linux-1-2';
           pages.pop(); // The outside-plan entry occupied the missing last page.
           break;
         case 'a missing total':
@@ -282,11 +315,16 @@ Then(
           ...(unsettled === null ? {} : { unsettled: { [scope]: unsettled } }),
         }),
       );
-      const { result, reports } = mutationReader
-        ? runReader(this, dir, provider, null, 1)
-        : runReader(this, dir, provider, '[1]');
+      const read1 = JSON.stringify({ jobs: { suite: 1, first: 1, lanes: 1 } });
+      const { result, chosen } = runReader(
+        this,
+        dir,
+        provider,
+        read1,
+        cutting ? ['lanes'] : ['judge', '[1]'],
+      );
       // An inconsistent collection or a pending expected producer is read at most four times. A terminal
-      // failure is refused immediately; neither the terminal nor the exhausted outcome starts a download.
+      // failure is refused immediately; neither the terminal nor the exhausted outcome chooses an artifact.
       const fourth = outcome.endsWith(' on the fourth read');
       assert.equal(
         existsSync(provider.PAUSES) ? readFileSync(provider.PAUSES, 'utf8') : '',
@@ -294,19 +332,11 @@ Then(
         result.stderr,
       );
       assert.equal(readFileSync(provider.PAGES + '.' + scope, 'utf8'), fourth ? '4' : '1');
-      if (outcome.startsWith('downloads')) {
-        assert.equal(result.status, 0, result.stderr);
-        assert.ok(existsSync(join(reports, 'mutation-shards/1/mutation-inventory.json')));
-        assert.equal(existsSync(join(reports, 'replay-shards/1/replay.json')), !mutationReader);
-        if (mutationReader) {
-          const selected = artifacts.filter((row) => row.name === 'gate-mutation-linux-2-1');
-          assert.equal(selected.length, 1, 'the fixture must name one artifact for lane 1, attempt 2');
-          const downloaded = readFileSync(provider.CALLS, 'utf8')
-            .trimEnd()
-            .split('\n')
-            .flatMap((line) => (JSON.parse(line) as string[]).filter((arg) => arg.endsWith('/zip')));
-          assert.deepEqual(downloaded, [`repos/fixture/repo/actions/artifacts/${selected[0]!.id}/zip`]);
-        }
+      const names = chosen();
+      if (outcome.startsWith('chooses')) {
+        const lane = 'gate-lane-linux-1-1';
+        const all = ['gate-cucumber-linux-2-1', 'gate-first-linux-2-1', lane, 'gate-unit-linux-2-1'];
+        assert.deepEqual(names, cutting ? [lane] : all, result.stderr);
       } else {
         assert.notEqual(result.status, 0, source + ': ' + situation);
         if (situation === 'a producer still in progress on every read') {
@@ -317,9 +347,7 @@ Then(
         } else {
           assert.match(result.stderr, new RegExp('(invalid pages for |incomplete or invalid )' + key));
         }
-        assert.ok(!readFileSync(provider.CALLS, 'utf8').includes('/zip'));
-        for (const kind of ['cucumber', 'mutation', 'replay'])
-          assert.ok(!existsSync(join(reports, kind + '-shards')));
+        assert.equal(names, null);
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -327,11 +355,8 @@ Then(
   },
 );
 
-/**
- * `report-files.mjs announce` in an admitted hosted run under `dir`: each call writes `text` as the plan of the lanes
- * (none when null) and runs the announce with a fresh output.
- */
-function announcer(dir: string, admit: (root: string) => NodeJS.ProcessEnv) {
+/** `report-files.mjs` in an admitted hosted run under `dir`, with the reports of that run and a fresh output. */
+function reportFiles(dir: string, admit: (root: string) => NodeJS.ProcessEnv) {
   const root = join(dir, 'runtime');
   mkdirSync(root);
   writeFileSync(
@@ -342,40 +367,118 @@ function announcer(dir: string, admit: (root: string) => NodeJS.ProcessEnv) {
   const reports = join(admitted.ARCHITECT_OS_RUN_DIR!, 'reports');
   mkdirSync(reports, { recursive: true });
   const output = join(dir, 'output');
-  const announce = (text: string | null) => {
+  const run = (command: string) => {
     rmSync(output, { force: true });
-    rmSync(join(reports, 'mutation-lanes.json'), { force: true });
-    if (text !== null) writeFileSync(join(reports, 'mutation-lanes.json'), text);
-    return spawnSync(process.execPath, [join(ROOT, 'tools/test-gate/report-files.mjs'), 'announce'], {
+    return spawnSync(process.execPath, [join(ROOT, 'tools/test-gate/report-files.mjs'), command], {
       cwd: dir,
       encoding: 'utf8',
       env: { ...admitted, PATH: process.env['PATH'], GITHUB_OUTPUT: output },
     });
   };
-  return { announce, output };
+  return { run, reports, output };
 }
 
-Then(
-  'the plan job announces the lanes {string} to its matrix and refuses {string}',
-  function (lanes: string, refused: string) {
-    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'gate-plan-announce-')));
-    try {
-      const { announce, output } = announcer(dir, (root) => this.admitFixture(root));
-      const accepted = announce(lanes + '\n');
-      assert.equal(accepted.status, 0, accepted.stderr);
-      assert.equal(readFileSync(output, 'utf8'), 'lanes=' + lanes + '\n');
-      for (const text of [
-        ...refused.split(' | ').map((value) => value + '\n'),
-        lanes,
-        lanes + '\nx=1\n',
-        null,
-      ]) {
-        const broken = announce(text);
-        assert.notEqual(broken.status, 0, String(text));
-        assert.ok(!existsSync(output), String(text));
-      }
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
+Then('the announcement {string} gives the matrices {string}', function (jobs: string, given: string) {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'gate-plan-announce-')));
+  try {
+    const { run, reports, output } = reportFiles(dir, (root) => this.admitFixture(root));
+    const lists = jobs.split(', ').map((one) => one.split('=') as [string, string]);
+    if (jobs !== '')
+      writeFileSync(join(reports, 'gate-jobs.json'), JSON.stringify(Object.fromEntries(lists)));
+    const announced = run('announce');
+    if (given === 'nothing') {
+      assert.notEqual(announced.status, 0);
+      assert.ok(!existsSync(output));
+    } else {
+      assert.equal(announced.status, 0, announced.stderr);
+      assert.equal(readFileSync(output, 'utf8'), given.split(', ').join('\n') + '\n');
     }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+const HEAD = 'a'.repeat(40);
+/** What the download can leave that is not what the producers uploaded, by the name of the fault. */
+const LEFT: Record<string, { fault: (reports: string) => void; refusal: RegExp }> = {
+  'a file that is missing': {
+    fault: (reports) => rmSync(join(reports, 'downloads/gate-lane-linux-2-2/found.json')),
+    refusal: /GATE_DOWNLOAD_INCOMPLETE : gate-lane-linux-2-2 found\.json/,
   },
-);
+  'an artifact that is missing': {
+    fault: (reports) => rmSync(join(reports, 'downloads/gate-lane-linux-2-2'), { recursive: true }),
+    refusal: /GATE_DOWNLOAD_INCOMPLETE : gate-lane-linux-2-2 head/,
+  },
+  'a symbolic link': {
+    fault: (reports) => {
+      const file = join(reports, 'downloads/gate-lane-linux-2-2/found.json');
+      rmSync(file);
+      symlinkSync(join(reports, 'downloads.json'), file);
+    },
+    refusal: /GATE_DOWNLOAD_INCOMPLETE : gate-lane-linux-2-2 found\.json/,
+  },
+  'a file with a second name': {
+    fault: (reports) =>
+      linkSync(join(reports, 'downloads/gate-lane-linux-2-2/found.json'), join(reports, 'other')),
+    refusal: /GATE_DOWNLOAD_INCOMPLETE : gate-lane-linux-2-2 found\.json/,
+  },
+  'the files of another commit': {
+    fault: (reports) =>
+      writeFileSync(join(reports, 'downloads/gate-lane-linux-2-2/head'), 'b'.repeat(40) + '\n'),
+    refusal: /GATE_DOWNLOAD_HEAD : gate-lane-linux-2-2/,
+  },
+  'files already in their place': {
+    fault: (reports) => mkdirSync(join(reports, 'lanes/2'), { recursive: true }),
+    refusal: /GATE_DOWNLOAD_TWICE : lanes\/2/,
+  },
+};
+/** The lanes of a run as fetch-ci-artifacts.sh lists them and as actions/download-artifact leaves them. */
+function downloaded(reports: string, count: number): void {
+  const artifacts = Array.from({ length: count }, (_, i) => ({
+    id: i + 1,
+    name: `gate-lane-linux-2-${i + 1}`,
+  }));
+  const listed = artifacts.map(({ name }, i) => ({
+    name,
+    target: `lanes/${i + 1}`,
+    files: ['head', 'found.json', 'timings.json'],
+  }));
+  writeFileSync(join(reports, 'downloads.json'), JSON.stringify({ head: HEAD, artifacts: listed }));
+  download(artifacts, artifacts.map(({ id }) => id).join(','), join(reports, 'downloads'));
+}
+
+Then('the files of {int} lane(s) go where the gate reads them', function (count: number) {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'gate-place-')));
+  try {
+    const { run, reports } = reportFiles(dir, (root) => this.admitFixture(root));
+    downloaded(reports, count);
+    const placed = run('place');
+    assert.equal(placed.status, 0, placed.stderr);
+    assert.deepEqual(readdirSync(reports), ['lanes']);
+    for (let lane = 1; lane <= count; lane++) {
+      assert.deepEqual(readdirSync(join(reports, `lanes/${lane}`)), ['found.json', 'head', 'timings.json']);
+      assert.equal(
+        readFileSync(join(reports, `lanes/${lane}/found.json`), 'utf8'),
+        `gate-lane-linux-2-${lane}`,
+      );
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+Then('a download that left {} is refused before any file moves', function (fault: string) {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'gate-place-')));
+  try {
+    const { run, reports } = reportFiles(dir, (root) => this.admitFixture(root));
+    downloaded(reports, 2);
+    LEFT[fault]!.fault(reports);
+    const refused = run('place');
+    assert.notEqual(refused.status, 0);
+    assert.match(refused.stderr, LEFT[fault]!.refusal);
+    assert.ok(existsSync(join(reports, 'downloads/gate-lane-linux-2-1/found.json')));
+    assert.ok(!existsSync(join(reports, 'lanes/1')));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

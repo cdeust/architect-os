@@ -55,6 +55,7 @@ const WorkflowSchema = z.object({
         uses: z.string().optional(),
         with: z.record(z.string(), z.unknown()).optional(),
         'runs-on': z.unknown().optional(),
+        'timeout-minutes': z.unknown().optional(),
         steps: z.array(StepSchema).optional(),
       })
       .refine((job) => (job.uses === undefined) !== (job.steps === undefined))
@@ -71,14 +72,16 @@ interface Loaded {
 const PINNED = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.\/-]+@[0-9a-f]{40}$/;
 
 /**
- * How each entry of the gate calls the file that holds its jobs (docs/infrastructure.md, "The receipt of the gate").
- * Since the second time of three (docs/design/journal/218.md): the file of the default branch, whatever the commit the run
- * judges holds under that name, so a pull request cannot change what the gate runs by editing its copy. The one
- * reference of a workflow by a branch name: a commit SHA there would name a file that no later merge could change, and
- * GitHub admits no `refs/heads/` prefix in this place ("Reuse workflows", docs.github.com, read on 9 December 2026).
- * The first time (docs/design/journal/206.md) called `./.github/workflows/gate-run.yml`, the copy of the judged commit.
+ * How each entry of the gate calls the file that holds its jobs (docs/infrastructure.md, "The receipt of the gate"):
+ * the copy of the judged commit, for the time of the pull request that changes the commands of the gate
+ * (docs/design/journal/427.md). The file of the default branch runs commands that commit no longer holds, and the
+ * resolver merges nothing on the receipt of another file than the default branch's: the owner merges that pull request.
+ * The next one names the default branch again, `cdeust/architect-os/.github/workflows/gate-run.yml@main`
+ * (docs/design/journal/218.md), so that a pull request cannot change what the gate runs by editing its copy: a commit
+ * SHA there would name a file that no later merge could change, and GitHub admits no `refs/heads/` prefix in this place
+ * ("Reuse workflows", docs.github.com, read on 9 December 2026).
  */
-export const GATE_RUN_CALL = 'cdeust/architect-os/.github/workflows/gate-run.yml@main';
+export const GATE_RUN_CALL = './.github/workflows/gate-run.yml';
 
 /**
  * How gate-run.yml calls the lane: the file of its own commit, which is the default branch's when it is called there.
@@ -473,8 +476,192 @@ function assertSign(doc: Workflow, text: string): void {
   );
 }
 
-/** The jobs of gate-run.yml that judge: every job but `sign`. */
-const JUDGING = ['gate-linux', 'gate-linux-cucumber', 'gate-linux-lane', 'gate-linux-plan', 'gate-macos'];
+/** What each job of gate-run.yml that judges waits for: every job but `sign`. */
+const WAITS: Record<string, string | string[] | undefined> = {
+  'gate-linux': [
+    'gate-linux-plan',
+    'gate-linux-cucumber',
+    'gate-linux-first',
+    'gate-linux-evidence',
+    'gate-linux-lane',
+    'gate-linux-units',
+    'gate-linux-unit',
+  ],
+  'gate-linux-cucumber': 'gate-linux-plan',
+  'gate-linux-evidence': ['gate-linux-plan', 'gate-linux-first'],
+  'gate-linux-first': 'gate-linux-plan',
+  'gate-linux-lane': ['gate-linux-plan', 'gate-linux-evidence'],
+  'gate-linux-plan': undefined,
+  'gate-linux-unit': ['gate-linux-plan', 'gate-linux-evidence', 'gate-linux-units'],
+  'gate-linux-units': ['gate-linux-plan', 'gate-linux-evidence', 'gate-linux-lane'],
+  'gate-macos': undefined,
+};
+const JUDGING = Object.keys(WAITS);
+const output = (job: string, name: string) => `needs.${job}.outputs.${name}`;
+/** The artifacts of the three jobs that hand the others what to work from, by their numbers. */
+const HANDED = ['gate-linux-plan', 'gate-linux-evidence', 'gate-linux-units'].map(
+  (job) => `\${{ ${output(job, 'artifact')} }}`,
+);
+/** The divisions of the gate: the variable of each matrix, and the list it is, which the run itself derived. */
+const DIVISIONS: Record<string, { variable: string; list: string; called?: Record<string, unknown> }> = {
+  'gate-linux-cucumber': { variable: 'shard', list: output('gate-linux-plan', 'suite') },
+  'gate-linux-first': {
+    variable: 'part',
+    list: output('gate-linux-plan', 'first'),
+    called: { work: 'first', given: HANDED[0], left: 'first-run', minutes: 20 },
+  },
+  'gate-linux-lane': {
+    variable: 'lane',
+    list: output('gate-linux-plan', 'lanes'),
+    called: {
+      work: 'lane',
+      given: HANDED.slice(0, 2).join(','),
+      left: 'lanes/${{ matrix.lane }}',
+      minutes: 30,
+    },
+  },
+  'gate-linux-unit': {
+    variable: 'unit',
+    list: output('gate-linux-units', 'units'),
+    called: { work: 'unit', given: HANDED.join(','), left: 'units/${{ matrix.unit }}', minutes: 45 },
+  },
+};
+/** The limits of the jobs of gate-run.yml, in minutes, whose source is `jobLimits` of tools/test-gate/hosted-work.json. */
+const LIMITS: Record<string, number> = {
+  'gate-linux': 15,
+  'gate-linux-cucumber': 20,
+  'gate-linux-evidence': 15,
+  'gate-linux-plan': 10,
+  'gate-linux-units': 15,
+  'gate-macos': 60,
+};
+/** The condition of the units: a matrix holds one job at least, so a run whose looks left nothing starts none. */
+const SOME_UNIT = "${{ needs.gate-linux-units.outputs.units != '[]' }}";
+const ADMITTED = 'sh tools/runtime/gate-job.sh -- ';
+const HOSTED = ADMITTED + 'node --import tsx tools/test-gate/src/hosted.ts ';
+const CHOOSE = ADMITTED + 'sh tools/test-gate/fetch-ci-artifacts.sh ';
+const FILES = ADMITTED + 'node tools/test-gate/report-files.mjs ';
+const DOWNLOAD = /^actions\/download-artifact@/;
+const UPLOAD = /^actions\/upload-artifact@/;
+
+/**
+ * The steps of a job after its installation, as the feature of the gate reads them: the command of a step, or
+ * `download <what>` and `upload <what>` for the two actions.
+ */
+function work(job: Workflow['jobs'][string] | undefined): string[] {
+  const all = job?.steps ?? [];
+  const installed = all.findIndex(({ run }) => run === ADMITTED + 'npm ci --ignore-scripts');
+  return all.slice(installed + 1).map(({ uses, run, with: given = {} }) => {
+    if (DOWNLOAD.test(uses ?? '')) {
+      // What a job works from goes where the gate reads it; what it chose waits for `place`.
+      const chosen = given['artifact-ids'] === '${{ steps.producers.outputs.ids }}';
+      assert.deepEqual(
+        given,
+        chosen
+          ? {
+              'artifact-ids': '${{ steps.producers.outputs.ids }}',
+              path: '${{ steps.producers.outputs.path }}',
+            }
+          : {
+              'artifact-ids': given['artifact-ids'],
+              path: '${{ steps.tree.outputs.reports }}',
+              'merge-multiple': true,
+            },
+        'a download that is not by the numbers of its artifacts, in the reports of the job',
+      );
+      return 'download ' + given['artifact-ids'];
+    }
+    if (UPLOAD.test(uses ?? '')) return 'upload ' + given['name'] + ' ' + given['path'];
+    return run ?? '';
+  });
+}
+
+/** The steps of the three jobs that hand the others what to work from, after their installation. */
+function assertHandingJobs(doc: Workflow): void {
+  const uploaded = (name: string, file: string) => [
+    FILES + 'publish',
+    `upload gate-${name}-linux-\${{ github.run_attempt }} \${{ steps.exports.outputs.reports }}/${file}`,
+  ];
+  const chosen = (asks: string) => [
+    CHOOSE + asks,
+    'download ${{ steps.producers.outputs.ids }}',
+    FILES + 'place',
+  ];
+  const expected: Record<string, string[]> = {
+    'gate-linux-plan': [HOSTED + 'plan', FILES + 'announce', ...uploaded('plan', 'mutation-plan.json')],
+    'gate-linux-evidence': [
+      FILES + 'publish',
+      'download ' + HANDED[0],
+      ...chosen('first'),
+      HOSTED + 'evidence',
+      ...uploaded('evidence', 'first-run.json'),
+    ],
+    'gate-linux-units': [
+      FILES + 'publish',
+      'download ' + HANDED.slice(0, 2).join(','),
+      ...chosen('lanes'),
+      HOSTED + 'units',
+      FILES + 'announce',
+      ...uploaded('units', 'mutant-units.json'),
+    ],
+  };
+  const announced: Record<string, string[]> = {
+    'gate-linux-plan': ['suite', 'first', 'lanes'],
+    'gate-linux-units': ['units'],
+  };
+  for (const [id, commands] of Object.entries(expected)) {
+    const job = doc.jobs[id];
+    assert.equal(job?.if, undefined, `the job ${id} has a condition`);
+    assert.equal(job?.['runs-on'], 'ubuntu-24.04', `the job ${id} does not run on ubuntu-24.04`);
+    assert.deepEqual(work(job), commands, `the job ${id} does something else than its part`);
+    for (const step of job?.steps ?? [])
+      assert.equal(step.if, undefined, `a step of the job ${id} has a condition`);
+    assert.deepEqual(
+      job?.outputs,
+      Object.fromEntries([
+        ...(announced[id] ?? []).map((name) => [name, `\${{ steps.jobs.outputs.${name} }}`]),
+        ['artifact', '${{ steps.upload.outputs.artifact-id }}'],
+      ]),
+      `the job ${id} does not output what its steps wrote`,
+    );
+    const named = (name: string) => (job?.steps ?? []).filter((step) => step.id === name);
+    assert.deepEqual(
+      named('jobs').map(({ run }) => run),
+      id in announced ? [FILES + 'announce'] : [],
+      `the step jobs of ${id} does not announce its lists`,
+    );
+    assert.equal(named('upload').length, 1, `the job ${id} has not one step upload`);
+  }
+}
+
+/** Each division is a matrix over a list the run derived, never a list of the workflow. */
+function assertDivisions(doc: Workflow): void {
+  for (const [id, { variable, list, called }] of Object.entries(DIVISIONS)) {
+    const job = doc.jobs[id];
+    assert.deepEqual(
+      job?.strategy,
+      { 'fail-fast': false, matrix: { [variable]: `\${{ fromJSON(${list}) }}` } },
+      `the matrix of ${id} is not the list the run derived`,
+    );
+    assert.equal(job?.if, id === 'gate-linux-unit' ? SOME_UNIT : undefined, `the condition of ${id}`);
+    if (called === undefined) continue;
+    assert.equal(job?.uses, GATE_LANE_CALL, `the job ${id} does not call gate-lane.yml`);
+    assert.deepEqual(
+      job?.with,
+      { ...called, number: `\${{ matrix.${variable} }}` },
+      `the job ${id} does not give gate-lane.yml its part`,
+    );
+  }
+  const shard = doc.jobs['gate-linux-cucumber']?.steps.find(({ run }) =>
+    /cucumber-js --shard/.test(run ?? ''),
+  );
+  assert.equal(shard?.env?.['AOS_SHARD'], '${{ matrix.shard }}', 'a shard does not read its number');
+  assert.equal(shard?.env?.['AOS_SHARDS'], '${{ strategy.job-total }}', 'a shard does not read their count');
+  assert.ok(
+    shard?.run?.includes('--shard "$AOS_SHARD/$AOS_SHARDS"'),
+    'a shard plays another part of the suite',
+  );
+}
 
 function assertGate(text: string, file: string): void {
   if (file !== GATE_RUN) return assertGateEntry(text, file);
@@ -498,76 +685,21 @@ function assertGate(text: string, file: string): void {
   assert.deepEqual(
     Object.keys(doc.jobs).sort(),
     [...JUDGING, 'sign'],
-    `the jobs of ${file} are not the five jobs of the gate and the job that signs its receipt`,
+    `the jobs of ${file} are not the jobs of the gate and the job that signs its receipt`,
   );
   assertSign(doc, text);
-  const judge = doc.jobs['gate-linux'];
-  assert.deepEqual(
-    judge?.needs,
-    ['gate-linux-cucumber', 'gate-linux-plan', 'gate-linux-lane'],
-    'the judge does not need the shards, the plan and the lanes',
-  );
-  // The plan job announces the lanes; nothing may skip it, and nothing may let it fail unseen.
-  const plan = doc.jobs['gate-linux-plan'];
-  const announced = '${{ needs.gate-linux-plan.outputs.lanes }}';
-  assert.equal(plan?.if, undefined, 'the plan job has a condition');
-  assert.equal(plan?.needs, undefined, 'the plan job needs another job');
-  assert.equal(plan?.['runs-on'], 'ubuntu-24.04', 'the plan job does not run on ubuntu-24.04');
-  assert.deepEqual(
-    plan?.outputs,
-    { lanes: '${{ steps.plan.outputs.lanes }}' },
-    'the plan job does not output the lanes of its step plan',
-  );
-  // No job and no step may fail unseen; the attestation of the receipt may only in the form of a receipt observed,
-  // which the tree no longer holds (`attestationIsolated`, which counts every occurrence of the key in the file).
-  const planSteps = plan?.steps ?? [];
-  assert.equal(planSteps.at(-1)?.id, 'plan', 'the last step of the plan job is not the step plan');
-  assert.equal(
-    planSteps.at(-2)?.run,
-    'sh tools/runtime/gate-job.sh -- node --import tsx tools/test-gate/src/hosted.ts lanes',
-    'the plan job does not derive the plan before it announces it',
-  );
-  assert.equal(
-    planSteps.at(-1)?.run,
-    'sh tools/runtime/gate-job.sh -- node tools/test-gate/report-files.mjs announce',
-    'the step plan does not announce the lanes',
-  );
-  for (const step of planSteps) assert.equal(step.if, undefined, 'a step of the plan job has a condition');
-  assert.equal(
-    planSteps.filter(({ id }) => id === 'plan').length,
-    1,
-    'the plan job has more than one step plan',
-  );
+  for (const [id, needs] of Object.entries(WAITS))
+    assert.deepEqual(doc.jobs[id]?.needs, needs, `the job ${id} waits for other jobs`);
+  for (const [id, job] of Object.entries(doc.jobs))
+    if (JUDGING.includes(id))
+      assert.equal(job['timeout-minutes'], LIMITS[id], `the job ${id} has another time limit`);
+  assertDispatchGuarded(doc, file);
+  assertHandingJobs(doc);
   // No expression is written into a command: what a job announces reaches a step through its environment.
   for (const job of Object.values(doc.jobs))
     for (const { run } of job.steps)
       assert.ok(!(run ?? '').includes('${{'), `${file}: expression in a command`);
-  assert.deepEqual(
-    doc.jobs['gate-linux-cucumber']?.strategy,
-    {
-      'fail-fast': false,
-      matrix: { shard: [1, 2] },
-    },
-    'the shards are not a matrix of two',
-  );
-  const lane = doc.jobs['gate-linux-lane'];
-  // The lanes are the plan, never a list of the workflow: no lane starts that the plan does not hold.
-  assert.equal(lane?.needs, 'gate-linux-plan', 'the lanes do not need the plan job alone');
-  assert.equal(lane?.if, undefined, 'the lanes have a condition');
-  assert.deepEqual(
-    lane?.strategy,
-    {
-      'fail-fast': false,
-      matrix: { lane: '${{ fromJSON(needs.gate-linux-plan.outputs.lanes) }}' },
-    },
-    'the matrix of the lanes is not the list the plan announces',
-  );
-  assert.equal(lane?.uses, './.github/workflows/gate-lane.yml', 'the lanes do not call gate-lane.yml');
-  assert.deepEqual(
-    lane?.with,
-    { lane: '${{ matrix.lane }}' },
-    'the lanes do not give gate-lane.yml their lane',
-  );
+  assertDivisions(doc);
   assert.equal(doc.jobs['gate-linux']?.if, '${{ always() }}', 'the judge does not always run');
   const linuxSteps = doc.jobs['gate-linux']?.steps ?? [];
   assert.equal(linuxSteps[0]?.id, 'admission', 'the first step of the judge is not the admission');
@@ -579,44 +711,76 @@ function assertGate(text: string, file: string): void {
   assert.deepEqual(
     linuxSteps[0]?.env,
     {
-      CUCUMBER_RESULT: '${{ needs.gate-linux-cucumber.result }}',
       PLAN_RESULT: '${{ needs.gate-linux-plan.result }}',
+      CUCUMBER_RESULT: '${{ needs.gate-linux-cucumber.result }}',
+      FIRST_RESULT: '${{ needs.gate-linux-first.result }}',
+      EVIDENCE_RESULT: '${{ needs.gate-linux-evidence.result }}',
       LANES_RESULT: '${{ needs.gate-linux-lane.result }}',
+      UNITS_RESULT: '${{ needs.gate-linux-units.result }}',
+      UNIT_RESULT: '${{ needs.gate-linux-unit.result }}',
+      UNITS: '${{ needs.gate-linux-units.outputs.units }}',
     },
-    'the admission does not read the results of the shards, the plan and the lanes',
+    'the admission does not read the result of every job it waits for',
   );
   assert.equal(
     linuxSteps[0]?.run,
-    'test "$CUCUMBER_RESULT" = success && test "$PLAN_RESULT" = success && test "$LANES_RESULT" = success',
-    'the admission does not require the success of the shards, the plan and the lanes',
+    [
+      'for result in "$PLAN_RESULT" "$CUCUMBER_RESULT" "$FIRST_RESULT" "$EVIDENCE_RESULT" "$LANES_RESULT" "$UNITS_RESULT"; do',
+      '  test "$result" = success',
+      'done',
+      'case "$UNIT_RESULT $UNITS" in',
+      "  'success '*|'skipped []') ;;",
+      '  *) exit 1 ;;',
+      'esac',
+      '',
+    ].join('\n'),
+    'the admission does not require the success of every job it waits for',
   );
   assert.equal(linuxSteps[0]?.if, undefined, 'the admission has a condition');
   // The judge derives the plan from its own checkout before it downloads, and judges on that plan alone.
-  const hosted = 'sh tools/runtime/gate-job.sh -- node --import tsx tools/test-gate/src/hosted.ts ';
-  const at = (name: string) => linuxSteps.findIndex((step) => step.name === name);
-  const derive = at('Derive the mutation plan again from this checkout');
-  const fetch = at('Fetch reports from the effective producer jobs');
-  const collect = at('Verify and collect independent replay lots');
-  const verdict = at('Gate');
-  assert.ok(
-    0 < derive && derive < fetch && fetch < collect && collect < verdict,
-    `${file}: order of the judge`,
+  const commands = work(doc.jobs['gate-linux']);
+  const parts = [
+    HOSTED + 'plan',
+    FILES + 'announce',
+    CHOOSE + 'judge "$AOS_ANNOUNCED_UNITS"',
+    'download ${{ steps.producers.outputs.ids }}',
+    FILES + 'place',
+  ];
+  assert.deepEqual(
+    commands.slice(0, parts.length),
+    parts,
+    'the judge does not derive the plan, then download by it',
   );
-  assert.equal(linuxSteps[derive]?.run, hosted + 'lanes', 'the judge does not derive the plan again');
+  const collect = linuxSteps.findIndex(({ run }) => /hosted\.ts collect/.test(run ?? ''));
   assert.equal(
     linuxSteps[collect]?.run,
-    hosted + 'collect "$AOS_ANNOUNCED_LANES"',
-    'the judge does not collect against the announced plan',
+    HOSTED +
+      'collect "$AOS_ANNOUNCED_SUITE" "$AOS_ANNOUNCED_FIRST" "$AOS_ANNOUNCED_LANES" "$AOS_ANNOUNCED_UNITS"',
+    'the judge does not collect against what the jobs before it announced',
   );
-  assert.equal(
-    linuxSteps[collect]?.env?.['AOS_ANNOUNCED_LANES'],
+  const { AOS_GATE_CONTEXT_SHA: _, ...announced } = linuxSteps[collect]?.env ?? {};
+  assert.deepEqual(
     announced,
-    'the judge does not read the announced plan from the plan job',
+    {
+      AOS_ANNOUNCED_SUITE: `\${{ ${output('gate-linux-plan', 'suite')} }}`,
+      AOS_ANNOUNCED_FIRST: `\${{ ${output('gate-linux-plan', 'first')} }}`,
+      AOS_ANNOUNCED_LANES: `\${{ ${output('gate-linux-plan', 'lanes')} }}`,
+      AOS_ANNOUNCED_UNITS: `\${{ ${output('gate-linux-units', 'units')} }}`,
+    },
+    'the judge does not read what was announced from the jobs that announced it',
   );
-  for (const index of [derive, fetch, collect, verdict])
-    assert.equal(linuxSteps[index]?.if, undefined, 'a step of the judge has a condition');
+  const verdict = linuxSteps.findIndex((step) => step.name === 'Gate');
+  assert.ok(0 < collect && collect < verdict, `${file}: order of the judge`);
+  // The parts of the suite are counted by the plan this job derived.
   assert.equal(
-    linuxSteps.filter(({ run }) => (run ?? '').startsWith(hosted)).length,
+    linuxSteps[verdict]?.env?.['AOS_CUCUMBER_SHARDS'],
+    '${{ steps.jobs.outputs.suite }}',
+    'the judge does not count the shards of its own plan',
+  );
+  for (const step of linuxSteps.slice(1, verdict + 1))
+    assert.equal(step.if, undefined, 'a step of the judge has a condition');
+  assert.equal(
+    linuxSteps.filter(({ run }) => (run ?? '').startsWith(HOSTED)).length,
     2,
     'the judge runs hosted.ts for more than deriving and collecting',
   );
@@ -625,17 +789,12 @@ function assertGate(text: string, file: string): void {
     '$' + "{{ always() && steps.admission.outcome == 'success' && steps.exports.outcome == 'success' }}",
     'the reports are uploaded on another condition',
   );
-  assertDispatchGuarded(doc, file);
   for (const [id, job] of Object.entries(doc.jobs)) {
     if (id !== 'sign') assert.equal(job.permissions, undefined, `the job ${id} sets its own permissions`);
     assert.equal(job.secrets, undefined, `the job ${id} receives secrets`);
     assert.equal(
       job.name,
-      id === 'gate-linux-cucumber'
-        ? id + '-${{ matrix.shard }}'
-        : id === 'gate-linux-lane'
-          ? id + '-${{ matrix.lane }}'
-          : id,
+      DIVISIONS[id] === undefined ? id : `${id}-\${{ matrix.${DIVISIONS[id].variable} }}`,
       `the job ${id} has another name`,
     );
   }
@@ -647,71 +806,132 @@ function assertGate(text: string, file: string): void {
   }
 }
 
+/** The inputs of gate-lane.yml, all required: what the job does, its number, and what it reads, leaves and may take. */
+const PART_INPUTS = { work: 'string', number: 'number', given: 'string', left: 'string', minutes: 'number' };
+
 export function assertGateLane(text: string): void {
   const doc = workflow(text);
-  assert.deepEqual(doc.on, { workflow_call: { inputs: { lane: { type: 'number', required: true } } } });
-  // The steps that derive the plan, and the download that names the producers.
-  const planned = Object.values(doc.jobs).flatMap((job) =>
-    job.steps.filter(({ run }) =>
-      /tools\/test-gate\/(src\/hosted\.ts|fetch-ci-artifacts\.sh)/.test(run ?? ''),
-    ),
+  assert.deepEqual(
+    doc.on,
+    {
+      workflow_call: {
+        inputs: Object.fromEntries(
+          Object.entries(PART_INPUTS).map(([name, type]) => [name, { type, required: true }]),
+        ),
+      },
+    },
+    'gate-lane.yml takes other inputs',
   );
-  assert.equal(planned.length, 3, 'the lane derives its plan or downloads in another number of steps');
   assert.deepEqual(
     doc.permissions,
     { contents: 'read', actions: 'read' },
     'the permissions of gate-lane.yml are not contents: read and actions: read',
   );
-  assert.ok(!text.includes('secrets.'), 'gate-lane.yml must not use a secret');
-  assert.deepEqual(Object.keys(doc.jobs).sort(), ['mutation', 'replay']);
-  assert.equal(doc.jobs['mutation']?.needs, undefined);
-  assert.equal(doc.jobs['replay']?.needs, 'mutation');
+  assert.ok(
+    !text.includes('secrets.') && !text.includes('github.token'),
+    'gate-lane.yml must not use a secret',
+  );
+  assert.deepEqual(Object.keys(doc.jobs), ['work']);
   assertPinned(text, 'gate-lane.yml');
   assertNpmCiSafe(text);
   assertCheckoutWithoutCredentials(text);
-  for (const [id, job] of Object.entries(doc.jobs)) {
-    assert.equal(job.permissions, undefined, `the job ${id} sets its own permissions`);
-    assert.equal(job.secrets, undefined, `the job ${id} receives secrets`);
-    assert.equal(job.name, id);
-    assert.equal(job['runs-on'], 'ubuntu-24.04');
-    for (const step of job.steps) {
-      assert.ok(!('cache' in (step.with ?? {})));
-      if (step.uses?.startsWith('actions/checkout@')) assert.equal(step.with?.['fetch-depth'], 2);
-    }
+  const job = doc.jobs['work']!;
+  assert.equal(job.permissions, undefined, 'the job work sets its own permissions');
+  assert.equal(job.secrets, undefined, 'the job work receives secrets');
+  assert.equal(job.name, 'work');
+  assert.equal(job.needs, undefined);
+  assert.equal(job['runs-on'], 'ubuntu-24.04');
+  assert.equal(
+    job['timeout-minutes'],
+    '${{ inputs.minutes }}',
+    'the job work does not take the limit it is given',
+  );
+  for (const step of job.steps) {
+    assert.ok(!('cache' in (step.with ?? {})));
+    assert.ok(!(step.run ?? '').includes('${{'), 'gate-lane.yml: expression in a command');
+    if (step.uses?.startsWith('actions/checkout@')) assert.equal(step.with?.['fetch-depth'], 2);
   }
+  const guarded = '/usr/bin/python3 -I tools/test-gate/with-tree-lock.py';
+  assert.deepEqual(
+    work(job),
+    [
+      FILES + 'publish',
+      'download ${{ inputs.given }}',
+      [
+        `${ADMITTED}${guarded} exec bash -e -o pipefail <<'ADMITTED'`,
+        `${guarded} candidate npm exec --no -- tsc -b`,
+        'node --import tsx tools/test-gate/src/hosted.ts "$AOS_WORK" "$AOS_NUMBER"',
+        'if [ "$AOS_WORK" = first ]; then',
+        `  AOS_FIRST_RUN=1 ${guarded} candidate npm exec --no -- stryker run`,
+        'fi',
+        'git rev-parse --verify HEAD > "$ARCHITECT_OS_RUN_DIR/reports/$AOS_LEFT/head"',
+        'ADMITTED',
+        '',
+      ].join('\n'),
+      FILES + 'publish',
+      'upload gate-${{ inputs.work }}-linux-${{ github.run_attempt }}-${{ inputs.number }} ${{ steps.exports.outputs.reports }}/${{ inputs.left }}/',
+    ],
+    'the job work does something else than its part',
+  );
+  assert.deepEqual(
+    job.steps.map((step) => step.if).filter((condition) => condition !== undefined),
+    ["always() && steps.runtime.outcome == 'success'"],
+    'a step of the job work has a condition',
+  );
+  const { AOS_GATE_CONTEXT_SHA: _, ...given } =
+    job.steps.find(({ run }) => /hosted\.ts/.test(run ?? ''))?.env ?? {};
+  assert.deepEqual(
+    given,
+    {
+      AOS_WORK: '${{ inputs.work }}',
+      AOS_NUMBER: '${{ inputs.number }}',
+      AOS_LEFT: '${{ inputs.left }}',
+    },
+    'the job work does not read its part from its inputs',
+  );
 }
 
 Then('it satisfies the native lane workflow rules', function () {
   assertGateLane(text(this));
 });
 
-/** The parts of gate-lane.yml a fault below edits: the inputs of its call, and its jobs. */
+/** The parts of gate-lane.yml a fault below edits: the inputs of its call, and its job. */
 type Lane = {
   on: { workflow_call: { inputs: Record<string, Record<string, unknown>> } };
-  jobs: Record<'mutation' | 'replay', { needs?: string; steps: { name: string }[] }>;
+  jobs: { work: { 'timeout-minutes'?: unknown; steps: { name: string; run?: string; if?: string }[] } };
 };
+const DOES = 'Do this part of the work';
+const stepNamed = ({ jobs }: Lane, name: string) => jobs.work.steps.find((step) => step.name === name)!;
 
 /** Each fault of a copy of gate-lane.yml, by the name the scenario gives it, and the edit that makes it. */
 const LANE_FAULTS: Record<string, (doc: Lane) => void> = {
-  'an input besides its lane': ({ on }) => {
+  'one more input': ({ on }) => {
     on.workflow_call.inputs['scope'] = { type: 'string', required: false, default: 'diff' };
   },
-  'a lane its caller may omit': ({ on }) => {
-    on.workflow_call.inputs['lane']!['required'] = false;
+  'a number its caller may omit': ({ on }) => {
+    on.workflow_call.inputs['number']!['required'] = false;
   },
-  'a lane that is not a number': ({ on }) => {
-    on.workflow_call.inputs['lane']!['type'] = 'string';
+  'a number that is a text': ({ on }) => {
+    on.workflow_call.inputs['number']!['type'] = 'string';
   },
-  'an inventory besides its producer': ({ jobs }) => {
-    const producer = jobs.mutation.steps.find(({ name }) => name === 'Run mutation producer');
-    assert.ok(producer);
-    jobs.mutation.steps.push({ ...producer });
+  'its work done twice': ({ jobs }) => {
+    jobs.work.steps.push({ ...jobs.work.steps.find(({ name }) => name === DOES)! });
   },
-  'a replay without its download': ({ jobs }) => {
-    jobs.replay.steps = jobs.replay.steps.filter(({ name }) => name !== 'Fetch the mutation report');
+  'no download of what it works from': ({ jobs }) => {
+    jobs.work.steps = jobs.work.steps.filter(({ name }) => name !== 'Download what this job works from');
   },
-  'a replay that waits for no producer': ({ jobs }) => {
-    delete jobs.replay.needs;
+  'no time limit': ({ jobs }) => {
+    delete jobs.work['timeout-minutes'];
+  },
+  'a limit of its own': ({ jobs }) => {
+    jobs.work['timeout-minutes'] = 360;
+  },
+  'a condition on its work': (doc) => {
+    stepNamed(doc, DOES).if = "github.event_name == 'push'";
+  },
+  'no commit in what it leaves': (doc) => {
+    const step = stepNamed(doc, DOES);
+    step.run = step.run!.replace(/^git rev-parse .+\n/m, '');
   },
 };
 
@@ -889,123 +1109,148 @@ Then('Gate jobs reject explicit secrets and permissions', function () {
   }
 });
 
+/** Each edit of gate-run.yml that starts, skips or judges another division than the plan derives, and its refusal. */
+const DIVISION_FAULTS: [string, string, RegExp][] = [
+  [
+    'lane: ${{ fromJSON(needs.gate-linux-plan.outputs.lanes) }}',
+    'lane: [1, 2, 3]',
+    /^the matrix of gate-linux-lane is not the list the run derived$/,
+  ],
+  [
+    'shard: ${{ fromJSON(needs.gate-linux-plan.outputs.suite) }}',
+    'shard: [1, 2]',
+    /^the matrix of gate-linux-cucumber is not the list the run derived$/,
+  ],
+  [
+    'part: ${{ fromJSON(needs.gate-linux-plan.outputs.first) }}',
+    "part: ${{ fromJSON('[1]') }}",
+    /^the matrix of gate-linux-first is not the list the run derived$/,
+  ],
+  [
+    'unit: ${{ fromJSON(needs.gate-linux-units.outputs.units) }}',
+    'unit: ${{ fromJSON(needs.gate-linux-plan.outputs.lanes) }}',
+    /^the matrix of gate-linux-unit is not the list the run derived$/,
+  ],
+  [SOME_UNIT, "${{ github.event_name == 'push' }}", /^the condition of gate-linux-unit$/],
+  ['AOS_SHARDS: ${{ strategy.job-total }}', "AOS_SHARDS: '2'", /^a shard does not read their count$/],
+  ['--shard "$AOS_SHARD/$AOS_SHARDS"', '--shard "$AOS_SHARD/2"', /^a shard plays another part of the suite$/],
+  [
+    '    needs: [gate-linux-plan, gate-linux-evidence]\n',
+    '    needs: gate-linux-plan\n',
+    /^the job gate-linux-lane waits for other jobs$/,
+  ],
+  ['      - gate-linux-unit\n    if:', '    if:', /^the job gate-linux waits for other jobs$/],
+  [
+    '"$LANES_RESULT" "$UNITS_RESULT"; do',
+    '"$LANES_RESULT"; do',
+    /^the admission does not require the success/,
+  ],
+  ["'skipped []') ;;", "'skipped '*) ;;", /^the admission does not require the success/],
+  [
+    'PLAN_RESULT: ${{ needs.gate-linux-plan.result }}',
+    'PLAN_RESULT: success',
+    /^the admission does not read the result of every job/,
+  ],
+  [
+    'UNIT_RESULT: ${{ needs.gate-linux-unit.result }}',
+    'UNIT_RESULT: ${{ needs.gate-linux-units.result }}',
+    /^the admission does not read the result of every job/,
+  ],
+  [
+    '"$AOS_ANNOUNCED_LANES" "$AOS_ANNOUNCED_UNITS"',
+    '"$AOS_ANNOUNCED_LANES" "[]"',
+    /^the judge does not collect/,
+  ],
+  [
+    '"$AOS_ANNOUNCED_LANES" "$AOS_ANNOUNCED_UNITS"',
+    '"${{ needs.gate-linux-plan.outputs.lanes }}" "$AOS_ANNOUNCED_UNITS"',
+    /: expression in a command$/,
+  ],
+  [
+    'AOS_ANNOUNCED_LANES: ${{ needs.gate-linux-plan.outputs.lanes }}',
+    "AOS_ANNOUNCED_LANES: '[1]'",
+    /^the judge does not read what was announced from the jobs/,
+  ],
+  [
+    'AOS_CUCUMBER_SHARDS: ${{ steps.jobs.outputs.suite }}',
+    'AOS_CUCUMBER_SHARDS: ${{ needs.gate-linux-plan.outputs.suite }}',
+    /^the judge does not count the shards of its own plan$/,
+  ],
+  [
+    '      lanes: ${{ steps.jobs.outputs.lanes }}',
+    "      lanes: '[1]'",
+    /^the job gate-linux-plan does not output what its steps wrote$/,
+  ],
+  [
+    'node tools/test-gate/report-files.mjs announce',
+    'echo "lanes=[1]" >> "$GITHUB_OUTPUT"',
+    /^the job gate-linux-plan does something else than its part$/,
+  ],
+  [
+    'fetch-ci-artifacts.sh first',
+    'fetch-ci-artifacts.sh lanes',
+    /^the job gate-linux-evidence does something else than its part$/,
+  ],
+  [
+    '    if: ${{ always() }}',
+    "    if: ${{ needs.gate-linux-plan.result == 'success' }}",
+    /^the judge does not always run$/,
+  ],
+  [
+    '    name: gate-linux-plan\n',
+    '    name: gate-linux-plan\n    continue-on-error: true\n',
+    / must not let a job or a step fail unseen$/,
+  ],
+  [
+    '    name: gate-linux-plan\n',
+    "    name: gate-linux-plan\n    if: github.event_name == 'push'\n",
+    /^the job gate-linux-plan has a condition$/,
+  ],
+  [
+    '      minutes: 45\n',
+    '      minutes: 360\n',
+    /^the job gate-linux-unit does not give gate-lane.yml its part$/,
+  ],
+  ['    timeout-minutes: 20\n', '', /^the job gate-linux-cucumber has another time limit$/],
+];
+
 Then('a gate workflow that starts or judges lanes outside the plan it derives is rejected', function () {
   const original = text(this);
   const file = stored<Loaded>(this, 'workflow').path.split('/').at(-1) as string;
   assertGate(original, file);
-  const edits: [string, string, RegExp][] = [
-    [
-      'lane: ${{ fromJSON(needs.gate-linux-plan.outputs.lanes) }}',
-      'lane: [1, 2, 3]',
-      /^the matrix of the lanes is not the list the plan announces$/,
-    ],
-    [
-      'lane: ${{ fromJSON(needs.gate-linux-plan.outputs.lanes) }}',
-      "lane: ${{ fromJSON('[1]') }}",
-      /^the matrix of the lanes is not the list the plan announces$/,
-    ],
-    ['    needs: gate-linux-plan\n', '', /^the lanes do not need the plan job alone$/],
-    [
-      'needs: [gate-linux-cucumber, gate-linux-plan, gate-linux-lane]',
-      'needs: [gate-linux-cucumber, gate-linux-lane]',
-      /^the judge does not need the shards, the plan and the lanes$/,
-    ],
-    [
-      ' && test "$PLAN_RESULT" = success',
-      '',
-      /^the admission does not require the success of the shards, the plan and the lanes$/,
-    ],
-    [
-      ' && test "$LANES_RESULT" = success',
-      '',
-      /^the admission does not require the success of the shards, the plan and the lanes$/,
-    ],
-    [
-      'test "$PLAN_RESULT" = success',
-      'test "$PLAN_RESULT" != failure',
-      /^the admission does not require the success of the shards, the plan and the lanes$/,
-    ],
-    [
-      'PLAN_RESULT: ${{ needs.gate-linux-plan.result }}',
-      'PLAN_RESULT: success',
-      /^the admission does not read the results of the shards, the plan and the lanes$/,
-    ],
-    [
-      'LANES_RESULT: ${{ needs.gate-linux-lane.result }}',
-      'LANES_RESULT: ${{ needs.gate-linux-plan.result }}',
-      /^the admission does not read the results of the shards, the plan and the lanes$/,
-    ],
-    [
-      'hosted.ts collect "$AOS_ANNOUNCED_LANES"',
-      'hosted.ts collect',
-      /^the judge does not collect against the announced plan$/,
-    ],
-    [
-      'hosted.ts collect "$AOS_ANNOUNCED_LANES"',
-      'hosted.ts collect "${{ needs.gate-linux-plan.outputs.lanes }}"',
-      /: expression in a command$/,
-    ],
-    [
-      'AOS_ANNOUNCED_LANES: ${{ needs.gate-linux-plan.outputs.lanes }}',
-      "AOS_ANNOUNCED_LANES: '[1]'",
-      /^the judge does not read the announced plan from the plan job$/,
-    ],
-    [
-      '      lanes: ${{ steps.plan.outputs.lanes }}',
-      "      lanes: '[1]'",
-      /^the plan job does not output the lanes of its step plan$/,
-    ],
-    [
-      'node tools/test-gate/report-files.mjs announce',
-      'echo "lanes=[1]" >> "$GITHUB_OUTPUT"',
-      /^the step plan does not announce the lanes$/,
-    ],
-    [
-      '    if: ${{ always() }}',
-      "    if: ${{ needs.gate-linux-plan.result == 'success' }}",
-      /^the judge does not always run$/,
-    ],
-    [
-      '    name: gate-linux-plan\n',
-      '    name: gate-linux-plan\n    continue-on-error: true\n',
-      / must not let a job or a step fail unseen$/,
-    ],
-    [
-      '    name: gate-linux-plan\n',
-      "    name: gate-linux-plan\n    if: github.event_name == 'push'\n",
-      /^the plan job has a condition$/,
-    ],
-    [
-      '      - name: Derive the mutation plan again from this checkout\n',
-      '      - name: Take the announced plan\n',
-      /: order of the judge$/,
-    ],
-  ];
   // Each edit is refused for its own reason: an edit refused for another reason proves nothing of the rule it breaks.
-  for (const [from, to, refusal] of edits) {
-    const edited = original.replace(from, to);
+  for (const [from, to, refusal] of DIVISION_FAULTS) {
+    const edited = original.replace(from, () => to);
     assert.notEqual(edited, original, from);
     assert.throws(() => assertGate(edited, file), refusedFor(refusal), from + ' -> ' + to);
   }
-  // The judge that derives its plan after the download would download what a producer announced.
-  const derive = original.slice(
-    original.indexOf('      - name: Derive the mutation plan again from this checkout'),
-    original.indexOf('      - name: Fetch reports from the effective producer jobs'),
+  // The judge that derives its plan after it chose what to download would read what a producer announced.
+  const from = original.indexOf('      - name: Derive the plan again from this checkout');
+  const derive = original.slice(from, original.indexOf('      - name: Choose the reports of every producer'));
+  assert.ok(derive.includes(HOSTED + 'plan'));
+  const after = '      - name: Bind the Gate plan';
+  const moved = original.replace(derive, '').replace(after, () => derive + after);
+  assert.throws(
+    () => assertGate(moved, file),
+    refusedFor(/^the judge does not derive the plan, then download by it$/),
   );
-  const moved = original
-    .replace(derive, '')
-    .replace('      - name: Bind the Gate plan', derive + '      - name: Bind the Gate plan');
-  assert.notEqual(moved, original);
-  assert.throws(() => assertGate(moved, file), refusedFor(/: order of the judge$/));
 });
 
 Then(
-  'its Linux admission step, given the results {string}, {string} and {string}, exits {string}',
-  function (cucumber: string, plan: string, lanes: string, outcome: string) {
+  'its Linux admission step, every job before the judge ending in success but for {string}, exits {string}',
+  function (others: string, outcome: string) {
     const step = workflow(text(this)).jobs['gate-linux']?.steps[0];
     assert.equal(step?.id, 'admission');
-    const result = spawnSync('/bin/sh', ['-e', '-c', step?.run as string], {
-      env: { PATH: '/usr/bin:/bin', CUCUMBER_RESULT: cucumber, PLAN_RESULT: plan, LANES_RESULT: lanes },
+    const results = Object.fromEntries(
+      Object.keys(step?.env ?? {}).map((name) => [name, name === 'UNITS' ? '[1,2]' : 'success']),
+    );
+    for (const one of others === '' ? [] : others.split(', ')) {
+      const [name, value] = one.split('=') as [string, string];
+      assert.ok(name in results, name);
+      results[name] = value;
+    }
+    const result = spawnSync('/bin/bash', ['-e', '-c', step?.run as string], {
+      env: { PATH: '/usr/bin:/bin', ...results },
       encoding: 'utf8',
     });
     assert.equal(result.status === 0 ? 'green' : 'red', outcome, result.stderr);
@@ -1277,7 +1522,10 @@ const ENTRY_BREAKS: Record<string, (yaml: string) => string> = {
     '    uses: someone/else/.github/workflows/gate-run.yml@main\n',
   ),
   // The first time (docs/design/journal/206.md): the copy of gate-run.yml the judged commit holds.
-  'that calls the copy of the commit it judges': first(CALL, '    uses: ./.github/workflows/gate-run.yml\n'),
+  'that calls the file of the default branch': first(
+    CALL,
+    '    uses: cdeust/architect-os/.github/workflows/gate-run.yml@main\n',
+  ),
   'that calls the file of another branch': first(
     CALL,
     '    uses: cdeust/architect-os/.github/workflows/gate-run.yml@feat/x\n',
@@ -1399,6 +1647,7 @@ for (const job of ${JSON.stringify(jobs)}) if (job.name === process.env.JOB) con
 );
 
 const WRITE_STEP = '      - name: Write the receipt\n';
+const SIGN_LIMIT = '    timeout-minutes: 10\n    permissions:\n      id-token: write\n';
 
 const ATTEST_STEP = '      - name: Attest the receipt\n';
 /** The keys that kept a failed attestation from the verdict of the gate while the receipt was observed. */
@@ -1490,8 +1739,8 @@ const RUN_BREAKS: Record<string, (yaml: string) => string> = {
     '        continue-on-error: true\n',
   ),
   'whose attestation has a time limit of its own': afterFirst(ATTEST_STEP, '        timeout-minutes: 5\n'),
-  'whose signing job has no time limit': first('    timeout-minutes: 10\n', ''),
-  'whose signing job waits an hour': first('    timeout-minutes: 10\n', '    timeout-minutes: 60\n'),
+  'whose signing job has no time limit': first(SIGN_LIMIT, SIGN_LIMIT.replace(/ {4}timeout.+\n/, '')),
+  'whose signing job waits an hour': first(SIGN_LIMIT, SIGN_LIMIT.replace('10', '60')),
   'whose attestation is named attest': afterFirst(ATTEST_STEP, '        id: attest\n'),
   'with the report of a failed attestation after it': (yaml) => yaml + REPORT_STEP,
   'with a step after the attestation': (yaml) => yaml + "\n      - run: 'true'\n",
@@ -2048,7 +2297,7 @@ Then('a disabled package installer with trailing whitespace is rejected', functi
 Then('the Linux package jobs use their shared host installer', function () {
   for (const [file, jobs] of Object.entries({
     'gate-run.yml': ['gate-linux-cucumber'],
-    'gate-lane.yml': ['mutation', 'replay'],
+    'gate-lane.yml': ['work'],
     'bench-sandbox.yml': ['bench'],
   })) {
     const doc = workflow(readFileSync(join(ROOT, '.github/workflows', file), 'utf8'));

@@ -9,7 +9,8 @@ Feature: the time a job of the CI may take finds a hang, and never holds back wo
     And none of them has a time limit of its own, nor a step with one
 
   Scenario: every other time limit is at least ten times the longest success measured
-    The gate's own limits are in replay-limit.feature and gate-concurrency.feature, and the loop's in loop-workflows.feature.
+    The gate's own limits are in workflows.feature, from the numbers of tools/test-gate/hosted-work.json, and the loop's in
+    loop-workflows.feature.
 
     When the jobs of every workflow file are read
     Then the limits of the jobs outside the gate and the loop, in minutes, hold these durations ten times:

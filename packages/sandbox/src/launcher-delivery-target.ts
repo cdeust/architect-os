@@ -57,6 +57,15 @@ function ciDeclarationSchema() {
   );
 }
 
+/** A family of jobs the run numbers itself. The suffix of a job whose name ends with its number is the empty text. */
+function plannedFamilySchema() {
+  return z.strictObject({
+    prefix: labelSchema(),
+    suffixes: z.array(z.string()).min(1).refine(different, 'the suffixes are all different'),
+    mayBeEmpty: z.literal(true).optional(),
+  });
+}
+
 /** The aggregate jobs of a CI, each with the jobs that produce what it waits for. */
 function ciDependenciesSchema() {
   const label = labelSchema();
@@ -71,12 +80,7 @@ function ciDependenciesSchema() {
           label,
           z.strictObject({
             producers: z.array(label).min(1).refine(different, 'the producers are all different'),
-            plannedProducers: z
-              .strictObject({
-                prefix: label,
-                suffixes: z.array(label).min(1).refine(different, 'the suffixes are all different'),
-              })
-              .optional(),
+            plannedProducers: z.array(plannedFamilySchema()).min(1).optional(),
             admissionStep: label,
           }),
         ]),
@@ -100,8 +104,8 @@ function aggregatesOverLeafJobs({ jobs, dependencies = {} }: CiDeclaration): boo
 /** Each planned prefix names its own family alone: no fixed job, no producer and no other prefix starts with it. */
 function plannedPrefixesDisjoint({ jobs, dependencies = {} }: CiDeclaration): boolean {
   const groups = Object.values(dependencies);
-  const prefixes = groups.flatMap(({ plannedProducers }) =>
-    plannedProducers ? [plannedProducers.prefix] : [],
+  const prefixes = groups.flatMap(({ plannedProducers = [] }) =>
+    plannedProducers.map(({ prefix }) => prefix),
   );
   const declarations = [...jobs, ...groups.flatMap(({ producers }) => producers), ...prefixes];
   // Each prefix matches its own declaration. A second match exhibits an intersection

@@ -12,6 +12,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- The hosted gate divides its work by its size ([journal 427](docs/design/journal/427.md)). The suite had two fixed shards and the mutation sixteen lanes at most, each of which played the whole suite before its first mutant; the gate would have turned red at 16,388 scenarios. A run now opens as many jobs of about 260 seconds as the measured work asks for. Stryker lists the mutants and says which scenarios run each; the gate runs every mutant itself, against the original code. The jobs are named `gate-linux-first-<n>`, `gate-linux-lane-<n>` and `gate-linux-unit-<n>`, and `plannedProducers` of a delivery target is a list of families.
 - The size of the work decides, not a number chosen beforehand, in what executes ([journal 427](docs/design/journal/427.md)). A refused Step is relaunched as long as a pass does better than the best before it, by counts the host holds. Claims, findings, facts, fresh inputs, errors kept, evidence, artifacts and operator settings have no maximum of ours; a session answers by pages, and the lists of the store are read by pages, `{items, next}`. The admission no longer asks for 32 GiB of free space.
 - No number somebody chose decides any more how much is done or said ([journal 426](docs/design/journal/426.md), with the inventory of every bound). An answer of Claude reaches the job that publishes it as a file, a long comment goes on in the next one, and a Plan, a contract or an observation of the code has the size its content needs. Lists of GitHub are read to their last page. A job that runs a session has no time limit but GitHub's six hours; every other limit is at least ten times the longest run measured.
 - An incident opens before Claude is waited for ([journal 423](docs/design/journal/423.md)). The thread gives the measure first, then what Claude answers, or why there is no answer.
@@ -21,6 +22,8 @@ All notable changes to this project are documented here. The format follows [Kee
 - The ruleset of `main` requires `aos-verdict`, the check the App `aos-verdict-cdeust` posts from the files of `main` once the gate is green with its receipt and the Claude review approves ([journal 419](docs/design/journal/419.md)). A merge by hand waits for it like the resolver. A pull request without a review, from a fork for example, no longer merges.
 
 ### Fixed
+
+- A package archive that stops answering no longer holds a hosted job until its time limit ([journal 427](docs/design/journal/427.md)). A run of the gate waited 360 minutes on one. A read of the archive is stopped after 240 seconds, three times the longest measured, and asked again, twice.
 
 - A hosted Build goes back when it is refused, and goes on when it was interrupted ([journal 427](docs/design/journal/427.md)). Its job played one pass: a refused review, a limit of the account or a lost machine ended the stage. It now plays passes as long as each does better, and a later attempt of the run takes up the interrupted session. The publisher derives every pass again before it delivers them, can run again without a new Build, and no longer stops because somebody merged into `main` meanwhile.
 
@@ -43,6 +46,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Removed
 
+- `test-gate inventory`, `inventory-check`, `inventory-project` and `replay`, `tools/test-gate/replay-limit.json`, `hosted-lanes.json`, `hosted-mutation-cost.json`, and `replay.limitMs` of `gate.json` ([journal 427](docs/design/journal/427.md)). `npx stryker run --mutate <file>` stays a tool of whoever writes scenarios and writes `reports/by-hand/mutation.json`, which the gate does not read.
 - The weekly full mutation pass (`mutation-full.yml`), its scope in the hosted gate, its throughput file, `test-gate debt compare` and its two Maintain detectors. None of its nine runs since 23 November 2026 gave a verdict, and its own estimate refused the last one (2,311 minutes against a target of 60, [run 50774538001](https://github.com/cdeust/architect-os/actions/runs/50774538001)). The gate of a pull request still mutates the lines a change rewrites and replays each verdict. A changed test that stops killing a mutant of an unchanged line is no longer seen ([journal 403](docs/design/journal/403.md)). `test-gate replay --shard`, `replay-collect` and the native shard commands, which no workflow called, are removed too.
 
 ### Changed

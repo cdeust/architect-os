@@ -23,7 +23,7 @@ case "$#:${1:-}" in
   1:first) kinds='["first"]' ;;
   1:lanes) kinds='["lane"]' ;;
   2:judge)
-    kinds='["cucumber", "first", "lane", "rest"]'
+    kinds='["cucumber", "first", "lane", "unit"]'
     units=$2
     ;;
   *)
@@ -40,7 +40,7 @@ plan_file=$(report mutation-plan.json)
 producers=$(jq -ce --argjson kinds "$kinds" --argjson units "$units" '
   def count($least): if type == "number" and floor == . and . >= $least and . <= 256 then . else error("plan absent or invalid") end;
   def judging: {suffix: " / work", files: ["head", "found.json", "timings.json"]};
-  ($units | if type == "array" and . == [range(1; length + 1)] then length else error("units invalid") end | count(0)) as $rests
+  ($units | if type == "array" and . == [range(1; length + 1)] then length else error("units invalid") end | count(0)) as $left
   | .jobs as {$suite, $first, $lanes}
   | {
       cucumber: {count: ($suite | count(1)), suffix: "", target: "cucumber-shards",
@@ -48,7 +48,7 @@ producers=$(jq -ce --argjson kinds "$kinds" --argjson units "$units" '
       first: {count: ($first | count(1)), suffix: " / work", target: "first-runs",
         files: ["head", "native.json", "times.json"]},
       lane: (judging + {count: ($lanes | count(1)), target: "lanes"}),
-      rest: (judging + {count: $rests, target: "units"})
+      unit: (judging + {count: $left, target: "units"})
     } as $all
   | [$kinds[] as $kind | $all[$kind] as $family | range(1; $family.count + 1) as $number | {
       $kind, $number,

@@ -50,13 +50,16 @@ Feature: GitHub workflows
     Then a copy of gate-lane.yml with "<fault>" is refused by the rules of the native lane
 
     Examples:
-      | fault                              |
-      | an input besides its lane          |
-      | a lane its caller may omit         |
-      | a lane that is not a number        |
-      | an inventory besides its producer  |
-      | a replay without its download      |
-      | a replay that waits for no producer |
+      | fault                             |
+      | one more input                    |
+      | a number its caller may omit      |
+      | a number that is a text           |
+      | its work done twice               |
+      | no download of what it works from |
+      | no time limit                     |
+      | a limit of its own                |
+      | a condition on its work           |
+      | no commit in what it leaves       |
 
   Scenario: gate-run.yml, which holds the jobs of the gate, follows the rules of the CI gate
     Given the committed workflow "gate-run.yml"
@@ -85,7 +88,7 @@ Feature: GitHub workflows
       | gate.yml      | that calls another file                                | the job gate of gate.yml does not call gate-run.yml                                      |
       | gate.yml      | that calls the file of another repository              | the job gate of gate.yml does not call gate-run.yml                                      |
       | gate.yml      | that calls another file of the default branch          | the job gate of gate.yml does not call gate-run.yml                                      |
-      | gate.yml      | that calls the copy of the commit it judges            | the job gate of gate.yml does not call gate-run.yml                                      |
+      | gate.yml      | that calls the file of the default branch              | the job gate of gate.yml does not call gate-run.yml                                      |
       | gate.yml      | that calls the file of another branch                  | the job gate of gate.yml does not call gate-run.yml                                      |
       | gate.yml      | that calls the file of one commit                      | the job gate of gate.yml does not call gate-run.yml                                      |
       | gate.yml      | that calls the file of a tag                           | the job gate of gate.yml does not call gate-run.yml                                      |
@@ -111,7 +114,7 @@ Feature: GitHub workflows
       | gate.yml      | whose Linux verdict has a second step                  | the job gate-linux of gate.yml does not repeat its verdict of the called gate            |
       | gate.yml      | whose Linux verdict may fail unseen                    | gate.yml must not let a job or a step fail unseen                                        |
       | gate-push.yml | that calls another file                                | the job gate of gate-push.yml does not call gate-run.yml                                 |
-      | gate-push.yml | that calls the copy of the commit it judges            | the job gate of gate-push.yml does not call gate-run.yml                                 |
+      | gate-push.yml | that calls the file of the default branch              | the job gate of gate-push.yml does not call gate-run.yml                                 |
       | gate-push.yml | whose Linux verdict is skipped with the call           | the job gate-linux of gate-push.yml does not always run                                  |
 
   Scenario Outline: the <check> verdict of <file> is <outcome> when the called job ended in "<result>", whatever the other did
@@ -145,7 +148,7 @@ Feature: GitHub workflows
       | that is also triggered by pull_request                                        | gate-run.yml is triggered by workflow_call alone                                                              |
       | that gives its caller an output                                               | gate-run.yml takes something from its caller, or gives it something                                           |
       | whose refusal of a dispatch reads an input                                    | gate-run.yml reads an input                                                                                   |
-      | without the job that signs the receipt                                        | the jobs of gate-run.yml are not the five jobs of the gate and the job that signs its receipt                 |
+      | without the job that signs the receipt                                        | the jobs of gate-run.yml are not the jobs of the gate and the job that signs its receipt                 |
       | where a job that judges may ask for the identity token                        | the identity token of the run is named outside the permissions of the job sign                                |
       | where every job may ask for the identity token                                | the permissions of gate-run.yml are not contents: read and actions: read                                      |
       | whose signing job holds one more right                                        | the job sign does not hold exactly the identity token of the run and the right to record an attestation       |
@@ -277,26 +280,26 @@ Feature: GitHub workflows
     Then a workflow with a checkout that keeps its credentials is rejected
 
   Scenario Outline: a copy of <file> whose job calls <called> is rejected
-    A job calls a workflow of a list closed by file: the jobs of the gate, as the default branch holds them, from the
-    two entries and from them alone; the lane, of the same commit, from those jobs and from them alone.
+    A job calls a workflow of a list closed by file: the jobs of the gate from the two entries and from them alone; the
+    lane, of the same commit, from those jobs and from them alone.
     Given the committed workflow "<file>"
     Then a copy of the workflow whose job calls "<called>" is rejected
 
     Examples:
       | file          | called                                                     |
       | gate.yml      | ./.github/workflows/other.yml                              |
-      | gate.yml      | ./.github/workflows/gate-run.yml                           |
+      | gate.yml      | cdeust/architect-os/.github/workflows/gate-run.yml@main    |
       | gate.yml      | ./.github/workflows/gate-lane.yml                          |
       | gate.yml      | cdeust/architect-os/.github/workflows/gate-run.yml@feat/x  |
       | gate.yml      | someone/else/.github/workflows/gate-run.yml@main           |
-      | gate-push.yml | ./.github/workflows/gate-run.yml                           |
+      | gate-push.yml | cdeust/architect-os/.github/workflows/gate-run.yml@main    |
       | gate-push.yml | ./.github/workflows/gate-lane.yml                          |
       | gate-run.yml  | ./.github/workflows/other.yml                              |
       | gate-run.yml  | ./.github/workflows/gate-run.yml                           |
       | gate-run.yml  | cdeust/architect-os/.github/workflows/gate-run.yml@main    |
       | gate-run.yml  | cdeust/architect-os/.github/workflows/gate-lane.yml@feat/x |
 
-  Scenario Outline: the lanes of <workflow> are the plan its plan job derives, and its judge derives that plan again
+  Scenario Outline: the divisions of <workflow> are those its own jobs derive, and its judge derives the plan again
     Given the committed workflow "<workflow>"
     Then a gate workflow that starts or judges lanes outside the plan it derives is rejected
 
@@ -304,23 +307,29 @@ Feature: GitHub workflows
       | workflow     |
       | gate-run.yml |
 
-  Scenario Outline: the Linux verdict of <workflow> is <outcome> at its admission when cucumber is <cucumber>, the plan <plan> and the lanes <lanes>
-    Given the committed workflow "<workflow>"
-    Then its Linux admission step, given the results "<cucumber>", "<plan>" and "<lanes>", exits "<outcome>"
+  Scenario Outline: the Linux verdict is <outcome> at its admission when every job before it succeeded but for "<others>"
+    The units alone may be skipped, and only when the job that cuts them announced none.
+    Given the committed workflow "gate-run.yml"
+    Then its Linux admission step, every job before the judge ending in success but for "<others>", exits "<outcome>"
 
     Examples:
-      | workflow     | cucumber | plan      | lanes     | outcome |
-      | gate-run.yml | success  | success   | success   | green   |
-      | gate-run.yml | success  | failure   | skipped   | red     |
-      | gate-run.yml | success  | cancelled | skipped   | red     |
-      | gate-run.yml | success  | skipped   | skipped   | red     |
-      | gate-run.yml | success  | cancelled | cancelled | red     |
-      | gate-run.yml | success  | success   | skipped   | red     |
-      | gate-run.yml | success  | success   | failure   | red     |
-      | gate-run.yml | success  | success   | cancelled | red     |
-      | gate-run.yml | success  | failure   | success   | red     |
-      | gate-run.yml | failure  | success   | success   | red     |
-      | gate-run.yml | success  |           |           | red     |
+      | others                                                                                         | outcome |
+      |                                                                                                | green   |
+      | UNIT_RESULT=skipped, UNITS=[]                                                                  | green   |
+      | UNIT_RESULT=skipped                                                                            | red     |
+      | UNIT_RESULT=skipped, UNITS=                                                                    | red     |
+      | UNIT_RESULT=failure                                                                            | red     |
+      | UNIT_RESULT=cancelled, UNITS=[]                                                                | red     |
+      | UNIT_RESULT=                                                                                   | red     |
+      | PLAN_RESULT=failure                                                                            | red     |
+      | PLAN_RESULT=cancelled, CUCUMBER_RESULT=skipped, FIRST_RESULT=skipped, EVIDENCE_RESULT=skipped, LANES_RESULT=skipped, UNITS_RESULT=skipped, UNIT_RESULT=skipped, UNITS= | red |
+      | CUCUMBER_RESULT=failure                                                                        | red     |
+      | FIRST_RESULT=failure                                                                           | red     |
+      | EVIDENCE_RESULT=cancelled                                                                      | red     |
+      | LANES_RESULT=failure                                                                           | red     |
+      | LANES_RESULT=skipped                                                                           | red     |
+      | UNITS_RESULT=failure                                                                           | red     |
+      | UNITS_RESULT=                                                                                  | red     |
 
   Scenario: every job of every workflow file runs on an image named with its version
     The files are found in their directory: a new workflow needs no row here to be judged.

@@ -66,9 +66,10 @@ export interface CiRequirement {
   jobs: string[];
   /**
    * Required aggregate jobs, their upstream jobs, and the first step which checks their results. `plannedProducers`
-   * names a family of upstream jobs whose number the run itself decides (the mutation lanes of the gate, planned from
-   * the commit): `<prefix><lane><suffix>` for the lanes 1 to n and each suffix. Its namespace is disjoint from every
-   * fixed name and other family. Delivery takes the lanes present in the run. The aggregate derives their plan again.
+   * names the families of upstream jobs whose number the run itself decides (the divisions of the gate, planned from
+   * the commit): `<prefix><number><suffix>` for the numbers 1 to n and each suffix. The namespace of a family is
+   * disjoint from every fixed name and from every other family. Delivery takes the jobs present in the run; the
+   * aggregate derives their plan again.
    */
   dependencies?: Record<string, JobDependency>;
   /** How many times a job left without a runner is run again. */
@@ -79,6 +80,13 @@ export interface CiRequirement {
 
 export interface JobDependency {
   producers: string[];
-  plannedProducers?: { prefix: string; suffixes: string[] };
+  plannedProducers?: PlannedFamily[];
   admissionStep: string;
+}
+
+export interface PlannedFamily {
+  prefix: string;
+  suffixes: string[];
+  /** Whether a green aggregate can have judged no job of it: a division whose work the run itself can find empty. */
+  mayBeEmpty?: true;
 }
