@@ -5,7 +5,7 @@ import { PassThrough } from 'node:stream';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { SbxInterrupted, type withSbxVm, type SbxPolicy, type SbxVm } from '../../src/sbx-vm.js';
 import type { BuildRequest } from '../../src/builder.js';
-import { PKG } from '../../src/code-tool.js';
+import { PKG } from '../../src/package-root.js';
 
 /** The pipes of one guest process, and what closes them once: the child the fixture VM hands to the builder. */
 interface Wire {

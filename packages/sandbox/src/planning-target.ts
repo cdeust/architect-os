@@ -3,7 +3,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { isAbsolute, join, resolve } from 'node:path';
-import { PKG } from './code-tool.js';
+import { PKG } from './package-root.js';
 import {
   parseDeliveryTarget,
   parseLauncherTargetForAdmission,

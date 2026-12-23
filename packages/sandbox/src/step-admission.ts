@@ -1,5 +1,4 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import {
@@ -9,6 +8,7 @@ import {
   type PlanApprovalReceipt,
 } from '@architect-os/contracts';
 import { tmpdir } from 'node:os';
+import { PKG } from './package-root.js';
 import { apartByIdentity } from './place-identity.js';
 import { authorityFloor } from './authority-floor.js';
 import { hostAuthority } from './account-home.js';
@@ -446,7 +446,7 @@ function apartOrUnreadable(place: string, worktree: string): boolean {
  * Le checkout dont ce module est lu : celui du lanceur de la commande qui lit un reçu (`npm run step`, `npm run deliver`
  * et `npm run specimens` lisent ce paquet du checkout qui les lance).
  */
-export const LAUNCHER_CHECKOUT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+export const LAUNCHER_CHECKOUT = resolve(PKG, '..', '..');
 
 /**
  * Only the designated host authority may supply a receipt. The CLI cannot override its root. The authority is judged

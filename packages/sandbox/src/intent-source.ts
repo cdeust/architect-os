@@ -1,5 +1,5 @@
 import { lstatSync, readFileSync } from 'node:fs';
-import { findPackageJSON } from 'node:module';
+import { PKG } from './package-root.js';
 import { dirname, join } from 'node:path';
 import {
   INTENT_MAX_BYTES,
@@ -16,8 +16,7 @@ const strict = (bytes: Buffer) => new TextDecoder('utf-8', { fatal: true, ignore
 
 // The two forms of journal §191, read from the launcher's own checkout like `models.json`: a broken file throws, and
 // the caller refuses by name. Plan reads both; Step reads the Plan form for the words of its report (journal, §287).
-const formPath = (name: string) =>
-  join(dirname(findPackageJSON(import.meta.url)!), '..', '..', 'tools', 'plan', name);
+const formPath = (name: string) => join(PKG, '..', '..', 'tools', 'plan', name);
 
 export const defaultIntentFormPath = () => formPath('intent-form.json');
 

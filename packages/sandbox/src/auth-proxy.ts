@@ -12,19 +12,16 @@ import {
 } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import type { AddressInfo } from 'node:net';
-import { answerBody } from './answer-body.js';
+import { errorBody } from './error-body.js';
 import { admittedBody, type RequestPolicy } from './request-policy.js';
 import {
   ERROR_BODY_BOUND,
   POLICY_REFUSAL,
-  errorTypeOf,
-  jsonFieldsOf,
-  modelOf,
   refusalLine,
   requestSecrets,
   upstreamReason,
-  type RequestSecrets,
 } from './upstream-reason.js';
+import { usageReader, type Usage } from './usage-reader.js';
 
 /**
  * Proxy d'authentification de l'outil 1a.0, natif, hors sandbox, sur 127.0.0.1. Seul détenteur de l'identifiant
@@ -135,7 +132,7 @@ export interface AuthProxy {
   close(): Promise<void>;
 }
 
-export interface UsageRecord {
+export interface UsageRecord extends Usage {
   at: string;
   status: number;
   /** The task and the granting call of the key, for the broker; none for the session of 1a.0. */
@@ -143,19 +140,12 @@ export interface UsageRecord {
   parent?: string;
   /** Chemin de la route relayée, sans requête. */
   route?: string;
-  /** `error.type` d'une réponse en erreur : un identifiant tel quel, tout autre texte borné et cité (`errorTypeOf`). */
-  error_type?: string;
   /** Le message de l'amont, borné et cité, pour le proxy de 1a.0 seulement (`UpstreamReason`, journal 284). */
   error_message?: string;
   /** Le nom de la forme d'identifiant qu'un message retenu portait, jamais son texte. */
   error_message_withheld?: string;
   /** Le `request-id` de la réponse de l'amont, s'il a la forme d'un identifiant. */
   request_id?: string;
-  model?: string;
-  input_tokens?: number;
-  output_tokens?: number;
-  cache_read_input_tokens?: number;
-  cache_creation_input_tokens?: number;
 }
 
 const HOP_BY_HOP = new Set([
@@ -257,52 +247,6 @@ function forwardHeaders(
   return out;
 }
 
-/**
- * Extrait modèle et tokens d'une réponse JSON ou SSE de l'API Messages ; jamais le contenu. Une réponse ou un événement
- * qui n'est pas du JSON, ou qui n'en a pas les champs (`jsonFieldsOf`), ne donne rien ; aucune erreur n'est avalée.
- */
-export function usageOf(
-  contentType: string,
-  body: string,
-  secrets: RequestSecrets,
-): Omit<UsageRecord, 'at' | 'status'> {
-  const pick = (u: Record<string, unknown> | undefined) => {
-    const out: Record<string, number> = {};
-    for (const key of [
-      'input_tokens',
-      'output_tokens',
-      'cache_read_input_tokens',
-      'cache_creation_input_tokens',
-    ])
-      if (typeof u?.[key] === 'number') out[key] = u[key] as number;
-    return out;
-  };
-  if (contentType.includes('text/event-stream')) {
-    let record: Omit<UsageRecord, 'at' | 'status'> = {};
-    for (const line of body.split('\n')) {
-      if (!line.startsWith('data:')) continue;
-      const event = jsonFieldsOf<{
-        type?: unknown;
-        message?: { model?: unknown; usage?: Record<string, unknown> };
-        usage?: Record<string, unknown>;
-      }>(line.slice(5));
-      if (event.type === 'message_start')
-        record = { ...record, ...modelOf(event.message?.model, secrets), ...pick(event.message?.usage) };
-      if (event.type === 'message_delta') record = { ...record, ...pick(event.usage) };
-    }
-    return record;
-  }
-  const json = jsonFieldsOf<{ model?: unknown; usage?: Record<string, unknown>; error?: { type?: unknown } }>(
-    body,
-  );
-  const errorType = errorTypeOf(json.error?.type, secrets);
-  return {
-    ...modelOf(json.model, secrets),
-    ...(errorType !== undefined ? { error_type: errorType } : {}),
-    ...pick(json.usage),
-  };
-}
-
 /** Ce que le relais d'une requête admise partage avec le proxy. */
 interface Forward {
   readonly upstream: URL;
@@ -350,33 +294,35 @@ function relay(
         const held = up.statusCode === 401 && renewable;
         if (!held) head();
         const status = up.statusCode ?? 0;
-        const body = answerBody(status);
+        // A faithful upstream reflects the credential sent, and the key presented or a part of it: none is kept.
+        const secrets = requestSecrets([token, presented]);
+        const usage = usageReader(String(up.headers['content-type']), secrets);
+        // The body of an error is kept to its bound, for its reason; of any other answer, only what it used is read.
+        const refused = status >= 400 ? errorBody() : undefined;
         up.on('data', (chunk: Buffer) => {
-          body.add(chunk);
+          (refused ?? usage).add(chunk);
           if (!held) res.write(chunk);
         });
         up.on('end', () => {
-          // A faithful upstream reflects the credential sent, and the key presented or a part of it: none is kept.
-          const secrets = requestSecrets([token, presented]);
-          const text = body.text();
+          if (refused) usage.add(refused.bytes());
           const record: UsageRecord = {
             at: new Date().toISOString(),
             status,
             ...grant,
             route: path.split('?')[0],
-            ...usageOf(String(up.headers['content-type']), body.bytes().toString('utf8'), secrets),
+            ...usage.end(),
             ...(relay.onRefusal !== undefined &&
-              status >= 400 &&
-              upstreamReason(text, up.headers['request-id'], secrets)),
+              refused !== undefined &&
+              upstreamReason(refused.text(), up.headers['request-id'], secrets)),
           };
           relay.log(record);
-          if (status >= 400) relay.onRefusal?.(record);
+          if (refused) relay.onRefusal?.(record);
           if (!held) return void res.end();
           // A 401 not read stays a 401, named: a 502 would read as passing, and be retried.
           const refusal = () =>
-            text === null
+            refused!.text() === null
               ? fail(res, 401, 'authentication_error', `upstream error body over ${ERROR_BODY_BOUND} bytes`)
-              : void head().end(body.bytes());
+              : void head().end(refused!.bytes());
           relay.credential(token).then((renewed) => {
             if (renewed.accessToken === token) return refusal();
             // The turn of the second send: no await from here to `ask`. The key and the relay, as they stand now.

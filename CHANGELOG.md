@@ -22,6 +22,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- The relay reads the usage of an answer as it passes and holds none of it: an answer longer than the longest string of Node no longer stops it, and a token count that is not a whole number from zero up is not written ([journal 432](docs/design/journal/432.md), issue 333). The checkout of the launcher is found from the package file, also from a build (issue 307).
 - The host reads each file a session cites once, by pieces of 64 KiB, whatever the number of citations ([journal 427](docs/design/journal/427.md)). It read and split the whole file again for each citation, so a session that cited one large file many times could hold the launcher.
 
 - A hosted Define can be repaired from its review, and a sound one is no longer refused for the word "minimal" ([journal 425](docs/design/journal/425.md)). The pinned Spec drafts a refused document again, twice at most, and the job had 24 turns where the first repair alone needs 32: it now has 60, and 90 minutes instead of 45.

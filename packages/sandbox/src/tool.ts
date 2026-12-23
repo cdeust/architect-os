@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { isStateLogTemplate, StateJournal } from './state-journal.js';
-import { findPackageJSON } from 'node:module';
-import { dirname, isAbsolute, join } from 'node:path';
+import { PKG } from './package-root.js';
+import { isAbsolute, join } from 'node:path';
 import type { ToolFile } from './builder.js';
 import { z } from 'zod';
 import type { AuthProxyOptions, CredentialSource, RelayOptions } from './auth-proxy.js';
@@ -58,7 +58,7 @@ export const usageJournal = (tool: ToolFile, runtimeRoot: string | undefined): S
   new StateJournal(
     runtimeRoot,
     // The package root, whether this module runs from its source or from its build.
-    loadTool(join(dirname(findPackageJSON(import.meta.url)!), tool)).authProxy.usageLog,
+    loadTool(join(PKG, tool)).authProxy.usageLog,
   );
 
 export const loadTool = (file: string): Tool =>

@@ -12,8 +12,8 @@
 // (https://github.blog/engineering/platform-security/behind-githubs-new-authentication-token-formats/).
 // `packages/sandbox/features/credential-shapes.feature` passe les mêmes copies et le même corpus par les deux lecteurs.
 import { readFileSync } from 'node:fs';
-import { findPackageJSON } from 'node:module';
-import { dirname, resolve } from 'node:path';
+import { PKG } from './package-root.js';
+import { resolve } from 'node:path';
 import { unseenCharacters } from '@architect-os/contracts';
 import { z } from 'zod';
 
@@ -56,8 +56,7 @@ export function parseCredentialShapes(raw: unknown): CredentialShape[] {
  * Le même package.json couvre src/ (tsx) et dist/src/ (sortie de tsc).
  */
 export function credentialShapesFile(): string {
-  const packageRoot = dirname(findPackageJSON(import.meta.url)!);
-  return resolve(packageRoot, '..', '..', '.github', 'claude-review', 'credential-shapes.json');
+  return resolve(PKG, '..', '..', '.github', 'claude-review', 'credential-shapes.json');
 }
 
 /**

@@ -147,7 +147,7 @@ function kept(text: string, bound: number, secrets: RequestSecrets): Kept {
 }
 
 /** The value of a JSON text; undefined for a text that is not JSON. */
-function jsonOf(text: string): unknown {
+export function jsonOf(text: string): unknown {
   let value: unknown;
   try {
     value = JSON.parse(text);
