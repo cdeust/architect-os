@@ -107,6 +107,27 @@ Feature: Deploy, status and rollback, one environment at a time (journal §422; 
       | the version before holds it too     | c1     | c2     |                            |
       | the live version passed the gate    | c2     | c1 c3  |                            |
 
+  Scenario Outline: a return decided about one version is not made from another: <case>
+    Given the github forge
+    And it holds the versions 1 to 3
+    And production was changed by "1 deploy, 2 deploy, 3 deploy"
+    And users are sent to the version <live>
+    When the run plans a rollback of production, leaving 3
+    Then <outcome>
+
+    Examples:
+      | case                         | live | outcome                                                            |
+      | it is still the live one     | 3    | it exits 0 with the plan "change 2 rollback, check 2"              |
+      | another return came before   | 2    | it exits 2, says "LIVE_CHANGED: v0.1.0-alpha.2" and changes nothing |
+
+  Scenario: two returns decided about the same version make one
+    Given the github forge
+    And it holds the versions 1 to 3
+    And production was changed by "1 deploy, 2 deploy, 3 deploy, 2 rollback"
+    And users are sent to the version 2
+    When the run applies "2 rollback", planned after 3 changes, for a rollback of production, leaving 3
+    Then it exits 2, says "LIVE_CHANGED: v0.1.0-alpha.2" and changes nothing
+
   Scenario: a breach is not weighed against a version GitHub no longer has
     Given the github forge
     And it holds the versions 1 to 2
@@ -458,6 +479,7 @@ Feature: Deploy, status and rollback, one environment at a time (journal §422; 
       | plan       | OPERATION               | destroy                                                                  | HOST_REFUSED: OPERATION               |
       | plan       | ENVIRONMENT             | everywhere                                                               | HOST_REFUSED: ENVIRONMENT             |
       | plan       | SUSPECT                 | main                                                                     | HOST_REFUSED: SUSPECT                 |
+      | plan       | FROM                    | latest                                                                   | HOST_REFUSED: FROM                    |
       | apply      | PLAN                    | {'changes':[],'since':0,'approvals':0} | HOST_REFUSED: PLAN                    |
       | apply      | PLAN                    | {'changes':[{'tag':'v0.1.0-alpha.1','reason':'deploy'}]}                 | HOST_REFUSED: PLAN                    |
       | apply      | PLAN                    | {'changes':[{'tag':'v0.1.0-alpha.1','reason':'deploy'}],'since':-1,'approvals':0} | HOST_REFUSED: PLAN                    |
@@ -469,10 +491,15 @@ Feature: Deploy, status and rollback, one environment at a time (journal §422; 
       | pl an      | SUSPECT                 |                                                                          | JOB_UNKNOWN                           |
       | app ly     | SUSPECT                 |                                                                          | JOB_UNKNOWN                           |
 
-  Scenario: the control bands of main may start them
+  Scenario Outline: the control bands and the thread of an incident may start them, from main: <file>
     Given the github forge
-    When the job "plan" runs with GITHUB_WORKFLOW_REF set to "cdeust/architect-os/.github/workflows/bands.yml@refs/heads/main"
+    When the job "plan" runs with GITHUB_WORKFLOW_REF set to "cdeust/architect-os/.github/workflows/<file>@refs/heads/main"
     Then it exits 0 with the plan ""
+
+    Examples:
+      | file       |
+      | bands.yml  |
+      | oncall.yml |
 
   Scenario: an error nobody foresaw says nothing of the host
     Given the github forge

@@ -287,6 +287,8 @@ jobs:
           API = "https://api.github.com"
           # source: the GraphQL login of the GITHUB_TOKEN actor that the resolver merges as.
           RESOLVER = "github-actions"
+          # source: the label of .github/claude-oncall/oncall.py (docs/design/journal/423.md).
+          INCIDENT = "incident"
           QUERY = """
           query($owner: String!, $name: String!, $number: Int!) {
             repository(owner: $owner, name: $name) {
@@ -295,7 +297,7 @@ jobs:
                 mergedBy { login }
                 closingIssuesReferences(first: 50) {
                   pageInfo { hasNextPage }
-                  nodes { number state repository { nameWithOwner } }
+                  nodes { number state repository { nameWithOwner } labels(first: 100) { nodes { name } } }
                 }
               }
             }
@@ -347,6 +349,10 @@ jobs:
                       continue
                   if issue["state"] != "OPEN":
                       print(f"#{issue['number']} already {issue['state'].lower()}")
+                      continue
+                  if INCIDENT in [label["name"] for label in issue["labels"]["nodes"]]:
+                      # A fix is not a return to normal: its owner closes it, and that is what the lesson is drawn from.
+                      print(f"#{issue['number']} is an incident: a person closes it")
                       continue
                   path = f"{API}/repos/{repository}/issues/{issue['number']}"
                   # Close first: a failed close must not leave a "Closed by" comment.

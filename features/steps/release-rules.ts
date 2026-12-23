@@ -55,6 +55,7 @@ const REQUEST = {
   OPERATION: "${{ inputs.operation || 'rehearse' }}",
   ENVIRONMENT: "${{ inputs.environment || 'staging' }}",
   SUSPECT: '${{ inputs.suspect }}',
+  FROM: '${{ inputs.from }}',
 };
 
 export function checkRelease(text: string): void {
@@ -86,6 +87,10 @@ export function checkRelease(text: string): void {
           type: 'string',
           required: true,
         },
+        from: { description: 'Go back only from this version', type: 'string', required: true },
+      },
+      outputs: {
+        plan: { description: 'What the run decided to change', value: '${{ jobs.plan.outputs.plan }}' },
       },
     },
     schedule: [{ cron: '23 4 * * 2' }],

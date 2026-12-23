@@ -7,7 +7,8 @@ name: Pull request delivery
 #     -f body="$(cat <file>)" -f draft=false
 # The branch must be on the remote at that commit. Nothing of it is checked out or run here. A rerun finds the pull
 # request it opened. A draft is marked ready with the owner's credential (gh pr ready): the App needs no right for it.
-# bands.yml of main calls the same job for the draft that reverts a commit (docs/design/journal/406.md).
+# bands.yml of main calls the same job for the draft that reverts a commit (docs/design/journal/406.md), and oncall.yml
+# for the lesson of an incident (docs/design/journal/423.md).
 on:
   workflow_dispatch:
     inputs:
@@ -63,7 +64,9 @@ jobs:
       && github.actor == github.repository_owner
       && github.triggering_actor == github.repository_owner)
       || (github.workflow_ref == 'cdeust/architect-os/.github/workflows/bands.yml@refs/heads/main'
-      && inputs.draft == true))
+      && inputs.draft == true)
+      || (github.workflow_ref == 'cdeust/architect-os/.github/workflows/oncall.yml@refs/heads/main'
+      && github.actor == github.repository_owner))
     permissions: {}
     environment: delivery
     runs-on: ubuntu-24.04

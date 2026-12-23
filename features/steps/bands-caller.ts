@@ -39,6 +39,8 @@ export function checkBandsCaller(
       ['revert', ['detect', 'hold'], "needs.hold.outputs.revert != ''"],
       ['propose', ['hold', 'revert'], "needs.revert.result == 'success'"],
       ['rollback', ['hold'], "needs.hold.outputs.rollback != ''"],
+      ['report', ['detect', 'diagnose', 'hold'], "!cancelled() && needs.detect.outputs.reading != ''"],
+      ['returned', ['hold', 'rollback', 'report'], "!cancelled() && needs.hold.outputs.rollback != ''"],
     ],
   );
   assert.deepEqual(rollback, {
@@ -51,6 +53,7 @@ export function checkBandsCaller(
       operation: 'rollback',
       environment: 'production',
       suspect: '${{ needs.hold.outputs.rollback }}',
+      from: '',
     },
   });
   assert.deepEqual(
@@ -99,5 +102,11 @@ export const BANDS_BREAKS: Record<string, (yaml: string) => string> = {
     at(yaml, '      operation: rollback\n', '      operation: deploy\n'),
   'that goes back whatever the live version holds': (yaml) =>
     at(yaml, 'suspect: ${{ needs.hold.outputs.rollback }}', "suspect: ''"),
+  'that goes back without a word in the thread': (yaml) =>
+    at(
+      yaml,
+      'if: "!cancelled() && needs.hold.outputs.rollback != \'\'"',
+      "if: needs.report.result == 'success'",
+    ),
   'started by a push too': (yaml) => at(yaml, '\non:\n', '\non:\n  push:\n'),
 };

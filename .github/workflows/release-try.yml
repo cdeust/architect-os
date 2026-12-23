@@ -27,7 +27,8 @@ jobs:
           - target: linux-x64
             image: ubuntu-24.04
     runs-on: ${{ matrix.image }}
-    timeout-minutes: 15
+    # source: operational cap; the two steps a user lives through have their own, and leave five minutes to the others.
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
@@ -41,6 +42,9 @@ jobs:
 
       - name: Download it from its public address
         id: download
+        # A step that reaches its own cap fails; one stopped by the cap of the job is only cancelled, and a version that
+        # hangs would accuse nobody (StepsRunner.cs of actions/runner, journal 423).
+        timeout-minutes: 5
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ matrix.version }}
@@ -52,6 +56,7 @@ jobs:
 
       # No token here: the program of the version runs.
       - name: Install it and prepare the example Plan
+        timeout-minutes: 10
         env:
           ARCHIVE: ${{ steps.download.outputs.archive }}
         run: sh scripts/try-preview-bundle "$ARCHIVE" "$RUNNER_TEMP/program"

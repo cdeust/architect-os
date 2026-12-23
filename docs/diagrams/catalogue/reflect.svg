@@ -83,16 +83,17 @@ label = 19 mono
 </g>
 <!-- place reflect 4 -->
 <rect x="32" y="1436" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
-<g id="brick-claude-on-call" role="group" aria-label="Claude on call with Claude Tag · n/a" data-status="na">
-<title>Claude on call with Claude Tag · n/a</title>
-<desc>No incident channel exists, and no agent answers one. Not applicable: nothing is in service.</desc>
+<g id="brick-claude-on-call" role="group" aria-label="Claude on call · ready" data-status="ready">
+<title>Claude on call · ready</title>
+<desc>A failure opens an incident, which Claude explains with links. The owner decides in its thread, and each one leaves a lesson. The first hosted incident is owed.</desc>
 <rect x="35" y="1442" width="656" height="280" rx="18" fill="#e2ddd6"/>
-<rect x="32" y="1436" width="656" height="280" rx="18" fill="#e6e1d7" stroke="#dad5ce" stroke-width="1.5"/>
-<rect x="56" y="1459" width="20" height="22" rx="5" fill="#84786f" stroke="#84786f" stroke-width="2"/>
-<text x="88" y="1476" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">n/a</text>
-<text x="56" y="1514" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Claude on call with Claude Tag</text>
-<text x="56" y="1546" data-type-role="brick-text" font-size="20" fill="#4b4038">No incident channel exists, and no agent answers one. Not</text>
-<text x="56" y="1574" data-type-role="brick-text" font-size="20" fill="#4b4038">applicable: nothing is in service.</text>
+<rect x="32" y="1436" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
+<rect x="56" y="1459" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
+<text x="88" y="1476" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
+<text x="56" y="1514" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Claude on call</text>
+<text x="56" y="1546" data-type-role="brick-text" font-size="20" fill="#4b4038">A failure opens an incident, which Claude explains with links. The</text>
+<text x="56" y="1574" data-type-role="brick-text" font-size="20" fill="#4b4038">owner decides in its thread, and each one leaves a lesson. The first</text>
+<text x="56" y="1602" data-type-role="brick-text" font-size="20" fill="#4b4038">hosted incident is owed.</text>
 <text x="56" y="1692" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Claude on call, p. 51-52</text>
 </g>
 <!-- place reflect 5 -->

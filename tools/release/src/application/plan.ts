@@ -13,6 +13,8 @@ export interface Request {
   readonly head: string;
   /** When it names a commit, the environment goes back only if that takes the commit away (`removes`). */
   readonly suspect: string;
+  /** When it names a version, a return is decided about that one: refused once the environment runs another. */
+  readonly from: string;
   /** The version of `package.json`. */
   readonly base: string;
   /** The account that authorises production. */
@@ -118,11 +120,12 @@ async function toProduction(
 /** The version before the live one. It was tried before it was live and its files cannot change: nothing is awaited. */
 async function back(
   forge: Forge,
-  { environment, suspect }: Request,
+  { environment, suspect, from }: Request,
   versions: readonly Version[],
   stack: readonly string[],
 ): Promise<Decided> {
   const [previous, current] = pair(environment, stack);
+  if (from !== '' && from !== current) throw new ReleaseRefusal('LIVE_CHANGED', current);
   installable(versions, previous);
   if (suspect !== '' && !(await removes(forge, suspect, known(versions, current), known(versions, previous))))
     return NOTHING;

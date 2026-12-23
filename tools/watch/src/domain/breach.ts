@@ -39,9 +39,8 @@ export interface Invocation {
 }
 
 export type Choice =
-  | { readonly kind: 'diagnose'; readonly breach: Breach; readonly band: AskingBand }
-  | { readonly kind: 'nothing-due' }
-  | { readonly kind: 'budget-spent'; readonly breach: Breach };
+  | { readonly kind: 'diagnose' | 'budget-spent'; readonly breach: Breach; readonly band: AskingBand }
+  | { readonly kind: 'nothing-due' };
 
 /** The one breach this run may send to the model: not yet held, not tried too often, within the budget. */
 export function choose(
@@ -59,5 +58,5 @@ export function choose(
   const due = open.find(({ breach }) => tries(breach.id) < perBreach);
   if (due !== undefined && invocations.length < perLookBack) return { kind: 'diagnose', ...due };
   const waiting = due ?? open[0];
-  return waiting === undefined ? { kind: 'nothing-due' } : { kind: 'budget-spent', breach: waiting.breach };
+  return waiting === undefined ? { kind: 'nothing-due' } : { kind: 'budget-spent', ...waiting };
 }

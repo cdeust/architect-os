@@ -35,11 +35,12 @@ interface Asked {
   operation: string;
   environment: string;
   suspect?: string;
+  from?: string;
 }
 async function run(
   world: ReleaseWorld,
   argv: readonly string[],
-  { operation, environment, suspect = '' }: Asked,
+  { operation, environment, suspect = '', from = '' }: Asked,
   over: NodeJS.ProcessEnv = {},
 ): Promise<void> {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'release-')));
@@ -62,6 +63,7 @@ async function run(
         OPERATION: operation,
         ENVIRONMENT: environment,
         SUSPECT: suspect === '' ? '' : shaOf(suspect),
+        FROM: from === '' ? '' : tagOf(from),
         ...over,
       },
       stdout: { write: (text: string) => (outcome.out += text) },
@@ -77,24 +79,39 @@ async function run(
   outcome.output = readFileSync(file, 'utf8');
 }
 
-/** `a rollback of production`, and `, suspecting c2` when a commit is named. */
-const ASK = '(status|deploy|rollback|rehearse) of (staging|production)(?:, suspecting (\\w+))?';
-const asked = (operation: string, environment: string, suspect: string | null): Asked => ({
+/** `a rollback of production`, `, suspecting c2` when a commit is named, and `, leaving 3` when a version is. */
+const ASK =
+  '(status|deploy|rollback|rehearse) of (staging|production)(?:, suspecting (\\w+))?(?:, leaving (\\d+))?';
+const asked = (
+  operation: string,
+  environment: string,
+  suspect: string | null,
+  from: string | null,
+): Asked => ({
   operation,
   environment,
   ...(suspect === null ? {} : { suspect }),
+  ...(from === null ? {} : { from }),
 });
-When(new RegExp(`^the run plans a ${ASK}$`), async function (operation, environment, suspect) {
-  await run(this, ['plan'], asked(operation, environment, suspect));
+When(new RegExp(`^the run plans a ${ASK}$`), async function (operation, environment, suspect, from) {
+  await run(this, ['plan'], asked(operation, environment, suspect, from));
 });
 When(
   new RegExp(`^the run applies "([^"]+)"(?:, planned after (\\d+) (change|approval)s?,)? for a ${ASK}$`),
-  async function (changes, planned: string | null, counted, operation, environment: Environment, suspect) {
+  async function (
+    changes,
+    planned: string | null,
+    counted,
+    operation,
+    environment: Environment,
+    suspect,
+    from,
+  ) {
     // Without the words, nothing changed since the plan, and nobody had approved it.
     const since = counted === 'change' ? Number(planned) : sceneOf(this).held.records[environment].length;
     const approvals = counted === 'approval' ? Number(planned) : 0;
     const PLAN = JSON.stringify({ build: null, changes: changesOf(changes), since, approvals });
-    await run(this, ['apply'], asked(operation, environment, suspect), { PLAN });
+    await run(this, ['apply'], asked(operation, environment, suspect, from), { PLAN });
   },
 );
 When(

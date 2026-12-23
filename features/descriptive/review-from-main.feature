@@ -9,7 +9,7 @@ Feature: the Claude reviews run from the files of the default branch
 
   Scenario: every workflow that names a secret or asks for an identity token is started by the events written for it
     A model is paid by the token of the owner's subscription (journal §420): a secret of the environment claude-bot,
-    which GitHub gives to a job of main alone, named once by each of the eight model jobs and by no other. The main-only delivery environment grants
+    which GitHub gives to a job of main alone, named once by each of the ten model jobs and by no other. The main-only delivery environment grants
     each publisher a token for one repository. Only the witness may request write access to contents.
     The key of the App that posts the check of the verdict (journal §407) is named once, by the pinned action that
     mints its token, in the job verdict of pipeline-after-merge.yml: a file workflow_run alone starts, in the
@@ -19,6 +19,8 @@ Feature: the Claude reviews run from the files of the default branch
     by hand, on main alone, and hand the delivery key to the session's entry to the App for a draft.
     The recurring scan (§421) starts as the bands do; its findings reach the file that confirms and publishes them as a
     secret, which GitHub masks in the public logs, and in no other way.
+    The trial of the live version (§423) starts as the bands do. The thread of an incident starts from a comment of the
+    owner or from the owner closing it, and hands the delivery key to the session's entry to the App for a lesson.
     The @claude bot accepts only issue_comment and issues. GitHub serves those events
     from the default branch, and its action follows a step that refuses a pull request whose base is not the default
     branch, since the action takes the configuration of a trusted author's pull request from that base.
@@ -42,6 +44,8 @@ Feature: the Claude reviews run from the files of the default branch
       | gate-run.yml               | workflow_call                   |
       | gate.yml                   | pull_request                    |
       | intent-delivery.yml        | workflow_dispatch               |
+      | live.yml                   | schedule workflow_dispatch      |
+      | oncall.yml                 | issue_comment issues            |
       | stage-delivery.yml         | workflow_call                   |
       | build-delivery.yml         | workflow_call                   |
       | loop-stage.yml             | workflow_run                    |
@@ -129,6 +133,7 @@ Feature: the Claude reviews run from the files of the default branch
       | bands.yml                  | that hands the delivery key to a job of its own         |
       | bands.yml                  | that deploys what a diagnosis asks for                  |
       | bands.yml                  | that goes back whatever the live version holds          |
+      | bands.yml                  | that goes back without a word in the thread             |
       | bands.yml                  | that names the subscription token                       |
       | codebase-scan.yml          | started by a push too                                   |
       | codebase-scan.yml          | that scans another branch                               |
@@ -144,6 +149,28 @@ Feature: the Claude reviews run from the files of the default branch
       | codebase-scan-report.yml   | that any workflow of main may ask for                   |
       | codebase-scan-report.yml   | that takes the findings as an input                     |
       | codebase-scan-report.yml   | whose verdicts leave with the findings                  |
+      | live.yml                   | started by a push too                                   |
+      | live.yml                   | that tries the live version from another branch         |
+      | live.yml                   | that asks the model about a failure already said        |
+      | live.yml                   | whose session may write in the thread                   |
+      | live.yml                   | that opens the incident twice                           |
+      | live.yml                   | that names the subscription token                       |
+      | live.yml                   | that checks out the default branch by its name          |
+      | live.yml                   | whose model job names another environment               |
+      | oncall.yml                 | started by a pull request event too                     |
+      | oncall.yml                 | that carries out the decision of anyone                 |
+      | oncall.yml                 | that reads a decision in any issue                      |
+      | oncall.yml                 | that deploys on a decision to go back                   |
+      | oncall.yml                 | that goes back from a version the owner did not name    |
+      | oncall.yml                 | that leaves a refused decision without an answer        |
+      | oncall.yml                 | that may drop a decision                                |
+      | oncall.yml                 | that learns from an incident anyone closed              |
+      | oncall.yml                 | that learns from an issue anyone opened                 |
+      | oncall.yml                 | that proposes a text of the model as the title          |
+      | oncall.yml                 | that names the subscription token                       |
+      | oncall.yml                 | that checks out the default branch by its name          |
+      | oncall.yml                 | whose model job names another environment               |
+      | pull-request-delivery.yml  | that anyone who starts the thread of an incident may ask for |
       | pull-request-delivery.yml  | that exposes the delivery key to the shell              |
       | pull-request-delivery.yml  | that grants content writes to the stage App             |
       | pull-request-delivery.yml  | that covers every installed repository                  |

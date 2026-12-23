@@ -19,6 +19,7 @@ import type { DataTable } from '@cucumber/cucumber';
 import { parse } from 'yaml';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 import { BANDS_BREAKS, checkBandsCaller } from './bands-caller.js';
+import { LIVE, ONCALL, ONCALL_BREAKS, checkLiveCaller, checkOncallCaller } from './oncall-caller.js';
 import { SCAN, SCAN_BREAKS, SCAN_REPORT, checkScanCaller, checkScanReport } from './scan-caller.js';
 import { assertBuildCaller, assertBuildDelivery } from './build-jobs.js';
 import {
@@ -55,7 +56,9 @@ const MODEL_JOBS: Record<string, { on: string[]; jobs: string[] }> = {
   'claude.yml': { on: ['issue_comment', 'issues'], jobs: ['claude'] },
   'codebase-scan-report.yml': { on: ['workflow_call'], jobs: ['validate'] },
   'codebase-scan.yml': { on: ['schedule', 'workflow_dispatch'], jobs: ['scan'] },
+  'live.yml': { on: ['schedule', 'workflow_dispatch'], jobs: ['diagnose'] },
   'loop-stage.yml': { on: ['workflow_run'], jobs: ['build', 'generate-spec'] },
+  'oncall.yml': { on: ['issue_comment', 'issues'], jobs: ['draft'] },
 };
 /** The names under which the action, or Claude Code, is given a credential of the model that is stored. */
 const STORED_CREDENTIAL = /^(?:anthropic_api_key|anthropic_auth_token|claude_code_oauth_token)$/i;
@@ -333,8 +336,8 @@ function assertIntentCaller(doc: Workflow): void {
 }
 
 /**
- * The session's entry to the App (docs/design/journal/404.md): the owner alone, or bands.yml for a draft (406.md),
- * from main, in the delivery environment, with a token that writes pull requests of this repository and nothing else. Every input reaches the
+ * The session's entry to the App (docs/design/journal/404.md): the owner alone, bands.yml for a draft (406.md), or
+ * oncall.yml for the lesson of an incident the owner closed (423.md), from main, in the delivery environment, with a token that writes pull requests of this repository and nothing else. Every input reaches the
  * script by its environment.
  */
 function assertPullRequestDelivery(doc: Workflow): void {
@@ -412,7 +415,9 @@ const PULL_REQUEST_PUBLISHER = [
   '&& github.actor == github.repository_owner',
   '&& github.triggering_actor == github.repository_owner)',
   "|| (github.workflow_ref == 'cdeust/architect-os/.github/workflows/bands.yml@refs/heads/main'",
-  '&& inputs.draft == true))',
+  '&& inputs.draft == true)',
+  "|| (github.workflow_ref == 'cdeust/architect-os/.github/workflows/oncall.yml@refs/heads/main'",
+  '&& github.actor == github.repository_owner))',
 ].join(' ');
 
 // The loop may only forward this key to the local delivery workflow. Other jobs still see rule IDs alone.
@@ -589,12 +594,14 @@ function eventsOfPrivileged(files: Record<string, string>): Record<string, strin
     if (file === BANDS) checkBandsCaller(doc.on, doc.jobs, MAIN, DELIVERY_SECRET);
     if (file === SCAN) checkScanCaller(doc, MAIN);
     if (file === SCAN_REPORT) checkScanReport(doc, MAIN);
+    if (file === LIVE) checkLiveCaller(doc, MAIN);
+    if (file === ONCALL) checkOncallCaller(doc, DELIVERY_SECRET);
     assertSubscription(file, doc);
     const secrets = secretsOf(doc);
-    // A run by hand names its branch: the checks above hold the control bands and the scan to main, and the report to
-    // the scan of main, so they follow the same rules.
+    // A run by hand names its branch: the checks above hold the control bands, the scan and the trial of the live version
+    // to main, and the report to the scan of main, so they follow the same rules.
     const fromDefault =
-      [BANDS, SCAN, SCAN_REPORT].includes(file) ||
+      [BANDS, SCAN, SCAN_REPORT, LIVE].includes(file) ||
       events.every((event) => DEFAULT_BRANCH_EVENTS.includes(event));
     const credentials = [
       ...secrets.filter(
@@ -740,9 +747,16 @@ const MAIN_BREAKS: Record<string, (yaml: string) => string> = {
       '(',
     ),
   'that a called workflow may use for a request ready to merge': (yaml) =>
-    at(yaml, '      && inputs.draft == true))', '      ))'),
+    at(yaml, '      && inputs.draft == true)', '      )'),
+  'that anyone who starts the thread of an incident may ask for': (yaml) =>
+    at(
+      yaml,
+      "oncall.yml@refs/heads/main'\n      && github.actor == github.repository_owner))",
+      "oncall.yml@refs/heads/main'))",
+    ),
   ...BANDS_BREAKS,
   ...SCAN_BREAKS,
+  ...ONCALL_BREAKS,
   'that writes an input into its shell': (yaml) =>
     at(yaml, 'git/ref/heads/$BRANCH', 'git/ref/heads/${{ inputs.branch }}'),
   'that covers every installed repository': (yaml) => at(yaml, '          repositories: architect-os\n', ''),
@@ -1818,6 +1832,8 @@ const SESSIONS: Record<string, string> = {
   'claude-security-review.yml': 'security-review',
   'codebase-scan-report.yml': 'scan',
   'codebase-scan.yml': 'scan',
+  'live.yml': 'oncall',
+  'oncall.yml': 'oncall',
 };
 
 function readModel(models: string, session: string): { code: number | null; out: string } {

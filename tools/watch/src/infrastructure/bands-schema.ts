@@ -140,26 +140,31 @@ export const parseAlert = (text: string): Alert => json(alertSchema(), text, 'AL
 
 /** The bound of each text of the answer, as `.github/claude-bands/diagnosis.schema.json` asks for it. */
 export const ANSWER_MAX = 4000;
+export const CLAIMS_MAX = 12;
+export const CLAIM_MAX = 600;
+export const SOURCE_MAX = 300;
 
 /**
  * The answer of the model. A character nobody can read, the mark of an HTML comment, which would make the Plan refuse
  * the intent, and the shape of a credential are refused by name: the answer is never corrected.
  */
 export function parseDiagnosis(text: string, credential: (text: string) => string | undefined): Diagnosis {
-  const answer = z.string().trim().min(1).max(ANSWER_MAX);
+  const words = (most: number) => z.string().trim().min(1).max(most);
+  const answer = words(ANSWER_MAX);
   const diagnosis: Diagnosis = json(
     z.strictObject({
       cause: answer,
       outcome: answer,
       affected: answer,
       questions: answer,
+      claims: z.array(z.strictObject({ claim: words(CLAIM_MAX), source: words(SOURCE_MAX) })).max(CLAIMS_MAX),
       revert: z.union([z.literal(''), sha()]),
     }),
     text,
     'DIAGNOSIS_REFUSED',
   );
-  for (const name of ANSWERS) {
-    const said = diagnosis[name];
+  const claims = diagnosis.claims.map(({ claim, source }) => ['claims', `${claim} [${source}]`] as const);
+  for (const [name, said] of [...ANSWERS.map((name) => [name, diagnosis[name]] as const), ...claims]) {
     if (unseenCharacter(said, true) !== undefined) throw new BandsRefusal('DIAGNOSIS_UNREADABLE', name);
     if (said.includes('<!--') || said.includes('-->')) throw new BandsRefusal('DIAGNOSIS_HIDDEN_TEXT', name);
     if (credential(said) !== undefined) throw new BandsRefusal('DIAGNOSIS_CREDENTIAL', name);

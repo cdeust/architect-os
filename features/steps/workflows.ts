@@ -100,6 +100,9 @@ const CALLED: Record<string, readonly string[]> = {
   'codebase-scan.yml': ['./.github/workflows/codebase-scan-report.yml'],
   // The trial of a version on a clean machine, before a deployment and after a return (docs/design/journal/422.md).
   'release.yml': [RELEASE_TRY_CALL],
+  // The trial of the live version, the return the owner decides in a thread, and the lesson of it (journal 423).
+  'live.yml': [RELEASE_TRY_CALL],
+  'oncall.yml': [RELEASE_CALL, PULL_REQUEST_CALL],
 };
 
 export function workflow(text: string): Workflow {
@@ -1569,11 +1572,13 @@ const TREELESS: Record<string, string[]> = {
  * the shell that packs or installs a version with the Node it carries, and run no command of a package: a closed list too.
  */
 const READ_ONLY: Record<string, string[]> = {
-  'bands.yml': ['diagnose'],
+  'bands.yml': ['diagnose', 'report', 'returned'],
   'codebase-scan.yml': ['scan'],
   'codebase-scan-report.yml': ['validate', 'publish'],
   'release.yml': ['build'],
   'release-try.yml': ['install'],
+  'live.yml': ['read', 'judge', 'diagnose', 'report'],
+  'oncall.yml': ['decide', 'confirm', 'draft', 'learn'],
 };
 const PACKAGE_COMMAND = /(?:^|[\s;&|])(?:npm|npx|node)(?=\s)/m;
 

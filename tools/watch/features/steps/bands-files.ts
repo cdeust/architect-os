@@ -53,7 +53,14 @@ const DOCUMENTS: Record<string, { value: unknown; parse: (text: string) => unkno
     parse: parseAlert,
   },
   'a diagnosis': {
-    value: { cause: 'A cause.', outcome: 'Better.', affected: 'Main.', questions: 'None.', revert: '' },
+    value: {
+      cause: 'A cause.',
+      outcome: 'Better.',
+      affected: 'Main.',
+      questions: 'None.',
+      claims: [{ claim: 'It failed.', source: 'run 12' }],
+      revert: '',
+    },
     parse: (text) => parseDiagnosis(text, () => undefined),
   },
   'a finding': { value: FINDING, parse: parseFinding },
@@ -166,14 +173,45 @@ Then(
   },
 );
 
+const claimed = (count: number, claim: number, source: number) =>
+  parseDiagnosis(
+    changed(
+      DOCUMENTS['a diagnosis']!.value,
+      'claims',
+      Array.from({ length: count }, () => ({ claim: 'c'.repeat(claim), source: 's'.repeat(source) })),
+    ),
+    () => undefined,
+  );
+Then(
+  'a diagnosis with {int} claims of {int} characters, each with a source of {int}, loads',
+  (count: number, claim: number, source: number) =>
+    assert.equal(claimed(count, claim, source).claims.length, count),
+);
+Then('one claim more, or one character more in either, is refused', () => {
+  refused(() => claimed(13, 1, 1), 'DIAGNOSIS_REFUSED: claims');
+  refused(() => claimed(1, 601, 1), 'DIAGNOSIS_REFUSED: claims.0.claim');
+  refused(() => claimed(1, 1, 301), 'DIAGNOSIS_REFUSED: claims.0.source');
+});
+
 Then('the shape given to the model asks for the same fields and the same bounds', () => {
-  const text = { type: 'string', minLength: 1, maxLength: 4000 };
+  const bounded = (maxLength: number) => ({ type: 'string', minLength: 1, maxLength });
+  const text = bounded(4000);
   assert.deepEqual(JSON.parse(committed('.github/claude-bands/diagnosis.schema.json')), {
     type: 'object',
     additionalProperties: false,
-    required: [...ANSWERS, 'revert'],
+    required: [...ANSWERS, 'claims', 'revert'],
     properties: {
       ...Object.fromEntries(ANSWERS.map((name) => [name, text])),
+      claims: {
+        type: 'array',
+        maxItems: 12,
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['claim', 'source'],
+          properties: { claim: bounded(600), source: bounded(300) },
+        },
+      },
       revert: { type: 'string', maxLength: 40 },
     },
   });

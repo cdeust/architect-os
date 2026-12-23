@@ -12,8 +12,8 @@ import { ENVIRONMENTS, REASONS } from './domain/channel.js';
 import { isTag, ReleaseRefusal } from './domain/version.js';
 import { GithubForge } from './infrastructure/github-forge.js';
 
-/** The files of main that may start these jobs: the workflow itself, and the control bands that call it. */
-const CALLERS = ['release.yml', 'bands.yml'].map(
+/** The files of main that may start these jobs: the workflow itself, the control bands and the thread of an incident. */
+const CALLERS = ['release.yml', 'bands.yml', 'oncall.yml'].map(
   (file) => `cdeust/architect-os/.github/workflows/${file}@refs/heads/main`,
 );
 const sha = () => z.string().regex(/^[0-9a-f]{40}$/);
@@ -28,6 +28,7 @@ const hostSchema = () =>
     OPERATION: z.enum(OPERATIONS),
     ENVIRONMENT: z.enum(ENVIRONMENTS),
     SUSPECT: sha().or(z.literal('')),
+    FROM: z.string().refine(isTag).or(z.literal('')),
   });
 /** What the second job takes from the plan of the first. */
 const decidedSchema = () =>
@@ -91,6 +92,7 @@ async function job(host: ReleaseHost): Promise<number> {
     environment: env.data.ENVIRONMENT,
     head: env.data.GITHUB_SHA,
     suspect: env.data.SUSPECT,
+    from: env.data.FROM,
     base: baseVersion(),
     owner: env.data.GITHUB_REPOSITORY_OWNER,
     run: env.data.GITHUB_RUN_ID,

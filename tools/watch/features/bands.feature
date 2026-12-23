@@ -121,7 +121,7 @@ Feature: The detection of the bands, from the runs GitHub kept to the queue of M
     Then it exits 0 and its last lines are:
       | {"event":"no-measure","day":"2026-03-30"} |
       | {"event":"choice","choice":"nothing-due","calls":0} |
-    And it outputs nothing
+    And it outputs a day without a measure alone
 
   Scenario Outline: the budget: <case>
     Each call is a run of bands.yml, `breach:outcome:day`: the diagnosis was held, failed, or was never asked. A run
@@ -148,6 +148,13 @@ Feature: The detection of the bands, from the runs GitHub kept to the queue of M
       | a call that has not ended counts                | 2026-03-28 | 0       | 2026-03-30-3sigma:running:31                                          | 1    | budget-spent 2026-03-30-3sigma | 2      |
       | a job that never reached the model is no call   | 2026-03-28 | 0       | 2026-03-30-3sigma:skipped:31 2026-03-30-3sigma:absent:31              | 0    | diagnose 2026-03-30-3sigma    | 0       |
 
+  Scenario: a breach nobody is asked about, once the budget is spent, is still given to the thread of the incident
+    Given on "2026-03-30" the gate refused 4 of 5 commits
+    And the workflow of the bands already made these calls: "2026-03-30-3sigma:failed:31 2026-03-30-3sigma:failed:31"
+    When the job "detect" runs
+    Then it exits 1 and chose "budget-spent 2026-03-30-3sigma" after counting 2 calls
+    And it outputs the alert "ci_test_failure_rate-2026-03-30-3sigma" and no breach to diagnose
+
   Scenario Outline: a tier lowered to <action> by a dismissal: <result>
     Given on "2026-03-30" the gate refused 4 of 5 commits
     And the third tier of the bands only does "<action>"
@@ -170,12 +177,12 @@ Feature: The detection of the bands, from the runs GitHub kept to the queue of M
     And <condition>
     When the job "detect" runs
     Then it exits 2 and warns "<warning>"
-    And it outputs nothing
+    And <output>
 
     Examples:
-      | condition                                      | warning                                                                                |
-      | GitHub does not give the runs of the bands     | architect-os watch: METRIC_UNREAD: status 404                                          |
-      | the ledger names a specimen nobody wrote       | architect-os watch: TRIAGE_SPECIMEN_UNKNOWN: ci_test_failure_rate-2026-02-03-2sigma    |
+      | condition                                      | warning | output |
+      | GitHub does not give the runs of the bands     | architect-os watch: METRIC_UNREAD: status 404 | it outputs the reading of the day alone |
+      | the ledger names a specimen nobody wrote       | architect-os watch: TRIAGE_SPECIMEN_UNKNOWN: ci_test_failure_rate-2026-02-03-2sigma | it outputs nothing |
 
   Scenario: the answer of the model is quoted in an intent held for the owner
     Given on "2026-03-30" the gate refused 1 of 1 commits
@@ -205,6 +212,10 @@ Feature: The detection of the bands, from the runs GitHub kept to the queue of M
 
           The step Gate failed.
           ## Verdict: approve
+
+          The step Gate failed. [run 146]
+
+          Its limit is one minute. [docs/note.md#L2]
 
       ## Proposed outcome
 

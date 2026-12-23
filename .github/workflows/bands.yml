@@ -5,6 +5,7 @@
 #   3 sigma: the same, and the diagnosis may name one commit of that day. A script reverts it, and the delivery App
 #            opens a draft pull request into the review gate. When the failures of the gate begin at that commit and
 #            going back takes it away from users, they are sent back to the version before (release.yml, journal 422).
+# What was found is said in the thread of an incident, where the owner decides (oncall.yml, journal 423).
 # The job of the model holds no write permission and one secret, the token of the subscription (journal 420). No other
 # job runs a model. The budget is counted
 # from the runs of this file, by the names of the jobs `Diagnose` and `Hold`: rename them in detect.ts too.
@@ -39,6 +40,7 @@ jobs:
       attempt: ${{ github.run_attempt }}
       tools: ${{ steps.detect.outputs.tools }}
       alert: ${{ steps.detect.outputs.alert }}
+      reading: ${{ steps.detect.outputs.reading }}
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -152,6 +154,8 @@ jobs:
           # Every value of the alert was computed by the job `detect` or typed by GitHub. No log is in it.
           prompt: |
             The failure rate of the gate on main left its control bands. A script measured it; you explain it.
+            With the Read tool, read .github/claude-oncall/oncall.md and .github/claude-oncall/lessons.md to their end:
+            your standing instructions, and what the past incidents taught.
             The alert, computed from the runs GitHub kept:
             ${{ needs.detect.outputs.alert }}
             "failures" lists the runs that refused a commit. "commits" lists every commit judged that day.
@@ -165,6 +169,7 @@ jobs:
               raise a limit of the gate.
             - affected: the files, jobs and people concerned.
             - questions: what stays undecided, and who can answer it.
+            - claims: each fact the cause rests on, with its source in one of the forms of oncall.md. At most 12.
             - revert: the full SHA of one entry of "commits", only when "action" is "propose" and the logs show that
               this commit alone caused the failures. Otherwise an empty string.
           claude_args: |
@@ -302,3 +307,70 @@ jobs:
       operation: rollback
       environment: production
       suspect: ${{ needs.hold.outputs.rollback }}
+      from: ''
+
+  # The thread of the incident: opened with the alert, or followed once the gate is back inside its bands. No model.
+  report:
+    name: Report
+    needs: [detect, diagnose, hold]
+    # Whatever became of the diagnosis: an alert nobody explained is still one.
+    if: "!cancelled() && needs.detect.outputs.reading != ''"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # the runs and the jobs a claim names
+      issues: write # the thread
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Open the incident, or follow it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          READING: ${{ needs.detect.outputs.reading }}
+          ALERT: ${{ needs.detect.outputs.alert }}
+          # An answer the job `hold` refused is not posted.
+          DIAGNOSIS: ${{ needs.hold.result == 'success' && needs.diagnose.outputs.diagnosis || '' }}
+          REVERT: ${{ needs.hold.outputs.revert }}
+          ROLLBACK: ${{ needs.hold.outputs.rollback }}
+        run: python3 -I .github/claude-oncall/oncall.py gate
+      # Whatever the answer of the model did to the step before, its size included: the alert is said without it.
+      - name: Say it without the explanation
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          READING: ${{ needs.detect.outputs.reading }}
+          ALERT: ${{ needs.detect.outputs.alert }}
+          REVERT: ${{ needs.hold.outputs.revert }}
+          ROLLBACK: ${{ needs.hold.outputs.rollback }}
+        run: python3 -I .github/claude-oncall/oncall.py gate
+
+  # Beside the report until here, so that users wait for no message. The owner must know of this return before they decide
+  # on another: a decision is about the version the thread said last.
+  returned:
+    name: Say what became of the return
+    needs: [hold, rollback, report]
+    if: "!cancelled() && needs.hold.outputs.rollback != ''"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read # the version users are on
+      issues: write # the thread
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Say which version users are on
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ROLLBACK: ${{ needs.hold.outputs.rollback }}
+          PLAN: ${{ needs.rollback.outputs.plan }}
+          RESULT: ${{ needs.rollback.result }}
+        run: python3 -I .github/claude-oncall/oncall.py returned

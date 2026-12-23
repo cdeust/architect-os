@@ -16,18 +16,26 @@ Feature: which forge token a subprocess of a Claude session in CI can see
       | claude.yml                 | claude          | contents:read issues:read pull-requests:read | denied | managed, empty environment | none                                |
       | codebase-scan-report.yml   | validate        | contents:read | denied | off                        | none                                |
       | codebase-scan.yml          | scan            | contents:read | denied | off                        | none                                |
+      | live.yml                   | diagnose        | actions:read contents:read | denied | off                        | none                                |
+      | oncall.yml                 | draft           | contents:read issues:read | denied | off                        | none                                |
 
   Scenario: in the files that run a model, the jobs that may write on the forge
     Every publisher and signer is a separate job without a model.
     Then in the files that run a model, the jobs that may write on the forge, and whether they run it, are exactly:
       | bands.yml                  | revert  | contents                     | no  |
       | bands.yml                  | rollback | contents deployments        | no  |
+      | bands.yml                  | report  | issues                       | no  |
+      | bands.yml                  | returned | issues                      | no  |
       | claude-review.yml          | publish | pull-requests                | no  |
       | claude-review.yml          | attest  | attestations                 | no  |
       | claude-security-review.yml | publish | pull-requests                | no  |
       | claude.yml                 | publish | contents issues               | no  |
       | codebase-scan-report.yml   | publish | security-events              | no  |
       | codebase-scan.yml          | report  | security-events              | no  |
+      | live.yml                   | report  | issues                       | no  |
+      | oncall.yml                 | rollback | contents deployments        | no  |
+      | oncall.yml                 | confirm | issues                       | no  |
+      | oncall.yml                 | learn   | contents                     | no  |
 
   Scenario Outline: a tree <kind> is refused
     Then a tree <kind> is refused by the lists of the tokens of a model

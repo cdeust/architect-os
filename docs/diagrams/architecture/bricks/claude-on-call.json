@@ -1,12 +1,13 @@
 {
   "anchor": "reflect",
   "slot": 4,
-  "title": "Claude on call with Claude Tag",
-  "status": "n/a",
-  "text": "No incident channel exists, and no agent answers one.",
+  "title": "Claude on call",
+  "status": "ready",
+  "text": "A failure opens an incident, which Claude explains with links. The owner decides in its thread, and each one leaves a lesson. The first hosted incident is owed.",
   "practice": {
     "name": "Claude on call",
     "pages": "p. 51-52"
   },
-  "reason": "nothing is in service."
+  "paths": [".github/claude-oncall", ".github/workflows/live.yml", ".github/workflows/oncall.yml"],
+  "evidence": ["features/descriptive/oncall.feature", "features/descriptive/oncall-workflow.feature"]
 }
