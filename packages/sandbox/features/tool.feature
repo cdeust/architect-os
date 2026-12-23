@@ -174,12 +174,12 @@ Feature: code.json, the descriptive file of the 1a.0 tool
       | a usage log above persistent state |
       | no launcher prompt file                    |
 
-  Scenario: spec.json loads against the strict schema: reviewer profile, the prompt of the Spec planning sessions, the same command and proxy as review.json
+  Scenario: spec.json loads against the strict schema: reviewer profile, the prompt of the Spec planning sessions, the proxy of review.json and its command without a tool
     When I load the committed spec.json
     Then the tool profile is "reviewer"
     And the tool launcher prompt file is "prompts/spec.md"
-    And the tool command is exactly "claude --bare --settings ${config}/settings.json --strict-mcp-config"
-    And the spec.json auth proxy and command are those of review.json
+    And the tool command is exactly "claude --bare --settings ${config}/settings.json --strict-mcp-config --tools="
+    And spec.json is review.json without a tool, but for its description and its prompt
 
   Scenario Outline: rejects a broken copy of spec.json with <defect>
     When I break a copy of the committed spec.json with <defect>

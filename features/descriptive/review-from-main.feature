@@ -8,15 +8,15 @@ Feature: the Claude reviews run from the files of the default branch
   is one descriptive file. Each rule has a broken copy refused.
 
   Scenario: every workflow that names a secret or asks for an identity token is started by the events written for it
-    Model workflows name only federation identifiers (journal §211). The main-only delivery environment grants
+    A model is paid by the token of the owner's subscription (journal §420): a secret of the environment claude-bot,
+    which GitHub gives to a job of main alone, named once by each of the six model jobs and by no other. The main-only delivery environment grants
     each publisher a token for one repository. Only the witness may request write access to contents.
     The key of the App that posts the check of the verdict (journal §407) is named once, by the pinned action that
     mints its token, in the job verdict of pipeline-after-merge.yml: a file workflow_run alone starts, in the
     environment that holds the key, with no write of GITHUB_TOKEN and nothing on disk but the commit of main GitHub
     serves the file from; any other place or shape of that key is refused.
-    The reviews and Spec (§350) each require workflow_run under their respective rules. The control bands (§406) use
-    the rule of the reviews from their schedule or by hand, on main alone, and hand the delivery key to the session's
-    entry to the App for a draft.
+    The reviews and the loop (§350) each require workflow_run. The control bands (§406) start from their schedule or
+    by hand, on main alone, and hand the delivery key to the session's entry to the App for a draft.
     The @claude bot accepts only issue_comment and issues. GitHub serves those events
     from the default branch, and its action follows a step that refuses a pull request whose base is not the default
     branch, since the action takes the configuration of a trusted author's pull request from that base.
@@ -25,8 +25,8 @@ Feature: the Claude reviews run from the files of the default branch
     token of the run to sign its receipt (journal §206), on a pull request too, where GitHub runs the entry of the
     pull request and, called from it, the jobs of the default branch (journal §218). That token exchanges nothing: the
     certificate it obtains names the file that ran and the reference it was called at, the resolver accepts
-    gate-run.yml at refs/heads/main alone, and each rule at Anthropic is pinned by its owner to its own workflow of
-    the default branch. A pull request could already ask for it in a file of its own.
+    gate-run.yml at refs/heads/main alone, and the rule of the broker at Anthropic is pinned by its owner to its own
+    workflow of the default branch. A pull request could already ask for it in a file of its own.
     Then the workflows that name a secret or ask for an identity token, and the events that start each, are exactly:
       | bands.yml                  | schedule workflow_dispatch      |
       | broker-live.yml            | push schedule workflow_dispatch |
@@ -45,22 +45,17 @@ Feature: the Claude reviews run from the files of the default branch
       | pull-request-delivery.yml  | workflow_call workflow_dispatch |
 
   Scenario: only the named jobs may ask for an identity token
-    An identity token in a job is what a federation rule exchanges: the job of the broker, the model job of each
-    review and of the control bands (journal §406), and the model job of the @claude bot, under the second rule
-    (journal §211). The gate asks for it to sign its
-    receipt, and exchanges nothing (journal §206): the job of gate.yml and of gate-push.yml that calls gate-run.yml,
-    and the one job of gate-run.yml that signs. A job replaces the permissions of its workflow, and `write-all` grants
+    An identity token in a job is what a federation rule exchanges: the job of the broker alone. No model job asks for
+    it (journal §420). The Claude review signs its receipt with it in a job without a model (journal §219), and the
+    gate signs its own and exchanges nothing (journal §206): the job of gate.yml and of gate-push.yml that calls
+    gate-run.yml, and the one job of gate-run.yml that signs. A job replaces the permissions of its workflow, and `write-all` grants
     the token too.
     Then the jobs that ask for an identity token are exactly:
-      | bands.yml                  | diagnose        |
       | broker-live.yml            | broker-live     |
-      | claude-review.yml          | attest review   |
-      | claude-security-review.yml | security-review |
-      | claude.yml                 | claude          |
+      | claude-review.yml          | attest          |
       | gate-push.yml              | gate            |
       | gate-run.yml               | sign            |
       | gate.yml                   | gate            |
-      | loop-stage.yml             | build generate-spec spec-identity |
 
   Scenario Outline: a copy of "<file>" <kind> is refused by the list of the jobs
     Then a copy of "<file>" <kind> is refused by the list of the jobs
@@ -123,7 +118,7 @@ Feature: the Claude reviews run from the files of the default branch
       | bands.yml                  | that runs on another branch                             |
       | bands.yml                  | that diagnoses without a breach                         |
       | bands.yml                  | that asks the model again when its failed jobs alone are run again |
-      | bands.yml                  | whose diagnosis names an environment                    |
+      | bands.yml                  | whose diagnosis names another environment              |
       | bands.yml                  | that checks out the default branch by its name          |
       | bands.yml                  | that proposes a request ready to merge                  |
       | bands.yml                  | that proposes a title of the model                      |
@@ -149,9 +144,33 @@ Feature: the Claude reviews run from the files of the default branch
       | claude-security-review.yml | that checks out the head branch of the request          |
       | claude-review-retry.yml    | that checks out the default branch by its name          |
       | claude.yml                 | that checks out the default branch by its name          |
-      | claude-review.yml          | whose model job names an environment                    |
-      | claude-security-review.yml | whose model job names an environment                    |
-      | claude.yml                 | whose job names an environment                          |
+      | claude-review.yml          | whose model job names another environment               |
+      | claude-security-review.yml | whose model job names another environment               |
+      | claude.yml                 | whose model job names another environment               |
+      | loop-stage.yml             | whose model job names another environment               |
+      | bands.yml                  | whose model job names another environment               |
+      | claude-review.yml          | whose model job names no environment                    |
+      | claude-security-review.yml | whose model job names no environment                    |
+      | claude.yml                 | whose model job names no environment                    |
+      | loop-stage.yml             | whose model job names no environment                    |
+      | bands.yml                  | whose model job names no environment                    |
+      | claude-review.yml          | whose model job asks for an identity token              |
+      | claude-security-review.yml | whose model job asks for an identity token              |
+      | claude.yml                 | whose model job asks for an identity token              |
+      | loop-stage.yml             | whose model job asks for an identity token              |
+      | bands.yml                  | whose model job asks for an identity token              |
+      | claude-review.yml          | whose model is paid by a token of a variable            |
+      | claude-security-review.yml | whose model is paid by a token of a variable            |
+      | claude.yml                 | whose model is paid by a token of a variable            |
+      | loop-stage.yml             | whose model is paid by a token of a variable            |
+      | bands.yml                  | whose model is paid by a token of a variable            |
+      | claude-review.yml          | whose job without a model names the environment of the subscription |
+      | loop-stage.yml             | whose job without a model names the environment of the subscription |
+      | watch.yml                  | whose job without a model names the environment of the subscription |
+      | claude-review.yml          | that exchanges under a federation rule beside the subscription |
+      | claude.yml                 | that exchanges under a federation rule beside the subscription |
+      | claude-review.yml          | that names the subscription token                       |
+      | loop-stage.yml             | that names the subscription token                       |
       | claude-review.yml          | whose action asks for the token of the Claude app       |
       | claude.yml                 | whose action asks for the token of the Claude app       |
       | watch.yml                  | that names the subscription token                       |

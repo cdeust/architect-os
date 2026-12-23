@@ -178,7 +178,7 @@ Feature: Spec planning host wire protocol
       | billing      | outcome  |
       | subscription | accepted |
       | api-key      | accepted |
-      | federated    | accepted |
+      | federated    | rejected |
       | metered      | rejected |
       | API-KEY      | rejected |
       |              | rejected |

@@ -1,9 +1,21 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { once } from 'node:events';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { privateStateDirectory } from '@architect-os/sandbox/state-journal';
 import { ROOT, Then } from './helpers.js';
 
@@ -45,7 +57,7 @@ function exercise(command: string, trial: string, output: string, expected: stri
 
 Then(
   'the generation entry point reports {string} for {string} and leaves no proposal',
-  (code: string, fault: string) => {
+  (refusal: string, fault: string) => {
     const parent = privateStateDirectory(process.env.ARCHITECT_OS_RUNTIME_ROOT!, ['spec-planning']);
     const sha = randomBytes(20).toString('hex');
     const session = join(parent, 'define-' + sha);
@@ -69,7 +81,10 @@ Then(
       );
       assert.ifError(run.error);
       assert.equal(run.status, 1, run.stderr);
-      assert.equal(run.stdout, 'proposal\ntree\nintent\nidentity\nexchange\ncapacity\nmessages\n');
+      const answered = refusal !== 'none';
+      // One send, even after a 401: the subscription has no refresh, so a second would repeat the first.
+      assert.equal(run.stdout, 'proposal\nworktree\ntree\nintent\n' + (answered ? 'messages\n' : ''));
+      const [status, type] = refusal.split(' ');
       const activity = {
         last_batch: 'draft',
         reserved: 1,
@@ -80,7 +95,7 @@ Then(
       assert.equal(
         run.stderr,
         [
-          JSON.stringify({ message_refusal: code }),
+          ...(answered ? [JSON.stringify({ message_refusal: { status: Number(status), type } })] : []),
           JSON.stringify({ evidence: ['refusal.json'] }),
           JSON.stringify({ activity, categories: ['model_route'] }),
           'SPEC_DEFINE_FAILED',
@@ -156,5 +171,74 @@ Then(
       );
     if (!published) lines.push(code);
     assert.equal(run.stderr, lines.map((line) => line + '\n').join(''));
+  },
+);
+
+const sandboxFile = <T>(...path: string[]): T =>
+  JSON.parse(readFileSync(join(ROOT, 'packages/sandbox', ...path), 'utf8')) as T;
+
+Then(
+  'the first request of {string} offers the tools {string} to the model',
+  { timeout: 60_000 },
+  async (tool: string, tools: string) => {
+    const config = mkdtempSync(join(tmpdir(), 'aos-cli-'));
+    let asked: { tools?: { name: string }[] } | undefined;
+    const upstream = createServer((request, response) => {
+      const body: Buffer[] = [];
+      request.on('data', (chunk: Buffer) => body.push(chunk));
+      request.on('end', () => {
+        if (request.method === 'POST' && request.url?.startsWith('/v1/messages?'))
+          asked ??= JSON.parse(Buffer.concat(body).toString('utf8')) as typeof asked;
+        response.writeHead(400, { 'content-type': 'application/json' });
+        response.end('{"type":"error","error":{"type":"invalid_request_error","message":"fixture"}}');
+      });
+    });
+    try {
+      upstream.listen(0, '127.0.0.1');
+      await once(upstream, 'listening');
+      const { command } = sandboxFile<{ command: string[] }>(tool);
+      const { files } = sandboxFile<{ files: Record<string, unknown> }>('profiles', 'reviewer.json');
+      for (const [file, content] of Object.entries(files))
+        writeFileSync(file.replace('${config}', config), JSON.stringify(content));
+      const { executionPath } = (await import(
+        pathToFileURL(join(ROOT, 'scripts/hosted-launcher.mjs')).href
+      )) as { executionPath(): string };
+      const [name, ...flags] = command.map((word) => word.replace('${config}', config));
+      const session = spawn(
+        name!,
+        [...flags, '-p', '--verbose', '--output-format', 'stream-json', '--model', 'claude-opus-5-5'],
+        {
+          cwd: config,
+          env: {
+            PATH: executionPath(),
+            HOME: config,
+            CLAUDE_CONFIG_DIR: config,
+            ANTHROPIC_BASE_URL: `http://127.0.0.1:${(upstream.address() as AddressInfo).port}`,
+            ANTHROPIC_API_KEY: 'fixture-only',
+          },
+          stdio: ['pipe', 'pipe', 'inherit'],
+          timeout: 50_000,
+        },
+      );
+      let stream = '';
+      session.stdout.on('data', (chunk: Buffer) => (stream += chunk.toString()));
+      session.stdin.end('fixture');
+      await once(session, 'close');
+      const expected = tools === 'none' ? [] : tools.split(', ');
+      const started = stream
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => JSON.parse(line) as { subtype?: string; tools?: string[] })
+        .find(({ subtype }) => subtype === 'init');
+      assert.deepEqual(started?.tools, expected);
+      assert.deepEqual(
+        asked?.tools?.map(({ name }) => name),
+        expected,
+      );
+    } finally {
+      upstream.closeAllConnections();
+      upstream.close();
+      rmSync(config, { recursive: true, force: true });
+    }
   },
 );

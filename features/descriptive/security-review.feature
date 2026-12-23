@@ -4,7 +4,7 @@ Feature: The Claude security review
   guards hold whatever engine runs in its step `engine`: the trust rule of claude-review.yml and a budget counted by
   the default branch, the default branch's commit as Claude's working directory, the review files taken from the
   commit of the run alone, the credential looked for before anything uses it, Claude Code restricted to reading by
-  managed settings, a diff written by a trusted script, no secret but the identifiers of the federation rule and no
+  managed settings, a diff written by a trusted script, no secret but the token of the owner's subscription and no
   expression in a command. Each guard has a broken copy below that the rules refuse.
 
   Scenario: claude-security-review.yml holds the guards of an advisory review
@@ -30,7 +30,7 @@ Feature: The Claude security review
       | whose budget takes the head from the pull request of the request |
       | with broader contents                         |
       | with the identity token                       |
-      | with an environment                           |
+      | with another environment                      |
       | without a timeout                             |
       | with an action on a branch                    |
       | that checks out the head of the PR            |
@@ -48,8 +48,9 @@ Feature: The Claude security review
       | with a second secret for the engine           |
       | with a secret for the diff                    |
       | that writes the diff with commands of its own |
-      | on the subscription token                     |
-      | without the identity token of its run         |
+      | on the federation of the runs                 |
+      | without the environment of the subscription   |
+      | whose model job asks for the identity token   |
       | with a step that may fail silently            |
       | that tracks progress                          |
       | that prints the full output                   |

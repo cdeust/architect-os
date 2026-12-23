@@ -7,10 +7,10 @@ import { parseStepPolicy, readPlanningTarget } from '@architect-os/sandbox';
 import { preflightStepPolicy } from '../tools/plan/dist/src/infrastructure/admission.js';
 import { loadModelPreset } from '../tools/plan/dist/src/infrastructure/model-preset.js';
 
-// Same limits as the delivery client. All roles reserve against one account (§366).
+// All roles reserve against one account (§366): the subscription of the hosted jobs (§420).
 const account = 'spec-ci';
 /** @param {import('@architect-os/contracts').SpecRoute} route */
-const role = (route) => ({ route, account, billing: 'federated', quota: 24 });
+const role = (route) => ({ route, account, billing: 'subscription', quota: 24 });
 
 export function settingsForLauncher() {
   const path = resolve('tools/deliver/targets/architect-os.json');
@@ -37,7 +37,6 @@ export function settingsForLauncher() {
   };
   // Match feature-request.ts and preserve the exact bytes for the independent Build reader.
   return {
-    account,
     settings,
     policy: Buffer.from(JSON.stringify({ step, scout_questions: {} }, null, 2) + '\n'),
   };

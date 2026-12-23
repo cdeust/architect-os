@@ -7,10 +7,8 @@ name: PR Review
 # is believed but the head commit of the event; the job `budget` reads the pull request again by the API, and calls
 # the model once per head commit of a pull request whose author the repository trusts
 # (docs/design/journal/232.md).
-# The model is reached with the identity token of this run, exchanged at Anthropic under a rule that accepts this
-# file on the default branch alone (journal §185, §5): no credential of the model is stored. The job names no
-# environment, which would change the subject of the token. The four identifiers give no access and sit in the
-# secret store so that the public log masks them.
+# The model is paid by the owner's Claude subscription (journal 420). Its token is a secret of the environment
+# `claude-bot`, which GitHub gives to a job of the default branch alone; no other job of this file names it.
 # The title of a run binds it to what it reviews; scripts/ci_review_runs.py is its one reader.
 # The job `attest` signs the receipt of the verdict, which the resolver verifies (docs/design/journal/219.md). First
 # time of two: the receipt is observed and decides nothing, so no step on its path may change the conclusion of a run,
@@ -82,12 +80,12 @@ jobs:
     # `skip` is `false` only for a pull request the budget found and admitted.
     if: needs.budget.outputs.skip == 'false'
     runs-on: ubuntu-24.04
+    environment: claude-bot
     # The model job reads: its token writes nothing, and the action is given that token, so it asks for no token of
-    # the Claude app. The identity token is for the model alone.
+    # the Claude app.
     permissions:
       contents: read
       pull-requests: read
-      id-token: write
     # What the publisher needs of this job: the reviewer's answer, and whether the trusted writer gave the reviewer
     # the whole pull request (scripts/ci_review_input.py). The second is no word of the model.
     outputs:
@@ -181,10 +179,7 @@ jobs:
         env:
           CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
         with:
-          anthropic_federation_rule_id: ${{ secrets.CLAUDE_REVIEW_FEDERATION_RULE_ID }}
-          anthropic_organization_id: ${{ secrets.ANTHROPIC_ORGANIZATION_ID }}
-          anthropic_service_account_id: ${{ secrets.CLAUDE_REVIEW_SERVICE_ACCOUNT_ID }}
-          anthropic_workspace_id: ${{ secrets.CLAUDE_REVIEW_WORKSPACE_ID }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # The job's own token, not the OIDC exchange of the Claude app: the reviewer publishes nothing.
           github_token: ${{ github.token }}
           allowed_bots: "claude[bot],chatgpt-codex-connector[bot],dependabot[bot],aos-livraison-cdeust[bot]"

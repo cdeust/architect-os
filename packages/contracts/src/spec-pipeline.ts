@@ -126,10 +126,10 @@ export const specHostResult = z.discriminatedUnion('kind', [
 export type SpecHostResult = z.infer<typeof specHostResult>;
 
 /**
- * Billing belongs to the dispatcher. Local Claude sessions use a subscription or an API key (§283).
- * Hosted Spec uses a federated workload identity (§356).
+ * Billing belongs to the dispatcher: the subscription or an API key on a workstation (§283), the subscription alone in
+ * a hosted job (§420).
  */
-export const specBilling = z.enum(['subscription', 'api-key', 'federated']);
+export const specBilling = z.enum(['subscription', 'api-key']);
 export type SpecBilling = z.infer<typeof specBilling>;
 
 const authority = z.strictObject({

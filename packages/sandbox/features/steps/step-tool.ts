@@ -1218,8 +1218,7 @@ When(
         : {}),
     } as unknown as CodeToolDependencies;
     const session = codeToolSession(
-      (file, limitSeconds) => {
-        assert.equal(limitSeconds, seconds);
+      (file) => {
         r.tool = file;
         return base;
       },
@@ -1558,7 +1557,9 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
     proc.stderr.on('data', (chunk) => {
       notified += chunk.toString();
     });
-    const deps = stepDependencies(proc, async (build, snapshot, launcher, runtime) => {
+    // The credential a hosted launcher gives: refused here, so a session that reads it stops before its proxy.
+    const hosted = 'the credential of the launcher';
+    const builder: Parameters<typeof stepDependencies>[1] = async (build, snapshot, launcher, runtime) => {
       called++;
       assert.equal(build.brief, 'fixture task');
       assert.equal(launcher, PKG);
@@ -1572,7 +1573,8 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
         measure: measureSession(''),
         receipts: [],
       };
-    });
+    };
+    const deps = stepDependencies(proc, builder, () => Promise.reject(Error(hosted)));
     const input = {
       config: {
         provider: 'openai' as const,
@@ -1631,6 +1633,8 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
         assert.equal(readFileSync(join(frozen, 'code.json'), 'utf8'), subject.launcher['code.json']);
         return true;
       });
+      const claude = { ...input, config: { model: 'fixture', effort: 'low' as const, limitSeconds: 1 } };
+      await assert.rejects(deps.builder.build(claude), (error: Error) => error.message.includes(hosted));
       assert.equal((await deps.builder.build(input)).provider, 'openai');
       assert.equal(called, 1);
       assert.equal(receiptSnapshot, frozen);
@@ -1639,7 +1643,7 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
       const code = join(frozen!, 'code.json');
       fs.unlinkSync(code);
       await assert.rejects(
-        deps.builder.build({ ...input, config: { model: 'fixture', effort: 'low', limitSeconds: 1 } }),
+        deps.builder.build(claude),
         (e: NodeJS.ErrnoException) => e.code === 'ENOENT' && e.path === code,
       );
       assert.equal(called, 1);

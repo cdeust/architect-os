@@ -72,11 +72,12 @@ const ReviewJob = z.strictObject({
   // `skip` is `false` only for a pull request the budget of the default branch found and admitted.
   if: z.literal("needs.budget.outputs.skip == 'false'"),
   'runs-on': z.string(),
+  // The environment that gives the token of the subscription to a job of main alone (journal §420).
+  environment: z.literal('claude-bot'),
   // The model job reads: the job `publish`, without a model, is the one that writes (journal §201).
   permissions: z.strictObject({
     contents: z.literal('read'),
     'pull-requests': z.literal('read'),
-    'id-token': z.literal('write'),
   }),
   outputs: z.unknown(),
   steps: z.array(Step),
@@ -106,12 +107,8 @@ const PUBLISH_ENV = {
 };
 const RUN = '${{ github.sha }}';
 const EVENT_HEAD = '${{ github.event.workflow_run.head_sha }}';
-const FEDERATION = {
-  anthropic_federation_rule_id: '${{ secrets.CLAUDE_REVIEW_FEDERATION_RULE_ID }}',
-  anthropic_organization_id: '${{ secrets.ANTHROPIC_ORGANIZATION_ID }}',
-  anthropic_service_account_id: '${{ secrets.CLAUDE_REVIEW_SERVICE_ACCOUNT_ID }}',
-  anthropic_workspace_id: '${{ secrets.CLAUDE_REVIEW_WORKSPACE_ID }}',
-};
+/** What pays every model of the workflows: the token of the owner's Claude subscription (journal §420). */
+const SUBSCRIPTION = { claude_code_oauth_token: '${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}' };
 
 const REVIEW_FILES = {
   ref: '${{ github.sha }}',
@@ -222,12 +219,12 @@ export function assertClaudeReview(text: string): void {
   const inputs = action.with ?? {};
   assert.deepEqual(Object.keys(inputs).sort(), [
     'allowed_bots',
-    ...Object.keys(FEDERATION),
     'claude_args',
+    ...Object.keys(SUBSCRIPTION),
     'github_token',
     'prompt',
   ]);
-  for (const [name, value] of Object.entries(FEDERATION)) assert.equal(inputs[name], value);
+  for (const [name, value] of Object.entries(SUBSCRIPTION)) assert.equal(inputs[name], value);
   // The job's token, so the action asks for no token of the Claude app: the reviewer publishes nothing.
   assert.equal(inputs['github_token'], '${{ github.token }}');
   assert.equal(inputs['claude_args'], ACTIONS['claude-review.yml']?.inputs['claude_args']);
@@ -421,12 +418,15 @@ const BREAKS: Record<string, (yaml: string) => string> = {
     ),
   'that asks for the token of the Claude app': (yaml) =>
     at(yaml, '          github_token: ${{ github.token }}\n', ''),
-  'on the subscription token': (yaml) =>
+  'on the federation of the runs': (yaml) =>
     at(
       yaml,
-      '          anthropic_federation_rule_id: ${{ secrets.CLAUDE_REVIEW_FEDERATION_RULE_ID }}\n',
       '          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n',
+      '          anthropic_federation_rule_id: ${{ secrets.CLAUDE_REVIEW_FEDERATION_RULE_ID }}\n',
     ),
+  'on a token of a variable': (yaml) =>
+    at(yaml, '${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}', '${{ vars.CLAUDE_CODE_OAUTH_TOKEN }}'),
+  'outside the environment of the subscription': (yaml) => at(yaml, '    environment: claude-bot\n', ''),
   'that asks for gh pr comment': (yaml) =>
     at(
       yaml,
@@ -442,14 +442,14 @@ const BREAKS: Record<string, (yaml: string) => string> = {
   'with broader contents': (yaml) =>
     at(
       yaml,
-      '    permissions:\n      contents: read\n      pull-requests: read\n      id-token: write\n',
-      '    permissions:\n      contents: write\n      pull-requests: read\n      id-token: write\n',
+      '    permissions:\n      contents: read\n      pull-requests: read\n',
+      '    permissions:\n      contents: write\n      pull-requests: read\n',
     ),
   'whose model job writes to the pull request': (yaml) =>
     at(
       yaml,
-      '    permissions:\n      contents: read\n      pull-requests: read\n      id-token: write\n',
-      '    permissions:\n      contents: read\n      pull-requests: write\n      id-token: write\n',
+      '    permissions:\n      contents: read\n      pull-requests: read\n',
+      '    permissions:\n      contents: read\n      pull-requests: write\n',
     ),
   'whose model job runs whatever the budget says': (yaml) =>
     at(
@@ -708,7 +708,17 @@ Then("the review's managed settings {} are rejected", function (kind: string) {
 const SCRUB = 'CLAUDE_CODE_SUBPROCESS_ENV_SCRUB';
 const SCRUB_IMAGE = 'ubuntu-24.04';
 const WORKFLOW_KEYS = ['name', 'run-name', 'on', 'permissions', 'concurrency', 'jobs'];
-const JOB_KEYS = ['name', 'needs', 'if', 'runs-on', 'timeout-minutes', 'permissions', 'outputs', 'steps'];
+const JOB_KEYS = [
+  'name',
+  'needs',
+  'if',
+  'runs-on',
+  'environment',
+  'timeout-minutes',
+  'permissions',
+  'outputs',
+  'steps',
+];
 const STEP_KEYS = ['id', 'name', 'if', 'uses', 'with', 'env', 'run'];
 const PRESENT = "steps.credential.outputs.present == 'true'";
 export const WAITS = "steps.settings.outcome == 'success' && steps.bubblewrap.outcome == 'success'";
@@ -739,13 +749,6 @@ const install = (from: string, file: string, mode: string): string =>
 const script = (...lines: string[]): string => ['set -euo pipefail', ...lines, ''].join('\n');
 const lines = (...each: string[]): string => [...each, ''].join('\n');
 const CHECKOUT_PIN = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1';
-/** The second federation rule, of the @claude bot (docs/design/journal/211.md); the organization is the same. */
-const BOT_FEDERATION = {
-  anthropic_federation_rule_id: '${{ secrets.CLAUDE_BOT_FEDERATION_RULE_ID }}',
-  anthropic_organization_id: '${{ secrets.ANTHROPIC_ORGANIZATION_ID }}',
-  anthropic_service_account_id: '${{ secrets.CLAUDE_BOT_SERVICE_ACCOUNT_ID }}',
-  anthropic_workspace_id: '${{ secrets.CLAUDE_BOT_WORKSPACE_ID }}',
-};
 /** The model of a session, read by a step `model` from .github/claude/models.json (features/descriptive/claude-models.feature). */
 const MODEL = '--model "${{ steps.model.outputs.name }}"';
 const BOTS = 'claude[bot],chatgpt-codex-connector[bot],dependabot[bot],aos-livraison-cdeust[bot]';
@@ -789,7 +792,7 @@ export const ACTIONS: Record<
     prompt: true,
     waits: WAITS,
     inputs: {
-      ...FEDERATION,
+      ...SUBSCRIPTION,
       github_token: '${{ github.token }}',
       claude_args: lines(
         '--strict-mcp-config',
@@ -819,7 +822,7 @@ export const ACTIONS: Record<
     prompt: true,
     waits: WAITS,
     inputs: {
-      ...BOT_FEDERATION,
+      ...SUBSCRIPTION,
       github_token: '${{ github.token }}',
       claude_args: lines(
         '--strict-mcp-config',
@@ -847,7 +850,7 @@ export const ACTIONS: Record<
     prompt: true,
     waits: `${WAITS} && ${READ}`,
     inputs: {
-      ...FEDERATION,
+      ...SUBSCRIPTION,
       github_token: '${{ github.token }}',
       allowed_bots: BOTS,
       claude_args: lines(
@@ -872,7 +875,7 @@ export const ACTIONS: Record<
     prompt: true,
     waits: SECURITY_WAITS,
     inputs: {
-      ...FEDERATION,
+      ...SUBSCRIPTION,
       github_token: '${{ github.token }}',
       allowed_bots: BOTS,
       claude_args: lines(
@@ -1014,6 +1017,7 @@ export function assertActions(file: string, text: string): number {
       'the checkout of the managed settings is not the sparse checkout of the commit of the run',
     );
     assertModesForbidden(readFileSync(join(ROOT, directory, 'managed-settings.json'), 'utf8'));
+    assert.equal(job['environment'], 'claude-bot', 'the job is outside the environment of the subscription');
   }
   return actions.length;
 }
@@ -1699,7 +1703,7 @@ Then(
   },
 );
 
-Then('only the publisher of the bot may write and only its reader asks for an identity token', function () {
+Then('only the publisher of the bot may write and no job of it asks for an identity token', function () {
   const doc = parse(readFileSync(join(ROOT, '.github/workflows/claude.yml'), 'utf8')) as {
     permissions?: unknown;
     jobs: Record<string, { permissions?: unknown; outputs?: unknown; steps: StepT[] }>;
@@ -1711,7 +1715,6 @@ Then('only the publisher of the bot may write and only its reader asks for an id
     contents: 'read',
     'pull-requests': 'read',
     issues: 'read',
-    'id-token': 'write',
   });
   assert.deepEqual(reader.outputs, {
     binding: '${{ steps.request.outputs.binding }}',

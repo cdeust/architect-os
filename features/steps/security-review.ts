@@ -108,11 +108,11 @@ const ReviewSchema = z.strictObject({
       if: z.literal(ADMITTED),
       'runs-on': z.literal('ubuntu-24.04'),
       'timeout-minutes': z.number().int().positive().max(60),
-      // The identity token is for the model alone; the token of the job reads.
+      // The environment that gives the token of the subscription; the token of the job reads.
+      environment: z.literal('claude-bot'),
       permissions: z.strictObject({
         contents: z.literal('read'),
         'pull-requests': z.literal('read'),
-        'id-token': z.literal('write'),
       }),
       outputs: z.strictObject({
         present: z.literal('${{ steps.credential.outputs.present }}'),
@@ -132,14 +132,8 @@ const ReviewSchema = z.strictObject({
     }),
   }),
 });
-/** The identifiers of the federation rule of the reviews: they give no access, and the secret store masks them. */
-const RULE = 'CLAUDE_REVIEW_FEDERATION_RULE_ID';
-const FEDERATION = [
-  'ANTHROPIC_ORGANIZATION_ID',
-  RULE,
-  'CLAUDE_REVIEW_SERVICE_ACCOUNT_ID',
-  'CLAUDE_REVIEW_WORKSPACE_ID',
-];
+/** The token of the owner's subscription, the one secret of the file (journal §420). */
+const SUBSCRIPTION = 'CLAUDE_CODE_OAUTH_TOKEN';
 
 /** The sparse checkout of the review files at the commit of the run: that directory alone, no cone. */
 const REVIEW_FILES = {
@@ -225,7 +219,7 @@ export function assertSecurityReview(text: string): void {
   const names = Object.values(guard?.env ?? {}).flatMap(secretsIn);
   assert.equal(names.length, 1, 'the guard looks for one secret');
   const [secret] = names;
-  assert.equal(secret, RULE, 'the guard looks for the rule of the reviews');
+  assert.equal(secret, SUBSCRIPTION, 'the guard looks for the token of the subscription');
   assert.deepEqual(guard?.env, { PRESENT: `\${{ secrets.${secret} != '' }}` });
 
   assert.equal(steps[restrict]?.run, ACTIONS['claude-security-review.yml']?.run);
@@ -274,8 +268,8 @@ export function assertSecurityReview(text: string): void {
   );
   assert.deepEqual(
     everySecret.sort(),
-    [RULE, ...FEDERATION].sort(),
-    'the four identifiers of the rule, given to the engine, and the rule the guard looked for: no other secret',
+    [SUBSCRIPTION, SUBSCRIPTION],
+    'the token of the subscription, looked for by the guard and given to the engine: no other secret',
   );
   for (const value of values) {
     assert.ok(!/\bsecrets\b/.test(value.replace(EXPRESSION, '')), `a secret outside an expression: ${value}`);
@@ -321,11 +315,8 @@ function assertClaudeCodeAction(engine: Step): void {
   assert.equal(engine.uses, reviewPin, 'the engine is the action pinned by claude-review.yml');
   assert.deepEqual(Object.keys(inputs).sort(), [
     'allowed_bots',
-    'anthropic_federation_rule_id',
-    'anthropic_organization_id',
-    'anthropic_service_account_id',
-    'anthropic_workspace_id',
     'claude_args',
+    'claude_code_oauth_token',
     'github_token',
     'prompt',
   ]);
@@ -391,8 +382,8 @@ const REVIEW_BREAKS: Record<string, (yaml: string) => string> = {
   'with broader contents': (yaml) => at(yaml, '      contents: read #', '      contents: write #'),
   'with the identity token': (yaml) =>
     at(yaml, '      pull-requests: write #', '      id-token: write\n      pull-requests: write #'),
-  'with an environment': (yaml) =>
-    at(yaml, '    runs-on: ubuntu-24.04\n', '    runs-on: ubuntu-24.04\n    environment: review\n'),
+  'with another environment': (yaml) =>
+    at(yaml, '    environment: claude-bot\n', '    environment: review\n'),
   'without a timeout': (yaml) => without(yaml, '    timeout-minutes: 30\n'),
   'with an action on a branch': (yaml) =>
     at(yaml, 'claude-code-action@92108e372b32161ccd627db3f850fe4b36e58a10', 'claude-code-action@main'),
@@ -461,14 +452,15 @@ const REVIEW_BREAKS: Record<string, (yaml: string) => string> = {
       '        run: python3 -I scripts/ci_review_input.py\n',
       '        run: gh pr diff "$PR" > review-input/pr.diff\n',
     ),
-  'on the subscription token': (yaml) =>
+  'on the federation of the runs': (yaml) =>
     at(
       yaml,
-      '          anthropic_federation_rule_id: ${{ secrets.CLAUDE_REVIEW_FEDERATION_RULE_ID }}\n',
       '          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n',
+      '          anthropic_federation_rule_id: ${{ secrets.CLAUDE_REVIEW_FEDERATION_RULE_ID }}\n',
     ),
-  'without the identity token of its run': (yaml) =>
-    without(yaml, '      id-token: write # the exchange for the token of the model\n'),
+  'without the environment of the subscription': (yaml) => without(yaml, '    environment: claude-bot\n'),
+  'whose model job asks for the identity token': (yaml) =>
+    inModelJob(yaml, '    permissions:\n', '    permissions:\n      id-token: write\n'),
   'with a step that may fail silently': (yaml) =>
     at(yaml, '        id: diff\n', '        id: diff\n        continue-on-error: true\n'),
   'that tracks progress': (yaml) =>

@@ -12,8 +12,8 @@ name: Claude security review
 # GitHub serves a `workflow_run` workflow from the default branch only, with the default branch's commit as
 # `github.sha`: this file, the review files and the scripts all come from that one commit. Nothing of the request
 # (claude-review-request.yml, a file of the pull request) is believed but the head commit of the event. The model
-# is reached with the identity token of this run, under the rule of claude-review.yml (journal §185, §5): no
-# credential of the model is stored, and the job names no environment.
+# is paid by the owner's Claude subscription, whose token the environment `claude-bot` gives to a job of the default
+# branch alone (journal 420).
 # The title of a run binds it to what it reviews; scripts/ci_review_runs.py is its one reader.
 # source: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run
 run-name: Claude security review ${{ github.event.workflow_run.head_branch }} ${{ github.event.workflow_run.head_sha }}
@@ -75,10 +75,10 @@ jobs:
     runs-on: ubuntu-24.04
     # source: operational cap on one review; a review of claude-review.yml takes minutes.
     timeout-minutes: 30
+    environment: claude-bot
     permissions:
       contents: read # the two checkouts
       pull-requests: read # the diff; the reviewer posts nothing
-      id-token: write # the exchange for the token of the model
     outputs:
       present: ${{ steps.credential.outputs.present }}
       findings: ${{ steps.engine.outputs.structured_output }}
@@ -109,7 +109,7 @@ jobs:
       - name: Look for the review credential
         id: credential
         env:
-          PRESENT: ${{ secrets.CLAUDE_REVIEW_FEDERATION_RULE_ID != '' }}
+          PRESENT: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
         run: |
           if [ "$PRESENT" = true ]; then
             echo "present=true" >> "$GITHUB_OUTPUT"
@@ -119,11 +119,11 @@ jobs:
       - name: Say the review was skipped
         if: steps.credential.outputs.present != 'true'
         run: |
-          echo "::notice title=Claude security review::skipped: the repository secret CLAUDE_REVIEW_FEDERATION_RULE_ID is not set"
+          echo "::notice title=Claude security review::skipped: the secret CLAUDE_CODE_OAUTH_TOKEN of the environment claude-bot is not set"
           {
             echo '### Claude security review'
             echo
-            echo 'Skipped: the repository secret CLAUDE_REVIEW_FEDERATION_RULE_ID is not set (docs/infrastructure.md).'
+            echo 'Skipped: the secret CLAUDE_CODE_OAUTH_TOKEN of the environment claude-bot is not set (docs/infrastructure.md).'
           } >> "$GITHUB_STEP_SUMMARY"
       # Managed settings stand above every other source: no Bash, no web, no write, no hook, no read outside
       # the working directory nor of .git (where the engine writes its token in the origin URL). A prompt
@@ -185,10 +185,7 @@ jobs:
         env:
           CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1'
         with:
-          anthropic_federation_rule_id: ${{ secrets.CLAUDE_REVIEW_FEDERATION_RULE_ID }}
-          anthropic_organization_id: ${{ secrets.ANTHROPIC_ORGANIZATION_ID }}
-          anthropic_service_account_id: ${{ secrets.CLAUDE_REVIEW_SERVICE_ACCOUNT_ID }}
-          anthropic_workspace_id: ${{ secrets.CLAUDE_REVIEW_WORKSPACE_ID }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # The job's own token, not the OIDC exchange of the Claude app: the reviewer publishes nothing, and the
           # job `publish` comments as github-actions[bot]. The merge resolver reads no comment.
           github_token: ${{ github.token }}

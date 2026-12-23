@@ -6,15 +6,17 @@ name: Loop stage
 # (loop-entry.yml) is a file of the pushed branch, so nothing of its run is believed but its head commit and its
 # branch, for a push of this repository; `npm run loop -- decide` reads everything again by the API: the branch, its
 # descent from main, every first-parent commit, the tree, the pull requests and their reviews.
-# The decision keeps only its GitHub permissions. Separate runners verify the identity, generate and publish (§366).
+# The decision keeps only its GitHub permissions. Separate runners generate and publish (§366). The two that start
+# sessions are paid by the owner's Claude subscription, whose token the environment `claude-bot` gives to a job of the
+# default branch alone (journal 420).
 # source: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run
 run-name: Loop stage ${{ github.event.workflow_run.head_branch }} ${{ github.event.workflow_run.head_sha }}
 
 on:
   workflow_run:
-    workflows: [Loop entry, gate-push]
+    workflows: [Loop entry]
     types: [completed]
-    branches: [main, 'step/**']
+    branches: ['step/**']
 
 permissions: {}
 
@@ -23,8 +25,7 @@ permissions: {}
 # the head, which a fork cannot choose.
 # source: https://docs.github.com/en/actions/writing-workflows/choosing-what-your-workflow-does/control-the-concurrency-of-workflows-and-jobs
 concurrency:
-  # A late older main gate or a failed gate must never displace a pending green SHA (§358).
-  group: loop-stage-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch == 'main' && format('main-{0}-{1}', github.event.workflow_run.head_sha, github.event.workflow_run.conclusion) || github.event.workflow_run.head_branch }}
+  group: loop-stage-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
   cancel-in-progress: false
 
 jobs:
@@ -133,157 +134,19 @@ jobs:
           EXECUTION_SHA: ${{ steps.decision.outputs.execution_sha }}
         run: ./aos -- node --import tsx scripts/spec-attempt.mjs
 
-  # The resolver's GITHUB_TOKEN merge produces a dispatched gate instead of a push (§351).
-  # Compare workflow blobs and read the metadata of earlier attempts (§358). This runner cannot request OIDC or publish anything.
-  identity-change:
-    name: loop / inspect main gate
-    if: >-
-      github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/main'
-      && github.event.workflow_run.path == '.github/workflows/gate-push.yml'
-      && github.event.workflow_run.head_repository.full_name == github.repository
-      && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.conclusion == 'success'
-      && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 2 # Same operational limit as the identity job.
-    permissions:
-      contents: read
-      actions: read # workflow runs and the jobs of an exact attempt
-    outputs:
-      changed: ${{ steps.paths.outputs.changed }}
-      version: ${{ steps.paths.outputs.version }}
-    steps:
-      - name: Check whether this workflow version still needs a Spec identity probe
-        id: paths
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          MERGE_SHA: ${{ github.event.workflow_run.head_sha }}
-        run: |
-          set -euo pipefail
-          repo="repos/$GITHUB_REPOSITORY"
-          workflow=".github/workflows/loop-stage.yml"
-          blob() {
-            [[ "$1" =~ ^[0-9a-f]{40}$ ]] || return 1
-            gh api "$repo/contents/$workflow?ref=$1" |
-              jq -ser --arg path "$workflow" 'select(length == 1) | .[0] |
-                select(.type == "file" and .path == $path) | .sha | select(test("^[0-9a-f]{40}$"))'
-          }
-          version=$(blob "$MERGE_SHA")
-          active=$version
-          if [[ "$MERGE_SHA" != "$GITHUB_WORKFLOW_SHA" ]]; then active=$(blob "$GITHUB_WORKFLOW_SHA"); fi
-          if [[ "$version" != "$active" ]]; then
-            echo "A newer workflow needs its own successful gate." >> "$GITHUB_STEP_SUMMARY"
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          # A workflow_run always runs on main, even after an Intent. Only a successful
-          # probe job for this blob in the reported attempt is proof (§358).
-          # Read one standard REST page (30 runs) even if an old proof has expired.
-          # Try the earliest candidates first regardless of the order on this page.
-          since=$(gh api "$repo/commits?sha=$MERGE_SHA&path=$workflow&per_page=1" |
-            jq -ser 'select(length == 1 and (.[0] | length) == 1) | .[0][0].commit.committer.date |
-              fromdateiso8601 | todateiso8601')
-          runs=$(gh api "$repo/actions/workflows/loop-stage.yml/runs?branch=main&event=workflow_run&status=success&created=%3E%3D$since&per_page=30" |
-            jq -sr --arg path "$workflow" '
-              if length != 1 then error("Invalid run history") end | .[0] |
-              if (.workflow_runs | type) != "array" or (.total_count | type) != "number" or
-                (.workflow_runs | length) != ([.total_count, 30] | min) then error("Incomplete run history") end |
-              [.workflow_runs[] | select(.display_title | test("^Loop stage main [0-9a-f]{40}$")) |
-                select(.path == $path and .head_repository.full_name == env.GITHUB_REPOSITORY and
-                  .head_branch == "main" and .event == "workflow_run" and .conclusion == "success")] |
-              sort_by(.created_at, .id)[] | [.id, .run_attempt, .head_sha] | @tsv')
-          changed=true
-          while read -r run attempt head; do
-            [[ -n "$run" ]] || continue
-            [[ "$run" =~ ^[0-9]+$ && "$attempt" =~ ^[0-9]+$ && "$head" =~ ^[0-9a-f]{40}$ ]]
-            verified=$(gh api "$repo/actions/runs/$run/attempts/$attempt/jobs?per_page=100" |
-              jq -sr --arg name "loop / verify Spec identity main $version" --arg head "$head" \
-                --argjson run "$run" --argjson attempt "$attempt" '
-                if length != 1 then error("Invalid attempt") end | .[0] |
-                if (.jobs | type) != "array" or .total_count == 0 or (.jobs | length) != .total_count or
-                  any(.jobs[]; .run_id != $run or .run_attempt != $attempt or .head_sha != $head)
-                then error("Incomplete attempt") end |
-                any(.jobs[]; .name == $name and .status == "completed" and .conclusion == "success")')
-            if [[ "$verified" == true ]]; then changed=false; break; fi
-          done <<< "$runs"
-          printf 'changed=%s\nversion=%s\n' "$changed" "$version" >> "$GITHUB_OUTPUT"
-
-  spec-identity:
-    name: loop / verify Spec identity${{ needs.identity-change.outputs.version && format(' main {0}', needs.identity-change.outputs.version) || '' }}
-    needs: [decide, identity-change]
-    # A main-only probe has no decision. Never let a skipped or failed step decision authorize an exchange.
-    if: >-
-      ${{ !cancelled()
-      && github.repository == 'cdeust/architect-os'
-      && github.ref == 'refs/heads/main'
-      && github.event.workflow_run.conclusion == 'success'
-      && github.event.workflow_run.head_repository.full_name == github.repository
-      && (
-        (github.event.workflow_run.path == '.github/workflows/loop-entry.yml'
-          && github.event.workflow_run.event == 'push'
-          && startsWith(github.event.workflow_run.head_branch, 'step/')
-          && needs.decide.result == 'success'
-          && (needs.decide.outputs.stage == 'spec' || needs.decide.outputs.stage == 'plan'
-            || (needs.decide.outputs.stage == 'build' && needs.decide.outputs.base_sha == github.sha))
-          && needs.decide.outputs.execution_sha != ''
-          && needs.decide.outputs.intent_source_sha256 != ''
-          && needs.decide.outputs.intent_feature_sha256 != '')
-        || (needs.decide.result == 'skipped' && needs.identity-change.result == 'success'
-          && needs.identity-change.outputs.changed == 'true')
-      ) }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 2 # Operational ceiling for the two HTTPS requests. No retries or inference.
-    permissions:
-      id-token: write
-    steps:
-      - name: Verify the Spec federation rule without invoking a model
-        shell: bash
-        env:
-          RULE: ${{ secrets.CLAUDE_SPEC_FEDERATION_RULE_ID }}
-          ORGANIZATION: ${{ secrets.ANTHROPIC_ORGANIZATION_ID }}
-          ACCOUNT: ${{ secrets.CLAUDE_SPEC_SERVICE_ACCOUNT_ID }}
-          WORKSPACE: ${{ secrets.CLAUDE_SPEC_WORKSPACE_ID }}
-        # https://platform.claude.com/docs/en/manage-claude/wif-providers/github-actions
-        run: |
-          set -euo pipefail
-          for name in RULE ORGANIZATION ACCOUNT WORKSPACE ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL; do
-            if [[ -z "${!name:-}" ]]; then
-              echo "::error::Missing Spec identity setting $name"
-              exit 1
-            fi
-          done
-          # Keep the request credential, assertion and response out of arguments, files and logs.
-          if ! request=$(printf 'Authorization: Bearer %s\n' "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" |
-            curl --disable --silent --fail --write-out '\n%{http_code}' --header @- "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://api.anthropic.com" |
-            jq -ces 'select(length == 2 and .[1] == 200) | .[0].value | select(type == "string" and test("^[^[:space:]]+$")) |
-              {grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: .,
-               federation_rule_id: env.RULE, organization_id: env.ORGANIZATION,
-               service_account_id: env.ACCOUNT, workspace_id: env.WORKSPACE}' 2>/dev/null); then
-            echo "::error::GitHub did not issue a usable OIDC assertion"
-            exit 1
-          fi
-          if ! printf '%s' "$request" |
-            curl --disable --silent --fail --write-out '\n%{http_code}' --header 'content-type: application/json' --data-binary @- https://api.anthropic.com/v1/oauth/token |
-            jq -es 'length == 2 and .[1] == 200 and (.[0] | (.access_token | type == "string" and test("^[^[:space:]]+$"))
-              and (.expires_in | type == "number" and . > 0))' >/dev/null 2>&1; then
-            echo "::error::Spec exchange failed. Check the federation rule authentication history in Claude Console."
-            exit 1
-          fi
-          unset request
-          echo "Anthropic issued a temporary Spec access token for the workflow at $GITHUB_SHA. No model was called." >> "$GITHUB_STEP_SUMMARY"
-
   generate-spec:
     name: loop / generate and review ${{ needs.decide.outputs.stage }}
-    needs: [decide, spec-identity]
+    needs: decide
     if: >-
-      ${{ !cancelled() && needs.decide.result == 'success' && needs.spec-identity.result == 'success'
+      ${{ !cancelled() && needs.decide.result == 'success'
       && (needs.decide.outputs.stage == 'spec' || needs.decide.outputs.stage == 'plan') && needs.decide.outputs.step_name != '' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20 # Provisioning plus the delivery client's ten-minute session (§366).
+    environment: claude-bot
+    # source: operational cap. The generation of runs 50690829018 and 50848092562 took eleven minutes; each request now
+    # starts a session of its own, bounded by session_limit_seconds (scripts/planning-launcher.mjs).
+    timeout-minutes: 45
     permissions:
       contents: read
-      id-token: write
     outputs:
       artifact_id: ${{ steps.upload.outputs.artifact-id }}
       files_sha256: ${{ steps.seal.outputs.files_sha256 }}
@@ -305,6 +168,13 @@ jobs:
       - run: ./aos -- npm ci --ignore-scripts
       - run: ./aos -- npm exec --no -- tsc -b tools/loop tools/plan tools/define
 
+      # Each model request is one Claude Code session in the sandbox (journal 420).
+      - name: Provision the sandbox of the sessions
+        run: |
+          ./aos -- sh tools/runtime/install-host-packages.sh codebase
+          bwrap --version
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       - name: Read the pinned non-interactive producer
         run: ./aos -- node --import tsx scripts/provision-spec.mjs
 
@@ -317,10 +187,7 @@ jobs:
           STAGE_ATTEMPT: ${{ needs.decide.outputs.stage_attempt }}
           INTENT_SOURCE_SHA256: ${{ needs.decide.outputs.intent_source_sha256 }}
           INTENT_FEATURE_SHA256: ${{ needs.decide.outputs.intent_feature_sha256 }}
-          RULE: ${{ secrets.CLAUDE_SPEC_FEDERATION_RULE_ID }}
-          ORGANIZATION: ${{ secrets.ANTHROPIC_ORGANIZATION_ID }}
-          ACCOUNT: ${{ secrets.CLAUDE_SPEC_SERVICE_ACCOUNT_ID }}
-          WORKSPACE: ${{ secrets.CLAUDE_SPEC_WORKSPACE_ID }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           DEFINE_GROUNDING: ${{ needs.decide.outputs.define_grounding }}
           DEFINE_GROUNDING_SHA256: ${{ needs.decide.outputs.define_grounding_sha256 }}
         run: ./aos -- node --import tsx scripts/hosted-spec.mjs
@@ -377,16 +244,16 @@ jobs:
 
   build:
     name: loop / build
-    needs: [decide, spec-identity]
+    needs: decide
     if: >-
-      ${{ !cancelled() && needs.decide.result == 'success' && needs.spec-identity.result == 'success'
+      ${{ !cancelled() && needs.decide.result == 'success'
       && needs.decide.outputs.stage == 'build' && needs.decide.outputs.base_sha == github.sha
       && needs.decide.outputs.stage_attempt == github.run_attempt }}
     runs-on: ubuntu-24.04
+    environment: claude-bot
     permissions:
       contents: read
       pull-requests: read
-      id-token: write
     outputs:
       build_sha: ${{ steps.pass.outputs.build_sha }}
       bundle_sha256: ${{ steps.pass.outputs.bundle_sha256 }}
@@ -423,10 +290,7 @@ jobs:
           EXECUTION_SHA: ${{ needs.decide.outputs.execution_sha }}
           INTENT_SOURCE_SHA256: ${{ needs.decide.outputs.intent_source_sha256 }}
           INTENT_FEATURE_SHA256: ${{ needs.decide.outputs.intent_feature_sha256 }}
-          RULE: ${{ secrets.CLAUDE_SPEC_FEDERATION_RULE_ID }}
-          ORGANIZATION: ${{ secrets.ANTHROPIC_ORGANIZATION_ID }}
-          ACCOUNT: ${{ secrets.CLAUDE_SPEC_SERVICE_ACCOUNT_ID }}
-          WORKSPACE: ${{ secrets.CLAUDE_SPEC_WORKSPACE_ID }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           DEFINE_GROUNDING_SHA256: ${{ needs.decide.outputs.define_grounding_sha256 }}
         run: ./aos -- node --import tsx scripts/run-hosted-build.mjs
       - id: upload

@@ -30,6 +30,8 @@ export function requireReviewedDefine({ status, action, activity }) {
 }
 
 const publicCodes = new Set([
+  'LOOP_NATIVE_CLI_UNAVAILABLE',
+  'LOOP_SUBSCRIPTION_TOKEN_INVALID',
   'PLAN_DECISION_INVALID',
   'PLAN_POLICY_INVALID',
   'PLAN_REVIEW_REQUIRED',
@@ -38,7 +40,6 @@ const publicCodes = new Set([
   'SPEC_DECISION_INVALID',
   'SPEC_DEFINE_FAILED',
   'SPEC_DEFINE_NEEDS_ATTENTION',
-  'SPEC_FEDERATION_REFUSED',
   'SPEC_GROUNDING_INVALID',
   'SPEC_STAGE_INVALID',
   'SPEC_INTENT_CHANGED',
@@ -46,6 +47,7 @@ const publicCodes = new Set([
   'SPEC_PROPOSAL_EXISTS',
   'SPEC_TARGET_UNSUPPORTED',
   'SPEC_UNEXPECTED_QUESTION',
+  'SPEC_WORKTREE_FAILED',
 ]);
 
 export function publicGenerationError(error) {

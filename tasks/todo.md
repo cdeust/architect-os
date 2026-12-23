@@ -595,3 +595,15 @@ The regression scenarios reproduced both refusals before the fix. The pinned MCP
 [Linux Gate](https://github.com/cdeust/architect-os/actions/runs/50755155353/job/156635523678) reported 10 surviving and 7 uncovered mutations in the hosted adapter. The [transport scenarios](../tools/define/features/hosted-plan.feature) now exercise both public entries in process. Define checks the selected commit and reservation before reading the intent. Plan accepts the digest with the reviewed files and refuses the packet.
 
 Local lint and 262 scenarios passed. A focused Stryker run on `tools/define/src/planning.ts` lines 117–122 and 145–146 with the hosted Plan and planning transport features killed 30 mutants. Removing the host object caused one runtime error. None survived or lacked coverage. The complete Linux Gate runs on GitHub.
+
+## Subscription for the CI and the hosted loop
+
+- [x] Move the six model jobs to the token of the subscription, in the environment `claude-bot`.
+- [x] Run hosted Spec and Plan as Claude Code sessions behind the host proxy, and remove the federation of the sessions.
+- [ ] Owner: limit `claude-bot` to `main`, turn usage credits off on the Claude account, store the token in the environment, and check that no repository secret has its name.
+- [ ] Observe one review, one Spec, one Plan and one Build paid by the subscription.
+- [ ] Owner: delete the federation secrets and rules that nothing uses any more.
+
+### Review
+
+The [journal](../docs/design/journal/420.md) records the decision, the order of the setup and what is not proven yet.

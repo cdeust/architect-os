@@ -1,12 +1,12 @@
 {
   "anchor": "review-merge",
   "slot": 7,
-  "title": "The bot's token out of the secrets",
+  "title": "The subscription token on main only",
   "status": "next",
-  "text": "No workflow names CLAUDE_CODE_OAUTH_TOKEN any more; the owner creates the bot's federation rule, then deletes the secret.",
+  "text": "Every model job reads the subscription token in one environment. The owner limits it to main and stores the token there.",
   "practice": {
     "name": "PR review",
     "pages": "p. 37-39"
   },
-  "roadmap": ["The subscription token out of the repository secrets"]
+  "roadmap": ["The subscription token in the environment of `main`"]
 }
