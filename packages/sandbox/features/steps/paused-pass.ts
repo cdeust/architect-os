@@ -72,6 +72,10 @@ interface PausedWorld {
   builds: { files: string[]; brief: string }[];
   /** The scout "map" gives a full page, then a last one. */
   pages: boolean;
+  /** What the check "unit" writes in the worktree. */
+  generated?: string;
+  /** What someone changes as soon as the work set aside is back. */
+  meddled?: string | undefined;
 }
 const paused = (world: SandboxWorld) => stored<PausedWorld>(world, 'pausedPass');
 
@@ -242,6 +246,7 @@ async function launch(world: SandboxWorld, p = paused(world)): Promise<void> {
     for (const folder of Object.values(outputs)) mkdirSync(folder, { recursive: true, mode: 0o700 });
     return { ...outputs, run };
   });
+  const repository = gitPassRepository(root);
   let clock = 0;
   let left = Infinity;
   let incident: Incident | undefined;
@@ -276,6 +281,7 @@ async function launch(world: SandboxWorld, p = paused(world)): Promise<void> {
       async check(command) {
         if (incident?.what === 'host') throw new SandboxError('ISOLATION_UNAVAILABLE', 'no sandbox');
         p.started.push(checkName(command));
+        if (command[0] === 'unit' && p.generated !== undefined) write(worktree, p.generated);
         return {
           exitCode: incident === undefined ? 0 : null,
           stopped: incident !== undefined,
@@ -336,7 +342,13 @@ async function launch(world: SandboxWorld, p = paused(world)): Promise<void> {
     steps: stepsFolder(root),
     // Another folder for each launch: the path of a scenario is not what makes it the same.
     stage: () => inMemoryFreshStage(join(parent, 'fresh', run)),
-    repository: gitPassRepository(root),
+    repository: {
+      ...repository,
+      moveWork(from, to) {
+        repository.moveWork(from, to);
+        if (p.meddled !== undefined) write(worktree, p.meddled, 'meddled\n');
+      },
+    },
     stdout: new PassThrough().on('data', (chunk: Buffer) => (stdout += chunk.toString())),
     stderr: new PassThrough().on('data', (chunk: Buffer) => (stderr += chunk.toString())),
   };
@@ -439,6 +451,37 @@ Given(
   },
 );
 
+When('what the build gave is lost', function () {
+  const { machine } = paused(this);
+  rmSync(join(statesOf(machine), journals(machine)[0]!, PASS, 'journal', 'effect.build.json'));
+});
+Given('the check "unit" writes {string}', function (path: string) {
+  paused(this).generated = path;
+});
+When('someone changes {string} in the worktree', function (path: string) {
+  write(paused(this).machine.worktree, path, 'meddled\n');
+});
+When('someone changes {string} while the work set aside comes back', function (path: string) {
+  paused(this).meddled = path;
+});
+When(
+  'someone changes {string} in the work set aside, and in what the state of the step says of it',
+  function (path: string) {
+    const { machine, first } = paused(this);
+    const { worktree } = machine;
+    const held = heldWork(machine);
+    fixtureGit(worktree, 'checkout', '-q', '--detach', held);
+    write(worktree, path, 'meddled\n');
+    fixtureGit(worktree, 'commit', '-q', '-a', '--amend', '-m', 'meddled');
+    const changed = headOf(machine);
+    fixtureGit(worktree, 'checkout', '-q', BRANCH);
+    assert.equal(headOf(machine), first);
+    fixtureGit(worktree, 'update-ref', pausedWorkRef(PASS), changed);
+    const pause = join(statesOf(machine), journals(machine)[0]!, PASS, 'journal', 'pause.json');
+    writeFileSync(pause, readFileSync(pause, 'utf8').replace(held, changed));
+  },
+);
+
 When(/^the pass is launched(?: again| there)?$/, async function () {
   await launch(this);
 });
@@ -501,6 +544,10 @@ Then('it exits {int}, published and committed', function (code: number) {
 
 Then('it started {string}', function (names: string) {
   assert.deepEqual(paused(this).started, names.split(' '));
+});
+
+Then('it started nothing', function () {
+  assert.deepEqual(paused(this).started, []);
 });
 
 /** The cut sessions of a record, as `role name code`. */

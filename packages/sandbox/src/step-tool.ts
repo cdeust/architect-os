@@ -36,6 +36,7 @@ import {
   buildOutcomeSchema,
   ClaudeBuilder,
   type Builder,
+  type BuildOutcome,
   type StepSession,
   type ToolFile,
 } from './builder.js';
@@ -142,7 +143,14 @@ import {
   type RecordParts,
   type StepRecord,
 } from './step-record.js';
-import { admitPass, commitPass, PassRefusal, setWorkAside, type PassRepository } from './pass-commit.js';
+import {
+  admitPass,
+  bringWorkBack,
+  commitPass,
+  PassRefusal,
+  setWorkAside,
+  type PassRepository,
+} from './pass-commit.js';
 import { gitPassRepository } from './pass-repository.js';
 import { fileStepStore } from './step-store-file.js';
 import {
@@ -357,6 +365,12 @@ interface StepOutputs {
   journal: PassJournal;
   /** Les sessions que les pauses de la passe ont coupées, celles d'avant la reprise d'abord. */
   cut: StepRecord['sessions'];
+  /**
+   * Ce que la prochaine session ou le prochain contrôle va lire, et que son résultat gardé nomme : rien avant la
+   * construction, où c'est l'arbre de départ, déjà dans l'identité de la passe ; après elle, le lancement qui l'a jouée
+   * et l'arbre du worktree. Un résultat d'un autre arbre, ou d'une autre construction, n'est jamais repris.
+   */
+  judged: () => readonly string[];
 }
 
 /** Joue une session ; celle qu'une pause coupe est comptée, et la pause continue d'arrêter la passe. */
@@ -442,7 +456,8 @@ async function play(
   const prefix = session.name === undefined ? session.role : `${session.role}.${session.name}`;
   const effect = `${prefix}${page === 1 ? '' : `.${page}`}`;
   const argv = [...SESSION_ARGUMENTS, '--model', config.model, '--effort', config.effort, ...extra];
-  return once(outputs.journal, effect, [tool, argv, brief], playedPageSchema, async () => {
+  const given = [outputs.judged(), tool, argv, brief];
+  return once(outputs.journal, effect, given, playedPageSchema, async () => {
     const streamFile = join(outputs.streams, `${effect}.stream.jsonl`);
     deps.writeFile(streamFile, '');
     const chunks: Buffer[] = [];
@@ -457,6 +472,10 @@ async function play(
     return { exitCode, stopped, seconds, measure: measureSession(Buffer.concat(chunks).toString()) };
   });
 }
+
+/** Une construction finie, et le lancement de la passe qui l'a jouée : ce qui suit ne vaut que pour elle. */
+const playedBuildSchema = (): z.ZodType<{ build: BuildOutcome; run: string }> =>
+  z.strictObject({ build: buildOutcomeSchema(), run: z.string() });
 
 /** Ce que `<rôle>.measure` garde d'une session : ses mesures et son issue vue par le lanceur, jamais ce qu'elle a écrit. */
 function keptMeasure({ measure, exitCode, stopped }: PlayedPage): Record<string, unknown> {
@@ -509,7 +528,7 @@ type CheckConfig = StepFile['checks'][number];
  * Un contrôle : joué, sa durée mesurée en secondes entières, son résultat gardé par le port (`check` pour un contrôle
  * de l'étape, `fresh.validate` ou `fresh` pour une entrée inventée). `fresh` est une entrée inventée : le dossier que le
  * profil `checker` ouvre en lecture par `${inputs}`, sa pose, et le texte de son scénario ; sans elle, la variable vaut
- * le worktree. Un contrôle qu'un lancement d'avant une pause a joué n'est pas rejoué : le worktree est le même, et le
+ * le worktree. Un contrôle qu'un lancement d'avant une pause a joué n'est pas rejoué sur le même arbre (`judged`) ; le
  * texte du scénario tient lieu de son chemin, qui change avec la pose.
  */
 async function playCheck(
@@ -519,8 +538,9 @@ async function playCheck(
   kind: 'check' | 'fresh' | 'fresh.validate' = 'check',
   fresh?: { readonly folder: string; readonly command: readonly string[]; readonly text: string },
 ): Promise<CheckReport> {
-  const input = fresh === undefined ? config.command : [fresh.command, fresh.text];
-  const report = await once(outputs.journal, `${kind}.${config.name}`, input, checkReportSchema, () =>
+  const asked = fresh === undefined ? [config.command] : [fresh.command, fresh.text];
+  const given = [outputs.judged(), ...asked];
+  const report = await once(outputs.journal, `${kind}.${config.name}`, given, checkReportSchema, () =>
     runCheck(deps.check, deps.now, config, fresh?.folder),
   );
   const { command, exitCode, stopped, durationSeconds, cut, output } = report;
@@ -1261,7 +1281,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     const startedAt = earlier === undefined ? now : new Date(earlier.startedAt);
     const seconds = Math.floor(startedAt.getTime() / 1000);
     const cut = [...(earlier?.cut ?? [])];
-    const outputs: StepOutputs = { state, streams: deps.streams(name), journal, cut };
+    const outputs: StepOutputs = { state, streams: deps.streams(name), journal, cut, judged: () => [] };
     // Le travail d'avant la pause, tant qu'il n'est pas revenu dans le worktree.
     let aside = earlier?.work;
     wait = ({ code }) => {
@@ -1293,7 +1313,10 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       .filter(({ incomplete }) => incomplete !== undefined)
       .map(({ config }) => config.name);
     // Les éclaireurs ont lu l'arbre de départ, qu'une pause ait coupé la passe ou non ; la construction reprend le sien.
-    if (aside !== undefined) deps.repository.moveWork(tree.commit, aside);
+    if (aside !== undefined) {
+      const observe = () => deps.fingerprint(true).tree;
+      bringWorkBack(deps.repository, { start: tree.commit, work: aside, observe });
+    }
     aside = undefined;
     const cutBuild = cut.some(({ role }) => role === 'build');
     const forBuild = buildBrief(brief, verifiedFacts, errors('build'), skills, unfinished, cutBuild);
@@ -1301,15 +1324,17 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     const definition = parseTool(JSON.parse(launcher['code.json']!));
     const systemPrompt = launcher[definition.launcherPromptFile]!;
     const received = [step.build, systemPrompt, forBuild];
-    const build = await once(journal, 'build', received, buildOutcomeSchema, async () => {
+    const { build, run: builtBy } = await once(journal, 'build', received, playedBuildSchema, async () => {
       const stream = join(outputs.streams, 'build.stream.jsonl');
       deps.writeFile(stream, '');
       const request = { config: step.build, systemPrompt, worktree, brief: forBuild };
       const onOutput = (chunk: Uint8Array) => deps.appendFile(stream, chunk);
-      return counted(outputs, { role: 'build', config: step.build, provider: 'anthropic' }, () =>
+      const build = await counted(outputs, { role: 'build', config: step.build, provider: 'anthropic' }, () =>
         deps.builder.build({ ...request, onOutput }),
       );
+      return { build, run: deps.run(name) };
     });
+    outputs.judged = () => [builtBy, deps.fingerprint().tree];
     if (build.provider !== (step.build.provider ?? DEFAULT_SESSION_PROVIDER)) throw Error('BUILDER_PROVIDER');
     const { report, structuredOutput: _structured, ...metrics } = build.measure;
     retain(

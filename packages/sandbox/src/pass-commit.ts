@@ -87,6 +87,7 @@ export type PassRefusalCode =
   | 'PASS_START_DIRTY'
   | 'PASS_BRANCH_MOVED'
   | 'PASS_CHECKED_TREE_CHANGED'
+  | 'PASS_WORK_CHANGED'
   | 'PASS_PROOF_WRITE_REFUSED'
   | 'PASS_OUTSIDE_CHANGE'
   | 'PASS_UNRECORDED_IGNORE'
@@ -217,6 +218,19 @@ export function setWorkAside(
   repository.keepPausedWork(name, work);
   repository.moveWork(work, start.commit);
   return work;
+}
+
+/**
+ * Ramène dans le répertoire de travail, qui est au départ `start` de la passe, le travail `work` mis de côté. `observe`
+ * rend l'arbre du worktree : il doit être celui de `work`, au fichier près, sinon la construction reprendrait un autre
+ * travail que celui qu'elle a laissé.
+ */
+export function bringWorkBack(
+  repository: PassRepository,
+  { start, work, observe }: { start: string; work: string; observe: () => string },
+): void {
+  repository.moveWork(start, work);
+  if (repository.changedPaths(work, observe()).length > 0) throw new PassRefusal('PASS_WORK_CHANGED');
 }
 
 /** Ce que l'hôte commite à la fin d'une passe. */

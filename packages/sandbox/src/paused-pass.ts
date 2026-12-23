@@ -47,17 +47,22 @@ export function pausing(
   { session, check }: { session: StepSession; check: StepCheck },
   timeLeft: () => number,
 ): { session: StepSession; check: StepCheck } {
-  let paused: PauseCode | undefined;
+  // La première pause, sans la session qu'elle a coupée : celle que dit tout ce qui aurait démarré ensuite.
+  let paused: StepPaused | undefined;
   const pause = (code: PauseCode, cut?: CutSession, reason?: string): StepPaused => {
-    paused = code;
+    paused ??= new StepPaused(code, undefined, reason);
     return new StepPaused(code, cut, reason);
   };
-  const unstarted = (error: unknown): never => {
-    const host = error instanceof SandboxError && error.code !== 'OUTPUT_TOO_LARGE';
-    throw host ? pause('STEP_HOST_UNAVAILABLE', undefined, error.message) : error;
+  const started = async <Ended>(run: () => Promise<Ended>): Promise<Ended> => {
+    try {
+      return await run();
+    } catch (error) {
+      const host = error instanceof SandboxError && error.code !== 'OUTPUT_TOO_LARGE';
+      throw host ? pause('STEP_HOST_UNAVAILABLE', undefined, error.message) : error;
+    }
   };
   const granted = (asked: number): number => {
-    if (paused !== undefined) throw new StepPaused(paused);
+    if (paused !== undefined) throw paused;
     const left = Math.floor(timeLeft());
     if (left < 1) throw pause('STEP_TIME_SPENT');
     return Math.min(asked, left);
@@ -66,10 +71,12 @@ export function pausing(
     async session(tool, argv, brief, asked, onOutput) {
       const limit = granted(asked);
       const chunks: Buffer[] = [];
-      const ended = await session(tool, argv, brief, limit, (chunk) => {
-        chunks.push(Buffer.from(chunk));
-        onOutput(chunk);
-      }).catch(unstarted);
+      const ended = await started(() =>
+        session(tool, argv, brief, limit, (chunk) => {
+          chunks.push(Buffer.from(chunk));
+          onOutput(chunk);
+        }),
+      );
       const stream = Buffer.concat(chunks).toString();
       const measure = measureSession(stream);
       if (ended.exitCode === 0 && !ended.stopped && measure.completed) return ended;
@@ -82,7 +89,7 @@ export function pausing(
     },
     async check(command, asked, inputs) {
       const limit = granted(asked);
-      const outcome = await check(command, limit, inputs).catch(unstarted);
+      const outcome = await started(() => check(command, limit, inputs));
       if (outcome.stopped && limit < asked) throw pause('STEP_TIME_SPENT');
       return outcome;
     },

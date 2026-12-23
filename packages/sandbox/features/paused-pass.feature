@@ -136,15 +136,58 @@ Feature: A pass that cannot finish now waits, and goes on from what it had finis
     Scenario Outline: work that the commit of the pass would refuse is not set aside: <refusal>
       Given the provider answers the session "build" with the limit of the account, after it wrote <what>
       When the pass is launched
-      Then it exits 2 with "<refusal>", and nothing is published or committed
+      Then it exits 2 with '<refusal>', and nothing is published or committed
       And the work is where the build left it
 
       Examples:
         | what                              | refusal                |
-        | a credential in "src/part.ts"     | PASS_CREDENTIAL        |
+        | a credential in "src/part.ts"     | PASS_CREDENTIAL: "src/part.ts" contient la forme anthropic-api-key |
         | a file of "steps/other"           | PASS_OUTSIDE_CHANGE    |
         | a rule that ignores a file of its | PASS_UNRECORDED_IGNORE |
         | a commit on another branch        | PASS_BRANCH_MOVED      |
+
+  Rule: what judged another tree, or the work of another build, is not taken up
+
+    Scenario: whoever changes the work set aside has it judged again, and the build that made it is not paid twice
+      Given the provider answers the session "review.quality" with the limit of the account
+      When the pass is launched
+      And someone changes "src/done.ts" in the work set aside, and in what the state of the step says of it
+      And the pass is launched again
+      Then it exits 0, published and committed
+      And it started "check.unit check.lint fresh valid-1 fresh-1 valid-2 fresh-2 review.quality review.security"
+
+    Scenario: a worktree someone changed since the pass waited is refused before any session
+      Given the provider answers the session "review.quality" with the limit of the account
+      When the pass is launched
+      And someone changes "src/long.ts" in the worktree
+      And the pass is launched again
+      Then it exits 2 with "PASS_START_DIRTY", and nothing is published or committed
+      And it started nothing
+
+    Scenario: a work that does not come back as it was set aside is refused by its name
+      Given the provider answers the session "review.quality" with the limit of the account
+      When the pass is launched
+      And someone changes "src/done.ts" while the work set aside comes back
+      And the pass is launched again
+      Then it exits 2 with "PASS_WORK_CHANGED", and nothing is published or committed
+      And it started nothing
+
+    Scenario: a build that runs again has its work judged again, were it the same to the byte
+      Given the provider answers the session "review.quality" with the limit of the account
+      When the pass is launched
+      And what the build gave is lost
+      And the pass is launched again
+      Then it exits 0, published and committed
+      And it started "build check.unit check.lint fresh valid-1 fresh-1 valid-2 fresh-2 review.quality review.security"
+
+    Scenario: a check that changes the worktree runs again on what it left, and what followed it does not
+      Given the check "unit" writes "src/generated.ts"
+      And the provider answers the session "review.quality" with the limit of the account
+      When the pass is launched
+      And the pass is launched again
+      Then it exits 0, published and committed
+      And it started "check.unit review.quality"
+      And the commit of the pass holds "src/generated.ts"
 
   Rule: only the same pass is taken up
 

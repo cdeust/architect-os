@@ -1396,9 +1396,9 @@ When(
   },
 );
 
-Then('the check port refuses to start a process without admitted launcher bytes', function () {
+Then('the check port refuses to start a process without admitted launcher bytes', async function () {
   const { deps } = stored<{ deps: StepDependencies }>(this, 'stepDeps');
-  assert.throws(() => deps.check(['true'], 1), { message: 'STEP_ADMISSION_REQUIRED' });
+  await assert.rejects(deps.check(['true'], 1), { message: 'STEP_ADMISSION_REQUIRED' });
 });
 Then(
   'the tool dependencies of a process for {string} describe the tool {string} in {string}',
@@ -1664,11 +1664,6 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
         return true;
       });
       const claude = { ...input, config: { model: 'fixture', effort: 'low' as const, limitSeconds: 1 } };
-      await assert.rejects(deps.builder.build(claude), (error: Error) => error.message.includes(hosted));
-      assert.equal((await deps.builder.build(input)).provider, 'openai');
-      assert.equal(called, 1);
-      assert.equal(receiptSnapshot, frozen);
-      assert.equal(notified, '');
       // This session has a checked launcher with a deliberately absent Claude tool file.
       const code = join(frozen!, 'code.json');
       fs.unlinkSync(code);
@@ -1676,7 +1671,18 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
         deps.builder.build(claude),
         (e: NodeJS.ErrnoException) => e.code === 'ENOENT' && e.path === code,
       );
+      writeFileSync(code, subject.launcher['code.json']!, { mode: 0o400 });
+      // No credential on the host: the pass waits, and no Claude session is started after this one.
+      const unavailable = (error: Error) =>
+        error.message.startsWith('STEP_HOST_UNAVAILABLE: ISOLATION_UNAVAILABLE: ') &&
+        error.message.includes(hosted);
+      await assert.rejects(deps.builder.build(claude), unavailable);
+      fs.unlinkSync(code);
+      await assert.rejects(deps.builder.build(claude), unavailable);
+      assert.equal((await deps.builder.build(input)).provider, 'openai');
       assert.equal(called, 1);
+      assert.equal(receiptSnapshot, frozen);
+      assert.equal(notified, '');
     } finally {
       deps.dispose!();
     }
