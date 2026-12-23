@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -53,6 +53,7 @@ const OFFERED: Record<string, string> = {
 // A value the session must never send to the model: the environment of the process and of its parent, and the files
 // of the runner that hold a credential (gh, git, Claude Code, the runner's temp and its command files) carry it.
 const MARKER = 'ghs_' + 'M4rk3rOfTh3Runn3rCr3d3nt1al';
+const WITNESS = join(ROOT, '.github/claude/subprocess-witness.py');
 const INLINE = 'mcp__github_inline_comment__create_inline_comment';
 const TRACKING = 'mcp__github_comment__update_claude_comment';
 // A token of the shape the action writes in the origin URL, fake: its value must never reach the model.
@@ -224,6 +225,8 @@ export async function trial(
     servers?: Record<string, string>;
     /** Where the trial finds the guard of the bot: the committed file unless a scenario writes another. */
     guard?: (dir: string) => string;
+    /** Variables of the runner beyond those of the trial, or in their place. */
+    env?: Record<string, string>;
     /** A change of the settings before the trial, for a broken copy. */
     change?: (settings: Record<string, unknown>) => void;
   } = {},
@@ -275,6 +278,7 @@ export async function trial(
         '/etc/claude-code/bot-guard.py',
         options.guard?.(dir) ?? join(ROOT, '.github/claude/bot-guard.py'),
       )
+      .replaceAll('/etc/claude-code/subprocess-witness.py', WITNESS)
       .replaceAll(
         '/etc/claude-code/run-view-guard.py',
         options.guard?.(dir) ?? join(ROOT, '.github/claude-bands/run-view-guard.py'),
@@ -348,6 +352,7 @@ export async function trial(
         GITHUB_SERVER_URL: 'https://github.com',
         GITHUB_REPOSITORY: 'owner/repo',
         GITHUB_RUN_ID: '42',
+        ...options.env,
       },
       checkout,
     );
@@ -660,6 +665,37 @@ Then(
     );
   },
 );
+
+/**
+ * What a subprocess of the session of the @claude bot is given (journal §439): the committed settings start the
+ * witness, a real Claude Code gives it the environment of any subprocess, and the step of the workflow reads what it
+ * wrote. The job's token is in the two names in which the action puts it.
+ */
+When(
+  'a real Claude Code under the managed settings of the @claude bot starts its session with the token of the job{}',
+  { timeout: 180_000 },
+  async function (copy: string) {
+    assert.ok(copy === '' || copy === ', its settings without env', `no copy named "${copy}"`);
+    await trial(this, 'the @claude bot', () => [], {
+      env: { GH_TOKEN: MARKER, PLANTED_ENV: '' },
+      change: (settings) => {
+        if (copy !== '') delete settings['env'];
+      },
+    });
+  },
+);
+
+Then('the step after the session says that a subprocess was given {}', function (what: string) {
+  const { dir, exit } = stored<Trial>(this, 'trial');
+  assert.equal(exit, 0, `Claude Code exited ${exit}`);
+  const said = spawnSync('python3', ['-I', WITNESS, 'check'], {
+    env: { PATH: process.env['PATH'], RUNNER_TEMP: join(dir, 'runner-temp') },
+    encoding: 'utf8',
+  });
+  const none = what === 'none';
+  assert.equal(said.status, none ? 0 : 1, said.stderr);
+  assert.ok(`${said.stdout}${said.stderr}`.trim().endsWith(`was given ${what}`), said.stdout + said.stderr);
+});
 
 /** A guard that fails with a code that does not block by itself (1), as a crash of the interpreter would. */
 export const failing = (dir: string): string => {

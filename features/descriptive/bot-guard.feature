@@ -101,6 +101,7 @@ Feature: the @claude bot cannot weigh on the verdict of the review
     Examples:
       | kind                                       |
       | without the hook                           |
+      | without the witness of the session         |
       | whose hook may fail open                   |
       | whose hook continues on a failure          |
       | whose hook runs through a shell            |

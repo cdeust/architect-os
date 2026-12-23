@@ -43,9 +43,11 @@ jobs:
       # The managed settings of this bot (.github/claude/managed-settings.json), from the commit of the run, where
       # Claude Code reads them above every other source (docs/infrastructure.md, "The Claude review"): no auto mode
       # and no bypass mode whatever a new pin of the action makes the default, no hook but managed ones, and no read
-      # of .git. Only that directory, no cone; removed once installed. The one managed hook, the guard of what the bot
-      # writes (.github/claude/bot-guard.py), is installed beside them, owned by root, out of the checkout the session
-      # reads: it refuses a line `Verdict:` in a comment or a commit of the bot (docs/design/journal/220.md).
+      # of .git. Only that directory, no cone; removed once installed. The two programs of its managed hooks are
+      # installed beside them, owned by root, out of the checkout the session reads. The guard of what the bot writes
+      # (.github/claude/bot-guard.py) refuses a line `Verdict:` in a comment or a commit of the bot
+      # (docs/design/journal/220.md). The witness (.github/claude/subprocess-witness.py) says which forge token a
+      # subprocess of the session is given (docs/design/journal/439.md).
       - name: Checkout the settings of this run
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -61,6 +63,7 @@ jobs:
           set -euo pipefail
           sudo install -D -m 0644 -o root -g root claude-config/.github/claude/managed-settings.json /etc/claude-code/managed-settings.json
           sudo install -D -m 0644 -o root -g root claude-config/.github/claude/bot-guard.py /etc/claude-code/bot-guard.py
+          sudo install -D -m 0644 -o root -g root claude-config/.github/claude/subprocess-witness.py /etc/claude-code/subprocess-witness.py
           rm -rf claude-config
 
       # The model of this session, from the descriptive file of the commit of the run.
@@ -147,6 +150,11 @@ jobs:
       - name: Say why the session failed
         if: failure() && steps.claude.outcome == 'failure'
         run: python3 -I .github/claude/failure.py
+      # The settings empty the two names that hold the job's token for what the session starts; a hook of theirs wrote
+      # what it was given. Without that proof nothing is published (.github/claude/subprocess-witness.py).
+      - name: Check that no subprocess was given a forge token
+        if: steps.claude.outcome == 'success'
+        run: python3 -I .github/claude/subprocess-witness.py check
       # The answer goes to the job that publishes it as a file, whole whatever its size (.github/claude/answer.py).
       - name: Keep the answer of the session
         id: kept

@@ -279,6 +279,18 @@ Then('a copy of the guard of the bot {} is refused by its table', function (this
 
 const GUARD_PATH = '/etc/claude-code/bot-guard.py';
 const HOOKS = {
+  SessionStart: [
+    {
+      hooks: [
+        {
+          type: 'command',
+          command: '/usr/bin/python3',
+          args: ['-I', '/etc/claude-code/subprocess-witness.py', 'record'],
+          timeout: 10,
+        },
+      ],
+    },
+  ],
   PreToolUse: [
     {
       matcher: '^mcp__github_.*$',
@@ -294,18 +306,23 @@ const HOOKS = {
     },
   ],
 };
-const SETTINGS_KEYS = ['$schema', 'allowManagedHooksOnly', 'hooks', 'permissions'];
+const SETTINGS_KEYS = ['$schema', 'allowManagedHooksOnly', 'env', 'hooks', 'permissions'];
 
 type Settings = Record<string, unknown> & { hooks?: typeof HOOKS };
 
 /**
- * The one hook of the bot, to the letter: every tool of the action's servers, the guard installed by root, started
- * without a shell by `env -i` and an absolute interpreter, a failure that blocks; only managed hooks.
+ * The hooks of the bot, to the letter: every tool of the action's servers, the guard installed by root, started
+ * without a shell by `env -i` and an absolute interpreter, a failure that blocks; the witness of the start of the
+ * session, which reads the environment it is given (features/descriptive/subprocess-token.feature); only managed hooks.
  */
 export function assertBotHook(settings: Settings): void {
   assert.deepEqual(Object.keys(settings).sort(), [...SETTINGS_KEYS].sort(), 'the settings have other keys');
   assert.equal(settings['allowManagedHooksOnly'], true, 'hooks other than managed ones may run');
-  assert.deepEqual(settings.hooks, HOOKS, 'the hook of the bot is not its guard, as written');
+  assert.deepEqual(
+    settings.hooks,
+    HOOKS,
+    'the hooks of the bot are not its guard and its witness, as written',
+  );
 }
 
 const read = (): Settings => JSON.parse(readFileSync(SETTINGS, 'utf8')) as Settings;
@@ -313,6 +330,7 @@ const hookOf = (settings: Settings) => settings.hooks!.PreToolUse[0]!.hooks[0]! 
 
 const HOOK_BREAKS: Record<string, (settings: Settings) => void> = {
   'without the hook': (s) => delete s.hooks,
+  'without the witness of the session': (s) => delete (s.hooks as Partial<typeof HOOKS>).SessionStart,
   'whose hook may fail open': (s) => delete hookOf(s)['onFailure'],
   'whose hook continues on a failure': (s) => (hookOf(s)['onFailure'] = 'continue'),
   'whose hook runs through a shell': (s) => {

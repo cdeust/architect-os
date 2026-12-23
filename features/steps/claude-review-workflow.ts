@@ -804,8 +804,10 @@ export const ACTIONS: Record<string, ActionShape> = {
     path: 'claude-config',
     run: script(
       install('claude-config/.github/claude', 'managed-settings.json', '0644'),
-      // The guard of what the bot writes, the one managed hook, out of the checkout (journal §220).
+      // The two managed hooks, out of the checkout: the guard of what the bot writes (journal §220), and the witness
+      // of what a subprocess of the session is given (journal §439).
       install('claude-config/.github/claude', 'bot-guard.py', '0644'),
+      install('claude-config/.github/claude', 'subprocess-witness.py', '0644'),
       'rm -rf claude-config',
     ),
     prompt: true,

@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import type { DataTable } from '@cucumber/cucumber';
 import { parse } from 'yaml';
 import { ACTIONS, runsTheAction, type RawJob, type RawWorkflow } from './claude-review-workflow.js';
-import { ROOT, Then } from './helpers.js';
+import { ROOT, stored, Then, When } from './helpers.js';
+
+type World = Parameters<typeof stored>[0];
 
 /**
  * Which forge token a subprocess of a Claude session in CI can see (docs/design/journal/220.md, § 5; the brick
@@ -75,14 +79,28 @@ function shell(settings: Record<string, unknown>): string {
   return guarded === true ? 'gh run view alone' : 'allowed';
 }
 
-/** No hook; or managed hooks alone, each started by `/usr/bin/env -i` without a shell; else hooks that inherit. */
+/** The hook that writes what a subprocess of the session is given (.github/claude/subprocess-witness.py). */
+const WITNESS = {
+  type: 'command',
+  command: '/usr/bin/python3',
+  args: ['-I', '/etc/claude-code/subprocess-witness.py', 'record'],
+  timeout: 10,
+};
+
+/**
+ * No hook; or managed hooks alone, each started by `/usr/bin/env -i` without a shell, but for the witness of a session
+ * whose settings empty the two names of the forge token; else hooks that inherit.
+ */
 function hooks(settings: Record<string, unknown>): string {
   if (settings['disableAllHooks'] === true) return 'off';
   const events = (settings['hooks'] ?? {}) as Record<string, { hooks?: Record<string, unknown>[] }[]>;
   const each = Object.values(events).flatMap((matchers) =>
     matchers.flatMap((matcher) => matcher.hooks ?? []),
   );
-  const empty = each.every(
+  const witnessed = isDeepStrictEqual(events['SessionStart'], [{ hooks: [WITNESS] }]);
+  const emptied = isDeepStrictEqual(settings['env'], { GH_TOKEN: '', GITHUB_TOKEN: '' });
+  const others = witnessed && emptied ? each.filter((hook) => !isDeepStrictEqual(hook, WITNESS)) : each;
+  const empty = others.every(
     (hook) =>
       hook['command'] === '/usr/bin/env' &&
       Array.isArray(hook['args']) &&
@@ -90,7 +108,11 @@ function hooks(settings: Record<string, unknown>): string {
       typeof hook['args'][1] === 'string' &&
       hook['args'][1].startsWith('/'),
   );
-  if (settings['allowManagedHooksOnly'] === true && empty) return 'managed, empty environment';
+  if (settings['allowManagedHooksOnly'] === true && empty) {
+    return others === each
+      ? 'managed, empty environment'
+      : 'managed, empty environment, one witness without the token';
+  }
   return 'with the environment';
 }
 
@@ -224,6 +246,15 @@ const BREAKS: Record<string, (tree: Tree) => void> = {
     hook['command'] = 'env -i /usr/bin/python3 -I /etc/claude-code/bot-guard.py';
     delete hook['args'];
   },
+  'whose bot leaves the forge token to what it starts': (tree) => {
+    delete tree.settings['claude.yml']!['env'];
+  },
+  'whose bot empties one of the two names': (tree) => {
+    delete (tree.settings['claude.yml']!['env'] as Record<string, string>)['GH_TOKEN'];
+  },
+  'whose bot has no witness': (tree) => {
+    delete (tree.settings['claude.yml']!['hooks'] as Record<string, unknown>)['SessionStart'];
+  },
   'whose bot lets other hooks run': (tree) => {
     delete tree.settings['claude.yml']!['allowManagedHooksOnly'];
   },
@@ -282,6 +313,64 @@ Then('a tree {} is refused by the lists of the tokens of a model', function (kin
     return;
   }
   assert.notDeepEqual(after, before, `the lists do not see a tree ${kind}`);
+});
+
+const PROGRAM = join(ROOT, '.github/claude/subprocess-witness.py');
+
+/** One of the two uses of the witness, with the environment of a hook or of a step and nothing of this process. */
+const witness = (mode: string, env: Record<string, string>) =>
+  spawnSync(
+    '/usr/bin/env',
+    ['-i', ...Object.entries(env).map((pair) => pair.join('=')), 'python3', '-I', PROGRAM, mode],
+    {
+      encoding: 'utf8',
+    },
+  );
+
+const runnerTemp = (world: World): string => {
+  const temp = mkdtempSync(join(tmpdir(), 'aos-witness-'));
+  world.cleanups.push(() => rmSync(temp, { recursive: true, force: true }));
+  return temp;
+};
+const PATH = '/usr/local/bin:/usr/bin:/bin';
+
+When(
+  'a session of the bot gives its subprocesses {string} set to {string}',
+  function (this: World, variable: string, value: string) {
+    const temp = runnerTemp(this);
+    const recorded = witness('record', { PATH, RUNNER_TEMP: temp, [variable]: value });
+    assert.deepEqual([recorded.status, recorded.stdout, recorded.stderr], [0, '', '']);
+    const file = readFileSync(join(temp, 'forge-token-names.json'), 'utf8');
+    const checked = witness('check', { PATH, RUNNER_TEMP: temp });
+    if (value !== '')
+      assert.ok(!`${file}${checked.stdout}${checked.stderr}`.includes(value), 'it says the value');
+    this.state['witness'] = { file, checked };
+  },
+);
+
+Then('the witness names {}, and the run is {}', function (this: World, name: string, answer: string) {
+  const { file, checked } = stored<{ file: string; checked: ReturnType<typeof witness> }>(this, 'witness');
+  assert.deepEqual(JSON.parse(file), name === 'nothing' ? [] : [name]);
+  assert.equal(checked.status, answer === 'let on' ? 0 : 1);
+  assert.equal(
+    `${checked.stdout}${checked.stderr}`,
+    name === 'nothing'
+      ? '::notice title=Forge token::a subprocess of the session was given none\n'
+      : `::error title=Forge token::a subprocess of the session was given ${name}\n`,
+  );
+});
+
+When('the witness of a session of the bot did not run', function (this: World) {
+  this.state['witness'] = { file: '', checked: witness('check', { PATH, RUNNER_TEMP: runnerTemp(this) }) };
+});
+
+Then('the run is stopped, since nobody said what a subprocess was given', function (this: World) {
+  const { checked } = stored<{ checked: ReturnType<typeof witness> }>(this, 'witness');
+  assert.equal(checked.status, 1);
+  assert.equal(
+    checked.stderr,
+    '::error title=Forge token::no subprocess of the session said what it was given\n',
+  );
 });
 
 Then(

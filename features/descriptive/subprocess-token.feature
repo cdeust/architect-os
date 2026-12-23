@@ -4,16 +4,19 @@ Feature: which forge token a subprocess of a Claude session in CI can see
   its own MCP servers; CLAUDE_CODE_SUBPROCESS_ENV_SCRUB leaves both names (docs/infrastructure.md). What holds is
   therefore which token each job of a model has, and which subprocess its session may start: the two reviews hold a
   token that reads and can start none (no shell, every hook off, no MCP server); the @claude bot now reads only, starts
-  no shell, and retains only a managed guard run with an empty environment. Its publisher holds no identity token and
-  runs no model (§248). The diagnosis of the control bands (§406) reads the runs of the gate: its shell starts
-  `gh run view` alone, held by a managed guard, with a token that reads. These lists describe committed inputs, not a hosted observation of a subprocess.
+  no shell, and retains only managed hooks. Its publisher holds no identity token and runs no model (§248). The
+  diagnosis of the control bands (§406) reads the runs of the gate: its shell starts `gh run view` alone, held by a
+  managed guard, with a token that reads. These lists describe committed inputs. What a subprocess is given on GitHub
+  is said by each run of the bot (§439): its settings empty the two names, a witness that the session starts writes the
+  names of the variables that hold a forge token, and the run publishes nothing unless it named none
+  (features/integration/review-restriction.feature runs both in a real Claude Code).
 
   Scenario: the jobs that run a model, with their token and the subprocesses their session may start
     Then the jobs that run a model, their token and the subprocesses their session may start are exactly:
       | bands.yml                  | diagnose        | actions:read contents:read                      | gh run view alone | managed, empty environment | none |
       | claude-review.yml          | review          | contents:read pull-requests:read                | denied            | off                        | none |
       | claude-security-review.yml | security-review | contents:read pull-requests:read                | denied            | off                        | none |
-      | claude.yml                 | claude          | contents:read issues:read pull-requests:read    | denied            | managed, empty environment | none |
+      | claude.yml                 | claude          | contents:read issues:read pull-requests:read    | denied            | managed, empty environment, one witness without the token | none |
       | codebase-scan-part.yml     | scan            | actions:read contents:read security-events:read | denied            | off                        | none |
       | codebase-scan-report.yml   | validate        | actions:read contents:read                      | denied            | off                        | none |
       | live.yml                   | diagnose        | actions:read contents:read                      | denied            | off                        | none |
@@ -55,6 +58,9 @@ Feature: which forge token a subprocess of a Claude session in CI can see
       | whose bot allows the shell                         |
       | whose bot hook inherits the environment            |
       | whose bot hook runs through a shell                |
+      | whose bot leaves the forge token to what it starts |
+      | whose bot empties one of the two names             |
+      | whose bot has no witness                           |
       | whose bot lets other hooks run                     |
       | whose diagnosis may write contents                 |
       | whose diagnosis has no guard of the shell          |
@@ -65,6 +71,32 @@ Feature: which forge token a subprocess of a Claude session in CI can see
       | with a .mcp.json at its root                       |
       | whose publish job runs the model                   |
       | whose attest job may write contents                |
+
+  Scenario Outline: a session that gives its subprocesses <variable> set to "<value>" is <answer>
+    The witness names the variable and never says its value, in its file or in the log of the run.
+    When a session of the bot gives its subprocesses "<variable>" set to "<value>"
+    Then the witness names <names>, and the run is <answer>
+
+    Examples:
+      | variable                | value                                    | names                   | answer    |
+      | GH_TOKEN                |                                          | nothing                 | let on    |
+      | GITHUB_TOKEN            |                                          | nothing                 | let on    |
+      | RUNNER_NAME             | a runner of ghs                          | nothing                 | let on    |
+      | GH_TOKEN                | of-a-shape-to-come                       | GH_TOKEN                | stopped   |
+      | GITHUB_TOKEN            | of-a-shape-to-come                       | GITHUB_TOKEN            | stopped   |
+      | GH_ENTERPRISE_TOKEN     | of-a-shape-to-come                       | GH_ENTERPRISE_TOKEN     | stopped   |
+      | GITHUB_ENTERPRISE_TOKEN | of-a-shape-to-come                       | GITHUB_ENTERPRISE_TOKEN | stopped   |
+      | ANOTHER_NAME            | ghp_planted                              | ANOTHER_NAME            | stopped   |
+      | ANOTHER_NAME            | gho_planted                              | ANOTHER_NAME            | stopped   |
+      | ANOTHER_NAME            | ghu_planted                              | ANOTHER_NAME            | stopped   |
+      | ANOTHER_NAME            | ghs_planted                              | ANOTHER_NAME            | stopped   |
+      | ANOTHER_NAME            | ghr_planted                              | ANOTHER_NAME            | stopped   |
+      | ANOTHER_NAME            | github_pat_planted                       | ANOTHER_NAME            | stopped   |
+      | A_REMOTE                | https://x-access-token:ghs_pl@github.com | A_REMOTE                | stopped   |
+
+  Scenario: a session whose witness did not run is stopped, and not taken for one that saw nothing
+    When the witness of a session of the bot did not run
+    Then the run is stopped, since nobody said what a subprocess was given
 
   Scenario Outline: the owner request with <case> is <result>
     Run the two workflow entry points with a local, in-memory forge that only records JSON.
