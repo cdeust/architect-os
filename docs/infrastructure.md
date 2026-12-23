@@ -373,7 +373,7 @@ The owner sets it up in this order, before the workflows that need it reach `mai
 | A call past that usage, with usage credits on | Usage credits, at standard API rates: "Your requests switch to pay-as-you-go pricing on usage credits and keep working" ([usage credits](https://support.claude.com/en/articles/12429409-manage-usage-credits-for-paid-claude-plans), read on 22 December 2026) | The monthly spend limit of the account, or its balance           |
 | A trial of `broker-live.yml`                  | API credits, through its own federation                                                                                                                                                                                                                         | Four small requests a trial                                      |
 
-The eight jobs name no API credential, so none of them can choose the third case. The second depends on the account alone: with usage credits on, a job past the limit does not fail, it spends. That is why step 2 is a condition of the merge. With them off, "you'll only have access to your plan's included usage" (same page), and the call is refused.
+The ten jobs name no API credential, so none of them can choose the third case. The second depends on the account alone: with usage credits on, a job past the limit does not fail, it spends. That is why step 2 is a condition of the merge. With them off, "you'll only have access to your plan's included usage" (same page), and the call is refused.
 
 **When the model jobs stop.** First read the status and the type the log gives. They separate three cases, and the remedy of one does not help another:
 

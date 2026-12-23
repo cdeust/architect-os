@@ -275,7 +275,7 @@ Then(
 );
 const DRAWN: Record<string, [string, string]> = {
   'one job fewer': ['"name": "scan"', '"name": "select"'],
-  'the count of before': ['"eight jobs"', '"six jobs"'],
+  'the count of before': ['"ten jobs"', '"six jobs"'],
   'a file it does not name': ['"paths": [\n        ".github/workflows/claude-review.yml",', '"paths": ['],
 };
 Then('a drawing of the credentials with {} is refused', function (change: string) {
