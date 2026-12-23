@@ -366,3 +366,72 @@ Then('the paths changed since the saved tree are {string}', function (paths: str
     paths.split(' '),
   );
 });
+
+// --- the work of a paused pass -----------------------------------------------------------------------------------
+
+When('the pass repository keeps the first commit for the paused pass {string}', function (pass: string) {
+  const c = contract(this);
+  c.driver.repository.keepPausedWork(pass, c.first);
+});
+
+When('the pass repository drops the work of the paused pass {string}', function (pass: string) {
+  contract(this).driver.repository.keepPausedWork(pass, undefined);
+});
+
+Then('the pass repository keeps no work for the paused pass {string}', function (pass: string) {
+  assert.equal(contract(this).driver.repository.pausedWork(pass), undefined);
+});
+
+Then(
+  'the pass repository keeps the first commit for the paused pass {string}, and none for {string}',
+  function (pass: string, other: string) {
+    const c = contract(this);
+    const { repository } = c.driver;
+    assert.deepEqual([repository.pausedWork(pass), repository.pausedWork(other)], [c.first, undefined]);
+  },
+);
+
+Then('the branch {string} of the pass repository is at the first commit', function (branch: string) {
+  const c = contract(this);
+  assert.deepEqual(c.driver.repository.head(), { branch, commit: c.first });
+});
+
+When(
+  'the pass repository moves its work from the {word} commit to the {word} commit',
+  function (from: string, to: string) {
+    const c = contract(this);
+    c.driver.repository.moveWork(named(c, from), named(c, to));
+  },
+);
+
+/** The tree of the worktree now, and whether the ignored file is still there: git and the adapter name its rule file. */
+function assertWorktree(world: SandboxWorld, tree: string): void {
+  const { driver } = contract(world);
+  assert.equal(driver.snapshot().tree, tree);
+  assert.deepEqual(driver.repository.ignoringFiles(), ['.git/info/exclude']);
+}
+
+Then('the worktree of the pass repository is the first commit, with "left.log" still there', function () {
+  const c = contract(this);
+  assertWorktree(this, c.driver.describe(c.first).tree);
+});
+
+Then('the worktree of the pass repository is the snapshot, with "left.log" still there', function () {
+  assertWorktree(this, (contract(this).snapshot as TreeFingerprint).tree);
+});
+
+Then('the index of the pass repository is still the first commit', function () {
+  const c = contract(this);
+  assert.equal(c.driver.indexTree(), c.driver.describe(c.first).tree);
+});
+
+Then(
+  'the pass repository refuses to move its work from the written commit to the first commit, and changes nothing',
+  function () {
+    const c = contract(this);
+    const before = c.driver.snapshot().tree;
+    assert.notEqual(before, c.snapshot?.tree);
+    assert.throws(() => c.driver.repository.moveWork(c.written as string, c.first));
+    assert.equal(c.driver.snapshot().tree, before);
+  },
+);

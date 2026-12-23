@@ -29,16 +29,17 @@ import { ClaudeBuilder, type Builder, type StepSession, type ToolFile } from './
 import { committedTree } from './committed-tree.js';
 import { PKG, processDependencies, srtOptions } from './code-tool.js';
 import { closedGitOptions, machineIndependentGitEnvironment } from './git-closed.js';
-import { measureSession, streamEvents } from './measure.js';
+import { measureSession } from './measure.js';
 import { recordedCriteriaRefusal, parseReviewVerdict, verdictJsonSchema } from './review-verdict.js';
 import { hasAdmittedRun } from './runtime-context.js';
+import { sessionIncident } from './session-incident.js';
 import { textFiles } from './cited-trees.js';
 import { factsJsonSchema, parseFacts, verifyFacts } from './scout-facts.js';
 import { freshInputsMax, receiveFreshInputs, renderFreshRequest } from './fresh-inputs.js';
 import { SrtSandboxRunner } from './srt-runner.js';
 import { findWrittenCredential } from './credential-shapes.js';
 import { checkPrivateDirectory } from './state-journal.js';
-import type { CheckReport } from './step-checks.js';
+import type { CheckReport, StepCheck } from './step-checks.js';
 import {
   freezeStepLauncher,
   readStepAdmission,
@@ -56,7 +57,6 @@ import {
   runCheck,
   sandboxCheck,
   sourceReader,
-  type StepCheck,
 } from './step-tool.js';
 import { sha256 } from './step-record.js';
 import { parseTool } from './tool.js';
@@ -995,38 +995,6 @@ export interface SpecimenDependencies {
 
 /** Un fichier illisible, ou un programme qui échoue : l'issue 3. */
 class Unreadable extends Error {}
-
-/** Ce qu'une ligne du flux dit d'une session : un message d'un modèle, ou l'erreur de l'amont sur laquelle elle a fini. */
-const servedLine = () =>
-  z.union([
-    z.object({ type: z.literal('assistant'), message: z.object({ model: z.string().optional() }) }),
-    z.object({ type: z.literal('result'), api_error_status: z.number().int() }),
-  ]);
-
-/**
- * La classe d'une session qu'aucun modèle n'a servie, ou `undefined` pour une session servie : l'amont l'a refusée
- * (`authentication` pour 401 et 403, `rate-limit` pour 429, `upstream` pour 5xx et la surcharge, même après un message
- * du modèle ; `refused` pour un autre statut quand aucun modèle n'a répondu : après un message du modèle, c'est un rejeu
- * qui échoue), ou aucun message n'est venu d'un modèle (`no-model-message` : Claude Code n'a écrit que les siens, marqués
- * `<synthetic>`). Une telle session n'est pas un rejeu du spécimen : rien n'en est gardé ni ajouté (journal, §223).
- */
-export function sessionIncident(stream: string): string | undefined {
-  // Les valeurs JSON du flux, comme la mesure les lit (`streamEvents`) : une ligne qui n'en est pas est ignorée.
-  const lines = streamEvents(stream)
-    .values.map((value) => servedLine().safeParse(value).data)
-    .filter((line) => line !== undefined);
-  // Les modèles des messages, lus de chaque ligne de message : une ligne de résultat n'en a pas.
-  const models = lines.filter((line) => line.type === 'assistant').map((line) => line.message.model);
-  const status = lines.find((line) => line.type === 'result')?.api_error_status;
-  if (status === 401 || status === 403) return 'authentication';
-  if (status === 429) return 'rate-limit';
-  // Un 5xx reste un incident, même après des messages du modèle : la panne est celle de l'amont, pas de la session.
-  if ((status ?? 0) >= 500) return 'upstream';
-  // Un autre 4xx après un message du modèle vient de la session elle-même (un contexte trop long, une requête qu'elle
-  // a mal formée) : c'est un rejeu, qui échoue et dont le coût est gardé ; on ne le rejoue pas jusqu'à ce qu'il passe.
-  if (models.some((model) => model !== '<synthetic>')) return undefined;
-  return status === undefined ? 'no-model-message' : 'refused';
-}
 
 /** Ce que la vérification des rejeux lit : les fichiers des spécimens, ceux du lanceur, et l'épinglage. */
 export type SpecimenSources = Pick<

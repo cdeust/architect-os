@@ -48,16 +48,23 @@ export class FileStepStore implements StepStore {
 
   /** Le répertoire des flux bruts d'une étape réservée par ce store : ils ne sont pas de l'état, le port ne les écrit pas. */
   streams(step: string): string {
-    const outputs = this.outputs.get(step);
-    if (outputs === undefined) throw new StepStoreError('STEP_NOT_RESERVED', `étape non réservée : ${step}`);
-    return outputs.streams;
+    return this.outputsOf(step).streams;
+  }
+
+  /** Le répertoire d'état d'une étape réservée par ce store, où le journal de la passe a son dossier. */
+  retained(step: string): string {
+    return this.outputsOf(step).retained;
   }
 
   /** Le nom du run admis d'une étape réservée par ce store, celui que `record.json` (`kept.run`) nomme. */
   run(step: string): string {
+    return this.outputsOf(step).run;
+  }
+
+  private outputsOf(step: string): StepOutputs {
     const outputs = this.outputs.get(step);
     if (outputs === undefined) throw new StepStoreError('STEP_NOT_RESERVED', `étape non réservée : ${step}`);
-    return outputs.run;
+    return outputs;
   }
 }
 

@@ -31,6 +31,39 @@ export interface SessionMeasure {
   structuredOutput: unknown;
 }
 
+/** La forme d'une mesure gardée, relue telle quelle après une pause (`paused-pass.ts`). */
+export const sessionMeasureSchema = (): z.ZodType<SessionMeasure> =>
+  z.strictObject({
+    resultRead: z.boolean(),
+    completed: z.boolean(),
+    answers: z.number(),
+    turns: z.number(),
+    durationSeconds: z.number(),
+    costUsd: z.number(),
+    inputTokens: z.number(),
+    outputTokens: z.number(),
+    cacheReadTokens: z.number(),
+    cacheWriteTokens: z.number(),
+    cacheReadPerAnswer: z.number(),
+    models: z.array(z.string()),
+    costByModel: z.record(z.string(), z.number()),
+    tokensByModel: z.record(
+      z.string(),
+      z
+        .strictObject({
+          input: z.number(),
+          cacheCreation: z.number(),
+          cacheRead: z.number(),
+          output: z.number(),
+        })
+        .nullable(),
+    ),
+    permissionDenials: z.number(),
+    ignoredLines: z.number(),
+    report: z.string(),
+    structuredOutput: z.unknown(),
+  });
+
 /** Les jetons d'un modèle : l'invite se partage entre `input`, `cacheCreation` et `cacheRead`. */
 export interface ModelTokens {
   input: number;

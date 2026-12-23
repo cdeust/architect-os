@@ -253,3 +253,54 @@ Feature: the repository of a pass, one contract for its two adapters
       | adapter   |
       | in memory |
       | git       |
+
+  Scenario Outline: the work of a paused pass is kept by the name of the pass, until it is dropped (<adapter>)
+    Given a pass repository "<adapter>" on the branch "step/demo" whose first commit holds "a.txt" and "b.txt"
+    Then the pass repository keeps no work for the paused pass "demo"
+    When the pass repository keeps the first commit for the paused pass "demo"
+    Then the pass repository keeps the first commit for the paused pass "demo", and none for "demo-p2"
+    And the branch "step/demo" of the pass repository is at the first commit
+    When the pass repository drops the work of the paused pass "demo"
+    Then the pass repository keeps no work for the paused pass "demo"
+    When the pass repository drops the work of the paused pass "demo"
+    Then the pass repository keeps no work for the paused pass "demo"
+
+    Examples:
+      | adapter   |
+      | in memory |
+      | git       |
+
+  Scenario Outline: the worktree moves to a commit and back, its index and its ignored files left as they are (<adapter>)
+    Given a pass repository "<adapter>" on the branch "step/demo" whose first commit holds "a.txt" and "b.txt"
+    And the rule file ".git/info/exclude" of the pass repository ignores "left.log" with "*.log"
+    And the file "a.txt" of the pass repository holds "changed\n"
+    And the file "b.txt" of the pass repository is removed
+    And the file "c/d.txt" of the pass repository holds "new\n"
+    And the file "e.txt" of the pass repository is a link to "a.txt"
+    And the file "f.sh" of the pass repository is an executable that holds "run\n"
+    When I take the snapshot of the pass repository
+    And I write the commit of the snapshot on the first commit with the subject "Work", the body "kept" and the date 1794994200
+    And the pass repository moves its work from the written commit to the first commit
+    Then the worktree of the pass repository is the first commit, with "left.log" still there
+    When the pass repository moves its work from the first commit to the written commit
+    Then the worktree of the pass repository is the snapshot, with "left.log" still there
+    And the index of the pass repository is still the first commit
+
+    Examples:
+      | adapter   |
+      | in memory |
+      | git       |
+
+  Scenario Outline: a worktree whose file is not the one of the commit it moves from is left as it is (<adapter>)
+    Given a pass repository "<adapter>" on the branch "step/demo" whose first commit holds "a.txt" and "b.txt"
+    And the file "a.txt" of the pass repository holds "changed\n"
+    And the file "b.txt" of the pass repository is removed
+    When I take the snapshot of the pass repository
+    And I write the commit of the snapshot on the first commit with the subject "Work", the body "kept" and the date 1794994200
+    And the file "a.txt" of the pass repository holds "changed since\n"
+    Then the pass repository refuses to move its work from the written commit to the first commit, and changes nothing
+
+    Examples:
+      | adapter   |
+      | in memory |
+      | git       |

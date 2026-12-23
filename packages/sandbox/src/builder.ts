@@ -1,5 +1,7 @@
-import { measureSession, type SessionMeasure } from './measure.js';
+import { z } from 'zod';
+import { measureSession, sessionMeasureSchema, type SessionMeasure } from './measure.js';
 import type { StepFile } from './step-file.js';
+import { responseSchema } from './step-record.js';
 
 export type ToolFile =
   'code.json' | 'review.json' | 'scout.json' | 'fresh.json' | 'reflect.json' | 'spec.json' | 'ci-review.json';
@@ -35,6 +37,20 @@ export type BuildOutcome = {
       readonly receipts: readonly import('./responses-proxy.js').ResponseReceipt[];
     }
 );
+
+/** La forme d'une construction gardée, relue telle quelle après une pause (`paused-pass.ts`). */
+export function buildOutcomeSchema(): z.ZodType<BuildOutcome> {
+  const ended = { exitCode: z.number(), stopped: z.boolean(), measure: sessionMeasureSchema() };
+  return z.discriminatedUnion('provider', [
+    z.strictObject({ provider: z.literal('anthropic'), ...ended }),
+    z.strictObject({
+      provider: z.literal('openai'),
+      ...ended,
+      client: z.strictObject({ version: z.string(), sha256: z.string() }),
+      receipts: z.array(responseSchema()),
+    }),
+  ]);
+}
 
 export interface Builder {
   build(request: BuildRequest): Promise<BuildOutcome>;

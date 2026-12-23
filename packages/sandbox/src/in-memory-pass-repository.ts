@@ -46,6 +46,7 @@ export class InMemoryPassRepository implements PassRepository {
   /** Les modes de chaque arbre : le même texte, sous deux modes, fait deux arbres. */
   private readonly treeModes = new Map<string, ReadonlyMap<string, string>>();
   private readonly byContent = new Map<string, string>();
+  private readonly paused = new Map<string, string>();
   private written = 0;
 
   constructor(start: InMemoryStart) {
@@ -159,5 +160,34 @@ export class InMemoryPassRepository implements PassRepository {
 
   settleIndex(commit: string): void {
     this.index = (this.commits.get(commit) as InMemoryCommit).tree;
+  }
+
+  pausedWork(pass: string): string | undefined {
+    return this.paused.get(pass);
+  }
+
+  keepPausedWork(pass: string, commit: string | undefined): void {
+    if (commit === undefined) this.paused.delete(pass);
+    else this.paused.set(pass, commit);
+  }
+
+  moveWork(from: string, to: string): void {
+    const [before, after] = [from, to].map((commit) => (this.commits.get(commit) as InMemoryCommit).tree);
+    const paths = this.changedPaths(before!, after!);
+    const [old, modes, files, newModes] = [
+      this.trees.get(before!)!,
+      this.treeModes.get(before!)!,
+      this.trees.get(after!)!,
+      this.treeModes.get(after!)!,
+    ];
+    for (const path of paths)
+      if (this.files.get(path) !== old.get(path) || this.modes.get(path) !== modes.get(path))
+        throw new Error(`un fichier du worktree n'est pas celui du commit : ${path}`);
+    for (const path of paths) {
+      this.files.delete(path);
+      this.modes.delete(path);
+      if (files.has(path)) this.files.set(path, files.get(path)!);
+      if (newModes.has(path)) this.modes.set(path, newModes.get(path)!);
+    }
   }
 }

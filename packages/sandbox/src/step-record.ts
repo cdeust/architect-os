@@ -56,11 +56,95 @@ export function observedTokens(
   return total;
 }
 
+const digestSchema = () => z.string().regex(/^[0-9a-f]{64}$/);
+const secondsSchema = () => z.number().int().min(0);
+
+/** Pourquoi une passe s'arrête et attend (`paused-pass.ts`), et ce qui a coupé une de ses sessions. */
+export const pauseCodes = () =>
+  ['STEP_MODEL_UNAVAILABLE', 'STEP_TIME_SPENT', 'STEP_ACCOUNT_REFUSED', 'STEP_HOST_UNAVAILABLE'] as const;
+export type PauseCode = ReturnType<typeof pauseCodes>[number];
+
+/** Une réponse du mandataire d'une construction OpenAI. */
+export const responseSchema = () =>
+  z.strictObject({
+    model: codexModelSchema,
+    request: z.int().positive(),
+    terminal: z.enum(['completed', 'failed', 'incomplete', 'interrupted']),
+    inputTokens: secondsSchema().nullable(),
+    outputTokens: secondsSchema().nullable(),
+  });
+
+/** Ce que l'enregistrement garde d'une session. */
+export function recordedSessionSchema() {
+  const digest = digestSchema;
+  const seconds = secondsSchema;
+  const count = secondsSchema;
+  return z
+    .strictObject({
+      role: z.enum(['scout', 'build', 'fresh', 'review']),
+      provider: z.enum(['anthropic', 'openai']).optional(),
+      client: z.strictObject({ version: z.string().min(1), sha256: digest() }).optional(),
+      usage: z
+        .strictObject({ inputTokens: seconds().nullable(), outputTokens: seconds().nullable() })
+        .optional(),
+      responses: z.array(responseSchema()).optional(),
+      name: z.string().regex(stepName()).optional(),
+      model: z.string().min(1),
+      effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']),
+      completed: z.boolean(),
+      // Les enregistrements publiés avant la conservation du code de sortie ne portent pas ce champ.
+      exitCode: z.number().int().nonnegative().optional(),
+      stopped: z.boolean(),
+      durationSeconds: seconds(),
+      costUsd: z.number().min(0).nullable(),
+      costByModel: keyed(modelName(), z.number().min(0)),
+      // Les jetons de chaque modèle de `costByModel` (`measure.ts`), `null` s'ils sont inconnus, et la part de
+      // l'invite lue du cache qu'ils donnent (`cacheReadShare`). Absents des enregistrements publiés avant eux et
+      // d'une construction OpenAI, qui garde ses jetons dans `usage`.
+      tokensByModel: keyed(
+        modelName(),
+        z
+          .strictObject({ input: count(), cacheCreation: count(), cacheRead: count(), output: count() })
+          .nullable(),
+      ).optional(),
+      cacheReadShare: z.number().min(0).max(1).nullable().optional(),
+      // Ce qui a coupé la session pendant une pause de la passe, qui l'a reprise ensuite : ce qu'elle a coûté est
+      // compté, ce qu'elle a rendu n'a pas été lu. Ces sessions suivent toutes les autres.
+      cut: z.enum(pauseCodes()).optional(),
+    })
+    .refine(tokensConsistent)
+    .refine((session) => {
+      // Une session Claude dont le flux n'a pas donné de résultat a un coût inconnu ; elle n'a pas abouti.
+      if (session.provider !== 'openai')
+        return (
+          (session.costUsd !== null || !session.completed) &&
+          !session.client &&
+          !session.usage &&
+          !session.responses
+        );
+      if (
+        session.role !== 'build' ||
+        !session.client ||
+        !session.usage ||
+        !session.responses ||
+        session.costUsd !== null
+      )
+        return false;
+      return (
+        codexModelSchema.safeParse(session.model).success &&
+        session.responses.every((r, i) => r.model === session.model && r.request === i + 1) &&
+        session.usage.inputTokens === observedTokens(session.responses, 'inputTokens') &&
+        session.usage.outputTokens === observedTokens(session.responses, 'outputTokens') &&
+        (!session.completed ||
+          (session.responses.length > 0 && session.responses.every((r) => r.terminal === 'completed')))
+      );
+    });
+}
+
 export function stepRecordSchema() {
   const commit = () => z.string().regex(/^[0-9a-f]{40}$/);
-  const digest = () => z.string().regex(/^[0-9a-f]{64}$/);
-  const seconds = () => z.number().int().min(0);
-  const count = () => z.number().int().min(0);
+  const digest = digestSchema;
+  const seconds = secondsSchema;
   const ids = () => z.array(z.string().regex(/^E-\d{4,}$/));
   const record = z.strictObject({
     step: z.string().regex(stepName()),
@@ -113,75 +197,7 @@ export function stepRecordSchema() {
     // Les fichiers du lanceur que l'étape a lus, par chemin sous `packages/sandbox`, et le formulaire du Plan dont le
     // rapport prend ses mots, par son chemin dans le lanceur, `tools/plan/plan-form.json` (journal, §287).
     launcher: keyed(/^(?!.*\.\.)[a-z0-9][a-z0-9./-]*$/, digest()),
-    sessions: z.array(
-      z
-        .strictObject({
-          role: z.enum(['scout', 'build', 'fresh', 'review']),
-          provider: z.enum(['anthropic', 'openai']).optional(),
-          client: z.strictObject({ version: z.string().min(1), sha256: digest() }).optional(),
-          usage: z
-            .strictObject({ inputTokens: seconds().nullable(), outputTokens: seconds().nullable() })
-            .optional(),
-          responses: z
-            .array(
-              z.strictObject({
-                model: codexModelSchema,
-                request: z.int().positive(),
-                terminal: z.enum(['completed', 'failed', 'incomplete', 'interrupted']),
-                inputTokens: seconds().nullable(),
-                outputTokens: seconds().nullable(),
-              }),
-            )
-            .optional(),
-          name: z.string().regex(stepName()).optional(),
-          model: z.string().min(1),
-          effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']),
-          completed: z.boolean(),
-          // Les enregistrements publiés avant la conservation du code de sortie ne portent pas ce champ.
-          exitCode: z.number().int().nonnegative().optional(),
-          stopped: z.boolean(),
-          durationSeconds: seconds(),
-          costUsd: z.number().min(0).nullable(),
-          costByModel: keyed(modelName(), z.number().min(0)),
-          // Les jetons de chaque modèle de `costByModel` (`measure.ts`), `null` s'ils sont inconnus, et la part de
-          // l'invite lue du cache qu'ils donnent (`cacheReadShare`). Absents des enregistrements publiés avant eux et
-          // d'une construction OpenAI, qui garde ses jetons dans `usage`.
-          tokensByModel: keyed(
-            modelName(),
-            z
-              .strictObject({ input: count(), cacheCreation: count(), cacheRead: count(), output: count() })
-              .nullable(),
-          ).optional(),
-          cacheReadShare: z.number().min(0).max(1).nullable().optional(),
-        })
-        .refine(tokensConsistent)
-        .refine((session) => {
-          // Une session Claude dont le flux n'a pas donné de résultat a un coût inconnu ; elle n'a pas abouti.
-          if (session.provider !== 'openai')
-            return (
-              (session.costUsd !== null || !session.completed) &&
-              !session.client &&
-              !session.usage &&
-              !session.responses
-            );
-          if (
-            session.role !== 'build' ||
-            !session.client ||
-            !session.usage ||
-            !session.responses ||
-            session.costUsd !== null
-          )
-            return false;
-          return (
-            codexModelSchema.safeParse(session.model).success &&
-            session.responses.every((r, i) => r.model === session.model && r.request === i + 1) &&
-            session.usage.inputTokens === observedTokens(session.responses, 'inputTokens') &&
-            session.usage.outputTokens === observedTokens(session.responses, 'outputTokens') &&
-            (!session.completed ||
-              (session.responses.length > 0 && session.responses.every((r) => r.terminal === 'completed')))
-          );
-        }),
-    ),
+    sessions: z.array(recordedSessionSchema()),
     checks: z.array(
       z.strictObject({
         name: z.string().regex(stepName()),
@@ -483,6 +499,8 @@ export interface RecordParts {
   /** Le texte de chaque fichier du lanceur, par chemin relatif à `packages/sandbox`. */
   launcher: Readonly<Record<string, string>>;
   sessions: readonly RecordedSession[];
+  /** Les sessions que les pauses de la passe ont coupées (`cutSession`), après toutes les autres. */
+  cut?: StepRecord['sessions'];
   checks: readonly { name: string; passed: boolean; stopped: boolean; durationSeconds: number }[];
   freshInputs?: StepRecord['freshInputs'];
   reviews: StepRecord['reviews'];
@@ -496,6 +514,39 @@ export interface RecordParts {
 function digests(texts: Readonly<Record<string, string>>): Record<string, string> {
   return Object.fromEntries(Object.entries(texts).map(([file, text]) => [file, sha256(text)]));
 }
+
+/** Une session telle que l'enregistrement la garde. */
+function publicSession(session: RecordedSession): StepRecord['sessions'][number] {
+  return {
+    role: session.role,
+    ...(session.provider ? { provider: session.provider } : {}),
+    ...(session.client
+      ? {
+          client: session.client,
+          usage: session.usage,
+          responses: session.responses?.slice(),
+        }
+      : {}),
+    name: session.name,
+    model: session.config.model,
+    effort: session.config.effort,
+    completed: session.completed,
+    exitCode: session.exitCode,
+    stopped: session.stopped,
+    durationSeconds: session.durationSeconds,
+    costUsd: session.provider === 'openai' ? null : session.costUsd,
+    costByModel: publicCosts(session.costByModel),
+    ...(session.provider !== 'openai' && session.tokensByModel !== undefined
+      ? sessionTokens(session.tokensByModel)
+      : {}),
+  };
+}
+
+/** Une session que la pause `cut` a coupée, telle que l'enregistrement la garde. */
+export const cutSession = (session: RecordedSession, cut: PauseCode): StepRecord['sessions'][number] => ({
+  ...publicSession(session),
+  cut,
+});
 
 export function buildRecord(parts: RecordParts): StepRecord {
   return {
@@ -512,29 +563,7 @@ export function buildRecord(parts: RecordParts): StepRecord {
     ...(parts.reviewPolicy ? { reviewPolicy: parts.reviewPolicy } : {}),
     ...(parts.targetSkills ? { targetSkills: parts.targetSkills } : {}),
     launcher: digests(parts.launcher),
-    sessions: parts.sessions.map((session) => ({
-      role: session.role,
-      ...(session.provider ? { provider: session.provider } : {}),
-      ...(session.client
-        ? {
-            client: session.client,
-            usage: session.usage,
-            responses: session.responses?.slice(),
-          }
-        : {}),
-      name: session.name,
-      model: session.config.model,
-      effort: session.config.effort,
-      completed: session.completed,
-      exitCode: session.exitCode,
-      stopped: session.stopped,
-      durationSeconds: session.durationSeconds,
-      costUsd: session.provider === 'openai' ? null : session.costUsd,
-      costByModel: publicCosts(session.costByModel),
-      ...(session.provider !== 'openai' && session.tokensByModel !== undefined
-        ? sessionTokens(session.tokensByModel)
-        : {}),
-    })),
+    sessions: [...parts.sessions.map(publicSession), ...(parts.cut ?? [])],
     checks: parts.checks.map(({ name, passed, stopped, durationSeconds }) => ({
       name,
       passed,

@@ -4,7 +4,9 @@
 // environnement qui ne lit aucune configuration de la machine, auquel le commit ajoute l'identité et la date qu'il pose
 // lui-même. Aucun chemin ni nom ne vient d'une session : la branche est celle que `HEAD` nomme, et `isWorkBranch` l'a
 // admise avant qu'elle entre dans un argv.
-import { isAbsolute } from 'node:path';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { isAbsolute, join } from 'node:path';
 import { machineIndependentGitEnvironment } from './git-closed.js';
 import {
   PASS_IDENTITY,
@@ -31,6 +33,12 @@ function rawEntry(): RegExp {
 function blobSize(): RegExp {
   return /^([0-9a-f]{40}) blob (0|[1-9][0-9]*)$/;
 }
+
+/**
+ * La référence qui garde le travail d'une passe en pause. Sous `refs/worktree/`, elle est propre au worktree : elle part
+ * avec lui, et `git gc` garde ce qu'elle désigne tant qu'elle est là (gitglossary, « ref » ; git-worktree, « REFS »).
+ */
+export const pausedWorkRef = (pass: string): string => `refs/worktree/architect-os/paused/${pass}`;
 
 /** Le dépôt du worktree que `root` rend . */
 export function gitPassRepository(root: () => string, timeoutMs = NO_TIME_LIMIT): PassRepository {
@@ -167,6 +175,27 @@ export function gitPassRepository(root: () => string, timeoutMs = NO_TIME_LIMIT)
       if (path === '' || isAbsolute(path) || path.split('/').includes('..')) return false;
       // Un chemin pris tel quel, jamais comme un motif.
       return git(['--literal-pathspecs', 'ls-tree', '-z', '--name-only', commit, '--', path]) === `${path}\0`;
+    },
+    pausedWork(pass) {
+      const kept = git(['for-each-ref', '--format=%(objectname)', pausedWorkRef(pass)]).trim();
+      return kept === '' ? undefined : kept;
+    },
+    keepPausedWork(pass, commit) {
+      const ref = pausedWorkRef(pass);
+      git(commit === undefined ? ['update-ref', '-d', ref] : ['update-ref', ref, commit]);
+    },
+    moveWork(from, to) {
+      // Un index privé : celui du worktree reste à `HEAD`. Il prend `from`, puis la date de chaque fichier qui en a le
+      // contenu, sans quoi `read-tree -m -u` les croirait tous changés ; il vérifie tout avant d'écrire un fichier.
+      const folder = mkdtempSync(join(tmpdir(), 'aos-work-'));
+      try {
+        const own = { GIT_INDEX_FILE: join(folder, 'index') };
+        git(['read-tree', from], own);
+        git(['update-index', '-q', '--refresh'], own);
+        git(['read-tree', '-m', '-u', from, to], own);
+      } finally {
+        rmSync(folder, { recursive: true });
+      }
     },
   };
 }

@@ -65,6 +65,16 @@ export interface PassRepository {
   ignoringFiles(): string[];
   /** L'arbre du commit `commit` a-t-il le chemin `path` ? */
   holds(commit: string, path: string): boolean;
+  /** Le commit que ce worktree garde comme travail de la passe en pause `pass` ; absent s'il n'en garde pas. */
+  pausedWork(pass: string): string | undefined;
+  /** Garde `commit` comme ce travail, hors de toute branche, ou n'en garde plus. */
+  keepPausedWork(pass: string, commit: string | undefined): void;
+  /**
+   * Le répertoire de travail, qui a le contenu du commit `from`, prend celui du commit `to`. L'index du worktree n'est
+   * pas touché, ni un fichier qu'une règle écarte. Échoue sans rien changer si un fichier à remplacer n'a pas le contenu
+   * de `from`.
+   */
+  moveWork(from: string, to: string): void;
 }
 
 /** L'identité fixe de chaque commit de passe : celle de l'hôte, jamais celle d'une session ni du poste. */
@@ -174,6 +184,39 @@ export function admitPass(repository: PassRepository, start: TreeFingerprint): s
   if (unrecordedIgnore(repository, commit, repository.changedPaths(commit, start.tree)))
     throw new PassRefusal('PASS_UNRECORDED_IGNORE');
   return branch;
+}
+
+/**
+ * Met de côté le travail d'une passe en pause (`paused-pass.ts`) : `end`, l'empreinte du worktree, devient un commit que
+ * ce worktree garde hors de toute branche, et le répertoire de travail revient au départ de la passe. Rend ce commit, ou
+ * rien quand la passe n'a rien changé. Ce que le commit de la passe refuserait n'est pas gardé : le refus est le même,
+ * et le travail reste où il est.
+ */
+export function setWorkAside(
+  repository: PassRepository,
+  pass: Pick<PassToCommit, 'name' | 'branch' | 'start' | 'end' | 'seconds'>,
+): string | undefined {
+  const { name, branch, start, end, seconds } = pass;
+  if (repository.head().branch !== branch || end.commit !== start.commit)
+    throw new PassRefusal('PASS_BRANCH_MOVED');
+  const changed = repository.changedPaths(start.commit, end.tree);
+  if (changed.length === 0) {
+    repository.keepPausedWork(name, undefined);
+    return undefined;
+  }
+  if (changed.some((path) => path.startsWith('steps/'))) throw new PassRefusal('PASS_OUTSIDE_CHANGE');
+  if (unrecordedIgnore(repository, start.commit, changed)) throw new PassRefusal('PASS_UNRECORDED_IGNORE');
+  refuseBlobs(repository.blobs(start.commit, end.tree), new Map());
+  const work = repository.writeCommit({
+    tree: end.tree,
+    parent: start.commit,
+    subject: `Keep the work of the paused pass ${name}`,
+    body: 'No check and no review has judged it.',
+    seconds,
+  });
+  repository.keepPausedWork(name, work);
+  repository.moveWork(work, start.commit);
+  return work;
 }
 
 /** Ce que l'hôte commite à la fin d'une passe. */

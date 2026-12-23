@@ -50,6 +50,7 @@ import { textFiles } from '../../src/cited-trees.js';
 import { FileStepStore } from '../../src/step-store-file.js';
 import type { TreeFingerprint } from '../../src/tree-fingerprint.js';
 import { InMemoryPassRepository } from '../../src/in-memory-pass-repository.js';
+import { InMemoryPassJournals } from '../../src/paused-pass.js';
 import {
   codeToolSession,
   launcherFiles,
@@ -705,6 +706,7 @@ const start = (s: Step, args: string): Promise<void> => {
     store,
     streams: (name) => store.streams(name),
     run: (name) => store.run(name),
+    journal: new InMemoryPassJournals().open,
     appendFile: (path, content) => writeFileSync(path, content, { flag: 'a' }),
     check: async (command, limitSeconds, inputs) => {
       s.checkCalls.push({ command, limitSeconds, ...(inputs === undefined ? {} : { inputs }) });

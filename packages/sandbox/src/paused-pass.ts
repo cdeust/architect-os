@@ -1,0 +1,204 @@
+// Une passe que rien n'a jugée et qui ne peut pas finir maintenant (journal 427) : le fournisseur ne sert pas les
+// sessions (limite du compte, surcharge, panne), il refuse le compte, l'hôte ne peut pas démarrer un processus isolé, ou
+// la machine est reprise. Ce n'est pas une
+// passe refusée : rien n'est publié ni commité. Ce qu'elle a fini est gardé, avec le travail que la construction a
+// laissé, et la même passe, relancée, reprend là : aucune session finie n'est payée deux fois.
+//
+// Ce module tient les règles : ce qui met une passe en pause (`pausing`), ce qu'elle garde et relit (`once`, le port
+// `PassJournal`), et ce que la construction reprise reçoit. Le travail lui-même est mis de côté par `pass-commit.ts`.
+// L'adaptateur des fichiers est `pass-journal-file.ts` ; un même contrat les joue (pass-journal.feature).
+import { z } from 'zod';
+import type { StepSession } from './builder.js';
+import { findWrittenCredential } from './credential-shapes.js';
+import { measureSession, type SessionMeasure } from './measure.js';
+import { SandboxError } from './port.js';
+import { sessionWait } from './session-incident.js';
+import type { StepCheck } from './step-checks.js';
+import { pauseCodes, recordedSessionSchema, sha256, type PauseCode, type StepRecord } from './step-record.js';
+
+/** Une session coupée par la pause : ce qu'elle a coûté est compté, ce qu'elle a rendu n'est pas lu. */
+export interface CutSession {
+  readonly exitCode: number;
+  readonly stopped: boolean;
+  readonly measure: SessionMeasure;
+}
+
+/**
+ * La passe s'arrête et attend ; `session` est celle que la pause a coupée, absente quand aucune ne l'a été, et `reason`
+ * ce que l'hôte dit d'un processus qu'il n'a pas pu démarrer.
+ */
+export class StepPaused extends Error {
+  constructor(
+    readonly code: PauseCode,
+    readonly session?: CutSession,
+    readonly reason?: string,
+  ) {
+    super(reason === undefined ? code : `${code}: ${reason}`);
+  }
+}
+
+/**
+ * Les sessions et les contrôles d'une passe, sur une machine qui sera reprise dans `timeLeft()` secondes. Chacun reçoit
+ * sa limite ou ce qui reste, le plus court des deux. Une session que l'API a refusée, un processus que l'hôte n'a pas pu
+ * démarrer, ou que la fin de la machine a arrêté avant sa propre limite, met la passe en pause : plus rien ne démarre
+ * ensuite, et ce qui tourne encore finit. Une sortie trop grande n'est pas une pause : elle vient du processus lui-même.
+ */
+export function pausing(
+  { session, check }: { session: StepSession; check: StepCheck },
+  timeLeft: () => number,
+): { session: StepSession; check: StepCheck } {
+  let paused: PauseCode | undefined;
+  const pause = (code: PauseCode, cut?: CutSession, reason?: string): StepPaused => {
+    paused = code;
+    return new StepPaused(code, cut, reason);
+  };
+  const unstarted = (error: unknown): never => {
+    const host = error instanceof SandboxError && error.code !== 'OUTPUT_TOO_LARGE';
+    throw host ? pause('STEP_HOST_UNAVAILABLE', undefined, error.message) : error;
+  };
+  const granted = (asked: number): number => {
+    if (paused !== undefined) throw new StepPaused(paused);
+    const left = Math.floor(timeLeft());
+    if (left < 1) throw pause('STEP_TIME_SPENT');
+    return Math.min(asked, left);
+  };
+  return {
+    async session(tool, argv, brief, asked, onOutput) {
+      const limit = granted(asked);
+      const chunks: Buffer[] = [];
+      const ended = await session(tool, argv, brief, limit, (chunk) => {
+        chunks.push(Buffer.from(chunk));
+        onOutput(chunk);
+      }).catch(unstarted);
+      const stream = Buffer.concat(chunks).toString();
+      const measure = measureSession(stream);
+      if (ended.exitCode === 0 && !ended.stopped && measure.completed) return ended;
+      const cut = { ...ended, measure };
+      const wait = sessionWait(stream);
+      if (wait !== undefined)
+        throw pause(wait === 'model' ? 'STEP_MODEL_UNAVAILABLE' : 'STEP_ACCOUNT_REFUSED', cut);
+      if (ended.stopped && limit < asked) throw pause('STEP_TIME_SPENT', cut);
+      return ended;
+    },
+    async check(command, asked, inputs) {
+      const limit = granted(asked);
+      const outcome = await check(command, limit, inputs).catch(unstarted);
+      if (outcome.stopped && limit < asked) throw pause('STEP_TIME_SPENT');
+      return outcome;
+    },
+  };
+}
+
+/** Ce qu'une passe en pause laisse, avec ce qu'elle a fini. */
+export interface Pause {
+  readonly code: PauseCode;
+  /** Le départ de la passe, que la reprise garde. */
+  readonly startedAt: string;
+  /** Le commit du travail mis de côté (`setWorkAside`) ; absent si la construction n'a rien changé. */
+  readonly work?: string | undefined;
+  /** Les sessions coupées, de cette pause et des précédentes, telles que l'enregistrement de la passe les gardera. */
+  readonly cut: StepRecord['sessions'];
+}
+
+export const pauseSchema = () =>
+  z.strictObject({
+    code: z.enum(pauseCodes()),
+    startedAt: z.iso.datetime(),
+    work: z
+      .string()
+      .regex(/^[0-9a-f]{40}$/)
+      .optional(),
+    cut: z.array(recordedSessionSchema()),
+  });
+
+/** Ce qu'une session finie ou un contrôle joué a rendu, et l'empreinte de ce qu'il avait reçu. */
+export interface KeptEffect {
+  readonly given: string;
+  readonly value: unknown;
+}
+
+/** Ce qu'une passe garde tant qu'elle n'est pas publiée, pour que la même passe reprenne après une pause. */
+export interface PassJournal {
+  /** La pause d'où cette passe reprend ; absente quand elle part du début. */
+  readonly earlier: Pause | undefined;
+  read(effect: string): KeptEffect | undefined;
+  /** Garde un effet, à la place de celui du même nom. */
+  keep(effect: string, kept: KeptEffect): void;
+  /** La passe attend : la même passe, relancée, trouvera cette pause et les effets gardés. */
+  pause(pause: Pause): void;
+  /** La passe est publiée : il n'y a plus rien à reprendre. */
+  close(): void;
+}
+
+/**
+ * Ouvre le journal de la passe `step`. `identity` est ce qui fait que deux lancements sont la même passe
+ * (`passIdentity`), et `work` le commit du travail que le worktree garde pour elle : une pause dont le travail n'est pas
+ * là ne se reprend pas.
+ */
+export type PassJournals = (step: string, identity: string, work: string | undefined) => PassJournal;
+
+/**
+ * Ce qui fait une passe : son nom, le commit et l'arbre d'où elle part, ses entrées et les fichiers du lanceur. Ni le
+ * reçu ni un chemin n'y est : une passe reprise sur une autre machine a son propre reçu, vérifié avant ceci.
+ */
+export function passIdentity(pass: {
+  readonly step: string;
+  readonly start: { readonly commit: string; readonly tree: string };
+  readonly inputs: Readonly<Record<string, string>>;
+  readonly launcher: Readonly<Record<string, string>>;
+}): string {
+  const ordered = (files: Readonly<Record<string, string>>) => Object.entries(files).sort();
+  const { step, start, inputs, launcher } = pass;
+  return sha256(JSON.stringify([step, start.commit, start.tree, ordered(inputs), ordered(launcher)]));
+}
+
+/**
+ * Joue `run` une fois pour ce qu'il reçoit : la valeur qu'un lancement d'avant la pause a gardée sous `effect`, si elle
+ * vient des mêmes entrées, sinon celle de `run`, gardée à son tour. Une valeur gardée que `schema` refuse est rejouée ;
+ * une valeur qui porte une forme de secret n'est pas gardée, et serait rejouée après une pause.
+ */
+export async function once<Value>(
+  journal: PassJournal,
+  effect: string,
+  input: unknown,
+  schema: () => z.ZodType<Value>,
+  run: () => Promise<Value>,
+): Promise<Value> {
+  const given = sha256(JSON.stringify(input));
+  const kept = journal.read(effect);
+  // Le schéma juge la valeur sans la remplacer : zod écarterait une clé `__proto__` venue du flux d'une session.
+  if (kept?.given === given && schema().safeParse(kept.value).success) return kept.value as Value;
+  const value = await run();
+  if (findWrittenCredential(JSON.stringify(value)) === undefined) journal.keep(effect, { given, value });
+  return value;
+}
+
+/** Ce que la construction reprise reçoit après son brief : le travail d'avant est là, et rien ne l'a jugé. */
+export function renderCutBuild(): string {
+  return [
+    '## An earlier session of this build was cut',
+    '',
+    'The host stopped it because the provider or the machine was no longer available, not because of its work. What it had written is in the worktree, uncommitted: `git status` and `git diff` show it. Nothing has judged it. Read it, keep what is right, and finish the build from there.',
+    '',
+  ].join('\n');
+}
+
+/** Le journal en mémoire : les pauses de toutes les passes, gardées dans ce processus. */
+export class InMemoryPassJournals {
+  private readonly waiting = new Map<string, { pause: Pause; effects: Map<string, KeptEffect> }>();
+
+  readonly open: PassJournals = (step, identity, work) => {
+    const key = JSON.stringify([step, identity]);
+    const found = this.waiting.get(key);
+    const earlier = found?.pause.work === work ? found : undefined;
+    const effects = new Map(earlier?.effects);
+    return {
+      earlier: earlier?.pause,
+      read: (effect) => effects.get(effect),
+      // Par son texte, comme sur le disque : ce que JSON n'écrit pas ne se relit pas.
+      keep: (effect, kept) => void effects.set(effect, JSON.parse(JSON.stringify(kept)) as KeptEffect),
+      pause: (pause) => void this.waiting.set(key, { pause, effects }),
+      close: () => void this.waiting.delete(key),
+    };
+  };
+}

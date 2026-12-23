@@ -29,6 +29,7 @@ import {
   type PassToCommit,
 } from '../../src/pass-commit.js';
 import { gitPassRepository } from '../../src/pass-repository.js';
+import { InMemoryPassJournals } from '../../src/paused-pass.js';
 import { requireStepAdmission } from '../../src/step-admission.js';
 import { noTree } from '../../src/cited-trees.js';
 import { FileStepStore } from '../../src/step-store-file.js';
@@ -435,6 +436,7 @@ async function play(
     store,
     streams: () => outputs.streams,
     run: (stepName) => store.run(stepName),
+    journal: new InMemoryPassJournals().open,
     appendFile: (path, content) => writeFileSync(path, content, { flag: 'a' }),
     session,
     builder: new ClaudeBuilder(session),

@@ -1,6 +1,7 @@
 // Les parties pures des contrôles sans modèle d'une étape (docs/design/orchestration-fable-5-2.md, §13, O.3c) : la fin
 // bornée d'une sortie, ce qu'est un contrôle réussi, et le bloc que reçoivent les revues. Ni fichier ni processus.
 
+import { z } from 'zod';
 import { quoted } from './quoted.js';
 
 /** Ce qu'un contrôle rend : le code de sortie (`null` si le processus a fini sur un signal), l'arrêt à la limite, la fin de la sortie. */
@@ -10,6 +11,16 @@ export interface CheckOutcome {
   output: string;
   cut: boolean;
 }
+
+/**
+ * Un contrôle : la commande jouée sous srt (profil `checker`), sa limite en secondes, et le dossier que le profil ouvre
+ * en lecture par `${inputs}` (la pose des entrées inventées ; sans lui, le worktree) ; ce qu'elle a rendu.
+ */
+export type StepCheck = (
+  command: readonly string[],
+  limitSeconds: number,
+  inputs?: string,
+) => Promise<CheckOutcome>;
 
 /**
  * Les `maxBytes` derniers octets (`maxBytes` vaut au moins 1) de tout ce qui est poussé. La mémoire ne garde que ces
@@ -48,6 +59,18 @@ export interface CheckReport extends CheckOutcome {
   command: readonly string[];
   durationSeconds: number;
 }
+
+/** La forme d'un contrôle gardé, relu tel quel après une pause (`paused-pass.ts`). */
+export const checkReportSchema = (): z.ZodType<CheckReport> =>
+  z.strictObject({
+    name: z.string(),
+    command: z.array(z.string()),
+    exitCode: z.number().nullable(),
+    stopped: z.boolean(),
+    durationSeconds: z.number(),
+    cut: z.boolean(),
+    output: z.string(),
+  });
 
 /**
  * Le bloc ajouté au brief des revues. L'argv et la sortie passent par `quoted`, le relais unique (journal §285) :

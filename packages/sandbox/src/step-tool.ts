@@ -32,8 +32,30 @@ import {
   type CodeToolDependencies,
 } from './code-tool.js';
 import { buildSbxStep } from './sbx-step.js';
-import { ClaudeBuilder, type Builder, type StepSession, type ToolFile } from './builder.js';
-import { measureSession, sessionCost, totalCost, type SessionMeasure } from './measure.js';
+import {
+  buildOutcomeSchema,
+  ClaudeBuilder,
+  type Builder,
+  type StepSession,
+  type ToolFile,
+} from './builder.js';
+import {
+  measureSession,
+  sessionCost,
+  sessionMeasureSchema,
+  totalCost,
+  type SessionMeasure,
+} from './measure.js';
+import {
+  once,
+  passIdentity,
+  pausing,
+  renderCutBuild,
+  StepPaused,
+  type PassJournal,
+  type PassJournals,
+} from './paused-pass.js';
+import { filePassJournals } from './pass-journal-file.js';
 import { claimLine, claimsBlock, parseClaims, renderClaims, type GivenClaim } from './build-claims.js';
 import {
   blocks,
@@ -99,18 +121,28 @@ import {
 import { freshStage, type FreshStage } from './fresh-stage.js';
 import { SrtSandboxRunner } from './srt-runner.js';
 import type { SandboxRunner } from './port.js';
-import { outputTail, passed, renderChecks, type CheckOutcome, type CheckReport } from './step-checks.js';
+import {
+  checkReportSchema,
+  outputTail,
+  passed,
+  renderChecks,
+  type CheckOutcome,
+  type CheckReport,
+  type StepCheck,
+} from './step-checks.js';
 import { DEFAULT_SESSION_PROVIDER, parseStepFile, type StepFile } from './step-file.js';
 import {
   observedTokens,
   buildRecord,
+  cutSession,
   isStepName,
   sha256,
   stepRecordSchema,
   type RecordedSession,
   type RecordParts,
+  type StepRecord,
 } from './step-record.js';
-import { admitPass, commitPass, PassRefusal, type PassRepository } from './pass-commit.js';
+import { admitPass, commitPass, PassRefusal, setWorkAside, type PassRepository } from './pass-commit.js';
 import { gitPassRepository } from './pass-repository.js';
 import { fileStepStore } from './step-store-file.js';
 import {
@@ -155,16 +187,6 @@ import { admittedDemands } from './admitted-target.js';
 
 export type { StepSession, ToolFile } from './builder.js';
 
-/**
- * Un contrôle : la commande jouée sous srt (profil `checker`), sa limite en secondes, et le dossier que le profil ouvre
- * en lecture par `${inputs}` (la pose des entrées inventées ; sans lui, le worktree) ; ce qu'elle a rendu.
- */
-export type StepCheck = (
-  command: readonly string[],
-  limitSeconds: number,
-  inputs?: string,
-) => Promise<CheckOutcome>;
-
 export interface StepDependencies {
   /** Les arguments après le nom du script. */
   readonly folderArguments: readonly string[];
@@ -190,6 +212,8 @@ export interface StepDependencies {
   readonly streams: (name: string) => string;
   /** Le nom du run admis d'une étape réservée dans `store`, écrit dans `record.kept.run`. */
   readonly run: (name: string) => string;
+  /** Le journal d'une passe réservée dans `store` : ce qu'elle a fini, pour la reprendre après une pause. */
+  readonly journal: PassJournals;
   readonly session: StepSession;
   readonly builder: Builder;
   readonly check: StepCheck;
@@ -326,10 +350,33 @@ function freshSchemaFile(): string {
   return 'prompts/fresh-inputs.schema.json';
 }
 
-/** Où une étape écrit : son état par le port, ses flux bruts dans leur répertoire. */
+/** Où une étape écrit : son état par le port, ses flux bruts dans leur répertoire, ce qu'elle a fini dans son journal. */
 interface StepOutputs {
   state: StepRecorder;
   streams: string;
+  journal: PassJournal;
+  /** Les sessions que les pauses de la passe ont coupées, celles d'avant la reprise d'abord. */
+  cut: StepRecord['sessions'];
+}
+
+/** Joue une session ; celle qu'une pause coupe est comptée, et la pause continue d'arrêter la passe. */
+async function counted<Outcome>(
+  outputs: StepOutputs,
+  session: Pick<RecordedSession, 'role' | 'config' | 'provider' | 'name'>,
+  run: () => Promise<Outcome>,
+): Promise<Outcome> {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof StepPaused && error.session !== undefined)
+      outputs.cut.push(
+        cutSession(
+          { ...session, ...recorded(session.role, session.config, error.session, session.name) },
+          error.code,
+        ),
+      );
+    throw error;
+  }
 }
 
 /**
@@ -365,13 +412,21 @@ const sessionsCost = (sessions: readonly PlayedSession[]) => ({
   costByModel: sumByModel(sessions.map(({ measure }) => measure.costByModel)),
 });
 
-/** Une session jouée : ses mesures telles que le fichier `<rôle>.measure` les garde, avec l'issue vue par le lanceur. */
+/** Une session jouée, et le temps qu'elle a pris à l'étape, en secondes. */
 interface PlayedPage extends PlayedSession {
-  kept: Record<string, unknown>;
+  seconds: number;
 }
 
+const playedPageSchema = (): z.ZodType<PlayedPage> =>
+  z.strictObject({
+    exitCode: z.number(),
+    stopped: z.boolean(),
+    seconds: z.number(),
+    measure: sessionMeasureSchema(),
+  });
+
 /**
- * Joue une session et garde son flux brut. `page` est son rang quand l'hôte en ouvre plusieurs pour un même travail
+ * Joue une session et garde son flux brut, ou rend celle qu'un lancement d'avant une pause a finie. `page` est son rang quand l'hôte en ouvre plusieurs pour un même travail
  * (`scout`, `inventedInputs`) : la première écrit `<rôle>.stream.jsonl`, la deuxième `<rôle>.2.stream.jsonl`.
  */
 async function play(
@@ -385,25 +440,28 @@ async function play(
   page = 1,
 ): Promise<PlayedPage> {
   const prefix = session.name === undefined ? session.role : `${session.role}.${session.name}`;
-  const streamFile = join(outputs.streams, `${prefix}${page === 1 ? '' : `.${page}`}.stream.jsonl`);
-  deps.writeFile(streamFile, '');
-  const chunks: Buffer[] = [];
+  const effect = `${prefix}${page === 1 ? '' : `.${page}`}`;
   const argv = [...SESSION_ARGUMENTS, '--model', config.model, '--effort', config.effort, ...extra];
-  const { exitCode, stopped } = await deps.session(tool, argv, brief, config.limitSeconds, (chunk) => {
-    chunks.push(Buffer.from(chunk));
-    deps.appendFile(streamFile, chunk);
+  return once(outputs.journal, effect, [tool, argv, brief], playedPageSchema, async () => {
+    const streamFile = join(outputs.streams, `${effect}.stream.jsonl`);
+    deps.writeFile(streamFile, '');
+    const chunks: Buffer[] = [];
+    const before = deps.now();
+    const { exitCode, stopped } = await counted(outputs, { ...session, config }, () =>
+      deps.session(tool, argv, brief, config.limitSeconds, (chunk) => {
+        chunks.push(Buffer.from(chunk));
+        deps.appendFile(streamFile, chunk);
+      }),
+    );
+    const seconds = (deps.now() - before) / 1000;
+    return { exitCode, stopped, seconds, measure: measureSession(Buffer.concat(chunks).toString()) };
   });
-  const {
-    report,
-    structuredOutput: _structured,
-    ...measure
-  } = measureSession(Buffer.concat(chunks).toString());
-  return {
-    measure: { ...measure, report, structuredOutput: _structured },
-    exitCode,
-    stopped,
-    kept: { ...measure, costUsd: sessionCost(measure), exitCode, stopped },
-  };
+}
+
+/** Ce que `<rôle>.measure` garde d'une session : ses mesures et son issue vue par le lanceur, jamais ce qu'elle a écrit. */
+function keptMeasure({ measure, exitCode, stopped }: PlayedPage): Record<string, unknown> {
+  const { report: _report, structuredOutput: _structured, ...measured } = measure;
+  return { ...measured, costUsd: sessionCost(measure), exitCode, stopped };
 }
 
 /** Garde la mesure des sessions d'un même travail : celle de la session s'il y en a une, sinon `pages`, dans l'ordre. */
@@ -414,7 +472,7 @@ function retainMeasure(
   name: string | undefined,
   pages: readonly PlayedPage[],
 ): void {
-  const kept = pages.map((page) => page.kept);
+  const kept = pages.map(keptMeasure);
   retain(deps, outputs, kind, name, json(kept.length === 1 ? kept[0] : { pages: kept }));
 }
 
@@ -449,17 +507,22 @@ type CheckConfig = StepFile['checks'][number];
 
 /**
  * Un contrôle : joué, sa durée mesurée en secondes entières, son résultat gardé par le port (`check` pour un contrôle
- * de l'étape, `fresh.validate` ou `fresh` pour une entrée inventée). `inputs` est le dossier que le profil `checker`
- * ouvre en lecture par `${inputs}`, la pose des entrées inventées ; sans lui, la variable vaut le worktree.
+ * de l'étape, `fresh.validate` ou `fresh` pour une entrée inventée). `fresh` est une entrée inventée : le dossier que le
+ * profil `checker` ouvre en lecture par `${inputs}`, sa pose, et le texte de son scénario ; sans elle, la variable vaut
+ * le worktree. Un contrôle qu'un lancement d'avant une pause a joué n'est pas rejoué : le worktree est le même, et le
+ * texte du scénario tient lieu de son chemin, qui change avec la pose.
  */
 async function playCheck(
   deps: StepDependencies,
   outputs: StepOutputs,
   config: CheckConfig,
   kind: 'check' | 'fresh' | 'fresh.validate' = 'check',
-  inputs?: string,
+  fresh?: { readonly folder: string; readonly command: readonly string[]; readonly text: string },
 ): Promise<CheckReport> {
-  const report = await runCheck(deps.check, deps.now, config, inputs);
+  const input = fresh === undefined ? config.command : [fresh.command, fresh.text];
+  const report = await once(outputs.journal, `${kind}.${config.name}`, input, checkReportSchema, () =>
+    runCheck(deps.check, deps.now, config, fresh?.folder),
+  );
   const { command, exitCode, stopped, durationSeconds, cut, output } = report;
   retain(
     deps,
@@ -712,6 +775,11 @@ async function freshInputs(
     const paths = stage.write(Object.fromEntries(scenarios));
     for (const [index, path] of paths.entries()) {
       const id = freshInputId(index);
+      const posed = (command: readonly string[]) => ({
+        folder: stage.folder,
+        command,
+        text: scenarios[index]![1],
+      });
       // Le validateur d'abord, s'il y en a un : une entrée qu'il ne laisse pas passer n'est pas jouée.
       const validation =
         config.validate === undefined
@@ -725,7 +793,7 @@ async function freshInputs(
                 limitSeconds: config.validate.limitSeconds,
               },
               'fresh.validate',
-              stage.folder,
+              posed(config.validate.command),
             );
       const refused = validation === undefined ? undefined : validationOutcome(validation);
       const run =
@@ -739,7 +807,7 @@ async function freshInputs(
                 limitSeconds: config.runner.limitSeconds,
               },
               'fresh',
-              stage.folder,
+              posed(config.runner.command),
             )
           : undefined;
       const { input, expected } = received.inputs[index]!;
@@ -783,7 +851,7 @@ function factsOf(session: PlayedSession): ReturnType<typeof parseFacts> | string
  * Un éclaireur : ses faits, que l'hôte vérifie en lisant les fichiers. Une session rend au plus une page de faits
  * (`fullFacts`) : tant qu'elle est pleine, l'hôte en ouvre une autre, qui reçoit la place de chaque fait déjà donné.
  * `limitSeconds` de `step.json` vaut pour l'éclaireur entier, quel que soit le nombre de ses sessions : chacune reçoit
- * ce qui en reste, et une page qui n'ajoute aucun fait vérifié est la dernière. Une première session qui n'a pas abouti,
+ * ce que les autres en ont laissé, qu'une pause les sépare ou non, et une page qui n'ajoute aucun fait vérifié est la dernière. Une première session qui n'a pas abouti,
  * arrêtée à sa limite, sans sortie structurée ou à la sortie refusée par le schéma ne donne aucun fait ; une suivante
  * laisse ceux d'avant, et la réponse est dite incomplète.
  */
@@ -793,7 +861,7 @@ async function scout(
   config: ScoutConfig,
   question: string,
 ): Promise<ScoutOutcome> {
-  const deadline = deps.now() + config.limitSeconds * 1000;
+  let left = config.limitSeconds;
   const sessions: PlayedPage[] = [];
   const open: string[] = [];
   let checked: ReturnType<typeof verifyFacts> = { verified: [], rejected: [] };
@@ -805,12 +873,13 @@ async function scout(
       outputs,
       { role: 'scout', name: config.name },
       'scout.json',
-      { ...config, limitSeconds: Math.ceil((deadline - deps.now()) / 1000) },
+      { ...config, limitSeconds: Math.ceil(left) },
       ['--json-schema', factsJsonSchema()],
       withBlocks(question, [verified.length === 0 ? undefined : renderGivenFacts(verified)]),
       sessions.length + 1,
     );
     sessions.push(session);
+    left -= session.seconds;
     const page = factsOf(session);
     if (typeof page === 'string') {
       incomplete = page;
@@ -822,7 +891,7 @@ async function scout(
     if (!fullFacts(page)) break;
     if (next.verified.length === verified.length)
       incomplete = 'une page pleine n’a ajouté aucun fait vérifié';
-    else if (deps.now() >= deadline) incomplete = 'la limite de l’éclaireur est atteinte';
+    else if (left <= 0) incomplete = 'la limite de l’éclaireur est atteinte';
     if (incomplete !== undefined) break;
   }
   retainMeasure(deps, outputs, 'scout.measure', config.name, sessions);
@@ -987,7 +1056,8 @@ function readPolicy(deps: StepDependencies, step: StepFile): ReviewPolicy | unde
 
 /**
  * Le brief de la construction, les erreurs de sa phase, les skills de la cible lues à sa destination, puis les faits
- * vérifiés, avec les éclaireurs dont la réponse n'est pas finie. Sans skill, le brief est celui d'avant elles, octet pour octet (le rejeu d'un spécimen n'en donne pas).
+ * vérifiés, avec les éclaireurs dont la réponse n'est pas finie, et, quand une pause a coupé une session de cette
+ * construction (`cut`), que son travail est là. Sans skill, le brief est celui d'avant elles, octet pour octet (le rejeu d'un spécimen n'en donne pas).
  */
 export const buildBrief = (
   brief: string,
@@ -995,18 +1065,20 @@ export const buildBrief = (
   errors?: string,
   skills: TargetSkills = 'none',
   incomplete: readonly string[] = [],
+  cut = false,
 ): string =>
   withBlocks(brief, [
     errors,
     renderTargetSkills(skills),
     verified.length === 0 ? undefined : renderFacts(verified, incomplete),
+    cut ? renderCutBuild() : undefined,
   ]);
 
 /** Ce qu'une session laisse à l'enregistrement : ses mesures, et ni son rapport ni sa sortie. */
 function recorded(
   role: RecordedSession['role'],
   config: RecordedSession['config'],
-  { measure, exitCode, stopped }: PlayedSession,
+  { measure, exitCode, stopped }: Pick<PlayedSession, 'measure' | 'exitCode' | 'stopped'>,
   name?: string,
 ): RecordedSession {
   const { completed, durationSeconds, costByModel, tokensByModel } = measure;
@@ -1136,6 +1208,8 @@ function frozenRunnerFiles(deps: StepDependencies, step: StepFile): Record<strin
 
 /** Une étape ; son code de sortie : 0, 1 (l'étape ne passe pas) ou 2 (refus, échec de l'outil). */
 export async function runStep(deps: StepDependencies): Promise<number> {
+  // Ce que la passe fait d'une pause, dès qu'elle a un journal où la garder.
+  let wait = (paused: StepPaused): unknown => paused;
   try {
     const { folder, step, raw, brief, questions, inputs } = readStep(deps);
     // Avant le nom de l'étape et avant toute session : une étape se lance de la racine de son worktree, ou se refuse.
@@ -1157,7 +1231,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     const shown = (phase: Phase) => selectEntries(base, phase, tags).map(({ id }) => id);
     const launcher = launcherFiles(deps.readLauncher, step);
     const rubrics = readRubrics(launcher, step);
-    const startedAt = deps.date();
+    const now = deps.date();
     // Les fichiers de configuration de l'exécuteur des entrées inventées, lus avant toute session : la construction ne
     // pourra pas changer la façon dont elles sont jouées.
     const frozen = frozenRunnerFiles(deps, step);
@@ -1179,7 +1253,22 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     const startingTree = readStartingTree(deps, tree.commit);
     deps.steps.prepare();
     const state = deps.store.reserve(name, { intake: folder, worktree });
-    const outputs: StepOutputs = { state, streams: deps.streams(name) };
+    const held = deps.repository.pausedWork(name);
+    const journal = deps.journal(name, passIdentity({ step: name, start: tree, inputs, launcher }), held);
+    const { earlier } = journal;
+    // Le travail gardé pour une passe qui n'est plus celle-ci : ses entrées ou son départ ont changé, rien ne le reprendra.
+    if (earlier === undefined && held !== undefined) deps.repository.keepPausedWork(name, undefined);
+    const startedAt = earlier === undefined ? now : new Date(earlier.startedAt);
+    const seconds = Math.floor(startedAt.getTime() / 1000);
+    const cut = [...(earlier?.cut ?? [])];
+    const outputs: StepOutputs = { state, streams: deps.streams(name), journal, cut };
+    // Le travail d'avant la pause, tant qu'il n'est pas revenu dans le worktree.
+    let aside = earlier?.work;
+    wait = ({ code }) => {
+      const pass = { name, branch, start: tree, seconds };
+      aside ??= setWorkAside(deps.repository, { ...pass, end: deps.fingerprint(true) });
+      journal.pause({ code, startedAt: startedAt.toISOString(), work: aside, cut });
+    };
     const scoutOutcomes = await playBounded(step.scouts, step.parallel, (config, index) =>
       scout(deps, outputs, config, withBlocks(questions[index] as string, [errors('scout')])),
     );
@@ -1203,17 +1292,23 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     const unfinished = scoutOutcomes
       .filter(({ incomplete }) => incomplete !== undefined)
       .map(({ config }) => config.name);
-    const forBuild = buildBrief(brief, verifiedFacts, errors('build'), skills, unfinished);
+    // Les éclaireurs ont lu l'arbre de départ, qu'une pause ait coupé la passe ou non ; la construction reprend le sien.
+    if (aside !== undefined) deps.repository.moveWork(tree.commit, aside);
+    aside = undefined;
+    const cutBuild = cut.some(({ role }) => role === 'build');
+    const forBuild = buildBrief(brief, verifiedFacts, errors('build'), skills, unfinished, cutBuild);
     retain(deps, outputs, 'build.brief', undefined, forBuild);
     const definition = parseTool(JSON.parse(launcher['code.json']!));
-    const stream = join(outputs.streams, 'build.stream.jsonl');
-    deps.writeFile(stream, '');
-    const build = await deps.builder.build({
-      config: step.build,
-      systemPrompt: launcher[definition.launcherPromptFile]!,
-      worktree,
-      brief: forBuild,
-      onOutput: (chunk) => deps.appendFile(stream, chunk),
+    const systemPrompt = launcher[definition.launcherPromptFile]!;
+    const received = [step.build, systemPrompt, forBuild];
+    const build = await once(journal, 'build', received, buildOutcomeSchema, async () => {
+      const stream = join(outputs.streams, 'build.stream.jsonl');
+      deps.writeFile(stream, '');
+      const request = { config: step.build, systemPrompt, worktree, brief: forBuild };
+      const onOutput = (chunk: Uint8Array) => deps.appendFile(stream, chunk);
+      return counted(outputs, { role: 'build', config: step.build, provider: 'anthropic' }, () =>
+        deps.builder.build({ ...request, onOutput }),
+      );
     });
     if (build.provider !== (step.build.provider ?? DEFAULT_SESSION_PROVIDER)) throw Error('BUILDER_PROVIDER');
     const { report, structuredOutput: _structured, ...metrics } = build.measure;
@@ -1379,6 +1474,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
           : fresh.sessions.map((session) => recorded('fresh', fresh.config, session))),
         ...outcomes.map((review) => recorded('review', review.config, review, review.config.name)),
       ],
+      cut,
       checks: played.map((report) => ({
         name: report.name,
         passed: passed(report),
@@ -1464,7 +1560,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       checkedTree,
       published,
       record: recordText,
-      seconds: Math.floor(startedAt.getTime() / 1000),
+      seconds,
       beforeAdvance(commit) {
         // La preuve R2 : le commit dont l'arbre garde le dossier publié octet pour octet, `record.json` compris, ce que
         // `commitPass` a relu dans l'objet Git avant cet appel, quelle que soit l'issue de la passe. Elle n'autorise ni
@@ -1477,6 +1573,8 @@ export async function runStep(deps: StepDependencies): Promise<number> {
         outputs.state.record('pass.commit', undefined, json({ commit, record_sha256: sha256(recordText) }));
       },
     });
+    journal.close();
+    if (earlier?.work !== undefined) deps.repository.keepPausedWork(name, undefined);
     const summary = {
       outcome: record.outcome,
       scouts,
@@ -1512,8 +1610,10 @@ export async function runStep(deps: StepDependencies): Promise<number> {
             },
           }),
       reviews,
-      costUsd: totalCost(measures.map(sessionCost)),
-      costByModel: sumByModel(measures.map((measure) => measure.costByModel)),
+      // Ce que les pauses ont coupé, absent d'une passe qui n'en a pas eu : compté dans les deux sommes.
+      ...(cut.length === 0 ? {} : { cut: cut.length }),
+      costUsd: totalCost([...measures.map(sessionCost), ...cut.map((session) => session.costUsd)]),
+      costByModel: sumByModel([...measures, ...cut].map((session) => session.costByModel)),
       record: `steps/${name}/record.json`,
       commit,
       ...(unreviewed ? { refusal: 'STEP_CLAIMS_UNREVIEWED' } : {}),
@@ -1522,8 +1622,16 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     // Des nombres, des noms de l'hôte et des codes : aucun texte d'un modèle n'est dans cette ligne (journal §285).
     deps.stdout.write(`${JSON.stringify(summary)}\n`);
     return record.outcome === 'passed' ? 0 : 1;
-  } catch (error) {
+  } catch (thrown) {
+    let error = thrown;
+    if (thrown instanceof StepPaused)
+      try {
+        wait(thrown);
+      } catch (refused) {
+        error = refused;
+      }
     if (
+      error instanceof StepPaused ||
       error instanceof Refusal ||
       error instanceof PassRefusal ||
       error instanceof ReviewPolicyRefusal ||
@@ -1695,11 +1803,15 @@ export function checkVariables(inputs: string | undefined): Record<string, strin
   return inputs === undefined ? {} : { inputs };
 }
 
-/** Les dépendances réelles : les fichiers du disque, les sessions sous srt, les flux du processus. */
+/**
+ * Les dépendances réelles : les fichiers du disque, les sessions sous srt, les flux du processus. `endsAt` est l'heure à
+ * laquelle la machine est reprise, en millisecondes depuis l'époque : un job hébergé en a une, un poste non.
+ */
 export function stepDependencies(
   proc: CodeProcess,
   buildSubscription = buildSbxStep,
   launcherCredential?: CodeToolDependencies['credential'],
+  endsAt = Infinity,
 ): StepDependencies {
   const cwd = proc.env['INIT_CWD'] ?? proc.cwd();
   const root = (): string => rootOf(cwd);
@@ -1711,8 +1823,18 @@ export function stepDependencies(
     if (!snapshot) throw new Refusal('STEP_ADMISSION_REQUIRED');
     return snapshot.dir;
   }
-  const launch = codeToolSession((tool) =>
-    processDependencies(proc, isatty, tool, admittedRoot(), undefined, launcherCredential),
+  const { session, check } = pausing(
+    {
+      session: codeToolSession((tool) =>
+        processDependencies(proc, isatty, tool, admittedRoot(), undefined, launcherCredential),
+      ),
+      check: (command, limitSeconds, inputs) =>
+        sandboxCheck(new SrtSandboxRunner(srtOptions(proc, checkVariables(inputs), admittedRoot())), cwd)(
+          command,
+          limitSeconds,
+        ),
+    },
+    () => (endsAt - Date.now()) / 1000,
   );
   const store = fileStepStore(proc.env);
   return {
@@ -1725,6 +1847,10 @@ export function stepDependencies(
     store,
     streams: (name) => store.streams(name),
     run: (name) => store.run(name),
+    journal: (step, identity, work) =>
+      filePassJournals(join(proc.env.ARCHITECT_OS_RUNTIME_ROOT!, 'state', 'steps'), (name) =>
+        store.retained(name),
+      )(step, identity, work),
     writeFile: (path, content) => writeFileSync(path, content, { flag: 'wx', mode: 0o600 }),
     appendFile: (path, content) => {
       const descriptor = openSync(path, constants.O_APPEND | constants.O_WRONLY | constants.O_NOFOLLOW);
@@ -1734,18 +1860,14 @@ export function stepDependencies(
         closeSync(descriptor);
       }
     },
-    session: launch,
+    session,
     builder: {
       build: (request) =>
         request.config.provider === 'openai'
           ? buildSubscription(request, admittedRoot(), PKG, proc.env.ARCHITECT_OS_RUNTIME_ROOT!)
-          : new ClaudeBuilder(launch).build(request),
+          : new ClaudeBuilder(session).build(request),
     },
-    check: (command, limitSeconds, inputs) =>
-      sandboxCheck(new SrtSandboxRunner(srtOptions(proc, checkVariables(inputs), admittedRoot())), cwd)(
-        command,
-        limitSeconds,
-      ),
+    check,
     now: () => Date.now(),
     date: () => new Date(),
     root,
