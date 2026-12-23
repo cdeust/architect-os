@@ -1,0 +1,200 @@
+import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import {
+  delivered,
+  deliveryOf,
+  openedKeys,
+  replaysOf,
+  specimensAt,
+  type BranchReplays,
+  type Delivery,
+  type PlayedReplay,
+} from '../../src/hosted-specimens.js';
+import type { SpecimenSources } from '../../src/specimen-tool.js';
+import { Given, Then, When, stored, type SandboxWorld } from './helpers.js';
+import {
+  at,
+  BRIEF,
+  commitOf,
+  decide,
+  EVIDENCE,
+  filesOfBranch,
+  filesOfMain,
+  headOf,
+  playedReplay,
+  PROOF,
+  REGISTER,
+  type Content,
+  type Files,
+} from './specimen-branch.js';
+import { PIN } from './specimen-fixture.js';
+
+interface Branch {
+  readonly root: string;
+  readonly files: Files;
+  readonly sources: SpecimenSources;
+}
+const branchOf = (world: SandboxWorld) => stored<Branch>(world, 'specimenBranch');
+/** What `main` says, read from its commit too. */
+const main = (world: SandboxWorld): SpecimenSources => {
+  const root = commitOf(world, filesOfMain());
+  return specimensAt(root, headOf(root));
+};
+
+function given(world: SandboxWorld, what: string): void {
+  const files = filesOfBranch(what);
+  const root = commitOf(world, files);
+  world.state['specimenBranch'] = { root, files, sources: specimensAt(root, headOf(root)) } satisfies Branch;
+}
+Given('a branch that holds its specimens', function () {
+  given(this, 'nothing changes');
+});
+Given(/^a branch where (.+)$/, function (what: string) {
+  given(this, what);
+});
+
+When('every file of its checkout is written over', function () {
+  const { root, files } = branchOf(this);
+  for (const path of files.keys()) writeFileSync(join(root, path), 'written over\n');
+});
+Then('its specimens read as they were committed', function () {
+  const { root, files } = branchOf(this);
+  // Read after the change of the disk: the first reading was before it.
+  const sources = specimensAt(root, headOf(root));
+  assert.equal(sources.readSpecimens(), files.get(at('specimens/specimens.json')));
+  assert.equal(sources.readResults(), files.get(REGISTER));
+  assert.equal(sources.readEvidence(PROOF), files.get(EVIDENCE));
+  assert.equal(sources.readInput('review-anchor/brief.md'), files.get(BRIEF));
+  assert.equal(sources.readLauncher('review.json'), files.get(at('review.json')));
+  assert.equal(sources.readLauncher('../../REVIEW.md'), files.get('REVIEW.md'));
+  assert.equal(sources.claudeCodePin(), PIN());
+});
+
+/** What a reading gives: `the text` that was committed, `nothing`, a named refusal, or `an error`. */
+function readingOf(read: () => string | undefined, content: Content | undefined): string {
+  try {
+    const text = read();
+    return text === undefined ? 'nothing' : text === content ? 'the text' : 'another text';
+  } catch (error) {
+    const { message } = error as Error;
+    return message.startsWith('SPECIMEN_') ? message : 'an error';
+  }
+}
+Then(/^reading its evidence and its brief gives (.+) and (.+)$/, function (evidence: string, brief: string) {
+  const { files, sources } = branchOf(this);
+  assert.equal(
+    readingOf(() => sources.readEvidence(PROOF), files.get(EVIDENCE)),
+    evidence,
+  );
+  assert.equal(
+    readingOf(() => sources.readInput('review-anchor/brief.md'), files.get(BRIEF)),
+    brief,
+  );
+});
+
+Then(
+  /^the key (.+) that is (.+) on main and (.+) on the branch opens (itself|nothing)$/,
+  function (key: string, before: string, after: string, opened: string) {
+    // The key alone in its file, `absent` for a file without it; what is around it is the same.
+    const fileOf = (value: string): unknown =>
+      value === 'absent'
+        ? key
+            .split(' > ')
+            .slice(0, -1)
+            .reduceRight<unknown>((inner, name) => ({ [name]: inner }), {})
+        : key.split(' > ').reduceRight<unknown>((inner, name) => ({ [name]: inner }), JSON.parse(value));
+    const keys = openedKeys(decide, fileOf(before), fileOf(after));
+    assert.deepEqual(keys, opened === 'itself' ? [key] : []);
+  },
+);
+
+When('main reads what it owes', function () {
+  const { sources } = branchOf(this);
+  const own = main(this);
+  this.state['owed'] = () => replaysOf(decide, own, sources);
+});
+const owed = (world: SandboxWorld) => stored<() => BranchReplays>(world, 'owed')();
+
+/** `no session`, or `<count> session(s) of <specimen> <model>`. */
+function assertPlays({ plays }: BranchReplays, expected: string): void {
+  const [, count, specimen, model] = /^(\d+) sessions? of (\S+) (\S+)$/.exec(expected) ?? [];
+  assert.ok(count !== undefined || expected === 'no session', expected);
+  assert.deepEqual(
+    plays,
+    Array.from({ length: Number(count ?? 0) }, () => ({ specimen, model })),
+  );
+}
+const assertRefused = ({ refused }: BranchReplays, expected: string) =>
+  assert.deepEqual(refused, expected === 'nothing' ? [] : expected.split(' + '));
+Then(/^it gets (no session|\d+ sessions? of \S+ \S+)$/, function (plays: string) {
+  assertPlays(owed(this), plays);
+});
+Then(/^it is refused (nothing|\S+ claude-.+)$/, function (refused: string) {
+  assertRefused(owed(this), refused);
+});
+Then('it stops at {string}', function (refusal: string) {
+  assert.throws(() => owed(this), { message: refusal });
+});
+
+const REVIEW = ['review-anchor', 'claude-opus-5-5'] as const;
+const left = (world: SandboxWorld) => stored<readonly PlayedReplay[]>(world, 'played');
+const deliver = (world: SandboxWorld, sources = branchOf(world).sources) =>
+  deliveryOf(decide, sources, left(world));
+
+// Used as a step of any keyword: what the sessions left is a fact of the scenario or its event.
+When('the sessions left a review that held, a scout that missed and a review that held', function () {
+  this.state['played'] = [
+    playedReplay(...REVIEW, 'rHeld01'),
+    playedReplay('scout-anchor', 'claude-sonnet-5-5', 'rFresh1', true),
+    playedReplay(...REVIEW, 'rHeld03'),
+  ];
+});
+Then('the register gains these three lines, and their evidence beside it', function () {
+  const { sources } = branchOf(this);
+  const lines = left(this);
+  assert.deepEqual(deliver(this), {
+    register: sources.readResults() + lines.map(({ line }) => `${line}\n`).join(''),
+    evidence: {
+      'rHeld01.review-anchor.claude-opus-5-5.json': lines[0]!.evidence,
+      'rFresh1.scout-anchor.claude-sonnet-5-5.json': lines[1]!.evidence,
+      'rHeld03.review-anchor.claude-opus-5-5.json': lines[2]!.evidence,
+    },
+  } satisfies Delivery);
+});
+Then(
+  /^once they are delivered the branch owes (\d+ sessions? of \S+ \S+), and is refused (.+)$/,
+  function (plays: string, refused: string) {
+    // The evidence the branch had is still read beside the one it gains.
+    const after = replaysOf(decide, main(this), delivered(branchOf(this).sources, deliver(this)));
+    assertPlays(after, plays);
+    assertRefused(after, refused);
+  },
+);
+When('what they left was delivered already', function () {
+  const { sources } = branchOf(this);
+  this.state['deliveredAlready'] = delivered(sources, deliver(this));
+});
+Then('the register gains no line', function () {
+  const sources = stored<SpecimenSources>(this, 'deliveredAlready');
+  assert.deepEqual(deliver(this, sources), { register: sources.readResults(), evidence: {} });
+});
+
+const LINES: Record<string, (record: Record<string, any>) => string> = {
+  'names a cost its evidence does not': (record) => JSON.stringify({ ...record, costUsd: 0.25 }),
+  'is of a prompt that the branch has left': (record) =>
+    JSON.stringify({ ...record, binding: { ...record['binding'], prompt_sha256: '0'.repeat(64) } }),
+  'is no line of the register': () => '{"specimen":',
+  'is of a specimen that is not there': (record) => JSON.stringify({ ...record, specimen: 'no-such' }),
+  'says that a session is owed': ({ specimen, model, binding }) =>
+    JSON.stringify({ specimen, model, binding, state: 'owed' }),
+};
+When(/^the sessions left a review whose line (.+)$/, function (what: string) {
+  const { line, evidence } = playedReplay(...REVIEW, 'rHeld01');
+  const change = LINES[what];
+  assert.ok(change !== undefined, `no line that "${what}"`);
+  this.state['played'] = [{ line: change(JSON.parse(line)), evidence }];
+});
+Then('the delivery stops at that line', function () {
+  assert.throws(() => deliver(this), { message: `SPECIMEN_LINE_REFUSED ${left(this)[0]!.line}` });
+});

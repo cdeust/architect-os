@@ -21,6 +21,7 @@ on:
       - live
       - oncall
       - release
+      - specimens
     types: [completed]
   # The waits that end while nothing else runs. Every hour, at minute 17: off the hour, when the schedules of GitHub
   # crowd. GitHub delays or drops some; the shortest window of the subscription is five hours.

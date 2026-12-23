@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import type { DataTable } from '@cucumber/cucumber';
+import { DecisionRefusal } from '@architect-os/contracts';
 import { BandsRefusal } from '../../src/domain/bands.js';
 import { decisionsOf } from '../../src/infrastructure/decision-table.js';
 import { FsFiles } from '../../src/infrastructure/fs-files.js';
@@ -12,7 +13,6 @@ const holding = (path: string, text: string): InMemoryFiles => {
   files.write(path, text);
   return files;
 };
-const refusal = (message: string) => ({ constructor: BandsRefusal, message });
 
 Then('each answer of these programs is found from its cells:', (programs: DataTable) => {
   const found = programs.hashes().map(({ program }) => {
@@ -47,8 +47,8 @@ Then(/^the answer is "(.+)"$/, function (answer: string) {
   assert.equal((this.state['taken'] as () => string)(), answer);
 });
 Then(/^it is refused as "(DECISION_UNKNOWN: .+)"$/, function (message: string) {
-  assert.throws(this.state['taken'] as () => string, refusal(message));
+  assert.throws(this.state['taken'] as () => string, { constructor: DecisionRefusal, message });
 });
 Then('the table of the program {string} is refused as {string}', (program: string, message: string) => {
-  assert.throws(() => decisionsOf(new InMemoryFiles(), program), refusal(message));
+  assert.throws(() => decisionsOf(new InMemoryFiles(), program), { constructor: BandsRefusal, message });
 });

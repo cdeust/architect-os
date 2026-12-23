@@ -1,0 +1,119 @@
+Feature: what a branch owes is played by the launcher of main, on the bytes of its commit
+  Journal 433. A branch that changes a prompt, a tool, a profile or a case owes new sessions of the specimens that hold
+  it. The launcher of `main` reads the files of the branch from its commit, says which sessions to play, refuses a branch
+  that opens what bounds a session, and adds to the register what the sessions left. The decisions are those that
+  `rattle/specimen_replay` proves; here they are taken on real files.
+
+  Scenario: What a branch holds is read from its commit, never from the disk
+    Given a branch that holds its specimens
+    When every file of its checkout is written over
+    Then its specimens read as they were committed
+
+  Scenario Outline: The evidence and the files of a branch are its ordinary files: <what>
+    Given a branch where <what>
+    Then reading its evidence and its brief gives <evidence> and <brief>
+
+    Examples:
+      | what                                      | evidence | brief                                                                                  |
+      | nothing changes                           | the text | the text                                                                               |
+      | an evidence file and a brief are removed  | nothing  | SPECIMEN_FILE_ABSENT packages/sandbox/specimens/review-anchor/brief.md                 |
+      | an evidence file and a brief are links    | nothing  | SPECIMEN_FILE_ABSENT packages/sandbox/specimens/review-anchor/brief.md                 |
+      | an evidence file and a brief are no UTF-8 | an error | an error                                                                               |
+
+  Scenario Outline: What a key opens is told from what it is: <key>, <main> then <branch>
+    Then the key <key> that is <main> on main and <branch> on the branch opens <opened>
+
+    Examples: What a session is told is the branch's to change
+      | key                | main           | branch         | opened  |
+      | description        | "a"            | "b"            | nothing |
+      | launcherPromptFile | "prompts/a.md" | "prompts/b.md" | nothing |
+
+    Examples: The command keeps its program and each of its words, in their order
+      | key     | main                   | branch                        | opened  |
+      | command | ["claude", "-a", "-b"] | ["claude", "-a", "-b"]        | nothing |
+      | command | ["claude", "-a", "-b"] | ["claude", "-c", "-a", "-b"]  | nothing |
+      | command | ["claude", "-a", "-b"] | ["claude", "-b", "-a"]        | itself  |
+      | command | ["claude", "-a", "-b"] | ["claude", "-a"]              | itself  |
+      | command | ["claude", "-a", "-b"] | ["sh", "claude", "-a", "-b"]  | itself  |
+      | command | ["claude"]             | absent                        | itself  |
+
+    Examples: A list of what is allowed gains nothing
+      | key                                                       | main       | branch     | opened  |
+      | srt > network > allowedDomains                            | ["a"]      | ["b", "a"] | itself  |
+      | srt > network > allowedDomains                            | ["a", "b"] | ["b"]      | nothing |
+      | srt > filesystem > allowRead                              | ["a"]      | ["a", "b"] | itself  |
+      | srt > filesystem > allowWrite                             | ["a"]      | ["a", "b"] | itself  |
+      | env > pass                                                | absent     | ["a"]      | itself  |
+      | files > ${config}/settings.json > permissions > allow     | ["a"]      | ["a", "b"] | itself  |
+      | files > ${config}/settings.json > permissions > allow     | ["a"]      | absent     | nothing |
+      | permissions > allow                                       | absent     | ["a"]      | itself  |
+
+    Examples: A list of what is denied loses nothing
+      | key                                                       | main       | branch     | opened  |
+      | srt > network > deniedDomains                             | ["a", "b"] | ["b"]      | itself  |
+      | srt > filesystem > denyRead                               | ["a", "b"] | ["a"]      | itself  |
+      | srt > filesystem > denyRead                               | ["a"]      | ["b", "a"] | nothing |
+      | srt > filesystem > denyWrite                              | ["a"]      | absent     | itself  |
+      | env > unset                                               | ["a"]      | []         | itself  |
+      | files > ${config}/settings.json > permissions > deny      | ["a"]      | "a"        | itself  |
+      | permissions > deny                                        | ["a"]      | []         | itself  |
+      | permissions > deny                                        | ["a"]      | ["a", "b"] | nothing |
+
+    Examples: Every other key is the one of main
+      | key                                                       | main           | branch          | opened  |
+      | profile                                                   | "reviewer"     | "builder"       | itself  |
+      | authProxy > upstream                                      | "https://a"    | "https://b"     | itself  |
+      | authProxy > upstream                                      | "https://a"    | "https://a"     | nothing |
+      | env > set > A                                             | absent         | "1"             | itself  |
+      | env > set > A                                             | "1"            | absent          | itself  |
+      | srt                                                       | {"a": true}    | true            | itself  |
+      | srt                                                       | true           | {"a": true}     | itself  |
+      | files > ${config}/settings.json > sandbox > enabled       | true           | false           | itself  |
+      | files > ${config}/settings.json                           | {"a": {}}      | {"a": {}}       | nothing |
+
+  Scenario Outline: A branch where <what> gets <plays>
+    Given a branch where <what>
+    When main reads what it owes
+    Then it gets <plays>
+    And it is refused <refused>
+
+    Examples:
+      | what                                              | plays                                                  | refused                                                                                                                       |
+      | nothing changes                                   | no session                                             | nothing                                                                                                                       |
+      | the prompt of the reviews changes                 | 3 sessions of review-anchor claude-opus-5-5            | nothing                                                                                                                       |
+      | a scout has one replay fewer                      | 1 session of scout-anchor claude-sonnet-5-5            | nothing                                                                                                                       |
+      | a scout missed                                    | no session                                             | scout-anchor claude-sonnet-5-5: below-threshold (3/4, 1 échec(s))                                                             |
+      | a replay lost its evidence                        | no session                                             | review-anchor claude-opus-5-5: unverified (3/3, 1 sans preuve sur cet hôte)                                                   |
+      | the profile of the builds opens the network       | no session                                             | build-anchor claude-sonnet-5-5: stale (profile_sha256); profiles/builder.json: srt > network > allowedDomains                 |
+      | the settings of the review of CI let Bash through | no session                                             | ci-review-clean-2 claude-sonnet-5-5: stale (profile_sha256); repository/.github/claude-review/managed-settings.json: permissions > deny + ci-review-defect-2 claude-sonnet-5-5: stale (profile_sha256); repository/.github/claude-review/managed-settings.json: permissions > deny |
+      | the profile of the builds closes a folder more    | 3 sessions of build-anchor claude-sonnet-5-5           | nothing                                                                                                                       |
+
+  Scenario: A profile that main has not bounds nothing it knows
+    Given a branch where the builds take a profile of their own
+    When main reads what it owes
+    Then it stops at "SPECIMEN_FILE_ABSENT packages/sandbox/profiles/own.json"
+
+  Scenario: What the sessions left is added to the register in its order, a miss as well as a hold
+    Given a branch where the scouts and the reviews have no replay
+    When the sessions left a review that held, a scout that missed and a review that held
+    Then the register gains these three lines, and their evidence beside it
+    And once they are delivered the branch owes 1 session of review-anchor claude-opus-5-5, and is refused scout-anchor claude-sonnet-5-5: below-threshold (0/1, 1 échec(s))
+
+  Scenario: A job that ran again brings nothing twice
+    Given a branch where the scouts and the reviews have no replay
+    And the sessions left a review that held, a scout that missed and a review that held
+    When what they left was delivered already
+    Then the register gains no line
+
+  Scenario Outline: A line that <what> stops the delivery
+    Given a branch where the scouts and the reviews have no replay
+    When the sessions left a review whose line <what>
+    Then the delivery stops at that line
+
+    Examples:
+      | what                                     |
+      | names a cost its evidence does not       |
+      | is of a prompt that the branch has left  |
+      | is no line of the register               |
+      | is of a specimen that is not there       |
+      | says that a session is owed              |

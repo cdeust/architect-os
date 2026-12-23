@@ -8,6 +8,7 @@ Refused: proof_record/proofs/Properties.antt
 Refused: pull_review/proofs/Properties.antt
 Refused: scan_report/proofs/Properties.antt
 Refused: scan_rhythm/proofs/Properties.antt
+Refused: specimen_replay/proofs/Properties.antt
 
 --- a/gate_admission/specs/Lib.antt
 +++ b/gate_admission/specs/Lib.antt
@@ -107,4 +108,18 @@ Refused: scan_rhythm/proofs/Properties.antt
  {
 -    if it.read && it.handed_over && it.published && it.nothing_new { End::Whole } else { End::DueAgain }
 +    if it.read && it.handed_over && it.nothing_new { End::Whole } else { End::DueAgain }
+ }
+--- a/specimen_replay/specs/Lib.antt
++++ b/specimen_replay/specs/Lib.antt
+@@ -24,3 +24,3 @@
+       (cond it.missed Refused
+-        (cond it.unproven Refused (cond it.short (cond it.opened Refused Plays) Settled)))
++        (cond it.unproven Refused (cond it.short Plays Settled)))
+ 
+--- a/specimen_replay/src/main.rt
++++ b/specimen_replay/src/main.rt
+@@ -104,3 +104,3 @@
+     }
+-    if it.opened { Turn::Refused } else { Turn::Plays }
++    Turn::Plays
  }

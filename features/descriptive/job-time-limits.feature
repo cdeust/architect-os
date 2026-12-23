@@ -5,7 +5,7 @@ Feature: the time a job of the CI may take finds a hang, and never holds back wo
 
   Scenario: a job that runs a session of Claude has no time limit of its own
     When the jobs of every workflow file are read
-    Then these run a session of Claude: "bands diagnose, claude claude, claude-review review, claude-security-review security-review, codebase-scan-part scan, codebase-scan-report validate, live diagnose, loop-stage build, loop-stage generate-spec, oncall draft"
+    Then these run a session of Claude: "bands diagnose, claude claude, claude-review review, claude-security-review security-review, codebase-scan-part scan, codebase-scan-report validate, live diagnose, loop-stage build, loop-stage generate-spec, oncall draft, specimens replay"
     And none of them has a time limit of its own, nor a step with one
 
   Scenario: every other time limit is at least ten times the longest success measured
@@ -57,6 +57,8 @@ Feature: the time a job of the CI may take finds a hang, and never holds back wo
       | release                | plan           | none yet         |
       | release                | publish        | none yet         |
       | release-try            | install        | none yet         |
+      | specimens              | deliver        | none yet         |
+      | specimens              | plan           | none yet         |
       | watch                  | advisories     | 0.5              |
       | watch                  | maintain       | 0.5              |
       | watch                  | watch          | 0.5              |

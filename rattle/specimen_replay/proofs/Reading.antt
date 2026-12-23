@@ -1,0 +1,79 @@
+-- The launcher gets each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.specimen_replay.specs use
+    bound, bound_cells, bound_name, bound_of, bound_section, fate, fate_cells, fate_name, fate_of,
+    fate_section, table, turn, turn_cells, turn_name, turn_of, turn_section
+from Rattle.specimen_replay.types use
+    Added, Bound, Fate, Forged, Kept, Key, Known, Line, Opened, Plays, Refused, Settled, Standing,
+    Turn
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+bound_name_fits : (it : Bound) → is_in_line (bound_name it) ≡ true
+bound_name_fits Kept = refl
+bound_name_fits Opened = refl
+
+turn_name_fits : (it : Turn) → is_in_line (turn_name it) ≡ true
+turn_name_fits Plays = refl
+turn_name_fits Settled = refl
+turn_name_fits Refused = refl
+
+fate_name_fits : (it : Fate) → is_in_line (fate_name it) ≡ true
+fate_name_fits Added = refl
+fate_name_fits Known = refl
+fate_name_fits Forged = refl
+
+bound_fits : Fits bound_section
+bound_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      bound_name_fits (bound (bound_of cells)))
+
+turn_fits : Fits turn_section
+turn_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      turn_name_fits (turn (turn_of cells)))
+
+fate_fits : Fits fate_section
+fate_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      fate_name_fits (fate (fate_of cells)))
+
+pub reads_bound : (it : Key)
+    → read bound_section.name (bound_cells it) table
+      ≡ some (bound_name (bound it))
+reads_bound it =
+    reads_back
+      []
+      bound_section
+      [ turn_section, fate_section ]
+      (bound_cells it)
+      tt
+      bound_fits refl
+
+pub reads_turn : (it : Standing)
+    → read turn_section.name (turn_cells it) table
+      ≡ some (turn_name (turn it))
+reads_turn it =
+    reads_back
+      [ bound_section ]
+      turn_section
+      [ fate_section ]
+      (turn_cells it)
+      ((refl, bound_fits), tt)
+      turn_fits refl
+
+pub reads_fate : (it : Line)
+    → read fate_section.name (fate_cells it) table
+      ≡ some (fate_name (fate it))
+reads_fate it =
+    reads_back
+      [ bound_section, turn_section ]
+      fate_section
+      []
+      (fate_cells it)
+      ((refl, bound_fits), ((refl, turn_fits), tt))
+      fate_fits refl

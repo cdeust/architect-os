@@ -20,22 +20,33 @@ export function takeSubscription(env = process.env) {
   return subscriptionCredential(token);
 }
 
+const SDK = '@anthropic-ai/claude-agent-sdk';
+/** The package of the native Claude Code of this machine. */
+export const NATIVE = SDK + '-' + process.platform + '-' + process.arch;
+
+/**
+ * What the text of a package-lock.json pins of it; undefined when it does not, or pins another than the SDK asks for.
+ * @param {string} text @returns {{ version: string, integrity: string } | undefined}
+ */
+export function nativePinOf(text) {
+  const { packages } = JSON.parse(text);
+  const { version, integrity } = packages['node_modules/' + NATIVE] ?? {};
+  const asked = packages['node_modules/' + SDK]?.optionalDependencies?.[NATIVE];
+  return version && integrity && version === asked ? { version, integrity } : undefined;
+}
+
 // npm ci verifies the package archives. The SDK's native optional package has no .bin link.
-// Select it from the launcher's installation even if a different Claude is on the runner PATH.
-export function executionPath() {
-  const root = dirname(import.meta.dirname);
-  const sdk = '@anthropic-ai/claude-agent-sdk';
-  const name = sdk + '-' + process.platform + '-' + process.arch;
-  const directory = join(root, 'node_modules', name);
+// Select it from the folder it was installed in even if a different Claude is on the runner PATH.
+/** @param {string} root what npm ci installed @param {string} lock the text of the lock file that pins it */
+export function pathOfNative(root, lock) {
+  const directory = join(root, 'node_modules', NATIVE);
   try {
-    const lock = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8')).packages;
-    const version = lock['node_modules/' + sdk].optionalDependencies[name];
+    const pin = nativePinOf(lock);
     const installed = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8'));
     if (
-      version &&
-      installed.name === name &&
-      installed.version === version &&
-      lock['node_modules/' + name].version === version &&
+      pin &&
+      installed.name === NATIVE &&
+      installed.version === pin.version &&
       resolveExecutable('claude', directory) === join(directory, 'claude')
     )
       return [directory, dirname(process.execPath), '/usr/bin', '/bin'].join(delimiter);
@@ -43,6 +54,12 @@ export function executionPath() {
     // A name, a version and an executable in the exact directory are all required.
   }
   throw Error('LOOP_NATIVE_CLI_UNAVAILABLE');
+}
+
+/** The Claude Code of the launcher. */
+export function executionPath() {
+  const root = dirname(import.meta.dirname);
+  return pathOfNative(root, readFileSync(join(root, 'package-lock.json'), 'utf8'));
 }
 
 /**

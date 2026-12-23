@@ -21,6 +21,7 @@ import { Given, ROOT, Then, When, stored } from './helpers.js';
 import { answersOf } from './model-answer.js';
 import { BANDS_BREAKS, checkBandsCaller } from './bands-caller.js';
 import { LIVE, ONCALL, ONCALL_BREAKS, checkLiveCaller, checkOncallCaller } from './oncall-caller.js';
+import { SPECIMENS, SPECIMENS_BREAKS, checkSpecimensCaller } from './specimens-caller.js';
 import { SCAN_BREAKS, SCAN_CHECKS, SCAN_PUBLISH, SCAN_REPORT } from './scan-caller.js';
 import { assertBuildCaller, assertBuildDelivery } from './build-jobs.js';
 import {
@@ -60,6 +61,7 @@ const MODEL_JOBS: Record<string, { on: string[]; jobs: string[] }> = {
   'live.yml': { on: ['schedule', 'workflow_dispatch'], jobs: ['diagnose'] },
   'loop-stage.yml': { on: ['workflow_run'], jobs: ['build', 'generate-spec'] },
   'oncall.yml': { on: ['issue_comment', 'issues'], jobs: ['draft'] },
+  'specimens.yml': { on: ['workflow_dispatch'], jobs: ['replay'] },
 };
 /** The names under which the action, or Claude Code, is given a credential of the model that is stored. */
 const STORED_CREDENTIAL = /^(?:anthropic_api_key|anthropic_auth_token|claude_code_oauth_token)$/i;
@@ -276,7 +278,7 @@ Then(
 );
 const DRAWN: Record<string, [string, string]> = {
   'one job fewer': ['"name": "scan"', '"name": "select"'],
-  'the count of before': ['"ten jobs"', '"six jobs"'],
+  'the count of before': ['"eleven jobs"', '"six jobs"'],
   'a file it does not name': ['"paths": [\n        ".github/workflows/claude-review.yml",', '"paths": ['],
 };
 Then('a drawing of the credentials with {} is refused', function (change: string) {
@@ -643,6 +645,7 @@ function eventsOfPrivileged(files: Record<string, string>): Record<string, strin
     SCAN_CHECKS[file]?.(doc, MAIN);
     if (file === LIVE) checkLiveCaller(doc, MAIN);
     if (file === ONCALL) checkOncallCaller(doc, DELIVERY_SECRET);
+    if (file === SPECIMENS) checkSpecimensCaller(doc, MAIN);
     assertSubscription(file, doc);
     const secrets = secretsOf(doc);
     // A run by hand names its branch: the checks above hold the control bands, the scan and the trial of the live version
@@ -672,6 +675,7 @@ function eventsOfPrivileged(files: Record<string, string>): Record<string, strin
       [MERGE_CHAIN]: [VERDICT_KEY],
       [SCAN_REPORT]: ['CANDIDATES'],
       [SCAN_PUBLISH]: ['CANDIDATES', 'VERDICTS'],
+      [SPECIMENS]: [DELIVERY_KEY],
     };
     const stored = delivery ? [DELIVERY_KEY] : (others[file] ?? []);
     assert.deepEqual(credentials, stored, `${file} names an unexpected credential`);
@@ -808,6 +812,7 @@ const MAIN_BREAKS: Record<string, (yaml: string) => string> = {
   ...BANDS_BREAKS,
   ...SCAN_BREAKS,
   ...ONCALL_BREAKS,
+  ...SPECIMENS_BREAKS,
   'that writes an input into its shell': (yaml) =>
     at(yaml, 'git/ref/heads/$BRANCH', 'git/ref/heads/${{ inputs.branch }}'),
   'that covers every installed repository': (yaml) => at(yaml, '          repositories: architect-os\n', ''),

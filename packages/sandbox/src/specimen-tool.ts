@@ -25,6 +25,7 @@ import type { Readable, Writable } from 'node:stream';
 import { isatty } from 'node:tty';
 import { z } from 'zod';
 import { REPOSITORY_FILE_MAX_BYTES } from '@architect-os/contracts';
+import type { CredentialSource } from './auth-proxy.js';
 import { ClaudeBuilder, type Builder, type StepSession, type ToolFile } from './builder.js';
 import { committedTree } from './committed-tree.js';
 import { processDependencies, srtOptions } from './code-tool.js';
@@ -323,6 +324,9 @@ export interface ResultsFile {
   readonly records: readonly SpecimenRecord[];
 }
 
+/** Un enregistrement de `results.jsonl`, de sa ligne ; lève sur une ligne refusée. */
+export const parseRecord = (line: string): SpecimenRecord => recordSchema().parse(JSON.parse(line));
+
 /**
  * `results.jsonl` : une ligne d'en-tête, puis un enregistrement par ligne, chaque ligne finie par un saut de ligne. Un
  * rejeu ajoute une ligne et n'en change aucune : la livraison refuse un commit qui retire une ligne de ce fichier
@@ -332,10 +336,10 @@ export function parseResults(text: string): ResultsFile {
   const lines = text.split('\n');
   // Le dernier saut de ligne laisse une ligne vide en fin de découpe ; sans elle, le fichier est refusé.
   if (lines.pop() !== '') throw new Error();
-  const [header, ...records] = lines.map((line) => JSON.parse(line) as unknown);
+  const [header, ...records] = lines;
   return {
-    description: resultsHeaderSchema().parse(header).description,
-    records: records.map((record) => recordSchema().parse(record)),
+    description: resultsHeaderSchema().parse(JSON.parse(header!)).description,
+    records: records.map(parseRecord),
   };
 }
 
@@ -476,7 +480,11 @@ const CI_SETTINGS = '.github/claude-review/managed-settings.json';
 /** Le mode et les outils que `claude-review.yml` donne à la session (`claude_args`), hors du modèle et du schéma. */
 export const CI_SESSION_OPTIONS = ['--permission-mode', 'default', '--allowedTools', 'Read,Grep,Glob'];
 /** Un fichier du dépôt parmi les octets du lanceur : sa clé, sous laquelle la copie figée le garde. */
-export const repositoryKey = (file: string) => `repository/${file}`;
+const REPOSITORY = 'repository/';
+export const repositoryKey = (file: string) => `${REPOSITORY}${file}`;
+/** Où `readLauncher` lit le fichier de cette clé : le chemin d'un fichier du dépôt part de `packages/sandbox`. */
+export const launcherPath = (key: string) =>
+  key.startsWith(REPOSITORY) ? key.replace(REPOSITORY, '../../') : key;
 
 /** Le fichier du lanceur qui porte le schéma de la sortie des entrées inventées, celui qu'une étape passe. */
 const FRESH_SCHEMA = 'prompts/fresh-inputs.schema.json';
@@ -631,6 +639,16 @@ export interface SpecimenStatus {
   readonly model: string;
   readonly state: SpecimenState;
   readonly detail: string;
+  /** Ce que ses rejeux aux empreintes actuelles sont, par des faits seuls : la décision `replay` les lit. */
+  readonly standing: {
+    readonly retired: boolean;
+    /** Un rejeu a échoué : une réponse, que d'autres rejeux n'effacent pas. */
+    readonly missed: boolean;
+    /** La preuve d'un rejeu manque sur cet hôte. */
+    readonly unproven: boolean;
+    /** Les rejeux qui manquent pour atteindre le seuil. */
+    readonly short: number;
+  };
   /**
    * Les enregistrements de ce spécimen et de ce modèle liés à d'autres empreintes que celles de l'arbre, dans l'ordre du
    * registre : le run de chaque rejeu suivi de `:held` ou `:missed`, jugé par `isHeld` contre l'attendu actuel du
@@ -671,20 +689,27 @@ export function stateOf(
         ? `${record.run}:${isHeld(record, expected) ? 'held' : 'missed'}`
         : record.state,
     );
+  const failures = now.filter((record) => !isHeld(record, expected)).length;
+  // Un seuil tenu sur des rejeux dont la preuve manque ici n'est jamais tenu en silence.
+  const absent = now.filter((record) => !proven(record)).length;
+  const standing = {
+    retired: specimen.retired !== undefined,
+    missed: failures > 0,
+    unproven: absent > 0,
+    short: Math.max(0, wanted - now.length),
+  };
   const status = (state: SpecimenState, detail: string): SpecimenStatus => ({
     specimen: specimen.id,
     model,
     state,
     detail,
+    standing,
     others,
   });
   if (specimen.retired !== undefined) return status('retired', specimen.retired);
-  const failures = now.filter((record) => !isHeld(record, expected)).length;
   if (failures > 0)
     return status('below-threshold', `${now.length - failures}/${now.length}, ${failures} échec(s)`);
   if (now.length >= wanted) {
-    // Un seuil tenu sur des rejeux dont la preuve manque ici n'est jamais tenu en silence.
-    const absent = now.filter((record) => !proven(record)).length;
     if (absent > 0)
       return status('unverified', `${now.length}/${wanted}, ${absent} sans preuve sur cet hôte`);
     return status('held', `${now.length}/${wanted}`);
@@ -1570,11 +1595,18 @@ export function specimensCommitted(root = PKG): boolean {
  * sous srt sur une copie figée des octets lus (`freezeStepLauncher`), comme une étape ; la preuve commitée sous
  * `specimens/evidence/`, lue sans rien de l'hôte, comme en CI. Un rejeu demande un run admis (`RUNTIME_ENTRY_REQUIRED`).
  */
-export function specimenDependencies(proc: SpecimenProcess, root = PKG): SpecimenDependencies {
+export function specimenDependencies(
+  proc: SpecimenProcess,
+  root = PKG,
+  /** L'identifiant que le lanceur donne au proxy ; celui de l'hôte par défaut. */
+  credential?: CredentialSource,
+): SpecimenDependencies {
   const folder = join(root, 'specimens');
   const results = join(folder, 'results.jsonl');
   const checkout = resolve(root, '..', '..');
   const evidence = join(folder, 'evidence');
+  const launched = (tool: string, dir: string) =>
+    processDependencies(proc, isatty, tool, dir, undefined, credential);
   return {
     ...specimenSources(root),
     arguments: proc.argv.slice(2),
@@ -1591,7 +1623,7 @@ export function specimenDependencies(proc: SpecimenProcess, root = PKG): Specime
     workspace: gitSpecimenWorkspace(checkout, proc.env),
     session: (cwd, launcher) => (tool, argv, brief, limitSeconds, onOutput) =>
       onFrozen(launcher, cwd, (dir) =>
-        codeToolSession((name) => ({ ...processDependencies(proc, isatty, name, dir), cwd }))(
+        codeToolSession((name) => ({ ...launched(name, dir), cwd }))(
           tool,
           argv,
           brief,
@@ -1616,9 +1648,7 @@ export function specimenDependencies(proc: SpecimenProcess, root = PKG): Specime
     builder: (cwd, launcher) => ({
       build: (request) =>
         onFrozen(launcher, cwd, (dir) =>
-          new ClaudeBuilder(
-            codeToolSession((tool) => ({ ...processDependencies(proc, isatty, tool, dir), cwd })),
-          ).build(request),
+          new ClaudeBuilder(codeToolSession((tool) => ({ ...launched(tool, dir), cwd }))).build(request),
         ),
     }),
     ciReviewInput: writeCiReviewInput,

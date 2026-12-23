@@ -1634,6 +1634,8 @@ const READ_ONLY: Record<string, string[]> = {
   'live.yml': ['read', 'judge', 'diagnose', 'report', 'explain'],
   'oncall.yml': ['decide', 'confirm', 'draft', 'learn'],
 };
+/** specimens.yml plays its sessions one after the other, each in a run of its own (docs/design/journal/433.md). */
+const EACH_REPLAY = /^for index in \$\(jq -r 'keys\[\]' <<< "\$REPLAYS"\); do\n {2}(.+)\ndone$/;
 const PACKAGE_COMMAND = /(?:^|[\s;&|])(?:npm|npx|node)(?=\s)/m;
 
 function assertHostedAdmission(source: string, file: string): void {
@@ -1687,8 +1689,9 @@ function assertHostedAdmission(source: string, file: string): void {
     const commands = list.flatMap(({ run }) => (run ? [run.trimEnd()] : []));
     const packages = commands.filter((cmd) => PACKAGE_COMMAND.test(cmd));
     assert.ok(packages.length > 0, id);
-    for (const cmd of packages) {
-      assert.ok(list.findIndex((step) => step.run?.trimEnd() === cmd) > setup, cmd);
+    for (const written of packages) {
+      assert.ok(list.findIndex((step) => step.run?.trimEnd() === written) > setup, written);
+      const cmd = file === 'specimens.yml' ? written.replace(EACH_REPLAY, '$1') : written;
       if (isGate && cmd === capture) continue;
       if (isGate)
         assert.equal(
