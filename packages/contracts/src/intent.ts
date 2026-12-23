@@ -4,7 +4,11 @@ import type { IntentForm } from './forms.js';
 // refuses by name what the form requires and the document lacks, and gives Spec its canonical text. The skill of the
 // plugin only helps a person fill the template; this reading is what decides.
 
-/** The same bound for the private draft and the merged Git blob (journal §191). */
+/**
+ * The same bound for the private draft and the merged Git blob (journal §191): an intent reaches GitHub as one input of
+ * a workflow, and "the maximum payload for `inputs` is 65,535 characters".
+ * source: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onworkflow_dispatchinputs
+ */
 export const INTENT_MAX_BYTES = 64 * 1024;
 
 /** A named refusal; `part` is the title or the label of the form it names, never text of the document. */
