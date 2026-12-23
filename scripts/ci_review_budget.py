@@ -23,7 +23,8 @@ spent once (`once` of ci_review_runs.REVIEWS, docs/design/journal/232.md):
 Writes `pr`, `skip` and `filed` to $GITHUB_OUTPUT, and nothing else: no round, no cap, and nothing of an earlier
 review, since every review reads the whole pull request (docs/design/journal/201.md, § 4). `skip` is `false` only for
 a trusted pull request whose head (or, for the security review, whose pull request) has no review yet. `filed` is the
-name under which the job then leaves an artifact, so that the next reader finds this run (journal 435). Any API or protocol
+name under which the job then leaves an artifact, so that the next reader finds this run (journal 435); it is empty when
+an earlier attempt of the run left it. Any API or protocol
 error exits non-zero with one named line (CI_REVIEW_BUDGET_GH_FAILED, CI_REVIEW_BUDGET_PROTOCOL), no traceback and no
 silent fallback to "review".
 
@@ -70,13 +71,14 @@ def budget(gh, repo: str, file: str, head: str, run_id: int) -> Record:
     if pull is None:
         return {"pr": "", "skip": "true", "filed": ""}
     of = head if REVIEWS[file]["once"] == "head" else pull["number"]
-    earlier = [
-        run
-        for run in runs_module.review_runs(gh, repo, file, of)
-        if run["id"] != run_id and bound(file, run, pull, head)
-    ]
-    reviewed = any(runs_module.ran_the_model(gh, repo, file, run) for run in earlier)
-    return {"pr": pull["number"], "skip": "true" if reviewed else "false", "filed": runs_module.filed(file, of)}
+    runs = runs_module.review_runs(gh, repo, file, of)
+    earlier = [run for run in runs if run["id"] != run_id and bound(file, run, pull, head)]
+    if any(runs_module.ran_the_model(gh, repo, file, run) for run in earlier):
+        return {"pr": pull["number"], "skip": "true", "filed": ""}
+    # An upload in the place of the artifact that an earlier attempt of this run left takes it away first, and nothing
+    # would name the run if it then failed.
+    left = any(run["id"] == run_id for run in runs)
+    return {"pr": pull["number"], "skip": "false", "filed": "" if left else runs_module.filed(file, of)}
 
 
 def output_file(env) -> str:

@@ -72,11 +72,17 @@ async function owedBy(branch, token) {
   return replaysOf(decide, specimensAt(root, 'HEAD'), branch, merged);
 }
 
+/** Says what is refused, then what is owed, one line for each specimen and model. */
+function sayReplays(/** @type {string} */ owed, /** @type {Awaited<ReturnType<typeof owedBy>>} */ replays) {
+  for (const reason of replays.refused) say('- refused: ' + reason);
+  for (const { specimen, model, sessions } of replays.plays)
+    say('- ' + owed + ': ' + specimen + ' ' + model + ', ' + sessions + ' to play');
+}
+
 /** Says what a branch gets at `commit`, and gives it. @param {string} commit */
 async function gets(commit) {
   const replays = await owedBy(specimensAt(root, commit), env.GITHUB_TOKEN);
-  for (const reason of replays.refused) say('- refused: ' + reason);
-  for (const { specimen, model } of replays.plays) say('- owed: ' + specimen + ' ' + model);
+  sayReplays('owed', replays);
   if (replays.plays.length + replays.refused.length === 0) say('- every specimen of the branch is settled');
   return replays;
 }
@@ -86,9 +92,10 @@ async function plan() {
   const head = branchOf(env.BRANCH, env.GITHUB_TOKEN).head();
   say('Specimens of ' + env.BRANCH + ' at ' + head);
   const { plays, refused } = await gets(head);
-  const jobs = Array.from({ length: Math.min(plays.length, MATRIX_JOBS) }, (_, job) => ({
-    name: job + 1 + ' ' + plays[job]?.specimen,
-    replays: plays.filter((_replay, index) => index % MATRIX_JOBS === job),
+  const replays = plays.flatMap(({ sessions, ...replay }) => Array.from({ length: sessions }, () => replay));
+  const jobs = Array.from({ length: Math.min(replays.length, MATRIX_JOBS) }, (_, job) => ({
+    name: job + 1 + ' ' + replays[job]?.specimen,
+    replays: replays.filter((_replay, index) => index % MATRIX_JOBS === job),
   }));
   output('head', head);
   output('jobs', JSON.stringify(jobs));
@@ -252,15 +259,14 @@ async function deliver() {
     const delivery = deliveryOf(decide, sources, played);
     const files = Object.entries(delivery.evidence).map(([file, text]) => [EVIDENCE + '/' + file, text]);
     // The whole register is checked as it will be, before anything is pushed.
-    const { plays, refused } = await owedBy(delivered(sources, delivery), env.GH_TOKEN);
+    const left = await owedBy(delivered(sources, delivery), env.GH_TOKEN);
     const message = 'Record ' + files.length + ' hosted replays of the specimens';
     const all = Object.fromEntries([[REGISTER, delivery.register], ...files]);
     if (files.length > 0 && !branch.commit(head, all, message)) continue;
     say('Added ' + files.length + ' replays to ' + env.BRANCH);
-    for (const reason of refused) say('- refused: ' + reason);
-    for (const { specimen, model } of plays) say('- still owed: ' + specimen + ' ' + model);
+    sayReplays('still owed', left);
     // What was played is kept: the job that says red for the rest is a step of its own, which job-retry.yml knows.
-    output('owed', String(plays.length + refused.length));
+    output('owed', String(left.plays.length + left.refused.length));
     return 0;
   }
 }

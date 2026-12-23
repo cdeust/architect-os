@@ -69,13 +69,12 @@ jobs:
       # The next reader finds this run by the name of this artifact, whatever the number of reviews of the repository
       # (scripts/ci_review_runs.py, `review_runs`; journal 435). Nothing reads what it holds.
       - name: File this run under the pull request it reviews
-        if: steps.count.outputs.skip == 'false'
+        if: steps.count.outputs.filed != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ steps.count.outputs.filed }}
           path: scripts/ci_review_runs.py
           if-no-files-found: error
-          overwrite: true # a run started again files itself once more
 
   # The diff the reviewer reads, written once, before any model, with the job's read token: without Bash, Claude cannot
   # run gh. It is the PR diff as GitHub presents it (CLAUDE.md, Conventions), whole, in as many parts as its size asks

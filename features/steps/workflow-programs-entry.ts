@@ -16,6 +16,7 @@ import { pathToFileURL } from 'node:url';
 import type { DataTable } from '@cucumber/cucumber';
 import { parse } from 'yaml';
 import { baseScenario, MERGED } from '../../tools/workflow-programs/features/steps/fixtures.js';
+import { MERGED_IN_GIT } from '../support/merge-chain.js';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 
 /**
@@ -59,13 +60,16 @@ function checkedOut(job: string): string[] {
   return paths;
 }
 
-/** The words of the one command of a job that starts a program. */
+/** What a job runs before its program: `merge` has git make the merge, as features/descriptive/rattle-surface.feature plays it. */
+const BEFORE: Record<string, string[]> = { merge: [MERGED_IN_GIT] };
+
+/** The words of the last command of a job, the one that starts a program. */
 function commandOf(job: string): string[] {
   const commands = stepsOf(job).flatMap((step) => (step.run === undefined ? [] : [step.run]));
-  assert.equal(commands.length, 1, `the job ${job} runs another command`);
-  const words = (commands[0] as string).split(' ');
-  assert.equal(words[0], 'node', `the job ${job} does not start its program with node`);
-  return words.slice(1);
+  const program = commands.pop() ?? '';
+  assert.deepEqual(commands, BEFORE[job] ?? [], `the job ${job} runs another command`);
+  assert.ok(program.startsWith('node '), `the job ${job} does not start its program with node`);
+  return program.split(' ').slice(1);
 }
 
 Given('a directory that holds only what the jobs of the merge chain check out', function () {
@@ -194,6 +198,7 @@ When('the commands of the jobs run there in turn, each with the outputs of the j
     PR_NUMBER: _number,
     HEAD_SHA: _head,
     REVIEW: _review,
+    PROVED_SURFACE: _proved,
     ...runner
   } = github.environment;
   const common = {
@@ -215,7 +220,12 @@ When('the commands of the jobs run there in turn, each with the outputs of the j
     REVIEW: decided['review'] ?? '',
   };
   const posted = start(chain, commandOf('verdict'), github.event, { ...common, ...decision });
-  const merged = start(chain, commandOf('merge'), github.event, { ...common, ...decision });
+  // What git said of the merge comes with the variables of the scenario: its commits are in no repository.
+  const merged = start(chain, commandOf('merge'), github.event, {
+    ...common,
+    ...decision,
+    PROVED_SURFACE: decided['proved_surface'] ?? '',
+  });
   this.state['chain ended'] = { resolved, posted, merged };
 });
 

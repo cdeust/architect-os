@@ -99,6 +99,20 @@ Then('its specimens read as they were committed', function () {
   assert.equal(sources.claudeCodePin(), PIN());
 });
 
+/** The files that steer a session from the text of `main`, one of them no text at all. */
+Given('a branch whose review of CI takes a file that is no UTF-8 on main', function () {
+  const steered = (content: Content) => {
+    const files = filesOfMain();
+    steeredBy({ [STEERS]: 'Read.\n' })(files);
+    return files.set(STEERS, content);
+  };
+  this.state['specimenMain'] = steered(Buffer.from([0xff]));
+  this.state['specimenBranch'] = { sources: sourcesOf(this, steered('Read.\n')) };
+});
+Then('main stops at that file, which no answer stands in for', function () {
+  assert.throws(() => owed(this), { name: 'TypeError', code: 'ERR_ENCODING_INVALID_ENCODED_DATA' });
+});
+
 /** What a reading gives: `the text` that was committed, `nothing`, a named refusal, or `an error`. */
 function readingOf(read: () => string | undefined, content: Content | undefined): string {
   try {
@@ -146,18 +160,17 @@ When('main reads what it owes', function () {
 });
 const owed = (world: SandboxWorld) => stored<() => BranchReplays>(world, 'owed')();
 
-/** `no session`, or `<count> session(s) of <specimen> <model>`. */
-function assertPlays({ plays }: BranchReplays, expected: string): void {
-  const [, count, specimen, model] = /^(\d+) sessions? of (\S+) (\S+)$/.exec(expected) ?? [];
-  assert.ok(count !== undefined || expected === 'no session', expected);
+/** `no session`, or `<count> session(s) of <specimen> <model>`, one or more joined by ` + `. */
+const assertPlays = ({ plays }: BranchReplays, expected: string) =>
   assert.deepEqual(
-    plays,
-    Array.from({ length: Number(count ?? 0) }, () => ({ specimen, model })),
+    plays.map(({ specimen, model, sessions }) =>
+      [sessions, sessions === 1 ? 'session' : 'sessions', 'of', specimen, model].join(' '),
+    ),
+    expected === 'no session' ? [] : expected.split(' + '),
   );
-}
 const assertRefused = ({ refused }: BranchReplays, expected: string) =>
   assert.deepEqual(refused, expected === 'nothing' ? [] : expected.split(' + '));
-Then(/^it gets (no session|\d+ sessions? of \S+ \S+)$/, function (plays: string) {
+Then(/^it gets (no session|\d+ sessions? of .+)$/, function (plays: string) {
   assertPlays(owed(this), plays);
 });
 Then(/^it is refused (nothing|\S+ claude-.+)$/, function (refused: string) {
@@ -165,6 +178,7 @@ Then(/^it is refused (nothing|\S+ claude-.+)$/, function (refused: string) {
 });
 
 const REVIEW = ['review-anchor', 'claude-opus-5-5'] as const;
+const SCOUT = ['scout-anchor', 'claude-sonnet-5-5'] as const;
 const left = (world: SandboxWorld) => stored<readonly PlayedReplay[]>(world, 'played');
 const deliver = (world: SandboxWorld, sources = branchOf(world).sources) =>
   deliveryOf(decide, sources, left(world));
@@ -173,7 +187,7 @@ const deliver = (world: SandboxWorld, sources = branchOf(world).sources) =>
 When('the sessions left a review that held, a scout that missed and a review that held', function () {
   this.state['played'] = [
     playedReplay(...REVIEW, 'rHeld01'),
-    playedReplay('scout-anchor', 'claude-sonnet-5-5', 'rFresh1', true),
+    playedReplay(...SCOUT, 'rFresh1', true),
     playedReplay(...REVIEW, 'rHeld03'),
   ];
 });
@@ -212,6 +226,7 @@ Then('the register gains no line', function () {
   assert.deepEqual(deliver(this, sources), { register: sources.readResults(), evidence: {} });
 });
 
+const MISSED = 'says that it held where its evidence says that it missed';
 const LINES: Record<string, (record: Record<string, any>) => string> = {
   'names a cost its evidence does not': (record) => JSON.stringify({ ...record, costUsd: 0.25 }),
   'is of a prompt that the branch has left': (record) =>
@@ -220,13 +235,16 @@ const LINES: Record<string, (record: Record<string, any>) => string> = {
   'is of a specimen that is not there': (record) => JSON.stringify({ ...record, specimen: 'no-such' }),
   'says that a session is owed': ({ specimen, model, binding }) =>
     JSON.stringify({ specimen, model, binding, state: 'owed' }),
+  [MISSED]: (record) =>
+    JSON.stringify({ ...record, observed: JSON.parse(playedReplay(...SCOUT, 'rHeld01').line).observed }),
 };
-When(/^the sessions left a review whose line (.+)$/, function (what: string) {
-  const { line, evidence } = playedReplay(...REVIEW, 'rHeld01');
+When(/^the sessions left a replay whose line (.+)$/, function (what: string) {
+  const { line, evidence } =
+    what === MISSED ? playedReplay(...SCOUT, 'rHeld01', true) : playedReplay(...REVIEW, 'rHeld01');
   const change = LINES[what];
   assert.ok(change !== undefined, `no line that "${what}"`);
   this.state['played'] = [{ line: change(JSON.parse(line)), evidence }];
 });
-Then('the delivery stops at that line', function () {
-  assert.throws(() => deliver(this), { message: `SPECIMEN_LINE_REFUSED ${left(this)[0]!.line}` });
+Then(/^the delivery stops at that line, for (SPECIMENS?_.+)$/, function (reason: string) {
+  assert.throws(() => deliver(this), { message: `SPECIMEN_LINE_REFUSED ${reason}: ${left(this)[0]!.line}` });
 });
