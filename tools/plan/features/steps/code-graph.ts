@@ -45,6 +45,8 @@ const PINS = join('tools', 'runtime', 'codebase-pins');
 /** How many declarations, paths and references the long answer holds, each, and how many entries one page of it. */
 const CITED = 1000;
 const PAGE = 700;
+/** Long after the reading has seen the end of the stdout, which takes no timer. */
+const LATE_MS = 50;
 
 /** One page of the long answer, its lists filled in the order of Codebase (its src/prd_input/page.rs); all of it for `answers`. */
 function citedPage(offset: number, script: Script) {
@@ -133,6 +135,7 @@ type Script =
   | 'cited-growing'
   | 'cited-lost'
   | 'abort-at-start'
+  | 'ends-open'
   | 'hang';
 
 /** The order of the ids Codebase gives (`ORDER BY f.id`): by their UTF-8 bytes. */
@@ -191,10 +194,13 @@ class ScriptedCodebase {
     let done: (exit: SandboxExit) => void = () => {};
     const exited = new Promise<SandboxExit>((resolve) => (done = resolve));
     const end = (exit: SandboxExit) => {
-      if (this.script === 'ends-late') stderr.write(`${'x'.repeat(5000)}END`);
       stdout.end();
-      stderr.end();
       done(exit);
+      // The interruption comes once the host waits for the end of a stderr that something still holds.
+      if (this.script === 'ends-open') return void setTimeout(() => this.onWait(), LATE_MS);
+      if (this.script === 'ends-late')
+        return void setTimeout(() => stderr.end(`${'x'.repeat(5000)}END`), LATE_MS);
+      stderr.end();
     };
     let pending = '';
     stdin.on('data', (chunk: Buffer) => {
@@ -205,7 +211,7 @@ class ScriptedCodebase {
         this.answer(JSON.parse(line) as Message, stdout, () => {
           // Its last words on stderr, more than the host keeps, before it ends.
           if (this.script === 'ends-noisy') stderr.write(`${'x'.repeat(5000)}END`);
-          // Its stdout is over before what it wrote on its stderr reaches the host, which a stop alone brings.
+          // Its stdout is over before what it wrote on its stderr reaches the host, later than its own end.
           if (this.script === 'ends-late') return void stdout.end();
           end({ code: 0, signal: null });
         });
@@ -1041,11 +1047,16 @@ Given(
   },
 );
 
+const INTERRUPTED: Record<string, Script> = {
+  'while the sandbox starts': 'abort-at-start',
+  'while its stderr stays open': 'ends-open',
+};
+
 Given(
-  /^the sandbox code graph of a reading interrupted by (SIGINT|SIGTERM|SIGHUP) (while the sandbox starts|while the server analyses|as the process ends)$/,
+  /^the sandbox code graph of a reading interrupted by (SIGINT|SIGTERM|SIGHUP) (while the sandbox starts|while the server analyses|as the process ends|while its stderr stays open)$/,
   function (this: World, signal: string, when: string) {
     const arranged = arrange(this, 'sandbox', ['a.js'], {
-      script: when === 'while the sandbox starts' ? 'abort-at-start' : 'hang',
+      script: INTERRUPTED[when] ?? 'hang',
     });
     const controller = new AbortController();
     arranged.server!.onWait = () => {

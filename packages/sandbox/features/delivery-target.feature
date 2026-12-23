@@ -779,6 +779,13 @@ Feature: The description of a delivery target (packages/sandbox/src/launcher-del
       When the launcher delivery target is parsed for admission
       Then the admitted target metadata is accepted for "cdeust/architect-os" to "main" with checks "none", a gate named and its command left out
 
+    Scenario: parseLauncherTargetForAdmission says that no gate judges a launcher target that names none
+      Given a delivery target of the base form
+      And the delivery target field "requires.gate" is set to '"none"'
+      And the delivery target field "appendOnly" is set to '[]'
+      When the launcher delivery target is parsed for admission
+      Then the admitted target metadata is accepted for "cdeust/architect-os" to "main" with checks "none", no gate named and its command left out
+
     Scenario: parseLauncherTargetForAdmission refuses an invalid launcher target
       Given a delivery target of the base form
       And the delivery target field "repository" is set to '"not-a-repo"'

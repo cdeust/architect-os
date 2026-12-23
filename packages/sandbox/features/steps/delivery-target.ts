@@ -224,15 +224,15 @@ When('the launcher delivery target is parsed for admission', function () {
 });
 
 Then(
-  'the admitted target metadata is accepted for {string} to {string} with checks {string}, a gate named and its command left out',
-  function (repository: string, destination: string, checks: string) {
+  /^the admitted target metadata is accepted for "(.+)" to "(.+)" with checks "(.+)", (a|no) gate named and its command left out$/,
+  function (repository: string, destination: string, checks: string, gate: string) {
     const result = scene(this).admitted;
     assert.ok(result && result.ok, result && !result.ok ? result.reason : 'not parsed');
     assert.deepEqual(result.target, {
       repository,
       destination,
       checks: checks === 'none' ? 'none' : checks.split(','),
-      gated: true,
+      gated: gate === 'a',
     });
   },
 );

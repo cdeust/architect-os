@@ -122,6 +122,11 @@ Feature: The code graph of a repository, read from a pinned Codebase the host la
       | ends before it answers, after more on its stderr than the host keeps      |
       | ends its stdout before the host receives that stderr                      |
 
+  Scenario: an interruption ends the wait for a stderr that stays open
+    Given the sandbox code graph of a reading interrupted by SIGINT while its stderr stays open
+    When the host reads the code graph of that repository, interruptible
+    Then the code graph reading failed with "CODE_GRAPH_UNAVAILABLE", saying "the process ended before it answered"
+
   Scenario: a text of the server reaches the host as quoted data, never as terminal control
     Given the sandbox code graph whose server reports a version holding terminal escapes
     When the host reads the code graph of that repository

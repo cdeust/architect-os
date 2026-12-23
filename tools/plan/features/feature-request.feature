@@ -71,6 +71,7 @@ Feature: Delivery intake uses Plan's canonical preset and the Step admission evi
       | invalid context     | FEATURE_REQUEST_INVALID: "prd_context" |
       | no account | FEATURE_REQUEST_INVALID: "drafter.account" |
       | text input | FEATURE_REQUEST_INVALID: "input" |
+      | null input | FEATURE_REQUEST_INVALID: "input" |
       | invalid limits      | FEATURE_REQUEST_INVALID: "reviews.0.limitSeconds" |
       | relative preset     | FEATURE_REQUEST_USAGE    |
       | invalid mode        | FEATURE_REQUEST_USAGE    |

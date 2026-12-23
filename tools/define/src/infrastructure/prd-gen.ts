@@ -23,8 +23,9 @@ export function pinnedBundle(root: string, sha256: string): string {
   return bundle;
 }
 
-/** The text of an answer; none for an answer of another form, which no reader takes for a piece. */
-const textOf = ({ content: [part] }: CallToolResult): string => (part?.type === 'text' ? part.text : '');
+/** The text of an answer. A part that holds none reads `undefined`, which is no JSON: such an answer is no piece. */
+const textOf = ({ content }: CallToolResult): string =>
+  ''.concat(...content.map((part) => String((part as { text?: string }).text)));
 
 /**
  * Only read projections from the local operator's pinned bundle. It is started directly, never through the plugin's
@@ -54,11 +55,10 @@ export async function readProjection(
         CallToolResultSchema,
       );
     const first = await ask({});
-    // A refusal, or a reply of another form than one text, goes to its reader as it is.
-    if (first.isError || first.content.length !== 1) return first;
     const text = await wholeReply(args.run_id, async (piece) =>
       textOf(piece.text_offset === undefined ? first : await ask(piece)),
     );
+    // A reply that is no piece goes to its reader as it is: a refusal, or one of another form than one text.
     return text === textOf(first) ? first : { ...first, content: [{ type: 'text' as const, text }] };
   } finally {
     await transport.close();

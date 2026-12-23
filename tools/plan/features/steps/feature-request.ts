@@ -225,6 +225,9 @@ function intakeWith(this: object, variant: string) {
     case 'text input':
       (descriptor as Record<string, unknown>)['input'] = 'feature';
       break;
+    case 'null input':
+      (descriptor as Record<string, unknown>)['input'] = null;
+      break;
     case 'intent with supplied source':
       descriptor.input['intent_source'] = { path: intentPath, source_sha256: 'a'.repeat(64) };
       break;
