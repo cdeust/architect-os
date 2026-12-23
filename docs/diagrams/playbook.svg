@@ -404,21 +404,21 @@ label = 19 mono
 </g>
 <g transform="translate(0 4920)">
 <!-- practice claude-on-call -->
-<g id="practice-claude-on-call" role="group" aria-label="Claude on call, p. 51-52: not applicable, 1 n/a. Claude on call with Claude Tag (claude-on-call) · n/a">
-<title>Claude on call, p. 51-52: not applicable, 1 n/a. Claude on call with Claude Tag (claude-on-call) · n/a</title>
+<g id="practice-claude-on-call" role="group" aria-label="Claude on call, p. 51-52: covered, 1 of 1 ready. Claude on call (claude-on-call) · ready">
+<title>Claude on call, p. 51-52: covered, 1 of 1 ready. Claude on call (claude-on-call) · ready</title>
 <rect x="125" y="7" width="574" height="244" rx="22" fill="#e2ddd6"/>
-<rect x="122" y="0" width="574" height="244" rx="22" fill="#eae7e2" stroke="#dad5ce" stroke-width="1.5"/>
-<circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#61554e" stroke-width="3.5"/>
-<text x="58" y="52" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#61554e">14</text>
-<path d="M88 44L115 44" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M106 35L117 44L106 53" fill="none" stroke="#61554e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="148" y="42" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">N/A</text>
+<rect x="122" y="0" width="574" height="244" rx="22" fill="#dce6dc" stroke="#dad5ce" stroke-width="1.5"/>
+<circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#0a693c" stroke-width="3.5"/>
+<text x="58" y="52" data-type-role="legend" font-size="20" font-weight="600" text-anchor="middle" fill="#0a693c">14</text>
+<path d="M88 44L115 44" fill="none" stroke="#0a693c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M106 35L117 44L106 53" fill="none" stroke="#0a693c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="148" y="42" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">COVERED</text>
 <text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Claude on call</text>
 <text x="672" y="42" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" text-anchor="end" fill="#61554e">p. 51-52</text>
-<rect x="147" y="114" width="20" height="22" rx="5" fill="#84786f" stroke="#84786f" stroke-width="2"/>
-<text x="146" y="161" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">1 n/a</text>
+<rect x="147" y="114" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
+<text x="146" y="161" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">1 of 1 ready</text>
 <rect x="146" y="182" width="526" height="44" rx="10" fill="#ffffff"/>
-<text x="162" y="211" data-type-role="legend" font-size="20" font-weight="600" fill="#61554e">Does not apply to architect-os</text>
+<text x="162" y="211" data-type-role="legend" font-size="20" font-weight="600" fill="#0a693c">No gap</text>
 </g>
 </g>
 <text x="32" y="5224" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Beyond the playbook</text>

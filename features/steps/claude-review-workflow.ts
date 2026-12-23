@@ -12,7 +12,7 @@ import { GATE_ENTRIES, GATE_RUN_CALL } from './workflows.js';
  * (examples/pr-review-comprehensive.yml at 92108e37: `track_progress`, the comment tools of the action), and
  * this repository keeps it stricter: Claude Code restricted by managed settings and a hook that guards each comment,
  * installed by a trusted step from the commit of the run; no shell; a diff written by a trusted step; the action
- * pinned once for the six workflows that use it. The budget job and the step names stay, since the resolver and
+ * pinned once for the eight workflows that use it. The budget job and the step names stay, since the resolver and
  * scripts/ci_review_budget.py read them.
  */
 const WORKFLOW = '.github/workflows/claude-review.yml';
@@ -325,11 +325,11 @@ Then(
   },
 );
 
-Then('the six workflows that use the action pin it to one commit', function () {
+Then('the eight workflows that use the action pin it to one commit', function () {
   const pins = workflowTexts().flatMap(({ file, text }) =>
     actionsOf(parse(text) as RawWorkflow).map(({ steps, at }) => ({ file, uses: steps[at]?.['uses'] })),
   );
-  assert.equal(new Set(pins.map(({ file }) => file)).size, 6, 'the workflow files that run the action');
+  assert.equal(new Set(pins.map(({ file }) => file)).size, 8, 'the workflow files that run the action');
   for (const { file, uses } of pins) assert.equal(uses, ACTION_PIN, `${file} pins another commit`);
 });
 
@@ -764,7 +764,7 @@ interface ActionShape {
   waits: string;
   inputs: Record<string, unknown>;
 }
-/** A session of the recurring scan: it reads the checkout and returns one JSON value, as the security review does. */
+/** A session that only reads (the recurring scan, the thread of an incident): it reads the checkout and returns one JSON value, as the security review does. */
 const scanSession = (id: string, name: string): ActionShape => ({
   names: ['Checkout the settings of this run', 'Restrict Claude Code to reading the checkout', id, name],
   directory: '.github/claude-security-review',
@@ -830,6 +830,9 @@ export const ACTIONS: Record<string, ActionShape> = {
   // The two sessions of the recurring scan (journal §421), under the managed settings of the security review.
   'codebase-scan.yml': scanSession('scan', 'Ask Claude to read the area'),
   'codebase-scan-report.yml': scanSession('validation', 'Ask Claude to prove each finding wrong'),
+  // The two sessions on call (journal §423), under the same settings.
+  'live.yml': scanSession('diagnosis', 'Ask Claude why it does not install'),
+  'oncall.yml': scanSession('lesson', 'Ask Claude what the incident taught'),
   'claude.yml': {
     names: [
       'Checkout the settings of this run',

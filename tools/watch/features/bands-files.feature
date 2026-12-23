@@ -101,6 +101,11 @@ Feature: The files of the control bands are read strictly, and a faulty copy is 
       | a field nobody asked for          | a diagnosis | verdict            | "approve"                               | DIAGNOSIS_REFUSED: root                 |
       | a character nobody can read       | a diagnosis | outcome            | "Fix\u200b it."                         | DIAGNOSIS_UNREADABLE: outcome           |
       | an escape of the terminal         | a diagnosis | cause              | "\u001b[2J"                             | DIAGNOSIS_UNREADABLE: cause             |
+      | a claim without its source        | a diagnosis | claims.0           | {"claim":"It failed."}                  | DIAGNOSIS_REFUSED: claims.0.source      |
+      | a claim that says nothing         | a diagnosis | claims.0.claim     | " "                                     | DIAGNOSIS_REFUSED: claims.0.claim       |
+      | a source without an end           | a diagnosis | claims.0.source    | ""                                      | DIAGNOSIS_REFUSED: claims.0.source      |
+      | a claim nobody can read           | a diagnosis | claims.0.claim     | "It\u200b failed."                      | DIAGNOSIS_UNREADABLE: claims            |
+      | a source that hides a comment     | a diagnosis | claims.0.source    | "run 12 <!-- x"                         | DIAGNOSIS_HIDDEN_TEXT: claims           |
       | an HTML comment                   | a diagnosis | affected           | "a <!-- hidden"                         | DIAGNOSIS_HIDDEN_TEXT: affected         |
       | the end of an HTML comment        | a diagnosis | affected           | "hidden --> b"                          | DIAGNOSIS_HIDDEN_TEXT: affected         |
       | a finding of an unknown run       | a finding   | run                | "0"                                     | TRIAGE_FINDING_REFUSED: run             |
@@ -115,6 +120,8 @@ Feature: The files of the control bands are read strictly, and a faulty copy is 
 
   Scenario: the longest answer is accepted, one character more is refused, and the shape given to the model says the same
     Then a diagnosis whose cause has 4000 characters loads and one of 4001 is refused as "DIAGNOSIS_REFUSED: cause"
+    And a diagnosis with 12 claims of 600 characters, each with a source of 300, loads
+    And one claim more, or one character more in either, is refused
     And the shape given to the model asks for the same fields and the same bounds
 
   Scenario: the shape of a credential in an answer is refused without repeating it

@@ -35,6 +35,8 @@ Feature: GitHub workflows
       | pull-request-delivery.yml  |
       | release.yml                |
       | release-try.yml            |
+      | live.yml                   |
+      | oncall.yml                 |
       | watch.yml                  |
 
   Scenario: the native lane preserves separate runner jobs and permissions
@@ -589,6 +591,8 @@ Feature: GitHub workflows
       | codebase-scan-report.yml |
       | release.yml       |
       | release-try.yml   |
+      | live.yml          |
+      | oncall.yml        |
       | watch.yml         |
       | bench-sandbox.yml |
       | stage-delivery.yml |

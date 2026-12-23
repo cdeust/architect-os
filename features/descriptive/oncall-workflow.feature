@@ -1,0 +1,25 @@
+Feature: the workflows on call and their script agree
+  Journal §423. The script `.github/claude-oncall/oncall.py` reads the names of jobs and steps other files choose, and the
+  workflows call it by the names of its entries. Its behaviour is in oncall.feature.
+
+  Scenario: each entry of the script is run where it is written for, and an answer of the model never stops the report
+    Then the workflows on call run the entries of the script as written, and read the failed steps by their names
+
+  Scenario Outline: a workflow with <change> no longer agrees with the script
+    Then a workflow on call with <change> is refused
+
+    Examples:
+      | change                                                 |
+      | an answer of the diagnosis that was refused            |
+      | no report once the answer of the model stops it        |
+      | the answer of the model in the report without it       |
+      | a live version reported as a day of the gate           |
+      | another name for the step that installs                |
+      | no cap for the step that installs                      |
+      | a cap of the machine that comes first                  |
+      | another name for the machines that install             |
+      | a session that does not read the standing instructions |
+      | a session that does not read the lessons               |
+
+  Scenario: the resolver closes what a pull request repairs, and leaves an incident to a person
+    Then the merge of a pull request that names them closes 12 and leaves the incident 40

@@ -2,7 +2,14 @@
 // job that holds the intent; and the record of the owner's triage. Exit codes: 0 done, 1 the owner must look (a flat
 // baseline the rate left, a budget spent with a breach waiting), 2 a refusal by name.
 import { alertOf, holdDiagnosis } from '../application/diagnosis.js';
-import { decide, detect, type DetectRun, type Detection, type Log } from '../application/detect.js';
+import {
+  decide,
+  detect,
+  readingFacts,
+  type DetectRun,
+  type Detection,
+  type Log,
+} from '../application/detect.js';
 import { loadForm } from '../application/maintain.js';
 import { BandsRefusal } from '../domain/bands.js';
 import { MaintainRefusal } from '../domain/maintain.js';
@@ -109,21 +116,27 @@ const isDay = (day: string | undefined): boolean => {
 /** What a job of `bands.yml` gives the next, by the name of the output. */
 export type Outputs = (outputs: Readonly<Record<string, string>>) => void;
 
+/** What the thread of the incident is told of a day the gate judged nothing. */
+const NO_READING = { kind: 'no-measure' };
+
 /** The job `detect`: the detection, then the choice of the one breach the model may be asked about. */
 export async function detectJob(host: BandsHost, ci: CiRuns, output: Outputs): Promise<number> {
   const run = detection(host, ci, today(host));
   const ledger = loadLedger(host.repository);
   const found = await detect(run);
+  const { latest } = found;
+  output({ reading: JSON.stringify(latest === undefined ? NO_READING : readingFacts(latest)) });
   const code = codeOf(host, found);
   const choice = await decide(run, found.breaches, ledger);
+  if (choice.kind === 'nothing-due') return code;
+  const alert = alertOf(run.metric, choice.band, choice.breach);
+  // The thread says a breach nobody is asked about too: `breach` alone starts the model.
+  output({ alert: JSON.stringify(alert) });
   if (choice.kind === 'budget-spent') {
     host.warn(`::error title=Control bands::budget spent, no diagnosis of ${choice.breach.id}\n`);
     return 1;
   }
-  if (choice.kind === 'diagnose') {
-    const alert = alertOf(run.metric, choice.band, choice.breach);
-    output({ breach: alert.breach, tools: choice.band.tools, alert: JSON.stringify(alert) });
-  }
+  output({ breach: alert.breach, tools: choice.band.tools });
   return code;
 }
 

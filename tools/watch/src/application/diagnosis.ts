@@ -48,7 +48,11 @@ export function alertOf({ metric }: Metric, band: AskingBand, breach: Breach): A
 }
 
 /** The answer of the model, in the shape of `.github/claude-bands/diagnosis.schema.json`. */
-export type Diagnosis = Readonly<Record<Answer, string>> & { readonly revert: string };
+export type Diagnosis = Readonly<Record<Answer, string>> & {
+  /** What the cause rests on, each with the run, the job or the line it cites. */
+  readonly claims: readonly { readonly claim: string; readonly source: string }[];
+  readonly revert: string;
+};
 
 /** The invocation that answered, and when its intent is held. */
 export interface Holding {
@@ -93,7 +97,11 @@ function textOf(
       title === intent.evidence ? words : [words, ...quoted(title)].join('\n\n'),
     ]),
   );
-  return { text: { ...intent, sections }, evidence: [evidence, ...quoted(intent.evidence)].join('\n\n') };
+  const claims = diagnosis.claims.map(({ claim, source }) => quote(`${claim} [${source}]`));
+  return {
+    text: { ...intent, sections },
+    evidence: [evidence, ...quoted(intent.evidence), ...claims].join('\n\n'),
+  };
 }
 
 export interface HoldRun {

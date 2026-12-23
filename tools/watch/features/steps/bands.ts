@@ -143,9 +143,17 @@ Then('it exits {int} with its usage', function (code: number) {
 });
 
 Then('it outputs the breach {string} with the tools {string}', function (breach: string, tools: string) {
-  const { alert, ...rest } = outputsOf(sceneOf(this));
+  const { alert, reading, ...rest } = outputsOf(sceneOf(this));
+  assert.deepEqual(JSON.parse(reading!), parseAlert(alert!).reading);
   assert.deepEqual(rest, { breach, tools });
   assert.equal(parseAlert(alert!).breach, breach);
+});
+Then('it outputs the alert {string} and no breach to diagnose', function (breach: string) {
+  const { alert, reading, ...rest } = outputsOf(sceneOf(this));
+  assert.deepEqual(
+    [parseAlert(alert!).breach, JSON.parse(reading!), rest],
+    [breach, parseAlert(alert!).reading, {}],
+  );
 });
 
 Then(
@@ -177,6 +185,15 @@ Then(
 
 Then('it outputs nothing', function () {
   assert.deepEqual(outputsOf(sceneOf(this)), {});
+});
+Then('it outputs a day without a measure alone', function () {
+  assert.deepEqual(outputsOf(sceneOf(this)), { reading: '{"kind":"no-measure"}' });
+});
+Then('it outputs the reading of the day alone', function () {
+  const scene = sceneOf(this);
+  const { reading, ...rest } = outputsOf(scene);
+  const { event, ...facts } = logOf(scene).findLast((line) => line['event'] === 'reading')!;
+  assert.deepEqual([rest, event, JSON.parse(reading!)], [{}, 'reading', facts]);
 });
 
 type Ended = 'success' | 'failure' | 'skipped' | null;
@@ -329,6 +346,10 @@ const DIAGNOSIS = {
   outcome: 'The step passes.',
   affected: '@everyone and #12',
   questions: 'Who can answer?',
+  claims: [
+    { claim: 'The step Gate failed.', source: 'run 146' },
+    { claim: 'Its limit is one minute.', source: 'docs/note.md#L2' },
+  ],
   revert: '',
 };
 

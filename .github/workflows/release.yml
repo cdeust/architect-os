@@ -34,6 +34,14 @@ on:
         description: Go back only if that takes this commit away
         type: string
         required: true
+      from:
+        description: Go back only from this version
+        type: string
+        required: true
+    outputs:
+      plan:
+        description: What the run decided to change
+        value: ${{ jobs.plan.outputs.plan }}
   schedule:
     # Every Tuesday, 04:23 UTC: the rehearsal. GitHub runs a schedule on the default branch only.
     - cron: '23 4 * * 2'
@@ -82,6 +90,7 @@ jobs:
           OPERATION: ${{ inputs.operation || 'rehearse' }}
           ENVIRONMENT: ${{ inputs.environment || 'staging' }}
           SUSPECT: ${{ inputs.suspect }}
+          FROM: ${{ inputs.from }}
         run: ./aos -- node --import tsx tools/release/src/hosted.ts plan
 
   build:
@@ -210,6 +219,7 @@ jobs:
           OPERATION: ${{ inputs.operation || 'rehearse' }}
           ENVIRONMENT: ${{ inputs.environment || 'staging' }}
           SUSPECT: ${{ inputs.suspect }}
+          FROM: ${{ inputs.from }}
           PLAN: ${{ needs.plan.outputs.plan }}
         run: ./aos -- node --import tsx tools/release/src/hosted.ts apply
 
