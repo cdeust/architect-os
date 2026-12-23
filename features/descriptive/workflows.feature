@@ -130,65 +130,41 @@ Feature: GitHub workflows
     Then a copy of the jobs of the gate <kind> is rejected: "<refusal>"
 
     Examples:
-      | kind                                                                          | refusal                                                                                                       |
-      | that takes an input from its caller                                           | gate-run.yml takes an input or a secret from its caller                                                       |
-      | that takes a secret from its caller                                           | gate-run.yml takes an input or a secret from its caller                                                       |
-      | that is also triggered by pull_request                                        | gate-run.yml is triggered by workflow_call alone                                                              |
-      | that gives its caller a result written in the file                            | gate-run.yml does not give its caller the results of its two verdict jobs                                     |
-      | that gives its caller the result of another job                               | gate-run.yml does not give its caller the results of its two verdict jobs                                     |
-      | whose refusal of a dispatch reads an input                                    | gate-run.yml reads an input                                                                                   |
-      | without the job that signs the receipt                                        | the jobs of gate-run.yml are not the six jobs of the gate and the job that signs its receipt                  |
-      | where a job that judges may ask for the identity token                        | the identity token of the run is named outside the permissions of the job sign                                |
-      | where every job may ask for the identity token                                | the permissions of gate-run.yml are not contents: read and actions: read                                      |
-      | whose signing job holds one more right                                        | the job sign does not hold exactly the identity token of the run and the right to record an attestation       |
-      | whose signing job needs one verdict job only                                  | the job sign does not need the two verdict jobs                                                               |
-      | whose signing job runs only when the verdicts are green                       | the job sign does not run for every run that is not cancelled                                                 |
-      | whose signing job checks out the judged tree                                  | the job sign has other steps than the writing of the receipt, its attestation and the report of its failure   |
-      | whose signing job downloads an artifact                                       | the job sign has other steps than the writing of the receipt, its attestation and the report of its failure   |
-      | whose receipt is written from a result written in the file                    | the receipt is not written from the results of the two verdict jobs and the head and base of the pull request |
-      | whose receipt reads the result of the plan job                                | the receipt is not written from the results of the two verdict jobs and the head and base of the pull request |
-      | whose receipt is written by a file of the judged tree                         | the receipt is not written by the script of the job sign                                                      |
-      | whose receipt is attested by an action named by a tag                         | the receipt is not attested by the pinned action                                                              |
-      | whose attestation has another subject                                         | the attestation is not that of the receipt, as subject and as predicate, under its type                       |
-      | whose attestation has another type                                            | the attestation is not that of the receipt, as subject and as predicate, under its type                       |
-      | whose attestation is conditional                                              | a step of the job sign is an action it does not name, or has a condition                                      |
-      | whose signing job may fail unseen                                             | gate-run.yml must not let a job or a step fail unseen                                                         |
-      | whose receipt may fail to be written unseen                                   | gate-run.yml must not let a job or a step fail unseen                                                         |
-      | whose attestation may fail unseen by an expression                            | gate-run.yml must not let a job or a step fail unseen                                                         |
-      | whose attestation may fail, and nothing reports it                            | the job sign has other steps than the writing of the receipt, its attestation and the report of its failure   |
-      | whose attestation has a time limit of its own                                 | the attestation is named attest and bounded to five minutes of its own exactly while its failure is isolated  |
-      | whose attestation is named attest                                             | the attestation is named attest and bounded to five minutes of its own exactly while its failure is isolated  |
-      | whose signing job has no time limit                                           | the job sign is not bounded to ten minutes                                                                    |
-      | whose signing job waits an hour                                               | the job sign is not bounded to ten minutes                                                                    |
-      | with the report of a failed attestation after it                              | the job sign has other steps than the writing of the receipt, its attestation and the report of its failure   |
-      | with a step after the attestation                                             | the job sign has other steps than the writing of the receipt, its attestation and the report of its failure   |
-      | in the form that isolates its attestation, without a time limit of its own    | the attestation is named attest and bounded to five minutes of its own exactly while its failure is isolated  |
-      | in the form that isolates its attestation, whose report is conditional        | a step of the job sign is an action it does not name, or has a condition                                      |
-      | in the form that isolates its attestation, whose report reads another outcome | the job sign does not report an attestation that failed                                                       |
-      | in the form that isolates its attestation, whose report fails the job         | the job sign does not report an attestation that failed                                                       |
-      | in the form that isolates its attestation, with a step after the report       | the job sign has other steps than the writing of the receipt, its attestation and the report of its failure   |
-
-  # The receipt is required (the third time of three, docs/design/journal/259.md): the step that attests is no longer
-  # isolated, and a run without a receipt is red at the job sign. The form of the first two times, where the receipt
-  # was observed and the verdict of the gate did not depend on the signing service, is still read by the same rule,
-  # paired with a resolver that only observes (features/descriptive/gate-receipt.feature holds the pair): the step
-  # that attests may fail without failing the job, and the step after it says so on the run, every outcome but success
-  # a warning, the step itself never failing.
-  Scenario Outline: in the form that isolates its attestation, the job sign, after an attestation whose outcome is "<outcome>", stays green and prints "<printed>"
-    Given the committed workflow "gate-run.yml"
-    Then in the form that isolates its attestation, the step of its job sign that reports it, given the outcome "<outcome>", exits 0 and prints "<printed>"
-
-    Examples:
-      | outcome   | printed                                                                                                                                                            |
-      | success   |                                                                                                                                                                    |
-      | failure   | ::warning title=Gate receipt::the receipt of this run was not attested (outcome: failure); observed, not required: the verdict of the gate does not depend on it   |
-      | cancelled | ::warning title=Gate receipt::the receipt of this run was not attested (outcome: cancelled); observed, not required: the verdict of the gate does not depend on it |
-      | skipped   | ::warning title=Gate receipt::the receipt of this run was not attested (outcome: skipped); observed, not required: the verdict of the gate does not depend on it   |
-      |           | ::warning title=Gate receipt::the receipt of this run was not attested (outcome: none); observed, not required: the verdict of the gate does not depend on it      |
-
-  Scenario: gate-run.yml in the form of the first two times, where a failed attestation is isolated and reported, keeps every other rule of the gate
-    Given the committed workflow "gate-run.yml"
-    Then the jobs of the gate still satisfy the gate rules once the attestation is isolated
+      | kind                                                       | refusal                                                                                                 |
+      | that takes an input from its caller                        | gate-run.yml takes an input or a secret from its caller                                                 |
+      | that takes a secret from its caller                        | gate-run.yml takes an input or a secret from its caller                                                 |
+      | that is also triggered by pull_request                     | gate-run.yml is triggered by workflow_call alone                                                        |
+      | that gives its caller a result written in the file         | gate-run.yml does not give its caller the results of its two verdict jobs                               |
+      | that gives its caller the result of another job            | gate-run.yml does not give its caller the results of its two verdict jobs                               |
+      | whose refusal of a dispatch reads an input                 | gate-run.yml reads an input                                                                             |
+      | without the job that signs the receipt                     | the jobs of gate-run.yml are not the seven jobs of the gate and the job that signs its receipt          |
+      | where a job that judges may ask for the identity token     | the identity token of the run is named outside the permissions of the job sign                          |
+      | where every job may ask for the identity token             | the permissions of gate-run.yml are not contents: read and actions: read                                |
+      | whose signing job holds one more right                     | the job sign does not hold exactly the identity token of the run and the right to record an attestation |
+      | whose signing job needs one verdict job only               | the job sign does not need the two verdict jobs and the proof                                           |
+      | whose signing job does not need the proof                  | the job sign does not need the two verdict jobs and the proof                                           |
+      | whose signing job runs only when the verdicts are green    | the job sign does not run for every run that is not cancelled                                           |
+      | whose signing job checks out the judged tree               | the job sign has other steps than the writing of the receipt and its attestation                        |
+      | whose signing job downloads an artifact                    | the job sign has other steps than the writing of the receipt and its attestation                        |
+      | whose receipt is written from a result written in the file | the receipt is not written from the results of the verdict jobs, the pull request and the proof         |
+      | whose receipt reads the result of the plan job             | the receipt is not written from the results of the verdict jobs, the pull request and the proof         |
+      | whose receipt names the judged commit as the proved one    | the receipt is not written from the results of the verdict jobs, the pull request and the proof         |
+      | whose receipt leaves out the main it was proved against    | the receipt is not written from the results of the verdict jobs, the pull request and the proof         |
+      | whose receipt is written by a file of the judged tree      | the receipt is not written by the script of the job sign                                                |
+      | whose receipt is attested by an action named by a tag      | the receipt is not attested by the pinned action                                                        |
+      | whose attestation has another subject                      | the attestation is not that of the receipt, as subject and as predicate, under its type                 |
+      | whose attestation has another type                         | the attestation is not that of the receipt, as subject and as predicate, under its type                 |
+      | whose attestation signs the subject alone                  | the attestation is not that of the receipt, as subject and as predicate, under its type                 |
+      | whose attestation is conditional                           | a step of the job sign is an action it does not name, or has a condition                                |
+      | whose signing job may fail unseen                          | gate-run.yml must not let a job or a step fail unseen                                                   |
+      | whose receipt may fail to be written unseen                | gate-run.yml must not let a job or a step fail unseen                                                   |
+      | whose attestation may fail unseen by an expression         | gate-run.yml must not let a job or a step fail unseen                                                   |
+      | whose attestation may fail unseen                          | gate-run.yml must not let a job or a step fail unseen                                                   |
+      | whose attestation has a time limit of its own              | the attestation has an id or a time limit of its own                                                    |
+      | whose attestation is named attest                          | the attestation has an id or a time limit of its own                                                    |
+      | whose signing job has no time limit                        | the job sign is not bounded to ten minutes                                                              |
+      | whose signing job waits an hour                            | the job sign is not bounded to ten minutes                                                              |
+      | with a step after the attestation                          | the job sign has other steps than the writing of the receipt and its attestation                        |
 
   Scenario: broker-live.yml stores no credential, asks for the identity token of its run, keeps it to main, and names nothing the log would print
     Given the committed workflow "broker-live.yml"
@@ -298,37 +274,18 @@ Feature: GitHub workflows
       | workflow     |
       | gate-run.yml |
 
-  Scenario Outline: the Linux verdict of <workflow> is <outcome> at its admission when cucumber is <cucumber>, the plan <plan>, the lanes <lanes> and the proof <proof>
-    Given the committed workflow "<workflow>"
-    Then its Linux admission step, given the results "<cucumber>", "<plan>", "<lanes>" and "<proof>", exits "<outcome>"
+  # What the admission answers on the results is rattle/gate_admission; .github/claude/admit.py hands it the facts
+  # (features/descriptive/gate-admission.feature).
+  Scenario Outline: the Linux verdict is <outcome> at its first step when the admission says "<answer>"
+    Given the committed workflow "gate-run.yml"
+    Then its Linux judge, told "<answer>" by the admission, exits "<outcome>"
 
     Examples:
-      | workflow     | cucumber | plan      | lanes     | proof     | outcome |
-      | gate-run.yml | success  | success   | success   | success   | green   |
-      | gate-run.yml | success  | success   | success   | failure   | red     |
-      | gate-run.yml | success  | success   | success   | cancelled | red     |
-      | gate-run.yml | success  | success   | success   | skipped   | red     |
-      | gate-run.yml | success  | failure   | skipped   | success   | red     |
-      | gate-run.yml | success  | cancelled | skipped   | success   | red     |
-      | gate-run.yml | success  | skipped   | skipped   | success   | red     |
-      | gate-run.yml | success  | cancelled | cancelled | success   | red     |
-      | gate-run.yml | success  | success   | skipped   | success   | red     |
-      | gate-run.yml | success  | success   | failure   | success   | red     |
-      | gate-run.yml | success  | success   | cancelled | success   | red     |
-      | gate-run.yml | success  | failure   | success   | success   | red     |
-      | gate-run.yml | failure  | success   | success   | success   | red     |
-      | gate-run.yml | success  |           |           |           | red     |
-
-  Scenario Outline: the Linux verdict of <workflow> is <outcome> when the proof is that of <commit>
-    The proof and the verdict check out the commit each on its own machine. A proof that is not of this one proves nothing.
-    Given the committed workflow "<workflow>"
-    Then its Linux judge, told that the proof is that of <commit>, exits "<outcome>"
-
-    Examples:
-      | workflow     | commit               | outcome |
-      | gate-run.yml | the commit it judges | green   |
-      | gate-run.yml | its first parent     | red     |
-      | gate-run.yml | no commit            | red     |
+      | answer   | outcome |
+      | admitted | green   |
+      | refused  | red     |
+      | Admitted | red     |
+      |          | red     |
 
   Scenario: every job of every workflow file runs on an image named with its version
     The files are found in their directory: a new workflow needs no row here to be judged.

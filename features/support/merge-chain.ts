@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { parse } from 'yaml';
-import { type Scenario, HEAD, MERGED } from '../../tools/workflow-programs/features/steps/fixtures.js';
+import {
+  type Scenario,
+  HEAD,
+  MERGED,
+  decide,
+} from '../../tools/workflow-programs/features/steps/fixtures.js';
 import { type ReceiptPolicy, RECEIPT_POLICY } from '../../tools/workflow-programs/src/domain/receipt.js';
 import { PostMergeError } from '../../tools/workflow-programs/src/domain/refusal.js';
 import { MemoryAttestation } from '../../tools/workflow-programs/src/infrastructure/memory-attestation.js';
@@ -196,6 +201,7 @@ export async function runNamed(
         return (given.verify ?? attestation.verify.bind(attestation))(subject, identity, type);
       },
     },
+    decide,
     read: () => JSON.stringify(scenario.event),
     append: (_path, text) => (ran.outputs += text),
     stdout: (line) => ran.stdout.push(line),

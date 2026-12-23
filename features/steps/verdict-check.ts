@@ -48,7 +48,7 @@ const PROGRAMS: Step[] = [
       ref: '${{ github.sha }}',
       'fetch-depth': 1,
       'persist-credentials': false,
-      'sparse-checkout': '/.nvmrc\n/tools/workflow-programs/\n',
+      'sparse-checkout': '/.nvmrc\n/rattle/tables/\n/tools/workflow-programs/\n',
       'sparse-checkout-cone-mode': false,
     },
   },
@@ -83,6 +83,8 @@ const SHAPES: Record<string, Job> = {
       'pr_number',
       'head_sha',
       'review',
+      'proved_tree',
+      'destination_tree',
       'tested_sha',
       'run_tests',
     ]),
@@ -139,6 +141,8 @@ const SHAPES: Record<string, Job> = {
         env: {
           GH_TOKEN: '${{ github.token }}',
           ...DECIDED,
+          PROVED_TREE: resolved('proved_tree'),
+          DESTINATION_TREE: resolved('destination_tree'),
           TESTED_SHA: resolved('tested_sha'),
           RUN_TESTS: resolved('run_tests'),
         },
@@ -187,7 +191,7 @@ const SHAPE_BREAKS: Record<string, (yaml: string, job: string) => string> = {
     'actions/checkout@v7',
   ),
   'checks out the whole repository': shared(
-    '          sparse-checkout: |\n            /.nvmrc\n            /tools/workflow-programs/\n',
+    '          sparse-checkout: |\n            /.nvmrc\n            /rattle/tables/\n            /tools/workflow-programs/\n',
     '',
   ),
   'restores a cache of packages': shared('package-manager-cache: false', 'package-manager-cache: true'),
@@ -252,6 +256,12 @@ const SHAPE_BREAKS: Record<string, (yaml: string, job: string) => string> = {
   'passes on the head as the tested commit': once(
     'TESTED_SHA: ${{ needs.resolve.outputs.tested_sha }}',
     'TESTED_SHA: ${{ needs.resolve.outputs.head_sha }}',
+  ),
+  'checks out no table of the decisions': shared('            /rattle/tables/\n', ''),
+  'merges on no proof': once('          PROVED_TREE: ${{ needs.resolve.outputs.proved_tree }}\n', ''),
+  'takes the proved decisions for those of main': once(
+    'DESTINATION_TREE: ${{ needs.resolve.outputs.destination_tree }}',
+    'DESTINATION_TREE: ${{ needs.resolve.outputs.proved_tree }}',
   ),
   'reads no review': (yaml) =>
     copyWith(yaml, '          REVIEW: ${{ needs.resolve.outputs.review }}\n', '', 2),
@@ -425,8 +435,8 @@ function scenarioOf(situation: string): Scenario {
   return scenario;
 }
 
-const policyOf = ({ required }: Scenario) =>
-  required === undefined ? {} : { policy: { gateRequired: required.gate, reviewRequired: required.review } };
+const policyOf = ({ reviewRequired }: Scenario) =>
+  reviewRequired === undefined ? {} : { policy: { reviewRequired } };
 
 When('the chain runs on {string}', async function (situation: string) {
   const scenario = scenarioOf(situation);

@@ -23,7 +23,8 @@
             "gate / gate-linux-cucumber-1",
             "gate / gate-linux-cucumber-2",
             "gate / gate-linux-plan",
-            "gate / gate-linux-proof / proof"
+            "gate / gate-linux-proof / proof",
+            "gate / gate-linux-admission"
           ],
           "plannedProducers": {
             "prefix": "gate / gate-linux-lane-",
