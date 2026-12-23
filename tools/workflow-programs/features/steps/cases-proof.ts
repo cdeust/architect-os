@@ -12,6 +12,7 @@ import {
   askedAgain,
   gateReceipt,
   gateRun,
+  notice,
   proofOf,
   pullRequest,
   surfaceOf,
@@ -74,6 +75,12 @@ export const PROOF_CASES: Readonly<Record<string, (s: Scenario) => void>> = {
   'the number of the gate run': asked('50'),
   'the number of the review run': asked('12'),
   'the number of the notice of the approval': asked('70'),
+  'a number of one digit': asked('7', (s) => {
+    s.answers['GET /repos/o/r/actions/runs/7'] = notice({ id: 7 });
+  }),
+  'a number of eleven digits': asked('51409451335', (s) => {
+    s.answers['GET /repos/o/r/actions/runs/51409451335'] = notice({ id: 51_409_451_335 });
+  }),
   'the number of the gate run, on another branch': (s) => {
     s.event = { ...(askedAgain('50') as object), ref: 'refs/heads/topic' };
   },
