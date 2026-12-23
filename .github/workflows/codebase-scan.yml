@@ -39,6 +39,14 @@ jobs:
         with:
           persist-credentials: false
 
+      # A rerun of all the jobs has the commit of its run. An old one would count as read what is no longer there.
+      - name: Refuse to read again a commit main has left
+        if: github.run_attempt > 1
+        run: |
+          set -euo pipefail
+          now="$(git ls-remote --exit-code origin refs/heads/main | cut -f 1)"
+          test "$now" = "$GITHUB_SHA" || { echo '::error title=Old commit::main has moved on, start a new run'; exit 1; }
+
       - name: Provision the job runtime root
         run: sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"
 
@@ -84,6 +92,7 @@ jobs:
       matrix:
         part: ${{ fromJSON(needs.select.outputs.parts) }}
     permissions:
+      actions: read # whether another run read the part since
       contents: read
       security-events: write # the alerts of code scanning, in the job that runs no model
     uses: ./.github/workflows/codebase-scan-part.yml

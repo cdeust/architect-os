@@ -23,6 +23,7 @@ const runSchema = () =>
       head_repository: z.object({ full_name: z.string() }).nullable(),
       event: z.string(),
       created_at: z.iso.datetime(),
+      updated_at: z.iso.datetime(),
       status: z.string(),
       conclusion: nullable(),
       run_attempt: z.int().min(1),
@@ -34,6 +35,7 @@ const runSchema = () =>
       branch: run.head_branch ?? '',
       event: run.event,
       createdAt: run.created_at,
+      updatedAt: run.updated_at,
       status: run.status,
       conclusion: run.conclusion,
       attempts: run.run_attempt,
@@ -46,6 +48,7 @@ const jobSchema = () =>
       run_attempt: z.int().min(1),
       conclusion: nullable(),
       runner_id: z.int().nullable(),
+      started_at: z.iso.datetime(),
       completed_at: z.iso.datetime().nullable(),
       steps: z.array(z.object({ name: z.string(), conclusion: nullable() })),
     })
@@ -54,6 +57,7 @@ const jobSchema = () =>
       attempt: job.run_attempt,
       conclusion: job.conclusion,
       runner: job.runner_id ?? 0,
+      startedAt: job.started_at,
       completedAt: job.completed_at,
       steps: job.steps,
     }));
