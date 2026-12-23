@@ -195,4 +195,4 @@ Common bricks need no new TypeScript:
 
 ## Review entry points
 
-Reviewers: use `/review-pr` (`.claude/commands/review-pr.md`) by hand; it delegates to `architecture-reviewer`, `test-reviewer` and `security-reviewer` in `.claude/agents/`. The CI review does not: it is one session that applies the passes of `REVIEW.md` itself.
+Reviewers: use `/review-pr` (`.claude/commands/review-pr.md`) by hand; it delegates to `architecture-reviewer`, `test-reviewer` and `security-reviewer` in `.claude/agents/`. The CI review does not: each of its sessions, one for each part of the diff, applies the passes of `REVIEW.md` itself.

@@ -26,14 +26,15 @@ label = 19 mono
 <rect x="32" y="236" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-ci-review" role="group" aria-label="The CI Claude review, security review · ready" data-status="ready">
 <title>The CI Claude review, security review · ready</title>
-<desc>The two reviews run on workflow_run from the files of main, on the owner&apos;s subscription; a guard hook reads their comments.</desc>
+<desc>The two reviews run from the files of main, on the owner&apos;s subscription. A pull request of any size is read in parts, one session for each.</desc>
 <rect x="35" y="242" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="236" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <rect x="56" y="259" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 <text x="88" y="276" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
 <text x="56" y="314" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">The CI Claude review, security review</text>
-<text x="56" y="346" data-type-role="brick-text" font-size="20" fill="#4b4038">The two reviews run on workflow_run from the files of main, on the</text>
-<text x="56" y="374" data-type-role="brick-text" font-size="20" fill="#4b4038">owner&apos;s subscription; a guard hook reads their comments.</text>
+<text x="56" y="346" data-type-role="brick-text" font-size="20" fill="#4b4038">The two reviews run from the files of main, on the owner&apos;s</text>
+<text x="56" y="374" data-type-role="brick-text" font-size="20" fill="#4b4038">subscription. A pull request of any size is read in parts, one session</text>
+<text x="56" y="402" data-type-role="brick-text" font-size="20" fill="#4b4038">for each.</text>
 <text x="56" y="492" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: PR review, p. 37-39</text>
 </g>
 <!-- place review-merge 1 -->
