@@ -616,7 +616,7 @@ export function keptCredential(
   };
 }
 
-/** Le JSON `{ claudeAiOauth: { accessToken, expiresAt } }` que rend la commande du trousseau de Claude Code. */
+/** Le JSON `{ claudeAiOauth: { accessToken, expiresAt } }` où Claude Code garde sa connexion, au trousseau ou en fichier. */
 function oauthCredential(stdout: string): Credential {
   let oauth: { accessToken?: unknown; expiresAt?: unknown } | undefined;
   try {
@@ -637,13 +637,16 @@ function oauthCredential(stdout: string): Credential {
 /**
  * Lit l'identifiant comme Claude Code sur l'hôte : la commande du trousseau rend le JSON
  * `{ claudeAiOauth: { accessToken, expiresAt } }`. Relu quand l'expiration approche, et quand le jeton gardé est
- * celui que l'amont vient de refuser ; rien n'est écrit.
+ * celui que l'amont vient de refuser ; rien n'est écrit. Quand la commande échoue, `otherwise` rend le même JSON d'un
+ * autre lieu, ou lève le refus : sans lui, c'est celui de la commande.
  * Une erreur ne porte jamais la sortie de la commande.
  */
 export function commandCredential(
   argv: readonly string[],
   marginMs = 60_000,
   now: () => number = Date.now,
+  otherwise?: (failure: Error) => string,
 ): CredentialSource {
-  return keptCredential(async () => oauthCredential(await credentialCommandOutput(argv)), marginMs, now);
+  const text = () => credentialCommandOutput(argv).catch(otherwise);
+  return keptCredential(async () => oauthCredential(await text()), marginMs, now);
 }

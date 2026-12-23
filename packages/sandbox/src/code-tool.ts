@@ -90,7 +90,7 @@ export async function runCodeTool(deps: CodeToolDependencies): Promise<number> {
   const hint =
     deps.scheme === 'x-api-key'
       ? "écrire la commande de la clé d'API dans ~/.config/architect-os/api-key-command.json (0600) sur l'hôte"
-      : "se connecter avec claude sur l'hôte, hors d'une sandbox qui cache le trousseau";
+      : "se connecter avec claude (`claude auth login`) sur l'hôte, hors d'une sandbox qui cache le trousseau ou ~/.claude";
   await deps.credential().catch((error: Error) => {
     throw new SandboxError(
       'ISOLATION_UNAVAILABLE',
@@ -223,7 +223,7 @@ export function srtOptions(
 }
 
 /**
- * Les dépendances réelles : `code.json`, l'identifiant de l'hôte (`host-credential.ts` : le trousseau, ou la commande
+ * Les dépendances réelles : `code.json`, l'identifiant de l'hôte (`host-credential.ts` : la connexion, ou la commande
  * de la clé d'API du fichier de l'opérateur `apiKeyCommand`), le proxy d'`auth-proxy.ts`, l'adaptateur srt.
  * `launcherCredential` est l'abonnement d'un job hébergé (`subscription-credential.ts`) : seul son lanceur de confiance le
  * donne, et aucun mode de l'hôte n'est alors lu.

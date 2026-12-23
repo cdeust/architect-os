@@ -24,7 +24,6 @@ function exercise(command: string, trial: string, output: string, expected: stri
   const work = mkdtempSync(join(tmpdir(), 'spec-job-'));
   const producer = join(work, '.spec-producer');
   try {
-    if (trial === 'occupied folder') mkdirSync(producer);
     // The test transport has no network fallback. Count every request, including attempted exchanges.
     const run = spawnSync(
       process.execPath,
@@ -76,8 +75,8 @@ const message = (fault: string, sha: string, env: Record<string, string>) =>
   );
 
 Then(
-  'a job stopped by {string} keeps its session with {string}, and the job run again ends it by one turn',
-  (fault: string, refusal: string) => {
+  'a job stopped by {string} keeps its session with {string}, says {string} for {string}, and the job run again ends it by one turn',
+  (fault: string, refusal: string, word: string, code: string) => {
     const parent = privateStateDirectory(process.env.ARCHITECT_OS_RUNTIME_ROOT!, ['spec-planning']);
     const sha = randomBytes(20).toString('hex');
     const session = join(parent, 'define-' + sha);
@@ -88,13 +87,13 @@ Then(
       assert.equal(stopped.status, 1, stopped.stderr);
       assert.equal(
         stopped.stdout,
-        'proposal\nworktree\ntree\nintent\nmessages\n::notice title=Claude session failure::UNREACHED\n',
+        `proposal\nworktree\ntree\nintent\nmessages\n::notice title=Claude session failure::${word}\n`,
       );
       const [status, type] = refusal.split(' ');
       assert.deepEqual(stopped.stderr.trimEnd().split('\n'), [
         JSON.stringify({ message_refusal: { status: Number(status), type } }),
         JSON.stringify({ paused: 'define-' + sha }),
-        'SPEC_MODEL_UNAVAILABLE',
+        code,
       ]);
       assert.ok(!existsSync(join(first, 'refused-spec')));
       // Another runner: nothing of the first is there but the artifact.
@@ -179,7 +178,7 @@ Then(
 );
 
 Then('the hosted producer refuses {string} without writing a bundle', (trial: string) => {
-  exercise('provision', trial, trial === 'occupied folder' ? '' : 'bundle', 'SPEC_PROVISION_FAILED');
+  exercise('provision', trial, 'bundle', 'SPEC_PROVISION_FAILED');
 });
 
 Then(

@@ -63,8 +63,16 @@ const paidStep = (stage) => ({
   step: 'Generate the reviewed package from the accepted merge',
 });
 
-/** The word job-retry.yml reads, by the reason of a pause: the job it runs again goes on from what is kept. */
-const PAUSED = { SPEC_MODEL_UNAVAILABLE: 'UNREACHED', SPEC_TIME_SPENT: 'TIME_SPENT' };
+/**
+ * The word job-retry.yml reads, by the reason of a pause: the job run again goes on from what is kept. It runs the job
+ * again for the first two by itself; the others wait for the person who puts the account or the runner right.
+ */
+const PAUSED = {
+  SPEC_MODEL_UNAVAILABLE: 'UNREACHED',
+  SPEC_TIME_SPENT: 'TIME_SPENT',
+  SPEC_ACCOUNT_REFUSED: 'ACCOUNT',
+  SPEC_HOST_UNAVAILABLE: 'HOST_UNAVAILABLE',
+};
 
 /** What a stopped session leaves: the folder to go on from when it paused, else what explains the refusal. */
 function keepStopped(env, session, result) {

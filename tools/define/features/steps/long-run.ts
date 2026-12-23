@@ -9,6 +9,7 @@ import type {
   SpecInvocation,
   SpecPlanningConfig,
 } from '@architect-os/contracts';
+import { SandboxError } from '@architect-os/sandbox/port';
 import type { StepSession } from '@architect-os/sandbox/step-tool';
 import { driveHostedPlan, driveSpec, type SpecHost } from '../../src/application/drive-spec.js';
 import { RunPaused, type ClaudeModelDispatcher } from '../../src/domain/dispatcher.js';
@@ -324,6 +325,12 @@ Given(
     const names: Record<string, string> = {
       'a limit of the account': 'rate_limit',
       'an overload': 'overloaded',
+      'a fault of its own': 'server_error',
+      'a login that ended': 'authentication_failed',
+      'another organization': 'oauth_org_not_allowed',
+      'an account on hold': 'account_on_hold',
+      'an account to verify': 'verification_required',
+      'a bill to settle': 'billing_error',
       'an unknown model': 'model_not_found',
     };
     const recorded = readFileSync(new URL('../fixtures/account-limit.jsonl', import.meta.url), 'utf8');
@@ -337,6 +344,26 @@ Given(
     this.state['machine'] = machine;
   },
 );
+/** A machine whose every session ends before it starts, with `error`. */
+function cannotStart(world: World, error: Error): void {
+  const machine = { sessions: 0, replies: [] } as unknown as Machine;
+  const session: StepSession = async () => {
+    machine.sessions++;
+    throw error;
+  };
+  machine.dispatcher = claudeSessions(session, 'subscription')(600);
+  world.state['machine'] = machine;
+}
+Given('a host that cannot start a Claude session: {string}', function (this: World, why: string) {
+  cannotStart(this, new SandboxError('ISOLATION_UNAVAILABLE', why));
+});
+Given('a launcher whose Claude session throws {string}', function (this: World, why: string) {
+  cannotStart(this, new Error(why));
+});
+Then('the last line of each refusal is {string}', function (this: World, line: string) {
+  for (const reply of machineOf(this).replies)
+    assert.equal(((reply as PromiseRejectedResult).reason as Error).message.split('\n').at(-1), line);
+});
 Given(
   'a Claude session that lasts {int} seconds, on a machine that is taken back after {int}',
   function (this: World, lasts: number, left: number) {

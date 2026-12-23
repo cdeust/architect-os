@@ -1,10 +1,19 @@
 // L'identifiant Claude de l'hôte que tient le proxy d'authentification (`auth-proxy.ts`), selon le mode que l'opérateur
-// choisit : l'OAuth du trousseau de Claude Code, ou une clé d'API Anthropic que rend une commande de l'hôte. La commande
+// choisit : la connexion (OAuth) de Claude Code, ou une clé d'API Anthropic que rend une commande de l'hôte. La commande
 // de la clé n'est pas dans le dépôt : elle est dans un fichier de l'opérateur, dans le dossier d'autorité de l'hôte, que
 // tout profil srt refuse aux sessions (journal, §197).
 import { createHash } from 'node:crypto';
-import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpathSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import {
+  closeSync,
+  constants,
+  existsSync,
+  fstatSync,
+  lstatSync,
+  openSync,
+  readSync,
+  realpathSync,
+} from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { z } from 'zod';
 import {
   commandCredential,
@@ -13,7 +22,7 @@ import {
   type CredentialSource,
   type RelayOptions,
 } from './auth-proxy.js';
-import { hostAuthority } from './account-home.js';
+import { accountHome, hostAuthority } from './account-home.js';
 import { readPrivateText } from './private-text.js';
 import { isCanonicalProgram, PROGRAM_NOT_CANONICAL } from './program-path.js';
 
@@ -275,6 +284,41 @@ export function apiKeyCommandCredential(file: () => string = apiKeyCommandFile):
   }));
 }
 
+/** Le dossier où Claude Code garde sa connexion, celui que tout profil srt refuse aux sessions. */
+const loginFolder = (): string => join(accountHome(), '.claude');
+
+/** Le fichier où Claude Code garde sa connexion quand aucun trousseau ne la tient. */
+export const loginFile = (): string => join(loginFolder(), '.credentials.json');
+
+/**
+ * La connexion lue où Claude Code la garde (https://code.claude.com/docs/en/authentication#credential-management, lu le
+ * 23 décembre 2026) : le trousseau sous macOS ; `~/.claude/.credentials.json`, 0600, sous Linux, et sous macOS quand le
+ * trousseau a refusé l'écriture (session SSH, trousseau verrouillé). Le trousseau d'abord, et le fichier quand sa
+ * commande échoue : elle n'existe pas sous Linux. Sans l'un ni l'autre, le refus nomme les deux lieux.
+ */
+function loginFileText(file: string): (failure: Error) => string {
+  return (failure) => {
+    if (!existsSync(file)) throw new Error(`${failure.message}; no ${file}`);
+    const refusal = `LOGIN_FILE_REFUSED: ${file} is not a private file of this account (0600, one link)`;
+    try {
+      return readPrivateText(file, process.getuid!(), refusal);
+    } catch {
+      throw new Error(refusal);
+    }
+  };
+}
+
+/**
+ * Un autre dossier de Claude Code porte une autre connexion, qu'aucun profil ne refuse aux sessions : elle n'est pas
+ * lue, et celle du dossier habituel ne l'est pas à sa place.
+ */
+function refuseOtherLoginFolder(folder: string | undefined): void {
+  if (folder !== undefined && folder !== '' && resolve(folder) !== loginFolder())
+    throw new Error(
+      `CLAUDE_CONFIG_DIR_UNSUPPORTED: ${folder}: only the login of ${loginFolder()} is kept from the sessions; unset it, or set ARCHITECT_OS_CLAUDE_AUTH=api-key`,
+    );
+}
+
 /** Identifiant retenu pour le proxy de l'hôte : son schéma amont et sa source. */
 export interface HostCredential {
   readonly scheme: RelayOptions['scheme'];
@@ -283,7 +327,7 @@ export interface HostCredential {
 
 /**
  * Sélectionne l'identifiant de l'hôte selon `ARCHITECT_OS_CLAUDE_AUTH`, la seule fonction que chaque outil appelle :
- * - absent ou `'oauth'` (défaut) : OAuth du trousseau (`commandCredential`, schéma `'bearer'`) ;
+ * - absent ou `'oauth'` (défaut) : la connexion de Claude Code (`loginFileText`, schéma `'bearer'`) ;
  * - `'api-key'` : la clé que rend la commande du fichier de l'opérateur (`apiKeyCommandCredential`, schéma
  *   `'x-api-key'`) ; l'environnement n'en est jamais une source, et un fichier absent est refusé sans repli ;
  * - toute autre valeur : refus explicite, sans repli.
@@ -293,10 +337,15 @@ export function hostCredential(
   env: Readonly<Record<string, string | undefined>>,
   credentialCommand: readonly string[],
   apiKeyCommand: () => string = apiKeyCommandFile,
+  login: string = loginFile(),
 ): HostCredential {
-  return claudeAuthMode(env) === 'oauth'
-    ? { scheme: 'bearer', source: commandCredential(credentialCommand) }
-    : { scheme: 'x-api-key', source: apiKeyCommandCredential(apiKeyCommand) };
+  if (claudeAuthMode(env) === 'api-key')
+    return { scheme: 'x-api-key', source: apiKeyCommandCredential(apiKeyCommand) };
+  refuseOtherLoginFolder(env['CLAUDE_CONFIG_DIR']);
+  return {
+    scheme: 'bearer',
+    source: commandCredential(credentialCommand, undefined, undefined, loginFileText(login)),
+  };
 }
 
 /**

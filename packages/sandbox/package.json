@@ -71,6 +71,10 @@
     "./measure": {
       "types": "./dist/src/measure.d.ts",
       "default": "./src/measure.ts"
+    },
+    "./port": {
+      "types": "./dist/src/port.d.ts",
+      "default": "./src/port.ts"
     }
   },
   "dependencies": {
