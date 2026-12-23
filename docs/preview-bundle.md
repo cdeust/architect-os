@@ -25,7 +25,7 @@ export ARCHITECT_OS_RUNTIME_ROOT="$(cd "$HOME/.architect-os-runtime" && pwd -P)"
   docs/examples/first-plan/policy.json
 ```
 
-If you configured a nondefault runtime, export the path printed by the installer. The standard disk-space floors and admission checks remain in effect. Only a verified Node binary at the fixed path inside the trusted release is used. A missing, modified, linked or wrong-platform bundled Node is refused rather than silently falling back. The original system Node path for a source checkout is unchanged.
+If you configured a nondefault runtime, export the path printed by the installer. The standard admission checks remain in effect. Only a verified Node binary at the fixed path inside the trusted release is used. A missing, modified, linked or wrong-platform bundled Node is refused rather than silently falling back. The original system Node path for a source checkout is unchanged.
 
 To remove this candidate, delete the extracted program directory. The private runtime is separate; keep it if you want to preserve receipts and caches or reuse it with a later version. Update by verifying and extracting into a new directory rather than replacing installed files in place.
 
