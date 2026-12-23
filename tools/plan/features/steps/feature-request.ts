@@ -152,7 +152,7 @@ function intakeWith(this: object, variant: string) {
       reviewer: account,
     },
     buildLimit: 31,
-    reviewLimit: variant === 'invalid limits' ? 10000 : 32,
+    reviewLimit: variant === 'invalid limits' ? 0 : 32,
     target: join(root, 'target.json'),
     worktree: join(root, 'worktree'),
   };
