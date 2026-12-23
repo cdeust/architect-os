@@ -48,9 +48,10 @@ export function freshInputsMax(): number {
 }
 
 /**
- * La sortie structurée d'une session qui invente : au plus une page d'entrées (`freshInputsMax`), chacune ce qu'elle vise (`target`, un fichier du
- * worktree), l'entrée (`input` : le titre et les steps d'un scénario, écrits avec les steps qui existent déjà) et le
- * comportement attendu selon le brief (`expected`) ; et ce qu'elle n'a pas pu exprimer (`open`).
+ * La sortie structurée d'une session qui invente : au plus une page d'entrées (`freshInputsMax`), chacune ce qu'elle
+ * vise (`target`, un fichier du worktree), l'entrée (`input` : le titre et les steps d'un scénario, écrits avec les
+ * steps qui existent déjà) et le comportement attendu selon le brief (`expected`) ; et ce qu'elle n'a pas pu exprimer
+ * (`open`).
  */
 export const freshInputsSchema = () =>
   z.strictObject({
@@ -117,7 +118,10 @@ export function receiveFreshInputs(
   return parsed.data;
 }
 
-/** Les entrées reçues, puis celles d'une page de plus ; une entrée déjà reçue, même cible et mêmes steps, n'y est qu'une fois. */
+/**
+ * Les entrées reçues, puis celles d'une page de plus ; une entrée déjà reçue, même cible et mêmes steps, n'y est qu'une
+ * fois.
+ */
 export function addFreshInputs(received: FreshInputs, page: FreshInputs): FreshInputs {
   const keyOf = ({ target, input }: FreshInput) => JSON.stringify([target, input.steps]);
   const inputs = new Map([...received.inputs, ...page.inputs].reverse().map((one) => [keyOf(one), one]));

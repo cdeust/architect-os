@@ -99,8 +99,8 @@ export class MutantWork {
   }
 
   /**
-   * The first look at each of `mutants`, in order, until `limitMs` have passed. A mutant it does not reach has no finding and
-   * goes whole to the units: a lane slower than its estimate leaves work, it does not grow.
+   * The first look at each of `mutants`, in order, until `limitMs` have passed. A mutant it does not reach has no
+   * finding and goes whole to the units: a lane slower than its estimate leaves work, it does not grow.
    */
   async looks(mutants: readonly PlannedMutant[], limitMs: number): Promise<Findings> {
     const found = new Map<string, Finding>();

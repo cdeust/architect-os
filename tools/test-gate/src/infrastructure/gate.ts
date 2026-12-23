@@ -159,7 +159,8 @@ export interface GateRun {
 /**
  * `test-gate plan|check [--job <name>]`, `test-gate first-run`, `test-gate mutants` or `test-gate debt [realign]` run in
  * `run.root`, the process argv as given by Node.
- * Returns the exit code: 0 green (or a file written), 1 red or unusable input. Never throws on a bad input: it is reported and red.
+ * Returns the exit code: 0 green (or a file written), 1 red or unusable input. Never throws on a bad input: it is
+ * reported and red.
  */
 export async function runGate(argv: readonly string[], run: GateRun): Promise<number> {
   const { root, env, out, workspace = new Workspace(root), receipt } = run;

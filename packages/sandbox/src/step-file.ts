@@ -9,7 +9,10 @@ export type CodexModel = z.infer<typeof codexModelSchema>;
 // Les schémas sont construits dans des fonctions : un littéral au niveau du module ferait rejouer toute la suite
 // pour chacun de ses mutants (Stryker).
 
-/** Un nombre que l'opérateur choisit, de sessions, de rejeux ou de secondes (`timer.ts`) : au moins 1, sans plafond de l'hôte. */
+/**
+ * Un nombre que l'opérateur choisit, de sessions, de rejeux ou de secondes (`timer.ts`) : au moins 1, sans plafond de
+ * l'hôte.
+ */
 const positive = () => z.number().int().min(1);
 
 const sessionSchema = () =>
@@ -79,12 +82,13 @@ export const checksSchema = () =>
 
 /**
  * Les entrées inventées (docs/design/orchestration-fable-5-2.md, §4) : allumées ou non (`enabled`), le nombre d'entrées
- * demandé (`count`, au moins 1), les sessions neuves qui les inventent (modèle, effort, limite) et l'exécuteur fixe que l'hôte
- * joue sous le profil `checker` pour chacune (`runner` : un argv, auquel l'hôte ajoute le chemin du scénario qu'il a
- * écrit, et sa limite), et, facultatif, le validateur (`validate`, de même forme, par exemple la répétition à sec et
- * stricte de l'exécuteur) que l'hôte joue avant lui sur chaque entrée : une entrée qu'il refuse est `invalid`, une
- * faute de la session et non du code. `runnerFiles` nomme les fichiers de configuration de l'exécuteur (au moins un) que
- * l'hôte lit au départ de l'étape, avant toute session : si la construction en change un, aucune entrée n'est jouée. Absentes, l'étape n'en a pas : les dossiers d'avant restent rejouables.
+ * demandé (`count`, au moins 1), les sessions neuves qui les inventent (modèle, effort, limite) et l'exécuteur fixe que
+ * l'hôte joue sous le profil `checker` pour chacune (`runner` : un argv, auquel l'hôte ajoute le chemin du scénario
+ * qu'il a écrit, et sa limite), et, facultatif, le validateur (`validate`, de même forme, par exemple la répétition à
+ * sec et stricte de l'exécuteur) que l'hôte joue avant lui sur chaque entrée : une entrée qu'il refuse est `invalid`,
+ * une faute de la session et non du code. `runnerFiles` nomme les fichiers de configuration de l'exécuteur (au moins
+ * un) que l'hôte lit au départ de l'étape, avant toute session : si la construction en change un, aucune entrée n'est
+ * jouée. Absentes, l'étape n'en a pas : les dossiers d'avant restent rejouables.
  */
 const commandSchema = () =>
   z.strictObject({
@@ -138,8 +142,8 @@ const stepPolicySchema = () =>
       .min(1)
       .optional(),
     // Le rejeu des scénarios que citent les constats de correction (O.3d) : l'argv du lanceur, auquel l'hôte ajoute le
-    // seul argument `fichier:ligne`, la limite d'un rejeu et le nombre de scénarios que l'hôte rejoue par revue : au-delà, les constats
-    // sont gardés et ceux que l'hôte n'a pas rejoués sont comptés dans l'enregistrement.
+    // seul argument `fichier:ligne`, la limite d'un rejeu et le nombre de scénarios que l'hôte rejoue par revue :
+    // au-delà, les constats sont gardés et ceux que l'hôte n'a pas rejoués sont comptés dans l'enregistrement.
     replay: z
       .strictObject({
         command: z.array(argumentSchema()).min(1),

@@ -138,7 +138,10 @@ function evidenceCommand(checkout: Checkout, plan: NamedPlan): number {
   return 0;
 }
 
-/** `lane <n>`: the first look at each mutant of the lane, until the lane has held what the slowest runner makes of its share. */
+/**
+ * `lane <n>`: the first look at each mutant of the lane, until the lane has held what the slowest runner makes of its
+ * share.
+ */
 async function laneCommand(checkout: Checkout, known: Known, lane: number): Promise<number> {
   const { lanes } = known.plan.jobs;
   if (lane > lanes) throw new Error(`premier regard : lot ${lane} sur ${lanes}`);

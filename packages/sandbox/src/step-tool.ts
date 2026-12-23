@@ -202,7 +202,10 @@ export interface StepDependencies {
   readonly folderArguments: readonly string[];
   /** Le contenu d'un fichier, `undefined` s'il manque. */
   readonly readFile: (path: string) => string | undefined;
-  /** Le texte entier d'un fichier du worktree où l'étape tourne, `undefined` s'il n'en est pas un (fichier ordinaire dans ce worktree). */
+  /**
+   * Le texte entier d'un fichier du worktree où l'étape tourne, `undefined` s'il n'en est pas un (fichier ordinaire
+   * dans ce worktree).
+   */
   readonly readSource: (path: string) => string | undefined;
   /**
    * Les fichiers du worktree où l'étape tourne, tels qu'une citation les lit (`worktreeFiles`) : `file` donne le chemin,
@@ -446,8 +449,9 @@ const playedPageSchema = (): z.ZodType<PlayedPage> =>
   });
 
 /**
- * Joue une session et garde son flux brut, ou rend celle qu'un lancement d'avant une pause a finie. `page` est son rang quand l'hôte en ouvre plusieurs pour un même travail
- * (`scout`, `inventedInputs`) : la première écrit `<rôle>.stream.jsonl`, la deuxième `<rôle>.2.stream.jsonl`.
+ * Joue une session et garde son flux brut, ou rend celle qu'un lancement d'avant une pause a finie. `page` est son rang
+ * quand l'hôte en ouvre plusieurs pour un même travail (`scout`, `inventedInputs`) : la première écrit
+ * `<rôle>.stream.jsonl`, la deuxième `<rôle>.2.stream.jsonl`.
  */
 async function play(
   deps: StepDependencies,
@@ -890,9 +894,9 @@ function factsOf(session: PlayedSession): ReturnType<typeof parseFacts> | string
  * Un éclaireur : ses faits, que l'hôte vérifie en lisant les fichiers. Une session rend au plus une page de faits
  * (`fullFacts`) : tant qu'elle est pleine, l'hôte en ouvre une autre, qui reçoit la place de chaque fait déjà donné.
  * `limitSeconds` de `step.json` vaut pour l'éclaireur entier, quel que soit le nombre de ses sessions : chacune reçoit
- * ce que les autres en ont laissé, qu'une pause les sépare ou non, et une page qui n'ajoute aucun fait vérifié est la dernière. Une première session qui n'a pas abouti,
- * arrêtée à sa limite, sans sortie structurée ou à la sortie refusée par le schéma ne donne aucun fait ; une suivante
- * laisse ceux d'avant, et la réponse est dite incomplète.
+ * ce que les autres en ont laissé, qu'une pause les sépare ou non, et une page qui n'ajoute aucun fait vérifié est la
+ * dernière. Une première session qui n'a pas abouti, arrêtée à sa limite, sans sortie structurée ou à la sortie refusée
+ * par le schéma ne donne aucun fait ; une suivante laisse ceux d'avant, et la réponse est dite incomplète.
  */
 async function scout(
   deps: StepDependencies,
@@ -1098,7 +1102,8 @@ function readPolicy(deps: StepDependencies, step: StepFile): ReviewPolicy | unde
 /**
  * Le brief de la construction, les erreurs de sa phase, les skills de la cible lues à sa destination, puis les faits
  * vérifiés, avec les éclaireurs dont la réponse n'est pas finie, et, quand une pause a coupé une session de cette
- * construction (`cut`), que son travail est là. Sans skill, le brief est celui d'avant elles, octet pour octet (le rejeu d'un spécimen n'en donne pas).
+ * construction (`cut`), que son travail est là. Sans skill, le brief est celui d'avant elles, octet pour octet (le
+ * rejeu d'un spécimen n'en donne pas).
  */
 export const buildBrief = (
   brief: string,
@@ -1827,7 +1832,8 @@ export function readStepFolderFile(path: string): string | undefined {
 
 /**
  * La lecture d'un fichier de configuration de l'exécuteur (`freshInputs.runnerFiles`) : un fichier ordinaire du
- * worktree, sans suivre aucun lien symbolique ni dans le chemin ni dans ses dossiers parents, de la taille d'un fichier que le dépôt peut porter au plus (`STEP_ARTIFACT_MAX_BYTES`).
+ * worktree, sans suivre aucun lien symbolique ni dans le chemin ni dans ses dossiers parents, de la taille d'un fichier
+ * que le dépôt peut porter au plus (`STEP_ARTIFACT_MAX_BYTES`).
  */
 function runnerFileReader(cwd: string): (path: string) => string | undefined {
   return (path) => {

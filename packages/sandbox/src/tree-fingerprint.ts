@@ -35,10 +35,10 @@ function hash(): RegExp {
 }
 
 /**
- * Un appel git de l'hôte dans `worktree`, arrêté à `timeoutMs` quand l'appelant en donne une : celui de l'empreinte, celui du commit d'une passe
- * (pass-repository.ts) et celui de la lecture du commit `HEAD` (committed-tree.ts), qui n'ont pas d'autre lanceur. Il
- * échoue (message fixe, `<what> a échoué : git <appel>`, qui ne porte rien de ce que git a imprimé) s'il sort
- * autrement que par 0 (ne pas démarrer ou dépasser sa borne n'est pas sortir par 0).
+ * Un appel git de l'hôte dans `worktree`, arrêté à `timeoutMs` quand l'appelant en donne une : celui de l'empreinte,
+ * celui du commit d'une passe (pass-repository.ts) et celui de la lecture du commit `HEAD` (committed-tree.ts), qui
+ * n'ont pas d'autre lanceur. Il échoue (message fixe, `<what> a échoué : git <appel>`, qui ne porte rien de ce que git
+ * a imprimé) s'il sort autrement que par 0 (ne pas démarrer ou dépasser sa borne n'est pas sortir par 0).
  */
 export function hostGit(
   what: string,

@@ -2,8 +2,8 @@
 // dossier publié d'une étape refusée (`steps/<nom>/`) et ce que l'hôte a gardé de ses verdicts et de ses contrôles,
 // l'entrée de la passe suivante : le brief approuvé tel quel, suivi de ce qui a refusé cette passe, et la même politique
 // avec le numéro de passe. La suite s'arrête quand une passe ne fait pas mieux que la meilleure d'avant (`advances`,
-// refusal-items.ts, journal §427), ou à la limite que l'opérateur a mise dans `step.json`. Ni fichier ni processus : `read`, `verdict`, `check` et `claims` donnent
-// les textes et les valeurs.
+// refusal-items.ts, journal §427), ou à la limite que l'opérateur a mise dans `step.json`. Ni fichier ni processus :
+// `read`, `verdict`, `check` et `claims` donnent les textes et les valeurs.
 import { z } from 'zod';
 import { claimLine, parseClaims, type GivenClaim } from './build-claims.js';
 import { findWrittenCredential } from './credential-shapes.js';

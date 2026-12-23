@@ -19,7 +19,10 @@ export function endOf(read: string, forms: readonly string[]): string {
   return read.slice(-forms.reduce((longest, form) => Math.max(longest, form.length), 1));
 }
 
-/** Those of `forms` that `pieces`, one after the other, hold: one pass, that keeps the last piece and the end of the one before. */
+/**
+ * Those of `forms` that `pieces`, one after the other, hold: one pass, that keeps the last piece and the end of the one
+ * before.
+ */
 function heldBy(pieces: Iterable<string>, forms: readonly string[]): Set<string> {
   const sought = new Set(forms);
   const held = new Set<string>();

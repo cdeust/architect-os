@@ -103,7 +103,10 @@ export interface MutationJudgement {
 const RED = new Set(['Survived', 'NoCoverage', 'Pending']);
 /** The red statuses the mutation debt registry can accept; Pending is always red. */
 const DEBT = new Set(['Survived', 'NoCoverage']);
-/** A mutant that could not be compiled has no verdict. RuntimeError is a detection: its runs broke, the original's did not. */
+/**
+ * A mutant that could not be compiled has no verdict. RuntimeError is a detection: its runs broke, the original's did
+ * not.
+ */
 const INVALID = new Set(['CompileError']);
 const DIRECTIVE = 'Stryker disable';
 const NEXT_LINE = `// ${DIRECTIVE} next-line `;

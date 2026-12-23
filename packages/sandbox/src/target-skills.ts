@@ -25,8 +25,8 @@ export class TargetSkillRefusal extends Error {}
 /**
  * Les skills que la cible déclare, lues au commit de sa destination. Une destination que le dépôt ne tient pas, un nom
  * hors de la forme fermée, une skill absente du commit, une entrée qui n'est pas un fichier ordinaire, plus
- * grande que ce qu'un dépôt tient, qui n'est pas de l'UTF-8 ou qui porte une forme de secret refusent l'étape par leur nom : la cible a dit
- * qu'elles existaient, une skill qu'on ne lit pas n'est pas une skill absente.
+ * grande que ce qu'un dépôt tient, qui n'est pas de l'UTF-8 ou qui porte une forme de secret refusent l'étape par leur
+ * nom : la cible a dit qu'elles existaient, une skill qu'on ne lit pas n'est pas une skill absente.
  */
 export function readTargetSkills(tree: DestinationTree, declared: readonly string[] | 'none'): TargetSkills {
   if (declared === 'none') return 'none';

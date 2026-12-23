@@ -72,8 +72,8 @@ export class MutantJudge {
   }
 
   /**
-   * One scenario of the part: on the original, then on the mutant within three times what the original took. Undefined when it
-   * does not pass alone on the original: it says nothing of the mutant.
+   * One scenario of the part: on the original, then on the mutant within three times what the original took. Undefined
+   * when it does not pass alone on the original: it says nothing of the mutant.
    */
   private async alone(trial: Trial, one: readonly string[], limit: number): Promise<Finding | undefined> {
     const control = await this.control(trial, one, limit);

@@ -46,8 +46,9 @@ export function destinationCommit(tree: DestinationTree): string | undefined {
 
 /**
  * Le texte d'une entrée de l'arbre de la destination, ou la raison de ne pas le donner : une entrée qui n'est pas un
- * fichier ordinaire, plus grande que ce qu'un dépôt tient, qui n'est pas de l'UTF-8 strict ou qui porte une forme de secret (le
- * texte entre dans un brief que le port de l'état garde : refusé ici, avant toute session). `detail` nomme la forme.
+ * fichier ordinaire, plus grande que ce qu'un dépôt tient, qui n'est pas de l'UTF-8 strict ou qui porte une forme de
+ * secret (le texte entre dans un brief que le port de l'état garde : refusé ici, avant toute session). `detail` nomme
+ * la forme.
  */
 export function destinationText(entry: PolicyEntry): { text: string } | { refused: string; detail?: string } {
   if (!entry.regular) return { refused: 'NOT_A_FILE' };
