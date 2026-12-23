@@ -18,6 +18,7 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | .github/claude-scan/report.py               |
       | .github/claude/admit.py                     |
       | .github/claude/decisions.py                 |
+      | .github/workflows/codebase-scan-part.yml    |
       | .github/workflows/gate-proof.yml            |
       | .github/workflows/gate-run.yml              |
       | .github/workflows/pipeline-after-merge.yml  |
