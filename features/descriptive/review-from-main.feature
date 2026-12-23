@@ -12,7 +12,8 @@ Feature: the Claude reviews run from the files of the default branch
     which GitHub gives to a job of main alone, named once by each of the ten model jobs and by no other. The main-only delivery environment grants
     each publisher a token for one repository. Only the witness may request write access to contents.
     The key of the App that posts the check of the verdict (journal §407) is named once, by the pinned action that
-    mints its token, in the job verdict of pipeline-after-merge.yml: a file workflow_run alone starts, in the
+    mints its token, in the job verdict of pipeline-after-merge.yml: a file that workflow_run starts, or a dispatch of
+    main with the number of a run (§430), in the
     environment that holds the key, with no write of GITHUB_TOKEN and nothing on disk but the commit of main GitHub
     serves the file from; any other place or shape of that key is refused.
     The reviews and the loop (§350) each require workflow_run. The control bands (§406) start from their schedule or
@@ -52,7 +53,7 @@ Feature: the Claude reviews run from the files of the default branch
       | stage-delivery.yml         | workflow_call                   |
       | build-delivery.yml         | workflow_call                   |
       | loop-stage.yml             | workflow_run                    |
-      | pipeline-after-merge.yml   | workflow_run                    |
+      | pipeline-after-merge.yml   | workflow_dispatch workflow_run  |
       | pull-request-delivery.yml  | workflow_call workflow_dispatch |
 
   Scenario: the drawing of the credentials is held to the jobs that receive the subscription
@@ -307,23 +308,27 @@ Feature: the Claude reviews run from the files of the default branch
       | claude-review.yml          | that exchanges under the rule of the bot                |
       | pipeline-after-merge.yml   | started by a pull request event too                     |
       | pipeline-after-merge.yml   | started by a review of a pull request too               |
-      | pipeline-after-merge.yml   | started by hand too                                     |
+      | pipeline-after-merge.yml   | started by pull_request_target                                                |
+      | pipeline-after-merge.yml   | whose run by hand decides on any branch                                       |
+      | pipeline-after-merge.yml   | whose run by hand is known by the event alone, on a second path               |
+      | pipeline-after-merge.yml   | whose run by hand takes another input                                         |
+      | pipeline-after-merge.yml   | whose job of a merge needs no decision                                        |
       | pipeline-after-merge.yml   | whose job with the key of the verdict names no environment |
       | pipeline-after-merge.yml   | whose job with the key of the verdict may write checks itself |
       | pipeline-after-merge.yml   | whose job with the key of the verdict holds every permission |
       | pipeline-after-merge.yml   | whose job with the key of the verdict checks out the head of the pull request |
-      | pipeline-after-merge.yml   | whose job with the key of the verdict names no commit to check out |
-      | pipeline-after-merge.yml   | whose job with the key of the verdict leaves the credential of its checkout |
-      | pipeline-after-merge.yml   | whose job with the key of the verdict installs packages |
-      | pipeline-after-merge.yml   | that gives the key of the verdict to the action at a tag |
-      | pipeline-after-merge.yml   | that asks for every permission of the App of the verdict |
-      | pipeline-after-merge.yml   | that gives the key of the verdict to the program too    |
-      | pipeline-after-merge.yml   | that gives the key of the verdict to the program instead |
-      | pipeline-after-merge.yml   | whose resolver names an environment                     |
-      | pipeline-after-merge.yml   | that asks for the delivery key elsewhere                |
-      | pipeline-after-merge.yml   | that checks out the default branch by its name          |
-      | claude-review.yml          | that asks for the key of the verdict elsewhere          |
-      | owner-approval.yml         | that asks for the key of the verdict elsewhere          |
+      | pipeline-after-merge.yml   | whose job with the key of the verdict names no commit to check out            |
+      | pipeline-after-merge.yml   | whose job with the key of the verdict leaves the credential of its checkout   |
+      | pipeline-after-merge.yml   | whose job with the key of the verdict installs packages                       |
+      | pipeline-after-merge.yml   | that gives the key of the verdict to the action at a tag                      |
+      | pipeline-after-merge.yml   | that asks for every permission of the App of the verdict                      |
+      | pipeline-after-merge.yml   | that gives the key of the verdict to the program too                          |
+      | pipeline-after-merge.yml   | that gives the key of the verdict to the program instead                      |
+      | pipeline-after-merge.yml   | whose resolver names an environment                                           |
+      | pipeline-after-merge.yml   | that asks for the delivery key elsewhere                                      |
+      | pipeline-after-merge.yml   | that checks out the default branch by its name                                |
+      | claude-review.yml          | that asks for the key of the verdict elsewhere                                |
+      | owner-approval.yml         | that asks for the key of the verdict elsewhere                                |
 
   Scenario: the request is the one file of the reviews that GitHub takes from the pull request, and it holds nothing
     Then the request of the reviews holds no permission, no secret, no checkout and no action, and both reviews wait for it alone

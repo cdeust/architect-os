@@ -1,7 +1,8 @@
 """What decides at a commit, and what would decide after a merge (docs/design/journal/430.md).
 
-  surface.py merged <head>   merges the commit <head> into main as it is now, in a repository of its own, and gives the
-                             step the surface of main, and that of the merge, empty when the two conflict
+  surface.py merged <head> <run>   merges the commit <head> into main as it is now, in a repository of its own, and gives
+                                   the step the surface of main, that of the merge, empty when the two conflict, and that
+                                   of the commit of main that the run of this step takes its files from
 
 rattle/surface.json lists the files and the folders that turn a fact into a decision: the programs, their tables, what
 reads them, what asks them, and the workflows that call the proof and that merge. The surface of a commit is what git says
@@ -51,8 +52,8 @@ def canonical(value: object) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"))
 
 
-def merged(head: str) -> dict[str, str]:
-    """The surface of main as it is now, and that of the merge of `head` into it."""
+def merged(head: str, run: str) -> dict[str, str]:
+    """The surface of main as it is now, that of the merge of `head` into it, and that of the commit `run` of main."""
     remote = f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}"
     # The token is in the environment of git alone: no argument and no file has it.
     basic = base64.b64encode(f"x-access-token:{os.environ['GH_TOKEN']}".encode()).decode()
@@ -73,13 +74,14 @@ def merged(head: str) -> dict[str, str]:
         return {
             "main_surface": canonical(surface_of(folder, "main")),
             "merged_surface": "" if tree is None else canonical(surface_of(folder, tree.strip())),
+            "run_surface": canonical(surface_of(folder, run)),
         }
 
 
 if __name__ == "__main__":
     match sys.argv[1:]:
-        case ["merged", head]:
-            given = merged(head)
+        case ["merged", head, run]:
+            given = merged(head, run)
             with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
                 output.writelines(f"{name}={value}\n" for name, value in given.items())
         case _:

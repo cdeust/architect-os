@@ -8,6 +8,10 @@ export class PostMergeError extends Error {}
 /** An answer whose form the program does not read: a field of something that is not an object, a missing key. */
 export class ShapeError extends Error {}
 
+/** What an adapter of `Decide` says of a question that no line of its decisions answers: a failure, never an answer. */
+export const unanswered = (decision: string, facts: Readonly<Record<string, boolean>>): ShapeError =>
+  new ShapeError(`no table answers ${decision}: ${[...Object.keys(facts), 'answer'].join(' ')}`);
+
 /** The refusal `message` unless `condition` holds. */
 export function demand(condition: boolean, message: string): asserts condition {
   if (!condition) throw new PostMergeError(message);

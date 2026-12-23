@@ -66,13 +66,19 @@ jobs:
       attempt: ${{ steps.name.outputs.attempt || (steps.proof.outcome == 'success' && github.run_attempt) || '' }}
       proved: ${{ steps.proof.outcome == 'success' }}
     steps:
+      # source: docs.github.com, "Contexts reference", job context: the commit of the file that defines this job. Without
+      # it the second checkout would be that of the event, and the commit that is judged would judge itself.
+      - name: Refuse a run that does not say which commit this file is of
+        env:
+          JUDGE: ${{ job.workflow_sha }}
+        run: printf '%s' "$JUDGE" | grep -Eqx '[0-9a-f]{40}'
+
       - name: Checkout the commit that is judged
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           path: judged
           persist-credentials: false
 
-      # source: docs.github.com, "Contexts reference", job context: the commit of the file that defines this job.
       - name: Checkout the files that judge it
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:

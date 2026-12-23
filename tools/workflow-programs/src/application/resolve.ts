@@ -71,11 +71,33 @@ const LATE: ReadonlyMap<unknown, (run: Fields, repository: string) => string> = 
   [APPROVAL_EVENT, headOfNotice],
 ]);
 
+/** The number of a run, as the input of a dispatch gives it: a text. */
+const RUN = /^[1-9][0-9]*$/;
+
 /** The notice of a block: the job verdict posts its failure, and nothing merges. */
 export const BLOCKED = 'merge held: Claude review verdict is block';
 
 /** What waits: the review, the gate or the approval of this head is not there yet, or a newer head has its own run. */
 export const RESOLVE_WAITING = ['merge held:', ADVANCED] as const;
+
+/**
+ * The run that woke the resolver. The event carries it, or names it: the job merge that finds main with other decisions
+ * than its own starts a new run of the file with the number of the run that woke it, and a person can do the same
+ * (docs/design/journal/430.md). What GitHub says of that run now is read then as the event is, and refused by the same rules.
+ */
+async function sourceOf(event: unknown, { forge, repository }: Resolver): Promise<Fields> {
+  const inputs = get(event, 'inputs');
+  if (inputs === undefined) {
+    const source = get(event, 'workflow_run');
+    demand(isRecord(source), 'missing workflow_run');
+    return source;
+  }
+  const id = get(inputs, 'run');
+  demand(typeof id === 'string' && RUN.test(id), 'invalid source run ID');
+  const source = await forge.request('GET', `/repos/${repository}/actions/runs/${id}`);
+  demand(isRecord(source) && String(get(source, 'id')) === id, 'source run identity changed');
+  return source;
+}
 
 /**
  * The head of the completed run that woke the resolver, read without the gate run of that head. A gate run of a pull
@@ -88,8 +110,7 @@ export const RESOLVE_WAITING = ['merge held:', ADVANCED] as const;
 async function wokenHead(event: unknown, context: Resolver): Promise<Woken> {
   const { forge, repository } = context;
   demand(repositoryName(event, 'repository') === repository, 'event repository differs');
-  const source = get(event, 'workflow_run');
-  demand(isRecord(source), 'missing workflow_run');
+  const source = await sourceOf(event, context);
   // By the event that started the run, never by its `name`, which is the `run-name` of its file where it has one.
   const headOf = LATE.get(get(source, 'event'));
   if (headOf === undefined) {

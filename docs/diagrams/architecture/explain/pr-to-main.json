@@ -203,6 +203,13 @@
                 "name": "merge"
               },
               "to": "merges that commit alone, if its proof still holds on main"
+            },
+            {
+              "job": {
+                "workflow": ".github/workflows/pipeline-after-merge.yml",
+                "name": "decide-again"
+              },
+              "to": "starts over when the rules changed on main meanwhile"
             }
           ]
         }

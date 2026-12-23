@@ -25,9 +25,15 @@ const MERGED_MEANWHILE = 'PR merged since the decision';
 /** A merge that would give main decisions that no run proved together: the next gate run of the branch proves them. */
 export const UNPROVED =
   'merge held: with main as it is now, what decides (rattle/surface.json) is neither what the gate of this head proved ' +
-  'nor what main has; merge main into its branch, and its gate proves both together';
+  'nor what main has; merge main into its branch: the gate of that new head proves both together, and with its review ' +
+  'and its approval it merges';
 
 export const CONFLICT = 'merge held: this head conflicts with main as it is now; merge main into its branch';
+
+/** A merge whose turn came after another one changed what decides: nothing that this run decided is taken. */
+export const OUTDATED =
+  'merge held: what decides (rattle/surface.json) changed on main since this run decided; a new run decides with what ' +
+  'main has now';
 
 /** What waits: a draft, decisions that no run proved with those of main, a conflict, an approval withdrawn, a moved head, a merge made meanwhile; another run brings what is missing. */
 export const MERGE_WAITING = ['merge held:', ADVANCED, MERGED_MEANWHILE] as const;
@@ -58,7 +64,8 @@ function mergedBefore(
 ): Readonly<Record<string, string>> {
   demand(
     get(pr, 'merged') === true,
-    'a re-run posts no check and merges nothing: approve the head again, or complete its gate or its review again',
+    'a re-run posts no check and merges nothing: start pipeline-after-merge.yml on main with the number of the run that ' +
+      'woke it, or approve the head again',
   );
   prIdentity(pr, repository, head);
   return {
@@ -70,13 +77,21 @@ function mergedBefore(
 }
 
 /**
- * What git makes of the head and of main as it is now takes the decisions that the gate proved, or those that main has
- * already (`proved_is_judged_or_main`, rattle/gate_admission/proofs/Properties.antt). The step before this one makes it.
+ * Whether the files this run decided with are still those of main, which one with other files has to decide again when they
+ * are not (`not_current_is_outdated`, rattle/gate_admission/proofs/Properties.antt). When they are, what git makes of the
+ * head and of main as it is now takes the decisions that the gate proved, or those that main has already
+ * (`proved_is_judged_or_main`), or nothing merges. The step before this one reads main and makes the merge.
  */
-function demandProved(environment: Environment, decide: Decide): void {
-  const { proved, main, merged } = surfacesOf(environment);
+function isOutdated(environment: Environment, decide: Decide): boolean {
+  const { run, proved, main, merged } = surfacesOf(environment);
   demand(merged !== '', CONFLICT);
-  demand(decide('merge', { is_judged: merged === proved, is_mains: merged === main }) === 'proved', UNPROVED);
+  const answer = decide('merge', {
+    is_current: run === main,
+    is_judged: merged === proved,
+    is_mains: merged === main,
+  });
+  demand(answer !== 'stale', UNPROVED);
+  return answer !== 'proved';
 }
 
 export async function merge(
@@ -102,7 +117,7 @@ export async function merge(
   demand(get(pr, 'merged') !== true, MERGED_MEANWHILE);
   prIdentity(pr, repository, head);
   await admitMerge(pr, head, forge, repository);
-  demandProved(environment, decide);
+  if (isOutdated(environment, decide)) return { again: 'true', reason: OUTDATED };
   // The last read before the PUT: nothing between it and the PUT but this process. The review is read after the
   // approval, since the ruleset of main checks the approval again at the PUT and nothing there checks the review.
   const latest = await latestReview(forge, head, repository);

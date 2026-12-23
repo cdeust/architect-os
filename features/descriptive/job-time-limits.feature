@@ -47,6 +47,7 @@ Feature: the time a job of the CI may take finds a hang, and never holds back wo
       | oncall                 | learn          | none yet         |
       | owner-approval         | notice         | 0.1              |
       | pipeline-after-merge   | close-issues   | 0.1              |
+      | pipeline-after-merge   | decide-again   | none yet         |
       | pipeline-after-merge   | merge          | 0.3              |
       | pipeline-after-merge   | resolve        | 0.5              |
       | pipeline-after-merge   | test           | 0.1              |

@@ -7,11 +7,11 @@
 # script checks the grammar, the setting and the host Node, runs the admission (tools/runtime/src/cli.ts) with plain
 # Node, from source, in a clean environment and without stdin, makes and holds the owner of the run, then sets the
 # closed list of locations below and replaces itself with PROGRAM: cwd, argv, stdin, the streams and the exit status are PROGRAM's. Everything it and
-# PROGRAM create is private to the account (umask 077).
+# PROGRAM create is private to the account (umask 077), and the modes bind both, whoever starts them.
 #
-# PROGRAM is a word that does not begin with `-`. Refusals come in a fixed order: the grammar (USAGE), the setting
-# (RUNTIME_ROOT_REQUIRED), the host Node (RUNTIME_NODE_MISSING, RUNTIME_NODE_UNSUPPORTED), then the admission
-# (tools/runtime/src/domain/refusal.ts holds the list in that order).
+# PROGRAM is a word that does not begin with `-`. Refusals come in a fixed order: the grammar (USAGE), the account
+# (RUNTIME_ACCOUNT_UNBOUND), the setting (RUNTIME_ROOT_REQUIRED), the host Node (RUNTIME_NODE_MISSING,
+# RUNTIME_NODE_UNSUPPORTED), then the admission (tools/runtime/src/domain/refusal.ts holds the list in that order).
 #
 # Exit codes before PROGRAM: 2 with `aos: <CODE>` on stderr (a usage or admission refusal), 3 with
 # `aos: RUNTIME_UNEXPECTED`, once (an unexpected failure); 126 and 127 when PROGRAM cannot be executed or found.
@@ -20,7 +20,8 @@
 # tools/runtime/node-locations (where an installer or the runner puts Node) that holds an executable `node`, which
 # must report the version of .nvmrc. A packaged release instead selects its exact digest-pinned binary,
 # prepended to PATH only in that release. It runs admission and the listing of npm settings below. Other programs
-# are started by absolute path: /usr/bin/env, /bin/sh, /usr/bin/mkfifo and /bin/mv, on macOS and on Linux. PROGRAM is looked up in the caller's
+# are started by absolute path: /usr/bin/env, /bin/sh, /usr/bin/id, /usr/bin/mkfifo and /bin/mv, on macOS and on Linux,
+# and /usr/bin/setpriv (util-linux) for the superuser of Linux. PROGRAM is looked up in the caller's
 # PATH (prefixed by the verified runtime bin directory only in a packaged release).
 set -u
 umask 077
@@ -40,6 +41,21 @@ if [ "$#" -lt 2 ] || [ "$1" != "--" ] || [ -z "$2" ]; then refuse USAGE; fi
 # dash runs a program named `--`. It is refused; such a program is given by a path, `./-c`.
 case $2 in
   -*) refuse USAGE ;;
+esac
+
+# The account. A mode does not bind the superuser: it reads a file of mode 000 and writes in a directory closed to it, so
+# each refusal of the host that rests on a mode would let everything through. tools/runtime/account.sh says whether the
+# modes bind this process. Linux carries the exemption in two capabilities, which are taken away here, from this script
+# and from all that it starts; then it begins again. Nowhere else can it be taken away, and the superuser is refused.
+unbound=dac_override,-dac_read_search
+case $(/bin/sh "${0%/*}/tools/runtime/account.sh" "$(/usr/bin/id -u)" /proc/self/status) in
+  bound) ;;
+  exempt)
+    set -- /usr/bin/setpriv "--inh-caps=-$unbound" "--bounding-set=-$unbound" /bin/sh "$0" "$@"
+    "$1" "$2" "$3" /bin/sh -c : </dev/null 2>/dev/null || refuse RUNTIME_ACCOUNT_UNBOUND
+    exec "$@"
+    ;;
+  *) refuse RUNTIME_ACCOUNT_UNBOUND ;;
 esac
 shift
 root=${ARCHITECT_OS_RUNTIME_ROOT-}
