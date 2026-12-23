@@ -33,6 +33,7 @@ const SCAN_STEP = 'Ask Claude to read the part';
 const PUBLISH = 'Report / Publish / Alerts';
 const UNSENT = 'Unsent';
 const WHOLE = 'Whole';
+const WHOLE_STEP = 'Say that the part was read whole';
 const HOSTED = {
   GITHUB_WORKFLOW_REF: `cdeust/architect-os/.github/workflows/${WORKFLOW}@refs/heads/main`,
   GITHUB_SHA: '0123456789abcdef0123456789abcdef01234567',
@@ -81,7 +82,10 @@ const jobOf =
     completedAt: startedAt,
     steps,
   });
-/** The jobs of a part by what became of it: how its step of the model, the publication and the last word on it ended. */
+/**
+ * The jobs of a part by what became of it: how its step of the model, the publication and the step that says it was read
+ * whole ended. The job of that last step has none when it was lost or stopped.
+ */
 const OUTCOMES: Record<string, { model?: Ended; publication: Ended; unsent?: Ended; whole: Ended }> = {
   finished: { model: 'success', publication: 'success', whole: 'success' },
   again: { model: 'success', publication: 'success', whole: 'skipped' },
@@ -99,6 +103,9 @@ function jobsOf(part: string, outcome: string, at: string, attempt = 1): GateJob
   const { model, publication, unsent = 'skipped', whole } = OUTCOMES[outcome]!;
   const asked = model === undefined ? [] : [{ name: SCAN_STEP, conclusion: model }];
   const answered = [{ name: SCAN_STEP, conclusion: 'success' }];
+  const taken = { name: 'Decide whether the part was read whole', conclusion: 'success' };
+  const said = (conclusion: Ended) => [taken, { name: WHOLE_STEP, conclusion }];
+  const ran = whole === 'success' || whole === 'skipped';
   return [
     // No other job with a step of that name, and no other part, is a scan of this one.
     job('Select', 'success', answered),
@@ -107,9 +114,9 @@ function jobsOf(part: string, outcome: string, at: string, attempt = 1): GateJob
     job(`${part} / ${SCAN}`, model ?? 'failure', [{ name: 'Checkout', conclusion: 'success' }, ...asked]),
     job(`${part} / ${PUBLISH}`, publication, []),
     job(`${part} / ${UNSENT}`, unsent, []),
-    job(`${part} / ${WHOLE}`, whole, []),
+    job(`${part} / ${WHOLE}`, ran ? 'success' : whole, ran ? said(whole) : [taken]),
     job(`another 1 / ${PUBLISH}`, 'success', []),
-    job(`another 1 / ${WHOLE}`, 'success', []),
+    job(`another 1 / ${WHOLE}`, 'success', said('success')),
   ];
 }
 /** One run that read some parts, each of which ended the same way. */

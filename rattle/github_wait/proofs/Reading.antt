@@ -1,0 +1,60 @@
+-- The two callers of GitHub get each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.github_wait.specs use
+    patience, patience_cells, patience_name, patience_of, patience_section, table, wait, wait_cells,
+    wait_name, wait_of, wait_section
+from Rattle.github_wait.types use
+    Answer, Budget, GivesUp, LaterOfBoth, Longer, Never, Patience, Reset, RetryAfter, Shortly, Wait,
+    Waits
+from std.Bool use Bool, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+wait_name_fits : (it : Wait) → is_in_line (wait_name it) ≡ true
+wait_name_fits Never = refl
+wait_name_fits Shortly = refl
+wait_name_fits RetryAfter = refl
+wait_name_fits Reset = refl
+wait_name_fits LaterOfBoth = refl
+wait_name_fits Longer = refl
+
+patience_name_fits : (it : Patience) → is_in_line (patience_name it) ≡ true
+patience_name_fits Waits = refl
+patience_name_fits GivesUp = refl
+
+wait_fits : Fits wait_section
+wait_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      wait_name_fits (wait (wait_of cells)))
+
+patience_fits : Fits patience_section
+patience_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      patience_name_fits (patience (patience_of cells)))
+
+pub reads_wait : (it : Answer)
+    → read wait_section.name (wait_cells it) table
+      ≡ some (wait_name (wait it))
+reads_wait it =
+    reads_back
+      []
+      wait_section
+      [ patience_section ]
+      (wait_cells it)
+      tt
+      wait_fits refl
+
+pub reads_patience : (it : Budget)
+    → read patience_section.name (patience_cells it) table
+      ≡ some (patience_name (patience it))
+reads_patience it =
+    reads_back
+      [ wait_section ]
+      patience_section
+      []
+      (patience_cells it)
+      ((refl, wait_fits), tt)
+      patience_fits refl

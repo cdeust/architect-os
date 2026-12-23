@@ -1,0 +1,205 @@
+//! Whether a call that GitHub did not answer is made again, and after which wait, decided for every combination of
+//! what its answer says.
+//!
+//! source: "Rate limits for the REST API", docs.github.com: a limit is a 403 or a 429. With `retry-after`, no other
+//! request before that many seconds; with `x-ratelimit-remaining: 0`, none before `x-ratelimit-reset`; otherwise at
+//! least one minute, then longer each time.
+//!
+//! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount to: a time that
+//! GitHub names is never passed over, the later of two is the one waited for, and an answer that is no is never asked
+//! again. `main` is proved to write `specs.table` and nothing else. `rattle/tables/github_wait.tsv` is that output:
+//! `tools/watch` and `.github/claude-scan/report.py` read each decision from there (docs/design/journal/430.md).
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// What a call waits for before it is made again.
+#[derive(Clone, Copy)]
+pub enum Wait {
+    /// GitHub answered no, which asking again does not change.
+    Never,
+    /// No answer came, or the server failed.
+    Shortly,
+    RetryAfter,
+    Reset,
+    LaterOfBoth,
+    /// GitHub names no time: a minute, then twice the last wait.
+    Longer,
+}
+
+/// What is done with a wait.
+#[derive(Clone, Copy)]
+pub enum Patience {
+    /// As long as it is, never a part of it.
+    Waits,
+    GivesUp,
+}
+
+/// What came of a call that did not give what it asked for.
+#[derive(Clone, Copy)]
+pub struct Answer {
+    /// GitHub answered at all.
+    answered: bool,
+    /// The status is 500 or more.
+    server_error: bool,
+    /// The status is 403 or 429.
+    limit: bool,
+    /// The status is 429.
+    too_many: bool,
+    /// `retry-after` is there, as a number of seconds.
+    retry_after: bool,
+    /// `x-ratelimit-remaining` is 0, and `x-ratelimit-reset` is there.
+    spent: bool,
+    /// The message names a secondary limit.
+    names_a_limit: bool,
+}
+
+#[total]
+pub fn wait(it: Answer) -> Wait
+    ensures { result ≡ specs.wait it }
+{
+    if !it.answered {
+        return Wait::Shortly;
+    }
+    if it.server_error {
+        return if it.retry_after { Wait::RetryAfter } else { Wait::Shortly };
+    }
+    if !it.limit {
+        return Wait::Never;
+    }
+    if it.retry_after {
+        return if it.spent { Wait::LaterOfBoth } else { Wait::RetryAfter };
+    }
+    if it.spent {
+        return Wait::Reset;
+    }
+    if it.too_many || it.names_a_limit { Wait::Longer } else { Wait::Never }
+}
+
+/// What is known of a wait.
+#[derive(Clone, Copy)]
+pub struct Budget {
+    /// It is not `never`.
+    asked_again: bool,
+    /// All of it ends within the time that the call has, to which the wait for `reset` is added.
+    fits: bool,
+}
+
+#[total]
+pub fn patience(it: Budget) -> Patience
+    ensures { result ≡ specs.patience it }
+{
+    if it.asked_again && it.fits { Patience::Waits } else { Patience::GivesUp }
+}
+
+#[total]
+fn wait_name(it: Wait) -> &'static str
+    ensures { result.now ≡ specs.wait_name it }
+{
+    match it {
+        Wait::Never => "never",
+        Wait::Shortly => "shortly",
+        Wait::RetryAfter => "retry_after",
+        Wait::Reset => "reset",
+        Wait::LaterOfBoth => "later_of_both",
+        Wait::Longer => "longer",
+    }
+}
+
+#[total]
+fn patience_name(it: Patience) -> &'static str
+    ensures { result.now ≡ specs.patience_name it }
+{
+    match it {
+        Patience::Waits => "waits",
+        Patience::GivesUp => "gives_up",
+    }
+}
+
+struct WaitTable;
+
+impl Decision for WaitTable {
+    ghost name = { specs.wait_section.name };
+    ghost title = { specs.wait_section.title };
+    ghost columns = { 7 };
+    ghost answer = { specs.wait_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "wait\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "answered\tserver_error\tlimit\ttoo_many\tretry_after\tspent\tnames_a_limit\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        7
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        wait_name(wait(Answer {
+            answered: cells[0],
+            server_error: cells[1],
+            limit: cells[2],
+            too_many: cells[3],
+            retry_after: cells[4],
+            spent: cells[5],
+            names_a_limit: cells[6],
+        }))
+    }
+}
+
+struct PatienceTable;
+
+impl Decision for PatienceTable {
+    ghost name = { specs.patience_section.name };
+    ghost title = { specs.patience_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.patience_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "patience\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "asked_again\tfits\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        2
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        patience_name(patience(Budget {
+            asked_again: cells[0],
+            fits: cells[1],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<WaitTable>(&mut text);
+    push_table::<PatienceTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

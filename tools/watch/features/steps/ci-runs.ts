@@ -3,9 +3,11 @@ import type { DataTable } from '@cucumber/cucumber';
 import { BandsRefusal } from '../../src/domain/bands.js';
 import type { GateJob, GateRun } from '../../src/domain/gate-runs.js';
 import type { CiRuns } from '../../src/domain/ports.js';
+import { decisionsOf } from '../../src/infrastructure/decision-table.js';
+import { FsFiles } from '../../src/infrastructure/fs-files.js';
 import { GithubCi } from '../../src/infrastructure/github-ci.js';
 import { InMemoryCi, type HeldRun } from '../../src/infrastructure/in-memory-ci.js';
-import { Given, Then, When, type Request } from './support.js';
+import { Given, REPOSITORY, Then, When, type Request } from './support.js';
 
 const ACTIONS = 'https://api.github.com/repos/cdeust/architect-os/actions';
 
@@ -372,6 +374,7 @@ async function waitedFor(failures: readonly Failure[]): Promise<Waited> {
   const waiting = {
     clock: () => new Date(waited.waits.reduce((sum, ms) => sum + ms, from)),
     wait: (ms: number) => Promise.resolve(waited.waits.push(ms)),
+    decide: decisionsOf(new FsFiles(REPOSITORY), 'github_wait'),
   };
   const left = [...failures];
   const answer = () => (left.length > 0 ? failure(left.shift()!) : list(1, [RUN])());
@@ -406,6 +409,17 @@ const LASTING: Record<string, { failures: Failure[]; waits: number[] }> = {
     ],
     waits: [900, 60, 1500, 120],
   },
+  'a limit that says when beside the limit of the hour': {
+    failures: [
+      [403, 'retry-after: 5400, x-ratelimit-remaining: 0, x-ratelimit-reset: 1774937580'],
+      [429, 'retry-after: 2'],
+    ],
+    waits: [5400],
+  },
+  'the limit of the hour, over each time': {
+    failures: Array<Failure>(1801).fill([403, 'x-ratelimit-remaining: 0, x-ratelimit-reset: 1774935000']),
+    waits: Array<number>(1800).fill(4),
+  },
   'a limit that ends past the hour': { failures: [[403, 'retry-after: 3601']], waits: [] },
   nothing: { failures: Array<Failure>(901).fill(null), waits: Array<number>(900).fill(4) },
   'the limit of the hour, then one without a time': {
@@ -413,7 +427,7 @@ const LASTING: Record<string, { failures: Failure[]; waits: number[] }> = {
       [403, 'x-ratelimit-remaining: 0, x-ratelimit-reset: 1774937580'],
       ...Array<Failure>(7).fill([429]),
     ],
-    waits: [1801, 60, 120, 240, 480, 960, 1740],
+    waits: [1801, 60, 120, 240, 480, 960],
   },
 };
 When('GitHub goes on answering {} to a job that waits', async function (what: string) {
@@ -422,15 +436,18 @@ When('GitHub goes on answering {} to a job that waits', async function (what: st
   this.state['waited'] = await waitedFor(lasting.failures);
   this.state['expected'] = lasting.waits;
 });
-Then('the job waited for GitHub an hour in all, and the refusal is {string}', function (refusal: string) {
-  const { waits, refusal: error } = this.state['waited'] as Waited;
-  assert.deepEqual(
-    waits,
-    (this.state['expected'] as number[]).map((seconds) => seconds * 1000),
-  );
-  assert.ok(error instanceof BandsRefusal);
-  assert.equal(error.message, refusal);
-});
+Then(
+  'the job waited no longer than it has, each wait a whole one, and the refusal is {string}',
+  function (refusal: string) {
+    const { waits, refusal: error } = this.state['waited'] as Waited;
+    assert.deepEqual(
+      waits,
+      (this.state['expected'] as number[]).map((seconds) => seconds * 1000),
+    );
+    assert.ok(error instanceof BandsRefusal);
+    assert.equal(error.message, refusal);
+  },
+);
 Then('the job waited {int} seconds twice, and has the run', function (seconds: number) {
   const { waits, runs } = this.state['waited'] as Waited;
   assert.deepEqual(waits, [seconds * 1000, seconds * 1000]);

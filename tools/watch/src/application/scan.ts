@@ -3,6 +3,7 @@
 import { BandsRefusal, dayAfter } from '../domain/bands.js';
 import { jobsThatRan, madeBy } from '../domain/gate-runs.js';
 import { queuedIntent, type FormView } from '../domain/maintain.js';
+import type { Decide } from '../domain/decision.js';
 import type { CiRuns, Files } from '../domain/ports.js';
 import {
   dayOf,
@@ -19,8 +20,9 @@ import type { Log } from './detect.js';
 /** The names of the jobs and of the step that the rhythm is counted from, after the name of the part and ` / `. */
 export const SCAN = 'Scan';
 export const SCAN_STEP = 'Ask Claude to read the part';
-/** The job that runs only when a reading was published whole and found nothing new: without it, the part is due. */
+/** The job that decides whether a reading ended whole, and its step that runs only then: without it, the part is due. */
 export const WHOLE = 'Whole';
+export const WHOLE_STEP = 'Say that the part was read whole';
 /**
  * source: "A matrix will generate a maximum of 256 jobs per workflow run" (docs.github.com, "Running variations of jobs
  * in a workflow"). The parts past it are read by the next run, which begins with them.
@@ -38,25 +40,37 @@ export interface ScanRun {
   readonly committed: readonly CommittedFile[];
   readonly today: string;
   readonly log: Log;
+  /** The decisions of `rattle/scan_rhythm`: which run, which job and which end count, and which part is due. */
+  readonly decide: Decide;
 }
 
 /** The calls the workflow made since the slowest area was last due. A read that fails throws: no count, no call. */
-async function callsOf({ ci, scans, today }: ScanRun): Promise<ScanCall[]> {
+async function callsOf({ ci, scans, today, decide }: ScanRun): Promise<ScanCall[]> {
   const since = dayAfter(today, -lookBackOf(scans));
   const runs = (await ci.runs(scans.workflow, dayAfter(since, -REOPENED_DAYS), today)).filter(
-    (run) => madeBy(run, scans, scans.events) && dayOf({ at: run.updatedAt }) >= since,
+    (run) => madeBy(decide, run, scans, scans.events) && dayOf({ at: run.updatedAt }) >= since,
   );
   const calls: ScanCall[] = [];
   for (const run of runs) {
     const jobs = await ci.jobs(run.id);
     // An attempt answers for its own call: what an earlier one published says nothing of a later reading.
-    const ended = (name: string, since: string): boolean =>
-      jobs.some((job) => job.name === name && job.conclusion === 'success' && job.startedAt >= since);
+    const finished = (part: string, since: string): boolean =>
+      jobs.some(({ name, steps, startedAt }) => {
+        const facts = {
+          closes_the_part: name === `${part} / ${WHOLE}`,
+          said_whole: steps.some((step) => step.name === WHOLE_STEP && step.conclusion === 'success'),
+          since: startedAt >= since,
+        };
+        return decide('ending', facts) === 'ended';
+      });
     for (const { name, steps, startedAt: at } of jobsThatRan(jobs)) {
       const step = steps.find((candidate) => candidate.name === SCAN_STEP);
       const [part, job, ...others] = name.split(' / ');
-      if (job !== SCAN || others.length > 0 || step === undefined || step.conclusion === 'skipped') continue;
-      calls.push({ part: part!, at, finished: ended(`${part} / ${WHOLE}`, at) });
+      const facts = {
+        reads_a_part: job === SCAN && others.length === 0,
+        asked: step !== undefined && step.conclusion !== 'skipped',
+      };
+      if (decide('call', facts) === 'call') calls.push({ part: part!, at, finished: finished(part!, at) });
     }
   }
   return calls;
@@ -77,6 +91,7 @@ export async function chooseParts(run: ScanRun): Promise<ScanChoice> {
   for (const call of calls)
     run.log('scan-call', { part: call.part, day: dayOf(call), finished: call.finished });
   const due = dueParts(
+    run.decide,
     all.flatMap(({ parts }) => parts),
     calls,
     run.today,

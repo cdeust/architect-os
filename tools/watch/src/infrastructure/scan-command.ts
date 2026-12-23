@@ -4,6 +4,7 @@ import { chooseParts, holdAlerts } from '../application/scan.js';
 import { loadForm } from '../application/maintain.js';
 import type { CiRuns, Files } from '../domain/ports.js';
 import { logOf, required, today, type BandsHost, type Outputs } from './bands-command.js';
+import { decisionsOf } from './decision-table.js';
 import { parseMaintainForm } from './maintain-form.js';
 import { parseAlerts, parseCommitted, parsePart, parseScans } from './scan-schema.js';
 
@@ -23,7 +24,8 @@ export async function selectJob(host: BandsHost, ci: CiRuns, state: Files, outpu
   // Before the runs are read: what starts from here on is not in the choice, and a job started again looks for it
   // (`report.py admit`). GitHub writes its times by the second.
   const at = `${host.clock().toISOString().slice(0, 19)}Z`;
-  const run = { ci, scans, committed, today: today(host), log: logOf(host) };
+  const decide = decisionsOf(host.repository, 'scan_rhythm');
+  const run = { ci, scans, committed, today: today(host), log: logOf(host), decide };
   const { areas, parts } = await chooseParts(run);
   const files = Object.fromEntries(parts.map((part) => [part.name, part.files]));
   state.write(PARTS, `${JSON.stringify({ at, areas, parts: files })}\n`);

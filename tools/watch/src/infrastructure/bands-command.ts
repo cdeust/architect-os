@@ -18,6 +18,7 @@ import {
   parseMetric,
   parseSpecimens,
 } from './bands-schema.js';
+import { decisionsOf } from './decision-table.js';
 import { parseMaintainForm } from './maintain-form.js';
 
 export const BANDS = 'tools/watch/bands.yaml';
@@ -71,6 +72,7 @@ const detection = (host: BandsHost, ci: CiRuns, today: string): DetectRun => ({
   metric: parseMetric(required(host.repository, METRIC)),
   today,
   log: logOf(host),
+  decide: decisionsOf(host.repository, 'scan_rhythm'),
 });
 
 /** What the last complete day asks of a person, beyond its breaches. */

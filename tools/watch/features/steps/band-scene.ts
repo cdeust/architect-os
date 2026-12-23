@@ -55,9 +55,12 @@ export function outputsOf({ root }: BandScene): Record<string, string> {
   );
 }
 
+/** What the programs of `rattle/` print, as the hosted jobs read it (docs/design/journal/430.md). */
+export const TABLES = ['rattle/tables/scan_rhythm.tsv', 'rattle/tables/github_wait.tsv'];
+
 export function newScene(world: WatchWorld): BandScene {
   const root = throwawayRoot(world);
-  for (const path of [BANDS, METRIC, LEDGER, SPECIMENS, intentFormPath()]) {
+  for (const path of [BANDS, METRIC, LEDGER, SPECIMENS, intentFormPath(), ...TABLES]) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     cpSync(join(REPOSITORY, path), join(root, path));
   }

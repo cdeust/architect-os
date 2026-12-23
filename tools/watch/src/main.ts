@@ -24,6 +24,7 @@ import {
   type BandsHost,
   type Outputs,
 } from './infrastructure/bands-command.js';
+import { decisionsOf } from './infrastructure/decision-table.js';
 import { GithubCi, type Waiting } from './infrastructure/github-ci.js';
 import { maintainCommand, type ScheduledWatchHost } from './infrastructure/maintain-command.js';
 import { watchNeeds } from './infrastructure/github-needs.js';
@@ -246,7 +247,11 @@ export const runScanJob = (
 ): Promise<number> =>
   hosted(proc, deps, 'codebase-scan.yml', {
     // Its time limit is longer than a limit of GitHub: a day whose parts nobody chose is a day nothing is read.
-    select: ({ env, host, output }) => selectJob(host, ciOf(deps, deps), new FsFiles(stateOf(env)), output),
+    select: ({ env, host, output }) => {
+      const { clock, wait } = deps;
+      const ci = ciOf(deps, { clock, wait, decide: decisionsOf(host.repository, 'github_wait') });
+      return selectJob(host, ci, new FsFiles(stateOf(env)), output);
+    },
     hold: ({ env, host, queue }) =>
       holdAlertsJob(host, queue(), {
         part: env.PART!,

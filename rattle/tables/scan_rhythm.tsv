@@ -1,0 +1,63 @@
+origin	same_repository	same_branch	known_event	answer
+origin	0	0	0	passed_over
+origin	0	0	1	passed_over
+origin	0	1	0	passed_over
+origin	0	1	1	passed_over
+origin	1	0	0	passed_over
+origin	1	0	1	passed_over
+origin	1	1	0	passed_over
+origin	1	1	1	counted
+call	reads_a_part	asked	answer
+call	0	0	none
+call	0	1	none
+call	1	0	none
+call	1	1	call
+end	read	handed_over	published	nothing_new	answer
+end	0	0	0	0	due_again
+end	0	0	0	1	due_again
+end	0	0	1	0	due_again
+end	0	0	1	1	due_again
+end	0	1	0	0	due_again
+end	0	1	0	1	due_again
+end	0	1	1	0	due_again
+end	0	1	1	1	due_again
+end	1	0	0	0	due_again
+end	1	0	0	1	due_again
+end	1	0	1	0	due_again
+end	1	0	1	1	due_again
+end	1	1	0	0	due_again
+end	1	1	0	1	due_again
+end	1	1	1	0	due_again
+end	1	1	1	1	whole
+ending	closes_the_part	said_whole	since	answer
+ending	0	0	0	none
+ending	0	0	1	none
+ending	0	1	0	none
+ending	0	1	1	none
+ending	1	0	0	none
+ending	1	0	1	none
+ending	1	1	0	none
+ending	1	1	1	ended
+turn	ended	days_over	answer
+turn	0	0	due
+turn	0	1	due
+turn	1	0	waits
+turn	1	1	due
+claim	another_run	calls_the_part	since	answer
+claim	0	0	0	none
+claim	0	0	1	none
+claim	0	1	0	none
+claim	0	1	1	none
+claim	1	0	0	none
+claim	1	0	1	none
+claim	1	1	0	none
+claim	1	1	1	taken
+admission	again	main_moved	taken	answer
+admission	0	0	0	read
+admission	0	0	1	leave
+admission	0	1	0	read
+admission	0	1	1	leave
+admission	1	0	0	read
+admission	1	0	1	leave
+admission	1	1	0	leave
+admission	1	1	1	leave
