@@ -1,14 +1,18 @@
-import { spawnSync } from 'node:child_process';
 import { accessSync, constants, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
+import { start } from './run.mjs';
 
 const STEP_NAME_RE = /^[a-z][a-z0-9-]{0,31}$/;
 const RUN_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
-const SHA256_RE = /^[0-9a-f]{64}$/;
-// The reviewed source pin ships inside this plugin. Neither the worktree nor the
-// installed producer supplies it. Only a request resolves it, never a resume.
-const SPEC_REVISION = '2ef5006e3575d58d1e522b448583ac000561327d';
-const SPEC_BUNDLE_SHA256 = '9593d12890b6a87b1f4d7412d30acbd2cfd1e23000bf9db698d39379cd84905c';
+// The Spec server has one pin, tools/define/producer.json of the launcher, and one place, where the launcher's own
+// scripts/provision-spec.mjs installs it (journal, §428). The flags of the time an operator chose them are refused.
+const SPEC_PINS = 'tools/define/producer.json';
+const SPEC_BUNDLE = 'mcp-server/index.js';
+const SPEC_ROOT = '.spec-producer';
+const RETIRED_SPEC_FLAGS = ['spec-revision', 'bundle-sha256', 'spec-root'];
+// source: the limit of a job on a GitHub-hosted runner, six hours (docs.github.com, "Actions limits"), which bounds the
+// same sessions in the hosted loop. It finds a session that hangs: the longest real build took 4,465 s (journal, §16).
+const SESSION_SECONDS = 6 * 60 * 60;
 
 function fail(message, code = 2) {
   process.stderr.write(`architect-os-deliver: ${message}\n`);
@@ -31,9 +35,6 @@ function parseFlags(argv) {
     const next = argv[i + 1];
     if (next === undefined || next.startsWith('--')) {
       return { ok: false, error: `missing value for --${name}` };
-    }
-    if ((name === 'bundle-sha256' || name === 'spec-revision') && flags.has(name)) {
-      return { ok: false, error: 'SPEC_PIN_CONFLICT' };
     }
     flags.set(name, next);
     i += 1;
@@ -83,57 +84,38 @@ function verifyLauncher(launcherArg) {
   return { launcherDir: launcherReal, aosPath };
 }
 
-function requestBundleSha256(flags) {
-  if (!flags.has('spec-revision')) return requireBundleSha256(flags.get('bundle-sha256'));
-  if (flags.has('bundle-sha256')) throw new Error('SPEC_PIN_CONFLICT');
-  if (flags.get('spec-revision') !== SPEC_REVISION) throw new Error('SPEC_REVISION_UNKNOWN');
-  return requireBundleSha256(SPEC_BUNDLE_SHA256);
+/** The digest of the Spec server the launcher is pinned to: the host refuses any other bytes when it starts them. */
+function pinnedSpec(launcher) {
+  try {
+    return JSON.parse(readFileSync(join(launcher.launcherDir, SPEC_PINS), 'utf8')).files[SPEC_BUNDLE].sha256;
+  } catch {
+    throw new Error('SPEC_PIN_UNREADABLE');
+  }
 }
 
-function requireBundleSha256(explicitSha) {
-  if (explicitSha === undefined || explicitSha === '') {
-    throw new Error('BUNDLE_SHA256_REQUIRED');
-  }
-  if (!SHA256_RE.test(explicitSha)) {
-    throw new Error('BUNDLE_SHA256_INVALID');
-  }
-  return explicitSha;
-}
-
-function runAos(launcher, cwd, npmScript, scriptArgs, options = {}) {
-  const args = [
-    '--',
-    'npm',
-    '--prefix',
-    launcher.launcherDir,
-    'run',
-    '--silent',
-    npmScript,
-    '--',
-    ...scriptArgs,
-  ];
-  const env = options.extraEnv ? { ...process.env, ...options.extraEnv } : process.env;
-  const result = spawnSync(launcher.aosPath, args, {
+/**
+ * Runs one command of the launcher. What it says on its standard error goes on as it comes, so a long command shows
+ * where it is; `quiet` keeps it for the caller, which decides what it means. `terminal` hands the person's terminal over.
+ */
+async function runAos(launcher, cwd, npmScript, scriptArgs, { extraEnv, terminal, quiet } = {}) {
+  const npm = ['npm', '--prefix', launcher.launcherDir, 'run', '--silent', npmScript];
+  const { status, stdout, stderr } = await start(launcher.aosPath, ['--', ...npm, '--', ...scriptArgs], {
     cwd,
-    env,
-    encoding: options.inherit ? undefined : 'utf8',
-    stdio: options.inherit ? 'inherit' : ['ignore', 'pipe', 'pipe'],
-  });
-  if (result.error) {
-    return {
-      status: 3,
-      stdout: '',
-      stderr: `architect-os-deliver: failed to start launcher: ${result.error.message}\n`,
-    };
-  }
-  return {
-    status: result.status ?? 3,
-    stdout: result.stdout ?? '',
-    stderr: result.stderr ?? '',
-  };
+    env: { ...process.env, ...extraEnv },
+    terminal,
+    heard: quiet ? undefined : (line) => process.stderr.write(`${line}\n`),
+  }).done;
+  // A command a signal ended has no status of its own.
+  return { status: status ?? 3, stdout, stderr };
 }
 
-function handleRequest(flags, booleans) {
+/** The answer of a command, given as it is. */
+function relay({ status, stdout }) {
+  process.stdout.write(stdout);
+  return status;
+}
+
+async function handleRequest(flags, booleans) {
   const launcher = verifyLauncher(flags.get('launcher'));
   const step = flags.get('step');
   if (!step || !STEP_NAME_RE.test(step)) {
@@ -147,7 +129,6 @@ function handleRequest(flags, booleans) {
   const intent = intentFlag === undefined ? undefined : requireAbsolutePath(intentFlag, 'Intent file path');
   const feature = (flags.get('feature') ?? '').trim();
   if (intent === undefined && !feature) throw new Error('Feature description or intent file is required.');
-  const bundleSha256 = requestBundleSha256(flags);
   const requestOut = requireAbsolutePath(flags.get('request-out'), 'Request output path');
   const policyOut = requireAbsolutePath(flags.get('policy-out'), 'Policy output path');
 
@@ -155,16 +136,16 @@ function handleRequest(flags, booleans) {
   const requestSize = flags.get('request-size');
   const account = (flags.get('account') ?? 'operator').trim();
   if (!account) throw new Error('Account must be non-empty.');
-  const quota = requirePositiveInt(flags.get('quota'), '--quota', 24);
-  const sessionLimit = requirePositiveInt(flags.get('session-limit'), '--session-limit', 600);
-  const verdictCap = requirePositiveInt(flags.get('verdict-cap'), '--verdict-cap', 60);
-  const buildLimit = requirePositiveInt(flags.get('build-limit'), '--build-limit', 900);
-  const reviewLimit = requirePositiveInt(flags.get('review-limit'), '--review-limit', 600);
+  const quota = requirePositiveInt(flags.get('quota'), '--quota');
+  const sessionLimit = requirePositiveInt(flags.get('session-limit'), '--session-limit', SESSION_SECONDS);
+  const verdictCap = requirePositiveInt(flags.get('verdict-cap'), '--verdict-cap');
+  const buildLimit = requirePositiveInt(flags.get('build-limit'), '--build-limit', SESSION_SECONDS);
+  const reviewLimit = requirePositiveInt(flags.get('review-limit'), '--review-limit', SESSION_SECONDS);
 
   // No billing: the host names it from its Claude mode (ARCHITECT_OS_CLAUDE_AUTH), and refuses a descriptor that does.
   const authority = { account, quota };
-  // The descriptor is sent as JSON: a key whose value is undefined (`intent` without --intent, `request_size` without
-  // --request-size) is left out of it by JSON.stringify.
+  // The descriptor is sent as JSON: a key whose value is undefined (`intent` without --intent, `verdict_cap` without
+  // --verdict-cap) is left out of it by JSON.stringify.
   const descriptor = {
     intent,
     ...(flags.has('target') || flags.has('worktree')
@@ -174,7 +155,7 @@ function handleRequest(flags, booleans) {
         }
       : {}),
     input: {
-      bundle_sha256: bundleSha256,
+      bundle_sha256: pinnedSpec(launcher),
       ...(intent === undefined ? { feature_description: feature } : {}),
       plan_step: step,
       prd_context: prdContext,
@@ -187,7 +168,7 @@ function handleRequest(flags, booleans) {
     buildLimit,
     reviewLimit,
   };
-  const result = runAos(launcher, launcher.launcherDir, 'plan', [
+  const result = await runAos(launcher, launcher.launcherDir, 'plan', [
     'feature-request',
     booleans.has('fast') ? 'fast' : 'normal',
     requestOut,
@@ -195,31 +176,26 @@ function handleRequest(flags, booleans) {
     flags.get('model-preset') ?? '',
     JSON.stringify(descriptor),
   ]);
-  process.stdout.write(result.stdout);
-  process.stderr.write(result.stderr);
-  return result.status;
+  return relay(result);
 }
 
-function handlePlanSpec(mode, flags) {
+async function handlePlanSpec(mode, flags) {
   const launcher = verifyLauncher(flags.get('launcher'));
   const worktree = requireAbsolutePath(flags.get('worktree'), 'Worktree path');
   const session = flags.get('session');
   if (!session) throw new Error('--session is required.');
-  const specRoot = requireAbsolutePath(flags.get('spec-root'), 'Spec plugin root');
   const requestFile = requireAbsolutePath(flags.get('request'), 'Request file path');
-  const args = [mode, session, specRoot, requestFile];
+  const args = [mode, session, join(launcher.launcherDir, SPEC_ROOT), requestFile];
   const answerFile = flags.get('answer');
   if (answerFile !== undefined) {
     args.push(requireAbsolutePath(answerFile, 'Answer file path'));
   }
   // The host (not the model) confirms a private intent before its first Define. A non-terminal
   // caller still gets the named refusal; legacy text and resume require no confirmation.
-  const result = runAos(launcher, worktree, 'plan:spec', args, {
-    inherit: mode === 'start' && process.stdin.isTTY && process.stderr.isTTY,
+  const result = await runAos(launcher, worktree, 'plan:spec', args, {
+    terminal: mode === 'start' && process.stdin.isTTY && process.stderr.isTTY,
   });
-  if (result.stdout) process.stdout.write(result.stdout);
-  if (result.stderr) process.stderr.write(result.stderr);
-  return result.status;
+  return relay(result);
 }
 
 // The approval of a Plan is recorded by the host issuer in its authority directory and read there (journal, §172): a
@@ -228,7 +204,7 @@ function decisionArgument(flags) {
   return flags.has('decision') || flags.has('decision-out');
 }
 
-function handlePlan(action, flags) {
+async function handlePlan(action, flags) {
   if (decisionArgument(flags)) return fail('PLAN_DECISION_ARGUMENT_REFUSED');
   const launcher = verifyLauncher(flags.get('launcher'));
   const defineFile = requireAbsolutePath(flags.get('define'), 'Define file path');
@@ -238,19 +214,17 @@ function handlePlan(action, flags) {
 
   if (action === 'approve') {
     if (!process.stdin.isTTY || !process.stdout.isTTY) return fail('PLAN_APPROVAL_TERMINAL_REQUIRED');
-    const result = runAos(launcher, launcher.launcherDir, 'plan', args, { inherit: true });
+    const result = await runAos(launcher, launcher.launcherDir, 'plan', args, { terminal: true });
     return result.status;
   }
   if (action === 'materialize') {
     args.push(requireAbsolutePath(flags.get('step-folder'), 'Step folder path'));
   }
-  const result = runAos(launcher, launcher.launcherDir, 'plan', args);
-  if (result.stdout) process.stdout.write(result.stdout);
-  if (result.stderr) process.stderr.write(result.stderr);
-  return result.status;
+  const result = await runAos(launcher, launcher.launcherDir, 'plan', args);
+  return relay(result);
 }
 
-function handleAdmit(flags) {
+async function handleAdmit(flags) {
   if (decisionArgument(flags)) return fail('ADMIT_DECISION_ARGUMENT_REFUSED');
   const launcher = verifyLauncher(flags.get('launcher'));
   const defineFile = requireAbsolutePath(flags.get('define'), 'Define file path');
@@ -268,23 +242,18 @@ function handleAdmit(flags) {
   let args = ['auto', ...sources, ...step];
   if (explicitSpecimens !== undefined) {
     const path = requireAbsolutePath(explicitSpecimens, 'Specimens output path');
-    const proof = runAos(launcher, launcher.launcherDir, 'admit', [
+    const proof = await runAos(launcher, launcher.launcherDir, 'admit', [
       'proof',
       ...sources,
       ...step,
       '--out',
       path,
     ]);
-    if (proof.status !== 0) {
-      process.stderr.write(proof.stderr);
-      return proof.status;
-    }
+    if (proof.status !== 0) return proof.status;
     args = [...sources, path, ...step];
   }
-  const issued = runAos(launcher, launcher.launcherDir, 'admit', args);
-  process.stdout.write(issued.stdout);
-  process.stderr.write(issued.stderr);
-  return issued.status;
+  const issued = await runAos(launcher, launcher.launcherDir, 'admit', args);
+  return relay(issued);
 }
 
 function nextStepName(baseStep, passNumber) {
@@ -329,7 +298,7 @@ function extractRefusalCode(stderr) {
   return match ? match[1] : stderr.trim() || 'UNKNOWN_REFUSAL';
 }
 
-function handleRunStep(flags) {
+async function handleRunStep(flags) {
   const launcher = verifyLauncher(flags.get('launcher'));
   const worktree = requireAbsolutePath(flags.get('worktree'), 'Worktree path');
   const initialFolder = requireAbsolutePath(flags.get('step-folder'), 'Step folder path');
@@ -355,20 +324,15 @@ function handleRunStep(flags) {
   });
 
   for (;;) {
-    const stepResult = runAos(launcher, worktree, 'step', [currentFolder], {
+    const stepResult = await runAos(launcher, worktree, 'step', [currentFolder], {
       extraEnv: { ARCHITECT_OS_STEP_EVIDENCE: currentReceipt },
     });
 
-    if (stepResult.status !== 0 && stepResult.status !== 1) {
-      if (stepResult.stderr) process.stderr.write(stepResult.stderr);
-      return stepResult.status;
-    }
+    if (stepResult.status !== 0 && stepResult.status !== 1) return stepResult.status;
 
     const summary = parseJsonLine(stepResult.stdout);
-    if (summary?.outcome !== (stepResult.status === 0 ? 'passed' : 'refused')) {
-      if (stepResult.stderr) process.stderr.write(stepResult.stderr);
+    if (summary?.outcome !== (stepResult.status === 0 ? 'passed' : 'refused'))
       return fail('STEP_SUMMARY_UNREADABLE', 3);
-    }
 
     totalCostUsd =
       totalCostUsd !== null && Number.isFinite(summary.costUsd) && summary.costUsd >= 0
@@ -416,11 +380,8 @@ function handleRunStep(flags) {
     const nextName = nextStepName(baseStep, nextPass);
     const nextFolder = join(stagingDir, nextName);
 
-    const stepNext = runAos(launcher, launcher.launcherDir, 'step:next', [
-      publishedDir,
-      retainedDir,
-      nextFolder,
-    ]);
+    const next = [publishedDir, retainedDir, nextFolder];
+    const stepNext = await runAos(launcher, launcher.launcherDir, 'step:next', next, { quiet: true });
     if (stepNext.status !== 0) {
       const reason = extractRefusalCode(stepNext.stderr);
       const status = RELAUNCH_ENDS.get(reason);
@@ -438,7 +399,7 @@ function handleRunStep(flags) {
         );
         return 1;
       }
-      if (stepNext.stderr) process.stderr.write(stepNext.stderr);
+      process.stderr.write(stepNext.stderr);
       return stepNext.status;
     }
 
@@ -446,7 +407,7 @@ function handleRunStep(flags) {
     if (prepared?.status !== 'written' || prepared.pass !== nextPass || prepared.folder !== nextFolder)
       return fail('STEP_NEXT_SUMMARY_UNREADABLE', 3);
 
-    const admitNext = runAos(launcher, launcher.launcherDir, 'admit', [
+    const admitNext = await runAos(launcher, launcher.launcherDir, 'admit', [
       'next',
       currentReceipt,
       publishedDir,
@@ -454,10 +415,7 @@ function handleRunStep(flags) {
       nextFolder,
       worktree,
     ]);
-    if (admitNext.status !== 0) {
-      if (admitNext.stderr) process.stderr.write(admitNext.stderr);
-      return admitNext.status;
-    }
+    if (admitNext.status !== 0) return admitNext.status;
     const issuedNext = parseJsonLine(admitNext.stdout);
     if (
       issuedNext?.status !== 'issued' ||
@@ -474,7 +432,7 @@ function handleRunStep(flags) {
   }
 }
 
-function handleDeliver(flags) {
+async function handleDeliver(flags) {
   const launcher = verifyLauncher(flags.get('launcher'));
   const worktree = requireAbsolutePath(flags.get('worktree'), 'Worktree path');
   const step = flags.get('step');
@@ -487,13 +445,11 @@ function handleDeliver(flags) {
     if (until !== 'ci') throw new Error('--until only accepts "ci".');
     args.push('--until', 'ci');
   }
-  const result = runAos(launcher, worktree, 'deliver', args);
-  if (result.stdout) process.stdout.write(result.stdout);
-  if (result.stderr) process.stderr.write(result.stderr);
-  return result.status;
+  const result = await runAos(launcher, worktree, 'deliver', args);
+  return relay(result);
 }
 
-export function main(argv) {
+export async function main(argv) {
   const [subcommand, ...rest] = argv;
   if (!subcommand) {
     return fail(
@@ -506,30 +462,28 @@ export function main(argv) {
   // name, never read, on every subcommand.
   if (parsed.flags.has('share-documents') || parsed.flags.has('share-condition'))
     return fail('ADMIT_PUBLICATION_ARGUMENT');
-  if (subcommand !== 'request' && (parsed.flags.has('spec-revision') || parsed.flags.has('bundle-sha256'))) {
-    return fail('SPEC_PIN_REQUEST_ONLY');
-  }
+  if (RETIRED_SPEC_FLAGS.some((name) => parsed.flags.has(name))) return fail('SPEC_PIN_ARGUMENT_REFUSED');
 
   try {
     switch (subcommand) {
       case 'request':
-        return handleRequest(parsed.flags, parsed.booleans);
+        return await handleRequest(parsed.flags, parsed.booleans);
       case 'plan-start':
-        return handlePlanSpec('start', parsed.flags);
+        return await handlePlanSpec('start', parsed.flags);
       case 'plan-resume':
-        return handlePlanSpec('resume', parsed.flags);
+        return await handlePlanSpec('resume', parsed.flags);
       case 'plan-summary':
-        return handlePlan('summary', parsed.flags);
+        return await handlePlan('summary', parsed.flags);
       case 'plan-approve':
-        return handlePlan('approve', parsed.flags);
+        return await handlePlan('approve', parsed.flags);
       case 'plan-materialize':
-        return handlePlan('materialize', parsed.flags);
+        return await handlePlan('materialize', parsed.flags);
       case 'admit':
-        return handleAdmit(parsed.flags);
+        return await handleAdmit(parsed.flags);
       case 'run-step':
-        return handleRunStep(parsed.flags);
+        return await handleRunStep(parsed.flags);
       case 'deliver':
-        return handleDeliver(parsed.flags);
+        return await handleDeliver(parsed.flags);
       default:
         return fail(`unknown subcommand: ${subcommand}`, 2);
     }

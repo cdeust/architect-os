@@ -185,7 +185,11 @@ mock.module(stepTool, {
                   });
                   assert.equal(answer.status, refused[0]);
                   await answer.text();
-                  const error = { 'rate limit': 'rate_limit', overload: 'overloaded' }[fault];
+                  const error = {
+                    'rate limit': 'rate_limit',
+                    overload: 'overloaded',
+                    'expired subscription': 'authentication_failed',
+                  }[fault];
                   if (error) stdout.write(unread.replace('"error":"rate_limit"', `"error":"${error}"`));
                 } else if (fault === 'answered') {
                   console.log('answered');

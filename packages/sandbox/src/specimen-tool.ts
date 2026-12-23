@@ -761,6 +761,7 @@ const ciReviewAnswer = () =>
       }),
     ),
     notes: z.array(z.string()).max(3),
+    other_notes: z.number().int().min(0),
   });
 
 /** Ce que la session a rendu, au regard des prédicats du spécimen ; `read` lit un fichier du worktree du spécimen. */

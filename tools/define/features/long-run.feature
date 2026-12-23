@@ -121,6 +121,20 @@ Feature: A planning run is as long as its document, and a limit of the account s
   Scenario: A run that stops says why, and that it can go on
     Then a run that stops for "SPEC_MODEL_UNAVAILABLE" says "limit of the account or overload; what is answered is kept, resume the run later"
     And a run that stops for "SPEC_TIME_SPENT" says "the machine is taken back; what is answered is kept, resume the run"
+    And a run that stops for "SPEC_ACCOUNT_REFUSED" says "the API refuses the account; what is answered is kept, sign in again or settle its bill, then resume the run"
+    And a run that stops for "SPEC_HOST_UNAVAILABLE" says "the host could not start the session; what is answered is kept, put that right, then resume the run"
+
+  # A login that ended, or an isolation that is missing, is no answer of a model: recorded as a refused turn, it ended the run.
+  Scenario: A session the host cannot start stops the run, which says why in the words of the host
+    Given a host that cannot start a Claude session: "keychain locked"
+    When 5 requests are made one after the other
+    Then every one is refused with "SPEC_HOST_UNAVAILABLE", after 1 session
+    And the last line of each refusal is "ISOLATION_UNAVAILABLE: keychain locked"
+
+  Scenario: A fault of the launcher itself is neither a refusal of the host nor a pause
+    Given a launcher whose Claude session throws "unknown tool"
+    When 2 requests are made one after the other
+    Then every one is refused with "unknown tool", after 2 sessions
 
   # The stream is what the Claude Code of the lockfile wrote on 23 December 2026 to an API that answered 429.
   Scenario Outline: A request that no model read for <reason> is told apart from a refused one, and no other is started
@@ -132,4 +146,10 @@ Feature: A planning run is as long as its document, and a limit of the account s
       | reason                 | code                   | sessions |
       | a limit of the account | SPEC_MODEL_UNAVAILABLE | 1        |
       | an overload            | SPEC_MODEL_UNAVAILABLE | 1        |
+      | a fault of its own     | SPEC_MODEL_UNAVAILABLE | 1        |
+      | a login that ended     | SPEC_ACCOUNT_REFUSED   | 1        |
+      | another organization   | SPEC_ACCOUNT_REFUSED   | 1        |
+      | an account on hold     | SPEC_ACCOUNT_REFUSED   | 1        |
+      | an account to verify   | SPEC_ACCOUNT_REFUSED   | 1        |
+      | a bill to settle       | SPEC_ACCOUNT_REFUSED   | 1        |
       | an unknown model       | SPEC_SESSION_REFUSED   | 5        |

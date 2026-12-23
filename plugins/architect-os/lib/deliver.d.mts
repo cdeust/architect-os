@@ -1,1 +1,1 @@
-export function main(argv: readonly string[]): number;
+export function main(argv: readonly string[]): Promise<number>;

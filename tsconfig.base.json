@@ -37,7 +37,8 @@
       "@architect-os/sandbox/step-admission": ["./packages/sandbox/src/step-admission.ts"],
       "@architect-os/sandbox/step-admission-issuer": ["./packages/sandbox/src/step-admission-issuer.ts"],
       "@architect-os/sandbox/step-tool": ["./packages/sandbox/src/step-tool.ts"],
-      "@architect-os/sandbox/measure": ["./packages/sandbox/src/measure.ts"]
+      "@architect-os/sandbox/measure": ["./packages/sandbox/src/measure.ts"],
+      "@architect-os/sandbox/port": ["./packages/sandbox/src/port.ts"]
     }
   }
 }

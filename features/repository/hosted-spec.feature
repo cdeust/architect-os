@@ -12,7 +12,24 @@ Feature: A hosted Define starts only for a new proposal
       | wrong digest    |
       | oversized       |
       | truncated       |
-      | occupied folder |
+
+  Scenario: The pinned files replace an earlier installation whole, and one that holds them asks for nothing
+    Given a Spec installation of another pin, which holds "mcp-server/index.js" and "earlier.js"
+    When the pinned Spec is installed
+    Then the installation holds the pinned files alone, private, after 3 downloads
+    When the pinned Spec is installed
+    Then the installation holds the pinned files alone, private, after 3 downloads
+
+  Scenario Outline: A refused installation leaves what was there: <response>
+    Given a Spec installation of another pin, which holds "mcp-server/index.js" and "earlier.js"
+    When the pinned Spec is installed and its last file is <response>
+    Then it is refused with "<refusal>", and the earlier installation is as it was, alone
+
+    Examples:
+      | response       | refusal                |
+      | unavailable    | SPEC_DOWNLOAD_FAILED   |
+      | another file   | SPEC_PRODUCER_MISMATCH |
+      | of a pin moved | SPEC_PIN_INVALID       |
 
   Scenario Outline: A job with no new proposal to make never starts a session
     Then the hosted "<stage>" job with "<input>" reports "<outcome>" before inference
@@ -42,18 +59,19 @@ Feature: A hosted Define starts only for a new proposal
     Examples:
       | fault                | refusal                   |
       | account              | 400 invalid_request_error |
-      | expired subscription | 401 authentication_error  |
       | another model        | none                      |
       | cut session          | none                      |
 
-  # journal 426: the retry of the CI reads the word, and runs the job again on another runner
+  # journal 426: the retry of the CI reads the word, and runs the job again on another runner; for an account, a person
+  # does, once it is put right (journal 428)
   Scenario Outline: The job the model did not answer keeps its session, and the job run again goes on from it: <fault>
-    Then a job stopped by "<fault>" keeps its session with "<refusal>", and the job run again ends it by one turn
+    Then a job stopped by "<fault>" keeps its session with "<refusal>", says "<word>" for "<code>", and the job run again ends it by one turn
 
     Examples:
-      | fault      | refusal              |
-      | rate limit | 429 rate_limit_error |
-      | overload   | 529 overloaded_error |
+      | fault                | refusal                  | word      | code                   |
+      | rate limit           | 429 rate_limit_error     | UNREACHED | SPEC_MODEL_UNAVAILABLE |
+      | overload             | 529 overloaded_error     | UNREACHED | SPEC_MODEL_UNAVAILABLE |
+      | expired subscription | 401 authentication_error | ACCOUNT   | SPEC_ACCOUNT_REFUSED   |
 
   # The flag is read by Claude Code, so the pinned program answers: the one the launcher selects, before a local server
   # that refuses its request, with the settings of the reviewer profile and no credential.

@@ -1,12 +1,27 @@
 {
   "name": "architect-os",
-  "version": "0.1.1",
-  "description": "Verify a local Architect OS installation, capture an intent in its template, preview Plans, and deliver features to audited pull requests.",
+  "description": "Take a change from an intent to an audited pull request with Architect OS: install its engine, plan with the pinned Spec and Codebase servers, build in sandboxes, deliver. A person approves each Plan.",
   "author": {
     "name": "ai-architect.tools"
   },
   "repository": "https://github.com/cdeust/architect-os",
   "license": "MIT",
   "homepage": "https://github.com/cdeust/architect-os",
-  "icon": "./assets/icon.png"
+  "icon": "./assets/icon.png",
+  "mcpServers": {
+    "architect-os": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/libexec/mcp-entry.mjs"]
+    }
+  },
+  "network": {
+    "hosts": [
+      "github.com",
+      "raw.githubusercontent.com",
+      "release-assets.githubusercontent.com",
+      "nodejs.org",
+      "registry.npmjs.org",
+      "api.anthropic.com"
+    ]
+  }
 }

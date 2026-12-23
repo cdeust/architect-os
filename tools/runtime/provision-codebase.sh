@@ -1,12 +1,14 @@
 #!/bin/sh
-# Provisioning of the Codebase binary (journal §276), run by the operator on the host, outside any sandbox: it needs
-# the network and the gh client, which no session has. Usage: sh tools/runtime/provision-codebase.sh <new-directory>
+# Provisioning of the Codebase binary (journal §276), run on the host, outside any sandbox: it needs the network, which
+# no session has. Usage: sh tools/runtime/provision-codebase.sh [--pinned] <new-directory>
 #
-# For this platform, the pin beside this file (codebase-pins) names one release archive. The archive is downloaded,
-# its SHA-256 compared with the pin, then its attestation verified: signed by the release workflow of Codebase, for the
-# tag of the pinned version. Only then is it extracted; it must hold the binary alone, whose SHA-256 is compared with the
-# pin. The binary is installed read-only in <new-directory>, which must not exist, and its absolute path printed. Any
-# difference stops with exit 1 and installs nothing. The launcher (tools/plan) only compares the SHA-256 again.
+# For this platform, the pin beside this file (codebase-pins) names one release archive. The archive is downloaded and
+# its SHA-256 compared with the pin. Then its attestation is verified by the gh client: signed by the release workflow of
+# Codebase, for the tag of the pinned version. With --pinned the digest alone decides and gh is not needed: the pin was
+# written after that same verification, and the bytes it names cannot change (journal §428). Only then is the archive
+# extracted; it must hold the binary alone, whose SHA-256 is compared with the pin. The binary is installed read-only in
+# <new-directory>, which must not exist, and its absolute path printed. Any difference stops with exit 1 and installs
+# nothing. The launcher (tools/plan) only compares the SHA-256 again.
 set -eu
 umask 077
 set -f
@@ -16,7 +18,12 @@ fail() {
   printf 'provision-codebase: %s\n' "$1" >&2
   exit 1
 }
-[ "$#" -eq 1 ] || { printf 'usage: provision-codebase.sh <new-directory>\n' >&2; exit 2; }
+attested=yes
+if [ "${1-}" = --pinned ]; then
+  attested=no
+  shift
+fi
+[ "$#" -eq 1 ] || { printf 'usage: provision-codebase.sh [--pinned] <new-directory>\n' >&2; exit 2; }
 dest=$1
 case "$dest" in
   /*) ;;
@@ -41,19 +48,31 @@ sha256() {
 }
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-gh release download "v$version" --repo "$repo" --pattern "$asset" --pattern "$asset.sigstore.json" --dir "$work" ||
-  fail "download of $asset refused"
+from=https://github.com/$repo/releases/download/v$version
+fetch() {
+  # A server that stops answering ends the transfer: under one byte a second for a minute, as curl counts it.
+  curl -q --proto '=https' --location --fail --silent --show-error --connect-timeout 20 \
+    --speed-limit 1 --speed-time 60 --output "$work/$1" "$from/$1" || fail "download of $1 refused"
+}
+fetch "$asset"
 [ "$(sha256 "$work/$asset")" = "$asset_sha256" ] || fail "$asset differs from its pin"
-gh attestation verify "$work/$asset" --repo "$repo" \
-  --signer-workflow "$repo/.github/workflows/release.yml" --source-ref "refs/tags/v$version" \
-  --bundle "$work/$asset.sigstore.json" >/dev/null || fail "attestation of $asset refused"
+if [ "$attested" = yes ]; then
+  fetch "$asset.sigstore.json"
+  gh attestation verify "$work/$asset" --repo "$repo" \
+    --signer-workflow "$repo/.github/workflows/release.yml" --source-ref "refs/tags/v$version" \
+    --bundle "$work/$asset.sigstore.json" >/dev/null || fail "attestation of $asset refused"
+fi
 mkdir "$work/archive"
 tar -xzf "$work/$asset" -C "$work/archive" || fail "$asset does not extract"
 [ "$(ls -A "$work/archive")" = ai-architect-mcp-codebase ] || fail "$asset holds more than the binary"
 binary=$work/archive/ai-architect-mcp-codebase
 [ -f "$binary" ] && [ ! -L "$binary" ] || fail 'the binary is not a regular file'
 [ "$(sha256 "$binary")" = "$binary_sha256" ] || fail 'the binary differs from its pin'
-mkdir "$dest"
-cp "$binary" "$dest/ai-architect-mcp-codebase"
-chmod 0500 "$dest/ai-architect-mcp-codebase" "$dest"
+# Whole before it has its name: an interrupted installation leaves nothing under it.
+stage=$(mktemp -d "$dest.XXXXXX")
+trap 'rm -rf "$work" "$stage"' EXIT
+cp "$binary" "$stage/ai-architect-mcp-codebase"
+chmod 0500 "$stage/ai-architect-mcp-codebase"
+mv "$stage" "$dest"
+chmod 0500 "$dest"
 printf '%s/ai-architect-mcp-codebase\n' "$(cd "$dest" && pwd -P)"
