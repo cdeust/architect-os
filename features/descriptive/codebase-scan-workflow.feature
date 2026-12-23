@@ -1,5 +1,5 @@
 Feature: the hosted part of the recurring scan of the codebase
-  Journals §421 and §426, brick `codebase-scans` (the playbook, "Recurring codebase scans"). tools/watch picks the parts and
+  Journal §421, brick `codebase-scans` (the playbook, "Recurring codebase scans"). tools/watch picks the parts and
   holds the intent (tools/watch/features/scan.feature). Here: the names the three workflows share with that code, and the
   instructions of the session that reads. The script that turns two answers of a model into code scanning alerts is in
   codebase-scan-report.feature. Who may start the workflows, and the one way a finding travels, is in

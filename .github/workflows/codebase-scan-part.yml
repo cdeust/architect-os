@@ -63,7 +63,7 @@ jobs:
         with:
           name: ${{ inputs.list }}
           path: ${{ runner.temp }}/scan
-      # A run can be started again for thirty days, by claude-retry.yml or by hand, without its first job, which had
+      # A run can be started again for thirty days without its first job, which had
       # chosen the part. The model is asked again only when no other run read the part since: this one is then late.
       - name: Ask whether another run read the part since
         id: due

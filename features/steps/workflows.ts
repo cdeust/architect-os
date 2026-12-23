@@ -87,17 +87,16 @@ const GATE_LANE_CALL = './.github/workflows/gate-lane.yml';
  * The workflow each file may call, a closed list by file name: the jobs of the gate from its two entries, the lane
  * from those jobs. A file that is not named calls no workflow.
  */
-const CALLED: Record<string, readonly string[]> = {
-  'intent-delivery.yml': ['./.github/workflows/stage-delivery.yml'],
-  'gate.yml': [GATE_RUN_CALL],
-  'gate-push.yml': [GATE_RUN_CALL],
-  'gate-run.yml': [GATE_LANE_CALL],
+const CALLED: Record<string, string> = {
+  'intent-delivery.yml': './.github/workflows/stage-delivery.yml',
+  'gate.yml': GATE_RUN_CALL,
+  'gate-push.yml': GATE_RUN_CALL,
+  'gate-run.yml': GATE_LANE_CALL,
   // The draft that reverts a commit (docs/design/journal/406.md).
-  'bands.yml': ['./.github/workflows/pull-request-delivery.yml'],
+  'bands.yml': './.github/workflows/pull-request-delivery.yml',
   // Each part of the scan, then the confirmation and the publication of what it found (docs/design/journal/421.md).
-  'codebase-scan.yml': ['./.github/workflows/codebase-scan-part.yml'],
-  'codebase-scan-part.yml': ['./.github/workflows/codebase-scan-report.yml'],
-  // The trial of a version on a clean machine, before a deployment and after a return (docs/design/journal/422.md).
+  'codebase-scan.yml': './.github/workflows/codebase-scan-part.yml',
+  'codebase-scan-part.yml': './.github/workflows/codebase-scan-report.yml',
 };
 
 export function workflow(text: string): Workflow {

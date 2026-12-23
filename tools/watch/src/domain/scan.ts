@@ -1,4 +1,4 @@
-// The recurring scan of the codebase (journal, §421 and §426; the playbook, "Recurring codebase scans"). The repository is
+// The recurring scan of the codebase (journal, §421; the playbook, "Recurring codebase scans"). The repository is
 // cut into areas, each read again after its own number of days, and an area into parts, as many as its size asks for:
 // one part is what one session reads. Which parts are due is a function of the runs GitHub kept.
 import { dayAfter, type BandIntent } from './bands.js';

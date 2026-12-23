@@ -1,5 +1,5 @@
 Feature: the script that turns what a scan found into code scanning alerts
-  Journals §421 and §426. Nothing here reaches GitHub or a model: .github/claude-scan/report.py is run by python3 as its jobs
+  Journal §421. Nothing here reaches GitHub or a model: .github/claude-scan/report.py is run by python3 as its jobs
   run it, over a checkout of this machine and a `gh` that answers from a table. The repository is public, so what the
   script prints is read back each time: never a text of a finding, nor how many there were.
 

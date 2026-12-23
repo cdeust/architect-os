@@ -398,8 +398,8 @@ const BREAKS: Record<string, (yaml: string) => string> = {
     const block = yaml.slice(start, end);
     return at(
       yaml.replace(block, ''),
-      '      # One fixed word in the public log',
-      block + '      # One fixed word in the public log',
+      '      # The SDK trace can contain',
+      block + '      # The SDK trace can contain',
     );
   },
   'with an action on a branch': (yaml) =>
@@ -728,7 +728,7 @@ export const WAITS_AFTER_CREDENTIAL = `${PRESENT} && ${WAITS}`;
 const READ = "steps.diff.outputs.refused == 'false'";
 /** The condition of the engine of the security review: after the credential, its settings, its proof and a read input. */
 export const SECURITY_WAITS = `${WAITS_AFTER_CREDENTIAL} && ${READ}`;
-/** The condition of the two sessions of the scan: a part another run read since is not read again (journal §426). */
+/** The condition of the two sessions of the scan: a part another run read since is not read again (journal §421). */
 const SCAN_WAITS = `steps.due.outputs.read == 'true' && ${WAITS}`;
 const PROOF = {
   id: 'bubblewrap',
@@ -829,7 +829,7 @@ export const ACTIONS: Record<string, ActionShape> = {
       ),
     },
   },
-  // The two sessions of the recurring scan (journal §421, §426), under the managed settings of the security review.
+  // The two sessions of the recurring scan (journal §421), under the managed settings of the security review.
   'codebase-scan-part.yml': scanSession('scan', 'Ask Claude to read the part', SCAN_WAITS),
   'codebase-scan-report.yml': scanSession('validation', 'Ask Claude to prove each finding wrong', SCAN_WAITS),
   'claude.yml': {

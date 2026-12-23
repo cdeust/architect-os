@@ -1,4 +1,4 @@
-Feature: The recurring scan reads every part that is due, and its new alerts become one intent (journal §421, §426)
+Feature: The recurring scan reads every part that is due, and its new alerts become one intent (journal §421)
   The two jobs of codebase-scan.yml that hold no model run through their composition root, over a copy of the committed
   files and a GitHub that answers from a list of runs. The clock says 2026-03-31, 05:43 UTC. No scenario asks a model.
   An area is read in parts, as many as its size asks for: here "steps" has two, every other area one. In the lists below,
