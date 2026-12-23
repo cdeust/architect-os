@@ -12,7 +12,7 @@ import { ROOT, Then } from './helpers.js';
 import { OLD_COMMIT, SCAN as WORKFLOW, SCAN_PART, SCAN_REPORT } from './scan-caller.js';
 
 /**
- * The hosted part of the recurring scan (docs/design/journal/421.md and 426.md): the names its three workflows share with
+ * The hosted part of the recurring scan (docs/design/journal/421.md): the names its three workflows share with
  * the code that counts them, and the instructions its first session reads. Its script is in scan-report.ts.
  */
 

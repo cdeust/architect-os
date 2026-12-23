@@ -1,4 +1,4 @@
-# The second half of one part of the recurring scan (codebase-scan-part.yml, docs/design/journal/421.md and 426.md): a
+# The second half of one part of the recurring scan (codebase-scan-part.yml, docs/design/journal/421.md): a
 # session that did not write the findings judges them, then a script without a model publishes those it confirmed as
 # code scanning alerts.
 #

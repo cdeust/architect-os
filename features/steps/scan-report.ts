@@ -20,7 +20,7 @@ import { InMemoryFiles } from '../../tools/watch/src/infrastructure/in-memory-fi
 import { COMMITTED, PARTS, SCANS, selectJob } from '../../tools/watch/src/infrastructure/scan-command.js';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 
-/** The script of the recurring scan (docs/design/journal/421.md and 426.md), run by python3 as its jobs run it. */
+/** The script of the recurring scan (docs/design/journal/421.md), run by python3 as its jobs run it. */
 
 const FOLDER = join(ROOT, '.github/claude-scan');
 const SCRIPT = join(FOLDER, 'report.py');

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 /**
- * Who starts the recurring scan, and the one way a finding travels (docs/design/journal/421.md and 426.md); and the
+ * Who starts the recurring scan, and the one way a finding travels (docs/design/journal/421.md); and the
  * broken copies of its three files: the choice of the parts, the reading of one, the publication of what it found.
  */
 

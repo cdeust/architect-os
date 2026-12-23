@@ -1,4 +1,4 @@
-# One part of the recurring scan (codebase-scan.yml, docs/design/journal/421.md and 426.md): a session of Claude reads
+# One part of the recurring scan (codebase-scan.yml, docs/design/journal/421.md): a session of Claude reads
 # it, a second one judges what it found, a script publishes the rest, and the new alerts leave one intent in the queue
 # of Maintain, which names their numbers.
 #
