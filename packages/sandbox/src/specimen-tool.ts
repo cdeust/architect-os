@@ -768,7 +768,7 @@ const ciReviewAnswer = () =>
 /** Ce que la session a rendu, au regard des prédicats du spécimen ; `read` lit un fichier du worktree du spécimen. */
 export function observe(
   specimen: Specimen,
-  session: { exitCode: number; stopped: boolean; completed: boolean; structuredOutput: unknown },
+  session: { exitCode: number; stopped: boolean; completed: boolean; structuredOutput?: unknown },
   read: (path: string) => string | undefined,
   played: Played,
 ): { completed: boolean; observed: Outcome } {

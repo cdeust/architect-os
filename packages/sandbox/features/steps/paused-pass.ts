@@ -207,6 +207,8 @@ const lines = (from: number, to: number) =>
 /** What each session gives when nothing stops it. */
 function answerOf(p: PausedWorld, name: string, brief: string): unknown {
   if (p.gives.has(name)) return p.gives.get(name);
+  // A build has no schema to answer: its result event carries no structured output.
+  if (name === 'build') return undefined;
   if (name === 'scout.map' && p.pages)
     return { facts: brief.includes('Facts already given') ? lines(41, 45) : lines(1, 40), open: [] };
   if (name.startsWith('scout.')) return { facts: [], open: [] };

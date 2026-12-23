@@ -28,7 +28,8 @@ export interface SessionMeasure {
   /** Les lignes non vides du flux qui ne sont pas du JSON (une ligne coupée par la mort de la session en est une). */
   ignoredLines: number;
   report: string;
-  structuredOutput: unknown;
+  /** Absent d'une session sans schéma de réponse : la construction, dont l'événement `result` n'en porte pas. */
+  structuredOutput?: unknown;
 }
 
 /** La forme d'une mesure gardée, relue telle quelle après une pause (`paused-pass.ts`). */
@@ -61,7 +62,8 @@ export const sessionMeasureSchema = (): z.ZodType<SessionMeasure> =>
     permissionDenials: z.number(),
     ignoredLines: z.number(),
     report: z.string(),
-    structuredOutput: z.unknown(),
+    // JSON n'écrit pas une clé `undefined` : la mesure gardée d'une construction se relit sans elle.
+    structuredOutput: z.unknown().optional(),
   });
 
 /** Les jetons d'un modèle : l'invite se partage entre `input`, `cacheCreation` et `cacheRead`. */
