@@ -104,11 +104,6 @@ def verdict_of(review: dict[str, Any], env) -> str:
     return "block" if review["blockers"] or incomplete(env) is not None else review["verdict"]
 
 
-def notes_of(review: dict[str, Any]) -> int:
-    """Every note of the review: the ones it shows, and the ones it counts (REVIEW.md, "Cap the nits")."""
-    return len(review["notes"]) + review["other_notes"]
-
-
 def render(review: dict[str, Any], env) -> tuple[str, str]:
     """The text of the review, and its last lines, which no comment may cut: the link of the run and the verdict."""
     link = guard.run_link()
@@ -117,7 +112,7 @@ def render(review: dict[str, Any], env) -> tuple[str, str]:
     head = env.get("HEAD_SHA", "")
     if not SHA.fullmatch(head):
         raise Refused("the head of the review is not what the workflow writes")
-    blockers, notes, total = review["blockers"], review["notes"], notes_of(review)
+    blockers, notes = review["blockers"], review["notes"]
     parts = [f"### Claude review\n\nReview of commit `{head}`.\n\n{span(review['summary'])}\n"]
     parts.append("\n**Blockers**\n" if blockers else "\nNo blocker.\n")
     for index, blocker in enumerate(blockers, start=1):
@@ -125,9 +120,8 @@ def render(review: dict[str, Any], env) -> tuple[str, str]:
             f"\n{index}. {span(blocker['file'] + ':' + str(blocker['line']))} {span(blocker['title'])}\n\n"
             f"   {span(blocker['description'])}\n"
         )
-    if total:
-        shown = "" if len(notes) == total else f", {len(notes)} of {total} shown"
-        parts.append(f"\n**Notes, no action before merge{shown}**\n\n" + "".join(f"- {span(note)}\n" for note in notes))
+    if notes:
+        parts.append("\n**Notes, no action before merge**\n\n" + "".join(f"- {span(note)}\n" for note in notes))
     cut = incomplete(env)
     if cut is not None:
         parts.append(f"\nreview input incomplete: {cut}\n\nThe reviewer did not read the whole pull request.\n")

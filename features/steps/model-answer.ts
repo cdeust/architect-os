@@ -289,7 +289,6 @@ const review = (count: number, length: number) => ({
     description: numbers(length),
   })),
   notes: [],
-  other_notes: 0,
 });
 /** A text that no two places of the same length can be mistaken for: its words are numbers, in order. */
 const numbers = (length: number): string =>

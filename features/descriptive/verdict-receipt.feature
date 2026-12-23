@@ -31,7 +31,6 @@ Feature: the review signs the receipt of its verdict, and the resolver says what
         | answer                             | input           | verdict | code | outputs                                |
         | that approves                      | said to be whole | approve | 0    | blockers=0\nnotes=0\ncodex=0\n         |
         | that approves with two notes       | said to be whole | approve | 0    | blockers=0\nnotes=2\ncodex=0\n         |
-        | that approves with three notes of twelve | said to be whole | approve | 0 | blockers=0\nnotes=12\ncodex=0\n    |
         | that blocks with two blockers      | said to be whole | block   | 0    | blockers=2\nnotes=0\ncodex=0\n         |
         | that approves and holds a blocker  | said to be whole | block   | 0    | blockers=1\nnotes=0\ncodex=0\n         |
         | that approves                      | whose diff was cut | block | 0    | blockers=0\nnotes=0\ncodex=0\n         |

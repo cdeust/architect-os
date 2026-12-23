@@ -22,7 +22,7 @@ import ci_job_retry as retry
 with open(os.environ["HUB"], encoding="utf-8") as held:
     hub = json.load(held)
 calls, reran, waits = [], [], []
-RAN = {"conclusion": "failure", "runner_id": 7, "steps": 3}
+RAN = {"conclusion": "failure", "runner_id": 7, "steps": 3, "completed_at": "2026-12-20T00:59:00Z"}
 
 def gh(args):
     calls.append(args[0])
@@ -36,7 +36,10 @@ def gh(args):
         reran.append(run)
         return ""
     if path.endswith("/rerun"):
-        reran.append("job " + path.split("/")[2])
+        job = int(path.split("/")[2])
+        if job // 10 in hub["refused"]:
+            raise retry.subprocess.CalledProcessError(1, "gh")
+        reran.append(f"job {job}")
         return ""
     if path.startswith("statuses/"):
         fields = dict(part.split("=", 1) for part in args if "=" in part)
@@ -61,12 +64,15 @@ def gh(args):
         return "\\n".join(json.dumps(run) for run in found[:1000])
     if path.endswith("/jobs"):
         run = int(path.split("/")[2])
-        ended = [hub["ended"].get(title, RAN) for title, _ in hub["words"][str(run)]]
-        return "\\n".join(json.dumps({"id": run * 10 + place, **how}) for place, how in enumerate(ended))
+        # An earlier attempt is read with filter=all alone, and gives another id to the job of the same name.
+        attempts = [(run * 10, hub["words"][str(run)])] + [(0, hub["before"])] * (query["filter"] == "all")
+        return "\\n".join(
+            json.dumps({"id": first + place, "name": f"job {place}", **RAN, **hub["ended"].get(title, {})})
+            for first, jobs in attempts for place, (title, _) in enumerate(jobs))
     if path.endswith("/annotations"):
         job = int(path.split("/")[1])
-        title, word = hub["words"][str(job // 10)][job % 10]
-        return json.dumps({"title": title, "message": word})
+        title, word = (hub["words"][str(job // 10)] if job > 9 else hub["before"])[job % 10]
+        return json.dumps({"title": title, "message": word}) if word else ""
     if path.endswith("/pulls"):
         return "\\n".join(json.dumps(pull) for pull in hub["pulls"].get(path.split("/")[1], []))
     raise SystemExit("no answer for " + args[0])
@@ -117,8 +123,10 @@ interface Hub {
   runs: Run[];
   /** By run: the title and the message of the annotation of each job. */
   words: Record<string, [string, string][]>;
+  /** The same, for the jobs of the attempt before the last. */
+  before: [string, string][];
   /** By that title: how the job ended, when it is not a failure on a machine. */
-  ended: Record<string, { conclusion: string; runner_id: number; steps: number }>;
+  ended: Record<string, { conclusion: string; runner_id: number; steps: number; completed_at?: string }>;
   pulls: Record<string, object[]>;
   waits: Record<string, string[]>;
   refused: number[];
@@ -138,8 +146,8 @@ const NO_MACHINE = 'The job was not acquired by Runner of type hosted even after
 const NEVER_RAN = { conclusion: 'cancelled', runner_id: 0, steps: 0 };
 /** How a job ended, by the title its annotation has here. GitHub gives the first two an empty title. */
 const ENDED: Hub['ended'] = {
-  'in the queue': NEVER_RAN,
-  'in the queue too': NEVER_RAN,
+  'in the queue': { ...NEVER_RAN, completed_at: DAY + '00:50:00Z' },
+  'in the queue too': { ...NEVER_RAN, completed_at: DAY + '00:40:00Z' },
   'on a machine': { conclusion: 'cancelled', runner_id: 7, steps: 2 },
   'with no step': { conclusion: 'cancelled', runner_id: 7, steps: 0 },
   'in success': { conclusion: 'success', runner_id: 7, steps: 3 },
@@ -223,6 +231,7 @@ Given(
       last: '',
       runs: [run],
       words: { 41: [[FAILURE, word]] },
+      before: [],
       ended: ENDED,
       pulls: { [HEAD]: [pullOf()] },
       waits: {},
@@ -238,6 +247,15 @@ function machines(): Record<string, (hub: Hub) => void> {
     (hub: Hub) =>
       void (hub.words['41'] = words);
   const queued: [string, string] = ['in the queue', NO_MACHINE];
+  const longer: [string, string] = ['in the queue too', NO_MACHINE];
+  /** The second attempt lists a job it did not run, without what is written on the original. */
+  const again =
+    (last: [string, string][], ...before: [string, string][]) =>
+    (hub: Hub) => {
+      jobs(...last)(hub);
+      hub.runs[0]!.run_attempt = 2;
+      hub.before = before;
+    };
   const pulled =
     (pull: object, run: Partial<Run> = {}) =>
     (hub: Hub) => {
@@ -248,7 +266,13 @@ function machines(): Record<string, (hub: Hub) => void> {
   return {
     'a job met no machine': jobs(queued),
     'a job met no machine and another failed': jobs([FAILURE, 'AUTH'], queued),
-    'two jobs met no machine': jobs(queued, ['in the queue too', NO_MACHINE]),
+    'two jobs met no machine': jobs(queued, longer),
+    'two jobs met no machine and another failed': jobs(queued, longer, [FAILURE, 'AUTH']),
+    'two jobs met no machine and a person cancelled another': jobs(longer, queued, ['on a machine', 'x']),
+    'the job that met no machine is a copy of the attempt before': again([['in the queue', '']], queued),
+    'one of the two that met no machine is a copy': again([queued, ['in the queue too', '']], queued, longer),
+    'a person cancelled the job that met no machine before': again([['in the queue', '']], longer),
+    'a job of another name met no machine before': again([['in the queue', '']], ['in success', 'x'], queued),
     'a person cancelled a job in the queue': jobs(['in the queue', 'The run was canceled by @owner.']),
     'a job cancelled on its machine wrote those words': jobs(['on a machine', NO_MACHINE]),
     'a job cancelled on its machine before its first step': jobs(['with no step', NO_MACHINE]),
@@ -267,6 +291,13 @@ function machines(): Record<string, (hub: Hub) => void> {
 }
 
 const CHANGES: Record<string, (hub: Hub) => void> = {
+  'its note is on the attempt before': (hub) => {
+    hub.before = hub.words['41']!;
+    hub.words['41'] = [[FAILURE, '']];
+  },
+  'two failed jobs say it': ({ words }) => (words['41'] = [...words['41']!, [FAILURE, 'PROVIDER']]),
+  'two failed jobs say it beside another': ({ words }) =>
+    (words['41'] = [['Another note', 'x'], ...words['41']!, [FAILURE, 'PROVIDER']]),
   'the note has another title': ({ words }) => (words['41'] = [['Another note', 'RATE_LIMIT']]),
   'another failed job says it': ({ words }) => (words['41'] = [['Another note', 'x'], ...words['41']!]),
   'the run is of the main branch of a fork': ({ runs }) =>
@@ -406,7 +437,11 @@ function assertRetryWorkflow(text: string): void {
     permissions: unknown;
     jobs: Record<
       string,
-      { permissions?: unknown; steps: { run?: string; with?: Record<string, unknown> }[] }
+      {
+        concurrency?: unknown;
+        permissions?: unknown;
+        steps: { run?: string; with?: Record<string, unknown> }[];
+      }
     >;
   };
   assert.deepEqual(
@@ -427,6 +462,11 @@ function assertRetryWorkflow(text: string): void {
   );
   assert.deepEqual(doc.permissions, {}, 'the retry grants permissions at the level of the workflow');
   assert.deepEqual(Object.keys(doc.jobs), ['retry'], 'the retry has another job');
+  assert.deepEqual(
+    [(doc as { concurrency?: unknown }).concurrency, doc.jobs['retry']?.concurrency],
+    [undefined, { group: 'job-retry' }],
+    'a run that skips the retry can push out a sweep that waits',
+  );
   assert.deepEqual(
     doc.jobs['retry']?.permissions,
     { contents: 'read', actions: 'write', checks: 'read', 'pull-requests': 'read', statuses: 'write' },
@@ -492,6 +532,8 @@ const RETRY_BREAKS: Record<string, (yaml: string) => string> = {
     ),
   'with a write permission on the contents': (yaml) =>
     yaml.replace('      contents: read\n', '      contents: write\n'),
+  'where a run that skips the job takes a place in the queue': (yaml) =>
+    yaml.replace('jobs:\n', 'concurrency:\n  group: job-retry\n\njobs:\n'),
   'with a secret': (yaml) => yaml.replace('${{ github.token }}', '${{ secrets.PAT }}'),
   'running the script of the pull request': (yaml) =>
     yaml.replace('          ref: ${{ github.sha }}\n', () => '          ref: refs/pull/7/head\n'),
