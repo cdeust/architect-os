@@ -1,5 +1,4 @@
 // What a job hands its program: the variables of its step.
-import type { Proved } from '#workflow-programs/domain/receipt.js';
 import { ShapeError, demand } from '#workflow-programs/domain/refusal.js';
 
 export type Environment = Readonly<Record<string, string | undefined>>;
@@ -7,7 +6,8 @@ export type Environment = Readonly<Record<string, string | undefined>>;
 export const REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const NUMBER = /^[1-9][0-9]{0,9}$/;
 const SHA = /^[0-9a-f]{40}$/;
-const TREE = /^(?:[0-9a-f]{40})?$/;
+/** The canonical text of a surface, as rattle/surface.py writes it. */
+const SURFACE = /^\{"[ -~]+"\}$/;
 const ATTEMPT = /^[1-9][0-9]{0,4}$/;
 
 /** A variable the step must set; without it the program fails, it never waits. */
@@ -36,10 +36,14 @@ export const headOf = (environment: Environment): string =>
 export const testedOf = (environment: Environment): string =>
   checked(environment, 'TESTED_SHA', SHA, 'invalid tested SHA');
 
-/** What the resolver read of the proof, in the receipt of the gate run. */
-export const provedOf = (environment: Environment): Proved => ({
-  tree: checked(environment, 'PROVED_TREE', SHA, 'invalid proved tree'),
-  destination: checked(environment, 'DESTINATION_TREE', TREE, 'invalid destination tree'),
+/** What decides at the commit that the gate proved, in its receipt; on main as it is now; and after the merge. */
+export const surfacesOf = (environment: Environment) => ({
+  proved: checked(environment, 'PROVED_SURFACE', SURFACE, 'invalid proved surface'),
+  main: checked(environment, 'MAIN_SURFACE', SURFACE, 'invalid surface of main'),
+  /** Empty when the head conflicts with main. */
+  merged:
+    needed(environment, 'MERGED_SURFACE') &&
+    checked(environment, 'MERGED_SURFACE', SURFACE, 'invalid surface of the merge'),
 });
 
 /** Whether this is a re-run: the runner numbers the attempts of a run from 1. */

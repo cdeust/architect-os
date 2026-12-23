@@ -23,7 +23,7 @@ pub enum Receipt {
     PassedOver,
 }
 
-/// Whether the decisions that a merge gives to main are proved together.
+/// Whether the decisions that a merge gives to main were proved together.
 #[derive(Clone, Copy)]
 pub enum Merge {
     Proved,
@@ -72,20 +72,20 @@ pub fn receipt(it: Answer) -> Receipt
     if it.this_kind && it.this_run && it.this_signer && it.proof { Receipt::Accepted } else { Receipt::PassedOver }
 }
 
-/// The folder of the decisions at three commits: judged, the main it was judged against, and main now.
+/// What git gives when it merges the head into main as it is now: the files that decide, and those that ask them.
 #[derive(Clone, Copy)]
-pub struct Decisions {
-    /// The judged commit has not the decisions of the main it was judged against.
-    brings_decisions: bool,
-    /// Main has not the decisions of the main it was judged against.
-    main_moved: bool,
+pub struct Result {
+    /// They are those of the commit that the gate judged.
+    is_judged: bool,
+    /// They are those that main has already.
+    is_mains: bool,
 }
 
 #[total]
-pub fn merge(it: Decisions) -> Merge
+pub fn merge(it: Result) -> Merge
     ensures { result ≡ specs.merge it }
 {
-    if it.brings_decisions && it.main_moved { Merge::Stale } else { Merge::Proved }
+    if it.is_judged || it.is_mains { Merge::Proved } else { Merge::Stale }
 }
 
 #[total]
@@ -202,7 +202,7 @@ impl Decision for MergeTable {
 
     #[total]
     fn title() -> &'static str {
-        "brings_decisions\tmain_moved\tanswer"
+        "is_judged\tis_mains\tanswer"
     }
 
     #[total]
@@ -212,9 +212,9 @@ impl Decision for MergeTable {
 
     #[total]
     fn answer(cells: &[bool]) -> &'static str {
-        merge_name(merge(Decisions {
-            brings_decisions: cells[0],
-            main_moved: cells[1],
+        merge_name(merge(Result {
+            is_judged: cells[0],
+            is_mains: cells[1],
         }))
     }
 }

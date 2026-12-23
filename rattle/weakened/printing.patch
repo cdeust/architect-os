@@ -14,7 +14,7 @@ Refused: proof_record/proofs/Lib.antt
 +}
 --- a/proof_record/src/main.rt
 +++ b/proof_record/src/main.rt
-@@ -240,3 +240,4 @@
+@@ -314,3 +314,4 @@
  {
 -    print(&table())
 -}

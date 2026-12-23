@@ -12,13 +12,19 @@ import type { Decide } from '../../src/domain/ports.js';
 const TABLE = new URL('../../../../rattle/tables/gate_admission.tsv', import.meta.url);
 export const decide: Decide = decisionsOf(() => readFileSync(TABLE, 'utf8'));
 
+export type Json = Record<string, unknown>;
+
 export const HEAD = '1'.repeat(40);
 export const MERGED = '3'.repeat(40);
 /** The merge commit of the pull request that gate run 50 judged, and proved. */
 const TESTED = '4'.repeat(40);
-/** The folder rattle/ of main, as git names it, which the base pull request leaves as it is; and another. */
-export const TREE = '5'.repeat(40);
-export const OTHER_TREE = '6'.repeat(40);
+/** What decides at a commit whose folder rattle/ is this one: the paths of rattle/surface.json, as git names them. */
+export const surfaceOf = (tree: string): Json => ({
+  'gate.yml': `100644 ${'8'.repeat(40)}`,
+  rattle: `040000 ${tree}`,
+});
+/** Those of main, which the base pull request leaves as they are. */
+export const SURFACE = surfaceOf('5'.repeat(40));
 const CREATED = '2026-12-01T09:00:00Z';
 export const GATE_PREDICATE = 'https://github.com/cdeust/architect-os/gate-receipt/v2';
 export const REVIEW_PREDICATE = 'https://github.com/cdeust/architect-os/review-verdict/v1';
@@ -38,8 +44,6 @@ export const GATE_JOBS = page('/actions/runs/50/jobs?filter=all');
 export const APPROVALS = page('/pulls/7/reviews');
 export const PULLS_OF_HEAD = page(`/commits/${HEAD}/pulls`);
 export const PUSH_RUNS = page(`/actions/workflows/gate-push.yml/runs?branch=main&head_sha=${MERGED}`);
-
-export type Json = Record<string, unknown>;
 
 export const pullRequest = (): Json => ({
   number: 7,
@@ -120,6 +124,16 @@ export const gateJob = (id: number, name: string, more: Json = {}): Json => ({
   ...more,
 });
 
+/** What the receipt says of the proof of a surface. */
+export const proofOf = (surface: Json): Json => ({
+  commit: TESTED,
+  judge: 'a'.repeat(40),
+  record: 'b'.repeat(64),
+  run_attempt: 1,
+  run_id: 50,
+  surface,
+});
+
 export const gateReceipt = (predicate: Json = {}, certificate: Json = {}, statement: Json = {}): Json => ({
   verificationResult: {
     statement: {
@@ -133,7 +147,7 @@ export const gateReceipt = (predicate: Json = {}, certificate: Json = {}, statem
         run_attempt: 1,
         jobs: { 'gate-linux': 'success', 'gate-macos': 'success' },
         tested_sha: TESTED,
-        proof: { commit: TESTED, run_id: 50, tree: TREE, destination_tree: TREE },
+        proof: proofOf(SURFACE),
         ...predicate,
       },
       ...statement,
@@ -175,21 +189,6 @@ export const reviewReceipt = (predicate: Json = {}, certificate: Json = {}, stat
   },
 });
 
-/** The receipt of a gate run that proved this folder rattle/, on a main that had that one, or none. */
-export const receiptOf = (tree: string, destination: string | null): Json =>
-  gateReceipt({ proof: { commit: TESTED, run_id: 50, tree, destination_tree: destination } });
-
-/** The root of main as GitHub lists it, with this folder rattle/, or without one. */
-export const mainTree = (tree?: string): Json => ({
-  sha: '7'.repeat(40),
-  tree: [
-    { path: 'README.md', mode: '100644', type: 'blob', sha: '8'.repeat(40) },
-    ...(tree === undefined ? [] : [{ path: 'rattle', mode: '040000', type: 'tree', sha: tree }]),
-  ],
-  truncated: false,
-});
-export const MAIN_TREE = 'GET /repos/o/r/git/trees/main';
-
 /** One run of a program: what wakes it, what GitHub and the verifier answer, and what its step sets. */
 export interface Scenario {
   event: unknown;
@@ -221,7 +220,6 @@ export function baseScenario(): Scenario {
       [PULLS_OF_HEAD]: [pullRequest()],
       [GATE_LIST]: { workflow_runs: [gateRun()] },
       [PUSH_RUNS]: { workflow_runs: [] },
-      [MAIN_TREE]: mainTree(TREE),
       'POST /repos/o/r/check-runs': { id: 900, app: { id: 6125816 }, conclusion: 'success' },
       'PUT /repos/o/r/pulls/7/merge': { merged: true, sha: MERGED },
     },
@@ -239,8 +237,9 @@ export function baseScenario(): Scenario {
       HEAD_SHA: HEAD,
       DECISION: 'approve',
       REVIEW: '12/1',
-      PROVED_TREE: TREE,
-      DESTINATION_TREE: TREE,
+      PROVED_SURFACE: JSON.stringify(SURFACE),
+      MAIN_SURFACE: JSON.stringify(SURFACE),
+      MERGED_SURFACE: JSON.stringify(SURFACE),
     },
     reviewRequired: undefined,
   };

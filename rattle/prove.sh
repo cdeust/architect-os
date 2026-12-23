@@ -2,8 +2,8 @@
 # Proves the programs of a folder rattle/ again, and compares what they print with the tables that the hosts read,
 # rattle/tables/*.tsv (docs/design/journal/430.md).
 #
-#   prove.sh name <repository> <folder>   writes in <folder> what is to be proved of the repository, and gives the step its
-#                                         name, its commit, and the run of main that proved the very same, if there is one
+#   prove.sh name <repository> <folder>   writes in <folder> what is to be proved of the repository, and gives the step what
+#                                         record.py says of it, with the run that proved the very same, if one is signed
 #   prove.sh prove <folder>               proves what `name` wrote there, then removes it
 #   prove.sh                              both, for this repository
 #
@@ -51,11 +51,6 @@ fetch() {
     echo "the pinned file changed: $url has the SHA-256 $actual, not $expected" >&2
     return 1
   fi
-}
-
-# `output <name> <value>`: what the step of the workflow gives to the ones after it.
-output() {
-  [[ -z "${GITHUB_OUTPUT:-}" ]] || echo "$1=$2" >>"$GITHUB_OUTPUT"
 }
 
 # `install_toolchain`: Bazel, and the sources of Rattle with their compiler where MODULE.bazel looks for them.
@@ -141,20 +136,9 @@ clean_up() {
 
 # `name <repository> <folder>`: runs git, record.py and gh, and no file of the commit that is judged.
 name() {
-  local judged="$1" record said
   mkdir -p "$2"
-  record="$(isolated "$here/record.py" export "$judged" "$2")"
-  output record "$record"
-  output commit "$(git -C "$judged" rev-parse HEAD)"
-  output tree "$(git -C "$judged" rev-parse HEAD:rattle)"
-  # Empty at a first commit, or when the first parent has no such folder.
-  output destination_tree "$(git -C "$judged" rev-parse --quiet --verify HEAD^1:rattle || true)"
-  if [[ -z "${GITHUB_REPOSITORY:-}" ]]; then return; fi
-  said="$(isolated "$here/record.py" ask "$record")"
-  if [[ "$said" =~ ^done\ ([0-9]+)$ ]]; then
-    output run "${BASH_REMATCH[1]}"
-    echo "rattle: the run ${BASH_REMATCH[1]} of main has proved these very files ($record)"
-  fi
+  isolated "$here/record.py" export "$1" "$2"
+  if [[ -n "${GITHUB_REPOSITORY:-}" ]]; then isolated "$here/record.py" ask "$2"; fi
 }
 
 # `prove_all <folder>`: in the folder that record.py wrote, since the weakened sets rewrite it.

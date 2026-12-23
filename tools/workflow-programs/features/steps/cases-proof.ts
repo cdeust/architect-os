@@ -1,29 +1,31 @@
-// The cases on the decisions of rattle/ that a merge would give main (docs/design/journal/430.md): what the gate run
-// proved, the main it was judged against, and main now. The resolver reads the first two in the receipt of the gate run,
-// and the job merge in the variables of its step.
+// The cases on what would decide on main after a merge (docs/design/journal/430.md): what the gate run proved, what main
+// has now, and what git makes of the two. The resolver reads the first in the receipt of the gate run, and the job merge
+// reads the three in the variables of its step.
 
 import { merged } from './changes.js';
 import {
   GATE_PREDICATE,
-  MAIN_TREE,
-  OTHER_TREE,
+  type Json,
+  SURFACE,
   type Scenario,
-  TREE,
-  mainTree,
+  gateReceipt,
+  proofOf,
   pullRequest,
-  receiptOf,
+  surfaceOf,
 } from './fixtures.js';
 
-const THIRD_TREE = '9'.repeat(40);
+const OTHER = surfaceOf('6'.repeat(40));
+const BOTH = surfaceOf('9'.repeat(40));
 
-/** What was proved, on which main, and what main has now; none is a repository without the folder. */
-const decisions =
-  (proved: string, destination?: string, now?: string) =>
+/** A pull request that merges when nothing holds it: read again after the PUT, it is merged. */
+const surfaces =
+  (proved: Json, main: Json, after: Json) =>
   (s: Scenario): void => {
-    s.receipts[GATE_PREDICATE] = [receiptOf(proved, destination ?? null)];
-    s.environment['PROVED_TREE'] = proved;
-    s.environment['DESTINATION_TREE'] = destination ?? '';
-    s.answers[MAIN_TREE] = mainTree(now);
+    s.receipts[GATE_PREDICATE] = [gateReceipt({ proof: proofOf(proved) })];
+    s.environment['PROVED_SURFACE'] = JSON.stringify(proved);
+    s.environment['MAIN_SURFACE'] = JSON.stringify(main);
+    s.environment['MERGED_SURFACE'] = JSON.stringify(after);
+    s.answers['GET /repos/o/r/pulls/7'] = { '(in turn)': [pullRequest(), merged()] };
   };
 const step =
   (name: string, value: string | undefined) =>
@@ -33,29 +35,11 @@ const step =
 
 /** Each case: the base scenario with one change. */
 export const PROOF_CASES: Readonly<Record<string, (s: Scenario) => void>> = {
-  'decisions changed here alone': decisions(OTHER_TREE, TREE, TREE),
-  'decisions changed on main alone': decisions(TREE, TREE, OTHER_TREE),
-  'decisions changed here and on main': decisions(OTHER_TREE, TREE, THIRD_TREE),
-  'the first decisions of the repository': decisions(OTHER_TREE),
-  'a merge of the first decisions of the repository': (s) => {
-    decisions(OTHER_TREE)(s);
-    s.answers['GET /repos/o/r/pulls/7'] = { '(in turn)': [pullRequest(), merged()] };
-  },
-  'the first decisions here, and others on main since': decisions(OTHER_TREE, undefined, TREE),
-  'a tree of main that GitHub cut': (s) => {
-    s.answers[MAIN_TREE] = { ...mainTree(TREE), truncated: true };
-  },
-  'a tree of main without its list': (s) => {
-    s.answers[MAIN_TREE] = { ...mainTree(TREE), tree: null };
-  },
-  'a tree of main refused': (s) => {
-    s.answers[MAIN_TREE] = { '(http status)': 500 };
-  },
-  'a folder of main that has no name': (s) => {
-    s.answers[MAIN_TREE] = { tree: ['a word', { path: 'rattle' }], truncated: false };
-  },
-  'a step without the proved tree': step('PROVED_TREE', undefined),
-  'a step without the destination tree': step('DESTINATION_TREE', undefined),
-  'a proved tree that the decision left empty': step('PROVED_TREE', ''),
-  'a destination tree that is short': step('DESTINATION_TREE', 'abc'),
+  'decisions changed here alone': surfaces(OTHER, SURFACE, OTHER),
+  'decisions changed on main alone': surfaces(SURFACE, OTHER, OTHER),
+  'decisions changed here and on main': surfaces(OTHER, SURFACE, BOTH),
+  'a head that conflicts with main': step('MERGED_SURFACE', ''),
+  'a step that did not make the merge': step('MERGED_SURFACE', undefined),
+  'a step that did not read main': step('MAIN_SURFACE', ''),
+  'a decision that names nothing proved': step('PROVED_SURFACE', ''),
 };

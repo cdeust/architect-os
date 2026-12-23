@@ -48,14 +48,14 @@ Feature: the Claude reviews run from the files of the default branch
     An identity token in a job is what a federation rule exchanges: the job of the broker alone. No model job asks for
     it (journal §420). The Claude review signs its receipt with it in a job without a model (journal §219), and the
     gate signs its own and exchanges nothing (journal §206): the job of gate.yml and of gate-push.yml that calls
-    gate-run.yml, and the one job of gate-run.yml that signs. A job replaces the permissions of its workflow, and `write-all` grants
+    gate-run.yml, and the two jobs of gate-run.yml that sign. A job replaces the permissions of its workflow, and `write-all` grants
     the token too.
     Then the jobs that ask for an identity token are exactly:
-      | broker-live.yml            | broker-live     |
-      | claude-review.yml          | attest          |
-      | gate-push.yml              | gate            |
-      | gate-run.yml               | sign            |
-      | gate.yml                   | gate            |
+      | broker-live.yml   | broker-live            |
+      | claude-review.yml | attest                 |
+      | gate-push.yml     | gate                   |
+      | gate-run.yml      | gate-linux-record sign |
+      | gate.yml          | gate                   |
 
   Scenario Outline: a copy of "<file>" <kind> is refused by the list of the jobs
     Then a copy of "<file>" <kind> is refused by the list of the jobs

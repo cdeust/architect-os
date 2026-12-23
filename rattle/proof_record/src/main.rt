@@ -1,8 +1,8 @@
 //! When the programs beside this one are not proved again, decided for every combination of what git and GitHub say.
 //!
 //! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount to over any
-//! number of runs: the proof is left out only after a run of the branch itself whose job of the proof succeeded on
-//! these very files. `main` is proved to write `specs.table` and nothing else. `rattle/tables/proof_record.tsv` is that
+//! number of records: the proof is left out only on one that the gate of main signed for these very files, in the run
+//! that proved them. Nothing is proved of a repository that brings another build, claim or toolchain. `main` is proved to write `specs.table` and nothing else. `rattle/tables/proof_record.tsv` is that
 //! output, and `rattle/record.py` reads each decision from there (docs/design/journal/430.md).
 
 #![targets("x86_64-linux")]
@@ -18,7 +18,16 @@ pub enum Entry {
     Refused,
 }
 
-/// What the record that a run left is worth.
+/// Whether what the commit brings is proved at all.
+#[derive(Clone, Copy)]
+pub enum Export {
+    /// It is given to the step that builds it.
+    Exported,
+    /// Nothing of it is built.
+    Withheld,
+}
+
+/// What a verified attestation says of a former proof.
 #[derive(Clone, Copy)]
 pub enum Receipt {
     Kept,
@@ -28,7 +37,7 @@ pub enum Receipt {
 /// Whether the programs are proved.
 #[derive(Clone, Copy)]
 pub enum Proof {
-    /// A run has proved these very files.
+    /// A run that is named has proved these very files.
     Done,
     Needed,
 }
@@ -51,37 +60,56 @@ pub fn entry(it: Mode) -> Entry
     if it.has_a_place && (it.is_file || it.is_program) { Entry::Counted } else { Entry::Refused }
 }
 
-/// What GitHub says of a run that left a record, the cheapest to ask first.
+/// What the commit brings, each over all of its files: a fact fails when one file is at fault, or missing.
 #[derive(Clone, Copy)]
-pub struct Run {
-    /// And not a fork, which can have a branch of the same name.
-    same_repository: bool,
-    same_branch: bool,
-    /// A pull request runs a workflow file that it can change.
-    known_event: bool,
-    /// The one that runs the proof on that branch.
-    known_workflow: bool,
-    /// Its job of the proof succeeded, and proved: one that found a record proved nothing itself.
-    proved: bool,
-    /// The paths, the modes and the bytes at its commit are those of this one.
+pub struct Brought {
+    /// The build file of each crate is the one text that asks for its proof.
+    builds: bool,
+    /// Its toolchain is one that the judging commit has.
+    toolchain: bool,
+    /// The modules of the build are those of that toolchain.
+    modules: bool,
+    /// Each program claims to print its table and to make no other call to the system.
+    claims: bool,
+    /// Each weakened set changes sources that exist, and nothing else.
+    weakened: bool,
+    /// Its list of what decides names paths of the commit, and those that the proof reads among them.
+    surface: bool,
+}
+
+#[total]
+pub fn export(it: Brought) -> Export
+    ensures { result ≡ specs.export it }
+{
+    if it.builds && it.toolchain && it.modules && it.claims && it.weakened && it.surface { Export::Exported } else { Export::Withheld }
+}
+
+/// What a verified attestation holds, and what its certificate says of the run that signed it.
+#[derive(Clone, Copy)]
+pub struct Attestation {
+    /// The kind of the record of a proof.
+    this_kind: bool,
+    /// The gate of main signed it.
+    this_signer: bool,
+    /// It names the job of the proof, in the run that signed it and in that attempt or one before.
+    this_run: bool,
+    /// It names the commit that the run judged, and the commit of main that judged it.
+    these_commits: bool,
+    /// The files that judge and those that are judged are the ones to prove now: their paths, modes and bytes.
     same_files: bool,
 }
 
 #[total]
-pub fn receipt(it: Run) -> Receipt
+pub fn receipt(it: Attestation) -> Receipt
     ensures { result ≡ specs.receipt it }
 {
-    if it.same_repository && it.same_branch && it.known_event && it.known_workflow && it.proved && it.same_files {
-        Receipt::Kept
-    } else {
-        Receipt::PassedOver
-    }
+    if it.this_kind && it.this_signer && it.this_run && it.these_commits && it.same_files { Receipt::Kept } else { Receipt::PassedOver }
 }
 
-/// What the runs come to.
+/// What the records come to.
 #[derive(Clone, Copy)]
 pub struct Evidence {
-    /// The record of some run is kept.
+    /// Some record is kept.
     kept: bool,
 }
 
@@ -99,6 +127,16 @@ fn entry_name(it: Entry) -> &'static str
     match it {
         Entry::Counted => "counted",
         Entry::Refused => "refused",
+    }
+}
+
+#[total]
+fn export_name(it: Export) -> &'static str
+    ensures { result.now ≡ specs.export_name it }
+{
+    match it {
+        Export::Exported => "exported",
+        Export::Withheld => "withheld",
     }
 }
 
@@ -155,22 +193,22 @@ impl Decision for EntryTable {
     }
 }
 
-struct ReceiptTable;
+struct ExportTable;
 
-impl Decision for ReceiptTable {
-    ghost name = { specs.receipt_section.name };
-    ghost title = { specs.receipt_section.title };
+impl Decision for ExportTable {
+    ghost name = { specs.export_section.name };
+    ghost title = { specs.export_section.title };
     ghost columns = { 6 };
-    ghost answer = { specs.receipt_answer };
+    ghost answer = { specs.export_answer };
 
     #[total]
     fn name() -> &'static str {
-        "receipt\t"
+        "export\t"
     }
 
     #[total]
     fn title() -> &'static str {
-        "same_repository\tsame_branch\tknown_event\tknown_workflow\tproved\tsame_files\tanswer"
+        "builds\ttoolchain\tmodules\tclaims\tweakened\tsurface\tanswer"
     }
 
     #[total]
@@ -180,13 +218,48 @@ impl Decision for ReceiptTable {
 
     #[total]
     fn answer(cells: &[bool]) -> &'static str {
-        receipt_name(receipt(Run {
-            same_repository: cells[0],
-            same_branch: cells[1],
-            known_event: cells[2],
-            known_workflow: cells[3],
-            proved: cells[4],
-            same_files: cells[5],
+        export_name(export(Brought {
+            builds: cells[0],
+            toolchain: cells[1],
+            modules: cells[2],
+            claims: cells[3],
+            weakened: cells[4],
+            surface: cells[5],
+        }))
+    }
+}
+
+struct ReceiptTable;
+
+impl Decision for ReceiptTable {
+    ghost name = { specs.receipt_section.name };
+    ghost title = { specs.receipt_section.title };
+    ghost columns = { 5 };
+    ghost answer = { specs.receipt_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        "receipt\t"
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "this_kind\tthis_signer\tthis_run\tthese_commits\tsame_files\tanswer"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        5
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        receipt_name(receipt(Attestation {
+            this_kind: cells[0],
+            this_signer: cells[1],
+            this_run: cells[2],
+            these_commits: cells[3],
+            same_files: cells[4],
         }))
     }
 }
@@ -228,6 +301,7 @@ fn table() -> Vec<u8>
 {
     let mut text = Vec::new();
     push_table::<EntryTable>(&mut text);
+    push_table::<ExportTable>(&mut text);
     push_table::<ReceiptTable>(&mut text);
     push_table::<ProofTable>(&mut text);
     text
