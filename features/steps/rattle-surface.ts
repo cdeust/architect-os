@@ -71,7 +71,7 @@ const done = (what: string): readonly Edit[] => {
 };
 
 /** The surface of a commit, by the reader that the gate uses. */
-const surfaceOf = (repository: string, at: string): string => {
+export const surfaceOf = (repository: string, at: string): string => {
   const script = `import runpy, sys
 tool = runpy.run_path(sys.argv[1])
 print(tool["canonical"](tool["surface_of"](sys.argv[2], sys.argv[3])), end="")`;
