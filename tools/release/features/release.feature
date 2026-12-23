@@ -246,6 +246,9 @@ Feature: Deploy, status and rollback, one environment at a time (journal §422; 
     And production was then changed by "1 deploy"
     And users are then sent to the version 1, and away from ""
     And the log of the release says:
+      | {"event":"release-not-served","tag":"v0.1.0-alpha.1"} |
+      | {"event":"release-not-served","tag":"v0.1.0-alpha.1"} |
+      | {"event":"release-not-served","tag":"v0.1.0-alpha.1"} |
       | {"event":"release-live","environment":"production","tag":"v0.1.0-alpha.1","reason":"deploy","commit":"6331000000000000000000000000000000000000","left":null} |
 
   Scenario: users who are sent nowhere any more can be sent to the same version again
@@ -269,24 +272,33 @@ Feature: Deploy, status and rollback, one environment at a time (journal §422; 
     And production was then changed by "1 deploy, 2 deploy, 1 rollback"
     And users are then sent to the version 1, and away from "2"
 
-  Scenario: users who are not served the new version are no deployment
+  Scenario: users who are not served the new version are no deployment, and the next run waits for them first
+    The time limit of the job ends a wait that never does. The version is then marked, and not recorded.
     Given the github forge
-    And it holds the versions 1 to 2
+    And it holds the versions 1 to 3
+    And cdeust must approve production
+    And cdeust approved production in this run
+    And staging was changed by "3 deploy"
     And production was changed by "1 deploy, 2 deploy"
     And users are sent to the version 2
-    And GitHub serves the new address after 10 waits
-    When the run applies "1 rollback" for a rollback of production
-    Then it exits 2 and says "VERSION_NOT_SERVED: v0.1.0-alpha.1"
+    And GitHub ends the job in the wait 299, before it serves the new address
+    When the run applies "3 deploy" for a deploy of production
+    Then the job was ended after 299 waits, each of them logged for the version 3
     And production was then changed by "1 deploy, 2 deploy"
+    Given GitHub serves the address one wait into the next run
+    When the run applies "3 deploy" for a deploy of production
+    Then it exits 0 after 1 waits
+    And production was then changed by "1 deploy, 2 deploy, 3 deploy"
 
-  Scenario: the last read counts
+  Scenario: the address is read until GitHub serves it
     Given the github forge
     And it holds the versions 1 to 2
     And production was changed by "1 deploy, 2 deploy"
     And users are sent to the version 2
-    And GitHub serves the new address after 9 waits
+    And GitHub serves the new address after 100 waits
     When the run applies "1 rollback" for a rollback of production
-    Then it exits 0 after 9 waits
+    Then it exits 0 after 100 waits
+    And production was then changed by "1 deploy, 2 deploy, 1 rollback"
 
   Scenario Outline: production is not changed without the word of the owner in this run: <case>
     Given the github forge

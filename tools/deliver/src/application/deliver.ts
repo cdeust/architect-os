@@ -244,7 +244,8 @@ function prerequisites(
     changedFiles,
     hosted: options.hosted,
   });
-  // Refused here, before any push, rather than by the forge once the work branch is pushed.
+  // The report and every list shorten to fit; only a target description longer than a whole body does not. Refused
+  // here, before any push, rather than by the forge once the work branch is pushed.
   if (!bodyFits(body)) return refuse('le corps de la pull request dépasse la limite de la forge');
   // Without a declared CI nothing waits for a run: no trial branch is pushed, and the entry says none is declared.
   const awaited: Awaited | undefined =

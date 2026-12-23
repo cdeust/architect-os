@@ -283,7 +283,62 @@ Feature: the credential of the host: OAuth of the keychain, or the API key a com
         | adapter                              |
         | in-memory                            |
         | OAuth command of the keychain        |
+        | login file of Claude Code            |
         | API key command of the operator file |
+
+  # expected because: « On Linux, credentials are stored in ~/.claude/.credentials.json with file mode 0600 », and on macOS « when the Keychain rejects the write » (https://code.claude.com/docs/en/authentication#credential-management, read on 23 December 2026)
+  Rule: the login is read where Claude Code keeps it: the keychain, else its private file
+
+    Scenario Outline: the login of the host, <keychain>, <file>
+      Given a keychain command that <keychain>
+      And a login file that <file>
+      When I select the host credential with env '{}' and that login file
+      Then reading the credential gives '<credential>'
+
+      Examples:
+        | keychain              | file                                                    | credential                                            |
+        | gives "fake-keychain" | gives "fake-file"                                       | {"accessToken":"fake-keychain"}                       |
+        | gives "fake-keychain" | is absent                                               | {"accessToken":"fake-keychain"}                       |
+        | does not exist        | gives "fake-file"                                       | {"accessToken":"fake-file"}                           |
+        | exits with 44         | gives "fake-file"                                       | {"accessToken":"fake-file"}                           |
+        | does not exist        | gives "fake-file" until 9000000000000 beside other keys | {"accessToken":"fake-file","expiresAt":9000000000000} |
+
+    Scenario Outline: a login that cannot be used is refused by its place, never by what it holds: <keychain>, <file>
+      Given a keychain command that <keychain>
+      And a login file that <file>
+      When I select the host credential with env '{}' and that login file
+      Then reading the credential is refused with "<reason>"
+
+      Examples:
+        | keychain       | file                              | reason                                                                                                 |
+        | does not exist | is absent                         | ^credential command not started: ENOENT; no /.+/\.credentials\.json$                                   |
+        | exits with 44  | is absent                         | ^credential command exited with code 44; no /.+/\.credentials\.json$                                   |
+        | does not exist | gives "fake-file", read by others | ^LOGIN_FILE_REFUSED: /.+/\.credentials\.json is not a private file of this account \(0600, one link\)$ |
+        | does not exist | gives "fake-file" through a link  | ^LOGIN_FILE_REFUSED: /.+/\.credentials\.json is not a private file of this account \(0600, one link\)$ |
+        | does not exist | gives "fake-file" under two names | ^LOGIN_FILE_REFUSED: /.+/\.credentials\.json is not a private file of this account \(0600, one link\)$ |
+        | does not exist | is not JSON                       | ^credential is not JSON$                                                                               |
+        | does not exist | holds no login                    | ^credential has no access token$                                                                       |
+        | does not exist | gives "fake-file" until 1000      | ^host credential expired$                                                                              |
+        | gives no login | gives "fake-file"                 | ^credential has no access token$                                                                       |
+
+    Scenario: the login file is the one of the account's home, never of HOME, in a folder every profile denies to the sessions
+      Given HOME is set to the scenario's folder
+      Then the login file is .claude/.credentials.json under the real home of the account
+      And each of the six profiles denies the reading of the folder of the login file
+
+    Scenario Outline: the login of another folder of Claude Code is not read, nor replaced by the usual one: <folder>
+      Given a keychain command that gives "fake-keychain"
+      And a login file that is absent
+      Then selecting the login with CLAUDE_CONFIG_DIR at "<folder>" and the mode "<mode>" gives "<result>"
+
+      Examples:
+        | folder             | mode    | result                                                                                                                                                      |
+        | unset              | oauth   | bearer                                                                                                                                                      |
+        | empty              | oauth   | bearer                                                                                                                                                      |
+        | the usual          | oauth   | bearer                                                                                                                                                      |
+        | the usual, a slash | oauth   | bearer                                                                                                                                                      |
+        | /fixture/work      | oauth   | CLAUDE_CONFIG_DIR_UNSUPPORTED: /fixture/work: only the login of <home>/.claude is kept from the sessions; unset it, or set ARCHITECT_OS_CLAUDE_AUTH=api-key |
+        | /fixture/work      | api-key | x-api-key                                                                                                                                                   |
 
   Rule: ARCHITECT_OS_CLAUDE_AUTH selects the source, in one function every tool calls, without fallback
 

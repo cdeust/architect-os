@@ -5,6 +5,7 @@ import copy
 import json
 import os
 from pathlib import Path
+import re
 import runpy
 import subprocess
 import sys
@@ -12,7 +13,7 @@ import tempfile
 from unittest.mock import patch
 
 PROGRAM = Path(__file__).resolve().parents[2] / ".github/claude/mention.py"
-BASE, HEAD, TREE, BLOB, NEW = (digit * 40 for digit in "12345")
+BASE, HEAD, TREE, BLOB, NEW, DOCS = (digit * 40 for digit in "123456")
 OWNER = {"id": 9, "login": "owner"}
 REPO = {"id": 1, "full_name": "owner/test", "default_branch": "main", "owner": OWNER}
 SOURCE = "one\ntwo\nthree\n"
@@ -68,10 +69,11 @@ class Forge:
             "/branches/feature%2Fdocs": {"commit": {"sha": HEAD}, "protected": False, "name": self.branch},
             "/branches/main": {"commit": {"sha": BASE}},
             f"/git/commits/{self.head}": {"sha": self.head, "tree": {"sha": TREE}},
-            f"/git/trees/{TREE}?recursive=1": {"sha": TREE, "truncated": False, "tree": [
-                {"path": "docs", "type": "tree"},
-                {"path": FILE, "type": "blob", "mode": "100644", "sha": BLOB, "size": len(SOURCE)},
-            ]},
+            # One folder at a time: GitHub cuts the whole tree of a large repository.
+            f"/git/trees/{TREE}": {"sha": TREE, "truncated": False, "tree": [
+                {"path": "docs", "type": "tree", "sha": DOCS}]},
+            f"/git/trees/{DOCS}": {"sha": DOCS, "truncated": False, "tree": [
+                {"path": "note.md", "type": "blob", "mode": "100644", "sha": BLOB, "size": len(SOURCE)}]},
             f"/git/blobs/{BLOB}": {"sha": BLOB, "encoding": "base64",
                                    "content": base64.b64encode(SOURCE.encode()).decode()},
         })
@@ -150,7 +152,7 @@ def replay(label):
     forge.start()
     data = copy.deepcopy(PROPOSAL)
     edits = data["changes"]
-    tree = forge.routes[f"/git/trees/{TREE}?recursive=1"]
+    tree = forge.routes[f"/git/trees/{DOCS}"]
     if label in ("issue creation", "issue assignment"):
         edits[0] = {"path": "docs/new.md", "before": "", "after": "été\n"}
     elif label == "issue unknown destination":
@@ -209,46 +211,63 @@ def replay(label):
         edits.append({"path": FILE, "before": "wo", "after": "change"})
     elif label == "missing source":
         edits[0]["before"] = "four"
-    elif label == "too many changes":
-        edits *= 13
+    elif label == "hundred files":
+        edits += [{"path": f"docs/new-{rank}.md", "before": "", "after": "one\n"} for rank in range(99)]
+    elif label == "file of 300 kB":
+        edits.append({"path": "docs/new.md", "before": "", "after": "word " * 60_000})
+    elif label == "answer of 200000 characters":
+        data["answer"] = "word " * 40_000
+    elif label == "credential between two comments":
+        data["answer"] = "word " * 13_090 + "-".join(("sk", "ant", "api03", "A" * 200)) + " word" * 13_000
     elif label == "hidden control file":
         edits[0] = {"path": ".github/new.md", "before": "", "after": "data"}
     elif label == "executable file":
-        tree["tree"][1]["mode"] = "100755"
+        tree["tree"][0]["mode"] = "100755"
     elif label == "incomplete tree":
         tree["truncated"] = True
     elif label == "review label":
         data["answer"] = "Verdict: approve"
     elif label == "empty answer":
         data["answer"] = " "
-    elif label not in ("duplicate key", "missing result", "oversize"):
+    elif label not in ("duplicate key", "missing result"):
         raise ValueError(label)
-    forge.env["PROPOSAL"] = {
-        "duplicate key": '{"answer":"first","answer":"second","changes":[]}',
-        "missing result": "", "oversize": " " * (96 * 1024) + json.dumps(data),
-    }.get(label, json.dumps(data))
+    # A session that gave no answer hands no file over.
+    forge.env["ANSWER"] = "answer.json"
+    if label != "missing result":
+        Path("answer.json").write_text({
+            "duplicate key": '{"answer":"first","answer":"second","changes":[]}',
+        }.get(label, json.dumps(data)))
     try:
         forge.invoke("publish")
     except SystemExit as exc:
         assert exc.code and not forge.writes and isinstance(exc.__context__, ValueError), repr(exc.__context__)
         print("refused before writing")
         return
+    posted = [body["body"] for path, body in forge.writes if path == "/issues/17/comments"]
     routes = [path for path, _ in forge.writes]
     assert routes == (["/git/refs"] if label.startswith("issue ") else []) + (
-        ["graphql"] if label != "answer only" else []) + ["/issues/17/comments"]
+        ["graphql"] if label != "answer only" else []) + ["/issues/17/comments"] * len(posted)
+    assert (len(posted) > 1) == (label == "answer of 200000 characters")
+    assert all(len(body) <= 65_536 for body in posted)
     if label != "answer only":
-        payload = forge.writes[-2][1]["variables"]["input"]
+        payload = next(body for path, body in forge.writes if path == "graphql")["variables"]["input"]
         assert payload["expectedHeadOid"] == forge.head
         assert "run 55" in payload["message"]["headline"] and "#17" in payload["message"]["headline"]
-        additions = payload["fileChanges"]["additions"]
-        assert len(additions) == 1 and additions[0]["path"] == edits[0]["path"]
-        expected = "été\n" if label.startswith("issue ") else "un\ndeux\nthree\n"
+        additions = {item["path"]: item["contents"] for item in payload["fileChanges"]["additions"]}
+        assert list(additions) == list(dict.fromkeys(change["path"] for change in edits))
+        written = {path: base64.b64decode(contents).decode() for path, contents in additions.items()}
+        assert all(written[change["path"]] == change["after"] for change in edits if change["path"] != FILE)
+        expected = "one\ndeux\nthree\n"
+        if label == "two replacements":
+            expected = "un\ndeux\nthree\n"
         if label == "independent ranges":
             expected = chr(10).join(("two", "three", "three", ""))
-        assert base64.b64decode(additions[0]["contents"]).decode() == expected
-    body = forge.writes[-1][1]["body"]
-    assert forge.head in body and "Claude bot" in body and "Run 55" in body
-    assert (NEW in body) == (label != "answer only")
+        assert written.get(FILE, expected) == expected
+    text = "".join(posted)
+    if label == "answer of 200000 characters":
+        assert data["answer"].strip() in "".join(re.findall(r"`([^`]*)`", text))
+    assert forge.head in posted[0] and "Claude bot" in posted[0] and "Run 55" in posted[-1]
+    assert (NEW in text) == (label != "answer only")
     print("published as expected")
 
 

@@ -2,6 +2,7 @@
 // scenario wrote: the adapter of GitHub reads it over HTTP, as it reads api.github.com in the job, so that the same
 // story plays on the forge in memory and through the API. A scenario may make one path answer otherwise.
 // source: https://docs.github.com/en/rest (the fields each route serves are the ones github-schemas.ts reads)
+import { createHash } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { ancestry, type ForgeHistory } from '../../src/infrastructure/in-memory-forge.js';
@@ -23,8 +24,10 @@ export interface GitHubServer {
   readonly faults: Map<string, Fault>;
 }
 
-/** How many changed files the server lists for a list the story writes as truncated: more than GitHub ever gives. */
+/** GitHub lists at most this many files of a commit or of a pull request, over all the pages. */
 const MANY_FILES = 3000;
+/** The entries past which the server cuts a recursive tree and says so. GitHub does it at 100,000. */
+const TREE_ENTRIES = 1000;
 
 type Json = unknown;
 type Route = (match: RegExpMatchArray, query: URLSearchParams) => Json | undefined;
@@ -37,9 +40,9 @@ function page<T>(items: readonly T[], query: URLSearchParams): T[] {
 }
 
 const files = (paths: readonly string[] | 'truncated'): { filename: string }[] =>
-  (paths === 'truncated' ? Array.from({ length: MANY_FILES }, (_, index) => `many/${index}`) : paths).map(
-    (filename) => ({ filename }),
-  );
+  (paths === 'truncated' ? Array.from({ length: MANY_FILES }, (_, index) => `many/${index}`) : paths)
+    .slice(0, MANY_FILES)
+    .map((filename) => ({ filename }));
 
 /** Every folder of the paths of a tree: GitHub lists them beside the files. */
 const folders = (paths: readonly string[]): string[] => [
@@ -52,6 +55,71 @@ const folders = (paths: readonly string[]): string[] => [
     ),
   ),
 ];
+
+const digest = (...parts: string[]): string => createHash('sha1').update(parts.join('\0')).digest('hex');
+/** What `git hash-object` gives: the number of a file whose bytes the history holds. */
+const blobOf = (bytes: Uint8Array): string =>
+  createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
+
+/** The number of each file of a commit: the one its first parent gives it, until a commit changes it. */
+function numbered(history: ForgeHistory, at: string): Map<string, string> {
+  const { parents, paths, tree, files: held = {} } = history.commits[at]!;
+  const before = parents[0] === undefined ? new Map<string, string>() : numbered(history, parents[0]);
+  const changed = new Set(paths);
+  return new Map(
+    tree.map((path) => {
+      const kept = changed.has(path) ? undefined : before.get(path);
+      return [path, held[path] === undefined ? (kept ?? digest(at, path)) : blobOf(held[path])];
+    }),
+  );
+}
+
+/** The commit and the folder a tree is of: a folder is numbered by both. */
+function treeOf(history: ForgeHistory, sha: string): { at: string; folder: string } | undefined {
+  if (history.commits[sha] !== undefined) return { at: sha, folder: '' };
+  for (const [at, { tree }] of Object.entries(history.commits)) {
+    const folder = folders(tree).find((path) => digest(at, `${path}/`) === sha);
+    if (folder !== undefined) return { at, folder: `${folder}/` };
+  }
+  return undefined;
+}
+
+/** A tree as the API lists it: whole below the folder when `recursive`, unless it is too long, or the folder alone. */
+function listing(history: ForgeHistory, sha: string, recursive: boolean): Json | undefined {
+  const found = treeOf(history, sha);
+  if (found === undefined) return undefined;
+  const { at, folder } = found;
+  const { tree, files: held = {} } = history.commits[at]!;
+  const numbers = numbered(history, at);
+  const entries = [
+    ...folders(tree).map((path) => ({ path, type: 'tree', mode: '040000', sha: digest(at, `${path}/`) })),
+    ...tree.map((path) => ({
+      path,
+      type: 'blob',
+      mode: '100644',
+      sha: numbers.get(path),
+      size: held[path]?.length,
+    })),
+  ]
+    .filter(({ path }) => path.startsWith(folder))
+    .map((entry) => ({ ...entry, path: entry.path.slice(folder.length) }))
+    .filter(({ path }) => recursive || !path.includes('/'));
+  const truncated = recursive && entries.length > TREE_ENTRIES;
+  return { truncated, tree: truncated ? entries.slice(0, TREE_ENTRIES) : entries };
+}
+
+function blob(history: ForgeHistory, sha: string): Json | undefined {
+  for (const { files: held = {} } of Object.values(history.commits))
+    for (const bytes of Object.values(held))
+      if (blobOf(bytes) === sha)
+        return {
+          sha,
+          encoding: 'base64',
+          size: bytes.length,
+          content: Buffer.from(bytes).toString('base64'),
+        };
+  return undefined;
+}
 
 function routes(history: ForgeHistory): [RegExp, Route][] {
   const sha = (name: string): string => history.refs[name] ?? name;
@@ -77,17 +145,9 @@ function routes(history: ForgeHistory): [RegExp, Route][] {
     ],
     [
       /^git\/trees\/([0-9a-f]{40})$/,
-      ([, at]) => {
-        const tree = history.commits[at!]?.tree;
-        if (tree === undefined) return undefined;
-        const listed = tree === 'truncated' ? [] : tree;
-        const entries = [
-          ...folders(listed).map((path) => ({ path, type: 'tree', mode: '040000', sha: at })),
-          ...listed.map((path) => ({ path, type: 'blob', mode: '100644', sha: at })),
-        ];
-        return { truncated: tree === 'truncated', tree: entries };
-      },
+      ([, at], query) => listing(history, at!, query.get('recursive') === '1'),
     ],
+    [/^git\/blobs\/([0-9a-f]{40})$/, ([, at]) => blob(history, at!)],
     [
       /^pulls$/,
       (_, query) => page(history.pulls.filter((one) => one.baseRef === query.get('base')).map(listed), query),

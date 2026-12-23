@@ -4,11 +4,15 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 
 const STEP_NAME_RE = /^[a-z][a-z0-9-]{0,31}$/;
 const RUN_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
-const SHA256_RE = /^[0-9a-f]{64}$/;
-// The reviewed source pin ships inside this plugin. Neither the worktree nor the
-// installed producer supplies it. Only a request resolves it, never a resume.
-const SPEC_REVISION = '2ef5006e3575d58d1e522b448583ac000561327d';
-const SPEC_BUNDLE_SHA256 = '9593d12890b6a87b1f4d7412d30acbd2cfd1e23000bf9db698d39379cd84905c';
+// The Spec server has one pin, tools/define/producer.json of the launcher, and one place, where the launcher's own
+// scripts/provision-spec.mjs installs it (journal, §428). The flags of the time an operator chose them are refused.
+const SPEC_PINS = 'tools/define/producer.json';
+const SPEC_BUNDLE = 'mcp-server/index.js';
+const SPEC_ROOT = '.spec-producer';
+const RETIRED_SPEC_FLAGS = ['spec-revision', 'bundle-sha256', 'spec-root'];
+// source: the limit of a job on a GitHub-hosted runner, six hours (docs.github.com, "Actions limits"), which bounds the
+// same sessions in the hosted loop. It finds a session that hangs: the longest real build took 4,465 s (journal, §16).
+const SESSION_SECONDS = 6 * 60 * 60;
 
 function fail(message, code = 2) {
   process.stderr.write(`architect-os-deliver: ${message}\n`);
@@ -31,9 +35,6 @@ function parseFlags(argv) {
     const next = argv[i + 1];
     if (next === undefined || next.startsWith('--')) {
       return { ok: false, error: `missing value for --${name}` };
-    }
-    if ((name === 'bundle-sha256' || name === 'spec-revision') && flags.has(name)) {
-      return { ok: false, error: 'SPEC_PIN_CONFLICT' };
     }
     flags.set(name, next);
     i += 1;
@@ -83,21 +84,13 @@ function verifyLauncher(launcherArg) {
   return { launcherDir: launcherReal, aosPath };
 }
 
-function requestBundleSha256(flags) {
-  if (!flags.has('spec-revision')) return requireBundleSha256(flags.get('bundle-sha256'));
-  if (flags.has('bundle-sha256')) throw new Error('SPEC_PIN_CONFLICT');
-  if (flags.get('spec-revision') !== SPEC_REVISION) throw new Error('SPEC_REVISION_UNKNOWN');
-  return requireBundleSha256(SPEC_BUNDLE_SHA256);
-}
-
-function requireBundleSha256(explicitSha) {
-  if (explicitSha === undefined || explicitSha === '') {
-    throw new Error('BUNDLE_SHA256_REQUIRED');
+/** The digest of the Spec server the launcher is pinned to: the host refuses any other bytes when it starts them. */
+function pinnedSpec(launcher) {
+  try {
+    return JSON.parse(readFileSync(join(launcher.launcherDir, SPEC_PINS), 'utf8')).files[SPEC_BUNDLE].sha256;
+  } catch {
+    throw new Error('SPEC_PIN_UNREADABLE');
   }
-  if (!SHA256_RE.test(explicitSha)) {
-    throw new Error('BUNDLE_SHA256_INVALID');
-  }
-  return explicitSha;
 }
 
 function runAos(launcher, cwd, npmScript, scriptArgs, options = {}) {
@@ -147,7 +140,6 @@ function handleRequest(flags, booleans) {
   const intent = intentFlag === undefined ? undefined : requireAbsolutePath(intentFlag, 'Intent file path');
   const feature = (flags.get('feature') ?? '').trim();
   if (intent === undefined && !feature) throw new Error('Feature description or intent file is required.');
-  const bundleSha256 = requestBundleSha256(flags);
   const requestOut = requireAbsolutePath(flags.get('request-out'), 'Request output path');
   const policyOut = requireAbsolutePath(flags.get('policy-out'), 'Policy output path');
 
@@ -155,16 +147,16 @@ function handleRequest(flags, booleans) {
   const requestSize = flags.get('request-size');
   const account = (flags.get('account') ?? 'operator').trim();
   if (!account) throw new Error('Account must be non-empty.');
-  const quota = requirePositiveInt(flags.get('quota'), '--quota', 24);
-  const sessionLimit = requirePositiveInt(flags.get('session-limit'), '--session-limit', 600);
-  const verdictCap = requirePositiveInt(flags.get('verdict-cap'), '--verdict-cap', 60);
-  const buildLimit = requirePositiveInt(flags.get('build-limit'), '--build-limit', 900);
-  const reviewLimit = requirePositiveInt(flags.get('review-limit'), '--review-limit', 600);
+  const quota = requirePositiveInt(flags.get('quota'), '--quota');
+  const sessionLimit = requirePositiveInt(flags.get('session-limit'), '--session-limit', SESSION_SECONDS);
+  const verdictCap = requirePositiveInt(flags.get('verdict-cap'), '--verdict-cap');
+  const buildLimit = requirePositiveInt(flags.get('build-limit'), '--build-limit', SESSION_SECONDS);
+  const reviewLimit = requirePositiveInt(flags.get('review-limit'), '--review-limit', SESSION_SECONDS);
 
   // No billing: the host names it from its Claude mode (ARCHITECT_OS_CLAUDE_AUTH), and refuses a descriptor that does.
   const authority = { account, quota };
-  // The descriptor is sent as JSON: a key whose value is undefined (`intent` without --intent, `request_size` without
-  // --request-size) is left out of it by JSON.stringify.
+  // The descriptor is sent as JSON: a key whose value is undefined (`intent` without --intent, `verdict_cap` without
+  // --verdict-cap) is left out of it by JSON.stringify.
   const descriptor = {
     intent,
     ...(flags.has('target') || flags.has('worktree')
@@ -174,7 +166,7 @@ function handleRequest(flags, booleans) {
         }
       : {}),
     input: {
-      bundle_sha256: bundleSha256,
+      bundle_sha256: pinnedSpec(launcher),
       ...(intent === undefined ? { feature_description: feature } : {}),
       plan_step: step,
       prd_context: prdContext,
@@ -205,9 +197,8 @@ function handlePlanSpec(mode, flags) {
   const worktree = requireAbsolutePath(flags.get('worktree'), 'Worktree path');
   const session = flags.get('session');
   if (!session) throw new Error('--session is required.');
-  const specRoot = requireAbsolutePath(flags.get('spec-root'), 'Spec plugin root');
   const requestFile = requireAbsolutePath(flags.get('request'), 'Request file path');
-  const args = [mode, session, specRoot, requestFile];
+  const args = [mode, session, join(launcher.launcherDir, SPEC_ROOT), requestFile];
   const answerFile = flags.get('answer');
   if (answerFile !== undefined) {
     args.push(requireAbsolutePath(answerFile, 'Answer file path'));
@@ -506,9 +497,7 @@ export function main(argv) {
   // name, never read, on every subcommand.
   if (parsed.flags.has('share-documents') || parsed.flags.has('share-condition'))
     return fail('ADMIT_PUBLICATION_ARGUMENT');
-  if (subcommand !== 'request' && (parsed.flags.has('spec-revision') || parsed.flags.has('bundle-sha256'))) {
-    return fail('SPEC_PIN_REQUEST_ONLY');
-  }
+  if (RETIRED_SPEC_FLAGS.some((name) => parsed.flags.has(name))) return fail('SPEC_PIN_ARGUMENT_REFUSED');
 
   try {
     switch (subcommand) {

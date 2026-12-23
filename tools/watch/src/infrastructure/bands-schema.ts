@@ -59,10 +59,10 @@ function checked<T>(schema: z.ZodType<T>, raw: unknown, code: string): T {
   throw new BandsRefusal(code, parsed.error.issues[0]!.path.join('.') || 'root');
 }
 
-export function json<T>(schema: z.ZodType<T>, text: string, code: string): T {
+export function json<T>(schema: z.ZodType<T>, text: string | undefined, code: string): T {
   let raw: unknown;
   try {
-    raw = JSON.parse(text);
+    raw = JSON.parse(String(text));
   } catch {
     throw new BandsRefusal(code, 'not JSON');
   }
@@ -134,28 +134,25 @@ const alertSchema = (): z.ZodType<Alert> =>
     commits: z.array(z.strictObject({ run: number(), sha: sha() })).min(1),
   });
 
-export const parseAlert = (text: string): Alert => json(alertSchema(), text, 'ALERT_REFUSED');
-
-/** The bound of each text of the answer, as `.github/claude-bands/diagnosis.schema.json` asks for it. */
-export const ANSWER_MAX = 4000;
-export const CLAIMS_MAX = 12;
-export const CLAIM_MAX = 600;
-export const SOURCE_MAX = 300;
+export const parseAlert = (text: string | undefined): Alert => json(alertSchema(), text, 'ALERT_REFUSED');
 
 /**
  * The answer of the model. A character nobody can read, the mark of an HTML comment, which would make the Plan refuse
- * the intent, and the shape of a credential are refused by name: the answer is never corrected.
+ * the intent, and the shape of a credential are refused by name: the answer is never corrected. Its length is no reason
+ * to refuse it (`.github/claude-bands/diagnosis.schema.json` bounds none).
  */
-export function parseDiagnosis(text: string, credential: (text: string) => string | undefined): Diagnosis {
-  const words = (most: number) => z.string().trim().min(1).max(most);
-  const answer = words(ANSWER_MAX);
+export function parseDiagnosis(
+  text: string | undefined,
+  credential: (text: string) => string | undefined,
+): Diagnosis {
+  const answer = z.string().trim().min(1);
   const diagnosis: Diagnosis = json(
     z.strictObject({
       cause: answer,
       outcome: answer,
       affected: answer,
       questions: answer,
-      claims: z.array(z.strictObject({ claim: words(CLAIM_MAX), source: words(SOURCE_MAX) })).max(CLAIMS_MAX),
+      claims: z.array(z.strictObject({ claim: answer, source: answer })),
       revert: z.union([z.literal(''), sha()]),
     }),
     text,

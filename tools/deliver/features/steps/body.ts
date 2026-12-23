@@ -162,22 +162,101 @@ Then('the body of the pull request ends with:', function (expected: string) {
   assert.ok(body.endsWith(`\n${expected}\n`), body);
 });
 
+/** What the delivery of a scenario knows, for the step `step` of this repository unless the scenario says another. */
+const deliveredOf = (state: Scene): Delivered => ({
+  repository: 'cdeust/architect-os',
+  hash: HASH,
+  name: 'step',
+  requires: state.requires ?? REQUIRED,
+  appendOnly: state.appendOnly ?? [],
+  targetDigests: state.targetDigests ?? DEFAULT_TARGET_DIGESTS,
+  stepFiles: state.stepFiles ?? DEFAULT_STEP_FILES,
+  ...(state.changedFiles === undefined ? {} : { changedFiles: state.changedFiles }),
+});
+
 When(
   'the body of its pull request is rendered for the step {string} of {string}',
   function (name: string, repository: string) {
     const state = scene(this);
-    state.body = pullRequestBody(state.report ?? STEP_REPORT, state.record, {
-      repository,
-      hash: HASH,
-      name: given(name),
-      requires: state.requires ?? REQUIRED,
-      appendOnly: state.appendOnly ?? [],
-      targetDigests: state.targetDigests ?? DEFAULT_TARGET_DIGESTS,
-      stepFiles: state.stepFiles ?? DEFAULT_STEP_FILES,
-      ...(state.changedFiles === undefined ? {} : { changedFiles: state.changedFiles }),
-    });
+    const delivered = { ...deliveredOf(state), repository, name: given(name) };
+    state.body = pullRequestBody(state.report ?? STEP_REPORT, state.record, delivered);
   },
 );
+
+Given('the report of the step is as long as a body of {int} characters leaves', function (length: number) {
+  const state = scene(this);
+  const rendered = (report: string): string => pullRequestBody(report, state.record, deliveredOf(state));
+  state.report = 'x'.repeat(length - rendered('').length);
+});
+
+Given(
+  'the pass changed one file outside its folder, its name {int} characters long',
+  function (length: number) {
+    scene(this).changedFiles = ['a'.repeat(length)];
+  },
+);
+
+Given('the report of the step has {int} empty lines', function (count: number) {
+  scene(this).report = '\n'.repeat(count - 1);
+});
+
+Given('the report of the step has {int} lines that say {string}', function (count: number, text: string) {
+  scene(this).report = Array.from({ length: count }, (_, i) => `${text} ${i + 1}`).join('\n');
+});
+
+Given(
+  'the step has {int} sessions, {int} files of the launcher, {int} files in its folder and {int} outside',
+  function (sessions: number, launcher: number, inside: number, outside: number) {
+    const state = scene(this);
+    const names = (count: number, folder: string): string[] =>
+      Array.from({ length: count }, (_, i) => `${folder}/${'a'.repeat(60)}-${i}`);
+    state.record = {
+      ...state.record,
+      sessions: names(sessions, 'review').map((name) => ({
+        role: 'review',
+        name,
+        model: 'm',
+        effort: 'high',
+        durationSeconds: 1,
+        costUsd: 0.5,
+      })),
+      launcher: Object.fromEntries(names(launcher, 'prompts').map((name) => [name, '3'.repeat(64)])),
+    };
+    state.stepFiles = names(inside, 'steps/step');
+    state.changedFiles = names(outside, 'src');
+  },
+);
+
+Then('the body opens with the whole report, then its delivery part', function () {
+  const { report } = scene(this);
+  const body = scene(this).body as string;
+  assert.ok(body.startsWith((report ?? STEP_REPORT) + '\n## Delivery\n\n'), body);
+});
+
+Then('the body of the pull request is {int} characters long', function (length: number) {
+  assert.equal(scene(this).body?.length, length);
+});
+
+Then('the forge takes the body', function () {
+  assert.equal(bodyFits(scene(this).body as string), true);
+});
+
+Then(
+  'every line of the body before its cut is a line of the report, in order, and one more would not fit',
+  function () {
+    const body = scene(this).body as string;
+    const lines = (scene(this).report as string).split('\n').map(spaced);
+    const kept = body.slice(0, body.indexOf('\n\n**The report stops here**')).split('\n');
+    assert.deepEqual(kept, lines.slice(0, kept.length));
+    assert.ok(body.length <= 65_536, String(body.length));
+    assert.ok(body.length + lines[kept.length]!.length + 1 > 65_536, String(body.length));
+  },
+);
+
+Then('the body of the pull request holds {string}', function (expected: string) {
+  const body = scene(this).body as string;
+  assert.ok(body.includes(expected.replaceAll('\\n', '\n')), body);
+});
 
 Given('the report of the step quotes {string} in a block', function (quoted: string) {
   scene(this).report = STEP_REPORT + '\n    ' + given(quoted) + '\n';

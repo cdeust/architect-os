@@ -22,7 +22,7 @@ jobs:
       && github.event.review.user.login == github.repository_owner
       && github.event.pull_request.base.ref == 'main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 1 # source: operational cap; the job runs one command that does nothing.
+    timeout-minutes: 1 # source: job-time-limits.feature; the job runs one command that does nothing.
     steps:
       - name: Wake the resolver of the default branch
         run: 'true'

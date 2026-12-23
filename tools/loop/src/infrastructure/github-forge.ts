@@ -29,6 +29,7 @@ import {
   reviewsSchema,
   treeSchema,
 } from './github-schemas.js';
+import { changedPaths, wholeTree, type Entry } from './github-tree.js';
 
 /** Where the API is, which repository, and the token of the run. */
 export interface GitHubAccess {
@@ -152,11 +153,15 @@ export class GitHubForge implements ForgeReader {
   constructor(private readonly access: GitHubAccess) {}
 
   // The head and the validated merge usually coincide. Reuse an immutable tree only within this decision.
-  private snapshot?: { commit: string; value: z.infer<ReturnType<typeof treeSchema>> };
+  private snapshot?: { commit: string; value: readonly Entry[] };
 
-  private async entries(commit: string) {
+  private async entries(commit: string): Promise<readonly Entry[]> {
     if (this.snapshot?.commit !== commit) {
-      const value = await required(call(this.access, `/git/trees/${commit}?recursive=1`, treeSchema()));
+      const value = await wholeTree(
+        (sha, recursive) =>
+          required(call(this.access, `/git/trees/${sha}${recursive ? '?recursive=1' : ''}`, treeSchema())),
+        commit,
+      );
       this.snapshot = { commit, value };
     }
     return this.snapshot.value;
@@ -178,20 +183,20 @@ export class GitHubForge implements ForgeReader {
       },
       MOST_FILES,
     );
-    return { sha, parents, paths: files === 'truncated' ? files : names(files) };
+    if (files !== 'truncated') return { sha, parents, paths: names(files) };
+    // Past what GitHub lists of a commit, its tree and the one of its first parent say what it changes.
+    const after = await this.entries(sha);
+    const before = parents[0] === undefined ? [] : await this.entries(parents[0]);
+    return { sha, parents, paths: changedPaths(before, after) };
   }
 
-  async tree(sha: string): Promise<readonly string[] | Truncated> {
-    const tree = await this.entries(sha);
-    return tree.truncated
-      ? 'truncated'
-      : tree.tree.filter((entry) => entry.type !== 'tree').map((entry) => entry.path);
+  async tree(sha: string): Promise<readonly string[]> {
+    return (await this.entries(sha)).filter((entry) => entry.type !== 'tree').map((entry) => entry.path);
   }
 
   /** The hosted Build checks the seven review files against the same snapshot before reading them. */
-  async regularFiles(sha: string): Promise<readonly string[] | Truncated> {
-    const { truncated, tree } = await this.entries(sha);
-    if (truncated) return 'truncated';
+  async regularFiles(sha: string): Promise<readonly string[]> {
+    const tree = await this.entries(sha);
     if (new Set(tree.map((entry) => entry.path)).size !== tree.length) throw unreadable('tree', 'ambiguous');
     return tree
       .filter((entry) => entry.type === 'blob' && entry.mode === '100644')
@@ -199,15 +204,8 @@ export class GitHubForge implements ForgeReader {
   }
 
   async file(sha: string, path: string, limit: number): Promise<Uint8Array | undefined> {
-    const { truncated, tree } = await this.entries(sha);
-    const entry = tree.find((item) => item.path === path);
-    if (
-      truncated ||
-      entry?.type !== 'blob' ||
-      entry.mode !== '100644' ||
-      entry.size === undefined ||
-      entry.size > limit
-    )
+    const entry = (await this.entries(sha)).find((item) => item.path === path);
+    if (entry?.type !== 'blob' || entry.mode !== '100644' || entry.size === undefined || entry.size > limit)
       return undefined;
     const blob = await required(call(this.access, `/git/blobs/${entry.sha}`, blobSchema()));
     const encoded = blob.content.replaceAll('\n', '');

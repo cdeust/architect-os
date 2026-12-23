@@ -15,6 +15,8 @@ export interface Scene {
   github: FakeGithub;
   /** The waits before the public address serves what GitHub recommends; undefined when it does at once. */
   servedAfter?: number;
+  /** The wait in which GitHub ends the job, its time over; undefined when it lets it finish. */
+  endedAfter?: number | undefined;
 }
 export const sceneOf = (world: ReleaseWorld): Scene => world.state['forge'] as Scene;
 

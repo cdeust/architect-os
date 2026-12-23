@@ -147,6 +147,7 @@ Feature: the Claude reviews run from the files of the default branch
       | bands.yml                  | that hands the delivery key to a job of its own         |
       | bands.yml                  | that deploys what a diagnosis asks for                  |
       | bands.yml                  | that goes back whatever the live version holds          |
+      | bands.yml                  | that tells of an alert once the model answered          |
       | bands.yml                  | that goes back without a word in the thread             |
       | bands.yml                  | that names the subscription token                       |
       | codebase-scan.yml          | started by a push too                                   |
@@ -181,6 +182,7 @@ Feature: the Claude reviews run from the files of the default branch
       | live.yml                   | that tries the live version from another branch         |
       | live.yml                   | that asks the model about a failure already said        |
       | live.yml                   | whose session may write in the thread                   |
+      | live.yml                   | that tells of a failure once the model answered         |
       | live.yml                   | that opens the incident twice                           |
       | live.yml                   | that names the subscription token                       |
       | live.yml                   | that checks out the default branch by its name          |
@@ -568,6 +570,24 @@ Feature: the Claude reviews run from the files of the default branch
     When the publisher of the review posts an answer when "the answer approves an input whose diff was cut"
     Then the comment posted and the summary of the job say of the input: "pr.diff cut at 1048576 of 2000000 bytes"
 
+  Scenario Outline: the review shows at most three notes and says how many there are: an answer <answer>
+    REVIEW.md caps the nits and has the rest given as a count: the count is a field of the answer, so no note is lost
+    without a word, and the title of the notes gives the shown and the total.
+    When the publisher of the review renders an answer "<answer>"
+    Then the comment of the review shows <shown> notes under the title "<title>"
+
+    Examples:
+      | answer                                 | shown | title                                              |
+      | that approves                          | 0     |                                                    |
+      | with three notes and no other          | 3     | **Notes, no action before merge**                  |
+      | with three notes of twelve             | 3     | **Notes, no action before merge, 3 of 12 shown**   |
+      | with one note of two                   | 1     | **Notes, no action before merge, 1 of 2 shown**    |
+      | with a count of notes and none of them | 0     | **Notes, no action before merge, 0 of 5 shown**    |
+
+  Scenario: a review is published whole, however many defects it found and however long it says them
+    When the publisher of the review renders 150 blockers of 5000 characters, each on a path of 400 and a title of 300
+    Then the comment of the review holds its summary, its note and each of these blockers, whole
+
   Scenario Outline: the publisher of the review refuses an answer <answer>
     When the publisher of the review renders an answer "<answer>"
     Then the publisher of the review refuses it and prints nothing
@@ -578,6 +598,8 @@ Feature: the Claude reviews run from the files of the default branch
       | without a verdict                       |
       | with a verdict that is neither          |
       | with four notes                         |
+      | without the count of the other notes    |
+      | with a negative count of other notes    |
       | with a key the shape does not hold      |
       | that holds the shape of a credential    |
       | that holds a credential cut by a zero-width space |
@@ -606,4 +628,4 @@ Feature: the Claude reviews run from the files of the default branch
     Then the comment posted is the fixed notice of a refused review, without a verdict
 
   Scenario: the shape of the review is a schema its publisher checks and the command line can carry
-    Then the shape of the review holds a verdict, a summary, bounded blockers and at most three notes
+    Then the shape of the review holds a verdict, a summary, every blocker, and at most three notes with the count of the others

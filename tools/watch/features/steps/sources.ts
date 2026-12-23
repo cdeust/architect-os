@@ -55,6 +55,16 @@ Given('the watch source {string} redirects to {string}', function (url: string, 
   Object.assign(answerOf(this, url), { status: 302, location });
 });
 
+Given(
+  'the watch sources redirect {int} times from {string} and then answer {string}',
+  function (times: number, first: string, body: string) {
+    const address = (index: number): string => new URL(String(index), first).href;
+    for (let index = 0; index < times; index++)
+      Object.assign(answerOf(this, address(index)), { status: 302, location: address(index + 1) });
+    answerOf(this, address(times)).body = body;
+  },
+);
+
 Given('the watch source {string} never answers', function (url: string) {
   answerOf(this, url).hang = true;
 });

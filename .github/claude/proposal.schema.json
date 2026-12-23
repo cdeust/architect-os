@@ -5,12 +5,10 @@
   "properties": {
     "answer": {
       "type": "string",
-      "minLength": 1,
-      "maxLength": 4000
+      "minLength": 1
     },
     "changes": {
       "type": "array",
-      "maxItems": 12,
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -18,16 +16,13 @@
         "properties": {
           "path": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 240
+            "minLength": 1
           },
           "before": {
-            "type": "string",
-            "maxLength": 20000
+            "type": "string"
           },
           "after": {
-            "type": "string",
-            "maxLength": 20000
+            "type": "string"
           }
         }
       }

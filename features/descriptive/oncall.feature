@@ -8,10 +8,13 @@ Feature: the thread of an incident, from the measure that opens it to the lesson
   Background:
     Given a repository on call, whose users are on "v0.3.0-preview.2"
 
-  Scenario: an alert of the control bands opens one incident, with the measure before the explanation
-    When the gate alerts with the diagnosis of Claude
+  Scenario: an alert of the control bands opens its incident before Claude has answered
+    A session has no limit but the six hours of GitHub: nobody waits for it to learn that the gate left its bands.
+
+    When the gate alerts, and the session of Claude has not ended
     Then the open incidents are "gate"
     And the incident is assigned to its owner, labelled "incident" and titled "The gate on main left its control bands"
+    And its comments say ""
     And it reads:
       """
       On 2026-12-23, the gate refused 4 of 5 commits of main. That is 6.2 standard deviations above the mean of 28 days: tier 3sigma. No model took part in the measure ([run 900](https://github.com/cdeust/architect-os/actions/runs/900)).
@@ -19,7 +22,30 @@ Feature: the thread of an incident, from the measure that opens it to the lesson
       - [run 12](https://github.com/cdeust/architect-os/actions/runs/12), commit 1111111111111111111111111111111111111111
       - [run 13](https://github.com/cdeust/architect-os/actions/runs/13), commit 2222222222222222222222222222222222222222
 
+      ### Diagnosis
+
+      What Claude answers, or that it gave nothing, follows in this thread. The facts above stand without it.
+
+      ### What you decide
+
+      - `/rollback`, alone in a new comment: users, who are on v0.3.0-preview.2, go back to the version before it. This thread says what became of it.
+      - A comment that asks Claude for a change: it prepares the change on a branch, for the review gate.
+      - Closing this issue as completed: Claude drafts the lesson, and a pull request proposes it.
+
+      Nothing here changes what users run without you, but the return the control bands prove by themselves (journal 422).
+
+      <!-- incident source=gate state=out id=ci_test_failure_rate-2026-12-23-3sigma-unexplained live=v0.3.0-preview.2 -->
+      """
+
+  Scenario: the answer of Claude completes the incident, with what this run does of it
+    When the gate alerts with the diagnosis of Claude
+    Then the open incidents are "gate"
+    And its comments say "out 2026-12-23"
+    And its last comment reads:
+      """
       ### Diagnosis of Claude
+
+      It answered in [run 900](https://github.com/cdeust/architect-os/actions/runs/900). Users are on v0.3.0-preview.2.
 
       `The step Gate failed.`
 
@@ -42,16 +68,26 @@ Feature: the thread of an incident, from the measure that opens it to the lesson
 
       This run also prepares a draft pull request that reverts 1111111111111111111111111111111111111111. It sends users back to the version before, if that takes the commit away from them: this thread will say what became of it.
 
-      ### What you decide
-
-      - `/rollback`, alone in a new comment: users, who are on v0.3.0-preview.2, go back to the version before it. This thread says what became of it.
-      - A comment that asks Claude for a change: it prepares the change on a branch, for the review gate.
-      - Closing this issue as completed: Claude drafts the lesson, and a pull request proposes it.
-
-      Nothing here changes what users run without you, but the return the control bands prove by themselves (journal 422).
-
       <!-- incident source=gate state=out id=ci_test_failure_rate-2026-12-23-3sigma live=v0.3.0-preview.2 -->
       """
+
+  Scenario: a thousand claims on three sources ask GitHub three times
+    When the gate alerts with 1000 claims on the sources "run 12, run 13, run 12 job 5", in a job of 5 minutes
+    Then 1000 of the claims are linked, and 0 are named as not looked up
+    And GitHub was asked for "/actions/runs/12 /actions/runs/13 /actions/jobs/5"
+
+  Scenario: a look-up that never answers leaves the incident open, and the claims it held back named
+    The look-ups end at half of the limit of their job, whatever GitHub does.
+
+    When the gate alerts with 9 claims on the sources "run 888, run 12, run 13", in a job of 0.05 minutes
+    Then the open incidents are "gate"
+    And its comments say "out 2026-12-23"
+    And 0 of the claims are linked, and 9 are named as not looked up
+    And GitHub was asked for "/actions/runs/888"
+
+  Scenario: a look-up GitHub fails to answer does not make the claim wrong
+    When the gate alerts with 6 claims on the sources "run 500, run 12", in a job of 5 minutes
+    Then 3 of the claims are linked, and 3 are named as not looked up
 
   Scenario Outline: the thread says each thing once: <case>
     When the gate alerts with the diagnosis of Claude
@@ -61,16 +97,16 @@ Feature: the thread of an incident, from the measure that opens it to the lesson
 
     Examples:
       | case                                         | then                                                                    | said                    |
-      | the same breach is read again                | the gate alerts with the diagnosis of Claude                            |                         |
-      | another breach follows                       | the gate alerts of "2026-12-24" with the diagnosis of Claude            | out 2026-12-24          |
-      | the gate is back inside its bands            | the gate is measured inside its bands                                   | back 2026-12-24         |
-      | it is back for two days                      | the gate is measured inside its bands twice                             | back 2026-12-24         |
-      | a flat baseline is not departed from         | the gate is measured on its flat baseline                               | back 2026-12-24         |
-      | a flat baseline is departed from             | the gate is measured off its flat baseline                              | out flat-baseline-2026-12-24 |
-      | the same departure is read again             | the gate is measured off its flat baseline twice                        | out flat-baseline-2026-12-24 |
-      | the report starts again without the answer   | the gate alerts with no diagnosis                                       |                         |
-      | the gate judged too little to be measured    | the gate is not measured                                                |                         |
-      | it leaves its bands again after it was back  | the gate is measured inside its bands, then alerts of the same breach   | back 2026-12-24, out 2026-12-23 |
+      | the same breach is read again                | the gate alerts with the diagnosis of Claude                            | out 2026-12-23 |
+      | another breach follows                       | the gate alerts of "2026-12-24" with the diagnosis of Claude            | out 2026-12-23, out 2026-12-24-unexplained, out 2026-12-24 |
+      | the gate is back inside its bands            | the gate is measured inside its bands                                   | out 2026-12-23, back 2026-12-24 |
+      | it is back for two days                      | the gate is measured inside its bands twice                             | out 2026-12-23, back 2026-12-24 |
+      | a flat baseline is not departed from         | the gate is measured on its flat baseline                               | out 2026-12-23, back 2026-12-24 |
+      | a flat baseline is departed from             | the gate is measured off its flat baseline                              | out 2026-12-23, out flat-baseline-2026-12-24 |
+      | the same departure is read again             | the gate is measured off its flat baseline twice                        | out 2026-12-23, out flat-baseline-2026-12-24 |
+      | the report starts again without the answer   | the gate alerts with no diagnosis                                       | out 2026-12-23 |
+      | the gate judged too little to be measured    | the gate is not measured                                                | out 2026-12-23 |
+      | it leaves its bands again after it was back  | the gate is measured inside its bands, then alerts of the same breach   | out 2026-12-23, back 2026-12-24, out 2026-12-23-unexplained, out 2026-12-23 |
 
   Scenario: a rate that leaves a baseline that never moved opens an incident, without a distance and without a model
     When the gate is measured off its flat baseline
@@ -120,18 +156,23 @@ Feature: the thread of an incident, from the measure that opens it to the lesson
       | a diagnosis that says a field twice       | What Claude answered is not of the shape asked for, or a comment may not carry it.      |
       | a diagnosis with a field nobody asked for | What Claude answered is not of the shape asked for, or a comment may not carry it.      |
       | a diagnosis that quotes a credential      | What Claude answered is not of the shape asked for, or a comment may not carry it.      |
-      | a diagnosis longer than a comment may be  | What Claude answered is not of the shape asked for, or a comment may not carry it.      |
 
   Scenario: the explanation that comes a day late is added to the incident
     When the gate alerts with no diagnosis
     And the gate alerts with the diagnosis of Claude
     Then the open incidents are "gate"
-    And its comments say "out 2026-12-23"
+    And its comments say "out 2026-12-23-unexplained, out 2026-12-23"
 
-  Scenario: a day with many refused commits names the first of them, so that the incident can be posted
-    When the gate alerts of 400 refused commits with no diagnosis
+  Scenario: a day with many refused commits names every one of them, in as many posts as GitHub needs
+    When the gate alerts of 1000 refused commits with no diagnosis
     Then the open incidents are "gate"
-    And the incident names 20 runs
+    And the posts of the incident name 1000 runs, each once, and every post holds the mark of the script
+
+  Scenario: a diagnosis longer than a comment is posted whole, and a rerun adds what the first run did not post
+    When the gate alerts with the longest diagnosis, and GitHub refuses the third post
+    Then the step fails, and the incident has 2 posts
+    When the gate alerts with the longest diagnosis
+    Then the incident says the longest diagnosis once, in posts GitHub takes, and nothing twice
 
   Scenario Outline: a claim is posted with its link, or left out: "<source>"
     When the gate alerts with a claim whose source is "<source>"
@@ -173,14 +214,14 @@ Feature: the thread of an incident, from the measure that opens it to the lesson
     When the gate alerts with the diagnosis of Claude
     And another account comments with the mark of a return inside the bands
     And the gate alerts with the diagnosis of Claude
-    Then the thread holds 1 comment
+    Then the thread holds 2 comments
 
   Scenario: an incident is found past the first page of the issues, and its last word past the first page of its thread
     Given 150 other incidents are open
     When the gate alerts with the diagnosis of Claude
     And 150 comments of other accounts follow
     And the gate is measured inside its bands twice
-    Then its comments say "back 2026-12-24"
+    Then its comments say "out 2026-12-23, back 2026-12-24"
 
   Scenario Outline: which version users are sent to is read from GitHub: <live>
     Given users are on "<live>"
@@ -215,22 +256,44 @@ Feature: the thread of an incident, from the measure that opens it to the lesson
     And the incident is assigned to its owner, labelled "incident" and titled "The version users are on does not install"
     And it begins with:
       """
-      Users are sent to v0.3.0-preview.2, and a clean machine could not install it. No model took part in the trial.
+      Users are sent to v0.3.0-preview.2, and a clean machine could not install it. No model took part in the trial ([run 900](https://github.com/cdeust/architect-os/actions/runs/900)).
 
       - darwin-arm64: [Install it and prepare the example Plan](https://github.com/cdeust/architect-os/actions/runs/900/job/5)
 
-      ### Diagnosis of Claude
+      ### Diagnosis
+
+      What Claude answers, or that it gave nothing, follows in this thread. The facts above stand without it.
       """
+    And its comments say "out v0.3.0-preview.2"
     When the live version is judged and reported
     Then it judges the live version "out", with the failures "darwin-arm64 5 Install it and prepare the example Plan" and no news
-    And its comments say ""
+    And its comments say "out v0.3.0-preview.2"
     Given the trial of the live version where one machine never started
     When the live version is judged and reported
-    Then its comments say ""
+    Then its comments say "out v0.3.0-preview.2"
     Given the trial of the live version where every machine installed it
     When the live version is judged and reported
     And the live version is judged and reported
-    Then its comments say "back v0.3.0-preview.2"
+    Then its comments say "out v0.3.0-preview.2, back v0.3.0-preview.2"
+
+  Scenario: a live version nobody explained is explained by a later trial
+    Given the trial of the live version where one machine could not install it
+    And the session of the live version gives no diagnosis
+    When the live version is judged and reported
+    Then its comments say "out v0.3.0-preview.2-unexplained"
+    And it judges the live version "out", with the failures "darwin-arm64 5 Install it and prepare the example Plan" and news
+    When the live version is judged and reported
+    Then its comments say "out v0.3.0-preview.2-unexplained"
+    Given the session of the live version gives its diagnosis
+    When the live version is judged and reported
+    Then its comments say "out v0.3.0-preview.2-unexplained, out v0.3.0-preview.2"
+
+  Scenario: a version users leave while Claude is asked is explained in its thread all the same
+    Given the trial of the live version where one machine could not install it
+    And users leave for "v0.3.0-preview.1" while Claude is asked
+    When the live version is judged and reported
+    Then the open incidents are "live"
+    And its comments say "out v0.3.0-preview.2"
 
   Scenario: a live version that fails again once its owner closed the incident opens another
     Given the trial of the live version where one machine could not install it
@@ -283,7 +346,7 @@ Feature: the thread of an incident, from the measure that opens it to the lesson
     And that return planned "<planned>" and ended in "<result>", with users on "<now>"
     Then the thread says "<said>"
     When that return planned "<planned>" and ended in "<result>", with users on "<now>"
-    Then the thread holds 1 comment
+    Then the thread holds 2 comments
 
     Examples:
       | case                         | planned          | result  | now              | said                                                                                                                 |

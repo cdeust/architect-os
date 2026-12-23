@@ -9,6 +9,11 @@ coverage/
 scripts/gate.sh
 .claude/worktrees/
 /reports/
+# What scripts/provision-spec.mjs, tools/runtime/provision-codebase.sh and tools/runtime/fetch-node.sh install in a
+# launcher, by its pins.
+/.spec-producer*/
+/.codebase-producer/
+/.aos-bundle*/
 /.stryker-tmp/
 # A folder steps/<name> is prepared beside its name, then renamed (packages/sandbox/src/steps-folder.ts): one that a
 # death of the host leaves is never judged, fingerprinted nor committed.

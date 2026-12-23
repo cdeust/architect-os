@@ -57,7 +57,7 @@ export interface Delivered {
   hosted?: { run: number; attempt: number } | undefined;
 }
 
-/** The most characters GitHub takes in the body of a pull request. */
+/** The most characters GitHub takes in the body of a pull request: a longer one is written short (`pullRequestBody`). */
 export const BODY_LIMIT = 65_536;
 
 /** Whether the forge takes a body of that length. */
@@ -102,13 +102,24 @@ function table(header: readonly string[], rows: readonly (readonly string[])[]):
   ];
 }
 
-/** The files and their SHA-256, in the order of the record. */
-function digests(title: string, files: Readonly<Record<string, string>>): string[] {
-  const rows = Object.entries(files).map(([file, digest]) => [code(file), code(digest)]);
-  return ['', `### ${title}`, '', ...(rows.length === 0 ? ['None.'] : table(['File', 'SHA-256'], rows))];
+/**
+ * A list, or what a body the forge would not take whole says in its place when that is shorter: how many items it has,
+ * and where on the forge each one is. Nothing is left out unsaid.
+ */
+function listed(whole: boolean, list: string[], count: string): string[] {
+  return whole || list.join('\n').length <= count.length ? list : [count];
 }
 
-function sessions(record: StepRecordView): string[] {
+/** The files of the launcher and their SHA-256, in the order of the record. */
+function launcherFiles(record: StepRecordView, delivered: Delivered, whole: boolean): string[] {
+  const rows = Object.entries(record.launcher).map(([file, digest]) => [code(file), code(digest)]);
+  const head = ['', '### Launcher', ''];
+  if (rows.length === 0) return [...head, 'None.'];
+  const count = `Files: ${rows.length}. Each is in ${committed(delivered, 'record.json')}.`;
+  return [...head, ...listed(whole, table(['File', 'SHA-256'], rows), count)];
+}
+
+function sessions(record: StepRecordView, delivered: Delivered, whole: boolean): string[] {
   const head = ['', '### Sessions', ''];
   if (record.sessions.length === 0) return [...head, 'No session is recorded.'];
   const totalSeconds = record.sessions.reduce((sum, session) => sum + session.durationSeconds, 0);
@@ -124,7 +135,11 @@ function sessions(record: StepRecordView): string[] {
     session.costUsd === null ? 'unknown' : session.costUsd.toFixed(4),
   ]);
   rows.push(['Total', '', '', String(totalSeconds), totalCost]);
-  return [...head, ...table(['Role', 'Model', 'Effort', 'Seconds', 'Cost (USD)'], rows)];
+  const count = `Sessions: ${record.sessions.length}. Each is in ${committed(delivered, 'record.json')}. In all: ${totalSeconds} seconds, cost in USD ${totalCost}.`;
+  return [
+    ...head,
+    ...listed(whole, table(['Role', 'Model', 'Effort', 'Seconds', 'Cost (USD)'], rows), count),
+  ];
 }
 
 /**
@@ -197,32 +212,32 @@ function passPath(file: string): string {
   return code(inertAddress(file.split('/').map(encodeURIComponent).join('/')));
 }
 
-function passFiles(delivered: Delivered): string[] {
+function passFiles(delivered: Delivered, whole: boolean): string[] {
   if (!delivered.changedFiles?.length) return [];
+  const commit = `[this commit](${address(delivered, 'commit', delivered.hash)})`;
   return [
     '',
     `### Files changed by this pass outside ${code(`steps/${delivered.name}/`)}`,
     '',
-    ...delivered.changedFiles.map((file) => `- ${passPath(file)}`),
+    ...listed(
+      whole,
+      delivered.changedFiles.map((file) => `- ${passPath(file)}`),
+      `Files: ${delivered.changedFiles.length}. Each is in ${commit}.`,
+    ),
   ];
 }
 
-function addedStepFiles(delivered: Delivered): string[] {
+function addedStepFiles(delivered: Delivered, whole: boolean): string[] {
   const head = ['', `### Files added under ${code(`steps/${delivered.name}/`)}`, ''];
   if (delivered.stepFiles.length === 0) return [...head, 'None.'];
-  return [...head, ...delivered.stepFiles.map((file) => `- ${code(file)}`)];
+  const folder = `[this folder](${address(delivered, 'tree', delivered.hash, 'steps', delivered.name)})`;
+  const files = delivered.stepFiles.map((file) => `- ${code(file)}`);
+  return [...head, ...listed(whole, files, `Files: ${files.length}. Each is in ${folder}.`)];
 }
 
 /** Each segment of an address, encoded: a value can neither leave its segment nor start a mention or a fragment. */
-function blobAddress(delivered: Delivered, file: string): string {
-  const segments = [
-    ...delivered.repository.split('/'),
-    'blob',
-    delivered.hash,
-    'steps',
-    delivered.name,
-    file,
-  ];
+function address(delivered: Delivered, ...below: readonly string[]): string {
+  const segments = [...delivered.repository.split('/'), ...below];
   // `encodeURIComponent` leaves `(`, `)`, `'`, `*` and `!`: a `)` would end the address of the link.
   const encode = (segment: string): string =>
     encodeURIComponent(segment).replace(
@@ -230,6 +245,12 @@ function blobAddress(delivered: Delivered, file: string): string {
       (sign) => `%${sign.charCodeAt(0).toString(16).toUpperCase()}`,
     );
   return `https://github.com/${inertAddress(segments.map(encode).join('/'))}`;
+}
+
+/** A document of the step, named and linked in the delivered commit. */
+function committed(delivered: Delivered, file: string): string {
+  const { hash, name } = delivered;
+  return `[${code(`steps/${name}/${file}`)}](${address(delivered, 'blob', hash, 'steps', name, file)})`;
 }
 
 /**
@@ -260,24 +281,44 @@ export function committedReport(
  * reads those words in the description of a pull request and says nothing of a code block or a code span, and this is
  * the one place where no such word can pass, whatever wrote it, a model, a check or the host. The addresses of its links
  * have theirs encoded first (`inertAddress`), so the space never breaks one. The committed report keeps its text.
+ *
+ * GitHub takes `BODY_LIMIT` characters, and a report or a list has no bound: a longer body is written short. A long
+ * list is then its count and the place on the forge that holds it, and the report, when it still does not fit, stops at the
+ * last whole line that does, with the number of its lines and the file that holds it whole. The host quotes a text of a
+ * session by indenting it, so no cut leaves a block open.
  */
 export function pullRequestBody(report: string, record: StepRecordView, delivered: Delivered): string {
-  const body = [
-    report,
+  const whole = inertWords([report, ...deliveryPart(record, delivered, true, false)].join('\n'));
+  if (bodyFits(whole)) return whole;
+  const lines = inertWords(report).split('\n');
+  const listsCounted = [...lines, inertWords(deliveryPart(record, delivered, false, false).join('\n'))].join(
+    '\n',
+  );
+  if (bodyFits(listsCounted)) return listsCounted;
+  const stop = `**The report stops here**, short of its ${lines.length} lines: GitHub takes at most ${BODY_LIMIT} characters in a description. It is whole in ${committed(delivered, REPORT_DOCUMENT)}.`;
+  const after = inertWords(['', stop, '', ...deliveryPart(record, delivered, false, true)].join('\n'));
+  let length = after.length;
+  const kept = lines.findIndex((line) => (length += line.length + 1) > BODY_LIMIT);
+  return [...lines.slice(0, kept), after].join('\n');
+}
+
+/** What the delivery alone knows, its lists whole or counted, after a report it says is `cut` or not. */
+function deliveryPart(record: StepRecordView, delivered: Delivered, whole: boolean, cut: boolean): string[] {
+  return [
     '## Delivery',
     '',
     delivered.hosted
       ? `Architect OS requested a draft for the owner's decision after [hosted Build and Step review](https://github.com/${delivered.repository}/actions/runs/${delivered.hosted.run}/attempts/${delivered.hosted.attempt}) for ${code(record.step)} at ${code(delivered.hash)}. Outcome of the step: ${code(record.outcome)}.`
       : `This pull request was opened by Architect OS (\`npm run deliver\`) for the step ${code(record.step)} at the commit ${code(delivered.hash)}. Outcome of the step: ${code(record.outcome)}.`,
     '',
-    `The report above is [${code(`steps/${delivered.name}/${REPORT_DOCUMENT}`)}](${blobAddress(delivered, REPORT_DOCUMENT)}) of this commit, at the SHA-256 that [${code(`steps/${delivered.name}/record.json`)}](${blobAddress(delivered, 'record.json')}) binds, with one difference: everywhere in this description, a zero-width space follows the first letter of each word by which GitHub ends an issue at merge, so that none ends one. No model wrote this part: the host rendered it from typed fields of that record${delivered.changedFiles?.length ? ' and the change from its first parent' : ' alone'}.`,
+    `The report above is ${committed(delivered, REPORT_DOCUMENT)} of this commit, at the SHA-256 that ${committed(delivered, 'record.json')} binds, with ${cut ? 'two differences: it stops where it says so, and' : 'one difference:'} everywhere in this description, a zero-width space follows the first letter of each word by which GitHub ends an issue at merge, so that none ends one. No model wrote this part: the host rendered it from typed fields of that record${delivered.changedFiles?.length ? ' and the change from its first parent' : ' alone'}.`,
     '',
     '### What was asked',
     '',
-    `Brief of this step: [${code(`steps/${delivered.name}/brief.md`)}](${blobAddress(delivered, 'brief.md')}).`,
-    ...passFiles(delivered),
-    ...sessions(record),
-    ...digests('Launcher', record.launcher),
+    `Brief of this step: ${committed(delivered, 'brief.md')}.`,
+    ...passFiles(delivered, whole),
+    ...sessions(record, delivered, whole),
+    ...launcherFiles(record, delivered, whole),
     '',
     '### Tree the step saw',
     '',
@@ -287,8 +328,7 @@ export function pullRequestBody(report: string, record: StepRecordView, delivere
     ),
     ...requirements(delivered),
     ...notEstablished(delivered),
-    ...addedStepFiles(delivered),
+    ...addedStepFiles(delivered, whole),
     '',
-  ].join('\n');
-  return inertWords(body);
+  ];
 }

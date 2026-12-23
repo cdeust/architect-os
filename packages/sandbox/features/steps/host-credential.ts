@@ -694,6 +694,15 @@ const ADAPTERS: Record<string, (world: SandboxWorld, first: string, later: strin
     );
     return commandCredential([program]);
   },
+  // The command counts its runs and leaves the login in the file, as Claude Code does when the keychain refuses it.
+  'login file of Claude Code': (world, first, later) => {
+    const file = join(rootOf(world), '.credentials.json');
+    writeFileSync(file, '', { mode: 0o600 });
+    const login = (token: string) => `{"claudeAiOauth":{"accessToken":"${token}"}}`;
+    const body = countingBody(world, login(first), login(later));
+    const program = shellScript(world, 'locked-keychain', `( ${body} ) > '${file}'; exit 44`);
+    return hostCredential({}, [program], undefined, file).source;
+  },
   'API key command of the operator file': (world, first, later) => {
     const file = writeOperatorFile(world, pinned(countingCommand(world, first, later)));
     return apiKeyCommandCredential(() => file);

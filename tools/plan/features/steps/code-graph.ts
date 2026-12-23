@@ -42,6 +42,49 @@ interface World {
 const VERSION = '0.16.0';
 const PINS = join('tools', 'runtime', 'codebase-pins');
 
+/** How many declarations, paths and references the long answer holds, each, and how many entries one page of it. */
+const CITED = 1000;
+const PAGE = 700;
+
+/** One page of the long answer, its lists filled in the order of Codebase (its src/prd_input/page.rs); all of it for `answers`. */
+function citedPage(offset: number, script: Script) {
+  const each = <T>(entry: (rank: number) => T) => Array.from({ length: CITED }, (_, rank) => entry(rank));
+  const entries = [
+    ...each((rank) => ({ list: 'unresolved', value: { reference: `new${rank}`, reason: 'no_declaration' } })),
+    ...each((rank) => ({ list: 'paths', value: `src/${rank}.ts` })),
+    ...each((rank) => ({
+      list: 'symbols',
+      value: {
+        qualified_name: `${rank}::total`,
+        file_path: `src/${rank}.ts`,
+        match_mode: 'exact_name' as const,
+      },
+    })),
+    ...each((rank) => ({ list: 'candidates', value: { qualified_name: `candidate${rank}` } })),
+  ];
+  const end = script === 'answers' ? entries.length : offset + PAGE;
+  const held = entries.slice(offset, end);
+  const list = (name: string): unknown[] =>
+    held.filter((entry) => entry.list === name).map(({ value }) => value);
+  const next = script === 'cited-back' ? PAGE : script === 'cited-past' ? entries.length : end;
+  return {
+    stage: 4,
+    status: 'ok',
+    mode: 'feature',
+    tool: 'prepare_prd_input',
+    matched_symbol_count: script === 'cited-lost' ? CITED + 1 : CITED,
+    total_count: entries.length,
+    next_offset: end < entries.length ? next : null,
+    prd_context: {
+      graph_stats: { nodes: 2, edges: 1, communities: 1, processes: 0 },
+      matched_symbols: list('symbols'),
+      candidate_symbols: list('candidates'),
+      matched_paths: list('paths'),
+      unresolved_references: list('unresolved'),
+    },
+  };
+}
+
 /** What the scripted server does instead of answering as Codebase does. */
 type Script =
   | 'wrong-count'
@@ -81,6 +124,11 @@ type Script =
   | 'cites'
   | 'cites-half'
   | 'cites-twice'
+  | 'cites-hidden'
+  | 'cited-pages'
+  | 'cited-back'
+  | 'cited-past'
+  | 'cited-lost'
   | 'abort-at-start'
   | 'hang';
 
@@ -206,11 +254,15 @@ class ScriptedCodebase {
     if (call.name === 'prepare_prd_input') {
       const directory = this.launches[0]!.variables.graph;
       assert.equal(this.analyzed.length, 1);
-      assert.deepEqual(call.arguments, {
+      const { offset = 0, ...asked } = call.arguments as { offset?: number };
+      // The release pinned today has no pages: the first call names none.
+      assert.notEqual((call.arguments as { offset?: number }).offset, 0);
+      assert.deepEqual(asked, {
         feature_description: 'Explain total',
         graph_path: join(directory, 'graph'),
         output_dir: directory,
       });
+      if (this.script.startsWith('cited-')) return text(citedPage(offset, this.script));
       return text({
         stage: 4,
         status: 'ok',
@@ -230,7 +282,10 @@ class ScriptedCodebase {
           ],
           candidate_symbols: [{ qualified_name: 'tax.ts::totals' }],
           ...(this.script.startsWith('cites') && {
-            matched_paths: this.script === 'cites-twice' ? ['docs/', 'docs/'] : ['docs/', 'billing.ts'],
+            matched_paths:
+              this.script === 'cites-twice'
+                ? ['docs/', 'docs/']
+                : ['docs/', this.script === 'cites-hidden' ? 'bill\u200bing.ts' : 'billing.ts'],
           }),
           ...(this.script.startsWith('cites') &&
             this.script !== 'cites-half' && {
@@ -600,6 +655,33 @@ Then(
   },
 );
 
+Then(
+  'the Define projection holds {int} declarations, {int} paths and {int} references that Codebase gives by pages of {int}',
+  async function (this: World, symbols: number, paths: number, references: number, page: number) {
+    assert.deepEqual([symbols, paths, references, page], [CITED, CITED, CITED, PAGE]);
+    const arranged = arrange(this, 'sandbox', [], { script: 'cited-pages' });
+    this.state['arranged'] = arranged;
+    const { graph, repo } = arranged;
+    assert.ok(graph instanceof SandboxCodeGraph);
+    const read = await graph.grounding(
+      repo,
+      { commit: 'a'.repeat(40), tree: 'b'.repeat(40) },
+      'Explain total',
+    );
+    const { matched_symbols, matched_paths, unresolved_references } = read;
+    const whole = citedPage(0, 'answers').prd_context;
+    assert.deepEqual(
+      { matched_symbols, matched_paths, unresolved_references },
+      {
+        matched_symbols: whole.matched_symbols,
+        matched_paths: whole.matched_paths,
+        unresolved_references: whole.unresolved_references,
+      },
+    );
+    assert.deepEqual([matched_symbols.length, matched_paths?.length], [CITED, CITED]);
+  },
+);
+
 Then('the Define projection handles {string} from Codebase', async function (this: World, script: Script) {
   const arranged = arrange(this, 'sandbox', [], { script });
   this.state['arranged'] = arranged;
@@ -611,9 +693,11 @@ Then('the Define projection handles {string} from Codebase', async function (thi
     return assert.rejects(read, {
       message: 'CODE_GRAPH_INVALID',
       cause:
-        script === 'cites-twice'
+        script === 'cites-twice' || script === 'cites-hidden'
           ? 'prepare_prd_input: invalid Define observations'
-          : 'prepare_prd_input: inconsistent feature response',
+          : script === 'cited-back' || script === 'cited-past'
+            ? 'prepare_prd_input: a page that does not follow the last'
+            : 'prepare_prd_input: inconsistent feature response',
     });
   const cited = {
     matched_paths: ['docs/', 'billing.ts'],

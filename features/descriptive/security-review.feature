@@ -31,7 +31,7 @@ Feature: The Claude security review
       | with broader contents                         |
       | with the identity token                       |
       | with another environment                      |
-      | without a timeout                             |
+      | whose review job has a time limit of its own  |
       | with an action on a branch                    |
       | that checks out the head of the PR            |
       | that checks out a branch by its name          |
@@ -121,9 +121,6 @@ Feature: The Claude security review
   Scenario: the publisher says when no finding passed
     Then the publisher renders an empty list as a comment that says no finding passed
 
-  Scenario: the publisher cuts a long comment at a finding
-    Then the publisher cuts a comment that would pass its bound at a finding, with a line that says so
-
   Scenario Outline: a shape of the findings <kind> is rejected
     Given the committed workflow "claude-security-review.yml"
     Then a shape of the findings <kind> is rejected
@@ -134,8 +131,8 @@ Feature: The Claude security review
       | that allows another key in a finding |
       | that allows a LOW finding            |
       | that lowers the confidence floor     |
-      | that lifts the number of findings    |
-      | that lifts the length of a field     |
+      | that bounds the number of findings   |
+      | that bounds the length of a field    |
       | that drops a required field          |
 
   Scenario: the publisher posts one comment and gives gh nothing but its token
@@ -172,8 +169,6 @@ Feature: The Claude security review
       | with a fractional line           |
       | with a line that is a boolean    |
       | with a confidence that is a boolean |
-      | with a description too long      |
-      | with too many findings           |
       | with a confidence that is not finite |
       | with an infinite confidence |
       | holding a key of Anthropic cut by a zero-width space |

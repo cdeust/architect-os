@@ -25,8 +25,7 @@ cd "$here"
 [ -x ./aos ] && [ -f .nvmrc ] && [ -f package-lock.json ] || fail 'run this from a complete release archive'
 
 if [ -n "$project" ]; then
-  [ -e .git ] && [ ! -e .aos-bundle ] && [ ! -L .aos-bundle ] ||
-    fail 'project preparation requires the trusted source checkout, not the preview archive'
+  [ -e .git ] || fail 'project preparation requires the trusted source checkout, not the preview archive'
 fi
 
 IFS= read -r pinned < .nvmrc

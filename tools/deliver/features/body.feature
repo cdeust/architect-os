@@ -483,7 +483,102 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
         | <invalid-utf8> | matching | rapport d'étape refusé |
         | {bom}# R       | matching | {bom}# R               |
 
-  Rule: the forge takes a body of at most 65 536 characters
+  Rule: the forge takes a body of at most 65 536 characters, and a longer one is written short
+
+    Scenario: a body as long as the forge takes is whole, its lists too
+      Given the record of a step that passed, with one check and one review that accepted its criterion
+      And the report of the step is as long as a body of 65536 characters leaves
+      When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
+      Then the body of the pull request is 65536 characters long
+      And the body of the pull request holds:
+        """
+        | `prompts/build.md` | `3333333333333333333333333333333333333333333333333333333333333333` |
+        """
+      And the body of the pull request does not hold "stops here"
+
+    Scenario: one character more, and a long list is its count and the place that holds it, the report whole
+      Given the record of a step that passed, with one check and one review that accepted its criterion
+      And the step has 20 sessions, 20 files of the launcher, 20 files in its folder and 20 outside
+      And the report of the step is as long as a body of 65537 characters leaves
+      When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
+      Then the body opens with the whole report, then its delivery part
+      And the body of the pull request holds:
+        """
+        ### Files changed by this pass outside `steps/step/`
+
+        Files: 20. Each is in [this commit](https://github.com/cdeust/architect-os/commit/1111111111111111111111111111111111111111).
+
+        ### Sessions
+
+        Sessions: 20. Each is in [`steps/step/record.json`](https://github.com/cdeust/architect-os/blob/1111111111111111111111111111111111111111/steps/step/record.json). In all: 20 seconds, cost in USD 10.0000.
+
+        ### Launcher
+
+        Files: 20. Each is in [`steps/step/record.json`](https://github.com/cdeust/architect-os/blob/1111111111111111111111111111111111111111/steps/step/record.json).
+
+        ### Tree the step saw
+        """
+      And the body of the pull request ends with:
+        """
+        ### Files added under `steps/step/`
+
+        Files: 20. Each is in [this folder](https://github.com/cdeust/architect-os/tree/1111111111111111111111111111111111111111/steps/step).
+        """
+      And the body of the pull request holds "binds, with one difference: everywhere in this description, a zero-width space"
+
+    Scenario Outline: a short body keeps a list no longer than its count: one file whose name has <length> characters
+      Given the record of a step that passed, with one check and one review that accepted its criterion
+      And the pass changed one file outside its folder, its name <length> characters long
+      And the report of the step has 70000 empty lines
+      When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
+      Then the body of the pull request holds "<line>"
+
+      Examples:
+        | length | line                                                    |
+        | 119    | ### Files changed by this pass outside `steps/step/`\\n\\n- `aaa |
+        | 120    | ### Files changed by this pass outside `steps/step/`\\n\\nFiles: 1. Each is in [this commit]( |
+
+    Scenario: a thousand of each keep the body of a short report within what the forge takes
+      Given the record of a step that passed, with one check and one review that accepted its criterion
+      And the step has 1000 sessions, 1000 files of the launcher, 1000 files in its folder and 1000 outside
+      When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
+      Then the body opens with the whole report, then its delivery part
+      And the forge takes the body
+
+    Scenario: the lists of a refused step that has none say so in a short body too
+      Given the record of a refused step with no session, no file of the launcher and no step file
+      And the report of the step is as long as a body of 65537 characters leaves
+      When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
+      Then the body of the pull request holds "### Sessions\n\nNo session is recorded.\n\n### Launcher\n\nNone.\n"
+      And the body of the pull request ends with:
+        """
+        ### Files added under `steps/step/`
+
+        None.
+        """
+
+    Scenario: a longer report stops at the last line that fits, and says how many it has and where it is whole
+      Given the record of a step that passed, with one check and one review that accepted its criterion
+      And the report of the step has 70000 empty lines
+      When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
+      Then the body of the pull request is 65536 characters long
+      And the body of the pull request holds:
+        """
+
+
+        **The report stops here**, short of its 70000 lines: GitHub takes at most 65536 characters in a description. It is whole in [`steps/step/report.md`](https://github.com/cdeust/architect-os/blob/1111111111111111111111111111111111111111/steps/step/report.md).
+
+        ## Delivery
+        """
+      And the body of the pull request holds "binds, with two differences: it stops where it says so, and everywhere in this description, a zero-width space"
+      And the body of the pull request holds "### Files added under `steps/step/`\n\n- `steps/step/brief.md`\n"
+
+    Scenario: a cut keeps whole lines, and each word that ends an issue inert on both sides of it
+      Given the record of a step that passed, with one check and one review that accepted its criterion
+      And the report of the step has 3000 lines that say "Fixes #1 at line"
+      When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
+      Then every line of the body before its cut is a line of the report, in order, and one more would not fit
+      And no word of the body ends an issue
 
     Scenario Outline: a body of <length> characters <fits>
       Then a body of <length> characters fits the forge: <fits>

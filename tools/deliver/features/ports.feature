@@ -617,6 +617,26 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
       And the gh forge answers the jobs of "5" with '{"jobs":[]}'
       Then the delivery forge gives for the commit "0000000000000000000000000000000000000021" the run 5, completed "yes", with the jobs '[]'
 
+    Scenario: the first push of a commit is found on the last page of its runs, and its live jobs are read to the last page
+      GitHub gives the newest run first, a hundred by page: the first one of 1,001 is the last of the eleventh.
+
+      Given a delivery forge of the gh adapter
+      And the gh forge lists 1001 runs of the push of "0000000000000000000000000000000000000021" by pages of 100, the newest first
+      And the gh forge lists 250 live jobs of the run 1 by pages of 100
+      Then the delivery forge finds the run 1 of "0000000000000000000000000000000000000021" with its 250 jobs
+
+    Scenario Outline: a list of <kind> that holds no page is no answer
+      Given a delivery forge of the gh adapter
+      And the gh forge answers the runs of "0000000000000000000000000000000000000021" with '{"workflow_runs":[{"id":7,"name":"gate","head_sha":"0000000000000000000000000000000000000021","event":"push","head_branch":"sentinel/gate-1a-step","status":"in_progress"}]}'
+      And the gh forge answers the <kind> of "<subject>" with '[]'
+      When I ask the gh forge for the run
+      Then the gh forge failed with "the forge did not answer: <kind>"
+
+      Examples:
+        | kind | subject |
+        | runs | 0000000000000000000000000000000000000021 |
+        | jobs | 7 |
+
     Scenario: the gh adapter asks the exact arguments of each call
       Given a delivery forge of the gh adapter
       And the delivery forge holds for the commit "0000000000000000000000000000000000000021" the run 7, completed "yes", with the jobs '[]'
@@ -626,8 +646,8 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
       And I ask the gh forge for a pull request from "deliver/step"
       Then the gh client was asked:
         """
-        api repos/cdeust/architect-os/actions/runs?head_sha=0000000000000000000000000000000000000021&per_page=100
-        api repos/cdeust/architect-os/actions/runs/7/jobs?per_page=100
+        api --paginate --slurp repos/cdeust/architect-os/actions/runs?head_sha=0000000000000000000000000000000000000021&event=push&branch=sentinel%2Fgate-1a-step&per_page=100
+        api --paginate --slurp repos/cdeust/architect-os/actions/runs/7/jobs?per_page=100
         api --method POST repos/cdeust/architect-os/actions/runs/7/rerun-failed-jobs
         api repos/cdeust/architect-os/git/matching-refs/heads/deliver/step
         api repos/cdeust/architect-os/pulls?head=cdeust%3Adeliver%2Fstep&base=main&state=open&per_page=100
@@ -912,7 +932,7 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
       Then the gh forge failed with "the forge did not answer: run"
       And the gh client was asked:
         """
-        api repos/cdeust/architect-os/actions/runs?head_sha=0000000000000000000000000000000000000021&per_page=100
+        api --paginate --slurp repos/cdeust/architect-os/actions/runs?head_sha=0000000000000000000000000000000000000021&event=push&branch=sentinel%2Fgate-1a-step&per_page=100
         api repos/cdeust/architect-os/actions/runs/7
         """
 
@@ -956,7 +976,7 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         """
       And the gh client was asked:
         """
-        api repos/cdeust/architect-os/actions/runs?head_sha=0000000000000000000000000000000000000021&per_page=100
+        api --paginate --slurp repos/cdeust/architect-os/actions/runs?head_sha=0000000000000000000000000000000000000021&event=push&branch=sentinel%2Fgate-1a-step&per_page=100
         api --paginate --slurp repos/cdeust/architect-os/actions/runs/7/attempts/2/jobs?per_page=100
         """
 
@@ -970,7 +990,7 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         """
       And the gh client was asked:
         """
-        api repos/cdeust/architect-os/actions/runs?head_sha=0000000000000000000000000000000000000021&per_page=100
+        api --paginate --slurp repos/cdeust/architect-os/actions/runs?head_sha=0000000000000000000000000000000000000021&event=push&branch=sentinel%2Fgate-1a-step&per_page=100
         api --paginate --slurp repos/cdeust/architect-os/actions/runs/7/attempts/2/jobs?per_page=100
         """
 
@@ -1001,8 +1021,8 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         """
       And the gh client was asked:
         """
-        api repos/cdeust/architect-os/actions/runs?head_sha=0000000000000000000000000000000000000021&per_page=100
-        api repos/cdeust/architect-os/actions/runs/7/jobs?per_page=100
+        api --paginate --slurp repos/cdeust/architect-os/actions/runs?head_sha=0000000000000000000000000000000000000021&event=push&branch=sentinel%2Fgate-1a-step&per_page=100
+        api --paginate --slurp repos/cdeust/architect-os/actions/runs/7/jobs?per_page=100
         """
 
     Scenario: an in-progress numbered attempt uses the live jobs response
@@ -1015,8 +1035,8 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
         """
       And the gh client was asked:
         """
-        api repos/cdeust/architect-os/actions/runs?head_sha=0000000000000000000000000000000000000021&per_page=100
-        api repos/cdeust/architect-os/actions/runs/7/jobs?per_page=100
+        api --paginate --slurp repos/cdeust/architect-os/actions/runs?head_sha=0000000000000000000000000000000000000021&event=push&branch=sentinel%2Fgate-1a-step&per_page=100
+        api --paginate --slurp repos/cdeust/architect-os/actions/runs/7/jobs?per_page=100
         """
 
     Scenario: an unavailable attempt-specific listing reports the failed operation

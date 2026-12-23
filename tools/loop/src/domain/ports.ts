@@ -6,7 +6,7 @@
 export type LoopDocument = 'intent' | 'spec' | 'plan';
 export const DOCUMENTS: readonly LoopDocument[] = ['intent', 'spec', 'plan'];
 
-/** A list the forge could not give whole: never read as complete. */
+/** The files of a pull request past what the forge lists of one: more than any stage writes, never read as whole. */
 export type Truncated = 'truncated';
 
 /** A commit: its parents, the first one first, and each path it changes against its first parent. */
@@ -14,7 +14,7 @@ export interface ForgeCommit {
   readonly sha: string;
   readonly parents: readonly string[];
   /** Each path added, changed or removed against the first parent; both names of a rename. */
-  readonly paths: readonly string[] | Truncated;
+  readonly paths: readonly string[];
 }
 
 /** A pull request into a branch, as the list of the forge gives it now. */
@@ -56,7 +56,7 @@ export interface ForgeReader {
   branchHead(branch: string): Promise<string | undefined>;
   commit(sha: string): Promise<ForgeCommit>;
   /** Every path of the tree of a commit that is not a folder. */
-  tree(sha: string): Promise<readonly string[] | Truncated>;
+  tree(sha: string): Promise<readonly string[]>;
   /** Regular file at this commit only. Absent or unsuitable entries have no bytes. */
   file(sha: string, path: string, limit: number): Promise<Uint8Array | undefined>;
   /** Every pull request whose base is `branch`, whatever its state, the oldest first. */

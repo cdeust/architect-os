@@ -1,13 +1,11 @@
 import { z } from 'zod';
 
-export const BEHAVIOR_CONTRACT_MAX_BYTES = 64 * 1024;
-
 const digest = z.string().regex(/^[a-f0-9]{64}$/u);
 const oid = z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u);
+// A phase states the rules, the sources and the cases it holds: none of the lists has a length the host chose.
 const text = z
   .string()
   .min(1)
-  .max(384)
   .refine(
     (value) =>
       /\S/u.test(value) &&
@@ -15,11 +13,8 @@ const text = z
   );
 // Keep lines separate during validation so isolated surrogate halves cannot pair across a line break.
 // The parsed note retains the original LF or CRLF bytes.
-const reviewNote = z
-  .string()
-  .max(384)
-  .refine((value) => text.safeParse(value.replace(/\r?\n/gu, ' ')).success);
-const names = z.array(text).max(32);
+const reviewNote = z.string().refine((value) => text.safeParse(value.replace(/\r?\n/gu, ' ')).success);
+const names = z.array(text);
 const source = z.strictObject({
   path: text.refine(
     (value) =>
@@ -38,14 +33,14 @@ const rule = z.strictObject({
   confidence: z.enum(['low', 'medium', 'high']),
   review: z.enum(['confirmed', 'unreviewed', 'wrong', 'discuss']),
   review_note: reviewNote.optional(),
-  sources: z.array(source).max(8),
+  sources: z.array(source),
 });
 const basis = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('p0_rules'), rules: z.array(rule).max(24) }),
+  z.strictObject({ kind: z.literal('p0_rules'), rules: z.array(rule) }),
   z.strictObject({
     kind: z.literal('uplift_baseline'),
     baseline: source.optional(),
-    results: z.array(source).max(16),
+    results: z.array(source),
     inputs: names,
     expected_outputs: names,
   }),
@@ -62,15 +57,13 @@ const packet = z
       exit_conditions: names,
     }),
     basis,
-    validation: z
-      .array(
-        z.strictObject({
-          method: z.enum(['characterization', 'contract', 'dual_execution', 'property_based', 'manual_uat']),
-          independent: z.boolean(),
-          expected_evidence: text,
-        }),
-      )
-      .max(12),
+    validation: z.array(
+      z.strictObject({
+        method: z.enum(['characterization', 'contract', 'dual_execution', 'property_based', 'manual_uat']),
+        independent: z.boolean(),
+        expected_evidence: text,
+      }),
+    ),
     unresolved_questions: names,
   })
   .refine(

@@ -49,7 +49,7 @@ jobs:
       github.event.workflow_run.event == 'pull_request'
       && github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-24.04
-    timeout-minutes: 5 # source: operational cap; the step is a few API calls.
+    timeout-minutes: 5 # source: job-time-limits.feature; the step is a few API calls.
     permissions:
       contents: read
       actions: read
@@ -89,7 +89,7 @@ jobs:
     # What the publisher needs of this job: the reviewer's answer, and whether the trusted writer gave the reviewer
     # the whole pull request (scripts/ci_review_input.py). The second is no word of the model.
     outputs:
-      review: ${{ steps.review.outputs.structured_output }}
+      answer: ${{ steps.answer.outputs.artifact-id }}
       input_complete: ${{ steps.diff.outputs.complete }}
       input_cut: ${{ steps.diff.outputs.cut }}
       input_refused: ${{ steps.diff.outputs.refused }}
@@ -194,7 +194,7 @@ jobs:
             You have no tool to post anything: return your review as the structured output, and the workflow publishes it. Its fields are published as plain text on one line each.
             Review contract: you review one head commit of the pull request, and your verdict is for that commit alone; a new push is reviewed again.
             A Blocker is a defect you traced or reproduced in the diff that makes CI, security or a CLAUDE.md non-negotiable wrong. Everything else is a Note.
-            Return one entry of "blockers" per Blocker, with the file and a line the diff adds or changes, numbered as in the pull request's version of that file (the "+" side of its hunk header, or its file under review-input/head/), never the line number of review-input/pr.diff. Return at most 3 "notes", one line each. Rate a docstring, comment, wording, naming or test-coverage gap above Note only if it states something false about security or behaviour.
+            Return one entry of "blockers" per Blocker, with the file and a line the diff adds or changes, numbered as in the pull request's version of that file (the "+" side of its hunk header, or its file under review-input/head/), never the line number of review-input/pr.diff. Return at most 3 "notes", one line each, and in "other_notes" the number of the notes you leave out, 0 when there are none. Rate a docstring, comment, wording, naming or test-coverage gap above Note only if it states something false about security or behaviour.
             Every review reads the whole pull request from scratch: review all of review-input/pr.diff, whatever this pull request was told before. You are given nothing of an earlier review; a defect that is in the diff is yours to find, and it is a Blocker now whether or not an earlier review saw it.
             In "summary", say what you reviewed and which files carry the open Blockers.
             Return "verdict": "approve" when no Blocker is open, "block" otherwise. The resolver reads the verdict from this run, never from a comment (ADR-1130).
@@ -210,6 +210,21 @@ jobs:
       - name: Say why the session failed
         if: failure() && steps.review.outcome == 'failure'
         run: python3 -I .github/claude/failure.py
+      # The answer goes to the job that publishes it as a file, whole whatever its size (.github/claude/answer.py).
+      - name: Keep the answer of the session
+        id: kept
+        if: steps.review.outcome == 'success'
+        env:
+          EXECUTION_FILE: ${{ steps.review.outputs.execution_file }}
+        run: python3 -I .github/claude/answer.py
+      - name: Hand the answer over
+        id: answer
+        if: steps.kept.outputs.file != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: claude-review-answer-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ steps.kept.outputs.file }}
+          if-no-files-found: error
 
   # The only job that writes to the pull request, and the one whose steps are the verdict: no model, no identity
   # token, no secret but its own token, and a script from the default branch's commit that trusts nothing of the
@@ -220,7 +235,7 @@ jobs:
     needs: [budget, review]
     if: needs.review.result == 'success'
     runs-on: ubuntu-24.04
-    # source: operational cap; one validation and one comment.
+    # source: job-time-limits.feature; one validation and one comment.
     timeout-minutes: 5
     permissions:
       contents: read # the checkout of the publisher
@@ -243,10 +258,17 @@ jobs:
             .github/claude-review
             .github/claude-security-review
           sparse-checkout-cone-mode: false
+      - name: Take the answer of the session
+        if: needs.review.outputs.answer != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.review.outputs.answer }}
+          path: ${{ runner.temp }}/model-answer
+          digest-mismatch: error
       - name: Publish the review
         id: publish
         env:
-          REVIEW: ${{ needs.review.outputs.review }}
+          ANSWER: ${{ runner.temp }}/model-answer/answer.json
           # From the writer of the input, not from the reviewer: anything but a whole input is `block`.
           INPUT_COMPLETE: ${{ needs.review.outputs.input_complete }}
           INPUT_CUT: ${{ needs.review.outputs.input_cut }}
@@ -270,7 +292,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 2
         env:
-          REVIEW: ${{ needs.review.outputs.review }}
+          ANSWER: ${{ runner.temp }}/model-answer/answer.json
           VERDICT: ${{ steps.publish.outputs.verdict }}
           INPUT_COMPLETE: ${{ needs.review.outputs.input_complete }}
           INPUT_CUT: ${{ needs.review.outputs.input_cut }}
@@ -290,7 +312,7 @@ jobs:
     needs: [budget, publish]
     if: needs.publish.outputs.verdict != ''
     runs-on: ubuntu-24.04
-    timeout-minutes: 10 # source: operational cap; the three steps are bounded below.
+    timeout-minutes: 10 # source: job-time-limits.feature; the three steps are bounded below.
     permissions:
       id-token: write
       attestations: write
@@ -317,10 +339,9 @@ jobs:
               return value
 
           verdict = said("VERDICT", r"approve|block")
-          # source: the shape of the answer, .github/claude-review/review.schema.json: at most 20 blockers, 3 notes.
-          blockers = int(said("BLOCKERS", r"[0-9]|1[0-9]|20"))
-          notes = int(said("NOTES", r"[0-3]"))
-          codex = said("CODEX", r"unread|0|[1-9][0-9]{0,2}")
+          blockers = int(said("BLOCKERS", r"0|[1-9][0-9]*"))
+          notes = int(said("NOTES", r"0|[1-9][0-9]*"))
+          codex = said("CODEX", r"unread|0|[1-9][0-9]*")
           if verdict == "approve" and blockers:
               sys.exit("no receipt: an approval that counts a blocker")
           subject = {

@@ -129,3 +129,40 @@ Then('the P0 blocker for a disputed rule with no note has only its code and rule
 Then('a reviewer note with isolated surrogates across a newline is refused', function () {
   assert.throws(() => inspect(withRule({ review_note: '\ud834\n\udd1e' })), { name: 'ZodError' });
 });
+
+Then(
+  'a modernization contract of {int} rules, sources, names, results and validations is read whole',
+  function (count: number) {
+    const names = Array.from({ length: count }, (_, rank) => `${rank} ${'n'.repeat(count)}`);
+    const sources = names.map((_, rank) => ({ ...source, path: `src/${rank}.js` }));
+    const phases = { ...phase, modules: names, entry_conditions: names, exit_conditions: names };
+    const validation = names.map(() => check);
+    const lists = { inputs: names, expected_outputs: names };
+    const ruled = {
+      ...packet,
+      phase: phases,
+      validation,
+      basis: {
+        kind: 'p0_rules',
+        rules: [
+          { ...rule, ...lists, review_note: 'n'.repeat(count), sources },
+          ...names.map((_, rank) => ({ ...rule, id: `RULE_${rank}` })),
+        ],
+      },
+    };
+    const uplift = {
+      ...packet,
+      phase: { ...phases, mode: 'uplift' },
+      validation,
+      basis: { kind: 'uplift_baseline', baseline: source, results: sources, ...lists },
+    };
+    for (const input of [ruled, uplift]) {
+      const read = inspect(input);
+      assert.deepEqual(read.blockers, []);
+      assert.deepEqual(
+        [read.phase, read.basis, read.validation],
+        [input.phase, input.basis, input.validation],
+      );
+    }
+  },
+);

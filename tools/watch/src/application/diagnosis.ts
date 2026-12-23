@@ -144,6 +144,22 @@ export function holdDiagnosis(run: HoldRun): Held {
   return { path, text: written, revert, rollback: rollbackOf(alert, revert, log) };
 }
 
+/**
+ * source: docs.github.com/en/rest/pulls/pulls, which answers "body is too long (maximum is 65536 characters)" past it.
+ * Counted here in bytes, never fewer than the characters: the body also travels in one variable, of 128 KiB at most.
+ */
+const BODY_MAX = 65_536;
+
+/** The body of the pull request of the revert: the intent, or where to read it when a body cannot hold it. */
+export function proposalBody(intent: string, { run, attempt }: Holding): string {
+  if (Buffer.byteLength(intent) <= BODY_MAX) return intent;
+  const address = `https://github.com/cdeust/architect-os/actions/runs/${run}`;
+  return (
+    `The intent of this revert is longer than the body of a pull request. The artifact watch-intent-${run}-${attempt} of ` +
+    `[run ${run}](${address}) holds it whole, and the incident of the gate gives the diagnosis.\n`
+  );
+}
+
 function revertOf({ breach, action, commits }: Alert, { revert }: Diagnosis, log: Log): string | undefined {
   if (revert === '') return undefined;
   const reason =
