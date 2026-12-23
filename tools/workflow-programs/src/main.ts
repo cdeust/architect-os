@@ -118,14 +118,16 @@ export function runVerdict(dependencies: ProgramDependencies): Promise<number> {
   });
 }
 
-/** The job `merge`: the merge, its head pinned, or an already merged pull request passed on. */
+/** The job `merge`: the merge, its head pinned, an already merged pull request passed on, or a decision to take again. */
 export function runMerge(dependencies: ProgramDependencies): Promise<number> {
   return program(dependencies, 'merge', MERGE_WAITING, 'Merge not made', async () => {
     const forge = client(dependencies, 'GH_TOKEN');
     const result = await merge(dependencies.environment, forge, dependencies.decide);
     write(dependencies, result);
     dependencies.stdout(
-      `PR #${String(result['pr_number'])}: ${String(result['reason'])}; SHA ${String(result['tested_sha'])}`,
+      result['again'] === 'true'
+        ? `::notice title=Merge not made::${String(result['reason'])}`
+        : `PR #${String(result['pr_number'])}: ${String(result['reason'])}; SHA ${String(result['tested_sha'])}`,
     );
     return 0;
   });

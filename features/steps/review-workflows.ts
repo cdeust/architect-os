@@ -45,6 +45,7 @@ function assertAfterMerge(workflow: string): void {
       ['resolve', undefined],
       ['verdict', 'resolve'],
       ['merge', ['resolve', 'verdict']],
+      ['decide-again', 'merge'],
       ['test', 'merge'],
       ['close-issues', 'merge'],
     ],
@@ -95,11 +96,12 @@ const AFTER_BREAKS: Record<string, (yaml: string) => string> = {
     yaml.replace("\n      && needs.merge.outputs.run_tests == 'true'", ''),
   'whose test dispatches the pull-request entry': (yaml) =>
     yaml.replace('actions/workflows/gate-push.yml/dispatches', 'actions/workflows/gate.yml/dispatches'),
-  'whose test dispatches another branch': (yaml) => yaml.replace('-f ref=main', '-f "ref=$GITHUB_HEAD_REF"'),
+  'whose test dispatches another branch': (yaml) =>
+    yaml.replace('-f ref=main -f "inputs[sha]', '-f "ref=$GITHUB_HEAD_REF" -f "inputs[sha]'),
   'whose test can write the contents': (yaml) =>
     yaml.replace(
-      '    permissions:\n      actions: write\n    steps:',
-      '    permissions:\n      actions: write\n      contents: write\n    steps:',
+      '    permissions:\n      actions: write\n    steps:\n      - name: Dispatch the gate',
+      '    permissions:\n      actions: write\n      contents: write\n    steps:\n      - name: Dispatch the gate',
     ),
   'whose test takes the commit unchecked': (yaml) =>
     yaml.replace("          printf '%s' \"$TESTED_SHA\" | grep -Eqx '[0-9a-f]{40}'\n", ''),
@@ -433,7 +435,7 @@ Then(
     assert.ok(mergedBy(played), 'the chain asked for no merge');
     assert.deepEqual(played.done['merge'], {
       result: 'success',
-      outputs: { tested_sha: MERGED, run_tests: 'true', pr_number: '7' },
+      outputs: { tested_sha: MERGED, run_tests: 'true', pr_number: '7', again: '' },
     });
     assert.ok(played.ran.includes('test'), 'the job test did not run');
   },
@@ -445,7 +447,7 @@ Then(
     const played = stored<Played>(this, 'played');
     assert.deepEqual(played.done['merge'], {
       result: 'success',
-      outputs: { tested_sha: MERGED, run_tests: wanted, pr_number: '7' },
+      outputs: { tested_sha: MERGED, run_tests: wanted, pr_number: '7', again: '' },
     });
     assert.deepEqual([played.ran.includes('test'), mergedBy(played)], [wanted === 'true', false]);
   },
@@ -541,15 +543,15 @@ Then('no condition of its jobs reads the name or the title of a run', function (
   assertNoConditionReadsARunName(text(this));
 });
 
-const BY_EVENT = "      github.event.workflow_run.event == 'workflow_run'\n";
+const BY_EVENT = "      || github.event.workflow_run.event == 'workflow_run'\n";
 const WAKE_BREAKS: Record<string, (yaml: string) => string> = {
   'tells a review run by its name': (yaml) =>
     yaml.replace(
       BY_EVENT,
-      "      (github.event.workflow_run.event == 'workflow_run' && github.event.workflow_run.name == 'PR Review')\n",
+      "      || (github.event.workflow_run.event == 'workflow_run' && github.event.workflow_run.name == 'PR Review')\n",
     ),
   'tells a review run by its title': (yaml) =>
-    yaml.replace(BY_EVENT, "      startsWith(github.event.workflow_run.display_title, 'PR Review ')\n"),
+    yaml.replace(BY_EVENT, "      || startsWith(github.event.workflow_run.display_title, 'PR Review ')\n"),
 };
 
 Then(

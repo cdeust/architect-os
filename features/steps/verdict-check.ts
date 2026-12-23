@@ -13,10 +13,12 @@ import {
 import {
   type Ended,
   type Job,
+  MERGED_IN_GIT,
   type Played,
   type Results,
   type Step,
   chain,
+  contextOf,
   copyWith,
   jobsOf,
   mergedBy,
@@ -27,14 +29,14 @@ import { ROOT, Then, When, stored } from './helpers.js';
 
 /**
  * The check of the verdict and the merge after it (features/descriptive/verdict-check.feature;
- * docs/design/journal/407.md): the shape of the three jobs of pipeline-after-merge.yml that run a program, the
+ * docs/design/journal/407.md): the shape of the jobs of pipeline-after-merge.yml that run a program or start a run, the
  * conditions of its jobs, and whole runs of the chain.
  */
 const text = (world: Parameters<typeof stored>[0]): string =>
   stored<{ text: string }>(world, 'workflow').text;
 
 // ---------------------------------------------------------------------------------------------------------------
-// The shape of the three jobs that run a program.
+// The shape of the three jobs that run a program, and of the one that starts a new run (docs/design/journal/430.md).
 
 const KEY = '${{ secrets.AOS_VERDICT_APP_PRIVATE_KEY }}';
 const MINT = 'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc';
@@ -133,7 +135,7 @@ const SHAPES: Record<string, Job> = {
     concurrency: { group: 'merge-into-main', queue: 'max' },
     'timeout-minutes': 5,
     permissions: { contents: 'write', 'pull-requests': 'read', actions: 'read' },
-    outputs: written('merge', ['tested_sha', 'run_tests', 'pr_number']),
+    outputs: written('merge', ['tested_sha', 'run_tests', 'pr_number', 'again']),
     steps: [
       ...programs('/rattle/surface.py\n'),
       {
@@ -141,7 +143,7 @@ const SHAPES: Record<string, Job> = {
         id: 'merged',
         if: "needs.resolve.outputs.decision == 'approve' && github.run_attempt == 1",
         env: { GH_TOKEN: '${{ github.token }}', HEAD_SHA: resolved('head_sha') },
-        run: 'python3 -I rattle/surface.py merged "$HEAD_SHA"',
+        run: MERGED_IN_GIT,
       },
       {
         name: 'Merge the pull request, its head pinned',
@@ -149,6 +151,7 @@ const SHAPES: Record<string, Job> = {
         env: {
           GH_TOKEN: '${{ github.token }}',
           ...DECIDED,
+          RUN_SURFACE: '${{ steps.merged.outputs.run_surface }}',
           PROVED_SURFACE: resolved('proved_surface'),
           MAIN_SURFACE: '${{ steps.merged.outputs.main_surface }}',
           MERGED_SURFACE: '${{ steps.merged.outputs.merged_surface }}',
@@ -156,6 +159,26 @@ const SHAPES: Record<string, Job> = {
           RUN_TESTS: resolved('run_tests'),
         },
         run: start('merge'),
+      },
+    ],
+  },
+  'decide-again': {
+    needs: 'merge',
+    'timeout-minutes': 5,
+    permissions: { actions: 'write' },
+    steps: [
+      {
+        name: 'Start a new run of this file, as main has it now',
+        env: {
+          GH_TOKEN: '${{ github.token }}',
+          SOURCE_RUN: '${{ github.event.workflow_run.id || github.event.inputs.run }}',
+        },
+        run: [
+          'set -euo pipefail',
+          `printf '%s' "$SOURCE_RUN" | grep -Eqx '[1-9][0-9]*'`,
+          'gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/pipeline-after-merge.yml/dispatches" -f ref=main -f "inputs[run]=$SOURCE_RUN"',
+          '',
+        ].join('\n'),
       },
     ],
   },
@@ -169,7 +192,7 @@ function assertShapes(workflow: string): void {
   }
 }
 
-Then('its jobs resolve, verdict and merge are as journal 407 decided them', function () {
+Then('its jobs resolve, verdict, merge and decide-again are as journal 407 decided them', function () {
   assertShapes(text(this));
 });
 
@@ -292,6 +315,29 @@ const SHAPE_BREAKS: Record<string, (yaml: string, job: string) => string> = {
     '        id: merged\n',
     '        id: merged\n        continue-on-error: true\n',
   ),
+  'takes the decisions of main for its own': once(
+    'RUN_SURFACE: ${{ steps.merged.outputs.run_surface }}',
+    'RUN_SURFACE: ${{ steps.merged.outputs.main_surface }}',
+  ),
+  'does not say that a new run decides': once('      again: ${{ steps.merge.outputs.again }}\n', ''),
+  'starts the file of another branch': once(
+    '-f ref=main -f "inputs[run]',
+    '-f "ref=$GITHUB_REF" -f "inputs[run]',
+  ),
+  'starts another file': once('pipeline-after-merge.yml/dispatches', 'gate-push.yml/dispatches'),
+  'takes the number unchecked': once(`          printf '%s' "$SOURCE_RUN" | grep -Eqx '[1-9][0-9]*'\n`, ''),
+  'gives its own number': once(
+    'SOURCE_RUN: ${{ github.event.workflow_run.id || github.event.inputs.run }}',
+    'SOURCE_RUN: ${{ github.run_id }}',
+  ),
+  'loses the number that a run before it was given': once(
+    'SOURCE_RUN: ${{ github.event.workflow_run.id || github.event.inputs.run }}',
+    'SOURCE_RUN: ${{ github.event.workflow_run.id }}',
+  ),
+  'may merge too': once(
+    '    permissions:\n      actions: write\n    steps:\n      - name: Start a new run',
+    '    permissions:\n      actions: write\n      contents: write\n    steps:\n      - name: Start a new run',
+  ),
   'reads no review': (yaml) =>
     copyWith(yaml, '          REVIEW: ${{ needs.resolve.outputs.review }}\n', '', 2),
 };
@@ -342,7 +388,9 @@ async function after(workflow: string, row: Record<string, string>): Promise<str
       assert.ok(ended !== undefined, `no ending of the job verdict named "${result}"`);
       return ended;
     }
-    const merged = { tested_sha: MERGED, run_tests: tests, pr_number: '7' };
+    // `again`: what decides changed on main, so the merge wrote that and nothing else.
+    const merged: Record<string, string> =
+      tests === 'again' ? { again: 'true' } : { tested_sha: MERGED, run_tests: tests, pr_number: '7' };
     return { result, outputs: name === 'merge' ? merged : {} };
   };
   const kept: Results = { resolve: { result: row['resolve ends'] ?? '', outputs } };
@@ -412,6 +460,11 @@ const CHAIN_BREAKS: Record<string, (yaml: string) => string> = {
     "  close-issues:\n    needs: merge\n    if: >-\n      !cancelled()\n      && needs.merge.result == 'success'\n      && needs.merge.outputs.pr_number",
     "  close-issues:\n    needs: resolve\n    if: >-\n      !cancelled()\n      && needs.resolve.result == 'success'\n      && needs.resolve.outputs.pr_number",
   ),
+  'whose decide-again runs after any merge': once("\n      && needs.merge.outputs.again == 'true'", ''),
+  'whose decide-again follows the resolver': once(
+    '  decide-again:\n    needs: merge\n',
+    '  decide-again:\n    needs: resolve\n',
+  ),
   'whose test has no function of status': once(
     '  test:\n    needs: merge\n    if: >-\n      !cancelled()\n      && ',
     '  test:\n    needs: merge\n    if: >-\n      ',
@@ -469,6 +522,7 @@ const policyOf = ({ reviewRequired }: Scenario) =>
 
 When('the chain runs on {string}', async function (situation: string) {
   const scenario = scenarioOf(situation);
+  this.state['github'] = contextOf(scenario);
   this.state['played'] = await play(text(this), scenario, policyOf(scenario));
 });
 

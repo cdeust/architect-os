@@ -4,8 +4,8 @@ from Prim.Native.Nat use ℕ
 pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
 from Rattle.decision_table.specs use Section, ascii, tables
 from Rattle.gate_admission.types use
-    Accepted, Admission, Admitted, Answer, Merge, PassedOver, Producers, Proved, Receipt, Refused,
-    Result, Stale
+    Accepted, Admission, Admitted, Answer, Merge, Outdated, PassedOver, Producers, Proved, Receipt,
+    Refused, Result, Stale
 from Rattle.row_rules.specs use each, is_over
 from native.List use get_or
 from std.Bool use Bool, cond, false, true
@@ -28,10 +28,12 @@ receipt it =
         PassedOver)
       PassedOver
 
+-- A merge waits for its turn, and the one before it can change what decides: the files by which this one was admitted are
+-- then no longer those of main, and nothing of what they say is taken.
 -- What was judged was proved, and what main has was proved when it came there. Whether main has moved, and what the pull
 -- request changes, are not asked: main can take a change and leave it, and the merge then gives it again.
 abbrev pub merge : Result → Merge
-merge it = cond it.is_judged Proved (cond it.is_mains Proved Stale)
+merge it = cond it.is_current (cond it.is_judged Proved (cond it.is_mains Proved Stale)) Outdated
 
 abbrev pub is_accepted : Answer → Bool
 is_accepted it = elim (receipt it) [ Accepted ↦ true | PassedOver ↦ false ]
@@ -53,6 +55,7 @@ receipt_name PassedOver = ascii "passed_over"
 abbrev pub merge_name : Merge → List ℕ
 merge_name Proved = ascii "proved"
 merge_name Stale = ascii "stale"
+merge_name Outdated = ascii "outdated"
 
 abbrev pub admission_cells : Producers → List Bool
 admission_cells it = [ it.suite, it.plan, it.lanes, it.proof, it.same_commit ]
@@ -100,12 +103,13 @@ receipt_section = record {
 }
 
 abbrev pub merge_cells : Result → List Bool
-merge_cells it = [ it.is_judged, it.is_mains ]
+merge_cells it = [ it.is_current, it.is_judged, it.is_mains ]
 
 abbrev pub merge_of : (cells : List Bool) → Result
 merge_of cells = record {
-  is_judged = get_or cells 0 false;
-  is_mains = get_or cells 1 false;
+  is_current = get_or cells 0 false;
+  is_judged = get_or cells 1 false;
+  is_mains = get_or cells 2 false;
 }
 
 abbrev pub merge_answer : (cells : List Bool) → List ℕ
@@ -114,8 +118,8 @@ merge_answer cells = merge_name (merge (merge_of cells))
 abbrev pub merge_section : Section
 merge_section = record {
   name = ascii "merge\t";
-  title = ascii "is_judged\tis_mains\tanswer";
-  columns = 2;
+  title = ascii "is_current\tis_judged\tis_mains\tanswer";
+  columns = 3;
   answer = merge_answer;
 }
 

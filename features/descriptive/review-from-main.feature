@@ -12,7 +12,8 @@ Feature: the Claude reviews run from the files of the default branch
     which GitHub gives to a job of main alone, named once by each of the six model jobs and by no other. The main-only delivery environment grants
     each publisher a token for one repository. Only the witness may request write access to contents.
     The key of the App that posts the check of the verdict (journal §407) is named once, by the pinned action that
-    mints its token, in the job verdict of pipeline-after-merge.yml: a file workflow_run alone starts, in the
+    mints its token, in the job verdict of pipeline-after-merge.yml: a file that workflow_run starts, or a dispatch of
+    main with the number of a run (§430), in the
     environment that holds the key, with no write of GITHUB_TOKEN and nothing on disk but the commit of main GitHub
     serves the file from; any other place or shape of that key is refused.
     The reviews and the loop (§350) each require workflow_run. The control bands (§406) start from their schedule or
@@ -41,7 +42,7 @@ Feature: the Claude reviews run from the files of the default branch
       | stage-delivery.yml         | workflow_call                   |
       | build-delivery.yml         | workflow_call                   |
       | loop-stage.yml             | workflow_run                    |
-      | pipeline-after-merge.yml   | workflow_run                    |
+      | pipeline-after-merge.yml   | workflow_dispatch workflow_run  |
       | pull-request-delivery.yml  | workflow_call workflow_dispatch |
 
   Scenario: only the named jobs may ask for an identity token
@@ -75,147 +76,151 @@ Feature: the Claude reviews run from the files of the default branch
     Then a copy of "<file>" <kind> is refused by the rule of the default branch
 
     Examples:
-      | file                       | kind                                                    |
-      | delivery-witness.yml       | started by a pull request event too                     |
-      | delivery-witness.yml       | that requests every installed repository                |
-      | delivery-witness.yml       | that requests check publication                         |
-      | delivery-witness.yml       | with a different target                                 |
-      | delivery-witness.yml       | without the delivery environment                        |
-      | delivery-witness.yml       | that can publish from a tag                             |
-      | delivery-witness.yml       | without the owner condition                             |
-      | delivery-witness.yml       | that exposes the delivery key to the shell              |
-      | intent-delivery.yml        | started by a pull request event too                     |
-      | stage-delivery.yml         | without the delivery environment                        |
-      | intent-delivery.yml        | that can publish from a tag                             |
-      | intent-delivery.yml        | without the owner condition                             |
-      | stage-delivery.yml         | that exposes the delivery key to the shell              |
-      | stage-delivery.yml         | that grants content writes to the stage App             |
-      | stage-delivery.yml         | that prepares a different commit                        |
-      | stage-delivery.yml         | that accepts a different caller                         |
-      | stage-delivery.yml         | that changes the downloaded artifact                    |
-      | stage-delivery.yml         | that bypasses the file digest                           |
-      | stage-delivery.yml         | that prepares the wrong reviewed stage                  |
-      | stage-delivery.yml         | started by a pull request event too                     |
-      | stage-delivery.yml         | without the owner condition                             |
-      | build-delivery.yml         | without the delivery environment                        |
-      | build-delivery.yml         | that exposes the delivery key to the shell              |
-      | build-delivery.yml         | that delegates the App key to the Gate                  |
-      | build-delivery.yml         | that accepts a different caller                         |
-      | build-delivery.yml         | that prepares a different commit                        |
-      | build-delivery.yml         | that changes the downloaded artifact                    |
-      | build-delivery.yml         | that ignores the Build digest                           |
-      | build-delivery.yml         | that skips the Build Gate                               |
-      | build-delivery.yml         | that mixes Build attempts                               |
-      | build-delivery.yml         | started by a pull request event too                     |
-      | pull-request-delivery.yml  | started by a pull request event too                     |
-      | pull-request-delivery.yml  | without the delivery environment                        |
-      | pull-request-delivery.yml  | that can publish from a tag                             |
-      | pull-request-delivery.yml  | without the owner condition                             |
-      | pull-request-delivery.yml  | without the condition on who runs it again              |
-      | pull-request-delivery.yml  | that any workflow of main may call                      |
-      | pull-request-delivery.yml  | that a called workflow may use for a request ready to merge |
-      | bands.yml                  | started by a push too                                   |
-      | bands.yml                  | that runs on another branch                             |
-      | bands.yml                  | that diagnoses without a breach                         |
-      | bands.yml                  | that asks the model again when its failed jobs alone are run again |
-      | bands.yml                  | whose diagnosis names another environment              |
-      | bands.yml                  | that checks out the default branch by its name          |
-      | bands.yml                  | that proposes a request ready to merge                  |
-      | bands.yml                  | that proposes a title of the model                      |
-      | bands.yml                  | that hands the delivery key to a job of its own         |
-      | bands.yml                  | that names the subscription token                       |
-      | pull-request-delivery.yml  | that exposes the delivery key to the shell              |
-      | pull-request-delivery.yml  | that grants content writes to the stage App             |
-      | pull-request-delivery.yml  | that covers every installed repository                  |
-      | pull-request-delivery.yml  | that writes an input into its shell                     |
-      | owner-approval.yml         | that asks for the delivery key elsewhere                |
-      | watch.yml                  | that asks for the delivery key elsewhere                |
-      | claude-review.yml          | started by a pull request event too                     |
-      | loop-stage.yml             | started by a pull request event too                     |
-      | claude-security-review.yml | started by a pull request event too                     |
-      | claude.yml                 | started by a review of a pull request too               |
-      | claude.yml                 | started by a comment of a review too                    |
-      | claude.yml                 | started by a pull request event too                     |
-      | claude.yml                 | started by hand too                                     |
-      | claude-review.yml          | started by pull_request_target                          |
-      | claude-review.yml          | started by hand too                                     |
-      | claude-review.yml          | that checks out the default branch by its name          |
-      | claude-review.yml          | that checks out the head commit of the request          |
-      | claude-security-review.yml | that checks out the head branch of the request          |
-      | claude-review-retry.yml    | that checks out the default branch by its name          |
-      | claude.yml                 | that checks out the default branch by its name          |
-      | claude-review.yml          | whose model job names another environment               |
-      | claude-security-review.yml | whose model job names another environment               |
-      | claude.yml                 | whose model job names another environment               |
-      | loop-stage.yml             | whose model job names another environment               |
-      | bands.yml                  | whose model job names another environment               |
-      | claude-review.yml          | whose model job names no environment                    |
-      | claude-security-review.yml | whose model job names no environment                    |
-      | claude.yml                 | whose model job names no environment                    |
-      | loop-stage.yml             | whose model job names no environment                    |
-      | bands.yml                  | whose model job names no environment                    |
-      | claude-review.yml          | whose model job asks for an identity token              |
-      | claude-security-review.yml | whose model job asks for an identity token              |
-      | claude.yml                 | whose model job asks for an identity token              |
-      | loop-stage.yml             | whose model job asks for an identity token              |
-      | bands.yml                  | whose model job asks for an identity token              |
-      | claude-review.yml          | whose model is paid by a token of a variable            |
-      | claude-security-review.yml | whose model is paid by a token of a variable            |
-      | claude.yml                 | whose model is paid by a token of a variable            |
-      | loop-stage.yml             | whose model is paid by a token of a variable            |
-      | bands.yml                  | whose model is paid by a token of a variable            |
-      | claude-review.yml          | whose job without a model names the environment of the subscription |
-      | loop-stage.yml             | whose job without a model names the environment of the subscription |
-      | watch.yml                  | whose job without a model names the environment of the subscription |
-      | claude-review.yml          | that exchanges under a federation rule beside the subscription |
-      | claude.yml                 | that exchanges under a federation rule beside the subscription |
-      | claude-review.yml          | that names the subscription token                       |
-      | loop-stage.yml             | that names the subscription token                       |
-      | claude-review.yml          | whose action asks for the token of the Claude app       |
-      | claude.yml                 | whose action asks for the token of the Claude app       |
-      | watch.yml                  | that names the subscription token                       |
-      | gate.yml                   | that names the subscription token                       |
-      | claude.yml                 | that names the subscription token                       |
-      | claude.yml                 | that names an API key of the model                      |
-      | claude-review.yml          | that names an API key of the model                      |
-      | gate.yml                   | that names the subscription token between square brackets |
-      | gate.yml                   | that names the subscription token between square brackets and double quotes |
-      | claude.yml                 | that names the subscription token in other capitals     |
-      | gate.yml                   | that reads every secret at once                         |
-      | claude.yml                 | that reads a secret by a name it computes               |
-      | claude.yml                 | that names the subscription token in a condition without markers |
-      | gate.yml                   | whose called workflow inherits every secret             |
-      | gate-push.yml              | whose called workflow inherits every secret             |
-      | gate-run.yml               | whose called workflow inherits every secret             |
-      | claude.yml                 | that gives the action a credential of the model from a variable |
-      | claude.yml                 | that sets a credential of the model in its environment  |
-      | claude.yml                 | without the guard of the base of the pull request       |
-      | claude.yml                 | whose guard of the base runs for no pull request        |
-      | claude.yml                 | whose guard of the base may fail                        |
-      | claude.yml                 | whose guard of the base does not compare it             |
-      | claude.yml                 | whose guard of the base is followed by a step no rule reads |
-      | watch.yml                  | that exchanges under the rule of the reviews            |
-      | watch.yml                  | that exchanges under the rule of the bot                |
-      | claude-review.yml          | that exchanges under the rule of the bot                |
-      | pipeline-after-merge.yml   | started by a pull request event too                     |
-      | pipeline-after-merge.yml   | started by a review of a pull request too               |
-      | pipeline-after-merge.yml   | started by hand too                                     |
-      | pipeline-after-merge.yml   | whose job with the key of the verdict names no environment |
-      | pipeline-after-merge.yml   | whose job with the key of the verdict may write checks itself |
-      | pipeline-after-merge.yml   | whose job with the key of the verdict holds every permission |
+      | file                       | kind                                                                          |
+      | delivery-witness.yml       | started by a pull request event too                                           |
+      | delivery-witness.yml       | that requests every installed repository                                      |
+      | delivery-witness.yml       | that requests check publication                                               |
+      | delivery-witness.yml       | with a different target                                                       |
+      | delivery-witness.yml       | without the delivery environment                                              |
+      | delivery-witness.yml       | that can publish from a tag                                                   |
+      | delivery-witness.yml       | without the owner condition                                                   |
+      | delivery-witness.yml       | that exposes the delivery key to the shell                                    |
+      | intent-delivery.yml        | started by a pull request event too                                           |
+      | stage-delivery.yml         | without the delivery environment                                              |
+      | intent-delivery.yml        | that can publish from a tag                                                   |
+      | intent-delivery.yml        | without the owner condition                                                   |
+      | stage-delivery.yml         | that exposes the delivery key to the shell                                    |
+      | stage-delivery.yml         | that grants content writes to the stage App                                   |
+      | stage-delivery.yml         | that prepares a different commit                                              |
+      | stage-delivery.yml         | that accepts a different caller                                               |
+      | stage-delivery.yml         | that changes the downloaded artifact                                          |
+      | stage-delivery.yml         | that bypasses the file digest                                                 |
+      | stage-delivery.yml         | that prepares the wrong reviewed stage                                        |
+      | stage-delivery.yml         | started by a pull request event too                                           |
+      | stage-delivery.yml         | without the owner condition                                                   |
+      | build-delivery.yml         | without the delivery environment                                              |
+      | build-delivery.yml         | that exposes the delivery key to the shell                                    |
+      | build-delivery.yml         | that delegates the App key to the Gate                                        |
+      | build-delivery.yml         | that accepts a different caller                                               |
+      | build-delivery.yml         | that prepares a different commit                                              |
+      | build-delivery.yml         | that changes the downloaded artifact                                          |
+      | build-delivery.yml         | that ignores the Build digest                                                 |
+      | build-delivery.yml         | that skips the Build Gate                                                     |
+      | build-delivery.yml         | that mixes Build attempts                                                     |
+      | build-delivery.yml         | started by a pull request event too                                           |
+      | pull-request-delivery.yml  | started by a pull request event too                                           |
+      | pull-request-delivery.yml  | without the delivery environment                                              |
+      | pull-request-delivery.yml  | that can publish from a tag                                                   |
+      | pull-request-delivery.yml  | without the owner condition                                                   |
+      | pull-request-delivery.yml  | without the condition on who runs it again                                    |
+      | pull-request-delivery.yml  | that any workflow of main may call                                            |
+      | pull-request-delivery.yml  | that a called workflow may use for a request ready to merge                   |
+      | bands.yml                  | started by a push too                                                         |
+      | bands.yml                  | that runs on another branch                                                   |
+      | bands.yml                  | that diagnoses without a breach                                               |
+      | bands.yml                  | that asks the model again when its failed jobs alone are run again            |
+      | bands.yml                  | whose diagnosis names another environment                                     |
+      | bands.yml                  | that checks out the default branch by its name                                |
+      | bands.yml                  | that proposes a request ready to merge                                        |
+      | bands.yml                  | that proposes a title of the model                                            |
+      | bands.yml                  | that hands the delivery key to a job of its own                               |
+      | bands.yml                  | that names the subscription token                                             |
+      | pull-request-delivery.yml  | that exposes the delivery key to the shell                                    |
+      | pull-request-delivery.yml  | that grants content writes to the stage App                                   |
+      | pull-request-delivery.yml  | that covers every installed repository                                        |
+      | pull-request-delivery.yml  | that writes an input into its shell                                           |
+      | owner-approval.yml         | that asks for the delivery key elsewhere                                      |
+      | watch.yml                  | that asks for the delivery key elsewhere                                      |
+      | claude-review.yml          | started by a pull request event too                                           |
+      | loop-stage.yml             | started by a pull request event too                                           |
+      | claude-security-review.yml | started by a pull request event too                                           |
+      | claude.yml                 | started by a review of a pull request too                                     |
+      | claude.yml                 | started by a comment of a review too                                          |
+      | claude.yml                 | started by a pull request event too                                           |
+      | claude.yml                 | started by hand too                                                           |
+      | claude-review.yml          | started by pull_request_target                                                |
+      | claude-review.yml          | started by hand too                                                           |
+      | claude-review.yml          | that checks out the default branch by its name                                |
+      | claude-review.yml          | that checks out the head commit of the request                                |
+      | claude-security-review.yml | that checks out the head branch of the request                                |
+      | claude-review-retry.yml    | that checks out the default branch by its name                                |
+      | claude.yml                 | that checks out the default branch by its name                                |
+      | claude-review.yml          | whose model job names another environment                                     |
+      | claude-security-review.yml | whose model job names another environment                                     |
+      | claude.yml                 | whose model job names another environment                                     |
+      | loop-stage.yml             | whose model job names another environment                                     |
+      | bands.yml                  | whose model job names another environment                                     |
+      | claude-review.yml          | whose model job names no environment                                          |
+      | claude-security-review.yml | whose model job names no environment                                          |
+      | claude.yml                 | whose model job names no environment                                          |
+      | loop-stage.yml             | whose model job names no environment                                          |
+      | bands.yml                  | whose model job names no environment                                          |
+      | claude-review.yml          | whose model job asks for an identity token                                    |
+      | claude-security-review.yml | whose model job asks for an identity token                                    |
+      | claude.yml                 | whose model job asks for an identity token                                    |
+      | loop-stage.yml             | whose model job asks for an identity token                                    |
+      | bands.yml                  | whose model job asks for an identity token                                    |
+      | claude-review.yml          | whose model is paid by a token of a variable                                  |
+      | claude-security-review.yml | whose model is paid by a token of a variable                                  |
+      | claude.yml                 | whose model is paid by a token of a variable                                  |
+      | loop-stage.yml             | whose model is paid by a token of a variable                                  |
+      | bands.yml                  | whose model is paid by a token of a variable                                  |
+      | claude-review.yml          | whose job without a model names the environment of the subscription           |
+      | loop-stage.yml             | whose job without a model names the environment of the subscription           |
+      | watch.yml                  | whose job without a model names the environment of the subscription           |
+      | claude-review.yml          | that exchanges under a federation rule beside the subscription                |
+      | claude.yml                 | that exchanges under a federation rule beside the subscription                |
+      | claude-review.yml          | that names the subscription token                                             |
+      | loop-stage.yml             | that names the subscription token                                             |
+      | claude-review.yml          | whose action asks for the token of the Claude app                             |
+      | claude.yml                 | whose action asks for the token of the Claude app                             |
+      | watch.yml                  | that names the subscription token                                             |
+      | gate.yml                   | that names the subscription token                                             |
+      | claude.yml                 | that names the subscription token                                             |
+      | claude.yml                 | that names an API key of the model                                            |
+      | claude-review.yml          | that names an API key of the model                                            |
+      | gate.yml                   | that names the subscription token between square brackets                     |
+      | gate.yml                   | that names the subscription token between square brackets and double quotes   |
+      | claude.yml                 | that names the subscription token in other capitals                           |
+      | gate.yml                   | that reads every secret at once                                               |
+      | claude.yml                 | that reads a secret by a name it computes                                     |
+      | claude.yml                 | that names the subscription token in a condition without markers              |
+      | gate.yml                   | whose called workflow inherits every secret                                   |
+      | gate-push.yml              | whose called workflow inherits every secret                                   |
+      | gate-run.yml               | whose called workflow inherits every secret                                   |
+      | claude.yml                 | that gives the action a credential of the model from a variable               |
+      | claude.yml                 | that sets a credential of the model in its environment                        |
+      | claude.yml                 | without the guard of the base of the pull request                             |
+      | claude.yml                 | whose guard of the base runs for no pull request                              |
+      | claude.yml                 | whose guard of the base may fail                                              |
+      | claude.yml                 | whose guard of the base does not compare it                                   |
+      | claude.yml                 | whose guard of the base is followed by a step no rule reads                   |
+      | watch.yml                  | that exchanges under the rule of the reviews                                  |
+      | watch.yml                  | that exchanges under the rule of the bot                                      |
+      | claude-review.yml          | that exchanges under the rule of the bot                                      |
+      | pipeline-after-merge.yml   | started by a pull request event too                                           |
+      | pipeline-after-merge.yml   | started by a review of a pull request too                                     |
+      | pipeline-after-merge.yml   | started by pull_request_target                                                |
+      | pipeline-after-merge.yml   | whose run by hand decides on any branch                                       |
+      | pipeline-after-merge.yml   | whose run by hand is known by the event alone, on a second path               |
+      | pipeline-after-merge.yml   | whose run by hand takes another input                                         |
+      | pipeline-after-merge.yml   | whose job of a merge needs no decision                                        |
+      | pipeline-after-merge.yml   | whose job with the key of the verdict names no environment                    |
+      | pipeline-after-merge.yml   | whose job with the key of the verdict may write checks itself                 |
+      | pipeline-after-merge.yml   | whose job with the key of the verdict holds every permission                  |
       | pipeline-after-merge.yml   | whose job with the key of the verdict checks out the head of the pull request |
-      | pipeline-after-merge.yml   | whose job with the key of the verdict names no commit to check out |
-      | pipeline-after-merge.yml   | whose job with the key of the verdict leaves the credential of its checkout |
-      | pipeline-after-merge.yml   | whose job with the key of the verdict installs packages |
-      | pipeline-after-merge.yml   | that gives the key of the verdict to the action at a tag |
-      | pipeline-after-merge.yml   | that asks for every permission of the App of the verdict |
-      | pipeline-after-merge.yml   | that gives the key of the verdict to the program too    |
-      | pipeline-after-merge.yml   | that gives the key of the verdict to the program instead |
-      | pipeline-after-merge.yml   | whose resolver names an environment                     |
-      | pipeline-after-merge.yml   | that asks for the delivery key elsewhere                |
-      | pipeline-after-merge.yml   | that checks out the default branch by its name          |
-      | claude-review.yml          | that asks for the key of the verdict elsewhere          |
-      | owner-approval.yml         | that asks for the key of the verdict elsewhere          |
+      | pipeline-after-merge.yml   | whose job with the key of the verdict names no commit to check out            |
+      | pipeline-after-merge.yml   | whose job with the key of the verdict leaves the credential of its checkout   |
+      | pipeline-after-merge.yml   | whose job with the key of the verdict installs packages                       |
+      | pipeline-after-merge.yml   | that gives the key of the verdict to the action at a tag                      |
+      | pipeline-after-merge.yml   | that asks for every permission of the App of the verdict                      |
+      | pipeline-after-merge.yml   | that gives the key of the verdict to the program too                          |
+      | pipeline-after-merge.yml   | that gives the key of the verdict to the program instead                      |
+      | pipeline-after-merge.yml   | whose resolver names an environment                                           |
+      | pipeline-after-merge.yml   | that asks for the delivery key elsewhere                                      |
+      | pipeline-after-merge.yml   | that checks out the default branch by its name                                |
+      | claude-review.yml          | that asks for the key of the verdict elsewhere                                |
+      | owner-approval.yml         | that asks for the key of the verdict elsewhere                                |
 
   Scenario: the request is the one file of the reviews that GitHub takes from the pull request, and it holds nothing
     Then the request of the reviews holds no permission, no secret, no checkout and no action, and both reviews wait for it alone

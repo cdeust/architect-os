@@ -16,7 +16,7 @@ import { runProgram } from '../../tools/workflow-programs/src/main.js';
  * The merge chain of pipeline-after-merge.yml, played on the host (docs/design/journal/407.md): the conditions of its
  * jobs are decided as GitHub decides them, each job hands the next what its YAML names, and the program a job starts
  * runs in process through the entry of tools/workflow-programs, over a GitHub and a verifier in memory. The jobs that
- * start no program (`test`, `close-issues`) are played as ending in success. Nothing reaches GitHub.
+ * start no program (`decide-again`, `test`, `close-issues`) are played as ending in success. Nothing reaches GitHub.
  */
 export interface Step {
   id?: string;
@@ -76,7 +76,8 @@ function ancestors(jobs: Record<string, Job>, name: string): string[] {
   return [...seen];
 }
 
-const atPath = (from: unknown, path: string[]): unknown =>
+/** What a path of the context `github` holds, or nothing. */
+export const atPath = (from: unknown, path: string[]): unknown =>
   path.reduce<unknown>((at, key) => (at as Record<string, unknown> | undefined)?.[key], from);
 
 /** Whether the condition of a job, or of one of its steps, holds. It reads only the jobs that the job needs. */
@@ -172,7 +173,7 @@ const pickConclusion = (body: unknown): { conclusion: unknown } => ({
 });
 
 /** The step that makes the merge in git (features/descriptive/rattle-surface.feature): what it gives is in the scenario. */
-export const MERGED_IN_GIT = 'python3 -I rattle/surface.py merged "$HEAD_SHA"';
+export const MERGED_IN_GIT = 'python3 -I rattle/surface.py merged "$HEAD_SHA" "$GITHUB_SHA"';
 const COMMAND = /^node tools\/workflow-programs\/src\/cli\.ts ([a-z]+)$/;
 
 /** Runs the program a job names, in process, with the variables of its step. */
@@ -248,6 +249,14 @@ export interface Played {
 const STEP_OUTPUT = /^steps\.([a-z]+)\.outputs\.([a-z_]+)$/;
 const NEED_OUTPUT = /^needs\.([a-z-]+)\.outputs\.([a-z_]+)$/;
 
+/** The context `github` of a run: a dispatch names its branch, and GitHub serves any other event from main. */
+export const contextOf = ({ event, environment }: Scenario): Record<string, unknown> => ({
+  run_attempt: environment['GITHUB_RUN_ATTEMPT'],
+  event_name: Object.hasOwn(event as object, 'inputs') ? 'workflow_dispatch' : 'workflow_run',
+  ref: (event as { ref?: string }).ref ?? 'refs/heads/main',
+  event,
+});
+
 /**
  * Plays one run of the chain on a scenario. `before` changes what GitHub answers just before a job runs: the races
  * between the decision and the jobs that act on it. `cancelled` holds the jobs that GitHub cancels before they start: their
@@ -264,7 +273,7 @@ export async function play(
   const runner = Object.fromEntries(
     Object.entries(scenario.environment).filter(([name]) => name.startsWith('GITHUB_')),
   );
-  const github = { run_attempt: runner['GITHUB_RUN_ATTEMPT'], event: scenario.event };
+  const github = contextOf(scenario);
   const { ran, done } = await chain(workflow, github, {}, async (name, job, results) => {
     before[name]?.(scenario);
     if (cancelled.includes(name)) return { result: 'cancelled', outputs: {} };
@@ -275,6 +284,7 @@ export async function play(
     if (inGit !== undefined)
       stepOutputs[inGit.id ?? ''] = holds(inGit.if ?? '', needsOf(job), github, results)
         ? {
+            run_surface: scenario.environment['RUN_SURFACE'] ?? '',
             main_surface: scenario.environment['MAIN_SURFACE'] ?? '',
             merged_surface: scenario.environment['MERGED_SURFACE'] ?? '',
           }

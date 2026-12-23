@@ -1,32 +1,55 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ROOT, Then } from './helpers.js';
+import { ROOT, Then, When, stored } from './helpers.js';
 import { git } from './rattle-proof.js';
 
 /** The programs and their tables, by their folder; the two scripts of the CI that read and ask them; their proof; and the reader in TypeScript, by the names that its package gives its files. */
 const NAMES = /rattle\/|['"]rattle['"]|\b(?:decisions|admit)\.py\b|\bgate-proof\.yml\b|#workflow-programs\//;
+/** The workflow of this repository that a job calls: that of its own commit, or of a branch. */
+const CALLS = /^\s+uses: ['"]?(?:\.|cdeust\/architect-os)\/(\.github\/workflows\/[\w.-]+)/gm;
 const DESCRIBES = /^docs\/|\.md$|(?:^|\/)features\//;
 
-/** The committed files that name the decisions and that no path of the list holds. */
-function leftOut(list: readonly string[]): string[] {
-  return git(ROOT, 'ls-files', '-z')
-    .split('\0')
-    .filter((file) => file !== '' && !DESCRIBES.test(file))
-    .filter((file) => !list.some((path) => file === path || file.startsWith(`${path}/`)))
-    .filter((file) => NAMES.test(readFileSync(join(ROOT, file), 'latin1')));
+type Files = Readonly<Record<string, string>>;
+const committed = (): Files =>
+  Object.fromEntries(
+    git(ROOT, 'ls-files', '-z')
+      .split('\0')
+      .filter((file) => file !== '')
+      .map((file) => [file, readFileSync(join(ROOT, file), 'latin1')]),
+  );
+
+/** The files with a part in a decision that no path of the list holds. */
+function leftOut(list: readonly string[], files: Files): string[] {
+  const isHeld = (file: string): boolean => list.some((path) => file === path || file.startsWith(`${path}/`));
+  const calls = (text: string): boolean => [...text.matchAll(CALLS)].some(([, called]) => isHeld(called!));
+  return Object.entries(files)
+    .filter(([file, text]) => !DESCRIBES.test(file) && !isHeld(file) && (NAMES.test(text) || calls(text)))
+    .map(([file]) => file);
 }
-const committed = (): string[] =>
+const listed = (): string[] =>
   JSON.parse(readFileSync(join(ROOT, 'rattle/surface.json'), 'utf8')) as string[];
 
-Then('each committed file that names the decisions is under a path of rattle\\/surface.json', () => {
-  assert.deepEqual(leftOut(committed()), []);
+Then('each committed file that has a part in a decision is under a path of rattle\\/surface.json', () => {
+  assert.deepEqual(leftOut(listed(), committed()), []);
 });
 Then(
-  'a copy of rattle\\/surface.json without {string} leaves out a file that names the decisions',
+  'a copy of rattle\\/surface.json without {string} leaves out a file that has a part in a decision',
   (path: string) => {
-    const list = committed();
+    const list = listed();
     assert.ok(list.includes(path), path);
-    assert.notDeepEqual(leftOut(list.filter((held) => held !== path)), []);
+    assert.notDeepEqual(
+      leftOut(
+        list.filter((held) => held !== path),
+        committed(),
+      ),
+      [],
+    );
   },
 );
+When('a commit adds {string} with the line {string}', function (file: string, line: string) {
+  this.state['left out'] = leftOut(listed(), { ...committed(), [file]: `  ${line}\n` });
+});
+Then('rattle\\/surface.json leaves out {string}', function (files: string) {
+  assert.deepEqual(stored<string[]>(this, 'left out'), files === 'nothing' ? [] : [files]);
+});

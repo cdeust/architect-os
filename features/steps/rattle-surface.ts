@@ -92,6 +92,7 @@ interface Said {
   outputs: Record<string, string>;
   proved: string;
   main: string;
+  run: string;
   calls: string[];
   left: string[];
 }
@@ -118,7 +119,13 @@ function advance(server: string, what: readonly Edit[]): string {
   return git(server, 'rev-parse', 'HEAD').trim();
 }
 const TOKEN = 'the token of the job';
-function ask(root: string, server: string, head: string, proved: string): Said {
+interface Asked {
+  head: string;
+  run: string;
+  proved: string;
+}
+/** `run`: the commit of main that the run of the merge takes its files from. */
+function ask(root: string, server: string, { head, run, proved }: Asked): Said {
   put(
     root,
     'bin/git',
@@ -128,7 +135,7 @@ function ask(root: string, server: string, head: string, proved: string): Said {
   mkdirSync(join(root, 'scratch'));
   for (const name of ['base64', 'json', 'os', 'subprocess', 'tempfile'])
     put(root, `work/${name}.py`, 'raise SystemExit("planted")\n');
-  const { status, stderr } = spawnSync('python3', ['-I', '-B', SURFACE, 'merged', head], {
+  const { status, stderr } = spawnSync('python3', ['-I', '-B', SURFACE, 'merged', head, run], {
     cwd: join(root, 'work'),
     encoding: 'utf8',
     env: {
@@ -154,6 +161,7 @@ function ask(root: string, server: string, head: string, proved: string): Said {
     ),
     proved,
     main: status === 0 ? surfaceOf(server, 'main') : '',
+    run: status === 0 ? surfaceOf(server, run) : '',
     calls: readFileSync(join(root, 'git.log'), 'utf8').split('\n').filter(Boolean),
     left: readdirSync(join(root, 'scratch')),
   };
@@ -161,8 +169,8 @@ function ask(root: string, server: string, head: string, proved: string): Said {
 const said = (world: ArchitectWorld): Said => stored<Said>(world, 'surfaces');
 
 When(
-  /^the gate judged a branch that (.+), and main (.+) before its merge$/,
-  function (branch: string, main: string) {
+  /^the gate judged a branch that (.+), and main (.+?) before (?:its merge|its run, then (.+) while it waited)$/,
+  function (branch: string, main: string, meanwhile: string | null) {
     const { root, server } = histories(this);
     git(server, 'checkout', '--quiet', '-b', 'branch');
     const head = advance(server, done(branch));
@@ -182,8 +190,10 @@ When(
     );
     const proved = surfaceOf(server, 'HEAD');
     git(server, 'reset', '--quiet', '--hard', branch === 'does nothing' ? 'HEAD' : 'HEAD^1');
-    advance(server, done(main));
-    this.state['surfaces'] = ask(root, server, head, proved);
+    // GitHub gives the run of the chain the files that main has when it starts.
+    const run = advance(server, done(main));
+    advance(server, done(meanwhile ?? 'does nothing'));
+    this.state['surfaces'] = ask(root, server, { head, run, proved });
   },
 );
 When(/^main has a list of what decides that (.+)$/, function (what: string) {
@@ -193,7 +203,7 @@ When(/^main has a list of what decides that (.+)$/, function (what: string) {
   const head = git(server, 'rev-parse', 'HEAD').trim();
   put(server, LIST, value);
   commit(server, 'Another list');
-  this.state['surfaces'] = ask(root, server, head, '');
+  this.state['surfaces'] = ask(root, server, { head, run: head, proved: '' });
 });
 const LISTS: Record<string, string> = {
   'is not JSON': 'rattle\n',
@@ -211,6 +221,7 @@ async function mergeOn({ proved, outputs }: Said): Promise<string> {
   const scenario = baseScenario();
   const { code, stdout, stderr, calls } = await runNamed('merge', scenario, {
     ...scenario.environment,
+    RUN_SURFACE: outputs['run_surface'],
     PROVED_SURFACE: proved,
     MAIN_SURFACE: outputs['main_surface'],
     MERGED_SURFACE: outputs['merged_surface'],
@@ -220,12 +231,14 @@ async function mergeOn({ proved, outputs }: Said): Promise<string> {
   const last = stdout.at(-1) ?? '';
   assert.equal(isMade, last.includes('Test the confirmed protected merge commit'), last);
   if (isMade) return 'made';
+  if (last.includes('a new run decides with what main has now')) return 'decided again';
   return last.includes('conflicts with main') ? 'held: it conflicts' : 'held: no run proved it';
 }
-Then(/^the merge is (made|held: .+)$/, async function (expected: string) {
+Then(/^the merge is (made|decided again|held: .+)$/, async function (expected: string) {
   const surfaces = said(this);
   assert.equal(surfaces.status, 0, surfaces.stderr);
   assert.equal(surfaces.outputs['main_surface'], surfaces.main);
+  assert.equal(surfaces.outputs['run_surface'], surfaces.run);
   assert.equal(await mergeOn(surfaces), expected);
 });
 Then('git alone made it, no argument has the token, and nothing is left', function () {

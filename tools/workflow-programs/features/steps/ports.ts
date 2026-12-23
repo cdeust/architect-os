@@ -9,6 +9,7 @@ import { ShapeError } from '../../src/domain/refusal.js';
 import { decisionsOf } from '../../src/infrastructure/decision-table.js';
 import { GhAttestation } from '../../src/infrastructure/gh-attestation.js';
 import { MemoryAttestation } from '../../src/infrastructure/memory-attestation.js';
+import { memoryDecisions } from '../../src/infrastructure/memory-decisions.js';
 import { MemoryForge } from '../../src/infrastructure/memory-forge.js';
 import { RestForge } from '../../src/infrastructure/rest-forge.js';
 import { Given, Then, When, cell, kept, scratchDirectory, type ProgramsWorld } from './support.js';
@@ -54,15 +55,35 @@ Then('the reader of the table answers what each line of {string} says', function
   assert.ok(asked > 0, 'the table has no line');
 });
 
+/** One line of a decision on two facts: its cells and its answer. */
+type Line = readonly [one: string, two: string, answer: string];
+const DECIDERS: Readonly<Record<string, (names: readonly string[], lines: readonly Line[]) => Decide>> = {
+  table: ([decision, ...facts], lines) => {
+    const rows = [[...facts, 'answer'], ...lines].map((cells) => `${[decision, ...cells].join('\t')}\n`);
+    return decisionsOf(() => rows.join(''));
+  },
+  memory: ([decision, first, second], lines) =>
+    memoryDecisions(
+      lines.map(([one, two, answer]) => [
+        decision!,
+        { [first!]: one === '1', [second!]: two === '1' },
+        answer,
+      ]),
+    ),
+};
+
 Given(
-  'the table of {string} with the facts {string} and {string}, whose lines are {string}',
-  function (this: ProgramsWorld, decision: string, one: string, two: string, lines: string) {
-    const rows = lines
-      .split(' ')
-      .filter(Boolean)
-      .map((cells) => [...cells, cells === '10' ? 'waits' : 'due']);
-    const table = [[one, two, 'answer'], ...rows].map((cells) => `${[decision, ...cells].join('\t')}\n`);
-    this.state['decide'] = decisionsOf(() => table.join(''));
+  'the decisions of the {string} on {string}, from the facts {string} and {string}, whose lines are {string}',
+  function (this: ProgramsWorld, adapter: string, decision: string, one: string, two: string, lines: string) {
+    const build = DECIDERS[adapter];
+    assert.ok(build !== undefined, `no adapter ${adapter}`);
+    this.state['decide'] = build(
+      [decision, one, two],
+      lines
+        .split(' ')
+        .filter(Boolean)
+        .map((cells) => [cells[0]!, cells[1]!, cells === '10' ? 'waits' : 'due']),
+    );
   },
 );
 
