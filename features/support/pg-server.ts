@@ -14,7 +14,23 @@ export interface Server {
   readonly socketDir: string;
   readonly bin: (name: string) => string;
   readonly user: string;
+  /** The command that stops it, whole. */
+  readonly stop: Command;
 }
+
+type Command = readonly [program: string, ...args: string[]];
+
+/**
+ * PostgreSQL refuses to be started by the superuser (initdb(1), "cannot be run as root"; the test is the effective uid).
+ * The superuser of Linux starts it under the number of nobody, in a user namespace that holds this one account: what the
+ * server writes stays the superuser's, in the private directory of the run. source: unshare(1), user_namespaces(7).
+ * The superuser of macOS does not come this far: `aos` refuses it.
+ */
+const AS_NOBODY: Command = ['/usr/bin/unshare', '--user', '--map-user=65534', '--map-group=65534'];
+const asServerAccount = (command: Command): Command =>
+  userInfo().uid === 0 ? [...AS_NOBODY, ...command] : command;
+
+const start = async ([program, ...args]: Command): Promise<unknown> => run(program, args, { env: PG_ENV });
 
 // macOS: without a locale, postmaster becomes multithreaded at startup and `pg_ctl start` fails ("set LC_ALL").
 // Every PostgreSQL binary runs with LC_ALL=C on top of the inherited environment.
@@ -46,42 +62,31 @@ export async function startServer(owner: number = process.pid): Promise<Server> 
   const dir = mkdtempSync(join(tmpdir(), 'aos-pg-'));
   const data = join(dir, 'data');
   const user = userInfo().username;
+  const stop = asServerAccount([bin('pg_ctl'), '-D', data, '-m', 'immediate', '-w', 'stop']);
   try {
     // Local connections only, trusted: no TCP socket is ever opened (listen_addresses='').
-    await run(bin('initdb'), ['-D', data, '-U', user, '--auth=trust', '-E', 'UTF8', '--no-locale'], {
-      env: PG_ENV,
-    });
-    await run(
-      bin('pg_ctl'),
-      [
-        '-D',
-        data,
-        '-w',
-        '-l',
-        join(dir, 'postgres.log'),
-        '-o',
-        `-c listen_addresses='' -c unix_socket_directories='${dir}' -c fsync=off`,
-        'start',
-      ],
-      { env: PG_ENV },
+    await start(
+      asServerAccount([bin('initdb'), '-D', data, '-U', user, '--auth=trust', '-E', 'UTF8', '--no-locale']),
     );
+    const options = `-c listen_addresses='' -c unix_socket_directories='${dir}' -c fsync=off`;
+    const log = join(dir, 'postgres.log');
+    await start(asServerAccount([bin('pg_ctl'), '-D', data, '-w', '-l', log, '-o', options, 'start']));
   } catch (error) {
     rmSync(dir, { recursive: true, force: true });
     throw error;
   }
-  spawn(process.execPath, [WATCHDOG, String(owner), bin('pg_ctl'), data, dir], {
+  spawn(process.execPath, [WATCHDOG, String(owner), dir, ...stop], {
     detached: true,
     stdio: 'ignore',
     env: PG_ENV,
   }).unref();
-  return { dir, socketDir: dir, bin, user };
+  return { dir, socketDir: dir, bin, user, stop };
 }
 
 export function stopServerSync(server: Server): void {
   try {
-    execFileSync(server.bin('pg_ctl'), ['-D', join(server.dir, 'data'), '-m', 'immediate', '-w', 'stop'], {
-      env: PG_ENV,
-    });
+    const [program, ...args] = server.stop;
+    execFileSync(program, args, { env: PG_ENV });
   } catch {
     // already stopped
   }

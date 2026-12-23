@@ -90,6 +90,7 @@ Feature: The admission as a command (main.ts: what the shell entry aos reads of 
   Scenario: the refusals of the admission are a closed list, and the shell entry refuses with no other
     Then the refusal codes of the admission are, in their order of checking:
       | USAGE                       |
+      | RUNTIME_ACCOUNT_UNBOUND     |
       | RUNTIME_ROOT_REQUIRED       |
       | RUNTIME_NODE_MISSING        |
       | RUNTIME_NODE_UNSUPPORTED    |
@@ -103,7 +104,7 @@ Feature: The admission as a command (main.ts: what the shell entry aos reads of 
       | RUNTIME_ROOT_SPACE_LOW      |
       | RUNTIME_HOME_SPACE_LOW      |
       | RUNTIME_SETUP_FAILED        |
-    And the shell entry aos refuses with "USAGE", "RUNTIME_ROOT_REQUIRED", "RUNTIME_NODE_MISSING" and "RUNTIME_NODE_UNSUPPORTED", the first four of that list, in its order
+    And the shell entry aos refuses with "USAGE", "RUNTIME_ACCOUNT_UNBOUND", "RUNTIME_ROOT_REQUIRED", "RUNTIME_NODE_MISSING" and "RUNTIME_NODE_UNSUPPORTED", the first five of that list, in its order
 
   Scenario: the bootstrap obtains a physical binding and receipt
     Given a runtime command over a scratch root on the host marked "hosted-runner", and the policy text with floors of "1" byte

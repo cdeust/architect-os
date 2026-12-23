@@ -17,6 +17,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- File modes bind every command started with `./aos`, even when the superuser starts it ([journal 436](docs/design/journal/436.md)). The superuser of Linux reads and writes what a mode forbids, so each refusal of the host that rests on a mode let everything through in a container that runs as root. The launcher gives that exemption up first, and refuses with `RUNTIME_ACCOUNT_UNBOUND` where it cannot. The suite now passes whole on such a machine, database scenarios included, with no list of known failures.
+
 - A synchronous launch of Node could wait for ever on macOS for a program given an input longer than 65536 bytes ([journal 417](docs/design/journal/417.md)). `withInput` now gives the input of every synchronous launch as a private file without a name, and a rule refuses the option `input` in every TypeScript and JavaScript file but `bench/child-input/measure.mjs`, which measures the wait. The guard of the checkout, the git calls of the host, the state journal, the specimens, the delivery and the lease of the gate were exposed.
 
 - A rerun of the merge chain no longer ends green when it posted no check and merged nothing: whichever job had failed, its job `merge` is red and names what starts a new run ([journal §416](docs/design/journal/416.md)). A review or an approval that ends on a head a newer commit has replaced is a wait, where the resolver failed with "source run must identify exactly one PR".

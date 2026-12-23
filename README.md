@@ -34,7 +34,7 @@ For a new default setup, with no custom runtime configured:
 sh scripts/install-workstation
 ```
 
-Look for **`Architect OS is installed and type-checked.`** The installer creates a private runtime under `$HOME/.architect-os-runtime` if it doesn't exist, installs locked dependencies and compiles the project. It won't add a marker to an existing folder. If you need another disk, already have a runtime, or get a refusal, see the [workstation configuration guide](docs/workstation.md).
+Look for **`Architect OS is installed and type-checked.`** The installer creates a private runtime under `$HOME/.architect-os-runtime` if it doesn't exist, installs locked dependencies and compiles the project. It won't add a marker to an existing folder. Use your own account: file modes must bind every command, so the launcher gives up the superuser's exemption on Linux and refuses the superuser on macOS. If you need another disk, already have a runtime, or get a refusal, see the [workstation configuration guide](docs/workstation.md).
 
 ### 3. Try a Plan preview
 
