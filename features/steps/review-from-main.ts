@@ -1085,8 +1085,10 @@ function assertWorkflowsOfTheReader(files: Record<string, string>, table: Reader
       `${names.title} ${HEAD_OF_REQUEST}`,
       `${file} does not bind its runs to a head`,
     );
-    const jobs = Object.values(doc.jobs).filter((job) => job.name === names.job);
-    assert.equal(jobs.length, 1, `${file} has no one job named ${names.job}`);
+    // One job for each part of the pull request, and its name says which one: the reader reads the words before it.
+    const named = `${names.job} (\${{ matrix.part }} of \${{ strategy.job-total }})`;
+    const jobs = Object.values(doc.jobs).filter((job) => job.name === named);
+    assert.equal(jobs.length, 1, `${file} has no one job named ${named}`);
     const model = (jobs[0]?.steps ?? []).filter((step) => step.name === names.step);
     assert.equal(model.length, 1, `${file} has no one step named ${names.step}`);
     assert.ok(ACTION.test(model[0]?.uses ?? ''), `the step ${names.step} of ${file} does not run the action`);
@@ -1154,7 +1156,7 @@ const READER_BREAKS: Record<string, [string, (yaml: string) => string]> = {
   ],
   'of claude-review.yml whose model job has another name': [
     'claude-review.yml',
-    (yaml) => at(yaml, '    name: Claude review\n', '    name: Review by Claude\n'),
+    (yaml) => at(yaml, '    name: Claude review (', '    name: Review by Claude ('),
   ],
   'of claude-security-review.yml whose model step has another name': [
     'claude-security-review.yml',
