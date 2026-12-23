@@ -127,6 +127,9 @@ const PASSED_OVER: Record<string, Records | undefined> = {
     said: { run_id: 0, run_attempt: 0 },
     certificate: { runInvocationURI: 'https://github.com/owner/server' },
   }),
+  'the name of the run that signed goes on': differing({
+    certificate: { runInvocationURI: `${RUNS}/7/attempts/1/logs` },
+  }),
   'its certificate names no run': differing({ certificate: { runInvocationURI: null } }),
   'it names no run': differing({ said: { run_id: null } }),
   'it names an attempt after the one that signed': differing({ said: { run_attempt: 2 } }),

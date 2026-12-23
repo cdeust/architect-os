@@ -264,6 +264,8 @@ function repositories(root: string, change: Change): { judged: string; judging: 
   git(judged, 'init', '--quiet', '-b', 'work');
   for (const [path, text] of Object.entries({ ...FILES, ...files }))
     if (text !== undefined) put(folder, path, text);
+  // A script that is a program for git too: the proof knows both modes of a file.
+  chmodSync(join(folder, 'prove.sh'), 0o755);
   before?.(folder);
   commit(judged, 'The change');
   after?.(folder);
@@ -381,6 +383,9 @@ const REDS: Record<string, Change> = {
   'nothing checks the claim of a program': {
     files: { 'alpha/proofs/Lib.antt': CHECKED.replace('mod Guarantee', '-- mod Guarantee') },
   },
+  'the check of the claim of a program is in a comment': {
+    files: { 'alpha/proofs/Lib.antt': `{-\n${CHECKED}-}\n` },
+  },
   'what printing may do is not that of the toolchain': {
     files: { [`${SHARED}/specs/Lib.antt`]: 'it does anything\n' },
   },
@@ -417,8 +422,12 @@ const REDS: Record<string, Change> = {
     files: { [LIST]: JSON.stringify([READER, 'rattle']) },
   },
   'a program has no build file': { files: { 'beta/BUILD.bazel': undefined } },
+  'two programs have no build file': {
+    files: { 'alpha/BUILD.bazel': undefined, 'beta/BUILD.bazel': undefined },
+  },
   'a file sets options of Bazel': { files: { '.bazelrc': 'build --keep_going\n' } },
   'a file has no place in the folder': { files: { 'alpha/tool.bzl': '' } },
+  'the name of a file only begins as one of a table': { files: { 'tables/alpha.tsv.sh': '' } },
   'a file is beside the crates': { files: { 'BUILD.bazel': build('alpha') } },
   'the system is not Linux': { env: { SYSTEM: 'Darwin' } },
   'the machine is not x86-64': { env: { MACHINE: 'aarch64' } },
@@ -476,6 +485,9 @@ Then(/^it exits 1, says "(.+)" and names no run that proved$/, function (said: s
   assert.ok(!stdout.includes('every program proved'));
   assert.doesNotMatch(output, /^run=/m);
   assert.deepEqual([outputOfProof, leftBehind], ['', []]);
+});
+Then('it says {string} too', function (said: string) {
+  assert.ok(proofOf(this).stderr.includes(said), proofOf(this).stderr);
 });
 Then(
   'it proved the programs, then one weakened set, with the pinned Rattle and the modules of the lock alone',

@@ -49,6 +49,7 @@ Feature: The decisions of rattle/ are proved in the gate, and a table that is no
       | a program has the claim of another                          | rattle/alpha/proofs/Guarantee.antt is not the claim of the toolchain                                 |
       | a program has no claim                                      | rattle/alpha/proofs/Guarantee.antt is not the claim of the toolchain                                 |
       | nothing checks the claim of a program                       | rattle/alpha/proofs/Lib.antt must begin with                                                         |
+      | the check of the claim of a program is in a comment         | rattle/alpha/proofs/Lib.antt must begin with                                                         |
       | what printing may do is not that of the toolchain           | rattle/decision_table/specs/Lib.antt is not the claim of the toolchain                               |
       | a weakened set changes a build file                         | changes more than sources: rattle/alpha/src/main.rt rattle/beta/src/main.rt rattle/alpha/BUILD.bazel |
       | a weakened set adds a source                                | changes more than sources                                                                            |
@@ -59,12 +60,13 @@ Feature: The decisions of rattle/ are proved in the gate, and a table that is no
       | the list of what decides is not one                         | rattle/surface.json is not a list of paths in ASCII                                                  |
       | the list of what decides names a file that is not there     | rattle/surface.json must have the folder rattle, and be paths of the commit in the order of git      |
       | the list of what decides has a path twice                   | rattle/surface.json must have the folder rattle, and be paths of the commit in the order of git      |
-      | the list of what decides leaves the programs out            | rattle/surface.json must have the folder rattle, and be paths of the commit in the order of git      |
+      | the list of what decides leaves the programs out            | rattle: rattle/surface.json must have the folder rattle, and be paths of the commit in the order of  |
       | the list of what decides leaves the reader out              | rattle/surface.json must have .github/claude/decisions.py                                            |
       | the list of what decides leaves out how the proof is called | rattle/surface.json must have .github/workflows/gate-proof.yml                                       |
       | a program has no build file                                 | rattle/beta/BUILD.bazel must be                                                                      |
       | a file sets options of Bazel                                | rattle/.bazelrc, of the mode 100644, is not a file                                                   |
       | a file has no place in the folder                           | rattle/alpha/tool.bzl, of the mode 100644, is not a file                                             |
+      | the name of a file only begins as one of a table            | rattle/tables/alpha.tsv.sh, of the mode 100644, is not a file                                        |
       | a file is beside the crates                                 | rattle/BUILD.bazel, of the mode 100644, is not a file                                                |
       | the system is not Linux                                     | not Darwin x86_64                                                                                    |
       | the machine is not x86-64                                   | not Linux aarch64                                                                                    |
@@ -72,6 +74,11 @@ Feature: The decisions of rattle/ are proved in the gate, and a table that is no
       | an input is a commit of another repository                  | rattle/gamma, of the mode 160000, is not a file                                                      |
       | a file is not in the commit                                 | ?? rattle/alpha/proofs/New.antt                                                                      |
       | a file is not that of the commit                            | M rattle/alpha/src/main.rt                                                                           |
+
+  Scenario: every fault of the files is said, and not the first alone
+    When the proof runs where two programs have no build file
+    Then it exits 1, says "rattle: rattle/alpha/BUILD.bazel must be" and names no run that proved
+    And it says "rattle: rattle/beta/BUILD.bazel must be" too
 
   Scenario Outline: a commit does not judge itself: a program is not proved, and the commit brings <file>
     A branch has signed a record of its files, which such a file would believe.
@@ -121,6 +128,7 @@ Feature: The decisions of rattle/ are proved in the gate, and a table that is no
       | it names another run than the one that signed               |
       | a run of another repository signed it                       |
       | the run that signed is not one                              |
+      | the name of the run that signed goes on                     |
       | its certificate names no run                                |
       | it names no run                                             |
       | it names an attempt after the one that signed               |
