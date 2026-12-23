@@ -31,6 +31,29 @@ Feature: What an answer cites is read once per file, whatever it cites
       Then the host finds 800 lines in the worktree and 0 at the starting commit
       And it read "a.ts b.ts a.feature" in the worktree and "" at the starting commit
 
+    Scenario: the starting commit is read only for the files whose lines are gone
+      Given a worktree that holds "a.ts" and "b.ts" of 600 lines, and a starting commit that holds them with other lines past 400
+      When a verdict cites the lines 1 to 400 of the first and the lines 401 to 402 of the second, as the starting commit holds them
+      Then the host finds 400 lines in the worktree and 2 at the starting commit
+      And it read "a.ts b.ts" in the worktree and "b.ts" at the starting commit
+
+    Scenario: a path is named once, and only the lines asked about are decoded
+      Given a real worktree whose file "big.txt" has 40000 numbered lines of 50 characters
+      When an answer cites its line 7 twice, counting what is decoded
+      Then both stand, the file was named 1 time, and at most 200 bytes were decoded
+
+    Scenario: only what is asked of a file is kept of it
+      When these lines are read for the quote "b" on line 3 and the step "Then b" of the scenario on line 1:
+        """
+        Scenario: one
+        Given a
+        Then b
+        Scenario: two
+        Then b
+        Then c
+        """
+      Then the reading holds 6 lines, the quotes "3: b" and the steps "1: Then b"
+
   Rule: a line is compared as it stands, wherever the pieces of its file are cut
 
     Scenario Outline: a line of 200,000 characters quoted <where> <stands>
@@ -92,6 +115,8 @@ Feature: What an answer cites is read once per file, whatever it cites
         | abc         | 3    | c                  | c              |
         | abd         | 3    | abc bd             | bd             |
         | aabaacaab   | 4    | aabaab aabaac aaca | aabaac aaca    |
+        | abcd        | 4    | abcd bce cd        | abcd cd        |
+        | xyz         | 3    | abc c y            | y              |
 
     Scenario: 1,000 different quotes of a line of 1,000,000 characters are found in one passage over it
       Given a file whose only line is 1000000 characters long, that counts how often a character of it is read
@@ -141,6 +166,43 @@ Feature: What an answer cites is read once per file, whatever it cites
       Then both stand, and the file was given 1 time
 
   Rule: what the host does not read stays unread
+
+    Scenario Outline: a scenario cited in <what> opens no file and is refused with "<reason>"
+      Given a real worktree whose file "<path>" has 3 numbered lines of 50 characters
+      When a verdict cites the scenario of the line 1 of "<path>" with the step "<step>"
+      Then that scenario is refused with "<reason>"
+      And the file was opened 0 times, and never more than 0 bytes of it were given at once
+
+      Examples:
+        | what                              | path      | step    | reason                  |
+        | a file that is no feature         | a.txt     | Given a | pas un fichier .feature |
+        | a feature, by a step that is none | a.feature | given a | pas une étape Gherkin   |
+
+    Scenario Outline: a file of <size> is <answer>
+      Given a real worktree whose file "big.bin" has 1 numbered lines of 50 characters
+      When its file "big.bin" is made <size> long
+      Then the host <answer> it
+
+      Examples: the size of a file the repository can carry, 100 MiB, and one byte more
+        | size            | answer |
+        | 104857600 bytes | names  |
+        | 104857601 bytes | leaves |
+
+    Scenario: a file whose bytes are gone once it is named is absent
+      Given a tree that names "a.txt" and gives none of its bytes
+      When an answer cites the line 1 by "a.txt" alone
+      Then that citation is refused with "fichier absent"
+
+    Scenario Outline: two quoted lines are the same by their file, their line and their quote: <other> is <same>
+      When the line "a.ts:1:x" is compared to "<other>"
+      Then they are <same>
+
+      Examples:
+        | other    | same      |
+        | a.ts:1:x | the same  |
+        | b.ts:1:x | different |
+        | a.ts:2:x | different |
+        | a.ts:1:y | different |
 
     Scenario Outline: a citation of <what> is refused with "<reason>", and nothing is opened
       Given a real worktree whose file "src/a.txt" has 3 numbered lines of 50 characters

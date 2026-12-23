@@ -1,7 +1,15 @@
 // How the host reads what an answer cites (cited-files.feature; journal 427): each file once, by pieces, and all the
 // quotes of a line together.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  truncateSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
@@ -13,7 +21,9 @@ import {
   type CitedScenario,
   type SourceFiles,
   type TreeAnswers,
+  sameLine,
 } from '../../src/cited-trees.js';
+import { readCitedFile, type Asked } from '../../src/cited-file.js';
 import { quoteSearch } from '../../src/quote-search.js';
 import { worktreeFiles } from '../../src/worktree-files.js';
 import { Given, Then, When, stored, type SandboxWorld } from './helpers.js';
@@ -21,14 +31,20 @@ import { Given, Then, When, stored, type SandboxWorld } from './helpers.js';
 /** The files of a tree, and what was read of them: the names opened, in order, and the size of the largest piece. */
 interface Watched extends SourceFiles {
   readonly opened: string[];
+  /** How many times a path was given its name. */
+  named: number;
   largest: number;
 }
 
 function watch(files: SourceFiles): Watched {
   const watched: Watched = {
     opened: [],
+    named: 0,
     largest: 0,
-    file: files.file,
+    file(path) {
+      watched.named += 1;
+      return files.file(path);
+    },
     pieces(file) {
       const pieces = files.pieces(file);
       if (pieces === undefined) return undefined;
@@ -178,6 +194,111 @@ When(
     assert.deepEqual(state.places.scenario(scenario), { file: feature });
   },
 );
+
+When(
+  'a verdict cites the lines 1 to {int} of the first and the lines {int} to {int} of the second, as the starting commit holds them',
+  function (last: number, from: number, to: number) {
+    const state = scene(this);
+    const quoted = (file: string, line: number) => ({
+      file,
+      line,
+      quote: `${line <= 400 ? 'kept' : 'old'} ${line};`,
+    });
+    state.cited = [
+      ...Array.from({ length: last }, (_, at) => quoted('a.ts', at + 1)),
+      ...Array.from({ length: to - from + 1 }, (_, at) => quoted('b.ts', from + at)),
+    ];
+    state.places = citedPlaces(state.cited, [], { built: state.files, base: state.base });
+  },
+);
+
+When('an answer cites its line {int} twice, counting what is decoded', function (line: number) {
+  const decode = TextDecoder.prototype.decode;
+  let decoded = 0;
+  TextDecoder.prototype.decode = function (input, options) {
+    decoded += input === undefined ? 0 : input.byteLength;
+    return decode.call(this, input, options);
+  };
+  try {
+    cite(this, [
+      { file: 'big.txt', line, quote: `line ${line}` },
+      { file: 'big.txt', line, quote: `ine ${line}` },
+    ]);
+  } finally {
+    TextDecoder.prototype.decode = decode;
+  }
+  this.state['decoded'] = decoded;
+});
+
+Then(
+  'both stand, the file was named {int} time, and at most {int} bytes were decoded',
+  function (named: number, bytes: number) {
+    const state = scene(this);
+    assert.equal(standing(state), 2);
+    assert.equal(state.files.named, named);
+    assert.ok(stored<number>(this, 'decoded') <= bytes, String(this.state['decoded']));
+  },
+);
+
+When(
+  'these lines are read for the quote {string} on line {int} and the step {string} of the scenario on line {int}:',
+  function (quote: string, line: number, step: string, title: number, text: string) {
+    this.state['readFile'] = readCitedFile(
+      [Buffer.from(text)],
+      new Map([[line, new Set([quote])]]),
+      new Map([[title, new Set([step])]]),
+    );
+  },
+);
+
+const spelledOut = (asked: Asked) =>
+  [...asked].map(([line, texts]) => `${line}: ${[...texts].join(', ')}`).join('; ');
+
+Then(
+  'the reading holds {int} lines, the quotes {string} and the steps {string}',
+  function (lines: number, quotes: string, steps: string) {
+    const read = stored<ReturnType<typeof readCitedFile>>(this, 'readFile');
+    assert.deepEqual([read.lines, spelledOut(read.quotes), spelledOut(read.steps)], [lines, quotes, steps]);
+  },
+);
+
+When(
+  'a verdict cites the scenario of the line {int} of {string} with the step {string}',
+  function (line: number, file: string, step: string) {
+    cite(this, [], [{ file, line, step }]);
+  },
+);
+
+Then('that scenario is refused with {string}', function (reason: string) {
+  const { scenarios, answers } = scene(this);
+  assert.deepEqual(answers.scenario(scenarios[0]!), { refused: reason });
+});
+
+When(/^its file "([^"]+)" is made (\d+) bytes long$/, function (path: string, size: string) {
+  truncateSync(join(scene(this).root, path), Number(size));
+  this.state['namedFile'] = scene(this).files.file(path);
+});
+
+Then(/^the host (names|leaves) it$/, function (answer: string) {
+  assert.equal(this.state['namedFile'], answer === 'names' ? 'big.bin' : undefined);
+});
+
+Given('a tree that names {string} and gives none of its bytes', function (path: string) {
+  scene(this).files = watch({ file: () => path, pieces: () => undefined });
+});
+
+const parsedLine = (text: string): CitedLine => {
+  const [file, line, quote] = text.split(':');
+  return { file: file!, line: Number(line), quote: quote! };
+};
+
+When('the line {string} is compared to {string}', function (one: string, other: string) {
+  this.state['sameLine'] = sameLine(parsedLine(one), parsedLine(other));
+});
+
+Then(/^they are (the same|different)$/, function (expected: string) {
+  assert.equal(this.state['sameLine'], expected === 'the same');
+});
 
 Then(
   'the host finds {int} lines in the worktree and {int} at the starting commit',

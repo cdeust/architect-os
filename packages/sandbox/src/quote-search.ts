@@ -24,7 +24,11 @@ export function quoteSearch(quotes: readonly string[]): QuoteSearch {
   const nodes: Node[] = [{ parent: 0, unit: 0, depth: 0 }];
   // One table for every edge: a node takes no table of its own, and a unit is less than 0x10000.
   const edges = new Map<number, number>();
-  const edge = (node: number, unit: number) => node * 0x10000 + unit;
+  const edge = (node: number, unit: number) => {
+    const first = node * 0x10000;
+    // Stryker disable next-line ArithmeticOperator: équivalent: une unité est inférieure à 0x10000, la soustraire distingue les mêmes couples que l'ajouter
+    return first + unit;
+  };
   const ends = quotes.map((quote) => {
     let node = 0;
     for (let at = 0; at < quote.length; at++) {

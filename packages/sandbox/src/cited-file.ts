@@ -40,31 +40,31 @@ export function readCitedFile(pieces: Iterable<Uint8Array>, quotes: Asked, steps
   // A byte order mark is part of the line that carries it.
   const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
   /** The line being read: what is looked for in it, and its text when a scenario may need it. */
-  let line: { search: QuoteSearch | undefined; wanted: string[]; text: string | undefined } | undefined;
+  let line: { wanted: string[]; search: QuoteSearch | undefined; text: string[] | undefined } | undefined;
   /** The scenario whose body is being read: the line of its title. */
   let body: number | undefined;
 
   const begin = () => {
     read.lines += 1;
-    const wanted = [...(quotes.get(read.lines) ?? [])];
+    const wanted = [...(quotes.get(read.lines) ?? new Set<string>())];
     return {
       wanted,
       search: wanted.length === 0 ? undefined : quoteSearch(wanted),
-      text: body !== undefined || steps.has(read.lines) ? '' : undefined,
+      text: body !== undefined || steps.has(read.lines) ? [] : undefined,
     };
   };
   const take = (current: NonNullable<typeof line>, bytes: Uint8Array, last: boolean) => {
     if (current.search === undefined && current.text === undefined) return;
     const text = decoder.decode(bytes, { stream: !last });
     current.search?.push(text);
-    if (current.text !== undefined) current.text += text;
+    current.text?.push(text);
   };
   const end = ({ search, wanted, text }: NonNullable<typeof line>) => {
     search?.found().forEach((held, at) => {
       if (held) ask(read.quotes, read.lines, wanted[at]!);
     });
-    const written = text?.trim();
-    if (written === undefined) return;
+    if (text === undefined) return;
+    const written = text.join('').trim();
     if (bodyEnd(written)) body = undefined;
     if (body !== undefined && steps.get(body)!.has(written)) ask(read.steps, body, written);
     if (steps.has(read.lines) && scenarioTitle(written)) {
