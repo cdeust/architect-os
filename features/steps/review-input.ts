@@ -353,8 +353,8 @@ function assertWhole(input: Written): void {
   const held: string[] = [];
   const named = new Set<string>();
   for (const rank of ranks) {
-    const [said, ...rest] = read(input, `parts/${rank}.diff`).split('\n');
-    assert.ok(said!.startsWith(`# PART ${rank} OF ${ranks.length}: `), said);
+    const [said = '', ...rest] = read(input, `parts/${rank}.diff`).split('\n');
+    assert.ok(said.startsWith(`# PART ${rank} OF ${ranks.length}: `), said);
     const part = numbered(rest.join('\n'));
     held.push(...part.body);
     for (const [file, opening] of part.opening) assert.deepEqual(opening, whole.opening.get(file), file);

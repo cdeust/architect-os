@@ -18,7 +18,7 @@ import { join } from 'node:path';
 import type { DataTable } from '@cucumber/cucumber';
 import { parse } from 'yaml';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
-import { answerFile } from './model-answer.js';
+import { answersOf } from './model-answer.js';
 import { BANDS_BREAKS, checkBandsCaller } from './bands-caller.js';
 import { SCAN_BREAKS, SCAN_CHECKS, SCAN_REPORT } from './scan-caller.js';
 import { assertBuildCaller, assertBuildDelivery } from './build-jobs.js';
@@ -1614,7 +1614,7 @@ When('the publisher of the review posts an answer when {string}', function (situ
     env: {
       PATH: `${join(dir, 'bin')}:${process.env['PATH'] ?? ''}`,
       ...RUN_ENV,
-      ANSWER: answerFile(this, given.review),
+      ...answersOf(this, given.review),
       PR: '7',
       GH_TOKEN: 'token-of-the-job',
       GITHUB_OUTPUT: join(dir, 'output'),

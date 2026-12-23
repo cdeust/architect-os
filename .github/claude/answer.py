@@ -4,7 +4,7 @@
 The job that holds the credential of the model writes nothing, so its answer goes to another job. A job output would
 bring it there in one environment variable, and Linux gives a program no variable over 128 KiB (MAX_ARG_STRLEN, 32
 pages: include/uapi/linux/binfmts.h): the answer about a large pull request would be lost whole. It goes as an artifact
-instead, which the next job takes by the number this job gives it (docs/design/journal/426.md).
+instead, which the next job takes by the number this job gives it (docs/design/journal/429.md).
 
 Reads EXECUTION_FILE, where the action writes every message of the session, and writes the structured output of the last
 one to `model-answer/answer.json` in RUNNER_TEMP, or to `model-answer/<PART>.json` for a session that answers for one

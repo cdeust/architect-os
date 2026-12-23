@@ -1,5 +1,5 @@
 Feature: an answer of Claude travels whole from its session to the job that publishes it
-  Journal §426, "Inventaire des plafonds". The job that holds the credential of the model writes nothing, so another job
+  Journal §429. The job that holds the credential of the model writes nothing, so another job
   publishes its answer. A job output reached that job in one environment variable, which Linux holds to 128 KiB: past it
   no program starts, and the answer was lost whole. `.github/claude/answer.py` keeps the answer as a file, an artifact
   carries it, and the publishers cut a text at what GitHub takes in one comment, never at a number of findings.
@@ -24,11 +24,14 @@ Feature: an answer of Claude travels whole from its session to the job that publ
     When a session that answers twice hands its answer over
     Then the file of the answer holds the second answer
 
-  Scenario: no workflow gives an answer of Claude as a value, and each one takes it by the number of its file
-    When the workflows that call Claude are read
-    Then each session is followed by the program that keeps its answer, then by its artifact
-    And each job that publishes the answer takes the artifact by its number, outside the checkout
-    And no workflow reads the answer as an output of the action
+  Scenario: a session that answers for one part of a pull request keeps its answer under the number of the part
+    When a session that answers for part 12 hands its answer over
+    Then the answer is in the file of part 12
+
+  Scenario: no review gives its answer as a value
+    When the workflows of the two reviews are read
+    Then each session is followed by the program that keeps its answer, and hands that file over
+    And no review reads the answer as an output of the action
 
   Scenario: 1000 findings of the security review are all posted, in comments GitHub takes
     When the security review posts 1000 findings

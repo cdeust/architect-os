@@ -17,6 +17,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'yaml';
+import { REVIEWS, assertParts } from '../support/review-parts.js';
 import type { ArchitectWorld } from '../support/world.js';
 import { ROOT, Then, When, stored } from './helpers.js';
 
@@ -31,11 +32,16 @@ const folder = (world: ArchitectWorld): string => {
   return root;
 };
 
-/** The file a publisher reads, as the job of the model hands it over. */
-export const answerFile = (world: ArchitectWorld, text: string): string => {
-  const file = join(folder(world), 'answer.json');
-  writeFileSync(file, text);
-  return file;
+/** What the publisher of a review is given: the parts of the pull request, and the folder with the answer about each. */
+export const answersOf = (
+  world: ArchitectWorld,
+  ...answers: (string | null)[]
+): { PARTS: string; ANSWERS: string } => {
+  const root = folder(world);
+  answers.forEach((text, index) => {
+    if (text !== null) writeFileSync(join(root, `${index + 1}.json`), text);
+  });
+  return { PARTS: JSON.stringify(answers.map((_, index) => index + 1)), ANSWERS: root };
 };
 
 const finding = (rank: number, description = `Finding number ${rank}. `.repeat(8).trim()) => ({
@@ -71,7 +77,8 @@ interface Kept {
   file: string;
 }
 When(/^(a session .+) hands its answer over$/, function (session: string) {
-  const results = SESSIONS[session];
+  const part = /^a session that answers for part (\d+)$/.exec(session)?.[1];
+  const results = part === undefined ? SESSIONS[session] : [{ structured_output: { part } }];
   assert.ok(results !== undefined, `no session named "${session}"`);
   const root = folder(this);
   const execution = join(root, 'claude-execution-output.json');
@@ -88,6 +95,7 @@ When(/^(a session .+) hands its answer over$/, function (session: string) {
       EXECUTION_FILE: execution,
       RUNNER_TEMP: root,
       GITHUB_OUTPUT: join(root, 'outputs'),
+      ...(part === undefined ? {} : { PART: part }),
     },
   });
   assert.equal(stderr, '');
@@ -95,7 +103,7 @@ When(/^(a session .+) hands its answer over$/, function (session: string) {
   this.state['kept'] = {
     stdout,
     outputs: readFileSync(join(root, 'outputs'), 'utf8'),
-    file: join(root, 'model-answer/answer.json'),
+    file: join(root, `model-answer/${part ?? 'answer'}.json`),
   } satisfies Kept;
 });
 
@@ -114,6 +122,11 @@ Then(
 Then('the file of the answer holds the second answer', function () {
   assert.deepEqual(JSON.parse(keptAnswer(stored<Kept>(this, 'kept'))), { cause: 'two' });
 });
+Then('the answer is in the file of part {int}', function (part: number) {
+  const kept = stored<Kept>(this, 'kept');
+  assert.ok(kept.file.endsWith(`/model-answer/${part}.json`), kept.file);
+  assert.deepEqual(JSON.parse(keptAnswer(kept)), { part: String(part) });
+});
 Then('the log says nothing of the answer', function () {
   assert.equal(stored<Kept>(this, 'kept').stdout, '');
 });
@@ -130,103 +143,44 @@ interface Step {
   uses?: string;
   run?: string;
   env?: Record<string, string>;
-  with?: Record<string, unknown>;
 }
-interface Job {
-  outputs?: Record<string, string>;
-  steps?: Step[];
-}
-interface Calling {
+interface Workflow {
   file: string;
   text: string;
-  jobs: Record<string, Job>;
+  steps: Step[];
 }
-const uses = (step: Step, action: string): boolean => step.uses?.startsWith(`${action}@`) === true;
-const calls = (job: Job): boolean =>
-  (job.steps ?? []).some((step) => uses(step, 'anthropics/claude-code-action'));
+const workflows = (world: ArchitectWorld): Workflow[] => stored<Workflow[]>(world, 'reviews');
 
-When('the workflows that call Claude are read', function () {
-  const at = join(ROOT, '.github/workflows');
-  const read = readdirSync(at).map((file): Calling => {
-    const text = readFileSync(join(at, file), 'utf8');
-    return { file, text, jobs: (parse(text) as { jobs: Record<string, Job> }).jobs };
+When('the workflows of the two reviews are read', function () {
+  this.state['reviews'] = Object.entries(REVIEWS).map(([file, { job }]): Workflow => {
+    const text = readFileSync(join(ROOT, '.github/workflows', file), 'utf8');
+    return { file, text, steps: (parse(text) as { jobs: Record<string, Workflow> }).jobs[job]!.steps };
   });
-  this.state['calling'] = read.filter(({ jobs }) => Object.values(jobs).some(calls));
 });
-/** The workflows whose answer another job publishes. The scan sends its own in parts (codebase-scan-workflow.feature). */
-const handing = (world: ArchitectWorld): Calling[] => {
-  const found = stored<Calling[]>(world, 'calling').filter(({ file }) => !file.startsWith('codebase-scan-'));
-  assert.deepEqual(
-    found.map(({ file }) => file),
-    ['bands.yml', 'claude-review.yml', 'claude-security-review.yml', 'claude.yml', 'live.yml', 'oncall.yml'],
-  );
-  return found;
-};
-Then('each session is followed by the program that keeps its answer, then by its artifact', function () {
-  for (const { file, jobs } of handing(this)) {
-    const [job] = Object.values(jobs).filter(calls) as [Job];
-    const steps = job.steps ?? [];
-    const session = steps.findIndex((step) => uses(step, 'anthropics/claude-code-action'));
+Then('each session is followed by the program that keeps its answer, and hands that file over', function () {
+  for (const { file, text, steps } of workflows(this)) {
+    const session = steps.findIndex((step) => step.uses?.startsWith('anthropics/claude-code-action@'));
     const id = String(steps[session]?.id);
     const kept = steps.findIndex((step) => step.id === 'kept');
-    assert.ok(kept > session, file);
+    assert.ok(session >= 0 && kept > session, file);
     assert.deepEqual(
       { if: steps[kept]?.if, env: steps[kept]?.env, run: steps[kept]?.run },
       {
         if: `steps.${id}.outcome == 'success'`,
-        env: { EXECUTION_FILE: `\${{ steps.${id}.outputs.execution_file }}` },
+        env: {
+          EXECUTION_FILE: `\${{ steps.${id}.outputs.execution_file }}`,
+          PART: '${{ matrix.part }}',
+        },
         run: `python3 -I ${PROGRAM}`,
       },
       file,
     );
-    const upload = steps[kept + 1]!;
-    assert.ok(uses(upload, 'actions/upload-artifact'), file);
-    assert.deepEqual([upload.id, upload.if], ['answer', "steps.kept.outputs.file != ''"], file);
-    const { name, ...given } = upload.with ?? {};
-    assert.match(
-      String(name),
-      /^[a-z-]+-answer-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}$/,
-      file,
-    );
-    assert.deepEqual(given, { path: '${{ steps.kept.outputs.file }}', 'if-no-files-found': 'error' }, file);
-    assert.equal(job.outputs?.['answer'], '${{ steps.answer.outputs.artifact-id }}', file);
+    // The file it kept, by its part, and the publisher that takes the files of all of them.
+    assertParts(file, text);
   }
 });
-Then(
-  'each job that publishes the answer takes the artifact by its number, outside the checkout',
-  function () {
-    for (const { file, jobs } of handing(this)) {
-      const [writer] = Object.entries(jobs).find(([, job]) => calls(job))!;
-      const readers = Object.values(jobs).filter((job) =>
-        (job.steps ?? []).some((step) => step.env?.['ANSWER']),
-      );
-      assert.equal(readers.length, file === 'bands.yml' ? 2 : 1, file);
-      for (const { steps = [] } of readers) {
-        const taken = steps.findIndex(
-          (step) =>
-            uses(step, 'actions/download-artifact') &&
-            step.with?.['path'] === '${{ runner.temp }}/model-answer',
-        );
-        const first = steps.findIndex((step) => step.env?.['ANSWER'] !== undefined);
-        assert.ok(taken >= 0 && taken < first, file);
-        assert.deepEqual(
-          steps[taken]?.with,
-          {
-            'artifact-ids': `\${{ needs.${writer}.outputs.answer }}`,
-            path: '${{ runner.temp }}/model-answer',
-            'digest-mismatch': 'error',
-          },
-          file,
-        );
-        for (const step of steps.filter(({ env }) => env?.['ANSWER'] !== undefined))
-          assert.equal(step.env?.['ANSWER'], '${{ runner.temp }}/model-answer/answer.json', file);
-      }
-    }
-  },
-);
-Then('no workflow reads the answer as an output of the action', function () {
-  for (const { file, text } of stored<Calling[]>(this, 'calling'))
-    assert.ok(!/outputs\.structured_output/.test(text), file);
+Then('no review reads the answer as an output of the action', function () {
+  for (const { file, text } of workflows(this)) assert.ok(!/outputs\.structured_output/.test(text), file);
 });
 
 const RUN = { GITHUB_SERVER_URL: 'https://github.com', GITHUB_REPOSITORY: 'o/r', GITHUB_RUN_ID: '42' };
@@ -263,7 +217,7 @@ function post(world: ArchitectWorld, publisher: string, answer: unknown, refuses
       HEAD_SHA: 'a'.repeat(40),
       INPUT_COMPLETE: 'true',
       GH_TOKEN: 'a-token-of-nobody',
-      ANSWER: answerFile(world, JSON.stringify(answer)),
+      ...answersOf(world, JSON.stringify(answer)),
       GITHUB_OUTPUT: join(root, 'output'),
       GITHUB_STEP_SUMMARY: join(root, 'summary'),
     },
@@ -312,8 +266,10 @@ When(
       `cut = runpy.run_path(${JSON.stringify(join(ROOT, SECURITY))})["comments"]`,
       'print(json.dumps(cut(open(sys.argv[1]).read())))',
     ].join('\n');
+    const line = join(folder(this), 'line');
+    writeFileSync(line, text);
     // Within ten seconds: a cut that does not go forward never ends.
-    const { status, stdout, stderr } = spawnSync('python3', ['-I', '-c', program, answerFile(this, text)], {
+    const { status, stdout, stderr } = spawnSync('python3', ['-I', '-c', program, line], {
       encoding: 'utf8',
       timeout: 10_000,
     });

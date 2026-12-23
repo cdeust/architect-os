@@ -94,7 +94,10 @@ function retryAnswers(
       ...(run === null ? [] : [reviewRun(41, run)]),
       ...others,
     ]),
-    'repos/o/r/actions/runs/41/jobs': lines([{ id: 51, conclusion: 'failure' }]),
+    'repos/o/r/actions/runs/41/jobs?per_page=100': lines([
+      { id: 50, conclusion: 'success' },
+      { id: 51, conclusion: 'failure' },
+    ]),
     'repos/o/r/check-runs/51/annotations': lines(notes),
     [`repos/o/r/commits/${HEAD}/status`]: lines(wait === null ? [] : [wait]),
     'repos/o/r/actions/runs/41/rerun-failed-jobs': '',
@@ -211,11 +214,13 @@ Then('the step names the retry reads are those claude-review.yml writes', functi
   // The name of the job comes from the one reader of the review runs, which the budget and the resolver share
   // (features/descriptive/review-from-main.feature pins its table against the workflows).
   assert.ok(
-    script.includes('REVIEW_JOB = runs_module.REVIEWS[REVIEW_FILE]["job"]'),
+    script.includes('.jobs[] | select({runs_module.of_job(REVIEW_FILE)})'),
     'the retry reads another job',
   );
   assert.ok(
-    readFileSync(join(ROOT, 'scripts/ci_review_runs.py'), 'utf8').includes(`"job": "${job.name}"`),
+    readFileSync(join(ROOT, 'scripts/ci_review_runs.py'), 'utf8').includes(
+      `"job": "${job.name.replace(/ \(\$\{\{ matrix\.part .*$/, '')}"`,
+    ),
     'the reader of the review runs names another job',
   );
   const classify = job.steps.find((step) => step.name === 'Classify review failure')?.run ?? '';

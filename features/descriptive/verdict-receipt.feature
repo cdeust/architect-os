@@ -39,6 +39,10 @@ Feature: the review signs the receipt of its verdict, and the resolver says what
         | that approves                      | said to be whole |         | 2    |                                        |
         | that is not JSON                   | said to be whole | approve | 2    |                                        |
         | with a key the shape does not hold | said to be whole | approve | 2    |                                        |
+        | of two parts that approve, with a note each | said to be whole | approve | 0 | blockers=0\nnotes=2\ncodex=0\n   |
+        | of two parts, one that blocks      | said to be whole | block   | 0    | blockers=1\nnotes=0\ncodex=0\n         |
+        | of two parts, one that blocks      | said to be whole | approve | 2    |                                        |
+        | of two parts, one without an answer | said to be whole | approve | 2   |                                        |
 
     Scenario: the reader of the fields is called with one word, fields
       Given the reader of the fields of the receipt
