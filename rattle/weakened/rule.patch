@@ -61,8 +61,8 @@ Refused: specimen_replay/src/main.rt
  }
 --- a/specimen_replay/src/main.rt
 +++ b/specimen_replay/src/main.rt
-@@ -104,3 +104,3 @@
+@@ -106,3 +106,3 @@
      }
--    if it.opened { Turn::Refused } else { Turn::Plays }
-+    Turn::Plays
+-    if it.opened || it.unmerged { Turn::Refused } else { Turn::Plays }
++    if it.opened { Turn::Refused } else { Turn::Plays }
  }

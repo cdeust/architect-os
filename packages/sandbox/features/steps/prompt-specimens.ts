@@ -5,12 +5,14 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  lstatSync,
   readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
   statSync,
   writeFileSync,
+  symlinkSync,
 } from 'node:fs';
 import { tmpdir, userInfo } from 'node:os';
 import { findCredential } from '../../src/credential-shapes.js';
@@ -1466,6 +1468,21 @@ Given('a git specimen workspace outside an admitted run', function () {
   } satisfies Repository;
 });
 
+/** A commit of the repository whose `.claude` leads to a folder outside of it; the branch of the launcher stays. */
+function linkedBase(world: SandboxWorld): string {
+  const { repo, commit } = stored<Repository>(world, 'repository');
+  const outside = realpathSync(mkdtempSync(join(tmpdir(), 'aos-outside-')));
+  world.cleanups.push(() => rmSync(outside, { recursive: true, force: true }));
+  world.state['outside'] = outside;
+  const blob = fixtureGit(repo, ['hash-object', '-w', '--stdin'], outside).trim();
+  const tree = fixtureGit(repo, ['mktree'], `120000 blob ${blob}\t.claude\n`).trim();
+  const identity = ['-c', 'user.name=t', '-c', 'user.email=t@t'];
+  return fixtureGit(repo, [...identity, 'commit-tree', tree, '-p', commit, '-m', 'a link']).trim();
+}
+Then('the folder that the link names is empty', function () {
+  assert.deepEqual(readdirSync(stored<string>(this, 'outside')), []);
+});
+
 const opened = (world: SandboxWorld) =>
   stored<{ root: string; commit: string; changes(): string[]; dispose(): void }>(world, 'workspace');
 const repo = (world: SandboxWorld) => stored<Repository>(world, 'repository');
@@ -1567,7 +1584,7 @@ Then('after dispose the folder of the specimen is gone', function () {
 });
 
 When(
-  /^I try to open the specimen workspace with (a change that does not apply|a base that does not exist|a folder of the specimen that already exists|no change)$/,
+  /^I try to open the specimen workspace with (a change that does not apply|a base that does not exist|a base whose \.claude is a link|a folder of the specimen that already exists|no change)$/,
   function (this: SandboxWorld, defect: string) {
     const { commit, workspace, id } = repo(this);
     if (defect === 'a folder of the specimen that already exists') {
@@ -1582,7 +1599,9 @@ When(
               commit,
               'diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-other\n+next\n',
             ]
-          : [commit, undefined];
+          : defect === 'a base whose .claude is a link'
+            ? [linkedBase(this), undefined]
+            : [commit, undefined];
     try {
       workspace.open(id, base, patch);
       this.state['openFailure'] = 'none';
@@ -2872,70 +2891,166 @@ const filesUnder = (dir: string): Record<string, string> =>
 const CI_GH = [
   '#!/bin/sh',
   'case "$2" in',
-  '  */files*) printf \'{"filename":"%s"}\\n\' src/a.ts src/gone.ts src/new.ts ;;',
+  '  */files*) echo "$FILES" ;;',
   '  */compare/*) echo "$BASE" ;;',
   '  *) printf \'%s\\n\' "$HEAD_SHA" "$BASE" ;;',
   'esac',
 ].join('\n');
 
-When(
-  'the host writes the input of a CI review for a change that modifies, adds and removes a file',
-  function () {
-    const root = realpathSync(mkdtempSync(join(tmpdir(), 'aos-ci-input-')));
-    this.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
-    // The repository as its server holds it: the script fetches the two commits of the change from there.
-    const tree = join(root, 'o', 'r');
-    mkdirSync(join(tree, 'src'), { recursive: true });
-    writeFileSync(join(tree, 'src', 'a.ts'), 'export const a = 1;\n');
-    writeFileSync(join(tree, 'src', 'gone.ts'), 'export const gone = 1;\n');
-    fixtureGit(tree, ['init', '-q']);
-    fixtureGit(tree, ['add', '-A']);
-    const commit = (name: string): string => {
-      fixtureGit(tree, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', name]);
-      return fixtureGit(tree, ['rev-parse', 'HEAD']).trim();
-    };
-    const base = commit('base');
-    // The change, made and taken as a diff, then undone: the host is given the base and the diff.
-    writeFileSync(join(tree, 'src', 'a.ts'), 'export const a = 2;\n');
-    writeFileSync(join(tree, 'src', 'new.ts'), 'export const fresh = 1;\n');
-    rmSync(join(tree, 'src', 'gone.ts'));
-    fixtureGit(tree, ['add', '-A']);
-    const patch = fixtureGit(tree, ['diff', '--cached']);
-    const head = commit('head');
-    // GitHub gives a commit by its name, whichever branch holds it.
-    fixtureGit(tree, ['config', 'uploadpack.allowAnySHA1InWant', 'true']);
-    fixtureGit(tree, ['reset', '-q', '--hard', base]);
-    const steering = {
-      'REVIEW.md': '# The policy of the default branch\n',
-      '.claude/agents/one.md': 'an agent\n',
-    };
-    writeCiReviewInput(tree, patch, steering);
-    // The script of the workflow, run as its step runs it, against a stand-in of gh that answers for this change.
-    const out = join(root, 'script');
-    mkdirSync(out);
-    writeFileSync(join(out, 'REVIEW.md'), steering['REVIEW.md']);
-    const bin = join(root, 'bin');
-    mkdirSync(bin);
-    writeFileSync(join(bin, 'gh'), CI_GH, { mode: 0o755 });
-    const ran = spawnSync('python3', ['-I', join(ROOT, 'scripts/ci_review_input.py')], {
-      cwd: out,
-      env: {
-        PATH: `${bin}:${process.env['PATH']}`,
-        BASE: base,
-        HEAD_SHA: head,
-        GH_REPO: 'o/r',
-        GH_TOKEN: 'none',
-        PR: '1',
-        HEAD_FILES: '1',
-        REVIEW_POLICY: '1',
-        GITHUB_SERVER_URL: `file://${root}`,
-        GITHUB_OUTPUT: join(root, 'output'),
+/** The changes of a pull request on a tree that has `src/a.ts`, `src/gone.ts` and `src/long.ts`, and their files. */
+const PULL_CHANGES: Record<string, readonly [change: (tree: string, host: string) => void, files: string[]]> =
+  {
+    'modifies, adds and removes a file': [
+      (tree) => {
+        writeFileSync(join(tree, 'src', 'a.ts'), 'export const a = 2;\n');
+        writeFileSync(join(tree, 'src', 'new.ts'), 'export const fresh = 1;\n');
+        rmSync(join(tree, 'src', 'gone.ts'));
       },
-    });
-    assert.equal(ran.status, 0, String(ran.stderr));
-    this.state['ciInput'] = { tree, out, patch, steering };
-  },
-);
+      ['src/a.ts', 'src/gone.ts', 'src/new.ts'],
+    ],
+    'renames a file and modifies it': [
+      (tree) => {
+        rmSync(join(tree, 'src', 'long.ts'));
+        writeFileSync(join(tree, 'src', 'moved.ts'), `${LONG}export const more = 1;\n`);
+      },
+      ['src/moved.ts'],
+    ],
+    'adds a link to a file of the host': [
+      (tree, host) => symlinkSync(host, join(tree, 'src', 'link.ts')),
+      ['src/link.ts'],
+    ],
+    'makes of a file a link to a file of the host': [
+      (tree, host) => {
+        rmSync(join(tree, 'src', 'a.ts'));
+        symlinkSync(host, join(tree, 'src', 'a.ts'));
+      },
+      ['src/a.ts'],
+    ],
+    'adds a submodule': [
+      (tree) => {
+        const commit = fixtureGit(tree, ['rev-parse', 'HEAD']).trim();
+        fixtureGit(tree, ['update-index', '--add', '--cacheinfo', `160000,${commit},src/sub`]);
+        mkdirSync(join(tree, 'src', 'sub'));
+      },
+      ['src/sub'],
+    ],
+  };
+const LONG = Array.from({ length: 20 }, (_, line) => `export const long${line} = ${line};\n`).join('');
+/** The policy of the default branch and an agent, which the host lays on the tree of the base. */
+const CI_STEERING = {
+  'REVIEW.md': '# The policy of the default branch\n',
+  '.claude/agents/one.md': 'an agent\n',
+};
+
+/** A tree with one commit, which `more` completes, beside a file and a folder of the host that no tree holds. */
+function ciBase(world: SandboxWorld, more: (tree: string, host: string, folder: string) => void = () => {}) {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'aos-ci-input-')));
+  world.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+  // The repository as its server holds it: the script fetches the two commits of the change from there.
+  const tree = join(root, 'o', 'r');
+  mkdirSync(join(tree, 'src'), { recursive: true });
+  const folder = join(root, 'host');
+  mkdirSync(folder);
+  const host = join(folder, 'secret');
+  writeFileSync(host, 'a secret of the host\n');
+  writeFileSync(join(tree, 'src', 'a.ts'), 'export const a = 1;\n');
+  writeFileSync(join(tree, 'src', 'gone.ts'), 'export const gone = 1;\n');
+  writeFileSync(join(tree, 'src', 'long.ts'), LONG);
+  more(tree, host, folder);
+  fixtureGit(tree, ['init', '-q']);
+  fixtureGit(tree, ['add', '-A']);
+  const commit = (name: string): string => {
+    fixtureGit(tree, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', name]);
+    return fixtureGit(tree, ['rev-parse', 'HEAD']).trim();
+  };
+  return { root, tree, host, folder, commit, base: commit('base') };
+}
+
+/** The change, made and taken as a diff, then undone: the host is given the base and the diff. */
+function ciChange({ tree, host, commit, base }: ReturnType<typeof ciBase>, what: string) {
+  const [change] = PULL_CHANGES[what]!;
+  fixtureGit(tree, ['add', '-A']);
+  change(tree, host);
+  fixtureGit(tree, ['add', '-A', ...(what === 'adds a submodule' ? ['--', 'src/a.ts'] : [])]);
+  const patch = fixtureGit(tree, ['diff', '--cached', '-M']);
+  const head = commit('head');
+  fixtureGit(tree, ['reset', '-q', '--hard', base]);
+  fixtureGit(tree, ['clean', '-q', '-f', '-d']);
+  return { patch, head };
+}
+
+When(/^the host writes the input of a CI review for a change that (.+)$/, function (what: string) {
+  const made = ciBase(this);
+  const { root, tree, base } = made;
+  const { patch, head } = ciChange(made, what);
+  // GitHub gives a commit by its name, whichever branch holds it.
+  fixtureGit(tree, ['config', 'uploadpack.allowAnySHA1InWant', 'true']);
+  const steering = CI_STEERING;
+  writeCiReviewInput(tree, patch, steering);
+  // The script of the workflow, run as its step runs it, against a stand-in of gh that answers for this change.
+  const out = join(root, 'script');
+  mkdirSync(out);
+  writeFileSync(join(out, 'REVIEW.md'), steering['REVIEW.md']);
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), CI_GH, { mode: 0o755 });
+  const ran = spawnSync('python3', ['-I', join(ROOT, 'scripts/ci_review_input.py')], {
+    cwd: out,
+    env: {
+      PATH: `${bin}:${process.env['PATH']}`,
+      FILES: PULL_CHANGES[what]![1].map((filename) => JSON.stringify({ filename })).join('\n'),
+      BASE: base,
+      HEAD_SHA: head,
+      GH_REPO: 'o/r',
+      GH_TOKEN: 'none',
+      PR: '1',
+      HEAD_FILES: '1',
+      REVIEW_POLICY: '1',
+      GITHUB_SERVER_URL: `file://${root}`,
+      GITHUB_OUTPUT: join(root, 'output'),
+    },
+  });
+  assert.equal(ran.status, 0, String(ran.stderr));
+  this.state['ciInput'] = { tree, out, patch, steering };
+});
+
+/** What a base may hold at the names where the host writes. */
+const CI_BASES: Record<string, (tree: string, host: string, folder: string) => void> = {
+  'whose REVIEW.md is a link to a file of the host': (tree, host) =>
+    symlinkSync(host, join(tree, 'REVIEW.md')),
+  'whose .claude is a link to a folder of the host': (tree, _host, folder) =>
+    symlinkSync(folder, join(tree, '.claude')),
+  'whose .claude is a file': (tree) => writeFileSync(join(tree, '.claude'), 'a file\n'),
+  'whose review-input is a link to a folder of the host': (tree, _host, folder) =>
+    symlinkSync(folder, join(tree, 'review-input')),
+};
+When(/^the host writes the input of a CI review in a base (.+)$/, function (what: string) {
+  const made = ciBase(this, CI_BASES[what]);
+  const { patch } = ciChange(made, 'modifies, adds and removes a file');
+  let refusal = 'nothing';
+  try {
+    writeCiReviewInput(made.tree, patch, CI_STEERING);
+  } catch (error) {
+    refusal = (error as Error).message;
+  }
+  this.state['ciBase'] = { ...made, refusal };
+});
+Then('it is refused with {string}, and nothing of the host is written', function (refusal: string) {
+  const { folder, host, ...ended } = stored<{ folder: string; host: string; refusal: string }>(
+    this,
+    'ciBase',
+  );
+  assert.equal(ended.refusal, refusal);
+  assert.deepEqual(readdirSync(folder), ['secret']);
+  assert.equal(readFileSync(host, 'utf8'), 'a secret of the host\n');
+});
+Then('the policy of the review is a file of its own, the one of the default branch', function () {
+  const { tree } = stored<{ tree: string }>(this, 'ciBase');
+  for (const path of ['REVIEW.md', 'review-input/REVIEW.md']) {
+    assert.ok(lstatSync(join(tree, path)).isFile());
+    assert.equal(readFileSync(join(tree, path), 'utf8'), CI_STEERING['REVIEW.md']);
+  }
+});
 
 Then(
   'the review input the host wrote is, byte for byte, the one the script of the workflow writes',
@@ -2943,16 +3058,22 @@ Then(
     const { tree, out } = stored<{ tree: string; out: string }>(this, 'ciInput');
     const host = filesUnder(join(tree, 'review-input'));
     assert.deepEqual(host, filesUnder(join(out, 'review-input')));
-    assert.deepEqual(Object.keys(host), [
-      'REVIEW.md',
-      'files.txt',
-      'head/0001',
-      'head/0002',
-      'head/index.json',
-      'pr.diff',
-    ]);
   },
 );
+Then(/^its versions of the head are (.+)$/, function (expected: string) {
+  const { tree } = stored<{ tree: string }>(this, 'ciInput');
+  const index = JSON.parse(readFileSync(join(tree, 'review-input/head/index.json'), 'utf8')) as {
+    status: string;
+    file: string | null;
+    why: string | null;
+  }[];
+  const said = index.map(({ status, file, why }) => {
+    if (file === null) return `${status} (${why})`;
+    const text = readFileSync(join(tree, file), 'utf8');
+    return `${status} ${text.endsWith('/host/secret') ? 'the path it names' : `${text.length} bytes`}`;
+  });
+  assert.equal(said.join(', '), expected);
+});
 
 Then(
   'the worktree holds the base without the change, what steers the review, and the review input, nothing else',

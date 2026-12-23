@@ -543,6 +543,13 @@ export function launcherFilesOf(
   return files;
 }
 
+/**
+ * Ce fichier du lanceur instruit la session, ou donne sa forme à la réponse : une branche peut le réécrire. Tout autre
+ * la borne : un outil, un profil, un réglage, et aussi le fichier d'un genre que personne n'a prévu ici.
+ */
+export const instructs = (file: string): boolean =>
+  file.endsWith('.md') || file === FRESH_SCHEMA || file === repositoryKey(CI_SCHEMA);
+
 /** Les entrées d'un spécimen, lues dans son dossier. */
 export interface SpecimenInputs {
   readonly brief: string;
@@ -1408,7 +1415,7 @@ export function gitSpecimenWorkspace(checkout: string, env: Readonly<NodeJS.Proc
         git(repo, ['add', '-A', '-f']);
         const identity = ['-c', 'user.name=architect-os', '-c', 'user.email=specimen@localhost'];
         git(repo, [...identity, 'commit', '-q', '-m', `specimen ${id} at ${base}`]);
-        const root = join(repo, '.claude', 'worktrees', 'specimen');
+        const root = join(ordinaryFolder(repo, '.claude/worktrees'), 'specimen');
         git(repo, ['worktree', 'add', '-q', '--detach', root, 'HEAD']);
         if (patch !== undefined) git(root, ['apply', '-'], {}, patch);
         // Ce que la session change ensuite : les chemins que git voit changés ou nouveaux, sans renommage.
@@ -1432,16 +1439,64 @@ export function gitSpecimenWorkspace(checkout: string, env: Readonly<NodeJS.Proc
   };
 }
 
-/** Ce que l'index de `head/` dit d'un fichier que la pull request retire, mot pour mot celui du script de la CI. */
+/** Ce que l'index de `head/` dit d'un chemin sans version à la tête, mot pour mot ce que dit le script de la CI. */
 const REMOVED = 'removed by the pull request: no version at the head';
+const SUBMODULE = 'a submodule: a commit of another repository, named in the diff';
+/** Le mode d'un sous-module dans un arbre de git. */
+// source: https://git-scm.com/docs/git-fast-import, « 160000 »: a gitlink, l'objet est un commit
+const SUBMODULE_MODE = '160000';
+
+/**
+ * Crée les dossiers de `path` sous `root`. Un lien parmi eux mènerait l'écriture hors de l'arbre : il est refusé, comme
+ * tout ce qui n'est pas un dossier.
+ */
+function ordinaryFolder(root: string, path: string): string {
+  return path.split('/').reduce((parent, name) => {
+    const folder = join(parent, name);
+    const found = lstatSync(folder, { throwIfNoEntry: false });
+    if (found === undefined) mkdirSync(folder);
+    else if (!found.isDirectory()) throw new SpecimenRefusal(`SPECIMEN_TREE_REFUSED ${path}`);
+    return folder;
+  }, root);
+}
+
+/** Pose un fichier sous `root` : un fichier ou un lien déjà à ce nom est retiré, jamais suivi. */
+function place(root: string, file: string, bytes: string | Buffer): void {
+  const path = join(ordinaryFolder(root, dirname(file)), basename(file));
+  rmSync(path, { force: true });
+  writeFileSync(path, bytes, { flag: 'wx' });
+}
+
+/** Un chemin que le diff change, et sa version à la tête : les octets de git, jamais ceux du disque. */
+function changedFiles(root: string) {
+  // Les options fermées taisent les sous-modules : celui que le diff ajoute est nommé ici, comme le script le nomme.
+  const options = ['--raw', '--no-abbrev', '-M', '-z', '--ignore-submodules=none'];
+  const raw = git(root, ['diff', '--cached', ...options]);
+  const names: Record<string, string> = {
+    A: 'added',
+    D: 'removed',
+    M: 'modified',
+    R: 'renamed',
+    T: 'changed',
+  };
+  // Chaque entrée : les deux modes, les deux objets et la lettre, puis le chemin, chacun fini par un NUL ; un fichier
+  // renommé a une note après sa lettre, et son ancien chemin avant le nouveau.
+  const entry = /:\d+ (\d+) [0-9a-f]+ ([0-9a-f]+) ([A-Z])(?:\d+\0[^\0]+)?\0([^\0]+)\0/gy;
+  return [...raw.matchAll(entry)].map(([, mode, blob, letter, path]) => {
+    const why = letter === 'D' ? REMOVED : mode === SUBMODULE_MODE ? SUBMODULE : null;
+    // La version d'un lien est le chemin qu'il nomme : le suivre donnerait à la session un fichier de l'hôte.
+    const bytes = why === null ? gitBytes(root, ['cat-file', 'blob', blob!]) : undefined;
+    return { path: path!, status: names[letter!]!, why, bytes };
+  });
+}
 
 /**
  * Le dossier de travail de la revue de la CI, dans le worktree `root` du spécimen, extrait à sa base sans le changement :
  * les fichiers qui orientent la revue posés comme la branche par défaut les tient, puis `review-input/` à la forme que
  * l'étape de confiance du workflow écrit (`scripts/ci_review_input.py`, `HEAD_FILES=1`, `REVIEW_POLICY=1`) : le diff,
  * les chemins qu'il change, la version de la tête de chacun sous un nom fait ici et son index, la politique. La version
- * de la tête est prise en appliquant le diff, puis en le retirant ; le scénario de `prompt-specimens.feature` tient
- * cette forme égale à celle du script.
+ * de la tête est prise en appliquant le diff, puis en le retirant ; les scénarios de `prompt-specimens.feature` tiennent
+ * cette forme égale à celle du script. La base et le diff peuvent porter des liens : aucun n'est suivi.
  */
 export function writeCiReviewInput(
   root: string,
@@ -1451,35 +1506,21 @@ export function writeCiReviewInput(
   // Par l'index : sous `--attr-source` (`git-closed.json`), `git apply` sans lui s'arrête sur un signal quand le diff
   // modifie un fichier (git 2.54 d'Apple, journal §223).
   git(root, ['apply', '--index', '-'], {}, patch);
-  const status = git(root, ['diff', '--cached', '--name-status', '--no-renames', '-z']);
-  // Chaque entrée : sa lettre, puis son chemin, chacun fini par un NUL.
-  const files = [...status.matchAll(/([A-Z])\0([^\0]+)\0/g)]
-    .map(([, letter, path]) => ({
-      path: path!,
-      status: letter === 'A' ? 'added' : letter === 'D' ? 'removed' : 'modified',
-    }))
-    .map((file) => ({
-      ...file,
-      bytes: file.status === 'removed' ? undefined : readFileSync(join(root, file.path)),
-    }));
+  const files = changedFiles(root);
   git(root, ['apply', '--index', '-R', '-'], {}, patch);
-  for (const [file, text] of Object.entries(steering)) {
-    mkdirSync(dirname(join(root, file)), { recursive: true });
-    writeFileSync(join(root, file), text);
-  }
-  const input = join(root, 'review-input');
-  mkdirSync(join(input, 'head'), { recursive: true });
-  writeFileSync(join(input, POLICY), steering[POLICY]!);
-  writeFileSync(join(input, 'files.txt'), files.map(({ path }) => `${path}\n`).join(''));
-  writeFileSync(join(input, 'pr.diff'), patch);
+  for (const [file, text] of Object.entries(steering)) place(root, file, text);
+  const input = 'review-input';
+  place(root, `${input}/${POLICY}`, steering[POLICY]!);
+  place(root, `${input}/files.txt`, files.map(({ path }) => `${path}\n`).join(''));
+  place(root, `${input}/pr.diff`, patch);
   let number = 0;
-  const index = files.map(({ path, status: state, bytes }) => {
-    if (bytes === undefined) return { path, status: state, file: null, why: REMOVED };
-    const name = String(++number).padStart(4, '0');
-    writeFileSync(join(input, 'head', name), bytes);
-    return { path, status: state, file: `review-input/head/${name}`, why: null };
+  const index = files.map(({ path, status, why, bytes }) => {
+    if (bytes === undefined) return { path, status, file: null, why };
+    const file = `${input}/head/${String(++number).padStart(4, '0')}`;
+    place(root, file, bytes);
+    return { path, status, file, why };
   });
-  writeFileSync(join(input, 'head', 'index.json'), JSON.stringify(index, null, 1) + '\n');
+  place(root, `${input}/head/index.json`, JSON.stringify(index, null, 1) + '\n');
 }
 
 /** Ce que la commande lit du processus. */

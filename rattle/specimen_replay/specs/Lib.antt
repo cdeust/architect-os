@@ -22,7 +22,8 @@ abbrev pub turn : Standing → Turn
 turn it =
     cond it.retired Settled
       (cond it.missed Refused
-        (cond it.unproven Refused (cond it.short (cond it.opened Refused Plays) Settled)))
+        (cond it.unproven Refused
+          (cond it.short (cond it.opened Refused (cond it.unmerged Refused Plays)) Settled)))
 
 abbrev pub fate : Line → Fate
 fate it = cond it.held Known (cond it.gives_back Added Forged)
@@ -76,7 +77,7 @@ bound_section = record {
 }
 
 abbrev pub turn_cells : Standing → List Bool
-turn_cells it = [ it.retired, it.missed, it.unproven, it.short, it.opened ]
+turn_cells it = [ it.retired, it.missed, it.unproven, it.short, it.opened, it.unmerged ]
 
 abbrev pub turn_of : (cells : List Bool) → Standing
 turn_of cells = record {
@@ -85,6 +86,7 @@ turn_of cells = record {
   unproven = get_or cells 2 false;
   short = get_or cells 3 false;
   opened = get_or cells 4 false;
+  unmerged = get_or cells 5 false;
 }
 
 abbrev pub turn_answer : (cells : List Bool) → List ℕ
@@ -93,8 +95,8 @@ turn_answer cells = turn_name (turn (turn_of cells))
 abbrev pub turn_section : Section
 turn_section = record {
   name = ascii "turn\t";
-  title = ascii "retired\tmissed\tunproven\tshort\topened\tanswer";
-  columns = 5;
+  title = ascii "retired\tmissed\tunproven\tshort\topened\tunmerged\tanswer";
+  columns = 6;
   answer = turn_answer;
 }
 

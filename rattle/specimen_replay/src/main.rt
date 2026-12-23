@@ -87,6 +87,8 @@ pub struct Standing {
     short: bool,
     /// A key of its tool or of its profiles is not `Kept`.
     opened: bool,
+    /// The commit it starts from is not one of the default branch.
+    unmerged: bool,
 }
 
 #[total]
@@ -102,7 +104,7 @@ pub fn turn(it: Standing) -> Turn
     if !it.short {
         return Turn::Settled;
     }
-    if it.opened { Turn::Refused } else { Turn::Plays }
+    if it.opened || it.unmerged { Turn::Refused } else { Turn::Plays }
 }
 
 /// What is read of a line and of its evidence, before the register is written.
@@ -198,7 +200,7 @@ struct TurnTable;
 impl Decision for TurnTable {
     ghost name = { specs.turn_section.name };
     ghost title = { specs.turn_section.title };
-    ghost columns = { 5 };
+    ghost columns = { 6 };
     ghost answer = { specs.turn_answer };
 
     #[total]
@@ -208,12 +210,12 @@ impl Decision for TurnTable {
 
     #[total]
     fn title() -> &'static str {
-        "retired\tmissed\tunproven\tshort\topened\tanswer"
+        "retired\tmissed\tunproven\tshort\topened\tunmerged\tanswer"
     }
 
     #[total]
     fn columns() -> usize {
-        5
+        6
     }
 
     #[total]
@@ -224,6 +226,7 @@ impl Decision for TurnTable {
             unproven: cells[2],
             short: cells[3],
             opened: cells[4],
+            unmerged: cells[5],
         }))
     }
 }

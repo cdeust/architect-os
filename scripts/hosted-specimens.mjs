@@ -7,7 +7,9 @@ import { join } from 'node:path';
 import { Writable } from 'node:stream';
 import { decisionsIn } from '@architect-os/contracts';
 import { committedTree } from '../packages/sandbox/dist/src/committed-tree.js';
+import { GitHubForge } from '../tools/loop/dist/src/infrastructure/github-forge.js';
 import {
+  basesOf,
   delivered,
   deliveryOf,
   EVIDENCE,
@@ -28,6 +30,8 @@ const root = process.cwd();
 /** The launcher of main: this checkout. */
 const own = join(root, 'packages/sandbox');
 const decide = decisionsIn(readFileSync(join(root, 'rattle/tables/specimen_replay.tsv'), 'utf8'));
+
+const API = 'https://api.github.com';
 
 /** The jobs one matrix may start; more replays than that share them, one after the other. */
 // source: https://docs.github.com/en/actions/reference/limits, "Job matrix": 256 jobs per workflow run
@@ -55,9 +59,22 @@ function lockAt(commit) {
   return tree.bytes([...tree.entries]).join('');
 }
 
+/**
+ * What the launcher of main gives to the specimens of a branch. GitHub says which of the commits they start from are in
+ * the history of main: the checkout of a job holds one commit of it.
+ * @param {ReturnType<typeof specimensAt>} branch @param {string | undefined} token
+ */
+async function owedBy(branch, token) {
+  const forge = new GitHubForge({ api: API, repository: 'cdeust/architect-os', token: String(token) });
+  const merged = new Set();
+  for (const base of basesOf(branch))
+    if (await forge.descends(base, required('GITHUB_SHA'))) merged.add(base);
+  return replaysOf(decide, specimensAt(root, 'HEAD'), branch, merged);
+}
+
 /** Says what a branch gets at `commit`, and gives it. @param {string} commit */
-function gets(commit) {
-  const replays = replaysOf(decide, specimensAt(root, 'HEAD'), specimensAt(root, commit));
+async function gets(commit) {
+  const replays = await owedBy(specimensAt(root, commit), env.GITHUB_TOKEN);
   for (const reason of replays.refused) say('- refused: ' + reason);
   for (const { specimen, model } of replays.plays) say('- owed: ' + specimen + ' ' + model);
   if (replays.plays.length + replays.refused.length === 0) say('- every specimen of the branch is settled');
@@ -65,10 +82,10 @@ function gets(commit) {
 }
 
 /** What the branch owes, as the matrix of the job that plays it. */
-function plan() {
+async function plan() {
   const head = branchOf(env.BRANCH, env.GITHUB_TOKEN).head();
   say('Specimens of ' + env.BRANCH + ' at ' + head);
-  const { plays, refused } = gets(head);
+  const { plays, refused } = await gets(head);
   const jobs = Array.from({ length: Math.min(plays.length, MATRIX_JOBS) }, (_, job) => ({
     name: job + 1 + ' ' + plays[job]?.specimen,
     replays: plays.filter((_replay, index) => index % MATRIX_JOBS === job),
@@ -225,7 +242,7 @@ const keptIn = (folder) =>
     }));
 
 /** Adds what was played to the branch as it is now, then says what it still owes. */
-function deliver() {
+async function deliver() {
   const branch = branchOf(env.BRANCH, required('GH_TOKEN'));
   const played = keptIn(join(required('RUNNER_TEMP'), 'replays'));
   // Each turn follows a push of somebody else: it ends when this one comes first.
@@ -235,7 +252,7 @@ function deliver() {
     const delivery = deliveryOf(decide, sources, played);
     const files = Object.entries(delivery.evidence).map(([file, text]) => [EVIDENCE + '/' + file, text]);
     // The whole register is checked as it will be, before anything is pushed.
-    const { plays, refused } = replaysOf(decide, specimensAt(root, 'HEAD'), delivered(sources, delivery));
+    const { plays, refused } = await owedBy(delivered(sources, delivery), env.GH_TOKEN);
     const message = 'Record ' + files.length + ' hosted replays of the specimens';
     const all = Object.fromEntries([[REGISTER, delivery.register], ...files]);
     if (files.length > 0 && !branch.commit(head, all, message)) continue;

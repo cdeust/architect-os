@@ -111,15 +111,15 @@ Refused: specimen_replay/proofs/Properties.antt
  }
 --- a/specimen_replay/specs/Lib.antt
 +++ b/specimen_replay/specs/Lib.antt
-@@ -24,3 +24,3 @@
-       (cond it.missed Refused
--        (cond it.unproven Refused (cond it.short (cond it.opened Refused Plays) Settled)))
-+        (cond it.unproven Refused (cond it.short Plays Settled)))
+@@ -25,3 +25,3 @@
+         (cond it.unproven Refused
+-          (cond it.short (cond it.opened Refused (cond it.unmerged Refused Plays)) Settled)))
++          (cond it.short (cond it.opened Refused Plays) Settled)))
  
 --- a/specimen_replay/src/main.rt
 +++ b/specimen_replay/src/main.rt
-@@ -104,3 +104,3 @@
+@@ -106,3 +106,3 @@
      }
--    if it.opened { Turn::Refused } else { Turn::Plays }
-+    Turn::Plays
+-    if it.opened || it.unmerged { Turn::Refused } else { Turn::Plays }
++    if it.opened { Turn::Refused } else { Turn::Plays }
  }

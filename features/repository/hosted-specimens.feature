@@ -10,10 +10,11 @@ Feature: specimens.yml reads a branch from the checkout of main, and adds to it 
     And its matrix starts <jobs>, at the head of the branch
 
     Examples:
-      | what                              | status | log                                                                              | jobs                                              |
-      | nothing changes                   | 0      | every specimen of the branch is settled                                          | nothing                                           |
-      | the prompt of the reviews changes | 0      | owed: review-anchor claude-opus-5-5                                              | 1 review-anchor, 2 review-anchor, 3 review-anchor |
-      | a scout missed                    | 1      | refused: scout-anchor claude-sonnet-5-5: below-threshold (3/4, 1 échec(s))       | nothing                                           |
+      | what                                              | status | log                                                                                                                            | jobs                                              |
+      | nothing changes                                   | 0      | every specimen of the branch is settled                                                                                        | nothing                                           |
+      | the prompt of the reviews changes                 | 0      | owed: review-anchor claude-opus-5-5                                                                                            | 1 review-anchor, 2 review-anchor, 3 review-anchor |
+      | a scout missed                                    | 1      | refused: scout-anchor claude-sonnet-5-5: below-threshold (3/4, 1 échec(s))                                                     | nothing                                           |
+      | the reviews start from a commit that main has not | 1      | refused: review-anchor claude-opus-5-5: stale (cases_sha256); ffffffffffffffffffffffffffffffffffffffff is not a commit of main | nothing                                           |
 
   Scenario: More sessions than a run has jobs share them, and none is left out
     A run starts at most 256 jobs from one matrix.

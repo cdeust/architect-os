@@ -31,13 +31,19 @@ let ledger: HeldSpecimens | undefined;
 const held = (): HeldSpecimens => (ledger ??= heldSpecimens());
 export const decide = decisionsIn(committed('rattle/tables/specimen_replay.tsv'));
 
+/** A program of `main`, which no specimen names. */
+const HOOK = '.claude/hooks/check.sh';
+
 /** What a commit holds at a path: a text, bytes, or a link to another file of it. */
 export type Content = string | Buffer | { readonly link: string };
 export type Files = Map<string, Content>;
 
 /** The files of the specimens as `main` has them, each held on its current bytes. */
 export function filesOfMain(): Files {
-  const files: Files = new Map([['package-lock.json', committed('package-lock.json')]]);
+  const files: Files = new Map([
+    ['package-lock.json', committed('package-lock.json')],
+    [HOOK, 'exit 0\n'],
+  ]);
   const add = (path: string) => files.set(path, committed(path));
   for (const specimen of held().specimens()) {
     for (const input of [specimen.brief, specimen.patch ?? specimen.brief])
@@ -93,6 +99,19 @@ const pinned = (version: string | undefined, asked: string | undefined) =>
     };
   });
 
+const specimensFile = at('specimens/specimens.json');
+/** The clean review of CI takes `files` from the root of the branch, beside those that steer it. */
+const steeredBy = (added: Record<string, string>) => (files: Files) => {
+  editJson(specimensFile, ({ specimens }) => {
+    specimens
+      .find(({ id }: Specimen) => id === 'ci-review-clean-2')
+      .steering.push(...(Object.keys(added).length > 0 ? Object.keys(added) : [HOOK]));
+  })(files);
+  for (const [path, text] of Object.entries(added)) files.set(path, text);
+};
+/** A commit that a pull request holds, and `main` does not. */
+export const STRANGE = 'f'.repeat(40);
+
 const BRANCHES: Record<string, (files: Files) => void> = {
   'nothing changes': () => undefined,
   'an evidence file and a brief are removed': (files) => {
@@ -133,7 +152,16 @@ const BRANCHES: Record<string, (files: Files) => void> = {
     files.set(at('profiles/own.json'), textAt(files, at('profiles/builder.json')));
     editJson(at('code.json'), (tool) => (tool.profile = 'own'))(files);
   },
-  'the reviews ask for 300 replays': editJson(at('specimens/specimens.json'), ({ specimens }) => {
+  'a review of CI takes a program of main': steeredBy({}),
+  'a review of CI takes a program of main that the branch changes': steeredBy({ [HOOK]: 'exit 1\n' }),
+  'a review of CI takes settings that main has not': steeredBy({
+    '.claude/settings.local.json': '{"permissions": {"allow": ["Bash"]}}\n',
+    '.mcp.json': '{"mcpServers": {}}\n',
+  }),
+  'the reviews start from a commit that main has not': editJson(specimensFile, ({ specimens }) => {
+    specimens.find(({ id }: Specimen) => id === 'review-anchor').base = STRANGE;
+  }),
+  'the reviews ask for 300 replays': editJson(specimensFile, ({ specimens }) => {
     specimens.find(({ id }: Specimen) => id === 'review-anchor').threshold.replays = 300;
   }),
   'another Claude Code is pinned': pinned('9.8.7', '9.8.7'),

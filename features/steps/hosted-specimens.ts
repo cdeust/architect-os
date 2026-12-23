@@ -10,6 +10,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
 import { EVIDENCE, REGISTER, type PlayedReplay } from '../../packages/sandbox/src/hosted-specimens.js';
 import {
@@ -41,6 +42,8 @@ import { Given, ROOT, Then, When, stored } from './helpers.js';
 const BRANCH = 'fix/prompt';
 const TABLE = 'rattle/tables/specimen_replay.tsv';
 const ADDRESS = 'https://github.com/cdeust/architect-os';
+/** GitHub, for the one question the commands ask of it: is this commit in the history of main? */
+const COMPARE = pathToFileURL(join(ROOT, 'features/fixtures/compare-on-github.mjs')).href;
 const committed = (path: string) => readFileSync(join(ROOT, path), 'utf8');
 const read = (path: string) => readFileSync(path, 'utf8');
 
@@ -112,7 +115,7 @@ function runs(
   const script = join(ROOT, 'scripts/hosted-specimens.mjs');
   const ended = spawnSync(
     process.execPath,
-    ['--import', import.meta.resolve('tsx'), script, ...command.split(' ')],
+    ['--import', import.meta.resolve('tsx'), '--import', COMPARE, script, ...command.split(' ')],
     {
       cwd: checkout,
       encoding: 'utf8',
@@ -120,6 +123,7 @@ function runs(
         ...process.env,
         BRANCH: branch,
         HEAD_SHA: before,
+        GITHUB_SHA: fixtureGit(checkout, 'rev-parse', 'HEAD').trim(),
         RUNNER_TEMP: temporary,
         GITHUB_OUTPUT: output,
         GITHUB_STEP_SUMMARY: '',

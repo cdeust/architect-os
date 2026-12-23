@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
+  basesOf,
   delivered,
   deliveryOf,
   openedKeys,
@@ -25,6 +26,7 @@ import {
   playedReplay,
   PROOF,
   REGISTER,
+  STRANGE,
   type Content,
   type Files,
 } from './specimen-branch.js';
@@ -109,10 +111,12 @@ Then(
   },
 );
 
+/** Every commit of these branches is one of `main`, but the strange one. */
+const mergedOf = (sources: SpecimenSources) => new Set(basesOf(sources).filter((base) => base !== STRANGE));
 When('main reads what it owes', function () {
   const { sources } = branchOf(this);
   const own = main(this);
-  this.state['owed'] = () => replaysOf(decide, own, sources);
+  this.state['owed'] = () => replaysOf(decide, own, sources, mergedOf(sources));
 });
 const owed = (world: SandboxWorld) => stored<() => BranchReplays>(world, 'owed')();
 
@@ -132,9 +136,6 @@ Then(/^it gets (no session|\d+ sessions? of \S+ \S+)$/, function (plays: string)
 });
 Then(/^it is refused (nothing|\S+ claude-.+)$/, function (refused: string) {
   assertRefused(owed(this), refused);
-});
-Then('it stops at {string}', function (refusal: string) {
-  assert.throws(() => owed(this), { message: refusal });
 });
 
 const REVIEW = ['review-anchor', 'claude-opus-5-5'] as const;
@@ -166,7 +167,12 @@ Then(
   /^once they are delivered the branch owes (\d+ sessions? of \S+ \S+), and is refused (.+)$/,
   function (plays: string, refused: string) {
     // The evidence the branch had is still read beside the one it gains.
-    const after = replaysOf(decide, main(this), delivered(branchOf(this).sources, deliver(this)));
+    const after = replaysOf(
+      decide,
+      main(this),
+      delivered(branchOf(this).sources, deliver(this)),
+      mergedOf(branchOf(this).sources),
+    );
     assertPlays(after, plays);
     assertRefused(after, refused);
   },

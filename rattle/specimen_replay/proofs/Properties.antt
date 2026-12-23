@@ -53,11 +53,12 @@ opened_by_a_key keys is = found_somewhere is_opened keys is
 pub one_key_opens : (keys : List Key) → Somewhere is_opened keys → opens keys ≡ true
 one_key_opens keys somewhere = somewhere_is_found is_opened keys somewhere
 
--- A session is started only for what is asked for, under the bounds of the default branch, and never to pass at last.
+-- A session is started only for what is asked for, under the bounds of the default branch and in a tree of it, and never
+-- to pass at last.
 pub session_is_owed : (it : Standing)
     → turn it ≡ Plays
     → (it.retired ≡ false) × (it.missed ≡ false) × (it.unproven ≡ false) × (it.short ≡ true)
-      × (it.opened ≡ false)
+      × (it.opened ≡ false) × (it.unmerged ≡ false)
 session_is_owed it is = grind_qf
 
 -- A miss is an answer, whatever else the register holds.

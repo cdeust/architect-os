@@ -8,6 +8,7 @@ import { committedTree } from './committed-tree.js';
 import {
   claudeCodePinOf,
   evidenceFile,
+  instructs,
   launcherFilesOf,
   launcherPath,
   parseRecord,
@@ -117,12 +118,6 @@ export function openedKeys(
   return answer === 'kept' ? [] : [path.join(' > ')];
 }
 
-/**
- * A file that bounds a session: a tool, that names its credential and its profile, a profile of srt, or the settings that
- * Claude Code takes from the repository. A schema bounds an answer.
- */
-const bounds = (file: string): boolean => /^(profiles\/|repository\/(.*\/)?)?[a-z-]+\.json$/.test(file);
-
 /** One session to play. The replays of one specimen do not depend on each other. */
 export interface OwedReplay {
   readonly specimen: string;
@@ -135,7 +130,23 @@ export interface BranchReplays {
   readonly refused: readonly string[];
 }
 
-/** The keys that the files of each specimen open, `<file>: <key>`; `undefined` for a specimen that opens none. */
+/** What a file says: its keys if it is JSON, else its text; `undefined` for a file that `main` has not. */
+function contentOf(read: () => string): unknown {
+  let text: string;
+  try {
+    text = read();
+  } catch (error) {
+    if (error instanceof SpecimenRefusal) return undefined;
+    throw error;
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
+
+/** The keys that the files of each specimen open, `<file>: <key>`, or `<file>` for one that is not of keys on `main`. */
 function openedBy(
   decide: Decide,
   main: SpecimenSources,
@@ -146,19 +157,39 @@ function openedBy(
     specimens.map((specimen) => [
       specimen.id,
       Object.entries(launcherFilesOf(specimen, branch.readLauncher))
-        .filter(([file]) => bounds(file))
+        .filter(([file]) => !instructs(file))
         .flatMap(([file, text]) =>
-          openedKeys(decide, JSON.parse(main.readLauncher(launcherPath(file))), JSON.parse(text)).map(
-            (key) => `${file}: ${key}`,
-          ),
+          openedKeys(
+            decide,
+            contentOf(() => main.readLauncher(launcherPath(file))),
+            contentOf(() => text),
+          ).map((key) => (key === '' ? file : `${file}: ${key}`)),
         ),
     ]),
   );
 }
 
-export function replaysOf(decide: Decide, main: SpecimenSources, branch: SpecimenSources): BranchReplays {
+/** The commits that the specimens of `branch` start from. */
+export const basesOf = (branch: SpecimenSources): readonly string[] => [
+  ...new Set(verifySpecimens(branch).specimens.specimens.map(({ base }) => base)),
+];
+
+/** `merged` holds the commits of `main` among those of `basesOf`. */
+export function replaysOf(
+  decide: Decide,
+  main: SpecimenSources,
+  branch: SpecimenSources,
+  merged: ReadonlySet<string>,
+): BranchReplays {
   const { specimens, statuses } = verifySpecimens(branch);
   const opened = openedBy(decide, main, branch, specimens);
+  // A session works in the tree of its base, whose settings and programs `main` has reviewed.
+  const strange = new Map(
+    specimens.specimens.map(({ id, base }) => [
+      id,
+      merged.has(base) ? [] : [`${base} is not a commit of main`],
+    ]),
+  );
   const turnOf = ({ specimen, standing: { retired, missed, unproven, short } }: SpecimenStatus) =>
     decide('turn', {
       retired,
@@ -166,6 +197,7 @@ export function replaysOf(decide: Decide, main: SpecimenSources, branch: Specime
       unproven,
       short: short > 0,
       opened: opened.get(specimen)!.length > 0,
+      unmerged: strange.get(specimen)!.length > 0,
     });
   return {
     plays: statuses
@@ -176,7 +208,11 @@ export function replaysOf(decide: Decide, main: SpecimenSources, branch: Specime
     refused: statuses
       .filter((status) => turnOf(status) === 'refused')
       .map(({ specimen, model, state, detail }) =>
-        [`${specimen} ${model}: ${state} (${detail})`, ...opened.get(specimen)!].join('; '),
+        [
+          `${specimen} ${model}: ${state} (${detail})`,
+          ...opened.get(specimen)!,
+          ...strange.get(specimen)!,
+        ].join('; '),
       ),
   };
 }
