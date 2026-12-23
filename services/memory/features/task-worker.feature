@@ -43,10 +43,15 @@ Feature: Worker of an agent tool (docs/design/platform-v3-srt.md, §2, brick 1b.
     And the task agent got the JSON schema, draft-07, of the data of "recall"
     And a relay of the task agent to "memory.search" reaches the channel
 
-  Scenario: the evidence of an output is cut to its bounds, never refused (decision 3)
-    Given a scripted task agent that answers '{"summary":"s","memories":[]}' with 51 evidences of a source of 65, a ref of 257 and an excerpt of 2001 characters
+  Scenario: the evidence of an output is every record its agent read, whole, however many
+    Given a scripted task agent that answers '{"summary":"s","memories":[]}' with 1000 evidences of a source of 65, a ref of 257 and an excerpt of 2001 characters
     When the worker serves '{"tool":"recall","input":{"query":"q"},"limits":{"max_turns":3}}'
-    Then the worker output is "ok" with 50 evidences of a source of 64, a ref of 256 and an excerpt of 2000 characters
+    Then the worker output is "ok" with 1000 evidences of a source of 65, a ref of 257 and an excerpt of 2001 characters
+
+  Scenario: a record that two searches read is one evidence, as it was first read
+    Given a scripted task agent that answers '{"summary":"s","memories":[]}' with the evidence '[{"source":"memory","ref":"m1","excerpt":"alpha"},{"source":"memory","ref":"m2"},{"source":"memory","ref":"m1","excerpt":"later"},{"source":"other","ref":"m1"}]'
+    When the worker serves '{"tool":"recall","input":{"query":"q"},"limits":{"max_turns":3}}'
+    Then the worker output holds the evidence '[{"source":"memory","ref":"m1","excerpt":"alpha"},{"source":"memory","ref":"m2"},{"source":"other","ref":"m1"}]'
 
   Scenario: the agent stopped at its max_turns is a failed output with the code the gateway reads, its cost kept
     Given a scripted task agent stopped at its max_turns
@@ -83,8 +88,8 @@ Feature: Worker of an agent tool (docs/design/platform-v3-srt.md, §2, brick 1b.
 
     Examples:
       | case                                | answer                                                    | evidence                                                                       |
-      | records with an id and a content    | [{"id":"m1","content":"alpha"},{"id":"m2","content":"b"}] | [{"source":"memory","ref":"m1","excerpt":"alpha"},{"source":"memory","ref":"m2","excerpt":"b"}] |
-      | a record whose content is no text   | [{"id":"m1","content":3}]                                 | [{"source":"memory","ref":"m1"}]                                               |
-      | one record, not an array            | {"id":"m9"}                                               | [{"source":"memory","ref":"m9"}]                                               |
-      | records without a text id           | [{"id":7},{"content":"x"},null]                           | []                                                                             |
+      | records with an id and a content    | {"items":[{"id":"m1","content":"alpha"},{"id":"m2","content":"b"}]} | [{"source":"memory","ref":"m1","excerpt":"alpha"},{"source":"memory","ref":"m2","excerpt":"b"}] |
+      | a record whose content is no text   | {"items":[{"id":"m1","content":3}],"next":{"id":"m1"}}    | [{"source":"memory","ref":"m1"}]                                               |
+      | one record, not a page              | {"id":"m9"}                                               | [{"source":"memory","ref":"m9"}]                                               |
+      | records without a text id           | {"items":[{"id":7},{"content":"x"},null]}                 | []                                                                             |
       | a refusal that is not JSON          | not json                                                  | []                                                                             |

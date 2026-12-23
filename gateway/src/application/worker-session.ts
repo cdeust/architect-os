@@ -27,7 +27,7 @@ const failure = (code: ErrorCode, message: string, task: string, cost: Cost = ZE
  * What the gateway serves a worker on its streams, for one call of an agent tool (docs/design/platform-v3-srt.md, §2,
  * Un seul transport, and §3, step 6): the input of the call, the relay of its calls under the identifier of the call it
  * serves (its identity is this closure, never an argument), and its output, given once and validated against the
- * worker contract, its evidence bounded (decision 3), and the data contract of the tool. A failure is a Result.
+ * worker contract and the data contract of the tool. A failure is a Result.
  */
 export class WorkerSession implements WorkerChannel {
   private output: Result<unknown> | undefined;

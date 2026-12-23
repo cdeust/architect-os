@@ -50,9 +50,6 @@ export interface TaskAgent {
 /** The code the gateway reads as the SDK stopping the agent at its max_turns (gateway, worker-session.ts). */
 export const MAX_TURNS_CODE = 'MAX_TURNS_EXCEEDED';
 
-/** The bounds of an evidence and of a list of them (decision 3, packages/contracts/src/result.ts). */
-export const EVIDENCE_BOUNDS = { items: 50, source: 64, ref: 256, excerpt: 2000 } as const;
-
 const failed = (code: string, message: string, cost: Cost = ZERO_COST): WorkerOutput => ({
   status: 'failed',
   data: null,
@@ -61,13 +58,17 @@ const failed = (code: string, message: string, cost: Cost = ZERO_COST): WorkerOu
   error: { code, message },
 });
 
-/** The evidence of a run within its bounds: the first 50, each field cut at its length, nothing rejected. */
-export function bounded(evidence: readonly Evidence[]): Evidence[] {
-  return evidence.slice(0, EVIDENCE_BOUNDS.items).map((item) => ({
-    source: item.source.slice(0, EVIDENCE_BOUNDS.source),
-    ref: item.ref.slice(0, EVIDENCE_BOUNDS.ref),
-    ...(item.excerpt === undefined ? {} : { excerpt: item.excerpt.slice(0, EVIDENCE_BOUNDS.excerpt) }),
-  }));
+/**
+ * The evidence of a run: every record its agent read, whole and once, in the order it first read them. A record read by
+ * two searches is one evidence, so that the list is as long as the records are many, however often they were read.
+ */
+export function distinct(evidence: readonly Evidence[]): Evidence[] {
+  const read = new Map<string, Evidence>();
+  for (const item of evidence) {
+    const key = JSON.stringify([item.source, item.ref]);
+    if (!read.has(key)) read.set(key, item);
+  }
+  return [...read.values()];
 }
 
 /**
@@ -109,5 +110,5 @@ async function outputOf(
     return failed('WORKER_FAILED', error instanceof Error ? error.message : String(error));
   }
   if (end.maxTurnsReached) return failed(MAX_TURNS_CODE, `stopped at ${limits.max_turns} turns`, end.cost);
-  return { status: 'ok', data: end.structured, evidence: bounded(end.evidence), cost: end.cost };
+  return { status: 'ok', data: end.structured, evidence: distinct(end.evidence), cost: end.cost };
 }

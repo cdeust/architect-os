@@ -5,7 +5,8 @@ Feature: Tool schemas
     Then the recall input schema parses '{"query":"q"}' to '{"query":"q","limit":5}'
     And the remember input schema parses '{"content":"c"}' to '{"content":"c","tags":[]}'
     And the recall input schema rejects '{"query":""}'
-    And the recall input schema rejects '{"query":"q","limit":500}'
+    And the recall input schema parses '{"query":"q","limit":1000}' to '{"query":"q","limit":1000}'
+    And the recall input schema rejects '{"query":"q","limit":0}'
 
   Scenario: declares an owner, a description and an output schema for every tool
     Then the tool names are "recall, remember"
@@ -25,14 +26,12 @@ Feature: Tool schemas
       { "status": "ok", "data": {}, "evidence": [], "cost": { "input_tokens": -1, "output_tokens": 0, "usd": 0 } }
       """
 
-  Scenario Outline: bounds the evidence of a worker output and of a Result (decision 3): <case>
+  Scenario Outline: the evidence of a worker output and of a Result is whole (journal 427): <case>
     Then the worker output schema <verdict> <count> evidence with a source of <source>, a ref of <ref> and an excerpt of <excerpt> characters
     And the Result schema of recall data <verdict> <count> evidence with a source of <source>, a ref of <ref> and an excerpt of <excerpt> characters
 
     Examples:
       | case                      | verdict | count | source | ref | excerpt |
-      | every bound reached       | accepts | 50    | 64     | 256 | 2000    |
-      | one evidence too many     | rejects | 51    | 1      | 1   | 1       |
-      | a source one too long     | rejects | 1     | 65     | 1   | 1       |
-      | a ref one too long        | rejects | 1     | 1      | 257 | 1       |
-      | an excerpt one too long   | rejects | 1     | 1      | 1   | 2001    |
+      | 1,000 records             | accepts | 1000  | 6      | 36  | 200     |
+      | a long reference          | accepts | 1     | 6      | 1000 | 1      |
+      | a long text               | accepts | 1     | 6      | 36  | 100000  |

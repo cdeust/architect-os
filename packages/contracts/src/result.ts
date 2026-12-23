@@ -17,10 +17,11 @@ export const ErrorCodeSchema = z.enum([
 ]);
 export type ErrorCode = z.infer<typeof ErrorCodeSchema>;
 
+/** A record an answer rests on: the module that owns it, its reference there, and its text when it has one, whole. */
 export const EvidenceSchema = z.object({
-  source: z.string().max(64),
-  ref: z.string().max(256),
-  excerpt: z.string().max(2000).optional(),
+  source: z.string(),
+  ref: z.string(),
+  excerpt: z.string().optional(),
 });
 export type Evidence = z.infer<typeof EvidenceSchema>;
 
@@ -53,7 +54,7 @@ export function resultSchema<T extends z.ZodType>(data: T) {
     .object({
       status: ResultStatusSchema,
       data: data.nullable(),
-      evidence: z.array(EvidenceSchema).max(50),
+      evidence: z.array(EvidenceSchema),
       run_id: z.string().nullable(),
       cost: CostSchema,
       error: ErrorInfoSchema.optional(),

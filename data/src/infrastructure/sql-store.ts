@@ -24,8 +24,12 @@ const TableSchema = z.strictObject({
       file: z.string().regex(/^[a-z][a-z0-9.-]*\.sql$/),
       /** Input fields bound to $1..$n in order; the suffix `:json` sends the value as JSON text (jsonb, vector). */
       params: z.array(z.string().regex(/^[a-z_]+(:json)?$/)),
-      /** row: the first row (none is NOT_FOUND); rows: every row; value: the `value` column of the first row. */
-      returns: z.enum(['row', 'rows', 'value']),
+      /**
+       * row: the first row (none is NOT_FOUND); value: the `value` column of the first row; page: one page of the rows,
+       * each with its `place`, the statement reading one row more than the page; page-of-record: the same of the rows of
+       * one record, no row at all meaning that the record is unknown (NOT_FOUND) and a row without a place that it has none.
+       */
+      returns: z.enum(['row', 'value', 'page', 'page-of-record']),
     }),
   ),
 });
@@ -77,6 +81,16 @@ function normalize(row: Record<string, unknown>): Record<string, unknown> {
   );
 }
 
+/** The page of `limit` rows that a statement read, one row more when another page follows: the place it starts after. */
+function pageOf(
+  rows: readonly Record<string, unknown>[],
+  limit: number,
+): { items: unknown[]; next?: unknown } {
+  const given = rows.filter((row) => row['place'] !== null).slice(0, limit);
+  const items = given.map(({ place: _place, ...item }) => normalize(item));
+  return rows.length > limit ? { items, next: given.at(-1)!['place'] } : { items };
+}
+
 /** One generic executor for every data operation, driven by the statement table. */
 export class SqlDataStore implements DataStore {
   constructor(
@@ -103,9 +117,10 @@ export class SqlDataStore implements DataStore {
       if (named !== undefined) throw new DataError(named, `${op}: ${named.toLowerCase().replace('_', ' ')}`);
       throw error;
     }
-    if (statement.returns === 'rows') return rows.map(normalize);
+    if (statement.returns === 'page') return pageOf(rows, fields['limit'] as number);
     const first = rows[0];
     if (first === undefined) throw new DataError('NOT_FOUND', `${op}: no such record`);
+    if (statement.returns === 'page-of-record') return pageOf(rows, fields['limit'] as number);
     return statement.returns === 'row' ? normalize(first) : first['value'];
   }
 }

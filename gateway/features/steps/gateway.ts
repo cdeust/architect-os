@@ -608,6 +608,15 @@ Then('the call answers a Result {string} for {string}', async function (status: 
   assert.equal(result['run_id'], task);
 });
 
+Then('the Result holds {int} evidence', async function (count: number) {
+  const got = await outcome(this);
+  const result = JSON.parse((got!.value as ServiceResponse).text) as { evidence: { ref: string }[] };
+  assert.deepEqual(
+    result.evidence.map((item) => item.ref),
+    Array.from({ length: count }, (_, at) => `m${at}`),
+  );
+});
+
 Then('the worker ran once: {string}', function (expected: string) {
   assert.deepEqual(
     workers(this).runs.map(({ signal, ...run }) => run),

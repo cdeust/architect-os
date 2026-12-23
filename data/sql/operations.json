@@ -32,8 +32,8 @@
     {
       "op": "runs.events",
       "file": "runs.events.sql",
-      "params": ["run_id"],
-      "returns": "value"
+      "params": ["run_id", "limit", "after"],
+      "returns": "page-of-record"
     },
     {
       "op": "memory.insert",
@@ -45,14 +45,14 @@
       "op": "memory.search",
       "when": "embedding",
       "file": "memory.search-vector.sql",
-      "params": ["embedding:json", "limit"],
-      "returns": "rows"
+      "params": ["embedding:json", "limit", "after:json"],
+      "returns": "page"
     },
     {
       "op": "memory.search",
       "file": "memory.search-text.sql",
-      "params": ["query", "limit"],
-      "returns": "rows"
+      "params": ["query", "limit", "after:json"],
+      "returns": "page"
     },
     {
       "op": "usage.append",
@@ -76,8 +76,8 @@
     {
       "op": "usage.aggregate",
       "file": "usage.aggregate.sql",
-      "params": ["task", "limit"],
-      "returns": "rows"
+      "params": ["task", "limit", "after:json"],
+      "returns": "page"
     },
     {
       "op": "tasks.open",
@@ -120,6 +120,12 @@
       "file": "steps.get.sql",
       "params": ["run", "step"],
       "returns": "value"
+    },
+    {
+      "op": "steps.readArtifact",
+      "file": "steps.read-artifact.sql",
+      "params": ["run", "step", "kind", "name"],
+      "returns": "row"
     }
   ]
 }

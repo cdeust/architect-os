@@ -122,9 +122,9 @@ Given(
 Given(
   'a scripted task agent that answers {string} with {int} evidences of a source of {int}, a ref of {int} and an excerpt of {int} characters',
   function (data: string, count: number, source: number, ref: number, excerpt: number) {
-    const evidence: Evidence[] = Array.from({ length: count }, () => ({
+    const evidence: Evidence[] = Array.from({ length: count }, (_, at) => ({
       source: 's'.repeat(source),
-      ref: 'r'.repeat(ref),
+      ref: String(at).padStart(ref, 'r'),
       excerpt: 'e'.repeat(excerpt),
     }));
     this.state['agent'] = new ScriptedTaskAgent(() => ({
@@ -211,6 +211,10 @@ Then(
       assert.deepEqual([item.source.length, item.ref.length, item.excerpt?.length], [source, ref, excerpt]);
   },
 );
+
+Then('the worker output holds the evidence {string}', function (evidence: string) {
+  assert.deepEqual(outputOf(this).evidence, JSON.parse(evidence));
+});
 
 /** A fake MCP client of the gateway: what each tool answers, and the calls it got. */
 interface FakeGateway {

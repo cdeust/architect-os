@@ -3,7 +3,7 @@ Feature: SQL store, statement table and migrations
 
   Scenario: loads the committed table: every contract operation has a statement and its SQL file
     When I load the committed statement table
-    Then the table has 16 distinct operations
+    Then the table has 17 distinct operations
     And every statement of the table has a non-empty text
 
   Scenario Outline: rejects a table with <defect>
@@ -190,9 +190,9 @@ Feature: SQL store, statement table and migrations
     Given a SQL data store over a recording executor answering no row
     When I execute "memory.search" with the input '{"query":"100%_x","limit":3}'
     And I execute "memory.search" with the input '{"query":"","embedding":[1,2],"limit":2}'
-    Then the recorded statement 0 has the parameters '["100%_x",3]'
+    Then the recorded statement 0 has the parameters '["100%_x",3,null]'
     And the recorded statement 0 contains "ILIKE"
-    And the recorded statement 1 has the parameters '["[1,2]",2]'
+    And the recorded statement 1 has the parameters '["[1,2]",2,null]'
     And the recorded statement 1 contains "<=>"
 
   Scenario: maps declared SQLSTATEs to named failures and an empty answer to NOT_FOUND
@@ -205,7 +205,7 @@ Feature: SQL store, statement table and migrations
 
   Scenario: applies each versioned migration once, in order
     When I migrate twice from the committed migrations directory with an in-memory ledger
-    Then the first migration applies "0001_runs.sql, 0002_memory.sql, 0003_runs_immutable.sql, 0004_usage_records.sql, 0005_tasks.sql, 0006_steps.sql, 0007_run_events_sequence.sql, 0008_steps_fresh_artifacts.sql, 0009_steps_review_dimension_artifacts.sql, 0010_steps_pass_commit_artifact.sql"
+    Then the first migration applies "0001_runs.sql, 0002_memory.sql, 0003_runs_immutable.sql, 0004_usage_records.sql, 0005_tasks.sql, 0006_steps.sql, 0007_run_events_sequence.sql, 0008_steps_fresh_artifacts.sql, 0009_steps_review_dimension_artifacts.sql, 0010_steps_pass_commit_artifact.sql, 0011_steps_artifact_size.sql, 0012_paged_reads.sql"
     And the second migration applies nothing
     And the migration statements include "CREATE EXTENSION IF NOT EXISTS vector"
 
@@ -217,7 +217,22 @@ Feature: SQL store, statement table and migrations
     And the database refuses "DELETE FROM usage_records" with SQLSTATE "55000"
     And the database refuses "TRUNCATE usage_records" with SQLSTATE "55000"
     When I execute "usage.aggregate" with the input '{}'
-    Then the answer matches '[{"task":"t1","layer":"broker","model":"m1","requests":1,"input_tokens":3}]'
+    Then the answer matches '{"items":[{"task":"t1","layer":"broker","model":"m1","requests":1,"input_tokens":3}]}'
+
+  @postgres
+  Scenario: a page of M2 reads the records of its own groups, in the order of the index, not those of the whole table
+    Given the postgres data store
+    When 20000 usage records of 2000 tasks are in the table
+    Then the statement "usage.aggregate.sql" with the parameters '[null,1,null]' reads fewer than 100 records of "usage_records"
+    And the statement "usage.aggregate.sql" with the parameters '[null,1,{"task":"t01500","layer":"broker","model":"m1"}]' reads fewer than 100 records of "usage_records"
+    And the statement "usage.aggregate.sql" with the parameters '["t01500",100,null]' reads fewer than 100 records of "usage_records"
+
+  @postgres
+  Scenario: a page of memories reads the newest ones, or those that hold a rare word, not the whole table
+    Given the postgres data store
+    When 20000 memories are in the table, one of them with the word "xylophone"
+    Then the statement "memory.search-text.sql" with the parameters '["memory",5,null]' reads fewer than 100 records of "memories"
+    And the statement "memory.search-text.sql" with the parameters '["xylophone",5,null]' reads fewer than 100 records of "memories"
 
   @postgres
   Scenario: an ended task cannot change, an open task can only end, and no task is removed
@@ -258,9 +273,9 @@ Feature: SQL store, statement table and migrations
     And the database refuses "DELETE FROM step_artifacts" with SQLSTATE "55000"
     And the database refuses "TRUNCATE step_artifacts" with SQLSTATE "55000"
     And the database refuses "INSERT INTO step_artifacts (run, step, kind, name, content) VALUES ('r1', 's', 'check', '', 'x')" with SQLSTATE "23514"
-    And the database refuses "INSERT INTO step_artifacts (run, step, kind, name, content) VALUES ('r1', 's', 'build.report', '', decode(repeat('61', 1048577), 'hex'))" with SQLSTATE "23514"
+    And the database refuses "INSERT INTO step_artifacts (run, step, kind, name, content) VALUES ('r1', 's', 'build.report', '', decode(repeat('61', 104857601), 'hex'))" with SQLSTATE "23514"
     When I execute "steps.get" with the input '{"run":"r1","step":"s"}'
-    Then the answer matches '{"events":[{"seq":0,"phase":"build"}],"artifacts":[{"kind":"build.brief","bytes":"YnJpZWY="}]}'
+    Then the answer matches '{"events":[{"seq":0,"phase":"build"}],"artifacts":[{"kind":"build.brief"}]}'
 
   @postgres
   Scenario: two appends to one Step at the same time both succeed, numbered in the order they took the Step

@@ -84,6 +84,13 @@ Feature: modules, their catalogue, their servers and the profiles of the clients
       | clients.profiles.0.effort            | "low" |
       | clients.profiles.0.effort            | "high" |
       | clients.profiles.0.mode              | "catalog" |
+      | catalog.modules.1.tools.0.max_result_tokens | 1000000 |
+      | catalog.modules.1.timeout_ms         | 2147483647 |
+      | catalog.modules.3.agent.max_turns    | 100000 |
+      | catalog.modules.3.agent.timeout_ms   | 2147483647 |
+      | clients.profiles.0.max_duration_ms   | 2147483647 |
+      | clients.profiles.0.max_calls         | 10000000 |
+      | clients.profiles.0.max_depth         | 1000 |
       | clients.profiles.1                   | {"name":"ci","modules":["judge"],"model":"haiku","effort":"low","mode":"catalog","max_duration_ms":60000,"max_calls":5,"max_depth":1} |
 
   Scenario Outline: a topology is refused at <path> when it is <value>
@@ -93,6 +100,9 @@ Feature: modules, their catalogue, their servers and the profiles of the clients
 
     Examples:
       | path                                    | value |
+      | catalog.modules.1.timeout_ms            | 2147483648 |
+      | catalog.modules.3.agent.timeout_ms      | 2147483648 |
+      | clients.profiles.0.max_duration_ms      | 2147483648 |
       | catalog.modules.0.calls_allowed.0       | "1judge" |
       | catalog.modules.0.calls_allowed.0       | "judge!" |
       | catalog.modules.2.writes_tables.0       | "1memory.memories" |

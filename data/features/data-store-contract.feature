@@ -89,9 +89,76 @@ Feature: DataStore contract
     And I execute "memory.search" with the input '{"query":"key $tag","limit":5}'
     Then the answer ids are "$first"
     And item 0 of the answer matches '{"tags":["ops"]}'
+    And the answer has no field "next"
     When I execute "memory.insert" with the input '{"content":"alpha $tag one","tags":[]}'
     And I execute "memory.search" with the input '{"query":"alpha $tag","limit":1}'
     Then the answer has 1 items
+    And the answer has the field "next"
+
+    @in-memory
+    Examples:
+      | adapter   |
+      | in-memory |
+
+    @postgres
+    Examples:
+      | adapter  |
+      | postgres |
+
+  Scenario Outline: 1,000 memories are read whole and once, a page at a time, newest first, while others arrive
+    Given the <adapter> data store
+    When 1000 memories "note" are stored, then read by pages of 50 while one more arrives between two pages
+    Then the pages held each of the 1000 memories exactly once, newest first
+
+    @in-memory
+    Examples:
+      | adapter   |
+      | in-memory |
+
+    @postgres
+    Examples:
+      | adapter  |
+      | postgres |
+
+  Scenario Outline: 1,000 memories are read whole and once by similarity, a page at a time, nearest first
+    Given the <adapter> data store
+    When 1000 memories "note" with an embedding are stored, then read by similarity by pages of 50
+    Then the pages held each of the 1000 memories exactly once, nearest first
+
+    @in-memory
+    Examples:
+      | adapter   |
+      | in-memory |
+
+    @postgres
+    Examples:
+      | adapter  |
+      | postgres |
+
+  Scenario Outline: the groups of M2 are read whole and once, a page at a time, with the groups that name no model
+    Given the <adapter> data store
+    When 1200 usage records of 300 tasks are stored, then their groups read by pages of 7
+    Then the pages held the 900 groups exactly once, in the order of one page of 1000
+
+    @in-memory
+    Examples:
+      | adapter   |
+      | in-memory |
+
+    @postgres
+    Examples:
+      | adapter  |
+      | postgres |
+
+  Scenario Outline: the events of a run are read whole and once, a page at a time
+    Given the <adapter> data store
+    When a run holds 250 events, then they are read by pages of 100
+    Then the pages held the events 0 to 249 in order, in 3 pages
+    When I execute "runs.create" with the input '{"service":"memory","tool":"recall","input":{}}'
+    And I keep the answer id as "run"
+    And I execute "runs.events" with the input '{"run_id":"$run"}'
+    Then the answer has 0 items
+    And the answer has no field "next"
 
     @in-memory
     Examples:
@@ -131,7 +198,7 @@ Feature: DataStore contract
     And I execute "usage.append" with the input '{"at":"2026-11-05T10:00:05.000Z","layer":"broker","task":"t1","status":200,"model":"m1","input_tokens":1,"output_tokens":1}'
     And I execute "usage.append" with the input '{"at":"2026-11-05T10:00:06.000Z","layer":"broker","task":"t1","status":200,"model":"Z9","input_tokens":9}'
     And I execute "usage.aggregate" with the input '{}'
-    Then the answer matches:
+    Then the answer items match:
       """
       [
         {"task":"t1","layer":"broker","requests":1,"input_tokens":0,"output_tokens":0,"cache_read_input_tokens":0,"cache_creation_input_tokens":0},
@@ -144,7 +211,7 @@ Feature: DataStore contract
       """
     And item 0 of the answer has no field "model"
     When I execute "usage.aggregate" with the input '{"task":"t2"}'
-    Then the answer matches '[{"task":"t2","layer":"broker","model":"m2","requests":1}]'
+    Then the answer matches '{"items":[{"task":"t2","layer":"broker","model":"m2","requests":1}]}'
     When I execute "usage.aggregate" with the input '{"limit":2}'
     Then the answer has 2 items
     When I execute "usage.aggregate" with the input '{"task":"t3"}'
@@ -228,16 +295,29 @@ Feature: DataStore contract
         "step": "store",
         "events": [{"seq":0,"type":"phase.started","phase":"build"}, {"seq":1,"type":"phase.ended","phase":"build"}],
         "artifacts": [
-          {"kind":"build.report","bytes":"aGVsbG8Ad29ybGQ=","sha256":"b206899bc103669c8e7b36de29d73f95b46795b508aa87d612b2ce84bfb29df2"},
-          {"kind":"check","name":"alpha","bytes":"eyJhIjoxfQo=","sha256":"e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c"},
-          {"kind":"check","name":"types","bytes":"eyJhIjoxfQo=","sha256":"e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c"},
-          {"kind":"review.brief","bytes":"YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYQ==","sha256":"2816597888e4a0d3a36b82b83316ab32680eb8f00f8cd3b904d681246d285a0e"},
-          {"kind":"review.measure","name":"types","bytes":"eyJhIjoxfQo=","sha256":"e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c"}
+          {"kind":"build.report","sha256":"b206899bc103669c8e7b36de29d73f95b46795b508aa87d612b2ce84bfb29df2"},
+          {"kind":"check","name":"alpha","sha256":"e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c"},
+          {"kind":"check","name":"types","sha256":"e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c"},
+          {"kind":"review.brief","sha256":"2816597888e4a0d3a36b82b83316ab32680eb8f00f8cd3b904d681246d285a0e"},
+          {"kind":"review.measure","name":"types","sha256":"e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c"}
         ]
       }
       """
     And item 0 of the answer field "artifacts" has no field "name"
+    And item 0 of the answer field "artifacts" has no field "bytes"
     And the answer holds to the output schema of "steps.get"
+    When I execute "steps.readArtifact" with the input '{"run":"run-1","step":"store","kind":"build.report"}'
+    Then the answer matches '{"run":"run-1","step":"store","kind":"build.report","bytes":"aGVsbG8Ad29ybGQ=","sha256":"b206899bc103669c8e7b36de29d73f95b46795b508aa87d612b2ce84bfb29df2"}'
+    And the answer has no field "name"
+    And the answer holds to the output schema of "steps.readArtifact"
+    When I execute "steps.readArtifact" with the input '{"run":"run-1","step":"store","kind":"check","name":"alpha"}'
+    Then the answer matches '{"kind":"check","name":"alpha","bytes":"eyJhIjoxfQo="}'
+    When I execute "steps.readArtifact" with the input '{"run":"run-1","step":"store","kind":"check","name":"beta"}' and it is refused
+    Then the failure matches '{"code":"NOT_FOUND","message":"steps.readArtifact: no such record"}'
+    When I execute "steps.readArtifact" with the input '{"run":"run-3","step":"store","kind":"build.report"}' and it is refused
+    Then the failure matches '{"code":"NOT_FOUND","message":"steps.readArtifact: no such record"}'
+    When I execute "steps.readArtifact" with the input '{"run":"run-1","step":"store","kind":"review.brief"}'
+    Then the answer matches '{"bytes":"YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYQ=="}'
     When I execute "steps.get" with the input '{"run":"run-2","step":"store"}'
     Then the answer matches '{"run":"run-2","events":[],"artifacts":[]}'
     When I execute "steps.get" with the input '{"run":"run-3","step":"store"}' and it is refused

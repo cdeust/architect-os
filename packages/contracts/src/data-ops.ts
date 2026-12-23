@@ -17,7 +17,21 @@ import {
 export const EMBEDDING_DIMENSION = 384;
 
 const RunIdSchema = z.uuid();
-const EmbeddingSchema = z.array(z.number()).length(EMBEDDING_DIMENSION);
+const EmbeddingSchema = z
+  .array(z.number())
+  .length(EMBEDDING_DIMENSION)
+  .refine((vector) => vector.some((component) => component !== 0), {
+    error: 'the zero vector has no direction: no memory is near it',
+  });
+
+/**
+ * One page of a read, and where it stopped: `next` is there exactly when more rows follow, and the same input with
+ * `after: next` reads them. The order of each read is total and its place is the key of the last row given, never a
+ * count of rows: a row written between two pages neither shifts nor hides another, and the pages hold once every row
+ * that was there at the first. `limit` is the size of a page: it bounds one answer, never what can be read.
+ */
+const pageOf = <Item extends z.ZodType, Place extends z.ZodType>(item: Item, place: Place) =>
+  z.strictObject({ items: z.array(item), next: place.optional() });
 
 /** Typed operations of the data component. There is no free-form SQL operation. */
 export const RunsCreateInputSchema = z.object({
@@ -36,17 +50,36 @@ export const RunsCompleteInputSchema = z.object({
   result: z.unknown(),
 });
 export const RunsGetInputSchema = z.object({ run_id: RunIdSchema });
-export const RunsEventsInputSchema = z.object({ run_id: RunIdSchema });
+/** The place of an event in its run: its number. */
+const EventPlaceSchema = z.number().int().nonnegative();
+/** The events of a run in order, a page at a time: a run holds as many as its worker reports. */
+export const RunsEventsInputSchema = z.strictObject({
+  run_id: RunIdSchema,
+  limit: z.number().int().min(1).max(1000).default(100),
+  after: EventPlaceSchema.optional(),
+});
 export const MemoryInsertInputSchema = z.object({
   content: z.string().min(1),
   tags: z.array(z.string()).default([]),
   embedding: EmbeddingSchema.optional(),
 });
-export const MemorySearchInputSchema = z.object({
+/** The place of a memory in a search by text, newest first: when it was stored, to the microsecond, then its id. */
+const MemoryTextPlaceSchema = z.strictObject({ at: z.iso.datetime({ precision: 6 }), id: z.uuid() });
+/** The place of a memory in a search by similarity, nearest first: its cosine distance, then its id. */
+const MemoryVectorPlaceSchema = z.strictObject({ distance: z.number(), id: z.uuid() });
+const MemorySearchFields = z.strictObject({
   query: z.string(),
   embedding: EmbeddingSchema.optional(),
   limit: z.number().int().min(1).max(50).default(5),
+  after: z.union([MemoryTextPlaceSchema, MemoryVectorPlaceSchema]).optional(),
 });
+export const MemorySearchInputSchema = MemorySearchFields.refine(
+  ({ embedding, after }) => after === undefined || 'distance' in after === (embedding !== undefined),
+  {
+    path: ['after'],
+    error: 'the place of a search by text does not continue one by similarity, nor the reverse',
+  },
+);
 
 /**
  * The layer a usage record measures (docs/design/platform-v3-srt.md, §2, Mesure du coût): `broker`, what passes through
@@ -60,10 +93,17 @@ export type UsageLayer = z.infer<typeof UsageLayerSchema>;
 export const UsageAppendInputSchema = UsageRecordSchema.extend({ layer: UsageLayerSchema });
 export type UsageAppendInput = z.infer<typeof UsageAppendInputSchema>;
 
-/** The sums of M2, per task, layer and model, for one task or all, bounded in rows like every read. */
+/** The place of a group of M2: its key. `model` is null for the answers that named none, which come first. */
+const UsagePlaceSchema = z.strictObject({
+  task: z.string(),
+  layer: UsageLayerSchema,
+  model: z.string().nullable(),
+});
+/** The sums of M2, per task, layer and model, for one task or all, a page at a time. */
 export const UsageAggregateInputSchema = z.strictObject({
   task: UsageRecordSchema.shape.task.optional(),
   limit: z.number().int().min(1).max(1000).default(100),
+  after: UsagePlaceSchema.optional(),
 });
 const Sum = z.number().int().nonnegative();
 /** One group of M2. `model` is absent for the answers that named none (an error before the model was known). */
@@ -150,11 +190,20 @@ export const StepArtifactRecordSchema = z.strictObject({
   step: z.string(),
   ...StepArtifactFields,
 });
-/** A Step as data keeps it: its reservation, its events in order, its artifacts by kind then name, with their bytes. */
+/**
+ * A Step as data keeps it: its reservation, its events in order, its artifacts by kind then name. The bytes of an
+ * artifact are read one artifact at a time (`steps.readArtifact`): a Step with a hundred of them is still one short
+ * answer.
+ */
 export const StepStateSchema = StepRecordSchema.extend({
   events: z.array(StepEventRecordSchema.omit({ run: true, step: true })),
-  artifacts: z.array(z.strictObject({ ...StepArtifactFields, bytes: z.base64() })),
+  artifacts: z.array(z.strictObject(StepArtifactFields)),
 });
+export const StepsReadArtifactInputSchema = StepKeySchema.extend({
+  kind: StepArtifactKindSchema,
+  name: StepNameSchema.optional(),
+});
+export const StepArtifactSchema = StepArtifactRecordSchema.extend({ bytes: z.base64() });
 
 /**
  * Every operation declares the tables it writes (`writes`) and the tables it reads (`reads`: those of its FROM and JOIN
@@ -174,7 +223,7 @@ export const DATA_OPS = {
   'runs.get': { input: RunsGetInputSchema, output: RunSchema, writes: [], reads: ['runs'] },
   'runs.events': {
     input: RunsEventsInputSchema,
-    output: z.array(RunEventSchema),
+    output: pageOf(RunEventSchema, EventPlaceSchema),
     writes: [],
     reads: ['runs', 'run_events'],
   },
@@ -186,7 +235,7 @@ export const DATA_OPS = {
   },
   'memory.search': {
     input: MemorySearchInputSchema,
-    output: z.array(MemoryItemSchema),
+    output: pageOf(MemoryItemSchema, z.union([MemoryTextPlaceSchema, MemoryVectorPlaceSchema])),
     writes: [],
     reads: ['memory.memories'],
   },
@@ -228,9 +277,15 @@ export const DATA_OPS = {
     writes: [],
     reads: ['steps', 'step_events', 'step_artifacts'],
   },
+  'steps.readArtifact': {
+    input: StepsReadArtifactInputSchema,
+    output: StepArtifactSchema,
+    writes: [],
+    reads: ['step_artifacts'],
+  },
   'usage.aggregate': {
     input: UsageAggregateInputSchema,
-    output: z.array(UsageAggregateRowSchema),
+    output: pageOf(UsageAggregateRowSchema, UsagePlaceSchema),
     writes: [],
     reads: ['usage_records'],
   },
@@ -251,8 +306,12 @@ export const INTERNAL_TOOLS = {
   memory_search: {
     owner: 'memory',
     op: 'memory.search',
-    description: 'Search stored memories by text.',
-    input: MemorySearchInputSchema.pick({ query: true, limit: true }),
+    description:
+      'Search stored memories by text, newest first. The answer is a page: `items`, and `next` when more follow; the ' +
+      'same call with `after` set to `next` reads them.',
+    input: MemorySearchFields.pick({ query: true, limit: true }).extend({
+      after: MemoryTextPlaceSchema.optional(),
+    }),
   },
   memory_insert: {
     owner: 'memory',

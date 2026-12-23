@@ -94,31 +94,39 @@ Then('the answer has no field {string}', function (field: string) {
   assert.equal(Object.hasOwn(scenario(this).answer as object, field), false);
 });
 
+/** The items of a page (a read by pages, docs/design/journal/427.md). */
+const itemsOf = (answer: unknown): unknown[] => (answer as { items: unknown[] }).items;
+
+Then('the answer items match:', function (expected: string) {
+  const data = scenario(this);
+  assertMatches(itemsOf(data.answer), json(data, expected));
+});
+
 Then('item {int} of the answer has no field {string}', function (index: number, field: string) {
-  const item = (scenario(this).answer as Record<string, unknown>[])[index];
+  const item = itemsOf(scenario(this).answer)[index] as Record<string, unknown> | undefined;
   assert.ok(item !== undefined, `no item ${index}`);
   assert.equal(Object.hasOwn(item, field), false, `item ${index} has ${field}`);
 });
 
 Then('the answer has {int} items', function (count: number) {
-  assert.equal((scenario(this).answer as unknown[]).length, count);
+  assert.equal(itemsOf(scenario(this).answer).length, count);
 });
 
 Then('item {int} of the answer matches {string}', function (index: number, expected: string) {
   const data = scenario(this);
-  assertMatches((data.answer as unknown[])[index], json(data, expected));
+  assertMatches(itemsOf(data.answer)[index], json(data, expected));
 });
 
 Then('the answer ids are {string}', function (ids: string) {
   const data = scenario(this);
   assert.deepEqual(
-    (data.answer as { id: string }[]).map((m) => m.id),
+    (itemsOf(data.answer) as { id: string }[]).map((m) => m.id),
     text(data, ids).split(', '),
   );
 });
 
 Then('the answer lists events {string}', function (events: string) {
-  const answer = scenario(this).answer as { seq: number; type: string }[];
+  const answer = itemsOf(scenario(this).answer) as { seq: number; type: string }[];
   assert.deepEqual(
     answer.map((e) => `${e.seq} ${e.type}`),
     events.split(', '),

@@ -48,15 +48,11 @@ Feature: the gateway runs the worker of an agent tool for its call, and relays i
       | a failure without its error  | {"status":"failed","data":null,"evidence":[],"cost":{"input_tokens":0,"output_tokens":0,"usd":0}}               | WORKER_FAILED         | the worker gave no message           | {"input_tokens":0,"output_tokens":0,"usd":0}     |
       | a question of no named cause | {"status":"needs_clarification","data":null,"evidence":[],"cost":{"input_tokens":0,"output_tokens":0,"usd":0},"error":{"code":"WHICH","message":"which?"}} | NEEDS_CLARIFICATION | which? | {"input_tokens":0,"output_tokens":0,"usd":0} |
 
-  Scenario Outline: evidence beyond its bound is rejected (decision 3): <count> evidence
-    Given the worker gives an output of <count> evidence
+  Scenario: an output of 1,000 evidence is a Result, and holds them all
+    Given the worker gives an output of 1000 evidence
     When the client calls "agent.recall" for "task-1" with '{"query":"q"}'
-    Then the call answers a Result "<status>" for "task-1"
-
-    Examples:
-      | count | status |
-      | 50    | ok     |
-      | 51    | failed |
+    Then the call answers a Result "ok" for "task-1"
+    And the Result holds 1000 evidence
 
   Scenario: a worker that ends without its output is a failed Result
     Given the worker ends without its output

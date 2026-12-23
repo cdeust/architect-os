@@ -5,7 +5,23 @@ import type { DataStore } from '../domain/ports.js';
 
 interface StoredMemory extends MemoryItem {
   embedding?: number[] | undefined;
+  /** When it was stored, to the microsecond as Postgres keeps it; this process reads milliseconds. */
+  at: string;
 }
+
+/** One page of rows already in order and already after the place asked for, as the SQL store gives it. */
+function pageOf<Row, Item, Place>(
+  rows: readonly Row[],
+  limit: number,
+  itemOf: (row: Row) => Item,
+  placeOf: (row: Row) => Place,
+): { items: Item[]; next?: Place } {
+  const given = rows.slice(0, limit);
+  const items = given.map(itemOf);
+  return rows.length > limit ? { items, next: placeOf(given.at(-1)!) } : { items };
+}
+
+const compare = <T extends string | number>(a: T, b: T): number => (a < b ? -1 : a > b ? 1 : 0);
 
 function cosine(a: number[], b: number[]): number {
   let dot = 0;
@@ -55,28 +71,52 @@ export class InMemoryDataStore implements DataStore {
       return { ...completed };
     },
     'runs.get': ({ run_id }) => ({ ...this.run(run_id) }),
-    'runs.events': ({ run_id }) => (this.eventLog.get(this.run(run_id).id) ?? []).map((e) => ({ ...e })),
+    'runs.events': ({ run_id, limit, after }) =>
+      pageOf(
+        (this.eventLog.get(this.run(run_id).id) ?? []).filter((e) => after === undefined || e.seq > after),
+        limit,
+        (e) => ({ ...e }),
+        (e) => e.seq,
+      ),
     'memory.insert': ({ content, tags, embedding }) => {
       const id = randomUUID();
-      this.memories.push({ id, content, tags, score: 0, embedding });
+      this.memories.push({ id, content, tags, score: 0, embedding, at: now().replace('Z', '000Z') });
       return { id };
     },
-    'memory.search': ({ query, embedding: wanted, limit }) => {
-      const needle = query.toLowerCase();
-      const scored: MemoryItem[] = [];
-      for (const { embedding, ...item } of this.memories) {
-        if (wanted !== undefined && embedding !== undefined)
-          scored.push({ ...item, score: cosine(wanted, embedding) });
-        else if (wanted === undefined && item.content.toLowerCase().includes(needle))
-          scored.push({ ...item, score: 1 });
+    'memory.search': ({ query, embedding: wanted, limit, after }) => {
+      const itemOf = ({ id, content, tags, score }: MemoryItem): MemoryItem => ({ id, content, tags, score });
+      if (wanted !== undefined) {
+        const place = after as { distance: number; id: string } | undefined;
+        const near = this.memories
+          .filter((memory) => memory.embedding !== undefined)
+          .map((memory) => ({ ...memory, distance: 1 - cosine(wanted, memory.embedding!) }))
+          .map((memory) => ({ ...memory, score: 1 - memory.distance }));
+        const order = (a: Near, b: Near) => compare(a.distance, b.distance) || compare(a.id, b.id);
+        return pageOf(
+          near.filter((memory) => place === undefined || order(memory, place) > 0).sort(order),
+          limit,
+          itemOf,
+          ({ distance, id }) => ({ distance, id }),
+        );
       }
-      return scored.sort((a, b) => b.score - a.score).slice(0, limit);
+      const place = after as { at: string; id: string } | undefined;
+      const needle = query.toLowerCase();
+      const newest = (a: Stored, b: Stored) => compare(b.at, a.at) || compare(b.id, a.id);
+      return pageOf(
+        this.memories
+          .filter((memory) => memory.content.toLowerCase().includes(needle))
+          .filter((memory) => place === undefined || newest(memory, place) > 0)
+          .sort(newest),
+        limit,
+        (memory) => itemOf({ ...memory, score: 1 }),
+        ({ at, id }) => ({ at, id }),
+      );
     },
     'usage.append': (record) => {
       this.usage.push({ ...record });
       return { id: randomUUID() };
     },
-    'usage.aggregate': ({ task, limit }) => {
+    'usage.aggregate': ({ task, limit, after }) => {
       const groups = new Map<string, UsageGroup>();
       for (const record of this.usage) {
         if (task !== undefined && record.task !== task) continue;
@@ -95,11 +135,14 @@ export class InMemoryDataStore implements DataStore {
         for (const field of TOKEN_FIELDS) group[field] += record[field] ?? 0;
         groups.set(key, group);
       }
-      return [...groups.values()]
-        .sort(
-          (a, b) => byteOrder(a.task, b.task) || byteOrder(a.layer, b.layer) || byteOrder(a.model, b.model),
-        )
-        .slice(0, limit);
+      const order = (a: GroupPlace, b: GroupPlace) =>
+        byteOrder(a.task, b.task) || byteOrder(a.layer, b.layer) || byteOrder(a.model, b.model);
+      return pageOf(
+        [...groups.values()].filter((group) => after === undefined || order(group, after) > 0).sort(order),
+        limit,
+        (group) => group,
+        (group) => ({ task: group.task, layer: group.layer, model: group.model ?? null }),
+      );
     },
     'tasks.open': ({ task, client, profile, deadline_at }) => {
       if (this.tasks.has(task)) throw new DataError('INVALID_OPERATION', 'tasks.open: invalid operation');
@@ -156,8 +199,15 @@ export class InMemoryDataStore implements DataStore {
         events: state.events.map((event) => ({ ...event })),
         artifacts: [...state.artifacts]
           .sort((a, b) => byteOrder(a.kind, b.kind) || byteOrder(a.name, b.name))
-          .map((artifact) => ({ ...artifact })),
+          .map(({ bytes: _bytes, ...record }) => record),
       };
+    },
+    'steps.readArtifact': ({ run, step, kind, name }) => {
+      const artifact = this.steps
+        .get(stepKey(run, step))
+        ?.artifacts.find((held) => held.kind === kind && held.name === name);
+      if (artifact === undefined) throw new DataError('NOT_FOUND', 'steps.readArtifact: no such record');
+      return { run, step, ...artifact };
     },
   };
 
@@ -207,17 +257,27 @@ type UsageGroup = Pick<DataOpInput<'usage.append'>, 'task' | 'layer' | 'model'> 
  * empty key; a present one is its UTF-8 bytes after the byte 1, so that it sorts after the absent one, an empty string
  * included, and bytewise among the others.
  */
-const sortKey = (value: string | undefined): Buffer =>
-  value === undefined ? Buffer.alloc(0) : Buffer.from(`\u0001${value}`);
+const sortKey = (value: string | null | undefined): Buffer =>
+  value === undefined || value === null ? Buffer.alloc(0) : Buffer.from(`\u0001${value}`);
 
-const byteOrder = (a: string | undefined, b: string | undefined): number =>
+const byteOrder = (a: string | null | undefined, b: string | null | undefined): number =>
   Buffer.compare(sortKey(a), sortKey(b));
+
+/** What orders the memories: by similarity, and by text. */
+type Near = Pick<StoredMemory, 'id'> & { distance: number };
+type Stored = Pick<StoredMemory, 'id' | 'at'>;
+/** What orders the groups of usage.aggregate. */
+interface GroupPlace {
+  task: string;
+  layer: string;
+  model?: string | null | undefined;
+}
 
 /** One key per Step of a run: the JSON of the pair, so that no run and step can make the key of another pair. */
 const stepKey = (run: string, step: string): string => JSON.stringify([run, step]);
 
 type StepState = import('@architect-os/contracts').DataOpOutput<'steps.get'>;
-type StoredArtifact = StepState['artifacts'][number];
+type StoredArtifact = StepState['artifacts'][number] & { bytes: string };
 type StoredStep = Omit<StepState, 'artifacts'> & { artifacts: StoredArtifact[] };
 
 /** A task of the registry (TaskRecordSchema of the contracts). */
