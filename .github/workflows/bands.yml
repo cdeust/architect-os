@@ -3,7 +3,8 @@
 #   1 sigma: one line in the log.
 #   2 sigma, or a drift rule: Claude diagnoses, read-only, and its intent waits in the queue of Maintain.
 #   3 sigma: the same, and the diagnosis may name one commit of that day. A script reverts it, and the delivery App
-#            opens a draft pull request into the review gate.
+#            opens a draft pull request into the review gate. When the failures of the gate begin at that commit and
+#            going back takes it away from users, they are sent back to the version before (release.yml, journal 422).
 # The job of the model holds no write permission and one secret, the token of the subscription (journal 420). No other
 # job runs a model. The budget is counted
 # from the runs of this file, by the names of the jobs `Diagnose` and `Hold`: rename them in detect.ts too.
@@ -187,6 +188,7 @@ jobs:
     outputs:
       intent: ${{ steps.hold.outputs.intent }}
       revert: ${{ steps.hold.outputs.revert }}
+      rollback: ${{ steps.hold.outputs.rollback }}
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -284,3 +286,19 @@ jobs:
       draft: true
     secrets:
       AOS_DELIVERY_APP_PRIVATE_KEY: ${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}
+
+  # Beside the revert, which waits for a review: users do not. The version before was already authorised by the owner.
+  # It reads the live version first, and does nothing when going back would not take the commit away.
+  rollback:
+    name: Go back to the version before
+    needs: hold
+    if: needs.hold.outputs.rollback != ''
+    permissions:
+      contents: write
+      deployments: write
+      actions: read
+    uses: ./.github/workflows/release.yml
+    with:
+      operation: rollback
+      environment: production
+      suspect: ${{ needs.hold.outputs.rollback }}

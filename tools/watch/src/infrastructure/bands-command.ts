@@ -146,7 +146,7 @@ export function holdJob(host: BandsHost, queue: Files, input: HoldInput, output:
     holding: { run: input.run, attempt: input.attempt, heldAt: host.clock().toISOString() },
     log: logOf(host),
   });
-  output({ intent: held.text, revert: held.revert ?? '' });
+  output({ intent: held.text, revert: held.revert ?? '', rollback: held.rollback ?? '' });
   return 0;
 }
 

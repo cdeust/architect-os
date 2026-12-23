@@ -33,7 +33,7 @@
     },
     {
       "id": "delivery",
-      "files": "^tools/(deliver|evidence|loop)/",
+      "files": "^tools/(deliver|evidence|loop|release)/",
       "everyDays": 28
     },
     {

@@ -1,0 +1,17 @@
+#!/bin/sh
+# Install a preview bundle as a user does on a clean machine, then prepare the example Plan with the Node it carries.
+# The runtime root is the one the job provisioned (tools/runtime/provision-hosted.sh).
+set -eu
+[ "$#" -eq 2 ] || { printf 'usage: sh scripts/try-preview-bundle /absolute/archive.tar.gz /absolute/empty-directory\n' >&2; exit 2; }
+/usr/bin/tar -xzf "$1" -C "$2"
+cd "$2"/architect-os-preview-*/
+export PATH=/usr/bin:/bin npm_config_audit=false npm_config_fund=false
+sh scripts/install-workstation
+case "$(./aos -- node -p 'process.execPath')" in
+  "$(pwd -P)/.aos-bundle/bin/node") ;;
+  *) printf 'try-preview-bundle: the bundle runs on another Node\n' >&2; exit 1 ;;
+esac
+./aos -- npm run --silent plan -- prepare \
+  docs/examples/first-plan/define.json docs/examples/first-plan/proposal.json \
+  docs/examples/first-plan/policy.json > result.json
+./aos -- node -e 'const v=require("./result.json"); if(v.status!=="pending"||v.manifest.step!=="update-docs")process.exit(1)'

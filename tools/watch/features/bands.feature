@@ -19,6 +19,11 @@ Feature: The detection of the bands, from the runs GitHub kept to the queue of M
       | {"event":"reading","day":"2026-03-30","kind":"measured","failed":4,"judged":5,"rate":0.8,"baselinePoints":29,"mean":0.0966,"deviation":0.1017,"distance":6.9162,"signals":["1-beyond-3-sigma","latest-beyond-2-sigma","latest-beyond-1-sigma"],"tier":"3sigma"} |
       | {"event":"breach","breach":"ci_test_failure_rate-2026-03-30-3sigma","tier":"3sigma","action":"propose","breachedAt":"2026-03-30T10:00:00Z"} |
 
+  Scenario: a history that opens on a refusal is read like any other
+    Given on "2026-02-28" the gate refused 1 of 5 commits
+    When "watch bands" runs
+    Then it exits 0 and it opened no breach
+
   Scenario: the detection of a past day is replayed as it was that day
     Given on "2026-03-30" the gate refused 4 of 5 commits
     When "watch bands --as-of 2026-03-30" runs
@@ -229,14 +234,22 @@ Feature: The detection of the bands, from the runs GitHub kept to the queue of M
   Scenario Outline: the revert of a diagnosis: <case>
     Given on "2026-03-30" the gate refused <refused> of 5 commits
     When the job "detect" runs, then "hold" with a diagnosis that names <commit>
-    Then the intent is held, and the revert is "<revert>"
+    Then the intent is held, the revert is "<revert>" and the rollback "<rollback>"
 
     Examples:
-      | case                             | refused | commit                | revert                      |
-      | none is named                    | 4       | no commit             | none                        |
-      | a commit of the day              | 4       | the refused commit    | accepted                    |
-      | a commit of another day          | 4       | another commit        | refused COMMIT_NOT_LISTED   |
-      | a tier that only diagnoses       | 2       | the refused commit    | refused TIER_ONLY_DIAGNOSES |
+      | case                             | refused | commit                      | revert                      | rollback                      |
+      | none is named                    | 4       | no commit                   | none                        | none                          |
+      | the commit the failures begin at | 4       | the refused commit          | accepted                    | accepted                      |
+      | a commit refused after another   | 4       | the refused commit after it | accepted                    | refused NOT_THE_FIRST_REFUSED |
+      | a commit the gate let through    | 4       | a commit let through        | accepted                    | refused NOT_THE_FIRST_REFUSED |
+      | a commit of another day          | 4       | another commit              | refused COMMIT_NOT_LISTED   | none                          |
+      | a tier that only diagnoses       | 2       | the refused commit          | refused TIER_ONLY_DIAGNOSES | none                          |
+
+  Scenario: bands without the rollback send the revert to the review gate alone
+    Given on "2026-03-30" the gate refused 4 of 5 commits
+    And the bands name no rollback
+    When the job "detect" runs, then "hold" with a diagnosis that names the refused commit
+    Then the job outputs the commit to revert, and no rollback
 
   Scenario Outline: an answer that is refused holds nothing: <answer>
     Given on "2026-03-30" the gate refused 4 of 5 commits

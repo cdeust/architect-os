@@ -33,6 +33,8 @@ Feature: GitHub workflows
       | pipeline-after-merge.yml   |
       | preview-bundle.yml         |
       | pull-request-delivery.yml  |
+      | release.yml                |
+      | release-try.yml            |
       | watch.yml                  |
 
   Scenario: the native lane preserves separate runner jobs and permissions
@@ -585,6 +587,8 @@ Feature: GitHub workflows
       | bands.yml         |
       | codebase-scan.yml |
       | codebase-scan-report.yml |
+      | release.yml       |
+      | release-try.yml   |
       | watch.yml         |
       | bench-sandbox.yml |
       | stage-delivery.yml |

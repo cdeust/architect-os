@@ -1,6 +1,6 @@
 # Preview bundle: macOS arm64 and Linux x86-64
 
-This is a release candidate path, not a published download. It packages the exact Node and npm already pinned by Architect OS. Install locked dependencies over HTTPS, then prepare the bundled example with the regular admitted Plan command. The bundle does not sign in, start a model or connect a target project. It is not a distribution for Git-based Gate, Step or Deliver.
+The [latest release](https://github.com/cdeust/architect-os/releases/latest) is the version users are sent to; until the owner authorises one, that page lists the candidates. `release.yml` publishes them ([journal 422](design/journal/422.md)). The bundle packages the exact Node and npm already pinned by Architect OS. Install locked dependencies over HTTPS, then prepare the bundled example with the regular admitted Plan command. The bundle does not sign in, start a model or connect a target project. It is not a distribution for Git-based Gate, Step or Deliver.
 
 ## Build a candidate
 
@@ -15,7 +15,7 @@ Use `linux-x64` for Ubuntu x86-64. The builder copies only committed source, che
 
 ## Verify and try
 
-Obtain the expected archive digest from an authenticated release record before extraction. The generated `.sha256` sidecar is for local testing; an untrusted archive and an untrusted checksum file do not authenticate one another. Compare the checksum, extract into a fresh directory, and from the extracted directory run:
+GitHub shows the SHA-256 digest it computed beside each file of a release: compare it with the archive before extraction. `sh scripts/fetch-preview-version <tag> linux-x64 /absolute/directory` does both. The generated `.sha256` sidecar is for local testing; an untrusted archive and an untrusted checksum file do not authenticate one another. Compare the checksum, extract into a fresh directory, and from the extracted directory run:
 
 ```sh
 sh scripts/install-workstation
@@ -29,4 +29,4 @@ If you configured a nondefault runtime, export the path printed by the installer
 
 To remove this candidate, delete the extracted program directory. The private runtime is separate; keep it if you want to preserve receipts and caches or reuse it with a later version. Update by verifying and extracting into a new directory rather than replacing installed files in place.
 
-Before a public release: verify both hosted smoke jobs and a comparable clean-workstation run for each supported target, publish an authenticated digest or signed provenance from a protected release workflow, and document the measured first-use path. No immutable release or official marketplace submission is made by this builder.
+A release is immutable: its tag and its files cannot change after it is published. `release-try.yml` installs each version on a clean machine of both systems before users are sent to it. This builder makes no official marketplace submission.

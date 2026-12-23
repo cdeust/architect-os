@@ -28,7 +28,12 @@ const series = (text: string): Point[] =>
       {
         day: dayAfter(FIRST, index),
         commits: Array.from({ length: judged }, () => commit),
-        failures: Array.from({ length: refused }, () => ({ ...commit, attempt: 1, completedAt: '' })),
+        failures: Array.from({ length: refused }, () => ({
+          ...commit,
+          attempt: 1,
+          completedAt: '',
+          first: false,
+        })),
       },
     ];
   });
@@ -132,7 +137,7 @@ Then('an attempt that ended in {string} is refused as {string}', (conclusion: st
 Then('the commits {string} make the points:', (text: string, table: DataTable) => {
   const commits = text.split(' ').map((entry) => {
     const [sha, day, result] = entry.split(':') as [string, string, string];
-    const failure = { run: '5', attempt: 1, sha, completedAt: `${day}T01:00:00Z` };
+    const failure = { run: '5', attempt: 1, sha, completedAt: `${day}T01:00:00Z`, first: true };
     return { sha, day, run: '5', ...(result === 'refused' ? { failure } : {}) };
   });
   assert.deepEqual(

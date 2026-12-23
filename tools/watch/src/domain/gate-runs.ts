@@ -105,6 +105,8 @@ export interface Failure {
   readonly attempt: number;
   readonly sha: string;
   readonly completedAt: string;
+  /** Whether the gate had let the commit before it through: the failures begin with this one. */
+  readonly first: boolean;
 }
 
 /** A commit the gate judged, by the run that judged it. */

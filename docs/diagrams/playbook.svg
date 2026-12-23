@@ -316,8 +316,8 @@ label = 19 mono
 </g>
 <g transform="translate(0 3822)">
 <!-- practice ci-cd -->
-<g id="practice-ci-cd" role="group" aria-label="CI/CD, p. 44-46: covered, 6 of 12 ready · 6 next · 1 n/a. Spec to local Git: branch delivered (deliver) · ready; The delivery gate (delivery-gate) · next; The delivery identity, from the target (delivery-identity) · ready; The host issues the delivery token (delivery-token) · next; Deploy and roll back (deploy-rollback) · n/a; A durable intent before the effect (durable-intent) · ready; The gate under the sandbox (gate-in-sandbox) · next; The gate signs its result from main (gate-signed) · next; The gate: changed-line mutation (gate) · ready; Sharded hosted CI (hosted-ci) · ready; The verdict, a required check (required-verdict) · ready; Delivery to any target, from a fork (target-delivery) · next; A sandboxed gate for a third-party tree (third-party-gate) · next">
-<title>CI/CD, p. 44-46: covered, 6 of 12 ready · 6 next · 1 n/a. Spec to local Git: branch delivered (deliver) · ready; The delivery gate (delivery-gate) · next; The delivery identity, from the target (delivery-identity) · ready; The host issues the delivery token (delivery-token) · next; Deploy and roll back (deploy-rollback) · n/a; A durable intent before the effect (durable-intent) · ready; The gate under the sandbox (gate-in-sandbox) · next; The gate signs its result from main (gate-signed) · next; The gate: changed-line mutation (gate) · ready; Sharded hosted CI (hosted-ci) · ready; The verdict, a required check (required-verdict) · ready; Delivery to any target, from a fork (target-delivery) · next; A sandboxed gate for a third-party tree (third-party-gate) · next</title>
+<g id="practice-ci-cd" role="group" aria-label="CI/CD, p. 44-46: covered, 7 of 13 ready · 6 next. Spec to local Git: branch delivered (deliver) · ready; The delivery gate (delivery-gate) · next; The delivery identity, from the target (delivery-identity) · ready; The host issues the delivery token (delivery-token) · next; Deploy and roll back (deploy-rollback) · ready; A durable intent before the effect (durable-intent) · ready; The gate under the sandbox (gate-in-sandbox) · next; The gate signs its result from main (gate-signed) · next; The gate: changed-line mutation (gate) · ready; Sharded hosted CI (hosted-ci) · ready; The verdict, a required check (required-verdict) · ready; Delivery to any target, from a fork (target-delivery) · next; A sandboxed gate for a third-party tree (third-party-gate) · next">
+<title>CI/CD, p. 44-46: covered, 7 of 13 ready · 6 next. Spec to local Git: branch delivered (deliver) · ready; The delivery gate (delivery-gate) · next; The delivery identity, from the target (delivery-identity) · ready; The host issues the delivery token (delivery-token) · next; Deploy and roll back (deploy-rollback) · ready; A durable intent before the effect (durable-intent) · ready; The gate under the sandbox (gate-in-sandbox) · next; The gate signs its result from main (gate-signed) · next; The gate: changed-line mutation (gate) · ready; Sharded hosted CI (hosted-ci) · ready; The verdict, a required check (required-verdict) · ready; Delivery to any target, from a fork (target-delivery) · next; A sandboxed gate for a third-party tree (third-party-gate) · next</title>
 <rect x="125" y="7" width="574" height="300" rx="22" fill="#e2ddd6"/>
 <rect x="122" y="0" width="574" height="300" rx="22" fill="#dce6dc" stroke="#dad5ce" stroke-width="1.5"/>
 <circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#0a693c" stroke-width="3.5"/>
@@ -336,14 +336,14 @@ label = 19 mono
 <rect x="234" y="170" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 <rect x="263" y="170" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 <rect x="292" y="170" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
-<rect x="321" y="170" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
+<rect x="321" y="170" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 <rect x="350" y="170" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 <rect x="379" y="170" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 <rect x="408" y="170" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 <rect x="437" y="170" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 <rect x="466" y="170" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
-<rect x="495" y="170" width="20" height="22" rx="5" fill="#84786f" stroke="#84786f" stroke-width="2"/>
-<text x="146" y="217" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">6 of 12 ready · 6 next · 1 n/a</text>
+<rect x="495" y="170" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
+<text x="146" y="217" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">7 of 13 ready · 6 next</text>
 <rect x="146" y="238" width="526" height="44" rx="10" fill="#ffffff"/>
 <text x="162" y="267" data-type-role="legend" font-size="20" font-weight="600" fill="#0a693c">No gap</text>
 </g>

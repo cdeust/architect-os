@@ -8,6 +8,7 @@ on:
       - aos
       - tools/runtime/**
       - scripts/build-preview-bundle
+      - scripts/try-preview-bundle
       - scripts/install-workstation
       - docs/examples/first-plan/**
       - tools/plan/**
@@ -41,26 +42,19 @@ jobs:
         run: |
           set -eu
           temp="$(mktemp -d)"
+          mkdir "$temp/program"
           sh scripts/build-preview-bundle "$AOS_TARGET" "$temp"
-          cd "$temp"
-          if [ -x /usr/bin/sha256sum ]; then
-            /usr/bin/sha256sum -c ./*.sha256
-          else
-            /usr/bin/shasum -a 256 -c ./*.sha256
-          fi
-          /usr/bin/tar -xzf ./*.tar.gz
-          cd architect-os-preview-*/
-          export PATH=/usr/bin:/bin
-          export npm_config_audit=false npm_config_fund=false
-          sh scripts/install-workstation
-          case "$(./aos -- node -p 'process.execPath')" in
-            "$(pwd -P)/.aos-bundle/bin/node") ;;
-            *) exit 1 ;;
-          esac
-          ./aos -- npm run --silent plan -- prepare \
-            docs/examples/first-plan/define.json docs/examples/first-plan/proposal.json \
-            docs/examples/first-plan/policy.json > result.json
-          ./aos -- node -e 'const v=require("./result.json"); if(v.status!=="pending"||v.manifest.step!=="update-docs")process.exit(1)'
+          (
+            cd "$temp"
+            if [ -x /usr/bin/sha256sum ]; then
+              /usr/bin/sha256sum -c ./*.sha256
+            else
+              /usr/bin/shasum -a 256 -c ./*.sha256
+            fi
+          )
+          # What release-try.yml does of a published version (docs/design/journal/422.md).
+          sh scripts/try-preview-bundle "$temp"/*.tar.gz "$temp/program"
+          cd "$temp"/program/architect-os-preview-*/
 
           # The installer must reject a changed bundled binary before creating even its default root.
           mkdir "$temp/home"

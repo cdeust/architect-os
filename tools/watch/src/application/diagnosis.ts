@@ -1,7 +1,15 @@
 // The alert handed to the diagnosis, and the intent its answer becomes (journal, §406). The answer is data: it is
 // checked, quoted in blocks GitHub reads as nothing, and left in the queue of Maintain for the owner's triage.
 import { textBlock } from '@architect-os/contracts';
-import { ANSWERS, type Answer, type AskingBand, type BandIntent, type Metric } from '../domain/bands.js';
+import {
+  ANSWERS,
+  ROLLBACK,
+  type Answer,
+  type AskingBand,
+  type BandIntent,
+  type Metric,
+  type Routes,
+} from '../domain/bands.js';
 import type { Breach } from '../domain/breach.js';
 import type { Commit, Failure } from '../domain/gate-runs.js';
 import { queuedIntent, type FormView, type QueuedText } from '../domain/maintain.js';
@@ -15,6 +23,8 @@ export interface Alert {
   readonly metric: string;
   readonly tier: '2sigma' | '3sigma';
   readonly action: AskingBand['action'];
+  /** Where a revert may go. A tier that only diagnoses has none. */
+  readonly routes: readonly [] | Routes;
   readonly breachedAt: string;
   readonly reading: Readonly<Record<string, unknown>>;
   readonly failures: readonly Omit<Failure, 'completedAt'>[];
@@ -22,16 +32,17 @@ export interface Alert {
   readonly commits: readonly Commit[];
 }
 
-export function alertOf({ metric }: Metric, { action }: AskingBand, breach: Breach): Alert {
+export function alertOf({ metric }: Metric, band: AskingBand, breach: Breach): Alert {
   const { point } = breach.reading;
   return {
     breach: breach.id,
     metric,
     tier: breach.tier,
-    action,
+    action: band.action,
+    routes: band.action === 'propose' ? band.routes : [],
     breachedAt: breachedAt(breach),
     reading: readingFacts(breach.reading),
-    failures: point.failures.map(({ run, attempt, sha }) => ({ run, attempt, sha })),
+    failures: point.failures.map(({ run, attempt, sha, first }) => ({ run, attempt, sha, first })),
     commits: point.commits,
   };
 }
@@ -101,6 +112,8 @@ export interface Held {
   readonly text: string;
   /** The commit to revert, when the tier may propose one and the diagnosis names one of the day. */
   readonly revert: string | undefined;
+  /** The same commit when the band names the rollback and the gate bears it out: `release.yml` weighs it next. */
+  readonly rollback: string | undefined;
 }
 
 /** Holds the intent, then says which revert may be proposed. A refused revert leaves the intent where it is. */
@@ -119,7 +132,8 @@ export function holdDiagnosis(run: HoldRun): Held {
   // What the owner's triage is recorded from, beside the intent (`npm run watch -- triage`).
   run.queue.write(`${alert.breach}.finding.json`, `${JSON.stringify(finding, null, 2)}\n`);
   log('finding', { ...finding, path });
-  return { path, text: written, revert: revertOf(alert, diagnosis, log) };
+  const revert = revertOf(alert, diagnosis, log);
+  return { path, text: written, revert, rollback: rollbackOf(alert, revert, log) };
 }
 
 function revertOf({ breach, action, commits }: Alert, { revert }: Diagnosis, log: Log): string | undefined {
@@ -132,4 +146,19 @@ function revertOf({ breach, action, commits }: Alert, { revert }: Diagnosis, log
         : 'COMMIT_NOT_LISTED';
   log('revert', { breach, ...(reason === undefined ? { accepted: revert } : { refused: reason }) });
   return reason === undefined ? revert : undefined;
+}
+
+/**
+ * Nobody reads the diagnosis before users are sent back, and a log can lie to a model. So its word is not enough: the
+ * gate itself must have refused the commit, right after it let the one before through.
+ */
+function rollbackOf(
+  { breach, routes, failures }: Alert,
+  revert: string | undefined,
+  log: Log,
+): string | undefined {
+  if (revert === undefined || routes[1] !== ROLLBACK) return undefined;
+  const proven = failures.some(({ sha, first }) => first && sha === revert);
+  log('rollback', { breach, ...(proven ? { accepted: revert } : { refused: 'NOT_THE_FIRST_REFUSED' }) });
+  return proven ? revert : undefined;
 }

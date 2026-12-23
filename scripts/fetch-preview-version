@@ -1,0 +1,20 @@
+#!/bin/sh
+# Download one published version as a user does, from its public address and without an account. The digest GitHub
+# computed when the file was sent authenticates it. Prints the path of the archive.
+set -eu
+umask 077
+fail() { printf 'fetch-preview-version: %s\n' "$1" >&2; exit 2; }
+[ "$#" -eq 3 ] || fail 'usage: sh scripts/fetch-preview-version <tag> darwin-arm64|linux-x64 /absolute/directory'
+case "$2" in darwin-arm64|linux-x64) ;; *) fail 'unsupported target' ;; esac
+case "$3" in /*) ;; *) fail 'use an absolute directory' ;; esac
+repository=cdeust/architect-os
+row=$(gh api "repos/$repository/releases/tags/$1" \
+  --jq ".assets[] | select(.name | endswith(\"-$2.tar.gz\")) | .name + \" \" + .digest")
+name=${row%% *}
+digest=${row##* }
+case "$row" in architect-os-preview-*" sha256:"*) ;; *) fail 'no archive for this target' ;; esac
+curl -q --proto '=https' --fail --silent --show-error --location --connect-timeout 20 --max-time 300 \
+  --output "$3/$name" "https://github.com/$repository/releases/download/$1/$name"
+if [ -x /usr/bin/sha256sum ]; then sum=$(/usr/bin/sha256sum < "$3/$name"); else sum=$(/usr/bin/shasum -a 256 < "$3/$name"); fi
+[ "sha256:${sum%% *}" = "$digest" ] || fail 'the archive is not the one that was published'
+printf '%s\n' "$3/$name"

@@ -8,7 +8,9 @@ interface Job {
   outputs?: Record<string, string>;
   secrets?: unknown;
 }
-const PULL_REQUEST_CALL = './.github/workflows/pull-request-delivery.yml';
+/** The return to the version before (docs/design/journal/422.md): never a deployment, and only from the commit named. */
+export const RELEASE_CALL = './.github/workflows/release.yml';
+export const PULL_REQUEST_CALL = './.github/workflows/pull-request-delivery.yml';
 /** A breach due a diagnosis, chosen by a count made in this very attempt of the run. */
 const DUE = "needs.detect.outputs.breach != '' && needs.detect.outputs.attempt == github.run_attempt";
 
@@ -26,7 +28,7 @@ export function checkBandsCaller(
   assert.deepEqual(Object.keys(events).sort(), ['schedule', 'workflow_dispatch']);
   assert.equal(events['workflow_dispatch'], null, 'a run by hand takes no input');
   const { detect, ...others } = jobs;
-  const { propose } = jobs;
+  const { propose, rollback } = jobs;
   assert.deepEqual(detect?.outputs?.['attempt'], '${{ github.run_attempt }}');
   assert.equal(detect?.if, main, 'the detection runs elsewhere than on main');
   assert.deepEqual(
@@ -36,8 +38,21 @@ export function checkBandsCaller(
       ['hold', ['detect', 'diagnose'], "needs.diagnose.result == 'success'"],
       ['revert', ['detect', 'hold'], "needs.hold.outputs.revert != ''"],
       ['propose', ['hold', 'revert'], "needs.revert.result == 'success'"],
+      ['rollback', ['hold'], "needs.hold.outputs.rollback != ''"],
     ],
   );
+  assert.deepEqual(rollback, {
+    name: 'Go back to the version before',
+    needs: 'hold',
+    if: "needs.hold.outputs.rollback != ''",
+    permissions: { contents: 'write', deployments: 'write', actions: 'read' },
+    uses: RELEASE_CALL,
+    with: {
+      operation: 'rollback',
+      environment: 'production',
+      suspect: '${{ needs.hold.outputs.rollback }}',
+    },
+  });
   assert.deepEqual(
     { ...propose },
     {
@@ -80,5 +95,9 @@ export const BANDS_BREAKS: Record<string, (yaml: string) => string> = {
   'that diagnoses without a breach': (yaml) => at(yaml, `    if: ${DUE}\n`, '    if: always()\n'),
   'whose diagnosis names another environment': (yaml) =>
     at(yaml, '    environment: claude-bot\n', '    environment: delivery\n'),
+  'that deploys what a diagnosis asks for': (yaml) =>
+    at(yaml, '      operation: rollback\n', '      operation: deploy\n'),
+  'that goes back whatever the live version holds': (yaml) =>
+    at(yaml, 'suspect: ${{ needs.hold.outputs.rollback }}', "suspect: ''"),
   'started by a push too': (yaml) => at(yaml, '\non:\n', '\non:\n  push:\n'),
 };

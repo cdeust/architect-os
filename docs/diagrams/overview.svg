@@ -416,9 +416,9 @@ label = 19 mono
 </g>
 </g>
 <g id="place-gate-deliver-3">
-<g id="chip-deploy-rollback" role="group" aria-label="Deploy and roll back · n/a">
-<title>Deploy and roll back · n/a</title>
-<rect x="236" y="188" width="20" height="22" rx="5" fill="#84786f" stroke="#84786f" stroke-width="2"/>
+<g id="chip-deploy-rollback" role="group" aria-label="Deploy and roll back · ready">
+<title>Deploy and roll back · ready</title>
+<rect x="236" y="188" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 </g>
 </g>
 <g id="place-gate-deliver-4">

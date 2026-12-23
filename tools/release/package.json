@@ -1,0 +1,12 @@
+{
+  "name": "@architect-os/release",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "Deploy, status and rollback of the preview bundle, one environment at a time (docs/design/journal/422.md).",
+  "dependencies": {
+    "@architect-os/sandbox": "0.1.0",
+    "zod": "4.6.7"
+  }
+}

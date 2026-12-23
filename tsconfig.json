@@ -44,6 +44,9 @@
       "path": "tools/plan"
     },
     {
+      "path": "tools/release"
+    },
+    {
       "path": "tools/runtime"
     },
     {

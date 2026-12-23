@@ -21,6 +21,7 @@ Feature: which forge token a subprocess of a Claude session in CI can see
     Every publisher and signer is a separate job without a model.
     Then in the files that run a model, the jobs that may write on the forge, and whether they run it, are exactly:
       | bands.yml                  | revert  | contents                     | no  |
+      | bands.yml                  | rollback | contents deployments        | no  |
       | claude-review.yml          | publish | pull-requests                | no  |
       | claude-review.yml          | attest  | attestations                 | no  |
       | claude-security-review.yml | publish | pull-requests                | no  |

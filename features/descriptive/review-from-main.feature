@@ -140,6 +140,8 @@ Feature: the Claude reviews run from the files of the default branch
       | bands.yml                  | that proposes a request ready to merge                  |
       | bands.yml                  | that proposes a title of the model                      |
       | bands.yml                  | that hands the delivery key to a job of its own         |
+      | bands.yml                  | that deploys what a diagnosis asks for                  |
+      | bands.yml                  | that goes back whatever the live version holds          |
       | bands.yml                  | that names the subscription token                       |
       | codebase-scan.yml          | started by a push too                                   |
       | codebase-scan.yml          | that scans another branch                               |

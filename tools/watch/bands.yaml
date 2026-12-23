@@ -7,6 +7,10 @@ rules: western_electric
 tiers:
   1sigma: { action: log }
   2sigma: { action: diagnose, tools: 'Read,Grep,Bash(gh run view *)' }
-  # The playbook adds the route runbook:rollback-deploy. Nothing is deployed from this repository, so there is nothing
-  # to roll back: a copy that names it is refused (BANDS_ROUTE_NOT_APPLICABLE) rather than given an empty runbook.
-  3sigma: { action: propose, tools: 'Read,Grep,Bash(gh run view *)', routes: [pull_request] }
+  # The rollback is .github/workflows/release.yml (docs/design/journal/422.md). It sends users back to a version the
+  # owner already authorised, and only when the failures begin at the commit the diagnosis names and going back takes it
+  # away from them.
+  3sigma:
+    action: propose
+    tools: 'Read,Grep,Bash(gh run view *)'
+    routes: [pull_request, 'runbook:rollback-deploy']

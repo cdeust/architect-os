@@ -16,7 +16,9 @@ import { isDeepStrictEqual } from 'node:util';
 import { basename, dirname, join } from 'node:path';
 import { parse, stringify } from 'yaml';
 import { z } from 'zod';
+import { PULL_REQUEST_CALL, RELEASE_CALL } from './bands-caller.js';
 import { Given, ROOT, Then, stored } from './helpers.js';
+import { RELEASE_TRY_CALL } from './release-rules.js';
 
 /**
  * Shape of a GitHub Actions workflow as far as the guards need it (docs.github.com, "Workflow syntax for GitHub
@@ -87,15 +89,17 @@ const GATE_LANE_CALL = './.github/workflows/gate-lane.yml';
  * The workflow each file may call, a closed list by file name: the jobs of the gate from its two entries, the lane
  * from those jobs. A file that is not named calls no workflow.
  */
-const CALLED: Record<string, string> = {
-  'intent-delivery.yml': './.github/workflows/stage-delivery.yml',
-  'gate.yml': GATE_RUN_CALL,
-  'gate-push.yml': GATE_RUN_CALL,
-  'gate-run.yml': GATE_LANE_CALL,
-  // The draft that reverts a commit (docs/design/journal/406.md).
-  'bands.yml': './.github/workflows/pull-request-delivery.yml',
+const CALLED: Record<string, readonly string[]> = {
+  'intent-delivery.yml': ['./.github/workflows/stage-delivery.yml'],
+  'gate.yml': [GATE_RUN_CALL],
+  'gate-push.yml': [GATE_RUN_CALL],
+  'gate-run.yml': [GATE_LANE_CALL],
+  // The draft that reverts a commit (docs/design/journal/406.md), and the return to the version before (journal 422).
+  'bands.yml': [PULL_REQUEST_CALL, RELEASE_CALL],
   // The confirmation and the publication of what a scan found (docs/design/journal/421.md).
-  'codebase-scan.yml': './.github/workflows/codebase-scan-report.yml',
+  'codebase-scan.yml': ['./.github/workflows/codebase-scan-report.yml'],
+  // The trial of a version on a clean machine, before a deployment and after a return (docs/design/journal/422.md).
+  'release.yml': [RELEASE_TRY_CALL],
 };
 
 export function workflow(text: string): Workflow {
@@ -115,9 +119,12 @@ function assertPinned(text: string, file: string): void {
     'deliver-build': './.github/workflows/build-delivery.yml',
   };
   for (const [id, { uses }] of Object.entries(workflow(text).jobs)) {
-    const allowed = file === 'loop-stage.yml' ? loop[id] : CALLED[file];
-    if (uses !== undefined)
-      assert.equal(uses, allowed, `a job of ${file} calls a workflow outside the closed list: ${uses}`);
+    const allowed: readonly (string | undefined)[] =
+      file === 'loop-stage.yml' ? [loop[id]] : (CALLED[file] ?? []);
+    assert.ok(
+      uses === undefined || allowed.includes(uses),
+      `a job of ${file} calls a workflow outside the closed list: ${uses}`,
+    );
   }
 }
 
@@ -1554,15 +1561,19 @@ const TREELESS: Record<string, string[]> = {
   'gate-push.yml': ['gate-linux', 'gate-macos'],
   'gate-run.yml': ['sign'],
   'stage-delivery.yml': ['publish'],
+  // One publishes the archives of the job before it, the other waits for the owner (docs/design/journal/422.md).
+  'release.yml': ['publish', 'authorise'],
 };
 /**
- * The jobs that check out a tree to read it, for a model or for a script of the standard library of Python, and run no
- * command of a package: a closed list too.
+ * The jobs that check out a tree to read it, for a model, for a script of the standard library of Python or for one of
+ * the shell that packs or installs a version with the Node it carries, and run no command of a package: a closed list too.
  */
 const READ_ONLY: Record<string, string[]> = {
   'bands.yml': ['diagnose'],
   'codebase-scan.yml': ['scan'],
   'codebase-scan-report.yml': ['validate', 'publish'],
+  'release.yml': ['build'],
+  'release-try.yml': ['install'],
 };
 const PACKAGE_COMMAND = /(?:^|[\s;&|])(?:npm|npx|node)(?=\s)/m;
 

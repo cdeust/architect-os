@@ -68,7 +68,12 @@ async function judgedCommits({ ci, metric, log }: DetectRun, from: string, to: s
       else if (judgement.kind === 'passed') judged.set(run.sha, commit);
       else {
         const { attempt, completedAt } = judgement;
-        judged.set(run.sha, { ...commit, failure: { run: run.id, attempt, sha: run.sha, completedAt } });
+        const before = [...judged.values()].at(-1);
+        const first = before !== undefined && before.failure === undefined;
+        judged.set(run.sha, {
+          ...commit,
+          failure: { run: run.id, attempt, sha: run.sha, completedAt, first },
+        });
       }
     }
   }
