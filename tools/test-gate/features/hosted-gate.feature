@@ -41,6 +41,14 @@ Feature: The hosted gate judges every mutant of a change in jobs of about the sa
         | of   | mutator        | status | killed by              |
         | flag | BooleanLiteral | Killed | features/f200.feature:102 |
 
+    Scenario: a mutant its first look detected leaves nothing to the rest, however long the suite
+      Given a change whose one mutant runs at load, seen by "features/f1.feature:3" alone in a suite of 1000 scenarios
+      When the jobs of the hosted gate run up to the units
+      Then the jobs of the hosted gate said:
+        | command | said                                      |
+        | lane 1  | premier regard, lot 1 : 1 mutant(s) sur 1 |
+        | units   | restes : 0 mutant(s) en 1 lot(s)          |
+
     Scenario: an equivalence is a claim about the whole suite, and the whole suite answers for it
       Given a change that declares its one mutant equivalent, with "équivalent: aucun lecteur", seen by ""
       When every job of the hosted gate runs

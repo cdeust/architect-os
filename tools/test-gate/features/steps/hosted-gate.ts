@@ -79,6 +79,14 @@ Given(
   },
 );
 
+Given(
+  'a change whose one mutant runs at load, seen by {string} alone in a suite of {int} scenarios',
+  function (scenario: string, count: number) {
+    const files = [{ path: 'modules/m/src/m.mjs', functions: [], atLoad: { seenBy: [scenario] } }];
+    open(this, { files, scenarios: suiteOf(count), ...MEASURED });
+  },
+);
+
 Given('a change whose functions are:', function (table: DataTable) {
   const listed = (list: string) => (list === '' ? [] : list.split(', '));
   const functions = table.hashes().map((row): ModelFunction => ({
