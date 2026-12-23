@@ -119,7 +119,7 @@ Réponse (`in/<id>.answer.json`), objet strict :
 ```
 
 - Une affirmation a au moins une source. `claims` et `not_found` ne sont pas vides tous les deux : « aucune publication ne l'établit » est une réponse valide, et elle se vérifie comme les autres.
-- `text` est le nom d'un fichier de `in/` : `^[A-Za-z0-9._-]{1,120}\.txt$`, fichier ordinaire (ni lien symbolique ni lien physique), de la taille d’un texte de Node au plus (`buffer.constants.MAX_STRING_LENGTH`, 512 Mio).
+- `text` est le nom d'un fichier de `in/` : `^[A-Za-z0-9._-]{1,120}\.txt$`, fichier ordinaire (ni lien symbolique ni lien physique), que l’hôte peut tenir. Ce que l’hôte tient suit sa mémoire (`tools/evidence/src/infrastructure/room.ts`) : pour un texte, le tiers de la mémoire libre ; pour une réponse, le soixante-quatrième du tas de V8, que l’opérateur règle par `--max-old-space-size` ; jamais plus qu’un texte de Node (`buffer.constants.MAX_STRING_LENGTH`, 512 Mio).
 
 Le schéma JSON de la réponse (`answer.schema.json`, dans le skill) est généré du contrat zod ; un scénario compare les deux.
 
@@ -136,14 +136,16 @@ Pour chaque source, dans cet ordre ; tous les refus d'une réponse sont rendus e
 | `ANSWER_INVALID` | la réponse ne respecte pas le contrat, ou n'est pas du JSON | contrat zod strict |
 | `ANSWER_ID_MISMATCH` | l'identifiant du corps n'est pas celui du fichier | comparaison |
 | `QUESTION_UNKNOWN` | aucune question de cet identifiant au registre | registre |
-| `DOI_UNKNOWN` | le DOI n'existe pas | `GET https://doi.org/<doi>`, `Accept: application/vnd.citationstyles.csl+json`, réponse 404 |
+| `DOI_UNKNOWN` | le DOI n'existe pas | `GET https://doi.org/<doi>`, `Accept: application/vnd.citationstyles.csl+json`, réponse 404 ; ou un segment `.` ou `..`, qui demanderait la fiche d’un autre DOI : rien n’est alors demandé |
 | `TITLE_MISMATCH` | le DOI désigne un autre article | titre du registre contre titre de la réponse, normalisés |
 | `RETRACTED` | l'article est rétracté | `updated-by` du registre contient une entrée de type `retraction` |
-| `SOURCE_TEXT_MISSING` | le fichier source est absent, n'est pas un fichier ordinaire à un seul lien ou dépasse ce qu’un texte de Node peut tenir | `fstat` sur le descripteur ouvert sans suivre de lien |
+| `SOURCE_TEXT_MISSING` | le fichier source est absent, n'est pas un fichier ordinaire à un seul lien ou dépasse ce que l’hôte peut tenir | `fstat` sur le descripteur ouvert sans suivre de lien |
 | `TEXT_NOT_OF_DOI` | le texte fourni ne contient pas le titre du registre | recherche normalisée |
 | `QUOTE_ABSENT` | le passage n'est pas dans le texte fourni | recherche après normalisation des blancs |
 
-Normalisations. Titre : balises retirées, NFKC, minuscules, lettres et chiffres seuls. Passage et texte : NFKC, suites de blancs réduites à une espace, casse conservée.
+Normalisations. Titre : balises retirées, NFKC, minuscules (le sigma final et l’autre n’en font qu’un), lettres et chiffres seuls. Passage et texte : NFKC, suites de blancs réduites à une espace, casse conservée. Un texte est lu une fois par réponse, quel que soit le nombre de ses citations, et normalisé par morceaux de 64 Kio : sa taille ne pèse pas sur le tas.
+
+Une liste fausse d’un bout à l’autre donne une ligne par sorte d’erreur, avec le rang de la première et le compte des autres.
 
 Registre injoignable (réseau, délai de 20 s, statut autre que 200 ou 404, corps interrompu, plus grand qu’un texte de Node ou sans titre) : la réponse n'est ni vérifiée ni refusée, elle est **différée** et reprise à la passe suivante.
 
@@ -172,7 +174,7 @@ D'où le choix de `doi.org` plutôt que de l'API de Crossref : une seule adresse
 | Divulgation, falsification | lien posé dans le guichet vers un fichier ou un dossier de l'hôte | `out` et `in` plats ; lecture par descripteur sans suivre de lien, fichier ordinaire à un seul lien ; écriture par fichier temporaire exclusif puis renommage (§3) |
 | Divulgation | donnée personnelle envoyée au registre | la requête ne porte que le DOI et un nom de client générique, aucune adresse |
 | Injection | un article contient des instructions, qui finissent dans une consigne | la fiche est bornée (affirmation et passage de 600 caractères), le passage est une citation prouvée, et le prompt du builder traite le contenu reçu comme une donnée |
-| Déni de service | réponse, texte ou réponse du registre énormes | affirmation et passage de 600 caractères, fichier et réponse du registre bornés par ce que Node tient dans un texte (512 Mio), délai de 20 s |
+| Déni de service | réponse, texte ou réponse du registre énormes | affirmation et passage de 600 caractères, fichier borné par la mémoire de l’hôte, réponse du registre par ce que Node tient dans un texte (512 Mio) et par un délai de 20 s ; un fichier trop grand refuse sa réponse, et les autres sont jugées |
 | Élévation | le vérificateur, hors srt, lit des fichiers non fiables | aucun code exécuté, aucun processus lancé, JSON validé par contrat ; sous srt à l'étape S.4 |
 
 ## 7. Commande

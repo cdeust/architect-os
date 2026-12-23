@@ -1,4 +1,3 @@
-import { constants as bufferConstants } from 'node:buffer';
 import { randomBytes } from 'node:crypto';
 import {
   closeSync,
@@ -25,6 +24,7 @@ import {
   type Verified,
 } from '../domain/contract.js';
 import { PUBLISHED_NAME, type Store } from '../domain/ports.js';
+import type { Room } from './room.js';
 
 // Layout of docs/design/evidence-desk.md §3. The ledger is the host's and is authoritative; `out` and `in` are Science's
 // to tamper with: every access to them is by a descriptor opened without following a link.
@@ -84,15 +84,13 @@ function checkFolder(folder: string, uid: number): Refusal | undefined {
 
 /**
  * The ledger and its three folders, the desk and its two, each checked in turn; the first refusal names its folder.
- * `longest` is the size of the largest file read: what Node holds in one text (`buffer.constants.MAX_STRING_LENGTH`,
- * https://nodejs.org/api/buffer.html#bufferconstantsmax_string_length).
  */
 export function openFsStore(
   ledger: string,
   desk: string,
   uid: number,
   constants: OpenConstants,
-  longest = bufferConstants.MAX_STRING_LENGTH,
+  room: Room,
 ): Opened {
   const { O_NOFOLLOW, O_NONBLOCK } = constants;
   if (O_NOFOLLOW === undefined) {
@@ -115,7 +113,7 @@ export function openFsStore(
       ),
     };
   }
-  const store = new FsStore(ledger, desk, { ...constants, O_NOFOLLOW, O_NONBLOCK }, longest);
+  const store = new FsStore(ledger, desk, { ...constants, O_NOFOLLOW, O_NONBLOCK }, room);
   for (const folder of [
     ledger,
     store.asked,
@@ -152,7 +150,7 @@ export class FsStore implements Store {
     ledger: string,
     desk: string,
     private readonly flags: Flags,
-    private readonly longest: number,
+    private readonly room: Room,
   ) {
     this.asked = join(ledger, 'asked');
     this.verifiedDir = join(ledger, 'verified');
@@ -179,7 +177,7 @@ export class FsStore implements Store {
     return this.read(this.in, id, '.answer.json');
   }
   sourceText(name: string): string | undefined {
-    return SOURCE_TEXT_NAME.test(name) ? this.readFile(join(this.in, name)) : undefined;
+    return SOURCE_TEXT_NAME.test(name) ? this.readFile(join(this.in, name), this.room.text()) : undefined;
   }
   rejection(id: string): Rejection | undefined {
     return parseRejection(this.read(this.out, id, '.rejected.json'));
@@ -212,15 +210,15 @@ export class FsStore implements Store {
   }
 
   private read(folder: string, id: string, suffix: string): string | undefined {
-    return IDENTIFIER.test(id) ? this.readFile(join(folder, `${id}${suffix}`)) : undefined;
+    return IDENTIFIER.test(id) ? this.readFile(join(folder, `${id}${suffix}`), this.room.json()) : undefined;
   }
 
   /**
    * Opened without following a link and without blocking (a FIFO opens at once), then judged on the descriptor itself:
    * never a check by path followed by a read. The read holds the size of the `fstat`, whatever the file grows to after
-   * it; a file larger than `longest` is absent.
+   * it; a file larger than `longest`, or whose memory the host refuses, is absent.
    */
-  private readFile(file: string): string | undefined {
+  private readFile(file: string, longest: number): string | undefined {
     let descriptor: number;
     try {
       descriptor = openSync(file, this.flags.O_RDONLY | this.flags.O_NOFOLLOW | this.flags.O_NONBLOCK);
@@ -229,10 +227,14 @@ export class FsStore implements Store {
     }
     try {
       const stat = fstatSync(descriptor);
-      if (!stat.isFile() || stat.nlink !== 1 || stat.size > this.longest) return undefined;
+      if (!stat.isFile() || stat.nlink !== 1 || stat.size > longest) return undefined;
       // One read: of a regular file it gives the bytes asked for or all that remain, and never more than the buffer.
       const buffer = Buffer.alloc(stat.size);
       return buffer.toString('utf8', 0, readSync(descriptor, buffer, 0, buffer.length, null));
+    } catch (error) {
+      // `Buffer.alloc` says so of the bytes it cannot have; an error of the disk is no property of the file.
+      if (error instanceof RangeError) return undefined;
+      throw error;
     } finally {
       closeSync(descriptor);
     }

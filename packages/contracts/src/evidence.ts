@@ -40,23 +40,30 @@ export const EvidenceQuestionSchema = z.strictObject({
 });
 export type EvidenceQuestion = z.infer<typeof EvidenceQuestionSchema>;
 
-const SourceSchema = z.strictObject({
+export const EvidenceSourceSchema = z.strictObject({
   doi,
   title: z.string().min(1),
   quote,
   text: z.string().regex(EVIDENCE_TEXT_NAME),
 });
-export type EvidenceSource = z.infer<typeof SourceSchema>;
+export type EvidenceSource = z.infer<typeof EvidenceSourceSchema>;
 
-export const EvidenceAnswerSchema = z
-  .strictObject({
-    id: identifier,
-    claims: z.array(z.strictObject({ statement, sources: z.array(SourceSchema).min(1) })),
-    not_found: z.array(z.string().min(1)),
-  })
-  .refine((answer) => answer.claims.length + answer.not_found.length > 0, {
-    message: 'claims and not_found are both empty',
-  });
+const claimOf = <Source extends z.ZodType>(source: Source) =>
+  z.strictObject({ statement, sources: z.array(source).min(1) });
+
+export const EvidenceNotFoundSchema = z.string().min(1);
+
+const answerOf = <Claim extends z.ZodType, Missing extends z.ZodType>(claim: Claim, missing: Missing) =>
+  z
+    .strictObject({ id: identifier, claims: z.array(claim), not_found: z.array(missing) })
+    .refine((answer) => answer.claims.length + answer.not_found.length > 0, {
+      message: 'claims and not_found are both empty',
+    });
+
+export const EvidenceAnswerSchema = answerOf(claimOf(EvidenceSourceSchema), EvidenceNotFoundSchema);
+/** An answer apart from the elements of its two lists, and a claim apart from its sources, to parse those one by one. */
+export const EvidenceAnswerAloneSchema = answerOf(z.unknown(), z.unknown());
+export const EvidenceClaimAloneSchema = claimOf(z.unknown());
 export type EvidenceAnswer = z.infer<typeof EvidenceAnswerSchema>;
 
 export const EvidenceVerifiedSchema = z.strictObject({

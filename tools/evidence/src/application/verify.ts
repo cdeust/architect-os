@@ -1,5 +1,12 @@
-import { checkSource } from '../domain/check.js';
-import { parseAnswer, type Answer, type Parsed, type Rejection, type Verified } from '../domain/contract.js';
+import { checkSource, readText } from '../domain/check.js';
+import {
+  parseAnswer,
+  type Answer,
+  type Parsed,
+  type Rejection,
+  type Source,
+  type Verified,
+} from '../domain/contract.js';
 import type { Clock, Lookup, Registry, Store } from '../domain/ports.js';
 
 export interface VerifyDependencies {
@@ -54,12 +61,23 @@ export async function verify(deps: VerifyDependencies): Promise<VerifyReport> {
   for (const id of answered.filter((answerId) => !alreadyVerified.has(answerId))) {
     const raw = store.answer(id);
     const parsed: Parsed<Answer> = raw === undefined ? { ok: false, issues: MISSING } : parseAnswer(raw);
-    // The texts an answer cites belong to its fingerprint: a rejection repaired by replacing a text alone, the answer
-    // untouched, is looked at again.
-    const cited = parsed.ok
-      ? parsed.value.claims.flatMap((claim) => claim.sources).map(({ text }) => store.sourceText(text))
-      : [];
-    const fingerprint = sha256([raw ?? '', ...cited.map((text) => sha256(text ?? ''))].join('\n'));
+    const sources = parsed.ok ? parsed.value.claims.flatMap((claim) => claim.sources) : [];
+    // Each text is read once, whatever the number of its sources. It belongs to the fingerprint of the answer: a
+    // rejection repaired by replacing a text alone, the answer untouched, is looked at again.
+    const citing = new Map<string, Source[]>();
+    for (const source of sources) {
+      const group = citing.get(source.text);
+      if (group === undefined) citing.set(source.text, [source]);
+      else group.push(source);
+    }
+    const texts = new Map(
+      [...citing.keys()].map((name) => {
+        const text = store.sourceText(name);
+        return [name, { text, hash: sha256(text ?? '') }];
+      }),
+    );
+    const textOf = (name: string) => texts.get(name) as { text: string | undefined; hash: string };
+    const fingerprint = sha256([raw ?? '', ...sources.map(({ text }) => textOf(text).hash)].join('\n'));
     if (store.rejection(id)?.answer_sha256 === fingerprint) {
       rejected.push(id);
       continue;
@@ -79,7 +97,6 @@ export async function verify(deps: VerifyDependencies): Promise<VerifyReport> {
     }
 
     const { claims, not_found } = parsed.value;
-    const sources = claims.flatMap((claim) => claim.sources);
     for (const { doi } of sources) {
       if (!lookups.has(doi)) lookups.set(doi, await registry.lookup(doi));
     }
@@ -89,7 +106,16 @@ export async function verify(deps: VerifyDependencies): Promise<VerifyReport> {
       continue;
     }
 
-    const texts = cited.values();
+    const held = new Map(
+      [...citing].map(([name, group]) => {
+        const titles = group
+          .map(({ doi }) => lookupOf(doi))
+          .flatMap((it) => (it.kind === 'found' ? it.title : []));
+        const { text } = textOf(name);
+        const quotes = group.map(({ quote }) => quote);
+        return [name, text === undefined ? undefined : readText(text, titles, quotes)];
+      }),
+    );
     const checked = claims.map((claim, claimRank) => ({
       statement: claim.statement,
       sources: claim.sources.map((source, sourceRank) => ({
@@ -97,12 +123,11 @@ export async function verify(deps: VerifyDependencies): Promise<VerifyReport> {
         claimRank,
         sourceRank,
         lookup: lookupOf(source.doi) as Reachable,
-        text: texts.next().value,
       })),
     }));
     const flat = checked.flatMap((claim) => claim.sources);
-    const reasons: Reasons = flat.flatMap(({ source, claimRank, sourceRank, lookup, text }) =>
-      checkSource(source, lookup, text).map(({ code, detail }) => ({
+    const reasons: Reasons = flat.flatMap(({ source, claimRank, sourceRank, lookup }) =>
+      checkSource(source, lookup, held.get(source.text)).map(({ code, detail }) => ({
         code,
         claim: claimRank,
         source: sourceRank,
@@ -123,11 +148,11 @@ export async function verify(deps: VerifyDependencies): Promise<VerifyReport> {
       level: 'quote_in_supplied_text',
       claims: checked.map((claim) => ({
         statement: claim.statement,
-        sources: claim.sources.map(({ source, lookup, text }) => {
+        sources: claim.sources.map(({ source, lookup }) => {
           const { title, year } = lookup as Found;
-          const sha = sha256(text as string);
-          proofs.set(sha, text as string);
-          return { doi: source.doi, title, year, quote: source.quote, text_sha256: sha };
+          const { text, hash } = textOf(source.text);
+          proofs.set(hash, text as string);
+          return { doi: source.doi, title, year, quote: source.quote, text_sha256: hash };
         }),
       })),
       not_found,

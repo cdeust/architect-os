@@ -10,6 +10,7 @@ import {
   readdirSync,
   statSync,
   symlinkSync,
+  truncateSync,
   writeFileSync,
 } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
@@ -19,7 +20,8 @@ import {
   type OpenConstants,
   type Opened,
 } from '../../src/infrastructure/fs-store.js';
-import { Given, Then, When, type EvidenceWorld } from './support.js';
+import { Given, ROOM, Then, When, type EvidenceWorld } from './support.js';
+import { roomOf, type Room } from '../../src/infrastructure/room.js';
 import { questionOf, rejectionOf, throwawayRoot } from './store.js';
 
 const MEBIBYTE = 1024 * 1024;
@@ -42,9 +44,9 @@ const mode = (path: string): string => (statSync(path).mode & 0o777).toString(8)
 const json = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
 const inDesk = (world: EvidenceWorld, name: string): string => join(scene(world).desk, name);
 const outside = (world: EvidenceWorld): string => join(scene(world).root, 'outside.txt');
-const open = (world: EvidenceWorld, uid: number, flags: OpenConstants, longest?: number): void => {
+const open = (world: EvidenceWorld, uid: number, flags: OpenConstants, room = ROOM): void => {
   const current = scene(world);
-  current.opened = openFsStore(current.ledger, current.desk, uid, flags, longest);
+  current.opened = openFsStore(current.ledger, current.desk, uid, flags, room);
 };
 
 Given('a throwaway evidence root', function () {
@@ -108,8 +110,47 @@ When('the evidence file store is opened', function () {
   open(this, scene(this).uid, constants);
 });
 
-When('the evidence file store is opened, for texts of {int} bytes at most', function (longest: number) {
-  open(this, scene(this).uid, constants, longest);
+const roomFor = (text: number, json: number): Room => ({ text: () => text, json: () => json });
+
+When('the evidence file store is opened, with room for files of {int} bytes', function (size: number) {
+  open(this, scene(this).uid, constants, roomFor(size, size));
+});
+
+When(
+  'the evidence file store is opened, with room for a text of {int} bytes and an answer of {int}',
+  function (text: number, answer: number) {
+    open(this, scene(this).uid, constants, roomFor(text, answer));
+  },
+);
+
+When('the evidence file store is opened, with room for files of any size', function () {
+  open(this, scene(this).uid, constants, roomFor(Infinity, Infinity));
+});
+
+When('the evidence file store is opened with flags that let it read nothing', function () {
+  open(this, scene(this).uid, { ...constants, O_RDONLY: constants.O_WRONLY });
+});
+
+/** A file with a size and no content: a hole of the file system. */
+Given('Science has made {string} in the desk a file of 8 TiB', function (name: string) {
+  writeFileSync(inDesk(this, name), '');
+  truncateSync(inDesk(this, name), 2 ** 43);
+});
+
+Then('the evidence file store reads the source {string} with the error {string}', function (name, code) {
+  assert.throws(() => storeOf(this).sourceText(name as string), { code });
+});
+
+When(
+  'the room of a process with {int} bytes free and a heap of {int} bytes is taken',
+  function (free: number, heap: number) {
+    const room = roomOf(() => free, heap);
+    this.state['room'] = { text: room.text(), json: room.json() };
+  },
+);
+
+Then('the evidence room is {int} bytes for a text and {int} for an answer', function (text, json) {
+  assert.deepEqual(this.state['room'], { text, json });
 });
 
 When('the evidence file store is opened again', function () {

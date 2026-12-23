@@ -100,8 +100,8 @@ Given(
 );
 
 Given(
-  'the evidence fetch answers {string} with a body that breaks with {string}',
-  function (doi: string, message: string) {
+  'the evidence fetch answers {string} with status {int} and a body that breaks with {string}',
+  function (doi: string, status: number, message: string) {
     scene(this.state).fake.answer(
       `https://doi.org/${doi}`,
       () =>
@@ -112,7 +112,7 @@ Given(
               controller.error(new Error(message));
             },
           }),
-          { status: 200 },
+          { status },
         ),
     );
   },
@@ -151,6 +151,29 @@ Given(
     );
   },
 );
+
+Given(
+  'the evidence fetch answers {string} with status {int} and a body that never ends',
+  function (doi: string, status: number) {
+    const body = new ReadableStream<Uint8Array>({
+      pull: (controller) => controller.enqueue(new Uint8Array(1024)),
+      cancel: () => void (this.state['cancelled'] = true),
+    });
+    scene(this.state).fake.answer(`https://doi.org/${doi}`, () => new Response(body, { status }));
+  },
+);
+
+Given('the evidence fetch answers {string} with status 404 and no body', function (doi: string) {
+  scene(this.state).fake.answer(`https://doi.org/${doi}`, () => new Response(null, { status: 404 }));
+});
+
+Then('the evidence fetch had its body cancelled', function () {
+  assert.equal(this.state['cancelled'], true);
+});
+
+Then('the evidence fetch received no request', function () {
+  assert.deepEqual(scene(this.state).fake.calls, []);
+});
 
 Given('the evidence fetch fails for {string} with {string}', function (doi: string, message: string) {
   scene(this.state).fake.answer(`https://doi.org/${doi}`, () => {

@@ -207,5 +207,5 @@ Feature: npm run evidence, the command (fake process, the real file store over a
     Scenario: the dependencies of a process
       When I build the evidence dependencies of a fake process with the arguments "node cli.ts verify /a /b"
       Then the evidence dependencies hold the arguments "verify /a /b", the working directory and the user of that process
-      And the evidence dependencies read standard input, write to the streams of that process and use the clock, fetch and fs constants of node
+      And the evidence dependencies read standard input, write to the streams of that process and use the clock, fetch, fs constants and memory of node
       And the evidence dependencies hold the skill folder "tools/evidence/skill/" of this repository

@@ -86,6 +86,29 @@ Feature: Verifying the answers of the desk
     And the registry was asked for "10.1234/a,10.1234/b"
     And the registry never had two lookups in flight
 
+  Scenario: a text that several sources of an answer cite is read once, and each source is judged on it
+    Given the question "a" is in the ledger
+    And the registry knows "10.1234/a" as "Title A" of 2020
+    And the registry knows "10.1234/b" as "Title B" of 2021
+    And the desk holds a text "a.txt" that names "Title A" and quotes the passage
+    And the desk holds a text "b.txt" that names "Title B" and quotes the passage
+    And the desk holds the answer "a":
+      """
+      {"id":"a","not_found":[],"claims":[
+        {"statement":"s1","sources":[
+          {"doi":"10.1234/a","title":"Title A","quote":"participants answered more comprehension questions correctly","text":"a.txt"},
+          {"doi":"10.1234/b","title":"Title B","quote":"participants answered more comprehension questions correctly","text":"b.txt"},
+          {"doi":"10.1234/b","title":"Title B","quote":"participants answered more comprehension questions correctly","text":"a.txt"}]},
+        {"statement":"s2","sources":[
+          {"doi":"10.1234/a","title":"Title A","quote":"participants answered fewer comprehension questions correctly","text":"a.txt"}]}]}
+      """
+    When the evidence verification runs
+    Then the verification reports verified "", rejected "a", deferred "" and pending ""
+    And the texts of the desk were read once each: "a.txt,b.txt"
+    And the evidence rejection of "a" has the reasons:
+      | TEXT_NOT_OF_DOI | 0 | 2 | a.txt does not contain the registry title |
+      | QUOTE_ABSENT    | 1 | 0 | the quote is not in a.txt                 |
+
   Scenario: the answers are taken in the order of the identifiers
     Given the question "c" is in the ledger
     And the question "a" is in the ledger

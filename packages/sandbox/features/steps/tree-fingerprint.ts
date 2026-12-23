@@ -438,6 +438,19 @@ When('I take the tree of the work of the repository', function () {
   trees.push(fingerprintWork(fp(this).directory));
 });
 
+When('I take the tree of the work of the repository, noting its object store before and after', function () {
+  const state = fp(this);
+  const objects = () => snapshotObjects(join(state.directory, '.git', 'objects'));
+  const before = objects();
+  fingerprintWork(state.directory);
+  this.state['objectStores'] = [before, objects()];
+});
+
+Then('the object store of the repository is the same before and after the tree of the work', function () {
+  const [before, after] = this.state['objectStores'] as [unknown, unknown];
+  assert.deepEqual(after, before);
+});
+
 When('the changes of the repository are committed', function () {
   const { directory } = fp(this);
   git(directory, 'add', '-A');

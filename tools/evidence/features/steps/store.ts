@@ -16,7 +16,7 @@ import type { Question, Rejection, Verified } from '../../src/domain/contract.js
 import type { Store } from '../../src/domain/ports.js';
 import { openFsStore } from '../../src/infrastructure/fs-store.js';
 import { InMemoryStore } from '../../src/infrastructure/in-memory-store.js';
-import { Given, Then, When, type EvidenceWorld } from './support.js';
+import { ROOM, Given, Then, When, type EvidenceWorld } from './support.js';
 
 const SHA = 'a'.repeat(64);
 const OTHER_SHA = 'b'.repeat(64);
@@ -84,6 +84,7 @@ function harnessOf(adapter: string, world: EvidenceWorld): Harness {
     join(root, 'desk'),
     process.getuid?.() as number,
     constants,
+    ROOM,
   );
   assert.ok(opened.ok);
   return {

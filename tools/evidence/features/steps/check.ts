@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { checkSource } from '../../src/domain/check.js';
+import { checkSource, readText } from '../../src/domain/check.js';
 import type { Source } from '../../src/domain/contract.js';
 import type { Lookup } from '../../src/domain/ports.js';
 import { Given, Then, When } from './support.js';
@@ -32,13 +32,19 @@ Given('the evidence source text is {string}', function (text: string) {
   subject(this.state).text = text;
 });
 
+Given('the evidence source text is {string} after {int} characters', function (text: string, size: number) {
+  subject(this.state).text = 'w'.repeat(size) + text;
+});
+
 Given('the evidence source text is missing', function () {
   subject(this.state).text = undefined;
 });
 
 When('the evidence source is checked', function () {
   const { source, lookup, text } = subject(this.state);
-  this.state['reasons'] = checkSource(source, lookup, text);
+  const titles = lookup.kind === 'found' ? [lookup.title] : [];
+  const held = text === undefined ? undefined : readText(text, titles, [source.quote]);
+  this.state['reasons'] = checkSource(source, lookup, held);
 });
 
 Then('the evidence reasons are:', function (table: { hashes(): { code: string; detail: string }[] }) {

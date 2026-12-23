@@ -33,3 +33,24 @@ Feature: The two normalisations
       beta
       """
     Then the evidence normal form is "alpha beta"
+
+  Scenario Outline: a text cut into pieces has the form of the whole text (<case>)
+    Then the evidence <what> "<text>" has the form "<form>" by pieces of <size> units, none longer than twice that
+
+    Examples:
+      | case                                 | what    | text                          | form                    | size |
+      | words                                | title   | One two three                 | onetwothree             | 2    |
+      | a tag longer than a piece            | title   | ab<span class=x>cd</span>ef   | abcdef                  | 3    |
+      | a tag that nothing closes            | title   | ab<i>cd< ef                   | abcdef                  | 3    |
+      | a mark that follows a tag            | title   | abce<i></i>\u0301fgh          | abcéfgh                 | 4    |
+      | a mark at the edge of a piece        | passage | abce\u0301 fgh                | abcé fgh                | 4    |
+      | a syllable at the edge of a piece    | passage | abc\u1100\u1161 d             | abc\uac00 d             | 4    |
+      | a capital sigma before a letter      | title   | \u0391\u03a3b c                | ασbc                    | 2    |
+      | a capital sigma that ends a word     | title   | \u0391\u03a3 b c               | ασbc                    | 2    |
+      | blanks across pieces                 | passage | a     b     c                 | a b c                   | 2    |
+      | blanks at both ends                  | passage | \u0020\u0020\u0020ab\u0020\u0020\u0020 | \u0020ab\u0020 | 2 |
+      | Han without any ASCII                | passage | \u8c61\u8c61\u8c61\u304b\u3099\u8c61\u8c61  | \u8c61\u8c61\u8c61\u304c\u8c61\u8c61 | 4 |
+      | letters that no piece may start with | passage | \u0436\u0436\u0436\u0436\u0436\u0436\u0436 | \u0436\u0436\u0436\u0436\u0436\u0436\u0436 | 2 |
+
+  Scenario: a piece starts where nothing composes with what is before it, in the Unicode of this Node
+    Then no character a piece may start with composes with what is before it

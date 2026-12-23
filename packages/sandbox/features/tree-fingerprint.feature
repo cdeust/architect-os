@@ -51,6 +51,12 @@ Feature: the fingerprint of the tree of a worktree
     And I take the tree of the work of the repository
     Then the last tree of the work is another one
 
+  Scenario: the tree of the work is read without a write into the object store
+    Given a throwaway repository with one commit
+    And the file "new.txt" of the repository holds "new\n"
+    When I take the tree of the work of the repository, noting its object store before and after
+    Then the object store of the repository is the same before and after the tree of the work
+
   Scenario: a committed folder of the passes is left out of the tree of the work too, at the root alone
     Given a throwaway repository with one commit
     When I take the tree of the work of the repository

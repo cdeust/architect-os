@@ -106,3 +106,18 @@ Feature: The reasons to refuse a source
     And the evidence source text is "Attention Is All You Need. the dominant sequence transduction models are recurrent."
     When the evidence source is checked
     Then the evidence source has no reason
+
+  Scenario Outline: a title and a quote are found wherever they stand in a long text (<before> characters before)
+    Given the evidence registry knows it as "Attention Is All You Need"
+    And the evidence source text is "Attention Is All You Need. the dominant sequence transduction models" after <before> characters
+    When the evidence source is checked
+    Then the evidence source has no reason
+
+    Examples:
+      | before |
+      | 65500  |
+      | 65530  |
+      | 65536  |
+      | 131040 |
+      | 131072 |
+      | 300000 |

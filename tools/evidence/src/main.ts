@@ -5,10 +5,12 @@ import { constants, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
+import { getHeapStatistics } from 'node:v8';
 import { ask } from './application/ask.js';
 import { verify } from './application/verify.js';
 import { DoiOrgRegistry } from './infrastructure/doi-org.js';
 import { openFsStore, type FsStore, type OpenConstants } from './infrastructure/fs-store.js';
+import { roomOf, type Room } from './infrastructure/room.js';
 
 /** The files of the skill folder that `ask` copies into `out`. */
 const SKILL_FILES = ['SKILL.md', 'answer.schema.json'];
@@ -26,6 +28,8 @@ export interface EvidenceDependencies {
   readonly fetch: typeof fetch;
   readonly clock: () => Date;
   readonly constants: OpenConstants;
+  /** What the process can hold of a file. */
+  readonly room: Room;
   /** The folder holding the skill's files, resolved from the module by the real process. */
   readonly skillFolder: string;
 }
@@ -47,7 +51,7 @@ function openStore(deps: EvidenceDependencies, ledger: string, desk: string): Ou
   if (!ledgerPath.ok) return ledgerPath;
   const deskPath = canonical(deps, desk);
   if (!deskPath.ok) return deskPath;
-  const opened = openFsStore(ledgerPath.value, deskPath.value, deps.uid, deps.constants);
+  const opened = openFsStore(ledgerPath.value, deskPath.value, deps.uid, deps.constants, deps.room);
   if (opened.ok) return { ok: true, value: opened.store };
   const { code, folder, detail } = opened.refusal;
   return { ok: false, reason: `${code} ${folder}: ${detail}` };
@@ -126,9 +130,13 @@ export interface EvidenceProcess {
   readonly stderr: { write(text: string): unknown };
   cwd(): string;
   readonly getuid?: () => number;
+  availableMemory(): number;
 }
 
-/** The real dependencies: the streams of the process, `fetch`, the clock, `node:fs` constants, the skill beside the module. */
+/**
+ * The real dependencies: the streams of the process, `fetch`, the clock, `node:fs` constants, the memory of the process
+ * and the skill beside the module.
+ */
 export function evidenceDependencies(proc: EvidenceProcess): EvidenceDependencies {
   return {
     argv: proc.argv.slice(2),
@@ -140,6 +148,7 @@ export function evidenceDependencies(proc: EvidenceProcess): EvidenceDependencie
     fetch,
     clock: () => new Date(),
     constants,
+    room: roomOf(() => proc.availableMemory(), getHeapStatistics().heap_size_limit),
     skillFolder: fileURLToPath(new URL('../skill/', import.meta.url)),
   };
 }

@@ -27,6 +27,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - A hosted Build goes back when it is refused, and goes on when it was interrupted ([journal 427](docs/design/journal/427.md)). Its job played one pass: a refused review, a limit of the account or a lost machine ended the stage. It now plays passes as long as each does better, and a later attempt of the run takes up the interrupted session. The publisher derives every pass again before it delivers them, can run again without a new Build, and no longer stops because somebody merged into `main` meanwhile.
 
+- The evidence desk no longer asks doi.org for another article than the one cited: a DOI with a `.` or `..` segment is unknown ([journal 427](docs/design/journal/427.md)). A large source, or an answer that is wrong from end to end, is refused by name instead of stopping the command: texts are normalised by pieces, and the size of a file follows the memory of the host.
 - A pass taken up after a pause no longer pays its finished build a second time. The measure the host kept was refused when read back.
 
 - The host reads each file a session cites once, by pieces of 64 KiB, whatever the number of citations ([journal 427](docs/design/journal/427.md)). It read and split the whole file again for each citation, so a session that cited one large file many times could hold the launcher.

@@ -278,3 +278,37 @@ Feature: The contract of the evidence answer
       |         | 63    | refused  |
       | x       | 64    | refused  |
       | sha256: | 64    | refused  |
+
+  Scenario: an answer whose list is wrong from end to end says it once, with the count of the others
+    Given a valid evidence answer
+    And the evidence answer has 300000 sources that are "{}"
+    And the evidence answer field "not_found" is set to "[1, \"found\", 2, 3]"
+    When the evidence answer is parsed
+    Then the evidence answer is refused with:
+      """
+      $.claims.0.sources.0.doi Invalid input: expected string, received undefined (and 299999 more like it)
+      $.claims.0.sources.0.title Invalid input: expected string, received undefined (and 299999 more like it)
+      $.claims.0.sources.0.quote Invalid input: expected string, received undefined (and 299999 more like it)
+      $.claims.0.sources.0.text Invalid input: expected string, received undefined (and 299999 more like it)
+      $.not_found.0 Invalid input: expected string, received number (and 2 more like it)
+      """
+
+  Scenario: the elements that are off contract are named each where they stand, beside what the answer lacks
+    Given the evidence answer text is "{\"claims\":[null,{\"statement\":\"\",\"sources\":7}],\"not_found\":\"none\"}"
+    When the evidence answer is parsed
+    Then the evidence answer is refused with:
+      """
+      $.id Invalid input: expected string, received undefined
+      $.not_found Invalid input: expected array, received string
+      $.claims.0 Invalid input: expected object, received null
+      $.claims.1.statement Too small: expected string to have >=1 characters
+      $.claims.1.sources Invalid input: expected array, received number
+      """
+
+  Scenario: an answer that is null is refused
+    Given the evidence answer text is "null"
+    When the evidence answer is parsed
+    Then the evidence answer is refused with:
+      """
+      $ Invalid input: expected object, received null
+      """

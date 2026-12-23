@@ -14,6 +14,11 @@ const QUOTE = 'participants answered more comprehension questions correctly';
 /** The desk of Science as the in-memory store has it, plus answers that cannot be read as plain files. */
 class DeskStore extends InMemoryStore {
   readonly unreadable = new Set<string>();
+  readonly read: string[] = [];
+  override sourceText(name: string): string | undefined {
+    this.read.push(name);
+    return super.sourceText(name);
+  }
   override answer(id: string): string | undefined {
     return this.unreadable.has(id) ? undefined : super.answer(id);
   }
@@ -209,6 +214,10 @@ Then(
 
 Then('the registry was asked for {string}', function (list: string) {
   assert.deepEqual(scene(this).registry.calls, ids(list));
+});
+
+Then('the texts of the desk were read once each: {string}', function (list: string) {
+  assert.deepEqual(scene(this).store.read, ids(list));
 });
 
 Then('the registry never had two lookups in flight', function () {

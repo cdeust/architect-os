@@ -7,8 +7,8 @@ import {
   type Parsed,
   type Answer,
 } from '../../src/domain/contract.js';
-import { normalizePassage, normalizeTitle } from '../../src/domain/normalize.js';
-import { Given, Then, When } from './support.js';
+import { normalizePassage, normalizeTitle, passagePieces, titlePieces } from '../../src/domain/normalize.js';
+import { Given, Then, When, unescape } from './support.js';
 
 const BASE = {
   id: 'quantum-1',
@@ -84,6 +84,12 @@ Then('the evidence answer is accepted', function () {
   assert.equal(parsed.ok, true);
 });
 
+Given('the evidence answer has {int} sources that are {string}', function (count: number, source: string) {
+  const answer = this.state['answer'] as Json;
+  const list = Array.from({ length: count }, () => JSON.parse(source) as unknown);
+  answer['claims'] = [{ statement: 's', sources: list }];
+});
+
 Then('the evidence answer is refused with:', function (issues: string) {
   assert.deepEqual(this.state['parsed'], { ok: false, issues });
 });
@@ -128,3 +134,36 @@ Then(
     assert.equal(parseRejection(JSON.stringify(rejection)) !== undefined, verdict === 'accepted');
   },
 );
+
+Then(
+  'the evidence {word} {string} has the form {string} by pieces of {int} units, none longer than twice that',
+  function (what: string, text: string, form: string, size: number) {
+    const whole = unescape(text);
+    const pieces = [...(what === 'title' ? titlePieces : passagePieces)(whole, size)];
+    assert.equal(pieces.join(''), unescape(form));
+    assert.equal((what === 'title' ? normalizeTitle : normalizePassage)(whole), unescape(form));
+    assert.ok(pieces.length > 1);
+    assert.ok(pieces.every((piece) => piece.length <= 2 * size));
+  },
+);
+
+/** Every code point of Unicode but the surrogates. */
+function* codePoints(): Generator<string> {
+  for (let code = 0; code <= 0x10ffff; code++)
+    if (code < 0xd800 || code > 0xdfff) yield String.fromCodePoint(code);
+}
+
+Then('no character a piece may start with composes with what is before it', function () {
+  // The last character of what a composed one decomposes into: with the marks, all that composes backwards.
+  const composes = new Set<string>();
+  for (const one of codePoints()) {
+    const parts = [...one.normalize('NFD')];
+    if (parts.length > 1 && one.normalize('NFC') === one) composes.add(parts.at(-1) as string);
+  }
+  assert.ok(composes.size > 49);
+  for (const one of codePoints()) {
+    if (!/[\0-\x7F\p{Unified_Ideograph}]/u.test(one)) continue;
+    const [first] = [...one.normalize('NFKC')] as [string];
+    assert.ok(!/\p{M}/u.test(first) && !composes.has(first), `U+${one.codePointAt(0)?.toString(16)}`);
+  }
+});

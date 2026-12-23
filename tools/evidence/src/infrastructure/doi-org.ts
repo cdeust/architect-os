@@ -8,13 +8,19 @@ const ISSUED = z.object({ 'date-parts': z.tuple([z.tuple([z.int()], z.unknown())
 const RETRACTION = z.looseObject({ type: z.literal('retraction') });
 const TIMEOUT_MS = 20_000;
 
-/** Every character outside the unreserved set and `/`, as the percent-encoded bytes of its UTF-8 form. */
-function encodeDoi(doi: string): string {
-  return doi.replace(/[^A-Za-z0-9._~/-]/gu, (character) =>
+/**
+ * The address of a DOI: every character outside the unreserved set and `/` as the percent-encoded bytes of its UTF-8
+ * form. A DOI with a segment `.` or `..` has none: the address would be that of another DOI, whose record would then
+ * speak for this one (WHATWG URL, https://url.spec.whatwg.org/#double-dot-path-segment, encoded dots included).
+ */
+function addressOf(doi: string): string | undefined {
+  const path = `/${doi.replace(/[^A-Za-z0-9._~/-]/gu, (character) =>
     [...Buffer.from(character)]
       .map((byte) => `%${byte.toString(16).toUpperCase().padStart(2, '0')}`)
       .join(''),
-  );
+  )}`;
+  const address = `https://doi.org${path}`;
+  return new URL(address).pathname === path ? address : undefined;
 }
 
 /** The whole body, or undefined as soon as it passes `longest` bytes (the stream is then cancelled). */
@@ -45,10 +51,11 @@ export class DoiOrgRegistry implements Registry {
   ) {}
 
   async lookup(doi: string): Promise<Lookup> {
-    let response: Response;
+    const address = addressOf(doi);
+    if (address === undefined) return { kind: 'unknown' };
     let bytes: Buffer | undefined;
     try {
-      response = await this.fetchUrl(`https://doi.org/${encodeDoi(doi)}`, {
+      const response = await this.fetchUrl(address, {
         method: 'GET',
         headers: {
           Accept: 'application/vnd.citationstyles.csl+json',
@@ -56,12 +63,17 @@ export class DoiOrgRegistry implements Registry {
         },
         signal: this.timeout(TIMEOUT_MS),
       });
+      if (response.status !== 200) {
+        // The status says it all: the transfer ends here, and a body that breaks changes nothing.
+        await response.body?.cancel().catch(() => undefined);
+        return response.status === 404
+          ? { kind: 'unknown' }
+          : { kind: 'unavailable', detail: `status ${response.status}` };
+      }
       bytes = await readLimited(response.body, this.longest);
     } catch (error) {
       return { kind: 'unavailable', detail: `fetch failed: ${String(error)}` };
     }
-    if (response.status === 404) return { kind: 'unknown' };
-    if (response.status !== 200) return { kind: 'unavailable', detail: `status ${response.status}` };
     if (bytes === undefined)
       return { kind: 'unavailable', detail: `body is larger than ${this.longest} bytes` };
     let body: unknown;

@@ -1,4 +1,4 @@
-import { QuestionSchema, issuesOf, type Question } from '../domain/contract.js';
+import { QuestionSchema, issuesText, type Question } from '../domain/contract.js';
 import type { Clock, Store } from '../domain/ports.js';
 
 export interface AskDependencies {
@@ -20,7 +20,8 @@ export function ask(deps: AskDependencies, id: string, text: string): Asked {
     question: text.trim(),
     asked_at: deps.clock().toISOString(),
   });
-  if (!parsed.success) return { ok: false, code: 'QUESTION_INVALID', detail: issuesOf(parsed.error) };
+  if (!parsed.success)
+    return { ok: false, code: 'QUESTION_INVALID', detail: issuesText(parsed.error.issues) };
   if (deps.store.askedIds().includes(id)) {
     return { ok: false, code: 'QUESTION_EXISTS', detail: `${id} is already in the ledger` };
   }

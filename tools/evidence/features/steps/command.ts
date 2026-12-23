@@ -12,7 +12,9 @@ import { join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { evidenceDependencies, runEvidence, type EvidenceDependencies } from '../../src/main.js';
-import { FIXTURES, Given, Then, When, type EvidenceWorld } from './support.js';
+import { ROOM, FIXTURES, Given, Then, When, type EvidenceWorld } from './support.js';
+import { getHeapStatistics } from 'node:v8';
+import { roomOf } from '../../src/infrastructure/room.js';
 import { throwawayRoot } from './store.js';
 
 const SKILL = fileURLToPath(new URL('../../skill/', import.meta.url));
@@ -109,6 +111,7 @@ When('I run the evidence command with the arguments {string}', async function (a
     fetch: fakeFetch(current),
     clock: () => new Date(NOW),
     constants,
+    room: ROOM,
     skillFolder: current.skillFolder,
   };
   current.stdout = '';
@@ -234,6 +237,7 @@ When(
       stderr,
       cwd: () => '/work',
       getuid: () => 4242,
+      availableMemory: () => 3000,
     };
     this.state['dependencies'] = { proc, deps: evidenceDependencies(proc), before: Date.now() };
   },
@@ -257,7 +261,7 @@ Then(
 );
 
 Then(
-  'the evidence dependencies read standard input, write to the streams of that process and use the clock, fetch and fs constants of node',
+  'the evidence dependencies read standard input, write to the streams of that process and use the clock, fetch, fs constants and memory of node',
   async function () {
     const { deps, proc, before } = built(this);
     assert.equal(await deps.readStdin(), 'the question');
@@ -265,6 +269,8 @@ Then(
     assert.equal(deps.stderr, proc.stderr);
     assert.equal(deps.fetch, fetch);
     assert.equal(deps.constants, constants);
+    const heap = getHeapStatistics().heap_size_limit;
+    assert.deepEqual([deps.room.text(), deps.room.json()], [1000, roomOf(() => 0, heap).json()]);
     const now = deps.clock().getTime();
     assert.ok(now >= before && now <= Date.now());
   },

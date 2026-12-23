@@ -1,5 +1,7 @@
 import { Given as CucumberGiven, Then as CucumberThen, When as CucumberWhen } from '@cucumber/cucumber';
 import { fileURLToPath } from 'node:url';
+import { getHeapStatistics } from 'node:v8';
+import { roomOf } from '../../src/infrastructure/room.js';
 
 /** Structural view of the root World (features/support/world.ts); a component cannot import across projects. */
 export interface EvidenceWorld {
@@ -12,6 +14,9 @@ export interface EvidenceWorld {
 export const Given = CucumberGiven<EvidenceWorld>;
 export const When = CucumberWhen<EvidenceWorld>;
 export const Then = CucumberThen<EvidenceWorld>;
+
+/** What this process can hold, as the command measures it. */
+export const ROOM = roomOf(() => process.availableMemory(), getHeapStatistics().heap_size_limit);
 
 export const FIXTURES = fileURLToPath(new URL('../../fixtures/', import.meta.url));
 

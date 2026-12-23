@@ -89,13 +89,46 @@ Feature: The file store
     And Science has made "in/hard.txt" in the desk a hard link to the file outside the desk
     Then the evidence file store source text "hard.txt" is absent
 
-  Scenario: a source as large as a text can be is read, and one byte more is not
+  Scenario: a source as large as the room of the process is read, and one byte more is not
     Given a throwaway evidence root
-    And the evidence file store is opened, for texts of 1048576 bytes at most
+    And the evidence file store is opened, with room for files of 1048576 bytes
     And Science has written "in/exact.txt" in the desk as a text of 1 MiB and 0 bytes
     And Science has written "in/over.txt" in the desk as a text of 1 MiB and 1 bytes
     Then the evidence file store source text "exact.txt" has 1 MiB
     And the evidence file store source text "over.txt" is absent
+
+  Scenario: a source and an answer have each their room
+    Given a throwaway evidence root
+    And the evidence file store is opened, with room for a text of 2097152 bytes and an answer of 1048576
+    And Science has written "in/two.txt" in the desk as a text of 2 MiB and 0 bytes
+    And Science has written "in/one.answer.json" in the desk as a text of 1 MiB and 0 bytes
+    And Science has written "in/two.answer.json" in the desk as a text of 2 MiB and 0 bytes
+    Then the evidence file store source text "two.txt" has 2 MiB
+    And the evidence file store reads an answer "one" of 1 MiB
+    And the evidence file store reads no answer "two"
+
+  Scenario: a file whose memory the host refuses reads as absent
+    Given a throwaway evidence root
+    And the evidence file store is opened, with room for files of any size
+    And Science has made "in/hole.txt" in the desk a file of 8 TiB
+    And Science has made "in/hole.answer.json" in the desk a file of 8 TiB
+    Then the evidence file store source text "hole.txt" is absent
+    And the evidence file store reads no answer "hole"
+
+  Scenario: a file the disk cannot read is an error, not an absent file
+    Given a throwaway evidence root
+    And the evidence file store is opened with flags that let it read nothing
+    And Science has written "in/a.txt" in the desk as "x"
+    Then the evidence file store reads the source "a.txt" with the error "EBADF"
+
+  Scenario Outline: the room of a process follows its memory and its heap, up to what Node holds in one text (<case>)
+    When the room of a process with <free> bytes free and a heap of <heap> bytes is taken
+    Then the evidence room is <text> bytes for a text and <json> for an answer
+
+    Examples:
+      | case                | free        | heap         | text      | json      |
+      | a small process     | 3000        | 6400         | 1000      | 100       |
+      | a large one         | 99999999999 | 999999999999 | 536870888 | 536870888 |
 
   Scenario: a book is a source, and an answer of thousands of claims is an answer
     Given a throwaway evidence root
@@ -227,7 +260,7 @@ Feature: The file store
 
   Scenario: an answer that is a link, a hard link, a folder or too large reads as absent
     Given a throwaway evidence root
-    And the evidence file store is opened, for texts of 1048576 bytes at most
+    And the evidence file store is opened, with room for files of 1048576 bytes
     And a file outside the desk reads "secret"
     And Science has made "in/link.answer.json" in the desk a link to the file outside the desk
     And Science has made "in/hard.answer.json" in the desk a hard link to the file outside the desk
@@ -262,9 +295,9 @@ Feature: The file store
     And the evidence file store reads no rejection "b"
     And the evidence file store reads no rejection "missing"
 
-  Scenario: a rejection that is a link or too large reads as absent, one as large as a text can be is read
+  Scenario: a rejection that is a link or too large reads as absent, one as large as the room of the process is read
     Given a throwaway evidence root
-    And the evidence file store is opened, for texts of 1048576 bytes at most
+    And the evidence file store is opened, with room for files of 1048576 bytes
     And a file outside the desk holds the rejection "a"
     And Science has made "out/a.rejected.json" in the desk a link to the file outside the desk
     And Science has written the rejection "b" padded to 1048577 bytes

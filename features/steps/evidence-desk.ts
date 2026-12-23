@@ -22,6 +22,7 @@ Given('an evidence desk store over a throwaway root', function () {
     join(root, 'desk'),
     process.getuid?.() as number,
     constants,
+    { text: () => 1, json: () => 1 },
   );
   assert.ok(opened.ok);
   this.state['evidenceDesk'] = { desk: join(root, 'desk'), store: opened.store } satisfies Desk;
