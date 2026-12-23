@@ -13,10 +13,10 @@ Feature: the script that turns what a scan found into code scanning alerts
       """
     When the scan found "    os.system("tool " + name)" at line 3 of "src/run.py", confirmed at 0.8
     Then the analysis of the area holds 1 alert
-    And its alert 1 is "injection-high", "error", at line 4 from column 5 to column 30 of "src/run.py"
+    And its alert 1 is "injection", "error", at line 4 from column 5 to column 30 of "src/run.py"
     And its message says the description, the scenario, the recommendation and "confirmed by a second session, confidence 0.80"
     And the analysis counts "1 candidates, 1 confirmed"
-    And the analysis is of the category "codebase-scan/steps" and gives a rule to each category and each severity
+    And the analysis is of the category "codebase-scan/steps" and gives one rule to each category, whatever the severity
 
   Scenario Outline: a finding is not published when <case>
     Given an area whose file "src/run.py" holds "eval(name)"
@@ -39,7 +39,7 @@ Feature: the script that turns what a scan found into code scanning alerts
   Scenario Outline: of two lines that hold the quote, the alert is on the nearest to the line named: <named>
     Given an area whose file "src/run.py" holds "eval(name)\npass\neval(name)"
     When the scan found "eval(name)" at line <named> of "src/run.py", confirmed at 1
-    Then its alert 1 is "injection-high", "error", at line <line> from column 1 to column 11 of "src/run.py"
+    Then its alert 1 is "injection", "error", at line <line> from column 1 to column 11 of "src/run.py"
 
     Examples:
       | named | line |
@@ -56,7 +56,7 @@ Feature: the script that turns what a scan found into code scanning alerts
   Scenario: a line is counted as GitHub counts it, by its line feeds alone
     Given an area whose file "src/run.py" holds "a\fb\neval(name)"
     When the scan found "eval(name)" at line 2 of "src/run.py", confirmed at 1
-    Then its alert 1 is "injection-high", "error", at line 2 from column 1 to column 11 of "src/run.py"
+    Then its alert 1 is "injection", "error", at line 2 from column 1 to column 11 of "src/run.py"
 
   Scenario Outline: two flaws on one line are <alerts> when they are <case>
     Given an area whose file "src/run.py" holds "eval(name)"
@@ -68,6 +68,7 @@ Feature: the script that turns what a scan found into code scanning alerts
       | case                                 | first                   | second                      | alerts   | counts                                |
       | of two categories                    | "injection" at "HIGH"   | "authorization" at "HIGH"   | 2 alerts | 2 candidates, 2 confirmed             |
       | one flaw said with two severities    | "injection" at "HIGH"   | "injection" at "MEDIUM"     | 1 alert  | 2 candidates, 2 confirmed, 1 repeated |
+      | one flaw, the more severe one last   | "injection" at "MEDIUM" | "injection" at "HIGH"       | 1 alert  | 2 candidates, 2 confirmed, 1 raised   |
 
   Scenario Outline: when the second session judged <verdicts>, the others are not published and not forgotten
     Given an area whose file "src/run.py" holds "eval(name)"
@@ -155,6 +156,21 @@ Feature: the script that turns what a scan found into code scanning alerts
     Then the alert of the analysis before is at line 1
     And the analysis counts "1 candidates, 1 carried, 1 confirmed, 1 repeated"
 
+  Scenario: a published flaw that is confirmed as more severe raises its alert, and keeps its identity
+    A rule of its own for each severity would make a second alert, and drop the decision a maintainer took on the first.
+    Given an area whose file "src/run.py" holds "eval(name)"
+    And the analysis before held an alert on its line 1 as "MEDIUM"
+    When the scan found "eval(name)" at line 1 of "src/run.py", confirmed at 1
+    Then its alert is the one of the analysis before, now "error", and says both what shows it and what it said before
+    And the analysis counts "1 candidates, 1 carried, 1 confirmed, 1 raised"
+
+  Scenario: a published flaw that is confirmed as less severe stays as it is
+    Given an area whose file "src/run.py" holds "eval(name)"
+    And the analysis before held an alert on its line 1
+    When the scan found it again as "MEDIUM", confirmed
+    Then the alert of the analysis before is at line 1
+    And the analysis counts "1 candidates, 1 carried, 1 confirmed, 1 repeated"
+
   Scenario: the first session is told its files and what is published, the second one what it judges
     Given an area whose file "src/run.py" holds "eval(name)"
     And a code scanning where the area has an analysis with that alert
@@ -175,10 +191,56 @@ Feature: the script that turns what a scan found into code scanning alerts
       | case                                          | new    | next       |
       | nothing was ever sent                         | [7]    | read again |
       | the area has an analysis with that alert      | []     | done       |
+      | the area has that alert as MEDIUM             | [7]    | read again |
+      | a maintainer dismissed that alert as MEDIUM   | []     | done       |
+      | this run sent that alert and stopped there    | [7]    | read again |
       | another tool and another area have alerts     | [7]    | read again |
       | the area has 1000 alerts                      | [1001] | read again |
       | GitHub does not know the upload at once       | [7]    | read again |
       | GitHub answers each call later                | [7]    | read again |
+
+  Scenario: a publication started again after main moved on is made on the commit of the analysis before
+    The commit of the run no longer has the line of an alert found since: its text would close that alert.
+    Given an area whose file "src/run.py" holds "eval(name)"
+    And a code scanning where the area has an analysis of a later commit, with a flaw on a line this one has not
+    When the scan is published with one confirmed finding
+    Then it exits 0, gives the alerts "[7]" and says that the part is read again
+    And GitHub received one analysis of main at that later commit, with both alerts at their lines there
+
+  Scenario Outline: a session is asked only while no other run asked one about the part: <case>
+    GitHub starts a run again for 30 days, without the job that chose its parts: what was due then may be read since.
+    Given an area whose file "src/run.py" holds "eval(name)"
+    And a list of the parts, written by the job "select" of "2026-03-31T05:43:00Z"
+    And a scan of main where <case>
+    When a session about the part "steps 2" is asked for
+    Then it exits 0 and says that the part is <read>
+
+    Examples:
+      | case                                                       | read     |
+      | no other run was made                                      | read     |
+      | this run asked one, in an attempt before                   | read     |
+      | a run asked one before the choice                          | read     |
+      | a run asked one after the choice                           | not read |
+      | a run asked one after the choice, and it failed            | not read |
+      | an older run was started again after it, and asked one     | not read |
+      | a run came to the part after the choice, and asked none    | read     |
+      | a run asked one about another part                         | read     |
+      | a run of a pull request asked one after the choice         | read     |
+      | a run of a fork asked one after the choice                 | read     |
+      | the run that asked one is the last of 101                  | not read |
+      | the job that asked one is the last of 101                  | not read |
+
+  Scenario Outline: no session is asked when GitHub does not say what the other runs did: <case>
+    Given an area whose file "src/run.py" holds "eval(name)"
+    And a list of the parts, written by the job "select" of "2026-03-31T05:43:00Z"
+    And a scan of main where <case>
+    When a session about the part "steps 2" is asked for
+    Then it exits 3, gives no alert and says only "<said>"
+
+    Examples:
+      | case                                 | said                                             |
+      | GitHub refuses the list of the runs  | unavailable: GitHub refused a call to workflows  |
+      | GitHub does not know the workflow    | unavailable: an answer has another shape         |
 
   Scenario: a finding nobody judged asks for another pass though nothing new is published
     Given an area whose file "src/run.py" holds "eval(name)"

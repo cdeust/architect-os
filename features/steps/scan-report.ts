@@ -14,6 +14,10 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import type { ArchitectWorld } from '../support/world.js';
+import { SCAN, SCAN_STEP } from '../../tools/watch/src/application/scan.js';
+import { InMemoryCi } from '../../tools/watch/src/infrastructure/in-memory-ci.js';
+import { InMemoryFiles } from '../../tools/watch/src/infrastructure/in-memory-files.js';
+import { COMMITTED, PARTS, SCANS, selectJob } from '../../tools/watch/src/infrastructure/scan-command.js';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 
 /** The script of the recurring scan (docs/design/journal/421.md and 426.md), run by python3 as its jobs run it. */
@@ -44,6 +48,29 @@ interface Finding {
   quote: string;
   [name: string]: unknown;
 }
+/**
+ * An analysis as GitHub gives it back: "a subset of the analysis data that was uploaded" ("Get a code scanning analysis
+ * for a repository"), whose example shows of a result its rule, its text and the line it starts on.
+ */
+const givenBack = ({ runs: [run] }: Analysis): object => ({
+  runs: [
+    {
+      tool: { driver: { name: run.tool.driver.name } },
+      results: run.results.map(({ ruleId, message, locations: [{ physicalLocation }] }) => ({
+        ruleId,
+        message,
+        locations: [
+          {
+            physicalLocation: {
+              artifactLocation: physicalLocation.artifactLocation,
+              region: { startLine: physicalLocation.region['startLine'] },
+            },
+          },
+        ],
+      })),
+    },
+  ],
+});
 /** An answer of GitHub to `gh api --include`. No status: the call ends without an answer. */
 interface Answer {
   status?: number;
@@ -58,6 +85,7 @@ interface Scene {
 }
 
 const SHA = '0123456789abcdef0123456789abcdef01234567';
+const LATER_SHA = '89abcdef0123456789abcdef0123456789abcdef';
 const BEFORE = 'fedcba9876543210fedcba9876543210fedcba98';
 const TOKEN = 'gho_' + 'F4k3T0k3nOfTh3J0bThatPubl1sh3s0000000';
 /** Words no log may hold: one in each text of the finding. */
@@ -95,7 +123,10 @@ const textOf = ({ root }: Scene, path: string): string => readFileSync(join(root
 
 function run(scene: Scene, command: string, env: Record<string, string>): void {
   const { root, earlier } = scene;
-  if (earlier !== undefined) put(scene, 'state/earlier.json', JSON.stringify(earlier));
+  if (earlier !== undefined) {
+    const held = { analysis: givenBack(earlier.analysis), files: earlier.files };
+    put(scene, 'state/earlier.json', JSON.stringify(held));
+  }
   const { status, stdout, stderr } = spawnSync('python3', ['-I', SCRIPT, command], {
     cwd: root,
     encoding: 'utf8',
@@ -189,7 +220,7 @@ When('the scan found two flaws, and the second session judged {}', function (whi
 Then('the analysis holds the flaw {string} and the part {}', function (category: string, next: string) {
   const { alerts, unjudged } = made(sceneOf(this));
   const rules = alerts.map(({ ruleId }) => ruleId);
-  assert.deepEqual(rules, category === '' ? [] : [`${category}-high`]);
+  assert.deepEqual(rules, category === '' ? [] : [category]);
   assert.equal(unjudged, next === 'is read again');
 });
 
@@ -232,9 +263,11 @@ Then(
   'its message says the description, the scenario, the recommendation and {string}',
   function (validation: string) {
     const { description, exploit_scenario, recommendation } = TEXTS;
+    const [alert] = made(sceneOf(this)).alerts;
+    const mark = alert!.partialFingerprints.primaryLocationLineHash;
     assert.equal(
-      made(sceneOf(this)).alerts[0]!.message.text,
-      `${description} Exploit scenario: ${exploit_scenario} Recommendation: ${recommendation} Validation: ${validation}.`,
+      alert!.message.text,
+      `${description} Exploit scenario: ${exploit_scenario} Recommendation: ${recommendation} Validation: ${validation}. [HIGH, run 900, identity ${mark}]`,
     );
   },
 );
@@ -247,6 +280,7 @@ Then('the analysis counts {string}', function (text: string) {
     'carried',
     'confirmed',
     'doubted',
+    'raised',
     'refuted',
     'repeated',
     'unplaced',
@@ -256,7 +290,7 @@ Then('the analysis counts {string}', function (text: string) {
   assert.equal(held.map(([name, count]) => `${count} ${name}`).join(', '), text);
 });
 Then(
-  'the analysis is of the category {string} and gives a rule to each category and each severity',
+  'the analysis is of the category {string} and gives one rule to each category, whatever the severity',
   function (category: string) {
     const [{ tool, automationDetails }] = made(sceneOf(this)).analysis.runs;
     // GitHub reads the category before the last slash.
@@ -264,13 +298,10 @@ Then(
     const schema = JSON.parse(readFileSync(join(FOLDER, 'candidates.schema.json'), 'utf8')) as {
       properties: { candidates: { items: { properties: Record<string, { enum: string[] }> } } };
     };
-    const { category: categories, severity } = schema.properties.candidates.items.properties;
-    assert.deepEqual(
-      tool.driver.rules.map(({ id }) => id).sort(),
-      categories!.enum
-        .flatMap((name) => severity!.enum.map((level) => `${name}-${level.toLowerCase()}`))
-        .sort(),
-    );
+    const { category: categories } = schema.properties.candidates.items.properties;
+    assert.deepEqual(tool.driver.rules.map(({ id }) => id).sort(), [...categories!.enum].sort());
+    // A severity of the rule would be shown in the place of the level of each alert.
+    for (const rule of tool.driver.rules) assert.ok(!JSON.stringify(rule).includes('severity'), rule.id);
   },
 );
 
@@ -411,16 +442,42 @@ Then(
   },
 );
 
-/** The analysis GitHub gives back: the one the script makes of the finding, confirmed, on that line. */
-function heldBefore(scene: Scene, line = 1): NonNullable<Scene['earlier']> {
-  report(scene, 'sarif', [finding({ line, description: 'Said before.' })], [verdict()]);
+/** The analysis before: the one the script makes of the finding, confirmed, for the run before unless another is named. */
+function heldBefore(scene: Scene, over: Partial<Finding> = {}, run_ = '899'): NonNullable<Scene['earlier']> {
+  const found = [finding({ description: 'Said before.', ...over })];
+  const env = { CANDIDATES: packed(found), VERDICTS: packed(confirmed(found)), GITHUB_RUN_ID: run_ };
+  run(scene, 'sarif', env);
   return { analysis: made(scene).analysis, files: { 'src/run.py': textOf(scene, 'src/run.py') } };
 }
 Given('the analysis before held an alert on its line {int}', function (line: number) {
   const scene = sceneOf(this);
-  scene.earlier = heldBefore(scene, line);
+  scene.earlier = heldBefore(scene, { line });
   assert.deepEqual(scene.earlier.analysis.runs[0].results.map(lineOf), [line]);
 });
+Given('the analysis before held an alert on its line 1 as {string}', function (severity: string) {
+  const scene = sceneOf(this);
+  scene.earlier = heldBefore(scene, { severity });
+  assert.equal(scene.earlier.analysis.runs[0].results[0]!.level, 'warning');
+});
+When('the scan found it again as {string}, confirmed', function (severity: string) {
+  report(sceneOf(this), 'sarif', [finding({ severity })], [verdict()]);
+});
+Then(
+  'its alert is the one of the analysis before, now {string}, and says both what shows it and what it said before',
+  function (level: string) {
+    const scene = sceneOf(this);
+    const [before] = scene.earlier!.analysis.runs[0].results;
+    const { alerts } = made(scene);
+    assert.deepEqual(
+      alerts.map((alert) => [alert.ruleId, alert.level, alert.partialFingerprints, alert.locations]),
+      [[before!.ruleId, level, before!.partialFingerprints, before!.locations]],
+    );
+    const { text } = alerts[0]!.message;
+    assert.ok(text.startsWith(TEXTS.description), text);
+    assert.ok(text.includes(' Published before as MEDIUM: Said before. Exploit scenario: '), text);
+    assert.ok(text.endsWith(` [HIGH, run 900, identity ${MARK}]`), text);
+  },
+);
 When(/^the file becomes "([^]*)" and the scan finds nothing$/, function (text: string) {
   const scene = sceneOf(this);
   put(scene, 'src/run.py', `${spelled(text)}\n`);
@@ -485,11 +542,18 @@ const LATER: Answer[] = [
   { status: 429, headers: { 'Retry-After': '0' }, body: 'WALRUS' },
 ];
 const TOOL = 'Codebase scan of architect-os';
-const alert = (number: number, tool = TOOL, area = 'steps') => ({
+/** The identity of the first alert of the finding: 16 digits of its file, its line of text and its category. */
+const MARK = `${createHash('sha256').update('src/run.py\0eval(name)\0injection').digest('hex').slice(0, 16)}:1`;
+const alert = (number: number, { tool = TOOL, area = 'steps', mark = MARK } = {}) => ({
   number,
   tool: { name: tool },
-  most_recent_instance: { category: `codebase-scan/${area}` },
+  most_recent_instance: {
+    category: `codebase-scan/${area}`,
+    message: { text: tool === TOOL ? `A flaw. [HIGH, run 900, identity ${mark}]` : 'A flaw.' },
+  },
 });
+/** Of another flaw, whatever its rank among those of one text. */
+const other = (number: number) => alert(number, { mark: `${'0'.repeat(16)}:${number}` });
 /** A list GitHub gives by pages of 100, read until an empty one. */
 const listed = (...items: unknown[]): Answer[] => [
   ...Array.from({ length: Math.ceil(items.length / 100) }, (_, page) =>
@@ -500,42 +564,69 @@ const listed = (...items: unknown[]): Answer[] => [
 const COMPLETE = ok({ processing_status: 'complete' });
 const first: Record<string, Answer[]> = {
   'code-scanning/analyses': [NOT_FOUND],
-  'code-scanning/alerts': [NOT_FOUND, ...listed(alert(7))],
+  'code-scanning/alerts': listed(alert(7)),
   'code-scanning/sarifs': [ok({ id: 'one-upload' }, 202)],
   'code-scanning/sarifs/one-upload': [COMPLETE],
 };
+/** The area has an analysis, made of the text of the checkout, at a commit that is not ahead of the run's. */
+const withEarlier = (scene: Scene, over: Partial<Finding> = {}, run_?: string): Record<string, Answer[]> => {
+  const { analysis, files } = heldBefore(scene, over, run_);
+  return {
+    ...first,
+    'code-scanning/analyses': listed(
+      { id: 1, category: 'codebase-scan/data', tool: { name: TOOL }, commit_sha: SHA },
+      { id: 2, category: 'codebase-scan/steps', tool: { name: 'Another tool' }, commit_sha: SHA },
+      { id: 3, category: 'codebase-scan/steps', tool: { name: TOOL }, commit_sha: BEFORE },
+      { id: 4, category: 'codebase-scan/steps', tool: { name: TOOL }, commit_sha: SHA },
+    ),
+    'code-scanning/analyses/3': [ok(givenBack(analysis))],
+    [`contents/src/run.py?ref=${BEFORE}`]: [ok(files['src/run.py'])],
+    [`compare/${SHA}...${BEFORE}`]: [ok({ status: 'behind' })],
+  };
+};
+const LATER_TEXT = 'import os\neval(name)\nos.system(name)\n';
 const range = (count: number): number[] => Array.from({ length: count }, (_, index) => index + 1);
 const FORGES: Record<string, (scene: Scene) => Record<string, Answer[]>> = {
   'nothing was ever sent': () => first,
-  'the area has an analysis with that alert': (scene) => {
-    const { analysis, files } = heldBefore(scene);
+  'the area has an analysis with that alert': (scene) => withEarlier(scene),
+  'the area has that alert as MEDIUM': (scene) => withEarlier(scene, { severity: 'MEDIUM' }),
+  'a maintainer dismissed that alert as MEDIUM': (scene) => ({
+    ...withEarlier(scene, { severity: 'MEDIUM' }),
+    'code-scanning/alerts?state=open': listed(other(6)),
+  }),
+  'this run sent that alert and stopped there': (scene) => withEarlier(scene, {}, '900'),
+  'the area has an analysis of a later commit, with a flaw on a line this one has not': (scene) => {
+    const present = textOf(scene, 'src/run.py');
+    put(scene, 'src/run.py', LATER_TEXT);
+    const { analysis } = heldBefore(scene, { line: 3, quote: 'os.system(name)' });
+    put(scene, 'src/run.py', present);
     return {
       ...first,
-      'code-scanning/analyses': listed(
-        { id: 1, category: 'codebase-scan/data', tool: { name: TOOL }, commit_sha: SHA },
-        { id: 2, category: 'codebase-scan/steps', tool: { name: 'Another tool' }, commit_sha: SHA },
-        { id: 3, category: 'codebase-scan/steps', tool: { name: TOOL }, commit_sha: BEFORE },
-        { id: 4, category: 'codebase-scan/steps', tool: { name: TOOL }, commit_sha: SHA },
-      ),
-      'code-scanning/analyses/3': [ok(analysis)],
-      [`contents/src/run.py?ref=${BEFORE}`]: [ok(files['src/run.py'])],
-      'code-scanning/alerts': [...listed(alert(7)), ...listed(alert(7))],
+      'code-scanning/analyses': listed({
+        id: 3,
+        category: 'codebase-scan/steps',
+        tool: { name: TOOL },
+        commit_sha: LATER_SHA,
+      }),
+      'code-scanning/analyses/3': [ok(givenBack(analysis))],
+      [`contents/src/run.py?ref=${LATER_SHA}`]: [ok(LATER_TEXT)],
+      [`compare/${SHA}...${LATER_SHA}`]: [ok({ status: 'ahead' })],
+      'code-scanning/alerts': listed(other(5), alert(7)),
     };
   },
   'another tool and another area have alerts': () => ({
     ...first,
     'code-scanning/analyses': [ok([])],
-    'code-scanning/alerts': [
-      ...listed(alert(5, 'Another tool'), alert(6, TOOL, 'data')),
-      ...listed(alert(5, 'Another tool'), alert(6, TOOL, 'data'), alert(7), alert(8, TOOL, 'data')),
-    ],
+    'code-scanning/alerts': listed(
+      alert(5, { tool: 'Another tool' }),
+      alert(6, { area: 'data' }),
+      alert(7),
+      alert(8, { area: 'data' }),
+    ),
   }),
   'the area has 1000 alerts': () => ({
     ...first,
-    'code-scanning/alerts': [
-      ...listed(...range(1000).map((number) => alert(number))),
-      ...listed(...range(1001).map((number) => alert(number))),
-    ],
+    'code-scanning/alerts': listed(...range(1000).map(other), alert(1001)),
   }),
   'GitHub does not know the upload at once': () => ({
     ...first,
@@ -558,14 +649,16 @@ const FORGES: Record<string, (scene: Scene) => Record<string, Answer[]>> = {
   'GitHub answers another shape': () => ({ ...first, 'code-scanning/sarifs': [ok({ message: 'WALRUS' })] }),
   'GitHub answers what is not JSON': () => ({ ...first, 'code-scanning/sarifs': [ok('<html>WALRUS')] }),
 };
+function answers(scene: Scene, held: Record<string, Answer[]>): void {
+  mkdirSync(join(scene.root, 'bin'));
+  writeFileSync(join(scene.root, 'bin/gh'), GH, { mode: 0o755 });
+  put(scene, 'forge.json', JSON.stringify(held));
+}
 Given('a code scanning where {}', function (what: string) {
   const scene = sceneOf(this);
   const forge = FORGES[what];
   assert.ok(forge !== undefined, `no code scanning where "${what}"`);
-  const answers = forge(scene);
-  mkdirSync(join(scene.root, 'bin'));
-  writeFileSync(join(scene.root, 'bin/gh'), GH, { mode: 0o755 });
-  put(scene, 'forge.json', JSON.stringify(answers));
+  answers(scene, forge(scene));
 });
 When('the scan is published with one confirmed finding', function () {
   report(sceneOf(this), 'publish', [finding()], [verdict()]);
@@ -611,10 +704,19 @@ Then(
     assert.equal(analysis.runs[0].results.length, alerts);
     assert.equal(analysis.runs[0].tool.driver.name, TOOL);
     for (const { path, names } of calls) {
-      assert.match(path, /^repos\/cdeust\/architect-os\/(?:code-scanning|contents)\//);
+      assert.match(path, /^repos\/cdeust\/architect-os\/(?:code-scanning|contents|compare)\//);
       // No answer of the model is in the environment of `gh`.
       for (const name of ['CANDIDATES', 'VERDICTS']) assert.ok(!names.includes(name), name);
     }
+  },
+);
+Then(
+  'GitHub received one analysis of main at that later commit, with both alerts at their lines there',
+  function () {
+    const [sent, ...others] = callsOf(sceneOf(this)).flatMap(({ body }) => (body === null ? [] : [body]));
+    assert.deepEqual([sent!.commit_sha, others], [LATER_SHA, []]);
+    const { runs } = JSON.parse(gunzipSync(Buffer.from(sent!.sarif, 'base64')).toString()) as Analysis;
+    assert.deepEqual(runs[0].results.map(lineOf), [3, 2]);
   },
 );
 Then('nothing it printed is a text of the finding', function () {
@@ -636,8 +738,11 @@ Then('it is given the files of its part, and of the area the flaw published alre
   assert.equal(textOf(scene, '.scan/files.txt'), 'src/run.py\nsrc/link.py\nsrc/gone.py\n');
   const [known, ...others] = JSON.parse(textOf(scene, '.scan/known.json')) as Record<string, unknown>[];
   const { flaw, ...place } = known!;
-  assert.deepEqual([place, others], [{ file: 'src/run.py', line: 1, category: 'injection' }, []]);
-  assert.ok((flaw as string).startsWith('Said before.'), flaw as string);
+  assert.deepEqual(
+    [place, others],
+    [{ file: 'src/run.py', line: 1, category: 'injection', severity: 'HIGH' }, []],
+  );
+  assert.match(flaw as string, /^Said before\. .* confidence 1\.00\.$/);
 });
 When('the second session of the scan is prepared for two findings', function () {
   run(sceneOf(this), 'unpack', { CANDIDATES: packed([finding(), finding({ line: 9 })]) });
@@ -649,6 +754,113 @@ Then('it is given both, each with its rank', function () {
     { candidate: 1, ...finding() },
     { candidate: 2, ...finding({ line: 9 }) },
   ]);
+});
+
+/** The file as the job `select` writes it, from the files of the last commit: `admit` reads the second of the choice. */
+Given('a list of the parts, written by the job "select" of {string}', async function (time: string) {
+  const listed = spawnSync('git', ['ls-tree', '-r', '-l', '-z', 'HEAD'], { cwd: ROOT, encoding: 'utf8' });
+  const state = new InMemoryFiles();
+  state.write(COMMITTED, listed.stdout);
+  const repository = new InMemoryFiles();
+  repository.write(SCANS, readFileSync(join(ROOT, SCANS), 'utf8'));
+  const host = { repository, clock: () => new Date(time), write: () => true, warn: assert.fail };
+  assert.equal(await selectJob(host, new InMemoryCi([]), state, () => undefined), 0);
+  put(sceneOf(this), 'state/scan-parts.json', state.read(PARTS)!);
+});
+
+/** The runs of the scan as GitHub lists them, the last one first, each with its jobs. */
+interface Made {
+  at: string;
+  /** When it was started again, if it was. */
+  again?: string;
+  id?: number;
+  part?: string;
+  asked?: 'success' | 'failure' | 'skipped';
+  over?: Record<string, unknown>;
+}
+const BEFORE_CHOICE = '2026-03-31T05:42:59Z';
+const AFTER_CHOICE = '2026-03-31T05:43:00Z';
+const job = (name: string, started_at: string, conclusion: string) => ({
+  name,
+  started_at,
+  steps: [
+    { name: 'Checkout repository', conclusion: 'success' },
+    { name: SCAN_STEP, conclusion },
+  ],
+});
+function scansOfMain(...runs: Made[]): Record<string, Answer[]> {
+  const paged = (key: string, items: readonly unknown[]): Answer[] =>
+    listed(...items).map(({ status, body }) => ({
+      status: status!,
+      body: { total_count: items.length, [key]: body },
+    }));
+  const wire = runs.map(({ id = 901, at, again, over }) => ({
+    id,
+    event: 'schedule',
+    head_repository: { full_name: 'cdeust/architect-os' },
+    created_at: at,
+    updated_at: again ?? at,
+    ...over,
+  }));
+  const jobs = runs.map(({ id = 901, at, again, part = 'steps 2', asked = 'success' }) => {
+    // Its other jobs, whose step has the same name, and the job of another part.
+    const others = [job('Select', at, 'success'), job(`${part} / Report / Validate`, at, 'success')];
+    const own = job(`${part} / ${SCAN}`, again ?? at, asked);
+    return [`actions/runs/${id}/jobs`, paged('jobs', [...others, own])] as const;
+  });
+  return {
+    [`actions/workflows/codebase-scan.yml/runs?branch=main&created=%3E%3D2026-03-01T05:43:00Z`]: paged(
+      'workflow_runs',
+      wire,
+    ),
+    ...Object.fromEntries(jobs),
+  };
+}
+/** A list with 100 others before it. */
+const last = <T>(item: T, before: (rank: number) => T): T[] => [...range(100).map(before), item];
+const SCANNED: Record<string, () => Record<string, Answer[]>> = {
+  'no other run was made': () => scansOfMain(),
+  'this run asked one, in an attempt before': () => scansOfMain({ id: 900, at: AFTER_CHOICE }),
+  'a run asked one before the choice': () => scansOfMain({ at: BEFORE_CHOICE }),
+  'a run asked one after the choice': () => scansOfMain({ at: AFTER_CHOICE }),
+  'a run asked one after the choice, and it failed': () =>
+    scansOfMain({ at: AFTER_CHOICE, asked: 'failure' }),
+  'an older run was started again after it, and asked one': () =>
+    scansOfMain({ at: '2026-03-01T05:43:00Z', again: AFTER_CHOICE }),
+  'a run came to the part after the choice, and asked none': () =>
+    scansOfMain({ at: AFTER_CHOICE, asked: 'skipped' }),
+  'a run asked one about another part': () => scansOfMain({ at: AFTER_CHOICE, part: 'steps 1' }),
+  'a run of a pull request asked one after the choice': () =>
+    scansOfMain({ at: AFTER_CHOICE, over: { event: 'pull_request' } }),
+  'a run of a fork asked one after the choice': () =>
+    scansOfMain({ at: AFTER_CHOICE, over: { head_repository: { full_name: 'other/architect-os' } } }),
+  'the run that asked one is the last of 101': () =>
+    scansOfMain(...last<Made>({ at: AFTER_CHOICE }, (rank) => ({ id: rank, at: BEFORE_CHOICE }))),
+  'the job that asked one is the last of 101': () => ({
+    ...scansOfMain({ at: AFTER_CHOICE }),
+    'actions/runs/901/jobs': listed(
+      ...last(job(`steps 2 / ${SCAN}`, AFTER_CHOICE, 'success'), (rank) =>
+        job(`data ${rank} / ${SCAN}`, AFTER_CHOICE, 'success'),
+      ),
+    ).map(({ status, body }) => ({ status: status!, body: { total_count: 101, jobs: body } })),
+  }),
+  'GitHub refuses the list of the runs': () => ({ 'actions/workflows': [{ status: 403, body: 'WALRUS' }] }),
+  'GitHub does not know the workflow': () => ({ 'actions/workflows': [NOT_FOUND] }),
+};
+Given('a scan of main where {}', function (what: string) {
+  const held = SCANNED[what];
+  assert.ok(held !== undefined, `no scan of main where "${what}"`);
+  answers(sceneOf(this), held());
+});
+When('a session about the part {string} is asked for', function (part: string) {
+  run(sceneOf(this), 'admit', { PART: part });
+});
+Then(/^it exits 0 and says that the part is (read|not read)$/, function (said: string) {
+  const scene = sceneOf(this);
+  const read = said === 'read';
+  assert.deepEqual([scene.ran.status, scene.ran.stderr], [0, '']);
+  assert.deepEqual(JSON.parse(scene.ran.stdout), { event: 'scan-admitted', part: 'steps 2', read });
+  assert.deepEqual(outputs(scene), { read: String(read) });
 });
 
 /** `pause` alone, at a clock that says 1000: the script would wait for that long. */
