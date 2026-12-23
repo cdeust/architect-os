@@ -398,8 +398,8 @@ const BREAKS: Record<string, (yaml: string) => string> = {
     const block = yaml.slice(start, end);
     return at(
       yaml.replace(block, ''),
-      '      # The SDK trace can contain',
-      block + '      # The SDK trace can contain',
+      '      # One fixed word in the public log',
+      block + '      # One fixed word in the public log',
     );
   },
   'with an action on a branch': (yaml) =>
@@ -728,6 +728,8 @@ export const WAITS_AFTER_CREDENTIAL = `${PRESENT} && ${WAITS}`;
 const READ = "steps.diff.outputs.refused == 'false'";
 /** The condition of the engine of the security review: after the credential, its settings, its proof and a read input. */
 export const SECURITY_WAITS = `${WAITS_AFTER_CREDENTIAL} && ${READ}`;
+/** The condition of the two sessions of the scan: a part another run read since is not read again (journal §426). */
+const SCAN_WAITS = `steps.due.outputs.read == 'true' && ${WAITS}`;
 const PROOF = {
   id: 'bubblewrap',
   name: 'Prove bubblewrap before the scrub of subprocesses',
@@ -765,7 +767,7 @@ interface ActionShape {
   inputs: Record<string, unknown>;
 }
 /** A session of the recurring scan: it reads the checkout and returns one JSON value, as the security review does. */
-const scanSession = (id: string, name: string): ActionShape => ({
+const scanSession = (id: string, name: string, waits = WAITS): ActionShape => ({
   names: ['Checkout the settings of this run', 'Restrict Claude Code to reading the checkout', id, name],
   directory: '.github/claude-security-review',
   path: 'scan-config',
@@ -774,7 +776,7 @@ const scanSession = (id: string, name: string): ActionShape => ({
     'rm -rf scan-config',
   ),
   prompt: true,
-  waits: WAITS,
+  waits,
   inputs: {
     ...SUBSCRIPTION,
     github_token: '${{ github.token }}',
@@ -828,8 +830,8 @@ export const ACTIONS: Record<string, ActionShape> = {
     },
   },
   // The two sessions of the recurring scan (journal §421, §426), under the managed settings of the security review.
-  'codebase-scan-part.yml': scanSession('scan', 'Ask Claude to read the part'),
-  'codebase-scan-report.yml': scanSession('validation', 'Ask Claude to prove each finding wrong'),
+  'codebase-scan-part.yml': scanSession('scan', 'Ask Claude to read the part', SCAN_WAITS),
+  'codebase-scan-report.yml': scanSession('validation', 'Ask Claude to prove each finding wrong', SCAN_WAITS),
   'claude.yml': {
     names: [
       'Checkout the settings of this run',
