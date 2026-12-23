@@ -161,6 +161,11 @@ Then('the run {int} has no journal folder', function (run: number) {
   assert.equal(existsSync(folderOf(this, run)), false);
 });
 
+Given('a process whose umask hides nothing', function () {
+  const before = process.umask(0);
+  this.cleanups.push(() => void process.umask(before));
+});
+
 const rewrite = (path: string, change: (text: string) => string): void =>
   writeFileSync(path, change(readFileSync(path, 'utf8')));
 
@@ -174,6 +179,12 @@ When(
     );
   },
 );
+When('the pause of the run {int} names a commit {word} another word', function (run: number, where: string) {
+  const [before, after] = where === 'after' ? ['HEAD ', ''] : ['', ' HEAD'];
+  rewrite(join(folderOf(this, run), 'pause.json'), (text) =>
+    text.replace(commitOf('a'), `${before}${commitOf('a')}${after}`),
+  );
+});
 When('the file {string} of the run {int} is cut in its middle', function (file: string, run: number) {
   rewrite(join(folderOf(this, run), file), (text) => text.slice(0, text.length / 2));
 });

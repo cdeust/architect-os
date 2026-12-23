@@ -378,6 +378,10 @@ const KEPT_DEFECTS: Record<string, (r: Refused) => void> = {
     const { claims } = r.claims!.file as { claims: Json[] };
     claims.push({ ...claims[0], id: 'CL-2' });
   },
+  'a brief of the approved one alone': (r) => {
+    r.brief = 'Build the parser.\n';
+    (r.policy['pass'] as Json)['brief_bytes'] = Buffer.byteLength(r.brief);
+  },
   'the approved brief said longer than the brief': (r) =>
     ((r.policy['pass'] as Json)['brief_bytes'] = Buffer.byteLength(r.brief) + 1),
 };
@@ -454,6 +458,10 @@ Then('the next brief contains the line:', function (line: string) {
   assert.ok(next(this)['brief.md']!.split('\n').includes(line), next(this)['brief.md']!);
 });
 
+Then('the next brief contains:', function (text: string) {
+  assert.ok(next(this)['brief.md']!.includes(text), next(this)['brief.md']!);
+});
+
 Then('the next brief does not contain {string}', function (text: string) {
   assert.equal(next(this)['brief.md']!.includes(text), false);
 });
@@ -520,6 +528,26 @@ Given(
   'the review {string} of the refused pass returned {int} correctness findings',
   function (name: string, count: number) {
     setVerdict(refused(this), name, numbered(count));
+  },
+);
+
+/** What a reviewer says of a thing it looked at: one line it read, unless it says that it did not look. */
+const read = [{ file: 'src/a.ts', line: 1, quote: 'one' }];
+
+Given(
+  'the review {string} of the refused pass asked for changes, with the findings {string}, the criteria {string} and the claims {string}',
+  function (name: string, findings: string, criteria: string, claims: string) {
+    const said = (id: string, status: string) => ({ id, status, evidence: read, reason: 'read' });
+    setVerdict(refused(this), name, {
+      verdict: 'request_changes',
+      findings: findings.split(', ').map((entry, index) => {
+        const [level, file] = entry.split(' ');
+        return { level, file, line: index + 1, quote: `quote ${index}`, reason: `reason ${index}` };
+      }),
+      not_checked: [],
+      criteria: criteria.split(' ').map((status, index) => said(`AC-${index + 1}`, status)),
+      claims: claims.split(' ').map((status, index) => said(`CL-${index + 1}`, status)),
+    });
   },
 );
 

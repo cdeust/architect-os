@@ -1,22 +1,14 @@
 // Le refus qui repart de lui-même (docs/design/orchestration-fable-5-2.md, §4 et §14) : la partie pure. Depuis le
 // dossier publié d'une étape refusée (`steps/<nom>/`) et ce que l'hôte a gardé de ses verdicts et de ses contrôles,
 // l'entrée de la passe suivante : le brief approuvé tel quel, suivi de ce qui a refusé cette passe, et la même politique
-// avec le numéro de passe. La suite s'arrête quand une passe ne fait pas mieux que la meilleure d'avant (`advances`,
+// avec le numéro de passe. La suite s'arrête quand une passe ne fait pas mieux que la meilleure d'avant (`afterRefusal`,
 // refusal-items.ts, journal §427), ou à la limite que l'opérateur a mise dans `step.json`. Ni fichier ni processus :
 // `read`, `verdict`, `check` et `claims` donnent les textes et les valeurs.
 import { z } from 'zod';
 import { claimLine, parseClaims, type GivenClaim } from './build-claims.js';
 import { findWrittenCredential } from './credential-shapes.js';
 import { quoted } from './quoted.js';
-import {
-  afterRefusal,
-  buildItem,
-  checkItem,
-  passCost,
-  reached,
-  refusedFacts,
-  reviewItems,
-} from './refusal-items.js';
+import { afterRefusal, leftOpen, passCost, reached, refusedFacts } from './refusal-items.js';
 import { blocks, parseReviewVerdict, type ReviewVerdict } from './review-verdict.js';
 import { passed } from './step-checks.js';
 import { parseStepFile, type StepFile } from './step-file.js';
@@ -146,6 +138,7 @@ function boundVerdict(
 /** Les écarts que la passe a déclarés, s'ils sont ceux que l'enregistrement compte ; sinon un refus. */
 function boundClaims(record: StepRecord, raw: () => unknown): GivenClaim[] {
   const given = record.claims?.given ?? [];
+  // Stryker disable next-line ArrayDeclaration: équivalent: sans écart déclaré, aucun n'est cherché dans cette liste
   if (given.length === 0) return [];
   let claims: GivenClaim[];
   try {
@@ -324,12 +317,12 @@ export function nextPass(input: RefusedPass): Record<string, string> {
     if (findWrittenCredential(line) !== undefined) refuse('STEP_NEXT_CREDENTIAL');
     return line;
   };
-  const items: string[] = [];
+  let open = 0;
   let blocking = 0;
   const checks = record.checks.flatMap((recorded) => {
     const report = boundCheck(recorded, step, input.check(recorded.name));
     if (recorded.passed) return [];
-    items.push(checkItem(recorded.name, report));
+    open += 1;
     return checkSection(recorded.name, report, quote);
   });
   const claims = boundClaims(record, input.claims);
@@ -337,15 +330,15 @@ export function nextPass(input: RefusedPass): Record<string, string> {
     const verdict = boundVerdict(review, input.verdict(review.name));
     if (!('invalid' in verdict) && !blocks(verdict)) return [];
     blocking += 1;
-    items.push(...reviewItems(review.name, verdict, claims));
+    open += leftOpen(verdict, claims);
     return reviewSection(review.name, verdict, claims, quote);
   });
   // Un enregistrement refusé où un contrôle ou une revue a joué nomme ce qui l'a refusé ; sinon il ne vient pas de `runStep`.
   const played = record.checks.length + record.reviews.length;
   const named = [...checks, ...reviews];
   if (played > 0 && named.length === 0) refuse('STEP_NEXT_RECORD_INVALID');
-  if (played === 0) items.push(buildItem());
-  const now = reached(record, blocking, items);
+  if (played === 0) open += 1;
+  const now = reached(record, blocking, open);
   const cost = passCost(record);
   const stop = afterRefusal(refusedFacts(record, now, earlier, cost, step.relaunch));
   if (stop !== undefined) refuse(stop);

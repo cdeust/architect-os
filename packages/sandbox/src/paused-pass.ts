@@ -250,7 +250,7 @@ export class InMemoryPassJournals {
   readonly open: PassJournals = (step, identity, work) => {
     const key = JSON.stringify([step, identity]);
     const found = this.waiting.get(key);
-    const samePass = found !== undefined;
+    const samePass = this.waiting.has(key);
     const earlier = takesUp({ samePass, sameWork: found?.pause.work === work }) ? found : undefined;
     const effects = new Map(earlier?.effects);
     return {

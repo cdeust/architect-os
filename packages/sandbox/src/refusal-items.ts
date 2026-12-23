@@ -23,62 +23,45 @@ export interface Reached {
   readonly open: number;
 }
 
-/** Un refus, par ce qui l'identifie. */
-const item = (...facts: readonly unknown[]): string => JSON.stringify(facts);
+/** Combien de refus distincts, chacun par les faits qui l'identifient. */
+const distinct = (refusals: readonly (readonly string[])[]): number =>
+  new Set(refusals.map((facts) => JSON.stringify(facts))).size;
 
-/** Un contrôle qui n'a pas passé : son nom et comment il a fini, jamais sa sortie. */
-export function checkItem(
-  name: string,
-  { exitCode, stopped }: { exitCode: number | null; stopped: boolean },
-): string {
-  return item('check', name, exitCode, stopped);
-}
-
-/** Une construction qui n'a pas abouti. */
-export function buildItem(): string {
-  return item('build');
-}
-
-/** Ce qu'une revue qui bloque a refusé ; au moins une chose, un verdict sans détail en étant une. */
-export function reviewItems(
-  name: string,
+/** Combien de refus une revue qui bloque laisse ouverts ; au moins un, un verdict sans détail en étant un. */
+export function leftOpen(
   verdict: ReviewVerdict | { invalid: string },
   claims: readonly GivenClaim[],
-): string[] {
-  if ('invalid' in verdict) return [item('invalid', name)];
-  const named = [
-    ...verdict.findings
-      .filter(({ level }) => level !== 'proposal')
-      .map(({ level, file }) => item('finding', name, level, file)),
-    ...verdict.criteria
-      .filter(({ status }) => status !== 'met')
-      .map(({ id, status }) => item('criterion', name, id, status)),
-    ...verdict.claims
-      .filter(({ status }) => status !== 'verified')
-      .map(({ id, status }) => {
-        // Ce qui nomme l'écart est l'élément du brief dont il s'éloigne : deux écarts au même élément n'en font qu'un.
-        return item('claim', name, status, claims.find((claim) => claim.id === id)!.brief_item);
-      }),
-  ];
-  return named.length === 0 ? [item('verdict', name)] : named;
+): number {
+  if ('invalid' in verdict) return 1;
+  const findings = verdict.findings.filter(({ level }) => level !== 'proposal');
+  const criteria = verdict.criteria.filter(({ status }) => status !== 'met');
+  // Ce qui nomme l'écart est l'élément du brief dont il s'éloigne : deux écarts au même élément n'en font qu'un.
+  const departures = verdict.claims
+    .filter(({ status }) => status !== 'verified')
+    .map(({ id, status }) => [status, claims.find((claim) => claim.id === id)!.brief_item]);
+  const named =
+    distinct(findings.map(({ level, file }) => [level, file])) + criteria.length + distinct(departures);
+  return named || 1;
 }
 
 /**
  * La mesure d'une passe refusée. `blocking` est le nombre de ses revues qui bloquent : elles jouent ensemble, une fois
- * tout le reste passé. Les contrôles s'arrêtent au premier qui ne passe pas.
+ * tout le reste passé. Les contrôles s'arrêtent au premier qui ne passe pas, seul refus de sa passe. `open` est le
+ * nombre de refus ouverts de la construction, des contrôles et des revues.
  */
 export function reached(
   { sessions, checks, freshInputs, reviews }: StepRecord,
   blocking: number,
-  items: readonly string[],
+  open: number,
 ): Reached {
   const built = sessions.some(({ role, completed }) => role === 'build' && completed);
   const steps = [
-    ...(built ? ['build'] : []),
-    ...checks.filter(({ passed }) => passed),
-    ...(freshInputs?.reasons.length === 0 ? ['fresh'] : []),
+    built,
+    ...checks.map(({ passed }) => passed),
+    freshInputs?.reasons.length === 0,
+    ...reviews.map(() => true),
   ];
-  return { stage: steps.length + reviews.length - blocking, open: new Set(items).size };
+  return { stage: steps.filter(Boolean).length - blocking, open };
 }
 
 const better = (one: Reached, other: Reached): boolean =>
@@ -142,6 +125,6 @@ export function refusedFacts(
     better: earlier.every((past) => better(now, past)),
     passesSpent: limits?.maxPasses !== undefined && earlier.length + 1 >= limits.maxPasses,
     costUnknown: maxCost !== undefined && spent === null,
-    costSpent: maxCost !== undefined && spent !== null && spent >= maxCost,
+    costSpent: (spent ?? 0) >= (maxCost ?? Infinity),
   };
 }

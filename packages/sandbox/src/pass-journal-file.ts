@@ -20,9 +20,11 @@ const waitingSchema = () => z.strictObject({ identity: z.string(), pause: pauseS
 /** Le JSON d'un fichier privé, `undefined` s'il manque ou si `schema` le refuse : il n'est alors pas repris. */
 function readKept<Value>(path: string, schema: z.ZodType<Value>): Value | undefined {
   try {
+    // Stryker disable next-line StringLiteral: équivalent: le code va dans l'erreur que cette fonction jette
     const raw: unknown = JSON.parse(readPrivateText(path, process.getuid!(), 'PASS_JOURNAL_FILE'));
     // Le schéma juge sans remplacer : zod écarterait une clé `__proto__` venue du flux d'une session.
     return schema.safeParse(raw).success ? (raw as Value) : undefined;
+    // Stryker disable next-line BlockStatement: équivalent: sans retour, une fonction rend `undefined`
   } catch {
     return undefined;
   }
@@ -70,7 +72,8 @@ export const filePassJournals =
     // de sessions coupées.
     waiting.sort((one, other) => other.pause.cut.length - one.pause.cut.length);
     for (const { from } of waiting)
-      for (const file of readdirSync(from).filter((name) => name !== PAUSE)) {
+      for (const file of readdirSync(from)) {
+        // La pause est d'une autre forme qu'un effet : elle n'en est pas un.
         const effect = readKept(join(from, file), effectSchema());
         if (effect !== undefined) writeKept(join(folder, file), effect);
       }

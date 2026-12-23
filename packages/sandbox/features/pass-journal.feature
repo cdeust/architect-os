@@ -101,6 +101,7 @@ Feature: The journal of a pass, one contract for its two adapters
 
     Scenario: the files of the journal are of the account alone, under names that say what they hold
       Given the pass journals "files"
+      And a process whose umask hides nothing
       When the journal of "demo" is opened for the identity "one"
       And it keeps the effect "scout.a" as "found"
       And it waits with no work and 0 cut session
@@ -115,6 +116,19 @@ Feature: The journal of a pass, one contract for its two adapters
       Then the state of the run 1 waits with the work "a" and 1 cut session
       When the file "pause.json" of the run 1 is cut in its middle
       Then the state of the run 1 waits for nothing
+
+    Scenario Outline: a pause whose work is <work> is of another form
+      Given the pass journals "files"
+      When the journal of "demo" is opened for the identity "one"
+      And it waits with the work "a" and 0 cut session
+      Then the state of the run 1 waits with the work "a" and 0 cut session
+      When the pause of the run 1 names <work>
+      Then the state of the run 1 waits for nothing
+
+      Examples:
+        | work                            |
+        | a commit after another word     |
+        | a commit before another word    |
 
     Scenario: a pause published or taken over leaves no file behind
       Given the pass journals "files"

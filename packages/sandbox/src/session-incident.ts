@@ -76,7 +76,7 @@ const refusedLine = () => z.object({ type: z.literal('assistant'), error: z.stri
  * message refusé puis repris n'est pas un refus de la session.
  */
 export function sessionWait(stream: string): SessionWait | undefined {
-  const waits = new Map<string, SessionWait>([
+  const waits = new Map<string | undefined, SessionWait>([
     ['rate_limit', 'model'],
     ['overloaded', 'model'],
     ['server_error', 'model'],
@@ -87,6 +87,6 @@ export function sessionWait(stream: string): SessionWait | undefined {
     ['billing_error', 'account'],
   ]);
   return streamEvents(stream)
-    .values.map((value) => waits.get(refusedLine().safeParse(value).data?.error ?? ''))
+    .values.map((value) => waits.get(refusedLine().safeParse(value).data?.error))
     .find((wait) => wait !== undefined);
 }

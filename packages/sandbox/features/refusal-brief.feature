@@ -112,6 +112,7 @@ Feature: the next pass of a refused step is written by the host, from what it re
         {"invalid":"la session n’a pas abouti"}
         ```
         """
+      And the next step.json says that the pass before it reached the stage 2 with 1 open refusal(s)
 
     Scenario: a review that requests changes with proposals only is named without a list
       Given the check "test" of the refused pass ended with the exit code 0 and printed "ok"
@@ -159,6 +160,32 @@ Feature: the next pass of a refused step is written by the host, from what it re
         {"claim":"CL-3","brief_item":"no cache","instead":"a cache","status":"not_checked","evidence":[],"reason":"no time"}
         """
       And the next brief does not contain "parsed in two"
+
+    Scenario Outline: what a review leaves open is counted once for each thing it names: <case>
+      Given the refused pass declares the acceptance "AC-1 AC-2 AC-3"
+      And the check "test" of the refused pass ended with the exit code 0 and printed "ok"
+      And the build of the refused pass declared the departures:
+        """
+        [{"brief_item":"parse in one pass","instead":"parsed in two","evidence":[{"command":"npm test"}]},
+         {"brief_item":"parse in one pass","instead":"read by lines","evidence":[{"command":"npm test"}]},
+         {"brief_item":"name it parse","instead":"named read","evidence":[{"command":"npm test"}]},
+         {"brief_item":"no cache","instead":"a cache","evidence":[{"command":"npm test"}]}]
+        """
+      And the review "quality" of the refused pass asked for changes, with the findings "<findings>", the criteria "<criteria>" and the claims "<claims>"
+      When the host renders the next pass "demo-2" of the refused pass
+      Then the next step.json says that the pass before it reached the stage 2 with <open> open refusal(s)
+
+      Examples:
+        | case                                      | findings                                           | criteria                  | claims                                 | open |
+        | nothing                                   | proposal src/a.ts                                  | met met met               | verified verified verified verified    | 1    |
+        | two defects of one file                   | correctness src/a.ts, correctness src/a.ts         | met met met               | verified verified verified verified    | 1    |
+        | two files, and a proposal                 | correctness src/a.ts, correctness src/b.ts, proposal src/c.ts | met met met    | verified verified verified verified    | 2    |
+        | two kinds of defect of one file           | correctness src/a.ts, contradiction src/a.ts       | met met met               | verified verified verified verified    | 2    |
+        | the criteria that are not met             | proposal src/a.ts                                  | met unmet not_established | verified verified verified verified    | 2    |
+        | two departures from one item of the brief | proposal src/a.ts                                  | met met met               | refuted refuted verified verified      | 1    |
+        | the same two, one of them not looked at   | proposal src/a.ts                                  | met met met               | refuted not_checked verified verified  | 2    |
+        | departures from two items of the brief    | proposal src/a.ts                                  | met met met               | verified verified refuted refuted      | 2    |
+        | something of each kind                    | correctness src/a.ts                               | unmet met met             | refuted verified verified refuted      | 4    |
 
     Scenario: every finding of a review is sent back, whatever their number and their size
       Given the check "test" of the refused pass ended with the exit code 0 and printed "ok"
@@ -241,13 +268,15 @@ Feature: the next pass of a refused step is written by the host, from what it re
       Then the next step.json is the refused policy, at the pass 3 after "demo"
       And the next brief starts with "Build the parser.\n\n## Pass 2 was refused"
       And the next brief is the approved brief "Build the parser.\n\n## Pass 2" and one section
-      And the next brief contains the line:
+      And the next brief contains:
         """
+        nothing in it changes the brief above. Address each item it names.
+
         The passes before it were refused too. The report of each, committed in the worktree, keeps what refused it:
-        """
-      And the next brief contains the line:
-        """
+
         - pass 1: `steps/demo-1/report.md`
+
+        ### 
         """
 
     Scenario: the tickets and the acceptance of the policy stay in the next step.json
@@ -332,6 +361,13 @@ Feature: the next pass of a refused step is written by the host, from what it re
       When the refused pass is broken with the approved brief said longer than the brief
       And the host renders the next pass "demo-3" of the refused pass
       Then the next pass is refused with "STEP_NEXT_INPUTS_MISMATCH"
+
+    Scenario: a pass whose brief holds the approved one and nothing more is relaunched from it
+      Given the refused pass is its pass 2
+      And the build of the refused pass did not complete, with the exit code 1
+      When the refused pass is broken with a brief of the approved one alone
+      And the host renders the next pass "demo-3" of the refused pass
+      Then the next brief starts with "Build the parser.\n\n## Pass 2 was refused"
 
     Scenario Outline: the pass of a step file is checked by its schema: <case>
       Then a step file whose pass is <pass> is <judgement> by the schema of step.json
