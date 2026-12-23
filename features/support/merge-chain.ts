@@ -172,7 +172,7 @@ const pickConclusion = (body: unknown): { conclusion: unknown } => ({
 });
 
 /** The step that makes the merge in git (features/descriptive/rattle-surface.feature): what it gives is in the scenario. */
-const MERGED_IN_GIT = 'python3 -I rattle/surface.py merged "$HEAD_SHA"';
+export const MERGED_IN_GIT = 'python3 -I rattle/surface.py merged "$HEAD_SHA"';
 const COMMAND = /^node tools\/workflow-programs\/src\/cli\.ts ([a-z]+)$/;
 
 /** Runs the program a job names, in process, with the variables of its step. */
