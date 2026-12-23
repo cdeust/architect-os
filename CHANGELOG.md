@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- A recurring scan of the codebase ([journal 421](docs/design/journal/421.md)), the playbook's "Recurring codebase scans". Each day `codebase-scan.yml` reads the area of `tools/watch/scans.json` that is due, a second session tries to prove each finding wrong, and a script without a model publishes the rest as code scanning alerts, which only the maintainers read. New alerts leave one intent for the owner's triage. No hosted scan has run yet: it needs the subscription token of journal 420 on `main`.
+
 ### Changed
 
 - The jobs that call a model run on the owner's Claude subscription instead of API credits ([journal 420](docs/design/journal/420.md)): both reviews, the bot, the diagnosis of the bands, and the hosted Spec, Plan and Build. They read `CLAUDE_CODE_OAUTH_TOKEN` in the environment `claude-bot`, which must admit `main` alone. Before you merge this change, store the token there and turn usage credits off on the Claude account: with them on, usage past the plan is billed at API rates (`docs/infrastructure.md`, "The subscription of the CI"). A hosted Spec or Plan session has no tool, and the public log of a Build names a refusal by its status, type or code alone. Hosted Spec and Plan now run Claude Code sessions, as a workstation does; the direct Messages adapter, the federation of the sessions and the job `spec-identity` are removed. `broker-live.yml` keeps its API credential.

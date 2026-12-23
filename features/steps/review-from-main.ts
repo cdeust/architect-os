@@ -19,6 +19,7 @@ import type { DataTable } from '@cucumber/cucumber';
 import { parse } from 'yaml';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 import { BANDS_BREAKS, checkBandsCaller } from './bands-caller.js';
+import { SCAN, SCAN_BREAKS, SCAN_REPORT, checkScanCaller, checkScanReport } from './scan-caller.js';
 import { assertBuildCaller, assertBuildDelivery } from './build-jobs.js';
 import {
   type ReviewResolver,
@@ -52,6 +53,8 @@ const MODEL_JOBS: Record<string, { on: string[]; jobs: string[] }> = {
   'claude-review.yml': { on: ['workflow_run'], jobs: ['review'] },
   'claude-security-review.yml': { on: ['workflow_run'], jobs: ['security-review'] },
   'claude.yml': { on: ['issue_comment', 'issues'], jobs: ['claude'] },
+  'codebase-scan-report.yml': { on: ['workflow_call'], jobs: ['validate'] },
+  'codebase-scan.yml': { on: ['schedule', 'workflow_dispatch'], jobs: ['scan'] },
   'loop-stage.yml': { on: ['workflow_run'], jobs: ['build', 'generate-spec'] },
 };
 /** The names under which the action, or Claude Code, is given a credential of the model that is stored. */
@@ -584,10 +587,15 @@ function eventsOfPrivileged(files: Record<string, string>): Record<string, strin
     const events = Object.keys(doc.on).sort();
     if (file === 'loop-stage.yml') checkSpecCaller(doc);
     if (file === BANDS) checkBandsCaller(doc.on, doc.jobs, MAIN, DELIVERY_SECRET);
+    if (file === SCAN) checkScanCaller(doc, MAIN);
+    if (file === SCAN_REPORT) checkScanReport(doc, MAIN);
     assertSubscription(file, doc);
     const secrets = secretsOf(doc);
-    // A run by hand names its branch: checkBandsCaller holds the control bands to main, so they follow the same rules.
-    const fromDefault = file === BANDS || events.every((event) => DEFAULT_BRANCH_EVENTS.includes(event));
+    // A run by hand names its branch: the checks above hold the control bands and the scan to main, and the report to
+    // the scan of main, so they follow the same rules.
+    const fromDefault =
+      [BANDS, SCAN, SCAN_REPORT].includes(file) ||
+      events.every((event) => DEFAULT_BRANCH_EVENTS.includes(event));
     const credentials = [
       ...secrets.filter(
         (name) =>
@@ -606,7 +614,8 @@ function eventsOfPrivileged(files: Record<string, string>): Record<string, strin
     else if (file === PULL_REQUEST_DELIVERY) assertPullRequestDelivery(doc);
     else if (file === INTENT_DELIVERY) assertIntentCaller(doc);
     else if (delivery) assertDelivery(doc, file === STAGE_DELIVERY);
-    const stored = delivery ? [DELIVERY_KEY] : file === MERGE_CHAIN ? [VERDICT_KEY] : [];
+    const others: Record<string, string[]> = { [MERGE_CHAIN]: [VERDICT_KEY], [SCAN_REPORT]: ['CANDIDATES'] };
+    const stored = delivery ? [DELIVERY_KEY] : (others[file] ?? []);
     assert.deepEqual(credentials, stored, `${file} names an unexpected credential`);
     if (file === MERGE_CHAIN) assertVerdictKey(file, doc);
     if (file === BOT) {
@@ -733,6 +742,7 @@ const MAIN_BREAKS: Record<string, (yaml: string) => string> = {
   'that a called workflow may use for a request ready to merge': (yaml) =>
     at(yaml, '      && inputs.draft == true))', '      ))'),
   ...BANDS_BREAKS,
+  ...SCAN_BREAKS,
   'that writes an input into its shell': (yaml) =>
     at(yaml, 'git/ref/heads/$BRANCH', 'git/ref/heads/${{ inputs.branch }}'),
   'that covers every installed repository': (yaml) => at(yaml, '          repositories: architect-os\n', ''),
@@ -1806,6 +1816,8 @@ const SESSIONS: Record<string, string> = {
   'claude.yml': 'bot',
   'claude-review.yml': 'review',
   'claude-security-review.yml': 'security-review',
+  'codebase-scan-report.yml': 'scan',
+  'codebase-scan.yml': 'scan',
 };
 
 function readModel(models: string, session: string): { code: number | null; out: string } {

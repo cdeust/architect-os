@@ -18,7 +18,8 @@ import {
 import { FsFiles } from '../../src/infrastructure/fs-files.js';
 import { REPOSITORY, Then } from './support.js';
 
-const committed = (path: string): string => {
+/** A committed file of this repository. */
+export const committed = (path: string): string => {
   const text = new FsFiles(REPOSITORY).read(path);
   assert.ok(text !== undefined, path);
   return text;
@@ -74,7 +75,7 @@ const DOCUMENTS: Record<string, { value: unknown; parse: (text: string) => unkno
 };
 
 /** The document with the value at a path of keys joined by dots; null removes the key. */
-function changed(document: unknown, path: string, value: unknown): string {
+export function changed(document: unknown, path: string, value: unknown): string {
   const copy = structuredClone(document);
   const names = path.split('.');
   const last = names.pop()!;

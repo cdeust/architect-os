@@ -64,7 +64,7 @@ function checked<T>(schema: z.ZodType<T>, raw: unknown, code: string): T {
   throw new BandsRefusal(code, parsed.error.issues[0]!.path.join('.') || 'root');
 }
 
-function json<T>(schema: z.ZodType<T>, text: string, code: string): T {
+export function json<T>(schema: z.ZodType<T>, text: string, code: string): T {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -75,7 +75,7 @@ function json<T>(schema: z.ZodType<T>, text: string, code: string): T {
 }
 
 /** One line of fixed text that holds nothing Markdown reads as structure, as in `maintain-schema.ts`. */
-const words = () => z.string().regex(/^[A-Za-z][^\n\r<>`~#\\]{0,599}$/);
+export const words = () => z.string().regex(/^[A-Za-z][^\n\r<>`~#\\]{0,599}$/);
 const count = () => z.int().min(1);
 
 const metricSchema = (): z.ZodType<Metric> =>

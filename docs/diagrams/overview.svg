@@ -586,9 +586,9 @@ label = 19 mono
 </g>
 </g>
 <g id="place-reflect-5">
-<g id="chip-codebase-scans" role="group" aria-label="Recurring codebase scans · n/a">
-<title>Recurring codebase scans · n/a</title>
-<rect x="294" y="188" width="20" height="22" rx="5" fill="#84786f" stroke="#84786f" stroke-width="2"/>
+<g id="chip-codebase-scans" role="group" aria-label="Recurring codebase scans · ready">
+<title>Recurring codebase scans · ready</title>
+<rect x="294" y="188" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 </g>
 </g>
 <g id="place-reflect-6">

@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "workflow": "codebase-scan.yml",
+  "repository": "cdeust/architect-os",
+  "branch": "main",
+  "events": ["schedule", "workflow_dispatch"],
+  "perWeek": 6,
+  "areas": [
+    {
+      "id": "isolation",
+      "files": "^packages/sandbox/(src/[a-r]|profiles/|sbx/|[^/]+$)",
+      "everyDays": 7
+    },
+    {
+      "id": "steps",
+      "files": "^packages/sandbox/(src/[s-z]|prompts/|rubrics/|examples/)",
+      "everyDays": 7
+    },
+    {
+      "id": "workflows",
+      "files": "^(\\.github|scripts|deploy)/|^aos$",
+      "everyDays": 7
+    },
+    {
+      "id": "credentials",
+      "files": "^(modules/broker|tools/runtime|gateway)/",
+      "everyDays": 7
+    },
+    {
+      "id": "data",
+      "files": "^(data|topology|services|modules/memory|modules/memory-agent)/|^platform\\.json$",
+      "everyDays": 28
+    },
+    {
+      "id": "delivery",
+      "files": "^tools/(deliver|evidence|loop)/",
+      "everyDays": 28
+    },
+    {
+      "id": "planning",
+      "files": "^(tools/define|tools/plan|packages/contracts)/",
+      "everyDays": 28
+    },
+    {
+      "id": "gate",
+      "files": "^tools/(test-gate|workflow-programs)/|^(stryker\\.config|cucumber|cucumber-paths)\\.mjs$|^package\\.json$|^\\.dependency-cruiser\\.cjs$",
+      "everyDays": 28
+    },
+    {
+      "id": "maintain",
+      "files": "^(tools/watch|plugins|\\.claude|\\.claude-plugin|\\.agents|agents|reflection)/",
+      "everyDays": 28
+    }
+  ],
+  "unscanned": "\\.(md|svg|png)$|(^|/)(features|fixtures)/|^(docs|steps|tasks|bench|baseline|packages/sandbox/specimens)/|^(package-lock|tsconfig[a-z.]*)\\.json$|^(LICENSE|\\.gitignore|\\.nvmrc|\\.prettier[a-z.]*)$|/LICENSE$",
+  "intent": {
+    "title": "Correct the alerts of one scan of the codebase",
+    "fields": {
+      "Author": "Codebase scan of architect-os, for the owner to triage"
+    },
+    "sections": {
+      "Problem": "A scheduled scan read one area of the repository and a second session, which had not written the findings, confirmed them. Each is an open code scanning alert, which only the maintainers of the repository can read.",
+      "Proposed outcome": "Each alert the owner keeps is corrected at its cause, a scenario replays it, and the next scan of the area closes it. An alert the owner does not keep is dismissed in GitHub with its reason.",
+      "Affected users and systems": "The area named in the problem, and every user of the versions that hold the lines the alerts quote.",
+      "Constraints": "The text of an alert stays in GitHub until its correction is merged: no detail of it in an intent, a pull request or a log before that. Any change goes through a pull request, the gate, the review and the approval of the owner.",
+      "Open questions": "Fix now, schedule or dismiss: the owner decides for each alert."
+    },
+    "evidence": "Problem"
+  }
+}

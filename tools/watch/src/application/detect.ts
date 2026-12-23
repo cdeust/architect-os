@@ -6,6 +6,7 @@ import { readChart, type Reading } from '../domain/control-chart.js';
 import {
   judgeConclusion,
   judgeJobs,
+  jobsThatRan,
   madeBy,
   pointsOf,
   rateOf,
@@ -151,13 +152,7 @@ async function invocationsOf({ ci, metric, today }: DetectRun): Promise<Invocati
   const calls: Invocation[] = [];
   for (const run of runs) {
     const jobs = await ci.jobs(run.id);
-    // "Re-run failed jobs" lists again, under the new attempt, the jobs it did not run: a copy ended when a job of an
-    // earlier attempt did, and it called nobody. A job that has not ended is no copy.
-    const isCopy = ({ attempt, completedAt }: GateJob) =>
-      completedAt !== null && jobs.some((job) => job.attempt < attempt && job.completedAt === completedAt);
-    for (const job of jobs) {
-      if (isCopy(job)) continue;
-      const { name, attempt, steps } = job;
+    for (const { name, attempt, steps } of jobsThatRan(jobs)) {
       // A step that never started, or that a failed one before it skipped, called nobody.
       const step = steps.find((candidate) => candidate.name === MODEL_STEP);
       if (!name.startsWith(DIAGNOSE) || step === undefined || step.conclusion === 'skipped') continue;

@@ -94,6 +94,8 @@ const CALLED: Record<string, string> = {
   'gate-run.yml': GATE_LANE_CALL,
   // The draft that reverts a commit (docs/design/journal/406.md).
   'bands.yml': './.github/workflows/pull-request-delivery.yml',
+  // The confirmation and the publication of what a scan found (docs/design/journal/421.md).
+  'codebase-scan.yml': './.github/workflows/codebase-scan-report.yml',
 };
 
 export function workflow(text: string): Workflow {
@@ -1553,8 +1555,15 @@ const TREELESS: Record<string, string[]> = {
   'gate-run.yml': ['sign'],
   'stage-delivery.yml': ['publish'],
 };
-/** The jobs of a model that check out a tree for it to read, and run no command of a package: a closed list too. */
-const READ_ONLY: Record<string, string[]> = { 'bands.yml': ['diagnose'] };
+/**
+ * The jobs that check out a tree to read it, for a model or for a script of the standard library of Python, and run no
+ * command of a package: a closed list too.
+ */
+const READ_ONLY: Record<string, string[]> = {
+  'bands.yml': ['diagnose'],
+  'codebase-scan.yml': ['scan'],
+  'codebase-scan-report.yml': ['validate', 'publish'],
+};
 const PACKAGE_COMMAND = /(?:^|[\s;&|])(?:npm|npx|node)(?=\s)/m;
 
 function assertHostedAdmission(source: string, file: string): void {
@@ -1575,7 +1584,7 @@ function assertHostedAdmission(source: string, file: string): void {
     if (READ_ONLY[file]?.includes(id) === true) {
       assert.ok(
         list.every((step) => !PACKAGE_COMMAND.test(step.run ?? '')),
-        id + ': the job of a model runs a package command',
+        id + ': a job that only reads its tree runs a package command',
       );
       continue;
     }

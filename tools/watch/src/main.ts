@@ -17,6 +17,7 @@ import {
   detectJob,
   holdJob,
   refusing,
+  required,
   shippedCommand,
   triageCommand,
   type BandsHost,
@@ -28,6 +29,7 @@ import { watchNeeds } from './infrastructure/github-needs.js';
 import { parseTiers } from './infrastructure/maintain-schema.js';
 import { parseMaintainForm } from './infrastructure/maintain-form.js';
 import { scheduledHostFromNeeds } from './infrastructure/scheduled-needs.js';
+import { holdAlertsJob, selectJob } from './infrastructure/scan-command.js';
 import { parseRegister } from './infrastructure/register-schema.js';
 
 const USAGE = 'usage: watch check [--keep <dossier>] | watch read <id> [<id>...] [--keep <dossier>]';
@@ -170,43 +172,87 @@ const githubOutputs =
     }
   };
 
-/** The two jobs of `bands.yml` that run this tool, on the default branch of this repository only. */
-export async function runBandsJob(
+/** What the process of a hosted job gives, once the host is known. */
+interface HostedJob {
+  readonly env: NodeJS.ProcessEnv;
+  readonly host: BandsHost;
+  readonly output: Outputs;
+  /** The queue of Maintain. The admitted run owns its folder: a second use of it is refused by the system. */
+  readonly queue: () => Files;
+}
+
+const stateOf = (env: NodeJS.ProcessEnv): string => join(env.ARCHITECT_OS_RUN_DIR!, 'state');
+
+/** Runs one job of a workflow file of the default branch of this repository, and none elsewhere. */
+async function hosted(
   proc: WatchProcess & { readonly env: NodeJS.ProcessEnv },
-  deps: WatchDependencies = watchDependencies(proc),
+  deps: WatchDependencies,
+  workflow: string,
+  jobs: Readonly<Record<string, (job: HostedJob) => Promise<number> | number>>,
 ): Promise<number> {
   const { env } = proc;
-  const [job, ...rest] = deps.argv;
-  const { GITHUB_OUTPUT, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, ARCHITECT_OS_RUN_DIR } = env;
-  const hosted =
+  const [name, ...rest] = deps.argv;
+  const { GITHUB_OUTPUT } = env;
+  const known =
     env.GITHUB_REPOSITORY === 'cdeust/architect-os' &&
-    env.GITHUB_WORKFLOW_REF === 'cdeust/architect-os/.github/workflows/bands.yml@refs/heads/main';
-  if (!hosted || !GITHUB_OUTPUT || rest.length > 0 || (job !== 'detect' && job !== 'hold')) {
+    env.GITHUB_WORKFLOW_REF === `cdeust/architect-os/.github/workflows/${workflow}@refs/heads/main`;
+  const job = Object.entries(jobs).find(([id]) => id === name)?.[1];
+  if (!known || !GITHUB_OUTPUT || rest.length > 0 || job === undefined) {
     deps.stderr.write('architect-os watch: BANDS_HOST_UNAVAILABLE\n');
     return 2;
   }
   const host = bandsHost(deps);
-  const output = githubOutputs(GITHUB_OUTPUT);
-  try {
-    if (job === 'detect') return await refusing(host, () => detectJob(host, ciOf(deps), output));
-    const { findCredential } = await import('@architect-os/sandbox');
-    // The admitted run owns this folder: a second use of it is refused by the system.
-    const folder = join(ARCHITECT_OS_RUN_DIR!, 'state', 'watch-intents');
+  const queue = (): Files => {
+    const folder = join(stateOf(env), 'watch-intents');
     mkdirSync(folder, 0o700);
-    const input = {
-      alert: env.ALERT!,
-      diagnosis: env.DIAGNOSIS!,
-      run: GITHUB_RUN_ID!,
-      attempt: GITHUB_RUN_ATTEMPT!,
-      credential: (text: string) => findCredential(text),
-    };
-    return await refusing(host, () => holdJob(host, new FsFiles(folder), input, output));
+    return new FsFiles(folder);
+  };
+  try {
+    return await refusing(host, () => job({ env, host, output: githubOutputs(GITHUB_OUTPUT), queue }));
   } catch {
     // An error nobody foresaw must not expose host paths or contents in the job log.
     deps.stderr.write('architect-os watch: BANDS_HOST_ERROR\n');
     return 3;
   }
 }
+
+/** The two jobs of `bands.yml` that run this tool. */
+export const runBandsJob = (
+  proc: WatchProcess & { readonly env: NodeJS.ProcessEnv },
+  deps: WatchDependencies = watchDependencies(proc),
+): Promise<number> =>
+  hosted(proc, deps, 'bands.yml', {
+    detect: ({ host, output }) => detectJob(host, ciOf(deps), output),
+    hold: async ({ env, host, output, queue }) => {
+      const { findCredential } = await import('@architect-os/sandbox');
+      const input = {
+        alert: env.ALERT!,
+        diagnosis: env.DIAGNOSIS!,
+        run: env.GITHUB_RUN_ID!,
+        attempt: env.GITHUB_RUN_ATTEMPT!,
+        credential: (text: string) => findCredential(text),
+      };
+      return holdJob(host, queue(), input, output);
+    },
+  });
+
+/** The two jobs of `codebase-scan.yml` that run this tool. The first reads the committed paths its step wrote. */
+export const runScanJob = (
+  proc: WatchProcess & { readonly env: NodeJS.ProcessEnv },
+  deps: WatchDependencies = watchDependencies(proc),
+): Promise<number> =>
+  hosted(proc, deps, 'codebase-scan.yml', {
+    select: ({ env, host, output }) =>
+      selectJob(host, ciOf(deps), required(new FsFiles(stateOf(env)), 'committed.txt'), output),
+    hold: ({ env, host, queue }) =>
+      holdAlertsJob(host, queue(), {
+        area: env.AREA!,
+        alerts: env.ALERTS!,
+        run: env.GITHUB_RUN_ID!,
+        attempt: env.GITHUB_RUN_ATTEMPT!,
+        sha: env.GITHUB_SHA!,
+      }),
+  });
 
 /** The process, as far as the command reads it. */
 export interface WatchProcess {
